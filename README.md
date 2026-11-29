@@ -1,6 +1,6 @@
 <h1 align="center">Ironleaf</h1>
 
-<p align="center"><b>Markdown notes, projects and meetings in one local-first desktop app.</b></p>
+<p align="center"><b>A local Markdown workspace for projects, meetings and the documents you share.</b></p>
 
 <p align="center">
   <a href="https://github.com/ironleaf-app/ironleaf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ironleaf-app/ironleaf/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -17,11 +17,13 @@
   <a href="#how-ironleaf-is-funded">How it is funded</a>
 </p>
 
-![The Today dashboard in Ironleaf with due tasks, scheduled meetings and enabled packs in the sidebar](docs/images/today.png)
+![The Today dashboard in Ironleaf with due tasks, scheduled meetings and enabled packs in the sidebar](docs/images/today.webp)
 
 Ironleaf is a free, open-source workspace for Windows and Linux. Choose a folder and keep your notes as
 ordinary Markdown files on your computer. From the same files, Ironleaf brings together your day, projects,
 meetings and the people you work with. You can use the personal app without an account.
+
+A meeting decision can become a task with an owner, appear on the project page and supply the evidence for a report. Open the linked note when you need the original wording.
 
 ## What you can do
 
@@ -43,8 +45,8 @@ meetings and the people you work with. You can use the personal app without an a
 
 <table>
   <tr>
-    <td width="50%"><img alt="Meetings with notes, decisions, questions and assigned actions" src="docs/images/meeting-minutes.png"></td>
-    <td width="50%"><img alt="A project page with its status, next steps and linked people" src="docs/images/projects.png"></td>
+    <td width="50%"><img alt="Bakery kick-off meeting with assigned tasks and decisions" src="docs/images/meeting-minutes.webp"></td>
+    <td width="50%"><img alt="A project page with its status, next steps and linked people" src="docs/images/projects.webp"></td>
   </tr>
   <tr>
     <td align="center">Meetings, through to follow-up</td>
@@ -61,6 +63,14 @@ meetings and the people you work with. You can use the personal app without an a
 </table>
 
 [See the graph in Ironleaf](docs/images/graph.jpg). All screenshots use a fictional sample vault. The assistant example uses a scripted demo model.
+
+## From workshop notes to a decision brief
+
+![A one-page workshop brief open in the native PDF reader, showing pilot attendance, a revised session plan and action owners](docs/images/document-reader.webp)
+
+The pilot filled 24 of 30 places. In the brief, the organiser can see the evidence, the decision to repeat the workshop and who needs to book the room. Open the [one-page PDF](https://ironleaf.kaitiaki-it.com/examples/workshop-brief.pdf), [facilitator handout](https://ironleaf.kaitiaki-it.com/examples/workshop-handout.pdf) or [editable slides](https://ironleaf.kaitiaki-it.com/examples/workshop-slides.pptx).
+
+Design with AI supports reports, proposals, one-pagers, handouts, posters and slides. It checks page boundaries before PDF export. Word exports keep the composed headings and tables editable, and PowerPoint exports preserve the slide layout. The native reader fits PDFs to the whole page, displays Word content and workbook sheets, and offers a text view of each PowerPoint slide.
 
 ## Packs
 
