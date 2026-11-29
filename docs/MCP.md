@@ -21,7 +21,7 @@ New set-ups use `ironleaf`; the server now calls itself `ironleaf` (`serverInfo.
 | Way | For | How it is protected |
 | --- | --- | --- |
 | **stdio**: the app runs `ironleaf mcp` | Claude Desktop, Claude Code, Cursor, VS Code, anything that starts a command | Only programs running as you on this PC can start it. |
-| **Local URL**: `http://127.0.0.1:47731/mcp` (Streamable HTTP) | ChatGPT desktop and any app that connects by URL | Listens on 127.0.0.1 only, and every request must carry your token (`Authorization: Bearer <token>`). Off until you switch on Local URL. |
+| **Local URL**: `http://127.0.0.1:47731/mcp` (Streamable HTTP) | Compatible local clients that connect by URL | Listens on 127.0.0.1 only, and every request must carry your token (`Authorization: Bearer <token>`). Off until you switch on Local URL. |
 
 `ironleaf mcp` is a small bridge: it passes each message to the Ironleaf running on this PC (starting it when
 it isn't running), so the AI app always sees the library you have open. On Windows the command is `ironleaf` (`neuralvault` also works)
@@ -97,12 +97,11 @@ By URL: `{ "mcpServers": { "ironleaf": { "url": "http://127.0.0.1:47731/mcp", "h
 
 By URL: `{ "servers": { "ironleaf": { "type": "http", "url": "http://127.0.0.1:47731/mcp", "headers": { "Authorization": "Bearer <token>" } } } }`.
 
-### ChatGPT desktop
+### ChatGPT custom apps
 
-ChatGPT adds MCP servers by URL: Settings › Connectors › Advanced › Developer mode, then Create. Switch on
-**Local URL** in Ironleaf and give ChatGPT the address `http://127.0.0.1:47731/mcp` with the token as a Bearer
-token. A ChatGPT that only reaches servers on the internet (not this PC) needs a tunnel to this PC; Ironleaf does
-not make one.
+ChatGPT custom apps require a reachable MCP endpoint. Ironleaf’s Local URL stays on the computer running
+Ironleaf. See [OpenAI’s current MCP connection requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+for compatible connection options.
 
 ### Any other MCP app
 
