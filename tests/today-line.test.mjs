@@ -147,14 +147,17 @@ async function fatVault(h) {
 async function draw(h) {
   return h.browser.ev(`(() => {
     const line = document.querySelector('.td-view .td-line');
-    const head = document.querySelector('.td-view .td-head');
+    // The day heading occupies a column beside the week strip on wide windows.
+    const head = line.closest('.td-brief-copy').getBoundingClientRect();
+    const week = document.querySelector('.td-brief-week')?.getBoundingClientRect();
     const range = document.createRange();
     range.selectNodeContents(line);
     return {
       text: (line.textContent || '').replace(/\\s+/g, ' ').trim(),
       maxWidth: getComputedStyle(line).maxWidth,
       lineW: line.getBoundingClientRect().width,
-      headW: head.getBoundingClientRect().width,
+      headW: head.width,
+      clearOfCalendar: !week || week.width === 0 || head.right <= week.left + 1 || head.bottom <= week.top + 1,
       rows: range.getClientRects().length,
     };
   })()`);
@@ -178,6 +181,7 @@ test('at 3456, 1920 and 1219 the long line is one row at the head\u2019s width',
     assert.ok(!m.text.includes('·'), `at ${W}px: no separators in the sentence`);
     assert.equal(m.maxWidth, 'none', `at ${W}px: no cap in the live cascade`);
     assert.ok(Math.abs(m.lineW - m.headW) <= 1, `at ${W}px: the line uses the head's width (${m.lineW.toFixed(0)} of ${m.headW.toFixed(0)}px)`);
+    assert.ok(m.clearOfCalendar, `at ${W}px: the calendar stays clear of the heading text`);
     assert.equal(m.rows, 1, `at ${W}px: one row`);
   }
 });
