@@ -51,8 +51,7 @@ export interface DesignKindInfo {
   words: 'keep' | 'shorten';
   /** Exactly this many pages (one-pager, poster), else as many as the content needs. */
   pages?: number;
-  /** A long document's shape: a designed cover (and at most one summary page), then every block in one flow. */
-  flow?: boolean;
+
   /** Which reference design it is shown: a page, a deck or a document. */
   shape: 'page' | 'deck' | 'document';
   /** The proven page plan for this kind, page by page: the AI fills it rather than inventing a structure. */
@@ -66,9 +65,9 @@ const A4 = { w: 210, h: 297 };
 const SLIDE = { w: 297, h: 167 };
 
 export const DESIGN_KINDS: DesignKindInfo[] = [
-  { id: 'report', name: 'Report', line: 'A designed cover, then every word of the note set to read well.', page: A4, words: 'keep', flow: true, brief: 'A report: a designed cover page (the logo, the title, what it is, the key figures when there are any), then the whole note set beautifully in the brand.', shape: 'document', plan: "Page 1, the cover: the logo top left, a small label top right, the title huge (class display) low on the page with a one-line summary under it, the key figures in a full-width band at the foot. Page 2, at a glance (when the note has figures): one hero number with what it means, the why in three short lines, a bar chart of the main numbers, what to watch. Then the flow: every block in order, each section opened by a short brand rule, a small section number and its heading; tables set clean; the decision or ask in one strong panel where the note makes it." },
+  { id: 'report', name: 'Report', line: 'Findings, supporting evidence and decisions, edited for the reader.', page: A4, words: 'shorten', shape: 'page', brief: 'Write an editorial report. Reconcile repeated updates by topic and date. Retain material uncertainty, conditions and conflicting evidence.', plan: 'Open with the current position and its consequence. Use the following pages for evidence, decisions and actions in order of importance. Name owners and deadlines only when supplied. Use a separate cover only when it earns a page. Add a dated evidence appendix only when the brief needs it.' },
   { id: 'one-pager', name: 'One-pager', line: 'The note on a single page: the headline, the key points, the figures.', page: A4, words: 'shorten', pages: 1, brief: 'A one-pager: exactly one page that a busy reader takes in at a glance. A strong headline, a short summary, the key points and figures from the note, the next steps when there are any. Shorten: choose what matters, never cram.', shape: 'page', plan: "Top: the logo and a small label on one line. A headline (fs-7, two lines at most) and a two-line summary. The key figures in a band (3 or 4). The body in a 12-column grid: span-7 for the why and the plan (numbered steps), span-5 for the money as bars or a short table and the risks. The foot: the decision or ask in one strong panel beside the next steps (who, what, when). The footer." },
-  { id: 'proposal', name: 'Proposal', line: 'A cover and sections laid out to persuade: the ask, the why, the how.', page: A4, words: 'keep', flow: true, brief: 'A proposal: a confident cover, a summary page that makes the ask and its reasons stand out (the key figures, the decision wanted, the why in a few lines, all from the note), then the whole note set beautifully in the brand.', shape: 'document', plan: "Page 1, the cover: confident and simple, the logo, the title huge, who it is for. Page 2, the ask: the decision wanted in one sentence set large, the key figures, the why in three lines, the cost as bars, the timeline. Then the flow: every block in order, sections opened by a short brand rule and their heading, the ask repeated in a strong panel at the end." },
+  { id: 'proposal', name: 'Proposal', line: 'A decision, its rationale, the trade-offs and the plan.', page: A4, words: 'shorten', shape: 'page', brief: 'Make a case from the supplied evidence. Explain the requested commitment, alternatives and unresolved assumptions. Preserve quoted terms and distinguish estimates from commitments.', plan: 'Start with the ask and why it matters. Group evidence by decision criterion. Set cost, scope and dependencies beside the relevant option. Close with the agreed next step or outstanding decision.' },
   { id: 'handout', name: 'Handout', line: 'Two pages, visual and easy to skim, for a meeting or a customer.', page: A4, words: 'shorten', pages: 2, brief: 'A two-page handout: visual, easy to skim, with panels, figures and short sections. Shorten: the reader has two minutes.', shape: 'page', plan: "Page 1: the logo and label, a headline, a short summary, the key figures in a band, then two columns (span-7 and span-5) with the story and a chart. Page 2: the details people keep (a table, the steps, the people or dates), a pull quote or callout, and what happens next. Visual and skimmable: short paragraphs, many small headings." },
   { id: 'poster', name: 'Poster', line: 'One bold page: a big message, a few words, the brand.', page: A4, words: 'shorten', pages: 1, brief: 'A poster: one page, a big message in display type, a few supporting lines, the brand strong. Very few words.', shape: 'page', plan: "One page: the brand strong (a full-bleed colour band or a page of the brand colour), the logo, one message in display type (fs-9 or fs-10, three lines at most), one hero number with its label, three short supporting lines at most, and the when or call to action at the foot." },
   { id: 'slides', name: 'Slides', line: 'A slide deck (16:9): one idea per slide.', page: SLIDE, words: 'shorten', brief: 'A slide deck of 16:9 slides, one section class="page" per slide, made like a top consultancy\'s board deck: every slide a headline that states its point, one idea, and a real visual structure (a hero number, a bar chart, a comparison in panels, a timeline, a table) set big enough to read across a room. Shorten: slides carry headlines and short phrases, never paragraphs.', shape: 'deck', plan: "Slide 1: the title slide in the brand colour (the logo, a small label, the title in display type, one line under it, a thin row of facts at its foot). Slide 2, at a glance: a headline of your own that says the whole story; under it, on the left, the main point or decision in a line or two of plain words (var(--fs-5), regular weight: never a second bold headline, never a paragraph block), and on the right the key figures set big, two by two (class=\"figures\": on a slide each figure stands on a brand-colour rule; class \"key\" on the one that matters most). Then one idea per slide, six to eight slides in all, each a different visual structure under a headline that states its point: a hero number beside its reasons, a timeline for the plan, a bar chart for the money or the scores, two panels side by side for a before and after or two options, the risks as numbered rows, and a closing slide with the decision in a brand-colour band and the next steps. At most five short lines of text on a slide, none longer than about 12 words." },
@@ -288,8 +287,7 @@ A designed page (a one-pager, or a page of a report):
   <div class="cols-2-1 fill"><div class="stack">…the main words…</div><aside class="stack"><div class="panel">…</div><div class="callout">…</div></aside></div>
   <footer class="nv-foot"><span>Name</span><nv-page-number></nv-page-number></footer>
 </section>
-Long running text (continues over as many pages as it needs; margins, footer and page numbers are drawn for you):
-<section class="flow"><nv-block ref="b4"></nv-block><nv-block ref="b5"></nv-block>…</section>`;
+`;
 }
 
 /** How a deck differs from paper (23 Nov 2026: slides scored lowest of the kinds on the first pass, 66-74, for parts
@@ -324,10 +322,15 @@ export function designSystem(kind: DesignKindInfo, theme: DesignTheme, o: { logo
 
 Reader and use: ${composition[kind.id]} Choose the visual structure from the material. Only compare values that share units and a basis. Use row and column headers for tabular data. Put an explanation next to a chart, and use words as well as colour to distinguish states.
 
+Document construction rules for every format:
+- Give each page a reader question and answer it in its heading or opening sentence. Distinguish current status, approved decisions, proposals and superseded figures. Consolidate repeated updates and keep source dates beside consequential claims when synthesising.
+- Keep a heading with its first substantive paragraph, list item or table row. Keep a figure with its caption, a value with its unit and an action with its owner and due date. Split a long table between rows, repeat its column headings and identify the continuation. Keep footer space clear on every page.
+- Use prose for explanation, columns for genuine comparisons, tables for repeated fields and a chart only when the relationship is informative. Avoid decorative charts, redundant summary cards and raw Markdown in finished copy.
+
 The page system (already on the page: never write @page, html or body styles):
 - Each page is <section class="page">…</section>: exactly one printed page of ${w} × ${h} mm with no margin of its own (give it padding). Nothing scrolls: anything past its edge is cut off and lost.
-- <section class="flow">…</section> is running text that continues over as many pages as it needs, with margins, a footer and page numbers drawn for you. Use it only for long running text, after a designed page.
-- ${kind.pages ? `This document is exactly ${kind.pages} ${kind.pages === 1 ? 'page' : 'pages'}: ${kind.pages} section class="page", no flow section.` : kind.flow ? 'Its shape is fixed: (1) a designed cover, one section class="page"; (2) if it helps, one designed summary page (no more), a section class="page" (your words from the blocks: the key figures, the ask or decision, the why in a few lines); (3) then one section class="flow" (only one) holding every block in order, b1 to the last, each once as an empty <nv-block ref>. Between blocks inside the flow you may add a part (a callout, a figures band, a panel). No designed pages after the flow. Give the flow its look with CSS of your own scoped to section.flow (its h2, h3, tables, lists, quotes), so the whole reads as one designed document.' : 'Use as many pages as the content needs.'}
+- Compose each physical page as a separate section class="page". Continue long material on a new designed page. Keep each section opener with its first evidence.
+- ${kind.pages ? `This document is exactly ${kind.pages} ${kind.pages === 1 ? 'page' : 'pages'}.` : 'Choose the fewest pages that communicate the findings, evidence and next steps clearly.'}
 - Lay pages out with CSS grid and flexbox. Measure in mm and pt (never px, vw or vh). Put your CSS in one <style> element and in style attributes.
 - A page is a column (display:flex;flex-direction:column) unless you set otherwise; class="fill" on a child takes the height left, so a page ends where it should. A footer of class="nv-foot" sits at the foot of the page by itself.${kind.id === 'slides' ? ' A slide without a fill area is centred top to bottom by itself: never leave its content stuck at the top with the space below empty.' : ''}
 - <nv-page-number></nv-page-number> prints "n of N" where you put it.
@@ -369,7 +372,7 @@ ${kind.id === 'slides' ? `${slidesDirection(theme)}
 - Start from a frame below and make it yours for this content, built from the parts. Keep the side margins (var(--sp-7)) and the spacing rhythm.
 - One dominant element per page, then headings, then text. ${kind.id === 'slides' ? 'On a slide the main words are var(--fs-3) or var(--fs-4), supporting words var(--fs-2), nothing smaller than var(--fs-1) but the footer.' : 'Body text var(--fs-1) with line-height 1.45; nothing smaller than var(--fs-0).'}
 - The brand colour with intent: a band, a panel, a rule, a big number. Mostly paper and ink; never a page of solid colour behind long text.
-- Fill each page well: nothing past an edge, and no large empty area anywhere on it (a gap in the middle or an empty lower fifth looks unfinished, the last page excepted). A designed page holds about 350 words at body size: past that, cut, or move the rest to a flow section.
+- Fill each page well: nothing past an edge, and no large empty area anywhere on it (a gap in the middle or an empty lower fifth looks unfinished, the last page excepted). A designed page holds about 350 words at body size: past that, edit or continue the subject on a fresh page.
 - Fill a page with scale, never with spreading: when there is room, make the title, the hero number or the chart bigger, or add a figure band. Never push sections apart with justify-content:space-between (or space-around, or flex-grow on spacers) down a page: it strands them with holes between. Sections keep the system's gaps, and any room left over sits in one deliberate place (a band of the brand colour at the foot, or the hero made larger).
 - Words on the brand colour use var(--on-accent); on var(--dark) use var(--on-dark).
 
@@ -377,7 +380,7 @@ The plan for this kind (proven: fill it with this content rather than inventing 
 ${kind.plan}
 
 Frames (starting points, not finished designs):
-${framesFor(kind)}
+${kind.id === 'report' ? 'Use the designed page frame: a header, a body with one coherent topic and a footer. Make further pages for distinct reader questions.' : framesFor(kind)}
 
 A reference design at the standard expected, made for different content (an invented bakery). Match its quality, structure, restraint and finish; never copy its words, numbers or names:
 ${DESIGN_EXEMPLARS[kind.shape]}
@@ -427,9 +430,21 @@ export function designAsk(kind: DesignKindInfo, content: BrandContent, brief: st
   if (content.confidential) lines.push('It is confidential: say so small on the cover and in the footer.');
   lines.push('', 'The blocks:');
   const shown = blocksShown(content);
+  if (shown < content.blocks.length) {
+    // Include both ends of the record. Late decisions frequently supersede the opening update.
+    const count = Math.min(content.blocks.length, 240);
+    const allowance = Math.floor(MAX_BLOCK_CHARS / count) - 46;
+    lines.push('Source excerpts in document order. Some material is omitted. Qualify conclusions where the excerpts leave gaps.');
+    for (let j = 0; j < count; j++) {
+      const i = count === 1 ? 0 : Math.round(j * (content.blocks.length - 1) / (count - 1));
+      const plain = forTheAi(content.blocks[i]).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      const half = Math.floor((allowance - 3) / 2);
+      const excerpt = plain.length <= allowance ? plain : plain.slice(0, half) + ' … ' + plain.slice(-half);
+      lines.push(`b${i + 1}: ${excerpt}`);
+    }
+    return lines.join('\n');
+  }
   for (const [i, b] of content.blocks.slice(0, shown).entries()) lines.push(`<nv-block ref="b${i + 1}">${forTheAi(b)}</nv-block>`);
-  if (shown < content.blocks.length) lines.push(`(The note is long: blocks b${shown + 1} to b${content.blocks.length} are left out of this list; they are added at the end as they are.)`);
-  if (kind.words === 'keep' && shown) lines.push('', `Place all ${shown} blocks, each once, as empty <nv-block ref="bN"></nv-block> elements: b1 to b${shown}.`);
   // The room, said up front: most first drafts that broke ran past the page because the words were never counted.
   const words = content.blocks.slice(0, shown).reduce((n, b) => n + b.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length, 0);
   if (kind.pages && words) {
@@ -664,6 +679,7 @@ body{background:#e9ebee;color:var(--ink);font-family:var(--font-body);font-size:
 @media print{body{background:#fff}}
 #doc{width:${w}mm;margin:0}
 section.page{width:${w}mm;height:${h}mm;position:relative;overflow:hidden;background:var(--paper);break-after:page;page-break-after:always;break-inside:avoid;display:flex;flex-direction:column}
+:where(section.page){padding:var(--sp-7)}
 section.page>*{flex:none}
 section.page>.fill,.fill{flex:1 1 auto;min-height:0}
 section.page>.nv-foot{margin-top:auto}
@@ -673,6 +689,13 @@ section.flow .panel,section.flow .callout,section.flow .figures,section.flow fig
    margins, or Chromium shrinks the whole document to the narrower width (178 of 210 mm: every page at 85%). */
 @media print{section.flow{width:auto;padding:0 16mm}}
 section:last-child{break-after:auto;page-break-after:auto}
+@media print{
+  #doc section.flow :is(table,ol,ul){break-inside:auto!important}
+  #doc section.flow thead{display:table-header-group}
+  #doc section.flow :is(tr,figure,figcaption,.callout,.panel,li){break-inside:avoid!important}
+  #doc section.flow :is(h1,h2,h3,h4,h5,h6,.nv-b:has(>:is(h1,h2,h3,h4,h5,h6):last-child)){break-after:avoid!important}
+  #doc section.flow p{orphans:3;widows:3}
+}
 @media screen{section.page,section.flow{margin:0 0 6mm}}
 h1,h2,h3,h4,h5,h6{font-family:var(--font-head);line-height:1.15;overflow-wrap:break-word;break-after:avoid}
 h1{font-size:var(--fs-7);margin:0 0 var(--sp-3)}
@@ -907,6 +930,16 @@ function measure(pass){
             else{var tx=(e.textContent||'').trim();var tops={};lr.forEach(function(x){tops[Math.round(x.top)]=1;});if(tx.length>1&&!/\s/.test(tx)&&Object.keys(tops).length>1){problems.push({page:n,kind:'narrow',words:'"'+tx.slice(0,24)+'" is broken across lines: give it room or set it smaller'});spillSaid++;}}}}
         if(e.children.length===0&&words(e)&&parseFloat(cs.fontSize)<7.4*96/72)problems.push({page:n,kind:'small',words:'text smaller than 7.5pt ("'+words(e)+'")'});
       }
+      // A section opener at the tail of a report belongs with its evidence on the next sheet.
+      if(si+1<secs.length){
+        var reading=Array.from(sec.querySelectorAll('h2,h3,h4,h5,h6,p,li,tr,figure,svg,img,blockquote,div,span,b')).filter(function(el){
+          return !el.closest('footer,.nv-foot,svg *') && el.getBoundingClientRect().height>0 &&
+            (el.matches('h2,h3,h4,h5,h6,figure,svg,img') || ownText(el)&&words(el));
+        });
+        var tail=reading[reading.length-1];
+        var stranded=tail&&tail.closest('h2,h3,h4,h5,h6');
+        if(stranded)problems.push({page:n,kind:'block',words:'Move the trailing heading "'+words(stranded)+'" onto the page with its content.'});
+      }
       // Words over another box: a title running into a band above it, a panel laid over text (each pair once).
       var boxesP=[],texts=[];
       for(var o=0;o<all.length;o++){var oe=all[o];if(oe.closest('svg'))continue;var ocs=getComputedStyle(oe);var oq=oe.getBoundingClientRect();if(!oq.width||!oq.height)continue;var pc=ocs.backgroundColor&&ocs.backgroundColor!=='rgba(0, 0, 0, 0)'&&ocs.backgroundColor!=='transparent';if(pc||oe.localName==='img')boxesP.push([oe,oq]);if(ownText(oe)&&words(oe))texts.push([oe,oq]);}
@@ -939,6 +972,7 @@ function measure(pass){
       if(gap/r.height>0.22&&!titled)problems.push({page:n,kind:'empty',words:'an empty gap of '+Math.round(gap/MM)+' mm ('+Math.round(gap/r.height*100)+'% of the page) from '+Math.round(gapAt/MM)+' mm down: bring things together or fill it'});
     } else {
       var printable=pageH-34*MM;var est=Math.max(1,Math.ceil((r.height-34*MM)/printable));var first=pages+1;pages+=est;
+      problems.push({page:first,kind:'count',words:'Compose this running section as individual designed pages, with each heading and its evidence together.'});
       for(var p=0;p<est;p++)boxes.push({x:r.left+scrollX,y:r.top+scrollY+p*pageH,w:r.width,h:Math.min(pageH,r.height-p*pageH)});
       var missed=unused.filter(function(ref){return Number(ref.slice(1))<=D.asked;});
       if(sec.classList.contains('nv-rest')&&missed.length)problems.push({page:first,kind:'block',words:'blocks '+missed.join(', ')+' were never placed: they are added at the end, unstyled. Place each as an empty <nv-block ref="bN"></nv-block>'});
