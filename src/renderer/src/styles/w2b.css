@@ -40,7 +40,7 @@ button.trow.w2b-row.is-active { background: var(--sel); }
    line drew 2,000 letters, a 400px wall of one row at 1219; markdown paragraphs are often one long
    line). Three of the meta's own 18px lines, cut at the boundary, never dots (both clamp forms draw
    dots or nothing here); the row keeps the full words on hover, as clipped titles do. */
-.w2b-row-line2 .clip { flex: 1; min-width: 0; white-space: normal; overflow: hidden; overflow-wrap: break-word; text-overflow: clip; line-height: 18px; max-height: 54px; }
+.w2b-row-line2 .clip { flex: 1 0 100%; min-width: 0; white-space: normal; overflow: hidden; overflow-wrap: break-word; text-overflow: clip; line-height: 18px; max-height: 54px; }
 /* A record's kind in its pack's colour (t277, 13 Nov 2026): Bill ochre, Machine slate, Service teal,
    Runbook sage and the rest from the type tokens: more colours, never fewer. Theme tokens only. */
 .w2b-kind.nt-stone, .w2b-kind.nt-clay, .w2b-kind.nt-slate, .w2b-kind.nt-sky, .w2b-kind.nt-ochre,
@@ -522,3 +522,7 @@ button.card.w2b-stat.on { background: var(--sel); }
   .meeting-review-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: var(--space-4); }
   .meeting-capture > fieldset { grid-template-columns: minmax(8rem, 1fr) minmax(16rem, 3fr); align-items: end; }
 }
+
+/* Keep the project and kind together; the preview has its own reading line. */
+.w2b-row-line2.nj-row-line2 { flex-wrap: wrap; row-gap: var(--space-1); }
+.w2b-row-line2.nj-row-line2 .nj-chip { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }

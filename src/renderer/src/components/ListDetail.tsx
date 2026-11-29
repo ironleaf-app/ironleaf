@@ -188,13 +188,13 @@ export function RecordDetail({ refTo, actions, empty, onOpen, extra }: { refTo: 
           <span className="nv-detail-kind">{record.kind ?? TYPE_WORDS[record.type]}{shown?.projectTitle ? ` · ${shown.projectTitle}` : ''}</span>
           <h2 className="nv-detail-title">{record.title}</h2>
         </div>
+        <div className="nv-detail-actions">
+          <button type="button" className="button primary small" onClick={(e) => (onOpen ? onOpen(e.ctrlKey || e.metaKey) : openRecordPage(record, e.ctrlKey || e.metaKey ? 'tab' : 'current'))}>
+            Open
+          </button>
+          {actions}
+        </div>
       </header>
-      <div className="nv-detail-actions">
-        <button type="button" className="button primary small" onClick={(e) => (onOpen ? onOpen(e.ctrlKey || e.metaKey) : openRecordPage(record, e.ctrlKey || e.metaKey ? 'tab' : 'current'))}>
-          Open
-        </button>
-        {actions}
-      </div>
       {facts.length > 0 && (
         <dl className="nv-detail-facts">
           {facts.map((f) => (
