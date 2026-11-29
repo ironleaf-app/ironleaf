@@ -621,3 +621,28 @@ h2.nv-detail-title {
     align-items: start;
   }
 }
+
+.nv-page-head .nv-page-name { text-wrap: balance; overflow-wrap: anywhere; }
+.nv-page-head .nv-page-lead { text-wrap: pretty; }
+.nv-page-head .nv-page-count, .nv-tab-count { font-variant-numeric: tabular-nums; }
+.nv-page-head .nv-page-actions { max-width: 100%; flex-wrap: wrap; }
+
+.nv-page-head .nv-page-icon, .nv-detail-head .nv-detail-icon {
+  background: var(--sel);
+  color: var(--accent-text);
+}
+.nv-page-head .nv-page-count {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  padding: var(--space-1) var(--space-2);
+}
+.nv-detail .nv-detail-facts {
+  padding: var(--space-3);
+  background: var(--bg-soft);
+  border-radius: var(--r-3);
+}
+.nv-tabs .nv-tab:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}

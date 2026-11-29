@@ -12,7 +12,7 @@ import { EditorView } from '@codemirror/view';
 import { findUnlinkedPhrase } from '../../../shared/markdown';
 import type { Prefs } from '../../../shared/prefs';
 import { docs } from '../state/docs';
-import { blockOf } from '../../../shared/blocks';
+import { matchesHeading, blockOf } from '../../../shared/blocks';
 import { onReveal, registerEditor, takeReveal, type NoteEditor as NoteEditorHandle } from '../state/layout';
 import { getState, useApp, usePrefs } from '../state/store';
 import { refreshPreview } from './live-preview';
@@ -74,7 +74,7 @@ function revealLine(view: EditorView, reveal: { line?: number; heading?: string 
   const text = view.state.doc.toString();
   const found = text.split('\n').findIndex((l) => {
     const h = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(l);
-    return !!h && h[1].toLowerCase() === want;
+    return !!h && matchesHeading(h[1], want);
   });
   // A block reference ([[Note#^id]]): the first line of the block its id names (V12, 28 Oct 2026).
   if (found >= 0) return found;

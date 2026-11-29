@@ -92,6 +92,13 @@ export function blockPlaces(text: string): BlockPlace[] {
   return out;
 }
 
+/** Markdown fragments commonly write a heading's spaces as dashes. */
+export function matchesHeading(title: string, fragment: string): boolean {
+  const name = title.trim().toLowerCase();
+  const want = fragment.trim().toLowerCase();
+  return name === want || name.replace(/[^\p{L}\p{N}_\s-]/gu, '').replace(/\s+/g, '-') === want;
+}
+
 /** The block ids a note carries. */
 export const blockIds = (text: string): string[] => blockPlaces(text).map((b) => b.id);
 

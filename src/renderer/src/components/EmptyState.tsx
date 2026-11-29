@@ -79,6 +79,15 @@ export function EmptyState({
             )}
           </div>
         )}
+        {fills && mod?.example && action && (
+          <details className="nv-empty-example">
+            <summary>Preview an example record</summary>
+            <div>
+              <strong>{mod.example.title}</strong>
+              <ul>{mod.example.lines.map((fact) => <li key={fact}>{fact}</li>)}</ul>
+            </div>
+          </details>
+        )}
         {children}
       </div>
     </div>

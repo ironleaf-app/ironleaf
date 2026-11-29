@@ -46,15 +46,17 @@
 /* Similar meaning (2 Nov 2026, 10.0): the paraphrase label beside a result's title, in the kit's quiet tag. */
 .sas-meaning { margin-left: 0; vertical-align: 1px; }
 .sas-snippet {
+  white-space: normal; overflow-wrap: anywhere;
   display: block; width: 100%; border: 0; background: none; padding: 0; font: inherit; text-align: left; cursor: pointer;
 }
 button.sas-snippet:hover { text-decoration: underline; text-underline-offset: 2px; }
 .sas-count { margin-left: auto; font-size: var(--fs-caption); color: var(--text-faint); font-weight: 500; flex: none; padding-top: 3px; }
 .sas-fold {
-  display: none; border: 0; background: none; padding: var(--space-1); border-radius: var(--r-2); cursor: pointer;
+  display: inline-grid; place-items: center; opacity: 0; pointer-events: none; border: 0; background: none; padding: var(--space-1); border-radius: var(--r-2); cursor: pointer;
   color: var(--text-faint); flex: none;
 }
-.srow2:hover .sas-fold, .sas-fold:focus-visible { display: inline-grid; place-items: center; }
+.srow2:hover .sas-fold, .srow2:focus-within .sas-fold { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .sas-fold { opacity: 1; pointer-events: auto; } }
 .sas-fold:hover { background: var(--bg-side); color: var(--text); }
 .sas-cmd { border: 0; background: none; width: 100%; font-family: inherit; color: var(--text); text-align: left; }
 .sas-groupbtn { border: 0; background: none; font-family: inherit; cursor: pointer; }

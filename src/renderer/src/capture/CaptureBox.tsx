@@ -2,6 +2,7 @@
 // voice, a file dropped in; the project it belongs to suggested and changeable in one click; saved with Ctrl + Enter,
 // then a confirmation with Open and Undo. Esc puts it away (what was typed stays for a couple of minutes).
 
+import { usePickerHover } from '../lib/usePickerHover';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chosenSuggestion, parseDue, planCapture, suggestProjects, type CaptureContext, type CaptureKind, type CaptureSaved, type ProjectSuggestion } from '../../../shared/capture';
 import { isFinished } from '../../../shared/finished';
@@ -504,9 +505,7 @@ function Picker({ projects, current, onPick, onClose }: { projects: CaptureConte
   }, [projects, find]);
   useEffect(() => setAt(0), [find]);
   // The arrowed row stays in sight in a long list (the picker's own rule, components/Picker.tsx).
-  useEffect(() => {
-    rows.current?.querySelector('.qc-picker-row.at')?.scrollIntoView({ block: 'nearest' });
-  }, [at]);
+  const hoverRow = usePickerHover(rows, '.qc-picker-row.at', at, setAt);
   return (
     <div className="qc-picker">
       <input
@@ -536,7 +535,7 @@ function Picker({ projects, current, onPick, onClose }: { projects: CaptureConte
       />
       <div className="qc-picker-list" role="listbox" ref={rows}>
         {list.map((p, i) => (
-          <button key={p.path} role="option" aria-selected={i === at} title={p.name} className={`qc-picker-row${i === at ? ' at' : ''}${p.path === current ? ' current' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => onPick(p.path)}>
+          <button key={p.path} role="option" aria-selected={i === at} title={p.name} className={`qc-picker-row${i === at ? ' at' : ''}${p.path === current ? ' current' : ''}`} onMouseEnter={() => hoverRow(i)} onClick={() => onPick(p.path)}>
             <span className={`qc-dot status-${(p.status ?? 'none').replace(/\s+/g, '-')}`} />
             <span className="qc-picker-name">{p.name}</span>
             {p.status && <span className="qc-picker-status">{p.status}</span>}

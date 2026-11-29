@@ -4,7 +4,7 @@
 // highlight tags are read, as exactly those), so the output is safe to put in the page.
 
 import katex from 'katex';
-import { blockOf, lineBlockId, withoutBlockId } from '../../../shared/blocks';
+import { matchesHeading, blockOf, lineBlockId, withoutBlockId } from '../../../shared/blocks';
 import { columnBlockAt, openColumns } from '../../../shared/page-columns';
 import createMarkdownIt, { type MarkdownIt, type StateBlock, type StateCore, type StateInline, type Token } from 'markdown-it';
 import footnote from 'markdown-it-footnote';
@@ -517,7 +517,7 @@ function makeRenderer(): MarkdownIt {
       token.attrJoin('class', 'external-link');
       token.attrSet('target', '_blank');
       token.attrSet('rel', 'noopener noreferrer');
-    } else if (!/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith('#')) {
+    } else if (!/^[a-z][a-z0-9+.-]*:/i.test(href) && href.length > 0 && href !== '#' && !href.startsWith('//')) {
       let decoded = href;
       try {
         decoded = decodeURI(href);
@@ -563,7 +563,7 @@ export function sectionOf(text: string, heading: string): string | null {
     if (fence) continue;
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(lines[i]);
     if (!h) continue;
-    if (start < 0 && h[2].toLowerCase() === want) {
+    if (start < 0 && matchesHeading(h[2], want)) {
       start = i;
       level = h[1].length;
     } else if (start >= 0 && h[1].length <= level) {

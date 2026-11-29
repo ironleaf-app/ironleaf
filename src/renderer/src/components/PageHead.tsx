@@ -66,8 +66,20 @@ export function PageProps({ facts }: { facts: { k: string; v: ReactNode; mark?: 
 export function PageTabs<T extends string>({ tabs, value, onChange, label }: { tabs: readonly (readonly [T, string, (number | null)?])[]; value: T; onChange(v: T): void; label: string }) {
   return (
     <div className="nv-tabs" role="tablist" aria-label={label}>
-      {tabs.map(([id, words, count]) => (
-        <button key={id} role="tab" type="button" aria-selected={value === id} className={`nv-tab${value === id ? ' is-on' : ''}`} onClick={() => onChange(id)}>
+      {tabs.map(([id, words, count], index) => (
+        <button key={id} role="tab" type="button" tabIndex={value === id ? 0 : -1} onKeyDown={(event) => {
+          let next: number;
+          switch (event.key) {
+            case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break;
+            case 'ArrowRight': next = (index + 1) % tabs.length; break;
+            case 'Home': next = 0; break;
+            case 'End': next = tabs.length - 1; break;
+            default: return;
+          }
+          event.preventDefault();
+          event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+          onChange(tabs[next][0]);
+        }} aria-selected={value === id} className={`nv-tab${value === id ? ' is-on' : ''}`} onClick={() => onChange(id)}>
           {words}
           {typeof count === 'number' ? <span className="nv-tab-count">{count}</span> : null}
         </button>

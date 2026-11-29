@@ -764,7 +764,7 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
                   </button>
                   {!isCollapsed(hit.path) &&
                     hit.snippets.slice(0, 2).map((s) => (
-                      <button key={s.line} className="s sas-snippet clip" onClick={(e) => openHit(hit.path, s.line, e.ctrlKey || e.metaKey)} title={`${plainLine(s.text, s.ranges).text} (line ${s.line + 1})`}>
+                      <button key={s.line} className="s sas-snippet" onClick={(e) => openHit(hit.path, s.line, e.ctrlKey || e.metaKey)} title={`${plainLine(s.text, s.ranges).text} (line ${s.line + 1})`}>
                         <Snippet text={s.text} ranges={s.ranges} host={host} />
                       </button>
                     ))}
@@ -825,7 +825,7 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
                             h.snippets.slice(0, 2).map((s, n) => (
                               <button
                                 key={n}
-                                className="s sas-snippet clip"
+                                className="s sas-snippet"
                                 onClick={(e) => {
                                   showFileHit(h, fileSorted, query, e.ctrlKey || e.metaKey ? 'tab' : 'current');
                                   onOpenResult();
@@ -879,7 +879,7 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
                           h.snippets.slice(0, 2).map((s) => (
                             <button
                               key={`${s.page ?? 0}:${s.line}`}
-                              className="s sas-snippet clip"
+                              className="s sas-snippet"
                               onClick={() => {
                                 openOcrHit(h, query);
                                 onOpenResult();

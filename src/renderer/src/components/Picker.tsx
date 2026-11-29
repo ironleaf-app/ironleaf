@@ -1,3 +1,4 @@
+import { usePickerHover } from '../lib/usePickerHover';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { EmptyState } from './EmptyState';
@@ -70,9 +71,7 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
       clearTimeout(timer);
     };
   }, [query]);
-  useEffect(() => {
-    list.current?.querySelector('.picker-row.selected')?.scrollIntoView({ block: 'nearest' });
-  }, [selected]);
+  const hoverRow = usePickerHover(list, '.picker-row.selected', selected, setSelected);
 
   const choose = (index: number, shift: boolean, mod: boolean) => {
     if (index < results.length) onPick(results[index], { shift, mod });
@@ -110,7 +109,7 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
             <Fragment key={item.id}>
               {item.section && (i === 0 || results[i - 1].section !== item.section) && <div className="picker-heading">{item.section}</div>}
               {more && i === own.length && <div className="picker-heading">{more.title}</div>}
-              <button className={`picker-row${i === selected ? ' selected' : ''}${item.sub ? ' has-sub' : ''}`} title={typeof item.label === 'string' ? item.label : undefined} onMouseMove={() => setSelected(i)} onClick={(e) => choose(i, e.shiftKey, e.ctrlKey || e.metaKey)}>
+              <button className={`picker-row${i === selected ? ' selected' : ''}${item.sub ? ' has-sub' : ''}`} title={typeof item.label === 'string' ? item.label : undefined} onMouseMove={() => hoverRow(i)} onClick={(e) => choose(i, e.shiftKey, e.ctrlKey || e.metaKey)}>
                 {item.lead ?? (item.icon && <Icon name={item.icon} size={15} className="picker-icon" />)}
                 {item.sub ? (
                   <span className="picker-two">
@@ -132,7 +131,7 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
           ))}
           {more?.note && query.trim().length >= (more.min ?? 2) && <div className="picker-note">{more.note}</div>}
           {extra && (
-            <button className={`picker-row extra${selected === results.length ? ' selected' : ''}`} title={typeof extra.label === 'string' ? extra.label : undefined} onMouseMove={() => setSelected(results.length)} onClick={() => extra.run()}>
+            <button className={`picker-row extra${selected === results.length ? ' selected' : ''}`} title={typeof extra.label === 'string' ? extra.label : undefined} onMouseMove={() => hoverRow(results.length)} onClick={() => extra.run()}>
               <Icon name="filePlus" size={15} className="picker-icon" />
               <span className="picker-label">{extra.label}</span>
             </button>

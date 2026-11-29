@@ -7,6 +7,7 @@ export interface ModuleFillsInfo {
   id: string;
   name: string;
   fills: string;
+  example?: { title: string; lines: string[] };
 }
 export const ModuleFills = createContext<ModuleFillsInfo | null>(null);
 
