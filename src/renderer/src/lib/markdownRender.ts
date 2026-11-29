@@ -517,7 +517,7 @@ function makeRenderer(): MarkdownIt {
       token.attrJoin('class', 'external-link');
       token.attrSet('target', '_blank');
       token.attrSet('rel', 'noopener noreferrer');
-    } else if (!/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith('#')) {
+    } else if (!/^[a-z][a-z0-9+.-]*:/i.test(href) && href.length > 0 && href !== '#' && !href.startsWith('//')) {
       let decoded = href;
       try {
         decoded = decodeURI(href);

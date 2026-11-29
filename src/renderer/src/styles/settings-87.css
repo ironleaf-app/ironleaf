@@ -520,3 +520,17 @@ h2.vprev-title { margin: 0; font: 650 var(--fs-section) / 1.25 var(--font-ui); l
 .ms-filters button[aria-pressed='true'] { background: var(--sel); color: var(--text-strong); font-weight: 600; }
 .ms-filters button:hover { background: var(--bg-hover); }
 .ms-filters button span { font-variant-numeric: tabular-nums; }
+
+/* Pack cards keep their outline and action positions in every interaction state. */
+.settings-card[data-section='packs'] .ms-list { max-width: none; gap: var(--space-2); }
+.settings-card[data-section='packs'] .packrow {
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  padding: var(--space-3);
+  align-self: start;
+}
+.settings-card[data-section='packs'] .packrow.is-on {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--sel) 45%, var(--bg)), var(--bg) 74%);
+  box-shadow: inset 3px 0 var(--accent-text);
+}
+.settings-card[data-section='packs'] .packrow:focus-within { border-color: var(--accent-text); }

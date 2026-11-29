@@ -6,6 +6,12 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 2.0.27 — 2026-11-29
+
+- Search keeps the match controls in place when the pointer or keyboard focus moves between results.
+- Reading view follows Markdown links to headings within the current note.
+- Pack settings highlight enabled packs, use the available width and clear prior suggestions when the vault changes. Page headings and actions wrap on narrow screens.
+
 ## 2.0.26 — 2026-11-28
 
 - Enabled packs appear in the sidebar as soon as they are switched on. Use More in a short window or Packs in the collapsed sidebar.

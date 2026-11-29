@@ -621,3 +621,8 @@ h2.nv-detail-title {
     align-items: start;
   }
 }
+
+.nv-page-head .nv-page-name { text-wrap: balance; overflow-wrap: anywhere; }
+.nv-page-head .nv-page-lead { text-wrap: pretty; }
+.nv-page-head .nv-page-count, .nv-tab-count { font-variant-numeric: tabular-nums; }
+.nv-page-head .nv-page-actions { max-width: 100%; flex-wrap: wrap; }

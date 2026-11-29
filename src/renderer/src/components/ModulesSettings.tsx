@@ -116,6 +116,7 @@ export function ModulesSettings({ reveal, revealAt }: { reveal?: string; revealA
     { id: 'available', label: 'Available', count: LIFE_MODULES.length - enabled },
   ] as const;
   const [offers, setOffers] = useState<ModuleOffer[]>([]);
+  useEffect(() => setOffers([]), [vault]);
   // The packs the vault shows it would use (the same read Today used to offer from): each off pack says why
   // under its line. Never again once put away.
   useEffect(() => {
