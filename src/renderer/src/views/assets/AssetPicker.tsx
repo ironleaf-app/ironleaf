@@ -1,6 +1,7 @@
 // Choosing an asset from anywhere (a note's "Picture from assets", a brand kit logo slot): the store as small tiles,
 // searchable, with the kinds to narrow it; the keys move and Enter chooses.
 
+import { usePickerHover } from '../../lib/usePickerHover';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ASSET_KINDS, filterAssets, isPicture, type AssetEntry, type AssetKind } from '../../../../shared/assets';
 import { Icon } from '../../components/Icon';
@@ -51,9 +52,7 @@ function PickerBody({ ask }: { ask: Ask }) {
   const items = useMemo(() => filterAssets(pool, { query, kind }, 'recent'), [pool, query, kind]);
   const kinds = ASSET_KINDS.filter((k) => pool.some((a) => a.kind === k.id));
   useEffect(() => setAt(0), [query, kind]);
-  useEffect(() => {
-    grid.current?.querySelector('.as-pick-tile.is-at')?.scrollIntoView({ block: 'nearest' });
-  }, [at]);
+  const hoverRow = usePickerHover(grid, '.as-pick-tile.is-at', at, setAt);
   const columns = () => {
     const el = grid.current;
     if (!el) return 1;
@@ -114,7 +113,7 @@ function PickerBody({ ask }: { ask: Ask }) {
         ) : (
           <div className="as-pick-grid" ref={grid} role="listbox" aria-label="Assets">
             {items.slice(0, SHOWN).map((a, i) => (
-              <button key={a.path} role="option" aria-selected={i === at} className={`as-pick-tile${i === at ? ' is-at' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => close(a)} title={a.path}>
+              <button key={a.path} role="option" aria-selected={i === at} className={`as-pick-tile${i === at ? ' is-at' : ''}`} onMouseEnter={() => hoverRow(i)} onClick={() => close(a)} title={a.path}>
                 <span className={`as-tile-art kind-${a.kind}${backdropClass(a)}`}>
                   <Thumb a={a} />
                 </span>

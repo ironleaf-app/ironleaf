@@ -48,7 +48,9 @@ test('Start from a template: Escape closes it, arrows walk it, the picked row ta
 test('Quick add’s project rows name themselves and keep the arrowed row in sight', () => {
   const box = read('src/renderer/src/capture/CaptureBox.tsx');
   assert.ok(box.includes('title={p.name}'), 'a clipped long name hovers whole');
-  assert.ok(box.includes("querySelector('.qc-picker-row.at')?.scrollIntoView({ block: 'nearest' })"), 'arrows never walk out of sight (the picker’s own rule)');
+  assert.ok(box.includes("usePickerHover(rows, '.qc-picker-row.at', at, setAt)"));
+  const picker = read('src/renderer/src/lib/usePickerHover.ts');
+  assert.ok(picker.includes("if (pointerRow.current !== selected) list.current?.querySelector(selector)?.scrollIntoView({ block: 'nearest' })"), 'arrowed rows scroll into view and pointer selection stays still');
   assert.ok(box.includes('(i + 1) % list.length'), 'down wraps past the last like the pickers');
   assert.ok(box.includes('(i - 1 + list.length) % list.length'), 'up wraps past the first');
 });

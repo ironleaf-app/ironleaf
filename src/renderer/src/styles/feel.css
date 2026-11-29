@@ -487,3 +487,31 @@ html :focus-visible {
   text-overflow: clip;
 }
 
+
+/* Opening a new pack shows its first action and a sample of the record it creates. */
+:root:root .nv-empty.is-page:has(.nv-empty-example) {
+  max-inline-size: var(--w-reading);
+  padding: var(--space-5);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+}
+.nv-empty-example {
+  align-self: stretch;
+  margin-block-start: var(--space-4);
+  border-block-start: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+.nv-empty-example summary {
+  cursor: pointer;
+  padding-block: var(--space-3);
+  color: var(--accent-text);
+}
+.nv-empty-example > div {
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 2px solid var(--accent-text);
+  background: var(--bg);
+}
+.nv-empty-example strong { color: var(--text-strong); }
+.nv-empty-example ul { padding-inline-start: var(--space-4); margin-block: var(--space-2) 0; }

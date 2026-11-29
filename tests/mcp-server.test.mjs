@@ -383,8 +383,9 @@ test('the stdio bridge: each stdin line posted to the running app, each answer o
 
 test('docs/MCP.md names every tool and every app', () => {
   const doc = readFileSync(path.join(root, 'docs', 'MCP.md'), 'utf8');
-  for (const name of M.LOCAL_MCP_TOOL_NAMES) assert.ok(doc.includes(`\`${name}\``), `${name} is in docs/MCP.md`);
-  assert.ok(doc.includes(`## The tools (${M.LOCAL_MCP_TOOL_NAMES.length})`), 'the count is right');
-  assert.ok(doc.includes(`all ${M.LOCAL_MCP_TOOL_NAMES.length} at Read and write`), 'the Read and write count agrees');
-  for (const app of ['Claude Desktop', 'Claude Code', 'Cursor', 'VS Code', 'ChatGPT desktop', 'Any other MCP app']) assert.ok(doc.includes(`### ${app}`), `${app} has its set-up`);
+  const reference = [...doc.matchAll(/^\| `([a-z][a-z0-9_]*)` \| (Read only|Read and write) \|/gm)];
+  assert.deepEqual(reference.map((row) => row[1]).sort(), [...M.LOCAL_MCP_TOOL_NAMES].sort(), 'each catalogue tool has exactly one reference row');
+  const readOnly = new Set(M.localMcpTools({ on: true, level: 'read' }).map(tool => tool.name));
+  for (const [, name, access] of reference) assert.equal(access, readOnly.has(name) ? 'Read only' : 'Read and write', name);
+  for (const app of ['Claude Desktop', 'Claude Code', 'Cursor', 'VS Code', 'ChatGPT custom apps', 'Any other MCP app']) assert.ok(doc.includes(`### ${app}`), `${app} has its set-up`);
 });

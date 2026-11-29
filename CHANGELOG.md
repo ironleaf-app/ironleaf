@@ -8,6 +8,7 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 
 ## 2.0.27 — 2026-11-29
 
+- Preview a sample record before adding your first one on supported pack start screens. Command, settings, capture and asset pickers keep their scroll position as you move the pointer across results.
 - Follow section links through all six heading levels and jump to named blocks in Reading. Use arrow keys, Home and End on shared page tabs. Pack cards adapt to the available pane, and record details give their facts a clearer reading area.
 - Search keeps the match controls in place when the pointer or keyboard focus moves between results.
 - Reading view follows Markdown links to headings within the current note.

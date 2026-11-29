@@ -113,7 +113,7 @@ export const MCP_SETUP_APPS: { id: McpSetupApp; name: string; file: string; word
   { id: 'claude-desktop', name: 'Claude Desktop', file: 'claude_desktop_config.json', words: 'Settings › Developer › Edit Config opens claude_desktop_config.json (Windows: %APPDATA%\\Claude, macOS: ~/Library/Application Support/Claude, Linux: ~/.config/Claude). Paste this in, then restart Claude Desktop.' },
   { id: 'cursor', name: 'Cursor', file: '.cursor/mcp.json', words: 'Paste into .cursor/mcp.json in the project (or ~/.cursor/mcp.json for every project), then restart Cursor.' },
   { id: 'vscode', name: 'VS Code', file: '.vscode/mcp.json in the project', words: 'Paste into .vscode/mcp.json in the project (or run MCP: Add Server), then restart VS Code.' },
-  { id: 'chatgpt', name: 'ChatGPT desktop', file: 'Settings › Connectors', words: 'ChatGPT adds MCP servers by URL (Settings › Connectors › Advanced › Developer mode, then Create). Switch on the local URL below and give it this address and token; ChatGPT apps that only reach the internet need a tunnel to this PC.' },
+  { id: 'chatgpt', name: 'ChatGPT custom apps', file: 'MCP endpoint', words: 'ChatGPT needs a reachable MCP endpoint. The local URL shown here is available only on this computer.' },
   { id: 'other', name: 'Other AI apps', file: 'its MCP settings', words: 'Any app that speaks MCP: run the command (stdio), or switch on the local URL and give it the address with the token as an Authorization: Bearer header.' },
 ];
 

@@ -78,5 +78,5 @@ export function ModulePage({ tab }: ModulePageProps) {
   const page = createElement(Page, { tab });
   const tour = createElement(ModuleTour, { module: info, link: false });
   const scrolled = id === 'meetings' ? page : createElement('div', { className: 'nv-page-scroll' }, page);
-  return createElement(ModuleFills.Provider, { value: { id, name: info.name, fills: info.fills } }, createElement(Fragment, null, header, scrolled, tour));
+  return createElement(ModuleFills.Provider, { value: { id, name: info.name, fills: info.fills, example: info.example } }, createElement(Fragment, null, header, scrolled, tour));
 }

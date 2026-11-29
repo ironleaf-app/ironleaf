@@ -6,6 +6,7 @@
 // Backups and sync, Keys, Models, Privacy and secrets, Agents, Plugins, Publish. The old sixteen sections fold into
 // these (lib/settingsSearch.ts maps every old id); nothing the person could do is lost. Every change applies at once.
 
+import { usePickerHover } from '../lib/usePickerHover';
 import { MicPicker } from '../views/MeetingRecorder';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { formatDate } from '../../../shared/dates';
@@ -1270,14 +1271,12 @@ function SettingsSearchBox({ query, onQuery, onMove, onGo }: { query: string; on
 /** What a search found: each setting with its group, the one chosen by the keys marked. */
 function SettingsResults({ query, hits, at, onAt, onGo }: { query: string; hits: SettingEntry[]; at: number; onAt(i: number): void; onGo(entry: SettingEntry): void }) {
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-  }, [at]);
+  const hoverRow = usePickerHover(list, '[aria-selected="true"]', at, onAt);
   if (!hits.length) return <EmptyState icon="search" title="No setting called that" line={`Nothing in Settings matches “${query.trim()}”. Try another word for it.`} />;
   return (
     <div className="set-results" id="set-results" role="listbox" aria-label="Settings found" ref={list}>
       {hits.map((h, i) => (
-        <button key={`${h.section}:${h.command ?? ''}:${h.title}`} type="button" role="option" aria-selected={i === at} className="set-hit" onMouseMove={() => i !== at && onAt(i)} onClick={() => onGo(h)}>
+        <button key={`${h.section}:${h.command ?? ''}:${h.title}`} type="button" role="option" aria-selected={i === at} className="set-hit" onMouseMove={() => hoverRow(i)} onClick={() => onGo(h)}>
           <span className="set-hit-words">
             <span className="set-hit-title">{h.title}</span>
             {h.hint && <span className="set-hit-hint">{h.hint}</span>}
