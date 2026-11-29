@@ -8,6 +8,7 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 
 ## 2.0.27 — 2026-11-29
 
+- Follow section links through all six heading levels and jump to named blocks in Reading. Use arrow keys, Home and End on shared page tabs. Pack cards adapt to the available pane, and record details give their facts a clearer reading area.
 - Search keeps the match controls in place when the pointer or keyboard focus moves between results.
 - Reading view follows Markdown links to headings within the current note.
 - Pack settings highlight enabled packs, use the available width and clear prior suggestions when the vault changes. Page headings and actions wrap on narrow screens.

@@ -424,16 +424,6 @@ h2.vprev-title { margin: 0; font: 650 var(--fs-section) / 1.25 var(--font-ui); l
   .settings-page .settings-card[data-section='privacy'] > .ps > :is(p, .ps-folders, .ps-suggest, .ps-access, .ps-counts) {
     break-before: avoid;
   }
-  /* Two readable columns at desktop widths, aligned at the top when a neighbour is expanded. */
-  .settings-page .settings-card[data-section='packs'] { max-inline-size: 1160px; }
-  .settings-page .settings-card[data-section='packs'] .ms-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
-    align-items: start;
-    column-gap: var(--space-6);
-    row-gap: 0;
-    max-width: none;
-  }
   /* Every command in columns: a name and its keys stay a hand's width apart. */
   .settings-page .settings-card[data-section='keys'] .keys-list {
     display: block;
@@ -530,7 +520,17 @@ h2.vprev-title { margin: 0; font: 650 var(--fs-section) / 1.25 var(--font-ui); l
   align-self: start;
 }
 .settings-card[data-section='packs'] .packrow.is-on {
-  background: linear-gradient(105deg, color-mix(in srgb, var(--sel) 45%, var(--bg)), var(--bg) 74%);
-  box-shadow: inset 3px 0 var(--accent-text);
+  background: color-mix(in srgb, var(--sel) 35%, var(--bg));
+  border-inline-start-color: var(--accent-text);
 }
 .settings-card[data-section='packs'] .packrow:focus-within { border-color: var(--accent-text); }
+
+.settings-page .settings-card[data-section='packs'] {
+  max-inline-size: 1160px;
+}
+.settings-page .settings-card[data-section='packs'] .ms-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: var(--space-2);
+}

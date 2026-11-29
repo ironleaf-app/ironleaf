@@ -4,6 +4,7 @@
 
 import { noteFontCss } from '../lib/noteFont';
 import { dictate, editorTarget } from '../lib/dictation';
+import { blockOf, matchesHeading } from '../../../shared/blocks';
 import { dailyPageTitle, dailyTitleWords, hidesFirstLine, noteKindOf, stripRepeatHeading } from '../../../shared/notes-list';
 import { displayTitle } from '../../../shared/markdown';
 import { setNoteProp } from '../../../shared/views';
@@ -375,11 +376,15 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode, tab.id],
   );
-  const jumpReading = (heading: string) => {
+  const readingTarget = useCallback((fragment: string) => {
     const box = readingScroll.current;
-    const el = box ? [...box.querySelectorAll('h1, h2, h3')].find((h) => h.textContent?.trim().toLowerCase() === heading.trim().toLowerCase()) : null;
-    el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  };
+    if (!box) return null;
+    const heading = [...box.querySelectorAll('h1, h2, h3, h4, h5, h6')].find((el) => matchesHeading(el.textContent ?? '', fragment));
+    if (heading) return heading;
+    const block = text && blockOf(text, fragment);
+    return block ? box.querySelector(`[data-line="${block.line}"]`) : null;
+  }, [text]);
+  const jumpReading = (heading: string) => readingTarget(heading)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   // A link to a named section goes there in Reading too (a5 doors, 6 Nov 2026: the tab keeps its mode, so a
   // heading link followed while reading opened in Reading and sat at the top — only the editor took its
   // reveal). A line lands on its drawn line, as the context rail's jumps do; at once, not gliding in.
@@ -388,14 +393,12 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
     if (!where) return;
     requestAnimationFrame(() => {
       if (where.heading) {
-        const box = readingScroll.current;
-        const el = box ? [...box.querySelectorAll('h1, h2, h3')].find((h) => h.textContent?.trim().toLowerCase() === where.heading!.trim().toLowerCase()) : null;
-        el?.scrollIntoView({ block: 'start' });
+        readingTarget(where.heading)?.scrollIntoView({ block: 'start' });
       } else if (where.line !== undefined) {
         readingScroll.current?.querySelector(`[data-line="${where.line}"]`)?.scrollIntoView({ block: 'start' });
       }
     });
-  }, [path]);
+  }, [path, readingTarget]);
   // Which note the shown text belongs to: on the commit where the path changes the text is still the
   // previous note's (its null comes next), and jumping then would spend the reveal on the old headings.
   const textPath = useRef(path);
