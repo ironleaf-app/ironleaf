@@ -1,6 +1,6 @@
 <h1 align="center">Ironleaf</h1>
 
-<p align="center"><b>Your work, your notes, your AI: plain Markdown files on your own computer, organised for you.</b></p>
+<p align="center"><b>Markdown notes, projects and meetings in one local-first desktop app.</b></p>
 
 <p align="center">
   <a href="https://github.com/ironleaf-app/ironleaf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ironleaf-app/ironleaf/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -11,58 +11,66 @@
 
 <p align="center">
   <a href="https://ironleaf.kaitiaki-it.com/download/"><b>Download Ironleaf</b></a> ·
+  <a href="https://ironleaf.kaitiaki-it.com/">Product tour</a> ·
   <a href="docs/MCP.md">Connect an AI</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="#how-ironleaf-is-funded">How it is funded</a>
 </p>
 
-![Today in Ironleaf: late and next tasks on the left, today's meetings and what needs you on the right](docs/images/today.png)
+![The Today dashboard in Ironleaf with due tasks, scheduled meetings and enabled packs in the sidebar](docs/images/today.png)
 
-Ironleaf is a free, open-source notes app for Windows and Linux. Your notes are ordinary Markdown files in a folder
-you choose: no lock-in, no account needed, readable by any text editor. On top of those files Ironleaf keeps your
-day, your projects, the people you work with and your meetings in order, and lets the AI you already use work with
-them, on your terms.
+Ironleaf is a free, open-source workspace for Windows and Linux. Choose a folder and keep your notes as
+ordinary Markdown files on your computer. From the same files, Ironleaf brings together your day, projects,
+meetings and the people you work with. You can use the personal app without an account.
 
-## What you get
+## What you can do
 
-- **Today**: what is late, what is next, today's meetings and what needs you, in one view.
-- **Projects**: status, health, next steps, waiting-on-others, decisions and risks, gathered from your notes.
-- **People**: everyone you work with, their meetings, the actions they owe you and the ones you owe them.
-- **Meetings with minutes**: record a meeting, get a transcript with speakers, then minutes with decisions and
-  actions that land on the right projects and people. Telling the speakers apart runs on your PC.
-- **Graph and canvas**: see how notes, projects and people connect; lay ideas out on boards saved as JSON Canvas.
-- **AI built in, on your own key or a local model**: a side chat beside every note, Ask (a question in the Ctrl+K
-  box, answered from your notes with its sources) and meeting minutes, on Anthropic, OpenAI, Gemini, Ollama or any OpenAI-compatible
-  endpoint. No Ironleaf middleman, and private notes never reach a model.
-- **MCP server with 81 tools**: Claude Desktop, Claude Code, ChatGPT desktop, Cursor, VS Code and other MCP apps can
-  search, read and (only if you allow it) change your notes. Every change is listed with Undo.
-- **Search by meaning and OCR**, on-device and offline; a quick switcher (Ctrl+O) and every command (Ctrl+K) from
-  the keyboard.
-- **Lives in the tray**: reminders, backups, sync and AI access carry on when the window is closed.
-- **Signed self-updates**: an update installs only if it is signed with Kaitiaki IT's release key.
-- **Plain Markdown files**: links, embeds, tags, properties, callouts and canvases that keep working in other
-  Markdown notes apps.
-- **Optional, paid: Ironleaf Sync and Teams**: end-to-end encrypted sync across your PCs, and shared team vaults.
-  They fund development; everything else is free.
+- **Plan and capture**. See due tasks and upcoming meetings in Today, tick tasks without opening each note,
+  and send quick captures to the Inbox for filing.
+- **Run projects**. Keep next steps, people, risks, dates and decisions together. Open the source note from a
+  linked task or meeting decision.
+- **Take a meeting from prep to follow-up**. Schedule from the project, prepare the agenda, record and transcribe,
+  capture decisions and assigned tasks, then review a Weekly update or save individual email drafts.
+  AI-generated minutes require a configured model. Sending requires a connected mail host.
+- **Turn on the Packs you need**. Enabled packs appear in the sidebar and link back to their own settings.
+  See [the complete pack list](#packs) below.
+- **Write and find**. Use links, properties, tags and Live Preview, find notes by text or meaning, or arrange
+  them in the graph, timeline and JSON Canvas boards. Open the quick switcher (Ctrl+O) or find
+  every command (Ctrl+K).
+- **Use an assistant on your terms**. Ask questions with sources, look up decisions and work across enabled
+  packs. Run built-in Pack actions locally, even without a model. With approval enabled, review and edit a
+  proposed action before applying it. Connect a compatible external assistant through MCP if you choose.
 
 <table>
   <tr>
-    <td width="50%"><img alt="A meeting with its minutes, decisions, actions and transcript" src="docs/images/meeting-minutes.png"></td>
-    <td width="50%"><img alt="Projects: a list with health and due dates, the selected project's actions, meetings and people" src="docs/images/projects.png"></td>
+    <td width="50%"><img alt="Meetings with notes, decisions, questions and assigned actions" src="docs/images/meeting-minutes.png"></td>
+    <td width="50%"><img alt="A project page with its status, next steps and linked people" src="docs/images/projects.png"></td>
   </tr>
   <tr>
-    <td align="center">Meetings: minutes, decisions and actions from the transcript</td>
-    <td align="center">Projects: health, actions, people and decisions in one place</td>
+    <td align="center">Meetings, through to follow-up</td>
+    <td align="center">Project status and next steps</td>
   </tr>
   <tr>
-    <td colspan="2"><img alt="The graph: notes grouped by area, one meeting's connections highlighted" src="docs/images/graph.jpg"></td>
+    <td width="50%"><img alt="Packs settings and enabled packs in the sidebar" src="docs/images/packs.png"></td>
+    <td width="50%"><img alt="The assistant shows editable fields for a meeting before applying the proposed action" src="docs/images/assistant.png"></td>
   </tr>
   <tr>
-    <td colspan="2" align="center">The graph: how your notes, projects, people and meetings connect</td>
+    <td align="center">Choose the packs that appear in your workspace</td>
+    <td align="center">Review a proposed pack action in the assistant</td>
   </tr>
 </table>
 
-<sub>Screenshots use a made-up sample vault; every name and company in them is fictional.</sub>
+[See the graph in Ironleaf](docs/images/graph.jpg). All screenshots use a fictional sample vault. The assistant example uses a scripted demo model.
+
+## Packs
+
+| For | Packs |
+| --- | --- |
+| Daily life | Health, Family, Money, Papers, House, Cars, Trips, Goals, Lists |
+| Work | Career, Meetings, Weekly, Sites, Suppliers, Business, Systems, Publications |
+
+Choose packs under **Settings › Packs**. Turning a pack off hides its workspace and keeps its files.
+From an enabled pack, open **Pack settings** for its own controls or **Pack actions** for the assistant.
 
 ## Download
 
@@ -96,11 +104,13 @@ npm test               # everything, including the UI walks that start the built
 
 ## Connect an AI over MCP
 
-Settings › Connect an AI switches the MCP server on (off by default; Read only until you choose Read and write).
-Two ways in: the `ironleaf mcp` command (stdio) for apps that start a server, or the local URL
-(`http://127.0.0.1:47731/mcp` with a token) for apps that take an address. Set-up for Claude Desktop, Claude Code,
-Cursor, VS Code and ChatGPT desktop, and the list of all 81 tools, are in **[docs/MCP.md](docs/MCP.md)**. Private
-notes and secrets are never served, and nothing leaves your machine unless the AI app you connect sends it.
+The built-in assistant supports Anthropic, OpenAI, Google Gemini, Ollama and compatible endpoints.
+Choose a provider in **Settings › AI**. Note privacy controls and chat scope limit the context sent to that provider.
+
+For external assistants, use **Settings › Connect an AI**. The MCP server starts disabled and defaults
+to read-only when enabled. Clients can connect using the `ironleaf mcp` command or a token-protected
+loopback URL. Read-and-write access is optional. Private notes and secrets are excluded.
+See the [MCP setup and tool reference](docs/MCP.md) for supported clients, permissions and activity history.
 
 ## How Ironleaf is funded
 

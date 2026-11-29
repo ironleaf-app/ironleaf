@@ -1,8 +1,8 @@
 # Connect an AI: Ironleaf's MCP server
 
-Ironleaf serves your library to any AI app that speaks the Model Context Protocol (MCP): Claude Desktop, Claude
-Code, Cursor, VS Code, ChatGPT desktop and others. Nothing else needs to be installed, and nothing leaves this PC
-except what the AI app you connect sends to its own service.
+Ironleaf makes permitted notes and actions available to compatible Model Context Protocol (MCP) clients.
+See the setup sections below for local clients and supported transports. An external AI app may send
+the content it reads to its own service.
 
 Renamed from NeuralVault (20 Nov 2026): set-ups made before the rename keep working. The `neuralvault` command
 (`neuralvault mcp`) stays on the PATH beside `ironleaf`, and `neuralvault://note/<path>` resource links are still read.
@@ -12,8 +12,8 @@ New set-ups use `ironleaf`; the server now calls itself `ironleaf` (`serverInfo.
 - **Read only** (the default) serves the tools that look things up. **Read and write** also serves the tools that
   make and change things.
 - **Private notes and Secrets are never reachable**, at either level.
-- **Every change is listed** in Settings › Connect an AI › What agents did, with Undo. Deleting goes to the Bin, and
-  File recovery keeps earlier versions of every note.
+- Review agent activity in **Settings › Connect an AI › What agents did**. Recent changes show Undo where available.
+  Deleted notes go to the Bin, and File recovery keeps earlier versions.
 - Left out on purpose: chat, and deleting a whole folder.
 
 ## Two ways in
@@ -21,7 +21,7 @@ New set-ups use `ironleaf`; the server now calls itself `ironleaf` (`serverInfo.
 | Way | For | How it is protected |
 | --- | --- | --- |
 | **stdio**: the app runs `ironleaf mcp` | Claude Desktop, Claude Code, Cursor, VS Code, anything that starts a command | Only programs running as you on this PC can start it. |
-| **Local URL**: `http://127.0.0.1:47731/mcp` (Streamable HTTP) | ChatGPT desktop and any app that connects by URL | Listens on 127.0.0.1 only, and every request must carry your token (`Authorization: Bearer <token>`). Off until you switch on Local URL. |
+| **Local URL**: `http://127.0.0.1:47731/mcp` (Streamable HTTP) | Compatible local clients that connect by URL | Listens on 127.0.0.1 only, and every request must carry your token (`Authorization: Bearer <token>`). Off until you switch on Local URL. |
 
 `ironleaf mcp` is a small bridge: it passes each message to the Ironleaf running on this PC (starting it when
 it isn't running), so the AI app always sees the library you have open. On Windows the command is `ironleaf` (`neuralvault` also works)
@@ -97,12 +97,11 @@ By URL: `{ "mcpServers": { "ironleaf": { "url": "http://127.0.0.1:47731/mcp", "h
 
 By URL: `{ "servers": { "ironleaf": { "type": "http", "url": "http://127.0.0.1:47731/mcp", "headers": { "Authorization": "Bearer <token>" } } } }`.
 
-### ChatGPT desktop
+### ChatGPT custom apps
 
-ChatGPT adds MCP servers by URL: Settings › Connectors › Advanced › Developer mode, then Create. Switch on
-**Local URL** in Ironleaf and give ChatGPT the address `http://127.0.0.1:47731/mcp` with the token as a Bearer
-token. A ChatGPT that only reaches servers on the internet (not this PC) needs a tunnel to this PC; Ironleaf does
-not make one.
+ChatGPT custom apps require a reachable MCP endpoint. Ironleaf’s Local URL stays on the computer running
+Ironleaf. See [OpenAI’s current MCP connection requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+for compatible connection options.
 
 ### Any other MCP app
 
@@ -135,9 +134,9 @@ printf '%s\n' \
 `isError: true` and plain words. While Connect an AI is off the read tools still list (so set-up reads right) and
 every call is refused with where to switch it on. More than 10 changes in one call are refused: split them.
 
-## The tools (86)
+## Tool reference
 
-40 at Read only; all 86 at Read and write. A path is the note's path in the library
+The live `tools/list` response reflects your access level and enabled packs. A path is the note's path in the library
 (`Notes/Oven service.md`) or its title.
 
 ### Notes
@@ -277,8 +276,8 @@ instructions only when a job needs them.
 
 ### Records and packs
 
-Each pack you have switched on (Settings › Packs) adds its own record tools (list, read, add, change), served at
-the same two levels. They appear in `tools/list` as soon as the pack is on.
+Enabled packs can add read and write tools. Check `tools/list` for the tools currently available to your
+client. Inside Ironleaf, **Pack actions** opens the local action form for the pack you are using.
 
 ## Where it lives in the code
 
