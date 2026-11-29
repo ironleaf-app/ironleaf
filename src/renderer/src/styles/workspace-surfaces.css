@@ -215,3 +215,8 @@ header.nv-page-head.nv-page-head,
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+/* A list and its open record share the same title baseline above the panes. */
+.nv-page[data-has-panes] > header.nv-page-head {
+  margin-block-start: 0;
+  border-block-start: 0;
+}
