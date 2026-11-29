@@ -22,6 +22,8 @@ import { embedShortTexts } from './meaning-service';
 import { MEANING_STATUS_QUIET, RERANK_MAX, RERANK_MAX_TEXT_CHARS, type MeaningStatus } from '../shared/meaning';
 import { OcrQueue, OcrStore, WindowsOcrEngine, ocrFileText, ocrPageState, searchOcr, type OcrEngine, type OcrQueueFile } from './ocr';
 import { isOcrImage, OCR_LIMITS } from '../shared/ocr';
+import { officePreview } from './office-preview';
+import { canPreviewOffice } from '../shared/office-preview';
 import { attachmentText, PdfReader, readFileText, type PdfJsFiles } from './doc-text';
 import { registerNotebook } from './notebook';
 import { calendarList, calendarRange, calendarToday, calendarWrite } from './calendar';
@@ -3668,6 +3670,17 @@ reminders. */
 
     // Files and folders: the file list, notes and canvases as text, new ones with free names, moves with links kept.
     handle('files:list', () => requireVault().listAll());
+    handle('file:office-preview', async (file: unknown, project: unknown) => {
+      if (typeof file !== 'string' || !canPreviewOffice(file)) throw new Error('Select a Word document, presentation or workbook.');
+      const folder = project == null ? requireVault().root : pcFolderOf(project);
+      if (!folder) throw new Error('The document folder is unavailable.');
+      const realFolder = await fsp.realpath(folder);
+      const abs = await fsp.realpath(insideFolder(realFolder, cleanRel(file)));
+      insideFolder(realFolder, path.relative(realFolder, abs));
+      const stat = await fsp.stat(abs);
+      if (!stat.isFile() || stat.size > 60 * 1024 * 1024) throw new Error('This file is too large for the reading view.');
+      return officePreview(await fsp.readFile(abs), path.extname(file).slice(1).toLowerCase());
+    });
     handle('file:read-text', (rel: unknown) => requireVault().readText(rel));
     // A canvas, drawing, or view opened in the editor: its words with the fingerprint its saves pass back.
     handle('file:open-text', (rel: unknown) => requireVault().readTextForEdit(rel));

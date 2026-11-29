@@ -11,6 +11,7 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 - Reports, proposals, one-pagers, handouts, posters and slides use shared editorial and page construction rules. Long notes supply evidence from across the record, including later updates.
 - The designer checks page boundaries and flags a heading separated from its content. PDF export checks for unresolved overflow, overlap and incorrect page counts.
 - Editable Word exports use the composed pages and preserve their order, tables and headings. Slides retain their designed PowerPoint layout.
+- PDFs open fitted to the whole page. The native reading view displays Word headings, images and tables, workbook sheets with their columns, and slide text with a slide selector.
 
 ## 2.0.29 — 2026-11-29
 

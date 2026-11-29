@@ -936,3 +936,13 @@
 .folder-file-content .fh-text {
   padding: var(--space-5) 32px;
 }
+
+.office-reader { width: 100%; min-width: 0; height: 100%; text-align: start; overflow: auto; background: var(--bg-side); padding: var(--space-4); box-sizing: border-box; }
+.office-picker { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.office-picker select { max-width: 100%; }
+.office-paper, .office-grid { margin-inline: auto; padding: clamp(var(--space-4), 3vw, var(--space-7)); background: var(--bg-raised); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-3); max-width: 82ch; overflow: auto; }
+.office-paper :is(img,table) { max-width: 100%; }
+.office-paper img { height: auto; }
+.office-grid { max-width: none; }
+.office-grid table { border-collapse: collapse; }
+.office-grid td { border: 1px solid var(--border); padding: var(--space-2); white-space: pre-wrap; font-variant-numeric: tabular-nums; }

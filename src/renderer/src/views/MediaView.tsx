@@ -1,3 +1,5 @@
+import { OfficeReader } from '../components/OfficeReader';
+import { canPreviewOffice } from '../../../shared/office-preview';
 // Pictures, PDFs, sound and video among the notes, shown in their tab. PDFs open in Ironleaf's own reader, with
 // highlights and notes (views/pdf/PdfView.tsx; 19 Oct 2026, 5.0.0), no longer in Chromium's built-in viewer.
 // A picture opened from search (9.0 w123ocr) marks the found words where they sit in it.
@@ -82,6 +84,8 @@ function OtherMedia({ tab }: { tab: TabState }) {
               <span key={i} className="media-mark" aria-hidden style={{ left: `${b[0] * 100}%`, top: `${b[1] * 100}%`, width: `${b[2] * 100}%`, height: `${b[3] * 100}%` }} />
             ))}
           </span>
+        ) : canPreviewOffice(path) ? (
+          <OfficeReader file={path} />
         ) : isAudio(path) ? (
           <div className="media-audio">
             <Icon name="audio" size={42} />
