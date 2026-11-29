@@ -270,6 +270,24 @@ function check(rows, size) {
   assert.ok(spread(settings, 'titleTop') <= 1, `Settings titles stay put among themselves ${tag}`);
 }
 
+async function checkSettingsRail(h, section) {
+  const rail = await h.browser.ev(`(() => {
+    const nav = document.querySelector('.settings-nav');
+    const body = document.querySelector('.settings-body');
+    const field = nav.querySelector('input').getBoundingClientRect();
+    const box = nav.getBoundingClientRect();
+    return {
+      radius: parseFloat(getComputedStyle(nav).borderTopLeftRadius),
+      start: field.left - box.left,
+      end: box.right - field.right,
+      gap: body.getBoundingClientRect().left - box.right,
+      overflow: body.scrollWidth - body.clientWidth
+    };
+  })()`);
+  assert.ok(rail.radius >= 6 && rail.start >= 8 && rail.end >= 8 && rail.gap >= 12 && rail.overflow <= 1,
+    `Settings/${section} keeps its rounded rail, search insets and content gutter: ${JSON.stringify(rail)}`);
+}
+
 test('every room shares one column and one title place at 3456x1408', { timeout: 600000 }, async () => {
   const h = await harness();
   const rows = await walk(h, ROOMS, [3456, 1408]);
@@ -279,6 +297,7 @@ test('every room shares one column and one title place at 3456x1408', { timeout:
     await sleep(900);
     const m = await h.browser.ev(MEASURE_JS);
     assert.ok(!m.error, `Settings/${sec} shows its page: ${m.error ?? ''}`);
+    await checkSettingsRail(h, sec);
     rows.push({ room: `Settings/${sec}`, ...m });
   }
   check(rows, [3456, 1408]);
@@ -293,6 +312,7 @@ test('every room shares one column and one title place at 1219x709', { timeout: 
     await sleep(900);
     const m = await h.browser.ev(MEASURE_JS);
     assert.ok(!m.error, `Settings/${sec} shows its page: ${m.error ?? ''}`);
+    await checkSettingsRail(h, sec);
     rows.push({ room: `Settings/${sec}`, ...m });
   }
   check(rows, [1219, 709]);
@@ -305,7 +325,7 @@ test('the middle window agrees too (1920x1117, one room of each shape)', { timeo
   check(rows, [1920, 1117]);
 });
 
-test("notes rows end their dates at the divider and Tick all", { timeout: 600000 }, async () => {
+test("note selection gives the checkbox and date an inset and aligns Tick all", { timeout: 600000 }, async () => {
   const h = await harness();
   await h.browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1117, deviceScaleFactor: 1, mobile: false });
   await openRoom(h, 'Notes');
@@ -320,9 +340,11 @@ test("notes rows end their dates at the divider and Tick all", { timeout: 600000
     range.selectNodeContents(tick);
     const words = range.getClientRects();
     const textRight = words.length ? words[words.length - 1].right : null;
-    return { dateRight: date.right, rowRight: row.getBoundingClientRect().right, tickRight: textRight };
+    const box = row.getBoundingClientRect();
+    const check = row.querySelector('input[type="checkbox"]').getBoundingClientRect();
+    return { end: box.right - date.right, start: check.left - box.left, dateRight: date.right, tickRight: textRight };
   })()`);
   assert.ok(!m.error, m.error ?? '');
-  assert.ok(Math.abs(m.dateRight - m.rowRight) <= 1, `the date ends at the divider (${m.dateRight} vs ${m.rowRight})`);
-  assert.ok(Math.abs(m.tickRight - m.rowRight) <= 1, `Tick all ends at the divider (${m.tickRight} vs ${m.rowRight})`);
+  assert.ok(m.start >= 6 && m.end >= 6 && Math.abs(m.start - m.end) <= 1, `balanced selection insets (${m.start}, ${m.end})`);
+  assert.ok(Math.abs(m.tickRight - m.dateRight) <= 1, `Tick all aligns with the dates (${m.tickRight} vs ${m.dateRight})`);
 });

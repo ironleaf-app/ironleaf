@@ -153,6 +153,28 @@ test('area heads, gallery, rows, gantt, section heads and filters keep their roo
     assert.ok(m.gbarW >= 40, `a sliver bar stays clickable (saw ${m.gbarW}px)`);
     assert.ok(m.spread <= 20 && m.spread2 <= 20, `section-head buttons cluster right (saw gaps ${m.spread}/${m.spread2}px)`);
     assert.ok(Math.abs(m.selRow) <= 4, `the meetings filter sits in the chips row (saw ${m.selRow}px below)`);
+    const selection = await ev(`(() => {
+      const list = document.createElement('div');
+      list.className = 'app';
+      document.body.append(list);
+      for (const title of ['First', 'Middle', 'Last']) {
+        const row = document.createElement('button');
+        row.className = 'trow';
+        row.textContent = title;
+        list.append(row);
+      }
+      const [, selected, next] = list.children;
+      const line = (row) => getComputedStyle(row).borderTopColor;
+      const before = selected.getBoundingClientRect().height;
+      const resting = line(next);
+      selected.setAttribute('aria-current', 'true');
+      const result = [line(selected), line(next), selected.getBoundingClientRect().height - before];
+      selected.removeAttribute('aria-current');
+      return [...result, resting === line(next), resting];
+    })()`);
+    assert.deepEqual(selection.slice(0, 4), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 0, true],
+      'selection clears both touching hairlines without moving the row, then restores the divider');
+    assert.notEqual(selection[4], 'rgba(0, 0, 0, 0)', 'resting rows in the plain list retain a divider');
     ws.close();
   } finally {
     child.kill('SIGKILL');

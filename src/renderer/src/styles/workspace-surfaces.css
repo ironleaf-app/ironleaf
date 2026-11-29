@@ -119,13 +119,10 @@
   --workspace-line: color-mix(in oklab, var(--border) 76%, var(--accent-text));
   --workspace-edge: inset 0 1px 0 color-mix(in oklab, var(--bg-raised) 75%, transparent);
 }
-.sidebar.left:is(.places-side,.side,.rail), .settings-page nav.settings-nav {
+.sidebar.left:is(.places-side,.side,.rail) {
   background: linear-gradient(165deg, var(--workspace-surface), var(--bg-side) 70%);
 }
-header.nv-page-head.nv-page-head,
-.vpage .w2a-head,
-.pj-folio .pj-stickhead .nv-hero,
-.settings-page .workspace-settings-head {
+.pj-folio .pj-stickhead .nv-hero {
   background: linear-gradient(108deg, var(--workspace-surface), var(--bg-raised) 78%);
   border: 1px solid var(--workspace-line);
   border-inline-start: 3px solid var(--accent-text);
@@ -134,6 +131,28 @@ header.nv-page-head.nv-page-head,
   margin-block: var(--space-4);
   box-shadow: var(--workspace-edge);
 }
+/* Settings navigation is a separate inset surface. Keep a gutter outside it
+   and space inside it for the search field and keyboard focus rings. */
+.settings.settings-page { column-gap: clamp(var(--space-3), 1.25vw, var(--space-5)); }
+.settings-page nav.settings-nav {
+  box-sizing: border-box;
+  width: clamp(176px, 16vw, 220px);
+  padding: var(--space-3);
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--r-4);
+  background: linear-gradient(155deg, var(--workspace-surface), var(--bg-side));
+  box-shadow: var(--workspace-edge);
+  max-height: calc(100dvh - 8rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scroll-padding-block: var(--space-3);
+}
+.settings-page nav.settings-nav button[aria-current='page'] svg { color: inherit; }
+.settings-page .settings-card .setting-row {
+  border-radius: 0;
+}
+.settings-page .settings-card .setting-row:hover { background: transparent; }
+.settings-page .workspace-settings-head { margin-block-end: var(--space-5); }
 .settings-page .workspace-settings-head h1 {
   margin: 0;
   font: 650 var(--fs-page)/1.12 var(--font-ui);
@@ -187,15 +206,14 @@ header.nv-page-head.nv-page-head,
   border-color: var(--workspace-line);
   box-shadow: var(--e-3);
 }
-.overlay :is(.dialog,.dlg) > :is(header,h2:first-child),
 .nv-split-side .nv-detail-head {
   background: linear-gradient(110deg,var(--workspace-surface),var(--bg-raised));
   border-radius: var(--r-3);
   padding: var(--space-3);
 }
-.overlay :is(.dialog,.dlg) :is(.dialog-actions,footer) {
-  border-block-start: 1px solid var(--workspace-line);
-  padding-block-start: var(--space-3);
+.overlay :is(.dialog,.dlg) .dialog-actions {
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 .nv-split.is-three .nv-split-context { background-color: var(--bg-soft); }
 .canvas-view .cv-toolbar button.active,
@@ -215,17 +233,52 @@ header.nv-page-head.nv-page-head,
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-/* The wide frame supplies its own top inset. PageHead supplies it directly
-   on the other rooms. Keep the same title position when switching rooms. */
-.vpage.wide > .w2a-head,
-.nv-page > header.nv-page-head {
-  margin-block-start: 0;
-  border-block-start: 0;
+/* Standard pages share an open title area. Their frame already provides the
+   outer inset; only inset panels draw a perimeter. */
+.nv-page-head .nv-page-actions, .vpage .w2a-head {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
 }
-.vpage.wide > .w2a-head { padding-block-start: 0; }
-.nv-page:not([data-has-panes]) > header.nv-page-head { padding-block-start: var(--page-pad-top); }
-.vpage.wide > .w2a-head { padding-block-end: 0; }
-.nv-page:is(.p87,.w3b-page) > header.nv-page-head {
-  padding-inline-start: 0;
-  border-inline-start: 0;
+
+/* Hairlines between rounded list rows used to trace the corners of the
+   highlight. Let spacing separate interactive records; keep section and
+   table rules. Transparent borders preserve row height across states. */
+.nv-split :is(button.trow.w2b-row, .w2b-rowwrap, .meeting-entry:not(.meeting-brief), .trow.w2a-rowbtn),
+.nv-split :is(button.trow.w2b-row, .w2b-rowwrap, .meeting-entry, .trow.w2a-rowbtn) + :is(button.trow.w2b-row, .w2b-rowwrap, .meeting-entry:not(.meeting-brief), .trow.w2a-rowbtn) {
+  border-block-start-color: transparent;
+}
+.w2b-rowwrap:is(:hover,.is-active) > button.trow.w2b-row {
+  background: transparent;
+}
+.meeting-entry:not(.meeting-brief) > button.trow.w2b-row {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+}
+@container (max-width: 27rem) {
+  .meeting-entry:not(.meeting-brief) > button.trow.w2b-row {
+    grid-template-columns: auto minmax(0,1fr);
+  }
+  .meeting-entry:not(.meeting-brief) .w2b-tag { grid-column: 2; justify-self: start; margin-inline-start: 0; }
+}
+
+.nv-detail-head { align-items: center; flex-wrap: wrap; }
+.nv-detail-head .nv-detail-words { flex: 1 1 12rem; }
+.nv-detail-head .nv-detail-actions { align-items: center; margin-inline-start: auto; }
+.nv-detail-head .nv-detail-actions > button { max-inline-size: 100%; }
+
+/* Today, Tasks and pack lists share trow. The following row owns the
+   separator below a selected row, so both edges respond together. */
+.app .trow:is(:hover,:focus-visible,.is-active,[aria-current="true"],[aria-selected="true"]),
+.app .trow:is(:hover,:focus-visible,.is-active,[aria-current="true"],[aria-selected="true"]) + .trow {
+  border-block-start-color: transparent;
+}
+/* A departing hairline must not linger across the new highlight. */
+.app .trow { transition-property: background-color, box-shadow; }
+
+/* Leave room inside the highlight for the first control and last date.
+   The bulk action shares the dates' inner edge. */
+.nv-split-main .w2b-card > button.w2b-row,
+.nv-split-main .w2b-rowwrap {
+  padding-inline: var(--space-2);
 }

@@ -1304,8 +1304,8 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
               <>
                 <div className="glabel w2b-group w2b-section">Past meetings</div>
                 <div className="card w2b-card">
-                  {foundPast.map((m, i) => (
-                    <MeetingRow key={m.path} m={m} today={view.today} upcoming={false} featured={i === 0} selected={m.path === pickedPath} />
+                  {foundPast.map((m) => (
+                    <MeetingRow key={m.path} m={m} today={view.today} upcoming={false} selected={m.path === pickedPath} />
                   ))}
                 </div>
               </>
