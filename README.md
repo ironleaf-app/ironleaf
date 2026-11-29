@@ -35,7 +35,8 @@ meetings and the people you work with. You can use the personal app without an a
 - **Turn on the Packs you need**. Enabled packs appear in the sidebar and link back to their own settings.
   See [the complete pack list](#packs) below.
 - **Write and find**. Use links, properties, tags and Live Preview, find notes by text or meaning, or arrange
-  them in the graph, timeline and JSON Canvas boards.
+  them in the graph, timeline and JSON Canvas boards. Open the quick switcher (Ctrl+O) or find
+  every command (Ctrl+K).
 - **Use an assistant on your terms**. Ask questions with sources, look up decisions and work across enabled
   packs. Run built-in Pack actions locally, even without a model. With approval enabled, review and edit a
   proposed action before applying it. Connect a compatible external assistant through MCP if you choose.
