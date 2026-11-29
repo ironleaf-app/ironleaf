@@ -1,3 +1,4 @@
+import { canPreviewOffice } from '../../../shared/office-preview';
 // A file in a project's folder, in its own tab (t239, 12 Nov 2026): the full document viewer, the same wherever the
 // file is opened from — its facts (status, signer, versions) at the top, then the file itself. Pictures, PDFs, video
 // and recordings show as they are; Markdown, text and tables read; Word, Excel and PowerPoint show as their words
@@ -92,7 +93,7 @@ export function FolderFileView({ tab }: { tab: TabState }) {
   }, [split?.project, split?.rel, name, entry?.doc.more, fileNodes, revision]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!split) return <div className="media-view"><PageError title="That file couldn’t be opened" explainer="The tab no longer says which file it showed." retry={() => setFailed((f) => f)} /></div>;
   const kind = viewerFor(ext);
-  const wordsKind = kind === 'office' && !remote;
+  const wordsKind = kind === 'office' && !remote && (!!query || !canPreviewOffice(name));
   const openDefault = () => void window.nv.projects.openFile(split.project, split.rel).catch(showError);
   const menu = (): MenuItem[] => [
     ...(remote ? [] : [{ label: 'Open in its program', icon: 'external' as const, run: openDefault }]),

@@ -1,3 +1,5 @@
+import { OfficeReader } from '../../components/OfficeReader';
+import { canPreviewOffice } from '../../../../shared/office-preview';
 // A file of the project's folder, shown beside the list when chosen: pictures, PDFs (Chromium's own viewer, as a PDF opens
 // in a tab), video and recordings, Markdown read as a note, text and CSV tables; an Office file shows its card (it opens in
 // its program). Its description (in the project's Documents) is edited here. "Open" shows it large over the page.
@@ -127,6 +129,7 @@ export function FileView({ project, folder, file, big, place = 'the remote compu
   const rows = useMemo(() => (kind === 'csv' && text ? csvRows(text.text, big ? 200 : 60) : []), [kind, text, big]);
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [url]);
+  if (!remote && canPreviewOffice(file.name)) return <OfficeReader file={file.rel} project={project} modified={file.modified} />;
   if (broken) return remote ? <RemoteCard file={file} place={place} words="This file couldn’t be shown here." /> : <Card file={file} project={project} folder={folder} words="This file couldn’t be shown here." />;
   if (remotePdf) return <PdfPages load={() => window.nv.projects.fileBytes(project, file.rel)} name={`${project}|${file.rel}|${file.modified}|${file.size}`} big={big} onFail={() => setBroken(true)} />;
   if (shownItself && remote && url === undefined) return <div className={`pf-view pf-loading pf-view-${kind}`} aria-label={`Fetching ${file.name} from ${place}…`} />;

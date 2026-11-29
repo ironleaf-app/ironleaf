@@ -147,6 +147,7 @@ const api = {
     list: () => invoke<FileList>('files:list'),
     /** A note or a file named by a link. */
     resolve: (target: string, from?: string) => invoke<string | null>('file:resolve', target, from),
+    officePreview: (file: string, project?: string) => invoke<import('../shared/office-preview').OfficePreview>('file:office-preview', file, project),
     readText: (path: string) => invoke<string>('file:read-text', path),
     /** A canvas, drawing, or view opened in the editor: its words with the fingerprint its saves pass back. */
     openText: (path: string) => invoke<{ text: string; version: string }>('file:open-text', path),

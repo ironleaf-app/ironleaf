@@ -2,6 +2,7 @@
 // words, filtered by kind, sorted, grouped by folder with the pinned documents left out of the groups, and how each one
 // is previewed. No React and no window here, so it is tested on its own (tests/project-files.test.mjs).
 
+import { canPreviewOffice } from '../../../../shared/office-preview';
 import type { ProjectFile, ProjectFiles } from '../../../../shared/types';
 
 export type FileCategory = 'documents' | 'spreadsheets' | 'slides' | 'pdfs' | 'pictures' | 'other';
@@ -39,7 +40,7 @@ export function viewerFor(ext: string): FileViewer {
 export const showsHere = (ext: string) => !['office', 'none'].includes(viewerFor(ext));
 /** The same for a project's folder on a remote computer, where Word, Excel and PowerPoint files show as their words (they
  *  can't open in their programs from there). */
-export const showsHereFor = (ext: string, remote: boolean) => showsHere(ext) || (remote && viewerFor(ext) === 'office');
+export const showsHereFor = (ext: string, remote: boolean) => showsHere(ext) || canPreviewOffice('.' + ext) || (remote && viewerFor(ext) === 'office');
 
 export const relKey = (rel: string) => rel.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
 

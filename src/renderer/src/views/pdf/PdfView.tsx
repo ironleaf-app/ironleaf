@@ -78,7 +78,7 @@ export function PdfView({ tab }: { tab: TabState }) {
   const [doc, setDoc] = useState<PdfDocument | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [pages, setPages] = useState<PageInfo[]>([]);
-  const [zoom, setZoomState] = useState<Zoom>(() => zooms.get(path) ?? 'width');
+  const [zoom, setZoomState] = useState<Zoom>(() => zooms.get(path) ?? 'page');
   const [room, setRoom] = useState({ w: 0, h: 0 });
   const [current, setCurrent] = useState(0);
   const [live, setLive] = useState<[number, number]>([0, 2]);

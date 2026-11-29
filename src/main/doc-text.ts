@@ -80,9 +80,14 @@ export async function zipRead(buf: Buffer, entry: ZipEntry, max = 64 * 1024 * 10
   if (at + 30 > buf.length || buf.readUInt32LE(at) !== 0x04034b50) throw new Error('A damaged zip file.');
   const start = at + 30 + buf.readUInt16LE(at + 26) + buf.readUInt16LE(at + 28);
   const data = buf.subarray(start, start + entry.compressed);
-  if (entry.method === 0) return data.length > max ? Promise.reject(new Error('Too big to read.')) : data;
+  if (entry.size > max || data.length !== entry.compressed) throw new Error('Invalid archive entry size.');
+  if (entry.method === 0) return data.length !== entry.size ? Promise.reject(new Error('Too big to read.')) : data;
   if (entry.method !== 8) throw new Error('A zip packed in a way this program does not read.');
-  return new Promise((resolve, reject) => inflateRaw(data, { maxOutputLength: max }, (err, out) => (err ? reject(err) : resolve(out))));
+  return new Promise((resolve, reject) => inflateRaw(data, { maxOutputLength: Math.max(1, entry.size) }, (err, out) => {
+    if (err) reject(err);
+    else if (out.length !== entry.size) reject(new Error('Invalid archive entry size.'));
+    else resolve(out);
+  }));
 }
 
 /** The files in a zip by name, unpacked as text (UTF-8), those `want` picks. */
@@ -223,7 +228,7 @@ export function excelDate(serial: number): string {
 const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 
 /** A workbook's words, sheet by sheet ("\f<Sheet name>"), each row's cells side by side; dates as dates. */
-export async function xlsxText(buf: Buffer, maxChars: number = FILE_INDEX_LIMITS.fileChars): Promise<string> {
+export async function xlsxText(buf: Buffer, maxChars: number = FILE_INDEX_LIMITS.fileChars, preview?: { name: string; rows: string[][] }[]): Promise<string> {
   const parts = await zipTexts(buf, (n) => n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels' || n === 'xl/sharedStrings.xml' || n === 'xl/styles.xml' || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
   const book = parts.get('xl/workbook.xml');
   if (book === undefined) throw new Error('Not a workbook.');
@@ -252,10 +257,14 @@ export async function xlsxText(buf: Buffer, maxChars: number = FILE_INDEX_LIMITS
   const order = listed.length ? listed : [...parts.keys()].filter((k) => k.startsWith('xl/worksheets/')).sort(byNumber(/sheet(\d+)\.xml$/)).map((file, i) => ({ name: `Sheet ${i + 1}`, file }));
   const out: string[] = [];
   let chars = 0;
+  let previewCells = 0;
   for (const sheet of order) {
     out.push(`\f${sheet.name}`);
+    const grid: string[][] = [];
+    preview?.push({ name: sheet.name, rows: grid });
     for (const row of parts.get(sheet.file)!.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
       const cells: string[] = [];
+      const rowValues: string[] = [];
       for (const c of row[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const head = c[1];
         const body = c[2] ?? '';
@@ -270,13 +279,29 @@ export async function xlsxText(buf: Buffer, maxChars: number = FILE_INDEX_LIMITS
           const n = Number(v);
           value = t !== 'str' && t !== 'e' && dateStyle[s] && Number.isFinite(n) ? excelDate(n) : decodeXml(v);
         }
-        if (value.trim()) cells.push(value.trim());
+        if (value.trim()) {
+          cells.push(value.trim());
+          if (preview) {
+            const letters = /^([A-Z]{1,3})\d+$/.exec(attr(head, 'r') ?? '')?.[1];
+            const col = letters ? [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1 : rowValues.length;
+            if (col > 1023) throw new Error('This sheet is too wide for the reading view.');
+            rowValues[col] = value;
+          }
+        }
       }
       if (!cells.length) continue;
+      if (preview) {
+        previewCells += rowValues.length;
+        if (previewCells > 200_000) throw new Error('This workbook exceeds the reading view size limit.');
+        grid.push(Array.from(rowValues, value => value ?? ''));
+      }
       const line = cells.join(' | ');
       out.push(line);
       chars += line.length + 1;
-      if (chars > maxChars) return tidy(out.join('\n'));
+      if (chars > maxChars) {
+        if (preview) throw new Error('This workbook exceeds the reading view size limit.');
+        return tidy(out.join('\n'));
+      }
     }
   }
   return tidy(out.join('\n'));
