@@ -24,7 +24,7 @@ export interface DesignStudioDeps {
   seesPictures(): boolean;
   /** Score the finished pages on Astryx's five axes (one more turn with the pages shown; trials and tests). */
   judge?: boolean;
-  printer: Pick<BrandPrinter, 'pdf' | 'look' | 'slides'>;
+  printer: Pick<BrandPrinter, 'pdf' | 'look' | 'slides' | 'wordPages'>;
   /** The app's own type (Inter, Source Serif) by file address. */
   fonts(): Promise<{ sans?: string; sansItalic?: string; serif?: string }>;
   log?(m: string): void;
@@ -205,14 +205,24 @@ export class DesignStudio {
     }
   }
 
+  private checkExport(d: Design, measured: DesignReport): void {
+    const broken = measured.problems?.find(p => ['over', 'overlap', 'count', 'block'].includes(p.kind));
+    if (broken) throw new Error(`Design needs a layout correction on page ${broken.page}: ${broken.words}`);
+    if (!measured.pages || (d.kind.pages && measured.pages !== d.kind.pages)) throw new Error('The page count does not match the document format. Revise the layout before saving.');
+  }
+
   /** The design as a file in one of its formats: its bytes and the kind's name (for the file's name). */
   async file(id: unknown, format: DesignFormat): Promise<{ data: Buffer; kind: DesignKindInfo }> {
     const d = this.get(id);
     if (!this.formats(d).includes(format)) throw new Error(`This design doesn't save as ${DESIGN_FORMATS[format].name}.`);
+    if (format === 'docx' && d.report) this.checkExport(d, d.report);
     if (format === 'pptx') return { data: (await this.pptx(id)).pptx, kind: d.kind };
     if (format === 'docx' || format === 'xlsx') {
       const input = { content: d.input.content, theme: d.theme, kindName: d.kind.name, brandName: d.input.brandName, logo: await this.logoPng(d) };
-      if (format === 'docx') return { data: await designDocx(input), kind: d.kind };
+      if (format === 'docx') {
+        const pages = await this.deps.printer.wordPages(await this.page(d, d.layout, true));
+        return { data: await designDocx({ ...input, designedPages: pages }), kind: d.kind };
+      }
       const xlsx = await designXlsx(input);
       if (!xlsx) throw new Error('This note has no tables or key figures to put in a spreadsheet.');
       return { data: xlsx, kind: d.kind };
@@ -271,6 +281,8 @@ export class DesignStudio {
   async pdf(id: unknown): Promise<{ pdf: Buffer; pages: number; title: string; kind: DesignKindInfo }> {
     const d = this.get(id);
     const { pdf, laidOut } = await this.deps.printer.pdf(await this.page(d, d.layout, true));
+    const measured = laidOut as DesignReport;
+    this.checkExport(d, measured);
     return { pdf, pages: laidOut.pages, title: d.input.content.title, kind: d.kind };
   }
 
@@ -279,6 +291,7 @@ export class DesignStudio {
   async pptx(id: unknown): Promise<{ pptx: Buffer; slides: number; title: string }> {
     const d = this.get(id);
     if (d.kind.id !== 'slides') throw new Error('Only slides save as PowerPoint. Save this one as Word or PDF.');
+    if (d.report) this.checkExport(d, d.report);
     const [w, h] = [d.kind.page.w, d.kind.page.h];
     // Laid out in typefaces PowerPoint has, so the words wrap there as they do here.
     const read = await this.deps.printer.slides(await this.page(d, d.layout, true, officeTheme(d.theme)), { width: w * PX + 40, height: h * PX + 4 });

@@ -868,7 +868,8 @@ export async function designDocx(input: DesignExportInput): Promise<Buffer> {
 
   // ── The words
   const body: Out = [];
-  for (const block of content.blocks ?? []) {
+  for (const [index, block] of (input.designedPages ?? content.blocks ?? []).entries()) {
+    if (input.designedPages && index) body.push(new Paragraph({ pageBreakBefore: true, spacing: { after: 0, line: 20, lineRule: LineRuleType.EXACT } }));
     const mark = body.length;
     try {
       w.children(parseHtml(block).kids, { level: 0 }, body);
@@ -897,7 +898,9 @@ export async function designDocx(input: DesignExportInput): Promise<Buffer> {
     size: { width: PAGE_W, height: PAGE_H },
     margin: { top: MARGIN_TOP, bottom: MARGIN_BOTTOM, left: MARGIN_X, right: MARGIN_X, header: Math.round(11 * MM), footer: Math.round(10 * MM) },
   };
-  const sections = ownCover
+  const sections = input.designedPages
+    ? [{ properties: { page }, headers: { default: header }, footers: { default: footer }, children: body }]
+    : ownCover
     ? [
         { properties: { page }, headers: { default: empty() }, footers: { default: coverFooter }, children: cover },
         { properties: { page }, headers: { default: header }, footers: { default: footer }, children: body },

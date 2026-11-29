@@ -98,3 +98,13 @@ PowerPoint"). One job per piece of text; no filler, no selling.
 1. `npm run test:fast`: house rules, layout walks and the UI ratchet (`tests/ui-ratchet.test.mjs`).
 2. Modern Web Guidance for the capability you touched (`npx modern-web-guidance search …`).
 3. Look at it: narrow and wide, light and dark, keyboard only. A picture finds what tests miss.
+
+## Designed documents
+
+The design studio uses the following baseline for reports, proposals, handouts, one-pagers, posters and slides. These rules apply before brand styling.
+
+- Start with the audience, the decision or task, and the date of the evidence. For a report, organise by finding or decision. A repeated update belongs once, under the topic it changes. Preserve qualifications and conflicting accounts. Keep an estimate, an approval and a completed purchase distinct.
+- Assign each page a purpose. A short report can open directly with the finding. Add a cover, chart, timeline or appendix when it answers a reader question. Put units, periods and the source of consequential figures beside them.
+- For portrait reports use A4 and a default 16 mm content inset. Use the shared type and spacing scale. Align labels, values and captions to the same grid. Reserve footer space before fitting the body.
+- Keep headings with evidence, figures with captions, and actions with their owner and due date. Divide long tables between rows and repeat the column headings. Use a labelled continuation when a topic needs another sheet. For running text keep three lines on each side of a paragraph break where possible.
+- Review the physical pages at export. Check every edge, footer, continuation and final row. A missing source fact stays unknown. Reduce copy, move an intact block or add a page when the content exceeds the available space.

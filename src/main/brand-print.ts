@@ -19,6 +19,8 @@ export interface BrandPrinter {
   /** The document laid out and looked at (the Design studio, 22 Nov 2026): what its own script measured, and its pages
    *  as pictures (JPEG), from the boxes the script reported, at most `max` of them. The window is the page's width. */
   look(html: string, o: { width: number; height: number; max: number; png?: boolean }): Promise<{ report: BrandLaidOut & Record<string, unknown>; shots: Buffer[] }>;
+  /** The completed page bodies, with inline graphics captured for editable Word output. */
+  wordPages(html: string): Promise<string[]>;
   /** A designed deck read back for PowerPoint (phase 2): each page's words and boxes, then its picture without the
    *  words, at twice the resolution (src/shared/design-slides.ts). */
   slides(html: string, o: { width: number; height: number }): Promise<{ page: SlidePage; background: Buffer }[]>;
@@ -118,6 +120,34 @@ export function createBrandPrinter(o: { dir: string; log?: (m: string) => void }
         }
         return { report: r, shots };
       }),
+    wordPages: (html) => open(html, { width: 1000, height: 1300 }, async (w) => {
+      // Capture charts with their actual fonts, paint and labels. The remaining Word content stays editable.
+      const charts = await w.webContents.executeJavaScript("Array.from(document.querySelectorAll('#doc > section svg'), (_, index) => index)") as number[];
+      for (const index of charts) {
+        const box = await w.webContents.executeJavaScript(`(async () => {
+          const svg = document.querySelectorAll('#doc > section svg')[${index}];
+          svg.scrollIntoView({block:'center'});
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const r = svg.getBoundingClientRect();
+          return { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) };
+        })()`) as Electron.Rectangle;
+        if (box.width < 1 || box.height < 1 || box.x < 0 || box.y < 0 || box.x + box.width > 1000 || box.y + box.height > 1300) continue;
+        const picture = await w.webContents.capturePage(box);
+        if (!picture.isEmpty()) await w.webContents.executeJavaScript(`document.querySelectorAll('#doc > section svg')[${index}].dataset.wordImage = ${JSON.stringify(picture.toDataURL())}; void 0`);
+      }
+      return w.webContents.executeJavaScript(`Array.from(document.querySelectorAll('#doc > section'), page => {
+        const copy = page.cloneNode(true);
+        copy.querySelectorAll('nv-page-number, .nv-logo, .nv-logo-name').forEach(el => el.remove());
+        for (const chart of copy.querySelectorAll('svg')) {
+          const label = [chart.getAttribute('aria-label'), ...Array.from(chart.querySelectorAll('text'), t => t.textContent)].filter(Boolean).join(' · ');
+          const replacement = document.createElement(chart.dataset.wordImage ? 'img' : 'p');
+          if (chart.dataset.wordImage) { replacement.src = chart.dataset.wordImage; replacement.alt = label; }
+          else replacement.textContent = label;
+          chart.replaceWith(replacement);
+        }
+        return copy.innerHTML;
+      })`, true);
+    }),
     slides: (html, size) =>
       open(html, { width: Math.max(200, Math.min(2400, Math.ceil(size.width))), height: Math.max(200, Math.min(2400, Math.ceil(size.height))) }, async (w) => {
         const pages = (await w.webContents.executeJavaScript(SLIDE_READ_JS, true)) as SlidePage[];

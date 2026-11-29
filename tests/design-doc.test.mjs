@@ -95,15 +95,25 @@ test('the AI is sent the note’s blocks by number, never a file address', () =>
   assert.match(sys, /210 × 297 mm/);
   assert.match(sys, /never invent/);
   const report = D.designSystem(D.kindInfo('report'), D.designTheme(null), { logo: false, brandName: '' });
-  assert.match(report, /Place every single block exactly once/);
-  assert.match(report, /one section class="flow" \(only one\) holding every block in order/);
+  assert.equal(D.kindInfo('report').words, 'shorten');
+  assert.match(report, /Compose each physical page/);
+  assert.doesNotMatch(report, /holding every block in order/);
+  const late = D.designAsk(D.kindInfo('report'), { ...content, blocks: ['<p>' + 'old '.repeat(20000) + '</p>', '<p>Latest decision deferred</p>'] }, '');
+  assert.match(late, /Latest decision deferred/);
+  assert.ok(late.length < D.MAX_BLOCK_CHARS + 4000);
   assert.match(report, /There is no logo/);
   assert.match(D.designSystem(D.kindInfo('slides'), D.designTheme(null), { logo: false, brandName: '' }), /297 × 167 mm/);
   // A long note is cut at the cap, and the AI is told so.
   const long = D.designAsk(kind, { ...content, blocks: Array.from({ length: 400 }, (_, i) => `<p>${'word '.repeat(60)}${i}</p>`) }, '');
   assert.ok(long.length < D.MAX_BLOCK_CHARS + 4000);
-  assert.match(long, /blocks b\d+ to b400 are left out of this list/);
-  assert.equal(D.blocksShown({ ...content, blocks: Array.from({ length: 400 }, (_, i) => `<p>${'word '.repeat(60)}${i}</p>`) }), (long.match(/<nv-block ref="b\d+">/g) || []).length);
+  assert.match(long, /Source excerpts in document order/);
+  assert.match(long, /b400:/);
+  for (const k of D.DESIGN_KINDS) {
+    const prompt = D.designSystem(k, D.designTheme(null), { logo: false, brandName: '' });
+    assert.match(prompt, /Document construction rules for every format/);
+    assert.match(prompt, /Compose each physical page/);
+    assert.doesNotMatch(prompt, /holding every block in order/);
+  }
 });
 
 test('the AI’s answer is scrubbed of everything that runs or reaches out', () => {
@@ -192,6 +202,25 @@ async function startBrowser() {
   };
 }
 
+test('all six design types print their composed pages with no source diary appended', { skip: !existsSync(SHELL) && 'no headless Chromium' }, async () => {
+  const app = await startBrowser();
+  try {
+    for (const kind of D.DESIGN_KINDS) {
+      const count = kind.pages ?? 2;
+      const layout = Array.from({length: count}, (_, i) => `<section class="page"><h1>Finding ${i + 1}</h1><p>Retain the supporting evidence.</p><footer class="nv-foot"><nv-page-number></nv-page-number></footer></section>`).join('');
+      const file = path.join(work, kind.id + '.html');
+      writeFileSync(file, D.designPage({kind, theme: D.designTheme(null), title: kind.name, layout, blocks: ['<p>Superseded diary</p>'], logos:{}, brandName:'', foot:'', keepAll: kind.words === 'keep', nonce:'testprint'}));
+      await app.send('Page.navigate', { url: pathToFileURL(file).href });
+      let report;
+      for (let i=0; i<100 && !report; i++) { await sleep(50); report=await app.ev("window.__report || null"); }
+      assert.equal(report?.pages, count, kind.name);
+      assert.ok(await app.ev("!document.body.innerText.includes('Superseded diary')"));
+      const pdf = await app.send('Page.printToPDF', { printBackground:true, preferCSSPageSize:true });
+      assert.equal((Buffer.from(pdf.result.data,'base64').toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, count, kind.name);
+    }
+  } finally { app.close(); }
+});
+
 test('in Chromium: a hostile layout comes out clean, the blocks and logo are placed, and the pages are measured', { skip: !existsSync(SHELL) && 'no headless Chromium' }, async () => {
   browser = await startBrowser();
   const logo = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><rect width="100" height="40" fill="#fff"/></svg>').toString('base64');
@@ -203,7 +232,7 @@ test('in Chromium: a hostile layout comes out clean, the blocks and logo are pla
 <div class="x" onmouseover="alert(1)">cover words</div><footer class="nv-foot"><span>Q3</span><nv-page-number></nv-page-number></footer></section>
 <section class="page" style="padding:var(--sp-7)"><div class="figures" style="display:flex;width:60mm"><div><b>$184,000,000</b><span>Budget</span></div></div><div style="height:300mm">tall</div><p><b>Bold start.</b> and the rest of the words past the edge</p></section>
 <section class="page" style="padding:var(--sp-7)"><header style="background:var(--accent);height:20mm"></header><h1 style="margin-top:-12mm">Title into the band</h1><nv-logo role="onDark" style="height:10mm"></nv-logo><table><tr><th style="color:var(--muted)">Grey on the band</th></tr></table><nv-block ref="b1"></nv-block><nv-block ref="b1"></nv-block><nv-block ref="b9"></nv-block></section>
-<section class="page"><p>the last page</p><p style="width:15mm">Decision needed: the board approves the budget and the lease by 6 December.</p><div style="position:absolute;bottom:4mm;left:20mm">under the foot</div><footer class="nv-foot" style="position:absolute;left:16mm;right:16mm;bottom:3mm"><span>Q3</span></footer></section>`;
+<section class="page"><p>the last page</p><p style="width:15mm">Decision needed: the board approves the budget and the lease by 6 December.</p><div style="position:absolute;bottom:4mm;left:20mm">under the foot</div><h2>Action register</h2><footer class="nv-foot" style="position:absolute;left:16mm;right:16mm;bottom:3mm"><span>Q3</span></footer></section>`;
   const layout = D.readDesign(raw);
   assert.ok(layout);
   // The page's own script must also hold against what the string pass let through, so a layout straight from the AI
@@ -256,6 +285,8 @@ test('in Chromium: a hostile layout comes out clean, the blocks and logo are pla
     assert.match(words, /^4:over:content runs under the footer \("under the foot"\)/m, `${name}: words under the footer are named\n${words}`);
     assert.match(words, /blocks placed more than once.*b1/);
     assert.match(words, /blocks b2 were never placed/);
+    assert.match(words, /Move the trailing heading "Action register"/);
+    assert.match(words, /Compose this running section as individual designed pages/);
     assert.deepEqual(report.unused, ['b2']);
     assert.equal(report.boxes.length, 5);
     if (name === 'scrubbed') {

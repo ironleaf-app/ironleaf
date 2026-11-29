@@ -6,6 +6,12 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 2.0.30 — 2026-11-29
+
+- Reports, proposals, one-pagers, handouts, posters and slides use shared editorial and page construction rules. Long notes supply evidence from across the record, including later updates.
+- The designer checks page boundaries and flags a heading separated from its content. PDF export checks for unresolved overflow, overlap and incorrect page counts.
+- Editable Word exports use the composed pages and preserve their order, tables and headings. Slides retain their designed PowerPoint layout.
+
 ## 2.0.29 — 2026-11-29
 
 - Workspace and pack titles use the page gutter. Settings headings and dialog titles follow the spacing of the controls beneath them.

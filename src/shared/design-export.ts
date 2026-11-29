@@ -11,6 +11,8 @@ export interface DesignExportInput {
   content: BrandContent;
   /** The brand kit as a theme (designTheme(kit)): its colour and font tokens. */
   theme: DesignTheme;
+  /** Final composed pages for editable Word export, in reading order. */
+  designedPages?: string[];
   /** What it is, as the person picked it: 'Report', 'Proposal', 'One-pager'. */
   kindName: string;
   /** The kit's name, or '' when it has none. */

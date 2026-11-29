@@ -336,3 +336,11 @@ test('a meeting prints who came; a one-pager keeps the title on page one; odd HT
   assert.equal(X.wordFont('Georgia, serif', 'serif'), 'Cambria');
   assert.ok(X.realLink('https://example.com/ledger') && !X.realLink('#') && !X.realLink('https://example.com') && !X.realLink('javascript:x'));
 });
+
+test('edited pages supply the Word body and page order', async () => {
+  const input = { content: { title: 'Decision brief', label: 'Note', sub: [], figures: [], people: [], blocks: ['<p>Superseded diary entry</p>'], confidential: true, foot: '' },
+    theme: X.designTheme(null), kindName: 'Proposal', brandName: '', designedPages: ['<h1>Current decision</h1><p>Only the revised scope.</p>', '<h2>Next step</h2><p>Confirm the order.</p>'] };
+  const xml = read(await X.designDocx(input)).get('word/document.xml');
+  assert.match(xml, /Current decision[\s\S]*pageBreakBefore[\s\S]*Confirm the order/);
+  assert.doesNotMatch(xml, /Superseded diary entry/);
+});
