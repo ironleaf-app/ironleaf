@@ -6,6 +6,13 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 2.0.28 — 2026-11-29
+
+- Choose a date or open the month directly from Today’s header. The week follows your Home cards setting and supports keyboard navigation.
+- Open the next meeting or follow an agenda item from the featured meeting. Projects, Tasks, Inbox, Settings and pack pages share clearer page headings and selected navigation.
+- Notes distinguish the editable title, section headings, links and quoted passages. Canvas tools, record previews, dialogs, menus, Quick Capture and the screenshot selector have updated surfaces and focus cues.
+- Action cards hold their position on hover. The shared picker identifies the selected result for screen readers and respects text composition before opening a result.
+
 ## 2.0.27 — 2026-11-29
 
 - Preview a sample record before adding your first one on supported pack start screens. Command, settings, capture and asset pickers keep their scroll position as you move the pointer across results.

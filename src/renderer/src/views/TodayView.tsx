@@ -1154,7 +1154,6 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
   if (foldChanged) elseParts.push('changed since yesterday');
   if (foldDocs) elseParts.push('docs updated');
   if (foldNote) elseParts.push("the day's note");
-  if (foldWeek) elseParts.push('the week');
 
   // The rest of the one list (layout round 2): Today in full, This week, Later and From a while back capped at
   // five, and the undated never as rows: one count row into Tasks showing just those (the vault held 108).
@@ -1340,7 +1339,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
         </div>
       ),
     });
-  if (foldWeek) moreForToday.push({ key: 'week', node: <WeekStrip selected={selected} today={todayIso} marks={marks} open={monthOpen} onOpen={openMonth} onSelect={setSelected} /> });
+
 
   const near = nearWords(selected, todayIso);
   const dayLong = longDay(selected, todayIso);
@@ -1374,47 +1373,51 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
             in plan.css narrows who to its avatar and tightens when; wide middles keep both columns. */}
         <div className="td-inner tklist">
           <header className="td-head nv-today-head">
-            <div className="td-head-top">
-              <p className="td-date">{isToday ? date : near ?? (apart < 0 ? `${-apart} days ago` : `In ${apart} days`)}</p>
+            <div className="td-brief-copy">
+              <div className="td-head-top">
+                <p className="td-date">{isToday ? date : near ?? (apart < 0 ? `${-apart} days ago` : `In ${apart} days`)}</p>
+              </div>
+              <h1 className="nv-page-title">
+                {isToday ? (
+                  <>
+                    {greeting(now)}
+                    {firstName ? `, ${firstName}` : ''}
+                  </>
+                ) : (
+                  dayLong
+                )}
+              </h1>
+              {isToday && view && sentence && (
+                <p className="td-line td-sentence" aria-live="polite">
+                  {pickedNames && oneCount.late === 0 && oneCount.today === 0 && meetingsCount === 0 ? `Nothing needs you in ${pickedNames}.` : sentence}
+                </p>
+              )}
+              {hubFailed && (
+                <p className="td-line" role="alert">
+                  <span>Parts of today could not be read just now. What is due and your meetings may not all show.</span>{' '}
+                  <button className="td-line-item" onClick={() => { loadDue(); setHubFailed(false); }}>Try again</button>
+                </p>
+              )}
+              {isToday && <TodayAreas />}
+              {/* The page's ways on (20 Nov 2026: they sat in the Also strip, All tasks dead centre and Timeline at the
+                  far edge of a one-line card): in the head's action slot, as on every page. */}
+              {isToday && view && (
+                <div className="nv-page-actions td-head-actions">
+                  <button type="button" className="btn" onClick={() => A.openTasks()}>
+                    <Icon name="task" size={13} /> All tasks
+                  </button>
+                  <button type="button" className="btn" title="Every project’s dates in one view: clashes and slips show" onClick={() => A.openTimeline()}>
+                    <Icon name="timeline" size={13} /> Timeline
+                  </button>
+                </div>
+              )}
             </div>
-          <h1 className="nv-page-title">
-            {isToday ? (
-              <>
-                {greeting(now)}
-                {firstName ? `, ${firstName}` : ''}
-              </>
-            ) : (
-              dayLong
-            )}
-          </h1>
-          {isToday && view && sentence && (
-            <p className="td-line td-sentence" aria-live="polite">
-              {pickedNames && oneCount.late === 0 && oneCount.today === 0 && meetingsCount === 0 ? `Nothing needs you in ${pickedNames}.` : sentence}
-            </p>
-          )}
-          {hubFailed && (
-            <p className="td-line" role="alert">
-              <span>Parts of today could not be read just now. What is due and your meetings may not all show.</span>{' '}
-              <button className="td-line-item" onClick={() => { loadDue(); setHubFailed(false); }}>Try again</button>
-            </p>
-          )}
-          {isToday && <TodayAreas />}
-          {/* The page's ways on (20 Nov 2026: they sat in the Also strip, All tasks dead centre and Timeline at the
-              far edge of a one-line card): in the head's action slot, as on every page. */}
-          {isToday && view && (
-            <div className="nv-page-actions td-head-actions">
-              <button type="button" className="btn" onClick={() => A.openTasks()}>
-                <Icon name="task" size={13} /> All tasks
-              </button>
-              <button type="button" className="btn" title="Every project’s dates in one view: clashes and slips show" onClick={() => A.openTimeline()}>
-                <Icon name="timeline" size={13} /> Timeline
-              </button>
+          {(!isToday || view) && foldWeek && (
+            <div className="td-brief-week">
+              <WeekStrip selected={selected} today={todayIso} marks={marks} open={monthOpen} onOpen={openMonth} onSelect={setSelected} />
             </div>
           )}
         </header>
-
-        {/* Another day chosen: its strip, meetings and note stay up top (29 Oct 2026, ITEMS 1). */}
-        {!isToday && on('today:week') && <WeekStrip selected={selected} today={todayIso} marks={marks} open={monthOpen} onOpen={openMonth} onSelect={setSelected} />}
 
         {/* The day: its meetings at the top, then its note (the inbox), open for writing. */}
         {!isToday && hubDay && hubDay.date === selected && (on('today:day') || on('today:note')) && (

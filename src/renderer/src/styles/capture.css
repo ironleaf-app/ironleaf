@@ -694,3 +694,15 @@ html.qc-snip-page body {
 .qc-for .chips .chip { max-width: 100%; min-width: 0; }
 .qc-for .chips .chip .qc-chip-name { flex: 1 1 auto; min-width: 0; }
 .qc-for .chips .chip .qc-chip-why { flex: none; }
+
+/* Keep the floating capture controls recognisable against any desktop image. */
+.qc .qc-shell { border-top: 3px solid var(--accent-text); }
+.qc .qc-kinds button.on { background: var(--ink); color: var(--on-ink); }
+.qc .qc-brand { color: var(--text-muted); }
+.qc-snip .qc-snip-size, .qc-snip .qc-snip-hint {
+  color: var(--on-primary);
+  background: var(--primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-3);
+  font-variant-numeric: tabular-nums;
+}

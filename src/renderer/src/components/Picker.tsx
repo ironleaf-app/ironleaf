@@ -1,5 +1,5 @@
 import { usePickerHover } from '../lib/usePickerHover';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { EmptyState } from './EmptyState';
 
@@ -44,6 +44,7 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const [found, setFound] = useState<{ query: string; items: PickerItem[] }>({ query: '', items: [] });
+  const listId = useId();
   const list = useRef<HTMLDivElement>(null);
   const own = items(query);
   const moreItems = more && found.query === query.trim() ? found.items : [];
@@ -52,6 +53,7 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
   const count = results.length + (extra ? 1 : 0);
 
   useEffect(() => setSelected(0), [query]);
+  useEffect(() => setSelected((i) => Math.min(i, Math.max(0, count - 1))), [count]);
   // Rows found a moment after typing stops (the list's own rows stay where they are).
   useEffect(() => {
     const q = query.trim();
@@ -80,16 +82,23 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
 
   return (
     <div className="overlay picker-overlay" onMouseDown={onClose}>
-      <div className="picker" role="dialog" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="picker" role="dialog" aria-modal="true" aria-label={placeholder} onMouseDown={(e) => e.stopPropagation()}>
         <div className="picker-input">
           <Icon name="search" size={16} />
           <input
             autoFocus
             value={query}
+            role="combobox"
+            aria-label={placeholder}
+            aria-controls={listId}
+            aria-expanded="true"
+            aria-autocomplete="list"
+            aria-activedescendant={selected < count ? `${listId}-${selected}` : undefined}
             placeholder={placeholder}
             spellCheck={false}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
               if (e.key === 'Escape') onClose();
               else if (e.key === 'ArrowDown' || (e.key === 'n' && e.ctrlKey)) {
                 e.preventDefault();
@@ -104,12 +113,12 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
             }}
           />
         </div>
-        <div className="picker-list" ref={list}>
+        <div className="picker-list" id={listId} ref={list} role="listbox" aria-label="Results">
           {results.map((item, i) => (
             <Fragment key={item.id}>
               {item.section && (i === 0 || results[i - 1].section !== item.section) && <div className="picker-heading">{item.section}</div>}
               {more && i === own.length && <div className="picker-heading">{more.title}</div>}
-              <button className={`picker-row${i === selected ? ' selected' : ''}${item.sub ? ' has-sub' : ''}`} title={typeof item.label === 'string' ? item.label : undefined} onMouseMove={() => hoverRow(i)} onClick={(e) => choose(i, e.shiftKey, e.ctrlKey || e.metaKey)}>
+              <button role="option" tabIndex={-1} id={`${listId}-${i}`} aria-selected={i === selected} className={`picker-row${i === selected ? ' selected' : ''}${item.sub ? ' has-sub' : ''}`} title={typeof item.label === 'string' ? item.label : undefined} onMouseMove={() => hoverRow(i)} onClick={(e) => choose(i, e.shiftKey, e.ctrlKey || e.metaKey)}>
                 {item.lead ?? (item.icon && <Icon name={item.icon} size={15} className="picker-icon" />)}
                 {item.sub ? (
                   <span className="picker-two">
@@ -131,7 +140,7 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
           ))}
           {more?.note && query.trim().length >= (more.min ?? 2) && <div className="picker-note">{more.note}</div>}
           {extra && (
-            <button className={`picker-row extra${selected === results.length ? ' selected' : ''}`} title={typeof extra.label === 'string' ? extra.label : undefined} onMouseMove={() => hoverRow(results.length)} onClick={() => extra.run()}>
+            <button role="option" tabIndex={-1} id={`${listId}-${results.length}`} aria-selected={selected === results.length} className={`picker-row extra${selected === results.length ? ' selected' : ''}`} title={typeof extra.label === 'string' ? extra.label : undefined} onMouseMove={() => hoverRow(results.length)} onClick={() => extra.run()}>
               <Icon name="filePlus" size={15} className="picker-icon" />
               <span className="picker-label">{extra.label}</span>
             </button>

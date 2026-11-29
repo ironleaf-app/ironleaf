@@ -117,6 +117,7 @@ import './styles/site-publish.css';
 // The weekly tidy (2 Nov 2026, 10.0 plan item 21): the review list, on the theme tokens.
 import './styles/weekly-tidy.css';
 // The one kit (8.7 wave 1): every control's shape and the frame, after everything so the kit's word holds on ties.
+import './styles/workspace-surfaces.css';
 import './styles/kit.css';
 // No holes from pairing (t300): the gate's stack and minutes layouts, last so they settle the grids.
 import './styles/t300-no-holes.css';
