@@ -183,6 +183,7 @@ const MEASURE_JS = `(() => {
   const sr = sib ? sib.getBoundingClientRect() : null;
   return {
     title: (h1.innerText || '').replace(/\\s+/g, ' ').slice(0, 40),
+    headTop: head.getBoundingClientRect().top, headBottom: head.getBoundingClientRect().bottom,
     boxL: br.left, boxR: br.right, titleTop: hr.top, titleH: hr.height,
     bodyL: sr?.left ?? null, bodyR: sr?.right ?? null,
     isVsub: sib?.classList?.contains('vsub') ?? false,
@@ -229,8 +230,15 @@ function check(rows, size) {
   // place is now one place per head shape: every pane room shares one top, every other room shares one top, and
   // the two stand exactly that 12 px apart (23 Nov 2026).
   const tops = (rs) => `spread ${spread(rs, 'titleTop').toFixed(1)}: ${rs.map((r) => `${r.room}=${r.titleTop.toFixed(1)}`).join(', ')}`;
-  const paned = titled.filter((r) => r.panes);
-  const framed = titled.filter((r) => !r.panes);
+  // Today opens on a calendar masthead with a larger greeting. Its body
+  // still lines up with the rooms and the greeting must fit inside the masthead.
+  const today = titled.find((r) => r.room === 'Today');
+  const standardTitles = titled.filter((r) => r !== today);
+  assert.ok(today.titleTop >= today.headTop && today.titleTop + today.titleH <= today.headBottom,
+    `Today greeting fits its calendar masthead ${tag}`);
+  assert.ok(today.titleH >= 32, `Today greeting keeps its display scale ${tag}`);
+  const paned = standardTitles.filter((r) => r.panes);
+  const framed = standardTitles.filter((r) => !r.panes);
   assert.ok(framed.length > 0, `some rooms keep the frame's own head ${tag}`);
   assert.ok(spread(framed, 'titleTop') <= 1, `title tops stay put ${tag} (${tops(framed)})`);
   if (paned.length) {
@@ -238,8 +246,8 @@ function check(rows, size) {
     const gap = framed[0].titleTop - paned[0].titleTop;
     assert.ok(Math.abs(gap - 12) <= 1, `a pane room's compact head lifts its title exactly 12 px ${tag} (saw ${gap.toFixed(1)}: ${tops(titled)})`);
   }
-  assert.ok(spread(titled, 'titleH') <= 1, `title heights stay put ${tag} (spread ${spread(titled, 'titleH').toFixed(1)})`);
-  const fonts = new Set(titled.map((r) => r.font));
+  assert.ok(spread(standardTitles, 'titleH') <= 1, `title heights stay put ${tag} (spread ${spread(standardTitles, 'titleH').toFixed(1)})`);
+  const fonts = new Set(standardTitles.map((r) => r.font));
   assert.equal(fonts.size, 1, `room titles share one font ${tag} (${[...fonts].join(' vs ')})`);
   assert.ok(spread(bodied, 'bodyL') <= 1, `first bodies start at one edge ${tag} (spread ${spread(bodied, 'bodyL').toFixed(1)}: ${bodied.map((r) => `${r.room}=${(r.bodyL ?? -1).toFixed(1)}`).join(', ')})`);
   // At 3456 wide, 5 Nov 2026: past 1700px a first body that is prose (.vsub, Family's and House's Fills itself

@@ -215,8 +215,17 @@ header.nv-page-head.nv-page-head,
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-/* A list and its open record share the same title baseline above the panes. */
-.nv-page[data-has-panes] > header.nv-page-head {
+/* The wide frame supplies its own top inset. PageHead supplies it directly
+   on the other rooms. Keep the same title position when switching rooms. */
+.vpage.wide > .w2a-head,
+.nv-page > header.nv-page-head {
   margin-block-start: 0;
   border-block-start: 0;
+}
+.vpage.wide > .w2a-head { padding-block-start: 0; }
+.nv-page:not([data-has-panes]) > header.nv-page-head { padding-block-start: var(--page-pad-top); }
+.vpage.wide > .w2a-head { padding-block-end: 0; }
+.nv-page:is(.p87,.w3b-page) > header.nv-page-head {
+  padding-inline-start: 0;
+  border-inline-start: 0;
 }
