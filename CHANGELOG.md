@@ -8,6 +8,8 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 
 ## 2.0.28 — 2026-11-29
 
+- Choose from 84 visual references in Design with AI. Your brand kit takes priority. Reports, proposals, one-pagers, handouts, posters and slides each have guidance for the reader’s task, the evidence and its reading order.
+
 - Choose a date or open the month directly from Today’s header. The week follows your Home cards setting and supports keyboard navigation.
 - Open the next meeting or follow an agenda item from the featured meeting. Projects, Tasks, Inbox, Settings and pack pages share clearer page headings and selected navigation.
 - Notes distinguish the editable title, section headings, links and quoted passages. Canvas tools, record previews, dialogs, menus, Quick Capture and the screenshot selector have updated surfaces and focus cues.

@@ -139,7 +139,7 @@ import { createBrandPrinter } from './brand-print';
 import { DesignStudio } from './design-studio';
 import { fileUrlPath } from './file-url-guard';
 import { cleanBrand } from '../shared/assets';
-import { DESIGN_FORMATS, isDesignFormat, kindInfo as designKindInfo, type DesignStartIn } from '../shared/design-doc';
+import { DESIGN_FORMATS, isDesignFormat, designReference, kindInfo as designKindInfo, type DesignStartIn } from '../shared/design-doc';
 import { createEditionPrinter } from './edition-print';
 import { pathToFileURL } from 'node:url';
 import type { Project } from '../shared/project-file';
@@ -3983,6 +3983,7 @@ reminders. */
       return {
         path,
         kind: designKindInfo(o.kind).id,
+        reference: designReference(o.reference)?.id,
         brief: str(o.brief, 2000),
         title: str(o.title, 300),
         content: {

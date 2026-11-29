@@ -103,7 +103,7 @@ export function createBrandPrinter(o: { dir: string; log?: (m: string) => void }
   return {
     pdf: (html) =>
       open(html, { width: 1000, height: 1300 }, async (w, r) => {
-        const pdf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 }, generateDocumentOutline: true });
+        const pdf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 }, generateTaggedPDF: true, generateDocumentOutline: true });
         return { pdf, laidOut: r };
       }),
     look: (html, size) =>

@@ -22,7 +22,19 @@
 
 import { BAND_DARK, contrastOf, esc, inkFor, accentOf, type BrandContent } from './brand-document';
 import { cleanHex, fromHex, toHex, type BrandKit } from './assets';
+import referenceData from './design-references.json';
 import { DESIGN_EXEMPLARS } from './design-exemplars';
+
+const documentCompositions: Record<string, string> = {
+  editorial: 'Lead with a sentence that carries the story. Use a reading column, a hanging caption for supporting evidence and one well-sourced pull quote when available.',
+  technical: 'Use aligned labels, a baseline grid and numbered procedures. Pair each measurement with its unit, and keep caveats adjacent to the evidence.',
+  display: 'Build the opening around one message at display scale. Keep supporting detail compact, then use a quieter reading layout for the next page.',
+  comparison: 'Align competing options against the same criteria. Put the decision above the comparison, then identify the trade-off or uncertainty below it.',
+  modular: 'Build a consistent column grid. Give the leading finding the widest column and group related follow-up details in a narrower supporting column.',
+};
+export const DESIGN_REFERENCES = referenceData;
+export const referenceDirection = (id: unknown) => documentCompositions[designReference(id)?.composition ?? ''] ?? '';
+export const designReference = (id: unknown) => DESIGN_REFERENCES.find((entry) => entry.id === id);
 
 // ── Kinds ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -70,6 +82,7 @@ export const kindInfo = (id: unknown): DesignKindInfo => DESIGN_KINDS.find((k) =
 export interface DesignStartIn {
   /** The note's vault path (its level is checked against what the AI may read). */
   path: string;
+  reference?: string;
   kind: DesignKind;
   brief: string;
   title: string;
@@ -140,8 +153,9 @@ export const TYPE_SCALE = [8, 10, 12.5, 15.6, 19.5, 24.4, 30.5, 38.1, 47.7, 59.6
 /** The spacing scale in millimetres: a 2mm rhythm. */
 export const SPACE_SCALE = [2, 3, 4, 6, 8, 12, 16, 24];
 
-export function designTheme(kit: BrandKit | null | undefined): DesignTheme {
-  const accent = accentOf(kit) ?? BAND_DARK;
+export function designTheme(kit: BrandKit | null | undefined, referenceId?: string): DesignTheme {
+  const reference = designReference(referenceId);
+  const accent = accentOf(kit) ?? reference?.accent ?? BAND_DARK;
   const onAccent = inkFor(accent);
   const ink = '#101820';
   // A pale accent (a yellow, a pastel) can't carry words or rules on white: its strong step is darkened until it
@@ -185,7 +199,8 @@ export function designTheme(kit: BrandKit | null | undefined): DesignTheme {
   const fonts = (kit?.fonts ?? []).filter((f) => fontOk(f.name));
   const headFont = fonts.find((f) => /head|display|title/i.test(f.use ?? '')) ?? fonts[0];
   const bodyFont = fonts.find((f) => /body|text|copy|para/i.test(f.use ?? '')) ?? fonts[1] ?? fonts[0];
-  const head = headFont ? `"${headFont.name}",${SANS_FALLBACK}` : SANS_FALLBACK;
+  const head = headFont ? `"${headFont.name}",${SANS_FALLBACK}` : reference?.face === 'serif' ? SERIF_FALLBACK : SANS_FALLBACK;
+  tokens.push(['display-weight', String(reference?.weight ?? 800)]);
   const body = bodyFont ? `"${bodyFont.name}",${SANS_FALLBACK}` : SANS_FALLBACK;
   tokens.push(['font-head', head], ['font-body', body], ['font-serif', SERIF_FALLBACK]);
   return { tokens, head, body, branded: !!accentOf(kit), extra, highlight: !!hi };
@@ -202,7 +217,7 @@ export function officeTheme(theme: DesignTheme): DesignTheme {
     const first = stack.split(',')[0].replace(/["']/g, '').trim();
     return OFFICE_FONTS.test(first) ? `"${first}",${fallback}` : fallback;
   };
-  const head = pick(theme.head, 'Arial,sans-serif');
+  const head = pick(theme.head, /(?:^|,)serif$/i.test(theme.head) ? 'Georgia,serif' : 'Arial,sans-serif');
   const body = pick(theme.body, 'Arial,sans-serif');
   const tokens = theme.tokens.map(([k, v]): [string, string] => (k === 'font-head' ? [k, head] : k === 'font-body' ? [k, body] : k === 'font-serif' ? [k, 'Georgia,serif'] : [k, v]));
   return { ...theme, tokens, head, body };
@@ -297,7 +312,17 @@ export function designSystem(kind: DesignKindInfo, theme: DesignTheme, o: { logo
     'var(--ink) body text; var(--muted) quieter text; var(--line) hairlines; var(--soft) a quiet grey panel; var(--paper) the page (white); var(--dark) and var(--on-dark) a near-black band and its words',
     ...theme.extra.map((e) => `var(--${e.token}) the brand's ${e.name}, with var(--on-${e.token}) for words on it`),
   ];
+  const composition: Record<DesignKind, string> = {
+    report: 'Lead with the finding and the evidence that supports it. Carry detailed evidence in sections with sequential heading levels.',
+    proposal: 'Distinguish the requested decision, its rationale, trade-offs and any unresolved assumptions. Pair costs with their units and basis.',
+    'one-pager': 'Make the reader’s decision or takeaway visible first. Set the strongest evidence beside it. End with an owner and date only when supplied.',
+    handout: 'Make the first page useful during the conversation. Use the second for follow-up instructions, source detail or a checklist in execution order.',
+    poster: 'Give the reader a message, then a single way to act. Size the essential message for distance before fitting supporting detail.',
+    slides: 'Give each slide a unique descriptive title. Put its message, evidence and qualification in that reading order in the HTML. Label charts directly with metric, unit and period.',
+  };
   return `You are the document designer built into Ironleaf, a notes app. You design one finished document, as HTML and CSS, that prints to PDF in the person's own brand. You design like a senior graphic designer: a clear hierarchy, generous but purposeful space, strong type, the brand used with intent. Never generic, never cluttered.
+
+Reader and use: ${composition[kind.id]} Choose the visual structure from the material. Only compare values that share units and a basis. Use row and column headers for tabular data. Put an explanation next to a chart, and use words as well as colour to distinguish states.
 
 The page system (already on the page: never write @page, html or body styles):
 - Each page is <section class="page">…</section>: exactly one printed page of ${w} × ${h} mm with no margin of its own (give it padding). Nothing scrolls: anything past its edge is cut off and lost.
@@ -678,7 +703,7 @@ hr{border:0;border-top:.6pt solid var(--line);margin:var(--sp-3) 0}
 .band{display:grid;grid-template-columns:repeat(var(--n,4),1fr);background:var(--dark);color:var(--on-dark)}
 .band div{padding:2.8mm 4mm}.band b{display:block;font-size:var(--fs-3)}.band span{font-size:8pt;opacity:.8}
 .kicker{font-family:var(--font-head);font-size:var(--fs-0);font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent-strong);margin:0 0 var(--sp-2)}
-.display{font-family:var(--font-head);font-size:var(--fs-9);line-height:1;letter-spacing:-.02em;font-weight:800;margin:0 0 var(--sp-4)}
+.display{font-family:var(--font-head);font-size:var(--fs-9);line-height:1;letter-spacing:-.02em;font-weight:var(--display-weight,800);margin:0 0 var(--sp-4)}
 .lead{font-size:var(--fs-2);line-height:1.45;color:var(--ink);margin:0 0 var(--sp-3);max-width:150mm}
 .muted{color:var(--muted)}
 .rule{width:14mm;height:1.6mm;background:var(--accent);border:0;margin:0 0 var(--sp-4)}

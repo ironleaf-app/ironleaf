@@ -335,3 +335,12 @@
 .design-button svg {
   color: var(--accent);
 }
+
+.ds-reference-sample {
+  display: grid;
+  gap: var(--space-1);
+  border-inline-start: 3px solid;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-soft);
+}
+.ds-reference-sample strong { font-size: var(--fs-section); overflow-wrap: anywhere; }

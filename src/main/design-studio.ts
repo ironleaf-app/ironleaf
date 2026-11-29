@@ -10,7 +10,7 @@
 import { randomBytes } from 'node:crypto';
 import type { BrandKit } from '../shared/assets';
 import type { BrandContent } from '../shared/brand-document';
-import { blocksShown, designAsk, designJudgeOnly, designRewrite, readScores, designChange, designPage, designSystem, designTheme, officeTheme, kindInfo, readDesign, DESIGN_FORMATS, type DesignFormat, type DesignKind, type DesignKindInfo, type DesignReport, type DesignTheme, type DesignViewOut } from '../shared/design-doc';
+import { blocksShown, designReference, referenceDirection, designAsk, designJudgeOnly, designRewrite, readScores, designChange, designPage, designSystem, designTheme, officeTheme, kindInfo, readDesign, DESIGN_FORMATS, type DesignFormat, type DesignKind, type DesignKindInfo, type DesignReport, type DesignTheme, type DesignViewOut } from '../shared/design-doc';
 import { designDocx } from './design-export/docx';
 import { designPptx } from './design-export/pptx';
 import { designXlsx, hasSheetContent } from './design-export/xlsx';
@@ -31,6 +31,7 @@ export interface DesignStudioDeps {
 }
 
 export interface DesignStart {
+  reference?: string;
   kind: DesignKind;
   brief: string;
   title: string;
@@ -223,14 +224,17 @@ export class DesignStudio {
   async start(input: DesignStart, step: DesignStep, signal: AbortSignal): Promise<DesignView> {
     const kind = kindInfo(input.kind);
     if (!input.content.blocks.length && !input.content.title) throw new Error('There is nothing in this note to design.');
-    const theme = designTheme(input.kit);
+    const reference = designReference(input.reference);
+    const theme = designTheme(input.kit, reference?.id);
     const d: Design = {
       id: randomBytes(9).toString('base64url'),
       input: { ...input, kind: kind.id },
       kind,
       theme,
       system: designSystem(kind, theme, { logo: !!(input.logos.primary || input.logos.onDark), brandName: input.brandName }),
-      ask: designAsk(kind, input.content, input.brief),
+      ask: designAsk(kind, input.content, input.brief) + (reference
+        ? `\nArt direction: ${reference.name}. ${referenceDirection(reference.id)} Use the supplied palette and type tokens. Give display type weight ${reference.weight}. Adapt the composition for print. Use only the supplied brand identity and never introduce a reference brand’s name, logo or slogan into the output.`
+        : ''),
       layout: '',
       report: null,
       shots: [],
