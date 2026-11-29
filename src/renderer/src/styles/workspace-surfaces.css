@@ -133,7 +133,7 @@
 }
 /* Settings navigation is a separate inset surface. Keep a gutter outside it
    and space inside it for the search field and keyboard focus rings. */
-.settings.settings-page { column-gap: clamp(12px, 1.25vw, 24px); }
+.settings.settings-page { column-gap: clamp(var(--space-3), 1.25vw, var(--space-5)); }
 .settings-page nav.settings-nav {
   box-sizing: border-box;
   width: clamp(176px, 16vw, 220px);
