@@ -1,0 +1,231 @@
+/* Working surfaces inherit the selected palette. The day brief and the next
+   meeting use the same high-contrast ink without shifting on pointer entry. */
+:root {
+  --workspace-ink: color-mix(in oklab, var(--ink) 62%, var(--accent-strong));
+  --workspace-paper: var(--on-ink);
+}
+:root[data-theme='dark'] {
+  --workspace-ink: color-mix(in oklab, var(--bg-side) 82%, var(--accent-text));
+  --workspace-paper: var(--text-strong);
+}
+.td-view .td-inner.tklist > .td-head.nv-today-head {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  align-items: center;
+  gap: var(--space-5);
+  margin-block: var(--space-4) var(--space-5);
+  padding: clamp(1rem, 2vw, 2rem);
+  background: var(--workspace-ink);
+  color: var(--workspace-paper);
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+}
+.td-brief-copy { min-width: 0; }
+.td-brief-copy .td-head-top .td-date {
+  color: var(--workspace-paper);
+  font-variant-numeric: tabular-nums;
+}
+.td-brief-copy h1.nv-page-title.nv-page-title {
+  margin-block: var(--space-2);
+  font-size: clamp(2rem, 3.2vw, 3.25rem);
+  line-height: 1.05;
+  letter-spacing: -.045em;
+  color: var(--workspace-paper);
+  overflow-wrap: anywhere;
+}
+.td-brief-copy .td-sentence, .td-brief-copy .td-line { color: var(--workspace-paper); }
+.td-brief-copy .td-head-actions.nv-page-actions {
+  position: static;
+  padding-top: var(--space-3);
+}
+.td-brief-week {
+  justify-self: end;
+  width: min(100%, 33rem);
+  min-width: 0;
+}
+.td-brief-week .th-strip {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  color: var(--text);
+  background: var(--bg-raised);
+}
+.td-brief-week .th-days { gap: var(--space-1); }
+.td-brief-week button[data-day] { min-width: 0; }
+:is(.nv-page-scroll, .nv-page-frame) header.nv-page-head .nv-page-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--workspace-paper);
+  background: var(--workspace-ink);
+}
+.places-list .srow.on, .places-list .srow[aria-current='page'] {
+  background: var(--workspace-ink);
+  color: var(--workspace-paper);
+}
+.places-list .srow[aria-current='page'] :is(svg, .ct) { color: inherit; }
+.w2b-meetings .meeting-entry.meeting-brief {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-raised);
+  border-radius: var(--r-4);
+}
+.w2b-meetings .meeting-entry.meeting-brief > button.trow.w2b-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: 0;
+  background: var(--workspace-ink);
+  color: var(--workspace-paper);
+}
+.w2b-meetings .meeting-brief > button.w2b-row :is(.t, .meta, .meeting-project) { color: inherit; }
+.w2b-meetings .meeting-brief .w2b-row-main .t {
+  font-size: clamp(1.35rem, 2vw, 2rem);
+  line-height: 1.12;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.w2b-meetings .meeting-brief .meeting-date-tile {
+  background: var(--workspace-paper);
+  color: var(--workspace-ink);
+  width: 3.5rem;
+  height: 4rem;
+}
+.w2b-meetings .meeting-brief .meeting-date-tile strong { font-size: 1.7rem; }
+.w2b-meetings .meeting-brief .w2b-tag { grid-column: 2; justify-self: start; }
+.w2b-meetings .meeting-brief .meeting-passages {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  align-self: center;
+  border: 0;
+}
+.w2b-meetings .meeting-brief-source { border-bottom: 1px solid var(--border); }
+.w2b-meetings .meeting-brief > button:focus-visible { outline-offset: -3px; }
+.w2b-meetings .meeting-brief .w2b-row-main { min-width: 0; }
+.w2b-meetings .meeting-brief .w2b-row-main .meta {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Distinct elevations for the frame, page, working sheet and floating tools. */
+:root {
+  --workspace-surface: color-mix(in oklab, var(--bg-raised) 90%, var(--accent-text));
+  --workspace-line: color-mix(in oklab, var(--border) 76%, var(--accent-text));
+  --workspace-edge: inset 0 1px 0 color-mix(in oklab, var(--bg-raised) 75%, transparent);
+}
+.sidebar.left:is(.places-side,.side,.rail), .settings-page nav.settings-nav {
+  background: linear-gradient(165deg, var(--workspace-surface), var(--bg-side) 70%);
+}
+header.nv-page-head.nv-page-head,
+.vpage .w2a-head,
+.pj-folio .pj-stickhead .nv-hero,
+.settings-page .workspace-settings-head {
+  background: linear-gradient(108deg, var(--workspace-surface), var(--bg-raised) 78%);
+  border: 1px solid var(--workspace-line);
+  border-inline-start: 3px solid var(--accent-text);
+  border-radius: var(--r-4);
+  padding: clamp(.85rem, 1.45vw, 1.5rem);
+  margin-block: var(--space-4);
+  box-shadow: var(--workspace-edge);
+}
+.settings-page .workspace-settings-head h1 {
+  margin: 0;
+  font: 650 var(--fs-page)/1.12 var(--font-ui);
+  letter-spacing: -.035em;
+}
+.settings-page .workspace-settings-head .setting-words { margin: .45em 0 0; max-width: 76ch; }
+.settings-page nav.settings-nav .set-nav-group > button[aria-current='page'] {
+  background: var(--workspace-ink);
+  color: var(--workspace-paper);
+}
+.nv-page-head .nv-page-name { text-wrap: balance; }
+.nv-page-head .nv-page-count, .nv-tab-count, .ms-part-count { font-variant-numeric: tabular-nums; }
+.settings .ms-list .packrow.is-on {
+  border-inline-start-color: var(--accent-text);
+  background: linear-gradient(115deg, var(--workspace-surface), var(--bg-raised) 75%);
+}
+:root :is(.pj-tile,.needs-card,.rm-tile,.wmt-series-card):is(:hover,:active) { transform: none; }
+.pb-card-open:is(:hover,:focus-visible) .pb-front { transform: none; }
+.note-view .reading-body :is(h2,h3) { text-wrap: balance; scroll-margin-block-start: 2rem; }
+.note-view .reading-body h2 { border-bottom: 1px solid var(--workspace-line); padding-bottom: .26em; }
+.note-view .reading-body :is(p,li) { text-wrap: pretty; }
+.note-view .reading-body blockquote {
+  border-inline-start: 3px solid var(--accent-text);
+  background: var(--workspace-surface);
+  border-radius: 0 var(--r-3) var(--r-3) 0;
+}
+.note-view .reading-body a { text-underline-offset: .2em; text-decoration-thickness: max(1px,.07em); }
+.sidebar.right .chat-input:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
+.sidebar.right .chat-turn.user { background-color: var(--workspace-surface); border-radius: var(--r-3); }
+.overlay :is(.dialog,.picker), .menu[role='menu'], .page-icon-picker, .acct-menu {
+  border-color: var(--workspace-line);
+  box-shadow: var(--e-3);
+}
+.picker .picker-input { background: var(--workspace-surface); border-bottom: 1px solid var(--workspace-line); }
+.picker .picker-row.selected { border-inline-start-color: var(--accent-text); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.pj-tile,.needs-card,.rm-tile,.wmt-series-card,.picker-row,.packrow,.srow,.page-tools,.pb-front) {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  :is(.picker-row.selected,.packrow.is-on,.srow[aria-current='page']) {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* Tool palettes float over the work. The page underneath stays spatially fixed. */
+.app :is(.cv-toolbar,.cv-zoom,.cv-bar,.lg-legend,.bg-legend,.lg-card,.bg-card),
+.overlay > :is(.dlg,[role='dialog'],[role='alertdialog']) {
+  border-color: var(--workspace-line);
+  box-shadow: var(--e-3);
+}
+.overlay :is(.dialog,.dlg) > :is(header,h2:first-child),
+.nv-split-side .nv-detail-head {
+  background: linear-gradient(110deg,var(--workspace-surface),var(--bg-raised));
+  border-radius: var(--r-3);
+  padding: var(--space-3);
+}
+.overlay :is(.dialog,.dlg) :is(.dialog-actions,footer) {
+  border-block-start: 1px solid var(--workspace-line);
+  padding-block-start: var(--space-3);
+}
+.nv-split.is-three .nv-split-context { background-color: var(--bg-soft); }
+.canvas-view .cv-toolbar button.active,
+.app :is(.bg-legend,.lg-legend) button[aria-pressed='true'] {
+  outline: 1px solid var(--accent-text); outline-offset: -2px;
+}
+@media (prefers-contrast: more) {
+  :root { --workspace-line: var(--text-muted); }
+  .settings-nav [aria-current='page'], .places-list [aria-current='page'] { outline: 1px solid currentColor; outline-offset: -2px; }
+}
+.note-view:not(.mode-source) .note-head .inline-title {
+  border-inline-start: 3px solid var(--accent-text);
+  padding-inline-start: var(--space-3);
+  letter-spacing: -.035em;
+}
+.note-view:not(.mode-source) .note-head .inline-title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* The wide frame supplies its own top inset. PageHead supplies it directly
+   on the other rooms. Keep the same title position when switching rooms. */
+.vpage.wide > .w2a-head,
+.nv-page > header.nv-page-head {
+  margin-block-start: 0;
+  border-block-start: 0;
+}
+.vpage.wide > .w2a-head { padding-block-start: 0; }
+.nv-page:not([data-has-panes]) > header.nv-page-head { padding-block-start: var(--page-pad-top); }
+.vpage.wide > .w2a-head { padding-block-end: 0; }
+.nv-page:is(.p87,.w3b-page) > header.nv-page-head {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}

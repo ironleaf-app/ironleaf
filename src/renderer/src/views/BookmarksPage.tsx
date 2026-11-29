@@ -13,7 +13,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { hashTint } from '../lib/projectLook';
 import { openMenu } from '../components/Menu';
 import { PageHead } from '../components/PageHead';
-import { ListDetail, RecordDetail, useSettled } from '../components/ListDetail';
+import { ListDetail, RecordDetail, useSettled, useRowPreview } from '../components/ListDetail';
 import { PageEmpty } from '../components/PageStates';
 import * as A from '../state/actions';
 import { addBookmark, moveBookmark, removeBookmark, renameBookmark, useBookmarks, type Bookmark } from '../state/bookmarks';
@@ -71,6 +71,7 @@ export function BookmarksPage() {
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const [over, setOver] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const previewRows = useRowPreview('data-pick', setPicked);
 
   const exists = (b: Bookmark) => (b.type === 'file' || b.type === 'heading' ? files.some((f) => f.rel === b.path) : b.type === 'folder' ? folders.includes(b.path) : true);
 
@@ -184,10 +185,7 @@ export function BookmarksPage() {
             label="The bookmark chosen"
             list={
               <div
-                onMouseOver={(e) => {
-                  const at = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]')?.dataset.pick;
-                  if (at) setPicked(at);
-                }}
+                {...previewRows}
               >
                 <>
             <div className="glabel" style={{ margin: '14px 0 2px' }}>{kept.length} kept</div>

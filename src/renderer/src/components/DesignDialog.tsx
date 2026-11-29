@@ -6,7 +6,7 @@
 // kind, or save the PDF (a meeting's or project's PDF can be kept with the note). The note itself is never changed.
 
 import { useEffect, useRef, useState } from 'react';
-import { DESIGN_FORMATS, DESIGN_KINDS, type DesignFormat, type DesignKind, type DesignViewOut } from '../../../shared/design-doc';
+import { designReference, DESIGN_REFERENCES, DESIGN_FORMATS, DESIGN_KINDS, type DesignFormat, type DesignKind, type DesignViewOut } from '../../../shared/design-doc';
 import { errorMessage } from '../lib/errors';
 import { useEscape } from '../lib/useEscape';
 import * as A from '../state/actions';
@@ -27,6 +27,7 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
   const title = A.titleOf(path);
   const [stage, setStage] = useState<Stage>('choose');
   const [kind, setKind] = useState<DesignKind>('report');
+  const [reference, setReference] = useState('');
   const [brief, setBrief] = useState('');
   const [ready, setReady] = useState<{ model: string | null; pictures: boolean } | null>(null);
   const [steps, setSteps] = useState<string[]>([]);
@@ -80,7 +81,7 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
     await docs.settle();
     const input = await designInputFor(path, kind, brief);
     if (!input) return;
-    await run((id) => window.nv.design.start(id, input));
+    await run((id) => window.nv.design.start(id, { ...input, reference }));
   };
 
   const ask = async () => {
@@ -112,6 +113,7 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
   };
 
   const info = DESIGN_KINDS.find((k) => k.id === (view?.kind ?? kind)) ?? DESIGN_KINDS[0];
+  const selectedReference = designReference(reference);
   const noModel = ready && !ready.model;
   const mainFormat: DesignFormat = view?.formats?.includes('pptx') ? 'pptx' : 'pdf';
 
@@ -149,6 +151,17 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
                 </button>
               ))}
             </div>
+            <label className="ds-field">
+              <span className="ds-label">Design reference</span>
+              <select className="select" value={reference} onChange={(event) => setReference(event.target.value)}>
+                <option value="">Use my brand kit</option>
+                {DESIGN_REFERENCES.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </select>
+              {selectedReference && <span className="ds-reference-sample" style={{ borderInlineStartColor: selectedReference.accent }}>
+                <strong style={{ fontFamily: selectedReference.face === 'serif' ? 'Georgia, serif' : 'var(--font-ui)', fontWeight: selectedReference.weight }}>{title}</strong>
+                <small className="hint">{selectedReference.name} reference · {selectedReference.composition} layout. Your brand colours and fonts take priority.</small>
+              </span>}
+            </label>
             <label className="ds-field">
               <span className="ds-label">Anything it should know? (optional)</span>
               <textarea

@@ -56,7 +56,7 @@ import { visibleWho } from '../../../components/plan/plan';
 import { WeekCalendar } from '../../meetings/WeekCalendar';
 import { MeetingRecorder, MicPicker } from '../../MeetingRecorder';
 import { MeetingMinutesHere } from '../../MeetingMinutes';
-import { ContextPaneProvider, ListDetail, readingBody, RecordConnections, RecordDetail, useSettled, useWidth } from '../../../components/ListDetail';
+import { ContextPaneProvider, ListDetail, readingBody, RecordConnections, RecordDetail, useSettled, useWidth, useRowPreview } from '../../../components/ListDetail';
 import { usePanesMark } from '../../../lib/panesMark';
 import { ReadingView } from '../../../components/ReadingView';
 import { requestSearch } from '../../../state/modals';
@@ -1200,6 +1200,7 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
   const findRef = useRef<HTMLInputElement>(null);
   // The meeting the pointer or the keys are on: its detail stands beside the list on a wide window.
   const [picked, setPicked] = useState<string | null>(null);
+  const previewRows = useRowPreview('data-pick', setPicked);
   const settled = useSettled(picked);
   const needle = find.trim().toLowerCase();
   const projects = useMemo(() => [...new Set(view.meetings.map((m) => m.project).filter(Boolean))].sort(), [view.meetings]);
@@ -1282,14 +1283,7 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
         list={
       <div
         ref={listRef}
-        onMouseOver={(e) => {
-          const at = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]')?.dataset.pick;
-          if (at && at !== picked) setPicked(at);
-        }}
-        onFocus={(e) => {
-          const at = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]')?.dataset.pick;
-          if (at) setPicked(at);
-        }}
+        {...previewRows}
       >
       {chip === 'upcoming' && (
         !view.meetings.length ? (

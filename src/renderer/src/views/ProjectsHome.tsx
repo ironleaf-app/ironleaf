@@ -10,7 +10,7 @@ import type { FolderProjectOffer, ProjectCard } from '../../../shared/types';
 import type { Project } from '../../../shared/project-file';
 import { FileHitRow, FileIndexLine } from '../components/FileHits';
 import { Icon } from '../components/Icon';
-import { ListDetail, RecordDetail } from '../components/ListDetail';
+import { ListDetail, RecordDetail, useRowPreview } from '../components/ListDetail';
 import { EmptyState, LoadingRows } from '../components/EmptyState';
 import { openMenu, type MenuItem } from '../components/Menu';
 import { headerOverflowHidden, overflowMenuItems } from '../lib/headerOverflow';
@@ -535,6 +535,7 @@ export function ProjectsHome({ tab }: { tab: W.TabState }) {
   const [clashes, setClashes] = useState(0);
   // The row the pointer or the keys are on: its overview stands beside the list on a wide window.
   const [picked, setPicked] = useState<string | null>(null);
+  const previewRows = useRowPreview('data-pick', setPicked);
   // Marking done asks first (p12-close-and-noise round 2): Mark done and both boards go through the shared closer.
   const { closer, requestDone } = useProjectCloser();
   useEffect(() => {
@@ -770,14 +771,7 @@ export function ProjectsHome({ tab }: { tab: W.TabState }) {
                       <div
                         className="card"
                         style={{ padding: '6px 20px' }}
-                        onMouseOver={(e) => {
-                          const at = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]')?.dataset.pick;
-                          if (at && at !== picked) setPicked(at);
-                        }}
-                        onFocus={(e) => {
-                          const at = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]')?.dataset.pick;
-                          if (at) setPicked(at);
-                        }}
+                        {...previewRows}
                       >
                         {shown.map((c) => (
                           <div key={c.path} className="nv-pick" data-pick={c.path}>

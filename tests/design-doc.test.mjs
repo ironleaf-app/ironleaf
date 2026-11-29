@@ -42,6 +42,21 @@ const lum = (hex) => {
 };
 const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
 
+test('document references resolve locally and a personal brand takes priority', () => {
+  assert.equal(new Set(D.DESIGN_REFERENCES.map(r => r.id)).size, D.DESIGN_REFERENCES.length);
+  for (const r of D.DESIGN_REFERENCES) {
+    assert.ok(D.referenceDirection(r.id));
+    const tokens = Object.fromEntries(D.designTheme(null, r.id).tokens);
+    assert.equal(tokens.accent, r.accent);
+    assert.equal(tokens['display-weight'], String(r.weight));
+  }
+  assert.match(D.designTheme(null, 'wired').head, /serif/);
+  assert.match(D.officeTheme(D.designTheme(null, 'wired')).head, /Georgia/);
+  assert.equal(Object.fromEntries(D.designTheme(KIT, 'ibm').tokens).accent, '#0f6b5c');
+  assert.match(D.designTheme(KIT, 'wired').head, /Figtree/);
+  assert.deepEqual(D.designTheme(null, 'unknown'), D.designTheme(null));
+});
+
 test('the brand kit becomes a whole theme; no kit is quiet and neutral, never Ironleaf’s', () => {
   const t = D.designTheme(KIT);
   const tok = Object.fromEntries(t.tokens);

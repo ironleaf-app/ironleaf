@@ -25,6 +25,7 @@ const POPUPS = new Set([
   'views/project/Inline.tsx',
   'views/assets/AssetPicker.tsx',
   'components/LevelPicker.tsx',
+  'components/Picker.tsx',
   'capture/CaptureBox.tsx',
   'components/Settings.tsx',
   // Rings (t82): the graph's Find suggestions, only while two or more letters are typed.

@@ -1470,6 +1470,7 @@ export function SettingsPage({ tab }: { tab: W.TabState }) {
                     <button
                       key={s.id}
                       className={current === s.id && !query.trim() ? 'active' : ''}
+                      aria-current={current === s.id && !query.trim() ? 'page' : undefined}
                       onClick={() => showGroup(s.id)}
                     >
                       <Icon name={s.icon} size={15} />
@@ -1487,8 +1488,10 @@ export function SettingsPage({ tab }: { tab: W.TabState }) {
                 <SettingsResults query={query} hits={hits} at={at} onAt={setAt} onGo={go} />
               </div>
             )}
-            <h1>{SECTIONS.find((s) => s.id === current)?.label}</h1>
-            <p className="setting-words">{SECTION_WORDS[current]}</p>
+            <header className="workspace-settings-head">
+              <h1>{SECTIONS.find((s) => s.id === current)?.label}</h1>
+              <p className="setting-words">{SECTION_WORDS[current]}</p>
+            </header>
             <ManagedNotice section={current} />
             <div className="card settings-card" data-section={current}>
               {current === 'general' && <General onShow={showTitle} reveal={found && !found.command ? found.title : null} />}

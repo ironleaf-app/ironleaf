@@ -102,6 +102,10 @@ npm run test:fast      # the unit checks that need no window: what CI runs on Li
 npm test               # everything, including the UI walks that start the built app (Linux: under xvfb-run)
 ```
 
+## Design a document
+
+Open a note and choose **Design with AI**. Choose a report, proposal, one-pager, handout, poster or slide deck. The studio offers 84 visual references adapted from [Awesome Design MD](https://github.com/VoltAgent/awesome-design-md). Your brand kit supplies its colours and fonts first. Review the rendered pages before saving a PDF or an available Office format.
+
 ## Connect an AI over MCP
 
 The built-in assistant supports Anthropic, OpenAI, Google Gemini, Ollama and compatible endpoints.

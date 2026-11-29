@@ -23,7 +23,7 @@ import { WhenCell, WhenInner, WhoCell, WhoInner } from '../components/plan/TaskC
 import type { TasksView as TasksData } from '../../../main/tasks';
 import { prompt } from '../components/Dialogs';
 import { EmptyState } from '../components/EmptyState';
-import { ListDetail, RecordDetail } from '../components/ListDetail';
+import { ListDetail, RecordDetail, useRowPreview } from '../components/ListDetail';
 import { Icon } from '../components/Icon';
 import { openMenu, type MenuItem } from '../components/Menu';
 import { ListFind } from '../components/PageTabs';
@@ -269,6 +269,7 @@ export function TasksView({ tab }: { tab: W.TabState }) {
   }, [shownEntries]);
   const shown = shownEntries.map((x) => x.t);
   const [picked, setPicked] = useState<string | null>(null);
+  const previewRows = useRowPreview('data-key', setPicked);
   const infoOf = useMemo(() => new Map(shownEntries.map((x) => [x.t.key, x.info])), [shownEntries]);
   useEffect(() => {
     setShownCount(100);
@@ -799,14 +800,7 @@ export function TasksView({ tab }: { tab: W.TabState }) {
           onKeyDown={onKeyDown}
           aria-label="Tasks"
           style={{ marginTop: 14 }}
-          onMouseOver={(e) => {
-            const at = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
-            if (at && at !== picked) setPicked(at);
-          }}
-          onFocus={(e) => {
-            const at = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
-            if (at) setPicked(at);
-          }}
+          {...previewRows}
         >
           <EditorContext.Provider value={taskEditor}>
             {!shown.length &&
