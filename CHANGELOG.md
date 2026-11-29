@@ -9,6 +9,7 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 ## 2.0.29 — 2026-11-29
 
 - Workspace and pack titles use the page gutter. Settings headings and dialog titles follow the spacing of the controls beneath them.
+- Settings has an inset navigation panel with rounded corners, space around the search field and a separate gutter before the controls. Moving across a form keeps its background steady.
 - Selected list rows have clear edges. The adjoining separator disappears immediately, without shifting the row or its neighbours.
 - Note excerpts sit below project and type labels. Record previews put Open beside the record title when there is room.
 - When there is no upcoming meeting, previous meetings appear as ordinary rows. Their task counts have dedicated space and move below the summary in narrow panes.

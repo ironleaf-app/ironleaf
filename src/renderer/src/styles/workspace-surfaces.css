@@ -119,7 +119,7 @@
   --workspace-line: color-mix(in oklab, var(--border) 76%, var(--accent-text));
   --workspace-edge: inset 0 1px 0 color-mix(in oklab, var(--bg-raised) 75%, transparent);
 }
-.sidebar.left:is(.places-side,.side,.rail), .settings-page nav.settings-nav {
+.sidebar.left:is(.places-side,.side,.rail) {
   background: linear-gradient(165deg, var(--workspace-surface), var(--bg-side) 70%);
 }
 .pj-folio .pj-stickhead .nv-hero {
@@ -131,6 +131,27 @@
   margin-block: var(--space-4);
   box-shadow: var(--workspace-edge);
 }
+/* Settings navigation is a separate inset surface. Keep a gutter outside it
+   and space inside it for the search field and keyboard focus rings. */
+.settings.settings-page { column-gap: clamp(12px, 1.25vw, 24px); }
+.settings-page nav.settings-nav {
+  box-sizing: border-box;
+  width: clamp(176px, 16vw, 220px);
+  padding: var(--space-3);
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--r-4);
+  background: linear-gradient(155deg, var(--workspace-surface), var(--bg-side));
+  box-shadow: var(--workspace-edge);
+  max-height: calc(100dvh - 8rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scroll-padding-block: var(--space-3);
+}
+.settings-page nav.settings-nav button[aria-current='page'] svg { color: inherit; }
+.settings-page .settings-card .setting-row {
+  border-radius: 0;
+}
+.settings-page .settings-card .setting-row:hover { background: transparent; }
 .settings-page .workspace-settings-head { margin-block-end: var(--space-5); }
 .settings-page .workspace-settings-head h1 {
   margin: 0;
@@ -254,3 +275,10 @@
 }
 /* A departing hairline must not linger across the new highlight. */
 .app .trow { transition-property: background-color, box-shadow; }
+
+/* Leave room inside the highlight for the first control and last date.
+   The bulk action shares the dates' inner edge. */
+.nv-split-main .w2b-card > button.w2b-row,
+.nv-split-main .w2b-rowwrap {
+  padding-inline: var(--space-2);
+}
