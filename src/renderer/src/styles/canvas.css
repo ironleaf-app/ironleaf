@@ -1484,3 +1484,14 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.dashboard-source { padding: var(--space-4); overflow: auto; height: 100%; box-sizing: border-box; }
+.dashboard-source h3 { margin: 0 0 var(--space-2); }
+.dashboard-source p { margin: var(--space-2) 0; }
+.dashboard-result { white-space: pre-line; overflow-wrap: anywhere; }
+.dashboard-budget { display: grid; gap: var(--space-1); padding-block: var(--space-2); }
+.dashboard-budget button { justify-self: start; }
+.dashboard-budget p { margin: 0; }
+.dashboard-budget strong { font-size: 1.4em; font-variant-numeric: tabular-nums; }
+.dashboard-budget progress { width: 100%; accent-color: var(--accent); }
+.dashboard-period,.dashboard-budget small { color: var(--text-muted); }

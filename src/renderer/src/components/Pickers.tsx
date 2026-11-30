@@ -7,6 +7,7 @@ import { useLeaving } from '../lib/useLeaving';
 import { Picker, type PickerItem } from './Picker';
 
 interface Pending {
+  session: number;
   placeholder: string;
   items(query: string): PickerItem[];
   extraRow?(query: string): { label: string; run(): void } | null;
@@ -14,14 +15,15 @@ interface Pending {
   resolve(id: string | null): void;
 }
 
+let nextSession = 0;
 let current: Pending | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
 
-export function pick(options: Omit<Pending, 'resolve'>): Promise<string | null> {
+export function pick(options: Omit<Pending, 'resolve' | 'session'>): Promise<string | null> {
   return new Promise((resolve) => {
     current?.resolve(null);
-    current = { ...options, resolve };
+    current = { ...options, resolve, session: ++nextSession };
     emit();
   });
 }
@@ -57,6 +59,7 @@ export function PickerHost() {
   return (
     <div className="nv-leave-wrap" data-nv-leaving={held.leaving ? 'true' : undefined} inert={held.leaving}>
       <Picker
+        key={show.session}
         placeholder={show.placeholder}
         items={show.items}
         extraRow={show.extraRow ? (q) => {
