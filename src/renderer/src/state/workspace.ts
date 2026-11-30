@@ -9,7 +9,7 @@ import { tabTarget, tabTargetEqual } from './tabSync';
 
 // 'type': a note type's page (state/noteTypes.ts), its path "type:<id>" (never a file).
 // 'notebook': a folder as a notebook (views/NotebookView.tsx; 21 Oct 2026), its path "notebook:<folder>".
-export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' | 'home' | 'projects' | 'templates' | 'bin' | 'private' | 'assets' | 'review' | 'timeline' | 'tasks' | 'type' | 'notebook' | 'records' | 'drawing' | 'loose' | 'area' | 'inbox' | 'people' | 'secrets' | 'locked' | 'module' | 'meetings' | 'bookmarks' | 'import' | 'settings' | 'versions' | 'abilities' | 'changes' | 'tidy' | 'shared-spaces' | 'shared-space' | 'project-file' | 'empty';
+export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' | 'home' | 'projects' | 'templates' | 'bin' | 'private' | 'assets' | 'review' | 'timeline' | 'tasks' | 'type' | 'notebook' | 'records' | 'drawing' | 'loose' | 'area' | 'inbox' | 'people' | 'secrets' | 'locked' | 'module' | 'meetings' | 'dashboards' | 'bookmarks' | 'import' | 'settings' | 'versions' | 'abilities' | 'changes' | 'tidy' | 'shared-spaces' | 'shared-space' | 'project-file' | 'empty';
 // 'area': an area of life's page (views/AreaPage.tsx; Wave 4), its path "area:<id>#<kind>"; 'inbox': the Inbox
 // (views/InboxPage.tsx); 'people': People and Organisations (views/PeoplePage.tsx); 'module': a life module's page
 // (Wave 5; views/modules/registry.ts), its path "module:<id>#<part>".

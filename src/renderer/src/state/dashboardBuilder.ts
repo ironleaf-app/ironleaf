@@ -41,12 +41,14 @@ export async function pickDashboardCard(): Promise<CanvasNode | null> {
   return s ? card(s, 0) : null;
 }
 
-export async function buildDashboard() {
+export async function buildDashboard(initialFile?: string) {
   try {
     const root = getState().vault?.path;
     if (!root || !getState().canEdit) return;
     let choices = sources();
-    const selected: Source[] = [];
+    const first = choices.find(s => s.kind === 'file' && s.value === initialFile);
+    const selected: Source[] = first ? [first] : [];
+    choices = choices.filter(s => s !== first);
     while (true) {
       const id = await pickSource(choices, selected);
       if (!id) return;

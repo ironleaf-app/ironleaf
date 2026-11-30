@@ -842,6 +842,11 @@ function Progress({ m, path }: { m: ProgressBlock; path: string }) {
 export const STREAM_STATUSES = ['Not started', 'On track', 'At risk', 'Off track', 'Done'];
 
 /** A table with a Progress column as cards: every part edited where it is, and each card's ⋯. */
+function StreamNext({ text, children }: { text: string; children: React.ReactNode }) {
+  if (text.length <= 200) return <div className="ly-stream-next">{children}</div>;
+  return <details className="ly-stream-next"><summary>{text.slice(0, 140).replace(/\s+\S*$/, '')}…</summary>{children}</details>;
+}
+
 function Streams({ m, path }: { m: ProgressBlock; path: string }) {
   const dash = useDash();
   const [editing, setEditing] = useState<number | null>(null);
@@ -991,7 +996,7 @@ function Streams({ m, path }: { m: ProgressBlock; path: string }) {
                   </span>
                 )}
                 {c.next >= 0 && (
-                  <span className="ly-stream-next">
+                  <StreamNext text={next}>
                     {next && <span className="ly-faint">Next: </span>}
                     {nextLive ? (
                       <span title={liveTitle}>
@@ -1002,7 +1007,7 @@ function Streams({ m, path }: { m: ProgressBlock; path: string }) {
                         <Words text={r.next} from={path} />
                       </Inline>
                     )}
-                  </span>
+                  </StreamNext>
                 )}
               </div>
             </RecordScope>

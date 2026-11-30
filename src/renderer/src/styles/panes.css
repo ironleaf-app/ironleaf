@@ -828,3 +828,21 @@ h3.nv-context-head {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* A tall project can have more workstreams above its panes than fit on screen. */
+.vscroll.project-scroll[data-has-panes] { display: block; overflow-y: auto; }
+.project-scroll .pj-ov-more.nv-panes-root { min-block-size: min(50vh, 30rem); }
+.dashboard-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--space-3); margin-block: var(--space-4); }
+.dashboard-entry { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-4); text-align: start; overflow-wrap: anywhere; color: var(--text); cursor: pointer; }
+.dashboard-entry small { color: var(--text-muted); }
+.pack-workflow-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block: var(--space-3); }
+.pack-workflow-links > span { color: var(--text-muted); }
+.pack-review-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); padding: var(--space-3); background: var(--bg-soft); border: 0; border-radius: var(--r-3); text-align: start; color: var(--text); cursor: pointer; }
+.pack-review-row > span { color: var(--text-muted); }
+.ly-stream-next > summary { cursor: pointer; color: var(--text-muted); }
+.dashboard-reader-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap: var(--space-4); align-items: start; }
+.dashboard-reader-card { padding: var(--space-4); min-inline-size: 0; overflow-wrap: anywhere; }
+.dashboard-reader-card > .text-button { margin-block-end: var(--space-3); }
+.dashboard-reader-card :is(img,video) { max-inline-size: 100%; }
+.dashboard-reader .dashboard-source { height: auto; }
+.dashboard-return { padding: var(--space-2) var(--space-3); }

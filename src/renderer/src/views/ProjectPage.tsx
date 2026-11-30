@@ -905,6 +905,7 @@ function ProjectShell({
       ...(canEdit ? [{ label: 'Facts…', icon: 'properties' as const, run: () => setFactsOpen(true) }] : []),
       { label: 'Edit as a note', icon: 'pencil' as const, run: () => setWorkspace((ws) => W.updateTab(ws, wtab.id, { mode: prefs().defaultMode === 'reading' ? 'live' : prefs().defaultMode })) },
       { label: 'Catch up from its folder', icon: 'refresh' as const, run: () => askInChat(`Catch up “${p.name}”: what’s new or changed in its folder since it was last updated? Propose the changes.`, path) },
+      { label: 'Build a dashboard from this project', icon: 'grid', disabled: !canEdit, run: () => void import('../state/dashboardBuilder').then(m => m.buildDashboard(path)) },
       ...(shows(prefsNow, 'project:canvas') ? [{ label: 'See it on a canvas', icon: 'canvas' as const, run: () => void openProjectCanvas(path) }] : []),
       ...(canEdit ? [{ label: 'Tidy this project…', icon: 'sparkle' as const, run: () => setTidyOpen(true) }] : []),
       ...(canEdit ? [{ label: 'Schedule a meeting…', icon: 'calendar' as const, run: () => void import('./modules/work/MeetingsPage').then(({ newMeeting }) => newMeeting(null, { project: p.name })).catch(showError) }] : []),
@@ -966,7 +967,7 @@ function ProjectShell({
       </ViewHeader>
       {/* Published (9.0 w122publish): the sites this project is in, with a link and unpublish. */}
       <PublishedMark path={path} />
-      <div className="vscroll">
+      <div className="vscroll project-scroll" tabIndex={0} aria-label="Project content" role="region">
         {/* pj-page only: pj-head is the old header's flex row, and it squeezed this page into a centred column. */}
         <div className="pj-page" ref={page} tabIndex={-1} onPointerDown={() => (lastPage = page.current)} style={{ outline: 'none' }}>
           {factsOpen ? (

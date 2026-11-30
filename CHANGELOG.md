@@ -6,6 +6,13 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 2.0.32 — 2026-12-01
+
+- Open Dashboards in the sidebar to find a saved canvas, or start a dashboard from a project’s menu with the project already selected.
+- Long project overviews scroll above and between their detail panes. Expand a lengthy workstream update to read or edit the whole entry.
+- More groups its secondary commands on tall displays. Suppliers links to quotes, orders and contracts, Weekly to draft review and history, and Publications to pieces, settings and the next edition.
+- Money now checks a bill category before saving it. The assistant’s lookup uses the same categories as bill entry.
+
 ## 2.0.31 — 2026-12-01
 
 - Choose Build a dashboard from New or the command palette. Combine project notes, folders, tags, saved views, pack summaries and a monthly budget on a canvas you can reopen and rearrange.

@@ -67,6 +67,8 @@ const CanvasView = lazy(() => import('./CanvasView').then((m) => ({ default: m.C
 const DrawingView = lazy(() => import('./DrawingView').then((m) => ({ default: m.DrawingView })));
 const LooseView = lazy(() => import('./LooseView').then((m) => ({ default: m.LooseView })));
 const SavedView = lazy(() => import('./SavedView').then((m) => ({ default: m.SavedView })));
+const DashboardView = lazy(() => import('./DashboardView'));
+const DashboardsPage = lazy(() => import('./DashboardsPage'));
 const BookmarksPage = lazy(() => import('./BookmarksPage').then((m) => ({ default: m.BookmarksPage })));
 const EmptyView = lazy(() => import('./EmptyView').then((m) => ({ default: m.EmptyView })));
 const GraphTab = lazy(() => import('./GraphTab').then((m) => ({ default: m.GraphTab })));
@@ -240,7 +242,7 @@ function TabStrip({ group, edges, active }: { group: W.Group; edges: Edges; acti
               openMenu(e, tabMenu(tab));
             }}
           >
-            <Icon name={tab.type === 'graph' ? 'graph' : tab.type === 'empty' ? 'newTab' : tab.type === 'today' ? 'sun' : tab.type === 'home' ? 'home' : tab.type === 'review' ? 'review' : tab.type === 'changes' ? 'review' : tab.type === 'tidy' ? 'sparkle' : tab.type === 'projects' ? 'layers' : tab.type === 'templates' ? 'template' : tab.type === 'assets' ? 'assets' : tab.type === 'bookmarks' ? 'bookmark' : tab.type === 'timeline' ? 'timeline' : tab.type === 'tasks' ? 'task' : tab.type === 'loose' ? 'file' : tab.type === 'notebook' ? (projectInFolder(folderOfNotebookTab(tab.path) ?? '') ? 'layers' : 'book') : tab.type === 'records' ? 'views' : tab.type === 'area' ? areaIcon(tab) : tab.type === 'inbox' ? 'inbox' : tab.type === 'people' ? 'people' : tab.type === 'abilities' ? 'sparkle' : tab.type === 'meetings' ? 'calendar' : tab.type === 'module' ? (moduleIcon(tab) as IconName) : tab.type === 'type' ? ((getNoteTypes().find((t) => t.id === typeOfTab(tab))?.icon ?? 'notes') as IconName) : tab.type === 'private' || tab.type === 'secrets' || tab.type === 'locked' || isPrivatePath(tab.path) ? 'lock' : tab.type === 'settings' ? 'settings' : tab.type === 'versions' ? 'history' : tab.type === 'bin' ? 'trash' : tab.type === 'shared-spaces' || tab.type === 'shared-space' ? 'people' : fileIcon(tab.path ?? '')} size={14} className="tab-icon" />
+            <Icon name={tab.type === 'dashboards' ? 'grid' : tab.type === 'graph' ? 'graph' : tab.type === 'empty' ? 'newTab' : tab.type === 'today' ? 'sun' : tab.type === 'home' ? 'home' : tab.type === 'review' ? 'review' : tab.type === 'changes' ? 'review' : tab.type === 'tidy' ? 'sparkle' : tab.type === 'projects' ? 'layers' : tab.type === 'templates' ? 'template' : tab.type === 'assets' ? 'assets' : tab.type === 'bookmarks' ? 'bookmark' : tab.type === 'timeline' ? 'timeline' : tab.type === 'tasks' ? 'task' : tab.type === 'loose' ? 'file' : tab.type === 'notebook' ? (projectInFolder(folderOfNotebookTab(tab.path) ?? '') ? 'layers' : 'book') : tab.type === 'records' ? 'views' : tab.type === 'area' ? areaIcon(tab) : tab.type === 'inbox' ? 'inbox' : tab.type === 'people' ? 'people' : tab.type === 'abilities' ? 'sparkle' : tab.type === 'meetings' ? 'calendar' : tab.type === 'module' ? (moduleIcon(tab) as IconName) : tab.type === 'type' ? ((getNoteTypes().find((t) => t.id === typeOfTab(tab))?.icon ?? 'notes') as IconName) : tab.type === 'private' || tab.type === 'secrets' || tab.type === 'locked' || isPrivatePath(tab.path) ? 'lock' : tab.type === 'settings' ? 'settings' : tab.type === 'versions' ? 'history' : tab.type === 'bin' ? 'trash' : tab.type === 'shared-spaces' || tab.type === 'shared-space' ? 'people' : fileIcon(tab.path ?? '')} size={14} className="tab-icon" />
             <span className="tab-title">
               <TabName tab={tab} />
             </span>
@@ -492,7 +494,7 @@ function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Ed
           {tab.type === 'note' && tab.path ? (
           <NoteView key={tab.id} tab={tab} focused={focused} />
         ) : tab.type === 'canvas' && tab.path ? (
-          <CanvasView key={`${tab.id}:${tab.path}`} tab={tab} />
+          (/^Dashboards\//i.test(tab.path ?? '') ? <DashboardView key={tab.path} tab={tab} /> : <CanvasView key={`${tab.id}:${tab.path}`} tab={tab} />)
         ) : tab.type === 'drawing' && tab.path ? (
           <DrawingView key={`${tab.id}:${tab.path}`} tab={tab} />
         ) : tab.type === 'loose' && tab.path ? (
@@ -524,6 +526,8 @@ function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Ed
           <SettingsPage key={tab.id} tab={tab} />
         ) : tab.type === 'versions' ? (
           <VersionsPage key={tab.id} tab={tab} />
+        ) : tab.type === 'dashboards' ? (
+          <DashboardsPage />
         ) : tab.type === 'bookmarks' ? (
           <BookmarksPage key={tab.id} />
         ) : tab.type === 'assets' ? (

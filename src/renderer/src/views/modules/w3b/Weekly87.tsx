@@ -37,7 +37,7 @@ function WorkstreamRow({ u, w, index, canEdit }: { u: WeeklyUpdate; w: Workstrea
   const blocker = !w.none && w.blockers[0] ? w.blockers[0] : '';
   return (
     <div className="trow" style={{ alignItems: 'flex-start' }}>
-      <button type="button" className={`tag ${flagTint(w.flag)}`} style={{ border: 0, cursor: canEdit ? 'pointer' : 'default', flex: 'none', marginTop: 2 }} title={canEdit ? 'Click to move it on' : w.flag || 'No flag'} onClick={() => canEdit && void edit(u.path, { kind: 'section', section: index, field: 'flag', value: nextFlag(w.flag) })}>
+      <button type="button" className={`tag ${flagTint(w.flag)}`} style={{ border: 0, cursor: canEdit ? 'pointer' : 'default', flex: 'none', marginTop: 2 }} disabled={!canEdit} title={canEdit ? 'Click to move it on' : w.flag || 'No flag'} onClick={() => canEdit && void edit(u.path, { kind: 'section', section: index, field: 'flag', value: nextFlag(w.flag) })}>
         {w.flag || 'No flag'}
       </button>
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -85,7 +85,7 @@ export function WeeklyOverview({ tab }: { tab: W.TabState }) {
     <div className="wm-weekly">
     <PackPage label="Weekly">
       <PackHead glyph="◔" tint="blue" title={`Weekly, ${view ? weekTitle(view.thisWeek).replace('Week of ', 'week of ') : ''}`} lead={`One section per workstream.${hasPrev ? ' Started from last week.' : ''}${lastSent ? ` Last sent ${dayText(lastSent.sent || lastSent.week)}.` : ''}`}
-        actions={<>{u && u.status !== 'Sent' && <button type="button" className="btn pri" disabled={!canEdit} onClick={() => void workDid(call<string>('mark-sent', u.path, {}))}>Send this week</button>}<MoreButton label="More for Weekly" onOpen={(el) => openMenu(el, [
+        actions={<>{u && u.status !== 'Sent' && <button type="button" className="btn pri" disabled={!canEdit} onClick={() => void workDid(call<string>('mark-sent', u.path, {}))}>Mark as sent</button>}<MoreButton label="More for Weekly" onOpen={(el) => openMenu(el, [
           { label: 'Gather a first draft from your projects', icon: 'sparkle', disabled: !canEdit || !canGatherWeek(u), run: () => canGatherWeek(u) && void gatherWeek(u).then(() => openModule(MOD, 'draft')) },
           { label: 'Draft from projects', icon: 'notes', disabled: !u, run: () => openModule(MOD, 'draft') },
           ...(u ? exportMenu(u, view?.projects ?? []) : []),
@@ -95,6 +95,11 @@ export function WeeklyOverview({ tab }: { tab: W.TabState }) {
           { label: FULL_DETAILS_LABEL, icon: 'history', run: () => openModule(MOD, 'classic') },
         ])} /></>} />
       {u && <PageProps facts={[{ k: 'Status', v: <span className={`pill ${u.status === 'Sent' ? 'green' : atRisk ? 'amber' : 'slate'}`}>{u.status}{atRisk ? ` · ${atRisk} at risk` : ''}</span> }]} />}
+      {u && <nav className="pack-workflow-links" aria-label="Weekly update">
+        <button className="btn" onClick={() => openModule(MOD, 'draft')}>Review draft</button>
+        <button className="btn" onClick={() => openModule(MOD, 'workstreams')}>Workstream history</button>
+        {u.sections.length > 0 && <span>{u.sections.filter(s => s.next.length > 0).length} of {u.sections.length} workstreams have a next step</span>}
+      </nav>}
       {error && <p className="vsub">{error}</p>}
       {!view && !error && <p className="vsub">Reading this week…</p>}
       {view && !u && (

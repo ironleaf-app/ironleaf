@@ -190,6 +190,15 @@ function PublicationsMain({ state, cur, canEdit, today, starting, importing }: {
       }
       menu={() => publicationsMenu(state, cur, canEdit, { finding: toggleFind, found: find, starting, importing })}
     >
+      <nav className="pack-workflow-links" aria-label="Publication workspace">
+        <button className="btn" onClick={() => openModule('publications','items')}>Pieces</button>
+        {state.puzzlesOn !== false && <button className="btn" onClick={() => openModule('publications','puzzles')}>Puzzles</button>}
+        <button className="btn" onClick={() => openModule('publications','settings')}>Publication settings</button>
+        <button className="btn" onClick={toggleFind}>{find ? 'Close search' : 'Find an edition'}</button>
+      </nav>
+      {next?.edition && <button className="pack-review-row" onClick={() => openEdition(next.edition!)}>
+        <strong>{next.edition.label}</strong><span>{next.words}</span><span>{planned > picked ? `${planned - picked} pieces to fill` : 'Review edition'}</span>
+      </button>}
       {hits ? (
         <>
           <div className="glabel" style={{ margin: '18px 0 8px' }}>

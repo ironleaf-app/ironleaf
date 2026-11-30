@@ -80,6 +80,8 @@ test('bill-add schema: the category is required only when a new bill is made', (
   assert.equal(T.moduleToolDef('finance_bill_add').required.join(','), 'name', 'the side chat and outside agents get the same schema');
   assert.match(schema.description, /every field known in the one call/, 'one call takes the whole bill');
   const ctx = { on: ['finance'], areas: [{ id: 'me', folder: 'Me' }], today: NOW, currency: 'AUD', notes: { finance: [], documents: [] } };
+  assert.throws(() => X.planRecordModuleWrite('finance_bill_add', { name: 'Water', category: 'Unlisted category' }, ctx), /Choose a bill category/);
+  assert.match(X.planRecordModuleWrite('finance_bill_add', { name: 'Water', category: ' insurance ' }, ctx).billInput.category, /^Insurance$/);
   assert.throws(() => X.planRecordModuleWrite('finance_bill_add', { name: 'Water', amount: 120 }, ctx), /A new bill needs a category/, 'a new bill without a category is refused');
   try {
     X.planRecordModuleWrite('finance_bill_add', { name: 'Water' }, ctx);
