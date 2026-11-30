@@ -129,18 +129,16 @@ export function DashboardView({
             <p role="alert">This dashboard could not be read. Open its canvas for recovery options.</p>
           ) : (
             <div className="dash-reading">
-              <div className="dash-index">
+              <nav className="dash-index" aria-label="Dashboard navigation">
                 <strong>{composition === 'sequence' ? 'Sequence' : composition === 'comparison' ? 'Comparison' : 'Overview'}</strong>
-                <p>
-                  {result.board.nodes.length} cards · {result.board.edges.length} connections
-                </p>
-                <DashboardMap board={result.board} active={focused} onSelect={(nodeId) => document.getElementById(id + nodeId)?.focus()} />
+                <span className="dash-count">{result.board.nodes.length} cards</span>
+                <details className="dash-minimap"><summary>Map</summary><DashboardMap board={result.board} active={focused} onSelect={(nodeId) => document.getElementById(id + nodeId)?.focus()} /></details>
                 {result.board.nodes.map((n) => (
                   <button className="text-button" key={n.id} onClick={() => document.getElementById(id + n.id)?.focus()}>
                     {sourceNames.get(n.id)}
                   </button>
                 ))}
-              </div>
+              </nav>
               <div className="dashboard-reader-grid" data-layout={String(composition || 'comparison')}>
                 {(useColumns
                   ? [...groups]

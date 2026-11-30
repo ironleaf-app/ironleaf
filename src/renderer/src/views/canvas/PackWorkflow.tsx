@@ -1,3 +1,4 @@
+import { weekShort } from '../../../../shared/weekly-updates';
 import { useEffect, useState } from 'react';
 import { productionStages, type ProductionBoard, type WeekChanges, type QuoteRow } from '../../../../shared/dashboard-workflows';
 import { openPath } from '../../state/actions';
@@ -85,7 +86,13 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
       )}
       {pack === 'weekly' && (
         <label>
-          Week containing <input aria-label="Week containing" type="date" value={week} onChange={(e) => setWeek(e.target.value)} />
+          Week containing{' '}
+          <input
+            aria-label="Week containing"
+            type="date"
+            value={week || (data as WeekChanges | undefined)?.week || ''}
+            onChange={(e) => setWeek(e.target.value)}
+          />
         </label>
       )}
       {!data && !error && <p>Reading records…</p>}
@@ -127,14 +134,16 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
                             <Source path={q.path} label={q.name} />
                             <small>{q.vendor}</small>
                           </th>
-                          <td>
-                            {q.amount === null ? 'Not recorded' : q.amount.toLocaleString('en-AU', {maximumFractionDigits: 2})}{' '}
+                          <td data-label="Amount">
+                            {q.amount === null ? 'Not recorded' : q.amount.toLocaleString('en-AU', { maximumFractionDigits: 2 })}{' '}
                             {q.amount !== null && (q.currency || '· currency missing')}
                           </td>
-                          <td>{q.lead || 'Not recorded'}</td>
-                          <td>{q.terms || 'Not recorded'}</td>
-                          <td>
-                            {q.state}
+                          <td data-label="Lead time">{q.lead || 'Not recorded'}</td>
+                          <td data-label="Terms">{q.terms || 'Not recorded'}</td>
+                          <td data-label="Decision">
+                            <span className="dash-decision" data-accepted={q.state === 'Accepted'}>
+                              {q.state}
+                            </span>
                             {canEdit && ['Valid', 'Lapses soon', 'Requested'].includes(q.state) && (
                               <button className="btn" disabled={busy} onClick={() => void update('quote_accept', { quote: q.path })}>
                                 Accept quote
@@ -158,37 +167,38 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
           const w = data as WeekChanges;
           return (
             <>
-              <p>Week of {w.week}</p>
               <div className="pack-workflow-links">
-                {w.current ? <Source path={w.current} label="Open this update" /> : 'No update this week.'}
-                {w.previous ? <Source path={w.previous} label="Open preceding update" /> : 'No preceding update.'}
+                {w.current ? <Source path={w.current} label={weekShort(w.week)} /> : 'No update this week.'}
+                {w.previous ? <Source path={w.previous} label="Preceding update" /> : 'No preceding update.'}
               </div>
               {w.streams.map((s) => (
-                <section key={s.name}>
+                <section className="dash-stream" key={s.name}>
                   <h4>{s.name}</h4>
-                  <p>
+                  <p className="dash-flag">
                     {s.before || 'No prior flag'} → {s.now || 'No current flag'}
                   </p>
-                  {(
-                    [
-                      ['Progress', s.progress],
-                      ['Carried blockers', s.carried],
-                      ['New blockers', s.blockers],
-                      ['Next steps', s.next],
-                    ] as const
-                  ).map(
-                    ([label, lines]) =>
-                      lines.length > 0 && (
-                        <div key={label}>
-                          <strong>{label}</strong>
-                          <ul>
-                            {lines.map((line, i) => (
-                              <li key={i}>{w.current ? <Source path={w.current} heading={s.name} label={line} /> : line}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      ),
-                  )}
+                  <div className="dash-stream-groups">
+                    {(
+                      [
+                        ['Progress', s.progress],
+                        ['Carried blockers', s.carried],
+                        ['New blockers', s.blockers],
+                        ['Next steps', s.next],
+                      ] as const
+                    ).map(
+                      ([label, lines]) =>
+                        lines.length > 0 && (
+                          <div key={label}>
+                            <strong>{label}</strong>
+                            <ul>
+                              {lines.map((line, i) => (
+                                <li key={i}>{w.current ? <Source path={w.current} heading={s.name} label={line} /> : line}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ),
+                    )}
+                  </div>
                   {s.project && <Source path={s.project} label="Open project" />}
                 </section>
               ))}
@@ -219,46 +229,51 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
                 {productionStages.map((stage) => (
                   <section key={stage}>
                     <h4>
-                      {stage} · {ed.pieces.filter((p) => p.stage === stage).length}
+                      {stage} <span>{ed.pieces.filter((p) => p.stage === stage).length}</span>
                     </h4>
                     {ed.pieces
                       .filter((p) => p.stage === stage)
                       .map((p) => (
                         <article key={p.id}>
                           <Source path={ed.path} heading={p.headline} label={p.headline} />
-                          <small>{p.section}</small>
-                          <form
-                            key={JSON.stringify(p)}
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              const form = new FormData(e.currentTarget);
-                              void update('publication_piece_assign', {
-                                edition: ed.path,
-                                piece: p.id,
-                                stage: form.get('stage'),
-                                owner: form.get('owner'),
-                                deadline: form.get('deadline'),
-                              });
-                            }}
-                          >
-                            <fieldset disabled={!canEdit || busy}>
-                              <label>
-                                Stage{' '}
-                                <select name="stage" defaultValue={p.stage}>
-                                  {productionStages.map((v) => (
-                                    <option key={v}>{v}</option>
-                                  ))}
-                                </select>
-                              </label>
-                              <label>
-                                Owner <input name="owner" defaultValue={p.owner} />
-                              </label>
-                              <label>
-                                Deadline <input type="date" name="deadline" defaultValue={p.deadline} />
-                              </label>
-                              {canEdit && <button className="btn">Save assignment</button>}
-                            </fieldset>
-                          </form>
+                          <small>{[p.section, p.owner, p.deadline].filter(Boolean).join(' · ')}</small>
+                          {canEdit && (
+                            <details className="dash-assignment">
+                              <summary>Edit assignment</summary>
+                              <form
+                                key={JSON.stringify(p)}
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  const form = new FormData(e.currentTarget);
+                                  void update('publication_piece_assign', {
+                                    edition: ed.path,
+                                    piece: p.id,
+                                    stage: form.get('stage'),
+                                    owner: form.get('owner'),
+                                    deadline: form.get('deadline'),
+                                  });
+                                }}
+                              >
+                                <fieldset disabled={!canEdit || busy}>
+                                  <label>
+                                    Stage{' '}
+                                    <select name="stage" defaultValue={p.stage}>
+                                      {productionStages.map((v) => (
+                                        <option key={v}>{v}</option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <label>
+                                    Owner <input name="owner" defaultValue={p.owner} />
+                                  </label>
+                                  <label>
+                                    Deadline <input type="date" name="deadline" defaultValue={p.deadline} />
+                                  </label>
+                                  {canEdit && <button className="btn">Save assignment</button>}
+                                </fieldset>
+                              </form>
+                            </details>
+                          )}
                         </article>
                       ))}
                   </section>

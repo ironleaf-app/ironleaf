@@ -24,12 +24,13 @@ export function composeDashboard(sources: DashboardSource[], layout: DashboardLa
   let previous = '';
   for (const [index, source] of sources.entries()) {
     const project = source.kind === 'project';
-    const width = layout === 'briefing' && index === 0 ? 540 : 380;
+    const workflow = source.kind === 'pack' && ['vendors','weekly','publications'].includes(source.value);
+    const width = workflow ? (source.value === 'vendors' ? 820 : 680) : layout === 'briefing' && index === 0 ? 540 : 380;
     const panels = project ? projectPanels : [source.label];
     const anchor = 'source-' + index;
     for (const [i, panel] of panels.entries()) {
       const id = i ? anchor + '-' + i : anchor;
-      const node = { id, x, y: y + i * 296, width, height: 250, dashboardTitle: panel, dashboardGroup: anchor, dashboardGroupTitle: source.label };
+      const node = { id, x, y: y + i * 296, width, height: workflow ? 420 : 250, dashboardTitle: panel, dashboardGroup: anchor, dashboardGroupTitle: source.label };
       nodes.push(
         project || source.kind === 'file'
           ? { ...node, type: 'file', file: source.value, ...(project ? { dashboardPanel: panel } : {}) }

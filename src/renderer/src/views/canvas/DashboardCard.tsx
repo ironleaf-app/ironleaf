@@ -31,8 +31,12 @@ function PackCard({ pack, root, metric }: { pack: string; root: string; metric?:
     catch (e) { setWords(errorMessage(e)); }
     finally { setBusy(false); }
   }
-  return <>{(pack==='vendors'||pack==='weekly'||pack==='publications') && <PackWorkflow pack={pack}/>}<p>{insight?.title || info.words}</p><button type="button" className="button small" disabled={busy} onClick={() => void refresh()}>{busy ? 'Reading…' : words ? 'Refresh summary' : 'Read summary'}</button>
-    <p className="dashboard-result" role="status">{words}</p><div className="pack-workflow-links"><button className="text-button" onClick={() => openModule(pack, undefined, 'tab')}>Open {info.name}</button><button className="text-button" onClick={()=>openPackActions(info.id)}>Work with {info.name}</button></div></>;
+  const workflow = pack==='vendors' || pack==='weekly' || pack==='publications';
+  const summary = <><button type="button" className="button small" disabled={busy} onClick={() => void refresh()}>{busy ? 'Reading…' : words ? 'Refresh summary' : 'Read summary'}</button>
+    <p className="dashboard-result" role="status">{words}</p></>;
+  return <>{workflow ? <PackWorkflow pack={pack}/> : <p>{insight?.title || info.words}</p>}
+    {workflow ? <details className="dash-insight"><summary>{insight?.title || 'Pack summary'}</summary>{summary}</details> : summary}
+    <div className="pack-workflow-links"><button className="text-button" onClick={() => openModule(pack, undefined, 'tab')}>Open {info.name}</button><button className="text-button" onClick={()=>openPackActions(info.id)}>Pack actions</button></div></>;
 }
 
 function Budgets() {
@@ -71,7 +75,7 @@ export function DashboardCard({ source }: { source: { kind: string; value: strin
   const pack = kind === 'pack' || budget;
   const info = pack ? moduleInfo(budget ? 'finance' : value) : undefined;
   const enabled = info && (budget ? partOn(switches,'finance','spending') : moduleOn(switches,info.id));
-  return <article className="dashboard-source">
+  return <article className="dashboard-source" data-source={value}>
     <h3>{budget ? 'Budgets' : info?.name || value}</h3>
     <div onPointerDown={e => { if ((e.target as HTMLElement).closest('button')) e.stopPropagation(); }} onDoubleClick={e => e.stopPropagation()}>
       {pack ? !enabled ? <p>This source is switched off.</p> : budget ? <Budgets key={root}/> : root && Object.hasOwn(summaries,value) && <PackCard key={root+value+(source.metric||'')} pack={value} root={root} metric={source.metric}/> : <Collection kind={kind} value={value}/>}
