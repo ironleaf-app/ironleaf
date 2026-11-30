@@ -1,3 +1,4 @@
+import { useWorkflowFilter } from './workflowFilters';
 import { weekShort } from '../../../../shared/weekly-updates';
 import { useEffect, useState } from 'react';
 import { productionStages, type ProductionBoard, type WeekChanges, type QuoteRow } from '../../../../shared/dashboard-workflows';
@@ -18,13 +19,13 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
   const root = useApp((s) => s.vault?.path);
   const canEdit = useApp((s) => s.canEdit);
   const revision = useApp((s) => s.revision);
-  const [week, setWeek] = useState('');
+  const [week, setWeek] = useWorkflowFilter(JSON.stringify([root, 'week']));
   const [version, refresh] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [current, setCurrent] = useState<{ key: string; value: Result }>();
-  const [editionPath, chooseEdition] = useState('');
-  const [project, chooseProject] = useState('');
+  const [editionPath, chooseEdition] = useWorkflowFilter(JSON.stringify([root, 'edition']));
+  const [project, chooseProject] = useWorkflowFilter(JSON.stringify([root, 'supplierProject']));
   const key = JSON.stringify([root, pack, week, edition]);
   useEffect(() => {
     if (!root) return;
@@ -168,8 +169,8 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
           return (
             <>
               <div className="pack-workflow-links">
-                {w.current ? <Source path={w.current} label={weekShort(w.week)} /> : 'No update this week.'}
-                {w.previous ? <Source path={w.previous} label="Preceding update" /> : 'No preceding update.'}
+                {w.current ? <Source path={w.current} label={weekShort(w.week)} /> : <span>No update this week.</span>}
+                {w.previous ? <Source path={w.previous} label="Preceding update" /> : <span>No preceding update.</span>}
               </div>
               {w.streams.map((s) => (
                 <section className="dash-stream" key={s.name}>

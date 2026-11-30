@@ -1,3 +1,4 @@
+import { WorkflowFilters } from './canvas/workflowFilters';
 import { useEffect, useId, useState, type ComponentType } from 'react';
 import { readBoardText } from '../../../shared/project-canvas';
 import { getState, showError, useApp } from '../state/store';
@@ -21,6 +22,7 @@ export function DashboardView({
   CanvasView: ComponentType<{ tab: TabState; onRead?: () => void }>;
   initiallyEditing?: boolean;
 }) {
+  const [filters] = useState(() => new Map<string, string>());
   const id = useId();
   const path = tab.path!;
   const [editing, setEditing] = useState(initiallyEditing);
@@ -79,10 +81,10 @@ export function DashboardView({
   }, [path, editing]);
   if (editing)
     return (
-      <>
+      <WorkflowFilters.Provider value={filters}>
         <ViewHeader tab={tab} menu={() => fileMenu(path)} />
         <CanvasView tab={tab} onRead={() => setEditing(false)} />
-      </>
+      </WorkflowFilters.Provider>
     );
   const board = result?.board;
   const composition = board?.dashboardLayout;
@@ -96,7 +98,7 @@ export function DashboardView({
   }
   const useColumns = composition === 'comparison' && board?.nodes.some((n) => typeof n.dashboardGroup === 'string');
   return (
-    <>
+    <WorkflowFilters.Provider value={filters}>
       <ViewHeader tab={tab} />
       <div className="nv-page-scroll dashboard-reader" tabIndex={0} role="region" aria-label="Dashboard viewer">
         <div className="nv-page full">
@@ -180,6 +182,6 @@ export function DashboardView({
           )}
         </div>
       </div>
-    </>
+    </WorkflowFilters.Provider>
   );
 }
