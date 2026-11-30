@@ -185,7 +185,7 @@ function PublicationsMain({ state, cur, canEdit, today, starting, importing }: {
       }
       actions={
         <button type="button" className="btn pri" disabled={!canEdit} onClick={() => void startEdition(cur)}>
-          + Start an edition
+          {plannedEdition(cur) ? 'Continue edition' : '+ Start an edition'}
         </button>
       }
       menu={() => publicationsMenu(state, cur, canEdit, { finding: toggleFind, found: find, starting, importing })}
@@ -237,8 +237,12 @@ function PublicationsMain({ state, cur, canEdit, today, starting, importing }: {
   );
 }
 
+function plannedEdition(cur: Cur) {
+  return cur.next ? cur.next.edition : cur.editions.find(e => e.date === todayIso() && !e.preview);
+}
+
 async function startEdition(cur: Cur): Promise<void> {
-  const rel = await act(() => window.nv.pub.newEdition(cur.pub.path), (r) => `Started ${r.split('/').pop()?.replace(/\.md$/, '')}.`);
+  const rel = plannedEdition(cur)?.path ?? await act(() => window.nv.pub.newEdition(cur.pub.path), (r) => `Started ${r.split('/').pop()?.replace(/\.md$/, '')}.`);
   if (rel) {
     choose({ edition: rel });
     openModule('publications', 'studio');
@@ -352,7 +356,7 @@ function publicationsMenu(state: PubState | null, cur: Cur | null, canEdit: bool
     { label: 'Settings', icon: 'settings', run: () => openModule('publications', 'settings') },
     ...(extra?.finding ? [{ label: 'Search every edition…', icon: 'search' as const, checked: extra.found, run: () => extra.finding!() }] : []),
     { separator: true },
-    { label: 'Start an edition', icon: 'plus', disabled: !canEdit || !cur, run: () => cur && void startEdition(cur) },
+    { label: cur && plannedEdition(cur) ? 'Continue edition' : 'Start an edition', icon: 'layers', disabled: !canEdit || !cur, run: () => cur && void startEdition(cur) },
     { label: 'Start another publication…', icon: 'plus', disabled: !canEdit, run: () => void extra?.starting?.() },
     ...(state.waiting.length && extra?.importing ? state.waiting.map((w) => ({ label: `Import ${w.title}…`, icon: 'download' as const, disabled: !canEdit, run: () => void extra.importing?.(w.path) })) : []),
     { separator: true },

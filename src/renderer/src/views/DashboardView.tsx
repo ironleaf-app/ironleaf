@@ -33,7 +33,7 @@ export default function DashboardView({ tab }: { tab: TabState }) {
       <button className="btn pri" onClick={() => setEditing(true)}>Open canvas</button>
     </>} />
     {error ? <p role="alert">{error}</p> : !result ? <p>Opening dashboard…</p> : result.damaged ? <p role="alert">This dashboard could not be read. Open its canvas for recovery options.</p> :
-    <div className="dashboard-reader-grid">{[...result.board.nodes].sort((a,b) => a.y-b.y || a.x-b.x).map(n =>
+    <div className="dashboard-reader-grid">{result.board.nodes.toSorted((a,b) => a.y-b.y || a.x-b.x).map(n =>
       <section className="card dashboard-reader-card" key={n.id}>
         {n.type === 'file' && n.file && <button className="text-button" onClick={() => openPath(n.file!, {where:'tab'})}>Open {n.file.split('/').pop()}</button>}
         {n.type === 'group' ? <h2>{n.label || 'Group'}</h2> : <CardFace node={n} board={path} onOpen={target => void openLink(target, path, 'tab')} />}
