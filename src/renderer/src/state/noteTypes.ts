@@ -326,6 +326,7 @@ export async function newNoteOfType(typeId?: string, opts: NewOfType = {}): Prom
 export function openNewDoor(anchor: HTMLElement): void {
   openMenu(anchor, [
     { label: 'New note…', icon: 'filePlus', run: () => void newNoteDoor() },
+    { label: 'Build a dashboard…', icon: 'grid', run: () => void import('./dashboardBuilder').then(m => m.buildDashboard()) },
     { label: 'New canvas', icon: 'canvas', run: () => void A.newCanvas() },
     { label: 'New view', icon: 'views', run: () => void import('./savedViews').then((v) => v.newView()) },
   ]);

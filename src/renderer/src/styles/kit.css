@@ -950,3 +950,23 @@ a { color: inherit; }
   }
 }
 .side .vault .wm-text { display: block; font-family: var(--font-head, inherit); font-weight: 700; font-size: var(--fs-section); line-height: 22px; letter-spacing: -0.01em; color: var(--text, inherit); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+
+/* Keep a record and its trailing status within one scan on wide pack cards.
+   Split uniform lists only. Mixed forms, headings and split-pane lists retain their layout. */
+:is(.p87-body, .w3b-page) .card:has(> .trow):not(:has(> :not(.trow))) {
+  container-type: inline-size;
+}
+@container (min-width: 68rem) {
+  :is(.p87-body, .w3b-page) .card > .trow:has(> button.t) {
+    max-inline-size: 68rem;
+  }
+}
+:is(.p87-body, .w3b-page) .card > .trow:not(:has(button, a, input, select, textarea)):not([role]):hover {
+  background: transparent;
+}
+:is(.p87-body, .w3b-page) .card:has(> .trow:nth-child(4)):has(> .trow:first-child > button.t):not(:has(> :not(.trow), input, select, textarea)) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 42rem), 1fr));
+  column-gap: var(--space-6);
+  align-items: baseline;
+}

@@ -17,6 +17,10 @@ import { firstLines, headingKey, isDocText, parseDoc } from '../../../../shared/
 import { isDrawingPath } from '../../../../shared/drawing';
 import { DrawingPreview } from '../DrawingView';
 
+import { DashboardCard } from './DashboardCard';
+import { isViewPath } from '../../../../shared/views';
+import { ViewEmbed } from '../saved/ViewEmbed';
+
 const isNote = (p: string) => /\.md$/i.test(p);
 
 /** A card's title (for far zoom, search and the minimap). */
@@ -226,11 +230,16 @@ function NoteCard({ path, node, onOpen }: { path: string; node: CanvasNode; onOp
 export const CardFace = memo(function CardFace({ node, board, onOpen }: { node: CanvasNode; board: string; onOpen(target: string, newTab: boolean): void }) {
   const file = node.type === 'file' ? node.file ?? '' : '';
   if (node.type === 'text') {
+    const source = node.dashboardSource;
+    if (source && typeof source === 'object' && 'kind' in source && 'value' in source && typeof source.kind === 'string' && typeof source.value === 'string' && ['folder','tag','budget','pack'].includes(source.kind)) {
+      return <DashboardCard source={{ kind: source.kind, value: source.value }} />;
+    }
     if (!(node.text ?? '').trim()) return <div className="cv-placeholder">Type, or drop a file</div>;
     return <Markdown text={node.text ?? ''} from={board} onOpen={onOpen} />;
   }
   if (node.type === 'link') return <LinkFace url={node.url ?? ''} />;
   if (node.type === 'file') {
+    if (isViewPath(file)) return <ViewEmbed path={file} />;
     if (isNote(file)) return <NoteCard path={file} node={node} onOpen={onOpen} />;
     if (isDrawingPath(file)) return <DrawingPreview path={file} />;
     if (isImage(file)) return <img className="canvas-image" src={fileUrl(file)} alt={A.nameOf(file)} draggable={false} loading="lazy" />;

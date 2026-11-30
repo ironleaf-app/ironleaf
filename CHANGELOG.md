@@ -6,6 +6,13 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 2.0.31 — 2026-12-01
+
+- Choose Build a dashboard from New or the command palette. Combine project notes, folders, tags, saved views, pack summaries and a monthly budget on a canvas you can reopen and rearrange.
+- Add another source from a dashboard’s canvas menu. Live cards respect the packs enabled in your workspace.
+- The assistant puts required and suggested values first. Expand Filters or More fields to refine an action, then read its result and open the source.
+- On wide pack pages, record names and their status stay closer together. Plain information rows keep their resting colour under the pointer.
+
 ## 2.0.30 — 2026-11-29
 
 - Reports, proposals, one-pagers, handouts, posters and slides use shared editorial and page construction rules. Long notes supply evidence from across the record, including later updates.

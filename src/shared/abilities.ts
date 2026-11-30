@@ -88,6 +88,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'starters', group: 'organise', title: 'Starter templates', words: 'A CRM, habits, reading and seven more, each in one click.', target: cmd('starter-template') },
   { id: 'weekly-tidy', group: 'organise', title: 'Weekly tidy', words: 'One tidy list a week. Duplicates merged, broken links fixed, empty notes binned, each with Undo.', target: cmd('weekly-tidy') },
   // Views and databases
+  { id: 'dashboard-builder', group: 'views', title: 'Build a dashboard', words: 'Combine projects, pack summaries, budgets and files on a canvas.', target: cmd('build-dashboard') },
   { id: 'tables-view', group: 'views', title: 'Table views', words: 'Notes as a table by their properties, with sums.', target: cmd('new-view') },
   { id: 'boards-view', group: 'views', title: 'Board views', words: 'Drag notes between columns; the note keeps the move.', target: cmd('new-view-board') },
   { id: 'calendars-view', group: 'views', title: 'Calendar views', words: 'Notes on a month grid by the day they hold.', target: cmd('new-view-calendar') },

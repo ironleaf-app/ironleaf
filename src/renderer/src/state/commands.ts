@@ -306,6 +306,7 @@ export const COMMANDS: Command[] = [
   // A PDF among the notes, in the Vault's own reader (31 Oct 2026, 8.9 read and highlight PDFs in the Vault).
   { id: 'open-pdf', name: 'Open a PDF in the reader…', icon: 'pdf', run: () => void openPdf() },
   // Views over notes (src/shared/views.ts): a table, a board or a calendar of notes by their properties.
+  { id: 'build-dashboard', name: 'Build a dashboard…', icon: 'grid', when: () => getState().canEdit, run: () => void import('./dashboardBuilder').then(m => m.buildDashboard()) },
   { id: 'new-view', name: 'New view of notes (table, cards, list, board or calendar)…', icon: 'views', when: () => getState().canEdit, run: () => void import('./savedViews').then((v) => v.newView()) },
   // One view command (8 Nov 2026, the quiet More): a view's layout is switched where it is shown, so the
   // layout's own commands are aliases of New view. Each still makes its layout straight away by its id.

@@ -1,0 +1,70 @@
+import { useState } from 'react';
+import { moneyWords, monthWords } from '../../../../shared/finance';
+import { moduleInfo, moduleOn, partOn } from '../../../../shared/life-modules';
+import { isPrivatePath } from '../../../../shared/private';
+import { errorMessage } from '../../lib/errors';
+import { openPath } from '../../state/actions';
+import { openModule, useModules } from '../../state/modules';
+import { useFinance } from '../../state/recordModules';
+import { useApp } from '../../state/store';
+
+// An imported canvas can name a pack, never a tool to execute. These summaries are read-only.
+const summaries: Record<string, string> = {
+  health: 'health_appointments', family: 'family_week_ahead', finance: 'finance_bills_due', documents: 'document_expiring',
+  house: 'home_maintenance_due', vehicles: 'vehicle_due', career: 'career_application_list', travel: 'travel_trip_list',
+  meetings: 'meeting_list', weekly: 'weekly_update_get', sites: 'site_list', vendors: 'vendor_list', business: 'business_support_open',
+  systems: 'system_map', goals: 'goal_list', lists: 'list_overview', publications: 'publication_list',
+};
+
+function PackCard({ pack, root }: { pack: string; root: string }) {
+  const [words, setWords] = useState('');
+  const [busy, setBusy] = useState(false);
+  const info = moduleInfo(pack);
+  if (!info) return null;
+  async function refresh() {
+    setBusy(true);
+    try { setWords((await window.nv.ai.packAction(root, summaries[pack], {})).text); }
+    catch (e) { setWords(errorMessage(e)); }
+    finally { setBusy(false); }
+  }
+  return <><p>{info.words}</p><button type="button" className="button small" disabled={busy} onClick={() => void refresh()}>{busy ? 'Reading…' : words ? 'Refresh summary' : 'Read summary'}</button>
+    <p className="dashboard-result" role="status">{words}</p><button className="text-button" onClick={() => openModule(pack, undefined, 'tab')}>Open {info.name}</button></>;
+}
+
+function Budgets() {
+  const { data, error } = useFinance();
+  if (!data || error) return <p>{error || 'Reading budgets…'}</p>;
+  return <>
+    <p className="dashboard-period">{monthWords(data.thisMonth)} · {data.currency}</p>
+    {data.budgets.map(b => <section className="dashboard-budget" key={b.path}>
+      <button type="button" className="text-button" onClick={() => openPath(b.path, { where: 'tab' })}>{b.category}</button>
+      <p><strong>{moneyWords(b.spent, data.currency)}</strong> spent</p>
+      {b.monthly !== null && b.monthly > 0 && <progress aria-label={b.category + ' budget used'} value={Math.max(0, Math.min(b.spent, b.monthly))} max={b.monthly} />}
+      <small>{b.monthly === null ? 'No limit set' : moneyWords(b.monthly, data.currency) + ' monthly limit'}{b.left !== null && b.left < 0 && ' · ' + moneyWords(-b.left, data.currency) + ' over budget'}</small>
+    </section>)}
+    {!data.budgets.length && <p>No budgets recorded yet.</p>}
+    <button type="button" className="text-button" onClick={() => openModule('finance', undefined, 'tab')}>Open Money</button>
+  </>;
+
+}
+
+function Collection({ kind, value }: { kind: string; value: string }) {
+  const notes = useApp(s => s.notes);
+  const matches = notes.filter(n => !isPrivatePath(n.path) && (kind === 'tag' ? n.tags.includes(value) : n.path.startsWith(value + '/'))).sort((a,b) => b.mtime-a.mtime);
+  return <><p>{matches.length} notes · Recent changes</p>{matches.slice(0,10).map(n => <p key={n.path}><button className="text-button" onClick={() => openPath(n.path,{where:'tab'})}>{n.label || n.title}</button></p>)}</>;
+}
+
+export function DashboardCard({ source }: { source: { kind: string; value: string } }) {
+  const {kind,value} = source;
+  const switches = useModules();
+  const root = useApp(s => s.vault?.path);
+  const budget = kind === 'budget';
+  const pack = kind === 'pack' || budget;
+  const info = pack ? moduleInfo(budget ? 'finance' : value) : undefined;
+  const enabled = info && (budget ? partOn(switches,'finance','spending') : moduleOn(switches,info.id));
+  return <article className="dashboard-source">
+    <h3>{budget ? 'Budgets' : info?.name || value}</h3>
+    <div onPointerDown={e => { if ((e.target as HTMLElement).closest('button')) e.stopPropagation(); }} onDoubleClick={e => e.stopPropagation()}>
+      {pack ? !enabled ? <p>This source is switched off.</p> : budget ? <Budgets key={root}/> : root && Object.hasOwn(summaries,value) && <PackCard key={root+value} pack={value} root={root}/> : <Collection kind={kind} value={value}/>}
+    </div></article>;
+}

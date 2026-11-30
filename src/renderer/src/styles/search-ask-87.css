@@ -236,3 +236,16 @@ button.sas-src:hover { background: var(--bg-side); }
 .chat-pack-actions button { justify-self: start; }
 .chat-pack-result { margin-block: var(--space-2); overflow-wrap: anywhere; }
 .chat-pack-result p { white-space: pre-wrap; }
+
+.chat-pack-actions :is(.chat-pack-fields, .chat-pack-about) > summary {
+  color: var(--text-muted);
+  padding-block: var(--space-1);
+}
+.chat-pack-fields[open] > label { margin-block: var(--space-2); }
+.chat-pack-about p { margin-block: var(--space-1); color: var(--text-muted); }
+.chat-pack-actions .chat-pack-result {
+  padding: var(--space-3);
+  border-inline-start: solid var(--space-1) var(--accent);
+  border-radius: var(--r-2);
+  background: var(--bg);
+}

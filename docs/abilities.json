@@ -233,6 +233,12 @@
       "words": "One tidy list a week. Duplicates merged, broken links fixed, empty notes binned, each with Undo."
     },
     {
+      "id": "dashboard-builder",
+      "group": "views",
+      "title": "Build a dashboard",
+      "words": "Combine projects, pack summaries, budgets and files on a canvas."
+    },
+    {
       "id": "tables-view",
       "group": "views",
       "title": "Table views",

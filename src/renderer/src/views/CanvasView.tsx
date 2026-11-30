@@ -788,6 +788,10 @@ export function CanvasView({ tab }: { tab: TabState }) {
   };
 
   const addMenu = (at?: { x: number; y: number }): MenuItem[] => [
+    { label: 'Add dashboard source…', icon: 'grid', disabled: !canEdit, run: () => void import('../state/dashboardBuilder').then(async m => {
+      const card = await m.pickDashboardCard();
+      if (card) addNode({ ...card, ...(at ?? here()) });
+    }).catch(showError) },
     { label: 'Text card', icon: 'text', hotkey: 'T', disabled: !canEdit, run: () => addText(at) },
     { label: 'Sticky note', icon: 'notes', disabled: !canEdit, submenu: Object.entries(PRESETS).map(([k, v]) => ({ label: v.name, run: () => addText(at, k) })) },
     { label: 'Note', icon: 'filePlus', disabled: !canEdit, submenu: [{ label: 'A new note', run: () => void addNewNote(at) }, { label: 'A note already here…', run: () => void addExisting('note', at) }] },
