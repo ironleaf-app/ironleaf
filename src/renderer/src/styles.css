@@ -4221,6 +4221,7 @@ textarea.prop-text {
 }
 
 .canvas-edge-line {
+  stroke: var(--text-muted);
   fill: none;
   stroke-width: 2.2;
   stroke-linecap: round;

@@ -1,8 +1,11 @@
+import { PackWorkflow } from './PackWorkflow';
+import { metricChoices } from '../../../../shared/dashboard';
 import { useState } from 'react';
 import { moneyWords, monthWords } from '../../../../shared/finance';
 import { moduleInfo, moduleOn, partOn } from '../../../../shared/life-modules';
 import { isPrivatePath } from '../../../../shared/private';
 import { errorMessage } from '../../lib/errors';
+import { openPackActions } from '../../state/chat';
 import { openPath } from '../../state/actions';
 import { openModule, useModules } from '../../state/modules';
 import { useFinance } from '../../state/recordModules';
@@ -16,25 +19,31 @@ const summaries: Record<string, string> = {
   systems: 'system_map', goals: 'goal_list', lists: 'list_overview', publications: 'publication_list',
 };
 
-function PackCard({ pack, root }: { pack: string; root: string }) {
+function PackCard({ pack, root, metric }: { pack: string; root: string; metric?:string }) {
   const [words, setWords] = useState('');
   const [busy, setBusy] = useState(false);
   const info = moduleInfo(pack);
   if (!info) return null;
+  const insight = metricChoices(pack).find(t=>t.name===metric);
   async function refresh() {
     setBusy(true);
-    try { setWords((await window.nv.ai.packAction(root, summaries[pack], {})).text); }
+    try { setWords((await window.nv.ai.packAction(root, insight?.name ?? summaries[pack], {})).text); }
     catch (e) { setWords(errorMessage(e)); }
     finally { setBusy(false); }
   }
-  return <><p>{info.words}</p><button type="button" className="button small" disabled={busy} onClick={() => void refresh()}>{busy ? 'Reading…' : words ? 'Refresh summary' : 'Read summary'}</button>
-    <p className="dashboard-result" role="status">{words}</p><button className="text-button" onClick={() => openModule(pack, undefined, 'tab')}>Open {info.name}</button></>;
+  return <>{(pack==='vendors'||pack==='weekly'||pack==='publications') && <PackWorkflow pack={pack}/>}<p>{insight?.title || info.words}</p><button type="button" className="button small" disabled={busy} onClick={() => void refresh()}>{busy ? 'Reading…' : words ? 'Refresh summary' : 'Read summary'}</button>
+    <p className="dashboard-result" role="status">{words}</p><div className="pack-workflow-links"><button className="text-button" onClick={() => openModule(pack, undefined, 'tab')}>Open {info.name}</button><button className="text-button" onClick={()=>openPackActions(info.id)}>Work with {info.name}</button></div></>;
 }
 
 function Budgets() {
   const { data, error } = useFinance();
   if (!data || error) return <p>{error || 'Reading budgets…'}</p>;
+  const months = data.months.slice(-6);
+  const peak = Math.max(1,...months.map(m=>Math.abs(m.total)));
   return <>
+    {months.length>1 && <figure className="dash-spending"><figcaption>Monthly spending · {data.currency}</figcaption><ol>{months.map(m=><li key={m.month}>
+      <small>{monthWords(m.month)}</small><meter aria-label={monthWords(m.month)+' spending magnitude'} min={0} max={peak} value={Math.abs(m.total)}/><strong>{moneyWords(m.total,data.currency)}</strong>
+    </li>)}</ol></figure>}
     <p className="dashboard-period">{monthWords(data.thisMonth)} · {data.currency}</p>
     {data.budgets.map(b => <section className="dashboard-budget" key={b.path}>
       <button type="button" className="text-button" onClick={() => openPath(b.path, { where: 'tab' })}>{b.category}</button>
@@ -54,7 +63,7 @@ function Collection({ kind, value }: { kind: string; value: string }) {
   return <><p>{matches.length} notes · Recent changes</p>{matches.slice(0,10).map(n => <p key={n.path}><button className="text-button" onClick={() => openPath(n.path,{where:'tab'})}>{n.label || n.title}</button></p>)}</>;
 }
 
-export function DashboardCard({ source }: { source: { kind: string; value: string } }) {
+export function DashboardCard({ source }: { source: { kind: string; value: string; metric?:string } }) {
   const {kind,value} = source;
   const switches = useModules();
   const root = useApp(s => s.vault?.path);
@@ -65,6 +74,6 @@ export function DashboardCard({ source }: { source: { kind: string; value: strin
   return <article className="dashboard-source">
     <h3>{budget ? 'Budgets' : info?.name || value}</h3>
     <div onPointerDown={e => { if ((e.target as HTMLElement).closest('button')) e.stopPropagation(); }} onDoubleClick={e => e.stopPropagation()}>
-      {pack ? !enabled ? <p>This source is switched off.</p> : budget ? <Budgets key={root}/> : root && Object.hasOwn(summaries,value) && <PackCard key={root+value} pack={value} root={root}/> : <Collection kind={kind} value={value}/>}
+      {pack ? !enabled ? <p>This source is switched off.</p> : budget ? <Budgets key={root}/> : root && Object.hasOwn(summaries,value) && <PackCard key={root+value+(source.metric||'')} pack={value} root={root} metric={source.metric}/> : <Collection kind={kind} value={value}/>}
     </div></article>;
 }

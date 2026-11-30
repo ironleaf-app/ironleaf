@@ -23,6 +23,7 @@ import { packPaletteRows, typePaletteRows } from '../lib/paletteRows';
 import { isProjectProps } from '../../../shared/project-file';
 import { PROJECT_TABS } from '../views/project/memory';
 import { requestSearch } from '../state/modals';
+import { isPrivatePath } from '../../../shared/private';
 import { quietPath } from '../state/areas';
 
 /** Find a note (or any file) by its name or another name it has; Shift+Enter makes a note with what was typed. */
@@ -107,6 +108,8 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
   // tab behind it cannot change while it stands.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const recent = useMemo(() => recentCommands(), []);
+  const files = useApp(s => s.files);
+  const boards = useMemo(() => files.filter(f => /\.canvas$/i.test(f.rel) && !quietPath(f.rel) && !isPrivatePath(f.rel)), [files]);
   const notes = useApp((s) => s.notes);
   const canEdit = useApp((s) => s.canEdit);
   // Ask, Find and Do with the scope (4 Nov 2026): the middle Ask box's bar, kept in the header bar's
@@ -209,6 +212,10 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
         ...fuzzyFilter(extra, q, (c) => `${c.title} ${c.pluginName}`, 20).map((c) => ({ id: `plugin:${c.pluginId}:${c.commandId}`, section: 'Commands', label: c.title, icon: 'command' as const, detail: c.pluginName })),
         ...goRows(q),
         ...pages(q),
+        ...(q.trim() ? fuzzyFilter(boards, q, f => f.rel, 6).map(f => ({
+          id: 'page:' + f.rel, section: 'Dashboards and canvases', icon: 'grid' as const,
+          label: f.rel.split('/').pop()!.replace(/\.canvas$/i, ''), detail: f.rel,
+        })) : []),
       ]}
       extraRow={(q) => {
         // Joined to the search (8.7 w2c): the typed words jump into full search.

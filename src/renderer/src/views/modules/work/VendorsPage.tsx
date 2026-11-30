@@ -90,6 +90,7 @@ function addQuote(m: View | null, prefill: { vendor?: string; project?: string }
       { key: 'vendor', label: 'From', kind: 'vendor', options: vendors, required: true, value: prefill.vendor ?? '', hint: 'A new name becomes a vendor too.' },
       { key: 'project', label: 'For project', kind: 'choice', options: ['', ...projects], own: true, value: prefill.project ?? '' },
       { key: 'amount', label: 'Amount', kind: 'money' },
+      {key:'lead_time',label:'Lead time',kind:'text'}, {key:'terms',label:'Payment terms',kind:'text'},
       { key: 'currency', label: 'Currency', kind: 'choice', options: [...new Set([cur, 'AUD', 'NZD', 'USD', 'EUR', 'GBP', 'SGD', 'AED'])], own: true, value: cur },
       { key: 'received', label: 'Received', kind: 'date', value: todayIso() },
       { key: 'valid', label: 'Valid until', kind: 'date', hint: 'Today and the bell say so before it lapses.' },
@@ -97,7 +98,7 @@ function addQuote(m: View | null, prefill: { vendor?: string; project?: string }
       { key: 'reference', label: 'Their reference', kind: 'text', placeholder: 'Q-1182' },
     ],
     submit: async (v) => {
-      const r = await call<{ path: string; vendor: string | null }>('add-quote', { vendor: valueWords(v, 'vendor'), project: valueWords(v, 'project'), amount: valueNumber(v, 'amount'), currency: valueWords(v, 'currency') === cur ? '' : valueWords(v, 'currency'), received: valueWords(v, 'received') || null, validUntil: valueWords(v, 'valid') || null, status: valueWords(v, 'status'), reference: valueWords(v, 'reference') });
+      const r = await call<{ path: string; vendor: string | null }>('add-quote', { leadTime:valueWords(v,'lead_time'), terms:valueWords(v,'terms'), vendor: valueWords(v, 'vendor'), project: valueWords(v, 'project'), amount: valueNumber(v, 'amount'), currency: valueWords(v, 'currency') === cur ? '' : valueWords(v, 'currency'), received: valueWords(v, 'received') || null, validUntil: valueWords(v, 'valid') || null, status: valueWords(v, 'status'), reference: valueWords(v, 'reference') });
       void workDid(Promise.resolve(r), `Added the quote from ${valueWords(v, 'vendor')}${r.vendor ? `, and ${valueWords(v, 'vendor')} as a vendor` : ''}.`, { label: 'Open', run: () => openDetail('vendors', 'quote', r.path) });
     },
   });

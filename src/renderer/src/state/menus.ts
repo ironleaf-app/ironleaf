@@ -78,6 +78,7 @@ export function fileMenu(path: string, options: { isFolder?: boolean; onRename?(
       { label: 'New note from a template…', icon: 'template', disabled: !canEdit, run: () => void newNoteFromTemplate({ folder: path }) },
       { label: 'New folder', icon: 'folderPlus', disabled: !canEdit, run: options.onNewFolder },
       { label: 'New canvas', icon: 'canvas', disabled: !canEdit, run: options.onNewCanvas },
+      ...(canEdit && !isPrivatePath(path) ? [{label:'Build a dashboard from this folder',icon:'grid',run:()=>openModal({kind:'dashboard',initialFile:'folder:'+path})} as MenuItem] : []),
       { label: 'New view of this folder', icon: 'views', disabled: !canEdit, run: () => void import('./savedViews').then((v) => v.newView({ source: { kind: 'folder', value: path } })) },
       // Its notes and PDFs as a notebook: ask them, with cited answers, and make study material (views/NotebookView.tsx).
       { label: 'Open as a notebook', icon: 'book', run: () => void import('./notebook').then((n) => n.openNotebook(path)) },
@@ -101,6 +102,7 @@ export function fileMenu(path: string, options: { isFolder?: boolean; onRename?(
   const isNote = /\.md$/i.test(path);
   return [
     ...openItems(path),
+    ...(canEdit && !isPrivatePath(path) ? [{label:'Build a dashboard from this file',icon:'grid',run:()=>openModal({kind:'dashboard',initialFile:path})} as MenuItem] : []),
     { separator: true },
     ...sendItems(path),
     ...(sendItems(path).length ? [{ separator: true } as MenuItem] : []),

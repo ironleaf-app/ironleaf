@@ -22,6 +22,7 @@ before(async () => {
     [
       `export * from ${src('src/main/agent-access.ts')};`,
       `export { readBoard, addToBoard, changeBoard, removeFromBoard } from ${src('src/main/agent-full.ts')};`,
+      `export { ABILITIES } from ${src('src/shared/abilities.ts')};`,
       `export { AGENT_TOOLS } from ${src('src/shared/agent-access.ts')};`,
       `export { FULL_TOOLS, READ_EXTRA_TOOLS } from ${src('src/shared/agent-full.ts')};`,
       `export { VaultIndex } from ${src('src/main/indexer.ts')};`,
@@ -493,4 +494,46 @@ test('properties and tags through the one rule: merge, remove, replace, whatever
   assert.equal((t.files.get('Notes/Caps.md').match(/tags:/gi) || []).length, 1, 'no second tags key beside the first, whatever the case given');
   assert.match(t.files.get('Notes/Caps.md'), /pier/, 'the note’s tags stay');
   assert.match(t.files.get('Notes/Caps.md'), /quay/, 'and the new one joins them');
+});
+
+test('MCP builds a linked project dashboard, appends sources, reads it back and enforces read access', async () => {
+  const t = await setup();
+  await t.access.setLocalMcp({on:true,level:'edit'});
+  const call = async (name,args) => t.access.asLocalMcp(name,args);
+  const created = JSON.parse(ok(await call('dashboard_create',{name:'Workshop review',layout:'sequence',sources:[
+    {kind:'project',value:'Studio Upgrade'},{kind:'budget',value:'finance'},
+  ]})));
+  assert.equal(created.cards,4);
+  assert.equal(created.connections,3);
+  const canvas = created.made;
+  const original = JSON.parse(t.files.get(canvas));
+  ok(await call('dashboard_add_sources',{canvas,sources:[{kind:'pack',value:'weekly'}]}));
+  const read = JSON.parse(ok(await call('canvas_get',{canvas})));
+  assert.equal(read.cards.length,5);
+  assert.equal(read.layout,'sequence');
+  assert.equal(read.cards[0].dashboardGroupTitle,'Studio Upgrade');
+  assert.equal(read.cards.at(-1).dashboardSource.value,'weekly');
+  assert.deepEqual(JSON.parse(t.files.get(canvas)).nodes.slice(0,4),original.nodes);
+  assert.equal((await call('dashboard_create',{name:'Workshop review',sources:[{kind:'budget',value:'finance'}]})).isError,true);
+  await Promise.all(['review','delivery'].map(value => call('dashboard_add_sources',{canvas,sources:[{kind:'tag',value}]}).then(ok)));
+  const saved = JSON.parse(t.files.get(canvas));
+  assert.deepEqual(saved.nodes.slice(-2).map(n=>n.dashboardSource.value).sort(),['delivery','review']);
+  const malformed = '{"nodes":[null],"edges":[]}';
+  t.files.set('Incomplete.canvas',malformed);
+  assert.equal((await call('dashboard_add_sources',{canvas:'Incomplete.canvas',sources:[{kind:'tag',value:'review'}]})).isError,true);
+  assert.equal(t.files.get('Incomplete.canvas'),malformed);
+  assert.equal((await call('dashboard_add_sources',{canvas,sources:[{kind:'pack',value:'finance',metric:'finance_bill_add'}]})).isError,true);
+  const chat = {id:'assistant',name:'Ironleaf',consumer:'side'};
+  const side = await t.access.asOwn(chat,null,'dashboard_create',{name:'Review in chat',sources:[{kind:'project',value:'Studio Upgrade'}]});
+  assert.equal(JSON.parse(ok(side)).cards,3);
+  assert.ok(t.access.localMcpTools().some(t=>t.name==='dashboard_add_sources'));
+  await t.access.setLocalMcp({level:'read'});
+  const features = new Map();
+  for (let offset = 0; offset < M.ABILITIES.length; offset += 20) {
+    const page = JSON.parse(ok(await call('ironleaf_guide', {offset})));
+    for (const feature of page.features) features.set(feature.id,feature.target);
+  }
+  for (const ability of M.ABILITIES) assert.deepEqual(features.get(ability.id), JSON.parse(JSON.stringify(ability.target)), ability.id);
+  assert.match(ok(await call('ironleaf_guide',{query:'dashboard'})),/build-dashboard/);
+  assert.equal((await call('dashboard_add_sources',{canvas,sources:[{kind:'budget',value:'finance'}]})).isError,true);
 });

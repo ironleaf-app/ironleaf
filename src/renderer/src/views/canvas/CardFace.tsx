@@ -1,3 +1,5 @@
+import { isProjectText, parseProject } from '../../../../shared/project-file';
+import { projectPanels } from '../../../../shared/dashboard';
 // What an ordinary canvas card shows, fitted to its size: a text card's words (wrapping to its width, scrolling inside
 // when they run past it); a note card as a preview (its title and first lines) when small and the whole note when
 // large; pictures, PDFs, video and sound fitted to the frame; a web link as a designed card. At far zoom a card shows
@@ -90,6 +92,121 @@ function Markdown({ text, from, onOpen }: { text: string; from: string; onOpen(t
 }
 
 const stripFront = (t: string) => t.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, '');
+
+function ProjectPanel({ path, panel }: { path: string; panel: string }) {
+  const text = useNoteText(path);
+  if (text === null) return <p>Reading project…</p>;
+  if (!text.trim()) return <p>Project source unavailable.</p>;
+  const project = parseProject(text, path);
+  const open = project.next.filter((task) => !task.done);
+  const risks = project.risks.filter((risk) => !risk.closed);
+  const dates = [...project.dates];
+  if (project.due) dates.push({ what: 'Project due', when: project.due });
+  dates.sort((a, b) => a.when.localeCompare(b.when));
+  return (
+    <article className="dash-project-panel">
+      <h3>{panel}</h3>
+      {panel === 'Status' ? (
+        <>
+          <div className="dash-numbers">
+            <div>
+              <strong>{open.length}</strong>Open actions
+            </div>
+            <div>
+              <strong>{risks.length}</strong>Open risks
+            </div>
+            <div>
+              <strong>{dates.length}</strong>Key dates
+            </div>
+          </div>
+          {project.progress !== undefined && (
+            <label>
+              Completion · {project.progress}% <progress max={100} value={project.progress} />
+            </label>
+          )}
+          <p>{[project.health, project.status, project.owner].filter(Boolean).join(' · ')}</p>
+        </>
+      ) : panel === 'Next actions' ? (
+        <>
+          {open.length ? (
+            <ul>
+              {open.slice(0, 5).map((task, i) => (
+                <li key={i}>
+                  {task.what}
+                  <small>{[task.who, task.when].filter(Boolean).join(' · ')}</small>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No open actions.</p>
+          )}
+        </>
+      ) : (
+        <>
+          <ul>
+            {risks.slice(0, 3).map((r, i) => (
+              <li key={'r' + i}>
+                <small>{r.level || 'Risk'}</small>
+                {r.what}
+              </li>
+            ))}
+            {dates.slice(0, 3).map((date, i) => (
+              <li key={'d' + i}>
+                <small>{date.when}</small>
+                {date.what}
+              </li>
+            ))}
+          </ul>
+          {!dates.length && !risks.length && <p>No dates or open risks recorded.</p>}
+        </>
+      )}
+    </article>
+  );
+}
+
+function NoteOutline({ path }: { path: string }) {
+  const text = useNoteText(path);
+  if (text === null) return <p>Reading source…</p>;
+  if (isProjectText(text)) return <ProjectPanel path={path} panel="Status" />;
+  const lines = stripFront(text)
+    .replace(/^(?:```|~~~)[^\n]*\n[\s\S]*?^(?:```|~~~).*$/gm, '')
+    .split('\n');
+  const headings = lines.flatMap((line) => line.match(/^#{1,6}\s+(.+?)\s*$/)?.[1] ?? []);
+  const tasks = lines.flatMap((line) => line.match(/^\s*[-*+] \[ \] (.+)/)?.[1] ?? []);
+  const lead = lines.find((line) => /^\p{L}/u.test(line.trim()));
+  return (
+    <article className="dash-project-panel">
+      <h3>{A.titleOf(path)}</h3>
+      {lead && <p>{lead}</p>}
+      {headings.length > 0 && (
+        <>
+          <small>Sections · {headings.length}</small>
+          {headings.slice(0, 5).map((h, i) => (
+            <button
+              key={i}
+              className="text-button dash-next"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => A.openPath(path, { heading: h, where: 'tab' })}
+            >
+              {h}
+            </button>
+          ))}
+        </>
+      )}
+      {tasks.length > 0 && (
+        <>
+          <small>Open tasks · {tasks.length}</small>
+          <ul>
+            {tasks.slice(0, 4).map((t, i) => (
+              <li key={i}>{t}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!headings.length && !tasks.length && !lead && <p>Open the source to read this note.</p>}
+    </article>
+  );
+}
 
 function NoteFace({ path, small, onOpen }: { path: string; small: boolean; onOpen(target: string, newTab: boolean): void }) {
   const text = useNoteText(path);
@@ -232,13 +349,15 @@ export const CardFace = memo(function CardFace({ node, board, onOpen }: { node: 
   if (node.type === 'text') {
     const source = node.dashboardSource;
     if (source && typeof source === 'object' && 'kind' in source && 'value' in source && typeof source.kind === 'string' && typeof source.value === 'string' && ['folder','tag','budget','pack'].includes(source.kind)) {
-      return <DashboardCard source={{ kind: source.kind, value: source.value }} />;
+      return <DashboardCard source={{ kind: source.kind, value: source.value, metric: 'metric' in source && typeof source.metric === 'string' ? source.metric : undefined }} />;
     }
     if (!(node.text ?? '').trim()) return <div className="cv-placeholder">Type, or drop a file</div>;
     return <Markdown text={node.text ?? ''} from={board} onOpen={onOpen} />;
   }
   if (node.type === 'link') return <LinkFace url={node.url ?? ''} />;
   if (node.type === 'file') {
+    if (isNote(file) && projectPanels.some(p => p === node.dashboardPanel)) return <ProjectPanel path={file} panel={String(node.dashboardPanel)}/>;
+    if (isNote(file) && /^Dashboards\//i.test(board) && !node.subpath) return <NoteOutline path={file}/>;
     if (isViewPath(file)) return <ViewEmbed path={file} />;
     if (isNote(file)) return <NoteCard path={file} node={node} onOpen={onOpen} />;
     if (isDrawingPath(file)) return <DrawingPreview path={file} />;

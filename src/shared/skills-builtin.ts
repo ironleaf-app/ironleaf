@@ -279,6 +279,18 @@ description: Monthly board report for the bakery. Use when asked for the board r
 /** The skills built into Ironleaf, by name. */
 export const BUILT_IN_SKILLS: readonly BuiltIn[] = [
   {
+    name: 'dashboards-and-canvases',
+    title: 'Dashboards and canvases',
+    about: 'Builds a live briefing, compares projects and connects stages of a workflow.',
+    description: 'Use when someone wants to create or extend a dashboard, compare projects, monitor a budget or follow work across packs on a canvas.',
+    body: `# Dashboards and canvases
+1. Identify the decision the dashboard supports. Use projects_list and vault_search to resolve actual source names and paths. Use ironleaf_guide to find workflows and inspect the tools available on this connection. In side chat open the extended tool catalogue when a dashboard or canvas tool is needed.
+2. Choose briefing for a lead source with supporting evidence, comparison for parallel projects, or sequence for a handover. Choose a project source for live status, open actions, dates and risks. Use a budget source for spending against limits. Use a pack source for an on-demand insight; its optional metric must be a read-only operation for that pack with no required arguments.
+3. Use dashboard_create for a new board. A comparison of two projects needs two project sources. For an existing board use canvas_get first, then dashboard_add_sources to preserve its arrangement. Use canvas_change to move a card or canvas_add to label a relationship. Use links between sources only when their meaning is known.
+4. Read the saved board with canvas_get. Check its path, source references, panels and connections. Report what was saved and how to open it from Dashboards. The reader and the canvas open the same file. Financial figures and private pack summaries stay at their sources.
+5. For follow-up work in a pack, use the enabled pack's own tools and read the result back. A meeting decision, a paid bill and an edition ready to print are different states. Report an external delivery only when its own action confirms it.`,
+  },
+  {
     name: 'word-documents',
     title: 'Word documents',
     about: 'Makes, changes and reads Word documents: reports, letters, procedures.',

@@ -63,11 +63,11 @@ const MeetingsPage = lazy(() => import('./modules/work/MeetingsPage').then((m) =
 // Job B: a person's page (People tab, person:...)
 const PersonPage = lazy(() => import('./PersonPage').then((m) => ({ default: m.PersonPage })));
 const ModulePage = lazy(() => import('./modules/registry').then((m) => ({ default: m.ModulePage })));
-const CanvasView = lazy(() => import('./CanvasView').then((m) => ({ default: m.CanvasView })));
 const DrawingView = lazy(() => import('./DrawingView').then((m) => ({ default: m.DrawingView })));
 const LooseView = lazy(() => import('./LooseView').then((m) => ({ default: m.LooseView })));
 const SavedView = lazy(() => import('./SavedView').then((m) => ({ default: m.SavedView })));
-const DashboardView = lazy(() => import('./DashboardView'));
+const CanvasView = lazy(() => import('./CanvasView').then((m) => ({ default: m.CanvasView })));
+const DashboardView = lazy(() => import('./DashboardView').then(m => ({default:m.DashboardView})));
 const DashboardsPage = lazy(() => import('./DashboardsPage'));
 const BookmarksPage = lazy(() => import('./BookmarksPage').then((m) => ({ default: m.BookmarksPage })));
 const EmptyView = lazy(() => import('./EmptyView').then((m) => ({ default: m.EmptyView })));
@@ -494,7 +494,7 @@ function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Ed
           {tab.type === 'note' && tab.path ? (
           <NoteView key={tab.id} tab={tab} focused={focused} />
         ) : tab.type === 'canvas' && tab.path ? (
-          (/^Dashboards\//i.test(tab.path ?? '') ? <DashboardView key={tab.path} tab={tab} /> : <CanvasView key={`${tab.id}:${tab.path}`} tab={tab} />)
+          <DashboardView CanvasView={CanvasView} key={tab.id+':'+tab.path} tab={tab} initiallyEditing={!/^Dashboards\//i.test(tab.path ?? '')} />
         ) : tab.type === 'drawing' && tab.path ? (
           <DrawingView key={`${tab.id}:${tab.path}`} tab={tab} />
         ) : tab.type === 'loose' && tab.path ? (

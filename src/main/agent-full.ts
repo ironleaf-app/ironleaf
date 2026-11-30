@@ -5,6 +5,9 @@
 // says what it did for "What agents did", with Undo where it can be taken back. Private notes are refused here as on
 // every other level; nothing reaches Settings, the licence or keys.
 
+import { KeyedQueue } from './save-guard';
+import { appendDashboard, composeDashboard, layouts, metricChoices, type DashboardLayout, type DashboardSource } from '../shared/dashboard';
+import { moduleInfo } from '../shared/life-modules';
 import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
@@ -122,8 +125,12 @@ export function readBoard(text: string): CanvasBoard {
   } catch {
     throw new Error('That canvas can’t be read (it isn’t JSON Canvas), so it was left as it is.');
   }
-  const b = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as CanvasBoard;
-  return { ...b, nodes: Array.isArray(b.nodes) ? b.nodes.filter((n) => n && typeof n.id === 'string') : [], edges: Array.isArray(b.edges) ? b.edges.filter((e) => e && typeof e.id === 'string') : [] };
+  const b = v as CanvasBoard | null;
+  if (!b || typeof b !== 'object' || Array.isArray(b) ||
+      [b.nodes, b.edges].some(items => items !== undefined && (!Array.isArray(items) || items.some(item => !item || typeof item.id !== 'string')))) {
+    throw new Error('This canvas contains unreadable cards or connections. Its contents have been preserved.');
+  }
+  return { ...b, nodes: b.nodes ?? [], edges: b.edges ?? [] };
 }
 
 export const writeBoard = (b: CanvasBoard) => `${JSON.stringify(b, null, '\t')}\n`;
@@ -245,16 +252,31 @@ export function boardText(rel: string, board: CanvasBoard): string {
     width: n.width,
     height: n.height,
     color: n.color,
+    dashboardTitle: n.dashboardTitle,
+    dashboardGroup: n.dashboardGroup,
+    dashboardGroupTitle: n.dashboardGroupTitle,
+    dashboardPanel: n.dashboardPanel,
+    dashboardSource: n.dashboardSource,
     fromProject: n.neuralvault && (n.neuralvault as { part?: string }).part !== 'file' ? true : undefined,
   }));
   const edges = board.edges.slice(0, 600).map((e) => ({ id: e.id, from: e.fromNode, to: e.toNode, label: e.label }));
-  return json({ canvas: rel, cards: nodes, lines: edges, ...(board.nodes.length > 400 ? { moreCards: board.nodes.length - 400 } : {}) });
+  return json({ canvas: rel, layout: board.dashboardLayout, cards: nodes, lines: edges, ...(board.nodes.length > 400 ? { moreCards: board.nodes.length - 400 } : {}) });
 }
 
 // ── The tools ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+const boardWrites = new KeyedQueue();
+
 /** Carries out a Full control tool (or a read tool added for every level): null when `name` isn't one of them. */
 export async function runFullTool(k: FullKit, name: string, a: Record<string, unknown>): Promise<{ text: string; done?: FullDone } | null> {
+  const boardPath = name === 'dashboard_create' ? 'Dashboards/' + str(a.name, 160).trim() + '.canvas'
+    : name === 'canvas_create' ? a.path
+    : ['dashboard_add_sources', 'canvas_add', 'canvas_change', 'canvas_remove'].includes(name) ? a.canvas : undefined;
+  if (typeof boardPath === 'string') return boardWrites.run(k.cleanPath(boardPath), () => executeFullTool(k, name, a));
+  return executeFullTool(k, name, a);
+}
+
+async function executeFullTool(k: FullKit, name: string, a: Record<string, unknown>): Promise<{ text: string; done?: FullDone } | null> {
   const h = k.host;
   const cleanFile = (p: string) => {
     const rel = k.cleanPath(p);
@@ -482,6 +504,69 @@ export async function runFullTool(k: FullKit, name: string, a: Record<string, un
       return { text: `Saved ${note} as the template ${rel}.`, done: { words: `Saved ${quote(titleOf(note))} as the template ${quote(titleOf(rel))}.`, note: rel, undo: { kind: 'note-made', path: rel, text } } };
     }
     // ── Canvases ──
+    case 'dashboard_add_sources':
+    case 'dashboard_create': {
+      const append = name === 'dashboard_add_sources';
+      const title = str(a.name, 160).trim();
+      if (!append && (!title || /[\\/:*?"<>|]/.test(title) || title === '.' || title === '..')) throw new Error('Give the dashboard a file name without a folder.');
+      const rel = append ? canvasPath(a.canvas) : canvasPath('Dashboards/' + title + '.canvas');
+      const layout = a.layout ?? 'briefing';
+      if (typeof layout !== 'string' || !Object.hasOwn(layouts, layout)) throw new Error('Choose briefing, comparison or sequence.');
+      if (!Array.isArray(a.sources) || !a.sources.length || a.sources.length > 60) throw new Error('Choose between one and sixty dashboard sources.');
+      const sources: DashboardSource[] = [];
+      for (const source of a.sources) {
+        const value = str(source?.value, 600).trim();
+        if (!value) throw new Error('Each dashboard source needs a value.');
+        switch (source.kind) {
+          case 'project': {
+            const p = k.findProject(value);
+            sources.push({ kind: 'project', value: p.path, label: p.name });
+            break;
+          }
+          case 'file':
+          case 'folder': {
+            const path = k.cleanPath(value);
+            if (source.kind === 'file' && !(await k.noteExists(path))) throw new Error('File source unavailable.');
+            sources.push({ kind: source.kind, value: path, label: titleOf(path) });
+            break;
+          }
+          case 'pack': {
+            const pack = moduleInfo(value);
+            if (!pack) throw new Error('Unknown pack.');
+            const metric = str(source.metric, 100);
+            if (metric && !metricChoices(pack.id).some((t) => t.name === metric)) throw new Error('Choose a read-only insight with no required arguments.');
+            sources.push({ kind: 'pack', value: pack.id, label: pack.name, metric: metric || undefined });
+            break;
+          }
+          case 'tag':
+            sources.push({ kind: 'tag', value: value.replace(/^#/, ''), label: value });
+            break;
+          case 'budget':
+            if (value !== 'finance') throw new Error('Use finance for budgets.');
+            sources.push({ kind: 'budget', value, label: 'Budgets' });
+            break;
+          default:
+            throw new Error('Unknown dashboard source kind.');
+        }
+      }
+      const board = composeDashboard(sources, layout as DashboardLayout);
+      if (append) {
+        const { text: before, board: existing } = await loadBoard(rel);
+        const after = writeBoard(appendDashboard(existing, board, newId() + '-'));
+        await h.writeText(rel, after);
+        return {
+          text: json({ canvas: rel, added: board.nodes.length }),
+          done: { words: 'Added dashboard sources.', note: rel, undo: { kind: 'file-edited', path: rel, before, after } },
+        };
+      }
+      if (await k.noteExists(rel)) throw new Error('A dashboard with this name already exists.');
+      const text = writeBoard(board);
+      await h.writeText(rel, text);
+      return {
+        text: json({ made: rel, layout, cards: board.nodes.length, connections: board.edges.length }),
+        done: { words: 'Built ' + title + ' dashboard.', note: rel, undo: { kind: 'file-made', path: rel, text } },
+      };
+    }
     case 'canvas_create': {
       const rel = canvasPath(a.path);
       if (await k.noteExists(rel)) throw new Error(`${rel} is already there: add to it with canvas_add.`);

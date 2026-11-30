@@ -1,3 +1,4 @@
+import { PackWorkflow } from '../../canvas/PackWorkflow';
 // The edition builder (Publications, Wave 6 part a; the plan: "Layout studio: choose a template, drag sections, see pages
 // fill and overflow before printing, and set page counts per section"). On the left, the edition's sections in the
 // publication's order, each with its page budget (changed here), how full it is, its sources and rules, and its pieces
@@ -339,6 +340,7 @@ export function Studio({ state, cur, edition }: { state: PubState; cur: Cur; edi
           <span className="pb-faint">About: {detail.estimateWords}.</span>
         )}
       </div>
+      <PackWorkflow pack="publications" edition={rel}/>
       <div className="pb-studio-grid">
         <div className="pb-secs" ref={listRef} aria-label="The edition’s sections">
           {sections.map((s, si) => {

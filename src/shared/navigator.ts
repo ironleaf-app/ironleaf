@@ -234,17 +234,19 @@ export function dailyDate(name: string, mtime: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+const naturalNames = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 function compare(sort: NavSort) {
   return (a: { name: string; mtime: number }, b: { name: string; mtime: number }) => {
     switch (sort) {
       case 'name-desc':
-        return b.name.localeCompare(a.name, undefined, { numeric: true, sensitivity: 'base' });
+        return naturalNames.compare(b.name, a.name);
       case 'modified':
         return b.mtime - a.mtime || a.name.localeCompare(b.name);
       case 'modified-old':
         return a.mtime - b.mtime || a.name.localeCompare(b.name);
       default:
-        return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+        return naturalNames.compare(a.name, b.name);
     }
   };
 }
@@ -499,7 +501,7 @@ export function buildSections(notes: NavNoteInput[], files: NavFileInput[], fold
 
   // Projects: by name, done ones after; each part newest first (as the project page lists them).
   const cmpName = compare('name');
-  projects.sort((a, b) => Number(a.done) - Number(b.done) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  projects.sort((a, b) => Number(a.done) - Number(b.done) || naturalNames.compare(a.name, b.name));
   for (const p of projects) {
     p.notes.sort(newestFirst);
     p.activity.sort(newestFirst);
@@ -558,7 +560,7 @@ export function buildSections(notes: NavNoteInput[], files: NavFileInput[], fold
   assetItems.sort(newestFirst);
   canvases.sort((a, b) => cmpName(a, b));
   viewItems.sort((a, b) => cmpName(a, b));
-  docs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  docs.sort((a, b) => naturalNames.compare(a.name, b.name));
   for (const d of docs) d.items.sort(newestFirst);
 
   const projectCount = projects.length;

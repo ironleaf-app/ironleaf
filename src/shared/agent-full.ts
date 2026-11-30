@@ -45,6 +45,10 @@ const LINK = {
 
 /** Read tools added for every level (they change nothing). */
 export const READ_EXTRA_TOOLS: AgentToolDef[] = [
+  {name:'ironleaf_guide', title:'Find an Ironleaf workflow', level:'read', readOnly:true,
+   description:'Search the current product ability registry for where to find features, including packs, document design, dashboard creation and canvas editing. Use tools/list or more_tools for the operations this connection can perform.',
+   input:{query:S('Feature, pack or workflow to look up. Omit to browse.'),offset:N('Continue from nextOffset in the previous result.')} },
+
   {
     name: 'canvas_get',
     title: 'Read a canvas',
@@ -66,7 +70,19 @@ export const READ_EXTRA_TOOLS: AgentToolDef[] = [
 ];
 
 /** The tools only Full control has. */
+const DASHBOARD_SOURCES = {type:'array',minItems:1,maxItems:60,items:{type:'object',required:['kind','value'],properties:{kind:{type:'string',enum:['project','file','pack','folder','tag','budget']},metric:S('Optional read-only pack operation with no required input, for an on-demand insight.'),value:S('Project name or path, file or folder path, pack id, tag, or finance for budgets.')},additionalProperties:false}};
+
 export const FULL_TOOLS: AgentToolDef[] = [
+  {name:'dashboard_add_sources', title:'Add live dashboard sources', level:'full',
+   description:'Add live source panels and their connections to an existing dashboard or canvas, preserving the layout and contents of existing cards.',
+   input:{canvas:CANVAS,sources:DASHBOARD_SOURCES},required:['canvas','sources']},
+
+  {name:'dashboard_create', title:'Build a dashboard', level:'full',
+   description:'Compose a named dashboard from live project, pack, budget, folder, tag and file sources. Project sources become linked status, action and risk/date panels. The saved dashboard is also its editable canvas. Read it with canvas_get, then use canvas_add, canvas_change and canvas_remove.',
+   input:{name:S('Dashboard name, without a folder or extension.'),layout:{type:'string',enum:['briefing','comparison','sequence']},
+     sources:DASHBOARD_SOURCES},
+   required:['name','sources']},
+
   // ── Notes and folders ──
   {
     name: 'note_write',

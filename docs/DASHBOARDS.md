@@ -1,9 +1,19 @@
 # Build a dashboard
 
-Open **Dashboards** in the sidebar to find and reopen saved dashboards. To start with a particular project, choose **Build a dashboard from this project** in its menu. Choose **New → Build a dashboard**, or search for **Build a dashboard** with Ctrl+K. Pick sources one at a time, choose **Build dashboard**, and name it. The dashboard is a JSON Canvas file in the Dashboards folder of your workspace.
+Open **Dashboards → Build a dashboard**. Search for projects, budgets, enabled packs, files, folders or tags. Tick sources and move the most important one to the top. The composition preview shows the actual cards and connections before you save.
 
-![A project note alongside its monthly supply budget and the Money pack summary](images/dashboard-viewer.webp)
+- **Briefing** gives the first source more room. Use it for a project review supported by a budget and meeting notes.
+- **Comparison** places sources in parallel columns on the canvas. Two projects each have their own status, next actions, and dates and risks.
+- **Sequence** connects sources in the order you choose. Use it to walk from evidence to a project and then to its follow-up.
 
-For a project review, select the project note, **Budgets** and **Money**. The project card reads the source note. Budgets shows the amount spent against each monthly limit in the workspace currency. Use **Read summary** on Money to check upcoming bills with the existing pack permissions. The limits and bills are workspace-wide.
+A project expands into three panels that read its current source. A note shows its sections and unfinished tasks. A budget shows spending against its limit. A pack can read a summary on demand and open its local action forms. Switches and access settings still apply.
 
-You can also select files, saved views, tags, folders and enabled packs. Folder and tag cards list recently changed notes. Pack summaries are fetched when you ask and stay out of the saved canvas. The viewer lays cards out in reading order and scrolls normally. Choose **Open canvas** to move or resize cards, then **View dashboard** to read them again. To add another source later, open the canvas background menu and choose **Add dashboard source**.
+**Open canvas** switches from reading to arranging the same saved board. Move a card, add a connection or add a dashboard source from the canvas background menu. **View dashboard** returns to reading. The index focuses a card and connection links take you to their destination. Existing canvases also have a reading view. Choose **Save a dashboard copy** to keep the current arrangement in your dashboard library.
+
+From a pack header, project menu or a file or folder menu, start a dashboard with that source already selected. Saved dashboards live under `Dashboards/` as JSON Canvas files.
+
+## Working with an assistant
+
+Ask “Build a comparison dashboard for the two projects” or “Add the Money pack to my planning canvas.” With write access, the assistant can call `dashboard_create` or `dashboard_add_sources` and then inspect the result with `canvas_get`. The side chat and local MCP use the same operations. `ironleaf_guide` searches the current feature directory. The tool list on the connection determines which operations are available.
+
+Suppliers shows the quote comparison, including recorded terms and lead times. Accepting a quote updates its source record. Weekly compares a selected week with the preceding calendar week. Publications uses the same edition production board in the dashboard and the edition studio. Its stage, owner and deadline are saved on the edition note.

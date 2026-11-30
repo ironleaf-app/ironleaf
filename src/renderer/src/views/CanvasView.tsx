@@ -15,6 +15,7 @@
 // A project's canvas and the portfolio board (src/shared/project-canvas.ts) are canvases too: their cards are drawn from
 // the project files and kept in step with them (canvas/BoundCards.tsx), and edits on them write the project files.
 
+import { appendDashboard } from '../../../shared/dashboard';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Project } from '../../../shared/project-file';
 import type { ProjectView } from '../../../shared/types';
@@ -58,7 +59,6 @@ import { docs, useSaveState } from '../state/docs';
 import { getState, loadFiles, showError, toast, useApp } from '../state/store';
 import { workCall } from '../state/workModules';
 import type { TabState } from '../state/workspace';
-import { ViewHeader } from './ViewHeader';
 import { ADD_HINT, ADDABLE, BoundFace, editableWords, isBoundCard, type BoundHandlers } from './canvas/BoundCards';
 import { CardEditor } from './canvas/CardEditor';
 import { CardFace, cardWords } from './canvas/CardFace';
@@ -293,7 +293,7 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
 
 // ── The canvas ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function CanvasView({ tab }: { tab: TabState }) {
+export function CanvasView({ tab, onRead }: { tab: TabState; onRead?: () => void }) {
   const path = tab.path!;
   const canEdit = useApp((s) => s.canEdit);
   const revision = useApp((s) => s.revision);
@@ -789,8 +789,9 @@ export function CanvasView({ tab }: { tab: TabState }) {
 
   const addMenu = (at?: { x: number; y: number }): MenuItem[] => [
     { label: 'Add dashboard source…', icon: 'grid', disabled: !canEdit, run: () => void import('../state/dashboardBuilder').then(async m => {
-      const card = await m.pickDashboardCard();
-      if (card) addNode({ ...card, ...(at ?? here()) });
+      const addition = await m.pickDashboardSource();
+      const current = boardRef.current;
+      if (addition && current && canEdit) commit(appendDashboard(current,addition,newId()+'-',at ?? here()));
     }).catch(showError) },
     { label: 'Text card', icon: 'text', hotkey: 'T', disabled: !canEdit, run: () => addText(at) },
     { label: 'Sticky note', icon: 'notes', disabled: !canEdit, submenu: Object.entries(PRESETS).map(([k, v]) => ({ label: v.name, run: () => addText(at, k) })) },
@@ -1837,10 +1838,9 @@ export function CanvasView({ tab }: { tab: TabState }) {
   const saveWords = saveState === 'saved' ? 'saved' : saveState === 'saving' ? 'saving…' : 'couldn’t save';
   return (
     <div className="canvas-view">
-      <ViewHeader tab={tab} menu={() => fileMenu(path)} />
       {/* The one page head (8.7 wave 2 round 3): the canvas's own name above its add bar. */}
       <div className="w4b-cv-title">
-        <PageHead title={path.split('/').pop()?.replace(/\.canvas$/, '') ?? 'Canvas'} />
+        <PageHead title={path.split('/').pop()?.replace(/\.canvas$/, '') ?? 'Canvas'} actions={onRead && <button className="btn" onClick={onRead}>View dashboard</button>} />
       </div>
       {/* The count and saved words under the title (8.7 wave 2, design C). Adds live in the toolbar below
           alone (5 Nov 2026, rest-quieten M5: the top repeated every add the toolbar already had). */}

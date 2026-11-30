@@ -36,6 +36,14 @@ const ITEM = {
 
 export const PUBLICATION_TOOLS: PublicationToolDef[] = [
   {
+    name: 'publication_production_board', module: 'publications', write: false, title: 'Edition production board', step: 'Edition production board', description: 'Read edition pieces, assignments, deadlines and editorial stages. Use edition and piece paths when updating.',
+    parameters: {type:'object', properties:{edition:{type:'string',description:'Optional exact edition path.'}}, additionalProperties:false},
+  },
+  {
+    name: 'publication_piece_assign', module: 'publications', write: true, title: 'Update a production assignment', step: 'Update a production assignment', description: 'Set the editorial stage, owner or deadline of an existing edition piece. Omitted fields keep their values.',
+    parameters: {type:'object', properties:{edition:{type:'string'},piece:{type:'string'},stage:{type:'string',enum:['Draft','Review','Ready']},owner:{type:'string'},deadline:{type:'string',description:'YYYY-MM-DD or empty to clear'}}, required:['edition','piece'], additionalProperties:false},
+  },
+  {
     name: 'publication_list',
     module: 'publications',
     write: false,

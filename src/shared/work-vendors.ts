@@ -716,6 +716,8 @@ export interface VendorInput {
   status?: string;
 }
 export interface QuoteInput {
+  leadTime?: string;
+  terms?: string;
   vendor: string;
   project?: string;
   amount?: number | null;
@@ -757,7 +759,7 @@ export function newVendorText(v: VendorInput): string {
 }
 
 export function newQuoteText(q: QuoteInput, today: string): string {
-  const head = `---\n${front([['type', 'quote'], ['vendor', wiki(q.vendor)], ['project', wiki(q.project)], ['amount', q.amount ?? null], ['currency', str(q.currency).toUpperCase()], ['received', q.received ?? (oneOf(QUOTE_STATUSES, q.status, 'Received') === 'Requested' ? '' : today)], ['valid_until', q.validUntil ?? ''], ['status', oneOf(QUOTE_STATUSES, q.status, 'Received')], ['reference', str(q.reference)], ['version', str(q.version)]]).join('\n')}\n---\n`;
+  const head = `---\n${front([['type', 'quote'], ['lead_time', str(q.leadTime)], ['payment_terms', str(q.terms)], ['vendor', wiki(q.vendor)], ['project', wiki(q.project)], ['amount', q.amount ?? null], ['currency', str(q.currency).toUpperCase()], ['received', q.received ?? (oneOf(QUOTE_STATUSES, q.status, 'Received') === 'Requested' ? '' : today)], ['valid_until', q.validUntil ?? ''], ['status', oneOf(QUOTE_STATUSES, q.status, 'Received')], ['reference', str(q.reference)], ['version', str(q.version)]]).join('\n')}\n---\n`;
   let text = `${head}## Items\n\n| Item | Qty | Unit price | Total |\n| --- | --- | --- | --- |\n\n## Notes\n\n`;
   for (const it of q.items ?? []) if (str(it.item)) text = addQuoteItem(text, it);
   return text;
@@ -812,8 +814,10 @@ export function suggestVendorName(known: readonly string[], want: string): strin
 export function resolveQuote(quotes: readonly Quote[], want: string, project?: string): { quote: Quote | null; candidates: Quote[] } {
   const w = lower(String(want ?? ''));
   if (!w) return { quote: null, candidates: [] };
-  const exact = quotes.find((x) => lower(x.name) === w || lower(x.vendor) === w);
-  if (exact) return { quote: exact, candidates: [] };
+  const byPath = quotes.find(x => lower(x.path) === w);
+  if (byPath) return {quote:byPath,candidates:[]};
+  const exact = quotes.filter(x => (!project || lower(x.project).includes(lower(project))) && (lower(x.name) === w || lower(x.vendor) === w));
+  if (exact.length) return {quote:exact.length===1 ? exact[0] : null,candidates:exact.length===1 ? [] : exact};
   const hits = quotes.filter((x) => lower(x.name).includes(w) || lower(x.vendor).includes(w)).filter((x) => !project || lower(x.project).includes(lower(project)));
   if (hits.length === 1) return { quote: hits[0], candidates: [] };
   return { quote: null, candidates: hits };
@@ -885,6 +889,10 @@ export const VENDOR_TOOLS: WorkToolDef[] = [
     parameters: { type: 'object', properties: { project: { type: 'string', description: 'Only quotes for this project.' }, vendor: { type: 'string', description: 'Only this vendor’s.' }, which: { type: 'string', enum: ['open', 'lapsing', 'all'], description: 'open (waiting on a decision, the default), lapsing (lapsed or lapsing soon) or all.' } }, additionalProperties: false },
   },
   {
+    name: 'quote_decision_board', module: 'vendors', write: false, title: 'Compare supplier quotes', step: 'Compare supplier quotes', description: 'Read quote amounts and recorded currencies, lead times, terms, states and exact source paths. Use quote_accept with a chosen path.',
+    parameters: {type:'object', properties:{}, additionalProperties:false},
+  },
+  {
     name: 'quote_compare',
     module: 'vendors',
     write: false,
@@ -905,6 +913,7 @@ export const VENDOR_TOOLS: WorkToolDef[] = [
       properties: {
         vendor: { type: 'string', description: 'Who it is from.' },
         amount: { type: 'number' },
+        lead_time: {type:'string'}, payment_terms:{type:'string'},
         currency: { type: 'string', description: 'Three letters (AUD, USD) when not the module’s own.' },
         valid_until: { type: 'string', description: 'YYYY-MM-DD' },
         received: { type: 'string', description: 'YYYY-MM-DD (today unless given).' },
@@ -1096,7 +1105,7 @@ export function planVendorWrite(name: string, args: Record<string, unknown>, ctx
   const project = str(args.project).slice(0, 120);
   if (name === 'quote_add') {
     const currency = /^[A-Za-z]{3}$/.test(str(args.currency)) && str(args.currency).toUpperCase() !== ctx.currency ? str(args.currency).toUpperCase() : '';
-    const q: QuoteInput = { vendor: vendorName, project, amount, currency, received: day('received'), validUntil: day('valid_until'), status: str(args.status) || 'Received', reference: str(args.reference).slice(0, 60), items: Array.isArray(args.items) ? (args.items as ItemInput[]).slice(0, 200) : [] };
+    const q: QuoteInput = { leadTime:str(args.lead_time), terms:str(args.payment_terms), vendor: vendorName, project, amount, currency, received: day('received'), validUntil: day('valid_until'), status: str(args.status) || 'Received', reference: str(args.reference).slice(0, 60), items: Array.isArray(args.items) ? (args.items as ItemInput[]).slice(0, 200) : [] };
     const title = quoteName(q);
     return { folder: ctx.folders.quote, name: title, text: newQuoteText(q, ctx.today), words: `Added the quote ${title}${amount !== null ? ` (${moneyWords(amount, currency || ctx.currency)})` : ''}${q.validUntil ? `, valid until ${dueWords(q.validUntil, ctx.today)}` : ''}${newVendor ? `, and ${vendorName} as a new vendor` : ''}.`, ...(newVendor ? { vendor: newVendor } : {}) };
   }

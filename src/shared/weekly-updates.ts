@@ -1131,6 +1131,10 @@ const weekArg = { type: 'string', description: 'Any day in the week (YYYY-MM-DD)
 
 export const WEEKLY_TOOLS: WorkToolDef[] = [
   {
+    name: 'weekly_changes', module: 'weekly', write: false, title: 'Compare weekly updates', step: 'Compare weekly updates', description: 'Compare a week with the preceding calendar week. Returns flag changes, new progress, next steps and recurring blockers with their source paths.',
+    parameters: {type:'object', properties:{week:{type:'string',description:'Week to compare, YYYY-MM-DD. Defaults to this week.'}}, additionalProperties:false},
+  },
+  {
     name: 'weekly_update_get',
     module: 'weekly',
     write: false,

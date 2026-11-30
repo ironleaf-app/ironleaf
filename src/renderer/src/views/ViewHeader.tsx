@@ -24,6 +24,7 @@ import { rightShown, showSide, toggleSide, useFit } from '../state/fit';
 import { placeName } from '../state/tabSync';
 import { setWorkspace, useWorkspace } from '../state/layout';
 import { openModal } from '../state/modals';
+import { useApp } from '../state/store';
 import { openPackActions } from '../state/chat';
 import { openModule } from '../state/modules';
 import { moduleOfTab } from '../state/module-tabs';
@@ -109,6 +110,7 @@ export function fitCrumb(bar: HTMLElement): void {
 }
 
 export function ViewHeader({ tab, title, children, menu, crumb, hideName }: Props) {
+  const canEdit = useApp(s => s.canEdit);
   const band = useContext(PageBand);
   const fit = useFit();
   const ws = useWorkspace();
@@ -292,6 +294,7 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName }: Prop
         <kbd>{formatHotkey('Mod+K')}</kbd>
       </button>
       <div className="right">
+              {info && canEdit && <button className="navbtn" type="button" title="Build a dashboard from this pack" aria-label={`Build a dashboard from ${info.name}`} onClick={()=>void import('../state/dashboardBuilder').then(m=>m.buildDashboard('pack:'+info.id))}><Icon name="grid" size={14}/></button>}
               {info && <button className="navbtn" type="button" title="Pack actions" aria-label={`Pack actions for ${info.name}`} onClick={() => openPackActions(info.id)}>
             <Icon name="sparkle" size={16} />
           </button>}
