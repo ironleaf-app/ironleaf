@@ -188,7 +188,7 @@ function useFrame(): { today: FrameRow; inbox: FrameRow; projects: FrameRow; tas
  *  set the rows closer (styles/kit.css, max-height). */
 export interface BarRows { today: boolean; tasks: boolean; meetings: boolean }
 export function rowsAt(level: number, b: BarRows): { rows: number; labels: number } {
-  const rows = (b.today ? 1 : 0) + 1 /* Inbox */ + 1 /* Projects */ + (b.tasks ? 1 : 0) + (b.meetings ? 1 : 0) + 2 /* Notes, People */ + 1 /* More */
+  const rows = (b.today ? 1 : 0) + 1 /* Inbox */ + 1 /* Projects */ + (b.tasks ? 1 : 0) + (b.meetings ? 1 : 0) + 2 /* Notes, People */ + 1 /* More */ + 1 /* Dashboards */
     - (level >= 1 ? 2 : 0) /* Notes, People */
     - (level >= 2 ? (b.tasks ? 1 : 0) + (b.meetings ? 1 : 0) : 0) /* Tasks, Meetings */
     - (level >= 3 ? 1 : 0); /* Projects */
@@ -297,7 +297,7 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
     }));
   };
   const openMore = (anchor: HTMLElement): void => {
-    const foldedIds = moreFoldToFit({ available: window.innerHeight - 8 - minPopupTop(), pinned: pinned.length, folded: folded.length, eight: eightShown, groups: moreGroups });
+    const foldedIds = moreFoldToFit({ available: Math.min(560, window.innerHeight - 8 - minPopupTop()), pinned: pinned.length, folded: folded.length, eight: eightShown, groups: moreGroups });
     openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, foldedIds));
     fitMore(anchor, foldedIds);
   };
@@ -324,6 +324,7 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
         {f.meetingsOn && fold < 2 && <Row row={f.meetings} />}
         {fold < 1 && <Row row={f.notes} />}
         {fold < 1 && <Row row={f.people} />}
+        <Row row={{ id: 'dashboards', label: 'Dashboards', icon: 'grid', title: 'Open saved dashboards', current: hereTab.type === 'dashboards', open: () => A.openDashboards() }} />
         {packRows.slice(0, packSlots).map((row) => <Row key={row.id} row={row} />)}
         {/* More is a plain row (9 Nov 2026, the rows back): the eight on top, the quiet groups behind them. */}
         <button className={`srow${foldedHere ? ' on' : ''}`} aria-haspopup="menu" title="Graph, Templates, Files and assets, Bookmarks, Locked, Bin, Import, Commands and more" onClick={(e) => openMore(e.currentTarget)}>
@@ -343,7 +344,8 @@ export function Rail() {
   const showTasks = shows(usePrefs(), 'ribbon:tasks');
   const hereModule = moduleOfTab(activeTab(useWorkspace()));
   const packs = modulesOn(useModules()).filter((m) => m.id !== 'meetings');
-  const rows = [f.today, f.inbox, f.projects, ...(showTasks ? [f.tasks] : []), ...(f.meetingsOn ? [f.meetings] : []), f.notes, f.people];
+  const dashboard: FrameRow = { id: 'dashboards', label: 'Dashboards', title: 'Open saved dashboards', icon: 'grid', current: activeTab(useWorkspace()).type === 'dashboards', open: () => A.openDashboards() };
+  const rows = [f.today, f.inbox, f.projects, ...(showTasks ? [f.tasks] : []), ...(f.meetingsOn ? [f.meetings] : []), f.notes, f.people, dashboard];
   // The hover tip names the row (8.7 wave 1 polish, 30 Oct 2026, frame-collapsed.png's "Inbox · 3 waiting").
   const tipOf = (row: FrameRow) => (row.count ? `${row.label} · ${row.count}${row.id === 'inbox' ? ' waiting' : ''}` : row.label);
   return (

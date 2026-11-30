@@ -39,6 +39,7 @@ export function placeName(type: string): string | undefined {
     case 'secrets':
     case 'locked': return 'Locked';
     case 'assets': return 'Assets';
+    case 'dashboards': return 'Dashboards';
     case 'bookmarks': return 'Bookmarks';
     case 'review': return 'Weekly review';
     case 'changes': return 'Changes waiting';

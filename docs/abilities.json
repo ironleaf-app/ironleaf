@@ -233,6 +233,12 @@
       "words": "One tidy list a week. Duplicates merged, broken links fixed, empty notes binned, each with Undo."
     },
     {
+      "id": "dashboard-library",
+      "group": "views",
+      "title": "Dashboards",
+      "words": "Find a saved dashboard and reopen its canvas."
+    },
+    {
       "id": "dashboard-builder",
       "group": "views",
       "title": "Build a dashboard",

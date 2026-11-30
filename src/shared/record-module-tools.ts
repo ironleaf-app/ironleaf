@@ -13,7 +13,7 @@
 
 import { affordCheck, billFromWords, dueWords, financeForecast, financeModel, incomeFromSettings, learnedCategories, merchantKey, monthWords, moneyWords, newAccountText, newBillText, newBudgetText, readCycle, readIsoDay, readMoney, safeFileName, spendDedupeKey, whenWords, type FinanceNote, type IncomeEntry } from './finance';
 import { defaultRemindForKind, documentFromReading, documentName, documentsModel, expiryWords, newDocumentText, type DocumentNote, type IdDocument } from './id-documents';
-import { BILL_CATEGORIES, BILL_CYCLES, DOCUMENT_KINDS, moduleOfTool, typeFolder } from './module-records';
+import { BILL_CATEGORIES, BILL_CYCLES, DOCUMENT_KINDS, readBillCategory, moduleOfTool, typeFolder } from './module-records';
 import { normalizeRef, resolveOne, sameRecordName } from './record-match';
 import { frontType } from './sensitivity';
 import { plural } from './words';
@@ -38,7 +38,7 @@ export const RECORD_MODULE_TOOLS = [
     module: 'finance',
     write: false,
     description: 'Every bill and subscription in the Money module: amount, how often, next due day, category, autopay, status, what each costs a month, recent price changes, and what they cost together a month. Use it for "what subscriptions do I have?", "how much do my bills cost a month?", "did Netflix go up?".',
-    parameters: { type: 'object', properties: { category: { type: 'string', description: 'Only this category (Subscriptions, Insurance…).' }, query: { type: 'string', description: 'Words in the bill’s name.' }, project: { type: 'string', description: 'Only the bills belonging to this project, by its name.' } }, additionalProperties: false },
+    parameters: { type: 'object', properties: { category: { type: 'string', enum: [...BILL_CATEGORIES], description: 'Limit the list to this bill category.' }, query: { type: 'string', description: 'Words in the bill’s name.' }, project: { type: 'string', description: 'Only the bills belonging to this project, by its name.' } }, additionalProperties: false },
   },
   {
     name: 'finance_spending',
@@ -346,7 +346,7 @@ export function planRecordModuleWrite(name: string, args: Record<string, unknown
     const amount = readMoney(args.amount);
     const due = args.due === undefined || args.due === null || args.due === '' ? null : readIsoDay(args.due);
     if (args.due && !due) throw new Error('Give the due day as YYYY-MM-DD.');
-    const category = BILL_CATEGORIES.find((c) => c.toLowerCase() === String(args.category ?? '').toLowerCase()) ?? (args.subscription ? 'Subscriptions' : 'Other');
+    const category = readBillCategory(args.category) ?? (args.subscription ? 'Subscriptions' : 'Other');
     // An unknown cycle is refused, never silently Monthly (2 Nov 2026, money parity F8: "every 6 weeks" drifted).
     // Notes still read unknown as Monthly (readCycle, back-compat); the tool never guesses.
     const cycle = args.cycle === undefined || args.cycle === null || args.cycle === '' ? 'Monthly' : (BILL_CYCLES.find((c) => c.toLowerCase() === String(args.cycle).trim().toLowerCase()) ?? null);

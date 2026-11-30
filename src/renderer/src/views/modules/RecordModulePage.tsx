@@ -8,7 +8,7 @@
 // Bin, find it in search.
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { MODULES, type RecordModule } from '../../../../shared/module-records';
+import { BILL_CATEGORIES, MODULES, type RecordModule } from '../../../../shared/module-records';
 import { cleanRecordView, fieldsOf, type FieldInfo, type RecordViewDef } from '../../../../shared/record-views';
 import { billDays, documentRecords, EDITABLE, financeRecords, sectionViews } from '../../../../shared/record-modules';
 import { affordCheck, biggestOut, billsMonthlyTotal, dueWords, forecastHeadline, forecastWeekRange, linkName, moneyWords, type Bill } from '../../../../shared/finance';
@@ -736,6 +736,13 @@ function BillPage({ b, f, canEdit }: { b: Bill; f: FinanceView; canEdit: boolean
     ) : (
       shown
     );
+  const categoryFact = canEdit ? (
+    <select aria-label="Bill category" value={b.category || ''} onChange={e => void saveBillCell(b, 'category', e.target.value)}>
+      <option value="">No category</option>
+      {b.category && !BILL_CATEGORIES.some(category => category === b.category) && <option>{b.category}</option>}
+      {BILL_CATEGORIES.map(category => <option key={category}>{category}</option>)}
+    </select>
+  ) : b.category;
   return (
     <EditorContext.Provider value={editor}>
     <PackShell
@@ -747,7 +754,7 @@ function BillPage({ b, f, canEdit }: { b: Bill; f: FinanceView; canEdit: boolean
         { k: 'Due', v: dueFact },
         { k: 'Amount', v: amountFact },
         ...((b.account || canEdit) ? [{ k: 'Account', v: textFact('Account', 'account', b.account, 'Set the account') }] : []),
-        ...((b.category || canEdit) ? [{ k: 'Category', v: textFact('Category', 'category', b.category || null, 'Set the category') }] : []),
+        ...((b.category || canEdit) ? [{ k: 'Category', v: categoryFact }] : []),
         ...((b.project || canEdit) ? [{ k: 'Project', v: textFact('Project', 'project', b.project, 'Link a project') }] : []),
         { k: 'Autopay', v: textFact('Autopay', 'autopay', b.autopay ? 'Yes' : 'No', 'Yes or no', [{ value: 'Yes' }, { value: 'No' }]) },
         ...(b.paid ? [{ k: 'Last paid', v: <span title="Written when the bill is marked paid.">{longDay(b.paid)}</span> }] : []),

@@ -466,6 +466,18 @@ function Overview({ m, canEdit }: { m: View; canEdit: boolean }) {
       }
       menu={() => vendorsMenu(m, canEdit)}
     >
+      <nav className="pack-workflow-links" aria-label="Supplier records">
+        <button className="btn" onClick={() => openModule('vendors', 'quotes')}>Quotes · {m.quotes.length}</button>
+        {on.orders && <button className="btn" onClick={() => openModule('vendors', 'orders')}>Purchase orders · {openOrders.length} open</button>}
+        {on.contracts && <button className="btn" onClick={() => openModule('vendors', 'contracts')}>Contracts · {m.contracts.length}</button>}
+        <button className="btn" disabled={!canEdit} onClick={() => addVendor()}>Add supplier</button>
+      </nav>
+      {(lapsed.length > 0 || lapsing.length > 0) && <PackSection label="Review a quote">
+        {[...lapsed, ...lapsing].slice(0, 3).map(q => <button type="button" className="pack-review-row" key={q.path} onClick={() => openDetail('vendors','quote',q.path)}>
+          <strong>{q.vendor || q.name}</strong><span>{q.name} · {cash(q.amount, q.currency)}</span>
+          <span>{hasLapsed(q) ? 'Expired' : 'Expires'} {shortDay(q.validUntil)}</span>
+        </button>)}
+      </PackSection>}
       {compared && byProject[0] && (
         <>
           <div className="glabel" style={{ margin: '18px 0 8px' }}>Compare quotes · {byProject[0][0]}</div>

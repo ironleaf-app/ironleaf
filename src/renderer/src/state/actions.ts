@@ -297,6 +297,14 @@ export function openImport(where: W.Where = 'current'): void {
   setWorkspace((ws) => W.open(ws, { type: 'import' }, placeWhere(where)));
 }
 /** Bookmarks as a page in the main area, like every other place (sweep 3, 076: it replaced the left nav). */
+export function openDashboards(where: W.Where = 'current'): void {
+  const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'dashboards');
+  if (existing && where === 'current' && shownNow(existing)) {
+    setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
+    return;
+  }
+  setWorkspace((ws) => W.open(ws, { type: 'dashboards' }, placeWhere(where)));
+}
 export function openBookmarks(where: W.Where = 'current'): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'bookmarks');
   if (existing && where === 'current' && shownNow(existing)) {
