@@ -13,7 +13,7 @@
 
 import { affordCheck, billFromWords, dueWords, financeForecast, financeModel, incomeFromSettings, learnedCategories, merchantKey, monthWords, moneyWords, newAccountText, newBillText, newBudgetText, readCycle, readIsoDay, readMoney, safeFileName, spendDedupeKey, whenWords, type FinanceNote, type IncomeEntry } from './finance';
 import { defaultRemindForKind, documentFromReading, documentName, documentsModel, expiryWords, newDocumentText, type DocumentNote, type IdDocument } from './id-documents';
-import { BILL_CATEGORIES, BILL_CYCLES, DOCUMENT_KINDS, moduleOfTool, typeFolder } from './module-records';
+import { BILL_CATEGORIES, BILL_CYCLES, DOCUMENT_KINDS, readBillCategory, moduleOfTool, typeFolder } from './module-records';
 import { normalizeRef, resolveOne, sameRecordName } from './record-match';
 import { frontType } from './sensitivity';
 import { plural } from './words';
@@ -346,10 +346,7 @@ export function planRecordModuleWrite(name: string, args: Record<string, unknown
     const amount = readMoney(args.amount);
     const due = args.due === undefined || args.due === null || args.due === '' ? null : readIsoDay(args.due);
     if (args.due && !due) throw new Error('Give the due day as YYYY-MM-DD.');
-    const givenCategory = String(args.category ?? '').trim();
-    const matchedCategory = BILL_CATEGORIES.find(c => c.toLowerCase() === givenCategory.toLowerCase());
-    if (givenCategory && !matchedCategory) throw new Error(`Choose a bill category: ${BILL_CATEGORIES.join(', ')}.`);
-    const category = matchedCategory ?? (args.subscription ? 'Subscriptions' : 'Other');
+    const category = readBillCategory(args.category) ?? (args.subscription ? 'Subscriptions' : 'Other');
     // An unknown cycle is refused, never silently Monthly (2 Nov 2026, money parity F8: "every 6 weeks" drifted).
     // Notes still read unknown as Monthly (readCycle, back-compat); the tool never guesses.
     const cycle = args.cycle === undefined || args.cycle === null || args.cycle === '' ? 'Monthly' : (BILL_CYCLES.find((c) => c.toLowerCase() === String(args.cycle).trim().toLowerCase()) ?? null);

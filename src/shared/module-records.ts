@@ -93,6 +93,15 @@ export interface RecordModule {
 
 export const BILL_CYCLES = ['Weekly', 'Fortnightly', 'Monthly', 'Quarterly', 'Half-yearly', 'Yearly', 'Once'] as const;
 export const BILL_CATEGORIES = ['Home and utilities', 'Phone and internet', 'Subscriptions', 'Insurance', 'Rent or mortgage', 'Loans and cards', 'Transport', 'Health', 'Education', 'Other'] as const;
+
+export function readBillCategory(value: unknown): string | null {
+  const text = String(value ?? '').trim().toLowerCase();
+  if (!text) return null;
+  const category = BILL_CATEGORIES.find(option => option.toLowerCase() === text);
+  if (!category) throw new Error(`Choose a bill category: ${BILL_CATEGORIES.join(', ')}.`);
+  return category;
+}
+
 export const SPEND_CATEGORIES = ['Groceries', 'Eating out', 'Transport', 'Fuel', 'Home and utilities', 'Phone and internet', 'Subscriptions', 'Insurance', 'Rent or mortgage', 'Health', 'Shopping', 'Entertainment', 'Education', 'Kids', 'Gifts', 'Travel', 'Fees and interest', 'Transfers', 'Other'] as const;
 export const ACCOUNT_KINDS = ['Everyday', 'Savings', 'Credit card', 'Loan', 'Mortgage', 'Super', 'Investment', 'Other'] as const;
 export const DOCUMENT_KINDS = ['Passport', 'Driver licence', 'ID card', 'Medicare card', 'Certificate', 'Insurance policy', 'CV', 'Visa', 'Birth certificate', 'Other'] as const;

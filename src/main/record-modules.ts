@@ -30,7 +30,7 @@ import { randomBytes } from 'node:crypto';
 import { accountCellOf, advanceAnchor, bankColumns, billDueWords, billFromWords, cleanBankProfiles, dueWords, financeForecast, financeModel, firstOnOrAfter, guessCategory, incomeFromSettings, isoOf, isTransferBill, latestOccurrence, learnedCategories, merchantKey, moneyWords, newAccountText, newBudgetText, newSpendingText, nextDue, occurrenceCoveredBy, planBankImport, priceUpWords, readCycle, readIsoDay, readMoney, receiptBillMatch, receiptFromWords, safeFileName, spendCategoryOfBill, spendDedupeKey, spendOverWords, spendRows, spendingOverUsual, tightMonthWords, withBankProfile, withPrice, withSpendRows, withoutSpendRow, type BillInput, type FinanceModel, type FinanceNote, type ImportPlan, type ReceiptBillMatch, type SpendInput } from '../shared/finance';
 import { documentName, documentsModel, newDocumentText, renewedDocumentTexts, type DocumentInput, type DocumentNote, type DocumentsModel } from '../shared/id-documents';
 import { modulesOn as switchesOn, partOn, type ModuleSwitches } from '../shared/life-modules';
-import { currencyOf, MODULE_OPTIONS_FILE, MODULES, MODULE_TYPE_IDS, moduleFolder, moduleOffers, moduleTypeInputs, readModuleOptions, remindDaysOf, typeFolder, withModuleOptions, writeModuleOptions, type ModuleOptions, type ModuleOptionsFile } from '../shared/module-records';
+import { currencyOf, readBillCategory, MODULE_OPTIONS_FILE, MODULES, MODULE_TYPE_IDS, moduleFolder, moduleOffers, moduleTypeInputs, readModuleOptions, remindDaysOf, typeFolder, withModuleOptions, writeModuleOptions, type ModuleOptions, type ModuleOptionsFile } from '../shared/module-records';
 import type { BriefMoney } from '../shared/brief';
 import type { BillsConflict } from '../shared/record-modules-api';
 import { readTypes, resolveTypes, typeOfNote, type NoteType } from '../shared/note-types';
@@ -578,6 +578,7 @@ export class RecordModules {
   async setField(kind: string, rel: string, field: string, value: unknown, row?: number): Promise<string | null> {
     if (!EDITABLE[kind]?.includes(field)) throw new Error('That can’t be changed here.');
     this.need(kind === 'document' ? 'documents' : 'finance');
+    if (kind === 'bill' && field === 'category') value = readBillCategory(value);
     if (kind === 'bill' && splitBillRow(rel)) return this.setBillCell(rel, field, value);
     const text = this.noteText(rel);
     if (kind === 'spend') {
