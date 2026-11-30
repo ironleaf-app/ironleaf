@@ -74,6 +74,8 @@ Design with AI supports reports, proposals, one-pagers, handouts, posters and sl
 
 ## Packs
 
+[See all 17 packs in action](docs/PACK-WORKFLOWS.md), including a bill lookup, a project-linked meeting and a weekly handover. Every pack has a worked example and a screenshot from the running app.
+
 | For | Packs |
 | --- | --- |
 | Daily life | Health, Family, Money, Papers, House, Cars, Trips, Goals, Lists |
