@@ -92,26 +92,37 @@ export default function PackActions({ root, draft, request }: { root: string; dr
     } catch (e) { setError(errorMessage(e)); }
     finally { lock.current = false; setBusy(false); }
   }
+  const fields = Object.entries(tool?.input ?? {});
+  const primary = fields.filter(([key], i) =>
+    tool.required?.includes(key) || (draft && draft.name === tool.name && draft.args[key] != null) ||
+    (!tool.readOnly && i === 0) || key === 'query');
+  const optional = fields.filter(field => !primary.includes(field));
+  function renderField([key, schema]: [string, unknown]) {
+    const field = schema as Field;
+    const required = !!tool.required?.includes(key);
+    const words = key.replace(/_/g, ' ');
+    const label = key === 'query' ? 'Search words' : words;
+    const text = values[key] ?? '';
+    const change = (v: string) => { setPreview(null); setValues(before => ({ ...before, [key]: v })); };
+    return <label key={key}>{label}{required ? ' (required)' : ''}
+      {field.enum || field.type === 'boolean' ? <select required={required} value={text} onChange={e => change(e.target.value)}><option value="">Choose…</option>{(field.enum ?? ['true','false']).map(v => <option key={v} value={v}>{field.type === 'boolean' ? (v === 'true' ? 'Yes' : 'No') : v}</option>)}</select>
+      : key === 'file' && tool.name === 'finance_csv_import' ? <input type="file" required={required} accept=".csv,.txt" onChange={e => change(e.target.files?.[0] ? window.nv.files.pathOf(e.target.files[0]) : '')} />
+      : field.type === 'array' || field.type === 'object' ? <textarea required={required} value={text} placeholder={field.items?.type === 'string' ? 'One entry per line' : 'JSON'} onChange={e => change(e.target.value)} />
+      : <input type={field.type === 'number' || field.type === 'integer' ? 'number' : 'text'} step={field.type === 'integer' ? 1 : 'any'} required={required} value={text} onChange={e => change(e.target.value)} />}
+      {field.description && <small>{field.description}</small>}
+    </label>;
+  }
   return <div className="chat-pack-actions">
     <form aria-label="Pack actions" onSubmit={e => { e.preventDefault(); void execute(); }}>
       <fieldset disabled={busy || submitted}>
         <label>Pack<select ref={packPicker} disabled={!!draft} value={pack} onChange={e => { setPack(e.target.value); reset(''); }}>{LIFE_MODULES.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Action<select disabled={!!draft} value={tool?.name ?? ''} onChange={e => reset(e.target.value)}>{actions.map(t => <option key={t.name} value={t.name}>{t.title}</option>)}</select></label>
-        {tool && <p className="hint">{tool.description}</p>}
-        {tool && Object.entries(tool.input).map(([key, schema]) => {
-          const field = schema as Field;
-          const required = !!tool.required?.includes(key);
-          const label = key.replace(/_/g, ' ');
-          const text = values[key] ?? '';
-          const change = (v: string) => { setPreview(null); setValues(before => ({ ...before, [key]: v })); };
-          return <label key={key}>{label}{required ? ' (required)' : ''}
-            {field.enum || field.type === 'boolean' ? <select required={required} value={text} onChange={e => change(e.target.value)}><option value="">Choose…</option>{(field.enum ?? ['true','false']).map(v => <option key={v} value={v}>{v}</option>)}</select>
-            : key === 'file' && tool.name === 'finance_csv_import' ? <input type="file" required={required} accept=".csv,.txt" onChange={e => change(e.target.files?.[0] ? window.nv.files.pathOf(e.target.files[0]) : '')} />
-            : field.type === 'array' || field.type === 'object' ? <textarea required={required} value={text} placeholder={field.items?.type === 'string' ? 'One entry per line' : 'JSON'} onChange={e => change(e.target.value)} />
-            : <input type={field.type === 'number' || field.type === 'integer' ? 'number' : 'text'} step={field.type === 'integer' ? 1 : 'any'} required={required} value={text} onChange={e => change(e.target.value)} />}
-            {field.description && <small>{field.description}</small>}
-          </label>;
-        })}
+        {tool && <details key={`about-${tool.name}`} className="chat-pack-about"><summary>About this action</summary><p>{tool.description}</p></details>}
+        {primary.map(renderField)}
+        {optional.length > 0 && <details key={tool.name} className="chat-pack-fields">
+          <summary>{tool.readOnly ? 'Filters' : 'More fields'}</summary>
+          {optional.map(renderField)}
+        </details>}
         {[...new Set(Object.values(values).filter(v => /^[^\r\n]+\.md$/i.test(v)))].map(path => <button key={path} type="button" className="text-button" onClick={() => void previewSource(path)}>Preview {path}</button>)}
         {preview && <div className="chat-pack-result"><strong>{preview.path} · line {preview.line}</strong><p>{preview.text}</p>
           {preview.page > 1 && <button type="button" className="text-button" onClick={() => void previewSource(preview.path, preview.page - 1)}>Previous passage</button>}
