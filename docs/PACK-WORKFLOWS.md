@@ -2,6 +2,8 @@
 
 These workflows were exercised with fictional records in Ironleaf 2.0.30. Expand a pack for its screenshot or [browse the illustrated tour](https://ironleaf.kaitiaki-it.com/workflows/).
 
+For an example that combines Suppliers, Weekly and Publications on one live board, see [Build a dashboard](../README.md#build-a-dashboard).
+
 ## Home and family
 
 <details><summary><strong>Family</strong> — Plan the family week</summary>

@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://ironleaf.kaitiaki-it.com/download/"><b>Download Ironleaf</b></a> ·
   <a href="https://ironleaf.kaitiaki-it.com/">Product tour</a> ·
+  <a href="#build-a-dashboard">Dashboard Studio</a> ·
   <a href="docs/MCP.md">Connect an AI</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="#how-ironleaf-is-funded">How it is funded</a>
@@ -63,6 +64,14 @@ A meeting decision can become a task with an owner, appear on the project page a
 </table>
 
 [See the graph in Ironleaf](docs/images/graph.jpg). All screenshots use a fictional sample vault. The assistant example uses a scripted demo model.
+
+## Build a dashboard
+
+Open **Dashboards › Build a dashboard** to combine projects, notes, folders, tags and enabled packs. Choose a briefing, comparison or sequence. You can also start from a project’s menu or ask a connected assistant to build a dashboard from named sources.
+
+![Workshop delivery dashboard with a supplier quote comparison, weekly progress and an edition production board](docs/images/dashboard-studio.webp)
+
+In this example, the organiser compares supplier prices and terms, sees which blocker carried over from the previous week, and assigns a draft for editorial review. The cards link back to the records they use. Select **Open canvas** to arrange the same live cards spatially, then **View dashboard** to return to the reading view. [See the canvas view](docs/images/dashboard-canvas.webp) · [What changed in 2.0.33](https://github.com/ironleaf-app/ironleaf/releases/tag/v2.0.33)
 
 ## From workshop notes to a decision brief
 
