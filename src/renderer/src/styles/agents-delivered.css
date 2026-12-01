@@ -84,7 +84,6 @@
 }
 
 .dv-thumb-button:not(:disabled):hover .dv-thumb {
-  transform: translateY(-1px);
   box-shadow: 0 6px 16px rgba(20, 24, 40, 0.12);
 }
 

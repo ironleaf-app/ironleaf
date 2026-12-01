@@ -142,7 +142,6 @@
 .wm-sites .wm-photos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .wm-sites .wm-photo { display: block; width: 100%; aspect-ratio: 1; border-radius: var(--r-3); overflow: hidden; background: var(--bg-hover); border: 1px solid var(--border); padding: 0; }
 .wm-sites .wm-photo img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.2s; }
-.wm-sites .wm-photo:hover img { transform: scale(1.03); }
 .wm-sites .wm-other-files { margin: var(--space-2) 0 0; font-size: var(--fs-caption); }
 
 /* Record views: codes and serials stay on one line */

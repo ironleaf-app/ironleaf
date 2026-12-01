@@ -21,7 +21,6 @@
 
 .pj-ed:hover {
   background: color-mix(in srgb, var(--text) 5%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 .pj-ed:focus-visible {
@@ -34,7 +33,6 @@
 }
 
 .pj-ed.block:hover {
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--text) 4%, transparent);
   background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 
@@ -671,12 +669,6 @@ input.pj-addinput[type='date'] {
   transition: height 0.12s ease;
 }
 
-.pj-progress-edit:hover .pj-progress-track,
-.pj-progress-edit.is-live .pj-progress-track,
-.pj-progress-edit:focus-visible .pj-progress-track {
-  height: 8px;
-}
-
 .pj-progress-knob {
   position: absolute;
   top: 50%;
@@ -687,7 +679,7 @@ input.pj-addinput[type='date'] {
   background: var(--bg-raised);
   border: 2px solid var(--tone, var(--accent));
   box-shadow: var(--shadow-small);
-  transform: translate(-50%, -50%) scale(0.6);
+  transform: translate(-50%, -50%);
   opacity: 0;
   transition:
     opacity 0.12s ease,
@@ -699,7 +691,7 @@ input.pj-addinput[type='date'] {
 .pj-progress-edit.is-live .pj-progress-knob,
 .pj-progress-edit:focus-visible .pj-progress-knob {
   opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
+  transform: translate(-50%, -50%);
 }
 
 .pj-progress-edit:focus-visible {
@@ -759,9 +751,9 @@ input.pj-addinput[type='date'] {
 .pj-tag-x {
   display: inline-grid;
   place-items: center;
-  width: 0;
+  width: 14px;
   height: 14px;
-  margin-right: 0;
+  margin-right: -4px;
   overflow: hidden;
   border-radius: 50%;
   corner-shape: round;
@@ -775,8 +767,6 @@ input.pj-addinput[type='date'] {
 
 .pj-tag:hover .pj-tag-x,
 .pj-tag-x:focus-visible {
-  width: 14px;
-  margin-right: -4px;
   opacity: 0.7;
 }
 

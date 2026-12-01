@@ -580,7 +580,7 @@
 }
 .flow-card:hover .flow-port.out,
 .flow-port.out:focus-visible {
-  transform: translate(-50%, -50%) scale(1.18);
+  transform: translate(-50%, -50%);
   border-color: var(--accent);
  outline: 2px solid var(--focus); outline-offset: 2px;}
 .flow-port.port-yes.is-linked {
@@ -1231,7 +1231,7 @@
 .flow-template:hover:not(:disabled) {
   border-color: var(--border-strong);
   box-shadow: var(--shadow-small);
-  transform: translateY(-1px);
+
 }
 .flow-template:disabled {
   opacity: 0.55;

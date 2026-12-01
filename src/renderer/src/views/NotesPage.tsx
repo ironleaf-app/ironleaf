@@ -682,7 +682,7 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
                             aria-label={`Tick ${r.displayTitle ?? r.label ?? r.title}`}
                             title="Tick to act on it with others"
                           />
-                          <button type="button" role="listitem" aria-current={at === active ? true : undefined} className={`trow w2b-row${at === active ? ' is-active' : ''}`} onMouseEnter={() => setActive(at)} onClick={(e) => open(r, e.ctrlKey || e.metaKey)} onDoubleClick={() => open(r, true)}>
+                          <button type="button" role="listitem" aria-current={at === active ? true : undefined} className={`trow w2b-row${at === active ? ' is-active' : ''}`} onFocus={() => setActive(at)} onClick={(e) => open(r, e.ctrlKey || e.metaKey)} onDoubleClick={() => open(r, true)}>
                             <span className={`gtile xs ${r.kind === 'doc' ? 'blue' : 'slate'}`} aria-hidden="true"><Icon name={r.kind === 'doc' ? 'doc' : r.kind === 'daily' ? 'calendar' : 'notes'} size={13} /></span>
                             <span className="w2b-row-main">
                               <span className="t clip" title={r.displayTitle ?? r.label ?? r.title}>{r.displayTitle ?? r.label ?? r.title}</span>
@@ -707,7 +707,7 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
                           </button>
                           {/* The date ends the row, past the pin, at the divider (p25 one column). It opens the
                               note, as the row does; the row button stays the keyboard control. */}
-                          <span className="meta w2b-when" onClick={(e) => open(r, e.ctrlKey || e.metaKey)} onMouseEnter={() => setActive(at)} title={whenTitle(r.mtime)}>{shortWhen(r.mtime)}</span>
+                          <span className="meta w2b-when" onClick={(e) => open(r, e.ctrlKey || e.metaKey)} onFocus={() => setActive(at)} title={whenTitle(r.mtime)}>{shortWhen(r.mtime)}</span>
                         </div>
                       );
                     })}

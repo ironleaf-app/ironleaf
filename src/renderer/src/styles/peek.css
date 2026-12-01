@@ -555,19 +555,21 @@
   text-underline-offset: 3px;
 }
 
-/* The pencil: over the value itself (or with the keys on it), taking no room; it edits with one click. Hidden, it
-   is out of the layout entirely (t74 vault-three-sizes, 9 Nov 2026: the hidden 20px box still counted toward
-   scroll overflow — then t261, 13 Nov 2026: the zero-width box still held a 20px line under every block value,
-   so the project head stood 22px tall on empty space below its summary; width 0 was never zero-size there);
-   shown, the geometry is unchanged. */
+/* Reserve the edit target before text wraps. Revealing it only changes paint. */
+.pj-ed.has-pencil {
+  position: relative;
+  padding-inline-end: 22px;
+}
+
 .rec-pencil {
-  display: none;
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  display: inline-grid;
   place-items: center;
-  width: 0;
+  width: 20px;
   height: 20px;
-  margin: -3px 0 -3px 0;
-  overflow: hidden;
-  vertical-align: middle;
   border-radius: var(--r-2);
   color: var(--text-faint);
   cursor: pointer;
@@ -578,9 +580,6 @@
 
 .pj-ed:hover > .rec-pencil,
 .pj-ed:focus-visible > .rec-pencil {
-  display: inline-grid;
-  width: 20px;
-  margin: -3px -22px -3px var(--space-0);
   visibility: visible;
   opacity: 1;
 }
@@ -593,11 +592,6 @@
 /* The dashboards' drawn pencil gives way to the real one. */
 .ly-dash .pj-ed.has-pencil:is(:hover, :focus-visible)::after {
   content: none !important;
-}
-
-.pj-ed.block:hover > .rec-pencil,
-.pj-ed.block:focus-visible > .rec-pencil {
-  margin-left: 6px;
 }
 
 /* ── A note's Connected (components/NoteFoot.tsx): the peek's groups, side by side where the page is wide ── */

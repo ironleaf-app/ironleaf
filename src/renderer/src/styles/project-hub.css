@@ -724,7 +724,7 @@ button.ph-stat:hover {
 }
 
 .ph-mini-mark:hover .ph-diamond {
-  transform: rotate(45deg) scale(1.25);
+  transform: rotate(45deg);
 }
 
 /* Latest files. */

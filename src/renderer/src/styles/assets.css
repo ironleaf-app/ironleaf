@@ -1246,10 +1246,6 @@ textarea.as-field-input.several {
   transition: transform 0.1s;
 }
 
-.as-swatch:hover {
-  transform: translateY(-1px);
-}
-
 .as-swatch.ink-dark {
   color: rgba(20, 26, 46, 0.74);
 }

@@ -5081,9 +5081,6 @@ select.setting-input {
   border-radius: 50%;
   corner-shape: round;
 }
-.palette-swatch:hover .palette-chip {
-  transform: translateY(-1px);
-}
 .palette-swatch.active .palette-chip {
   box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px var(--accent);
 }
@@ -5112,9 +5109,6 @@ select.setting-input {
   border-radius: var(--r-2);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
   transition: transform 0.12s ease;
-}
-.accent-swatch:hover .accent-chip {
-  transform: scale(1.08);
 }
 .accent-swatch.active {
   color: var(--text);
@@ -6899,7 +6893,6 @@ button.status-item:hover {
 
 .pj-tag-quiet:hover .pj-tag-x,
 .pj-tag-quiet .pj-tag-x:focus-visible {
-  width: 14px;
   opacity: 0.7;
 }
 
@@ -7696,7 +7689,7 @@ button.pj-pill:hover {
 .pj-tile:hover {
   border-color: var(--border-strong);
   box-shadow: 0 1px 2px rgba(20, 26, 46, 0.04), 0 8px 24px rgba(20, 26, 46, 0.07);
-  transform: translateY(-1px);
+
 }
 
 .pj-tile-top {
@@ -8912,7 +8905,7 @@ button.pj-pill:hover {
 .nv-ff-tile:hover,
 .nv-ff-tile:focus-visible {
   background: var(--bg-hover);
-  transform: translateY(-1px);
+
   outline: none;
 }
 .nv-ff-tile.is-checked {

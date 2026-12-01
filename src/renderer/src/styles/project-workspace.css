@@ -1375,7 +1375,7 @@
 
 .ws-card:hover {
   box-shadow: var(--shadow-card);
-  transform: translateY(-1px);
+
 }
 
 .ws-card-title {
@@ -1448,7 +1448,7 @@
 .ws-tile:hover {
   border-color: var(--border-strong);
   box-shadow: var(--shadow-card);
-  transform: translateY(-1px);
+
 }
 
 .ws-tile-top {

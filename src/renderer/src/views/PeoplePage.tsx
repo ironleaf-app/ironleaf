@@ -471,7 +471,7 @@ export function PeoplePage({ tab }: { tab: W.TabState }) {
           list={
           <div className="card w2b-card" onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setSelected((s) => Math.min(s + 1, shown.length - 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setSelected((s) => Math.max(s - 1, 0)); } else if (e.key === 'Enter') { const c = shown[selected]; if (c) openPerson(c.id); } }}>
             {shown.map((c, i) => (
-              <button key={c.id} type="button" className={`trow w2b-row${i === selected ? ' is-active' : ''}`} onClick={() => openPerson(c.id)} onFocus={() => setSelected(i)} onMouseEnter={() => setSelected(i)} title={`Everything about ${c.name}`}>
+              <button key={c.id} type="button" className={`trow w2b-row${i === selected ? ' is-active' : ''}`} onClick={() => openPerson(c.id)} onFocus={() => setSelected(i)} title={`Everything about ${c.name}`}>
                 {c.type === 'org' ? (
                   <span className="gtile sm slate" aria-hidden="true"><Icon name="briefcase" size={15} /></span>
                 ) : (

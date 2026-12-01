@@ -8,6 +8,7 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 
 ## 2.0.33 — 2026-12-01
 
+- Project summaries, tags, progress controls and cards keep their positions on hover. Notes, Inbox and People keep the current selection as the pointer moves across rows.
 - Build a briefing, comparison or sequence from projects, packs, notes, budgets, folders and tags. Preview the board, follow its connections, and move between the dashboard and its editable canvas.
 - Compare supplier quotes with their currencies, lead times and payment terms. Open the evidence and accept the chosen quote.
 - Compare weekly updates with the preceding week, including flag changes, new progress and recurring blockers.

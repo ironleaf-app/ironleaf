@@ -677,7 +677,7 @@ export const ENUM_JS = (scope) => `(() => {
 export const enumControls = (h, scope = '') => h.browser.ev(ENUM_JS(scope));
 
 // ── snapshots: what a person would see ───────────────────────────────
-export const DIALOG_SEL = '.modal-backdrop, .modal, [role="dialog"], .slides';
+export const DIALOG_SEL = 'dialog[open], .modal-backdrop, .modal, [role="dialog"], .slides';
 export const SNAP_JS = `(() => {
   const hash = (s) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return (x >>> 0).toString(36); };
   const mainText = document.querySelector('main')?.innerText ?? '';
