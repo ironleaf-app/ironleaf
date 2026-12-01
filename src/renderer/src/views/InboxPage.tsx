@@ -110,7 +110,7 @@ function suggIcon(s: InboxSuggestion): IconName {
   return TARGET_ICON[s.target.kind];
 }
 
-function ItemCard({ item, suggestions, busy, active, ticked, onTick, onFile, onDone, onRemove, onMakeTask, onHover }: { item: InboxItem; suggestions: InboxSuggestion[]; busy: boolean; active: boolean; ticked: boolean; onTick(): void; onFile(t: FilingTarget): void; onDone(): void; onRemove(): void; onMakeTask(t?: FilingTarget): void; onHover(): void }) {
+function ItemCard({ item, suggestions, busy, active, ticked, onTick, onFile, onDone, onRemove, onMakeTask, onSelectRow }: { item: InboxItem; suggestions: InboxSuggestion[]; busy: boolean; active: boolean; ticked: boolean; onTick(): void; onFile(t: FilingTarget): void; onDone(): void; onRemove(): void; onMakeTask(t?: FilingTarget): void; onSelectRow(): void }) {
   const lead = leadSuggestion(suggestions);
   const canEdit = useApp((s) => s.canEdit);
   const pictures = item.embeds.filter((e) => PICTURE.test(e));
@@ -120,7 +120,7 @@ function ItemCard({ item, suggestions, busy, active, ticked, onTick, onFile, onD
   const sub = [item.kind === 'file' ? 'File' : item.kind === 'note' ? 'Note' : item.task ? 'Task' : 'Captured', item.stamp, item.kind !== 'line' ? 'In the Inbox folder' : '', files.length ? `${files.length} file${files.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
   return (
     // One row per capture (wide-window pass, 23 Nov 2026: each stood in a card of its own, nine boxes down the pane).
-    <div className="w2a-ib-card" onMouseEnter={onHover} aria-current={active || undefined}>
+    <div className="w2a-ib-card" onPointerDown={onSelectRow} onFocus={onSelectRow} aria-current={active || undefined}>
       <div className="w2a-ib">
         <input type="checkbox" className="w2a-tick" checked={ticked} onChange={onTick} aria-label={`Tick “${item.words || 'a picture'}” to act on it with others`} title="Tick to act on it with others" />
         <span className={`gtile sm ${tint}`} aria-hidden="true">
@@ -549,7 +549,7 @@ export function InboxPage({ tab }: { tab: W.TabState }) {
                 <>
                 <div aria-label="Waiting to be filed" ref={listRef}>
                   {shownItems.map((it, i) => (
-                    <ItemCard key={it.id} item={it} suggestions={suggestionsFor(it)} busy={busy === it.id || busy === '__bulk__'} active={i === active} ticked={selected.includes(it.id)} onTick={() => setSelected((s) => toggleSelected(s, it.id))} onHover={() => setActive(i)} onFile={(t) => void file(it, t)} onDone={() => void done(it)} onRemove={() => void remove(it)} onMakeTask={(t) => void makeTask(it, t)} />
+                    <ItemCard key={it.id} item={it} suggestions={suggestionsFor(it)} busy={busy === it.id || busy === '__bulk__'} active={i === active} ticked={selected.includes(it.id)} onTick={() => setSelected((s) => toggleSelected(s, it.id))} onSelectRow={() => setActive(i)} onFile={(t) => void file(it, t)} onDone={() => void done(it)} onRemove={() => void remove(it)} onMakeTask={(t) => void makeTask(it, t)} />
                   ))}
                 </div>
                 <div className="w2a-ib-foot">

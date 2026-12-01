@@ -5,6 +5,7 @@
 import { PeekHost } from './components/Peek';
 import { ImportsStrip } from './components/ImportsStrip';
 import { ReviewCards } from './components/ReviewCards';
+import { DashboardStudio } from './components/DashboardStudio';
 import { StarterPicker } from './components/StarterPicker';
 import { PublishDialog } from './components/PublishDialog';
 import { DesignDialog } from './components/DesignDialog';
@@ -215,6 +216,7 @@ function ModalLayer({ modal }: { modal: Modal }) {
       {m.kind === 'slides' && <SlidesModal path={m.path} onClose={closeModal} />}
       {m.kind === 'new-project' && <NewProjectDialog template={m.template} onClose={closeModal} />}
       {m.kind === 'review-cards' && <ReviewCards path={m.path} onClose={closeModal} />}
+      {m.kind === 'dashboard' && <DashboardStudio initialFile={m.initialFile} onClose={closeModal} />}
       {m.kind === 'starter-picker' && <StarterPicker template={m.template} onClose={closeModal} />}
       {m.kind === 'publish' && <PublishDialog siteId={m.siteId} source={m.source} onClose={closeModal} />}
       {m.kind === 'move-vault' && <MoveVaultDialog onClose={() => (m.from === 'settings' ? openModal({ kind: 'settings', section: 'files' }) : closeModal())} />}

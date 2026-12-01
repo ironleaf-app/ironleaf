@@ -294,7 +294,14 @@ export async function buildRenderer(work) {
   if (!existsSync(path.join(dir, 'index.html'))) {
     // Only finished bundles of other keys go; a bundle still being built (its own suffix below) is left alone.
     const done = new RegExp(`^nvctrl-dist-${ns}-[0-9a-f]{16}(-map)?$`);
-    for (const e of readdirSync(tmpdir())) if (done.test(e) && e !== mine) rmSync(path.join(tmpdir(), e), { recursive: true, force: true });
+    // An older revision can still be serving lazy chunks to an open walkthrough.
+    for (const e of readdirSync(tmpdir())) {
+      if (!done.test(e) || e === mine) continue;
+      const previous = path.join(tmpdir(), e);
+      if (Date.now() - statSync(previous, { throwIfNoEntry: false })?.mtimeMs > 86400000) {
+        rmSync(previous, { recursive: true, force: true });
+      }
+    }
     const { build } = await import(path.join(root, 'node_modules', 'vite', 'dist', 'node', 'index.js'));
     const react = (await import(path.join(root, 'node_modules', '@vitejs', 'plugin-react', 'dist', 'index.js'))).default;
     // Built aside, then moved into place whole (23 Nov 2026): the full suite starts several harnesses at once, and

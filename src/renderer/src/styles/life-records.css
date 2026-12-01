@@ -488,7 +488,6 @@ button.lr-node-head:hover .lr-node-name { text-decoration: underline; text-under
 .lr-albums { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-4); }
 .lr-album-main { display: flex; flex-direction: column; gap: 9px; width: 100%; padding: 0; text-align: left; border-radius: var(--r-3); }
 .lr-album-main:hover .lr-album-name { text-decoration: underline; text-underline-offset: 2px; }
-.lr-album-main:hover .lr-thumb img { transform: scale(1.02); }
 .lr-album-main .lr-thumb img { transition: transform 0.2s ease; }
 .lr-album-words { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; padding: 0 var(--space-0); }
 .lr-album-name { font-size: var(--fs-body); font-weight: 650; color: var(--text); overflow: hidden; text-overflow: clip; white-space: nowrap; }

@@ -70,19 +70,14 @@ test('the Inbox reads its folder notes through the shared words', () => {
 
 // ── Static: the hidden pencil takes no room, not even scroll room ────────────
 
-test('the hidden edit pencil is zero-size; its shown geometry is unchanged', () => {
+test('showing the edit pencil keeps it outside the text flow', () => {
   const css = read('src/renderer/src/styles/peek.css');
   const base = css.match(/\.rec-pencil \{([^}]*)\}/s)?.[1] ?? '';
-  assert.ok(/width: 0/.test(base), 'hidden, the pencil is zero wide (was: a 20px box counting toward scroll overflow)');
-  assert.ok(/overflow: hidden/.test(base), 'hidden, its mark clips inside the zero box');
-  assert.ok(/margin: -3px 0 -3px 0/.test(base), 'hidden, its margins add nothing either');
-  // t261, 13 Nov 2026 (the head card: the zero-width box still held a 20px line under every block value).
-  assert.ok(/display: none/.test(base), 'hidden, it leaves the layout entirely (width 0 still held a line in block values)');
+  assert.match(base, /position: absolute/);
+  assert.match(base, /width: 20px/);
   const shown = css.match(/\.pj-ed:hover > \.rec-pencil,\s*\.pj-ed:focus-visible > \.rec-pencil \{([^}]*)\}/s)?.[1] ?? '';
-  assert.ok(/display: inline-grid/.test(shown), 'shown, it stands back in the flow');
-  assert.ok(/width: 20px/.test(shown), 'shown, the 20px pencil stands');
-  assert.ok(/margin: -3px -22px -3px 2px/.test(shown), 'shown, the negative margin still takes no room');
-  assert.ok(/visibility: visible/.test(shown) && /opacity: 1/.test(shown), 'shown on hover or focus, as before');
+  assert.match(shown, /visibility: visible/);
+  assert.doesNotMatch(shown, /(?:display|position|width|height|margin|padding):/);
 });
 
 // ── Static: chips-bar drop-downs wrap as one group ───────────────────────────

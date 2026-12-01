@@ -6,6 +6,15 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 2.0.33 — 2026-12-01
+
+- Project summaries, tags, progress controls and cards keep their positions on hover. Notes, Inbox and People keep the current selection as the pointer moves across rows.
+- Build a briefing, comparison or sequence from projects, packs, notes, budgets, folders and tags. Preview the board, follow its connections, and move between the dashboard and its editable canvas.
+- Compare supplier quotes with their currencies, lead times and payment terms. Open the evidence and accept the chosen quote.
+- Compare weekly updates with the preceding week, including flag changes, new progress and recurring blockers.
+- Track edition pieces through Draft, Review and Ready with owners and deadlines in the Publications studio and dashboard.
+- Build and extend dashboards through the assistant or MCP, discover workflows in the product guide, and find saved dashboards and canvases by name.
+
 ## 2.0.32 — 2026-12-01
 
 - Open Dashboards in the sidebar to find a saved canvas, or start a dashboard from a project’s menu with the project already selected.

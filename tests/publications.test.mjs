@@ -633,7 +633,7 @@ test('the module: in the catalogue, its types Family-private, its tools offered 
   assert.equal(LM.moduleInfo('publications').level, 'family');
   assert.equal(LM.moduleOn({}, 'publications'), false, 'off by default');
   const tools = T.MODULE_TOOLS.filter((t) => t.module === 'publications').map((t) => t.name);
-  assert.deepEqual(tools.sort(), ['publication_edition', 'publication_edition_build', 'publication_edition_deliver', 'publication_item_add', 'publication_list', 'publication_next', 'publication_search', 'publication_setup', 'puzzle_generate', 'puzzle_solve_time']);
+  assert.deepEqual(tools.sort(), ['publication_edition', 'publication_edition_build', 'publication_edition_deliver', 'publication_item_add', 'publication_list', 'publication_next', 'publication_piece_assign', 'publication_production_board', 'publication_search', 'publication_setup', 'puzzle_generate', 'puzzle_solve_time']);
   for (const t of T.MODULE_TOOLS.filter((x) => x.module === 'publications')) assert.ok(t.step && t.title && t.description.length > 40);
 });
 

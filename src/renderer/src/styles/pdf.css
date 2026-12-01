@@ -681,10 +681,6 @@
   margin: 0 var(--space-0);
 }
 
-.pdfv-swatch:hover {
-  transform: scale(1.12);
-}
-
 .pdfv-swatch.is-on {
   box-shadow: inset 0 0 0 1px rgba(20, 26, 46, 0.16), 0 0 0 2px var(--bg-raised), 0 0 0 3.5px var(--text-muted);
 }

@@ -604,11 +604,14 @@
 }
 
 /* An empty cell says what a click does, only while the pointer is on it. */
-.sv-cell.editable:hover .sv-blank::after {
+.sv-cell.editable .sv-blank::after {
+  visibility: hidden;
   content: 'Add…';
   color: var(--text-faint);
   font-size: var(--fs-small);
 }
+
+.sv-cell.editable:is(:hover,:focus-visible) .sv-blank::after { visibility: visible; }
 
 .sv-cell:focus-visible {
   outline: 2px solid var(--focus);

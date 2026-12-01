@@ -166,7 +166,6 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
   const type = pageTypeFor(path, props);
   // Folded to one quiet line, opened in place (t7-note-window, 8 Nov 2026): shut unless left open.
   const [open, setOpen] = useState(recallOpen);
-  const [hover, setHover] = useState(false);
   const [focusIn, setFocusIn] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newKey, setNewKey] = useState('');
@@ -177,7 +176,6 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
   // A field just added stays shown while empty, until the note changes, so it isn't lost from sight.
   const [keep, setKeep] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const hoverTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     // "Add property" from the note's menu opens the fields to add into.
@@ -189,7 +187,6 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
   }, [addKey]);
   useEffect(() => setKeep(null), [path]);
   useEffect(() => setEditingFact(null), [path]);
-  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
 
   // A field just added (from "Add <field>"): its editor takes the focus once it is drawn.
   useEffect(() => {
@@ -319,7 +316,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
   }
 
   // Reading shows only what has a value; editing offers the rest (the shared rules, tests/note-page.test.mjs).
-  const rows = fieldRows(props, type?.fields ?? [], readOnly ? {} : { editing: focusIn || adding, active: hover || focusIn || adding, keep });
+  const rows = fieldRows(props, type?.fields ?? [], readOnly ? {} : { editing: focusIn || adding, active: focusIn || adding, keep });
   if (readOnly && !rows.length && !inline.length) return null;
   // The fold line counts what opening shows: valued rows and the note's inline fields, never the offers.
   const count = rows.filter((r) => r.show !== 'add').length + inline.length;
@@ -371,17 +368,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
   return (
     <div
       ref={root}
-      className={`note-fields${hover || focusIn ? ' is-active' : ''}${rows.length || inline.length ? '' : ' is-empty'}`}
-      onMouseEnter={() => {
-        // A short rest before the type's empty fields show, so passing over the fields on the way to the words doesn't
-        // shift the page.
-        window.clearTimeout(hoverTimer.current);
-        hoverTimer.current = window.setTimeout(() => setHover(true), 260);
-      }}
-      onMouseLeave={() => {
-        window.clearTimeout(hoverTimer.current);
-        hoverTimer.current = window.setTimeout(() => setHover(false), 420);
-      }}
+      className={`note-fields${focusIn ? ' is-active' : ''}${rows.length || inline.length ? '' : ' is-empty'}`}
       onFocus={() => setFocusIn(true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false);

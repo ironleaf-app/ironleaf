@@ -451,6 +451,11 @@ test('weekly tools through the gate: drafted from words and numbers, read back, 
   assert.match(r.text, /1\. Seed Library\nStatus: On track\. Last packets\n- Labels fixed\nNext steps:\n- Order more\n% of scope: 96\.4%/);
   r = await v.w.callTool('weekly_update_get', { workstream: 'Seed library' }, spark);
   assert.match(r.text, /% of scope: w\/c 12 Oct 93\.3%, w\/c 19 Oct 96\.4%/);
+  const comparison = JSON.parse((await v.w.callTool('weekly_changes', {}, spark)).text);
+  assert.deepEqual(comparison, await v.op('weekly', 'changes'));
+  assert.equal(comparison.streams[0].before, 'At risk');
+  assert.equal(comparison.streams[0].now, 'On track');
+  assert.ok(comparison.streams[0].progress.includes('Labels fixed'));
   r = await v.w.callTool('weekly_update_mark_sent', { sent_by: 'Alex Example' }, spark);
   assert.match(r.text, /marked sent/);
   // An update marked Personal: a chat bot (not allowed Personal) is told so, never shown it.

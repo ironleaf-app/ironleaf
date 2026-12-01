@@ -1805,20 +1805,6 @@
   text-underline-offset: 3px;
 }
 
-.ly-dash .pj-ed:not(.pj-ed-empty):not(.block):not(.pj-chip):not(.ly-tile-edit):not(.ly-card-owner):hover::after,
-.ly-dash .pj-ed:not(.pj-ed-empty):not(.block):not(.pj-chip):not(.ly-tile-edit):not(.ly-card-owner):focus-visible::after {
-  content: '';
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  margin: 0 -16px 0 5px;
-  vertical-align: -1px;
-  background: var(--text-faint);
-  -webkit-mask: var(--ly-pencil) center / contain no-repeat;
-  mask: var(--ly-pencil) center / contain no-repeat;
-  pointer-events: none;
-}
-
 .ly-dash .pj-ed:hover {
   text-decoration: none !important;
 }
@@ -1994,12 +1980,6 @@ button.pj-pill.ly-choice:focus-visible {
   transition: height 0.12s ease;
 }
 
-.ly-pct-slider:hover .ly-bar,
-.ly-pct.is-live .ly-bar,
-.ly-pct-slider:focus-visible .ly-bar {
-  height: 8px;
-}
-
 .ly-pct.is-live .ly-bar > span {
   transition: none;
 }
@@ -2016,7 +1996,7 @@ button.pj-pill.ly-choice:focus-visible {
   border: 2px solid var(--tone, var(--accent));
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
   opacity: 0;
-  transform: scale(0.6);
+  transform: none;
   transition:
     opacity 0.12s ease,
     transform 0.12s ease;
@@ -2072,10 +2052,6 @@ button.pj-pill.ly-choice:focus-visible {
 
 .ly-ring-button:not(:disabled):hover .ly-ring-track {
   stroke: var(--border-strong);
-}
-
-.ly-ring-button:not(:disabled):hover {
-  transform: scale(1.03);
 }
 
 .ly-ring-button:focus-visible {
@@ -2732,7 +2708,7 @@ button.ly-day i {
 
 button.ly-day:hover i,
 button.ly-day.menu-open i {
-  transform: scale(1.12);
+
   box-shadow: 0 0 0 2px var(--border-strong);
 }
 

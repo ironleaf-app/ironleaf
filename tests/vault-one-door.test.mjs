@@ -199,8 +199,9 @@ test('live: the rail never scrolls, short windows fold rows into More', async ()
     assert.ok(m.sideOver <= 1, `at ${height}px the bar never scrolls (${m.sideOver}px over)`);
     assert.ok(!labels.includes('Search'), `at ${height}px no Search row (rows: ${labels.join(' · ')})`);
     assert.ok(labels.includes('More'), `at ${height}px More stays (rows: ${labels.join(' · ')})`);
-    if (height >= 440) {
-      assert.deepEqual(labels, ['Today', 'Inbox', 'Projects', 'Tasks', 'Meetings', 'Notes', 'People', 'More'], `at ${height}px the full quiet rail shows`);
+    assert.deepEqual(labels.slice(-2), ['Dashboards', 'More'], 'the dashboard viewer and More stay reachable');
+    if (m.fold === '0') {
+      assert.deepEqual(labels, ['Today', 'Inbox', 'Projects', 'Tasks', 'Meetings', 'Notes', 'People', 'Dashboards', 'More'], `at ${height}px the full quiet rail shows`);
       // Today reads the one count the Today page reads (5 Nov 2026, one counting query): the rail's Today
       // badge matches the page's own line ("You have 2 late and 1 due today." → 3; "Nothing needs you
       // today." → no badge). The harness vault's dated work is all other people's, so Today is correctly
@@ -213,13 +214,13 @@ test('live: the rail never scrolls, short windows fold rows into More', async ()
         const want = late + due === 0 ? null : String(late + due);
         assert.equal(m.rows[0].badge, want, `at ${height}px the rail's Today badge matches the Today page (${JSON.stringify(sentence)} → ${JSON.stringify(want)})`);
       }
-      assert.deepEqual([m.rows[1].n, ...m.rows.slice(2).map((r) => r.n)], [true, false, false, false, false, false, false], `at ${height}px counts sit on Today and Inbox only`);
+      assert.deepEqual([m.rows[1].n, ...m.rows.slice(2).map((r) => r.n)], [true, false, false, false, false, false, false, false], `at ${height}px counts sit on Today and Inbox only`);
     } else {
       // 20 Nov 2026: the foot lost its account row, so a short window keeps more rows; what never changes is that
       // the first places stay, the rest fold into More in order, and More is always the last row.
       const all = ['Today', 'Inbox', 'Projects', 'Tasks', 'Meetings', 'Notes', 'People'];
       assert.equal(labels.at(-1), 'More', `at ${height}px More is the last row (${labels.join(' · ')})`);
-      assert.deepEqual(labels.slice(0, -1), all.slice(0, labels.length - 1), `at ${height}px the rows fold from the end, in order (${labels.join(' · ')})`);
+      assert.deepEqual(labels.slice(0, -2), all.slice(0, labels.length - 2), `at ${height}px the rows fold from the end, in order (${labels.join(' · ')})`);
       assert.ok(labels.length >= 4, `at ${height}px Today, Inbox and Projects always stay`);
     }
   }

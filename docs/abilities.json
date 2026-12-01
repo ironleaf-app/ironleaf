@@ -28,7 +28,7 @@
     {
       "id": "packs",
       "title": "Packs",
-      "words": "Eighteen life areas, each switched on when you need it."
+      "words": "Optional life areas, each switched on when you need it."
     },
     {
       "id": "find",
@@ -242,7 +242,7 @@
       "id": "dashboard-builder",
       "group": "views",
       "title": "Build a dashboard",
-      "words": "Combine projects, pack summaries, budgets and files on a canvas."
+      "words": "Compose a briefing, comparison or sequence from projects, notes, pack summaries, budgets, folders and tags. Open the same board as a dashboard or editable canvas."
     },
     {
       "id": "tables-view",

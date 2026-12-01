@@ -844,7 +844,8 @@ export const STREAM_STATUSES = ['Not started', 'On track', 'At risk', 'Off track
 /** A table with a Progress column as cards: every part edited where it is, and each card's ⋯. */
 function StreamNext({ text, children }: { text: string; children: React.ReactNode }) {
   if (text.length <= 200) return <div className="ly-stream-next">{children}</div>;
-  return <details className="ly-stream-next"><summary>{text.slice(0, 140).replace(/\s+\S*$/, '')}…</summary>{children}</details>;
+  const openingSentence = text.match(/^.{1,140}?[.!?](?=\s|$)/u)?.[0];
+  return <details className="ly-stream-next"><summary>{openingSentence || 'Read next step'}</summary>{children}</details>;
 }
 
 function Streams({ m, path }: { m: ProgressBlock; path: string }) {

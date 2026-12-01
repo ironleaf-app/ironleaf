@@ -9,6 +9,8 @@ import type { Puzzle } from './puzzles';
 
 export function publicationsApi(invoke: <T>(channel: string, ...args: unknown[]) => Promise<T>) {
   return {
+    production: (edition?: string) => invoke<import('./dashboard-workflows').ProductionBoard>('pub:production',edition ?? ''),
+    assign: (args: Record<string,unknown>) => invoke<string>('pub:assign',args),
     state: (pub?: string) => invoke<PubState>('pub:state', pub ?? ''),
     edition: (rel: string) => invoke<EditionDetail>('pub:edition', rel),
     preview: (rel: string, picked?: string) => invoke<{ url: string }>('pub:preview', rel, picked ?? ''),

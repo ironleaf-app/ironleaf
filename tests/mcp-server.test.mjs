@@ -389,3 +389,16 @@ test('docs/MCP.md names every tool and every app', () => {
   for (const [, name, access] of reference) assert.equal(access, readOnly.has(name) ? 'Read only' : 'Read and write', name);
   for (const app of ['Claude Desktop', 'Claude Code', 'Cursor', 'VS Code', 'ChatGPT custom apps', 'Any other MCP app']) assert.ok(doc.includes(`### ${app}`), `${app} has its set-up`);
 });
+
+test('workflow discovery reflects the current MCP level through tools/list and tools/call', async () => {
+  const {access,rpc,call} = setup();
+  await access.setLocalMcp({on:true,level:'read'});
+  const tools=(await rpc('tools/list',{})).result.tools;
+  assert.ok(tools.some(t=>t.name==='ironleaf_guide'));
+  assert.ok(!tools.some(t=>t.name==='dashboard_create'));
+  const guide=JSON.parse(said(await call('ironleaf_guide',{query:'dashboard'})));
+  assert.ok(guide.features.some(f=>f.id==='dashboard-builder'));
+  assert.ok(!guide.tools.some(t=>t.name==='dashboard_create'));
+  await access.setLocalMcp({level:'edit'});
+  assert.ok(JSON.parse(said(await call('ironleaf_guide',{query:'dashboard'}))).tools.some(t=>t.name==='dashboard_create'));
+});

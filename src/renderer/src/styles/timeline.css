@@ -810,16 +810,10 @@
   background: var(--tone-bad);
 }
 
-.tl-mark:hover .tl-glyph,
-.tl-mark.is-selected .tl-glyph,
-.tl-mark.is-dragging .tl-glyph {
-  transform: scale(1.3);
-}
-
 .tl-mark.k-date:hover .tl-glyph,
 .tl-mark.k-date.is-selected .tl-glyph,
 .tl-mark.k-date.is-dragging .tl-glyph {
-  transform: rotate(45deg) scale(1.3);
+  transform: rotate(45deg);
 }
 
 .tl-mark.is-selected::after {

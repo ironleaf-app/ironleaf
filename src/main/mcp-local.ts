@@ -51,7 +51,7 @@ export interface McpResource {
 
 /** Said to a client at initialize: what the server is and how to start. */
 export const MCP_INSTRUCTIONS =
-  'Ironleaf is the person’s library of Markdown notes. Start with vault_overview, find notes with vault_search or meaning_search, read one with note_read, and follow links with note_links. Private notes are never reachable. Every change is listed in Ironleaf (What agents did) with Undo, and File recovery keeps earlier versions. Ironleaf has skills (know-how for Word, Excel, PowerPoint, PDFs, designed documents, minutes, status reports, organising notes, and the person’s own): skills_list names them; load one with skill_use before a job it fits, and follow it.';
+  'Ironleaf is the person’s library of Markdown notes. Use ironleaf_guide for the feature directory and tools/list for this connection’s available operations. With full access, dashboard_create composes live sources and dashboard_add_sources extends an existing board. Read it with canvas_get. Start with vault_overview, find notes with vault_search or meaning_search, read one with note_read, and follow links with note_links. Private notes are never reachable. Every change is listed in Ironleaf (What agents did) with Undo, and File recovery keeps earlier versions. Ironleaf has skills (know-how for Word, Excel, PowerPoint, PDFs, designed documents, minutes, status reports, organising notes, and the person’s own): skills_list names them; load one with skill_use before a job it fits, and follow it.';
 
 /** A line longer than this is dropped with the connection (4 MB: a note's worth and more). */
 export const MCP_MAX_LINE = 4 * 1024 * 1024;

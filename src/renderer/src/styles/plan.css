@@ -195,3 +195,17 @@ button.plan-owner-words.is-small:hover { color: var(--text); }
    morning" on one nowrap line poked past the meeting actions card). Firm days are short and
    never wrap; only words a person still reads whole take the second line. */
 .tkrow-when { white-space: normal; text-align: right; }
+
+/* Project overview cards can be narrower than the window's task list. */
+[data-meeting] { container: meeting-actions / inline-size; }
+@container meeting-actions (max-width: 38rem) {
+  [data-meeting] > .tkrow {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "check title title" ". owner date";
+    row-gap: var(--space-1);
+  }
+  [data-meeting] > .tkrow > .check { grid-area: check; }
+  [data-meeting] .tkrow-title { grid-area: title; }
+  [data-meeting] .tkrow-who { grid-area: owner; justify-content: start; }
+  [data-meeting] .tkrow-when { grid-area: date; }
+}

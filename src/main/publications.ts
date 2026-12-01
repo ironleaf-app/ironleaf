@@ -1,3 +1,7 @@
+import { readIsoDay as validProductionDay } from '../shared/finance';
+import { productionStages, type Assignment } from '../shared/dashboard-workflows';
+import { KeyedQueue } from './save-guard';
+import { readProps as productionProps } from '../shared/frontmatter';
 // Publications on the main side (Wave 6 part a, 24 Oct 2026; src/shared/publications.ts, edition-doc.ts, puzzles.ts).
 // Everything goes through the app's own ways in: notes written as every save is (indexed, kept in file recovery, open
 // tabs told), an edition's PDF kept beside it with its versions (src/main/vault-files.ts place), pictures copied in under
@@ -244,6 +248,7 @@ const RULE_KINDS: [RegExp, string, string][] = [
 ];
 
 export class Publications {
+  private productionWrites = new KeyedQueue();
   private timer: ReturnType<typeof setInterval> | null = null;
   private pdfWords = new Map<string, { key: string; text: string }>();
   /** Days with no edition yet, said in the bell (a day's edition made later still goes out: only the notice is deduped,
@@ -1240,6 +1245,34 @@ export class Publications {
       if (tool.write && gate && !gate.allowsLevel('family')) return { text: refusal('family', gate.name) };
       const pub = () => this.pick(all.pubs, args.publication);
       switch (name) {
+        case 'publication_production_board':
+        case 'publication_piece_assign': {
+          const editions = sortEditions(all.editions).filter(e=> !args.edition || e.path===args.edition);
+          const assignments = (content:string): Record<string,Assignment> => JSON.parse(String(productionProps(content).production_tracker || '{}'));
+          const rows = editions.map(e => {
+            const records=assignments(index.content(e.path) || '');
+            return {path:e.path,title:e.title, pieces:e.sections.flatMap(section=> section.items.flatMap(target=>{
+            const item=findItem(all.items,target,e.path);
+            if(!item) return [];
+            const record=records[item.path];
+            return [{id:item.path,headline:item.headline,section:section.name, stage:record?.stage || 'Draft',owner:record?.owner || '',deadline:record?.deadline || ''}];
+          }))};});
+          if(name==='publication_production_board') return {text:JSON.stringify(rows)};
+          const edition=rows.find(e=>e.path===args.edition), piece=edition?.pieces.find(i=>i.id===args.piece);
+          if(!edition || !piece || (gate && !gate.sees(edition.path))) throw new Error('Choose a visible piece in its edition.');
+          if(args.stage!==undefined && !productionStages.some(s=>s===args.stage)) throw new Error('Choose Draft, Review or Ready.');
+          if(args.deadline && validProductionDay(args.deadline)!==args.deadline) throw new Error('Use a deadline in YYYY-MM-DD form.');
+          await this.d.requireCreate();
+          await this.productionWrites.run(edition.path, async ()=>{
+            const text=this.text(edition.path), records=assignments(text);
+            const old=records[piece.id] ?? {stage:'Draft',owner:'',deadline:''};
+            records[piece.id]={stage:args.stage===undefined ? old.stage : args.stage as Assignment['stage'],owner:args.owner===undefined ? old.owner : S(args.owner),deadline:args.deadline===undefined ? old.deadline : S(args.deadline)};
+            await this.d.writeNote(edition.path,setNoteProp(text,'production_tracker',JSON.stringify(records)),by);
+          });
+          gate?.note(edition.path,'changed');
+          this.d.changed();
+          return {text:'Updated '+piece.headline+' in '+edition.path,done:{words:'Updated the production assignment.'}};
+        }
         case 'publication_list': {
           const list = args.publication ? [pub()] : all.pubs;
           if (!list.length) return { text: 'There are no publications yet.' };
@@ -1466,6 +1499,15 @@ export class Publications {
 export function registerPublications(p: Publications, handle: (channel: string, fn: (...args: any[]) => unknown) => void): void {
   const str = (v: unknown, max = 600) => (typeof v === 'string' ? v.slice(0, max) : '');
   const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  handle('pub:production',async (edition:unknown)=>{
+    const r=await p.callTool('publication_production_board',{edition:str(edition)});
+    try {return JSON.parse(r!.text);} catch {throw new Error(r?.text || 'Cannot open this production board.');}
+  });
+  handle('pub:assign',async (args:unknown)=>{
+    const r=await p.callTool('publication_piece_assign',obj(args));
+    if(!r?.done)throw new Error(r?.text || 'The assignment could not be saved.');
+    return r.text;
+  });
   handle('pub:state', (pubRel: unknown) => p.state(str(pubRel) || undefined));
   handle('pub:edition', (rel: unknown) => p.edition(str(rel)));
   handle('pub:preview', (rel: unknown, picked: unknown) => p.preview(str(rel), str(picked) || undefined));

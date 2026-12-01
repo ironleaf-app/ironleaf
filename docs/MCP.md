@@ -221,11 +221,14 @@ The live `tools/list` response reflects your access level and enabled packs. A p
 | Tool | Needs | What it does |
 | --- | --- | --- |
 | `templates_list` | Read only | The library’s templates. |
+| `ironleaf_guide` | Read only | Search the product directory and the operations available on this connection. |
 | `canvas_get` | Read only | Read a canvas (a board of cards and lines). |
 | `bookmarks_list` | Read only | The person’s bookmarks. |
 | `template_apply` | Read and write | Make a new note from a note template (its path from templates_list). |
 | `template_create` | Read and write | Make a new template in the templates folder. |
 | `template_from_note` | Read and write | Save an existing note (or a project’s file) as a new template, its own words kept as the shape. |
+| `dashboard_create` | Read and write | Compose a dashboard from projects, notes, pack insights, budgets, tags and folders. |
+| `dashboard_add_sources` | Read and write | Add connected source cards to an existing canvas or dashboard. |
 | `canvas_create` | Read and write | Make a new canvas (a board for laying out ideas, plans and files) with cards and lines on it when given. |
 | `canvas_add` | Read and write | Add cards and lines to a canvas. |
 | `canvas_change` | Read and write | Change or move cards (by their ids from canvas_get). |
@@ -291,3 +294,5 @@ client. Inside Ironleaf, **Pack actions** opens the local action form for the pa
 | `src/main/agent-access.ts` (`asLocalMcp`) | Every call: the switch, the level, Private notes, Undo |
 | `src/renderer/src/components/ConnectAiSettings.tsx` | Settings › Connect an AI |
 | `tests/mcp-server.test.mjs`, `tests/mcp-local.test.mjs` | The checks |
+
+Dashboard pack tools include `quote_decision_board` and `quote_accept` in Suppliers, `weekly_changes` in Weekly, and `publication_production_board` and `publication_piece_assign` in Publications. Read the board for the exact source paths before changing a record. Access follows the enabled pack and the connection's permissions.

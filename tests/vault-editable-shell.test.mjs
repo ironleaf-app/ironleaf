@@ -221,7 +221,7 @@ test('editable where shown: real render, real field, real vault file, every view
     await send('Runtime.enable');
 
     let savedCell = null;
-    for (const [width, height] of [[1219, 709], [1600, 1000]]) {
+    for (const [width, height] of [[1219, 709], [1920, 1080], [3440, 1440]]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       await send('Page.navigate', { url: pathToFileURL(page).href });
       let ready = false;
@@ -232,6 +232,27 @@ test('editable where shown: real render, real field, real vault file, every view
         } catch {}
       }
       assert.ok(ready, `the page drew at ${width}x${height}`);
+      // A wrapped paragraph before the tabs exposed an extra line when the pencil entered the flow.
+      await ev(`(() => {
+        const probe = document.createElement('section');
+        probe.id = 'hover-probe';
+        probe.style.cssText = 'position:fixed;top:40px;left:35px;width:19rem;z-index:9999;background:white';
+        probe.innerHTML = '<div class="pj-ed has-pencil block" tabindex="0"><p>A workshop delivery summary with enough words to wrap across several lines in a narrow pane.</p><span class="rec-pencil">✎</span></div><nav>Overview · Next steps</nav>';
+        document.body.append(probe);
+      })()`);
+      const geometry = `(() => { const probe = document.querySelector('#hover-probe');
+        return [...probe.querySelectorAll('div,p,nav')].map(el => { const {x,y,width,height}=el.getBoundingClientRect(); return [x,y,width,height]; }).concat([[probe.scrollWidth,probe.scrollHeight]]);
+      })()`;
+      const move = (x,y) => send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
+      await move(1,1);
+      const resting = await ev(geometry);
+      await move(resting[0][0]+8, resting[0][1]+8);
+      assert.equal(await ev("getComputedStyle(document.querySelector('#hover-probe .rec-pencil')).visibility"), 'visible');
+      assert.deepEqual(await ev(geometry), resting, 'hover keeps the text, summary, tabs and scroll extent fixed');
+      await move(1,1);
+      assert.deepEqual(await ev(geometry), resting, 'leaving the summary keeps the same geometry');
+      await ev("document.querySelector('#hover-probe').remove()");
+
 
       // The real renderer draws the real vault note; the real marking offers the field on every body cell.
       const drawn = await ev(`(() => {

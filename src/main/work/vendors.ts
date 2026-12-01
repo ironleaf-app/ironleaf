@@ -1,3 +1,4 @@
+import { readQuote } from '../../shared/work-vendors';
 // Vendors, Quotes and Contracts on the main side (Wave 6 part b; src/shared/work-vendors.ts). Its notes are read from the
 // index (the whole index for the window, an agent's gated one for its tools), every change is one property or one item's
 // cell written as every save is, new notes go in the module's folder inside the Work area under a free name, and its
@@ -52,7 +53,18 @@ export function makeVendors(w: WorkModules): WorkPart {
     return w.newNote(await w.folderOf('vendor'), n, newVendorText({ name: n }));
   }
 
+  async function decisionBoard(index = w.d.index) {
+    const records = await notes(index);
+    const cur=await currency(), remind=await w.remindDays('vendors');
+    return records.filter(n=>n.type==='quote').map(n=>{
+      const q=readQuote(n,w.todayIso(),remind,cur);
+      return {path:q.path,name:q.name,vendor:q.vendor,project:q.project,amount:q.amount,currency:q.currency,
+        lead:str(n.props.lead_time ?? n.props.delivery),terms:str(n.props.payment_terms ?? n.props.terms),state:q.state};
+    });
+  }
+
   const ops: WorkPart['ops'] = {
+    'decision-board': () => decisionBoard(),
     model: async (): Promise<VendorsView> => {
       const m = await model(w.d.index, true);
       return { ...m, currency: await currency(), folder: await w.moduleFolder('vendors'), projects: w.d.projects() };
@@ -213,6 +225,7 @@ export function makeVendors(w: WorkModules): WorkPart {
 
   async function tool(name: string, args: Record<string, unknown>, ctx: ToolCtx): Promise<string> {
     const cur = await currency();
+    if (name === 'quote_decision_board') return JSON.stringify(await decisionBoard(ctx.gated));
     if (name === 'quote_accept' || name === 'quote_extend') {
       const mine = await model(ctx.gated);
       const found = resolveQuote(mine.quotes, str(args.quote, 200), str(args.project) || undefined);

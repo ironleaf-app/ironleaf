@@ -28,7 +28,7 @@
   --pl-row-hover: var(--sel);
 }
 
-/* ---- Cards and tiles: rest, then lift on hover ---- */
+/* ---- Cards and tiles: edges and shadows ---- */
 :root :is(.td-section, .td-next, .pj-tile, .ph-tile, .rm-card, .rm-tile, .needs-card, .wmt-series-card, .mt-top, .pm-card, .th-daybox) {
   background: var(--bg-raised);
   border: 1px solid var(--pl-line);
@@ -36,9 +36,8 @@
   box-shadow: var(--pl-rest);
   transition: box-shadow 180ms var(--pl-ease), border-color 180ms var(--pl-ease), transform 180ms var(--pl-ease), background-color 180ms var(--pl-ease);
 }
-/* Cards you can act on lift; reading panels only deepen their edge. */
+/* Actionable cards deepen their shadow and edge on hover. */
 :root :is(.pj-tile, .needs-card, .rm-tile, .wmt-series-card):hover {
-  transform: translateY(-2px);
   box-shadow: var(--pl-lift);
   border-color: var(--pl-line-hover);
 }
@@ -160,9 +159,8 @@
   transition: box-shadow 180ms var(--pl-ease), border-color 180ms var(--pl-ease), transform 180ms var(--pl-ease), background-color 180ms var(--pl-ease);
 }
 /* The graph's map columns are quiet panels behind their cards, not cards themselves. */
-/* Cards you can act on lift, on every surface. */
+/* Use the same edge treatment across actionable cards. */
 :root :is(.pc-card-main, .pb-card, .au-recipe, .as-tile, .au-project-card, .wu-ws-card, .lr-node, .cf-card):hover {
-  transform: translateY(-2px);
   box-shadow: var(--pl-lift);
   border-color: var(--pl-line-hover);
 }

@@ -24,7 +24,7 @@ export const ABILITY_GROUPS: AbilityGroup[] = [
   { id: 'views', title: 'Views and databases', words: 'Tables, boards, calendars and cards over your notes.' },
   { id: 'projects', title: 'Projects and tasks', words: 'Projects, their dates, and every tick box.' },
   { id: 'meetings', title: 'Meetings', words: 'Notes, recordings, series and prep packs.' },
-  { id: 'packs', title: 'Packs', words: 'Eighteen life areas, each switched on when you need it.' },
+  { id: 'packs', title: 'Packs', words: 'Optional life areas, each switched on when you need it.' },
   { id: 'find', title: 'Find and ask', words: 'Search, the graph, notebooks and the helper.' },
   { id: 'capture', title: 'Capture and import', words: 'Quick notes in, and other apps out of your way.' },
   { id: 'private', title: 'Private and safe', words: 'Locked notes, secrets, versions and backups.' },
@@ -89,7 +89,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'weekly-tidy', group: 'organise', title: 'Weekly tidy', words: 'One tidy list a week. Duplicates merged, broken links fixed, empty notes binned, each with Undo.', target: cmd('weekly-tidy') },
   // Views and databases
   { id: 'dashboard-library', group: 'views', title: 'Dashboards', words: 'Find a saved dashboard and reopen its canvas.', target: cmd('dashboards') },
-  { id: 'dashboard-builder', group: 'views', title: 'Build a dashboard', words: 'Combine projects, pack summaries, budgets and files on a canvas.', target: cmd('build-dashboard') },
+  { id: 'dashboard-builder', group: 'views', title: 'Build a dashboard', words: 'Compose a briefing, comparison or sequence from projects, notes, pack summaries, budgets, folders and tags. Open the same board as a dashboard or editable canvas.', target: cmd('build-dashboard') },
   { id: 'tables-view', group: 'views', title: 'Table views', words: 'Notes as a table by their properties, with sums.', target: cmd('new-view') },
   { id: 'boards-view', group: 'views', title: 'Board views', words: 'Drag notes between columns; the note keeps the move.', target: cmd('new-view-board') },
   { id: 'calendars-view', group: 'views', title: 'Calendar views', words: 'Notes on a month grid by the day they hold.', target: cmd('new-view-calendar') },

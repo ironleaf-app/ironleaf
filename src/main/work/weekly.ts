@@ -4,6 +4,7 @@
 // page's own path (its history, so Undo takes it back); the update sent as text, a Word document or a PDF; an older long
 // note of updates brought in, one note a week, the old note left as it was; "due" said in the bell once a week.
 
+import { weekChanges } from '../../shared/dashboard-workflows';
 import { createHash } from 'node:crypto';
 import { readProps } from '../../shared/frontmatter';
 import { setNoteProp } from '../../shared/views';
@@ -277,6 +278,7 @@ export function makeWeekly(w: WorkModules): WorkPart {
     const mine = await updates(ctx.gated);
     const refused = ctx.gated === w.d.index ? 0 : (await updates()).length - mine.length;
     const refusedWords = refused ? `\n${refused} ${refused === 1 ? 'weekly update is' : 'weekly updates are'} at a level ${ctx.agent} isn’t allowed (Ironleaf › Settings › Privacy and secrets). Don’t guess at ${refused === 1 ? 'it' : 'them'}.` : '';
+    if (name === 'weekly_changes') return JSON.stringify(weekChanges(mine,monday,projectInfos(ctx.gated)));
     if (name === 'weekly_update_get') {
       const ws = S(args.workstream, 120);
       if (ws) {
@@ -368,6 +370,7 @@ export function makeWeekly(w: WorkModules): WorkPart {
   return {
     id: 'weekly',
     ops: {
+      changes: async (week: unknown) => weekChanges(await updates(),mondayOf(readDayWords(S(week,20)) ?? w.todayIso()),projectInfos()),
       model: () => model(),
       'meeting-review': (rel, words) => addMeetingReview(str(rel), words),
       create: (week: unknown, opts: unknown) => create(str(week, 20) || w.todayIso(), (opts ?? {}) as { fromLast?: boolean; audience?: string }),

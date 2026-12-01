@@ -8,6 +8,9 @@
 // passwords, keys and the licence are never reachable: no tool reads them, and note paths in the Private notes folder are
 // refused. Kept in Ironleaf's own data (agents.json for Connect an AI's choice, agent-activity.json), never in the notes.
 
+import { moduleToolDef } from '../shared/module-tools';
+import { moduleInfo } from '../shared/life-modules';
+import { ABILITIES } from '../shared/abilities';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, promises as fsp, readFileSync } from 'node:fs';
@@ -80,7 +83,7 @@ import type { TodayData } from '../shared/today';
 import { planNextAdds, plannedEdits, plannedWords, routeNoteTask, updateNoteTaskLine, writeNoteUpdates } from './task-write';
 import type { TemplateInfo } from '../shared/templates';
 import type { ProjectCard, ProjectView } from '../shared/types';
-import { nameFor, served, wordsFor, OWN_ASKER, type OwnConsumer } from '../shared/vault-tools';
+import { catalogueFor, nameFor, served, wordsFor, OWN_ASKER, type OwnConsumer } from '../shared/vault-tools';
 import { BODY_MAX, DESCRIPTION_MAX, FILE_MAX, findSkill, readableSkillFile, skillAnswer, skillFilePath, skillFolder, skillName, skillText, skillTitleOf, validName, type Skill } from '../shared/skills';
 import { filterTasks, findAllTasks, setTaskDue, type TaskFilter, type TaskStatus, type TaskWhen, type VaultTask } from '../shared/tasks';
 import type { CalendarToday } from '../shared/calendar';
@@ -1429,6 +1432,26 @@ export class AgentAccess {
     }
     switch (name) {
       // ── Read ──
+      case 'ironleaf_guide': {
+        const terms = str(a.query, 200).trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const match = (words: string) => terms.every((term) => words.toLowerCase().includes(term));
+        const features = ABILITIES.filter((f) => match([f.title, f.id, f.words, f.group].join(' ')));
+        const catalogue = rec.consumer ? [...catalogueFor(rec.consumer), ...(this.host.modules?.tools() ?? [])] : this.localMcpTools();
+        const tools = catalogue.filter((t) => match([t.name, t.title, t.description, moduleInfo(moduleToolDef(t.name)?.module ?? '')?.name].join(' ')));
+        const offset = num(a.offset, 0, 10000, 0);
+        return {
+          text: json({
+            features: features.slice(offset, offset + 20),
+            featureCount: features.length,
+            tools: tools.slice(offset, offset + 20).map((t) => ({ name: t.name, title: t.title })),
+            toolCount: tools.length,
+            nextOffset: Math.max(features.length, tools.length) > offset + 20 ? offset + 20 : undefined,
+            usage: rec.consumer
+              ? 'Use more_tools to offer additional catalogue operations when permitted by the current chat mode.'
+              : 'Use tools/list for the argument schemas of the operations available on this connection.',
+          }),
+        };
+      }
       case 'vault_overview': {
         const overview = await this.reader('notes_overview', {});
         const cards = this.host.projects();
