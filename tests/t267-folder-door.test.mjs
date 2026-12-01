@@ -45,7 +45,9 @@ test('the ⋯ menu offers Choose beside Open the folder and Change its folder', 
   const p = page();
   const at = p.indexOf('const projectSub');
   assert.ok(at > 0, 'the Project submenu exists');
-  const body = p.slice(at, at + 2200);
+  const end = p.indexOf('\n    ];', at);
+  assert.ok(end > at, 'the Project submenu has an end');
+  const body = p.slice(at, end);
   const open = body.indexOf('Open the folder');
   const choose = body.indexOf('Choose its folder on this PC…');
   const change = body.indexOf('Change its folder on this PC…');
