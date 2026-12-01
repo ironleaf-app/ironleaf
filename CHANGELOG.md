@@ -6,6 +6,10 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 2.0.34 — 2026-12-01
+
+- Update the desktop runtime to Electron 45.4.1 and refresh the JOSE and Modern Web Guidance dependencies.
+
 ## 2.0.33 — 2026-12-01
 
 - Project summaries, tags, progress controls and cards keep their positions on hover. Notes, Inbox and People keep the current selection as the pointer moves across rows.
