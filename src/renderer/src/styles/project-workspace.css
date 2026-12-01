@@ -911,7 +911,7 @@
 
 .ws-cell.can-edit {
   box-sizing: border-box;
-  padding-inline-end: 22px;
+  padding-inline-end: var(--space-5);
 }
 
 .ws-cell.can-edit:hover {
