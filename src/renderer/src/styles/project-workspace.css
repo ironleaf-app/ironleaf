@@ -909,6 +909,11 @@
   border-radius: var(--r-2);
 }
 
+.ws-cell.can-edit {
+  box-sizing: border-box;
+  padding-inline-end: 22px;
+}
+
 .ws-cell.can-edit:hover {
   background: color-mix(in srgb, var(--accent) 6%, transparent);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 6%, transparent);
@@ -917,8 +922,9 @@
 .ws-pencil {
   position: absolute;
   top: 50%;
-  right: -22px;
-  display: none;
+  inset-inline-end: 0;
+  display: grid;
+  visibility: hidden;
   place-items: center;
   width: 20px;
   height: 20px;
@@ -930,8 +936,8 @@
   z-index: 2;
 }
 
-.ws-cell.can-edit:hover > .ws-pencil {
-  display: grid;
+.ws-cell.can-edit:is(:hover, :focus-within) > .ws-pencil {
+  visibility: visible;
 }
 
 .ws-pencil:hover {
