@@ -4,7 +4,7 @@
 // date. Below the split width the detail folds away and the list stands alone, as before. One shape for every list
 // page (People, Projects, Meetings, Bookmarks): the page passes its list and the record its chosen row names.
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type MouseEvent, type FocusEvent } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type PointerEvent, type FocusEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ReadingView } from './ReadingView';
 import * as A from '../state/actions';
@@ -47,37 +47,14 @@ const ContextPane = createContext<HTMLElement | null>(null);
 export const useContextPane = () => useContext(ContextPane);
 export const ContextPaneProvider = ContextPane.Provider;
 
-/** Update the preview when the pointer rests on a row. Crossing the list on the way
- * to a button leaves the detail panel in place. Keyboard focus selects immediately. */
+/** Select a preview deliberately, with a press or keyboard focus. */
 export function useRowPreview(attribute: 'data-pick' | 'data-key', select: (value: string) => void) {
-  const timer = useRef<number | undefined>(undefined);
-  const pending = useRef<string | null>(null);
-  function clear() {
-    window.clearTimeout(timer.current);
-    pending.current = null;
+  function selectRow(event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>) {
+    if (!(event.target instanceof Element)) return;
+    const value = event.target.closest(`[${attribute}]`)?.getAttribute(attribute);
+    if (value) select(value);
   }
-  useEffect(() => clear, []);
-  const row = (target: EventTarget | null) =>
-    target instanceof Element ? target.closest<HTMLElement>(`[${attribute}]`) : null;
-  return {
-    onMouseOver(event: MouseEvent<HTMLElement>) {
-      const el = row(event.target);
-      const value = el?.getAttribute(attribute);
-      if (value === pending.current) return;
-      clear();
-      if (!el || !value) return;
-      pending.current = value;
-      timer.current = window.setTimeout(() => {
-        if (el.isConnected && el.matches(':hover')) select(value);
-      }, 220);
-    },
-    onMouseLeave: clear,
-    onFocus(event: FocusEvent<HTMLElement>) {
-      clear();
-      const value = row(event.target)?.getAttribute(attribute);
-      if (value) select(value);
-    },
-  };
+  return { onPointerDown: selectRow, onFocus: selectRow };
 }
 
 /** The list with its detail beside it, as app panes (layout round 3, 20 Nov 2026, at 3440x1400): the page's head
