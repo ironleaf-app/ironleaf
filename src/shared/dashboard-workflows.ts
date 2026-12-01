@@ -17,8 +17,8 @@ export function weekChanges(updates: WeeklyUpdate[], week: string, projects: { p
   const keys = new Set([...(current?.sections ?? []), ...(previous?.sections ?? [])].map((s) => streamKey(s.name)));
   return {
     week,
-    current: current?.path,
-    previous: previous?.path,
+    ...(current && { current: current.path }),
+    ...(previous && { previous: previous.path }),
     streams: [...keys].map((key) => {
       const now = current?.sections.find((s) => streamKey(s.name) === key);
       const before = previous?.sections.find((s) => streamKey(s.name) === key);
@@ -26,9 +26,9 @@ export function weekChanges(updates: WeeklyUpdate[], week: string, projects: { p
       const matches = projects.filter((p) => p.name === source.project || p.path.replace(/\.md$/i, '') === source.project);
       return {
         name: source.name,
-        project: matches.length === 1 ? matches[0].path : undefined,
-        before: before?.flag,
-        now: now?.flag,
+        ...(matches.length === 1 && { project: matches[0].path }),
+        ...(before && { before: before.flag }),
+        ...(now && { now: now.flag }),
         progress: now?.progress.filter((line) => !before?.progress.includes(line)) ?? [],
         next: now?.next ?? [],
         carried: now?.blockers.filter((line) => before?.blockers.includes(line)) ?? [],
