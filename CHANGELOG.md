@@ -6,6 +6,11 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 2.0.35 — 2026-12-02
+
+- Click a project title in the list or board to open it. Use the pencil or F2 to rename it in place.
+- In Notes, Enter activates the focused button, including filters and pin controls.
+
 ## 2.0.34 — 2026-12-01
 
 - Update the desktop runtime to Electron 45.4.1 and refresh the JOSE and Modern Web Guidance dependencies.

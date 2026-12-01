@@ -78,6 +78,8 @@ interface InlineProps {
   /** Starts in editing (Edit description… from a menu). */
   autoEdit?: boolean;
   onDone?(): void;
+  /** Activate a nonempty value while keeping its pencil and renaming shortcuts. */
+  onOpen?(newTab: boolean): void;
   maxLength?: number;
   /** A small value (a chip, the owner, a tag): the field is as wide as its words, up to its column. Otherwise the field
    *  takes the whole width the words had. */
@@ -97,7 +99,7 @@ function caretAt(e: React.MouseEvent, el: HTMLElement, value: string): number | 
 }
 
 /** A value edited in place: one line, or several (Markdown shown when not editing). */
-export function Inline({ value, onSave, children, placeholder = '', quiet, multiline, required, suggest, onPick, className = '', label, autoEdit, onDone, maxLength = multiline ? 20000 : 400, compact }: InlineProps) {
+export function Inline({ value, onSave, children, placeholder = '', quiet, multiline, required, suggest, onPick, className = '', label, autoEdit, onDone, onOpen, maxLength = multiline ? 20000 : 400, compact }: InlineProps) {
   const { canEdit, path } = useEditor();
   const rec = useRecord();
   const [editing, setEditing] = useState(!!autoEdit && canEdit);
@@ -149,7 +151,7 @@ export function Inline({ value, onSave, children, placeholder = '', quiet, multi
       tabIndex={0}
       aria-label={empty ? placeholder || label : `${label}: ${value.slice(0, 80)}`}
       aria-keyshortcuts={empty ? undefined : 'E F2'}
-      title={empty ? undefined : rec ? `Open it · double-click or E to change the ${label.toLowerCase()}` : `Double-click or E to change the ${label.toLowerCase()}`}
+      title={empty ? undefined : onOpen ? `Open it · use the pencil or F2 to change the ${label.toLowerCase()}` : rec ? `Open it · double-click or E to change the ${label.toLowerCase()}` : `Double-click or E to change the ${label.toLowerCase()}`}
       onClick={(e: React.MouseEvent) => {
         if ((e.target as Element).closest('.rec-pencil')) {
           e.stopPropagation();
@@ -171,14 +173,17 @@ export function Inline({ value, onSave, children, placeholder = '', quiet, multi
           e.stopPropagation();
           return startEdit();
         }
-        if (rec) {
+        if (onOpen) {
+          e.stopPropagation();
+          onOpen(e.ctrlKey || e.metaKey);
+        } else if (rec) {
           e.stopPropagation();
           peekSoon(rec);
         }
       }}
       onDoubleClick={(e: React.MouseEvent) => {
         // (A double-click selects a word: that isn't someone selecting text to copy.)
-        if (empty || (e.target as Element).closest('a, button, input, .pj-ed-input')) return;
+        if (empty || onOpen || (e.target as Element).closest('a, button, input, .pj-ed-input')) return;
         e.stopPropagation();
         window.getSelection()?.removeAllRanges();
         cancelPeekSoon();
@@ -186,17 +191,34 @@ export function Inline({ value, onSave, children, placeholder = '', quiet, multi
         startEdit(e);
       }}
       onKeyDown={(e: React.KeyboardEvent) => {
-        if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.target !== e.currentTarget || e.altKey || e.nativeEvent.isComposing) return;
+        if (onOpen && !empty && isEnterKey(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          onOpen(e.ctrlKey || e.metaKey);
+          return;
+        }
+        if (onOpen && !empty && e.key === ' ') {
+          e.preventDefault();
+          return;
+        }
+        if (e.ctrlKey || e.metaKey) return;
         if (e.key === 'F2' || ((e.key === 'e' || e.key === 'E') && !e.shiftKey)) {
           e.preventDefault();
           return startEdit();
         }
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (isEnterKey(e) || e.key === ' ') {
           e.preventDefault();
           if (rec && !empty) peek(rec);
           else startEdit();
         }
       }}
+      onKeyUp={onOpen && !empty ? (e) => {
+        if (e.target !== e.currentTarget || e.key !== ' ' || e.altKey || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen(e.ctrlKey || e.metaKey);
+      } : undefined}
     >
       {empty ? placeholder : (children ?? value)}
       {!empty && (

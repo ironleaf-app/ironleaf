@@ -30,6 +30,7 @@ import { MODULES, moduleFolder } from '../../../shared/module-records';
 import { moduleOn } from '../../../shared/life-modules';
 import { docs } from '../state/docs';
 import { resolveNote } from '../lib/resolve';
+import { isEnterKey } from '../lib/enterKey';
 import { folderOfTab, getNoteTypes, newNoteOfType, openTypePage, typeOfTab } from '../state/noteTypes';
 import { getState, showError, toast, useApp, usePrefs } from '../state/store';
 import type * as W from '../state/workspace';
@@ -405,7 +406,10 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       setActive((a) => Math.max(0, Math.min(flat.length - 1, a + (e.key === 'ArrowDown' ? 1 : -1))));
-    } else if (e.key === 'Enter' && flat[active]) open(flat[active]);
+    } else if (isEnterKey(e) && flat[active] && !(e.target as HTMLElement | null)?.closest('button, a')) {
+      e.preventDefault();
+      open(flat[active], e.ctrlKey || e.metaKey);
+    }
   };
 
   // Counted once per folder, not once per render (t102, 9 Nov 2026: every keystroke in the search

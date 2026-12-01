@@ -199,11 +199,10 @@ function RowView({ c, requestDone }: { c: ProjectCard; requestDone: (path: strin
   return (
     <div className="trow w2a-rowbtn" role="button" tabIndex={0} aria-label={c.name} onClick={(e) => openCard(c, e)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openPath(c.path); }} onContextMenu={(e) => cardMenu(c, e, requestDone)}>
       <span className="gtile xs slate" aria-hidden="true"><Icon name="briefcase" size={14} /></span>
-      {/* A value's clicks belong to it (as a task row's title keeps its own): a double-click edits instead of opening. */}
       <span className="t w2a-clip" title={c.name} onClick={canEdit ? (e) => e.stopPropagation() : undefined}>
         {canEdit ? (
           <EditorContext.Provider value={editor}>
-            <Inline value={c.name} required label="Project’s name" onSave={(v) => saveCard(c, 'name', v)}>
+            <Inline value={c.name} required label="Project’s name" onOpen={(newTab) => A.openPath(c.path, { where: newTab ? 'tab' : 'current' })} onSave={(v) => saveCard(c, 'name', v)}>
               {c.name}
             </Inline>
           </EditorContext.Provider>
@@ -307,11 +306,10 @@ function BoardCard({ c, requestDone }: { c: ProjectCard; requestDone: (path: str
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openPath(c.path); }}
       onContextMenu={(e) => cardMenu(c, e, requestDone)}
     >
-      {/* A value's clicks belong to it (as a task row's title keeps its own): a double-click edits instead of opening. */}
       <div className="t" onClick={canEdit ? (e) => e.stopPropagation() : undefined}>
         {canEdit ? (
           <EditorContext.Provider value={editor}>
-            <Inline value={c.name} required label="Project’s name" onSave={(v) => saveCard(c, 'name', v)}>
+            <Inline value={c.name} required label="Project’s name" onOpen={(newTab) => A.openPath(c.path, { where: newTab ? 'tab' : 'current' })} onSave={(v) => saveCard(c, 'name', v)}>
               {c.name}
             </Inline>
           </EditorContext.Provider>

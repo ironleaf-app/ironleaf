@@ -638,6 +638,50 @@ async function walk(size) {
   for (const c of cases) await runCase(h, c, tag);
 }
 
+test('clicking a project or note title in its list opens it', { timeout: 120000 }, async () => {
+  const h = await harness();
+  const placeButton = (name) => `[...document.querySelectorAll('.places-list button')].find(b => b.innerText.trim() === ${JSON.stringify(name)})`;
+  const projectTitle = `document.querySelector('.w2a-rowbtn[aria-label="Harbourline Cart Fix"] .t .pj-ed')`;
+  const noteTitle = `[...document.querySelectorAll('.w2b-notes button.w2b-row .t')].find(el => el.textContent.trim() === 'Kickoff note')`;
+  const press = async (key, code, windowsVirtualKeyCode) => {
+    const text = key === 'Enter' ? '\r' : '';
+    await h.browser.send('Input.dispatchKeyEvent', {type: text ? 'keyDown' : 'rawKeyDown', key, code, windowsVirtualKeyCode, text});
+    await h.browser.send('Input.dispatchKeyEvent', {type: 'keyUp', key, code, windowsVirtualKeyCode});
+  };
+  for (const [width, height, dark] of [[1000, 800, false], [1920, 1080, false], [3440, 1440, true]]) {
+    await h.browser.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false});
+    await h.browser.send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-color-scheme', value: dark ? 'dark' : 'light'}]});
+    await sidebarHome(h);
+    await tap(h, placeButton('Projects'));
+    assert.ok(await waitFor(h, `!!(${projectTitle})`), 'the editable project title appears');
+    if (dark) {
+      await h.browser.ev(`(${projectTitle}).focus()`);
+      await press('F2', 'F2', 113);
+      assert.ok(await waitFor(h, `!!document.querySelector('.w2a-rowbtn .pj-ed-input')`), 'F2 still opens the inline name editor');
+      await press('Escape', 'Escape', 27);
+      assert.ok(await waitFor(h, `!!(${projectTitle})`), 'escaping returns to the title');
+      await press('Enter', 'Enter', 13);
+    } else {
+      await tap(h, projectTitle);
+    }
+    assert.ok(await waitFor(h, `!!document.querySelector('.pj-page') && document.title.includes('Harbourline Cart Fix')`), 'the project page opens');
+    await tap(h, placeButton('Notes'));
+    assert.ok(await waitFor(h, `!!(${noteTitle})`), 'the note title appears');
+    if (dark) {
+      const allNotes = `document.querySelector('.w2b-notes .frow[aria-current="true"]')`;
+      assert.ok(await waitFor(h, `!!(${allNotes})`), 'the Notes rail is present');
+      await h.browser.ev(`(${allNotes}).focus()`);
+      await press('Enter', 'Enter', 13);
+      assert.ok(await waitFor(h, `!!(${noteTitle}) && !!document.querySelector('.w2b-notes')`), 'Enter on the folder control stays in Notes');
+      await h.browser.ev(`(${noteTitle}).closest('button').focus()`);
+      await press('Enter', 'Enter', 13);
+    } else {
+      await tap(h, noteTitle);
+    }
+    assert.ok(await waitFor(h, `!!document.querySelector('.note-view') && document.title.includes('Kickoff note')`), 'the note opens');
+  }
+});
+
 test('twenty references open their documents at 1219x709', { timeout: 900000 }, async () => {
   await walk([1219, 709]);
 });
