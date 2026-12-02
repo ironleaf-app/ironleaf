@@ -163,7 +163,7 @@ export class AiService {
         this.packHistory.set(id, { root, changes });
         if (this.packHistory.size > 40) this.packHistory.delete(this.packHistory.keys().next().value!);
       }
-      return { text: out, sources: sources.filter(s => gate.sees(s.path)), changes: summarise(id, changes) };
+      return { text: out.text, ...(out.isError ? { error: out.text } : {}), sources: sources.filter(s => gate.sees(s.path)), changes: summarise(id, changes) };
     } finally { this.packBusy.delete(root); }
   }
 

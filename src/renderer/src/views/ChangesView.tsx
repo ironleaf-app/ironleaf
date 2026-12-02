@@ -8,20 +8,23 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ChangeSet, ChangeSetSummary } from '../../../shared/change-sets';
 import { setAskWords, setFilesWords, staleWords } from '../../../shared/change-sets';
 import { changeRows } from '../../../shared/note-diff';
+import { plural } from '../../../shared/words';
 import * as A from '../state/actions';
 import { showError, toast, useApp } from '../state/store';
 import type { TabState } from '../state/workspace';
 import { EmptyState, LoadingRows } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
+import { PageHead } from '../components/PageHead';
 import { noticeWhen } from '../panels/NoticeBell';
 
-/** Above this many diff rows the rest folds into one line (a whole new file is still reviewed, not scrolled forever). */
+/** The number of diff rows to render at a time. */
 const MAX_ROWS = 240;
 
 /** One file's before and after, line by line: lines taken out struck through, lines put in tinted. */
 function FileDiff({ base, after }: { base: string | null; after: string }) {
+  const [count, setCount] = useState(MAX_ROWS);
   const rows = useMemo(() => changeRows(base ?? '', after), [base, after]);
-  const shown = rows.slice(0, MAX_ROWS);
+  const shown = rows.slice(0, count);
   const more = rows.length - shown.length;
   return (
     <div className="recovery-diff" role="list" aria-label="What would change">
@@ -38,7 +41,11 @@ function FileDiff({ base, after }: { base: string | null; after: string }) {
           </div>
         ),
       )}
-      {more > 0 && <div className="recovery-diff-gap" role="listitem">{more} more changed lines</div>}
+      {more > 0 && <div className="recovery-diff-gap" role="listitem">
+        <button type="button" className="text-button" onClick={() => setCount((current) => current + MAX_ROWS)}>
+          {more <= MAX_ROWS ? `Show the remaining ${plural(more, 'row')}` : `Show the next ${plural(MAX_ROWS, 'row')}`}
+        </button>
+      </div>}
     </div>
   );
 }
@@ -48,14 +55,16 @@ const stateWords = (s: ChangeSetSummary['files'][number]['state']) => (s === 'ac
 export function ChangesView({ tab }: { tab: TabState }) {
   const canEdit = useApp((s) => s.canEdit);
   const [sets, setSets] = useState<ChangeSetSummary[] | null>(null);
-  const [full, setFull] = useState<ChangeSet | null>(null);
+  const [detail, setDetail] = useState<{ id: string; value: ChangeSet | null; failed?: boolean } | null>(null);
+  const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   // The open set: the one asked for (a Today card, the chat's set link) follows the tab; picking another stays.
   const [sel, setSel] = useState<string | null>(tab.path ?? null);
-  useEffect(() => {
-    if (tab.path) setSel(tab.path);
-  }, [tab.path]);
+  useEffect(() => setSel(tab.path ?? null), [tab.path]);
+  const selected = (sets?.find((set) => set.id === sel) ?? sets?.find((set) => set.waiting > 0) ?? sets?.[0])?.id;
+  const active = detail?.id === selected ? detail : null;
+  const full = active?.value;
 
   const loadList = useCallback(() => {
     void window.nv.changeSets
@@ -68,32 +77,22 @@ export function ChangesView({ tab }: { tab: TabState }) {
         setFailed(true);
       });
   }, []);
-  const loadFull = useCallback((id: string) => {
-    setSel(id);
-    void window.nv.changeSets
-      .get(id)
-      .then((s) => setFull(s))
-      .catch(() => setFull(null));
-  }, []);
-
   useEffect(() => {
     loadList();
     return window.nv.on.changeSets(() => {
       loadList();
-      setSel((cur) => {
-        if (cur) void window.nv.changeSets.get(cur).then(setFull, () => setFull(null));
-        return cur;
-      });
+      setRevision((current) => current + 1);
     });
   }, [loadList]);
-  // The asked-for set, else the newest still waiting, opened in full (picking another stays picked).
   useEffect(() => {
-    if (!sets) return;
-    if (full && sel === full.id) return;
-    const id = sel && sets.some((s) => s.id === sel) ? sel : (sets.find((s) => s.waiting > 0) ?? sets[0])?.id;
-    if (id) loadFull(id);
-    else setFull(null);
-  }, [sets, full, sel, loadFull]);
+    if (!selected) return;
+    let current = true;
+    void window.nv.changeSets.get(selected).then(
+      (value) => { if (current) setDetail({ id: selected, value }); },
+      () => { if (current) setDetail({ id: selected, value: null, failed: true }); },
+    );
+    return () => { current = false; };
+  }, [selected, revision]);
 
   const run = (fn: () => Promise<{ words: string }>) => {
     if (busy) return;
@@ -103,7 +102,7 @@ export function ChangesView({ tab }: { tab: TabState }) {
         setBusy(false);
         toast(r.words);
         loadList();
-        if (full) loadFull(full.id);
+        setRevision((current) => current + 1);
       },
       (err: unknown) => {
         setBusy(false);
@@ -115,20 +114,15 @@ export function ChangesView({ tab }: { tab: TabState }) {
   if (sets === null) {
     return (
       <div className="cs-page">
-        <div className="cs-head">
-          <h2 className="cs-title">Changes waiting</h2>
-        </div>
-        {failed ? <p className="cs-failed">The waiting changes couldn’t be read just now.</p> : <LoadingRows rows={3} />}
+        <PageHead icon="review" title="Changes waiting" />
+        {failed ? <EmptyState icon="warning" title="The waiting changes couldn’t be read" action={{ label: 'Try again', run: loadList }} /> : <LoadingRows rows={3} />}
       </div>
     );
   }
   if (!sets.length) {
     return (
       <div className="cs-page">
-        <div className="cs-head">
-          <h2 className="cs-title">Changes waiting</h2>
-          <p className="cs-sub">Proposed changes wait here to be reviewed once as a set.</p>
-        </div>
+        <PageHead icon="review" title="Changes waiting" lead="Review proposed edits to your notes and projects." />
         <EmptyState icon="review" title="Nothing is waiting for review." line="When another AI app proposes changes, they wait here as one set." />
       </div>
     );
@@ -136,14 +130,11 @@ export function ChangesView({ tab }: { tab: TabState }) {
   const waiting = sets.reduce((n, s) => n + s.waiting, 0);
   return (
     <div className="cs-page">
-      <div className="cs-head">
-        <h2 className="cs-title">Changes waiting</h2>
-        <p className="cs-sub">{waiting === 0 ? 'Nothing left to decide.' : `${waiting} ${waiting === 1 ? 'file waits' : 'files wait'} for review${sets.length === 1 ? '' : ` in ${sets.length} sets`}.`}</p>
-      </div>
+      <PageHead icon="review" title="Changes waiting" lead={waiting === 0 ? 'Nothing left to decide.' : `${waiting} ${waiting === 1 ? 'file waits' : 'files wait'} for review${sets.length === 1 ? '' : ` in ${sets.length} sets`}.`} />
       <div className="cs-body">
-        <div className="cs-list" role="list" aria-label="Change sets">
+        <nav className="cs-list" aria-label="Change sets">
           {sets.map((s) => (
-            <button key={s.id} aria-current={full?.id === s.id ? 'true' : undefined} className={`cs-set${full?.id === s.id ? ' is-open' : ''}`} onClick={() => loadFull(s.id)}>
+            <button type="button" key={s.id} aria-current={selected === s.id ? 'true' : undefined} className={`cs-set${selected === s.id ? ' is-open' : ''}`} onClick={() => setSel(s.id)}>
               <span className="cs-set-ask">{setAskWords(s)}</span>
               <span className="cs-set-meta">
                 {s.askedBy} · {setFilesWords(s.files.length)}
@@ -152,15 +143,15 @@ export function ChangesView({ tab }: { tab: TabState }) {
               {s.waiting > 0 && <span className="cs-dot" aria-label="Needs you" />}
             </button>
           ))}
-        </div>
+        </nav>
         <div className="cs-detail">
-          {!full ? (
-            <p className="cs-failed">That change set isn’t here any more.</p>
+          {!active ? <LoadingRows rows={3} /> : !full ? (
+            active.failed ? <EmptyState icon="warning" title="Couldn’t read this change set" action={{ label: 'Try again', run: () => setRevision((current) => current + 1) }} /> : <p className="cs-failed">That change set isn’t here any more.</p>
           ) : (
             <>
               <div className="cs-detail-head">
                 <div>
-                  <h3 className="cs-ask">{setAskWords(full)}</h3>
+                  <h2 className="cs-ask">{setAskWords(full)}</h2>
                   <p className="cs-meta">
                     {full.askedBy} · {setFilesWords(full.entries.length)} · {noticeWhen(full.at)}
                   </p>

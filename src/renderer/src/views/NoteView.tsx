@@ -204,6 +204,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [addKey, setAddKey] = useState(0);
+  useEffect(() => setAddKey(0), [path]);
   const [dictateSaid, setDictateSaid] = useState<string | null>(null);
   const header = useMemo(() => headerFor(tab.id, path), [tab.id, path]);
   // One mounting of this note's page (t146): the kept editor state is shared across mountings, and a return
@@ -259,11 +260,13 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
 
   useEffect(() => {
     const onAdd = (e: Event) => {
-      if ((e as CustomEvent).detail === tab.id) setAddKey((k) => k + 1);
+      if ((e as CustomEvent).detail !== tab.id || !canEdit) return;
+      if (mode !== 'live') setWorkspace((ws) => W.updateTab(ws, tab.id, { mode: 'live' }));
+      setAddKey((k) => k + 1);
     };
     window.addEventListener('nv-add-property', onAdd);
     return () => window.removeEventListener('nv-add-property', onAdd);
-  }, [tab.id]);
+  }, [tab.id, canEdit, mode]);
 
   /** A change from the title area or properties: through the editor when it is open (so Ctrl+Z undoes it). */
   const applyText = useCallback(
@@ -452,7 +455,11 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const docKindPlain = docType === 'contract' || docType === 'quote' || docType === 'order';
   // A doc's head reads above its body in every mode but Source (t239, critic 3 F7: a document opens with its
   // title — the editor portal it used in Live Preview never attached, so nothing showed).
-  const head = text !== null && isDoc ? (mode === 'source' ? null : <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}`}>{docHead}</div>) : text !== null && (
+  // An explicit Add a property request can expose fields for this tab while the global display choice stays as set.
+  const fields = text !== null && mode !== 'source' && (addKey > 0 || (!isDoc && prefsNow.propertiesShow === 'shown')) && (
+    <NoteFields path={path} text={text} readOnly={!canEdit || mode === 'reading'} onChange={applyText} onOpenTag={openTag} onOpenLink={openLink} addKey={addKey} />
+  );
+  const head = text !== null && isDoc ? (mode === 'source' ? null : <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}`}>{docHead}{fields}</div>) : text !== null && (
     <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}${isDaily ? ' w2b-is-daily' : ''}`}>
       {/* The page's top (components/NotePageTop.tsx): cover, icon and type, above the title; Reading shows it too. */}
       {mode !== 'source' && <NotePageTop path={path} text={text} canEdit={canEdit && mode !== 'reading'} onChange={applyText} />}
@@ -460,7 +467,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
       {/* A document's facts (components/DocFacts.tsx): version, status and signer, at the top. */}
       {mode !== 'source' && !isProject && <DocFactsLine path={path} text={text} kind={docKindWord} canEdit={canEdit && mode !== 'reading'} showWhenPlain={docKindPlain} onChangeText={applyText} />}
       {/* The fields as quiet rows (components/NoteFields.tsx); Source mode, and "As text", show them as the YAML they are. */}
-      {mode !== 'source' && prefsNow.propertiesShow === 'shown' && <NoteFields path={path} text={text} readOnly={!canEdit || mode === 'reading'} onChange={applyText} onOpenTag={openTag} onOpenLink={openLink} addKey={addKey} />}
+      {fields}
       {/* A person's meetings and projects, a meeting's people (components/PageConnections.tsx). */}
       {mode !== 'source' && <PageConnections path={path} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} onOpenLink={openLink} />}
       {mode !== 'source' && !isProject && !isPrivate && <MeetingTop path={path} canEdit={canEdit} />}
@@ -481,10 +488,17 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   // though only Reading shows them. The microphone reads as (t301, 18 Nov 2026).
   const me = usePerson();
   const readingText = useMemo(
-    () =>
-      mode !== 'reading'
-        ? ''
-        : withSpeakerNames(text === null ? '' : isDoc ? text.replace(/^((?:---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n)?\s*)#[ \t]+[^\n]*/, '$1') : isDaily && dailyWords ? stripRepeatHeading(text, A.titleOf(path)) : stripTitleHeading(stripTitleHeading(text, A.titleOf(path)), headShown), me ?? undefined),
+    () => {
+      if (mode !== 'reading' || text === null) return '';
+      const title = A.titleOf(path);
+      // Keep the source line anchors used by links, checkboxes and editable table cells.
+      const body = isDoc
+        ? text.replace(/^((?:---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n)?\s*)#[ \t]+[^\r\n]*/, '$1')
+        : isDaily && dailyWords
+          ? stripRepeatHeading(text, title, true)
+          : stripTitleHeading(stripTitleHeading(text, title, true), headShown, true);
+      return withSpeakerNames(body, me ?? undefined);
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode, text, isDoc, isDaily, dailyWords, path, headShown, me],
   );

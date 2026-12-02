@@ -15,7 +15,7 @@ import { openMenu, type MenuItem } from '../../../components/Menu';
 import { fileUrl } from '../../../lib/resolve';
 import * as A from '../../../state/actions';
 import { openModule, partOfTab, useModules } from '../../../state/modules';
-import { ApplianceDetail, HouseOverview, appliancePathOf, housePlace } from '../w3b/House87';
+import { ApplianceDetail, HouseOverview, HouseRoom, appliancePathOf, housePlace, roomOfTab } from '../w3b/House87';
 import { useApp } from '../../../state/store';
 import { useWork, workDid } from '../../../state/workModules';
 import type * as W from '../../../state/workspace';
@@ -63,7 +63,11 @@ export function newHome(): void {
 }
 
 export function newAppliance(m: HouseView | null, prefill: { room?: string } = {}): void {
-  const rooms = [...new Set((m?.homes ?? []).flatMap((h) => h.rooms.map((r) => r.values.room)).filter(Boolean))];
+  const rooms = [...new Set([
+    ...(m?.homes ?? []).flatMap((h) => h.rooms.map((r) => r.values.room)),
+    ...(m?.appliances ?? []).map((appliance) => appliance.room),
+    prefill.room ?? '',
+  ].filter(Boolean))];
   openRecordForm({
     title: 'New appliance',
     icon: 'bolt',
@@ -875,6 +879,7 @@ export function HouseClassic({ tab }: { tab: W.TabState }) {
 export function HousePage({ tab }: { tab: W.TabState }) {
   const place = housePlace(tab);
   if (place === 'overview') return <HouseOverview tab={tab} />;
+  if (place === 'room') return <HouseRoom room={roomOfTab(tab)} />;
   if (place === 'appliance') { const path = appliancePathOf(tab); if (path) return <ApplianceDetail path={path} />; }
   if (place === 'classic') { const suffix = (partOfTab(tab) ?? '').startsWith('classic:') ? (partOfTab(tab) ?? '').slice(8) : 'overview'; return <HouseClassic tab={{ ...tab, path: `module:house#${suffix}` }} />; }
   return <HouseClassic tab={tab} />;

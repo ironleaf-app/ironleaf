@@ -2,7 +2,7 @@
 // flow's own keys, set in Settings › Keys, go straight to it), which project for a project's log that asks, then the
 // words; the line is added with the time without opening the note, and the message offers Open.
 
-import { MAX_FLOWS, TARGET_WORDS, type CaptureFlow } from '../../../shared/capture-flows';
+import { captureFlowCommandId, MAX_FLOWS, TARGET_WORDS, type CaptureFlow } from '../../../shared/capture-flows';
 import { isProjectProps } from '../../../shared/project-file';
 import type { IconName } from '../components/Icon';
 import { prompt } from '../components/Dialogs';
@@ -87,7 +87,7 @@ export async function captureTo(): Promise<void> {
 export const CAPTURE_COMMANDS: Command[] = [
   { id: 'capture-to', name: 'Capture to… (a project’s log, the Inbox, a note)', hotkey: 'Mod+Shift+J', icon: 'inbox', when: () => getState().canEdit, run: () => void captureTo() },
   ...Array.from({ length: MAX_FLOWS }, (_, i): Command => ({
-    id: `capture-flow-${i + 1}`,
+    id: captureFlowCommandId(i),
     get name() {
       const f = prefs().captureFlows[i];
       return f ? `Capture to ${f.name}` : `Capture to flow ${i + 1}`;

@@ -79,7 +79,7 @@ import { PHOTOS, isMedia, newAlbumText, newFamilyAlbumText } from '../shared/mem
 import { readTable } from '../shared/personal-records';
 import { typeFolder } from '../shared/module-records';
 import { moduleInfo, moduleOn, partOn, type ModuleSwitches } from '../shared/life-modules';
-import { MODULE_TOOLS, moduleToolDef, partForTool, type ModuleToolDef } from '../shared/module-tools';
+import { MODULE_TOOLS, moduleToolDef, partForTool, type ModuleToolDef, type ModuleToolResult } from '../shared/module-tools';
 import '../shared/life-tools';
 import { levelLabel, refusal, type AgentId, type Level } from '../shared/sensitivity';
 import type { Gate } from './agent-gate';
@@ -165,7 +165,7 @@ export interface LogNoteOffer {
 /** Another module family's tools (Finance, Documents and ID: src/main/record-modules.ts), carried out by its own code:
  *  null when the tool isn't one of its own. The person asking is ctx.gate undefined. */
 export interface ModuleDelegate {
-  call(name: string, args: Record<string, unknown>, ctx: { gate?: Gate }): Promise<{ text: string; sources?: import('../shared/types').ChatSource[]; done?: { words: string } } | null>;
+  call(name: string, args: Record<string, unknown>, ctx: { gate?: Gate }): Promise<ModuleToolResult | null>;
   rules?(): string;
 }
 
@@ -623,7 +623,7 @@ export class Modules {
   }
 
   /** One module tool's call, for an asker: its answer in words (and a line for "What agents did"). */
-  async call(asker: Asker, name: string, a: Record<string, unknown>): Promise<{ text: string; sources?: import('../shared/types').ChatSource[]; done?: { words: string } }> {
+  async call(asker: Asker, name: string, a: Record<string, unknown>): Promise<ModuleToolResult> {
     const def = moduleToolDef(name);
     if (!def || !this.has(name)) throw new Error(def ? `${moduleInfo(def.module)?.name ?? 'That module'} is switched off in Ironleaf (Settings › Packs).` : `There is no tool called ${name}.`);
     if (def.module === 'health') return this.healthTool(asker, name, a);

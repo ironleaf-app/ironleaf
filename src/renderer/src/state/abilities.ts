@@ -48,6 +48,10 @@ function explain(id: string): void {
     toast('Open a project first, then its workspace is one click away.', { label: 'Projects', run: () => A.openProjects() });
     return;
   }
+  if (id === 'notebook') {
+    void import('./notebook').then((notebook) => notebook.openNotebook(''));
+    return;
+  }
   if (id === 'record-meeting') {
     toast(getState().canEdit ? 'A recording is already running.' : 'Recording needs a vault that can be changed.');
     return;
@@ -94,6 +98,10 @@ export function runAbility(target: AbilityTarget): void {
   if (target.kind === 'page') {
     if (target.page === 'settings') {
       A.openSettings(target.path);
+      return;
+    }
+    if (target.page === 'locked') {
+      A.openLocked();
       return;
     }
     // Unknown pages speak and land somewhere useful (9.2 uplift F68): Home, never silence.

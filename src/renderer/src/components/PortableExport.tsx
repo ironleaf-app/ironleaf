@@ -65,16 +65,16 @@ function usePortable(project?: { path: string; name: string }) {
 export function PortableExportSettings() {
   const e = usePortable();
   return (
-    <>
+    <section className="settings-cluster" aria-label="Vault export">
       <h3>Take your notes with you</h3>
       <p className="setting-said backup-protects">One zip file with every note as Markdown, every picture and file beside its note, tables of your projects, tasks, meetings, people and packs, and a guide to opening them in any other app. Private notes, secrets and health records stay out unless you include them.</p>
+      <Row title={INCLUDE_PRIVATE_LABEL} hint={e.includePrivate ? PRIVATE_WARNING : 'Private notes as plain words, secrets with their values, and health records. Only after unlocking.'}>
+        <Toggle label={INCLUDE_PRIVATE_LABEL} value={e.includePrivate} onChange={e.setIncludePrivate} />
+      </Row>
       <Row title="Export everything" hint="Saved where you choose, starting in Downloads. Big vaults take a while; the app stays usable.">
         <button className="button" disabled={e.working} onClick={() => void e.run()}>
           <Icon name="download" size={14} /> Export everything…
         </button>
-      </Row>
-      <Row title={INCLUDE_PRIVATE_LABEL} hint={e.includePrivate ? PRIVATE_WARNING : 'Private notes as plain words, secrets with their values, and health records. Only after unlocking.'}>
-        <Toggle label={INCLUDE_PRIVATE_LABEL} value={e.includePrivate} onChange={e.setIncludePrivate} />
       </Row>
       {e.working && (
         <div className="vp-progress" aria-live="polite" style={{ margin: '8px 0' }}>
@@ -104,7 +104,7 @@ export function PortableExportSettings() {
           )}
         </p>
       )}
-    </>
+    </section>
   );
 }
 

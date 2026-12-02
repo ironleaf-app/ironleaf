@@ -21,7 +21,6 @@ import { goToNoteFoot } from '../components/NoteFoot';
 import { addCursor, cycleTask, insertCallout, insertCodeBlock, insertDate, insertFootnote, insertLink, insertMathBlock, insertMermaid, insertRule, insertTable, setHeading, tableCommand, toggleBullet, toggleMark, toggleNumbered, toggleQuote } from '../editor/commands';
 import { focusFormatBar } from '../editor/formatBar';
 import { bodyOfTemplate, noteFromTemplate, splitFront } from '../../../shared/templates';
-import { VIEWS_FOLDER } from '../../../shared/views';
 import { takeCursor } from '../../../shared/template-fields';
 import { moduleInfo } from '../../../shared/life-modules';
 import { askTemplateAnswers } from './templateFields';
@@ -92,10 +91,12 @@ export function commandContext(): CommandContext {
   return { tab, path: tab.path, view: tab.type === 'note' && mode !== 'reading' ? editor?.view() ?? null : null };
 }
 
+const vaultFileTabs = new Set<W.ViewType>(['note', 'canvas', 'drawing', 'view', 'media']);
+
 export function available(cmd: Command, ctx: CommandContext = commandContext()): boolean {
   if (cmd.editor && !ctx.view) return false;
   if (cmd.note && ctx.tab.type !== 'note') return false;
-  if (cmd.file && !ctx.path) return false;
+  if (cmd.file && (!ctx.path || !vaultFileTabs.has(ctx.tab.type))) return false;
   if (cmd.outward && isPrivatePath(ctx.path)) return false;
   if (cmd.when && !cmd.when()) return false;
   return true;
@@ -257,10 +258,10 @@ async function extractSelection(view: EditorView, path: string): Promise<void> {
 /** Whether the assistant's suggested changes wait in the note in the active tab. */
 const waitingHere = () => !!suggestionsOf(W.activeTab(getWorkspace()).path);
 
-/** The project shown in the active tab (its page or its note). */
+/** The project shown directly in the active tab. */
 function activeProjectPath(): string | null {
   const tab = W.activeTab(getWorkspace());
-  return tab.type === 'note' && tab.path && isProjectProps(getState().byPath.get(tab.path)?.props) ? tab.path : null;
+  return tab.type === 'templates' ? null : currentProject() ?? null;
 }
 
 export const COMMANDS: Command[] = [
@@ -296,8 +297,13 @@ export const COMMANDS: Command[] = [
   { id: 'new-doc', name: 'New doc…', aliasOf: 'new-note', icon: 'doc', when: () => getState().canEdit, run: () => void import('./docKind').then((d) => d.newDoc()) },
   { id: 'doc-canvas', name: 'Show this doc as a canvas', icon: 'canvas', when: () => isDocPath(W.activeTab(getWorkspace()).path), run: () => void import('./docKind').then((d) => d.showDocCanvas(W.activeTab(getWorkspace()).path!)) },
   { id: 'doc-canvas-update', name: 'Update canvas from doc', icon: 'refresh', when: () => getState().canEdit && isDocPath(W.activeTab(getWorkspace()).path), run: () => void import('./docKind').then((d) => d.updateDocCanvas(W.activeTab(getWorkspace()).path!)) },
-  { id: 'project-to-doc', name: 'Turn this project into a doc…', icon: 'doc', when: () => getState().canEdit && !!activeProjectPath(), run: () => void import('./docKind').then((d) => d.turnIntoDoc(activeProjectPath()!)) },
-  { id: 'doc-to-project', name: 'Turn this doc into a project…', icon: 'layers', when: () => getState().canEdit && isDocPath(W.activeTab(getWorkspace()).path), run: () => void import('./docKind').then((d) => d.turnIntoProject(W.activeTab(getWorkspace()).path!)) },
+  { id: 'project-to-doc', name: 'Turn this project into a doc…', icon: 'doc', when: () => getState().canEdit && !!activeProjectPath(), run: async () => {
+    const project = activeProjectPath();
+    if (project) await (await import('./docKind')).turnIntoDoc(project);
+  } },
+  { id: 'doc-to-project', name: 'Turn this doc into a project…', icon: 'layers', when: () => getState().canEdit && isDocPath(W.activeTab(getWorkspace()).path), run: async (c) => {
+    if (c.tab.path) await (await import('./docKind')).turnIntoProject(c.tab.path);
+  } },
   { id: 'new-canvas', name: 'New canvas', icon: 'canvas', run: () => void A.newCanvas() },
   // Drawings (src/shared/drawing.ts; 21 Oct 2026, gap G23): freehand, shapes, arrows and labels.
   { id: 'new-drawing', name: 'New drawing', icon: 'pencil', when: () => getState().canEdit, run: () => void A.newDrawing() },
@@ -315,8 +321,7 @@ export const COMMANDS: Command[] = [
   { id: 'new-view-calendar', name: 'New calendar of notes…', aliasOf: 'new-view', icon: 'calendar', when: () => getState().canEdit, run: () => void import('./savedViews').then((v) => v.newView({ layout: 'calendar' })) },
   { id: 'import-csv', name: 'Import CSV… (each row a note, with a table of them)', aliasOf: 'import', icon: 'table', when: () => getState().canEdit, run: () => void import('./importCsv').then((m) => m.importCsv()) },
   { id: 'new-view-cards', name: 'New cards of notes…', aliasOf: 'new-view', icon: 'grid', when: () => getState().canEdit, run: () => void import('./savedViews').then((v) => v.newView({ layout: 'cards' })) },
-  // Saved views are files the person owns (8.8): this opens their folder in the file list.
-  { id: 'open-views-folder', name: 'Open the Views folder', icon: 'folder', run: () => A.revealInExplorer(VIEWS_FOLDER) },
+  { id: 'open-views-folder', name: 'Open the Views folder', icon: 'folder', run: async () => (await import('./savedViews')).openViewsFolder() },
   // Made where folders are (8 Nov 2026, the quiet More): every folder menu and the Files panel keep their
   // own New folder, so this is an alias of Show your files.
   { id: 'new-folder', name: 'New folder', aliasOf: 'files', icon: 'folderPlus', run: async () => { const f = await A.newFolder(A.newNoteFolder()); if (f) A.revealInExplorer(f); } },
@@ -356,6 +361,7 @@ export const COMMANDS: Command[] = [
   // 'meetings-tour' said the same words as the packs' tour-meetings above, so it is gone; Settings › Keys and
   // Settings search read these same commands, so they lose the double too).
   { id: 'weekly-review', name: 'Start the weekly review', icon: 'review', run: () => A.openWeeklyReview() },
+  { id: 'changes', name: 'Open Changes waiting', icon: 'review', run: () => A.openChanges() },
   { id: 'timeline', name: 'Open the Timeline', icon: 'timeline', run: () => A.openTimeline() },
   // Tasks (views/TasksView.tsx; 21 Oct 2026, gap G24): every tick-box in the notes.
   { id: 'tasks', name: 'Open Tasks (every tick-box in your notes)', icon: 'task', run: () => A.openTasks() },
@@ -378,14 +384,20 @@ export const COMMANDS: Command[] = [
   // Notebook mode (views/NotebookView.tsx): the folder of the page on show, asked with cited answers.
   { id: 'notebook', name: 'Open this folder as a notebook', icon: 'book', when: () => !!W.activeTab(getWorkspace()).path && !W.activeTab(getWorkspace()).path!.includes(':'), run: () => void import('./notebook').then((n) => n.openNotebook(A.folderOf(W.activeTab(getWorkspace()).path!), 'tab')) },
   // The project's workspace and views of records (24 Oct 2026, Workstream 1 part D: views/workspace/ProjectWorkspace.tsx).
-  { id: 'project-workspace', name: 'Open this project’s workspace', icon: 'layers', when: () => !!activeProjectPath(), run: () => void import('./projectWorkspace').then((m) => m.openWorkspace(activeProjectPath()!, 'tab')) },
+  { id: 'project-workspace', name: 'Open this project’s workspace', icon: 'layers', when: () => W.activeTab(getWorkspace()).type !== 'notebook' && !!activeProjectPath(), run: async () => {
+    const project = activeProjectPath();
+    if (project) (await import('./projectWorkspace')).openWorkspace(project, 'tab');
+  } },
   { id: 'records-actions', name: 'All actions across projects', icon: 'views', run: () => void import('./recordsTab').then((m) => m.openRecordsView('all-actions.json')) },
   { id: 'records-meetings', name: 'All meetings', icon: 'views', run: () => void import('./recordsTab').then((m) => m.openRecordsView('all-meetings.json')) },
   { id: 'records-people', name: 'People across projects', icon: 'views', run: () => void import('./recordsTab').then((m) => m.openRecordsView('people.json')) },
   { id: 'records-files', name: 'All files: every file, by what it is for', icon: 'files', run: () => void import('./recordsTab').then((m) => m.openRecordsView('all-files.json')) },
   { id: 'files-move-attachments', name: 'Move the attachments folder into place (files beside their notes)…', icon: 'files', run: () => void import('../components/FilesMove').then((m) => m.openFilesMove()) },
   { id: 'records-new', name: 'New view of records across projects…', icon: 'views', run: () => void import('./recordsTab').then((m) => m.newRecordsView()) },
-  { id: 'project-canvas', name: 'Open this project as a canvas', icon: 'canvas', when: () => !!activeProjectPath(), run: () => void import('../views/canvas/projectBoards').then((m) => m.openProjectCanvas(activeProjectPath()!)) },
+  { id: 'project-canvas', name: 'Open this project as a canvas', icon: 'canvas', when: () => !!activeProjectPath(), run: async () => {
+    const project = activeProjectPath();
+    if (project) await (await import('../views/canvas/projectBoards')).openProjectCanvas(project);
+  } },
   { id: 'portfolio-board', name: 'Open the portfolio board', icon: 'canvas', run: () => void import('../views/canvas/projectBoards').then((m) => m.openPortfolioBoard()) },
   { id: 'private', name: 'Open Locked', icon: 'lock', run: () => A.openLocked('notes') },
   { id: 'secrets', name: 'Open Locked secrets', icon: 'key', run: () => A.openLocked('secrets') },
@@ -395,7 +407,7 @@ export const COMMANDS: Command[] = [
   { id: 'assets', name: 'Open your assets', icon: 'assets', run: () => A.openAssets() },
   { id: 'brand-kit', name: 'Open your brand kit', icon: 'palette', run: () => void import('../views/assets/insert').then((m) => m.openBrandKit()) },
   { id: 'insert-asset', name: 'Insert a picture or file from your assets', icon: 'assets', editor: true, run: (c) => c.view && c.path && void import('../views/assets/insert').then((m) => m.insertFromAssets(c.view!, c.path!)) },
-  { id: 'dictate', name: 'Dictate', icon: 'mic', when: () => !!window.nv.dictation?.available, run: (c) => {
+  { id: 'dictate', name: 'Dictate', icon: 'mic', editor: true, when: () => getState().canEdit && !!window.nv.dictation?.available && prefs().dictation, run: (c) => {
     const editor = editorFor(c.tab.id);
     if (!editor) return;
     // Said by kind, never by matching words (9.2 uplift F8): phases stay quiet while notes and errors speak.
@@ -466,7 +478,7 @@ export const COMMANDS: Command[] = [
   { id: 'present', outward: true, name: 'Present as slides', icon: 'present', note: true, run: (c) => c.path && openModal({ kind: 'slides', path: c.path }) },
   { id: 'merge', outward: true, name: 'Merge into another note…', icon: 'merge', note: true, run: (c) => c.path && void mergeInto(c.path) },
   { id: 'extract', outward: true, name: 'Move the selection to a new note', icon: 'scissors', editor: true, run: (c) => c.view && c.path && void extractSelection(c.view, c.path) },
-  { id: 'add-property', name: 'Add a property', icon: 'properties', note: true, run: (c) => window.dispatchEvent(new CustomEvent('nv-add-property', { detail: c.tab.id })) },
+  { id: 'add-property', name: 'Add a property', icon: 'properties', note: true, when: () => getState().canEdit, run: (c) => window.dispatchEvent(new CustomEvent('nv-add-property', { detail: c.tab.id })) },
   { id: 'history', outward: true, name: 'Earlier versions of this note', icon: 'history', note: true, run: (c) => openModal({ kind: 'recovery', path: c.path }) },
   { id: 'insert-template', name: 'Insert a template', icon: 'template', editor: true, run: (c) => c.view && c.path && void insertTemplate(c.view, c.path) },
   { id: 'synced-block', name: 'Insert a synced block', icon: 'copy', editor: true, run: (c) => c.view && void import('../editor/syncedBlocks').then((m) => m.insertSyncedBlock(c.view!)) },

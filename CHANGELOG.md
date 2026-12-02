@@ -6,6 +6,20 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.0.0 — 2026-12-03
+
+- Follow a connection in Graph to the original passage and expand the card to see every connection. Note block links also land on the original line in Reading mode.
+- Correct a timed meeting transcript in playback. Export the selected recording as timestamped text or WebVTT captions. Recognised silent audio stays out of transcription.
+- Filter and reorder dashboard sources and see their cards and connections before saving. Card labels wrap in the preview when there is room.
+- Open a room in House to see its appliances and upkeep, then open an appliance or add one to that room. In Projects, Back returns to the same file filter and scroll position.
+- Open a vault-wide Notebook or Locked from the capability catalogue. Review every line of a long proposed change before acting on it.
+- Keep a capture shortcut with its destination when other flows are removed. Open files from Windows even while the workspace is starting.
+- Find related Look, backup and export settings together on wide screens. Use the project outline’s More button without changing the layout on hover.
+- Open project commands from its workspace. Read the whole maintenance row in House and keep keyboard access to the note formatting toolbar.
+- Add a property from Reading or Source, including on docs and when fields are hidden by default. Open saved view files from Commands.
+- Reveal the exact file in either sidebar mode, including files hidden by the current view. The Dictate command follows the Capture setting and the active editor.
+- See successful pack writes in local AI activity. Refused actions return an error to the calling assistant, with the reason and any required access change.
+
 ## 2.0.34 — 2026-12-01
 
 - Update the desktop runtime to Electron 45.4.1 and refresh the JOSE and Modern Web Guidance dependencies.

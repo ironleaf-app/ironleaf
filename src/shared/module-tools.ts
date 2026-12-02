@@ -9,12 +9,20 @@ import { WORK_TOOLS } from './work-module-tools';
 import { PUBLICATION_TOOLS } from './publication-tools';
 import { PERSONAL_TOOLS } from './personal-module-tools';
 import { LIFE_RECORD_TOOLS } from './life-record-tools';
+import type { ChatSource } from './types';
 
 export interface ModuleToolDef extends AgentToolDef {
   /** The module it belongs to (src/shared/life-modules.ts). */
   module: string;
   /** The words the side chat shows while it runs ("Looked at your Weight for the last 30 days" comes from the answer). */
   step: string;
+}
+
+export interface ModuleToolResult {
+  text: string;
+  sources?: ChatSource[];
+  done?: { words: string };
+  isError?: boolean;
 }
 
 // Finance and Documents and ID (Wave 5 part a): their definitions and answers are src/shared/record-module-tools.ts (the

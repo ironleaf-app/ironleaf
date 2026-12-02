@@ -389,6 +389,16 @@ h2.vprev-title { margin: 0; font: 650 var(--fs-section) / 1.25 var(--font-ui); l
   padding: var(--space-2) var(--pad-row-x);
 }
 
+/* Keep each setting with the other controls that affect the same action. */
+.settings-page .settings-cluster {
+  min-inline-size: 0;
+  margin-block-end: var(--space-4);
+  break-inside: avoid;
+}
+.settings-page .settings-cluster > h3:first-child { margin-block-start: 0; }
+.settings-page .settings-cluster:last-child { margin-block-end: 0; }
+.settings-page .settings-cluster > .setting-said { padding-inline: var(--pad-row-x); }
+
 /* ---------- Columns at a wide window ---------- */
 @container settings (min-width: 1300px) {
   /* Plain groups of rows, and the short ones (plugins, publish), read in columns of a form's width. */

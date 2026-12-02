@@ -605,8 +605,8 @@ export function App() {
         .then((items) => {
           for (const item of items) {
             if (item.kind === 'search') {
-              requestSearch(item.query);
-            } else if (item.kind === 'loose') A.openLoose({ kind: 'loose', file: item.file });
+              deferNav(() => requestSearch(item.query));
+            } else if (item.kind === 'loose') deferNav(() => A.openLoose({ kind: 'loose', file: item.file }));
             else toast(item.words);
           }
         })
@@ -640,7 +640,7 @@ export function App() {
       window.removeEventListener('dragover', onOver);
       window.removeEventListener('drop', onDrop);
     };
-  }, []);
+  }, [deferNav]);
 
   if (booting)
     return (

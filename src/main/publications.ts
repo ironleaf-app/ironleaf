@@ -25,6 +25,7 @@ import { AREAS_FILE, readAreas } from '../shared/areas';
 import { editionDocument, LAYOUT_FILE, layoutDocument, laidOutWords, type DocInput, type DocSection, type LaidOut } from '../shared/edition-doc';
 import { changeProps } from '../shared/frontmatter';
 import { moduleOn, partOn, type ModuleSwitches } from '../shared/life-modules';
+import type { ModuleToolResult } from '../shared/module-tools';
 import {
   answersFrom,
   bodyOf,
@@ -1232,17 +1233,17 @@ export class Publications {
 
   /** One of the tools for an agent with its gate (none: the person): null when it isn't one of Publications'. Reads come
    *  from what the gate lets through; a write is refused unless the agent is allowed the level of what it writes. */
-  async callTool(name: string, args: Record<string, unknown>, gate?: Gate | null): Promise<{ text: string; done?: { words: string } } | null> {
+  async callTool(name: string, args: Record<string, unknown>, gate?: Gate | null): Promise<ModuleToolResult | null> {
     if (!isPublicationTool(name)) return null;
     const tool = PUBLICATION_TOOLS.find((t) => t.name === name)!;
-    if (!this.on()) return { text: 'Publications is switched off in Ironleaf (Settings › Packs).' };
-    if (name.startsWith('puzzle_') && !this.part('puzzles')) return { text: 'The puzzle engine is switched off in Ironleaf (Settings › Packs › Publications).' };
+    if (!this.on()) return { text: 'Publications is switched off in Ironleaf (Settings › Packs).', isError: true };
+    if (name.startsWith('puzzle_') && !this.part('puzzles')) return { text: 'The puzzle engine is switched off in Ironleaf (Settings › Packs › Publications).', isError: true };
     const index = gate ? gateIndex(this.d.index, gate) : this.d.index;
     const by = gate ? `agent:${gate.name}` : 'you';
     try {
       const all = this.read(index);
-      if (gate && !all.pubs.length && this.read().pubs.length) return { text: refusal('family', gate.name) };
-      if (tool.write && gate && !gate.allowsLevel('family')) return { text: refusal('family', gate.name) };
+      if (gate && !all.pubs.length && this.read().pubs.length) return { text: refusal('family', gate.name), isError: true };
+      if (tool.write && gate && !gate.allowsLevel('family')) return { text: refusal('family', gate.name), isError: true };
       const pub = () => this.pick(all.pubs, args.publication);
       switch (name) {
         case 'publication_production_board':
@@ -1392,7 +1393,7 @@ export class Publications {
       }
       return { text: `There is no tool called ${name}.` };
     } catch (e) {
-      return { text: e instanceof Error ? e.message : String(e) };
+      return { text: e instanceof Error ? e.message : String(e), isError: true };
     }
   }
 

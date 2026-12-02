@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import { APPLIANCE_KINDS, APPLIANCE_STATUSES, HOUSE } from '../../../../../shared/personal-modules';
 import { SEASONAL_PACKS, currentSeasonalPack, jobWords, planSeasonalPack, warrantyChecklist, type Appliance, type Job } from '../../../../../shared/house';
 import { partOn } from '../../../../../shared/life-modules';
+import { Icon } from '../../../components/Icon';
 import { openMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
@@ -24,6 +25,8 @@ import { deleteToBin } from '../../../lib/removeWords';
 
 const MOD = 'house';
 const call = caller(MOD);
+const roomPage = (room: string) => `room:${encodeURIComponent(room)}`;
+const roomKey = (room: string) => room.trim().toLowerCase();
 const jobTint = (j: Job) => (jobTone(j) === 'bad' ? 'red' : jobTone(j) === 'warn' ? 'amber' : jobTone(j) === 'ok' ? 'green' : 'slate') as 'slate' | 'green' | 'amber' | 'red' | 'blue';
 const warrTint = (a: Appliance) => (warrantyTone(a) === 'bad' ? 'red' : warrantyTone(a) === 'warn' ? 'amber' : warrantyTone(a) === 'ok' ? 'green' : 'slate') as 'slate' | 'green' | 'amber' | 'red' | 'blue';
 /** A day without its weekday ("4 Feb 2027"): for short pill words. */
@@ -33,12 +36,16 @@ function JobRows({ jobs, m, canEdit }: { jobs: Job[]; m: HouseView; canEdit: boo
   return (
     <>
       {jobs.map((j) => (
-        <div key={j.path} className="trow">
-          <button type="button" className="t clip" style={{ background: 'none', border: 0, cursor: 'pointer', font: 'inherit', textAlign: 'left', color: 'var(--text)', fontSize: 15 }} onClick={() => openJob(j.path)} title="Open the job">{j.name}</button>
-          <span className="meta clip" style={{ marginLeft: 'auto' }}>{[j.appliance || j.room, jobWords(j, m.today)].filter(Boolean).join(' · ')}</span>
-          <span className={`tag ${jobTint(j)}`}>{j.state === 'Overdue' ? 'Overdue' : j.nextDue ? dayText(j.nextDue) : j.state}</span>
-          {j.state !== 'Paused' && j.state !== 'Done' && canEdit && <button type="button" className="btn quiet" onClick={() => markDone(j, m, true)} title="Done today: its next day moves on">Done</button>}
-          {canEdit && <button type="button" className="btn quiet" aria-label={`Delete ${j.name} to the Bin`} title="Delete to the Bin" onClick={() => void trashRecord(j.path)}>Delete</button>}
+        <div key={j.path} className="trow house-job">
+          <div className="house-job-copy">
+            <button type="button" className="text-button house-job-title" onClick={() => openJob(j.path)}>{j.name}</button>
+            <span className="meta">{[j.appliance || j.room, jobWords(j, m.today)].filter(Boolean).join(' · ')}</span>
+          </div>
+          <div className="house-job-actions">
+            <span className={`tag ${jobTint(j)}`}>{j.state === 'Overdue' ? 'Overdue' : j.nextDue ? dayText(j.nextDue) : j.state}</span>
+            {j.state !== 'Paused' && j.state !== 'Done' && canEdit && <button type="button" className="btn quiet" onClick={() => markDone(j, m, true)} title="Done today: its next day moves on">Done</button>}
+            {canEdit && <button type="button" className="btn quiet" aria-label={`Delete ${j.name} to the Bin`} title="Delete to the Bin" onClick={() => void trashRecord(j.path)}>Delete</button>}
+          </div>
         </div>
       ))}
     </>
@@ -53,12 +60,20 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
   const warrOn = partOn(modules, MOD, 'warranties');
   const { data: m, error } = useWork<HouseView>(MOD);
   const rooms = useMemo(() => {
-    const names = [...new Set((m?.homes ?? []).flatMap((h) => h.rooms.map((r) => r.values.room)).filter(Boolean))];
-    const counts = new Map<string, number>();
-    for (const a of m?.appliances ?? []) if (a.room) counts.set(a.room, (counts.get(a.room) ?? 0) + 1);
-    return names.map((name) => ({ name, n: counts.get(name) ?? 0 }));
+    const counts = new Map<string, { name: string; n: number }>();
+    for (const home of m?.homes ?? []) {
+      for (const { values: { room } } of home.rooms) {
+        if (room.trim()) counts.set(roomKey(room), { name: room, n: 0 });
+      }
+    }
+    for (const appliance of m?.appliances ?? []) {
+      const key = roomKey(appliance.room);
+      const entry = counts.get(key) ?? { name: appliance.room.trim(), n: 0 };
+      entry.n++;
+      counts.set(key, entry);
+    }
+    return [...counts.values()];
   }, [m]);
-  const roomless = (m?.appliances ?? []).filter((a) => !a.room).length;
   const manuals = m?.appliances.reduce((n, a) => n + a.manuals.length, 0) ?? 0;
   // The starter card plans first (packs uplift item 8): the current season's pack, with only the jobs not
   // already there. What it lists is what Add all adds; with nothing missing the card goes away.
@@ -90,17 +105,27 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
       {error && <p className="vsub">{error}</p>}
       {!m && !error && <p className="vsub">Reading your home…</p>}
       {m && (
-        <Section label="Rooms">
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            {rooms.map((r, i) => (
-              <button key={r.name} type="button" className="card" style={{ flex: '1 1 140px', padding: '14px 16px', cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'var(--text)' }} onClick={() => openModule(MOD, 'appliances')} title={`${r.name}: open every appliance`}>
-                <span className={`gtile xs ${tints[i % tints.length]}`}>⌂</span>
-                <h3 style={{ marginTop: 8, fontSize: 14 }}>{r.name}</h3>
-                <div className="meta">{plural(r.n, 'appliance')}</div>
-              </button>
-            ))}
-            {!rooms.length && <div className="card" style={{ flex: 1 }}><p className="vsub">No rooms yet. Add your home for its rooms, or put each appliance in a room.{roomless ? ` ${plural(roomless, 'appliance')} without a room.` : ''}</p>{canEdit && !m.homes.length && <p style={{ marginTop: 8 }}><button type="button" className="btn" onClick={() => newHome()}>Add your home</button></p>}</div>}
-          </div>
+        <Section label="Rooms" action={rooms.length > 0 ? <button type="button" className="btn quiet" onClick={() => openModule(MOD, 'appliances')}>All appliances</button> : undefined}>
+          {rooms.length ? (
+            <div className="house-rooms">
+              {rooms.map((room, i) => (
+                <button key={room.name} type="button" className="card house-room" onClick={() => openModule(MOD, roomPage(room.name))}>
+                  <span className={`gtile xs ${tints[i % tints.length]}`}><Icon name={room.name ? 'home' : 'bolt'} size={14} /></span>
+                  <span className="house-room-label">
+                    <strong>{room.name || 'Without a room'}</strong>
+                    <span className="meta">{plural(room.n, 'appliance')}</span>
+                  </span>
+                  <Icon name="chevron" size={14} className="house-room-arrow" />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="card house-rooms-empty">
+              <p className="vsub">Add your home to set up rooms, or enter a room when you add an appliance.</p>
+              {canEdit && !m.homes.length && <button type="button" className="btn" onClick={() => newHome()}>Add your home</button>}
+              {m.homes.length > 0 && <button type="button" className="btn" onClick={() => openModule(MOD, 'house')}>Open rooms and utilities</button>}
+            </div>
+          )}
         </Section>
       )}
       {m && maintOn && (
@@ -138,6 +163,47 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
         </Section>
       )}
       {m && <HomeCard pack="House jobs due" glyph="⌂" tint="slate" title={dueJobs.length ? `${plural(dueJobs.length, 'job')} due${warr.length && warr[0].warranty ? ` · ${warr[0].name.toLowerCase()} warranty ends ${dayText(warr[0].warranty)}` : ''}` : 'Nothing due'} meta={dueJobs.length ? 'click to mark done' : ''} />}
+    </PackPage>
+  );
+}
+
+export function HouseRoom({ room }: { room: string }) {
+  const canEdit = useCanEdit();
+  const modules = useModules();
+  const { data: m, error, reload } = useWork<HouseView>(MOD);
+  const title = room || 'Without a room';
+  if (!m) return <PackReadState label={title} error={error} reload={reload}>Reading your home…</PackReadState>;
+  const key = roomKey(room);
+  const appliances = m.appliances.filter((appliance) => roomKey(appliance.room) === key);
+  const applianceJobs = new Set(appliances.flatMap((appliance) => appliance.jobs));
+  const jobs = room ? m.jobs.filter((job) => roomKey(job.room) === key || applianceJobs.has(job.path)) : [];
+  const add = () => newAppliance(m, { room });
+  return (
+    <PackPage label={title}>
+      <PackHead glyph="⌂" tint="slate" title={title} lead={room ? plural(appliances.length, 'appliance') : 'Appliances you haven’t placed in a room yet.'}
+        actions={<><button type="button" className="btn" onClick={() => openModule(MOD)}>Back to House</button>{canEdit && <button type="button" className="btn pri" onClick={add}>Add an appliance</button>}</>} />
+      <div className="house-room-content">
+        <Section label="Appliances">
+          <RowsCard empty={!appliances.length} words="No appliances are kept here yet.">
+            {appliances.map((appliance) => (
+              <button key={appliance.path} type="button" className="trow house-appliance" onClick={() => openAppliance(appliance.path)}>
+                <span className="gtile xs slate"><Icon name="bolt" size={14} /></span>
+                <span className="house-room-label">
+                  <strong>{appliance.name}</strong>
+                  <span className="meta">{appliance.kind}</span>
+                </span>
+                {appliance.warrantyState && partOn(modules, MOD, 'warranties') && <span className={`tag ${warrTint(appliance)}`}>{appliance.warrantyState}</span>}
+                <Icon name="chevron" size={14} className="house-room-arrow" />
+              </button>
+            ))}
+          </RowsCard>
+        </Section>
+        {room && partOn(modules, MOD, 'maintenance') && (
+          <Section label="Maintenance" action={canEdit ? <button type="button" className="btn quiet" onClick={() => newJob(m, { room })}>New job</button> : undefined}>
+            <RowsCard empty={!jobs.length} words="No maintenance jobs for this room."><JobRows jobs={jobs} m={m} canEdit={canEdit} /></RowsCard>
+          </Section>
+        )}
+      </div>
     </PackPage>
   );
 }
@@ -232,12 +298,17 @@ export function ApplianceDetail({ path }: { path: string }) {
 }
 
 /** House's page switch: the new overview, an appliance's new page, the rest as before. */
-export function housePlace(tab: W.TabState): 'overview' | 'appliance' | 'classic' | 'rest' {
+export function housePlace(tab: W.TabState): 'overview' | 'appliance' | 'classic' | 'room' | 'rest' {
   const part = partOfTab(tab) ?? 'overview';
   if (part === 'classic' || part.startsWith('classic:')) return 'classic';
   if (part.startsWith('appliance:')) return 'appliance';
+  if (part.startsWith('room:')) return 'room';
   if (part === 'overview' || part === '') return 'overview';
   return 'rest';
+}
+export function roomOfTab(tab: W.TabState): string {
+  const value = (partOfTab(tab) ?? '').slice('room:'.length);
+  try { return decodeURIComponent(value); } catch { return value; }
 }
 export const appliancePathOf = (tab: W.TabState): string | null => {
   const part = partOfTab(tab) ?? '';

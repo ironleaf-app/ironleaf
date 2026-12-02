@@ -556,6 +556,8 @@ export function hidesFirstLine(text: string, title: string): boolean {
  * embedded notes; the file keeps its heading. An ordinary title strips once; the daily words and page forms fall
  * away to nothing on any other title.
  */
-export function stripRepeatHeading(text: string, title: string): string {
-  return stripTitleHeading(stripTitleHeading(stripTitleHeading(text, title), dailyTitleWords(title)), dailyPageTitle(title));
+export function stripRepeatHeading(text: string, title: string, keepLineNumbers = false): string {
+  const withoutTitle = stripTitleHeading(text, title, keepLineNumbers);
+  const withoutDailyTitle = stripTitleHeading(withoutTitle, dailyTitleWords(title), keepLineNumbers);
+  return stripTitleHeading(withoutDailyTitle, dailyPageTitle(title), keepLineNumbers);
 }

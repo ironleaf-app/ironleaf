@@ -333,78 +333,86 @@ function Look({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void }) {
   // No h3 here (sweep-vault-b F-B13): the page title is already "Look", and no other section repeats its title.
   return (
     <>
-      <Row title="Theme">
-        <Segmented value={prefs.theme} options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'system', label: 'Match Windows' }]} onChange={(theme) => set({ theme })} />
-      </Row>
-      {/* 5.2.0: the light look's colours and the accent, live as they're clicked; the former host app follows the same choice. 4
-          Nov 2026: the look picker sits directly above the accent picker and both show together, as in the former host
-          app. */}
-      <Row title="Colours" hint={prefs.theme === 'dark' ? 'For the Light theme: Dark keeps its own colours.' : 'The page and side bar.'} stacked>
-        <div className="palette-row" role="radiogroup" aria-label="Colours">
-          {PALETTES.map((p) => (
-            <button key={p.id} role="radio" aria-checked={prefs.palette === p.id} className={`palette-swatch${prefs.palette === p.id ? ' active' : ''}`} title={p.name} onClick={() => set({ palette: p.id })}>
-              <span className="palette-chip" style={{ background: `linear-gradient(90deg, ${p.side} 0 38%, ${p.page} 38%)` }}>
-                <i style={{ background: prefs.accent }} />
-              </span>
-              <span className="palette-name">{p.name}</span>
-            </button>
-          ))}
-        </div>
-      </Row>
-      <Row title="Accent colour" hint="Buttons, links, the cursor, highlights and what's selected." stacked>
-        <div className="accent-row" role="radiogroup" aria-label="Accent colour">
-          {ACCENTS.map((a) => (
-            <button key={a.value} role="radio" aria-checked={prefs.accent === a.value} className={`accent-swatch${prefs.accent === a.value ? ' active' : ''}`} title={a.name} aria-label={a.name} onClick={() => set({ accent: a.value })}>
-              <span className="accent-chip" style={{ background: a.value }} />
-              <span className="accent-name">{a.name}</span>
-            </button>
-          ))}
-          <label className={`accent-swatch accent-own${ACCENTS.some((a) => a.value === prefs.accent) ? '' : ' active'}`} title="Any colour you like">
-            <span className="accent-chip accent-own-chip" style={ACCENTS.some((a) => a.value === prefs.accent) ? undefined : { background: prefs.accent }} />
-            <span className="accent-name">Any colour</span>
-            <OwnColour value={prefs.accent} onSave={(accent) => set({ accent })} />
-          </label>
-        </div>
-      </Row>
-      <h3>Size</h3>
-      <Row title="Text size in notes" hint={`${prefs.fontSize} px`}>
-        <input type="range" min={12} max={26} step={1} value={prefs.fontSize} onChange={(e) => set({ fontSize: Number(e.target.value) })} />
-      </Row>
-      {/* The whole window, in six sizes (5.0.0; src/shared/interface-size.ts), and how close rows sit (styles/feel.css). */}
-      <Row title="Interface size" hint={`The whole window: side bars, menus, pages and words. ${formatHotkey('Mod')} + plus and ${formatHotkey('Mod')} + minus anywhere in Ironleaf, ${formatHotkey('Mod')} + 0 for 100%.`}>
-        <Segmented value={String(nearestSize(prefs.zoom))} options={INTERFACE_SIZES.map((z) => ({ id: String(z), label: sizeWords(z) }))} onChange={(v) => set({ zoom: Number(v) })} />
-      </Row>
-      <Row title="Density" hint="Compact fits more rows in the side bar, the file list, tabs and lists.">
-        <Segmented value={prefs.density} options={[{ id: 'comfortable', label: 'Comfortable' }, { id: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} />
-      </Row>
-      <h3>Window</h3>
-      {/* Ironleaf Calm (20 Oct 2026). */}
-      <Row title="Open pages in tabs" hint={prefs.showTabs ? 'Pages open in tabs along the top: Ctrl+click or middle-click opens one in a new tab.' : 'One page at a time: a page opened from the left side replaces the page on show. Ctrl+click opens a note beside it.'}>
-        <Toggle label="Open pages in tabs" value={prefs.showTabs} onChange={(showTabs) => set({ showTabs, tabsChosen: true })} />
-      </Row>
-      <EmptyTabRow prefs={prefs} set={set} />
-      <ShowChips prefs={prefs} set={set} group="ribbon" title="Places on the left side and in More" hint="Every one is in Commands (Ctrl+K) too." />
-      <Row title="Status line" hint="Along the bottom of the window: words, links and whether the note is saved. Off, a save that fails still says so in the corner, and Ctrl+S says Saved.">
-        <Toggle label="Status line" value={prefs.statusLine} onChange={(statusLine) => set({ statusLine })} />
-      </Row>
-      {prefs.statusLine && <ShowChips prefs={prefs} set={set} group="status" title="Along the bottom" />}
-      <ShowChips prefs={prefs} set={set} group="project" title="On project pages" hint="Buttons and cards on every project’s page." />
-      <Row title="Preview links on hover" hint="Rest the pointer on a link to see the note it leads to in a small card. Off: hold Ctrl over a link to see one.">
-        <Toggle label="Preview links on hover" value={prefs.hoverPreview} onChange={(hoverPreview) => set({ hoverPreview })} />
-      </Row>
-      <Row title="Suggested questions in the chat" hint="Shown while a chat is empty, to match where you are.">
-        <Toggle label="Suggestions" value={prefs.chatSuggestions} onChange={(chatSuggestions) => set({ chatSuggestions })} />
-      </Row>
-      <h3>Fonts</h3>
-      <Row title="The window" hint="Menus, lists and buttons. Any font on this PC, by its name; empty is Ironleaf’s own.">
-        <TextSetting value={prefs.uiFont} placeholder="Inter" onSave={(uiFont) => set({ uiFont: uiFont.trim() })} />
-      </Row>
-      <Row title="Notes" hint="The words in your notes.">
-        <TextSetting value={prefs.textFont} placeholder="Inter" onSave={(textFont) => set({ textFont: textFont.trim() })} />
-      </Row>
-      <Row title="Code" hint="Code blocks and Source view.">
-        <TextSetting value={prefs.codeFont} placeholder="Cascadia Code" onSave={(codeFont) => set({ codeFont: codeFont.trim() })} />
-      </Row>
+      <section className="settings-cluster" aria-label="Theme and colours">
+        <Row title="Theme">
+          <Segmented value={prefs.theme} options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'system', label: 'Match Windows' }]} onChange={(theme) => set({ theme })} />
+        </Row>
+        {/* 5.2.0: the light look's colours and the accent, live as they're clicked; the former host app follows the same choice. 4
+            Nov 2026: the look picker sits directly above the accent picker and both show together, as in the former host
+            app. */}
+        <Row title="Colours" hint={prefs.theme === 'dark' ? 'For the Light theme: Dark keeps its own colours.' : 'The page and side bar.'} stacked>
+          <div className="palette-row" role="radiogroup" aria-label="Colours">
+            {PALETTES.map((p) => (
+              <button key={p.id} role="radio" aria-checked={prefs.palette === p.id} className={`palette-swatch${prefs.palette === p.id ? ' active' : ''}`} title={p.name} onClick={() => set({ palette: p.id })}>
+                <span className="palette-chip" style={{ background: `linear-gradient(90deg, ${p.side} 0 38%, ${p.page} 38%)` }}>
+                  <i style={{ background: prefs.accent }} />
+                </span>
+                <span className="palette-name">{p.name}</span>
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row title="Accent colour" hint="Buttons, links, the cursor, highlights and what's selected." stacked>
+          <div className="accent-row" role="radiogroup" aria-label="Accent colour">
+            {ACCENTS.map((a) => (
+              <button key={a.value} role="radio" aria-checked={prefs.accent === a.value} className={`accent-swatch${prefs.accent === a.value ? ' active' : ''}`} title={a.name} aria-label={a.name} onClick={() => set({ accent: a.value })}>
+                <span className="accent-chip" style={{ background: a.value }} />
+                <span className="accent-name">{a.name}</span>
+              </button>
+            ))}
+            <label className={`accent-swatch accent-own${ACCENTS.some((a) => a.value === prefs.accent) ? '' : ' active'}`} title="Any colour you like">
+              <span className="accent-chip accent-own-chip" style={ACCENTS.some((a) => a.value === prefs.accent) ? undefined : { background: prefs.accent }} />
+              <span className="accent-name">Any colour</span>
+              <OwnColour value={prefs.accent} onSave={(accent) => set({ accent })} />
+            </label>
+          </div>
+        </Row>
+      </section>
+      <section className="settings-cluster" aria-label="Size">
+        <h3>Size</h3>
+        <Row title="Text size in notes" hint={`${prefs.fontSize} px`}>
+          <input type="range" min={12} max={26} step={1} value={prefs.fontSize} onChange={(e) => set({ fontSize: Number(e.target.value) })} />
+        </Row>
+        {/* The whole window, in six sizes (5.0.0; src/shared/interface-size.ts), and how close rows sit (styles/feel.css). */}
+        <Row title="Interface size" hint={`The whole window: side bars, menus, pages and words. ${formatHotkey('Mod')} + plus and ${formatHotkey('Mod')} + minus anywhere in Ironleaf, ${formatHotkey('Mod')} + 0 for 100%.`}>
+          <Segmented value={String(nearestSize(prefs.zoom))} options={INTERFACE_SIZES.map((z) => ({ id: String(z), label: sizeWords(z) }))} onChange={(v) => set({ zoom: Number(v) })} />
+        </Row>
+        <Row title="Density" hint="Compact fits more rows in the side bar, the file list, tabs and lists.">
+          <Segmented value={prefs.density} options={[{ id: 'comfortable', label: 'Comfortable' }, { id: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} />
+        </Row>
+      </section>
+      <section className="settings-cluster" aria-label="Window">
+        <h3>Window</h3>
+        {/* Ironleaf Calm (20 Oct 2026). */}
+        <Row title="Open pages in tabs" hint={prefs.showTabs ? 'Pages open in tabs along the top: Ctrl+click or middle-click opens one in a new tab.' : 'One page at a time: a page opened from the left side replaces the page on show. Ctrl+click opens a note beside it.'}>
+          <Toggle label="Open pages in tabs" value={prefs.showTabs} onChange={(showTabs) => set({ showTabs, tabsChosen: true })} />
+        </Row>
+        <EmptyTabRow prefs={prefs} set={set} />
+        <ShowChips prefs={prefs} set={set} group="ribbon" title="Places on the left side and in More" hint="Every one is in Commands (Ctrl+K) too." />
+        <Row title="Status line" hint="Along the bottom of the window: words, links and whether the note is saved. Off, a save that fails still says so in the corner, and Ctrl+S says Saved.">
+          <Toggle label="Status line" value={prefs.statusLine} onChange={(statusLine) => set({ statusLine })} />
+        </Row>
+        {prefs.statusLine && <ShowChips prefs={prefs} set={set} group="status" title="Along the bottom" />}
+        <ShowChips prefs={prefs} set={set} group="project" title="On project pages" hint="Buttons and cards on every project’s page." />
+        <Row title="Preview links on hover" hint="Rest the pointer on a link to see the note it leads to in a small card. Off: hold Ctrl over a link to see one.">
+          <Toggle label="Preview links on hover" value={prefs.hoverPreview} onChange={(hoverPreview) => set({ hoverPreview })} />
+        </Row>
+        <Row title="Suggested questions in the chat" hint="Shown while a chat is empty, to match where you are.">
+          <Toggle label="Suggestions" value={prefs.chatSuggestions} onChange={(chatSuggestions) => set({ chatSuggestions })} />
+        </Row>
+      </section>
+      <section className="settings-cluster" aria-label="Fonts">
+        <h3>Fonts</h3>
+        <Row title="The window" hint="Menus, lists and buttons. Any font on this PC, by its name; empty is Ironleaf’s own.">
+          <TextSetting value={prefs.uiFont} placeholder="Inter" onSave={(uiFont) => set({ uiFont: uiFont.trim() })} />
+        </Row>
+        <Row title="Notes" hint="The words in your notes.">
+          <TextSetting value={prefs.textFont} placeholder="Inter" onSave={(textFont) => set({ textFont: textFont.trim() })} />
+        </Row>
+        <Row title="Code" hint="Code blocks and Source view.">
+          <TextSetting value={prefs.codeFont} placeholder="Cascadia Code" onSave={(codeFont) => set({ codeFont: codeFont.trim() })} />
+        </Row>
+      </section>
     </>
   );
 }
@@ -1112,20 +1120,26 @@ function BackupsGroup({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): vo
   }, []);
   return (
     <>
-      <SyncSettings />
+      <section className="settings-cluster" aria-label="Ironleaf Sync">
+        <SyncSettings />
+      </section>
       <BackupSettings />
-      <Recovery prefs={prefs} set={set} />
-      <h3>Tidy up</h3>
-      <Row title="Bin" hint={`One bin, 30 days, with Restore.${binCount === null ? '' : binCount === 0 ? ' Nothing in it now.' : ` ${binCount} ${binCount === 1 ? 'item' : 'items'} in it now.`}`}>
-        <button className="button" onClick={() => (closeModal(), A.openBin())}>
-          Open
-        </button>
-      </Row>
-      <Row title="Import" hint="Spreadsheets, Markdown files and folders of notes. You see where each bit goes first, and you can undo it.">
-        <button className="button" onClick={() => (closeModal(), A.openImport())}>
-          Open
-        </button>
-      </Row>
+      <section className="settings-cluster" aria-label="Recovery">
+        <Recovery prefs={prefs} set={set} />
+      </section>
+      <section className="settings-cluster" aria-label="Tidy up">
+        <h3>Tidy up</h3>
+        <Row title="Bin" hint={`One bin, 30 days, with Restore.${binCount === null ? '' : binCount === 0 ? ' Nothing in it now.' : ` ${binCount} ${binCount === 1 ? 'item' : 'items'} in it now.`}`}>
+          <button className="button" onClick={() => (closeModal(), A.openBin())}>
+            Open
+          </button>
+        </Row>
+        <Row title="Import" hint="Spreadsheets, Markdown files and folders of notes. You see where each bit goes first, and you can undo it.">
+          <button className="button" onClick={() => (closeModal(), A.openImport())}>
+            Open
+          </button>
+        </Row>
+      </section>
     </>
   );
 }

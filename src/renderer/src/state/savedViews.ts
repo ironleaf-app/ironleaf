@@ -5,10 +5,10 @@
 import { readProps, type PropValue } from '../../../shared/frontmatter';
 import { linkTargetType, typeOfNote } from '../../../shared/note-types';
 import { kindSiblingOf, mismatchedLinks, mismatchSentence, relationTargets, resolveRelation } from '../../../shared/relation-links';
-import { defaultView, newNoteText, runView, setNoteProp, sourceWords, suggestDisplay, valueOf, valueText, VIEWS_FOLDER, type ViewDef, type ViewLayout, type ViewRow, type ViewSource } from '../../../shared/views';
+import { defaultView, isViewPath, newNoteText, runView, setNoteProp, sourceWords, suggestDisplay, valueOf, valueText, VIEWS_FOLDER, type ViewDef, type ViewLayout, type ViewRow, type ViewSource } from '../../../shared/views';
 import { BASE_EXT, writeViewFile } from '../../../shared/base-file';
 import { choose, prompt } from '../components/Dialogs';
-import { pick } from '../components/Pickers';
+import { pick, pickFile } from '../components/Pickers';
 import { fuzzyFilter } from '../lib/fuzzy';
 import * as A from './actions';
 import { docs, syncWords } from './docs';
@@ -18,6 +18,18 @@ import * as W from './workspace';
 
 /** Notes in these folders never show in a view: the templates folder holds templates, not notes. */
 export const viewExclusions = (): string[] => [prefs().templatesFolder].filter(Boolean);
+
+/** The saved view files in Views, including interoperable .base files. */
+export async function openViewsFolder(): Promise<void> {
+  const folder = `${VIEWS_FOLDER.toLowerCase()}/`;
+  const paths = getState().files.filter(({ rel }) => rel.toLowerCase().startsWith(folder) && isViewPath(rel)).map(({ rel }) => rel);
+  if (!paths.length) {
+    toast('No views are saved in this folder yet.', getState().canEdit ? { label: 'New view', run: () => void newView() } : undefined);
+    return;
+  }
+  const chosen = await pickFile('Open which saved view?', paths, (p) => A.nameOf(p).replace(/(?:\.view\.json|\.base)$/i, ''));
+  if (chosen) A.openPath(chosen, { where: 'tab', reuse: true });
+}
 
 /** "What should it show?": every note, a folder, or a tag, picked from what the library has. */
 async function chooseSource(): Promise<ViewSource | null> {

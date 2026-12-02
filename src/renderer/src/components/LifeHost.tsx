@@ -461,9 +461,12 @@ function AreasEditor({ onClose }: { onClose(): void }) {
                 <label className="ma-toggle" title="Kept out of Today and search">
                   <input type="checkbox" checked={!!a.quiet} onChange={(e) => save((cfg) => changeArea(cfg, a.id, { quiet: e.target.checked }))} /> Quiet
                 </label>
-                <label className="ma-toggle" title="Shown in the side bar">
+                <label className="ma-toggle" title="Shown under More › Open an area">
                   <input type="checkbox" checked={!a.hidden} onChange={(e) => save((cfg) => changeArea(cfg, a.id, { hidden: !e.target.checked }))} /> Shown
                 </label>
+                <button type="button" className="icon-button" title={`Open ${a.name}`} aria-label={`Open ${a.name}`} onClick={() => { onClose(); openArea(a.id); }}>
+                  <Icon name="chevron" size={14} />
+                </button>
                 <button type="button" className="icon-button" title="Move up" aria-label={`Move ${a.name} up`} disabled={i === 0} onClick={() => save((cfg) => moveArea(cfg, a.id, -1))}>
                   <Icon name="chevronDown" size={13} className="flip" />
                 </button>

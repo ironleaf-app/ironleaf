@@ -42,7 +42,9 @@ Record the expiry of a workshop permit and find it again in the document registe
 
 Register the kitchen mixer with its room and warranty date. Find the appliance when it needs attention.
 
-![House in the sample workspace](images/workflows-2030/house.webp)
+Open the room to see its appliances and upkeep. Add an appliance from the room to fill in its location, or open an existing appliance to check its warranty.
+
+![The House room view with its appliances and upkeep](images/house-room-3-0.webp)
 
 </details>
 

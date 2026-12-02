@@ -8,7 +8,7 @@
 // passwords, keys and the licence are never reachable: no tool reads them, and note paths in the Private notes folder are
 // refused. Kept in Ironleaf's own data (agents.json for Connect an AI's choice, agent-activity.json), never in the notes.
 
-import { moduleToolDef } from '../shared/module-tools';
+import { moduleToolDef, type ModuleToolResult } from '../shared/module-tools';
 import { moduleInfo } from '../shared/life-modules';
 import { ABILITIES } from '../shared/abilities';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -52,6 +52,7 @@ import {
 } from '../shared/agent-access';
 import { LOCAL_MCP_ID, LOCAL_MCP_LEFT_OUT, LOCAL_MCP_NAME, LOCAL_MCP_OFF, LOCAL_MCP_READONLY, localLevelAllows, localMcpCatalogue, localMcpDef, mcpToolOf } from '../shared/mcp-local';
 import { runMcpTool, type McpToolsHost } from './mcp-tools';
+import { recordingWrites } from './module-writes';
 import type { McpPrompt } from './mcp-local';
 import { makeDocx, makePptx, makeXlsx, type Brand as OfficeBrand, type CellIn, type SlideIn } from './office-make';
 import { isPrivatePath } from '../shared/private';
@@ -100,7 +101,7 @@ export type ToolResult = { content: { type: 'text'; text: string }[]; isError?: 
 /** What the agent layer needs from Ironleaf (src/main/app.ts gives it; the tests give made-up notes). */
 export interface AgentAccessHost {
   /** Life modules' tools (Wave 5; src/main/modules.ts): offered while each module is on, every call through the agent's gate. */
-  modules?: { tools(): AgentToolDef[]; call(gate: Gate, name: string, args: Record<string, unknown>): Promise<{ text: string; done?: { words: string } }> };
+  modules?: { tools(): AgentToolDef[]; call(gate: Gate, name: string, args: Record<string, unknown>): Promise<ModuleToolResult> };
   dataDir: string;
   kind: 'standalone' | 'embedded';
   /** Ironleaf's notes opened when they aren't yet. */
@@ -528,8 +529,8 @@ export class AgentAccess {
 
   /** One call from another AI app on this PC (the local MCP server, "ironleaf mcp" or the local URL): the same
    *  dispatch agents use, through its own gate (Settings › Privacy and secrets: Open and Work until the person changes
-   *  Outside agents), Private notes never reached, File recovery keeping every version, every change logged in What
-   *  agents did with Undo, and nothing waiting for the person (deletes go to the Bin with Undo; no jobs; a
+   *  Outside agents), Private notes never reached, File recovery keeping note versions, changes recorded in What
+   *  agents did with Undo where supported, and nothing waiting for the person (deletes go to the Bin with Undo; no jobs; a
    *  Family-private photo is refused rather than asked about). */
   async asLocalMcp(name: unknown, rawArgs: unknown): Promise<ToolResult> {
     const s = this.localMcpSettings();
@@ -550,7 +551,7 @@ export class AgentAccess {
     try {
       await this.host.ready();
       const gate = this.gateOf(rec);
-      const run = async (): Promise<{ text: string; done?: Done }> => {
+      const run = async (): Promise<{ text: string; done?: Done; isError?: boolean }> => {
         const extra = await runMcpTool(
           {
             index: this.host.index,
@@ -566,9 +567,19 @@ export class AgentAccess {
         );
         return (extra as { text: string; done?: Done } | null) ?? this.dispatch(rec, tool, args);
       };
-      const out = gate ? await callAgent.run({ host: gateAccessHost(this.base, gate), gate }, run) : await run();
+      const dispatch = () => gate ? callAgent.run({ host: gateAccessHost(this.base, gate), gate }, run) : run();
+      const { out, changed } = mod && !mod.readOnly ? await recordingWrites(dispatch) : { out: await dispatch(), changed: [] };
       if (out.done) this.log(rec, tool, out.done);
-      return text(capText(out.text));
+      else if (mod && changed.some(({ path, before }) => {
+        const after = this.host.index.content(path);
+        return after !== undefined && after !== before;
+      })) {
+        // A multi-step pack action can own files or encrypted records as well as notes. Record the outcome without
+        // keeping a plaintext copy of its notes or offering a partial Undo.
+        const words = out.isError ? `${mod.title} stopped after saving changes.` : (moduleToolDef(tool)?.step ?? mod.title);
+        this.log(rec, tool, { words, ...(out.isError ? { outcome: 'failed' } : {}) });
+      }
+      return text(capText(out.text), out.isError);
     } catch (err) {
       if (err instanceof ConsentNeeded) return text('That photo needs your OK in Ironleaf first, each time it is used.', true);
       return text(err instanceof Error ? err.message : String(err), true);
@@ -1423,7 +1434,7 @@ export class AgentAccess {
     });
   }
 
-  private async dispatch(rec: Caller, name: string, a: Record<string, unknown>): Promise<{ text: string; done?: Done }> {
+  private async dispatch(rec: Caller, name: string, a: Record<string, unknown>): Promise<{ text: string; done?: Done; isError?: boolean }> {
     const index = this.host.index;
     const def = toolDef(name);
     if (def && (def.level === 'full' || ['canvas_get', 'project_files_list'].includes(name))) {

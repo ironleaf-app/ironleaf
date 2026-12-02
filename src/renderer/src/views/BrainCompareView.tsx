@@ -10,7 +10,11 @@ import * as A from '../state/actions';
 
 export function BrainCompareView() {
   const revision = useApp((s) => s.revision);
-  const open = (p: string, newTab: boolean) => A.openPath(p, { reuse: !newTab, where: newTab ? 'right' : 'tab' });
+  const open = (p: string, newTab: boolean, line?: number) => A.openPath(p, {
+    reuse: !newTab && line === undefined,
+    where: newTab ? 'right' : 'tab',
+    ...(line === undefined ? {} : { line, span: 1, mode: 'live' }),
+  });
   return (
     <div className="bgc">
       <div className="nj-graph-head" style={{ maxWidth: 'none' }}>

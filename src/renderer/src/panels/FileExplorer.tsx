@@ -55,7 +55,7 @@ function collapseSameName(root: Folder): void {
   visit(root);
 }
 
-function build(files: { rel: string; mtime: number; kind: string }[], folders: string[], showAll: boolean, sort: Sort, machinery?: MachineryCtx, showMachinery?: boolean): Folder {
+function build(files: { rel: string; mtime: number; kind: string }[], folders: string[], showAll: boolean, sort: Sort, machinery?: MachineryCtx, showMachinery?: boolean, revealed?: string): Folder {
   const root: Folder = { name: '', path: '', folders: [], files: [], mtime: 0 };
   const index = new Map<string, Folder>([['', root]]);
   const ensure = (path: string): Folder => {
@@ -69,12 +69,14 @@ function build(files: { rel: string; mtime: number; kind: string }[], folders: s
   };
   const hide = !!machinery && showMachinery === false;
   for (const f of folders) {
-    if (hide && isMachineryPath(f, machinery!)) continue;
+    if (hide && f !== revealed && !revealed?.startsWith(`${f}/`) && isMachineryPath(f, machinery!)) continue;
     ensure(f);
   }
   for (const f of files) {
-    if (!showAll && f.kind !== 'note' && f.kind !== 'canvas' && f.kind !== 'view') continue;
-    if (hide && isMachineryPath(f.rel, machinery!)) continue;
+    if (f.rel !== revealed) {
+      if (!showAll && f.kind !== 'note' && f.kind !== 'canvas' && f.kind !== 'view') continue;
+      if (hide && isMachineryPath(f.rel, machinery!)) continue;
+    }
     const dir = f.rel.includes('/') ? f.rel.slice(0, f.rel.lastIndexOf('/')) : '';
     const name = f.rel.split('/').pop()!;
     const dot = name.lastIndexOf('.');
@@ -183,6 +185,7 @@ function FolderTree({ modeSwitch }: { modeSwitch: ReactNode }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(memory.expanded ?? []));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [focus, setFocus] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<{ path: string; activePath?: string } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   // The drawn window (t163, 9 Nov 2026; t155's report: opening a 2,000-note folder drew 2,000 rows):
@@ -204,7 +207,8 @@ function FolderTree({ modeSwitch }: { modeSwitch: ReactNode }) {
     return () => clearTimeout(t);
   }, [expanded]);
 
-  const tree = useMemo(() => build(files, folders, prefs.showAllFiles, sort, machinery, showMachinery), [files, folders, prefs.showAllFiles, sort, machinery, showMachinery]);
+  const revealedPath = revealed?.activePath === active ? revealed?.path : undefined;
+  const tree = useMemo(() => build(files, folders, prefs.showAllFiles, sort, machinery, showMachinery, revealedPath), [files, folders, prefs.showAllFiles, sort, machinery, showMachinery, revealedPath]);
   const hiddenCount = useMemo(() => (showMachinery ? 0 : hiddenFileCount(files, machinery, prefs.showAllFiles)), [files, machinery, prefs.showAllFiles, showMachinery]);
   const isFolder = useCallback((p: string) => getState().folders.includes(p), []);
 
@@ -243,6 +247,7 @@ function FolderTree({ modeSwitch }: { modeSwitch: ReactNode }) {
 
   /** Opens the folders above a file and scrolls it into view. */
   const reveal = useCallback((path: string) => {
+    setRevealed({ path, activePath: active });
     const parts = path.split('/');
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -252,11 +257,16 @@ function FolderTree({ modeSwitch }: { modeSwitch: ReactNode }) {
     });
     setSelected(new Set([path]));
     setFocus(path);
+  }, [active]);
+
+  useEffect(() => {
+    if (!revealedPath) return;
     // The window follows a reveal (t163), so the row is drawn before the scroll lands.
-    const i = visible.indexOf(path);
+    const i = flatRows.indexOf(revealedPath);
     if (i >= 0) setShownCount((n) => Math.max(n, i + 1));
-    requestAnimationFrame(() => body.current?.querySelector(`[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'nearest' }));
-  }, [visible]);
+    const frame = requestAnimationFrame(() => body.current?.querySelector(`[data-path="${CSS.escape(revealedPath)}"]`)?.scrollIntoView({ block: 'nearest' }));
+    return () => cancelAnimationFrame(frame);
+  }, [revealedPath, flatRows]);
 
   useEffect(() => {
     A.onRevealInExplorer(reveal);

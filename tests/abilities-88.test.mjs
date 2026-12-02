@@ -170,6 +170,8 @@ test('the page opens from More, the palette, Settings About and Home', () => {
   assert.ok(read('src/renderer/src/state/tabSync.ts').includes("case 'abilities': return 'What Ironleaf can do'"), 'the tab is named');
   const run = read('src/renderer/src/state/abilities.ts');
   assert.ok(run.includes("target.page === 'settings'") && run.includes('openModule(') && run.includes('runCommand('), 'Show me runs every kind of target');
+  const pageTargets = new Set(A.ABILITIES.flatMap((ability) => ability.target.kind === 'page' ? [ability.target.page] : []));
+  for (const target of pageTargets) assert.ok(run.includes(`target.page === '${target}'`), `${target} has a page opener`);
   const projects = read('src/renderer/src/views/ProjectsHome.tsx');
   assert.ok(projects.includes("label: 'Start from a template…'"), 'Projects offers starters');
   const notes = read('src/renderer/src/views/NotesPage.tsx');

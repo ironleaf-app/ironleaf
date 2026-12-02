@@ -265,7 +265,7 @@ export function AreaPage({ tab }: { tab: W.TabState }) {
     { separator: true },
     { label: 'Keep out of Today and search', icon: 'eye', checked: !!area.quiet, run: () => look({ quiet: !area.quiet }) },
     { label: 'New things go here', icon: 'pin', checked: config.home === area.id, disabled: area.quiet, run: () => void changeAreas((cfg) => ({ ...cfg, home: area.id })).catch(showError) },
-    { label: 'Hide from the side bar', icon: 'close', run: () => look({ hidden: true }) },
+    { label: 'Hide from More', icon: 'close', run: () => look({ hidden: true }) },
     { separator: true },
     { label: 'Manage areas…', icon: 'settings', run: () => openLife({ kind: 'areas' }) },
   ];

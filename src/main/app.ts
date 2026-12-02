@@ -4057,6 +4057,18 @@ reminders. */
       exported.add(result.filePath);
       return result.filePath;
     });
+    handle('export:transcript', async (name: unknown, format: unknown, text: unknown) => {
+      if ((format !== 'txt' && format !== 'vtt') || typeof text !== 'string' || !text.trim()) throw new Error('Nothing to export.');
+      const base = cleanFileName(name, 'Meeting transcript');
+      const testDir = !app.isPackaged && host.kind === 'standalone' ? process.env.NV_TEST_EXPORT_DIR : '';
+      const filename = `${base}.${format}`;
+      const options = { title: 'Export transcript', defaultPath: path.join(app.getPath('documents'), filename), filters: [{ name: format === 'vtt' ? 'WebVTT captions' : 'Text file', extensions: [format] }] };
+      const result = testDir ? { canceled: false, filePath: path.join(testDir, filename) } : await showSave(options);
+      if (result.canceled || !result.filePath) return null;
+      await fsp.writeFile(result.filePath, text, 'utf8');
+      exported.add(result.filePath);
+      return result.filePath;
+    });
     // Export a drawing (src/shared/drawing.ts; 21 Oct 2026, gap G23): as SVG (its words) or PNG (its bytes, drawn by the
     // window), written where the person picks.
     handle('export:drawing', async (name: unknown, kind: unknown, data: unknown) => {
@@ -6069,7 +6081,7 @@ reminders. */
   ai.modules = (g) => (g ? { specs: () => lifeModules.tools(), call: async (name, args, onSource) => {
     const result = await lifeModules.call({ gate: g }, name, args);
     for (const source of result.sources ?? []) onSource?.(source);
-    return result.text;
+    return result;
   }, rules: () => lifeModules.rules() } : null);
 
   // Other AI apps (src/main/agent-access.ts): the local MCP server's calls and the side chat's catalogue, every change

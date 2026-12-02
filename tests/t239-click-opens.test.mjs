@@ -247,9 +247,14 @@ async function openNote(h, name) {
 }
 
 /** One of the project page's own tabs (t255: the section bar became real tabs). */
-async function openTab(h, id) {
+async function openTab(h, id, noteFilter = 'All') {
   await h.browser.ev(`document.querySelector('[data-tab="${id}"]')?.click()`);
   await sleep(900);
+  if (id === 'notes') {
+    const filter = `[...document.querySelectorAll('#pj-panel-notes [data-section="notes"] .chip')].find(b => b.textContent.trim().startsWith(${JSON.stringify(noteFilter)}))`;
+    await tap(h, filter);
+    assert.ok(await waitFor(h, `(${filter})?.getAttribute('aria-pressed') === 'true'`, 5000), `${noteFilter} is the starting filter`);
+  }
 }
 
 /** The side bar back to its home list (a panel left open hides the room rows). */
@@ -319,6 +324,7 @@ async function runCase(h, c, tag) {
   assert.ok(Math.abs(again - before.scroll) < 80, `${c.id}: Back restores the scroll (was ${before.scroll}, now ${again})`);
   // t255: Back restores the page tab too, not just the page.
   if (c.backTab) assert.equal(await h.browser.ev(`document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab')`), c.backTab, `${c.id}: Back restores the ${c.backTab} tab`);
+  if (c.backFilter) assert.ok(await h.browser.ev(`document.querySelector('#pj-panel-notes .chips .chip[aria-pressed="true"]')?.textContent.trim().startsWith(${JSON.stringify(c.backFilter)})`), `${c.id}: Back restores the ${c.backFilter} filter`);
 }
 
 // ── The twenty references ───────────────────────────────────────────────────
@@ -439,41 +445,35 @@ const CASES = [
     },
   },
   {
-    id: '10-file-row', expect: 'totals.xlsx', backTab: 'notes',
+    id: '10-file-row', expect: 'totals.xlsx', backTab: 'notes', backFilter: 'Files',
     marker: `document.querySelector('.folder-file-view h1')?.innerText?.includes('totals.xlsx') ?? false`,
     click: `[...document.querySelectorAll('#pj-panel-notes [data-section="notes"] .trow button.t')].find((b) => (b.textContent || '').includes('totals.xlsx'))`,
     start: async (h) => {
       await openNote(h, 'Harbourline Cart Fix');
       await sleep(1500);
-      await openTab(h, 'notes');
-      await tap(h, `[...document.querySelectorAll('#pj-panel-notes [data-section="notes"] .chip')].find((b) => (b.textContent || '').includes('Files'))`);
-      await sleep(500);
+      await openTab(h, 'notes', 'Files');
       return place(h, `[...document.querySelectorAll('#pj-panel-notes [data-section="notes"] .trow button.t')].find((b) => (b.textContent || '').includes('totals.xlsx'))`, 'Harbourline Cart Fix');
     },
   },
   {
-    id: '11-pdf-row', expect: 'Shopfit Contract v2.pdf', backTab: 'notes',
+    id: '11-pdf-row', expect: 'Shopfit Contract v2.pdf', backTab: 'notes', backFilter: 'Files',
     marker: `document.querySelector('.folder-file-view h1')?.innerText?.includes('Shopfit Contract v2.pdf') && (document.querySelector('.folder-file-view iframe')?.src ?? '').includes('Shopfit%20Contract%20v2.pdf')`,
     click: `[...document.querySelectorAll('#pj-panel-notes [data-section="notes"] .trow button.t')].find((b) => (b.textContent || '').includes('Shopfit Contract v2.pdf'))`,
     start: async (h) => {
       await openNote(h, 'Harbourline Cart Fix');
       await sleep(1500);
-      await openTab(h, 'notes');
-      await tap(h, `[...document.querySelectorAll('#pj-panel-notes [data-section="notes"] .chip')].find((b) => (b.textContent || '').includes('Files'))`);
-      await sleep(500);
+      await openTab(h, 'notes', 'Files');
       return place(h, `[...document.querySelectorAll('#pj-panel-notes [data-section="notes"] .trow button.t')].find((b) => (b.textContent || '').includes('Shopfit Contract v2.pdf'))`, 'Harbourline Cart Fix');
     },
   },
   {
-    id: '12-picture-row', expect: 'shopfront.png', backTab: 'notes',
+    id: '12-picture-row', expect: 'shopfront.png', backTab: 'notes', backFilter: 'Files',
     marker: `document.querySelector('.folder-file-view h1')?.innerText?.includes('shopfront.png') && (document.querySelector('.folder-file-view img')?.src ?? '').includes('shopfront.png')`,
     click: `[...document.querySelectorAll('#pj-panel-notes [data-section="notes"] .trow button.t')].find((b) => (b.textContent || '').includes('shopfront.png'))`,
     start: async (h) => {
       await openNote(h, 'Harbourline Cart Fix');
       await sleep(1500);
-      await openTab(h, 'notes');
-      await tap(h, `[...document.querySelectorAll('#pj-panel-notes [data-section="notes"] .chip')].find((b) => (b.textContent || '').includes('Files'))`);
-      await sleep(500);
+      await openTab(h, 'notes', 'Files');
       return place(h, `[...document.querySelectorAll('#pj-panel-notes [data-section="notes"] .trow button.t')].find((b) => (b.textContent || '').includes('shopfront.png'))`, 'Harbourline Cart Fix');
     },
   },

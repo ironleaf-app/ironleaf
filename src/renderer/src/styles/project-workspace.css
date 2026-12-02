@@ -114,6 +114,10 @@
 
 .ws-sec-row {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
   border-radius: var(--r-3);
 }
 
@@ -185,27 +189,12 @@
 }
 
 .ws-sec-more {
-  position: absolute;
-  top: 5px;
-  right: 4px;
-  display: none;
+  display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
   border-radius: var(--r-2);
-  color: var(--text-muted);
-  background: var(--bg-raised);
-}
-
-.ws-sec-row:hover .ws-sec-more,
-.ws-sec-more:focus-visible,
-.ws-sec-more.menu-open {
-  display: grid;
-}
-
-.ws-sec-row:hover .ws-sec-count,
-.ws-sec-row:hover .ws-sec-alert {
-  visibility: hidden;
+  color: var(--text-faint);
 }
 
 .ws-sec-more:hover {
@@ -2204,7 +2193,6 @@ body.ws-dragging .ws-sec-row:not(.is-on) .ws-sec {
     overflow: visible;
   }
 
-  .ws-sec-more,
   .ws-outline-foot,
   .ws-hidden {
     display: none !important;

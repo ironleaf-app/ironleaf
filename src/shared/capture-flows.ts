@@ -39,6 +39,7 @@ export interface CaptureFlow {
 
 /** The most flows (each has a command, "Capture to flow 1" … "5", for its own keys). */
 export const MAX_FLOWS = 5;
+export const captureFlowCommandId = (index: number): string => `capture-flow-${index + 1}`;
 
 export const DEFAULT_FLOWS: CaptureFlow[] = [
   { id: 'log', name: 'Project log', target: 'project-log', project: '', heading: 'Log', stamp: 'date-time', kind: 'line' },

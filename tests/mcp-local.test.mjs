@@ -44,6 +44,7 @@ before(async () => {
     accessEntry,
     [
       `export { AgentAccess } from ${src('src/main/agent-access.ts')};`,
+      `export { noteBefore } from ${src('src/main/module-writes.ts')};`,
       `export { VaultIndex } from ${src('src/main/indexer.ts')};`,
       `export { Projects, ProjectHistory } from ${src('src/main/projects.ts')};`,
       `export { todayData } from ${src('src/main/today.ts')};`,
@@ -277,6 +278,7 @@ function makeHost(dataDir, overrides = {}) {
   const history = new A.ProjectHistory();
   const trashed = [];
   const writeNote = async (rel, text) => {
+    A.noteBefore(rel, files.has(rel), files.get(rel));
     files.set(rel, text);
     reindex(rel);
   };
@@ -364,6 +366,7 @@ function packOverrides(records) {
       call: async (_gate, name, a) => {
         if (name === 'testpack_records') return { text: JSON.stringify({ records }) };
         if (name === 'testpack_record_add') {
+          if (a.title === 'Unavailable record') return { text: 'This record is outside your pack access.', isError: true };
           const record = { id: `r${records.length + 1}`, title: String(a.title ?? '').trim() };
           records.push(record);
           return { text: `Added “${record.title}”.`, done: { words: `Added “${record.title}” to the test pack.` } };
@@ -451,10 +454,36 @@ test('a switched-on pack’s records list and add through the same path', async 
   const activity = (await access.state()).activity;
   assert.equal(activity.length, 1);
   assert.equal(activity[0].agentName, 'Other AI apps');
+  const unavailable = await access.asLocalMcp('testpack_record_add', { pack: 'x', title: 'Unavailable record' });
+  assert.equal(unavailable.isError, true);
+  assert.equal(words(unavailable), 'This record is outside your pack access.');
+  assert.equal(records.length, 2);
+  assert.equal((await access.state()).activity.length, 1);
   await access.setLocalMcp({ level: 'read' });
   assert.deepEqual(access.localMcpTools().filter((t) => t.name.startsWith('testpack')).map((t) => t.name), ['testpack_records']);
   const refused = await access.asLocalMcp('testpack_record_add', { pack: 'x', title: 'Third record' });
   assert.equal(words(refused), S.LOCAL_MCP_READONLY);
+});
+
+test('MCP records pack writes without storing another copy of the note', async () => {
+  const overrides = packOverrides([]);
+  const tool = 'testpack_record_add';
+  const rel = 'Notes/Pack record.md';
+  const value = '# Pack record\n\nReady for the fictional workshop.\n';
+  const { host, access } = await setup(overrides);
+  overrides.modules.call = async () => {
+    await host.writeNote(rel, value);
+    return { text: 'Saved the record.' };
+  };
+  await access.setLocalMcp({ on: true, level: 'edit' });
+  const args = { pack: 'x', title: 'Pack record' };
+  assert.ok(!(await access.asLocalMcp(tool, args)).isError);
+  assert.ok(!(await access.asLocalMcp(tool, args)).isError);
+  const { activity } = await access.state();
+  assert.equal(activity.length, 1, 'an unchanged repeat has no activity');
+  assert.equal(activity[0].tool, tool);
+  assert.equal(activity[0].canUndo, false);
+  assert.doesNotMatch(JSON.stringify(activity), /fictional workshop/);
 });
 
 test('add a task is the local server’s own: agents and the command cannot name it', async () => {

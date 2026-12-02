@@ -4,6 +4,7 @@
 // is shared/brain-graph.ts (placed, deterministic, no simulation); the canvas is lib/brain-engine.ts (the
 // still world drawn once, only pulses travelling). The app around the canvas stays in light theme.
 
+import { plural } from '../../../shared/words';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BRAIN_LENSES,
@@ -20,17 +21,19 @@ import {
   livingAreaName,
   livingAreaOf,
   livingLocal,
+  livingNeighbours,
   livingProjectOf,
   livingScope,
   orderLivingAreas,
   placeLivingCard,
 } from '../../../shared/living-graph';
-import { plural } from '../../../shared/words';
+import type { LineContext } from '../../../shared/types';
 import { BrainEngine } from '../lib/brain-engine';
 import { useGraphData } from '../state/graphData';
 import { useApp } from '../state/store';
 import { PageError } from './PageStates';
 import { isEnterKey } from '../lib/enterKey';
+import { Icon } from './Icon';
 import '../styles/brain-graph.css';
 
 /** The taken view per graph (the living graph's t69 kept views, carried to rings): the taken camera plus
@@ -137,7 +140,7 @@ function keepBrainView(key: string, kept: KeptBrainView): void {
 
 interface BrainGraphViewProps {
   revision: number;
-  onOpen(path: string, newTab: boolean): void;
+  onOpen(path: string, newTab: boolean, line?: number): void;
   designInit?: BrainDesign;
   /** Kept for the compare page's panels (both lock to their design); the default view is rings, no switcher. */
   lockDesign?: boolean;
@@ -151,6 +154,57 @@ interface BrainGraphViewProps {
   ownNames?: readonly string[];
 }
 
+function ConnectionSources({ first, second, revision, onOpen }: {
+  first: string;
+  second: string;
+  revision: number;
+  onOpen: BrainGraphViewProps['onOpen'];
+}) {
+  const [lines, setLines] = useState<LineContext[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [visible, setVisible] = useState(6);
+  useEffect(() => {
+    let current = true;
+    setLines(null);
+    setFailed(false);
+    void Promise.all([window.nv.index.backlinks(first), window.nv.index.backlinks(second)]).then(([incoming, outgoing]) => {
+      if (!current) return;
+      const matches = [...incoming.filter((entry) => entry.source === second), ...outgoing.filter((entry) => entry.source === first)];
+      const unique = new Map(matches.map((entry) => [`${entry.source}:${entry.line}`, entry]));
+      setLines([...unique.values()].sort((a, b) => a.source.localeCompare(b.source) || a.line - b.line));
+    }, () => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [first, second, revision, attempt]);
+
+  return (
+    <div className="bg-source-list" role="group" aria-label="Link passages">
+      {failed ? (
+        <button type="button" className="bg-source-passage" onClick={() => setAttempt((n) => n + 1)}>Try loading the passages again</button>
+      ) : !lines ? (
+        <span className="bg-source-status" role="status">Finding the source passages…</span>
+      ) : lines.length ? (
+        <>
+          {lines.slice(0, visible).map((entry) => (
+            <button type="button" className="bg-source-passage" key={`${entry.source}:${entry.line}`}
+              onClick={(event) => onOpen(entry.source, event.ctrlKey || event.metaKey, entry.line)}>
+              <span className="bg-source-label">{entry.sourceTitle} · {entry.prop || `line ${entry.line + 1}`}</span>
+              <span>{entry.context.trim().slice(0, 240) || 'Open the source'}</span>
+            </button>
+          ))}
+          {visible < lines.length && (
+            <button type="button" className="bg-source-passage" onClick={() => setVisible((n) => n + 6)}>
+              Show more passages ({lines.length - visible} left)
+            </button>
+          )}
+        </>
+      ) : (
+        <span className="bg-source-status">Open either record to view its connections.</span>
+      )}
+    </div>
+  );
+}
+
 export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSummary, centre = null, onCentre, compact, local, ownNames }: BrainGraphViewProps) {
   const { data, failed, reload } = useGraphData(revision);
   const settings = useApp((s) => s.settings);
@@ -160,8 +214,11 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
   const viewKey = brainViewKeyOf(compact, local, centre);
   const [lens, setLens] = useState<BrainLens>(() => keptBrainViews.get(viewKey)?.lens ?? 'all');
   const [focus, setFocus] = useState<string | null>(() => keptBrainViews.get(viewKey)?.focus ?? null);
+  const [allAreas, setAllAreas] = useState(false);
   const [showRest, setShowRest] = useState(() => keptBrainViews.get(viewKey)?.showRest ?? false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [allNeighbours, setAllNeighbours] = useState(false);
+  const [sourcePair, setSourcePair] = useState<{ from: string; to: string } | null>(null);
   const [trail, setTrail] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [cardPos, setCardPos] = useState<{ left: number; top: number } | null>(null);
@@ -213,6 +270,7 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
       onOpen: (id, newTab) => openRef.current(id, newTab),
       onSelect: (id) => {
         setSelectedId(id);
+        setAllNeighbours(false);
         if (id) setTrail((t) => (t[t.length - 1] === id ? t : [...t, id]));
         if (!id) setTrail([]);
       },
@@ -245,7 +303,8 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
   }, [lens, model]);
   useEffect(() => {
     engineRef.current?.setFocus(focus);
-  }, [focus, model]);
+    engineRef.current?.refreshOverlays();
+  }, [focus, model, allAreas]);
   useEffect(() => {
     if (canvasRef.current) canvasRef.current.dataset.design = design;
   }, [design]);
@@ -256,7 +315,7 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
     setTrail([]);
   }, [centre]);
 
-  // The card sits by its point and follows it as the camera moves; at rest the frame loop reads nothing.
+  // The card follows the selected point as the camera moves.
   // The note's own small graph keeps no card (t151): one click opens, so nothing follows.
   useEffect(() => {
     if (!selectedId || compact) {
@@ -267,12 +326,10 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
     let cur: { left: number; top: number } | null = null;
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const snap = engineRef.current?.snapshot();
-      const p = snap?.nodes.find((n) => n.id === selectedId);
-      if (!snap || !p) return;
-      const lab = snap.labels.find((l) => l.id === selectedId) ?? null;
+      const anchor = engineRef.current?.cardAnchor(selectedId);
+      if (!anchor) return;
       const box = cardRef.current?.getBoundingClientRect();
-      const next = placeLivingCard({ x: p.x, y: p.y, r: p.r }, box?.width ?? 240, box?.height ?? 200, snap.view.w, snap.view.h, compact ? 0 : 220, lab ? { x: lab.x, y: lab.y, w: lab.w, h: lab.h } : null);
+      const next = placeLivingCard(anchor.point, box?.width ?? 240, box?.height ?? 200, anchor.width, anchor.height, 220, anchor.label);
       if (!cur || cur.left !== next.left || cur.top !== next.top) {
         cur = next;
         setCardPos(next);
@@ -287,12 +344,34 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
   const byId = useMemo(() => new Map((model?.layout.nodes ?? []).map((n) => [n.id, n])), [model]);
   const cardNode = selectedId ? byId.get(selectedId) : undefined;
   const neighbours = useMemo(() => {
-    if (!selectedId || !engineRef.current || !model) return [];
-    return engineRef.current.neighbours(selectedId).map((id) => byId.get(id)).filter((n): n is NonNullable<typeof n> => !!n);
-  }, [selectedId, model, byId]);
+    if (!selectedId || !model) return [];
+    const reasonsByNeighbour = new Map<string, Set<string>>();
+    const writtenLinks = new Set<string>();
+    for (const link of data?.links ?? []) {
+      if (link.source !== selectedId && link.target !== selectedId) continue;
+      const other = link.source === selectedId ? link.target : link.source;
+      const neighbour = byId.get(other);
+      if (!neighbour) continue;
+      if (link.kind === 'link' || link.kinds?.includes('link')) writtenLinks.add(other);
+      const reasons = reasonsByNeighbour.get(other) ?? new Set<string>();
+      for (const reason of link.reasons ?? []) {
+        if (cardNode && neighbour.title === cardNode.title && reason === `${neighbour.title} links to ${cardNode.title}`) reasons.add('Written link');
+        else if (reason === `${neighbour.title} links to ${cardNode?.title}`) reasons.add('Links to this note');
+        else if (reason === `${cardNode?.title} links to ${neighbour.title}`) reasons.add('Linked from this note');
+        else reasons.add(reason);
+      }
+      if (!link.reasons?.length && link.kind === 'link') {
+        reasons.add(link.source === selectedId ? 'Linked from this note' : 'Links to this note');
+      }
+      reasonsByNeighbour.set(other, reasons);
+    }
+    return livingNeighbours(selectedId, model.layout.curves).flatMap((id) => {
+      const node = byId.get(id);
+      return node ? [{ ...node, reasons: [...(reasonsByNeighbour.get(id) ?? [])], written: writtenLinks.has(id) }] : [];
+    }).sort((a, b) => a.title.localeCompare(b.title, undefined, {numeric: true}));
+  }, [selectedId, model, byId, data, cardNode]);
   const lobes = useMemo(() => [...(model?.layout.lobes ?? [])].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)), [model]);
-  const shownLobes = lobes.slice(0, LIVING_LEGEND_SHOW);
-  const tailLobes = lobes.length - shownLobes.length;
+  const shownLobes = allAreas ? lobes : lobes.slice(0, LIVING_LEGEND_SHOW);
   const looseCount = model?.layout.loose.length ?? 0;
 
   const go = (id: string) => {
@@ -323,27 +402,33 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
         tabIndex={0}
         role="application"
         data-design={design}
-        aria-label={model ? `Brain graph of ${plural(model.layout.nodes.length, 'note')}. Arrow keys walk between linked notes, Enter opens.` : 'Brain graph'}
+        aria-label={model ? `Graph of ${plural(model.layout.nodes.length, 'note')}. Arrow keys walk between linked notes, Enter opens.` : 'Graph'}
       />
       <div ref={liveRef} className="bg-live" aria-live="polite" />
       {!compact && model && lobes.length > 0 && (
-        <div className="bg-legend" role="group" aria-label="Lobes">
-          <div className="bg-head">Lobes</div>
-          {shownLobes.map((l) => (
-            <button
-              key={l.area}
-              type="button"
-              className={`bg-row${focus === l.area ? ' is-on' : ''}`}
-              aria-pressed={focus === l.area}
-              title={focus === l.area ? `Back to the whole brain` : `Zoom into ${l.name}`}
-              onClick={() => toggleFocus(l.area)}
-            >
-              <span className="bg-dot" style={{ background: l.colour }} aria-hidden="true" />
-              <span className="bg-name">{l.name}</span>
-              <span className="bg-count">{l.count}</span>
+        <div className="bg-legend" role="group" aria-label="Areas in the graph">
+          <div className="bg-head">Areas</div>
+          <div className="bg-area-list">
+            {shownLobes.map((l) => (
+              <button
+                key={l.area}
+                type="button"
+                className={`bg-row${focus === l.area ? ' is-on' : ''}`}
+                aria-pressed={focus === l.area}
+                title={focus === l.area ? 'Back to the whole graph' : `Zoom into ${l.name}`}
+                onClick={() => toggleFocus(l.area)}
+              >
+                <span className="bg-dot" style={{ background: l.colour }} aria-hidden="true" />
+                <span className="bg-name">{l.name}</span>
+                <span className="bg-count">{l.count}</span>
+              </button>
+            ))}
+          </div>
+          {lobes.length > LIVING_LEGEND_SHOW && (
+            <button className="bg-more" type="button" aria-expanded={allAreas} onClick={() => setAllAreas((show) => !show)}>
+              {allAreas ? 'Show fewer areas' : `Show all ${plural(lobes.length, 'area')}`}
             </button>
-          ))}
-          {tailLobes > 0 && <div className="bg-more">+{plural(tailLobes, 'more lobe', 'more lobes')}</div>}
+          )}
           {looseCount > 0 && (
             <button
               type="button"
@@ -359,7 +444,7 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
           )}
           {focus && (
             <button type="button" className="bg-whole" onClick={() => setFocus(null)}>
-              Whole brain
+              Whole graph
             </button>
           )}
           <label className="bg-rest">
@@ -443,15 +528,36 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
             </div>
           )}
           {neighbours.length > 0 && (
-            <div className="bg-neighbours" aria-label="Linked notes">
-              {neighbours.slice(0, 8).map((n) => (
-                <button key={n.id} type="button" className="bg-neighbour" onClick={() => walk(n.id)} title={`Walk to ${n.title}`}>
-                  <span className="bg-dot" style={{ background: n.colour }} aria-hidden="true" />
-                  <span className="bg-name">{n.title}</span>
-                </button>
-              ))}
-              {neighbours.length > 8 && <div className="bg-more">+{neighbours.length - 8} more linked</div>}
+            <div className="bg-neighbours" role="group" aria-label="Linked notes">
+              {(allNeighbours ? neighbours : neighbours.slice(0, 8)).map((n) => {
+                const sourcesOpen = sourcePair?.from === cardNode.id && sourcePair.to === n.id;
+                return (
+                  <div key={n.id}>
+                    <div className="bg-neighbour-row">
+                      <button type="button" className="bg-neighbour" onClick={() => walk(n.id)} title={`Walk to ${n.title}`}>
+                        <span className="bg-dot" style={{ background: n.colour }} aria-hidden="true" />
+                        <span className="bg-connection">
+                          <span className="bg-name">{n.title}</span>
+                          {n.reasons.length > 0 && <span className="bg-reasons">{n.reasons.join(' · ')}</span>}
+                        </span>
+                      </button>
+                      {n.written && (
+                        <button type="button" className="bg-show-source" aria-expanded={sourcesOpen} aria-label={`Link passages for ${n.title}`}
+                          title="Show link passages" onClick={() => setSourcePair(sourcesOpen ? null : { from: cardNode.id, to: n.id })}>
+                          <Icon name="link" size={14} />
+                        </button>
+                      )}
+                    </div>
+                    {sourcesOpen && <ConnectionSources first={cardNode.id} second={n.id} revision={revision} onOpen={onOpen} />}
+                  </div>
+                );
+              })}
             </div>
+          )}
+          {neighbours.length > 8 && (
+            <button type="button" className="bg-more-connections" aria-expanded={allNeighbours} onClick={() => setAllNeighbours((show) => !show)}>
+                {allNeighbours ? 'Show fewer' : `Show all ${plural(neighbours.length, 'connection')}`}
+            </button>
           )}
           <div className="bg-card-actions">
             <button type="button" className="bg-card-open" onClick={(e) => openRef.current(cardNode.id, e.ctrlKey || e.metaKey)}>Open</button>

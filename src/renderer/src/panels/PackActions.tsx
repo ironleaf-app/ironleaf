@@ -76,6 +76,10 @@ export default function PackActions({ root, draft, request }: { root: string; dr
         else args[key] = value;
       }
       const result = await window.nv.ai.packAction(root, tool.name, args);
+      if (result.error && !result.changes) {
+        setError(result.error);
+        return;
+      }
       if (draft) setSubmitted(true);
       setHistory(prev => [{ title: tool.title, result }, ...prev].slice(0, 8));
       moduleChanged(); void loadNotes();
@@ -135,7 +139,7 @@ export default function PackActions({ root, draft, request }: { root: string; dr
     </form>
     {error && <p role="alert">{error}</p>}
     <div aria-live="polite">{history.map(({ title, result }, i) => <div className="chat-pack-result" key={result.changes?.turnId ?? i}>
-      <strong>{title}</strong><p>{result.text}</p>
+      <strong>{title}</strong><p role={result.error ? 'alert' : undefined}>{result.text}</p>
       {[...new Set([...(result.changes?.paths ?? []), ...result.sources.map(s => s.path)])].map(path => <button key={path} className="text-button" onClick={() => openPath(path)}>{path}</button>)}
       {result.changes && <button type="button" className="button small" disabled={busy} onClick={() => void undo(result.changes!.turnId)}>Undo change</button>}
     </div>)}</div>

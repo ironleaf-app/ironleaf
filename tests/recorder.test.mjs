@@ -344,6 +344,20 @@ function mainSide(deps = {}) {
 }
 const wav = () => R.encodeWav(speech(1, 16000), 16000);
 
+test('the speech connection skips silent PCM even after a retry, and receives non-silent or unrecognised audio', async () => {
+  const heard = [];
+  const { handlers } = mainSide({ extra: { transcribe: async (audio) => { heard.push(audio); return { text: 'Heard.' }; } } });
+  const transcribe = handlers['recorder:transcribe'];
+  const silent = R.wavOfPcm(Uint8Array.from([0, 0, 255, 255, 1, 0]));
+  assert.deepEqual(await transcribe(silent, 'audio/wav'), { text: '' });
+  assert.deepEqual(await transcribe(silent, 'audio/wav'), { text: '' });
+  assert.equal(heard.length, 0);
+  const nonSilent = R.wavOfPcm(Uint8Array.from([0, 0, 2, 0]));
+  assert.deepEqual(await transcribe(nonSilent, 'audio/wav'), { text: 'Heard.' });
+  assert.deepEqual(await transcribe(new Uint8Array(silent.byteLength), 'audio/webm'), { text: 'Heard.' });
+  assert.equal(heard.length, 2);
+});
+
 test('the main side: each piece written down by the host app (stubbed), refusals, offline and slowness in words', async () => {
   const got = [];
   const { handlers, r } = mainSide({
