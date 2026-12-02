@@ -38,6 +38,8 @@ export const LATEST_URL = `${UPDATE_ORIGIN}/download/latest.json`;
 export const DOWNLOAD_PAGE = `${UPDATE_ORIGIN}/download/`;
 const PAID_UPDATE_PATH = '/api/v1/updates';
 const PAID_DOWNLOAD_PAGE = `${UPDATE_ORIGIN}/account/billing/#updates`;
+const SIGN_UP_FOR_UPDATES = `${UPDATE_ORIGIN}/pricing/#supporter`;
+const PUBLIC_NOTICE_URL = `${UPDATE_ORIGIN}/download/update-notice.json`;
 // ┌───────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 // │ PLACEHOLDER — REPLACE AT RELEASE. The public half of the release key that signs latest.json (Ed25519, SPKI     │
 // │ PEM). Set: latest.json is used only with a valid latest.json.sig (tools/update-sign.mjs), so the SHA-256 of     │
@@ -678,6 +680,21 @@ export class UpdateChecker {
     return assetUrl({ file }, this.site, this.d.paidFeed ? PAID_UPDATE_PATH : '/download');
   }
 
+  private async readRelease(url: string, response: ResponseLike, signal: AbortSignal): Promise<LatestInfo> {
+    if (!response.ok) throw new Error(`the site answered ${response.status}`);
+    const text = (await readCapped(response, MAX_LATEST_BYTES)).toString('utf8');
+    const key = this.d.updateKeyPem ?? UPDATE_PUBLIC_KEY_PEM;
+    if (key) {
+      const sig = await this.d.fetch(`${url}.sig`, { signal, redirect: 'error', cache: 'no-store', headers: { accept: 'application/jose' } });
+      if (!sig.ok) throw new Error(`the release has no signature (${sig.status})`);
+      const signature = (await readCapped(sig, MAX_LATEST_BYTES * 2)).toString('utf8');
+      if (!(await verifyLatestSignature(text, signature, key))) throw new Error('the release signature does not match');
+    }
+    const release = parseLatest(text);
+    if (!release) throw new Error('the answer was not a release description');
+    return release;
+  }
+
   private get dir(): string | null {
     return this.d.updateDir ?? null;
   }
@@ -834,6 +851,7 @@ export class UpdateChecker {
         // moves on to the next); a stand-in given for the checks is the only one read.
         const sites: { origin: string | null; url: string }[] = this.d.latestUrl ? [{ origin: null, url: this.d.latestUrl }] : (this.d.origins ?? UPDATE_ORIGINS).map((origin) => ({ origin, url: `${origin}/download/latest.json` }));
         let latest: LatestInfo | null = null;
+        let access: UpdateState['access'];
         let answered: string | null = null;
         const failures: string[] = [];
         for (const site of sites) {
@@ -842,22 +860,15 @@ export class UpdateChecker {
           try {
             const res = await this.d.fetch(site.url, { signal: controller.signal, redirect: 'error', cache: 'no-store', headers: { accept: 'application/json' } });
             if (this.d.paidFeed && (res.status === 401 || res.status === 403)) {
-              this.access = res.status === 401 ? 'sign-in' : 'paid-plan';
+              access = res.status === 401 ? 'sign-in' : 'paid-plan';
+              this.access = access;
               if (this.stage === 'idle') this.latest = null;
-              return this.changed();
+              const notice = await this.d.fetch(PUBLIC_NOTICE_URL, { signal: controller.signal, redirect: 'error', cache: 'no-store', headers: { accept: 'application/json' } });
+              const { version, date, notes } = await this.readRelease(PUBLIC_NOTICE_URL, notice, controller.signal);
+              latest = { version, date, notes };
+            } else {
+              latest = await this.readRelease(site.url, res, controller.signal);
             }
-            if (!res.ok) throw new Error(`the site answered ${res.status}`);
-            const text = (await readCapped(res, MAX_LATEST_BYTES)).toString('utf8');
-            const pem = this.d.updateKeyPem ?? UPDATE_PUBLIC_KEY_PEM;
-            if (pem) {
-              const sigRes = await this.d.fetch(`${site.url}.sig`, { signal: controller.signal, redirect: 'error', cache: 'no-store', headers: { accept: 'application/jose' } });
-              if (!sigRes.ok) throw new Error(`the release has no signature (${sigRes.status})`);
-              // The signature carries latest.json itself (base64url) plus a short header.
-              const sig = (await readCapped(sigRes, MAX_LATEST_BYTES * 2)).toString('utf8');
-              if (!(await verifyLatestSignature(text, sig, pem))) throw new Error('the release signature does not match');
-            }
-            latest = parseLatest(text);
-            if (!latest) throw new Error('the answer was not a release description');
             answered = site.origin;
             break;
           } catch (err) {
@@ -876,7 +887,7 @@ export class UpdateChecker {
           this.readyLatest = null;
         }
         this.latest = latest;
-        this.access = undefined;
+        this.access = access;
         this.stored.checkedAt = new Date(this.d.now?.() ?? Date.now()).toISOString();
         await this.save();
       } catch (err) {
@@ -931,7 +942,8 @@ export class UpdateChecker {
   }
 
   async openDownloadPage(): Promise<void> {
-    await this.d.openExternal(this.d.paidFeed ? PAID_DOWNLOAD_PAGE : `${this.site}/download/`);
+    const page = this.d.paidFeed ? (this.access ? SIGN_UP_FOR_UPDATES : PAID_DOWNLOAD_PAGE) : `${this.site}/download/`;
+    await this.d.openExternal(page);
   }
 
   /** The Update button (or the automatic download): download, check, put in place, then "Restart to update".
@@ -1339,7 +1351,7 @@ export function startUpdateCheck(managed?: ManagedUpdates, getAccessToken?: () =
         platform: process.platform,
         fetch: async (url, init) => {
           const headers = new Headers(init?.headers);
-          if (paidFeed) {
+          if (paidFeed && url !== PUBLIC_NOTICE_URL && url !== PUBLIC_NOTICE_URL + '.sig') {
             if (!url.startsWith(`${UPDATE_ORIGIN}${PAID_UPDATE_PATH}/`)) throw new Error('Invalid official update address.');
             const token = await getAccessToken!();
             if (!token) return new Response(null, { status: 401 }) as unknown as Awaited<ReturnType<FetchLike>>;

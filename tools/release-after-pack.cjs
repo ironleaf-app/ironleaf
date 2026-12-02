@@ -14,7 +14,7 @@ exports.default = async function afterPack(context) {
   if (!tools) throw new Error('release-after-pack: NV_BUILDTOOLS is not set (tools/release.mjs sets it).');
   const ResEdit = await require(require.resolve('resedit/cjs', { paths: [tools] })).load();
   const version = context.packager.appInfo.version;
-  const [major, minor, patch] = version.split('.').map(Number);
+  const [major, minor, patch] = version.split('-')[0].split('.').map(Number);
   const executable = ResEdit.NtExecutable.from(readFileSync(exe));
   const resource = ResEdit.NtExecutableResource.from(executable);
   const infos = ResEdit.Resource.VersionInfo.fromEntries(resource.entries);
