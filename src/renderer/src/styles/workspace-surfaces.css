@@ -56,12 +56,12 @@
 :is(.nv-page-scroll, .nv-page-frame) header.nv-page-head .nv-page-icon {
   width: 2.75rem;
   height: 2.75rem;
-  color: var(--workspace-paper);
-  background: var(--workspace-ink);
+  color: var(--text-strong);
+  background: var(--workspace-selection);
 }
 .places-list .srow.on, .places-list .srow[aria-current='page'] {
-  background: var(--workspace-ink);
-  color: var(--workspace-paper);
+  background: var(--workspace-selection);
+  color: var(--text-strong);
 }
 .places-list .srow[aria-current='page'] :is(svg, .ct) { color: inherit; }
 .w2b-meetings .meeting-entry.meeting-brief {
@@ -113,23 +113,21 @@
   overflow-wrap: anywhere;
 }
 
-/* Distinct elevations for the frame, page, working sheet and floating tools. */
+/* Chrome, content, and selection are separate roles in every palette. */
 :root {
-  --workspace-surface: color-mix(in oklab, var(--bg-raised) 90%, var(--accent-text));
-  --workspace-line: color-mix(in oklab, var(--border) 76%, var(--accent-text));
-  --workspace-edge: inset 0 1px 0 color-mix(in oklab, var(--bg-raised) 75%, transparent);
+  --workspace-surface: var(--bg-soft);
+  --workspace-selection: var(--sel);
+  --workspace-line: var(--border);
 }
 .sidebar.left:is(.places-side,.side,.rail) {
-  background: linear-gradient(165deg, var(--workspace-surface), var(--bg-side) 70%);
+  background: var(--bg-side);
 }
 .pj-folio .pj-stickhead .nv-hero {
-  background: linear-gradient(108deg, var(--workspace-surface), var(--bg-raised) 78%);
+  background: var(--bg-raised);
   border: 1px solid var(--workspace-line);
-  border-inline-start: 3px solid var(--accent-text);
   border-radius: var(--r-4);
-  padding: clamp(.85rem, 1.45vw, 1.5rem);
+  padding: clamp(var(--space-4), 1.45vw, var(--space-5));
   margin-block: var(--space-4);
-  box-shadow: var(--workspace-edge);
 }
 /* Settings navigation is a separate inset surface. Keep a gutter outside it
    and space inside it for the search field and keyboard focus rings. */
@@ -140,8 +138,7 @@
   padding: var(--space-3);
   border: 1px solid var(--workspace-line);
   border-radius: var(--r-4);
-  background: linear-gradient(155deg, var(--workspace-surface), var(--bg-side));
-  box-shadow: var(--workspace-edge);
+  background: var(--workspace-surface);
   max-height: calc(100dvh - 8rem);
   overflow-y: auto;
   scrollbar-width: thin;
@@ -160,14 +157,14 @@
 }
 .settings-page .workspace-settings-head .setting-words { margin: .45em 0 0; max-width: 76ch; }
 .settings-page nav.settings-nav .set-nav-group > button[aria-current='page'] {
-  background: var(--workspace-ink);
-  color: var(--workspace-paper);
+  background: var(--workspace-selection);
+  color: var(--text-strong);
 }
 .nv-page-head .nv-page-name { text-wrap: balance; }
 .nv-page-head .nv-page-count, .nv-tab-count, .ms-part-count { font-variant-numeric: tabular-nums; }
 .settings .ms-list .packrow.is-on {
   border-inline-start-color: var(--accent-text);
-  background: linear-gradient(115deg, var(--workspace-surface), var(--bg-raised) 75%);
+  background: var(--workspace-surface);
 }
 :root :is(.pj-tile,.needs-card,.rm-tile,.wmt-series-card):is(:hover,:active) { transform: none; }
 .pb-card-open:is(:hover,:focus-visible) .pb-front { transform: none; }
@@ -182,6 +179,17 @@
 .note-view .reading-body a { text-underline-offset: .2em; text-decoration-thickness: max(1px,.07em); }
 .sidebar.right .chat-input:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
 .sidebar.right .chat-turn.user { background-color: var(--workspace-surface); border-radius: var(--r-3); }
+.chat-workflows { margin-block-start: var(--space-4); }
+.chat-workflows h3 { margin: 0 0 var(--space-2); font-size: var(--fs-small); color: var(--text-strong); }
+.chat-workflow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  width: 100%;
+}
+.chat-workflow > svg { color: var(--accent-text); margin-block-start: var(--space-0); }
+.chat-workflow strong { display: block; color: var(--text-strong); }
 .overlay :is(.dialog,.picker), .menu[role='menu'], .page-icon-picker, .acct-menu {
   border-color: var(--workspace-line);
   box-shadow: var(--e-3);
@@ -207,9 +215,10 @@
   box-shadow: var(--e-3);
 }
 .nv-split-side .nv-detail-head {
-  background: linear-gradient(110deg,var(--workspace-surface),var(--bg-raised));
-  border-radius: var(--r-3);
-  padding: var(--space-3);
+  background: transparent;
+  border-block-end: 1px solid var(--workspace-line);
+  border-radius: 0;
+  padding: 0 0 var(--space-3);
 }
 .overlay :is(.dialog,.dlg) .dialog-actions {
   flex-wrap: wrap;
@@ -225,8 +234,6 @@
   .settings-nav [aria-current='page'], .places-list [aria-current='page'] { outline: 1px solid currentColor; outline-offset: -2px; }
 }
 .note-view:not(.mode-source) .note-head .inline-title {
-  border-inline-start: 3px solid var(--accent-text);
-  padding-inline-start: var(--space-3);
   letter-spacing: -.035em;
 }
 .note-view:not(.mode-source) .note-head .inline-title:focus-visible {

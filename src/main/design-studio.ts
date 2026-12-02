@@ -10,7 +10,7 @@
 import { randomBytes } from 'node:crypto';
 import type { BrandKit } from '../shared/assets';
 import type { BrandContent } from '../shared/brand-document';
-import { blocksShown, designReference, referenceDirection, designAsk, designJudgeOnly, designRewrite, readScores, designChange, designPage, designSystem, designTheme, officeTheme, kindInfo, readDesign, DESIGN_FORMATS, type DesignFormat, type DesignKind, type DesignKindInfo, type DesignReport, type DesignTheme, type DesignViewOut } from '../shared/design-doc';
+import { blocksShown, designReference, referenceDirection, designAsk, designJudgeOnly, designRewrite, readScores, designChange, designPage, designSystem, designTheme, officeTheme, kindInfo, readDesign, DESIGN_EXPORT_BLOCKERS, DESIGN_FORMATS, type DesignFormat, type DesignKind, type DesignKindInfo, type DesignReport, type DesignTheme, type DesignViewOut } from '../shared/design-doc';
 import { designDocx } from './design-export/docx';
 import { designPptx } from './design-export/pptx';
 import { designXlsx, hasSheetContent } from './design-export/xlsx';
@@ -206,7 +206,7 @@ export class DesignStudio {
   }
 
   private checkExport(d: Design, measured: DesignReport): void {
-    const broken = measured.problems?.find(p => ['over', 'overlap', 'count', 'block'].includes(p.kind));
+    const broken = measured.problems?.find(p => DESIGN_EXPORT_BLOCKERS.includes(p.kind));
     if (broken) throw new Error(`Design needs a layout correction on page ${broken.page}: ${broken.words}`);
     if (!measured.pages || (d.kind.pages && measured.pages !== d.kind.pages)) throw new Error('The page count does not match the document format. Revise the layout before saving.');
   }

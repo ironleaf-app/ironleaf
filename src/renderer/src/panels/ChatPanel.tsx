@@ -42,6 +42,12 @@ import '../styles/search-ask-87.css';
 
 const PackActions = lazy(() => import('./PackActions'));
 
+const WORKFLOWS: { skill: string; title: string; detail: string; icon: IconName; prompt: string; needsNote?: boolean }[] = [
+  { skill: 'workspace-briefing', title: 'Review the week', detail: 'Changes, decisions and next actions, with sources.', icon: 'calendar', prompt: 'Use the workspace-briefing skill to review the past week. Link the sources for what changed, which decisions are due and who owns the next actions. Return the briefing here.' },
+  { skill: 'dashboards-and-canvases', title: 'Plan a live dashboard', detail: 'Choose linked panels for a project or pack.', icon: 'views', prompt: 'Use the dashboards-and-canvases skill to propose a live dashboard for this project or pack. Recommend sources and explain what each panel would show. Wait before saving it.' },
+  { skill: 'designed-documents', title: 'Brief a designed document', detail: 'Set the audience, decision and evidence order.', icon: 'file', prompt: 'Use the designed-documents skill to draft a design brief from this note. Recommend a format, identify the reader and decision, and order the supporting evidence. Return the brief here before creating a file.', needsNote: true },
+];
+
 /** An answer's words, with its cited passages and links (4 Nov 2026, p9-one-ask: the floating Ask card is gone, so only the panel shows it). */
 export function Answer({ message, onOpenLink }: { message: ChatMessage; onOpenLink(target: string, newTab: boolean): void }) {
   // Drawn again when notes change: links to notes the answer itself made are found once they're listed.
@@ -525,6 +531,7 @@ export function ChatPanel({ tab }: { tab: TabState }) {
   const noteType = note ? notes.find((n) => n.path === note)?.props?.type : undefined;
   const hasProjects = notes.some((n) => isProjectProps(n.props));
   const suggestions: string[] = suggestQuestions({ title: note ? A.titleOf(note) : undefined, type: typeof noteType === 'string' ? noteType : undefined, hasProjects });
+  const workflows = chat.scope === 'chat' || !prefsNow.chatSuggestions || !canEdit ? [] : WORKFLOWS.filter((w) => (!w.needsNote || note) && !prefsNow.skillsOff.includes(w.skill));
   const openNote = (path: string, newTab: boolean) => A.openPath(path, { where: newTab ? 'tab' : 'current' });
 
   const canAttach = !notReady && canEdit;
@@ -627,6 +634,22 @@ export function ChatPanel({ tab }: { tab: TabState }) {
                     ? 'Ask about your notes instead.'
                     : 'Ask about your notes, or ask for something done: set up a project, tidy a folder, list what’s in a folder on this PC. Whatever it changes, you can undo.'}
             </p>
+            {workflows.length > 0 && (
+              <section className="chat-workflows" aria-label="Assistant workflows">
+                <h3>Start a workflow</h3>
+                <div className="chat-suggestions">
+                  {workflows.map((w) => (
+                    <button key={w.skill} type="button" className="chat-suggestion chat-workflow" onClick={() => {
+                      setDraft((current) => current.trim() ? `${current.trimEnd()}\n\n${w.prompt}` : w.prompt);
+                      input.current?.focus();
+                    }}>
+                      <Icon name={w.icon} size={16} />
+                      <span><strong>{w.title}</strong>{w.detail}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
             <div className="chat-suggestions">
               {(prefsNow.chatSuggestions ? suggestions : []).map((s) => (
                 <button

@@ -292,7 +292,7 @@ function usedValues(rows: ViewRow[], field: string): string[] {
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 50).map(([w]) => w);
 }
 
-function Cell({ row, field, label: heading, kind, canEdit, editing, setEditing, write, suggest }: { row: ViewRow; field: string; label: string; kind: PropKind; canEdit: boolean; editing: boolean; setEditing(on: boolean): void; write: WriteProp; suggest?(): string[] }) {
+export function Cell({ row, field, label: heading, kind, canEdit, editing, setEditing, write, suggest }: { row: ViewRow; field: string; label: string; kind: PropKind; canEdit: boolean; editing: boolean; setEditing(on: boolean): void; write: WriteProp; suggest?(): string[] }) {
   const value = valueOf(row, field);
   const label = `${heading} of ${row.title}`;
   // Back on the cell after editing, so the keys carry on from where they were.

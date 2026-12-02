@@ -232,7 +232,7 @@ test('in Chromium: a hostile layout comes out clean, the blocks and logo are pla
 <div class="x" onmouseover="alert(1)">cover words</div><footer class="nv-foot"><span>Q3</span><nv-page-number></nv-page-number></footer></section>
 <section class="page" style="padding:var(--sp-7)"><div class="figures" style="display:flex;width:60mm"><div><b>$184,000,000</b><span>Budget</span></div></div><div style="height:300mm">tall</div><p><b>Bold start.</b> and the rest of the words past the edge</p></section>
 <section class="page" style="padding:var(--sp-7)"><header style="background:var(--accent);height:20mm"></header><h1 style="margin-top:-12mm">Title into the band</h1><nv-logo role="onDark" style="height:10mm"></nv-logo><table><tr><th style="color:var(--muted)">Grey on the band</th></tr></table><nv-block ref="b1"></nv-block><nv-block ref="b1"></nv-block><nv-block ref="b9"></nv-block></section>
-<section class="page"><p>the last page</p><p style="width:15mm">Decision needed: the board approves the budget and the lease by 6 December.</p><div style="position:absolute;bottom:4mm;left:20mm">under the foot</div><h2>Action register</h2><footer class="nv-foot" style="position:absolute;left:16mm;right:16mm;bottom:3mm"><span>Q3</span></footer></section>`;
+<section class="page"><p>the last page</p><p style="width:15mm">Decision needed: the board approves the budget and the lease by 6 December.</p><div style="height:5mm;overflow:hidden"><p>Visible line<br>Evidence clipped by the panel</p></div><svg viewBox="0 0 100 40" style="position:absolute;top:30mm;left:-10mm;width:25mm;height:10mm"><rect width="100" height="40"/></svg><div style="position:absolute;bottom:4mm;left:20mm">under the foot</div><h2>Action register</h2><footer class="nv-foot" style="position:absolute;left:16mm;right:16mm;bottom:3mm"><span>Q3</span></footer></section>`;
   const layout = D.readDesign(raw);
   assert.ok(layout);
   // The page's own script must also hold against what the string pass let through, so a layout straight from the AI
@@ -283,12 +283,15 @@ test('in Chromium: a hostile layout comes out clean, the blocks and logo are pla
     assert.match(words, /^3:contrast:words that did not read on their background \("Grey on the band"\): set in white/m);
     assert.match(words, /^4:narrow:words squeezed into a column 15 mm wide, about 9 characters a line \("Decision needed/m, `${name}: a squeezed column is named\n${words}`);
     assert.match(words, /^4:over:content runs under the footer \("under the foot"\)/m, `${name}: words under the footer are named\n${words}`);
+    assert.match(words, /^4:over:content is clipped inside its own box \("Visible lineEvidence clipped by the panel"\)/m);
+    assert.match(words, /^4:over:content runs past the left edge and is cut off/m);
     assert.match(words, /blocks placed more than once.*b1/);
     assert.match(words, /blocks b2 were never placed/);
     assert.match(words, /Move the trailing heading "Action register"/);
     assert.match(words, /Compose this running section as individual designed pages/);
     assert.deepEqual(report.unused, ['b2']);
     assert.equal(report.boxes.length, 5);
+    assert.ok(report.problems.findIndex((p) => p.kind === 'narrow') > report.problems.findIndex((p) => p.page === 4 && p.kind === 'over'), 'export blockers show before visual warnings');
     if (name === 'scrubbed') {
       const pdf = await browser.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 });
       const bytes = Buffer.from(pdf.result.data, 'base64').toString('latin1');

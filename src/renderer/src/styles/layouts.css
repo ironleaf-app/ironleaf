@@ -594,8 +594,9 @@
 
 .ly-streams {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-3);
+  align-items: start;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -603,9 +604,9 @@
 
 .ly-stream {
   display: grid;
-  gap: 10px;
+  gap: var(--space-3);
   align-content: start;
-  padding: var(--space-3) 14px;
+  padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--r-4);
   background: var(--bg);
@@ -616,7 +617,7 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 6px var(--space-2);
+  gap: var(--space-1) var(--space-2);
 }
 
 /* The name keeps a readable width: a long status ("Drafted (out of date)") goes under it rather than squeezing it. */

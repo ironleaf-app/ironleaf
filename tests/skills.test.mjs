@@ -251,10 +251,13 @@ test('an AI connected over MCP gets the skills as prompts, and is told about the
   assert.match(init.result.instructions, /skill_use/);
   const listed = (await rpc('prompts/list')).result.prompts;
   assert.ok(listed.some((p) => p.name === 'board-report' && p.title === 'Board report'));
+  assert.ok(listed.some((p) => p.name === 'workspace-briefing' && p.title === 'Workspace briefing'));
   assert.ok(!listed.some((p) => p.name === 'secret-skill'));
   const got = (await rpc('prompts/get', { name: 'board-report', arguments: { task: 'The March report' } })).result;
   assert.match(got.messages[0].content.text, /Lead with cash[\s\S]*The job: The March report/);
   assert.match(words(await access.asLocalMcp('skill_use', { name: 'meeting-minutes' })), /decisions first/, 'skill_use at Read only');
+  const briefing = (await rpc('prompts/get', { name: 'workspace-briefing', arguments: { task: 'Review the week' } })).result;
+  assert.match(briefing.messages[0].content.text, /link the source[\s\S]*Review the week/i);
   const save = await access.asLocalMcp('skill_save', { name: 'x', description: 'd', instructions: 'i' });
   assert.ok(save.isError, 'saving a skill needs Read and write');
   setOff(['board-report']);

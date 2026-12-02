@@ -129,14 +129,18 @@ Use this when the person wants something that looks designed: a report, a one-pa
 slides, from a note, in their brand.
 
 ## How
-1. Find the note with the words (or write it first). The design uses every word of the note: what isn't in the note
-   won't be on the page, so get the note right before designing.
-2. Call design_document with the note, the kind, and a brief in their words: who it is for, what to lead with, the tone.
-   A good brief: "For the board. Lead with the funding ask and the three risks. Confident, not salesy."
-3. Say it takes a minute or two. It is laid out by the AI, printed, looked at page by page and fixed.
-4. Format: pdf by default; pptx for slides in PowerPoint, docx for Word, xlsx for the note's tables and figures.
-5. Hand it over with its link and page count. To change it, they open Design with AI on the note and say the change in
-   words ("make the cover darker", "put the costs table first").
+1. Read the source with note_read. Find linked evidence with connected_to and read the parts that support material claims.
+   Identify the audience, decision, date range and source of each figure. Keep approvals, proposals and open decisions separate.
+2. Plan the read before laying out the pages. Give each page a question to answer. Put the decision and primary evidence first,
+   detailed evidence after it, and the next step with an owner and date where known. Preserve every source block for a report.
+   For a short format, choose the evidence that serves the decision and keep the full material in the linked source note.
+3. Call design_document with the note, kind and a brief that gives the reader, decision and evidence priority.
+   A good brief: "For the board. Lead with the funding ask, then compare the options on one table. Mark pending figures."
+   Attach the result to the source note. For multiple sources, use a synthesised note with links if saving a new note is requested.
+4. Use pdf for distribution, pptx for editable slides and docx for editable documents. Use xlsx for the note's tables and figures.
+   A plain print of the note is a different tool. Use it when the person asks for a plain export.
+5. Treat the design tool’s layout errors as work to fix. Revise the brief to give content room, group a heading with its evidence,
+   or use a format that can hold the detail. Give the attachment link, format and reported page count only after the save succeeds.
 
 ## Which kind
 - report: a designed cover, then every word, with headings, figures and tables.
@@ -148,11 +152,31 @@ slides, from a note, in their brand.
 
 ## What makes it good (tell the brief, when it helps)
 - One clear point per page; the biggest type for the most important thing.
+- Keep a heading with its first supporting item, a chart with its caption, and a number with its unit and date.
+- Give tables room to wrap, repeat headers at page breaks and keep content clear of the footer. Add a page before shrinking type.
 - A few colours from the brand kit, used for meaning (one accent for what matters), never decoration.
 - Generous, even spacing; aligned edges; no boxes inside boxes; no stripes down the side of cards.
 - Real figures with their source; never invented numbers or stock phrases.
 - Without a brand kit it comes out plain and neutral; a brand kit (Settings, or brand_kit_set) puts their logo, colours
   and fonts on everything.
+`;
+
+const WORKSPACE_BRIEFING = `# Workspace briefing
+
+Use this for a weekly review, handover, or a linked briefing across projects, meetings, people and packs.
+
+1. Establish the scope and period from the request. Use vault_overview or projects_list for a workspace request, or vault_search
+   and note_read to resolve a named source. Use ironleaf_guide and the current tool list for other packs. Read only the relevant
+   records in the available scope. A pack being listed in the guide does not grant access to its records.
+2. Use project_get and connected_to for owners, risks, workstreams, key dates and their relationships. Use tasks_list and
+   meeting_items for open actions and decisions. A task already filed from a meeting is one action, with two sources.
+3. Lead with what changed, what needs a decision and what happens next. Group actions by owner and due date. Mark missing
+   owners, unclear dates and conflicting sources explicitly. Link the source next to each consequential finding using its returned path.
+4. For a read-only briefing, return it in the conversation. If asked to save a briefing, use note_create or note_append as appropriate.
+   If asked for a live dashboard or a document, load the matching skill before building it. Keep existing records intact unless a
+   specific edit was requested and allowed in this connection.
+5. Read a saved note or board back before reporting success. Say what was actually created or changed, with its link, and flag
+   anything that still needs review. Keep an outgoing message as a draft until its send was explicitly requested and allowed.
 `;
 
 const MINUTES = `# Meeting minutes
@@ -278,6 +302,13 @@ description: Monthly board report for the bakery. Use when asked for the board r
 
 /** The skills built into Ironleaf, by name. */
 export const BUILT_IN_SKILLS: readonly BuiltIn[] = [
+  {
+    name: 'workspace-briefing',
+    title: 'Workspace briefing',
+    about: 'Reviews linked work across projects, meetings, people and packs.',
+    description: 'Use for a weekly review, a handover, or a briefing across the workspace. Finds what changed, what needs a decision and what is next, with sources.',
+    body: WORKSPACE_BRIEFING,
+  },
   {
     name: 'dashboards-and-canvases',
     title: 'Dashboards and canvases',
