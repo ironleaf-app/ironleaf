@@ -18,10 +18,12 @@ before(async () => {
 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
-test('the bundled CHANGELOG.md: every release with its date and notes, newest first, this version on top', () => {
+test('the bundled CHANGELOG.md includes the build version and sorts full releases above their bridges', () => {
   const list = H.parseChangelog(readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'));
   assert.ok(list.length >= 5);
-  assert.equal(list[0].version, JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version, 'the version being built is on top');
+  const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+  assert.ok(list.some((entry) => entry.version === version), 'the changelog covers the build version');
+  assert.equal(list[0].version, version.replace(/-bridge$/, ''), 'the newest full release is on top');
   const v2 = list.find((e) => e.version === '2.0.0');
   assert.ok(v2, '2.0.0 is in the history');
   assert.equal(v2.date, '2026-11-20');
