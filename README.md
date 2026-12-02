@@ -100,9 +100,9 @@ From an enabled pack, open **Pack settings** for its own controls or **Pack acti
 
 Download the free Community build for Windows or Linux from the
 [Ironleaf website](https://ironleaf.kaitiaki-it.com/download/).
-Official updates are included with a paid plan. Sign in to your
-[Ironleaf account](https://ironleaf.kaitiaki-it.com/account/billing/#updates) for the first paid-channel installer.
-After installing it, sign in under **Settings › Account and plan** for in-app updates.
+Official updates are included with a paid plan. Sign in under **Settings › Account and plan** to receive updates
+in the app. Older installations receive a one-time compatibility update automatically.
+Paid users can also get an installer from their [Ironleaf account](https://ironleaf.kaitiaki-it.com/account/billing/#updates).
 [GitHub releases](https://github.com/ironleaf-app/ironleaf/releases) carry the release notes and corresponding source.
 
 ## Build from source

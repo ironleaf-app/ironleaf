@@ -37,7 +37,7 @@ const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
 // --version x.y.z builds that version without touching package.json (the update tests build two versions side by
 // side); never with --publish, so the website only ever gets the committed version.
 const version = value('--version') ?? pkg.version;
-if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`version ${version} is not x.y.z.`);
+if (!/^\d+\.\d+\.\d+(?:-bridge)?$/.test(version)) fail(`version ${version} is not x.y.z or x.y.z-bridge.`);
 if (value('--version') && (has('--publish') || has('--publish-only'))) fail('--version is for test builds: it cannot be published.');
 // --test-identity: the same app installed under another name and installer id ("Ironleaf Update Test", no
 // shortcuts), marked in its package.json so the app takes no links, Open with or PATH (src/main/windows-entry.ts): a
@@ -218,7 +218,7 @@ function builderConfig(platform) {
   const config = {
     ...base,
     electronVersion,
-    buildVersion: `${version}.0`,
+    buildVersion: `${version.split('-')[0]}.0`,
     directories: { output: path.join(workDir, platform), buildResources: at('build') },
     compression: has('--max') ? 'maximum' : base.compression ?? 'normal',
     afterPack: path.join(root, 'tools', 'release-after-pack.cjs'),
@@ -427,6 +427,7 @@ async function publish() {
   if (!existsSync(latestFile)) fail('dist/release/latest.json is missing: build first.');
   if (existsSync(path.join(releaseDir, UNPUBLISHABLE))) fail('publish: dist/release holds a test build (--version or --test-identity); build the release again without them.');
   const latest = JSON.parse(readFileSync(latestFile, 'utf8'));
+  if (latest.version.endsWith('-bridge')) fail('publish: the compatibility installer belongs on GitHub, outside the paid feed.');
   const committed = JSON.parse(readFileSync(path.join(checkout, 'package.json'), 'utf8')).version;
   if (latest.version !== committed) fail(`publish: latest.json is for ${latest.version}, package.json is ${committed}; only the committed version is published.`);
   const git = spawnSync('git', ['status', '--porcelain', '--untracked-files=normal'], { cwd: checkout, encoding: 'utf8' });
@@ -450,6 +451,14 @@ async function publish() {
     if (!existsSync(path.join(dir, PAID_ROOT_MARKER))) fail(`publish: ${dir} is not a configured paid update folder.`);
   }
   const files = [];
+  const noticeFile = path.join(releaseDir, 'update-notice.json');
+  if (existsSync(noticeFile)) {
+    const text = readFileSync(noticeFile, 'utf8');
+    const notice = JSON.parse(text);
+    if (notice.version !== latest.version || Object.keys(notice).some((key) => !['version', 'date', 'notes'].includes(key))) fail('publish: the public notice must name this release and contain no installer entries.');
+    if (!(await verifyLatest(text, readFileSync(noticeFile + '.sig', 'utf8'), pub))) fail('publish: the public update notice signature does not match.');
+    files.push([noticeFile + '.sig', 'update-notice.json.sig', '0644'], [noticeFile, 'update-notice.json', '0644']);
+  }
   for (const key of ['linux', 'windows']) {
     const asset = latest[key];
     if (!asset) continue;
@@ -609,6 +618,14 @@ const latest = await step('describe', async () => {
   if (signingKey) writeFileSync(path.join(releaseDir, 'latest.json.sig'), (await signLatest(latestText, signingKey)) + '\n');
   else if (testBuild) console.log('release: a test build (--version or --test-identity): latest.json is NOT signed and dist/release is marked unpublishable.');
   else console.log('release: no NV_UPDATE_SIGNING_KEY_FILE: latest.json is NOT signed (fine for a test build; --publish refuses it).');
+  const noticeFile = path.join(releaseDir, 'update-notice.json');
+  rmSync(noticeFile, { force: true });
+  rmSync(noticeFile + '.sig', { force: true });
+  if (signingKey && !version.endsWith('-bridge')) {
+    const notice = JSON.stringify({ version, date: out.date, notes: 'Official updates are included with a paid Ironleaf plan. Choose Download to sign up.' }, null, 2) + '\n';
+    writeFileSync(noticeFile, notice);
+    writeFileSync(noticeFile + '.sig', (await signLatest(notice, signingKey)) + '\n');
+  }
   writeFileSync(path.join(releaseDir, NOTES_FILE), `Ironleaf ${version} (${out.date})\n\n${releaseNotes || 'No notes for this release.'}\n`);
   // The version history as it will be published (the first download folder's list with this release added).
   writeVersions(H, { root, releaseDir, downloadDir: downloadDirs.find((dir) => existsSync(dir)) ?? null, latest: out });

@@ -10,6 +10,10 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 
 - Sign in with a paid plan to check for and install official Ironleaf updates. Download this first paid-channel build from your Ironleaf account.
 
+## 3.0.2-bridge — 2026-12-03
+
+- Move older Ironleaf installations to account-aware updates. Paid accounts can continue to the full release in the app.
+
 ## 3.0.1 — 2026-12-03
 
 - Use the full width for meeting actions, decisions, questions and series. Long project names wrap on boards, and meeting lists keep their previews.

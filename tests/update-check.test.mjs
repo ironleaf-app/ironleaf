@@ -552,19 +552,23 @@ test('only a development build reads another site (on this PC); an installed cop
 
 test('the paid feed distinguishes sign-in and plan access and keeps downloads on the protected path', async () => {
   let code = 401;
-  const { checker, seen } = world({ paidFeed: true, status: () => code, stored: JSON.stringify({ enabled: true, autoDownload: false }) });
+  const files = { 'update-notice.json': Buffer.from(JSON.stringify(latest())), 'Ironleaf-Setup-2.0.0.exe': SETUP };
+  const { checker, seen } = world({ paidFeed: true, status: () => code, files, stored: JSON.stringify({ enabled: true, autoDownload: false }) });
   assert.equal((await checker.check(true)).access, 'sign-in');
   code = 403;
   const locked = await checker.check(true);
   assert.equal(locked.access, 'paid-plan');
-  assert.equal(locked.available, null);
+  assert.equal(locked.available.version, '2.0.0');
+  assert.equal(locked.available.canInstall, false, 'installer entries in public notices are ignored');
+  await checker.download();
+  assert.deepEqual(seen.opened, [`${U.UPDATE_ORIGIN}/pricing/#supporter`]);
   code = 200;
   const unlocked = await checker.check(true);
   assert.equal(unlocked.access, undefined);
   assert.equal(unlocked.available.version, '2.0.0');
   assert.equal((await checker.download()).stage, 'ready');
   assert.ok(seen.fetched.some(({ url }) => url.endsWith('/api/v1/updates/Ironleaf-Setup-2.0.0.exe')));
-  assert.ok(seen.fetched.every(({ url }) => url.startsWith(`${U.UPDATE_ORIGIN}/api/v1/updates/`)));
+  assert.ok(seen.fetched.every(({ url }) => url.startsWith(`${U.UPDATE_ORIGIN}/api/v1/updates/`) || url === `${U.UPDATE_ORIGIN}/download/update-notice.json`));
 });
 
 test('the wiring is three small edits: the main side starts it, the preload names it, the window shows it', async () => {

@@ -300,7 +300,10 @@ temporary folder (`/S /D=<folder>`) with their own `--user-data-dir`. Without on
 keeps its settings, keys and notes in `vault-update-test`, beside the real app's data, and never looks for notes elsewhere
 (src/main/test-build.ts).
 
-After the bridge release, paid accounts receive new builds when the protected `latest.json` is published.
+The one-time `3.0.2-bridge` release uses the old feed to update existing installations in place. Its public
+installers are on GitHub. From the bridge onward, paid accounts receive new builds when the protected
+`latest.json` is published. Other accounts see the version in the signed, installer-free `update-notice.json`
+and go to the plans page when they choose Download.
 
 ## The version history (versions.json)
 
