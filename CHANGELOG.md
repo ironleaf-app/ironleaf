@@ -6,6 +6,10 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.0.2 — 2026-12-03
+
+- Sign in with a paid plan to check for and install official Ironleaf updates. Download this first paid-channel build from your Ironleaf account.
+
 ## 3.0.1 — 2026-12-03
 
 - Use the full width for meeting actions, decisions, questions and series. Long project names wrap on boards, and meeting lists keep their previews.

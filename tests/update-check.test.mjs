@@ -40,19 +40,21 @@ function nsisPort(seen, blocked = null) {
 }
 
 /** A checker over a made-up world: a site serving `files` (with ranges), the state file in memory. */
-function world({ current = '1.0.3', platform = 'win32', body = JSON.stringify(latest()), files = null, installer = SETUP, status = 200, stored = null, fetchFails = false, port = 'nsis', dir = fresh('w'), ranges = true, blocked = null, gate = null } = {}) {
+function world({ current = '1.0.3', platform = 'win32', body = JSON.stringify(latest()), files = null, installer = SETUP, status = 200, stored = null, fetchFails = false, port = 'nsis', dir = fresh('w'), ranges = true, blocked = null, gate = null, paidFeed = false } = {}) {
   const seen = { fetched: [], opened: [], staged: [], restarted: [], changes: [], file: stored };
   const served = files ?? { 'Ironleaf-Setup.exe': installer, 'Ironleaf-Setup-2.0.0.exe': installer };
   const checker = new U.UpdateChecker({ updateKeyPem: '',
     current,
     platform,
+    ...(paidFeed ? { paidFeed, latestUrl: `${U.UPDATE_ORIGIN}/api/v1/updates/latest.json` } : {}),
     updateDir: dir,
     fetch: async (url, init = {}) => {
       seen.fetched.push({ url, init });
       if (fetchFails) throw new Error('no network');
       if (url.endsWith('/latest.json')) {
         const text = typeof body === 'function' ? body() : body;
-        return { ok: status === 200, status, text: async () => text, arrayBuffer: async () => Buffer.from(text) };
+        const code = typeof status === 'function' ? status() : status;
+        return { ok: code === 200, status: code, text: async () => text, arrayBuffer: async () => Buffer.from(text) };
       }
       const name = decodeURIComponent(url.split('/').pop());
       if (gate) await gate(name);
@@ -548,9 +550,26 @@ test('only a development build reads another site (on this PC); an installed cop
   assert.equal(U.updateOrigin({ packaged: false, argv: [], env: { NV_UPDATE_ORIGIN: 'http://10.0.0.5:18990' } }), undefined, 'only this PC');
 });
 
+test('the paid feed distinguishes sign-in and plan access and keeps downloads on the protected path', async () => {
+  let code = 401;
+  const { checker, seen } = world({ paidFeed: true, status: () => code, stored: JSON.stringify({ enabled: true, autoDownload: false }) });
+  assert.equal((await checker.check(true)).access, 'sign-in');
+  code = 403;
+  const locked = await checker.check(true);
+  assert.equal(locked.access, 'paid-plan');
+  assert.equal(locked.available, null);
+  code = 200;
+  const unlocked = await checker.check(true);
+  assert.equal(unlocked.access, undefined);
+  assert.equal(unlocked.available.version, '2.0.0');
+  assert.equal((await checker.download()).stage, 'ready');
+  assert.ok(seen.fetched.some(({ url }) => url.endsWith('/api/v1/updates/Ironleaf-Setup-2.0.0.exe')));
+  assert.ok(seen.fetched.every(({ url }) => url.startsWith(`${U.UPDATE_ORIGIN}/api/v1/updates/`)));
+});
+
 test('the wiring is three small edits: the main side starts it, the preload names it, the window shows it', async () => {
   const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
-  assert.match(read('src/main/index.ts'), /if \(single\) \{[^}]*startUpdateCheck\(managedUpdates\(\)\);/, 'only the one running app checks (never the ironleaf mcp bridge)');
+  assert.match(read('src/main/index.ts'), /if \(single\) \{[^}]*startUpdateCheck\(managedUpdates\(\),[^}]*accountService\(\)\?\.getAccessToken\(\)/, 'only the one running app checks and can use the signed-in account');
   assert.match(read('src/preload/index.ts'), /exposeInMainWorld\('nvUpdate', updateCheckApi\(ipcRenderer\)\)/);
   assert.match(read('src/renderer/src/main.tsx'), /<UpdateBanner \/>/);
   const source = read('src/main/update-check.ts');

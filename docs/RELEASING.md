@@ -174,9 +174,8 @@ What a person sees is Ironleaf. What an earlier install depends on is kept, on p
   Ironleaf ones made; the uninstall entry is the same key, now named Ironleaf.
 - **Links and the command**: `neuralvault://` and the `neuralvault` command (`neuralvault mcp`) keep working beside
   `ironleaf://` and `ironleaf`. Both schemes are registered; both commands are in the same `bin` folder on the PATH.
-- **Update site**: the app reads `https://ironleaf.kaitiaki-it.com/download/latest.json` and falls back to
-  `https://neuralvault.kaitiaki-it.com` when that fails. Copies from before the rename read only the old site, so every
-  release is published to both.
+- **Update site**: versions through 3.0.1 used a public feed. From 3.0.2, get the first paid-channel installer from
+  your account and sign in inside the app. The pre-rename address still serves the Community download page.
 - **Notes folder**: a new install's default is `Documents\Ironleaf`; where `Documents\NeuralVault` is already there
   it stays the default, and a library chosen in settings is never changed. Both names are searched for vaults.
 - **Inside the notes**: the hidden `.neuralvault` folder, front-matter keys and the like are data, not names, and stay.
@@ -184,8 +183,12 @@ What a person sees is Ironleaf. What an earlier install depends on is kept, on p
 ## Publishing
 
 `--publish` / `--publish-only` copies the files in `dist/release/` into every folder `NV_DOWNLOAD_DIR` names (split
-by `:`; for Ironleaf's own site that is both the Ironleaf and the pre-rename NeuralVault download folders). A folder
-that is not there is skipped with a line saying so; none there stops the publish. It refuses to publish unless
+by `:` on Linux). Use an update folder outside the public website root, served by the paid update route, with
+a `.ironleaf-paid-updates` marker. A public GitHub release carries release notes and corresponding source for the
+same commit. Link to the Ironleaf account for installers. Keep official installer and updater assets in the paid
+channel. The Community website stays pinned to 3.0.1.
+
+A folder that is not there is skipped with a line saying so. A missing marker stops the publish. It refuses to publish unless
 `latest.json.sig` is present and verifies against `UPDATE_PUBLIC_KEY_PEM` in `src/main/update-check.ts` (still the
 placeholder: no publish). It also refuses a test build (`--version` or `--test-identity` builds are never signed
 and leave a `.unpublishable` marker in `dist/release/`), a `latest.json` whose version is not `package.json`'s, a
@@ -210,10 +213,9 @@ size `latest.json` says before it starts.
 
 ## How updates reach people (in-app update)
 
-`src/main/update-check.ts` reads `<UPDATE_ORIGIN>/download/latest.json` (and, once the release key is set, `latest.json.sig`; an organisation can move or switch this off by managed policy, docs/EDITIONS.md) 15 seconds after the
-start and then once a day (installed copies only; 10 s timeout; a plain GET with nothing about the PC or the
-notes). When the version there is higher, the update comes into the app; nobody uninstalls, runs a wizard or visits
-the website:
+`src/main/update-check.ts` reads `<UPDATE_ORIGIN>/api/v1/updates/latest.json` and its signature with the signed-in account's token. The server requires a paid plan for every official update request, including installer ranges. A managed or test feed uses its own URL without that token. Ironleaf checks 15 seconds after the
+start and then once a day (installed copies only, with a 10-second timeout). The request carries the account token
+and no vault data. When a newer version is available to this account, the work happens in the app:
 
 1. **Download.** With Settings › About › "Download updates automatically" on (the default) it downloads by itself
    in the background; off, the banner says "Version X is available" with the notes and **Update**. The banner shows
@@ -298,13 +300,13 @@ temporary folder (`/S /D=<folder>`) with their own `--user-data-dir`. Without on
 keeps its settings, keys and notes in `vault-update-test`, beside the real app's data, and never looks for notes elsewhere
 (src/main/test-build.ts).
 
-So a release reaches people as soon as `latest.json` is published: there is nothing else to update.
+After the bridge release, paid accounts receive new builds when the protected `latest.json` is published.
 
 ## The version history (versions.json)
 
 The app's Settings › About and updates lists every release with its notes. Two sources, merged by
 `src/shared/version-history.ts`: `CHANGELOG.md`, bundled into the app at build time, and `versions.json` in the
-download folder, which the app reads from the same site as `latest.json` (a development build reads
+public download folder, which carries release notes only (a development build reads
 `NV_UPDATE_ORIGIN`). Each publish (`tools/release-versions.mjs`) reads the folder's own `versions.json`, adds or
 replaces this release, fills in anything missing from `CHANGELOG.md`, and installs it just before `latest.json`, so
 the list only grows and `latest.json` is still the last file to change. `NV_RELEASE_DIR` replaces `dist/release/`

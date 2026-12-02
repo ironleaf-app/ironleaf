@@ -9,7 +9,7 @@ export type CardTone = 'idle' | 'ok' | 'news' | 'busy' | 'ready' | 'error';
 
 export interface UpdateCard {
   /** A short name for the stage (the screenshots and the checks read it as data-stage). */
-  stage: 'unavailable' | 'never' | 'checking' | 'current' | 'check-failed' | 'available' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'download-failed' | 'install-failed' | 'updated';
+  stage: 'unavailable' | 'never' | 'checking' | 'current' | 'check-failed' | 'available' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'download-failed' | 'install-failed' | 'updated' | 'access';
   tone: CardTone;
   title: string;
   detail: string;
@@ -98,6 +98,10 @@ export function updateCard(state: UpdateState | null, ctx: CardContext): UpdateC
     const when = a.date ? `released ${longDate(a.date)}` : 'a newer version';
     return { ...base, stage: 'available', tone: 'news', title: `Ironleaf ${a.version} is available`, detail: `You have ${state.current}. ${when.charAt(0).toUpperCase() + when.slice(1)}${size}.`, notes: a.notes, notesVersion: a.version, primary: a.canInstall ? { label: 'Update now', action: 'download' } : { label: 'Download', action: 'website' } };
   }
+  if (state.access) {
+    const signedOut = state.access === 'sign-in';
+    return { ...base, stage: 'access', tone: 'idle', title: signedOut ? 'Sign in for updates' : 'Updates are included with a paid plan', detail: signedOut ? 'Sign in under Settings › Account and plan, then check again.' : 'See the plans that include official Ironleaf updates.', primary: { label: signedOut ? 'Open account on the website' : 'See update access', action: 'website' }, secondary: check };
+  }
   if (ctx.checkFailed) {
     return { ...base, stage: 'check-failed', tone: 'error', title: 'Ironleaf could not check for updates', detail: `The update site did not answer. Check that this PC is online, then try again.${checked ? ` Last checked ${checked}.` : ''}`, primary: { label: 'Try again', action: 'check' }, secondary: website };
   }
@@ -107,7 +111,7 @@ export function updateCard(state: UpdateState | null, ctx: CardContext): UpdateC
   if (state.checkedAt) {
     return { ...base, stage: 'current', tone: 'ok', title: 'You’re up to date', detail: `Ironleaf ${state.current} is the newest version · checked ${checked}`, primary: check };
   }
-  return { ...base, stage: 'never', tone: 'idle', title: 'Check for updates', detail: state.enabled ? 'Ironleaf looks once a day. Nothing about you or your notes is sent.' : 'Automatic checks are off. Check whenever you like.', primary: check };
+  return { ...base, stage: 'never', tone: 'idle', title: 'Check for updates', detail: state.enabled ? (state.paidFeed ? 'Ironleaf checks for updates once a day using your signed-in account.' : 'Ironleaf looks once a day. Nothing about you or your notes is sent.') : 'Automatic checks are off. Check whenever you like.', primary: check };
 }
 
 /** The one line the sidebar and the palette say about updates, or '' when there is nothing to say. */
