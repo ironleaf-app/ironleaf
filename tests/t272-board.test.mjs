@@ -181,6 +181,31 @@ async function setSize(h, w, hh) {
   await sleep(800);
 }
 
+test('meeting records use the whole scrolling pane and Past keeps its meeting preview', { timeout: 120000 }, async () => {
+  const h = await harness();
+  await setSize(h, 1920, 1080);
+  await openBoard(h, 2, 4);
+  for (const [width, height] of [[1920, 1080], [3440, 1440], [1000, 800]]) {
+    await setSize(h, width, height);
+    for (const label of ['Every action', 'Every decision', 'Every question', 'Series']) {
+      assert.equal(await clickWords(h, label, '.w2b-chips'), 'CLICKED');
+      const fit = await h.browser.ev(`(() => {
+        const layout = document.querySelector('.w2b-meetings .nv-split');
+        const pane = layout.querySelector('.nv-split-main');
+        const board = pane.querySelector('.ws-board');
+        return { panes: layout.dataset.panes, detail: !!layout.querySelector('aside'), spare: layout.clientWidth - pane.clientWidth - (pane.offsetWidth - pane.clientWidth), overflow: board ? board.scrollWidth - board.clientWidth : 0 };
+      })()`);
+      assert.equal(fit.panes, '1', `${label} at ${width} has one pane`);
+      assert.equal(fit.detail, false, `${label} at ${width} has no reserved detail`);
+      assert.ok(fit.spare <= 1, `${label} at ${width} uses the available width (${fit.spare}px spare)`);
+      if (label === 'Every action' && width >= 1920) assert.ok(fit.overflow <= 2, `a board with two populated columns fits at ${width}`);
+    }
+  }
+  await setSize(h, 1920, 1080);
+  assert.equal(await clickWords(h, 'Past', '.w2b-chips'), 'CLICKED');
+  assert.ok(await waitFor(h, `!!document.querySelector('.w2b-meetings .nv-split-side .nv-detail-title')`), 'Past still shows a real selected meeting');
+});
+
 const BOARD_JS = `(() => {
   const view = [...document.querySelectorAll('section.ws-view')].find((s) => (s.getAttribute('aria-label') || '').includes('Open actions'));
   if (!view) return { error: 'no Open actions view' };
@@ -505,11 +530,11 @@ test('t276: the slim head reads left like the other heads, its name wraps whole'
   const at = css.indexOf('.ws-col-fold {');
   assert.ok(at > 0, 'the column head has its style');
   assert.ok(css.slice(at, at + 300).includes('text-align: left'), 'heads read left: a button centres wrapped words by default');
-  const nameAt = css.indexOf('.ws-col.is-empty .ws-col-name {');
-  assert.ok(nameAt > 0, 'the slim name keeps its style');
+  const nameAt = css.indexOf('.ws-col-name {');
+  assert.ok(nameAt > 0, 'the same name style applies to all columns');
   const nameRule = css.slice(nameAt, css.indexOf('}', nameAt));
   assert.ok(nameRule.includes('white-space: normal'), 'the slim name wraps');
-  assert.ok(!nameRule.includes('break-word') && !nameRule.includes('break-all') && !nameRule.includes('anywhere'), 'it wraps whole words, never mid-word');
+  assert.ok(!nameRule.includes('overflow: hidden') && !nameRule.includes('break-all'), 'it wraps words and keeps unusually long names readable');
 });
 
 test('t276: the slim tray reads short so its words never cut', () => {

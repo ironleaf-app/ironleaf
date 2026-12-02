@@ -143,6 +143,9 @@
 .nv-split.nv-split.is-panes.is-three {
   grid-template-columns: clamp(440px, 30%, 860px) minmax(0, 1fr) clamp(340px, 24%, 620px);
 }
+.nv-split.nv-split.is-panes.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
 .nv-split.is-panes.is-three > .nv-split-side,
 .nv-split.is-panes.is-three > .nv-split-context {
   display: block;

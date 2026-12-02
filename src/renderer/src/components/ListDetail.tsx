@@ -62,27 +62,30 @@ export function useRowPreview(attribute: 'data-pick' | 'data-key', select: (valu
  *  (styles/panes.css). From THREE_PANES of frame width the detail's connections (people, files, projects,
  *  timeline) stand in a third pane instead of tiny columns inside the detail. Narrow, the detail folds away and
  *  the list stands alone in its pane. */
-export function ListDetail({ list, detail, label, className, context = true }: { list: ReactNode; detail: ReactNode; label: string; className?: string; /** Whether the detail has connections for a third pane (a template's preview has none). */ context?: boolean; /** How many rows the list shows (kept for the pages that pass it). */ rows?: number }) {
+export function ListDetail({ list, detail, label, className, context = true, single = false }: { list: ReactNode; detail: ReactNode; label: string; className?: string; /** Whether the detail has connections for a third pane (a template's preview has none). */ context?: boolean; /** Whether this view uses only the scrolling main pane. */ single?: boolean; /** How many rows the list shows (kept for the pages that pass it). */ rows?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [three, setThree] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const showThree = !single && context && three;
   usePanesMark(box);
   useEffect(() => {
     const el = box.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setThree(context && el.clientWidth >= THREE_PANES));
+    if (!el || single || !context || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setThree(el.clientWidth >= THREE_PANES));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [context]);
+  }, [context, single]);
   return (
-    <div ref={box} className={`nv-split is-panes nv-panes-root${three ? ' is-three' : ''}${context ? '' : ' no-context'}${className ? ` ${className}` : ''}`} data-panes={three ? 3 : 2}>
+    <div ref={box} className={`nv-split is-panes nv-panes-root${single ? ' is-single' : ''}${showThree ? ' is-three' : ''}${context ? '' : ' no-context'}${className ? ` ${className}` : ''}`} data-panes={single ? 1 : showThree ? 3 : 2}>
       <div className="nv-split-main nv-pane">{list}</div>
-      <aside className="nv-split-side nv-pane" aria-label={label}>
-        <div className="nv-split-side-inner">
-          <ContextPane.Provider value={three ? slot : null}>{detail}</ContextPane.Provider>
-        </div>
-      </aside>
-      {three && <aside ref={setSlot} className="nv-split-context nv-pane" aria-label="What it connects to" />}
+      {!single && (
+        <aside className="nv-split-side nv-pane" aria-label={label}>
+          <div className="nv-split-side-inner">
+            <ContextPane.Provider value={showThree ? slot : null}>{detail}</ContextPane.Provider>
+          </div>
+        </aside>
+      )}
+      {showThree && <aside ref={setSlot} className="nv-split-context nv-pane" aria-label="What it connects to" />}
     </div>
   );
 }

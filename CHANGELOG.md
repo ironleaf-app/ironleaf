@@ -6,6 +6,11 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.0.1 — 2026-12-03
+
+- Use the full width for meeting actions, decisions, questions and series. Long project names wrap on boards, and meeting lists keep their previews.
+- Update the WebSocket library to fix a memory exhaustion vulnerability.
+
 ## 3.0.0 — 2026-12-03
 
 - Follow a connection in Graph to the original passage and expand the card to see every connection. Note block links also land on the original line in Reading mode.
