@@ -8,6 +8,9 @@ the design principles of Meta's open-source Astryx design system (MIT), Anthropi
 The bar: every screen looks considered at 1000 px and at 2560 px, in light and dark, and works from the keyboard
 alone. Calm, dense where the work is dense, never decorated for its own sake.
 
+See [Workspace and document roadmap](UPLIFT.md) for the product benchmarks, the NeuralSpark design principles that
+carry through to Ironleaf, and the design and agent references behind them.
+
 ## 1. Principles
 
 1. **Closeness shows what belongs together.** Related things sit close; unrelated groups are set apart by space,

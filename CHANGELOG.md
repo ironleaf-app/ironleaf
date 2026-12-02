@@ -6,6 +6,14 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.0.3 — 2026-12-03
+
+- Copy a live saved view into a note, open the right view from a note or canvas, and edit note properties directly in an embedded table.
+- Open dashboard sources at their linked view or passage. Read project workstreams, Settings and record previews in a calmer shared layout.
+- Start a weekly briefing, dashboard plan or document brief in the assistant. The workspace briefing skill is also available over MCP.
+- Find clipped text and off-page figures before a designed document is saved.
+- Sign in to receive official updates with a paid plan. Get the free Community build on GitHub.
+
 ## 3.0.2 — 2026-12-03
 
 - Sign in with a paid plan to check for and install official Ironleaf updates. Download this first paid-channel build from your Ironleaf account.

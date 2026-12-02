@@ -358,7 +358,7 @@ export const CardFace = memo(function CardFace({ node, board, onOpen }: { node: 
   if (node.type === 'file') {
     if (isNote(file) && projectPanels.some(p => p === node.dashboardPanel)) return <ProjectPanel path={file} panel={String(node.dashboardPanel)}/>;
     if (isNote(file) && /^Dashboards\//i.test(board) && !node.subpath) return <NoteOutline path={file}/>;
-    if (isViewPath(file)) return <ViewEmbed path={file} />;
+    if (isViewPath(file)) return <ViewEmbed path={file} part={node.subpath?.replace(/^#/, '')} />;
     if (isNote(file)) return <NoteCard path={file} node={node} onOpen={onOpen} />;
     if (isDrawingPath(file)) return <DrawingPreview path={file} />;
     if (isImage(file)) return <img className="canvas-image" src={fileUrl(file)} alt={A.nameOf(file)} draggable={false} loading="lazy" />;

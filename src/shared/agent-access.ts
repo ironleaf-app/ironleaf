@@ -516,7 +516,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     title: 'Skills',
     level: 'read',
     readOnly: true,
-    description: 'The skills there are: ready-made know-how for particular jobs (Word, Excel, PowerPoint, PDFs, designed documents, minutes, status reports, organising, and the person’s own), each with what it is for and where it is kept. Load one with skill_use.',
+    description: 'List built-in and personal workflows, including workspace briefings, dashboards and canvases, document production, meeting minutes and project reports. Load a matching workflow with skill_use before doing the job.',
     input: {},
   },
   {

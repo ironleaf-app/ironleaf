@@ -1819,6 +1819,10 @@
 .nv-view-embed {
   /* The note's own words around it don't reach in: the view reads as the view does in its tab. */
   container-type: inline-size;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-soft);
   font: var(--fs-small)/1.4 var(--font-ui);
   color: var(--text);
   white-space: normal;
@@ -1827,14 +1831,17 @@
 
 .nv-view-embed-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: var(--space-2);
+  margin-block-end: var(--space-3);
   color: var(--text-faint);
   font-size: var(--fs-small);
 }
 
 .nv-view-embed-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   color: var(--text);
   font-weight: 600;
   font-size: var(--fs-small);
@@ -1848,6 +1855,7 @@
 }
 
 .nv-view-embed-open,
+.nv-view-embed-edit,
 .nv-view-embed-more {
   display: inline-flex;
   align-items: center;
@@ -1862,6 +1870,7 @@
 }
 
 .nv-view-embed-open:hover,
+.nv-view-embed-edit:hover,
 .nv-view-embed-more:hover {
   border-color: var(--border-strong);
   color: var(--text);
@@ -1869,6 +1878,15 @@
 
 .nv-view-embed-more {
   margin-top: var(--space-2);
+}
+
+.nv-view-embed-open {
+  margin-inline-start: auto;
+}
+
+.nv-view-embed-edit[aria-pressed='true'] {
+  background: var(--sel);
+  color: var(--text-strong);
 }
 
 .nv-view-embed-empty {

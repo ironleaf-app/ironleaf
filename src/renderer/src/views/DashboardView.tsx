@@ -149,7 +149,7 @@ export function DashboardView({
                   const panels = members.map((n) => (
                     <section className="card dashboard-reader-card" id={id + n.id} tabIndex={-1} onFocus={() => setFocused(n.id)} key={n.id}>
                       {n.type === 'file' && n.file && (
-                        <button className="text-button" onClick={() => openPath(n.file!, { where: 'tab' })}>
+                        <button type="button" className="text-button" onClick={() => openPath(n.file!, { where: 'tab', heading: n.subpath?.replace(/^#/, '') })}>
                           Open {n.file.split('/').pop()}
                         </button>
                       )}

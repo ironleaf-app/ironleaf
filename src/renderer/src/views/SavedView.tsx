@@ -11,12 +11,14 @@ import { isBasePath, readViewFile, writeViewFile } from '../../../shared/base-fi
 import { columnLabel, filterWords, knownProps, LAYOUT_PHRASE, LAYOUT_WORDS, propWords, runView, sourceWords, suggestDisplay, viewName, type ViewDef } from '../../../shared/views';
 import { Icon } from '../components/Icon';
 import { errorMessage } from '../lib/errors';
+import { linkTarget } from '../lib/links';
 import { docs } from '../state/docs';
 import { fileMenu } from '../state/menus';
+import { setWorkspace } from '../state/layout';
 import { exportViewCsv, newNoteInView, setProp, viewExclusions } from '../state/savedViews';
 import { openMenu, type MenuItem } from '../components/Menu';
-import { showError, useApp, usePrefs } from '../state/store';
-import type * as W from '../state/workspace';
+import { showError, toast, useApp, usePrefs } from '../state/store';
+import * as W from '../state/workspace';
 import { LAYOUT_ICON } from './saved/common';
 import { DisplayPanel } from './saved/Display';
 import { ViewLayoutBody } from './saved/Layouts';
@@ -46,9 +48,6 @@ export function SavedView({ tab }: { tab: W.TabState }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [display, setDisplay] = useState(false);
   const [pending, setPending] = useState<Pending>(() => new Map());
-  // A .base file can hold several views (21 Oct 2026): which one this tab shows.
-  const [part, setPart] = useState(0);
-  useEffect(() => setPart(0), [path]);
 
   // The view's file, shared with any other tab showing it and reloaded when it changes outside Ironleaf.
   useEffect(() => {
@@ -71,7 +70,9 @@ export function SavedView({ tab }: { tab: W.TabState }) {
     };
   }, [path]);
 
-  const { def, problem, where, views, notes: fileNotes } = useMemo(() => readViewFile(path, text ?? '', part), [path, text, part]);
+  const section = tab.section;
+  const selected = section?.startsWith('index:') ? Number(section.slice(6)) : section?.slice(5);
+  const { def, problem, where, views, index: part, notes: fileNotes } = useMemo(() => readViewFile(path, text ?? '', selected), [path, text, selected]);
   const foreign = isBasePath(path);
   /** A change to how the view looks: written to its file (without a licence, kept for now, not saved). A .base file
    *  keeps everything else in it as it was (src/shared/base-file.ts). */
@@ -149,11 +150,17 @@ export function SavedView({ tab }: { tab: W.TabState }) {
   }
 
   const name = viewName(path);
+  const copyEmbed = () => {
+    const heading = views.length > 1 ? views[part] : undefined;
+    const embed = `![[${linkTarget(path)}${heading ? `#${heading}` : ''}]]`;
+    void navigator.clipboard.writeText(embed).then(() => toast('Live view copied. Paste it into a note.'), showError);
+  };
   const count = rows.length;
   const needsGroup = def.layout === 'board' && !def.groupBy;
   const needsDate = (def.layout === 'calendar' || def.layout === 'timeline') && !def.dateProp;
   const needsPlace = def.layout === 'map' && !def.placeProp;
-  const subtitle = [sourceWords(def.source), `${count} ${count === 1 ? 'note' : 'notes'}${def.filters.length ? ` of ${sourceRows.length}` : ''}`, def.layout === 'board' && def.groupBy ? `columns by ${columnLabel(def, def.groupBy).toLowerCase()}` : null].filter(Boolean).join(' · ');
+  const source = foreign && where.length ? 'Filtered by this Base' : sourceWords(def.source);
+  const subtitle = [source, `${count} ${count === 1 ? 'note' : 'notes'}${def.filters.length ? ` of ${sourceRows.length}` : ''}`, def.layout === 'board' && def.groupBy ? `columns by ${columnLabel(def, def.groupBy).toLowerCase()}` : null].filter(Boolean).join(' · ');
   /** The view's ⋯: its notes out as a spreadsheet, or a spreadsheet in as notes; its form to fill in or link to. */
   const viewMenu = (): MenuItem[] => [
     { label: 'Export as CSV…', icon: 'download', disabled: !rows.length, run: () => void exportViewCsv(name, def, rows) },
@@ -181,7 +188,10 @@ export function SavedView({ tab }: { tab: W.TabState }) {
         title={name}
         count={count}
         lead={<>{views.length > 1 && (
-              <select className="sv-part" aria-label="Which view of this file" value={part} onChange={(e) => setPart(Number(e.currentTarget.value))}>
+              <select className="sv-part" aria-label="Which view of this file" value={part} onChange={(e) => {
+                const index = e.currentTarget.value;
+                setWorkspace((ws) => W.setTabSection(ws, tab.id, `index:${index}`));
+              }}>
                 {views.map((v, i) => (
                   <option key={i} value={i}>
                     {v}
@@ -196,6 +206,10 @@ export function SavedView({ tab }: { tab: W.TabState }) {
               New note
             </button>
           )}
+          <button type="button" className="sv-tool" disabled={text === null || !!problem} onClick={copyEmbed}>
+            <Icon name="link" size={14} />
+            Copy live embed
+          </button>
           <button type="button" className="sv-tool sv-tool-icon" aria-label="File menu for this view" title="File" onClick={(e) => openMenu(e.currentTarget, fileMenu(path))}>
             <Icon name="file" size={15} />
           </button>

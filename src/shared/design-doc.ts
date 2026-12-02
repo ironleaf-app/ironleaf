@@ -467,6 +467,9 @@ export interface DesignProblem {
   shrink?: number;
 }
 
+/** Keep export blockers visible even when the page reports many smaller design issues. */
+export const DESIGN_EXPORT_BLOCKERS: readonly DesignProblem['kind'][] = ['over', 'overlap', 'count', 'block'];
+
 export interface DesignReport {
   pages: number;
   moved: number;
@@ -847,6 +850,28 @@ function settle(){var imgs=Array.prototype.slice.call(document.images);return Pr
 function words(el){return (el.textContent||'').replace(/\s+/g,' ').trim().slice(0,50);}
 /** Whether an element holds words of its own (a text node of its own, not only in its children). */
 function ownText(el){for(var c=el.firstChild;c;c=c.nextSibling)if(c.nodeType===3&&c.textContent.trim())return true;return false;}
+/** The painted lines, images and charts may extend past their own box even when the box fits. */
+function contentRects(el){
+  if(el.matches('img,svg'))return [el.getBoundingClientRect()];
+  var rects=[],range=document.createRange();
+  for(var c=el.firstChild;c;c=c.nextSibling){
+    if(c.nodeType!==3||!c.textContent.trim())continue;
+    range.selectNodeContents(c);
+    rects.push.apply(rects,Array.from(range.getClientRects()).filter(function(q){return q.width&&q.height;}));
+  }
+  return rects;
+}
+function clippedBy(el,rects,sec){
+  for(var p=el;p&&p!==sec;p=p.parentElement){
+    var style=getComputedStyle(p);
+    var x=/^(hidden|clip|scroll|auto)$/.test(style.overflowX),y=/^(hidden|clip|scroll|auto)$/.test(style.overflowY);
+    // A chart's own SVG viewport bounds its internals, which are considered one image here.
+    if(p===el&&el.matches('img,svg')||!x&&!y||style.display==='inline')continue;
+    var q=p.getBoundingClientRect();
+    if(rects.some(function(r){return (x&&(r.left<q.left-MM||r.right>q.right+MM))||(y&&(r.top<q.top-MM||r.bottom>q.bottom+MM));}))return p;
+  }
+  return null;
+}
 /** A big number never wraps: one too wide for its box is set smaller until it fits (to 10pt at the least). */
 /**
  * A content slide whose body leaves the room under its headline mostly empty is set larger to fill it (23 Nov 2026: a
@@ -912,12 +937,20 @@ function measure(pass){
   secs.forEach(function(sec,si){
     var r=sec.getBoundingClientRect();
     if(sec.classList.contains('page')){pages++;var n=pages;nums.push([sec,n]);boxes.push({x:r.left+scrollX,y:r.top+scrollY,w:r.width,h:r.height});
-      var maxB=0,maxR=0,worst=null,spans=[],spillSaid=0;
+      var maxB=0,maxR=0,maxT=0,maxL=0,worst=null,spans=[],spillSaid=0,clipped=new Set();
       var all=sec.querySelectorAll('*');
       for(var i=0;i<all.length;i++){var e=all[i];var q=e.getBoundingClientRect();if(!q.width&&!q.height)continue;var cs=getComputedStyle(e);if(cs.visibility==='hidden'||cs.display==='none')continue;
         var inner=e.closest('svg')&&e.tagName.toLowerCase()!=='svg';if(inner)continue;
-        var b=q.bottom-r.bottom,rt=q.right-r.right;
-        if((b>MM||rt>MM)&&(e.children.length===0||e.localName==='img'||ownText(e))&&words(e)){if(b>maxB){maxB=b;worst=e;}if(rt>maxR){maxR=rt;worst=worst||e;}}
+        if(ownText(e)||e.matches('img,svg')){
+          var rects=contentRects(e),clip=rects.length?clippedBy(e,rects,sec):null;
+          if(clip&&!clipped.has(clip)){
+            clipped.add(clip);
+            problems.push({page:n,kind:'over',words:'content is clipped inside its own box ("'+(words(e)||e.getAttribute('alt')||'figure')+'"): let the box grow or move part of it to another page'});
+          }
+          // Keep detecting off-page content by its block as well as its actual lines, including a box with mixed text.
+          rects.push(q);
+          rects.forEach(function(t){var b=t.bottom-r.bottom,rt=t.right-r.right;if(b>maxB){maxB=b;worst=e;}maxR=Math.max(maxR,rt);maxT=Math.max(maxT,r.top-t.top);maxL=Math.max(maxL,r.left-t.left);});
+        }
         var painted=cs.backgroundColor&&cs.backgroundColor!=='rgba(0, 0, 0, 0)'&&cs.backgroundColor!=='transparent';
         if(painted||((e.children.length===0||ownText(e))&&(words(e)||e.localName==='img'))||e.tagName.toLowerCase()==='svg'||cs.borderLeftWidth!=='0px'&&parseFloat(cs.borderLeftWidth)>2)spans.push([Math.max(q.top,r.top)-r.top,Math.min(q.bottom,r.bottom)-r.top]);
         // Words squeezed into a column too narrow for them (a few letters a line).
@@ -963,6 +996,7 @@ function measure(pass){
       if((maxB>MM||under)&&D.fit&&pass===0){var bottom=Math.max(r.bottom+maxB,low),limit=fr?fr.top-2*MM:r.bottom-MM;var f=(limit-r.top)/(bottom-r.top);if(f<1&&f>=0.72){sec.style.zoom=String(f);sec.style.width=(D.page.w/f)+'mm';sec.style.height=(D.page.h/f)+'mm';zoomed=true;}}
       if(maxB>MM){var whole=(r.height+maxB)/r.height;problems.push({page:n,kind:'over',words:'content runs '+Math.round(maxB/MM)+' mm past the bottom edge and is cut off (from "'+words(worst)+'"): it is '+Math.round(whole*100)+'% of the page, so cut or shrink it by about '+Math.round((1-1/whole)*100+5)+'%',shrink:Math.round((1-1/whole)*100)});}
       if(maxR>MM)problems.push({page:n,kind:'over',words:'content runs '+Math.round(maxR/MM)+' mm past the right edge and is cut off'});
+      if(maxT>MM||maxL>MM)problems.push({page:n,kind:'over',words:'content runs past the '+(maxT>MM?'top':'left')+' edge and is cut off'});
       // Empty room: the lower part of the page, or a gap between things (a cover's or a title page's space is its design).
       spans.sort(function(a,b){return a[0]-b[0];});var reach=0,gap=0,gapAt=0;spans.forEach(function(sp){if(sp[0]-reach>gap&&reach>0){gap=sp[0]-reach;gapAt=reach;}reach=Math.max(reach,sp[1]);});
       var titled=!!sec.querySelector('.display')||si===0;
@@ -985,13 +1019,14 @@ function measure(pass){
   nums.forEach(function(x){Array.prototype.slice.call(x[0].querySelectorAll('nv-page-number')).forEach(function(el){el.textContent=x[1]+' of '+pages;});});
   if(twice.length)problems.push({page:0,kind:'block',words:'blocks placed more than once (only the first kept): '+twice.join(', ')});
   var seen={},out=[];problems.forEach(function(p){var k=p.page+p.kind+p.words;if(!seen[k]){seen[k]=1;out.push(p);}});
+  out.sort(function(a,b){return Number(D.blockers.includes(b.kind))-Number(D.blockers.includes(a.kind));});
   window.__report={pages:pages,moved:0,split:0,cut:[],problems:out.slice(0,30),unused:D.keepAll?unused.filter(function(ref){return Number(ref.slice(1))<=D.asked;}):[],boxes:boxes};
 }
 settle().then(pickLogos).then(grow).then(fitFigures).then(function(){requestAnimationFrame(function(){requestAnimationFrame(function(){measure(0);});});});
 })();`;
 
 export function designPage(d: DesignPageInput): string {
-  const data = { layout: d.layout, blocks: d.blocks, logos: d.logos, brand: d.brandName, keepAll: d.keepAll, page: d.kind.page, asked: d.asked ?? d.blocks.length, fit: d.fit === true, ...(d.kind.id === 'slides' ? { grow: { fs: TYPE_SCALE, sp: SPACE_SCALE } } : {}) };
+  const data = { layout: d.layout, blocks: d.blocks, logos: d.logos, brand: d.brandName, keepAll: d.keepAll, page: d.kind.page, asked: d.asked ?? d.blocks.length, fit: d.fit === true, blockers: DESIGN_EXPORT_BLOCKERS, ...(d.kind.id === 'slides' ? { grow: { fs: TYPE_SCALE, sp: SPACE_SCALE } } : {}) };
   const nonce = d.nonce.replace(/[^\w-]/g, '');
   const csp = `default-src 'none'; img-src file: data:; font-src file: data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><title>${esc(d.title)}</title><style>${baseCss(d)}</style></head><body><div id="doc"></div><script type="application/json" id="nv-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script nonce="${nonce}">${DESIGN_JS}</script></body></html>`;

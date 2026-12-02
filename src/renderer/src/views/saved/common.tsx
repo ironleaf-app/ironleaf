@@ -35,7 +35,7 @@ export function openNote(path: string, e?: { ctrlKey: boolean; metaKey: boolean;
 }
 
 /** The kind of value a property holds, as the notes mostly write it (else by this value). */
-export function kindFor(key: string, known: Map<string, KnownProp>, value?: unknown): PropKind {
+export function kindFor(key: string, known: ReadonlyMap<string, KnownProp>, value?: unknown): PropKind {
   if (key === FIELD_MODIFIED) return 'datetime';
   return known.get(key.toLowerCase())?.kind ?? propKind(key, value);
 }

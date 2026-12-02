@@ -22,6 +22,7 @@ import { inVaultView } from '../lib/inWindow';
 import { splitRowPath } from '../../../shared/system-tables';
 import { splitBillRow } from '../../../shared/bills-table';
 import { graphCentreForTab } from '../../../shared/living-graph';
+import { isBasePath } from '../../../shared/base-file';
 import { getState, loadFiles, loadNotes, prefs, showError, toast } from './store';
 import * as W from './workspace';
 import { showSide } from './fit';
@@ -63,17 +64,19 @@ export function openPath(path: string, options: OpenOptions = {}): void {
     openModule('finance', `bill:${encodeURIComponent(path)}`, options.where ?? 'current');
     return;
   }
-  if (options.line !== undefined || options.heading) revealLater(path, { line: options.line, heading: options.heading, span: options.span });
+  const section = isBasePath(path) && options.heading ? `name:${options.heading}` : undefined;
+  if (!section && (options.line !== undefined || options.heading)) revealLater(path, { line: options.line, heading: options.heading, span: options.span });
   if (options.reuse) {
     const existing = W.revealExisting(getWorkspace(), path);
     if (existing) {
-      setWorkspace(W.noteOpened(existing, path));
+      const target = section ? W.setTabSection(existing, W.activeTab(existing).id, section) : existing;
+      setWorkspace(W.noteOpened(target, path));
       return;
     }
   }
   // A project opens as its page (docs/PROJECTS-DESIGN.md); "Edit as note" switches to the editor.
   const mode = options.mode ?? (isProjectProps(getState().byPath.get(path)?.props) ? 'page' : undefined);
-  setWorkspace((ws) => W.noteOpened(W.open(ws, { type: W.typeOf(path), path }, options.where ?? 'current', mode), path));
+  setWorkspace((ws) => W.noteOpened(W.open(ws, { type: W.typeOf(path), path, section }, options.where ?? 'current', mode), path));
 }
 
 /** Words filed as a task from an Ask box's Do mode (9.2 uplift F1): the one path every box uses. True when
