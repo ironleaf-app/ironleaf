@@ -125,9 +125,9 @@ test('the files panel’s Show everything is the same calm row as the tree’s',
   assert.ok(/\.tree-showall \{[^}]*var\(--text-faint\)/s.test(tree), 'the tree’s own row still sets the shape');
 });
 
-test('the graph legend counts its tail through the one plural helper', () => {
+test('the graph legend counts all available areas through the one plural helper', () => {
   const brain = read('src/renderer/src/components/BrainGraphView.tsx');
-  assert.ok(brain.includes(`plural(tailLobes, 'more lobe', 'more lobes')`), 'one more lobe, two more lobes (was: "+1 more lobes")');
+  assert.ok(brain.includes(`plural(lobes.length, 'area')`), 'the expansion button names the full number of areas');
 });
 
 // ── Live: one boot, a made-up vault of realistic size, every page at three sizes ───
@@ -298,9 +298,12 @@ const PAGES = [
     id: 'search', open: async (h) => {
       await openRoom(h, 'Today');
       assert.equal(await palettePick(h, 'Search inside notes'), 'CLICKED', 'the search opens');
-      await sleep(800);
-      await h.browser.send('Input.insertText', { text: 'awning quote receipt' });
-      await sleep(2000);
+    const query = 'awning';
+    const field = `document.querySelector('input[aria-label="Search notes, tasks, projects, people, meetings and files"]')`;
+    assert.ok(await waitFor(h, `!!${field}`, 5000), 'the search field is available');
+    await h.browser.ev(`${field}.focus(); ${field}.select()`);
+    await h.browser.send('Input.insertText', { text: query });
+    assert.ok(await waitFor(h, `!!document.querySelector('.sas-count')`, 15000), 'the search returned counted content matches');
     },
   },
   { id: 'inbox', room: true, open: (h) => openRoom(h, 'Inbox') },
@@ -347,9 +350,24 @@ async function walk(size) {
       assert.ok(m.boxW !== null && m.boxW / W >= want, `${tag}: the column uses a sensible share (stood ${m.boxW}px, needs ${want} of ${W})`);
     }
     if (p.id === 'graph') {
-      const tail = await h.browser.ev(`document.querySelector('.bg-more')?.innerText ?? ''`);
-      assert.match(tail, /^\+\d+ more lobes?$/, `${tag}: the legend counts its tail whole (${tail})`);
-      assert.ok(!/1 more lobes/.test(tail), `${tag}: never "+1 more lobes"`);
+      const expand = await h.browser.ev(`document.querySelector('.bg-more')?.innerText ?? ''`);
+      assert.match(expand, /^Show all \d+ areas$/, `${tag}: the legend names the full area count (${expand})`);
+      const areaCount = Number(expand.match(/\d+/)[0]);
+      assert.ok(areaCount > 1, `${tag}: the fixture contains multiple areas`);
+      const expanded = await h.browser.ev(`(() => {
+        const button = document.querySelector('.bg-more');
+        const collapsed = button.getAttribute('aria-expanded');
+        button.click();
+        return collapsed;
+      })()`);
+      assert.equal(expanded, 'false', `${tag}: the overflow starts collapsed`);
+      await sleep(100);
+      const legend = await h.browser.ev(`(() => {
+        const button = document.querySelector('.bg-more');
+        return { expanded: button.getAttribute('aria-expanded'), total: button.parentElement.querySelectorAll('.bg-area-list button[aria-pressed]').length };
+      })()`);
+      assert.equal(legend.expanded, 'true', `${tag}: the overflow expands`);
+      assert.equal(legend.total, areaCount, `${tag}: every advertised area has a filter`);
     }
     if (p.id === 'search') {
       const counts = await h.browser.ev(`[...document.querySelectorAll('.sas-count')].map((e) => ({ t: e.getAttribute('title') || '', a: e.getAttribute('aria-label') || '' }))`);

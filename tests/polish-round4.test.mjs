@@ -110,6 +110,11 @@ test('item 4: reading view never shows the title twice; the file keeps its headi
   assert.match(text, /# Gallery Fit-out/, 'the file itself is untouched');
   assert.equal(NP.stripTitleHeading('# A different heading\n\nBody.', 'Plan'), '# A different heading\n\nBody.', 'a heading that is not the title stays');
   assert.equal(NP.stripTitleHeading('Words first.\n\n# Plan\n', 'Plan'), 'Words first.\n\n# Plan\n', 'only the first heading counts');
+  assert.equal(
+    NP.stripTitleHeading('---\r\ntype: note\r\n---\r\n# Plan\r\n\r\n- [ ] Read this ^proof\r\n', 'Plan', true),
+    '---\r\ntype: note\r\n---\r\n\r\n\r\n- [ ] Read this ^proof\r\n',
+    'interactive reading hides the duplicate heading while keeping the exact task and block line',
+  );
   const view = read('src/renderer/src/views/NoteView.tsx');
   assert.match(view, /stripTitleHeading/, 'reading view uses it');
 });

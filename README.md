@@ -34,12 +34,13 @@ A meeting decision can become a task with an owner, appear on the project page a
   linked task or meeting decision.
 - **Take a meeting from prep to follow-up**. Schedule from the project, prepare the agenda, record and transcribe,
   capture decisions and assigned tasks, then review a Weekly update or save individual email drafts.
-  AI-generated minutes require a configured model. Sending requires a connected mail host.
+  Correct a timed line during playback and export timestamped text or WebVTT captions. AI-generated minutes
+  require a configured model. Sending requires a connected mail host.
 - **Turn on the Packs you need**. Enabled packs appear in the sidebar and link back to their own settings.
   See [the complete pack list](#packs) below.
 - **Write and find**. Use links, properties, tags and Live Preview, find notes by text or meaning, or arrange
-  them in the graph, timeline and JSON Canvas boards. Open the quick switcher (Ctrl+O) or find
-  every command (Ctrl+K).
+  them in the graph, timeline and JSON Canvas boards. Follow a graph connection to the exact passage
+  that created it. Open the quick switcher (Ctrl+O) or find every command (Ctrl+K).
 - **Use an assistant on your terms**. Ask questions with sources, look up decisions and work across enabled
   packs. Run built-in Pack actions locally, even without a model. With approval enabled, review and edit a
   proposed action before applying it. Connect a compatible external assistant through MCP if you choose.
@@ -63,11 +64,13 @@ A meeting decision can become a task with an owner, appear on the project page a
   </tr>
 </table>
 
-[See the graph in Ironleaf](docs/images/graph.jpg). All screenshots use a fictional sample vault. The assistant example uses a scripted demo model.
+[Follow a written connection in the graph](docs/images/graph-connections-3-0.webp) · [Correct a timed transcript line](docs/images/transcript-correction-3-0.webp)
+
+All screenshots use fictional sample vaults. The assistant example uses a scripted demo model.
 
 ## Build a dashboard
 
-Open **Dashboards › Build a dashboard** to combine projects, notes, folders, tags and enabled packs. Choose a briefing, comparison or sequence. You can also start from a project’s menu or ask a connected assistant to build a dashboard from named sources.
+Open **Dashboards › Build a dashboard** to combine projects, notes, folders, tags and enabled packs. Choose a briefing, comparison or sequence. Filter sources by type, arrange them in order and preview the canvas before saving. You can also start from a project’s menu or ask a connected assistant to build a dashboard from named sources. [See the builder](docs/images/dashboard-compose-3-0.webp)
 
 ![Workshop delivery dashboard with a supplier quote comparison, weekly progress and an edition production board](docs/images/dashboard-studio.webp)
 

@@ -28,7 +28,7 @@ import { todayData } from '../lib/todayData';
 import { moduleOn, modulesOn } from '../../../shared/life-modules';
 import { moreFoldToFit, nextMoreFold } from '../../../shared/more-fit';
 import { moduleOfTab, openModule, useModules } from '../state/modules';
-import { getAreas } from '../state/areas';
+import { getAreas, openArea } from '../state/areas';
 import { openInbox, openLife, openMeetings, openPeople } from '../state/life';
 import { openNewDoor, openTypePage, typeOfTab } from '../state/noteTypes';
 import { useBookmarks } from '../state/bookmarks';
@@ -70,12 +70,15 @@ function foldedSection(label: string, icon: IconName, rows: MenuItem[]): MenuIte
  *  still answers in Ctrl+K by its own name, and the bar's folded rows and the pins keep their sections above
  *  when there are any. */
 function moreItems(prefs: ReturnType<typeof usePrefs>, canEdit: boolean, pinItems: MenuItem[], folded: MenuItem[], packItems: MenuItem[], kindSubmenu: MenuItem[], foldedIds: readonly string[]): MenuItem[] {
+  const areas = getAreas();
+  const areaRows: MenuItem[] = (areas?.areas ?? []).filter((area) => !area.hidden).map((area) => ({ label: area.name, icon: area.icon as IconName, run: () => openArea(area.id) }));
   const pagesRows: MenuItem[] = [
     ...(shows(prefs, 'ribbon:timeline') ? [{ label: 'Timeline', icon: 'timeline' as const, run: () => A.openTimeline() }] : []),
     { label: 'Shared spaces', icon: 'people', run: () => A.openSharedSpaces() },
     { label: 'People and organisations', icon: 'people', run: () => openPeople() },
     { label: 'Tags', icon: 'tag', run: () => openLife({ kind: 'tags' }) },
-    { label: getAreas() ? 'Areas of life' : 'Organise by area of life…', icon: 'layers', run: () => openLife({ kind: getAreas() ? 'areas' : 'migration' }) },
+    { label: areas ? 'Areas of life' : 'Organise by area of life…', icon: 'layers', run: () => openLife({ kind: areas ? 'areas' : 'migration' }) },
+    ...(areaRows.length ? foldedSection('Open an area', 'layers', areaRows) : []),
     { label: 'What Ironleaf can do', icon: 'sparkle', run: () => A.openAbilities() },
   ];
   const makeRows: MenuItem[] = [
@@ -268,7 +271,7 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
   const foldedHere = overflow.some((p) => p.current) || (fold >= 3 && f.projects.current) || (fold >= 2 && ((showTasks && f.tasks.current) || (f.meetingsOn && f.meetings.current))) || (fold >= 1 && (f.notes.current || f.people.current));
   // What More shows (visible rows only): the eight, then the four quiet groups for the fold math to count.
   const eightShown = 3 + (shows(prefs, 'ribbon:graph') ? 1 : 0) + (shows(prefs, 'ribbon:template') ? 1 : 0) + (shows(prefs, 'ribbon:assets') ? 1 : 0) + (shows(prefs, 'ribbon:private') ? 1 : 0) + (shows(prefs, 'ribbon:commands') ? 1 : 0);
-  const pagesShown = 5 + (shows(prefs, 'ribbon:timeline') ? 1 : 0);
+  const pagesShown = 5 + (shows(prefs, 'ribbon:timeline') ? 1 : 0) + Number(getAreas()?.areas.some((area) => !area.hidden) ?? false);
   const makeShown = 4 + (shows(prefs, 'ribbon:daily') ? 1 : 0) + (shows(prefs, 'ribbon:canvas') ? 1 : 0);
   const findShown = 1 + (shows(prefs, 'ribbon:recovery') ? 1 : 0);
   const packsShown = packItems.length + (kindSubmenu.length ? 1 : 0) + 1;

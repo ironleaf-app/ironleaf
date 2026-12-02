@@ -2,7 +2,7 @@
 // Shared by the main side (which stores them) and the renderer (which shows and applies them).
 
 import { nearestSize } from './interface-size';
-import { cleanFlows, DEFAULT_FLOWS, type CaptureFlow } from './capture-flows';
+import { captureFlowCommandId, cleanFlows, DEFAULT_FLOWS, MAX_FLOWS, type CaptureFlow } from './capture-flows';
 import { INBOX_FOLDER } from './inbox';
 import { cleanModules, type ModuleSwitches } from './life-modules';
 import { plural } from './words';
@@ -491,7 +491,20 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
   if (has('captureNoProjectChosen')) next.captureNoProjectChosen = p.captureNoProjectChosen === true;
   if (has('captureToAssets')) next.captureToAssets = bool(p.captureToAssets, current.captureToAssets);
   if (has('captureRecent')) next.captureRecent = cleanList(p.captureRecent, current.captureRecent, (v) => (v.length <= 400 && /\.md$/i.test(v) && !v.includes('..') ? v : null), 6);
-  if (has('captureFlows')) next.captureFlows = cleanFlows(p.captureFlows, current.captureFlows);
+  if (has('captureFlows')) {
+    next.captureFlows = cleanFlows(p.captureFlows, current.captureFlows);
+    if (!has('hotkeys') && next.captureFlows !== current.captureFlows) {
+      // Commands are numbered slots. Keep custom keys with the same flow when those slots shift.
+      const hotkeys = { ...current.hotkeys };
+      for (let i = 0; i < MAX_FLOWS; i++) delete hotkeys[captureFlowCommandId(i)];
+      const previous = new Map(current.captureFlows.map((flow, index) => [flow.id, current.hotkeys[captureFlowCommandId(index)]]));
+      next.captureFlows.forEach((flow, index) => {
+        const keys = previous.get(flow.id);
+        if (keys !== undefined) hotkeys[captureFlowCommandId(index)] = keys;
+      });
+      next.hotkeys = hotkeys;
+    }
+  }
   if (has('clipperEnabled')) next.clipperEnabled = bool(p.clipperEnabled, current.clipperEnabled);
   if (has('modules')) next.modules = cleanModules(p.modules, current.modules);
   if (has('calendarSync')) next.calendarSync = p.calendarSync === true;

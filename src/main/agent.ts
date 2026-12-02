@@ -36,7 +36,7 @@ import { addTableRow, BLOCKS, chooseLog, fieldsFromWords, headingsOf, isoDate, l
 import { isLogProps, logsFor, parseLog } from '../shared/layouts';
 import { isPrivatePath } from '../shared/private';
 import { answerRecordTool, RECORD_TOOLS } from '../shared/records';
-import type { ModuleToolDef } from '../shared/module-tools';
+import type { ModuleToolDef, ModuleToolResult } from '../shared/module-tools';
 import { BILL_PROPS_SOLO, guardBillFreeText, planBillPropEdit } from '../shared/record-module-tools';
 import { servedStepWords, SIDE_EVERYDAY, type ServedTool } from '../shared/vault-tools';
 import type { WebHit } from './web-read';
@@ -222,7 +222,7 @@ export const catalogueSpec = (t: ServedTool): ToolSpec => ({ name: t.name, descr
 /** The life modules' tools as one assistant reaches them (its gate already chosen). */
 export interface ModuleCaller {
   specs(): ModuleToolDef[];
-  call(name: string, args: Record<string, unknown>, onSource?: (s: ChatSource) => void): Promise<string>;
+  call(name: string, args: Record<string, unknown>, onSource?: (s: ChatSource) => void): Promise<ModuleToolResult>;
   rules(): string;
 }
 
@@ -1942,7 +1942,7 @@ export class AgentTools {
           const receipt = this.packReceipt(name, a);
           const previous = this.completedPackWrites.get(receipt);
           if (previous !== undefined) return previous;
-          const { out: text, changed } = await recordingWrites(() => this.host.modules!.call(name, a, (s) => {
+          const { out, changed } = await recordingWrites(() => this.host.modules!.call(name, a, (s) => {
             if (!this.meetingSources.some((x) => x.path === s.path && x.meetingDecision?.line === s.meetingDecision?.line)) this.meetingSources.push(s);
           }));
           const saved: string[] = [];
@@ -1956,8 +1956,9 @@ export class AgentTools {
           for (const path of saved) {
             if (!this.meetingSources.some(source => source.path === path)) this.meetingSources.push({ path, title: this.host.index.get(path)?.title ?? path, section: '' });
           }
+          const result = saved.length ? out.text + '\nSaved notes: ' + saved.join(', ') : out.text;
+          if (out.isError) throw new Error(result);
           this.step({ kind: def.readOnly || !saved.length ? 'read' : 'write', words: saved.length || def.readOnly ? def.step : def.title });
-          const result = saved.length ? text + '\nSaved notes: ' + saved.join(', ') : text;
           if (!def.readOnly) this.completedPackWrites.set(receipt, result);
           return result;
         }

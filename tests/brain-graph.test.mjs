@@ -339,6 +339,72 @@ async function tapSel(h, js) {
 }
 const snap = (h) => h.browser.ev(`window.__nvBrainGraph.snapshot()`);
 
+test('graph explains links and lets you follow the connections beyond the first eight', { timeout: 120000 }, async () => {
+  const h = await startHarness();
+  try {
+    const dir = path.join(h.vaultDir, 'Workshop');
+    mkdirSync(dir, { recursive: true });
+    const notes = Array.from({ length: 12 }, (_, i) => `Workshop source ${i + 1}`);
+    writeFileSync(path.join(dir, 'Workshop hub.md'), '# Workshop hub\n');
+    for (const title of notes) {
+      const details = title === notes.at(-1) ? 'Workshop preparation notes.\n\n'.repeat(95) : '';
+      writeFileSync(path.join(dir, title + '.md'), `# ${title}\n\n${details}Keep the blue plan in [[Workshop hub]].\n`);
+    }
+    for (let i = 1; i <= 12; i++) {
+      const area = path.join(h.vaultDir, `Area ${i}`);
+      mkdirSync(area, { recursive: true });
+      writeFileSync(path.join(area, `Reference ${i}.md`), `[[Detail ${i}]]\n`);
+      writeFileSync(path.join(area, `Detail ${i}.md`), `# Detail ${i}\n`);
+    }
+    await h.services.rescanAll();
+    await h.browser.send('Page.navigate', { url: `${h.origin}/harness.html` });
+    assert.ok(await waitFor(h, `!!document.querySelector('.places-list')`), 'the workspace opens');
+    await openRoom(h, 'Graph');
+    assert.ok(await waitFor(h, `!!document.querySelector('.bg-find input')`), 'graph search opens');
+    assert.ok(await waitFor(h, `!!document.querySelector('.bg-legend .bg-more')`), 'the hidden areas have an opener');
+    const firstAreas = await h.browser.ev(`document.querySelectorAll('.bg-area-list button').length`);
+    await tapSel(h, `document.querySelector('.bg-legend .bg-more')`);
+    assert.ok(await waitFor(h, `document.querySelectorAll('.bg-area-list button').length > ${firstAreas}`), 'all areas can be reached');
+    await tapSel(h, `document.querySelector('.bg-legend .bg-more')`);
+    await tapSel(h, `document.querySelector('.bg-find input')`);
+    await h.browser.send('Input.insertText', {text: 'Workshop hub'});
+    assert.ok(await waitFor(h, `!!document.querySelector('.bg-hit')`), 'the hub is found');
+    await tapSel(h, `document.querySelector('.bg-hit')`);
+    assert.ok(await waitFor(h, `document.querySelectorAll('.bg-neighbour').length === 8`), 'the first eight connections show');
+    assert.ok(await waitFor(h, `[...document.querySelectorAll('.bg-reasons')].some(el => el.textContent === 'Links to this note')`), 'the card explains which way the link goes');
+    assert.ok(await waitFor(h, `!!document.querySelector('.bg-more-connections')`), 'the remaining links have a control');
+    await tapSel(h, `document.querySelector('.bg-more-connections')`);
+    assert.ok(await waitFor(h, `document.querySelectorAll('.bg-neighbour').length === 12`), 'all links are available');
+    const last = `[...document.querySelectorAll('.bg-neighbour')].at(-1)`;
+    const title = await h.browser.ev(`(${last}).querySelector('.bg-name').textContent`);
+    await h.browser.ev(`(${last}).scrollIntoView({ block: 'nearest' })`);
+    await tapSel(h, last);
+    assert.ok(await waitFor(h, `document.querySelector('.bg-card-title')?.textContent === ${JSON.stringify(title)}`), 'a link past the first eight can be followed');
+    const link = `document.querySelector('[aria-label="Link passages for Workshop hub"]')`;
+    await tapSel(h, link);
+    assert.ok(await waitFor(h, `document.querySelector('.bg-source-list')?.textContent.includes('Keep the blue plan')`), 'a written connection shows its source excerpt');
+    const passage = `document.querySelector('.bg-source-list .bg-source-passage')`;
+    await h.browser.ev(`${passage}.scrollIntoView({block:'nearest',behavior:'instant'})`);
+    await sleep(350);
+    assert.ok(await h.browser.ev(`(() => {
+      const el = ${passage};
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })()`), 'the source passage is visible and clickable');
+    await tapSel(h, passage);
+    assert.ok(await waitFor(h, `document.title.includes(${JSON.stringify(title)})`), 'the source excerpt opens its note');
+    assert.ok(await waitFor(h, `(() => {
+      const hit = [...document.querySelectorAll('.cm-line')].find(el => el.textContent.includes('Keep the blue plan'));
+      if (!hit) return false;
+      const box = hit.getBoundingClientRect();
+      const scroller = hit.closest('.cm-scroller');
+      return scroller.scrollTop > 300 && box.top >= scroller.getBoundingClientRect().top - 1 && box.bottom < innerHeight;
+    })()`), 'the graph reaches the exact source line inside a long note');
+  } finally {
+    await h.close();
+  }
+});
+
 test('live: search, walk, lobe focus and lenses on the real client, with real input', { timeout: 600000 }, async () => {
   const h = await startHarness();
   try {

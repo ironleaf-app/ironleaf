@@ -3,7 +3,7 @@
 // keys if wanted.
 
 import { useEffect, useState } from 'react';
-import { DEFAULT_HEADING, MAX_FLOWS, TARGET_WORDS, type CaptureFlow, type FlowTarget } from '../../../shared/capture-flows';
+import { captureFlowCommandId, DEFAULT_HEADING, MAX_FLOWS, TARGET_WORDS, type CaptureFlow, type FlowTarget } from '../../../shared/capture-flows';
 import type { Prefs } from '../../../shared/prefs';
 import { comboFromEvent, formatHotkey } from '../lib/hotkeys';
 import { uniqueId } from '../lib/ids';
@@ -23,7 +23,7 @@ function Draft({ value, label, className, onSave }: { value: string; label: stri
 }
 
 function FlowKeys({ index, prefs, set }: { index: number; prefs: Prefs; set(p: Partial<Prefs>): void }) {
-  const id = `capture-flow-${index + 1}`;
+  const id = captureFlowCommandId(index);
   const [recording, setRecording] = useState(false);
   const keys = prefs.hotkeys[id];
   useEffect(() => {

@@ -140,6 +140,7 @@ export class BrainEngine {
   private decorBounds = { x: 0, y: 0, w: 1, h: 1 };
   private still: HTMLCanvasElement | null = null;
   private stillDirty = true;
+  private stillCached = false;
   // The find, legend and view boxes, measured once per size or layout change (the living graph's
   // legendCache: measuring ran every frame otherwise; the pan budget needs them kept too).
   private uiBoxesCache: { x: number; y: number; w: number; h: number }[] | undefined = undefined;
@@ -386,6 +387,20 @@ export class BrainEngine {
 
   neighbours(id: string): string[] {
     return livingNeighbours(id, this.curves);
+  }
+
+  /** Only the selected node's screen geometry. The card follows it without copying the graph every frame. */
+  cardAnchor(id: string) {
+    const node = this.byId.get(id);
+    if (!node) return null;
+    const point = { x: this.sx(node.x), y: this.sy(node.y), r: node.r * this.cam.k };
+    const label = this.lastLabels.find((entry) => entry.id === id) ?? null;
+    return { point, label, width: this.w, height: this.h };
+  }
+
+  refreshOverlays(): void {
+    this.uiBoxesCache = undefined;
+    this.stillDirty = true;
   }
 
   snapshot(): BrainSnapshot {
@@ -905,8 +920,23 @@ export class BrainEngine {
         return;
       }
       const t0 = performance.now();
-      if (this.stillDirty) this.paintStill();
-      this.compose(now);
+      if (this.stillDirty && !this.pulses.length && !this.flashUntil.size) {
+        // A camera or selection change without effects needs one paint, with no full-size canvas copy.
+        this.paintStill(this.ctx);
+        this.stillCached = false;
+        this.composed++;
+      } else {
+        if (this.stillDirty || !this.stillCached) {
+          if (!this.still) {
+            this.still = document.createElement('canvas');
+            this.still.width = this.canvas.width;
+            this.still.height = this.canvas.height;
+          }
+          this.paintStill(this.still.getContext('2d')!);
+          this.stillCached = true;
+        }
+        this.compose(now);
+      }
       const cost = performance.now() - t0;
       this.costs.push(cost);
       if (this.costs.length > 240) this.costs.shift();
@@ -979,22 +1009,16 @@ export class BrainEngine {
   }
 
   /** The still world, drawn once per change: washes, curves, points, lobe names and labels. */
-  private paintStill(): void {
+  private paintStill(g: CanvasRenderingContext2D): void {
     this.stillDirty = false;
     const { w, h, dsf } = this;
-    if (!this.still) {
-      this.still = document.createElement('canvas');
-      this.still.width = Math.round(w * dsf);
-      this.still.height = Math.round(h * dsf);
-    }
-    const g = this.still.getContext('2d')!;
     const cam = this.cam;
     const k = cam.k;
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (this.bgLayer) g.drawImage(this.bgLayer, 0, 0);
     else {
       g.fillStyle = BG;
-      g.fillRect(0, 0, this.still.width, this.still.height);
+      g.fillRect(0, 0, g.canvas.width, g.canvas.height);
       g.setTransform(dsf, 0, 0, dsf, 0, 0);
       const vg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.max(w, h) * 0.75);
       vg.addColorStop(0, 'rgba(0,0,0,0)');

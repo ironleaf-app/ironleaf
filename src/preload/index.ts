@@ -234,6 +234,7 @@ const api = {
     /** A note's branded document (5 Nov 2026): the finished HTML laid out in a window nobody sees, to a PDF named. */
     brandPdf: (name: string, html: string) => invoke<string | null>('export:brand-pdf', name, html),
     reveal: (file: string) => invoke<void>('export:reveal', file),
+    transcript: (name: string, format: 'txt' | 'vtt', text: string) => invoke<string | null>('export:transcript', name, format, text),
     /** A view's notes as a CSV file the person names (the words made by src/shared/csv.ts). */
     csv: (name: string, text: string) => invoke<string | null>('export:csv', name, text),
     /** A drawing as SVG (its words) or PNG (its bytes), to a file the person names (src/shared/drawing.ts). */

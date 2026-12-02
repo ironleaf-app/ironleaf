@@ -703,7 +703,7 @@ function ProjectShell({
   };
   const go = (ref: ItemRef, title?: string) => (e?: React.MouseEvent) => void openHubItem(openCtx, ref, title, e);
   const goSection = (id: FolioSection) => openTab(id === 'files' ? 'notes' : id, { push: true, focus: true });
-  const ctx: TabsCtx = { view, files, questions, meetingDecisions, path, me: who, hub, connected: [...(connected?.elsewhere ?? []), ...(connected?.filedElsewhere ?? [])], today, go, goSection, refreshFiles: () => void loadFolder(true), noteMenu: (a) => void noteMenu(a), changes, fileList, delivered, agentLines, fileNames, money: { on: billsOn, data: finance } };
+  const ctx: TabsCtx = { view, tabId: wtab.id, files, questions, meetingDecisions, path, me: who, hub, connected: [...(connected?.elsewhere ?? []), ...(connected?.filedElsewhere ?? [])], today, go, goSection, refreshFiles: () => void loadFolder(true), noteMenu: (a) => void noteMenu(a), changes, fileList, delivered, agentLines, fileNames, money: { on: billsOn, data: finance } };
   // A tab with nothing in it reads quietly, never hidden (t255): the empty set marks quiet tabs and their quiet
   // panels, so the order never shifts. A brand-new project starts from the Overview's empty start.
   const empty = folioEmptySections(ctx, byPath);

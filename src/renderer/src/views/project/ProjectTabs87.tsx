@@ -74,6 +74,7 @@ export interface ProjectQuestion {
 
 export interface TabsCtx {
   view: ProjectView;
+  tabId: string;
   files: ProjectFiles | null | undefined;
   /** Its meetings' open questions, longest waiting first (step 2: asked, open until answered, never lost). */
   questions: ProjectQuestion[];
@@ -1264,12 +1265,23 @@ function MeetingRow({ ctx, meeting: m }: { ctx: TabsCtx; meeting: FolioMeeting }
   );
 }
 
+type ProjectNoteFilter = NoteKindFilter | 'files';
+const projectNoteFilters = new Map<string, ProjectNoteFilter>();
+
 export function NotesSection({ ctx }: { ctx: TabsCtx }) {
   const { canEdit, edit } = useEditor();
   const tabbed = useTabbed();
   const byPath = useApp((s) => s.byPath);
   const revision = useApp((s) => s.revision);
-  const [kind, setKind] = useState<NoteKindFilter | 'files'>('all');
+  const filterScope = `${ctx.tabId}\n${ctx.path}\n${tabbed ? 'notes' : 'overview'}`;
+  const [picked, pick] = useState<{ scope: string; kind: ProjectNoteFilter } | null>(null);
+  const kind = picked?.scope === filterScope ? picked.kind : projectNoteFilters.get(filterScope) ?? 'all';
+  const setKind = (next: ProjectNoteFilter) => {
+    projectNoteFilters.delete(filterScope);
+    projectNoteFilters.set(filterScope, next);
+    if (projectNoteFilters.size > 64) projectNoteFilters.delete(projectNoteFilters.keys().next().value!);
+    pick({ scope: filterScope, kind: next });
+  };
   const [open, setOpen] = useState(false);
   const [meetingsOpen, setMeetingsOpen] = useState(false);
   const [seeOpen, setSeeOpen] = useState(false);

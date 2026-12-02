@@ -16,6 +16,8 @@ import { getWorkspace, setWorkspace } from './layout';
 import { openModal } from './modals';
 import { getState, loadNotes, showError, toast } from './store';
 import * as W from './workspace';
+import { folderOfNotebookTab } from '../../../shared/notebook';
+import { projectInFolder } from './projectWorkspace';
 import { askTemplateAnswers, placeCursorLater } from './templateFields';
 import { markTemplateUsed } from './templateUsed';
 
@@ -32,11 +34,15 @@ export function openTemplates(project?: string): void {
   setWorkspace((w) => W.open(w, { type: 'templates', path: project }, where));
 }
 
-/** The project the person is in: the project page showing, or the Templates page opened from one. */
+/** The project the person is in, including its workspace and a Templates page opened from it. */
 export function currentProject(): string | undefined {
   const tab = W.activeTab(getWorkspace());
   if (!tab.path) return undefined;
   if (tab.type === 'templates') return tab.path;
+  if (tab.type === 'notebook') {
+    const folder = folderOfNotebookTab(tab.path);
+    return folder === null ? undefined : projectInFolder(folder) ?? undefined;
+  }
   return tab.type === 'note' && isProjectProps(getState().byPath.get(tab.path)?.props) ? tab.path : undefined;
 }
 

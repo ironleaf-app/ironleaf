@@ -492,6 +492,7 @@ export function focusFormatBar(view: EditorView): boolean {
 /** Tracks the mouse (the bar waits until it is let go) and where the keys are (the bar goes when they leave the note). */
 const watcher = ViewPlugin.fromClass(
   class {
+    private destroyed = false;
     constructor(readonly view: EditorView) {
       view.dom.addEventListener('focusin', this.focusIn);
       view.dom.addEventListener('focusout', this.focusOut);
@@ -501,11 +502,17 @@ const watcher = ViewPlugin.fromClass(
       queueMicrotask(() => this.set({ focused: view.hasFocus, dragging: false, forced: false }));
     }
     set(flags: Partial<BarFlags>) {
+      if (this.destroyed) return;
       const now = this.view.state.field(barFlags, false);
       if (!now || Object.entries(flags).every(([k, v]) => now[k as keyof BarFlags] === v)) return;
       this.view.dispatch({ effects: setBar.of(flags) });
     }
-    focusIn = () => this.set({ focused: true });
+    focusIn = () => {
+      // CodeMirror can restore focus while mounting a tooltip during an update. Dispatch afterwards.
+      queueMicrotask(() => {
+        if (this.view.dom.contains(document.activeElement)) this.set({ focused: true });
+      });
+    };
     focusOut = (e: FocusEvent) => {
       if (e.relatedTarget instanceof Node && this.view.dom.contains(e.relatedTarget)) return;
       // Leaving the note (another pane, the chat, another window): the bar goes, and comes back with the keys.
@@ -520,6 +527,7 @@ const watcher = ViewPlugin.fromClass(
     };
     up = () => this.set({ dragging: false });
     destroy() {
+      this.destroyed = true;
       this.view.dom.removeEventListener('focusin', this.focusIn);
       this.view.dom.removeEventListener('focusout', this.focusOut);
       this.view.contentDOM.removeEventListener('mousedown', this.down);

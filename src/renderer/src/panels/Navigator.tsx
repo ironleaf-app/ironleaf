@@ -221,6 +221,7 @@ export function Navigator({ modeSwitch }: { modeSwitch: ReactNode }) {
   /** Each list that can be put in order (its keys as shown), and which list and key each of its rows is. */
   const orderInfo = useRef({ groups: new Map<string, string[]>(), rows: new Map<string, { group: string; key: string }>() });
   const [everything, setEverything] = useState<Set<string>>(new Set());
+  const [revealed, setRevealed] = useState<{ id: string; path: string; activePath?: string } | null>(null);
   const [keys, setKeys] = useState(false);
   const [assetKinds, setAssetKinds] = useState<Map<string, number> | null>(null);
   // Closing with open tasks (p12-close-and-noise A): Move to Done opens the shared dialog instead of closing silently.
@@ -489,6 +490,11 @@ export function Navigator({ modeSwitch }: { modeSwitch: ReactNode }) {
 
   // ── Finding across every section ──────────────────────────────────────────────────────────────────────────────────
   const entries = useMemo(() => navEntries(sections, showAttachments), [sections, showAttachments]);
+  const revealedRow: Row | null = useMemo(() => {
+    if (!revealed || revealed.activePath !== active || rows.some((row) => row.id === revealed.id)) return null;
+    const entry = entries.find((item) => item.path === revealed.path);
+    return entry ? { t: 'hit', id: revealed.id, entry, depth: 0 } : null;
+  }, [revealed, active, rows, entries]);
   // Inside the documents in projects' folders too (the files index), once three letters are typed.
   const { hits: insideHits } = useFileHits(query, { min: 3, limit: 60 });
   const hits: Row[] | null = useMemo(() => {
@@ -521,7 +527,7 @@ export function Navigator({ modeSwitch }: { modeSwitch: ReactNode }) {
     return out;
   }, [query, entries, sections, everything, pcTick, insideHits]);
 
-  const list = hits ?? rows;
+  const list = hits ?? (revealedRow ? [revealedRow, ...rows] : rows);
   const navigable = useMemo(() => list.filter((r) => r.t !== 'note' && r.t !== 'heading'), [list]);
   const rowById = useMemo(() => new Map(list.map((r) => [r.id, r])), [list]);
 
@@ -577,11 +583,12 @@ export function Navigator({ modeSwitch }: { modeSwitch: ReactNode }) {
     (path: string) => {
       setQuery('');
       const id = openAbove(path, true) ?? path;
+      setRevealed({ id, path, activePath: active });
       setSelected(new Set([id]));
       setFocus(id);
       scrollTo(id);
     },
-    [openAbove],
+    [active, openAbove],
   );
   useEffect(() => {
     A.onRevealInExplorer(reveal);

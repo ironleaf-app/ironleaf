@@ -3,32 +3,17 @@
    the diff rows are the earlier versions' own (styles/suggestions.css). Square-ish throughout: no pills. */
 
 .cs-page {
+  container-type: inline-size;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 20px var(--space-5) var(--space-5);
+  padding: var(--space-5) var(--page-pad-side) var(--space-5);
   gap: var(--space-3);
   overflow: hidden;
 }
 
-.cs-head {
-  flex: none;
-}
-
-.cs-title {
-  margin: 0;
-  font-size: var(--fs-section);
-  line-height: 26px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.cs-sub {
-  margin: var(--space-0) 0 0;
-  font-size: var(--fs-small);
-  color: var(--text-muted);
-}
+.cs-page > .nv-page-head { flex: none; }
 
 .cs-failed {
   margin: var(--space-3) 0;
@@ -40,8 +25,8 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 264px minmax(0, 1fr);
-  gap: var(--space-3);
+  grid-template-columns: clamp(13rem, 22%, 23rem) minmax(0, 1fr);
+  gap: var(--space-4);
 }
 
 .cs-list {
@@ -49,8 +34,8 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-right: var(--space-0);
+  gap: var(--space-2);
+  scrollbar-gutter: stable;
 }
 
 .cs-set {
@@ -60,24 +45,25 @@
   gap: var(--space-0);
   align-items: stretch;
   text-align: left;
-  padding: 10px var(--space-3);
+  padding: var(--space-3);
   border: 1px solid var(--border);
+  border-inline-start-width: 2px;
   border-radius: var(--r-3);
   background: var(--bg-raised);
 }
 
+.cs-set:hover { background: var(--bg-hover); }
 .cs-set.is-open {
-  background: var(--bg-side);
-  border-color: var(--border-strong);
+  background: var(--bg-active);
+  border-inline-start-color: var(--accent);
 }
 
 .cs-set-ask {
   font-size: var(--fs-small);
   font-weight: 600;
   color: var(--text);
-  overflow: hidden;
-  text-overflow: clip;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  padding-inline-end: var(--space-3);
 }
 
 .cs-set-meta {
@@ -87,10 +73,10 @@
 
 .cs-dot {
   position: absolute;
-  top: 12px;
-  right: 10px;
-  width: 8px;
-  height: 8px;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-3);
+  width: var(--space-2);
+  height: var(--space-2);
   border-radius: 50%;
   background: var(--accent);
 }
@@ -98,24 +84,30 @@
 .cs-detail {
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding-right: var(--space-0);
 }
 
 .cs-detail-head {
   display: flex;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
 }
 
 .cs-ask {
   margin: 0;
   font-size: var(--fs-card);
-  line-height: 24px;
+  line-height: 1.4;
   font-weight: 600;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .cs-meta {
@@ -125,7 +117,7 @@
 }
 
 .cs-actions {
-  margin-left: auto;
+  margin-inline-start: auto;
   flex: none;
   display: flex;
   gap: var(--space-2);
@@ -135,7 +127,7 @@
   border: 1px solid var(--border);
   border-radius: var(--r-3);
   background: var(--bg-raised);
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -144,6 +136,7 @@
 .cs-file-head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
@@ -155,6 +148,8 @@
   border: none;
   padding: 0;
   cursor: pointer;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 
 .cs-file-name:hover {
@@ -192,9 +187,14 @@
 
 .cs-changes {
   margin: 0;
-  padding-left: 18px;
+  padding-inline-start: var(--space-4);
   font-size: var(--fs-small);
   color: var(--text-muted);
+}
+
+@container (max-width: 44rem) {
+  .cs-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, 1fr); }
+  .cs-list { max-block-size: 26vh; }
 }
 
 /* Today: the sets waiting, beside the agents' own (components/ChangesWaiting.tsx). */

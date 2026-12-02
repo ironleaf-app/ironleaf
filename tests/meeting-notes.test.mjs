@@ -54,6 +54,22 @@ const LINES = [
   { at: 75, text: 'Sam will send the signed quote by Friday.' },
 ];
 
+test('a transcript correction changes only the selected words, including in older multi-part notes', () => {
+  const text = [
+    '---', 'type: meeting', '---', '', '## Transcript',
+    '> [!quote]- Transcript', '> **0:04** *Sam:* Correct already.',
+    '![[Other.wav]]', '> [!quote]- Transcript', '> **0:04** *Jo: Smith:* The third mill.',
+    '## Actions', '- [ ] Send the receipt', '',
+  ].join('\r\n');
+  const parts = N.readTranscript(text);
+  const result = N.correctTranscriptLine(text, 1, 0, parts[1], '  The fourth\n mill.  ');
+  assert.equal(result.text, text.replace('The third mill.', 'The fourth mill.'));
+  assert.deepEqual(N.readTranscript(result.text)[1].lines, [{ at: 4, who: 'Jo: Smith', text: 'The fourth mill.' }]);
+  assert.deepEqual(N.readTranscript(result.text)[0], parts[0]);
+  assert.match(N.correctTranscriptLine(result.text, 1, 0, parts[1], 'A different mill.').error, /changed/);
+  assert.match(N.correctTranscriptLine(text, 1, 0, parts[1], ' ').error, /corrected words/);
+});
+
 test('the stub model’s answer checked: empty parts dropped, links and marks taken out, days only when real', () => {
   const n = N.readMeetingReply(REPLY);
   assert.equal(n.summary, REPLY.summary);
@@ -570,4 +586,18 @@ test('m4 follow-up: a due said as a weekday, a day and month, or loosely is kept
 // done): the notes ask states it too — nothing may read as done, agreed or decided unless said so.
 test('m7: the notes ask states nothing as done, agreed or decided unless said so', () => {
   assert.ok(N.MEETING_NOTES_SYSTEM.includes('only when the transcript says it was done'), 'the notes ask carries the rule');
+});
+
+
+test('transcript exports keep timestamps and names, grouping lines at the same time in captions', () => {
+  const lines = [
+    { at: 67.125, who: 'Mia', text: ' <draft> & review ' },
+    { at: 1, who: 'Priya', text: 'Approve the mock-up' },
+    { at: 1, text: 'Ready' },
+    { at: 3, text: ' ' },
+  ];
+  assert.equal(N.exportTranscript(lines, 'txt'), '[0:01] Priya: Approve the mock-up\n[0:01] Ready\n[1:07] Mia: <draft> & review\n');
+  assert.equal(N.exportTranscript(lines, 'vtt', 70),
+    'WEBVTT\n\n00:00:01.000 --> 00:01:07.125\nPriya: Approve the mock-up\nReady\n\n00:01:07.125 --> 00:01:10.000\nMia: &lt;draft&gt; &amp; review\n');
+  assert.match(N.exportTranscript(lines, 'vtt'), /00:01:07.125 --> 00:01:10.125/);
 });

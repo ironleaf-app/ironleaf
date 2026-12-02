@@ -305,6 +305,21 @@ export function wavOfPcm(pcm: Uint8Array, rate = PIECE_RATE): Uint8Array {
   return bytes;
 }
 
+/** Recognises silence in the recorder’s standard mono PCM WAV, including one bit of rounding noise. */
+export function isSilentWav(bytes: Uint8Array): boolean {
+  if (bytes.length < 44 || bytes.length % 2 !== 0) return false;
+  const word = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+  if (word(0) !== 'RIFF' || word(8) !== 'WAVE' || word(12) !== 'fmt ' || word(36) !== 'data') return false;
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (v.getUint32(4, true) !== bytes.length - 8 || v.getUint32(16, true) !== 16 ||
+      v.getUint16(20, true) !== 1 || v.getUint16(22, true) !== 1 || v.getUint16(32, true) !== 2 ||
+      v.getUint16(34, true) !== 16 || v.getUint32(40, true) !== bytes.length - 44) return false;
+  for (let at = 44; at < bytes.length; at += 2) {
+    if (Math.abs(v.getInt16(at, true)) > 1) return false;
+  }
+  return true;
+}
+
 /** 16-bit samples (little-endian bytes) back as sound, -1 … 1. */
 export function fromPcm16(pcm: Uint8Array): Float32Array {
   const v = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);

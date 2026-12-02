@@ -867,14 +867,18 @@ const AUDIO_RE = new RegExp(`\\.(${AUDIO_EXT.source.slice(1, -1)}|webm)$`, 'i');
 export function readTranscript(text: string): TranscriptPartRead[] {
   const range = frontMatterRange(text);
   const lines = (range ? text.slice(range.to) : text).split(/\r?\n/);
+  return scanTranscript(lines).map(({ part }) => part);
+}
+
+function scanTranscript(lines: string[]): { part: TranscriptPartRead; positions: number[] }[] {
   const at = findSection(lines, 0, TRANSCRIPT);
   if (!at) return [];
-  const parts: TranscriptPartRead[] = [];
-  let part: TranscriptPartRead | null = null;
+  const parts: { part: TranscriptPartRead; positions: number[] }[] = [];
+  let current: (typeof parts)[number] | undefined;
   const begin = (heading?: string) => {
-    part = { lines: [], ...(heading ? { heading } : {}) };
-    parts.push(part);
-    return part;
+    current = { part: { lines: [], ...(heading ? { heading } : {}) }, positions: [] };
+    parts.push(current);
+    return current;
   };
   for (let i = at.start + 1; i < at.end; i++) {
     const l = lines[i];
@@ -885,15 +889,18 @@ export function readTranscript(text: string): TranscriptPartRead[] {
     }
     const m = LINE_RE.exec(l);
     if (m) {
-      const p: TranscriptPartRead = part ?? begin();
+      const { part, positions } = current ?? begin();
       const secs = clockSeconds(m[1]);
-      if (secs !== null) p.lines.push({ at: secs, text: m[3].trim(), ...(m[2] ? { who: m[2].trim() } : {}) });
+      if (secs !== null) {
+        part.lines.push({ at: secs, text: m[3].trim(), ...(m[2] ? { who: m[2].trim() } : {}) });
+        positions.push(i);
+      }
       continue;
     }
     const c = /^>\s*\[!quote\][-+]?\s*Transcript(?:\s*·\s*(.+))?$/i.exec(l);
     if (c) {
-      const p: TranscriptPartRead = part ?? begin();
-      if (c[1]) p.length = c[1].trim();
+      const { part } = current ?? begin();
+      if (c[1]) part.length = c[1].trim();
       continue;
     }
     if (l.startsWith('>')) continue;
@@ -901,11 +908,74 @@ export function readTranscript(text: string): TranscriptPartRead[] {
     const target = link ? decodeLinkTarget(link[1] ?? link[2] ?? '') : '';
     if (target && AUDIO_RE.test(target)) {
       // A second recording without a heading of its own starts its own part.
-      const p: TranscriptPartRead = part && !(part as TranscriptPartRead).recording && !(part as TranscriptPartRead).lines.length ? part : begin();
-      p.recording = target;
+      const { part } = current && !current.part.recording && !current.part.lines.length ? current : begin();
+      part.recording = target;
     }
   }
-  return parts.filter((p) => p.recording || p.lines.length);
+  return parts.filter(({ part }) => part.recording || part.lines.length);
+}
+
+/** Correct one timed line in place, keeping the recording, timestamp and speaker as written. */
+export function correctTranscriptLine(
+  text: string,
+  partIndex: number,
+  lineIndex: number,
+  expected: TranscriptPartRead,
+  correction: string,
+): { text: string } | { error: string } {
+  const words = correction.trim().replace(/\s*\r?\n\s*/g, ' ');
+  if (!words) return { error: 'Enter the corrected words.' };
+  const start = frontMatterRange(text)?.to ?? 0;
+  const body = text.slice(start).split(/(\r?\n)/);
+  const lines = body.filter((_, i) => i % 2 === 0);
+  const source = scanTranscript(lines)[partIndex];
+  const line = source?.part.lines[lineIndex];
+  const old = expected.lines[lineIndex];
+  if (!line || !old || source.part.recording !== expected.recording || source.part.heading !== expected.heading ||
+    source.part.lines.length !== expected.lines.length || line.at !== old.at || line.who !== old.who || line.text !== old.text) {
+    return { error: 'This transcript line changed. Cancel and open the line again.' };
+  }
+  if (words === old.text) return { text };
+  const offset = source.positions[lineIndex] * 2;
+  const raw = body[offset];
+  const match = LINE_RE.exec(raw)!;
+  const prefix = raw.slice(0, raw.length - match[3].length);
+  const corrected = prefix + (/\s$/.test(prefix) ? '' : ' ') + words;
+  if (LINE_RE.exec(corrected)?.[2] !== match[2]) {
+    return { error: 'Put quotation marks around words that begin with a Markdown speaker label.' };
+  }
+  body[offset] = corrected;
+  return { text: text.slice(0, start) + body.join('') };
+}
+
+export type TranscriptFormat = 'txt' | 'vtt';
+
+/** Export one recording. Caption ends use the next start, with a short fallback for the last line. */
+export function exportTranscript(lines: readonly TranscriptLine[], format: TranscriptFormat, duration?: number): string {
+  const timed = lines.filter((line) => Number.isFinite(line.at) && line.at >= 0 && line.text.trim())
+    .toSorted((a, b) => a.at - b.at);
+  const words = (line: TranscriptLine) => [line.who, line.text.trim()].filter(Boolean).join(': ').replace(/\s+/g, ' ');
+  if (format === 'txt') return timed.map((line) => `[${stamp(line.at)}] ${words(line)}`).join('\n') + '\n';
+
+  const cues = new Map<number, string[]>();
+  for (const line of timed) {
+    const start = Math.round(line.at * 1000);
+    const cue = cues.get(start) ?? [];
+    cue.push(words(line).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+    cues.set(start, cue);
+  }
+  const time = (ms: number) => {
+    const hours = Math.floor(ms / 3_600_000);
+    const minutes = Math.floor(ms / 60_000) % 60;
+    const seconds = Math.floor(ms / 1000) % 60;
+    return [hours, minutes, seconds].map((value) => String(value).padStart(2, '0')).join(':') + '.' + String(ms % 1000).padStart(3, '0');
+  };
+  const starts = [...cues.keys()];
+  const end = duration !== undefined && Number.isFinite(duration) ? Math.round(duration * 1000) : 0;
+  return 'WEBVTT\n\n' + starts.map((start, index) => {
+    const stop = starts[index + 1] ?? (end > start ? end : start + 3000);
+    return `${time(start)} --> ${time(stop)}\n${cues.get(start)!.join('\n')}`;
+  }).join('\n\n') + '\n';
 }
 
 /** Whether a link target names this file (as written, or by its name alone). */

@@ -146,6 +146,98 @@
 .w3b-sec-head { display: flex; align-items: center; margin: 0 0 var(--space-2); }
 .w3b-sec-act { margin-left: auto; }
 
+.house-rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+}
+
+.house-room-content {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  align-items: start;
+  gap: var(--space-5);
+  max-inline-size: 76rem;
+}
+
+.house-room-content:has(> :only-child) {
+  max-inline-size: 46rem;
+}
+
+.house-job {
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.house-job-copy {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.house-job-title {
+  justify-self: start;
+  color: var(--text);
+  font-weight: 600;
+  text-align: start;
+  white-space: normal;
+}
+
+.w3b-page .house-job .meta { white-space: normal; }
+
+.house-job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.house-room,
+.house-appliance {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  color: var(--text);
+  text-align: left;
+}
+
+.house-room:hover,
+.house-appliance:hover {
+  background: var(--bg-hover);
+}
+
+.house-appliance {
+  width: 100%;
+  border-radius: var(--r-3);
+}
+
+.house-room-label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.house-room-arrow {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.house-rooms-empty {
+  padding: var(--space-3);
+}
+
+.house-rooms-empty > p {
+  margin: 0 0 var(--space-2);
+}
+
 /* ── One reading order on every pack page (design language, 23 Nov 2026) ─────────────────────────────────────────
    The owner called the packs out. Three things made them read as unfinished: the "Fills itself" line stood bigger
    than the page's own lead; an empty section's words (16.5 px) stood bigger than the section's label (12 px), so

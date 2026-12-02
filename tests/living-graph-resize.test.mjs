@@ -197,14 +197,15 @@ test('live: the note’s own graph follows its panel and stays sharp', { timeout
     assert.ok(await waitFor(h, `window.__nvLivingGraph.snapshot().settled`, 60000), 'it settles');
     // Into a note (one click only selects now; double-click opens): its Connections graph draws in the right side.
     const s = await snapOf(h);
-    const t = s.nodes.find((x) => x.id === 'Projects/Harbourline Cart Fix/Harbourline Cart Fix.md') ?? s.nodes[0];
+    const t = s.nodes.find((x) => x.id === 'Notes/Receipts v2.md');
+    assert.ok(t, 'the linked note is in the vault graph');
     const box = await h.browser.ev(`(() => { const r = document.querySelector('.lg-canvas').getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
     await h.browser.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: Math.round(box.x + t.x), y: Math.round(box.y + t.y), button: 'left', clickCount: 1 });
     await h.browser.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: Math.round(box.x + t.x), y: Math.round(box.y + t.y), button: 'left', clickCount: 1 });
     await sleep(120);
     await h.browser.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: Math.round(box.x + t.x), y: Math.round(box.y + t.y), button: 'left', clickCount: 2 });
     await h.browser.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: Math.round(box.x + t.x), y: Math.round(box.y + t.y), button: 'left', clickCount: 2 });
-    await sleep(1500);
+    assert.ok(await waitFor(h, `!!document.querySelector('.note-view')`), 'the linked note opened from the graph');
     if ((await h.browser.ev(`!!document.querySelector('.sidebar.right')`)) === false) {
       assert.equal(await clickWords(h, 'Show the right side'), 'CLICKED', 'the right side opens');
       await sleep(1200);

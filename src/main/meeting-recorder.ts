@@ -1,11 +1,8 @@
 // The meeting recorder's main side (21 Oct 2026, gap G18; rebuilt 22 Oct 2026. The recording's rules are
 // src/shared/recorder.ts, the write-up's src/shared/meeting-notes.ts). Four jobs:
 //
-//   - each piece of a recording written down by the former host app (the host's transcribeAudio, which sends it to the
-//   person's
-//     own speech service: this PC's speech model, or their OpenAI or Gemini key; native-runtime/plugins/desktop/
-//     audio-files.mjs). Ironleaf never holds a key or reaches a provider itself; on its own it has no transcription,
-//     says so before the meeting starts, and keeps the sound.
+//   - each piece of a recording written down by the speech connection configured in Settings › AI. With no
+//     connection, Ironleaf explains before the meeting starts and keeps the sound for later.
 //   - the recording kept on disk AS IT GOES, in Ironleaf's own data (recordings/<id>/: the recording as Chromium
 //     encodes it, the speech at 16 kHz for writing down, and the job's record), so a crash, a closed window or a restart
 //     mid-meeting loses at most a few seconds; the next start offers to finish it. The recording goes among the notes
@@ -32,7 +29,7 @@ import { isPrivatePath } from '../shared/private';
 import { MEETING_NOTES_SYSTEM, meetingNotesPrompt, mergeMeetingNotes, readMeetingReply, transcriptLinesFromText, type MeetingNotes, type SpeakersForPrompt } from '../shared/meeting-notes';
 import { MINUTES_SYSTEM, minutesFromExisting, minutesPrompt, mergeMeetingMinutes, readMinutesReply, type MeetingMinutes } from '../shared/meeting-minutes';
 import type { SpeakerMark, SpeakerNames } from '../shared/meeting-speakers';
-import { chunkTranscript, cleanJob, diskFullWords, englishOnly, fromPcm16Stereo, isDiskFull, JOB_ID, mixStereoToMono, PIECE_RATE, PIECE_SECONDS, scrubHintEcho, scrubTranscribeError, toPcm16, transcribeAuthWords, transcribeErrorKind, wavOfPcm, type RecJob, type TranscribeErrorKind } from '../shared/recorder';
+import { chunkTranscript, cleanJob, diskFullWords, englishOnly, fromPcm16Stereo, isDiskFull, isSilentWav, JOB_ID, mixStereoToMono, PIECE_RATE, PIECE_SECONDS, scrubHintEcho, scrubTranscribeError, toPcm16, transcribeAuthWords, transcribeErrorKind, wavOfPcm, type RecJob, type TranscribeErrorKind } from '../shared/recorder';
 import { createExtraLoopback, type ExtraChild, type ExtraStartResult, type ExtraStatus } from './extra-loopback';
 
 export interface Transcribed {
@@ -194,6 +191,7 @@ export function registerRecorder(d: RecorderDeps) {
     if (!(audio instanceof Uint8Array) || audio.byteLength < 44) return { error: 'That part of the recording didn’t arrive whole.', kind: 'other' };
     if (audio.byteLength > MAX_PIECE_BYTES) return { error: 'That part of the recording was too long to write down in one go.', kind: 'other' };
     const type = typeof mime === 'string' && /^audio\/[a-z0-9.+-]+$/i.test(mime) ? mime : 'audio/wav';
+    if (type === 'audio/wav' && isSilentWav(audio)) return { text: '' };
     // A refusal in plain words with what to do (a raw provider refusal is never shown as is, and never a secret).
     const refused = (raw: string): TranscribeFailure => {
       const kind = transcribeErrorKind(raw, '');

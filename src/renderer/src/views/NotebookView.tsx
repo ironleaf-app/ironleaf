@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NotebookOutput, NotebookSource, NotebookState } from '../../../main/notebook';
 import { NOTEBOOK_FOLDER, NOTEBOOK_REFUSAL, STUDIO, folderOfNotebookTab, isSourcePath, projectNotebookWords, whereWords, type StudioKind } from '../../../shared/notebook';
+import { AiSetup } from '../components/AiSetup';
 import { fileIcon, Icon, type IconName } from '../components/Icon';
 import { pickFile } from '../components/Pickers';
 import { answerHtml } from '../lib/citedAnswer';
@@ -336,7 +337,7 @@ function Ask({ folder, ticked }: { folder: string; ticked: number }) {
   };
   const send = () => {
     const question = draft.trim();
-    if (!question || busy) return;
+    if (!question || busy || !aiReady || !canEdit || ticked === 0) return;
     const previous = [...turns].reverse().find((t) => t.answer && !t.answer.refused)?.question;
     const next = [...turns, { question }];
     set(next);
@@ -438,6 +439,7 @@ function Ask({ folder, ticked }: { folder: string; ticked: number }) {
           </article>
         ))}
       </div>
+      {!aiReady && <AiSetup compact why={aiNote} />}
       <form
         className="nb-compose ask float"
         onSubmit={(e) => {

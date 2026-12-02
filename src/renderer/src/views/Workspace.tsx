@@ -311,8 +311,7 @@ function PageTop({ tab, children }: { tab: W.TabState; children: React.ReactNode
   // The last position this wrapper set itself, and whether the person has scrolled since the place landed.
   const expectRef = useRef(-1);
   const userRef = useRef(false);
-  // A restore still catching up (t239): while held, scrolls short of the target are the hold's (late content
-  // clamped the first try), never the person's — they neither stop the hold nor overwrite the kept position.
+  // While restoring, layout can clamp or anchor a scroll in either direction. Only an input ends the hold early.
   const holdRef = useRef(false);
   const prevKeyRef = useRef<string | null>(null);
   // The fresh visit's page and the tabs seen in it (t255): a tab's first sight lands at the top, never on a
@@ -327,13 +326,23 @@ function PageTop({ tab, children }: { tab: W.TabState; children: React.ReactNode
     const onScroll = () => {
       const s = pageScroller(root);
       if (!s) return;
-      if (holdRef.current && s.scrollTop < expectRef.current - 4) return;
+      if (holdRef.current) return;
       noteScroll(keyRef.current, s.scrollTop);
       if (Math.abs(s.scrollTop - expectRef.current) > 4) userRef.current = true;
     };
+    const releaseForInput = () => {
+      if (!holdRef.current) return;
+      userRef.current = true;
+      holdRef.current = false;
+    };
     // Scroll events don't bubble: catch them on the way down, from whatever scrolls inside the page.
     root.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    return () => root.removeEventListener('scroll', onScroll, { capture: true });
+    const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    for (const input of inputs) root.addEventListener(input, releaseForInput, { capture: true, passive: true });
+    return () => {
+      root.removeEventListener('scroll', onScroll, { capture: true });
+      for (const input of inputs) root.removeEventListener(input, releaseForInput, { capture: true });
+    };
   }, []);
   useEffect(() => {
     // A new place in this tab (or the tab back on show): the top when fresh, the kept position when returning.
@@ -390,6 +399,7 @@ function PageTop({ tab, children }: { tab: W.TabState; children: React.ReactNode
     // returns scrolled where the person was, even past a page that loads in stages).
     let lastH = s?.scrollHeight ?? 0;
     let tries = 0;
+    let stable = 0;
     const done = () => {
       holdRef.current = false;
       window.clearInterval(timer);
@@ -401,11 +411,12 @@ function PageTop({ tab, children }: { tab: W.TabState; children: React.ReactNode
       }
       const cur = pageScroller(ref.current);
       if (!cur) return;
-      if (cur.scrollHeight !== lastH) {
+      if (cur.scrollHeight !== lastH || Math.abs(cur.scrollTop - top) > 4) {
         lastH = cur.scrollHeight;
+        stable = 0;
         expectRef.current = top;
         cur.scrollTo({ top });
-      } else if (Math.abs(cur.scrollTop - top) <= 4) done();
+      } else if (++stable >= 3) done();
     }, 200);
     return () => {
       holdRef.current = false;

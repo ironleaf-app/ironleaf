@@ -1,12 +1,12 @@
 # Chat with your vault
 
-The **Chat** tab answers questions from your notes. Ironleaf searches the vault for the most relevant sections, sends only those excerpts to Claude, and Claude cites the notes it used as links you can click.
+Press **Ctrl+J** to open **Chat** and ask a question about your notes. When an answer includes a source link, open it to check the original text.
 
-It needs a Claude API key (Settings) or the `ANTHROPIC_API_KEY` environment variable.
+Choose a model in **Settings › AI**. The model you choose determines where your question and the context used to answer it are processed.
 
 Try asking:
 
 - "How do links and backlinks work?"
 - "What's in my weekly review routine?"
 
-The Auto-link tab can also ask Claude to suggest links between notes, such as connecting this note to Linking notes.
+To review possible links in a note, choose **Note › Links and dates › See suggested links** in the right sidebar. **Suggest links** asks the configured assistant for additional connections.

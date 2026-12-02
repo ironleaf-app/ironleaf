@@ -24,6 +24,18 @@ after(() => rmSync(work, { recursive: true, force: true }));
 
 const NOW = new Date(2026, 9, 21, 14, 5);
 
+test('removing or moving a flow keeps each shortcut on the same destination', () => {
+  const [project, inbox] = C.DEFAULT_FLOWS;
+  const original = C.mergePrefs(C.DEFAULT_PREFS, { hotkeys: { 'capture-flow-1': 'Mod+Alt+1', 'capture-flow-2': 'Mod+Alt+2', 'capture-flow-3': 'Mod+Alt+3', search: 'Mod+F' } });
+  const added = { ...inbox, id: 'new', name: 'New inbox' };
+  const removed = C.mergePrefs(original, { captureFlows: [inbox, added] });
+  assert.deepEqual(removed.hotkeys, { 'capture-flow-1': 'Mod+Alt+2', search: 'Mod+F' });
+  const moved = C.mergePrefs(original, { captureFlows: [inbox, project] });
+  assert.deepEqual(moved.hotkeys, { 'capture-flow-1': 'Mod+Alt+2', 'capture-flow-2': 'Mod+Alt+1', search: 'Mod+F' });
+  const full = C.mergePrefs(C.DEFAULT_PREFS, { captureFlows: [inbox, added], hotkeys: removed.hotkeys });
+  assert.deepEqual(full.hotkeys, removed.hotkeys, 'saved preferences already use the saved slots');
+});
+
 test('flows are kept only as they make sense; Settings starts with a project log and the Inbox', () => {
   assert.deepEqual(C.DEFAULT_PREFS.captureFlows.map((f) => f.target), ['project-log', 'inbox']);
   const flows = C.cleanFlows([

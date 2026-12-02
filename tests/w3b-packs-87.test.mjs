@@ -73,7 +73,7 @@ test('every inner screen exists with the mock-up’s sections', () => {
 
 test('one primary button per screen', () => {
   // An overview and its inner screen never show together; each keeps at most one.
-  const parts = { Family87: ['FamilyOverview', 'MemberDetail', 'PersonDetail', 'CreativeDetail'], Health87: ['HealthOverview', 'CheckinDetail'], House87: ['HouseOverview', 'ApplianceDetail'], Vehicles87: ['VehiclesOverview', 'VehicleDetail'], Travel87: ['TravelOverview', 'TripDetail'], Memories87: ['AlbumDetail'], Goals87: ['GoalsOverview', 'GoalsReview'], Lists87: ['ListsOverview', 'ListDetail'], Weekly87: ['WeeklyOverview', 'WeeklyDraft'] };
+  const parts = { Family87: ['FamilyOverview', 'MemberDetail', 'PersonDetail', 'CreativeDetail'], Health87: ['HealthOverview', 'CheckinDetail'], House87: ['HouseOverview', 'HouseRoom', 'ApplianceDetail'], Vehicles87: ['VehiclesOverview', 'VehicleDetail'], Travel87: ['TravelOverview', 'TripDetail'], Memories87: ['AlbumDetail'], Goals87: ['GoalsOverview', 'GoalsReview'], Lists87: ['ListsOverview', 'ListDetail'], Weekly87: ['WeeklyOverview', 'WeeklyDraft'] };
   for (const [view, fns] of Object.entries(parts)) {
     const src = read(`src/renderer/src/views/modules/w3b/${view}.tsx`);
     for (const fn of fns) {

@@ -306,7 +306,7 @@ export const headingWords = (s: string) =>
  * note's title, that heading line is left out (the page head already says it). The file keeps its heading;
  * only this copy for reading is changed. A heading inside a code fence, or after other words, stays.
  */
-export function stripTitleHeading(text: string, title: string): string {
+export function stripTitleHeading(text: string, title: string, keepLineNumbers = false): string {
   const want = headingWords(title);
   if (!want) return text;
   const lines = String(text ?? '').split('\n');
@@ -323,8 +323,12 @@ export function stripTitleHeading(text: string, title: string): string {
     const h = /^#[ \t]+(.+?)[ \t]*#*[ \t]*\r?$/.exec(line);
     if (!h) return text;
     if (headingWords(h[1]) !== want) return text;
-    lines.splice(i, 1);
-    if (lines[i] !== undefined && !lines[i].trim()) lines.splice(i, 1);
+    if (keepLineNumbers) {
+      lines[i] = line.endsWith('\r') ? '\r' : '';
+    } else {
+      lines.splice(i, 1);
+      if (lines[i] !== undefined && !lines[i].trim()) lines.splice(i, 1);
+    }
     return lines.join('\n');
   }
   return text;

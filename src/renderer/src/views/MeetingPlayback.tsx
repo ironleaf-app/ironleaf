@@ -11,7 +11,7 @@
 // hand edits stay exactly as they were.
 
 import { useContext, createContext, useEffect, useMemo, useRef, useState } from 'react';
-import { fillVoiceOwners, mergeVoiceInPart, readTranscript, relabelTranscriptSpeakers, type TranscriptPartRead } from '../../../shared/meeting-notes';
+import { correctTranscriptLine, exportTranscript, fillVoiceOwners, mergeVoiceInPart, readTranscript, relabelTranscriptSpeakers, type TranscriptFormat, type TranscriptPartRead } from '../../../shared/meeting-notes';
 import { clockWords, downsample, toPcm16 } from '../../../shared/recorder';
 import {
   carrySpeakerNames,
@@ -32,6 +32,8 @@ import {
   type SpeakerNames as SpeakerNameMap,
 } from '../../../shared/meeting-speakers';
 import { Icon } from '../components/Icon';
+import { openMenu } from '../components/Menu';
+import { isPrivatePath } from '../../../shared/private';
 import { SpeakerNames, useSpeakerSuggestions } from '../components/SpeakerNames';
 import { errorMessage } from '../lib/errors';
 import { fileUrl, resolveFile } from '../lib/resolve';
@@ -39,7 +41,7 @@ import * as A from '../state/actions';
 import { docs } from '../state/docs';
 import { usePerson } from '../state/person';
 import { registerPlayer } from '../state/playback';
-import { useApp } from '../state/store';
+import { showError, toast, useApp } from '../state/store';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 
@@ -104,6 +106,9 @@ function Part({ path, text, part, index, canEdit }: { path: string; text: string
   const [speed, setSpeed] = useState(1);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
+  const [correction, setCorrection] = useState<{ line: number; part: TranscriptPartRead; words: string } | null>(null);
+  const [correctionError, setCorrectionError] = useState('');
+  const correctionButton = useRef<HTMLButtonElement | null>(null);
   const openFirst = useContext(TranscriptOpen);
   const [open, setOpen] = useState(openFirst);
   const list = useRef<HTMLOListElement>(null);
@@ -130,6 +135,40 @@ function Part({ path, text, part, index, canEdit }: { path: string; text: string
   // Who said each line, when the transcript knows for some: a column of its own, so the words line up.
   const labelled = shown.some((l) => l.who);
   const total = length || (lines.length ? lines[lines.length - 1].at + 10 : 0);
+
+  async function saveTranscript(format: TranscriptFormat) {
+    try {
+      const title = A.titleOf(path);
+      const name = part.heading ? `${title} – ${part.heading}` : title;
+      const file = await window.nv.exports.transcript(`${name} – Transcript`, format, exportTranscript(shown, format, length > 0 ? length : undefined));
+      if (file) toast('Transcript exported', {label: 'Show in folder', run: () => void window.nv.exports.reveal(file).catch(showError)});
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  function closeCorrection() {
+    setCorrection(null);
+    setCorrectionError('');
+    requestAnimationFrame(() => correctionButton.current?.focus());
+  }
+
+  function saveCorrection() {
+    const current = docs.text(path);
+    if (!canEdit || !correction || current === undefined) return;
+    const next = correctTranscriptLine(current, index, correction.line, correction.part, correction.words);
+    if ('error' in next) {
+      setCorrectionError(next.error);
+      return;
+    }
+    if (next.text !== current) {
+      docs.update(path, next.text, 'transcript');
+      // Speaker undo restores a whole note snapshot, so older snapshots must not erase a correction.
+      setPast([]);
+      rerunUndo.current = null;
+    }
+    closeCorrection();
+  }
 
   const playFrom = (seconds: number) => {
     const a = audio.current;
@@ -161,7 +200,8 @@ function Part({ path, text, part, index, canEdit }: { path: string; text: string
 
   const now = shown.reduce((at, l, i) => (l.at <= time + 0.25 ? i : at), -1);
   const q = query.trim().toLowerCase();
-  const listed = q ? shown.map((l, i) => ({ l, i })).filter(({ l }) => l.text.toLowerCase().includes(q) || (l.who ?? '').toLowerCase().includes(q)) : shown.map((l, i) => ({ l, i }));
+  const rows = shown.map((l, i) => ({ l, i }));
+  const listed = q ? rows.filter(({ l, i }) => i === correction?.line || l.text.toLowerCase().includes(q) || (l.who ?? '').toLowerCase().includes(q)) : rows;
   // The line being heard kept in sight while it plays (not while the person searches).
   useEffect(() => {
     if (!playing || q || !open) return;
@@ -465,6 +505,12 @@ function Part({ path, text, part, index, canEdit }: { path: string; text: string
                 {part.length ? ` · ${part.length}` : ''}
               </span>
             </button>
+            {open && !isPrivatePath(path) && (
+              <button type="button" className="button small" aria-haspopup="menu" onClick={(event) => openMenu(event.currentTarget, [
+                {label: 'Timestamped text (.txt)', icon: 'notes', run: () => void saveTranscript('txt')},
+                {label: 'Draft captions (.vtt)', icon: 'download', run: () => void saveTranscript('vtt')},
+              ])}>Export transcript</button>
+            )}
             {open && (
               <label className="mp-search">
                 <Icon name="search" size={13} />
@@ -477,11 +523,48 @@ function Part({ path, text, part, index, canEdit }: { path: string; text: string
             <ol className="mp-lines" ref={list}>
               {listed.map(({ l, i }) => (
                 <li key={i} data-line={i} className={i === now && (playing || time > 0) ? 'is-now' : ''}>
-                  <button className="mp-line" disabled={!rel || failed} onClick={() => playFrom(l.at)} title={rel && !failed ? `Play from ${clockWords(l.at * 1000)}` : undefined}>
-                    <span className="mp-at">{clockWords(l.at * 1000)}</span>
-                    {l.who ? <span className={`mp-who is-${l.who === 'You' ? 'you' : l.who === 'Others' ? 'others' : 'speaker'}`}>{l.who}</span> : labelled && <span className="mp-who is-none" aria-hidden="true" />}
-                    <span className="mp-words">{mark(l.text)}</span>
-                  </button>
+                  <div className="mp-line-row">
+                    <button className={`mp-line${labelled ? ' has-speaker' : ''}`} disabled={!rel || failed} onClick={() => playFrom(l.at)} title={rel && !failed ? `Play from ${clockWords(l.at * 1000)}` : undefined}>
+                      <span className="mp-at">{clockWords(l.at * 1000)}</span>
+                      {l.who ? <span className={`mp-who is-${l.who === 'You' ? 'you' : l.who === 'Others' ? 'others' : 'speaker'}`}>{l.who}</span> : labelled && <span className="mp-who is-none" aria-hidden="true" />}
+                      <span className="mp-words">{mark(l.text)}</span>
+                    </button>
+                    {canEdit && (
+                      <button type="button" className="icon-button mp-correct" aria-label={`Correct transcript at ${clockWords(l.at * 1000)}`}
+                        aria-expanded={correction?.line === i} disabled={correction !== null} title="Correct the words"
+                        onClick={(event) => {
+                          correctionButton.current = event.currentTarget;
+                          setCorrection({ line: i, part, words: l.text });
+                          setCorrectionError('');
+                        }}>
+                        <Icon name="pencil" size={14} />
+                      </button>
+                    )}
+                  </div>
+                  {canEdit && correction?.line === i && (
+                    <form className="mp-correction" onSubmit={(event) => {
+                      event.preventDefault();
+                      saveCorrection();
+                    }} onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        event.stopPropagation();
+                        closeCorrection();
+                      }
+                    }}>
+                      <label>
+                        <span>Correct the words at {clockWords(l.at * 1000)}</span>
+                        <textarea autoFocus rows={3} value={correction.words} onChange={(event) => {
+                          setCorrection({ ...correction, words: event.target.value });
+                          setCorrectionError('');
+                        }} />
+                      </label>
+                      {correctionError && <p role="alert">{correctionError}</p>}
+                      <div className="mp-correction-actions">
+                        <button type="button" className="button small quiet" onClick={closeCorrection}>Cancel</button>
+                        <button type="submit" className="button small primary">Save correction</button>
+                      </div>
+                    </form>
+                  )}
                 </li>
               ))}
             </ol>

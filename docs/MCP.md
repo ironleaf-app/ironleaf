@@ -13,7 +13,8 @@ New set-ups use `ironleaf`; the server now calls itself `ironleaf` (`serverInfo.
   make and change things.
 - **Private notes and Secrets are never reachable**, at either level.
 - Review agent activity in **Settings › Connect an AI › What agents did**. Recent changes show Undo where available.
-  Deleted notes go to the Bin, and File recovery keeps earlier versions.
+  Pack actions that save records appear there too. Deleted notes go to the Bin, and File recovery keeps earlier
+  versions. A refused pack action returns an error so the calling app can show the reason.
 - Left out on purpose: chat, and deleting a whole folder.
 
 ## Two ways in

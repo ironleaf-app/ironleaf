@@ -40,7 +40,9 @@ export function GraphTab({ tab }: { tab: W.TabState }) {
   const recentre = (path: string) => { setCentre(path); setWorkspace((ws) => W.updateTab(ws, tab.id, { path })); };
   const wholeVault = () => { setCentre(null); setWorkspace((ws) => W.updateTab(ws, tab.id, { path: undefined })); };
   // Opening from the graph (t239): where the person is, so Back returns; held Ctrl or Cmd opens beside instead.
-  const open = (p: string, newTab: boolean) => A.openPath(p, { reuse: !newTab, where: newTab ? 'tab' : 'current' });
+  const open = (p: string, newTab: boolean, line?: number) => line === undefined
+    ? A.openPath(p, { reuse: !newTab, where: newTab ? 'tab' : 'current' })
+    : A.openPath(p, { where: newTab ? 'tab' : 'current', line, span: 1, mode: 'live' });
 
   const whole = !centre;
   if (proto === 'brain-compare') return <BrainCompareView />;

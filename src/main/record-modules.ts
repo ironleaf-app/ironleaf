@@ -35,6 +35,7 @@ import type { BriefMoney } from '../shared/brief';
 import type { BillsConflict } from '../shared/record-modules-api';
 import { readTypes, resolveTypes, typeOfNote, type NoteType } from '../shared/note-types';
 import { answerRecordModuleTool, planDocumentRenewed, planMarkPaid, planReceiptAdd, planRecordModuleWrite, RECORD_MODULE_TOOLS, type ModuleToolInput } from '../shared/record-module-tools';
+import type { ModuleToolResult } from '../shared/module-tools';
 import { EDITABLE, PROPERTY_OF } from '../shared/record-modules';
 import { resolveOne, sameRecordName } from '../shared/record-match';
 import { refusal, secretIdsIn } from '../shared/sensitivity';
@@ -1371,17 +1372,17 @@ export class RecordModules {
 
   /** One of the tools for an agent with its gate (the side chat, an outside agent): null when it isn't one of these. Its
    *  reads come from what the gate lets through; a write is checked against the gate before anything is written. */
-  async callTool(name: string, args: Record<string, unknown>, gate?: Gate | null): Promise<{ text: string } | null> {
+  async callTool(name: string, args: Record<string, unknown>, gate?: Gate | null): Promise<ModuleToolResult | null> {
     if (!RECORD_MODULE_TOOLS.some((t) => t.name === name)) return null;
     const gated = gate ? gateIndex(this.d.index, gate) : this.d.index;
     const tool = RECORD_MODULE_TOOLS.find((t) => t.name === name)!;
     // A new record has no note yet for the gate to check: the agent must be allowed its module's level.
     const level = MODULES.find((m) => m.id === tool.module)?.level;
-    if (tool.write && gate && level && !gate.allowsLevel(level)) return { text: refusal(level, gate.name) };
+    if (tool.write && gate && level && !gate.allowsLevel(level)) return { text: refusal(level, gate.name), isError: true };
     try {
       return { text: await this.runTool(name, args ?? {}, gated, gate?.name ?? 'This agent', gate ? (rel) => gate.check(rel, 'changed') : undefined) };
     } catch (e) {
-      return { text: e instanceof Error ? e.message : String(e) };
+      return { text: e instanceof Error ? e.message : String(e), isError: true };
     }
   }
 

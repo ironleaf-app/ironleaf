@@ -22,6 +22,7 @@ import { refusal } from '../shared/sensitivity';
 import { safeName } from '../shared/project-file';
 import { WORK_MODULES } from '../shared/work-modules';
 import { WORK_TOOLS, type WorkToolDef } from '../shared/work-module-tools';
+import type { ModuleToolResult } from '../shared/module-tools';
 import type { RecordModule } from '../shared/module-records';
 import type { ProjectEditResult } from '../shared/types';
 import { DOCS_FOLDER } from '../shared/doc-file';
@@ -348,21 +349,21 @@ export class WorkModules {
   /** One of the tools for an asker with its gate (none: the person): null when it isn't a work module's. Reads come from
    *  what the gate lets through; a write is refused unless the asker is allowed the module's level, and each note it
    *  changes is checked against the gate before anything is written. */
-  async callTool(name: string, args: Record<string, unknown>, gate?: Gate | null): Promise<{ text: string; sources?: import('../shared/types').ChatSource[] } | null> {
+  async callTool(name: string, args: Record<string, unknown>, gate?: Gate | null): Promise<ModuleToolResult | null> {
     const def = this.group.tools.find((t) => t.name === name);
     if (!def) return null;
     const mod = this.group.modules.find((m) => m.id === def.module)!;
-    if (!this.isOn(mod.id)) return { text: `${moduleInfo(resolveModule(mod.id))?.name ?? mod.name} is switched off in Ironleaf (Settings › Packs). Say so; don’t guess.` };
-    if (def.write && gate && !gate.allowsLevel(mod.level)) return { text: refusal(mod.level, gate.name) };
+    if (!this.isOn(mod.id)) return { text: `${moduleInfo(resolveModule(mod.id))?.name ?? mod.name} is switched off in Ironleaf (Settings › Packs). Say so; don’t guess.`, isError: true };
+    if (def.write && gate && !gate.allowsLevel(mod.level)) return { text: refusal(mod.level, gate.name), isError: true };
     const part = this.parts.find((p) => p.id === mod.id);
-    if (!part?.tool) return { text: `There is no tool called ${name}.` };
+    if (!part?.tool) return { text: `There is no tool called ${name}.`, isError: true };
     const gated = gate ? gateIndex(this.d.index, gate) : this.d.index;
     try {
       const sources: import('../shared/types').ChatSource[] = [];
       const text = await part.tool(name, args ?? {}, { gated, agent: gate?.name ?? 'This agent', gate: gate ?? null, check: gate ? (rel) => gate.check(rel, 'changed') : undefined, source: (s) => sources.push(s) });
       return { text, ...(sources.length ? { sources } : {}) };
     } catch (e) {
-      return { text: e instanceof Error ? e.message : String(e) };
+      return { text: e instanceof Error ? e.message : String(e), isError: true };
     }
   }
 

@@ -4,7 +4,22 @@ import { dashboardSources, type Source } from '../state/dashboardBuilder';
 import { getState, showError, useApp } from '../state/store';
 import { openPath } from '../state/actions';
 import { DashboardMap } from './DashboardMap';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
+
+const sources: Record<Source['kind'], { label: string; icon: IconName }> = {
+  project: { label: 'Projects', icon: 'layers' },
+  pack: { label: 'Packs', icon: 'grid' },
+  budget: { label: 'Budgets', icon: 'wallet' },
+  file: { label: 'Files', icon: 'file' },
+  folder: { label: 'Folders', icon: 'folder' },
+  tag: { label: 'Tags', icon: 'tag' },
+};
+
+const compositions: Record<DashboardLayout, { description: string; icon: IconName }> = {
+  briefing: { description: 'Lead with one source, then add supporting detail.', icon: 'notes' },
+  comparison: { description: 'Put sources beside each other.', icon: 'views' },
+  sequence: { description: 'Connect the steps in order.', icon: 'timeline' },
+};
 
 export function DashboardStudio({ initialFile, onClose }: { initialFile?: string; onClose(): void }) {
   const root = useApp((s) => s.vault?.path);
@@ -20,6 +35,7 @@ export function DashboardStudio({ initialFile, onClose }: { initialFile?: string
   const [layout, setLayout] = useState<DashboardLayout>('briefing');
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
+  const [sourceKind, setSourceKind] = useState<Source['kind'] | 'all'>('all');
   const [limit, setLimit] = useState(40);
   const [busy, setBusy] = useState(false);
   const modal = useRef<HTMLDialogElement>(null);
@@ -27,9 +43,25 @@ export function DashboardStudio({ initialFile, onClose }: { initialFile?: string
     modal.current?.showModal();
     modal.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
   }, []);
-  const matches = choices.filter((s) => (s.label + ' ' + s.detail).toLowerCase().includes(query.toLowerCase()));
+  const availableKinds = new Set(choices.map((source) => source.kind));
+  const search = query.trim().toLocaleLowerCase();
+  const matches = choices.filter((s) => (sourceKind === 'all' || s.kind === sourceKind) && (s.label + ' ' + s.detail).toLocaleLowerCase().includes(search));
+  const selectedKeys = new Set(selected.map((source) => source.kind + ':' + source.value));
   const board = composeDashboard(selected, layout);
   const title = name.trim() || (selected[0]?.label || 'Workspace') + ' dashboard';
+  function filterBy(kind: Source['kind'] | 'all') {
+    setSourceKind(kind);
+    setLimit(40);
+  }
+  function move(index: number, step: -1 | 1) {
+    setSelected((previous) => {
+      const nextIndex = index + step;
+      if (nextIndex < 0 || nextIndex >= previous.length) return previous;
+      const ordered = previous.slice();
+      [ordered[index], ordered[nextIndex]] = [ordered[nextIndex], ordered[index]];
+      return ordered;
+    });
+  }
   async function save() {
     if (busy || !selected.length || !root || getState().vault?.path !== root || !getState().canEdit) return;
     setBusy(true);
@@ -59,7 +91,7 @@ export function DashboardStudio({ initialFile, onClose }: { initialFile?: string
         </button>
       </header>
       <div className="dash-workbench">
-        <section>
+        <section aria-label="Browse sources">
           <label>
             Sources
             <input
@@ -73,16 +105,23 @@ export function DashboardStudio({ initialFile, onClose }: { initialFile?: string
               }}
             />
           </label>
-          <div className="dash-catalog">
+          <div className="dash-source-filters" role="group" aria-label="Filter sources by type">
+            <button type="button" className="chip" aria-pressed={sourceKind === 'all'} onClick={() => filterBy('all')}>All</button>
+            {(Object.keys(sources) as Source['kind'][]).filter((kind) => availableKinds.has(kind)).map((kind) => (
+              <button key={kind} type="button" className="chip" aria-pressed={sourceKind === kind} onClick={() => filterBy(kind)}>{sources[kind].label}</button>
+            ))}
+          </div>
+          <div className="dash-catalog" aria-label="Matching sources">
             {matches.slice(0, limit).map((s) => {
-              const checked = selected.includes(s) || selected.some((t) => s.kind === t.kind && s.value === t.value);
+              const checked = selectedKeys.has(s.kind + ':' + s.value);
               return (
-                <label key={s.kind + ':' + s.value}>
+                <label key={s.kind + ':' + s.value} className={checked ? 'is-selected' : undefined}>
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => setSelected(checked ? selected.filter((t) => s.kind !== t.kind || s.value !== t.value) : [...selected, s])}
                   />
+                  <Icon name={sources[s.kind].icon} size={16} />
                   <span>
                     {s.label}
                     <small>{s.detail}</small>
@@ -90,7 +129,7 @@ export function DashboardStudio({ initialFile, onClose }: { initialFile?: string
                 </label>
               );
             })}
-            {!matches.length && <p>No matching sources.</p>}
+            {!matches.length && <p className="dash-source-empty">No matching sources.</p>}
             {matches.length > limit && (
               <button className="btn" onClick={() => setLimit(limit + 40)}>
                 Show more sources
@@ -98,31 +137,30 @@ export function DashboardStudio({ initialFile, onClose }: { initialFile?: string
             )}
           </div>
         </section>
-        <section>
+        <section aria-label="Compose dashboard">
           <label>
             Dashboard name
             <input className="input" value={name} placeholder={title} onChange={(e) => setName(e.target.value)} />
           </label>
-          <fieldset>
+          <fieldset className="dash-compositions">
             <legend>Composition</legend>
             {(Object.keys(layouts) as DashboardLayout[]).map((key) => (
-              <label key={key}>
+              <label key={key} className={layout === key ? 'is-selected' : undefined}>
                 <input type="radio" checked={layout === key} name="layout" onChange={() => setLayout(key)} />
-                {layouts[key]}
+                <Icon name={compositions[key].icon} size={16} />
+                <span><strong>{layouts[key]}</strong><small>{compositions[key].description}</small></span>
               </label>
             ))}
           </fieldset>
-          <p>
-            {layout === 'briefing'
-              ? 'Lead with the first source and read the supporting detail below.'
-              : layout === 'comparison'
-                ? 'Line sources up side by side to compare them.'
-                : 'Connect sources in order, from the first step to the last.'}
-          </p>
-          <DashboardMap board={board} />
-          <ol className="dash-selected">
+          <section className="dash-preview" aria-label="Canvas preview">
+            <h3>Canvas preview</h3>
+            <DashboardMap board={board} />
+          </section>
+          {selected.length > 0 && <h3>Selected sources</h3>}
+          <ol className="dash-selected" aria-label="Selected sources in order">
             {selected.map((s, i) => (
               <li key={s.kind + ':' + s.value}>
+                <Icon name={sources[s.kind].icon} size={16} />
                 <span>
                   {s.label}
                   {s.kind === 'pack' && metricChoices(s.value).length > 0 && (
@@ -140,20 +178,14 @@ export function DashboardStudio({ initialFile, onClose }: { initialFile?: string
                     </select>
                   )}
                 </span>
-                <button
-                  className="btn"
-                  disabled={!i}
-                  aria-label={'Move ' + s.label + ' earlier'}
-                  onClick={() => {
-                    const next = selected.slice();
-                    [next[i - 1], next[i]] = [s, next[i - 1]];
-                    setSelected(next);
-                  }}
-                >
-                  ↑
+                <button type="button" className="icon-button" disabled={!i} aria-label={'Move ' + s.label + ' earlier'} onClick={() => move(i, -1)}>
+                  <Icon name="chevronUp" size={14} />
                 </button>
-                <button className="btn" aria-label={'Remove ' + s.label} onClick={() => setSelected(selected.filter((t) => t !== s))}>
-                  ×
+                <button type="button" className="icon-button" disabled={i === selected.length - 1} aria-label={'Move ' + s.label + ' later'} onClick={() => move(i, 1)}>
+                  <Icon name="chevronDown" size={14} />
+                </button>
+                <button type="button" className="icon-button" aria-label={'Remove ' + s.label} onClick={() => setSelected(selected.filter((t) => t !== s))}>
+                  <Icon name="close" size={14} />
                 </button>
               </li>
             ))}
@@ -161,8 +193,8 @@ export function DashboardStudio({ initialFile, onClose }: { initialFile?: string
         </section>
       </div>
       <footer>
-        <span>
-          {board.nodes.length} cards · {board.edges.length} connections
+        <span aria-live="polite">
+          {board.nodes.length} {board.nodes.length === 1 ? 'card' : 'cards'} · {board.edges.length} {board.edges.length === 1 ? 'connection' : 'connections'}
         </span>
         <button className="btn pri" disabled={!selected.length || busy} onClick={() => void save()}>
           <Icon name="grid" /> Build dashboard

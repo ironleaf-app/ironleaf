@@ -182,9 +182,10 @@ function realVault(ask) {
       specs: () => [{ name: 'test_module_write', title: 'Test write', level: 'edit', description: 'A test module tool that writes a line.', input: {}, step: 'Wrote a test line' }],
       call: async (name, a) => {
         if (name !== 'test_module_write') throw new Error(`no tool ${name}`);
+        if (a.path === 'Unavailable.md') return { text: 'Choose an accessible note.', isError: true };
         const rel = String(a.path ?? NOTE_D);
         await host.write(rel, `${readDisk(rel)}Test line.\n`);
-        return 'wrote a test line';
+        return { text: 'wrote a test line' };
       },
       rules: () => '',
     },
@@ -216,6 +217,11 @@ test('off: every way the assistant changes a note is undone by one Undo, on real
     r = await v.run('save_project', { name: 'Harbour Cafe', summary: 'A cafe by the harbour, nearly open.', next: [{ what: 'Order cups', who: 'Mia' }] });
     assert.ok(!r.isError, r.text);
     assert.notEqual(v.disk()[GROCERIES], before[GROCERIES], 'the note’s step was brought up to date in the note');
+    const beforePack = v.disk();
+    r = await v.run('test_module_write', { path: 'Unavailable.md' });
+    assert.equal(r.isError, true);
+    assert.equal(r.text, 'Choose an accessible note.');
+    assert.deepEqual(v.disk(), beforePack);
     r = await v.run('test_module_write', { path: NOTE_D });
     assert.ok(!r.isError, r.text);
     assert.ok(v.tools.changes.length >= 8, `every change kept for Undo, got ${v.tools.changes.length}`);

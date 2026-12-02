@@ -3,6 +3,16 @@
    and Dusk joined them. Dark keeps its own look. The former host app draws the same palettes
    (native-runtime/plugins/desktop/look.css there) from the same choice. */
 
+/* The Graph overlays keep their contrast against the dark canvas in every theme. */
+:root {
+  --graph-text: #edf1f9;
+  --graph-label: #c3ccde;
+  --graph-muted: #9aa5b8;
+  --graph-overlay: rgba(10, 14, 23, 0.84);
+  --graph-hover: rgba(255, 255, 255, 0.07);
+  --graph-border: rgba(255, 255, 255, 0.16);
+}
+
 /* Bright, the default look (8.1, 29 Oct 2026; 30 Oct 2026; 10.0: restated as Endless Tech, the same values the former host
    app draws; 3 Nov 2026, DECISIONS 3: called Bright, never Honey Glow): a white page, cool mist greys, ink navy for
    primary actions, the coral gem as the one accent (words in it stay readable by the accent-text rule below), and the

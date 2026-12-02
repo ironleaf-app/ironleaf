@@ -155,7 +155,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'agents-page', group: 'spark', title: 'Agents', words: 'Your agents, what each may do, and what they ask.', target: cmd('ai-agents') },
   { id: 'locked', group: 'private', title: 'Keep private notes and secrets locked', words: 'One locked place on this PC: unlock once and both open. Nothing else reads them.', target: page('locked') },
   { id: 'shared-spaces', group: 'organise', title: 'Share a space with your household or team', words: 'A space you share with the people you choose: today’s shared dates, open tasks and who owes what, kept in one folder the bot looks after. Everything else stays private.', target: cmd('shared-spaces') },
-  { id: 'change-sets', group: 'spark', title: 'Review changes waiting for you', words: 'Several edits the side chat or an agent proposed, waiting as one set: see each before and after, accept or reject.', target: page('changes') },
+  { id: 'change-sets', group: 'spark', title: 'Review changes waiting for you', words: 'Several edits the side chat or an agent proposed, waiting as one set: see each before and after, accept or reject.', target: cmd('changes') },
   { id: 'other-ai-apps', group: 'spark', title: 'Use the Vault from other AI apps', words: 'Claude Code, Claude Desktop, Cursor and VS Code read your notes, or change them with Undo, as far as you allow.', target: page('settings', 'agents') },
   { id: 'plugins', group: 'spark', title: 'Plugins', words: 'Small add-ons with a command and a Home card each, off until you switch them on.', target: page('settings', 'plugins') },
   { id: 'export-pdf', group: 'spark', title: 'Export to PDF', words: 'A note laid out as pages, saved where you say.', target: cmd('export-pdf') },
@@ -268,6 +268,7 @@ export const NON_FEATURE_COMMANDS: string[] = [
  *  covers (a note, a canvas, a view, a file, the graph…), or is window furniture (an empty tab, the registry's own
  *  page). A page added later belongs here or in ABILITIES; the test fails otherwise. */
 export const NON_FEATURE_PAGES: string[] = [
+  'changes', // opened through its command, which the registry covers
   'shared-space', // one shared space's own page, opened from Shared spaces (the ability above)
   'shared-spaces', // opened through its command (8 Nov 2026, the quiet More), which the registry covers
   'note', 'canvas', 'view', 'media', 'graph', 'today', 'home', 'projects', 'templates', 'bin',
