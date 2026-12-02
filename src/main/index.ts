@@ -8,7 +8,7 @@ import path from 'node:path';
 import { checkForUpdate, startUpdateCheck } from './update-check';
 import { openAbout, startUpdateAbout } from './update-about';
 import { managedUpdates, startManaged } from './managed';
-import { startAccount } from './account';
+import { accountService, startAccount } from './account';
 import { createIronleaf, type IronleafApp } from './app';
 import { ProviderService } from './providers';
 import { ConnectionStore } from './providers/connections';
@@ -111,7 +111,7 @@ app.whenReady().then(async () => {
 if (single) {
   startManaged();
   startAccount();
-  startUpdateCheck(managedUpdates());
+  startUpdateCheck(managedUpdates(), async () => (await accountService()?.getAccessToken()) ?? null);
   startUpdateAbout();
 }
 

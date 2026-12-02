@@ -98,9 +98,12 @@ From an enabled pack, open **Pack settings** for its own controls or **Pack acti
 
 ## Download
 
-Installers for Windows (setup .exe) and Linux (AppImage) are at
-**[ironleaf.kaitiaki-it.com/download](https://ironleaf.kaitiaki-it.com/download/)** and on the
-[GitHub releases page](https://github.com/ironleaf-app/ironleaf/releases). Installed copies update themselves.
+Download the free Community build for Windows or Linux from the
+[Ironleaf website](https://ironleaf.kaitiaki-it.com/download/).
+Official updates are included with a paid plan. Sign in to your
+[Ironleaf account](https://ironleaf.kaitiaki-it.com/account/billing/#updates) for the first paid-channel installer.
+After installing it, sign in under **Settings › Account and plan** for in-app updates.
+[GitHub releases](https://github.com/ironleaf-app/ironleaf/releases) carry the release notes and corresponding source.
 
 ## Build from source
 

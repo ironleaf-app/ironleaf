@@ -1,10 +1,6 @@
-// Ironleaf's own updates (20 Nov 2026, standalone): one small file read from Ironleaf's website,
-// https://ironleaf.kaitiaki-it.com/download/latest.json (written by tools/release.mjs), a little after the start
-// (when that site can't be reached or has no latest.json, the site from before the rename, LEGACY_UPDATE_ORIGIN, is
-// read instead: copies installed before the rename read only that one, and it keeps being served)
-// and then once a day. It never blocks the start, sends nothing about this PC or its notes (a plain GET, no
-// identifiers, no query), gives up after a timeout, and can be switched off (Settings › About, kept in
-// update-check.json beside the app's other data).
+// Official updates use the paid feed and the signed-in account's access token. Checks run after startup and once
+// a day, without sending vault data, and can be turned off in Settings › About. Managed feeds and test sites
+// use their own URLs and never receive the account token.
 //
 // The update comes into the app (as the earlier build's silent self-update did): when a newer version is there it is
 // downloaded in the background (or when the person clicks Update, if "Download updates automatically" is off), with
@@ -40,6 +36,8 @@ export const LEGACY_UPDATE_ORIGIN = 'https://neuralvault.kaitiaki-it.com';
 export const UPDATE_ORIGINS = [UPDATE_ORIGIN, LEGACY_UPDATE_ORIGIN] as const;
 export const LATEST_URL = `${UPDATE_ORIGIN}/download/latest.json`;
 export const DOWNLOAD_PAGE = `${UPDATE_ORIGIN}/download/`;
+const PAID_UPDATE_PATH = '/api/v1/updates';
+const PAID_DOWNLOAD_PAGE = `${UPDATE_ORIGIN}/account/billing/#updates`;
 // ┌───────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 // │ PLACEHOLDER — REPLACE AT RELEASE. The public half of the release key that signs latest.json (Ed25519, SPKI     │
 // │ PEM). Set: latest.json is used only with a valid latest.json.sig (tools/update-sign.mjs), so the SHA-256 of     │
@@ -113,6 +111,8 @@ export type UpdateStage = 'idle' | 'downloading' | 'verifying' | 'ready' | 'inst
 /** What the window is told (the banner and the Settings rows read this and nothing else). */
 export interface UpdateState {
   enabled: boolean;
+  access?: 'sign-in' | 'paid-plan';
+  paidFeed?: boolean;
   /** Set when the organisation's policy decides updates (src/main/policy.ts): the words to show, switches locked. */
   managed?: string;
   /** Download a newer version by itself (on by default); off: only when the person clicks Update. */
@@ -311,9 +311,9 @@ export async function readCapped(res: ResponseLike, limit: number): Promise<Buff
 }
 
 /** The one address a release file is downloaded from: its bare name under /download/ on Ironleaf's own site. */
-export function assetUrl(a: { file: string }, origin: string = UPDATE_ORIGIN): string {
+export function assetUrl(a: { file: string }, origin: string = UPDATE_ORIGIN, directory = '/download'): string {
   if (!bareName(a.file)) throw new Error('That is not a release file name.');
-  return `${origin}/download/${encodeURIComponent(a.file)}`;
+  return `${origin}${directory}/${encodeURIComponent(a.file)}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -623,6 +623,7 @@ export interface UpdateCheckDeps {
   now?(): number;
   latestUrl?: string;
   origin?: string;
+  paidFeed?: boolean;
   /** The sites tried for latest.json, in order (UPDATE_ORIGINS unless the checks give others). */
   origins?: readonly string[];
   timeoutMs?: number;
@@ -647,6 +648,7 @@ const mb = (n: number) => (n / 1048576).toFixed(1);
 export class UpdateChecker {
   private stored: Stored = { enabled: true, autoDownload: true, dismissed: null, checkedAt: null, pending: null, updated: null, failed: null };
   private latest: LatestInfo | null = null;
+  private access: UpdateState['access'];
   private stage: UpdateStage = 'idle';
   private progress: UpdateState['progress'] = null;
   private error: string | null = null;
@@ -670,6 +672,10 @@ export class UpdateChecker {
   /** Where release files come from: a given stand-in, else the site that answered, else Ironleaf's. */
   private get site(): string {
     return this.d.origin ?? this.answeredOrigin ?? UPDATE_ORIGIN;
+  }
+
+  private releaseUrl(file: string): string {
+    return assetUrl({ file }, this.site, this.d.paidFeed ? PAID_UPDATE_PATH : '/download');
   }
 
   private get dir(): string | null {
@@ -780,6 +786,7 @@ export class UpdateChecker {
     const a = l ? assetFor(l, this.d.platform) : undefined;
     return {
       enabled: this.stored.enabled && !this.d.managed?.disabled,
+      ...(this.d.paidFeed ? { paidFeed: true, access: this.access } : {}),
       ...(this.d.managed ? { managed: this.d.managed.words } : {}),
       autoDownload: this.stored.autoDownload,
       current: this.d.current,
@@ -834,6 +841,11 @@ export class UpdateChecker {
           const timeout = setTimeout(() => controller.abort(), this.d.timeoutMs ?? TIMEOUT_MS);
           try {
             const res = await this.d.fetch(site.url, { signal: controller.signal, redirect: 'error', cache: 'no-store', headers: { accept: 'application/json' } });
+            if (this.d.paidFeed && (res.status === 401 || res.status === 403)) {
+              this.access = res.status === 401 ? 'sign-in' : 'paid-plan';
+              if (this.stage === 'idle') this.latest = null;
+              return this.changed();
+            }
             if (!res.ok) throw new Error(`the site answered ${res.status}`);
             const text = (await readCapped(res, MAX_LATEST_BYTES)).toString('utf8');
             const pem = this.d.updateKeyPem ?? UPDATE_PUBLIC_KEY_PEM;
@@ -864,6 +876,7 @@ export class UpdateChecker {
           this.readyLatest = null;
         }
         this.latest = latest;
+        this.access = undefined;
         this.stored.checkedAt = new Date(this.d.now?.() ?? Date.now()).toISOString();
         await this.save();
       } catch (err) {
@@ -918,7 +931,7 @@ export class UpdateChecker {
   }
 
   async openDownloadPage(): Promise<void> {
-    await this.d.openExternal(`${this.site}/download/`);
+    await this.d.openExternal(this.d.paidFeed ? PAID_DOWNLOAD_PAGE : `${this.site}/download/`);
   }
 
   /** The Update button (or the automatic download): download, check, put in place, then "Restart to update".
@@ -986,7 +999,7 @@ export class UpdateChecker {
         }
         if (!done) {
           this.progress = { received: 0, total: a.size, differential: false };
-          await this.fetchToFile(assetUrl({ file: name }, this.site), file, a.size);
+          await this.fetchToFile(this.releaseUrl(name), file, a.size);
         }
         this.stage = 'verifying';
         this.changed();
@@ -1044,7 +1057,7 @@ export class UpdateChecker {
 
   /** A small release file (a block map), checked against its size and SHA-256. */
   private async fetchSmall(ref: BlockmapRef): Promise<Buffer> {
-    const res = await this.d.fetch(assetUrl(ref, this.site), { redirect: 'error', cache: 'no-store' });
+    const res = await this.d.fetch(this.releaseUrl(ref.file), { redirect: 'error', cache: 'no-store' });
     if (!res.ok) throw new Error(`the site answered ${res.status}`);
     const bytes = await readCapped(res, Math.min(ref.size, MAX_BLOCKMAP_BYTES));
     verifyDownload(bytes, ref);
@@ -1055,7 +1068,7 @@ export class UpdateChecker {
    *  HTTP ranges of the versioned file. False when it would not save anything worth having. */
   private async differential(a: UpdateAsset, l: LatestInfo, base: { file: string; map: BlockMap; mapped: number }, file: string): Promise<boolean> {
     if (!a.versioned) return false;
-    const url = assetUrl({ file: a.versioned }, this.site);
+    const url = this.releaseUrl(a.versioned);
     let newMap: BlockMap;
     let mapped: number;
     if (this.d.installer!.kind === 'nsis') {
@@ -1248,7 +1261,7 @@ export function updateOrigin(o: { packaged: boolean; argv: readonly string[]; en
 }
 
 /** The one call src/main/index.ts makes (any time; it waits for the app to be ready by itself and never throws). */
-export function startUpdateCheck(managed?: ManagedUpdates): void {
+export function startUpdateCheck(managed?: ManagedUpdates, getAccessToken?: () => Promise<string | null>): void {
   if (running) return;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -1263,6 +1276,7 @@ export function startUpdateCheck(managed?: ManagedUpdates): void {
       const stateFile = path.join(app.getPath('userData'), 'update-check.json');
       const updateDir = path.join(app.getPath('userData'), 'updates');
       const dev = updateOrigin({ packaged: app.isPackaged, argv: process.argv, env: process.env });
+      const paidFeed = !!getAccessToken && app.isPackaged && !dev && !managed?.latestUrl;
       const log = (words: string) => console.error(words);
 
       // Windows sign-out or shutdown: never start an installer then.
@@ -1323,7 +1337,16 @@ export function startUpdateCheck(managed?: ManagedUpdates): void {
       const checker = new UpdateChecker({
         current: app.getVersion(),
         platform: process.platform,
-        fetch: (url, init) => net.fetch(url, { ...init, credentials: 'omit' } as RequestInit) as unknown as ReturnType<FetchLike>,
+        fetch: async (url, init) => {
+          const headers = new Headers(init?.headers);
+          if (paidFeed) {
+            if (!url.startsWith(`${UPDATE_ORIGIN}${PAID_UPDATE_PATH}/`)) throw new Error('Invalid official update address.');
+            const token = await getAccessToken!();
+            if (!token) return new Response(null, { status: 401 }) as unknown as Awaited<ReturnType<FetchLike>>;
+            headers.set('Authorization', `Bearer ${token}`);
+          }
+          return net.fetch(url, { ...init, headers, credentials: 'omit' } as RequestInit) as unknown as ReturnType<FetchLike>;
+        },
         readState: () => fsp.readFile(stateFile, 'utf8').catch(() => null),
         writeState: async (text) => {
           await fsp.mkdir(path.dirname(stateFile), { recursive: true });
@@ -1337,6 +1360,7 @@ export function startUpdateCheck(managed?: ManagedUpdates): void {
           for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(UPDATE_CHANNELS.changed, state);
         },
         ...(dev ? { origin: dev, latestUrl: `${dev}/download/latest.json` } : {}),
+        ...(paidFeed ? { paidFeed, latestUrl: `${UPDATE_ORIGIN}${PAID_UPDATE_PATH}/latest.json` } : {}),
         // The organisation's update server or channel wins over everything (managed policy).
         ...(managed?.latestUrl ? { origin: managed.origin ?? UPDATE_ORIGIN, origins: [managed.origin ?? UPDATE_ORIGIN], latestUrl: managed.latestUrl } : {}),
         ...(managed ? { managed: { disabled: managed.disabled, words: managed.words } } : {}),

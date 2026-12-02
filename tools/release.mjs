@@ -64,6 +64,8 @@ const SITE = process.env.NV_SITE || 'https://ironleaf.kaitiaki-it.com';
 // Where --publish puts the files: NV_DOWNLOAD_DIR, the web server's download folder(s) on this machine (several split
 // by the platform's path delimiter, ':' here and ';' on Windows; a folder that is not there is skipped with a word, none there stops the publish). Required to publish.
 const downloadDirs = (process.env.NV_DOWNLOAD_DIR ?? '').split(path.delimiter).filter(Boolean);
+// Publish destinations are private update roots, provisioned with this marker outside the public document root.
+const PAID_ROOT_MARKER = '.ironleaf-paid-updates';
 // NV_PUBLISH_CHECKOUT: the checkout publish checks against (its package.json version, a clean git tree, the update
 // key it embeds for latest.json.sig; the publish checks use a scratch one holding a throwaway key); this repository
 // otherwise.
@@ -444,6 +446,9 @@ async function publish() {
   };
   const dirs = downloadDirs.filter((d) => existsSync(d) || (console.log(`release: ${d} is not there; skipped.`), false));
   if (!dirs.length) fail(`publish: none of ${downloadDirs.join(', ')} is there.`);
+  for (const dir of dirs) {
+    if (!existsSync(path.join(dir, PAID_ROOT_MARKER))) fail(`publish: ${dir} is not a configured paid update folder.`);
+  }
   const files = [];
   for (const key of ['linux', 'windows']) {
     const asset = latest[key];

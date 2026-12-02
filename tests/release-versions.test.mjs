@@ -75,6 +75,7 @@ test('publish: each download folder gets its own list appended, versions.json be
   const siteA = path.join(work, 'site-a');
   const siteB = path.join(work, 'site-b');
   for (const d of [rel, siteA, siteB]) mkdirSync(d, { recursive: true });
+  for (const site of [siteA, siteB]) writeFileSync(path.join(site, '.ironleaf-paid-updates'), '');
   writeFileSync(path.join(rel, 'Ironleaf.AppImage'), 'ABCD');
   writeFileSync(path.join(rel, 'Ironleaf-9.0.0.AppImage'), 'ABCD');
   await writeSignedLatest(rel, latest({ version: '9.0.0', date: '2026-11-20', notes: 'Release words' }));
@@ -94,7 +95,7 @@ test('publish: each download folder gets its own list appended, versions.json be
   for (const site of [siteA, siteB]) {
     assert.ok(existsSync(path.join(site, 'latest.json')));
     assert.equal(readFileSync(path.join(site, 'latest.json.sig'), 'utf8'), readFileSync(path.join(rel, 'latest.json.sig'), 'utf8'), 'the signature is published with it');
-    assert.deepEqual(readdirSync(site).filter((n) => n.startsWith('.')), [], 'no temporary files left');
+    assert.deepEqual(readdirSync(site).filter((n) => n.startsWith('.')), ['.ironleaf-paid-updates'], 'no temporary files left');
   }
   assert.deepEqual(readdirSync(rel).filter((n) => n.startsWith('versions-publish')), [], 'the per-folder lists are cleaned up');
   // Publishing again appends nothing twice.
@@ -154,6 +155,14 @@ test('publish refuses a test build (.unpublishable), even signed', async () => {
   assert.deepEqual(readdirSync(site), []);
 });
 
+test('publish refuses a destination without the paid update marker', async () => {
+  const { site, run } = await signedRelease('public-folder');
+  const r = run();
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /is not a configured paid update folder/);
+  assert.deepEqual(readdirSync(site), []);
+});
+
 test('publish refuses a latest.json for another version than package.json', async () => {
   const { site, run } = await signedRelease('other-version', { l: latest({ version: '9.0.1' }) });
   const r = run();
@@ -164,10 +173,11 @@ test('publish refuses a latest.json for another version than package.json', asyn
 
 test('publish refuses a file of the right size whose SHA-256 is not latest.json’s', async () => {
   const { site, run } = await signedRelease('swapped', { bytes: 'WXYZ' });
+  writeFileSync(path.join(site, '.ironleaf-paid-updates'), '');
   const r = run();
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /not the file latest\.json describes/);
-  assert.deepEqual(readdirSync(site), []);
+  assert.deepEqual(readdirSync(site), ['.ironleaf-paid-updates']);
 });
 
 test('publish refuses a checkout with uncommitted changes', async () => {
