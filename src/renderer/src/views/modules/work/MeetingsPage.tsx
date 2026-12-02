@@ -1245,9 +1245,9 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
   ];
   // The meeting the detail shows: the one the pointer or keys are on, else the first with something in it (its
   // minutes, tasks or decisions) on the open list, so the panes never open on an empty note.
-  const shownList = chip === 'past' || (chip === 'upcoming' && !upcoming.length) ? foundPast : foundUpcoming;
+  const shownList = chip === 'past' || (chip === 'upcoming' && !upcoming.length) ? foundPast : chip === 'upcoming' ? foundUpcoming : [];
   const firstMeet = shownList.find((m) => m.dated && meetingHasContent(m)) ?? shownList.find(meetingHasContent) ?? shownList[0];
-  const pickedPath = settled && (chip === 'past' || chip === 'upcoming' ? shownList : view.meetings).some((m) => m.path === settled) ? settled : firstMeet?.path;
+  const pickedPath = settled && shownList.some((m) => m.path === settled) ? settled : firstMeet?.path;
   const pickedMeet = pickedPath ? view.meetings.find((x) => x.path === pickedPath) : undefined;
   const pickedEmpty = !!pickedMeet && !meetingHasContent(pickedMeet) && !pickedMeet.project && !(pickedMeet.dated && pickedMeet.date >= view.today);
   // A coming meeting's detail carries its prep (round 3: the detail pane fills with what helps, not a blank).
@@ -1278,6 +1278,7 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
       </div>
       <ListFind id={`meetings-${chip}`} open value={find} onChange={setFind} match={match} scope={listRef} expands inputRef={findRef} hint="Press / to jump to the find" />
       <ListDetail
+        single={!pickedPath}
         rows={chip === 'upcoming' ? foundUpcoming.length : chip === 'past' ? foundPast.length : undefined}
         label="The meeting chosen"
         list={
