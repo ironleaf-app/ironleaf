@@ -74,7 +74,7 @@
 .fy-filter button:hover,
 .fy-who-chip:hover { background: var(--bg-hover); color: var(--text); }
 .fy-filter button.is-on,
-.fy-who-chip.is-on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
+.fy-who-chip.is-on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 
 .fy-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2); }
 .fy-day {
@@ -170,7 +170,7 @@
   color: var(--text-muted);
   font-size: var(--fs-small);
 }
-.fy-days button.is-on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
+.fy-days button.is-on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .fy-form-foot { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding-top: var(--space-0); }
 .fy-danger { color: var(--tone-bad, var(--danger)); }
 .fy-inline-form { flex-direction: row; align-items: center; flex-wrap: wrap; }

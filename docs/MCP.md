@@ -283,6 +283,8 @@ instructions only when a job needs them.
 Enabled packs can add read and write tools. Check `tools/list` for the tools currently available to your
 client. Inside Ironleaf, **Pack actions** opens the local action form for the pack you are using.
 
+To correct a payment category, use `finance_spending` with a merchant or description query. Use its date, exact description and amount in `finance_payment_category`, with the account when needed. The write requires access to Money and asks for a more specific match if two payments look the same. The budget and dashboard read the corrected source payment.
+
 ## Where it lives in the code
 
 | File | What |

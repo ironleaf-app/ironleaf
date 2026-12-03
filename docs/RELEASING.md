@@ -174,8 +174,7 @@ What a person sees is Ironleaf. What an earlier install depends on is kept, on p
   Ironleaf ones made; the uninstall entry is the same key, now named Ironleaf.
 - **Links and the command**: `neuralvault://` and the `neuralvault` command (`neuralvault mcp`) keep working beside
   `ironleaf://` and `ironleaf`. Both schemes are registered; both commands are in the same `bin` folder on the PATH.
-- **Update site**: versions through 3.0.1 used a public feed. From 3.0.2, get the first paid-channel installer from
-  your account and sign in inside the app. The pre-rename address still serves the Community download page.
+- **Update site**: versions through 3.0.1 used a public feed. The one-time 3.0.2-bridge update moves those installs to the current channel in the app. Paid accounts get later updates inside Ironleaf and can also download the installer on the account page. The pre-rename address still serves the Community download page.
 - **Notes folder**: a new install's default is `Documents\Ironleaf`; where `Documents\NeuralVault` is already there
   it stays the default, and a library chosen in settings is never changed. Both names are searched for vaults.
 - **Inside the notes**: the hidden `.neuralvault` folder, front-matter keys and the like are data, not names, and stay.
@@ -186,7 +185,7 @@ What a person sees is Ironleaf. What an earlier install depends on is kept, on p
 by `:` on Linux). Use an update folder outside the public website root, served by the paid update route, with
 a `.ironleaf-paid-updates` marker. A public GitHub release carries release notes and corresponding source for the
 same commit. Link to the Ironleaf account for installers. Keep official installer and updater assets in the paid
-channel. The Community website stays pinned to 3.0.1.
+channel. The Community download page links to the public 3.0.2-bridge installers on GitHub.
 
 A folder that is not there is skipped with a line saying so. A missing marker stops the publish. It refuses to publish unless
 `latest.json.sig` is present and verifies against `UPDATE_PUBLIC_KEY_PEM` in `src/main/update-check.ts` (still the

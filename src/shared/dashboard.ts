@@ -16,6 +16,20 @@ export type SourceKind = 'file' | 'project' | 'pack' | 'budget' | 'folder' | 'ta
 export type DashboardSource = { kind: SourceKind; value: string; label: string; metric?: string };
 export const projectPanels = ['Status', 'Next actions', 'Dates and risks'] as const;
 
+/** A source's cards stay together in the reader, even after being repositioned on the canvas. */
+export function dashboardSections(board: CanvasBoard): { id: string; cards: CanvasNode[] }[] {
+  const sequence = board.dashboardLayout === 'sequence' || board.dashboardLayout === 'comparison';
+  const ordered = board.nodes.toSorted((a, b) => sequence ? a.x - b.x || a.y - b.y : a.y - b.y || a.x - b.x);
+  const sections = new Map<string, CanvasNode[]>();
+  for (const card of ordered) {
+    const id = typeof card.dashboardGroup === 'string' ? card.dashboardGroup : card.id;
+    const cards = sections.get(id);
+    if (cards) cards.push(card);
+    else sections.set(id, [card]);
+  }
+  return [...sections].map(([id, cards]) => ({ id, cards }));
+}
+
 export function composeDashboard(sources: DashboardSource[], layout: DashboardLayout): CanvasBoard {
   const nodes: CanvasNode[] = [];
   const edges: CanvasBoard['edges'] = [];
@@ -55,7 +69,10 @@ export function composeDashboard(sources: DashboardSource[], layout: DashboardLa
 }
 
 export function appendDashboard(board: CanvasBoard, addition: CanvasBoard, prefix: string, position?: { x: number; y: number }): CanvasBoard {
-  const at = position ?? { x: 0, y: board.nodes.reduce((bottom, n) => Math.max(bottom, n.y + n.height + 80), 0) };
+  const sideBySide = board.dashboardLayout === 'sequence' || board.dashboardLayout === 'comparison';
+  const at = position ?? (sideBySide
+    ? { x: board.nodes.reduce((right, n) => Math.max(right, n.x + n.width + 80), 0), y: 0 }
+    : { x: 0, y: board.nodes.reduce((bottom, n) => Math.max(bottom, n.y + n.height + 80), 0) });
   return {
     ...board,
     nodes: [

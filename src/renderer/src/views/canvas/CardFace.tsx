@@ -22,6 +22,7 @@ import { DrawingPreview } from '../DrawingView';
 import { DashboardCard } from './DashboardCard';
 import { isViewPath } from '../../../../shared/views';
 import { ViewEmbed } from '../saved/ViewEmbed';
+import { revealItem } from '../timeline/reveal';
 
 const isNote = (p: string) => /\.md$/i.test(p);
 
@@ -93,67 +94,73 @@ function Markdown({ text, from, onOpen }: { text: string; from: string; onOpen(t
 
 const stripFront = (t: string) => t.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, '');
 
-function ProjectPanel({ path, panel }: { path: string; panel: string }) {
+function ProjectPanel({ path, panel, inDashboard }: { path: string; panel: string; inDashboard?: boolean }) {
   const text = useNoteText(path);
   if (text === null) return <p>Reading project…</p>;
   if (!text.trim()) return <p>Project source unavailable.</p>;
   const project = parseProject(text, path);
-  const open = project.next.filter((task) => !task.done);
-  const risks = project.risks.filter((risk) => !risk.closed);
-  const dates = [...project.dates];
-  if (project.due) dates.push({ what: 'Project due', when: project.due });
+  const open = project.next.map((task, index) => ({ task, index })).filter(({ task }) => !task.done);
+  const risks = project.risks.map((risk, index) => ({ risk, index })).filter(({ risk }) => !risk.closed);
+  const dates = project.dates.map((date, index) => ({ ...date, item: 'dates:' + index }));
+  if (project.due) dates.push({ what: 'Project due', when: project.due, item: 'due' });
   dates.sort((a, b) => a.when.localeCompare(b.when));
+  function target(item: string) {
+    revealItem(path, item);
+    A.openPath(path, { where: 'tab' });
+  }
   return (
     <article className="dash-project-panel">
       <h3>{panel}</h3>
       {panel === 'Status' ? (
         <>
-          <div className="dash-numbers">
-            <div>
-              <strong>{open.length}</strong>Open actions
-            </div>
-            <div>
-              <strong>{risks.length}</strong>Open risks
-            </div>
-            <div>
-              <strong>{dates.length}</strong>Key dates
-            </div>
-          </div>
+          {inDashboard && project.summary && <p className="dash-project-summary">{firstLines(project.summary, 3).join(' ')}</p>}
+          {!inDashboard && <div className="dash-numbers">
+            <div><strong>{open.length}</strong>Open actions</div>
+            <div><strong>{risks.length}</strong>Open risks</div>
+            <div><strong>{dates.length}</strong>Key dates</div>
+          </div>}
           {project.progress !== undefined && (
-            <label>
-              Completion · {project.progress}% <progress max={100} value={project.progress} />
+            <label className="dash-project-progress">
+              <span>Completion <strong>{project.progress}%</strong></span>
+              <progress max={100} value={project.progress} />
             </label>
           )}
-          <p>{[project.health, project.status, project.owner].filter(Boolean).join(' · ')}</p>
+          <dl className="dash-project-facts">
+            {project.health && <div><dt>Health</dt><dd>{project.health}</dd></div>}
+            {project.status && <div><dt>Status</dt><dd>{project.status}</dd></div>}
+            {project.owner && <div><dt>Owner</dt><dd>{project.owner}</dd></div>}
+          </dl>
         </>
       ) : panel === 'Next actions' ? (
-        <>
-          {open.length ? (
-            <ul>
-              {open.slice(0, 5).map((task, i) => (
-                <li key={i}>
-                  {task.what}
-                  <small>{[task.who, task.when].filter(Boolean).join(' · ')}</small>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>No open actions.</p>
-          )}
-        </>
-      ) : (
-        <>
-          <ul>
-            {risks.slice(0, 3).map((r, i) => (
-              <li key={'r' + i}>
-                <small>{r.level || 'Risk'}</small>
-                {r.what}
+        open.length ? (
+          <ul className="dash-project-items">
+            {open.slice(0, 6).map(({ task, index }) => (
+              <li key={index}>
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => target('next:' + index)}>
+                  <Icon name="task" size={15} />
+                  <span>{task.what}<small>{[task.who, task.when].filter(Boolean).join(' · ')}</small></span>
+                </button>
               </li>
             ))}
-            {dates.slice(0, 3).map((date, i) => (
-              <li key={'d' + i}>
-                <small>{date.when}</small>
-                {date.what}
+          </ul>
+        ) : <p>No open actions.</p>
+      ) : (
+        <>
+          <ul className="dash-project-items">
+            {risks.slice(0, 3).map(({ risk, index }) => (
+              <li key={'r' + index}>
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => target('risks:' + index)}>
+                  <Icon name="warning" size={15} />
+                  <span>{risk.what}<small>{[risk.level, risk.owner].filter(Boolean).join(' · ')}</small></span>
+                </button>
+              </li>
+            ))}
+            {dates.slice(0, 3).map((date) => (
+              <li key={date.item}>
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => target(date.item)}>
+                  <Icon name="calendar" size={15} />
+                  <span>{date.what}<small>{date.when}</small></span>
+                </button>
               </li>
             ))}
           </ul>
@@ -344,19 +351,19 @@ function NoteCard({ path, node, onOpen }: { path: string; node: CanvasNode; onOp
 }
 
 /** An ordinary card's content (not one drawn from a project). */
-export const CardFace = memo(function CardFace({ node, board, onOpen }: { node: CanvasNode; board: string; onOpen(target: string, newTab: boolean): void }) {
+export const CardFace = memo(function CardFace({ node, board, onOpen, inDashboard }: { node: CanvasNode; board: string; inDashboard?: boolean; onOpen(target: string, newTab: boolean): void }) {
   const file = node.type === 'file' ? node.file ?? '' : '';
   if (node.type === 'text') {
     const source = node.dashboardSource;
     if (source && typeof source === 'object' && 'kind' in source && 'value' in source && typeof source.kind === 'string' && typeof source.value === 'string' && ['folder','tag','budget','pack'].includes(source.kind)) {
-      return <DashboardCard source={{ kind: source.kind, value: source.value, metric: 'metric' in source && typeof source.metric === 'string' ? source.metric : undefined }} />;
+      return <DashboardCard inDashboard={inDashboard} source={{ kind: source.kind, value: source.value, metric: 'metric' in source && typeof source.metric === 'string' ? source.metric : undefined }} />;
     }
     if (!(node.text ?? '').trim()) return <div className="cv-placeholder">Type, or drop a file</div>;
     return <Markdown text={node.text ?? ''} from={board} onOpen={onOpen} />;
   }
   if (node.type === 'link') return <LinkFace url={node.url ?? ''} />;
   if (node.type === 'file') {
-    if (isNote(file) && projectPanels.some(p => p === node.dashboardPanel)) return <ProjectPanel path={file} panel={String(node.dashboardPanel)}/>;
+    if (isNote(file) && projectPanels.some(p => p === node.dashboardPanel)) return <ProjectPanel path={file} panel={String(node.dashboardPanel)} inDashboard={inDashboard} />;
     if (isNote(file) && /^Dashboards\//i.test(board) && !node.subpath) return <NoteOutline path={file}/>;
     if (isViewPath(file)) return <ViewEmbed path={file} part={node.subpath?.replace(/^#/, '')} />;
     if (isNote(file)) return <NoteCard path={file} node={node} onOpen={onOpen} />;

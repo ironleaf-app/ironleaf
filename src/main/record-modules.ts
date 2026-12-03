@@ -27,7 +27,7 @@ import { addBillsRow, billRowByPath, billRowNoteText, billsRowProps, billsTableR
 import { billsMoveState, billsPreviewWords, deferBillsMove, planBillsMove, resumeBillsMove, runBillsMove, undoBillsMove, type BillsMoveState } from './bills-move';
 import { filesFolderFor } from '../shared/file-records';
 import { randomBytes } from 'node:crypto';
-import { accountCellOf, advanceAnchor, bankColumns, billDueWords, billFromWords, cleanBankProfiles, dueWords, financeForecast, financeModel, firstOnOrAfter, guessCategory, incomeFromSettings, isoOf, isTransferBill, latestOccurrence, learnedCategories, merchantKey, moneyWords, newAccountText, newBudgetText, newSpendingText, nextDue, occurrenceCoveredBy, planBankImport, priceUpWords, readCycle, readIsoDay, readMoney, receiptBillMatch, receiptFromWords, safeFileName, spendCategoryOfBill, spendDedupeKey, spendOverWords, spendRows, spendingOverUsual, tightMonthWords, withBankProfile, withPrice, withSpendRows, withoutSpendRow, type BillInput, type FinanceModel, type FinanceNote, type ImportPlan, type ReceiptBillMatch, type SpendInput } from '../shared/finance';
+import { accountCellOf, advanceAnchor, bankColumns, billDueWords, billFromWords, cleanBankProfiles, dueWords, financeForecast, financeModel, firstOnOrAfter, guessCategory, incomeFromSettings, isoOf, isTransferBill, latestOccurrence, learnedCategories, merchantKey, moneyWords, newAccountText, newBudgetText, newSpendingText, nextDue, occurrenceCoveredBy, planBankImport, priceUpWords, readCycle, readIsoDay, readMoney, receiptBillMatch, receiptFromWords, safeFileName, setSpendCell, spendCategoryOfBill, spendDedupeKey, spendOverWords, spendRows, spendingOverUsual, tightMonthWords, withBankProfile, withPrice, withSpendRows, withoutSpendRow, type BillInput, type FinanceModel, type FinanceNote, type ImportPlan, type ReceiptBillMatch, type Spend, type SpendField, type SpendInput } from '../shared/finance';
 import { documentName, documentsModel, newDocumentText, renewedDocumentTexts, type DocumentInput, type DocumentNote, type DocumentsModel } from '../shared/id-documents';
 import { modulesOn as switchesOn, partOn, type ModuleSwitches } from '../shared/life-modules';
 import { currencyOf, readBillCategory, MODULE_OPTIONS_FILE, MODULES, MODULE_TYPE_IDS, moduleFolder, moduleOffers, moduleTypeInputs, readModuleOptions, remindDaysOf, typeFolder, withModuleOptions, writeModuleOptions, type ModuleOptions, type ModuleOptionsFile } from '../shared/module-records';
@@ -39,7 +39,6 @@ import type { ModuleToolResult } from '../shared/module-tools';
 import { EDITABLE, PROPERTY_OF } from '../shared/record-modules';
 import { resolveOne, sameRecordName } from '../shared/record-match';
 import { refusal, secretIdsIn } from '../shared/sensitivity';
-import { setTableCell } from '../shared/layouts';
 import { setNoteProp } from '../shared/views';
 import { DOCS_FOLDER } from '../shared/doc-file';
 import { parseCsv } from '../shared/csv';
@@ -576,20 +575,30 @@ export class RecordModules {
   }
 
   /** One value changed where a view shows it. */
-  async setField(kind: string, rel: string, field: string, value: unknown, row?: number): Promise<string | null> {
+  async setField(kind: string, rel: string, field: string, value: unknown, row?: number, expected?: Pick<Spend, 'date' | 'what' | 'amount' | 'account'>): Promise<string | null> {
     if (!EDITABLE[kind]?.includes(field)) throw new Error('That can’t be changed here.');
     this.need(kind === 'document' ? 'documents' : 'finance');
     if (kind === 'bill' && field === 'category') value = readBillCategory(value);
     if (kind === 'bill' && splitBillRow(rel)) return this.setBillCell(rel, field, value);
-    const text = this.noteText(rel);
     if (kind === 'spend') {
+      if (!this.part('finance', 'spending')) throw new Error('Turn on Spending and budgets in Money’s pack settings.');
       if (typeof row !== 'number') throw new Error('That payment isn’t there any more.');
-      const col = { date: 0, title: 1, category: 2, amount: 3, account: 4 }[field as 'date'];
-      const words = field === 'amount' ? (readMoney(value)?.toFixed(2) ?? '') : field === 'date' ? (readIsoDay(value) ?? '') : String(value ?? '');
+      const meta = this.d.index.get(rel);
+      if (!meta || typeOfNote(meta, await this.types(), this.d.prefs().templatesFolder) !== 'spending-month') throw new Error('Choose a payment from its Spending note.');
+      const text = this.noteText(rel);
+      if (expected) {
+        const payment = spendRows({ path: rel, content: text }).find((entry) => entry.row === row);
+        if (!payment || payment.date !== expected.date || payment.what !== expected.what || payment.amount !== expected.amount || payment.account !== expected.account) {
+          throw new Error('The payment list changed. Find the payment again before changing it.');
+        }
+      }
+      const words = field === 'amount' ? (readMoney(value)?.toFixed(2) ?? '') : field === 'date' ? (readIsoDay(value) ?? '') : field === 'category' ? String(value ?? '').trim().slice(0, 60) : String(value ?? '');
       if ((field === 'amount' || field === 'date') && !words) throw new Error(field === 'amount' ? 'Give an amount.' : 'Give a day.');
-      await this.d.writeNote(rel, setTableCell(text, row, col, words));
+      const next = setSpendCell(text, row, field as SpendField, words);
+      if (next !== text) await this.d.writeNote(rel, next);
       return null;
     }
+    const text = this.noteText(rel);
     if (field === 'title') return null;
     const key = PROPERTY_OF[kind][field];
     let next = text;
@@ -723,7 +732,7 @@ export class RecordModules {
     const added = await this.d.importFiles(files.filter((f) => typeof f === 'string' && path.isAbsolute(f)).slice(0, 20), filesFolderFor(rel));
     if (!added.length) return added;
     let text = this.noteText(rel);
-    if (typeof row === 'number') text = setTableCell(text, row, 5, `[[${added[0]}|${path.posix.basename(added[0])}]]`);
+    if (typeof row === 'number') text = setSpendCell(text, row, 'receipt', `[[${added[0]}|${path.posix.basename(added[0])}]]`);
     else {
       const lines = added.map((a) => `- ![[${a}|${path.posix.basename(a)}]]`);
       const at = /^##\s+files\s*$/im.exec(text);
@@ -1322,8 +1331,30 @@ export class RecordModules {
   async runTool(name: string, args: Record<string, unknown>, gated: VaultIndex, agent: string, check?: (rel: string) => void): Promise<string> {
     const tool = RECORD_MODULE_TOOLS.find((t) => t.name === name);
     if (!tool) throw new Error(`There is no tool called ${name}.`);
+    if (['finance_spending', 'finance_payment_category'].includes(name) && this.on().includes('finance') && !this.part('finance', 'spending')) {
+      throw new Error('Turn on Spending and budgets in Money’s pack settings.');
+    }
     if (!tool.write) return answerRecordModuleTool(await this.toolInput(gated, agent), name, args) ?? '';
     if (name === 'finance_csv_import') return this.importCsvFile(args.file, args.account);
+    if (name === 'finance_payment_category') {
+      this.need('finance');
+      const date = readIsoDay(args.date);
+      const amount = readMoney(args.amount);
+      const what = typeof args.what === 'string' ? args.what.trim() : '';
+      const account = typeof args.account === 'string' ? args.account.trim() : '';
+      const category = typeof args.category === 'string' ? args.category.trim().slice(0, 60) : '';
+      if (!date || amount === null || !what || !category) throw new Error('Give the date, amount, description and new category. Find the payment first with finance_spending.');
+      const input = await this.toolInput(gated, agent);
+      const matching = financeModel(input.finance, input.today).spending.filter((payment) =>
+        payment.date === date && payment.amount === amount && payment.what === what && (!account || payment.account === account));
+      if (matching.length !== 1) throw new Error(matching.length
+        ? 'More than one payment matches. Give its account or choose the exact row in Money.'
+        : 'No visible payment matches those details. Find it again with finance_spending.');
+      const payment = matching[0];
+      check?.(payment.path);
+      await this.setField('spend', payment.path, 'category', category, payment.row, payment);
+      return `Set the category for ${payment.what} to ${category}. [${payment.path}]`;
+    }
     if (name === 'finance_bill_mark_paid') {
       const plan = planMarkPaid(args, await this.toolInput(gated, agent));
       check?.(await this.tableOrPath(plan.path));
@@ -1391,7 +1422,7 @@ export class RecordModules {
     const on = this.on().filter((id) => id === 'finance' || id === 'documents');
     if (!on.length) return '';
     return [
-      on.includes('finance') ? 'Money: use finance_bills_due, finance_bill_list and finance_spending for bills, subscriptions, spending and budgets; add a bill with finance_bill_add and mark one paid with finance_bill_mark_paid (the account it was paid from when they name one), only with the amount and day the person gave (never guess either). Add an account with finance_account_add and a budget with finance_budget_add; file a receipt read from a photo or PDF with finance_receipt_add; import a bank file sent with the request with finance_csv_import; look ahead and test whether a cost fits with finance_forecast. Account numbers and logins are never written in a note.' : '',
+      on.includes('finance') ? 'Money: use finance_bills_due, finance_bill_list and finance_spending for bills, subscriptions, spending and budgets. To move a payment to another category, find it with finance_spending, then use finance_payment_category and read the budget again. Add a bill with finance_bill_add and mark one paid with finance_bill_mark_paid (the account it was paid from when they name one), only with the amount and day the person gave (never guess either). Add an account with finance_account_add and a budget with finance_budget_add; file a receipt read from a photo or PDF with finance_receipt_add; import a bank file sent with the request with finance_csv_import; look ahead and test whether a cost fits with finance_forecast. Account numbers and logins are never written in a note.' : '',
       on.includes('documents') ? 'Papers: use document_expiring and document_list; add one with document_add and save a renewal with document_renewed (a new copy is made, the old one kept). A document’s number is locked in Secrets: say so, never ask for it or write it anywhere.' : '',
     ]
       .filter(Boolean)

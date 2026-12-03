@@ -6,6 +6,14 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.0.4 — 2026-12-03
+
+- Build live dashboards with a reading outline and Canvas preview. Open the exact project action, inspect the payments behind a budget alert or jump to the corresponding Canvas card and back.
+- Preview each page of a design and ask for a change with that page in context. Short report sections can share a page, and long evidence tables repeat their column headings when they continue.
+- Keep meeting prep, project follow-up and series connected to the selected project when several projects share a name.
+- Correct an existing payment’s category in Money, in Pack actions or over MCP. Budgets and dashboards use the corrected record.
+- Open exact project sections and note passages. See consistent pack icons and steadier hover, selection and focus across shared controls.
+
 ## 3.0.3 — 2026-12-03
 
 - Copy a live saved view into a note, open the right view from a note or canvas, and edit note properties directly in an embedded table.

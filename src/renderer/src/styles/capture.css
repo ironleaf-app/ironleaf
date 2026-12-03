@@ -276,7 +276,6 @@ html.qc-box-page #root {
 }
 
 .qc-chip.on {
-  padding-left: 9px;
   border-color: var(--accent-line);
   background: var(--accent-soft);
   color: var(--text);

@@ -23,6 +23,7 @@ import { splitRowPath } from '../../../shared/system-tables';
 import { splitBillRow } from '../../../shared/bills-table';
 import { graphCentreForTab } from '../../../shared/living-graph';
 import { isBasePath } from '../../../shared/base-file';
+import { projectSectionForHeading } from '../views/project/memory';
 import { getState, loadFiles, loadNotes, prefs, showError, toast } from './store';
 import * as W from './workspace';
 import { showSide } from './fit';
@@ -64,18 +65,29 @@ export function openPath(path: string, options: OpenOptions = {}): void {
     openModule('finance', `bill:${encodeURIComponent(path)}`, options.where ?? 'current');
     return;
   }
-  const section = isBasePath(path) && options.heading ? `name:${options.heading}` : undefined;
+  const project = isProjectProps(getState().byPath.get(path)?.props);
+  let mode = options.mode ?? (project ? 'page' : undefined);
+  let section: string | undefined;
+  if (isBasePath(path) && options.heading) {
+    section = `name:${options.heading}`;
+  } else if (project && mode === 'page') {
+    if (options.heading && options.line === undefined) section = projectSectionForHeading(options.heading);
+    if (!section && (options.heading || options.line !== undefined)) mode = 'reading';
+  }
   if (!section && (options.line !== undefined || options.heading)) revealLater(path, { line: options.line, heading: options.heading, span: options.span });
   if (options.reuse) {
     const existing = W.revealExisting(getWorkspace(), path);
     if (existing) {
-      const target = section ? W.setTabSection(existing, W.activeTab(existing).id, section) : existing;
+      const tab = W.activeTab(existing);
+      // Reusing a note keeps the view the person was using, except when the destination needs a specific one.
+      const opened = mode && (options.mode || options.line !== undefined || options.heading)
+        ? W.updateTab(existing, tab.id, { mode })
+        : existing;
+      const target = section ? W.setTabSection(opened, tab.id, section) : opened;
       setWorkspace(W.noteOpened(target, path));
       return;
     }
   }
-  // A project opens as its page (docs/PROJECTS-DESIGN.md); "Edit as note" switches to the editor.
-  const mode = options.mode ?? (isProjectProps(getState().byPath.get(path)?.props) ? 'page' : undefined);
   setWorkspace((ws) => W.noteOpened(W.open(ws, { type: W.typeOf(path), path, section }, options.where ?? 'current', mode), path));
 }
 
@@ -102,6 +114,10 @@ export function openFolderFile(project: string, rel: string, where: W.Where = 'c
 /** A note at a line (a reminder's notification, Today's reminders, the bell): the tab already showing it comes forward
  *  and goes to the line; else the note opens there. */
 export function openAtLine(path: string, line: number): void {
+  if (isProjectProps(getState().byPath.get(path)?.props)) {
+    openPath(path, { line, reuse: true });
+    return;
+  }
   const existing = W.revealExisting(getWorkspace(), path);
   if (!existing) return openPath(path, { line });
   setWorkspace(W.noteOpened(existing, path));
@@ -472,8 +488,7 @@ export async function openLink(target: string, from: string | undefined, where: 
   const heading = hash >= 0 ? target.slice(hash + 1).replace(/^\^/, '').trim() : undefined;
   try {
     if (!name) {
-      if (heading && from) revealLater(from, { heading });
-      if (from) openPath(from, { where });
+      if (from) openPath(from, { where, heading });
       return;
     }
     let path = await api().files.resolve(name, from);

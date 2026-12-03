@@ -3,6 +3,8 @@
 // folder, never among the notes.
 
 import { useEffect, useState } from 'react';
+import { matchesHeading } from '../../../../shared/blocks';
+import { HEADINGS, projectHeadingKind } from '../../../../shared/project-file';
 import type { FileSort } from './fileModel';
 
 /** One project page's eight tabs (8.7 wave 2a, plus Money in 10.0). Kept for old links: the folio reads a
@@ -44,6 +46,22 @@ export const PROJECT_TABS: { id: ProjectTabId; title: string }[] = [
 /** True for one of the page's own tab ids (history and memory are validated through it). */
 export function isProjectTabId(id: string | undefined): id is ProjectTabId {
   return id === 'overview' || (FOLIO_SECTIONS.some((s) => s.id === id) && id !== 'files');
+}
+
+/** A link may use the visible heading, its fragment or an older project tab name. */
+const HEADING_TAB: Record<keyof typeof HEADINGS, ProjectTabId> = {
+  summary: 'overview', next: 'whats-next', dates: 'key-dates', people: 'people',
+  risks: 'risks', decisions: 'decisions', updates: 'updates', documents: 'notes', notes: 'notes',
+};
+
+export function projectSectionForHeading(heading: string): ProjectTabId | undefined {
+  const name = heading.trim().toLowerCase();
+  const section = PROJECT_TABS.find((tab) => tab.id === name || matchesHeading(tab.title, name));
+  if (section) return section.id;
+  if (name === 'tasks') return 'whats-next';
+  const kind = projectHeadingKind(name.replaceAll('-', ' '))
+    ?? (Object.keys(HEADINGS) as (keyof typeof HEADINGS)[]).find((id) => matchesHeading(HEADINGS[id], name));
+  return kind ? HEADING_TAB[kind] : undefined;
 }
 
 /** Where an old tab link lands on the folio (every remembered tab, every tab its buttons named; an old files tab

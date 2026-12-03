@@ -54,7 +54,7 @@ export const READ_EXTRA_TOOLS: AgentToolDef[] = [
     title: 'Read a canvas',
     level: 'read',
     readOnly: true,
-    description: 'Read a canvas (a board of cards and lines): every card with its id, type, words or file, place and size, and every line between cards. Cards drawn from a project (its next steps, dates, risks…) are marked “from the project”: change those with the project tools.',
+    description: 'Read a canvas or dashboard: its cards, links, positions and exact file passages. On a dashboard, sections name the live sources and their panels in the reader’s order. Follow the source with the project, note or pack tools for current facts. Change project data with project tools.',
     input: { canvas: CANVAS },
     required: ['canvas'],
   },

@@ -221,6 +221,79 @@ test('all six design types print their composed pages with no source diary appen
   } finally { app.close(); }
 });
 
+test('report evidence keeps headings with content and repeats table headers across real pages', { skip: !existsSync(SHELL) && 'no headless Chromium' }, async () => {
+  const app = await startBrowser();
+  try {
+    const rowCount = 86;
+    const rows = Array.from({ length: rowCount }, (_, i) => `<tr><td>Item ${i + 1}</td><td>Evidence recorded for review with the site coordinator.</td></tr>`).join('');
+    const layout = `
+      <section class="page"><h1>Workshop fitout</h1><p>Evidence supporting the decision.</p><footer class="nv-foot"><nv-page-number></nv-page-number></footer></section>
+      <section class="flow evidence">
+        <h2>Inspection register</h2>
+        <nv-block ref="b1"></nv-block>
+        <h2>What happens next</h2>
+        <p>Arrange a walkthrough once the final checks are recorded.</p>
+      </section>`;
+    const file = path.join(work, 'long-evidence.html');
+    writeFileSync(file, D.designPage({
+      kind: D.kindInfo('report'), theme: D.designTheme(null), title: 'Workshop fitout', layout,
+      blocks: [`<table><thead><tr><th>Item</th><th>Inspection evidence</th></tr></thead><tbody>${rows}</tbody></table>`],
+      logos: {}, brandName: '', foot: 'Workshop records', keepAll: false, nonce: 'testprint',
+    }));
+    await app.send('Page.navigate', { url: pathToFileURL(file).href });
+    let report;
+    for (let i = 0; i < 100 && !report; i++) {
+      await sleep(50);
+      report = await app.ev('window.__report || null');
+    }
+    assert.ok(report?.split >= 2, JSON.stringify(report));
+    assert.deepEqual(report.problems.filter((issue) => ['over', 'overlap', 'narrow', 'block'].includes(issue.kind)), []);
+    const result = await app.ev(`(() => {
+      const pages = [...document.querySelectorAll('.nv-evidence')];
+      const tables = pages.flatMap(page => [...page.querySelectorAll('table')]);
+      return {
+        labels: [...document.querySelectorAll('nv-page-number')].map(n => n.textContent),
+        rows: tables.flatMap(table => [...table.tBodies[0].rows].map(row => row.cells[0].textContent)),
+        headers: tables.map(table => table.tHead.textContent.trim()),
+        afterHeading: [...document.querySelectorAll('.nv-evidence h2')].map(h => [h.textContent, h.nextElementSibling?.textContent]),
+      };
+    })()`);
+    assert.deepEqual(result.labels, Array.from({ length: report.pages }, (_, i) => `${i + 1} of ${report.pages}`));
+    assert.deepEqual(result.rows, Array.from({ length: rowCount }, (_, i) => `Item ${i + 1}`));
+    assert.ok(result.headers.length >= 3 && result.headers.every((heading) => heading === 'ItemInspection evidence'));
+    assert.match(result.afterHeading[0][1], /Item 1/);
+    assert.equal(result.afterHeading[1][1], 'Arrange a walkthrough once the final checks are recorded.');
+    const pdf = await app.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
+    assert.equal((Buffer.from(pdf.result.data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, report.pages);
+  } finally {
+    app.close();
+  }
+});
+
+test('short report sections share printed pages without losing their headings or running footer', { skip: !existsSync(SHELL) && 'no headless Chromium' }, async () => {
+  const app = await startBrowser();
+  try {
+    const titles = Array.from({ length: 11 }, (_, i) => `Inspection area ${i + 1}`);
+    const detail = 'The survey records clearance, lighting and access for the inspection. Confirm the work against the list before the next review.';
+    const footer = '<footer class="nv-foot"><span>Site survey</span><nv-page-number></nv-page-number></footer>';
+    const layout = ['Survey', ...titles, 'Handover'].map((title, i) => `<section class="${title === 'Handover' ? 'page close' : 'page'}"><h1>${title}</h1><div class="fill"><p>${detail}</p><p>Item ${i + 1} remains in the report.</p></div>${footer}</section>`).join('');
+    const file = path.join(work, 'short-sections.html');
+    writeFileSync(file, D.designPage({ kind: D.kindInfo('report'), theme: D.designTheme(null), title: 'Survey', layout, blocks: [], logos: {}, brandName: '', foot: 'Draft', keepAll: false, nonce: 'testprint' }));
+    await app.send('Page.navigate', { url: pathToFileURL(file).href });
+    let report;
+    for (let i = 0; i < 100 && !report; i++) { await sleep(50); report = await app.ev('window.__report || null'); }
+    assert.ok(report?.pages < 7, JSON.stringify(report));
+    assert.deepEqual(report.problems.filter((issue) => D.DESIGN_EXPORT_BLOCKERS.includes(issue.kind)), []);
+    assert.deepEqual(report.pageHeadings.flat(), ['Survey', ...titles, 'Handover']);
+    assert.deepEqual(await app.ev("[...document.querySelectorAll('.nv-evidence p')].filter(e=>e.textContent.endsWith('remains in the report.')).map(e=>parseInt(e.textContent.split(' ')[1]))"), titles.map((_, i) => i + 2));
+    assert.ok(await app.ev("[...document.querySelectorAll('.nv-evidence footer span')].every(e=>e.textContent==='Site survey') && !!document.querySelector('.page.close')"));
+    const pdf = await app.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
+    assert.equal((Buffer.from(pdf.result.data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, report.pages);
+  } finally {
+    app.close();
+  }
+});
+
 test('in Chromium: a hostile layout comes out clean, the blocks and logo are placed, and the pages are measured', { skip: !existsSync(SHELL) && 'no headless Chromium' }, async () => {
   browser = await startBrowser();
   const logo = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><rect width="100" height="40" fill="#fff"/></svg>').toString('base64');

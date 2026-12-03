@@ -293,7 +293,7 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
 
 // ── The canvas ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function CanvasView({ tab, onRead }: { tab: TabState; onRead?: () => void }) {
+export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead?: (card?: string) => void; initialCard?: string }) {
   const path = tab.path!;
   const canEdit = useApp((s) => s.canEdit);
   const revision = useApp((s) => s.revision);
@@ -413,11 +413,13 @@ export function CanvasView({ tab, onRead }: { tab: TabState; onRead?: () => void
   // Loads the board, and follows changes made elsewhere (another tab with it, a sync).
   useEffect(() => {
     let alive = true;
+    let acquired = false;
     let unsubscribe = () => {};
     void docs
       .acquire(path)
       .then((text) => {
         if (!alive) return docs.release(path);
+        acquired = true;
         lastSaved.current = text;
         const r = readBoardText(text);
         const b = r.board;
@@ -425,10 +427,15 @@ export function CanvasView({ tab, onRead }: { tab: TabState; onRead?: () => void
         setDamaged(r.damaged ? { text, reason: r.reason } : null);
         setShowBytes(false);
         requestAnimationFrame(() => {
+          if (!alive) return;
           // A doc's canvas opens on the doc and its sections, at a size their words can be read.
           const docCards = b.neuralvault?.kind === 'doc' ? b.nodes.filter((n) => n.neuralvault?.part === 'doc' || n.neuralvault?.part === 'section') : [];
           const docCard = docCards.find((n) => n.neuralvault?.part === 'doc');
-          if (docCard && surface.current) setView(docOpeningView(docCards, docCard, { width: surface.current.clientWidth, height: surface.current.clientHeight }));
+          const selectedCard = b.nodes.find((n) => n.id === initialCard);
+          if (selectedCard) {
+            setSelected(new Set([selectedCard.id]));
+            fitTo([selectedCard]);
+          } else if (docCard && surface.current) setView(docOpeningView(docCards, docCard, { width: surface.current.clientWidth, height: surface.current.clientHeight }));
           else openTo(b.nodes);
           // The keys work straight away (arrows, + and −), unless the person is typing somewhere.
           const a = document.activeElement as HTMLElement | null;
@@ -442,11 +449,11 @@ export function CanvasView({ tab, onRead }: { tab: TabState; onRead?: () => void
           setDamaged(r.damaged ? { text: next, reason: r.reason } : null);
         });
       })
-      .catch(showError);
+      .catch((error) => { if (alive) showError(error); });
     return () => {
       alive = false;
       unsubscribe();
-      docs.release(path);
+      if (acquired) docs.release(path);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
@@ -1840,7 +1847,7 @@ export function CanvasView({ tab, onRead }: { tab: TabState; onRead?: () => void
     <div className="canvas-view">
       {/* The one page head (8.7 wave 2 round 3): the canvas's own name above its add bar. */}
       <div className="w4b-cv-title">
-        <PageHead title={path.split('/').pop()?.replace(/\.canvas$/, '') ?? 'Canvas'} actions={onRead && <button className="btn" onClick={onRead}>View dashboard</button>} />
+        <PageHead title={path.split('/').pop()?.replace(/\.canvas$/, '') ?? 'Canvas'} actions={onRead && <button type="button" className="btn" onClick={() => onRead(selectedNodes.length === 1 ? selectedNodes[0].id : initialCard)}><Icon name="views" size={16} /> View dashboard</button>} />
       </div>
       {/* The count and saved words under the title (8.7 wave 2, design C). Adds live in the toolbar below
           alone (5 Nov 2026, rest-quieten M5: the top repeated every add the toolbar already had). */}

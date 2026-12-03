@@ -4029,6 +4029,7 @@ reminders. */
     handle('design:ready', () => ({ model: models.effectiveChoice(settings.raw.model) ? ai.currentModelName() ?? 'your AI' : null, pictures: ai.designSeesPictures() }));
     handle('design:start', (requestId: unknown, input: unknown) => designRun(requestId, (step, signal) => designStudio.start(designInput(input), step, signal)));
     handle('design:change', (requestId: unknown, id: unknown, words: unknown) => designRun(requestId, (step, signal) => designStudio.change(id, words, step, signal)));
+    handle('design:preview-page', (id: unknown, page: unknown) => designStudio.previewPage(id, page));
     handle('design:cancel', (requestId: unknown) => {
       if (typeof requestId === 'string') designControllers.get(requestId)?.abort();
     });

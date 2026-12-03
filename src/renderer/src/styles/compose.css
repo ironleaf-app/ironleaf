@@ -732,8 +732,10 @@ div[aria-label='Waiting to be filed'] > * {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* A pack's block on Today with nothing to say takes no room (its card would stand empty). */
-.td-needs-part:not(:has(.td-look-items > *)) {
+/* An enabled pack can have no rows for this day. Its empty wrapper takes no room either. */
+.td-needs-part .tm-modules:empty,
+.td-needs-part:not(:has(.td-look-items > :not(.tm-modules:empty))),
+.td-compose .nv-bal-item:has(> .td-needs-part):not(:has(.td-look-items > :not(.tm-modules:empty))) {
   display: none;
 }
 /* Every block in either column shares the column's edges and starts its words under its own top inset. */

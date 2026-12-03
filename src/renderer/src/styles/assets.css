@@ -1680,7 +1680,6 @@ textarea.as-field-input.several {
   background: var(--bg-raised);
   border-color: var(--border);
   color: var(--text);
-  font-weight: 600;
 }
 
 .as-pick-grid {

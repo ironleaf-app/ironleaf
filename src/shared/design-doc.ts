@@ -98,6 +98,8 @@ export interface DesignViewOut {
   pages: number;
   /** The pages as pictures (data: addresses). */
   shots: string[];
+  /** Headings actually printed on each physical page, in reading order. */
+  pageHeadings: string[][];
   /** What is still wrong after the AI's rounds, in words. */
   problems: string[];
   /** How many times the AI looked at its printed pages and changed them. */
@@ -330,6 +332,7 @@ Document construction rules for every format:
 The page system (already on the page: never write @page, html or body styles):
 - Each page is <section class="page">…</section>: exactly one printed page of ${w} × ${h} mm with no margin of its own (give it padding). Nothing scrolls: anything past its edge is cut off and lost.
 - Compose each physical page as a separate section class="page". Continue long material on a new designed page. Keep each section opener with its first evidence.
+- ${kind.id === 'report' || kind.id === 'proposal' ? 'For supporting detail that runs over a page, write a separate <section class="flow evidence"> after the designed pages. Put headings, paragraphs, lists, and tables directly inside it. Long tables use a thead and one tbody. The document lays this section out into matching continuation pages with repeated table headers. Use it for evidence, figures with captions and registers that the reader will refer back to.' : 'Give supporting detail a planned place within the chosen format.'}
 - ${kind.pages ? `This document is exactly ${kind.pages} ${kind.pages === 1 ? 'page' : 'pages'}.` : 'Choose the fewest pages that communicate the findings, evidence and next steps clearly.'}
 - Lay pages out with CSS grid and flexbox. Measure in mm and pt (never px, vw or vh). Put your CSS in one <style> element and in style attributes.
 - A page is a column (display:flex;flex-direction:column) unless you set otherwise; class="fill" on a child takes the height left, so a page ends where it should. A footer of class="nv-foot" sits at the foot of the page by itself.${kind.id === 'slides' ? ' A slide without a fill area is centred top to bottom by itself: never leave its content stuck at the top with the space below empty.' : ''}
@@ -480,6 +483,7 @@ export interface DesignReport {
   unused: string[];
   /** Each page's box on the screen (CSS pixels), for its picture. */
   boxes: { x: number; y: number; w: number; h: number }[];
+  pageHeadings?: string[][];
 }
 
 export function designFeedback(report: DesignReport, o: { pictures: boolean; final: boolean; kind: DesignKindInfo }): string {
@@ -686,6 +690,16 @@ section.page{width:${w}mm;height:${h}mm;position:relative;overflow:hidden;backgr
 section.page>*{flex:none}
 section.page>.fill,.fill{flex:1 1 auto;min-height:0}
 section.page>.nv-foot{margin-top:auto}
+section.page.nv-evidence{gap:var(--sp-3)}
+.nv-evidence>.nv-evidence-head{border-bottom:.6pt solid var(--line);padding-bottom:var(--sp-2);color:var(--muted)}
+.nv-evidence-head>p{font-size:var(--fs-0);margin:0 0 var(--sp-1)}
+.nv-evidence-head>h1{font-size:var(--fs-3);color:var(--ink);margin:0;text-wrap:balance}
+.nv-evidence .nv-evidence-body{display:flow-root}
+.nv-evidence-body>:first-child,.nv-evidence-body>.nv-b:first-child>:first-child{margin-top:0}
+.nv-evidence-body :is(h2,h3,h4){text-wrap:balance}
+.nv-evidence-body p{max-inline-size:130mm;text-wrap:pretty}
+.nv-evidence-body thead{display:table-header-group}
+.nv-evidence-body tbody tr{break-inside:avoid}
 section.flow{page:flow;width:${w}mm;background:var(--paper);padding:16mm 16mm 18mm;break-after:page}
 section.flow .panel,section.flow .callout,section.flow .figures,section.flow figure,section.flow .bars,section.flow ol.steps>li{break-inside:avoid}
 /* Every printed page is the page's full width: a flow page's side margins are its own padding, never the page's
@@ -916,6 +930,146 @@ function grow(){
   });
 }
 function fitFigures(){Array.prototype.slice.call(root.querySelectorAll('.figures b, .stat b')).forEach(function(b){var size=parseFloat(getComputedStyle(b).fontSize);var room=b.parentElement?b.parentElement.clientWidth:0;for(var i=0;i<30&&room>0&&b.scrollWidth>room+1&&size>13.3;i++){size*=0.92;b.style.fontSize=size+'px';}});}
+var evidenceMoved=0,evidenceSplit=0;
+// Plain, short report pages with the same running footer can share a reading grid.
+// The open, specially laid out pages and any different footer retain their composition.
+function joinSparseEvidence(){
+  const flows=new Map();
+  let run=[];
+  const plain='p,ul,ol,table,figure,blockquote,h2,h3,h4,h5,h6,.nv-b';
+  function flush(){
+    if(run.length>1){
+      const flow=document.createElement('section');
+      flow.className='flow evidence';
+      run[0].page.before(flow);
+      flows.set(flow,run[0].foot);
+      for(const {page,head,body} of run){
+        const heading=document.createElement('h2');
+        for(const attr of head.attributes)heading.setAttribute(attr.name,attr.value);
+        heading.append(...head.childNodes);
+        flow.append(heading,...body.children);
+        page.remove();
+      }
+    }
+    run=[];
+  }
+  for(const page of Array.from(root.children).slice(1)){
+    const [head,body,foot]=page.children;
+    const plainPage=page.className==='page'&&page.attributes.length===1&&page.children.length===3&&head.matches('h1:not([class],[style])')&&body.matches('div.fill')&&body.className==='fill'&&body.attributes.length===1&&foot.className==='nv-foot'&&!foot.hasAttribute('id')&&!foot.querySelector('[id]')&&body.children.length;
+    if(!plainPage||Array.from(body.children).some(unit=>!unit.matches(plain)||unit.hasAttribute('style'))||ownText(body)||ownText(page)){
+      flush();
+      continue;
+    }
+    const content=Array.from(body.children).at(-1).getBoundingClientRect().bottom-head.getBoundingClientRect().top;
+    if(content>page.getBoundingClientRect().height*0.46){
+      flush();
+      continue;
+    }
+    if(run.length&&run[0].foot.outerHTML!==foot.outerHTML)flush();
+    run.push({page,head,body,foot});
+  }
+  flush();
+  return flows;
+}
+function paginateEvidence(){
+  if(!D.evidence)return;
+  const merged=joinSparseEvidence();
+  const headingTags='h2,h3,h4,h5,h6';
+  for(const flow of root.querySelectorAll(':scope > section.flow.evidence')){
+    const children=[];
+    for(const node of flow.childNodes){
+      if(node.nodeType===1)children.push(node);
+      else if(node.nodeType===3&&node.textContent.trim()){
+        const paragraph=document.createElement('p');
+        paragraph.textContent=node.textContent;
+        children.push(paragraph);
+      }
+    }
+    if(!children.length)continue;
+    const fits=body=>body.scrollHeight<=body.clientHeight+1;
+    function nextPage(){
+      const page=document.createElement('section');
+      page.className='page nv-evidence';
+      const head=document.createElement('header');
+      head.className='nv-evidence-head';
+      const label=document.createElement('p');
+      label.textContent=merged.has(flow)?'Continued':'Supporting evidence';
+      const title=document.createElement('h1');
+      title.textContent=D.title;
+      head.append(label,title);
+      const body=document.createElement('div');
+      body.className='fill nv-evidence-body';
+      let foot=merged.get(flow)?.cloneNode(true);
+      if(!foot){
+        foot=document.createElement('footer');
+        foot.className='nv-foot';
+        const end=document.createElement('span');
+        end.textContent=D.foot;
+        foot.append(end,document.createElement('nv-page-number'));
+      }
+      page.append(head,body,foot);
+      flow.before(page);
+      return body;
+    }
+    let body=nextPage();
+    for(let index=0;index<children.length;){
+      // Take the opener as part of the paragraph, table or figure immediately after it.
+      const units=[];
+      while(index<children.length){
+        const unit=children[index++];
+        units.push(unit);
+        if(!unit.matches(headingTags)&&!unit.matches('.nv-b:has(> :is('+headingTags+'):only-child)'))break;
+      }
+      const last=units[units.length-1];
+      const table=last.matches('table')?last:last.matches('.nv-b:has(> table:only-child)')?last.firstElementChild:null;
+      const alreadyOnPage=body.childElementCount;
+      body.append(...units);
+      if(fits(body))continue;
+      if(alreadyOnPage){
+        body=nextPage();
+        evidenceMoved+=units.length;
+        body.append(...units);
+        if(fits(body))continue;
+      }
+      if(!table||!table.tHead||table.tBodies.length!==1||table.querySelector('[rowspan],table'))continue;
+      const tbody=table.tBodies[0];
+      const sourceRows=Array.from(tbody.rows);
+      if(sourceRows.length<2)continue;
+      const foot=table.tFoot;
+      if(foot)foot.remove();
+      const boundary=body.getBoundingClientRect().bottom;
+      let firstSpill=sourceRows.findIndex(row=>row.getBoundingClientRect().bottom>boundary-2*MM);
+      if(firstSpill===-1&&foot)firstSpill=sourceRows.length-1;
+      if(firstSpill<=0){
+        if(foot)table.append(foot);
+        continue;
+      }
+      const remaining=sourceRows.slice(firstSpill);
+      const frame=table.cloneNode(true);
+      frame.removeAttribute('id');
+      for(const node of frame.querySelectorAll('[id]'))node.removeAttribute('id');
+      frame.tBodies[0].replaceChildren();
+      for(const row of remaining)row.remove();
+      body=nextPage();
+      let part=frame.cloneNode(true);
+      body.append(part);
+      evidenceSplit++;
+      for(const row of remaining){
+        const rows=part.tBodies[0];
+        rows.append(row);
+        if(!fits(body)&&rows.rows.length>1){
+          body=nextPage();
+          part=frame.cloneNode(true);
+          part.tBodies[0].append(row);
+          body.append(part);
+          evidenceSplit++;
+        }
+      }
+      if(foot)part.append(foot);
+    }
+    flow.remove();
+  }
+}
 function rgba(c){var m=/rgba?\(([^)]+)\)/.exec(c||'');if(!m)return null;var p=m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);return {r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1};}
 function lum(c){var f=function(v){v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);};return 0.2126*f(c.r)+0.7152*f(c.g)+0.0722*f(c.b);}
 function ratio(a,b){var x=lum(a),y=lum(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);}
@@ -931,12 +1085,14 @@ function pickLogos(){var waits=[];Array.prototype.slice.call(root.querySelectorA
 function fixContrast(problems,pageOf){var fixed={};Array.prototype.slice.call(root.querySelectorAll('*')).forEach(function(e){if(e.closest('svg')||!words(e))return;var own=false;for(var c=e.firstChild;c;c=c.nextSibling)if(c.nodeType===3&&c.textContent.trim()){own=true;break;}if(!own)return;var cs=getComputedStyle(e);var fg=rgba(cs.color);var bg=behind(e);if(!fg||!bg)return;var size=parseFloat(cs.fontSize);var big=size>=24||(size>=18.6&&Number(cs.fontWeight)>=600);var need=big?3:4.5;if(ratio(fg,bg)>=need)return;var to=ratio(INK,bg)>=ratio(WHITE,bg)?'#101820':'#ffffff';e.style.setProperty('color',to,'important');var p=pageOf(e);var k=p+':'+words(e).slice(0,20);if(!fixed[k]){fixed[k]=1;problems.push({page:p,kind:'contrast',words:'words that did not read on their background ("'+words(e)+'"): set in '+(to==='#ffffff'?'white':'ink')+' for now'});}});}
 function measure(pass){
   pass=pass||0;
-  var problems=[],boxes=[],pages=0,zoomed=false;var pageH=D.page.h*MM;
+  var problems=[],boxes=[],pageHeadings=[],pages=0,zoomed=false;var pageH=D.page.h*MM;
   var secs=Array.prototype.slice.call(root.children);
   var nums=[];
   secs.forEach(function(sec,si){
     var r=sec.getBoundingClientRect();
     if(sec.classList.contains('page')){pages++;var n=pages;nums.push([sec,n]);boxes.push({x:r.left+scrollX,y:r.top+scrollY,w:r.width,h:r.height});
+      const readingBody=sec.querySelector('.nv-evidence-body')||sec;
+      pageHeadings.push(Array.from(readingBody.querySelectorAll('h1,h2,h3,h4')).filter(el=>el.getClientRects().length).slice(0,6).map(words));
       var maxB=0,maxR=0,maxT=0,maxL=0,worst=null,spans=[],spillSaid=0,clipped=new Set();
       var all=sec.querySelectorAll('*');
       for(var i=0;i<all.length;i++){var e=all[i];var q=e.getBoundingClientRect();if(!q.width&&!q.height)continue;var cs=getComputedStyle(e);if(cs.visibility==='hidden'||cs.display==='none')continue;
@@ -952,7 +1108,7 @@ function measure(pass){
           rects.forEach(function(t){var b=t.bottom-r.bottom,rt=t.right-r.right;if(b>maxB){maxB=b;worst=e;}maxR=Math.max(maxR,rt);maxT=Math.max(maxT,r.top-t.top);maxL=Math.max(maxL,r.left-t.left);});
         }
         var painted=cs.backgroundColor&&cs.backgroundColor!=='rgba(0, 0, 0, 0)'&&cs.backgroundColor!=='transparent';
-        if(painted||((e.children.length===0||ownText(e))&&(words(e)||e.localName==='img'))||e.tagName.toLowerCase()==='svg'||cs.borderLeftWidth!=='0px'&&parseFloat(cs.borderLeftWidth)>2)spans.push([Math.max(q.top,r.top)-r.top,Math.min(q.bottom,r.bottom)-r.top]);
+        if(!e.closest('footer,.nv-foot')&&(painted||((e.children.length===0||ownText(e))&&(words(e)||e.localName==='img'))||e.tagName.toLowerCase()==='svg'||cs.borderLeftWidth!=='0px'&&parseFloat(cs.borderLeftWidth)>2))spans.push([Math.max(q.top,r.top)-r.top,Math.min(q.bottom,r.bottom)-r.top]);
         // Words squeezed into a column too narrow for them (a few letters a line).
         // Counted in characters a line (about half the type size each), so a short item in a squeezed column counts too.
         if(ownText(e)&&q.width>0&&(e.textContent||'').trim().length>40){const per=q.width/(parseFloat(cs.fontSize)*0.5);if((q.width<24*MM||per<NARROW)&&q.height>parseFloat(cs.fontSize)*4)problems.push({page:n,kind:'narrow',words:'words squeezed into a column '+Math.round(q.width/MM)+' mm wide, about '+Math.round(per)+' characters a line ("'+words(e)+'"): give it room (35 or more a line)'});}
@@ -965,7 +1121,7 @@ function measure(pass){
       }
       // A section opener at the tail of a report belongs with its evidence on the next sheet.
       if(si+1<secs.length){
-        var reading=Array.from(sec.querySelectorAll('h2,h3,h4,h5,h6,p,li,tr,figure,svg,img,blockquote,div,span,b')).filter(function(el){
+        var reading=Array.from(sec.querySelectorAll('h2,h3,h4,h5,h6,p,li,td,th,figure,svg,img,blockquote,div,span,b')).filter(function(el){
           return !el.closest('footer,.nv-foot,svg *') && el.getBoundingClientRect().height>0 &&
             (el.matches('h2,h3,h4,h5,h6,figure,svg,img') || ownText(el)&&words(el));
         });
@@ -1007,7 +1163,7 @@ function measure(pass){
     } else {
       var printable=pageH-34*MM;var est=Math.max(1,Math.ceil((r.height-34*MM)/printable));var first=pages+1;pages+=est;
       problems.push({page:first,kind:'count',words:'Compose this running section as individual designed pages, with each heading and its evidence together.'});
-      for(var p=0;p<est;p++)boxes.push({x:r.left+scrollX,y:r.top+scrollY+p*pageH,w:r.width,h:Math.min(pageH,r.height-p*pageH)});
+      for(var p=0;p<est;p++){boxes.push({x:r.left+scrollX,y:r.top+scrollY+p*pageH,w:r.width,h:Math.min(pageH,r.height-p*pageH)});pageHeadings.push([]);}
       var missed=unused.filter(function(ref){return Number(ref.slice(1))<=D.asked;});
       if(sec.classList.contains('nv-rest')&&missed.length)problems.push({page:first,kind:'block',words:'blocks '+missed.join(', ')+' were never placed: they are added at the end, unstyled. Place each as an empty <nv-block ref="bN"></nv-block>'});
     }
@@ -1020,13 +1176,13 @@ function measure(pass){
   if(twice.length)problems.push({page:0,kind:'block',words:'blocks placed more than once (only the first kept): '+twice.join(', ')});
   var seen={},out=[];problems.forEach(function(p){var k=p.page+p.kind+p.words;if(!seen[k]){seen[k]=1;out.push(p);}});
   out.sort(function(a,b){return Number(D.blockers.includes(b.kind))-Number(D.blockers.includes(a.kind));});
-  window.__report={pages:pages,moved:0,split:0,cut:[],problems:out.slice(0,30),unused:D.keepAll?unused.filter(function(ref){return Number(ref.slice(1))<=D.asked;}):[],boxes:boxes};
+  window.__report={pages:pages,moved:evidenceMoved,split:evidenceSplit,cut:[],problems:out.slice(0,30),unused:D.keepAll?unused.filter(function(ref){return Number(ref.slice(1))<=D.asked;}):[],boxes:boxes,pageHeadings:pageHeadings};
 }
-settle().then(pickLogos).then(grow).then(fitFigures).then(function(){requestAnimationFrame(function(){requestAnimationFrame(function(){measure(0);});});});
+settle().then(pickLogos).then(grow).then(fitFigures).then(paginateEvidence).then(function(){requestAnimationFrame(function(){requestAnimationFrame(function(){measure(0);});});});
 })();`;
 
 export function designPage(d: DesignPageInput): string {
-  const data = { layout: d.layout, blocks: d.blocks, logos: d.logos, brand: d.brandName, keepAll: d.keepAll, page: d.kind.page, asked: d.asked ?? d.blocks.length, fit: d.fit === true, blockers: DESIGN_EXPORT_BLOCKERS, ...(d.kind.id === 'slides' ? { grow: { fs: TYPE_SCALE, sp: SPACE_SCALE } } : {}) };
+  const data = { layout: d.layout, blocks: d.blocks, logos: d.logos, brand: d.brandName, title: d.title, foot: d.foot, keepAll: d.keepAll, page: d.kind.page, asked: d.asked ?? d.blocks.length, fit: d.fit === true, blockers: DESIGN_EXPORT_BLOCKERS, evidence: d.kind.id === 'report' || d.kind.id === 'proposal', ...(d.kind.id === 'slides' ? { grow: { fs: TYPE_SCALE, sp: SPACE_SCALE } } : {}) };
   const nonce = d.nonce.replace(/[^\w-]/g, '');
   const csp = `default-src 'none'; img-src file: data:; font-src file: data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><title>${esc(d.title)}</title><style>${baseCss(d)}</style></head><body><div id="doc"></div><script type="application/json" id="nv-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script nonce="${nonce}">${DESIGN_JS}</script></body></html>`;

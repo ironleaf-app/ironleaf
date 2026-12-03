@@ -187,7 +187,7 @@ function placeOf(tab: TabState): Place {
 function showIn(tab: TabState, place: Place, mode?: ViewMode): TabState {
   // The same page asked at another of its own tabs (a link naming a tab): that tab, kept for Back.
   if (tab.type === place.type && tab.path === place.path) {
-    if (place.section !== undefined && place.section !== tab.section) return { ...tab, section: place.section, back: [...tab.back, placeOf(tab)].slice(-50), forward: [] };
+    if (place.section !== undefined && place.section !== tab.section) return { ...tab, mode: mode ?? tab.mode, section: place.section, back: [...tab.back, placeOf(tab)].slice(-50), forward: [] };
     return mode ? { ...tab, mode } : tab;
   }
   const back = tab.type === 'empty' ? tab.back : [...tab.back, placeOf(tab)].slice(-50);

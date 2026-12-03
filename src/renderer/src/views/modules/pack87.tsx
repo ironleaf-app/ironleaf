@@ -3,9 +3,9 @@
 // to the pack's real data and actions. One primary button per screen; rows clip to one line; every record opens where
 // it shows and deletes to Recently deleted with Undo.
 
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { moduleInfo } from '../../../../shared/life-modules';
-import { Icon } from '../../components/Icon';
+import { Icon, type IconName } from '../../components/Icon';
 import { PageHead, PageProps } from '../../components/PageHead';
 import { ShareButton } from '../../components/ShareButton';
 import { DesignButton } from '../../components/DesignButton';
@@ -13,6 +13,7 @@ import { openMenu, type MenuItem } from '../../components/Menu';
 import * as A from '../../state/actions';
 import { ScopedAsk } from '../../components/ScopedAsk';
 import { getState, showError, useApp } from '../../state/store';
+import { ModuleFills } from '../../state/moduleFills';
 import { RecordFormHost } from './RecordForm';
 import '../../styles/packs-87.css';
 
@@ -29,14 +30,16 @@ export { checkedWords, daysAgo, fullShort, longDay, monthDay, monthYear, shortDa
 /** A pack page (or one of its inner pages): the tile with the title, one line, facts, then the labelled cards. Packs
  *  use the full page width with 32px sides (8.7 round 2), never the narrow reading column. A record's own page passes
  *  its note as sharePath (8.8): Share on its top bar shares a clean copy of that note. */
-export function PackShell({ glyph, tint, title, sub, facts, actions, menu, wide, sharePath, children }: { glyph: string; tint: Tint; title: ReactNode; sub?: ReactNode; facts?: { k: string; v: ReactNode }[]; actions?: ReactNode; menu?(): MenuItem[]; wide?: boolean; sharePath?: string; children: ReactNode }) {
+export function PackShell({ glyph, icon, tint, title, sub, facts, actions, menu, wide, sharePath, children }: { glyph?: string; icon?: IconName; tint: Tint; title: ReactNode; sub?: ReactNode; facts?: { k: string; v: ReactNode }[]; actions?: ReactNode; menu?(): MenuItem[]; wide?: boolean; sharePath?: string; children: ReactNode }) {
+  const pack = useContext(ModuleFills);
+  const packIcon = icon ?? (moduleInfo(pack?.id ?? '')?.icon as IconName | undefined);
   return (
     // `wide`: the page lays a list and its detail side by side on a wide window (components/ListDetail.tsx).
     <div className={`nv-page full p87${wide ? ' has-split' : ''}`}>
       <PageHead
         icon={
           <span className={`gtile ${tint}`} aria-hidden="true">
-            {glyph}
+            {packIcon ? <Icon name={packIcon} size={18} /> : glyph}
           </span>
         }
         title={title}

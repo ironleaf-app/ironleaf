@@ -68,6 +68,8 @@ export interface MeetingRec {
   where: string;
   people: string[];
   project: string;
+  /** The project resolved from the saved property, when the vault can identify it. */
+  projectPath?: string;
   series: string;
   agenda: MeetingItem[];
   decisions: MeetingItem[];
@@ -97,6 +99,7 @@ export interface SeriesRec {
   where: string;
   attendees: string[];
   project: string;
+  projectPath?: string;
   standing: string[];
   /** Its meetings, newest first. */
   meetings: string[];
@@ -353,6 +356,10 @@ export interface MeetingInput {
   carried?: string[];
 }
 
+export function meetingProjectLink(project: string): string {
+  return `[[${project.trim().replace(/^\[\[|\]\]$/g, '').replace(/\.md$/i, '')}]]`;
+}
+
 /** A new meeting note: the vault's Meeting type, its people as links, its agenda as tick boxes. The file name
  *  cannot hold a colon (6 Nov 2026, "Fitzroy cafe opening: weekly" lost its colon): when the display title holds
  *  what the file system refuses, it is kept in full in `title:` so the note still shows it. The same when the file
@@ -369,7 +376,7 @@ export function newMeetingText(m: MeetingInput & { fileBase?: string }): string 
     `date: ${m.date}`,
     ...(m.time ? [`time: ${yamlWords(m.time)}`] : []),
     ...(people.length ? ['people:', ...people.map((p) => `  - "[[${linkName(p)}]]"`)] : []),
-    ...(m.project ? [`project: "[[${linkName(m.project)}]]"`] : []),
+    ...(m.project ? [`project: ${yamlWords(meetingProjectLink(m.project))}`] : []),
     ...(m.series ? [`series: "[[${linkName(m.series)}]]"`] : []),
     ...(m.where ? [`where: ${yamlWords(m.where)}`] : []),
   ];
@@ -767,7 +774,7 @@ export const MEETING_TOOLS: WorkToolDef[] = [
     description: 'Add a meeting: its title, day, time, attendees (people’s names), project, series and agenda items. Use only what the person said; never invent attendees or a time.',
     parameters: {
       type: 'object',
-      properties: { title: { type: 'string' }, date: { type: 'string', description: 'Its day ("Friday", "24 Oct" or YYYY-MM-DD).' }, time: { type: 'string', description: 'As said ("10:00", "2:30 PM").' }, attendees: { type: 'array', items: { type: 'string' } }, project: { type: 'string' }, series: { type: 'string', description: 'A meeting series’ name, when it is one of them.' }, agenda: { type: 'array', items: { type: 'string' } } },
+      properties: { title: { type: 'string' }, date: { type: 'string', description: 'Its day ("Friday", "24 Oct" or YYYY-MM-DD).' }, time: { type: 'string', description: 'As said ("10:00", "2:30 PM").' }, attendees: { type: 'array', items: { type: 'string' } }, project: { type: 'string', description: 'The project note path from projects_list. Ask which project when the name matches more than one.' }, series: { type: 'string', description: 'A meeting series’ name, when it is one of them.' }, agenda: { type: 'array', items: { type: 'string' } } },
       required: ['title', 'date'],
       additionalProperties: false,
     },

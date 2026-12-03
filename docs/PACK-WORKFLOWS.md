@@ -1,8 +1,8 @@
 # Inside the 17 packs
 
-These workflows were exercised with fictional records in Ironleaf 2.0.30. Expand a pack for its screenshot or [browse the illustrated tour](https://ironleaf.kaitiaki-it.com/workflows/).
+These workflows use fictional records. Expand a pack for its screenshot or [browse the illustrated tour](https://ironleaf.kaitiaki-it.com/workflows/).
 
-For an example that combines Suppliers, Weekly and Publications on one live board, see [Build a dashboard](../README.md#build-a-dashboard).
+See how a live briefing links an overdue action and a budget exception to their source records. [Build a dashboard](../README.md#build-a-dashboard)
 
 ## Home and family
 
@@ -76,7 +76,7 @@ Create a shopping list and add masking tape. Read the list before the next suppl
 
 <details><summary><strong>Meetings</strong> — Prepare a project meeting</summary>
 
-Schedule the collection trial against Website rebuild. Retrieve the meeting from the project to prepare the agenda.
+Schedule an entrance review against the South site project. Open its prep pack to review that project’s outstanding work. After the meeting, decisions and actions stay linked to the same project for follow-up.
 
 ![Meetings in the sample workspace](images/workflows-2030/meetings.webp)
 

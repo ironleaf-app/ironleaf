@@ -18,7 +18,7 @@ export interface BrandPrinter {
   pdf(html: string): Promise<{ pdf: Buffer; laidOut: BrandLaidOut }>;
   /** The document laid out and looked at (the Design studio, 22 Nov 2026): what its own script measured, and its pages
    *  as pictures (JPEG), from the boxes the script reported, at most `max` of them. The window is the page's width. */
-  look(html: string, o: { width: number; height: number; max: number; png?: boolean }): Promise<{ report: BrandLaidOut & Record<string, unknown>; shots: Buffer[] }>;
+  look(html: string, o: { width: number; height: number; max: number; start?: number; png?: boolean }): Promise<{ report: BrandLaidOut & Record<string, unknown>; shots: Buffer[] }>;
   /** The completed page bodies, with inline graphics captured for editable Word output. */
   wordPages(html: string): Promise<string[]>;
   /** A designed deck read back for PowerPoint (phase 2): each page's words and boxes, then its picture without the
@@ -112,7 +112,8 @@ export function createBrandPrinter(o: { dir: string; log?: (m: string) => void }
       open(html, { width: Math.max(200, Math.min(2400, Math.ceil(size.width))), height: Math.max(200, Math.min(2400, Math.ceil(size.height))) }, async (w, r) => {
         const boxes = (Array.isArray(r.boxes) ? r.boxes : []) as { x: number; y: number; w: number; h: number }[];
         const shots: Buffer[] = [];
-        for (const b of boxes.slice(0, Math.max(0, size.max))) {
+        const start = size.start ?? 0;
+        for (const b of boxes.slice(start, start + Math.max(0, size.max))) {
           if (![b.x, b.y, b.w, b.h].every((v) => typeof v === 'number' && Number.isFinite(v)) || b.w < 10 || b.h < 10) continue;
           const sy = Number(await w.webContents.executeJavaScript(`(window.scrollTo(0, ${Math.max(0, Math.floor(b.y))}), new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(window.scrollY)))))`, true)) || 0;
           const img = await w.webContents.capturePage({ x: Math.max(0, Math.round(b.x)), y: Math.max(0, Math.round(b.y - sy)), width: Math.round(b.w), height: Math.round(Math.min(b.h, size.height)) });

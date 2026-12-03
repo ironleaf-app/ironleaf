@@ -116,6 +116,7 @@ import './styles/abilities-88.css';
 import './styles/site-publish.css';
 // The weekly tidy (2 Nov 2026, 10.0 plan item 21): the review list, on the theme tokens.
 import './styles/weekly-tidy.css';
+import './styles/dashboard-workspace.css';
 // The one kit (8.7 wave 1): every control's shape and the frame, after everything so the kit's word holds on ties.
 import './styles/workspace-surfaces.css';
 import './styles/kit.css';

@@ -515,10 +515,10 @@ h2.vprev-title { margin: 0; font: 650 var(--fs-section) / 1.25 var(--font-ui); l
 .ms-filters button {
   display: inline-flex; align-items: center; gap: var(--space-2);
   padding: var(--space-2) var(--space-3); border-radius: var(--r-2);
-  font-size: var(--fs-small); color: var(--text-muted);
+  font-size: var(--fs-small); font-weight: 550; color: var(--text-muted);
 }
-.ms-filters button[aria-pressed='true'] { background: var(--sel); color: var(--text-strong); font-weight: 600; }
-.ms-filters button:hover { background: var(--bg-hover); }
+.ms-filters button[aria-pressed='true'] { background: var(--sel); color: var(--text-strong); }
+.ms-filters button[aria-pressed='false']:hover { background: var(--bg-hover); }
 .ms-filters button span { font-variant-numeric: tabular-nums; }
 
 /* Pack cards keep their outline and action positions in every interaction state. */

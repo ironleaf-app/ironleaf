@@ -78,7 +78,7 @@
 .wmt-add-person input { width: 130px; border: 0; background: transparent; font-size: var(--fs-small); color: var(--text); outline: none; }
 .wmt-add-person:focus-within { border-color: var(--accent); color: var(--accent-text);  outline: 2px solid var(--focus); outline-offset: 2px;}
 .wmt-prep-toggle { padding: 0 var(--space-1); }
-.wu-chip.is-on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
+.wu-chip.is-on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .wmt-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .wmt-col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .wmt-summary { margin: 0; font-size: var(--fs-small); line-height: 1.55; color: var(--text); white-space: pre-wrap; }
