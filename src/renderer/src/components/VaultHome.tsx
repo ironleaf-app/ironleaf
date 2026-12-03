@@ -689,7 +689,7 @@ export function ImportDialog({ onClose, onPair, initial }: { onClose(): void; on
       {step.kind === 'done' && (
         <>
           <p className="dialog-message">{step.summary.words}</p>
-          {(step.summary.merged.length > 0 || step.summary.keptApart.length > 0 || step.summary.skipped.length > 0) && (
+          {(step.summary.merged.length > 0 || step.summary.keptApart.length > 0 || step.summary.skipped.length > 0 || !!step.summary.review?.length) && (
             <div className="vh-summary">
               {step.summary.merged.length > 0 && (
                 <details open={step.summary.merged.length <= 6}>
@@ -707,6 +707,18 @@ export function ImportDialog({ onClose, onPair, initial }: { onClose(): void; on
                   <ul>
                     {step.summary.keptApart.slice(0, 50).map((k) => (
                       <li key={k.rel}>{A.titleOf(k.at)}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {!!step.summary.review?.length && (
+                <details open>
+                  <summary>Imported files to review ({step.summary.review.length})</summary>
+                  <ul>
+                    {step.summary.review.slice(0, 50).map((file) => (
+                      <li key={file.rel}>
+                        <strong>{file.rel}</strong> {file.why}
+                      </li>
                     ))}
                   </ul>
                 </details>

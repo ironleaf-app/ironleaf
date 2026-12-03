@@ -177,6 +177,32 @@ test('restoring brings it back where it was, links working again', async () => {
   }
 });
 
+test('the assistant names a restored copy when the original path has been reused', async () => {
+  const original = 'Notes/Workshop brief.md';
+  const restored = 'Notes/Workshop brief (restored).md';
+  const originalText = '# Workshop brief\nOriginal instructions.\n';
+  const replacement = '# Workshop brief\nReplacement instructions.\n';
+  const source = 'Notes/Index.md';
+  const link = '# Index\nSee [[Notes/Workshop brief]].\n';
+  const v = diskHost({ [original]: originalText, [source]: link });
+  try {
+    const tools = new M.AgentTools(v.host, [], () => {});
+    const moved = await run(tools, 'move_to_bin', { action: 'move', items: [original] });
+    assert.equal(moved.isError, undefined, moved.text);
+    await v.host.write(original, replacement);
+    const response = await run(tools, 'move_to_bin', { action: 'restore', item: original });
+    assert.equal(response.isError, undefined, response.text);
+    assert.ok(response.text.includes(restored), 'the next tool can open the exact restored path');
+    assert.match(response.text, /came back beside it/);
+    assert.doesNotMatch(response.text, /Links to it work again/);
+    assert.equal(await v.host.read(original), replacement);
+    assert.equal(await v.host.read(restored), originalText);
+    assert.equal(await v.host.read(source), link);
+  } finally {
+    v.cleanup();
+  }
+});
+
 test('a folder binned or restored says its name and how many notes went with it', async () => {
   const v = diskHost({ 'Receipts/Jan.md': '# Jan\n', 'Receipts/Feb.md': '# Feb\n', 'Receipts/scan.pdf': '%pdf' });
   try {

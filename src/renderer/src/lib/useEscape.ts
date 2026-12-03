@@ -5,8 +5,8 @@ export function useEscape(onClose: () => void): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      // A menu or a small question on top closes first.
-      if (document.querySelector('.menu') || document.querySelector('.dialog.small')) return;
+      // A menu, picker or small question on top closes first.
+      if (document.querySelector('.menu, .dialog.small, .picker-overlay:not([inert] *)')) return;
       e.preventDefault();
       e.stopPropagation();
       onClose();

@@ -14,7 +14,7 @@
 // formula.x. Ironleaf's own choices that the format has no place for (a board's, calendar's or map's settings) are
 // kept under a view's `neuralvault` key.
 
-import { isMap, isSeq, parseDocument, type Document } from 'yaml';
+import { isMap, isScalar, isSeq, parseDocument, type Document } from 'yaml';
 import { simpleFilter } from './formula';
 import { defaultView, FIELD_FOLDER, FIELD_MODIFIED, FIELD_TAGS, FIELD_TITLE, formulaKey, formulaName, isFormulaKey, readView, sortsOf, writeView, type SummaryKind, type ViewDef, type ViewFilter, type ViewLayout, type ViewSort } from './views';
 
@@ -32,13 +32,15 @@ export interface BaseView {
   index: number;
   /** What Ironleaf reads differently or leaves aside (kept in the file as it is), in plain words. */
   notes: string[];
+  /** The selected view has a filter shape that would be lost if its filter list were replaced. */
+  unreadableViewFilters?: boolean;
 }
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const words = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '');
 
-const TYPE_TO_LAYOUT: Record<string, ViewLayout> = { table: 'table', cards: 'cards', list: 'list', board: 'board', kanban: 'board', calendar: 'calendar', map: 'map' };
+const TYPE_TO_LAYOUT: Record<string, ViewLayout> = { table: 'table', cards: 'cards', list: 'list', board: 'board', kanban: 'board', calendar: 'calendar', gallery: 'gallery', timeline: 'timeline', chart: 'chart', map: 'map' };
 const LAYOUT_TO_TYPE: Record<ViewLayout, string> = { table: 'table', cards: 'cards', list: 'list', board: 'board', calendar: 'calendar', gallery: 'gallery', timeline: 'timeline', chart: 'chart', map: 'map' };
 const SUMMARY_NAMES: Record<string, SummaryKind> = { count: 'count', filled: 'filled', empty: 'empty', unique: 'unique', sum: 'sum', average: 'average', mean: 'average', min: 'min', max: 'max', earliest: 'earliest', latest: 'latest' };
 const SUMMARY_OUT: Record<SummaryKind, string> = { count: 'Count', filled: 'Filled', empty: 'Empty', unique: 'Unique', sum: 'Sum', average: 'Average', min: 'Min', max: 'Max', earliest: 'Earliest', latest: 'Latest' };
@@ -81,12 +83,13 @@ function exprOfValue(v: string): string {
 /** A filter tree (words, or { and | or | not: [...] }) as one formula of Ironleaf's; '' when it says nothing. */
 function treeFormula(node: unknown, notes: string[]): string {
   if (typeof node === 'string' || typeof node === 'number' || typeof node === 'boolean') return words(node);
-  if (!isObj(node)) return '';
-  const key = Object.keys(node).find((k) => ['and', 'or', 'not'].includes(k.toLowerCase()));
-  if (!key) {
+  if (node === undefined || node === null) return '';
+  const keys = isObj(node) ? Object.keys(node) : [];
+  if (!isObj(node) || keys.length !== 1 || !['and', 'or', 'not'].includes(keys[0].toLowerCase())) {
     notes.push('A filter written in a way Ironleaf doesn’t read is left out here (kept in the file).');
     return '';
   }
+  const [key] = keys;
   const parts = (Array.isArray(node[key]) ? (node[key] as unknown[]) : [node[key]]).map((n) => treeFormula(n, notes)).filter(Boolean);
   if (!parts.length) return '';
   const op = key.toLowerCase();
@@ -199,10 +202,11 @@ function parseYaml(text: string): { doc: Document | null; data: Obj | null } {
 }
 
 /** Which of the file's views: by its name (an embed's ![[x.base#Name]]) or its place; the first when not found. */
+const nameOfView = (view: unknown, index: number): string => (isObj(view) && words(view.name)) || `View ${index + 1}`;
 function viewIndex(views: unknown[], part?: string | number): number {
   if (typeof part === 'number') return part >= 0 && part < views.length ? part : 0;
   if (part) {
-    const at = views.findIndex((v) => isObj(v) && words(v.name).toLowerCase() === part.trim().toLowerCase());
+    const at = views.findIndex((v, i) => nameOfView(v, i).toLowerCase() === part.trim().toLowerCase());
     if (at >= 0) return at;
   }
   return 0;
@@ -280,19 +284,26 @@ export function readBase(text: string, part?: string | number): BaseView {
   const image = keyOfRef(words(view.image));
   if (image) def.cover = image;
 
-  const { source, filters } = readFilters(view.filters, notes);
+  const localFilterNotes: string[] = [];
+  const { source, filters } = readFilters(view.filters, localFilterNotes);
+  notes.push(...localFilterNotes);
   def.source = source;
   def.filters = filters;
   const where = andItems(data.filters, notes);
 
   // Ironleaf's own choices for a board, calendar or map, which the format has no place for.
-  const mine = readView(JSON.stringify({ layout: def.layout, cardProps: own.cardProps, dateProp: own.dateProp, placeProp: own.placeProp, hiddenGroups: own.hiddenGroups, collapsedGroups: own.collapsedGroups, groupOrder: own.groupOrder, rollups: own.rollups, form: own.form })).def;
-  Object.assign(def, { cardProps: mine.cardProps, hiddenGroups: mine.hiddenGroups, collapsedGroups: mine.collapsedGroups, groupOrder: mine.groupOrder, rollups: mine.rollups, ...(mine.form ? { form: mine.form } : {}), ...(mine.dateProp ? { dateProp: mine.dateProp } : {}), ...(mine.placeProp ? { placeProp: mine.placeProp } : {}) });
+  const mine = readView(JSON.stringify({ ...own, layout: def.layout })).def;
+  Object.assign(def, ownViewSettings(mine));
 
-  return { def, problem: null, where, views: views.map((v, i) => (isObj(v) && words(v.name)) || `View ${i + 1}`), index, notes: [...new Set(notes)] };
+  return { def, problem: null, where, views: views.map(nameOfView), index, notes: [...new Set(notes)], ...(localFilterNotes.length ? { unreadableViewFilters: true } : {}) };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+function ownViewSettings(def: ViewDef) {
+  const { cardProps, dateProp, endProp, placeProp, chart, hiddenGroups, collapsedGroups, groupOrder, rollups, properties, form } = def;
+  return { cardProps, dateProp, endProp, placeProp, chart, hiddenGroups, collapsedGroups, groupOrder, rollups, properties, form };
+}
 
 /**
  * The .base file with one of its views changed to `def`: only what differs from what the file says now is written,
@@ -354,15 +365,82 @@ export function writeBase(text: string, def: ViewDef, part?: string | number): s
   }
 
   // Ironleaf's own choices for a board, calendar or map, kept where the format has no place for them.
-  const mine = JSON.parse(writeView({ ...defaultView(), layout: def.layout, cardProps: def.cardProps, dateProp: def.dateProp, placeProp: def.placeProp, hiddenGroups: def.hiddenGroups, collapsedGroups: def.collapsedGroups, groupOrder: def.groupOrder, rollups: def.rollups, form: def.form })) as Obj;
-  const mineWas = JSON.parse(writeView({ ...defaultView(), layout: before.layout, cardProps: before.cardProps, dateProp: before.dateProp, placeProp: before.placeProp, hiddenGroups: before.hiddenGroups, collapsedGroups: before.collapsedGroups, groupOrder: before.groupOrder, rollups: before.rollups, form: before.form })) as Obj;
+  const mine = JSON.parse(writeView({ ...defaultView(), layout: def.layout, ...ownViewSettings(def) })) as Obj;
+  const mineWas = JSON.parse(writeView({ ...defaultView(), layout: before.layout, ...ownViewSettings(before) })) as Obj;
   for (const k of ['version', 'source', 'layout']) {
     delete mine[k];
     delete mineWas[k];
   }
-  if (!same(mine, mineWas)) setOrDrop(at('neuralvault'), mine);
+  for (const key of new Set([...Object.keys(mine), ...Object.keys(mineWas)])) {
+    if (!same(mine[key], mineWas[key])) setOrDrop(at('neuralvault', key), mine[key]);
+  }
+  const extension = doc.getIn(at('neuralvault'), true);
+  if (isMap(extension) && !extension.items.length) doc.deleteIn(at('neuralvault'));
 
   return doc.toString({ lineWidth: 0 });
+}
+
+/** Move the literal folder predicates in an imported Base. Keep the filter tree and the rest of the document. */
+function rebaseBaseFolderFilters(text: string, move: (folder: string) => string | null): { text: string; missing: string[] } {
+  const { doc } = parseYaml(text);
+  if (!doc) return { text, missing: [] };
+  let changed = false;
+  const missing = new Set<string>();
+  const visitFilter = (node: unknown): void => {
+    if (isScalar(node) && typeof node.value === 'string') {
+      const negated = /^\s*(?:!|not\s+)\s*/i.exec(node.value);
+      const filter = simpleFilter(negated ? node.value.slice(negated[0].length) : node.value);
+      if (filter?.kind !== 'folder') return;
+      const folder = move(filter.value);
+      if (folder === null) missing.add(filter.value);
+      else if (folder !== filter.value) {
+        node.value = `${negated ? '!' : ''}file.inFolder(${JSON.stringify(folder)})`;
+        changed = true;
+      }
+    } else if (isSeq(node)) {
+      for (const item of node.items) visitFilter(item);
+    } else if (isMap(node)) {
+      for (const key of ['and', 'or', 'not']) visitFilter(node.get(key, true));
+    }
+  };
+  visitFilter(doc.get('filters', true));
+  const views = doc.get('views', true);
+  if (isSeq(views)) {
+    for (const view of views.items) if (isMap(view)) visitFilter(view.get('filters', true));
+  }
+  return { text: changed ? doc.toString({ lineWidth: 0 }) : text, missing: [...missing] };
+}
+
+/** Move a view’s recognised folder paths, including the file-wide filters of a Base. */
+export function rebaseViewFolders(path: string, text: string, move: (folder: string) => string | null): { text: string; missing: string[] } {
+  if (isBasePath(path)) return rebaseBaseFolderFilters(text, move);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.trim() || '{}');
+  } catch {
+    return { text, missing: [] };
+  }
+  if (!isObj(raw)) return { text, missing: [] };
+  let changed = false;
+  const missing = new Set<string>();
+  const visit = (item: Obj) => {
+    const value = item.value;
+    if (value !== undefined && typeof value !== 'string') return;
+    const old = value ?? '';
+    const next = move(old);
+    if (next === null) missing.add(old);
+    else if (next !== old) {
+      item.value = next;
+      changed = true;
+    }
+  };
+  if (isObj(raw.source) && raw.source.kind === 'folder') visit(raw.source);
+  if (Array.isArray(raw.filters)) {
+    for (const filter of raw.filters) {
+      if (isObj(filter) && filter.prop === FIELD_FOLDER && (filter.op === 'is' || filter.op === 'is-not')) visit(filter);
+    }
+  }
+  return { text: changed ? `${JSON.stringify(raw, null, 2)}\n` : text, missing: [...missing] };
 }
 
 /** A view file of either kind read as a view (.view.json, or .base: one of its views by name or place). */

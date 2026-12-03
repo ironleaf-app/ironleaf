@@ -8,7 +8,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PdfHighlight } from '../../../../shared/pdf-highlights';
 import type { OcrLine } from '../../../../shared/ocr';
 import { locate as locateIn, ocrPageText, pageText, pdfToBox, type Box, type Matrix, type PageText } from './geometry';
-import { pageTextContent, pdfjsFull, type PdfDocument, type PdfPage as PdfPageProxy, type PdfViewport } from './pdfDoc';
+import { pageTextContent, pdfjsFull, type PdfDestination, type PdfDocument, type PdfLinkAnnotation, type PdfPage as PdfPageProxy, type PdfViewport } from './pdfDoc';
 import { askToDraw } from './drawQueue';
 
 /** What the reader needs from a drawn page to turn a selection into a highlight. */
@@ -39,6 +39,7 @@ interface Props {
   flash: string | null;
   matches: PageMatch[];
   register(index: number, handle: PageHandle | null): void;
+  onDestination(dest: string | PdfDestination): void;
   /** Clip mode: a box drawn on the page is reported back (in CSS pixels from the page's top left). */
   clip: boolean;
   onClip(index: number, box: Box): void;
@@ -55,7 +56,7 @@ const NEAR_PIXELS = 1_500_000;
 /** How long a zoom must hold still before the words are laid again at the new size. */
 const SETTLE_MS = 180;
 
-function PdfPageView({ path, doc, index, scale, width, height, live, visible, highlights, flash, matches, register, clip, onClip, ocr }: Props) {
+function PdfPageView({ path, doc, index, scale, width, height, live, visible, highlights, flash, matches, register, onDestination, clip, onClip, ocr }: Props) {
   const box = useRef<HTMLDivElement>(null);
   // Two canvases: the one shown, and the one the next drawing goes into, shown when it is done (no copy of millions
   // of pixels from a scratch canvas, and no blank page in between).
@@ -66,6 +67,7 @@ function PdfPageView({ path, doc, index, scale, width, height, live, visible, hi
   const shown = useRef<{ scale: number; pixels: number } | null>(null);
   const textBox = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState<PdfPageProxy | null>(null);
+  const [links, setLinks] = useState<PdfLinkAnnotation[]>([]);
   /** A box being drawn for a clip: its start (in CSS pixels from the page's top left) and its box now. */
   const [drag, setDrag] = useState<{ ox: number; oy: number } | null>(null);
   const [band, setBand] = useState<Box | null>(null);
@@ -81,6 +83,15 @@ function PdfPageView({ path, doc, index, scale, width, height, live, visible, hi
       ok = false;
     };
   }, [live, doc, index, page]);
+
+  useEffect(() => {
+    if (!page) return;
+    let current = true;
+    void page.getAnnotations({ intent: 'display' }).then((annotations) => {
+      if (current) setLinks(annotations.filter(({ subtype, rect }) => subtype === 'Link' && rect?.length === 4 && rect.every(Number.isFinite)));
+    }, () => {});
+    return () => { current = false; };
+  }, [page]);
 
   const viewport: PdfViewport | null = page ? page.getViewport({ scale }) : null;
 
@@ -357,6 +368,17 @@ function PdfPageView({ path, doc, index, scale, width, height, live, visible, hi
             })}
       </div>
       <div ref={textBox} className={`pdfv-text textLayer${words && words.scale !== scale ? ' is-stale' : ''}`} />
+      {matrix && live && drawn && !clip && links.map(({ id, rect, url, dest }) => {
+        const b = pdfToBox(matrix, rect);
+        const style = { left: b.left, top: b.top, width: b.right - b.left, height: b.bottom - b.top };
+        if (style.width <= 0 || style.height <= 0) return null;
+        if (url && /^(https?:\/\/|mailto:)/i.test(url)) {
+          return <a key={id} className="pdfv-link" style={style} href={url} target="_blank" rel="noreferrer" title={url} aria-label={`Open ${url}`} draggable={false} />;
+        }
+        if (!dest) return null;
+        const label = typeof dest === 'string' ? `Go to ${dest} in this PDF` : 'Go to a location in this PDF';
+        return <button key={id} type="button" className="pdfv-link" style={style} title={label} aria-label={label} onClick={() => onDestination(dest)} />;
+      })}
       {band && <div className="pdfv-band" aria-hidden style={{ left: band.left, top: band.top, width: band.right - band.left, height: band.bottom - band.top }} />}
     </div>
   );

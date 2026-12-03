@@ -20,6 +20,7 @@ import { renderMarkdown, wikilinkFromClick } from '../lib/markdownRender';
 import { useSmoothText } from '../lib/smoothText';
 import { openProjectFileLink } from '../state/fileSearch';
 import { FolderCards } from './ChatFolders';
+import ReviewChange from './CatalogueReview';
 import * as A from '../state/actions';
 import { acceptAllProposals, acceptProposal, addChatFolder, attachFiles, clearChat, dismissProposal, onChatDraft, removeAttachment, removeChatFolder, retryChat, sendChat, setChatScope, setUpProjectsFromFolder, showChanges, stopChat, undoAnswer, undoProposal, useChat, type ChatMessage } from '../state/chat';
 import { splitAskScope, splitScopeFor, splitScopeWords } from '../../../shared/split-focus';
@@ -690,6 +691,8 @@ export function ChatPanel({ tab }: { tab: TabState }) {
                   <summary>{s.words}</summary>
                   <Suspense fallback={<p>Loading action…</p>}><PackActions root={vaultPath} draft={s.packAction} /></Suspense>
                 </details>)}
+              {!m.pending && vaultPath && chat.scope !== 'chat' && told.chat == null && m.steps?.map(({ catalogueReview }) =>
+                catalogueReview?.root === vaultPath && <ReviewChange key={catalogueReview.id} review={catalogueReview} canEdit={canEdit} />)}
               {!m.pending && <Proposals message={m} onOpen={openNote} />}
               {!m.pending && <Suggested message={m} />}
               {!m.pending && <Changes message={m} onOpen={openNote} showMe />}

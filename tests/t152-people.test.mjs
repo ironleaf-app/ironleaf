@@ -4,7 +4,7 @@
 // see plus what landed in the files. T152_OUT=path writes the rows table.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { assertArea, bootT152, clickWords, makeRows, openSidebar, PAGENAME, record, sleep, sweepPage, waitFor } from './t152-lib.mjs';
+import { assertArea, bootT152, makeRows, openSidebar, PAGENAME, record, sleep, sweepPage, waitFor } from './t152-lib.mjs';
 
 let H = null;
 const rows = makeRows();
@@ -18,7 +18,9 @@ const PERSON_STAY = `(document.querySelector('main h1')?.innerText ?? '').includ
 async function openPerson() {
   await openSidebar(H, 'People');
   await waitFor(H, PAGENAME('People'));
-  await clickWords(H, 'Alex Chen', 'main');
+  const row = `document.querySelector('.w2b-people button[title="Everything about Alex Chen"]')`;
+  assert.ok(await waitFor(H, `!!(${row})`), 'the People list has loaded the Alex Chen record');
+  await H.browser.ev(`(${row}).click()`);
   await waitFor(H, PERSON_STAY);
   await sleep(800);
 }

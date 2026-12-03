@@ -1,4 +1,4 @@
-import { addDaysIso, streamKey, type WeeklyUpdate } from './weekly-updates';
+import { addDaysIso, linkedWeeklyProject, streamKey, type WeeklyUpdate } from './weekly-updates';
 
 export type QuoteRow = {
   path: string;
@@ -23,10 +23,10 @@ export function weekChanges(updates: WeeklyUpdate[], week: string, projects: { p
       const now = current?.sections.find((s) => streamKey(s.name) === key);
       const before = previous?.sections.find((s) => streamKey(s.name) === key);
       const source = now ?? before!;
-      const matches = projects.filter((p) => p.name === source.project || p.path.replace(/\.md$/i, '') === source.project);
+      const project = linkedWeeklyProject(source.project, projects);
       return {
         name: source.name,
-        ...(matches.length === 1 && { project: matches[0].path }),
+        ...(project && { project: project.path }),
         ...(before && { before: before.flag }),
         ...(now && { now: now.flag }),
         progress: now?.progress.filter((line) => !before?.progress.includes(line)) ?? [],

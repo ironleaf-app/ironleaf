@@ -184,7 +184,7 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName }: Prop
     if (!info) return null;
     if (!part || part === 'overview' || part === 'classic' || part.startsWith('classic:')) return null;
     if (part === 'checkin') return "Today's check-in";
-    if (part === 'draft') return 'Draft from projects';
+    if (part === 'draft') return 'Review draft';
     if (part === 'review') return 'Weekly look-back';
     const section = moduleById(info.id)?.sections.find(({ id }) => id === part);
     if (section) return section.label;

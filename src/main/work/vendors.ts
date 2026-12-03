@@ -228,9 +228,10 @@ export function makeVendors(w: WorkModules): WorkPart {
     if (name === 'quote_decision_board') return JSON.stringify(await decisionBoard(ctx.gated));
     if (name === 'quote_accept' || name === 'quote_extend') {
       const mine = await model(ctx.gated);
-      const found = resolveQuote(mine.quotes, str(args.quote, 200), str(args.project) || undefined);
-      if (!found.quote && !found.candidates.length) throw new Error(`There is no quote called “${str(args.quote, 200)}” in Vendors.`);
-      if (!found.quote) return `More than one quote matches “${str(args.quote, 200)}”: ${found.candidates.map((x) => x.name).join('; ')}. Say which one.`;
+      const requested = str(args.quote, 1000);
+      const found = resolveQuote(mine.quotes, requested, str(args.project) || undefined);
+      if (!found.quote && !found.candidates.length) throw new Error(`There is no quote called “${requested}” in Suppliers.`);
+      if (!found.quote) return `More than one quote matches “${requested}”: ${found.candidates.map((x) => x.name).join('; ')}. Say which one.`;
       const q = found.quote;
       ctx.check?.(q.path);
       if (name === 'quote_extend') {

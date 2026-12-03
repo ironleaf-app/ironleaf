@@ -541,7 +541,7 @@ export function binnedWords(items: { path: string; title?: string; kind?: string
 
 export function restoredWords(r: BinRestored): string {
   const what = r.kind === 'folder' ? `the folder “${r.title}”${r.notes ? ` with ${r.notes} ${r.notes === 1 ? 'note' : 'notes'}` : ''}` : `“${titleOf(r.restored)}”`;
-  return `Restored ${what} to ${r.restored}${r.renamed ? ` (something else is at ${r.path} now, so it came back beside it)` : ''}${r.files ? `, with its files in ${r.files}` : ''}${r.filesLeftBehind ? `, but its files from ${r.filesLeftBehind} could not come back: they are still in the Bin’s storage` : ''}${r.attachments ? `, with its attachments in ${r.attachments}` : ''}${r.attachmentsLeftBehind ? `, but its attachments from ${r.attachmentsLeftBehind} could not come back: they are still in the Bin’s storage` : ''}. Links to it work again.`;
+  return `Restored ${what} to ${r.restored}${r.renamed ? ` (something else is at ${r.path} now, so it came back beside it)` : ''}${r.files ? `, with its files in ${r.files}` : ''}${r.filesLeftBehind ? `, but its files from ${r.filesLeftBehind} could not come back: they are still in the Bin’s storage` : ''}${r.attachments ? `, with its attachments in ${r.attachments}` : ''}${r.attachmentsLeftBehind ? `, but its attachments from ${r.attachmentsLeftBehind} could not come back: they are still in the Bin’s storage` : ''}.`;
 }
 
 export function binListWords(list: BinListed[]): string {

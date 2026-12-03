@@ -9,12 +9,13 @@ import { DashboardMap } from '../components/DashboardMap';
 import { openDashboards, openLink, openPath, titleOf } from '../state/actions';
 import { fileMenu } from '../state/menus';
 import { docs } from '../state/docs';
+import { openModal } from '../state/modals';
 import { getState, showError, useApp } from '../state/store';
 import { errorMessage } from '../lib/errors';
 import type { TabState } from '../state/workspace';
 import { CardFace, cardTitle } from './canvas/CardFace';
 import { DashboardBrief } from './canvas/DashboardBrief';
-import { WorkflowFilters } from './canvas/workflowFilters';
+import { WorkflowFilters, type WorkflowFilterValues } from './canvas/workflowFilters';
 import { ViewHeader } from './ViewHeader';
 
 export function DashboardView({
@@ -26,7 +27,7 @@ export function DashboardView({
   CanvasView: ComponentType<{ tab: TabState; onRead?(card?: string): void; initialCard?: string }>;
   initiallyEditing?: boolean;
 }) {
-  const [filters] = useState(() => new Map<string, string>());
+  const filters = useState<WorkflowFilterValues>(() => new Map());
   const id = useId();
   const path = tab.path!;
   const [editing, setEditing] = useState(initiallyEditing);
@@ -149,6 +150,11 @@ export function DashboardView({
               {canEdit && result && !result.damaged && !isPrivatePath(path) && !/^Dashboards\//i.test(path) && (
                 <button type="button" className="btn" disabled={saving} onClick={() => void saveCopy()}>Save a dashboard copy</button>
               )}
+              {canEdit && result && !result.damaged && !isPrivatePath(path) && (
+                <button type="button" className="btn" onClick={() => openModal({ kind: 'dashboard', target: path })}>
+                  <Icon name="plus" size={16} /> Add sources
+                </button>
+              )}
               <button type="button" className="btn pri" onClick={() => openCanvas()}>
                 <Icon name="canvas" size={16} /> Open canvas
               </button>
@@ -160,7 +166,7 @@ export function DashboardView({
             <div className="dashboard-blank">
               <Icon name="canvas" size={32} />
               <h2>Add sources to your dashboard</h2>
-              <p>Open the canvas and add a project, note, view or pack.</p>
+              <p>Choose a project, note, view or pack in Add sources.</p>
             </div>
           ) : (
             <div className="dashboard-body">

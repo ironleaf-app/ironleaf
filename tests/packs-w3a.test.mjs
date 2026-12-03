@@ -127,7 +127,10 @@ test('documents: the expiry reminder reads the document’s own days', () => {
 
 test('documents: each document has its own page, its number locked', () => {
   const page = src(`${RENDER}/RecordModulePage.tsx`);
-  assert.match(page, /doc:\$\{encodeURIComponent/);
+  const actions = src(`${RENDER}/recordActions.tsx`);
+  assert.match(page, /openDocument\(d\.path\)/);
+  assert.match(actions, /openModule\('documents', `doc:\$\{encodeURIComponent\(path\)\}`\)/);
+  assert.match(actions, /'Open the new copy', run: \(\) => openDocument\(rel\)/);
   assert.match(page, /Expiring soon/);
   assert.match(page, /Every document by kind/);
   assert.match(page, /documentNumber\(d\)/);

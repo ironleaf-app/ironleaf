@@ -5,7 +5,7 @@ import { app, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { checkForUpdate, startUpdateCheck } from './update-check';
+import { checkForUpdate, startUpdateCheck, updateAccountChanged } from './update-check';
 import { openAbout, startUpdateAbout } from './update-about';
 import { managedUpdates, startManaged } from './managed';
 import { accountService, startAccount } from './account';
@@ -110,7 +110,7 @@ app.whenReady().then(async () => {
 // over and quits (each would otherwise check for updates, and the account, on its own).
 if (single) {
   startManaged();
-  startAccount();
+  startAccount(updateAccountChanged);
   startUpdateCheck(managedUpdates(), async () => (await accountService()?.getAccessToken()) ?? null);
   startUpdateAbout();
 }

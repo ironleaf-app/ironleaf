@@ -28,6 +28,21 @@ export interface PdfTextContent {
   lang?: string | null;
 }
 
+interface PdfPageRef {
+  num: number;
+  gen: number;
+}
+
+export type PdfDestination = [number | PdfPageRef, { name: string }, ...(number | null)[]];
+
+export interface PdfLinkAnnotation {
+  id: string;
+  subtype: string;
+  rect: [number, number, number, number];
+  url?: string;
+  dest?: string | PdfDestination;
+}
+
 export interface PdfPage {
   /** The page's box in the PDF's units. */
   view: [number, number, number, number];
@@ -36,12 +51,15 @@ export interface PdfPage {
   getViewport(o: { scale: number; rotation?: number }): PdfViewport;
   render(o: { canvasContext: CanvasRenderingContext2D; viewport: PdfViewport; background?: string; transform?: number[] }): { promise: Promise<void>; cancel(): void };
   getTextContent(): Promise<PdfTextContent>;
+  getAnnotations(o: { intent: 'display' }): Promise<PdfLinkAnnotation[]>;
   cleanup(): void;
 }
 
 export interface PdfDocument {
   numPages: number;
   getPage(n: number): Promise<PdfPage>;
+  getDestination(name: string): Promise<PdfDestination | null>;
+  getPageIndex(ref: PdfPageRef): Promise<number>;
 }
 
 export interface PdfTextLayer {

@@ -416,6 +416,30 @@ test('outside agents: nothing they aren’t allowed reaches them by search, read
   assert.match(csv, /Other AI apps,Read,Health\/Physio sessions\.md,Health/);
 });
 
+test('MCP meaning search returns allowed notes without ranking protected text', async () => {
+  const { access, index, sensitivity } = await setupVault();
+  const agent = await localAgent(access);
+  index.set('Notes/Blue ribbon.md', '# Blue ribbon\nFixture sample for the open catalogue.', 1, 80);
+  index.set('Notes/Green ribbon.md', '# Green ribbon\nFixture sample for the open catalogue.', 1, 80);
+  index.set('Notes/Fixture sample.md', '---\nsensitivity: health\n---\n# Fixture sample\nRestricted marker.', 1, 80);
+  const ranked = [];
+  index.attachRerank({ score: async (_query, texts) => {
+    ranked.push(...texts);
+    return texts.map(() => 0.9);
+  } });
+
+  const search = async () => {
+    const reply = await access.asLocalMcp('meaning_search', { query: 'Fixture sample', limit: 2 });
+    assert.ok(!reply.isError, said(reply));
+    return JSON.parse(said(reply)).map(({ path }) => path);
+  };
+  assert.deepEqual((await search()).sort(), ['Notes/Blue ribbon.md', 'Notes/Green ribbon.md']);
+  assert.equal(ranked.length, 2);
+  assert.ok(ranked.every((text) => !text.includes('Restricted marker') && !text.startsWith('Fixture sample\n')));
+  await sensitivity.update((store) => (store.access[agent.who] = ['open', 'work', 'health']));
+  assert.ok((await search()).includes('Notes/Fixture sample.md'));
+});
+
 test('the side chat’s way in (the assistant’s tools, links both ways, related notes, records, retrieval) through its gate', async () => {
   const { host, sensitivity, index } = await setupVault();
   const g = M.makeGate(sensitivity, 'side-chat', 'The side chat');

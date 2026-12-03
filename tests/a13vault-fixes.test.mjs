@@ -148,9 +148,9 @@ test('G5: the audit export counts entries, never lines', () => {
 
 test('G6: emptying one item removes the one item, never all 1', () => {
   const src = read('src/renderer/src/views/BinView.tsx');
-  assert.ok(src.includes('the ${plural(all.length, \'item\')}'), 'one reads as the 1 item');
-  assert.ok(src.includes('all ${plural(all.length, \'item\')}'), 'many read as all N items');
-  assert.ok(!src.includes('Remove all {all.length}'), 'no bare count left');
+  assert.ok(src.includes('the ${plural(asking.entries.length, \'item\')}'), 'one reads as the 1 item');
+  assert.ok(src.includes('all ${plural(asking.entries.length, \'item\')}'), 'many read as all N items');
+  assert.ok(src.includes('empty(asking.entries)'), 'the action uses the same entries as the confirmation');
 });
 
 test('G7: one ticked capture tells screen readers 1 capture ticked', () => {

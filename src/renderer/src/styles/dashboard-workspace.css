@@ -507,3 +507,68 @@
 .dash-project-items button:hover {
   background: var(--bg-hover);
 }
+.dashboard-pinned-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+.dash-selected-detail {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.dash-source-actions {
+  margin-block-start: var(--space-1);
+}
+.dash-source-actions summary { cursor: pointer; }
+.dash-source-actions label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+}
+
+.dash-studio.dashboard-action-dialog {
+  inline-size: min(33rem, 94vw);
+  overscroll-behavior: contain;
+}
+.dashboard-action-dialog > header p {
+  margin-block: var(--space-1) 0;
+  color: var(--text-muted);
+}
+.dashboard-action-dialog > form,
+.dashboard-action-review {
+  padding: var(--space-4) var(--space-5);
+}
+.dashboard-action-dialog > form fieldset {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dashboard-action-dialog > form legend {
+  margin-block-end: var(--space-2);
+  font-weight: 600;
+}
+.dashboard-action-dialog > form label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--r-2);
+}
+.dashboard-action-dialog > form label:hover,
+.dashboard-action-dialog > form label:focus-within {
+  background: var(--bg-raised);
+}
+.dashboard-action-save {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: var(--space-3);
+}
+.dashboard-action-review > p:first-child { margin-block-start: 0; }
+.dashboard-action-review .pack-action-field-label::first-letter { text-transform: capitalize; }
+.dashboard-action-review .chat-pack-result { overflow-wrap: anywhere; }

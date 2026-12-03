@@ -112,7 +112,7 @@ export function UpdateBanner() {
   const a = state.available;
   // Announced but not on the site yet: nothing the person can do now, so no banner (About says so, and the next
   // check tries again by itself).
-  if (!a || state.missing || (a.dismissed && state.stage === 'idle' && !state.error) || hidden === `${a.version}:${state.stage}`) return null;
+  if (!a || state.missing || (state.stage === 'idle' && (!state.enabled || (a.dismissed && !state.error))) || hidden === `${a.version}:${state.stage}`) return null;
   const pct = state.progress && state.progress.total ? Math.min(100, Math.round((state.progress.received / state.progress.total) * 100)) : 0;
   const later = (
     <button type="button" className="button" disabled={busy} onClick={() => (state.stage === 'idle' ? act(() => api.dismiss()) : setHidden(`${a.version}:${state.stage}`))}>

@@ -170,6 +170,38 @@ test('a change written back: only what changed, comments, other views and unknow
   assert.equal(B.writeBase(FILE, v.def), Y.parseDocument(FILE).toString({ lineWidth: 0 }), 'nothing changed, nothing rewritten');
 });
 
+test('moving a folder keeps global Base filters, child folders, and native view chips on the same records', () => {
+  const move = (folder) => folder === 'Orders' || folder.startsWith('Orders/') ? `Work/Deliveries${folder.slice('Orders'.length)}` : folder;
+  const base = [
+    '# Shared order filters',
+    'filters:',
+    '  and:',
+    '    - file.inFolder("Orders")',
+    "    - '!file.inFolder(\"Orders/Closed\")'",
+    'views:',
+    '  - name: Awaiting shipment',
+    '    type: table',
+    '    filters:',
+    '      or:',
+    '        - file.inFolder("Orders/Ready")',
+    '        - file.inFolder("Orders Archive")',
+  ].join('\n');
+  const moved = B.rebaseViewFolders('Orders.base', base, move);
+  assert.deepEqual(moved.missing, []);
+  assert.ok(moved.text.includes('# Shared order filters'));
+  assert.deepEqual(Y.parse(moved.text).filters.and, ['file.inFolder("Work/Deliveries")', '!file.inFolder("Work/Deliveries/Closed")']);
+  assert.deepEqual(Y.parse(moved.text).views[0].filters.or, ['file.inFolder("Work/Deliveries/Ready")', 'file.inFolder("Orders Archive")']);
+  assert.equal(B.rebaseViewFolders('Orders.base', moved.text, move).text, moved.text);
+
+  const raw = {
+    source: { kind: 'folder', value: 'Orders' }, future: true,
+    filters: [{ prop: 'file.folder', op: 'is', value: 'Orders/Ready' }, { prop: 'status', op: 'is-not', value: 'Orders' }],
+  };
+  const saved = B.rebaseViewFolders('Orders.view.json', JSON.stringify(raw), move);
+  const expected = { ...raw, source: { kind: 'folder', value: 'Work/Deliveries' }, filters: [{ ...raw.filters[0], value: 'Work/Deliveries/Ready' }, raw.filters[1]] };
+  assert.deepEqual(JSON.parse(saved.text), expected);
+});
+
 test('the second view changed alone; a board’s own settings kept where the format has no place for them', () => {
   const g = B.readBase(FILE, 'Gallery');
   const text = B.writeBase(FILE, { ...g.def, layout: 'board', groupBy: 'status', cardProps: ['price'], sectionBy: undefined, sort: { prop: 'price', dir: 'asc' }, summaries: { price: 'average' } }, 'Gallery');
@@ -185,6 +217,35 @@ test('the second view changed alone; a board’s own settings kept where the for
   assert.equal(back.groupBy, 'status');
   assert.deepEqual(back.cardProps, ['price']);
   assert.deepEqual(back.summaries, { price: 'average' });
+});
+
+test('a named Base preserves its declared view fields and the other views', () => {
+  const original = B.readBase(FILE, 'Gallery');
+  const old = B.readBase(FILE, 'Open orders');
+  const typed = { ...original.def, columns: [...original.def.columns, 'Supplier', 'Quantity'], properties: { Supplier: 'relation', Quantity: 'number' } };
+  const saved = B.writeBase(FILE, typed, 'Gallery');
+  assert.deepEqual(B.readBase(saved, 'Gallery').def.properties, typed.properties);
+  assert.deepEqual(B.readBase(saved, 'Open orders').def, old.def);
+  assert.ok(saved.includes('# Orders for the bakery (kept by hand)'));
+});
+
+test('gallery, timeline and chart layouts round-trip in Base files, including their settings', () => {
+  for (const choice of [
+    { layout: 'gallery' },
+    { layout: 'timeline', dateProp: 'Start', endProp: 'Finish' },
+    { layout: 'chart', chart: { type: 'bar', by: 'Stage', measure: 'Quantity', agg: 'avg' } },
+  ]) {
+    const text = B.writeBase('', { ...V.defaultView(), ...choice });
+    const back = B.readBase(text).def;
+    for (const [key, expected] of Object.entries(choice)) assert.deepEqual(back[key], expected);
+  }
+  const original = 'views:\n  - type: table\n  - type: chart\n    neuralvault:\n      future: true\n      chart: { type: line, by: date, measure: count }\n';
+  const selected = B.readBase(original, 'View 2');
+  assert.equal(selected.index, 1);
+  const saved = B.writeBase(original, { ...selected.def, chart: { type: 'donut', by: 'Stage', measure: 'count' } }, 'View 2');
+  const views = Y.parse(saved).views;
+  assert.deepEqual(views[0], { type: 'table' });
+  assert.deepEqual(views[1].neuralvault, { future: true, chart: { type: 'donut', by: 'Stage', measure: 'count' } });
 });
 
 test('a view made from nothing, a folder and a tag written as filters; a broken file says so and is written afresh', () => {

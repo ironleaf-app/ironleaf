@@ -23,6 +23,8 @@ before(async () => {
       `export * from ${src('src/main/agent-access.ts')};`,
       `export { readBoard, addToBoard, changeBoard, removeFromBoard } from ${src('src/main/agent-full.ts')};`,
       `export { ABILITIES } from ${src('src/shared/abilities.ts')};`,
+      `export { LIFE_MODULES } from ${src('src/shared/life-modules.ts')};`,
+      `export { dashboardActionChoices } from ${src('src/shared/dashboard.ts')};`,
       `export { AGENT_TOOLS } from ${src('src/shared/agent-access.ts')};`,
       `export { FULL_TOOLS, READ_EXTRA_TOOLS } from ${src('src/shared/agent-full.ts')};`,
       `export { VaultIndex } from ${src('src/main/indexer.ts')};`,
@@ -124,6 +126,10 @@ function makeHost(dataDir, overrides = {}) {
       return files.get(rel);
     },
     writeText: async (rel, text) => writeNote(rel, text),
+    createText: async (rel, text) => {
+      if (await exists(rel)) throw Object.assign(new Error('Already exists'), { code: 'EEXIST' });
+      await writeNote(rel, text);
+    },
     isFolder: async (rel) => folders.has(rel),
     move,
     makeFolder: async (rel) => {
@@ -496,6 +502,94 @@ test('properties and tags through the one rule: merge, remove, replace, whatever
   assert.match(t.files.get('Notes/Caps.md'), /quay/, 'and the new one joins them');
 });
 
+test('MCP reads saved view schemas, defines typed properties and keeps the same permissions and Undo', async () => {
+  const t = await setup();
+  const view = 'Views/Bakery orders.base';
+  const base = '# Kept comment\nviews: [{ name: Current, type: table }, { name: Archive, type: table }]\n';
+  t.files.set(view, base);
+  const call = (name, args) => t.access.asLocalMcp(name, args);
+  await t.access.setLocalMcp({ on: true, level: 'read' });
+  const read = JSON.parse(ok(await call('saved_view_get', { path: view })));
+  assert.deepEqual(read.views, ['Current', 'Archive']);
+  assert.deepEqual(read.properties, {});
+  assert.equal((await call('saved_view_set_property', { path: view, part: 'Current', name: 'Supplier', kind: 'relation' })).isError, true);
+  assert.equal((await call('saved_view_get', { path: 'Private notes/Bakery orders.base' })).isError, true);
+  await t.access.setLocalMcp({ on: true, level: 'edit' });
+  assert.equal((await call('saved_view_set_property', { path: view, name: 'Supplier', kind: 'relation' })).isError, true);
+  assert.equal((await call('saved_view_set_property', { path: view, part: 'Missing', name: 'Supplier', kind: 'relation' })).isError, true);
+  assert.equal(t.files.get(view), base);
+  const results = await Promise.all([['Supplier', 'relation'], ['Quantity', 'number']].map(([name, kind]) => call('saved_view_set_property', { path: view, part: 'Current', name, kind }).then(ok)));
+  assert.equal(results.length, 2);
+  const changed = JSON.parse(ok(await call('saved_view_get', { path: view, part: 'Current' })));
+  assert.deepEqual(changed.properties, { Supplier: 'relation', Quantity: 'number' });
+  assert.deepEqual(changed.columns, ['Supplier', 'Quantity']);
+  assert.deepEqual(JSON.parse(ok(await call('saved_view_get', { path: view, part: 'Archive' }))).properties, {});
+  assert.ok(t.files.get(view).startsWith('# Kept comment\n'));
+  assert.equal(t.files.get('Notes/Oven service.md'), NOTES['Notes/Oven service.md']);
+  const beforeRetry = (await t.access.state()).activity[0].id;
+  ok(await call('saved_view_set_property', { path: view, part: 'Current', name: 'Quantity', kind: 'number' }));
+  assert.equal((await t.access.state()).activity[0].id, beforeRetry);
+  for (let i = 0; i < 2; i++) {
+    const state = await t.access.state();
+    const last = state.activity.find((entry) => !entry.undone && entry.tool === 'saved_view_set_property' && entry.canUndo);
+    assert.ok(last);
+    assert.match(await t.access.undo(last.id), /^Undone/);
+  }
+  assert.equal(t.files.get(view), base);
+});
+
+test('saved views can be made, configured and taken back from AI, with no duplicate on a retry', async () => {
+  const t = await setup();
+  const call = (name, args) => t.access.asLocalMcp(name, args);
+  const input = {
+    name: 'Order queue',
+    format: 'base',
+    source: { kind: 'folder', value: 'Notes' },
+    layout: 'board',
+    groupBy: 'Stage',
+    filters: [{ prop: 'Stage', op: 'is-not', value: 'Closed' }],
+    properties: [{ name: 'Stage', kind: 'text' }, { name: 'Quantity', kind: 'number' }],
+  };
+  await t.access.setLocalMcp({ on: true, level: 'read' });
+  assert.equal((await call('saved_view_create', input)).isError, true);
+  await t.access.setLocalMcp({ on: true, level: 'edit' });
+  assert.equal((await call('saved_view_create', { ...input, source: { kind: 'folder', value: 'Private notes' } })).isError, true);
+  assert.equal((await call('saved_view_create', { ...input, source: { kind: 'tag', value: '#' } })).isError, true);
+  const created = await Promise.all([call('saved_view_create', input), call('saved_view_create', input)]);
+  const view = 'Views/Order queue.base';
+  const details = JSON.parse(ok(created[0]));
+  assert.deepEqual(details, JSON.parse(ok(created[1])));
+  assert.equal(details.path, view);
+  assert.equal(details.name, 'Order queue');
+  assert.equal(details.groupBy, 'Stage');
+  assert.equal(details.layout, 'board');
+  assert.deepEqual(details.filters, input.filters);
+  const initial = t.files.get(view);
+  assert.equal((await call('saved_view_create', { ...input, layout: 'table' })).isError, true);
+  assert.equal(t.files.get(view), initial);
+  const activity = (await t.access.state()).activity.filter((a) => a.tool === 'saved_view_create' && a.canUndo);
+  assert.equal(activity.length, 1);
+
+  const undo = [];
+  const changed = await t.access.asOwn({ id: 'assistant', name: 'Assistant', consumer: 'side' }, null, 'saved_view_configure', {
+    path: view, part: 'Order queue', layout: 'table', filters: [], sort: [{ prop: 'Quantity', dir: 'desc' }],
+  }, (change) => undo.push(change));
+  const saved = JSON.parse(ok(changed));
+  assert.deepEqual(saved.sort, [{ prop: 'Quantity', dir: 'desc' }]);
+  assert.deepEqual(saved.filters, []);
+  assert.deepEqual(saved.source, input.source);
+  assert.deepEqual(saved.properties, { Stage: 'text', Quantity: 'number' });
+  assert.deepEqual(undo, [{ kind: 'file-edited', path: view, before: initial, after: t.files.get(view) }]);
+  assert.equal(t.files.get('Notes/Oven service.md'), NOTES['Notes/Oven service.md']);
+
+  const withCustomFilter = 'Views/Legacy.base';
+  const legacy = '# Keep the custom filter\nviews:\n  - name: Order queue\n    type: table\n    filters: { custom: [one, two] }\n';
+  t.files.set(withCustomFilter, legacy);
+  assert.equal((await call('saved_view_configure', { path: withCustomFilter, filters: [] })).isError, true);
+  ok(await call('saved_view_configure', { path: withCustomFilter, layout: 'list' }));
+  assert.match(t.files.get(withCustomFilter), /filters: \{ custom: \[\s*one, two\s*\] \}/);
+});
+
 test('MCP builds a linked project dashboard, appends sources, reads it back and enforces read access', async () => {
   const t = await setup();
   await t.access.setLocalMcp({on:true,level:'edit'});
@@ -540,4 +634,43 @@ test('MCP builds a linked project dashboard, appends sources, reads it back and 
   for (const ability of M.ABILITIES) assert.deepEqual(features.get(ability.id), JSON.parse(JSON.stringify(ability.target)), ability.id);
   assert.match(ok(await call('ironleaf_guide',{query:'dashboard'})),/build-dashboard/);
   assert.equal((await call('dashboard_add_sources',{canvas,sources:[{kind:'budget',value:'finance'}]})).isError,true);
+});
+
+test('dashboard pins can be authored, changed and undone and only refer to registered local pack tools', async () => {
+  const t = await setup();
+  await t.access.setLocalMcp({ on: true, level: 'edit' });
+  const call = (name, args) => t.access.asLocalMcp(name, args);
+  for (const pack of M.LIFE_MODULES) {
+    assert.ok(M.dashboardActionChoices(pack.id).length >= 2, `${pack.name} has useful pins from the normal catalogue`);
+  }
+  const { made: canvas } = JSON.parse(ok(await call('dashboard_create', { name: 'Workshop desk', sources: [
+    { kind: 'pack', value: 'vendors', actions: ['quote_decision_board'] },
+    { kind: 'pack', value: 'publications' },
+  ] })));
+  const original = t.files.get(canvas);
+  const { cards } = JSON.parse(ok(await call('canvas_get', { canvas })));
+  const [vendor, publication] = cards;
+  assert.deepEqual(vendor.dashboardSource.actions, ['quote_decision_board']);
+  assert.ok(vendor.dashboardActionChoices.includes('quote_accept'));
+  assert.ok(!publication.dashboardActionChoices.includes('publication_edition_deliver'));
+  for (const actions of [['publication_edition_deliver'], ['quote_accept'], [{ name: 'publication_piece_assign', args: {} }], 'publication_piece_assign']) {
+    assert.equal((await call('dashboard_configure_actions', { canvas, card: publication.id, actions })).isError, true);
+    assert.equal(t.files.get(canvas), original);
+  }
+  const chat = { id: 'assistant', name: 'Ironleaf', consumer: 'side' };
+  let undo;
+  ok(await t.access.asOwn(chat, null, 'dashboard_configure_actions', {
+    canvas, card: publication.id, actions: ['publication_piece_assign', 'publication_production_board'],
+  }, (change) => { undo = change; }));
+  assert.equal(undo.kind, 'file-edited');
+  assert.equal(undo.before, original);
+  const edited = JSON.parse(ok(await call('canvas_get', { canvas })));
+  assert.deepEqual(edited.cards[0], vendor);
+  assert.deepEqual(edited.cards[1].dashboardSource.actions, ['publication_piece_assign', 'publication_production_board']);
+  assert.equal(t.files.size, Object.keys(NOTES).length + 1, 'pinning did not run a pack action');
+  ok(await call('dashboard_configure_actions', { canvas, card: publication.id, actions: [] }));
+  assert.equal(t.files.get(canvas), original);
+  await t.access.setLocalMcp({ level: 'read' });
+  assert.equal((await call('dashboard_configure_actions', { canvas, card: vendor.id, actions: ['quote_accept'] })).isError, true);
+  assert.ok(JSON.parse(ok(await call('canvas_get', { canvas }))).cards[0].dashboardActionChoices.includes('quote_accept'));
 });

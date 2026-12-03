@@ -1225,7 +1225,7 @@ export function SystemsPage({ tab }: { tab: W.TabState }) {
   const modules = useModules();
   const sections = SYSTEMS.sections.filter((s) => (s.id !== 'runbooks' || partOn(modules, 'systems', 'runbooks')) && (s.id !== 'health' || partOn(modules, 'systems', 'monitoring')));
   const { section, detail } = placeOf(tab, SYSTEMS, sections);
-  const { data: m, error } = useWork<SystemsView>('systems');
+  const { data: m, error, refreshing } = useWork<SystemsView>('systems');
   const records = useMemo(() => (m ? systemRecords(m) : []), [m]);
   const ctx = useWorkCtx('systems', records, {
     editable: (r) => SYSTEM_EDITABLE[r.kind] ?? [],
@@ -1255,9 +1255,9 @@ export function SystemsPage({ tab }: { tab: W.TabState }) {
         <div className="nv-page full p87">
           <p className="rm-failed">{error}</p>
         </div>
-      ) : !m ? (
+      ) : !m || (detail && !machine && !service && !runbook && refreshing) ? (
         <div className="nv-page full p87">
-          <div className="view-loading" />
+          <div className="view-loading" role="status" aria-label="Loading systems record" />
         </div>
       ) : detail ? (
         machine ? (

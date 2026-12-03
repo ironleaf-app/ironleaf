@@ -101,7 +101,7 @@ import { allowDictationMic, dictationHandlers, startDictation, type DictationDep
 import { QuickCapture } from './capture';
 import { ClipperService, outsideAsar } from './clipper';
 import { canonicalClipUrl } from '../shared/clipper';
-import type { FullHost } from './agent-full';
+import { undoFull, type FullHost, type VaultFileUndo } from './agent-full';
 import { forgetFact, rememberFact, type AssistantMemory } from '../shared/assistant-memory';
 import { applyProjectEdit, claimFolderText, isProjectProps, isProjectText, parseProject, projectPath, projectsFolder, safeName, serializeProject, textVersion, unclaimProjectText, type ProjectEdit } from '../shared/project-file';
 import { formatDate } from '../shared/dates';
@@ -115,18 +115,17 @@ import { emlDraft, withoutPrivate, withoutSecrets } from '../shared/share';
 import { captureToFlow } from './capture-flows';
 import { keyStep, mainTakesZoomKey, nearestSize, stepSize } from '../shared/interface-size';
 import { GROUPS, noteFromTemplate, projectFromTemplate, starterTemplate, templateFromNote, templateKind, type TemplateGroup, type TemplateInfo } from '../shared/templates';
-import { applyItemEdit, copyTarget, relinkBoardText } from '../shared/project-canvas';
-import { followFolder } from '../shared/views';
+import { applyItemEdit, copyTarget, relinkBoardFiles, relinkBoardText } from '../shared/project-canvas';
 import { readProps } from '../shared/frontmatter';
 import { diffRelationProps, relinkPropsInText } from '../shared/relation-links';
 import { applyRelationWrites, planSyncAfterWrite, planUnlinkForTrash, templateNote, withoutTemplates } from './relation-sync';
-import { readViewFile, writeViewFile } from '../shared/base-file';
+import { rebaseViewFolders } from '../shared/base-file';
 import { readTypesFile, typesWords, writeTypesFile } from './note-types';
 import { followMoves, listViews, loadWorkspace, removeView, saveView, saveWorkspace } from './workspaces';
 import { purposefulCard, purposefulPeek, purposefulPersonItems, purposefulRelatedSkip, registerLife, type LifeDeps } from './life';
 import { Modules } from './modules';
 import { LIFE_MODULES, moduleInfo, moduleOn, modulesOn, withSwitch } from '../shared/life-modules';
-import { MODULE_TOOLS } from '../shared/module-tools';
+import { MODULE_TOOLS, moduleToolDef } from '../shared/module-tools';
 /** Modules only the person switches on: never turned on because an assistant asked for one of their tools. */
 const OWN_SWITCH = new Set(['health', 'family']);
 import { strayModuleFolders } from '../shared/module-records';
@@ -2458,6 +2457,11 @@ reminders. */
     },
     exists: async (rel) => requireVault().any(rel),
     read: async (rel) => requireVault().read(rel),
+    undoVaultFile: async (file, library) => {
+      const v = requireVault();
+      if (v.root !== library) throw new Error('Open the library where the file was changed.');
+      return undoFull(file, { host: fullHost, noteExists: (rel) => v.any(rel) }, 'The assistant');
+    },
     write: async (rel, text) => {
       const before = index.content(rel);
       // The vault assistant's own write (an agent reaching the notes through these steps keeps its own name).
@@ -3122,28 +3126,9 @@ reminders. */
       } catch {
         continue;
       }
-      let count = 0;
-      // A card's file, and the doc or project a board or card is bound to (its `neuralvault` part: doc-canvas.ts,
-      // project-canvas.ts), so a doc's or project's board stays bound to it after a move (Wave 4).
-      let next = text.replace(/("(?:file|doc|project)"\s*:\s*)("(?:[^"\\]|\\.)*")/g, (whole, key: string, literal: string) => {
-        let value: unknown;
-        try {
-          value = JSON.parse(literal);
-        } catch {
-          return whole;
-        }
-        const to = typeof value === 'string' ? moved.get(value) : undefined;
-        if (!to) return whole;
-        count++;
-        return `${key}${JSON.stringify(to)}`;
-      });
-      // A text card's words (CardFace renders them as Markdown, links and all): the same rewrite as note links.
-      const words = relinkBoardText(next, boardRewrite(f.rel));
-      if (words !== next) {
-        count++;
-        next = words;
-      }
-      if (!count) continue;
+      const files = relinkBoardFiles(text, (target) => moved.get(target) ?? null);
+      const next = relinkBoardText(files, boardRewrite(f.rel));
+      if (next === text) continue;
       await v.writeText(f.rel, next);
       changed.push(f.rel);
     }
@@ -3156,17 +3141,13 @@ reminders. */
     for (const f of (await v.listAll()).files.filter((x) => x.kind === 'view')) {
       try {
         const text = await v.readText(f.rel);
-        // A .base file's every view follows (each written back into the same file, the rest of it kept).
-        const { problem, views } = readViewFile(f.rel, text);
-        if (problem) continue;
-        let next = text;
-        for (let i = 0; i < Math.max(1, views.length); i++) {
-          const moved = followFolder(readViewFile(f.rel, next, i).def, from, to);
-          if (moved) next = writeViewFile(f.rel, next, moved, i);
-        }
+        const { text: next } = rebaseViewFolders(f.rel, text, (folder) => {
+          const original = folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+          return original === from || original.startsWith(`${from}/`) ? to + original.slice(from.length) : folder;
+        });
         if (next === text) continue;
-        await v.writeText(f.rel, next);
-        changed.push(f.rel);
+        const saved = await v.writeTextChecked(f.rel, next, textVersion(text));
+        if (saved.ok) changed.push(f.rel);
       } catch {
         // A view that can't be read or written stays as it was; it says so when opened.
       }
@@ -5161,12 +5142,17 @@ reminders. */
     });
     handle('ai:pack-action', async (root: unknown, name: unknown, args: unknown) => {
       if (root !== requireVault().root || typeof root !== 'string' || typeof name !== 'string' || !args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Review the pack action in the current notes folder.');
-      await requireCreate();
+      if (!moduleToolDef(name)?.readOnly) await requireCreate();
       return writer.run('assistant', () => ai.runPackAction(root, () => vault?.root, name, args as Record<string, unknown>));
     });
     handle('ai:pack-undo', async (id: string) => {
       await requireCreate();
       return writer.run('you', () => ai.undoPackAction(requireVault().root, id));
+    });
+    handle('ai:catalogue-apply', async (id: unknown) => {
+      if (typeof id !== 'string') throw new Error('Choose a review in this chat.');
+      await requireCreate();
+      return writer.run('assistant', () => ai.applyCatalogueReview(requireVault().root, id));
     });
     handle('ai:undo', async (turnId: unknown) => {
       await requireCreate();
@@ -5907,13 +5893,24 @@ reminders. */
   // Full control (src/main/agent-full.ts): what an agent may do beyond Jobs, through the steps the person's own pages use.
   const fullHost: FullHost = {
     readText: (rel) => requireVault().readText(cleanRel(rel)),
-    writeText: async (rel, text) => {
+    createText: async (rel, text) => {
+      await requireCreate();
+      const p = cleanRel(rel);
+      await requireVault().createText(p, text);
+      notifyChanged([p]);
+      filesChanged();
+    },
+    writeText: async (rel, text, before) => {
       await requireCreate();
       const v = requireVault();
       const p = cleanRel(rel);
       if (kindOf(p) === 'note') return writeNote(p, text);
       const isNew = !(await v.any(p));
-      await v.writeText(p, text);
+      if (before === undefined) await v.writeText(p, text);
+      else {
+        const saved = await v.writeTextChecked(p, text, textVersion(before), 'reject');
+        if (!saved.ok) throw new Error('The file changed while it was open. Read it again before editing.');
+      }
       notifyChanged([p]);
       if (isNew) filesChanged();
     },
@@ -6273,8 +6270,10 @@ reminders. */
         const r = await host.sparkVault.call('side-chat', 'The side chat', name, args);
         return { text: String(r?.text ?? ''), isError: r?.isError === true, changed: Array.isArray(r?.changed) ? r.changed : [] };
       }
-      const { out, changed } = await recordingWrites(() => writer.run('assistant', () => agentAccess.asOwn({ id: 'assistant', name: 'Ironleaf’s assistant', consumer: 'side' }, g, name, args)));
-      return { text: out.content.map((c) => c.text).join('\n'), isError: out.isError === true, changed };
+      const library = vault?.root;
+      let file: VaultFileUndo | undefined;
+      const { out, changed } = await recordingWrites(() => writer.run('assistant', () => agentAccess.asOwn({ id: 'assistant', name: 'Ironleaf’s assistant', consumer: 'side' }, g, name, args, (undo) => { file = undo; })));
+      return { text: out.content.map((c) => c.text).join('\n'), isError: out.isError === true, changed, ...(library && file ? { vaultFile: { file, library } } : {}) };
     },
   });
 

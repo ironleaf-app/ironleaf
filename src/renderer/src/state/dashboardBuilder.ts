@@ -9,7 +9,8 @@ import { openModal } from './modals';
 import { composeDashboard, type DashboardSource } from '../../../shared/dashboard';
 import { fuzzyFilter } from '../lib/fuzzy';
 
-import { getState } from './store';
+import { getState, showError, toast } from './store';
+import { docs } from './docs';
 
 export type Source = DashboardSource & { detail: string };
 
@@ -52,4 +53,21 @@ export function buildDashboard(initialFile?: string) {
   const pack = moduleOfTab(tab);
   const source = initialFile ?? (pack ? 'pack:' + pack : tab.type === 'note' || tab.type === 'view' ? tab.path : undefined);
   openModal({ kind: 'dashboard', initialFile: source });
+}
+
+export function offerDashboardUndo(path: string, root: string, before: string, after: string, saved: string, undone: string) {
+  toast(saved, { label: 'Undo', run: () => void undo() });
+  async function undo() {
+    if (getState().vault?.path !== root || !getState().canEdit) return;
+    try {
+      const current = await docs.readThrough(path);
+      if (getState().vault?.path !== root) return;
+      if (current !== after) return toast('The dashboard has newer edits. Open File recovery to review previous versions.');
+      const result = await docs.writeThrough(path, before, 'dashboard-undo');
+      if (result?.ok === false) throw new Error('The dashboard changed during Undo.');
+      toast(undone);
+    } catch (error) {
+      showError(error);
+    }
+  }
 }

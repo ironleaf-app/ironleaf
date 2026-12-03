@@ -229,6 +229,23 @@ button.sas-src:hover { background: var(--bg-side); }
 
 .chat-pack-panel { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
 .chat-pack-panel summary { cursor: pointer; font-weight: 600; }
+.chat-catalogue-review {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  margin-block: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.chat-catalogue-review summary { cursor: pointer; font-weight: 600; }
+.chat-catalogue-review dl { display: grid; gap: var(--space-2); margin-block: var(--space-2); }
+.chat-catalogue-review dt { color: var(--text-muted); }
+.chat-catalogue-review dd { margin-inline: 0; }
+.chat-catalogue-review :is(dt, dd)::first-letter { text-transform: capitalize; }
+.chat-catalogue-review p { margin: 0; }
+.chat-catalogue-review [role="alert"] { color: var(--danger); }
 .chat-pack-actions fieldset, .chat-pack-actions label { display: grid; gap: var(--space-1); min-width: 0; }
 .chat-pack-actions fieldset { border: 0; margin: 0; padding: var(--space-2) 0; gap: var(--space-2); }
 .chat-pack-actions input, .chat-pack-actions select, .chat-pack-actions textarea { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; }

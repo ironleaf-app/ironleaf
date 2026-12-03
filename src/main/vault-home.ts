@@ -22,6 +22,7 @@ import { docText, mergeDocs, readDoc, sameDoc } from '../shared/vault-settings';
 import { isPrivatePath } from '../shared/private';
 import { HOME_FOLDER, HOME_FOLDERS, ID_DIR, ID_FILE, importWords, type ExportDone, type HomeUndoBatch, type ImportPlan, type ImportProgress, type ImportSummary, type PcEntry, type PcVaultInfo, type VaultIdentity } from '../shared/vault-home';
 import { csvToMarkdown, htmlToMarkdown, mergeNote, mhtToMarkdown, sameText } from '../shared/vault-merge';
+import { rehomeWorkspace, workspaceFile } from './import-workspace';
 import { docxToMarkdown } from './word-import';
 import { LEGACY_WELCOME_NAME, WELCOME_NAME, type PlaceKind } from '../shared/vault-place';
 import { isInside, lookAtVault, placeOf, within, type PlaceDeps, type Places } from './vault-place';
@@ -479,6 +480,7 @@ export async function importInto(root: string, src: ImportSource, o: ImportOptio
   let done = 0;
   const targetPrivate = await exists(nodePath.join(root, 'Private notes'));
   const destRel = (rel: string) => (plan.into ? `${plan.into}/${rel}` : rel);
+  const rehome = plan.kind === 'notes' && plan.into ? rehomeWorkspace(plan.into, files.filter((f) => !f.rel.startsWith(`${ID_DIR}/`)).map((f) => f.rel)) : null;
   const absOf = (rel: string) => nodePath.join(root, ...rel.split('/'));
   /** One file brought in at `rel` (bytes, text or unpacked media), as the rules above say. */
   const bring = async (rel: string, from: { abs?: string; text?: string; data?: Buffer; size: number }) => {
@@ -498,11 +500,11 @@ export async function importInto(root: string, src: ImportSource, o: ImportOptio
       else {
         await fsp.mkdir(nodePath.dirname(abs), { recursive: true });
         await fsp.copyFile(from.abs!, abs);
-        await quiet(async () => {
-          const st = await fsp.stat(from.abs!);
-          await fsp.utimes(abs, st.atime, st.mtime);
-        }, undefined);
       }
+      if (from.abs) await quiet(async () => {
+        const st = await fsp.stat(from.abs!);
+        await fsp.utimes(abs, st.atime, st.mtime);
+      }, undefined);
     };
     if (!here) {
       await writeIncoming(dest);
@@ -655,7 +657,18 @@ export async function importInto(root: string, src: ImportSource, o: ImportOptio
     }
     if (plan.kind === 'notes' && WORD_OLD.test(f.rel)) summary.skipped.push({ rel: f.rel, why: 'An older Word file: save it as .docx and bring it again to make it a note. The original is kept.' });
     if (plan.kind === 'notes' && ONENOTE.test(f.rel)) summary.skipped.push({ rel: f.rel, why: 'A OneNote notebook file: export its pages as Web Archive (.mht) or Word and bring those to make notes. The original is kept.' });
-    await bring(rel, { abs: f.abs, size: f.size });
+    let text: string | undefined;
+    if (rehome && workspaceFile(f.rel)) {
+      if (f.size < 8 * 1024 * 1024) {
+        const original = await fsp.readFile(f.abs, 'utf8');
+        const moved = rehome(f.rel, original);
+        if (moved.text !== original) text = moved.text;
+        if (moved.review.length) (summary.review ??= []).push({ rel, why: moved.review.join(' ') });
+      } else {
+        (summary.review ??= []).push({ rel, why: 'This file is over 8 MB. Its links and folder paths were kept as written.' });
+      }
+    }
+    await bring(rel, { abs: f.abs, size: f.size, text });
   }
   if (plan.kind === 'vault' && (exportSettings || Object.keys(library).length)) {
     if (o.targetIsNew && o.applySettings) {

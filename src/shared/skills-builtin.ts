@@ -208,6 +208,7 @@ Use this when the person wants a meeting written up, minutes taken, or actions a
 ## After
 - A follow-up that would change another document ("this changes the lighting plan") becomes a task on the project
   ("Update the lighting plan: …") linked to that document, not an edit to it.
+- When Weekly is on, show the follow-up words for review, then call weekly_add_meeting_review with the exact meeting path and the approved text. Reopen the draft to check the source link.
 - A PDF of the minutes only when asked (note_to_pdf).
 `;
 

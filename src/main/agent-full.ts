@@ -6,13 +6,16 @@
 // every other level; nothing reaches Settings, the licence or keys.
 
 import { KeyedQueue } from './save-guard';
-import { appendDashboard, composeDashboard, dashboardSections, layouts, metricChoices, type DashboardLayout, type DashboardSource } from '../shared/dashboard';
+import { appendDashboard, composeDashboard, dashboardActionChoices, dashboardSections, layouts, metricChoices, packSource, setDashboardActions, validateDashboardActions, type DashboardLayout, type DashboardSource } from '../shared/dashboard';
 import { moduleInfo } from '../shared/life-modules';
 import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { changeProps } from '../shared/frontmatter';
+import { BASE_EXT, readViewFile, writeViewFile } from '../shared/base-file';
+import { cleanFileName } from '../shared/paths';
+import { ALL_LAYOUTS, CHART_TYPES, FILTER_OPS, VIEW_EXT, VIEWS_FOLDER, defaultView, isViewPath, noValueOp, viewName, withViewProperty, type ChartType, type FilterOp, type ViewDef, type ViewLayout, type ViewPropertyKind } from '../shared/views';
 import { freeSpot, type CanvasBoard, type CanvasEdge, type CanvasNode } from '../shared/project-canvas';
 import { BILL_PROPS_SOLO, guardBillFreeText, planBillPropEdit } from '../shared/record-module-tools';
 import type { Project, ProjectEdit, ProjectList } from '../shared/project-file';
@@ -23,14 +26,17 @@ import { appendUnder } from '../shared/capture';
 import { isPrivatePath } from '../shared/private';
 import { alreadyAppended, tagEdit } from './agent';
 
+export type VaultFileUndo =
+  | { kind: 'file-made'; path: string; text: string }
+  | { kind: 'file-edited'; path: string; before: string; after: string };
+
 /** A change taken back from What agents did (as agent-access.ts keeps it). */
 export type FullUndo =
   | { kind: 'project'; file: string; before: string; after: string }
   | { kind: 'note-made'; path: string; text: string }
   | { kind: 'note-edited'; path: string; before: string; after: string }
   | { kind: 'note-deleted'; path: string; text: string }
-  | { kind: 'file-made'; path: string; text: string }
-  | { kind: 'file-edited'; path: string; before: string; after: string }
+  | VaultFileUndo
   | { kind: 'moved'; from: string; to: string }
   | { kind: 'asset-added'; path: string }
   | { kind: 'asset'; path: string; before: AssetPatch }
@@ -49,7 +55,8 @@ export interface FullDone {
 export interface FullHost {
   /** Any text file in the library (a canvas), and written back (made when new; notes go through writeNote). */
   readText(rel: string): Promise<string>;
-  writeText(rel: string, text: string): Promise<void>;
+  writeText(rel: string, text: string, before?: string): Promise<void>;
+  createText(rel: string, text: string): Promise<void>;
   isFolder(rel: string): Promise<boolean>;
   /** A move or rename with links brought up to date. */
   move(from: string, to: string): Promise<{ path: string; linksUpdated: number }>;
@@ -101,6 +108,7 @@ export interface FullKit {
   /** Folders on the PC no file is ever copied from (Ironleaf's own data, where keys are kept), and the
    *  library's own folder (its Private notes are refused). */
   guarded(): { never: string[]; library: string | null };
+  checkViewFolder(rel: string): void;
 }
 
 const str = (v: unknown, max = 2000): string => (typeof v === 'string' ? v.slice(0, max) : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
@@ -241,26 +249,30 @@ export function removeFromBoard(board: CanvasBoard, ids: unknown): { cards: numb
 /** A board as an agent reads it: short, every card's id first. */
 export function boardText(rel: string, board: CanvasBoard): string {
   const firstCards = board.nodes.slice(0, 400);
-  const nodes = firstCards.map((n) => ({
-    id: n.id,
-    type: n.type === 'file' ? 'note' : n.type,
-    text: n.type === 'text' ? (String(n.text ?? '').length > 600 ? `${String(n.text).slice(0, 599)}…` : n.text) : undefined,
-    file: n.file,
-    subpath: n.subpath,
-    url: n.url,
-    label: n.label,
-    x: n.x,
-    y: n.y,
-    width: n.width,
-    height: n.height,
-    color: n.color,
-    dashboardTitle: n.dashboardTitle,
-    dashboardGroup: n.dashboardGroup,
-    dashboardGroupTitle: n.dashboardGroupTitle,
-    dashboardPanel: n.dashboardPanel,
-    dashboardSource: n.dashboardSource,
-    fromProject: n.neuralvault && (n.neuralvault as { part?: string }).part !== 'file' ? true : undefined,
-  }));
+  const nodes = firstCards.map((n) => {
+    const pack = packSource(n);
+    return {
+      id: n.id,
+      type: n.type === 'file' ? 'note' : n.type,
+      text: n.type === 'text' ? (String(n.text ?? '').length > 600 ? `${String(n.text).slice(0, 599)}…` : n.text) : undefined,
+      file: n.file,
+      subpath: n.subpath,
+      url: n.url,
+      label: n.label,
+      x: n.x,
+      y: n.y,
+      width: n.width,
+      height: n.height,
+      color: n.color,
+      dashboardTitle: n.dashboardTitle,
+      dashboardGroup: n.dashboardGroup,
+      dashboardGroupTitle: n.dashboardGroupTitle,
+      dashboardPanel: n.dashboardPanel,
+      dashboardSource: n.dashboardSource,
+      dashboardActionChoices: pack ? dashboardActionChoices(String(pack.value)).map((tool) => tool.name) : undefined,
+      fromProject: n.neuralvault && (n.neuralvault as { part?: string }).part !== 'file' ? true : undefined,
+    };
+  });
   const edges = board.edges.slice(0, 600).map((e) => ({ id: e.id, from: e.fromNode, to: e.toNode, label: e.label }));
   const dashboard = /^Dashboards\//i.test(rel) || firstCards.some((n) => n.dashboardGroup);
   const sections = dashboard ? dashboardSections({ ...board, nodes: firstCards }).map(({ id, cards }) => ({
@@ -274,14 +286,104 @@ export function boardText(rel: string, board: CanvasBoard): string {
 
 // ── The tools ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const boardWrites = new KeyedQueue();
+const fileWrites = new KeyedQueue();
+
+function savedViewPath(k: FullKit, args: Record<string, unknown>): string {
+  const title = typeof args.name === 'string' ? args.name.trim() : '';
+  const name = cleanFileName(title, '');
+  if (!name || /[/\\]/.test(title) || isViewPath(title)) throw new Error('Give the view a name without a folder or extension.');
+  if (args.format !== undefined && args.format !== 'ironleaf' && args.format !== 'base') throw new Error('Choose the ironleaf or base format.');
+  return k.cleanPath(`${VIEWS_FOLDER}/${name}${args.format === 'base' ? BASE_EXT : VIEW_EXT}`);
+}
+
+const viewKey = (raw: unknown, max = 200): string => {
+  if (typeof raw !== 'string' || !raw.trim() || raw.trim().length > max || /[\x00-\x1f\x7f]/.test(raw)) throw new Error('Give a valid property or field name.');
+  return raw.trim();
+};
+
+function viewList(raw: unknown, max: number, label: string): unknown[] {
+  if (!Array.isArray(raw) || raw.length > max) throw new Error(`Give ${label} as a list with at most ${max} entries.`);
+  return raw;
+}
+
+function viewObject(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Give the view settings as fields.');
+  return raw as Record<string, unknown>;
+}
+
+async function viewSettings(k: FullKit, current: ViewDef, a: Record<string, unknown>): Promise<ViewDef> {
+  const def = { ...current };
+  if (a.source !== undefined) {
+    const source = viewObject(a.source);
+    if (source.kind === 'all') def.source = { kind: 'all' };
+    else if (source.kind === 'folder' && typeof source.value === 'string' && source.value.length <= 600) {
+      const folder = k.cleanPath(source.value);
+      if (!folder) throw new Error('Give the exact folder path, or choose all notes.');
+      k.checkViewFolder(folder);
+      if (!(await k.host.isFolder(folder))) throw new Error('That folder is not available. Find an existing folder first.');
+      def.source = { kind: 'folder', value: folder };
+    } else if (source.kind === 'tag' && typeof source.value === 'string') {
+      const tag = source.value.trim().replace(/^#/, '');
+      if (!tag || tag.length > 200 || /[\s#]/.test(tag)) throw new Error('Give one tag with no spaces.');
+      def.source = { kind: 'tag', value: tag };
+    } else throw new Error('Choose all notes, a folder, or a tag as the source.');
+  }
+  if (a.layout !== undefined) {
+    if (!ALL_LAYOUTS.includes(a.layout as ViewLayout)) throw new Error('Choose a layout supported by the view.');
+    def.layout = a.layout as ViewLayout;
+  }
+  if (a.columns !== undefined) def.columns = [...new Set(viewList(a.columns, 60, 'columns').map((key) => viewKey(key)))];
+  for (const key of ['groupBy', 'dateProp', 'endProp', 'placeProp'] as const) {
+    if (a[key] !== undefined) def[key] = a[key] === '' ? undefined : viewKey(a[key]);
+  }
+  if (a.chart !== undefined) {
+    const { type, by, measure, agg, target } = viewObject(a.chart);
+    if (!CHART_TYPES.includes(type as ChartType)) throw new Error('Choose bar, line or donut for the chart.');
+    if (agg !== undefined && agg !== 'sum' && agg !== 'avg') throw new Error('Choose sum or avg for the chart.');
+    def.chart = { type: type as ChartType, by: viewKey(by), measure: viewKey(measure), ...(agg === 'avg' ? { agg } : {}), ...(target !== undefined ? { target: viewKey(target) } : {}) };
+  }
+  if (a.filters !== undefined) {
+    def.filters = viewList(a.filters, 20, 'filters').map((raw) => {
+      const filter = viewObject(raw);
+      const op = filter.op as FilterOp;
+      if (!FILTER_OPS.includes(op)) throw new Error('Choose a valid filter operation.');
+      const prop = op === 'matches' ? '' : viewKey(filter.prop);
+      if (noValueOp(op)) return { prop, op };
+      if (typeof filter.value !== 'string' || !filter.value.trim() || filter.value.length > 2000) throw new Error('Give the filter a value or formula.');
+      return { prop, op, value: filter.value.trim() };
+    });
+  }
+  if (a.sort !== undefined) {
+    const sorts = viewList(a.sort, 8, 'ordering').map((raw) => {
+      const { prop, dir } = viewObject(raw);
+      if (dir !== 'asc' && dir !== 'desc') throw new Error('Choose asc or desc for the sort direction.');
+      return { prop: viewKey(prop), dir } as const;
+    });
+    def.sort = sorts[0];
+    def.sorts = sorts.length > 1 ? sorts : undefined;
+  }
+  return def;
+}
+
+function savedViewResult(rel: string, view: ReturnType<typeof readViewFile>) {
+  const { def } = view;
+  const named = view.views[view.index];
+  const { source, layout, columns, filters, groupBy, dateProp, endProp, placeProp, chart } = def;
+  return {
+    path: rel, ...(named ? { name: named, views: view.views } : {}),
+    source, layout, columns, filters, ...(view.where.length ? { baseFilters: view.where } : {}),
+    properties: def.properties ?? {}, sort: def.sorts ?? (def.sort ? [def.sort] : []),
+    groupBy, dateProp, endProp, placeProp, chart, ...(view.notes.length ? { notes: view.notes } : {}),
+  };
+}
 
 /** Carries out a Full control tool (or a read tool added for every level): null when `name` isn't one of them. */
 export async function runFullTool(k: FullKit, name: string, a: Record<string, unknown>): Promise<{ text: string; done?: FullDone } | null> {
   const boardPath = name === 'dashboard_create' ? 'Dashboards/' + str(a.name, 160).trim() + '.canvas'
-    : name === 'canvas_create' ? a.path
-    : ['dashboard_add_sources', 'canvas_add', 'canvas_change', 'canvas_remove'].includes(name) ? a.canvas : undefined;
-  if (typeof boardPath === 'string') return boardWrites.run(k.cleanPath(boardPath), () => executeFullTool(k, name, a));
+    : name === 'saved_view_create' ? savedViewPath(k, a)
+    : ['canvas_create', 'saved_view_set_property', 'saved_view_configure'].includes(name) ? a.path
+    : ['dashboard_add_sources', 'dashboard_configure_actions', 'canvas_add', 'canvas_change', 'canvas_remove'].includes(name) ? a.canvas : undefined;
+  if (typeof boardPath === 'string') return fileWrites.run(k.cleanPath(boardPath), () => executeFullTool(k, name, a));
   return executeFullTool(k, name, a);
 }
 
@@ -306,7 +408,51 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
     return { text, board: readBoard(text) };
   };
   switch (name) {
-    // ── Read tools for every level ──
+    case 'saved_view_create': {
+      const rel = savedViewPath(k, a);
+      if (a.source === undefined) throw new Error('Choose what the view should show.');
+      const def = await viewSettings(k, defaultView(), a);
+      if (a.properties !== undefined) for (const raw of viewList(a.properties, 60, 'properties')) {
+        const property = viewObject(raw);
+        Object.assign(def, withViewProperty(def, typeof property.name === 'string' ? property.name : '', property.kind as ViewPropertyKind));
+      }
+      const seed = a.format === 'base' ? `views: [{ name: ${JSON.stringify(viewName(rel))}, type: table }]\n` : '';
+      const text = writeViewFile(rel, seed, def);
+      try {
+        await h.createText(rel, text);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        if (await h.readText(rel) === text) return { text: JSON.stringify(savedViewResult(rel, readViewFile(rel, text))) };
+        throw new Error('A view with this name already exists. Read it to check its settings, or give the new view a different name.');
+      }
+      return { text: JSON.stringify(savedViewResult(rel, readViewFile(rel, text))), done: { words: `Made the view ${quote(viewName(rel))}.`, note: rel, undo: { kind: 'file-made', path: rel, text } } };
+    }
+    case 'saved_view_get':
+    case 'saved_view_configure':
+    case 'saved_view_set_property': {
+      const rel = k.cleanPath(a.path);
+      if (!isViewPath(rel)) throw new Error('Give the exact path to a .view.json or .base file.');
+      const before = await h.readText(rel);
+      const nameOfView = str(a.part, 200).trim();
+      const view = readViewFile(rel, before, nameOfView || undefined);
+      if (view.problem) throw new Error(view.problem);
+      const named = view.views[view.index];
+      if (nameOfView && named?.toLowerCase() !== nameOfView.toLowerCase()) throw new Error('That named view is not in this file. Read the file without a view name to list its views.');
+      if (name === 'saved_view_get') return { text: JSON.stringify(savedViewResult(rel, view)) };
+      if (!nameOfView && view.views.length > 1) throw new Error('Choose one of the named views in this Base before changing it.');
+      if (nameOfView && view.views.filter((part) => part.toLowerCase() === nameOfView.toLowerCase()).length > 1) throw new Error('More than one view in this Base has that name. Give each view a distinct name before editing it through the assistant.');
+      const key = typeof a.name === 'string' ? a.name : '';
+      if ((a.source !== undefined || a.filters !== undefined) && view.unreadableViewFilters) {
+        throw new Error('This Base has filters Ironleaf cannot read. Review those filters before replacing the source or filters.');
+      }
+      const def = name === 'saved_view_configure' ? await viewSettings(k, view.def, a) : { ...view.def, ...withViewProperty(view.def, key, a.kind as ViewPropertyKind) };
+      if (JSON.stringify(def) === JSON.stringify(view.def)) return { text: JSON.stringify(savedViewResult(rel, view)) };
+      const after = writeViewFile(rel, before, def, view.index);
+      if (after === before) return { text: JSON.stringify(savedViewResult(rel, view)) };
+      await h.writeText(rel, after, before);
+      const title = quote(named ?? viewName(rel));
+      return { text: JSON.stringify(savedViewResult(rel, readViewFile(rel, after, view.index))), done: { words: name === 'saved_view_set_property' ? `Defined ${quote(key.trim())} on ${title}.` : `Configured the view ${title}.`, note: rel, undo: { kind: 'file-edited', path: rel, before, after } } };
+    }
     case 'canvas_get': {
       const rel = canvasPath(a.canvas);
       const { board } = await loadBoard(rel);
@@ -513,6 +659,18 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       return { text: `Saved ${note} as the template ${rel}.`, done: { words: `Saved ${quote(titleOf(note))} as the template ${quote(titleOf(rel))}.`, note: rel, undo: { kind: 'note-made', path: rel, text } } };
     }
     // ── Canvases ──
+    case 'dashboard_configure_actions': {
+      const rel = canvasPath(a.canvas);
+      const { text: before, board } = await loadBoard(rel);
+      const card = str(a.card, 300);
+      const changed = setDashboardActions(board, card, a.actions);
+      const after = writeBoard(changed);
+      const source = packSource(changed.nodes.find((node) => node.id === card));
+      const text = json({ canvas: rel, card, actions: source && 'actions' in source ? source.actions ?? [] : [] });
+      if (after === before || after === writeBoard(board)) return { text };
+      await h.writeText(rel, after, before);
+      return { text, done: { words: 'Updated the dashboard’s pinned actions.', note: rel, undo: { kind: 'file-edited', path: rel, before, after } } };
+    }
     case 'dashboard_add_sources':
     case 'dashboard_create': {
       const append = name === 'dashboard_add_sources';
@@ -526,6 +684,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       for (const source of a.sources) {
         const value = str(source?.value, 600).trim();
         if (!value) throw new Error('Each dashboard source needs a value.');
+        if (source.kind !== 'pack' && source.actions !== undefined) throw new Error('Pin actions to a pack source.');
         switch (source.kind) {
           case 'project': {
             const p = k.findProject(value);
@@ -544,7 +703,8 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
             if (!pack) throw new Error('Unknown pack.');
             const metric = str(source.metric, 100);
             if (metric && !metricChoices(pack.id).some((t) => t.name === metric)) throw new Error('Choose a read-only insight with no required arguments.');
-            sources.push({ kind: 'pack', value: pack.id, label: pack.name, metric: metric || undefined });
+            const actions = source.actions === undefined ? undefined : validateDashboardActions(pack.id, source.actions);
+            sources.push({ kind: 'pack', value: pack.id, label: pack.name, metric: metric || undefined, actions });
             break;
           }
           case 'tag':
@@ -563,7 +723,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
         const currentLayout = existing.dashboardLayout;
         const board = composeDashboard(sources, typeof currentLayout === 'string' && Object.hasOwn(layouts, currentLayout) ? currentLayout as DashboardLayout : 'briefing');
         const after = writeBoard(appendDashboard(existing, board, newId() + '-'));
-        await h.writeText(rel, after);
+        await h.writeText(rel, after, before);
         return {
           text: json({ canvas: rel, added: board.nodes.length }),
           done: { words: 'Added dashboard sources.', note: rel, undo: { kind: 'file-edited', path: rel, before, after } },
@@ -572,7 +732,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       const board = composeDashboard(sources, layout as DashboardLayout);
       if (await k.noteExists(rel)) throw new Error('A dashboard with this name already exists.');
       const text = writeBoard(board);
-      await h.writeText(rel, text);
+      await h.createText(rel, text);
       return {
         text: json({ made: rel, layout, cards: board.nodes.length, connections: board.edges.length }),
         done: { words: 'Built ' + title + ' dashboard.', note: rel, undo: { kind: 'file-made', path: rel, text } },
@@ -584,7 +744,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       const board: CanvasBoard = { nodes: [], edges: [] };
       const added = addToBoard(board, a.cards, a.links, cleanFile);
       const text = writeBoard(board);
-      await h.writeText(rel, text);
+      await h.createText(rel, text);
       return { text: json({ made: rel, cards: added.ids }), done: { words: `Made the canvas ${quote(titleOf(rel))}${added.cards ? ` with ${added.cards} ${added.cards === 1 ? 'card' : 'cards'}` : ''}.`, note: rel, undo: { kind: 'file-made', path: rel, text } } };
     }
     case 'canvas_add': {
@@ -593,7 +753,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       const added = addToBoard(board, a.cards, a.links, cleanFile);
       if (!added.cards && !added.links) throw new Error('Give cards or links to add.');
       const after = writeBoard(board);
-      await h.writeText(rel, after);
+      await h.writeText(rel, after, before);
       const parts = [added.cards ? `${added.cards} ${added.cards === 1 ? 'card' : 'cards'}` : '', added.links ? `${added.links} ${added.links === 1 ? 'line' : 'lines'}` : ''].filter(Boolean).join(' and ');
       return { text: json({ canvas: rel, cards: added.ids, lines: added.links }), done: { words: `Added ${parts} to the canvas ${quote(titleOf(rel))}.`, note: rel, undo: { kind: 'file-edited', path: rel, before, after } } };
     }
@@ -603,7 +763,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       const n = changeBoard(board, a.changes, cleanFile);
       if (!n) throw new Error('Give the changes: [{id, …}].');
       const after = writeBoard(board);
-      await h.writeText(rel, after);
+      await h.writeText(rel, after, before);
       return { text: `Changed ${n} ${n === 1 ? 'card' : 'cards'} on ${rel}.`, done: { words: `Changed ${n} ${n === 1 ? 'card' : 'cards'} on the canvas ${quote(titleOf(rel))}.`, note: rel, undo: { kind: 'file-edited', path: rel, before, after } } };
     }
     case 'canvas_remove': {
@@ -611,7 +771,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       const { text: before, board } = await loadBoard(rel);
       const r = removeFromBoard(board, a.ids);
       const after = writeBoard(board);
-      await h.writeText(rel, after);
+      await h.writeText(rel, after, before);
       const parts = [r.cards ? `${r.cards} ${r.cards === 1 ? 'card' : 'cards'}` : '', r.links ? `${r.links} ${r.links === 1 ? 'line' : 'lines'}` : ''].filter(Boolean).join(' and ');
       return { text: `Removed ${parts} from ${rel}.`, done: { words: `Removed ${parts} from the canvas ${quote(titleOf(rel))}.`, note: rel, undo: { kind: 'file-edited', path: rel, before, after } } };
     }
@@ -735,7 +895,7 @@ export async function undoFull(u: FullUndo, k: Pick<FullKit, 'host' | 'noteExist
     case 'file-edited': {
       const now = await h.readText(u.path).catch(() => null);
       if (now !== u.after) return since;
-      await h.writeText(u.path, u.before);
+      await h.writeText(u.path, u.before, u.after);
       return null;
     }
     case 'moved': {

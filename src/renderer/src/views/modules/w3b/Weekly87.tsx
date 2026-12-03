@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from 'react';
 import { weekTitle, type Flag, type WeeklyUpdate, type Workstream } from '../../../../../shared/weekly-updates';
+import { Icon } from '../../../components/Icon';
 import { openMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
@@ -87,7 +88,7 @@ export function WeeklyOverview({ tab }: { tab: W.TabState }) {
       <PackHead glyph="◔" tint="blue" title={`Weekly, ${view ? weekTitle(view.thisWeek).replace('Week of ', 'week of ') : ''}`} lead={`One section per workstream.${hasPrev ? ' Started from last week.' : ''}${lastSent ? ` Last sent ${dayText(lastSent.sent || lastSent.week)}.` : ''}`}
         actions={<>{u && u.status !== 'Sent' && <button type="button" className="btn pri" disabled={!canEdit} onClick={() => void workDid(call<string>('mark-sent', u.path, {}))}>Mark as sent</button>}<MoreButton label="More for Weekly" onOpen={(el) => openMenu(el, [
           { label: 'Gather a first draft from your projects', icon: 'sparkle', disabled: !canEdit || !canGatherWeek(u), run: () => canGatherWeek(u) && void gatherWeek(u).then(() => openModule(MOD, 'draft')) },
-          { label: 'Draft from projects', icon: 'notes', disabled: !u, run: () => openModule(MOD, 'draft') },
+          { label: 'Review draft', icon: 'notes', disabled: !u, run: () => openModule(MOD, 'draft') },
           ...(u ? exportMenu(u, view?.projects ?? []) : []),
           { label: 'Workstreams, week by week', icon: 'chart', run: () => openModule(MOD, 'workstreams') },
           { label: 'Show me around Weekly', icon: 'sparkle', run: () => openTour('weekly') },
@@ -195,8 +196,8 @@ export function WeeklyDraft({ tab }: { tab: W.TabState }) {
   const copyLink = () => { void navigator.clipboard.writeText(writeLink(u.path, undefined)).then(() => toast('A link to the draft is on the clipboard.')); };
   return (
     <div className="wm-weekly">
-    <PackPage label="Draft from projects">
-      <PackHead glyph="◔" tint="blue" title="Draft from projects" lead={`Drafted from ${plural(sources.length || view.projects.length, 'project note')}. Every line shows its source.`}
+    <PackPage label="Review draft">
+      <PackHead glyph="◔" tint="blue" title="Review draft" lead={sources.length ? `Open the numbered references to check material matched to ${plural(sources.length, 'project note')}.` : 'Review each workstream before sending.'}
         actions={<><button type="button" className="btn pri" onClick={(e) => openMenu(e.currentTarget, exportMenu(u, view.projects))}>Send as…</button><MoreButton label="More for the draft" onOpen={(el) => openMenu(el, [
           { label: 'Gather again', icon: 'sparkle', disabled: !canEdit, run: () => void gather() },
           ...(undoText !== null ? [{ label: 'Undo this draft', icon: 'history' as const, disabled: !canEdit, run: () => void undo() }] : []),
@@ -204,11 +205,13 @@ export function WeeklyDraft({ tab }: { tab: W.TabState }) {
           { label: 'Copy link', icon: 'link', run: copyLink },
           { label: EDIT_DETAILS_LABEL, icon: 'table', run: () => openModule(MOD, `classic:week:${u.week}`) },
         ])} /></>} />
-      <div className="callout blue" style={{ marginTop: 14 }}>
-        <span aria-hidden="true">✎</span>
-        <span><b>Drafted from your projects.</b> Check each section, edit where it sits.</span>
-        {undoText !== null && canEdit && <button type="button" className="btn" style={{ marginLeft: 'auto', flex: 'none' }} onClick={() => void undo()}>Undo this draft</button>}
-      </div>
+      {undoText !== null && canEdit && (
+        <div className="callout blue">
+          <Icon name="sparkle" size={16} />
+          <span>Draft gathered. Review each section before sending.</span>
+          <button type="button" className="btn" onClick={() => void undo()}>Undo this draft</button>
+        </div>
+      )}
       <Section label={`Draft · ${weekTitle(u.week)}`}>
         <div className="card w3b-draft">
           {!u.sections.length && <p className="vsub">Nothing gathered yet.</p>}
@@ -237,7 +240,9 @@ export function WeeklyDraft({ tab }: { tab: W.TabState }) {
           </div>
         </Section>
       )}
-      {!sources.length && <div className="card" style={{ marginTop: 14 }}><p className="vsub">No line matches a project’s words yet. Gather a first draft and each line shows its source.</p><p style={{ marginTop: 8 }}><button type="button" className="btn" disabled={!canEdit} onClick={() => void gather()}>Gather a first draft</button></p></div>}
+      {!sources.length && view.projects.length > 0 && canEdit && canGatherWeek(u) && (
+        <div className="card" style={{ marginTop: 14 }}><p className="vsub">Gather updates and next steps from your projects.</p><p style={{ marginTop: 8 }}><button type="button" className="btn" onClick={() => void gather()}>Gather a first draft</button></p></div>
+      )}
       <TextHost />
     </PackPage>
     </div>

@@ -857,7 +857,7 @@ export function BusinessPage({ tab }: { tab: W.TabState }) {
   const modules = useModules();
   const sections = BUSINESS.sections.filter((s) => (s.id !== 'support' || partOn(modules, 'business', 'support')) && (s.id !== 'sites' || partOn(modules, 'business', 'sites')));
   const { section, detail } = placeOf(tab, BUSINESS, sections);
-  const { data: m, error } = useWork<BusinessView>('business');
+  const { data: m, error, refreshing } = useWork<BusinessView>('business');
   if (m) setRecordCurrency(m.currency);
   const records = useMemo(() => (m ? businessRecords(m) : []), [m]);
   const [show, setShow] = useState<'open' | 'waiting' | 'done' | 'all'>('open');
@@ -899,9 +899,9 @@ export function BusinessPage({ tab }: { tab: W.TabState }) {
         <div className="nv-page full p87">
           <p className="rm-failed">{error}</p>
         </div>
-      ) : !m ? (
+      ) : !m || (detail && !rec && refreshing) ? (
         <div className="nv-page full p87">
-          <div className="view-loading" />
+          <div className="view-loading" role="status" aria-label="Loading business record" />
         </div>
       ) : detail ? (
         !rec ? (

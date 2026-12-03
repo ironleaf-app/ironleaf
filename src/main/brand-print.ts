@@ -10,6 +10,7 @@ import { BrowserWindow, session } from 'electron';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import type { BrandLaidOut } from '../shared/brand-document';
+import { WORD_READ_JS } from '../shared/design-doc';
 import { SLIDE_READ_JS, type SlidePage } from '../shared/design-slides';
 import { fileUrlPath } from './file-url-guard';
 
@@ -19,7 +20,7 @@ export interface BrandPrinter {
   /** The document laid out and looked at (the Design studio, 22 Nov 2026): what its own script measured, and its pages
    *  as pictures (JPEG), from the boxes the script reported, at most `max` of them. The window is the page's width. */
   look(html: string, o: { width: number; height: number; max: number; start?: number; png?: boolean }): Promise<{ report: BrandLaidOut & Record<string, unknown>; shots: Buffer[] }>;
-  /** The completed page bodies, with inline graphics captured for editable Word output. */
+  /** The composed document sections, with inline graphics captured for editable Word output. */
   wordPages(html: string): Promise<string[]>;
   /** A designed deck read back for PowerPoint (phase 2): each page's words and boxes, then its picture without the
    *  words, at twice the resolution (src/shared/design-slides.ts). */
@@ -136,18 +137,7 @@ export function createBrandPrinter(o: { dir: string; log?: (m: string) => void }
         const picture = await w.webContents.capturePage(box);
         if (!picture.isEmpty()) await w.webContents.executeJavaScript(`document.querySelectorAll('#doc > section svg')[${index}].dataset.wordImage = ${JSON.stringify(picture.toDataURL())}; void 0`);
       }
-      return w.webContents.executeJavaScript(`Array.from(document.querySelectorAll('#doc > section'), page => {
-        const copy = page.cloneNode(true);
-        copy.querySelectorAll('nv-page-number, .nv-logo, .nv-logo-name').forEach(el => el.remove());
-        for (const chart of copy.querySelectorAll('svg')) {
-          const label = [chart.getAttribute('aria-label'), ...Array.from(chart.querySelectorAll('text'), t => t.textContent)].filter(Boolean).join(' · ');
-          const replacement = document.createElement(chart.dataset.wordImage ? 'img' : 'p');
-          if (chart.dataset.wordImage) { replacement.src = chart.dataset.wordImage; replacement.alt = label; }
-          else replacement.textContent = label;
-          chart.replaceWith(replacement);
-        }
-        return copy.innerHTML;
-      })`, true);
+      return w.webContents.executeJavaScript(WORD_READ_JS, true);
     }),
     slides: (html, size) =>
       open(html, { width: Math.max(200, Math.min(2400, Math.ceil(size.width))), height: Math.max(200, Math.min(2400, Math.ceil(size.height))) }, async (w) => {

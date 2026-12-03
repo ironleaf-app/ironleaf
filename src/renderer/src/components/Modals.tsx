@@ -24,6 +24,7 @@ import { isProjectProps } from '../../../shared/project-file';
 import { PROJECT_TABS } from '../views/project/memory';
 import { requestSearch } from '../state/modals';
 import { isPrivatePath } from '../../../shared/private';
+import { isViewPath, viewName } from '../../../shared/views';
 import { quietPath } from '../state/areas';
 
 /** Find a note (or any file) by its name or another name it has; Shift+Enter makes a note with what was typed. */
@@ -109,7 +110,7 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const recent = useMemo(() => recentCommands(), []);
   const files = useApp(s => s.files);
-  const boards = useMemo(() => files.filter(f => /\.canvas$/i.test(f.rel) && !quietPath(f.rel) && !isPrivatePath(f.rel)), [files]);
+  const linkedFiles = useMemo(() => files.filter((file) => (file.kind === 'canvas' || isViewPath(file.rel)) && !quietPath(file.rel) && !isPrivatePath(file.rel)), [files]);
   const notes = useApp((s) => s.notes);
   const canEdit = useApp((s) => s.canEdit);
   // Ask, Find and Do with the scope (4 Nov 2026): the middle Ask box's bar, kept in the header bar's
@@ -133,8 +134,9 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
   const matchable: MatchRow[] = useMemo(
     () => [
       ...usable.map((cmd): MatchRow => ({ kind: 'command', cmd })),
-      ...typeRows.map((r): MatchRow => ({ kind: 'kind', id: r.id, name: r.label, icon: r.icon, detail: r.detail })),
+      // An exact shared name opens the enabled pack first. Both destinations are still listed.
       ...packRows.map((r): MatchRow => ({ kind: 'pack', id: r.id, name: r.label, icon: r.icon, detail: 'Pack' })),
+      ...typeRows.map((r): MatchRow => ({ kind: 'kind', id: r.id, name: r.label, icon: r.icon, detail: r.detail })),
     ],
     [usable, typeRows, packRows],
   );
@@ -212,10 +214,16 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
         ...fuzzyFilter(extra, q, (c) => `${c.title} ${c.pluginName}`, 20).map((c) => ({ id: `plugin:${c.pluginId}:${c.commandId}`, section: 'Commands', label: c.title, icon: 'command' as const, detail: c.pluginName })),
         ...goRows(q),
         ...pages(q),
-        ...(q.trim() ? fuzzyFilter(boards, q, f => f.rel, 6).map(f => ({
-          id: 'page:' + f.rel, section: 'Dashboards and canvases', icon: 'grid' as const,
-          label: f.rel.split('/').pop()!.replace(/\.canvas$/i, ''), detail: f.rel,
-        })) : []),
+        ...(q.trim() ? fuzzyFilter(linkedFiles, q, (file) => file.rel, 6).map((file): PickerItem => {
+          const saved = isViewPath(file.rel);
+          return {
+            id: `page:${file.rel}`,
+            section: saved ? 'Saved views' : 'Dashboards and canvases',
+            icon: saved ? 'views' : 'grid',
+            label: saved ? viewName(file.rel) : file.rel.split('/').pop()!.replace(/\.canvas$/i, ''),
+            detail: file.rel,
+          };
+        }) : []),
       ]}
       extraRow={(q) => {
         // Joined to the search (8.7 w2c): the typed words jump into full search.

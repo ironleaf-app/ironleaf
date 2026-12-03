@@ -4,15 +4,13 @@ import { partOn } from '../../../../shared/life-modules';
 import { isPrivatePath } from '../../../../shared/private';
 import type { CanvasNode } from '../../../../shared/project-canvas';
 import { isProjectText, parseProject, type Project } from '../../../../shared/project-file';
-import { readDay, todayDay } from '../../../../shared/timeline';
+import { isoDay, todayDay } from '../../../../shared/timeline';
 import { Icon } from '../../components/Icon';
-import { openPath } from '../../state/actions';
+import { titleOf } from '../../state/actions';
 import { docs } from '../../state/docs';
-import { setWorkspace } from '../../state/layout';
-import { moduleTabPath, useModules } from '../../state/modules';
+import { openModule, useModules } from '../../state/modules';
 import { useFinance } from '../../state/recordModules';
-import * as W from '../../state/workspace';
-import { revealItem } from '../timeline/reveal';
+import { openDashboardAction, useProjectActionRows } from './projectActions';
 
 type ProjectSource = { path: string; project: Project | null };
 
@@ -50,11 +48,6 @@ function useProjects(cards: CanvasNode[]) {
   };
 }
 
-function openProjectItem(path: string, item: string) {
-  revealItem(path, item);
-  openPath(path, { where: 'tab' });
-}
-
 export function DashboardBrief({ cards, onCard }: { cards: CanvasNode[]; onCard(id: string): void }) {
   const projects = useProjects(cards);
   const switches = useModules();
@@ -64,11 +57,12 @@ export function DashboardBrief({ cards, onCard }: { cards: CanvasNode[]; onCard(
   });
   const canSeeBudget = !!budgetCard && partOn(switches, 'finance', 'spending');
   const finance = useFinance(canSeeBudget);
-  const today = todayDay();
-  const actions = projects.sources.flatMap(({ path, project }) => project?.next.flatMap((task, index) =>
-    task.done ? [] : [{ path, project: project.name, task, index, due: readDay(task.when, today) }]
-  ) ?? []);
-  const overdue = actions.filter(({ due }) => due !== null && due < today).sort((a, b) => a.due! - b.due!);
+  const today = isoDay(todayDay());
+  const projectActions = useProjectActionRows(projects.sources.filter(({ project }) => project).map(({ path }) => path));
+  const actions = [...new Map(projects.sources.flatMap(({ path }) => projectActions.get(path) ?? []).map((row) => [row.id, row])).values()];
+  const actionLoading = projects.sources.some(({ path, project }) => project && !projectActions.has(path));
+  const actionUnavailable = projects.sources.some(({ path, project }) => project && projectActions.get(path) === null);
+  const overdue = actions.filter(({ due }) => due && due < today).sort((a, b) => a.due!.localeCompare(b.due!));
   const risks = projects.sources.reduce((count, { project }) => count + (project?.risks.filter((risk) => !risk.closed).length ?? 0), 0);
   const data = canSeeBudget && !finance.error ? finance.data : null;
   const overBudget = data?.budgets.filter((budget) => budget.left !== null && budget.left < 0).sort((a, b) => a.left! - b.left!) ?? [];
@@ -88,29 +82,30 @@ export function DashboardBrief({ cards, onCard }: { cards: CanvasNode[]; onCard(
     <section className="dashboard-brief" aria-label="Dashboard summary">
       <div className="dashboard-metrics">
         {projects.count > 0 && <>
-          {metric(loading || unavailable === projects.count ? '–' : actions.length, 'Open project actions', projects.count === 1 ? 'From the project plan' : 'Across project plans', actionCard ?? statusCards[0])}
-          {metric(loading || unavailable === projects.count ? '–' : overdue.length, 'Overdue', 'Project actions past their due date', actionCard ?? statusCards[0], overdue.length > 0)}
+          {metric(loading || actionLoading || unavailable === projects.count || actionUnavailable ? '–' : actions.length, 'Open project actions', 'Projects and linked notes', actionCard ?? statusCards[0])}
+          {metric(loading || actionLoading || unavailable === projects.count || actionUnavailable ? '–' : overdue.length, 'Overdue', 'Project actions past their due date', actionCard ?? statusCards[0], overdue.length > 0)}
           {metric(loading || unavailable === projects.count ? '–' : risks, 'Open risks', 'Recorded on the project plans', riskCard ?? statusCards[0])}
         </>}
         {canSeeBudget && metric(data ? moneyWords(total, data.currency) : '–', 'Recorded spending', data ? monthWords(data.thisMonth) : finance.error ? 'Money could not be read' : 'Reading Money', budgetCard)}
       </div>
       {unavailable > 0 && <p className="dashboard-source-note" role="status">{unavailable} {unavailable === 1 ? 'project source could' : 'project sources could'} not be read.</p>}
+      {actionUnavailable && <p className="dashboard-source-note" role="status">Some project actions couldn’t be read.</p>}
       {(overdue.length > 0 || overBudget.length > 0) && (
         <section className="dashboard-attention">
           <h2><Icon name="warning" size={17} /> Needs attention</h2>
           <ul>
-            {overdue.slice(0, 4).map(({ path, project, task, index }) => (
-              <li key={path + ':' + index}>
-                <button type="button" onClick={() => openProjectItem(path, 'next:' + index)}>
+            {overdue.slice(0, 4).map((action) => (
+              <li key={action.id}>
+                <button type="button" onClick={() => openDashboardAction(action)}>
                   <Icon name="task" size={16} />
-                  <span><strong>{task.what}</strong><small>{[project, task.who, task.when].filter(Boolean).join(' · ')}</small></span>
+                  <span><strong>{action.title}</strong><small>{[titleOf(action.path), action.owner, action.when || action.due].filter(Boolean).join(' · ')}</small></span>
                   <Icon name="forward" size={16} />
                 </button>
               </li>
             ))}
             {overBudget.slice(0, 3).map((budget) => (
               <li key={budget.path}>
-                <button type="button" onClick={() => setWorkspace((ws) => W.open(ws, { type: 'module', path: moduleTabPath('finance', `spending:${encodeURIComponent(budget.category)}`) }))}>
+                <button type="button" onClick={() => openModule('finance', `spending:${encodeURIComponent(budget.category)}`, 'tab')}>
                   <Icon name="wallet" size={16} />
                   <span><strong>{budget.category}</strong><small>{moneyWords(-budget.left!, data!.currency)} over its monthly budget</small></span>
                   <Icon name="forward" size={16} />

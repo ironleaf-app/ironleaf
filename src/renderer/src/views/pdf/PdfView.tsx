@@ -28,7 +28,7 @@ import { ViewHeader } from '../ViewHeader';
 import { boxToPdf, CSS_PER_POINT, findAll, ocrPageText, pageText, pdfToBox, scaleFor, stepZoom, toScreen, viewportMatrix, ZOOM_STEPS, type Box, type Match, type Zoom } from './geometry';
 import { FindBar, HighlightCard, HighlightsPanel, SelectionBar, Thumbs } from './PdfParts';
 import { PdfPage, type PageHandle, type PageMatch } from './PdfPage';
-import { holdPdf, pageTextContent, releasePdf, type PdfDocument } from './pdfDoc';
+import { holdPdf, pageTextContent, releasePdf, type PdfDestination, type PdfDocument } from './pdfDoc';
 import { selectedParts, type SelectedPart } from './selection';
 import { useHighlights } from './useHighlights';
 import { isEnterKey } from '../../lib/enterKey';
@@ -253,9 +253,39 @@ export function PdfView({ tab }: { tab: TabState }) {
       const page = el.querySelector<HTMLElement>(`.pdfv-page[data-page="${index + 1}"]`);
       const left = x !== undefined && page && el.scrollWidth > el.clientWidth ? Math.max(0, page.offsetLeft + x - el.clientWidth * 0.3) : undefined;
       el.scrollTo({ top: Math.max(0, tops[index] + y - (y ? el.clientHeight * 0.3 : PAD / 2)), ...(left !== undefined ? { left } : {}) });
+      // Page sizes can finish loading before the browser dispatches the scroll event.
+      // Record the new position now so that layout restores this destination.
+      onScroll();
     },
-    [tops],
+    [tops, onScroll],
   );
+
+  const onDestination = useCallback(async (destination: string | PdfDestination) => {
+    const reader = root.current;
+    if (!doc || !reader) return;
+    try {
+      const dest = typeof destination === 'string' ? await doc.getDestination(destination) : destination;
+      if (!dest) return;
+      const [target, mode, first, second, , top] = dest;
+      const index = typeof target === 'number' ? target : await doc.getPageIndex(target);
+      if (root.current !== reader || !Number.isInteger(index) || !pages[index]) return;
+      const kind = mode.name.toLowerCase();
+      const left = ['xyz', 'fitr', 'fitv', 'fitbv'].includes(kind) ? first : null;
+      const above = kind === 'xyz' ? second : kind === 'fitr' ? top : ['fith', 'fitbh'].includes(kind) ? first : null;
+      const [xMin, , , yMax] = pages[index].view;
+      const hasLeft = typeof left === 'number' && Number.isFinite(left);
+      const hasTop = typeof above === 'number' && Number.isFinite(above);
+      if (hasLeft || hasTop) {
+        const [x, y] = toScreen(matrixOf(index), hasLeft ? left : xMin, hasTop ? above : yMax);
+        goTo(index, y, x);
+      } else {
+        goTo(index);
+      }
+      reader.focus({ preventScroll: true });
+    } catch {
+      // An invalid destination in a PDF leaves the current page in place.
+    }
+  }, [doc, pages, matrixOf, goTo]);
 
   /** Where a highlight is on screen within its page, at this zoom. */
   const highlightTop = useCallback(
@@ -280,7 +310,9 @@ export function PdfView({ tab }: { tab: TabState }) {
   );
 
   // [[file.pdf#page=4&hl=…]]: opened here, now or when the tab is already showing this PDF.
+  const canReveal = !!(doc && pages.length && room.w && room.h);
   const reveal = useCallback(() => {
+    if (!canReveal) return;
     const where = takeReveal(path);
     if (!where?.heading) return;
     const { page, hl: id, find: quote } = parsePdfAnchor(where.heading);
@@ -292,11 +324,9 @@ export function PdfView({ tab }: { tab: TabState }) {
     if (page) goTo(Math.min(page, pages.length) - 1);
     // A cited passage (notebook mode): its words found and marked, on its page when they are there.
     if (quote) findQuote.current(quote, page);
-  }, [path, hl.list, showHighlight, goTo, pages.length]);
-  useEffect(() => {
-    if (doc && pages.length && room.w) reveal();
-  }, [doc, !!pages.length, !!room.w]);
-  useEffect(() => onReveal((p) => p === path && doc && setTimeout(reveal, 0)), [path, doc, reveal]);
+  }, [canReveal, path, hl.list, showHighlight, goTo, pages.length]);
+  useEffect(reveal, [reveal]);
+  useEffect(() => onReveal((p) => p === path && canReveal && setTimeout(reveal, 0)), [path, canReveal, reveal]);
   // A highlight asked for before the highlights note was read.
   useEffect(() => {
     const id = wantHl.current;
@@ -501,7 +531,7 @@ export function PdfView({ tab }: { tab: TabState }) {
 
   // Selected words: the bar; a click on a highlight: its card. In clip mode the pages report boxes instead.
   const afterPointer = (e: React.MouseEvent) => {
-    if (clip) return;
+    if (clip || (e.target as Element).closest('.pdfv-link')) return;
     root.current?.querySelectorAll('.pdfv-text.selecting').forEach((el) => el.classList.remove('selecting'));
     const x = e.clientX;
     const y = e.clientY;
@@ -818,7 +848,7 @@ export function PdfView({ tab }: { tab: TabState }) {
           className="pdfv-scroll"
           onScroll={onScroll}
           onMouseDown={(e) => {
-            if (clip) return;
+            if (clip || (e.target as Element).closest('.pdfv-link')) return;
             // While dragging out a selection, the words' end stretches over the page so the selection doesn't jump.
             (e.target as Element).closest('.pdfv-page')?.querySelector('.pdfv-text')?.classList.add('selecting');
           }}
@@ -854,6 +884,7 @@ export function PdfView({ tab }: { tab: TabState }) {
                   flash={flash}
                   matches={byPage.get(i) ?? NO_MATCHES}
                   register={register}
+                  onDestination={onDestination}
                   clip={clip && hl.canEdit}
                   onClip={onClip}
                   ocr={ocrLayers[i] ?? null}

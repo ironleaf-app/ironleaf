@@ -146,10 +146,10 @@ test('memories: a missing cover or photo falls back to its tile', () => {
 
 // ── Weekly: the draft counts its sources in plain words ──
 
-test('weekly: the draft says "1 project note", never "1 project notes"', () => {
+test('weekly: the draft counts matching project notes and has a neutral lead without matches', () => {
   const view = read('src/renderer/src/views/modules/w3b/Weekly87.tsx');
-  assert.match(view, /plural\(sources\.length \|\| view\.projects\.length, 'project note'\)/, 'the count pluralises');
-  assert.doesNotMatch(view, /project notes\. Every line shows its source/, 'no unconditional plural');
+  assert.match(view, /sources\.length \? .*plural\(sources\.length, 'project note'\).* : 'Review each workstream before sending\.'/);
+  assert.doesNotMatch(view, /Every line shows its source/);
 });
 
 // ── Suppliers: a lapsed quote counts (the model closes it, so openness must not gate it) ──

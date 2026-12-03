@@ -9,15 +9,14 @@
 // refused. Kept in Ironleaf's own data (agents.json for Connect an AI's choice, agent-activity.json), never in the notes.
 
 import { moduleToolDef, type ModuleToolResult } from '../shared/module-tools';
-import { moduleInfo } from '../shared/life-modules';
-import { ABILITIES } from '../shared/abilities';
+import { workflowGuide } from './workflow-guide';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, promises as fsp, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AgentTools, alreadyAppended, nearProjectRefusal, readNoteFile, sameTitleNote, type AgentHost } from './agent';
-import { runFullTool, undoFull, type FullDone, type FullHost, type FullKit, type FullUndo } from './agent-full';
+import { runFullTool, undoFull, type FullDone, type FullHost, type FullKit, type FullUndo, type VaultFileUndo } from './agent-full';
 import { AgentUploads, decodeBase64, deliver, type AgentFilesHost, type Delivered } from './agent-files';
 import { CHUNK_BYTES, MAX_FILE_BYTES, ONE_CALL_TEXT, CHUNK_CHARS, bytesWords, extOf, safeFileName, safeSubfolder, type DeliveredFile } from '../shared/agent-files';
 import type { VaultIndex } from './indexer';
@@ -400,7 +399,7 @@ export class AgentAccess {
    * and handlers other AI apps have, each call through its own gate (Settings › Privacy and secrets); nothing goes in What
    * agents did, since the person is talking with it and its replies show what changed, with Undo.
    */
-  async asOwn(who: { id: string; name: string; consumer: OwnConsumer }, gate: Gate | null, name: string, rawArgs: unknown): Promise<ToolResult> {
+  async asOwn(who: { id: string; name: string; consumer: OwnConsumer }, gate: Gate | null, name: string, rawArgs: unknown, fileChanged?: (undo: VaultFileUndo) => void): Promise<ToolResult> {
     // Only Ironleaf's own askers; an outside agent's id ("agent:…") never comes in this way.
     if (!OWN_ASKER.test(who.id) || who.id.startsWith('agent:')) return text('That asker isn’t known to Ironleaf.', true);
     const def = toolDef(name);
@@ -410,6 +409,8 @@ export class AgentAccess {
     try {
       await this.host.ready();
       const out = gate ? await callAgent.run({ host: gateAccessHost(this.base, gate), gate }, () => this.dispatch(rec, def.name, args)) : await this.dispatch(rec, def.name, args);
+      const undo = out.done?.undo;
+      if (undo?.kind === 'file-made' || undo?.kind === 'file-edited') fileChanged?.(undo);
       return text(capText(out.text));
     } catch (err) {
       return text(err instanceof Error ? err.message : String(err), true);
@@ -706,6 +707,7 @@ export class AgentAccess {
       existingNote: (raw) => this.existingNote(raw),
       cleanNote: (raw) => this.cleanNote(raw),
       cleanPath: (raw) => this.cleanPath(raw),
+      checkViewFolder: (rel) => callAgent.getStore()?.gate?.check(`${rel}/.folder`),
       writableNote: (rel) => this.writableNote(rel),
       editProject: async (card, edits, words) => (await this.editProject(rec, card, edits, words)) as { text: string; done: FullDone },
       reader: (name, args) => this.reader(name, args),
@@ -1437,31 +1439,16 @@ export class AgentAccess {
   private async dispatch(rec: Caller, name: string, a: Record<string, unknown>): Promise<{ text: string; done?: Done; isError?: boolean }> {
     const index = this.host.index;
     const def = toolDef(name);
-    if (def && (def.level === 'full' || ['canvas_get', 'project_files_list'].includes(name))) {
+    if (def && (def.level === 'full' || ['canvas_get', 'project_files_list', 'saved_view_get'].includes(name))) {
       const out = await runFullTool(this.fullKit(rec), name, a);
       if (out) return out;
     }
     switch (name) {
       // ── Read ──
       case 'ironleaf_guide': {
-        const terms = str(a.query, 200).trim().toLowerCase().split(/\s+/).filter(Boolean);
-        const match = (words: string) => terms.every((term) => words.toLowerCase().includes(term));
-        const features = ABILITIES.filter((f) => match([f.title, f.id, f.words, f.group].join(' ')));
         const catalogue = rec.consumer ? [...catalogueFor(rec.consumer), ...(this.host.modules?.tools() ?? [])] : this.localMcpTools();
-        const tools = catalogue.filter((t) => match([t.name, t.title, t.description, moduleInfo(moduleToolDef(t.name)?.module ?? '')?.name].join(' ')));
-        const offset = num(a.offset, 0, 10000, 0);
-        return {
-          text: json({
-            features: features.slice(offset, offset + 20),
-            featureCount: features.length,
-            tools: tools.slice(offset, offset + 20).map((t) => ({ name: t.name, title: t.title })),
-            toolCount: tools.length,
-            nextOffset: Math.max(features.length, tools.length) > offset + 20 ? offset + 20 : undefined,
-            usage: rec.consumer
-              ? 'Use more_tools to offer additional catalogue operations when permitted by the current chat mode.'
-              : 'Use tools/list for the argument schemas of the operations available on this connection.',
-          }),
-        };
+        const usage = rec.consumer ? 'Use the operations offered by this app.' : 'Use tools/list for the argument schemas of the operations available on this connection.';
+        return { text: workflowGuide(catalogue, str(a.query, 200), num(a.offset, 0, 10000, 0), usage) };
       }
       case 'vault_overview': {
         const overview = await this.reader('notes_overview', {});

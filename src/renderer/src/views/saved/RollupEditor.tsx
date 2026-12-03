@@ -4,8 +4,7 @@
 // ⋯, next to the formula editor.
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { looksLikeRelation } from '../../../../shared/relation-links';
-import { computeRollups, FIELD_FOLDER, FIELD_MODIFIED, FIELD_TAGS, FIELD_TITLE, propWords, ROLLUP_OP_WORDS, ROLLUP_OPS, valueOf, valueText, withRollup, withoutRollup, type KnownProp, type RollupDef, type RollupOp, type ViewDef, type ViewRow } from '../../../../shared/views';
+import { computeRollups, FIELD_FOLDER, FIELD_MODIFIED, FIELD_TAGS, FIELD_TITLE, propWords, ROLLUP_OP_WORDS, ROLLUP_OPS, valueText, viewRelation, withRollup, withoutRollup, type KnownProp, type RollupDef, type RollupOp, type ViewDef, type ViewRow } from '../../../../shared/views';
 import { Icon } from '../../components/Icon';
 import { showError } from '../../state/store';
 
@@ -76,11 +75,10 @@ function RollupEditor({ request }: { request: Request }) {
   // Relations first: the properties holding [[links]] head the list; the rest follow, so a relation not yet
   // filled in can still be picked.
   const relations = useMemo(() => {
-    const sample = (key: string) => rows.slice(0, 40).map((r) => valueOf(r, key));
-    const linked = props.filter((p) => looksLikeRelation(sample(p.key)));
+    const linked = props.filter((p) => viewRelation(def, p.key, rows));
     const rest = props.filter((p) => !linked.includes(p));
     return [...linked, ...rest];
-  }, [props, rows]);
+  }, [def, props, rows]);
   useEffect(() => {
     if (!relation && relations.length) setRelation(relations[0].key);
   }, [relations, relation]);

@@ -799,7 +799,7 @@ export class UpdateChecker {
 
   private view(): UpdateState {
     const l = this.latest;
-    const newer = (this.stored.enabled || this.stage !== 'idle') && l && isNewer(l.version, this.d.current);
+    const newer = l && isNewer(l.version, this.d.current);
     const a = l ? assetFor(l, this.d.platform) : undefined;
     return {
       enabled: this.stored.enabled && !this.d.managed?.disabled,
@@ -881,7 +881,7 @@ export class UpdateChecker {
         if (failures.length) this.d.log?.('Update check: ' + failures.join('; ') + ' (read the next site instead)');
         this.answeredOrigin = answered;
         // A newer release than the one already downloaded: that download is no longer the one to install.
-        if (this.readyLatest && this.readyLatest.version !== latest.version && this.stage === 'ready') {
+        if (this.readyLatest && (access || this.readyLatest.version !== latest.version) && this.stage === 'ready') {
           this.stage = 'idle';
           this.readyFile = null;
           this.readyLatest = null;
@@ -903,6 +903,13 @@ export class UpdateChecker {
       return state;
     })();
     return this.checking;
+  }
+
+  /** A new sign-in or plan can unlock the current release without waiting for the daily check. */
+  async accountChanged(): Promise<void> {
+    if (!this.d.paidFeed) return;
+    await this.checking;
+    await this.check();
   }
 
   async setEnabled(on: boolean): Promise<UpdateState> {
@@ -1259,6 +1266,10 @@ export async function checkForUpdate(): Promise<{ version: string } | null> {
   if (!running) return null;
   const state = await running.check(true);
   return state.available ? { version: state.available.version } : null;
+}
+
+export function updateAccountChanged(): void {
+  void running?.accountChanged();
 }
 
 /** The site this copy reads. An installed Ironleaf only ever reads its own (or its organisation's, by managed

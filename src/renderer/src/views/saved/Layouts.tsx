@@ -22,14 +22,15 @@ export interface LayoutProps {
   canEdit: boolean;
   change(patch: Partial<ViewDef>): void;
   write: WriteProp;
+  editProperty?(key?: string): void;
   newNote(values: Record<string, PropValue>): void;
 }
 
-export function ViewLayoutBody({ def, rows, known, props, canEdit, change, write, newNote }: LayoutProps) {
+export function ViewLayoutBody({ def, rows, known, props, canEdit, change, write, newNote, editProperty }: LayoutProps) {
   const label = (key: string) => columnLabel(def, key);
   switch (def.layout) {
     case 'table':
-      return <TableLayout def={def} rows={rows} known={known} props={props} canEdit={canEdit} change={change} write={write} />;
+      return <TableLayout def={def} rows={rows} known={known} props={props} canEdit={canEdit} change={change} write={write} editProperty={editProperty} />;
     case 'cards':
       return <CardsLayout def={def} rows={rows} known={known} canEdit={canEdit} label={label} />;
     case 'list':

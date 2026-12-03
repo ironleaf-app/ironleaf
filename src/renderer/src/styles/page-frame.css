@@ -55,11 +55,12 @@
 }
 
 .nv-page-head.nv-page-head {
+  container: page-head / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-5);
+  gap: var(--space-3) var(--space-5);
   margin: 0 0 var(--space-5);
   padding: var(--page-pad-top) 0 0;
 }
@@ -96,11 +97,22 @@
   padding-top: 0;
 }
 
-/* The title keeps room for itself: when the head's buttons would squeeze it (a narrow window, the side panel open), the
-   buttons move below it instead (30 Oct 2026: "Financ / e" broke mid-word beside four buttons). */
-.nv-page-words {
-  min-width: 0;
-  flex: 1 1 320px;
+/* Give the title a readable measure before fitting the action row beside it.
+   Compact panes stack the rows even when the window itself is wide. */
+.nv-page-head > .nv-page-words {
+  min-inline-size: 0;
+  flex: 1 1 min(100%, 28rem);
+}
+
+@container page-head (inline-size < 34rem) {
+  .nv-page-head > .nv-page-words {
+    --page-title: clamp(1.5rem, 7cqi, 2rem);
+    flex-basis: 100%;
+  }
+
+  .nv-page-head > .nv-page-actions {
+    padding-block-start: 0;
+  }
 }
 
 /* Tripled to settle every page's own h1 rule (.nt-head h1, .pj-home-head h1, feel.css's list…). */
@@ -116,11 +128,9 @@ h1.nv-page-title.nv-page-title.nv-page-title {
   color: var(--text-strong);
 }
 
-/* A long title takes a second line rather than losing its end to the head's buttons; past two lines it ends in an
-   ellipsis. */
+/* Keep complete titles visible when they wrap. */
 .nv-page-name {
   min-width: 0;
-  overflow: hidden;
   text-wrap: balance;
   overflow-wrap: break-word;
 }
@@ -218,10 +228,6 @@ thumb. */
     --page-pad-top: 32px;
     --page-pad-side: 16px;
     --page-title: 32px;
-  }
-  .nv-page-head.nv-page-head {
-    flex-direction: column;
-    gap: var(--space-3);
   }
 }
 
@@ -345,14 +351,33 @@ thumb. */
    danger button read as a blank coral block, Settings › AI's Remove connection among them, 20 Nov 2026. One rule
    now: .button.danger is the solid confirm inside a confirm dialog; a destructive action on a page is the quiet
    text button, .button.danger-text / .btn.danger-text, and asks first.) */
-.bin-done {
-  color: var(--ok, #1a7f4b);
-  font-weight: 500;
-  font-size: var(--fs-small);
+.bin-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-block: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
 }
-.bin-row.is-back .bin-words b {
-  color: var(--text-muted);
+
+.bin-receipt p {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex: 1 1 20rem;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
+
+.bin-receipt p svg {
+  flex: none;
+  color: var(--ok);
+}
+
 .bin-none,
 .bin-error {
   padding: var(--space-4);

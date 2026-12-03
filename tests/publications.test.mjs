@@ -633,7 +633,7 @@ test('the module: in the catalogue, its types Family-private, its tools offered 
   assert.equal(LM.moduleInfo('publications').level, 'family');
   assert.equal(LM.moduleOn({}, 'publications'), false, 'off by default');
   const tools = T.MODULE_TOOLS.filter((t) => t.module === 'publications').map((t) => t.name);
-  assert.deepEqual(tools.sort(), ['publication_edition', 'publication_edition_build', 'publication_edition_deliver', 'publication_item_add', 'publication_list', 'publication_next', 'publication_piece_assign', 'publication_production_board', 'publication_search', 'publication_setup', 'puzzle_generate', 'puzzle_solve_time']);
+  assert.deepEqual(tools.sort(), ['publication_edition', 'publication_edition_build', 'publication_edition_deliver', 'publication_edition_start', 'publication_item_add', 'publication_list', 'publication_next', 'publication_piece_assign', 'publication_production_board', 'publication_search', 'publication_setup', 'puzzle_generate', 'puzzle_solve_time']);
   for (const t of T.MODULE_TOOLS.filter((x) => x.module === 'publications')) assert.ok(t.step && t.title && t.description.length > 40);
 });
 
@@ -737,6 +737,45 @@ test('main side: a cartoon made on this PC is copied into the publication with i
   const rel = await p.addItem(pub, { kind: 'cartoon', headline: 'Chief and the Boss', section: 'Puzzles', body: '1. Rain again.\n2. Saturday is fine.', image: strip });
   assert.match(readFileSync(path.join(v.dir, rel.split('#')[0]), 'utf8'), /"image":"Publications\/The Harbour Times\/Pictures\/strip\.png"/);
   rmSync(pc, { recursive: true, force: true });
+});
+
+test('an agent can start and reopen an edition, then add pieces to that exact draft', async () => {
+  const v = vault({ '.neuralvault/areas.json': JSON.stringify({ version: 1, areas: [{ id: 'publications', name: 'Publications', folder: 'Publications' }] }) });
+  const { p } = service(v, () => ({ publications: { on: true } }));
+  const publication = await p.createPublication({ title: 'Workshop Gazette', schedule: 'Sat 08:00' });
+  const store = S.sensitivity.emptyStore();
+  const agent = M.makeGate(sensitivityFor(v.index, store), 'neuralbot', 'Chat bot');
+  const draft = { publication, date: '2026-11-22' };
+  assert.equal((await p.callTool('publication_edition_start', draft, agent)).isError, true);
+  store.access.neuralbot = ['open', 'family'];
+  assert.equal((await p.callTool('publication_edition_start', { ...draft, date: '2026-02-30' }, agent)).isError, true);
+  const attempts = await Promise.all([p.callTool('publication_edition_start', draft, agent), p.callTool('publication_edition_start', draft, agent)]);
+  assert.equal(attempts.filter((result) => result.done).length, 1);
+  const edition = attempts[0].sources[0].path;
+  assert.equal(attempts[1].sources[0].path, edition);
+  assert.equal((await p.edition(edition)).edition.status, 'Draft');
+  assert.equal((await p.state()).current.editions.length, 1);
+  const piece = { publication, edition, kind: 'brief', section: 'Front', source: 'Workshop committee' };
+  const pieces = await Promise.all([
+    p.callTool('publication_item_add', { ...piece, headline: 'Workshop opens', body: 'The doors open on Sunday.' }, agent),
+    p.callTool('publication_item_add', { ...piece, headline: 'Toolbox update', body: 'The new tools are ready.' }, agent),
+  ]);
+  assert.ok(pieces.every((result) => result.done));
+  const saved = readFileSync(path.join(v.dir, edition), 'utf8');
+  assert.match(saved, /Workshop opens/);
+  assert.match(saved, /Toolbox update/);
+  assert.equal((await p.state()).current.editions.length, 1, 'no edition for a different day was made');
+  assert.equal((await p.callTool('publication_edition_start', draft, agent)).sources[0].path, edition);
+  assert.equal(readFileSync(path.join(v.dir, edition), 'utf8'), saved);
+  store.items[edition] = 'work';
+  const withheld = await p.callTool('publication_edition_start', draft, agent);
+  assert.equal(withheld.isError, true);
+  assert.doesNotMatch(withheld.text, /No\. 1|Workshop opens/);
+  assert.equal((await p.callTool('publication_item_add', { ...piece, headline: 'Withheld issue' }, agent)).isError, true);
+  delete store.items[edition];
+  const other = await p.createPublication({ title: 'Studio Gazette' });
+  assert.equal((await p.callTool('publication_item_add', { ...piece, publication: other, headline: 'Wrong issue' }, agent)).isError, true);
+  assert.equal(readFileSync(path.join(v.dir, edition), 'utf8'), saved);
 });
 
 test('main side: an edition is one note — building again the same day replaces it; older item notes fold into their editions (27 Oct 2026)', async () => {

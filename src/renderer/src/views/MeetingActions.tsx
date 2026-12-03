@@ -159,22 +159,22 @@ export function MeetingActions({ path, text, canEdit }: { path: string; text: st
   const shown = all ? rows : rows.slice(0, SHOWN);
   return (
     <section className={`mt-panel${expanded ? ' open' : ''}${rows.length ? '' : ' settled'}`} aria-label="Tasks in this note">
-      <button className="mt-head" aria-expanded={expanded} onClick={toggle}>
-        <span className="mt-head-icon">
-          <Icon name={openCount ? 'task' : 'check'} size={14} />
-        </span>
-        <span className="mt-head-words">
-          {rows.length ? (
-            <>
-              <strong>Tasks · {rows.length}{openCount > 0 && openCount < rows.length ? `, ${openCount} open` : openCount === 0 ? ', all done' : ''}</strong>
-              {project && <span className="mt-faint"> · all {projectPath ? <button type="button" className="text-button" onClick={() => peek({ type: 'project', path: projectPath }, { title: project, type: 'project' })} title={`Open ${project}`}>{project}</button> : project}’s tasks</span>}
-            </>
-          ) : (
-            <strong>Tasks</strong>
-          )}
-        </span>
-        <Icon name="chevronDown" size={14} className="mt-chevron" />
-      </button>
+      <div className="mt-summary">
+        <button type="button" className="mt-head" aria-expanded={expanded} onClick={toggle}>
+          <span className="mt-head-icon">
+            <Icon name={openCount ? 'task' : 'check'} size={14} />
+          </span>
+          <span className="mt-head-words">
+            {rows.length ? <strong>Tasks · {rows.length}{openCount > 0 && openCount < rows.length ? `, ${openCount} open` : openCount === 0 ? ', all done' : ''}</strong> : <strong>Tasks</strong>}
+          </span>
+          <Icon name="chevronDown" size={14} className="mt-chevron" />
+        </button>
+        {rows.length > 0 && project && (
+          <span className="mt-project">
+            {projectPath ? <button type="button" className="text-button" aria-label={`Open ${project}`} onClick={() => peek({ type: 'project', path: projectPath }, { title: project, type: 'project' })}>{project}</button> : project}
+          </span>
+        )}
+      </div>
       {expanded && (
         <div className="mt-body">
           {!project && rows.length > 0 && (
@@ -189,7 +189,7 @@ export function MeetingActions({ path, text, canEdit }: { path: string; text: st
                 const whenWords = due ? `by ${dayLabel(due)}` : r.whenWords ? `by ${r.whenWords}` : null;
                 return (
                   <li key={r.key} className={`mt-row tkrow${r.done ? ' is-done' : ''}${r.ai ? ' by-ai' : ''}`}>
-                    <button type="button" className={`check${r.done ? ' done' : ''}`} role="checkbox" aria-checked={r.done} disabled={!canEdit} title={r.done ? 'Done (tick to put it back)' : 'Tick it done'} onClick={() => tick(r)}>
+                    <button type="button" className={`check${r.done ? ' done' : ''}`} role="checkbox" aria-checked={r.done} aria-label={`${r.done ? 'Reopen' : 'Complete'} ${r.what}`} disabled={!canEdit} title={r.done ? 'Done (tick to put it back)' : 'Tick it done'} onClick={() => tick(r)}>
                       {r.done ? <Icon name="check" size={12} /> : null}
                     </button>
                     <span className={`tkrow-title${r.done ? ' is-done' : ''}`}>

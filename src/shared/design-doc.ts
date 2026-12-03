@@ -437,13 +437,15 @@ export function designAsk(kind: DesignKindInfo, content: BrandContent, brief: st
     // Include both ends of the record. Late decisions frequently supersede the opening update.
     const count = Math.min(content.blocks.length, 240);
     const allowance = Math.floor(MAX_BLOCK_CHARS / count) - 46;
-    lines.push('Source excerpts in document order. Some material is omitted. Qualify conclusions where the excerpts leave gaps.');
+    lines.push('Source excerpts in document order. You are seeing only excerpts, but Ironleaf can place each full original block. Return the listed reference as an empty <nv-block ref="bN"></nv-block> to include its complete content, including any links. Use the supporting evidence section for a long table in a report or proposal. Qualify conclusions where the excerpts leave gaps.');
     for (let j = 0; j < count; j++) {
       const i = count === 1 ? 0 : Math.round(j * (content.blocks.length - 1) / (count - 1));
-      const plain = forTheAi(content.blocks[i]).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      const block = forTheAi(content.blocks[i]);
+      const isTable = /<table\b/i.test(block);
+      const plain = block.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
       const half = Math.floor((allowance - 3) / 2);
       const excerpt = plain.length <= allowance ? plain : plain.slice(0, half) + ' … ' + plain.slice(-half);
-      lines.push(`b${i + 1}: ${excerpt}`);
+      lines.push(`<nv-block ref="b${i + 1}">${isTable ? 'Table excerpt: ' : ''}${excerpt}</nv-block>`);
     }
     return lines.join('\n');
   }
@@ -700,6 +702,7 @@ section.page.nv-evidence{gap:var(--sp-3)}
 .nv-evidence-body p{max-inline-size:130mm;text-wrap:pretty}
 .nv-evidence-body thead{display:table-header-group}
 .nv-evidence-body tbody tr{break-inside:avoid}
+.nv-evidence-body table.nv-table-continuation{table-layout:fixed}
 section.flow{page:flow;width:${w}mm;background:var(--paper);padding:16mm 16mm 18mm;break-after:page}
 section.flow .panel,section.flow .callout,section.flow .figures,section.flow figure,section.flow .bars,section.flow ol.steps>li{break-inside:avoid}
 /* Every printed page is the page's full width: a flow page's side margins are its own padding, never the page's
@@ -975,7 +978,7 @@ function paginateEvidence(){
   if(!D.evidence)return;
   const merged=joinSparseEvidence();
   const headingTags='h2,h3,h4,h5,h6';
-  for(const flow of root.querySelectorAll(':scope > section.flow.evidence')){
+  for(const [flowIndex,flow] of Array.from(root.querySelectorAll(':scope > section.flow.evidence')).entries()){
     const children=[];
     for(const node of flow.childNodes){
       if(node.nodeType===1)children.push(node);
@@ -990,6 +993,7 @@ function paginateEvidence(){
     function nextPage(){
       const page=document.createElement('section');
       page.className='page nv-evidence';
+      page.dataset.nvWordFlow=String(flowIndex);
       const head=document.createElement('header');
       head.className='nv-evidence-head';
       const label=document.createElement('p');
@@ -1035,6 +1039,25 @@ function paginateEvidence(){
       const tbody=table.tBodies[0];
       const sourceRows=Array.from(tbody.rows);
       if(sourceRows.length<2)continue;
+      // Size columns from the whole register before moving any of its records.
+      // A page with short descriptions should use the same grid as the next page.
+      const tableRows=Array.from(table.rows);
+      const columnCount=tableRows.reduce((most,row)=>Math.max(most,Array.from(row.cells).reduce((total,cell)=>total+cell.colSpan,0)),0);
+      const columnRow=tableRows.find(row=>row.cells.length===columnCount&&Array.from(row.cells).every(cell=>cell.colSpan===1));
+      if(columnRow&&!table.querySelector('colgroup')){
+        const widths=Array.from(columnRow.cells,cell=>cell.getBoundingClientRect().width);
+        const total=widths.reduce((sum,width)=>sum+width,0);
+        if(total>0){
+          const group=document.createElement('colgroup');
+          for(const width of widths){
+            const col=document.createElement('col');
+            col.style.width=(100*width/total)+'%';
+            group.append(col);
+          }
+          table.tHead.before(group);
+          table.classList.add('nv-table-continuation');
+        }
+      }
       const foot=table.tFoot;
       if(foot)foot.remove();
       const boundary=body.getBoundingClientRect().bottom;
@@ -1045,6 +1068,7 @@ function paginateEvidence(){
         continue;
       }
       const remaining=sourceRows.slice(firstSpill);
+      table.dataset.nvWordTable=String(index);
       const frame=table.cloneNode(true);
       frame.removeAttribute('id');
       for(const node of frame.querySelectorAll('[id]'))node.removeAttribute('id');
@@ -1057,15 +1081,17 @@ function paginateEvidence(){
       for(const row of remaining){
         const rows=part.tBodies[0];
         rows.append(row);
+        const lastRow=row===remaining.at(-1);
+        if(lastRow&&foot)part.append(foot);
         if(!fits(body)&&rows.rows.length>1){
           body=nextPage();
           part=frame.cloneNode(true);
           part.tBodies[0].append(row);
+          if(lastRow&&foot)part.append(foot);
           body.append(part);
           evidenceSplit++;
         }
       }
-      if(foot)part.append(foot);
     }
     flow.remove();
   }
@@ -1180,6 +1206,49 @@ function measure(pass){
 }
 settle().then(pickLogos).then(grow).then(fitFigures).then(paginateEvidence).then(function(){requestAnimationFrame(function(){requestAnimationFrame(function(){measure(0);});});});
 })();`;
+
+/** Read the composed pages for Word, rejoining evidence that was split for the physical PDF page size. */
+export const WORD_READ_JS = `(() => {
+  const sections=[];
+  let flow;
+  for(const page of document.querySelectorAll('#doc > section')){
+    const copy=page.cloneNode(true);
+    copy.querySelectorAll('nv-page-number, .nv-logo, .nv-logo-name').forEach(el=>el.remove());
+    for(const chart of copy.querySelectorAll('svg')){
+      const label=[chart.getAttribute('aria-label'),...Array.from(chart.querySelectorAll('text'),text=>text.textContent)].filter(Boolean).join(' · ');
+      const replacement=document.createElement(chart.dataset.wordImage?'img':'p');
+      if(chart.dataset.wordImage){
+        replacement.src=chart.dataset.wordImage;
+        replacement.alt=label;
+      }else replacement.textContent=label;
+      chart.replaceWith(replacement);
+    }
+    const id=copy.dataset.nvWordFlow;
+    if(id===undefined){
+      flow=undefined;
+      sections.push(copy);
+      continue;
+    }
+    const body=copy.querySelector(':scope > .nv-evidence-body');
+    if(flow?.id!==id){
+      flow={id,body,tables:new Map()};
+      sections.push(copy);
+    }
+    for(const table of body.querySelectorAll('table[data-nv-word-table]')){
+      const key=table.dataset.nvWordTable;
+      const original=flow.tables.get(key);
+      if(!original){
+        flow.tables.set(key,table);
+        continue;
+      }
+      for(const row of Array.from(table.tBodies[0].rows))original.tBodies[0].append(row);
+      if(table.tFoot)original.append(table.tFoot);
+      table.remove();
+    }
+    if(body!==flow.body)flow.body.append(...body.childNodes);
+  }
+  return sections.map(section=>section.innerHTML);
+})()`;
 
 export function designPage(d: DesignPageInput): string {
   const data = { layout: d.layout, blocks: d.blocks, logos: d.logos, brand: d.brandName, title: d.title, foot: d.foot, keepAll: d.keepAll, page: d.kind.page, asked: d.asked ?? d.blocks.length, fit: d.fit === true, blockers: DESIGN_EXPORT_BLOCKERS, evidence: d.kind.id === 'report' || d.kind.id === 'proposal', ...(d.kind.id === 'slides' ? { grow: { fs: TYPE_SCALE, sp: SPACE_SCALE } } : {}) };

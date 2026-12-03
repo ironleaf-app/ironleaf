@@ -3,6 +3,7 @@ import { weekShort } from '../../../../shared/weekly-updates';
 import { useEffect, useState } from 'react';
 import { productionStages, type ProductionBoard, type WeekChanges, type QuoteRow } from '../../../../shared/dashboard-workflows';
 import { openPath } from '../../state/actions';
+import { openModal } from '../../state/modals';
 import { getState, useApp } from '../../state/store';
 import { errorMessage } from '../../lib/errors';
 
@@ -26,7 +27,8 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
   const [current, setCurrent] = useState<{ key: string; value: Result }>();
   const [editionPath, chooseEdition] = useWorkflowFilter(JSON.stringify([root, 'edition']));
   const [project, chooseProject] = useWorkflowFilter(JSON.stringify([root, 'supplierProject']));
-  const key = JSON.stringify([root, pack, week, edition]);
+  const selectedWeek = pack === 'weekly' ? week : '';
+  const key = JSON.stringify([root, pack, selectedWeek, edition]);
   useEffect(() => {
     if (!root) return;
     let live = true;
@@ -36,7 +38,7 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
           pack === 'vendors'
             ? await window.nv.work.call<QuoteRow[]>('vendors', 'decision-board')
             : pack === 'weekly'
-              ? await window.nv.work.call<WeekChanges>('weekly', 'changes', week)
+              ? await window.nv.work.call<WeekChanges>('weekly', 'changes', selectedWeek)
               : await window.nv.pub.production(edition);
         if (live) {
           setCurrent({ key, value });
@@ -54,12 +56,11 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
       clearTimeout(t);
     };
   }, [key, revision, version]);
-  async function update(name: string, args: Record<string, unknown>) {
+  async function updateAssignment(args: Record<string, unknown>) {
     if (!root || busy || !getState().canEdit || getState().vault?.path !== root) return;
     setBusy(true);
     try {
-      if (name === 'quote_accept') await window.nv.work.call('vendors', 'accept-quote', args.quote);
-      else await window.nv.pub.assign(args);
+      await window.nv.pub.assign(args);
       refresh((v) => v + 1);
     } catch (e) {
       setError(errorMessage(e));
@@ -146,7 +147,7 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
                               {q.state}
                             </span>
                             {canEdit && ['Valid', 'Lapses soon', 'Requested'].includes(q.state) && (
-                              <button className="btn" disabled={busy} onClick={() => void update('quote_accept', { quote: q.path })}>
+                              <button type="button" className="btn" onClick={() => openModal({ kind: 'dashboard-action', request: { kind: 'run', pack: 'vendors', name: 'quote_accept', args: { quote: q.path } } })}>
                                 Accept quote
                               </button>
                             )}
@@ -246,7 +247,7 @@ export function PackWorkflow({ pack, edition }: { pack: Pack; edition?: string }
                                 onSubmit={(e) => {
                                   e.preventDefault();
                                   const form = new FormData(e.currentTarget);
-                                  void update('publication_piece_assign', {
+                                  void updateAssignment({
                                     edition: ed.path,
                                     piece: p.id,
                                     stage: form.get('stage'),

@@ -9,11 +9,50 @@
 // what a Full control agent makes.
 
 import type { AgentToolDef } from './agent-access';
+import { ALL_LAYOUTS, CHART_TYPES, FILTER_OPS, VIEW_PROPERTY_KINDS } from './views';
 
 const S = (description: string) => ({ type: 'string', description });
 const N = (description: string) => ({ type: 'number', description });
 const B = (description: string) => ({ type: 'boolean', description });
 const PROJECT = S('The project’s name as projects_list gives it (or its path).');
+const SAVED_VIEW = S('Exact path to the saved view, ending in .view.json or .base.');
+const VIEW_PART = S('Name of the view inside a .base file. Omit for a file with one view.');
+const VIEW_SETTINGS = {
+  source: {
+    type: 'object', description: 'Show all notes, a folder’s notes, or notes with a tag. Use the exact folder path or tag as value.',
+    properties: { kind: { type: 'string', enum: ['all', 'folder', 'tag'] }, value: S('Folder path or tag.') },
+    required: ['kind'], additionalProperties: false,
+  },
+  layout: { type: 'string', enum: ALL_LAYOUTS },
+  columns: { type: 'array', maxItems: 60, items: S('A note property or built-in field. The note name is always shown.') },
+  filters: {
+    type: 'array', maxItems: 20, description: 'Replace the view’s local filters. An empty list clears them. Omit to preserve them.',
+    items: {
+      type: 'object', properties: {
+        prop: S('Property or field. Use an empty string for a formula expression.'),
+        op: { type: 'string', enum: FILTER_OPS },
+        value: S('Value to compare, or the expression for matches. Leave out for empty or not-empty.'),
+      }, required: ['prop', 'op'], additionalProperties: false,
+    },
+  },
+  groupBy: S('Property whose values form a board’s columns. Pass an empty string to clear.'),
+  dateProp: S('Date property for a calendar or timeline. Pass an empty string to clear.'),
+  endProp: S('End date property for a timeline. Pass an empty string to clear.'),
+  placeProp: S('Location property for a map. Pass an empty string to clear.'),
+  chart: {
+    type: 'object',
+    properties: {
+      type: { type: 'string', enum: CHART_TYPES }, by: S('Field that supplies the categories or dates.'),
+      measure: S('Use count or a numeric property.'), agg: { type: 'string', enum: ['sum', 'avg'] },
+      target: S('Optional numeric property to compare with the measure.'),
+    },
+    required: ['type', 'by', 'measure'], additionalProperties: false,
+  },
+  sort: {
+    type: 'array', maxItems: 8, description: 'Ordering, with the first property taking priority. An empty list clears ordering.',
+    items: { type: 'object', properties: { prop: S('Property or field.'), dir: { type: 'string', enum: ['asc', 'desc'] } }, required: ['prop', 'dir'], additionalProperties: false },
+  },
+};
 const CANVAS = S('The canvas’s path in the library, ending in .canvas (a project’s own canvas is Projects/<Name>/<Name>.canvas).');
 const CARD = {
   type: 'object',
@@ -50,6 +89,11 @@ export const READ_EXTRA_TOOLS: AgentToolDef[] = [
    input:{query:S('Feature, pack or workflow to look up. Omit to browse.'),offset:N('Continue from nextOffset in the previous result.')} },
 
   {
+    name: 'saved_view_get', title: 'Read a saved view', level: 'read', readOnly: true,
+    description: 'Read a saved view’s source, layout, visible columns, filters and declared property types. An explicit Base view name selects that view.',
+    input: { path: SAVED_VIEW, part: VIEW_PART }, required: ['path'],
+  },
+  {
     name: 'canvas_get',
     title: 'Read a canvas',
     level: 'read',
@@ -70,12 +114,16 @@ export const READ_EXTRA_TOOLS: AgentToolDef[] = [
 ];
 
 /** The tools only Full control has. */
-const DASHBOARD_SOURCES = {type:'array',minItems:1,maxItems:60,items:{type:'object',required:['kind','value'],properties:{kind:{type:'string',enum:['project','file','pack','folder','tag','budget']},metric:S('Optional read-only pack operation with no required input, for an on-demand insight.'),value:S('Project name or path, file or folder path, pack id, tag, or finance for budgets.')},additionalProperties:false}};
+const DASHBOARD_ACTIONS = { type: 'array', items: S('Name of a supported local action in this pack.'), description: 'Actions to pin for the person to open and review. An empty list clears the pins.' };
+const DASHBOARD_SOURCES = {type:'array',minItems:1,maxItems:60,items:{type:'object',required:['kind','value'],properties:{kind:{type:'string',enum:['project','file','pack','folder','tag','budget']},metric:S('Optional read-only pack operation with no required input, for an on-demand insight.'),actions:DASHBOARD_ACTIONS,value:S('Project name or path, file or folder path, pack id, tag, or finance for budgets.')},additionalProperties:false}};
 
 export const FULL_TOOLS: AgentToolDef[] = [
   {name:'dashboard_add_sources', title:'Add live dashboard sources', level:'full',
    description:'Add live source panels and their connections to an existing dashboard or canvas, preserving the layout and contents of existing cards.',
    input:{canvas:CANVAS,sources:DASHBOARD_SOURCES},required:['canvas','sources']},
+  {name:'dashboard_configure_actions', title:'Pin dashboard actions', level:'full',
+   description:'Set the pinned local actions of an existing dashboard pack card. Use canvas_get for its card id and supported action names. A person can open a pinned action, fill its fields and apply it.',
+   input:{canvas:CANVAS,card:S('The exact pack card id from canvas_get.'),actions:DASHBOARD_ACTIONS},required:['canvas','card','actions']},
 
   {name:'dashboard_create', title:'Build a dashboard', level:'full',
    description:'Compose a named dashboard from live project, pack, budget, folder, tag and file sources. Project sources become linked status, action and risk/date panels. The saved dashboard is also its editable canvas. Read it with canvas_get, then use canvas_add, canvas_change and canvas_remove.',
@@ -83,6 +131,33 @@ export const FULL_TOOLS: AgentToolDef[] = [
      sources:DASHBOARD_SOURCES},
    required:['name','sources']},
 
+  {
+    name: 'saved_view_create', title: 'Create a saved view', level: 'full',
+    description: 'Make a live view in Views, optionally with typed fields for its table or form. It uses existing notes without moving or rewriting them. Read the saved view back with saved_view_get.',
+    input: {
+      name: S('The view’s name without the folder or extension.'), format: { type: 'string', enum: ['ironleaf', 'base'] },
+      ...VIEW_SETTINGS,
+      properties: {
+        type: 'array', maxItems: 60, items: {
+          type: 'object', properties: { name: S('Property name in the note.'), kind: { type: 'string', enum: VIEW_PROPERTY_KINDS } },
+          required: ['name', 'kind'], additionalProperties: false,
+        },
+      },
+    },
+    required: ['name', 'source'],
+  },
+  {
+    name: 'saved_view_configure', title: 'Configure a saved view', level: 'full',
+    description: 'Change the source, layout, columns, filters or order of a saved view. Omitted choices are preserved. Use saved_view_get first to identify the exact Base view and its settings.',
+    input: { path: SAVED_VIEW, part: VIEW_PART, ...VIEW_SETTINGS },
+    required: ['path'],
+  },
+  {
+    name: 'saved_view_set_property', title: 'Define a saved view property', level: 'full',
+    description: 'Add a typed field, or change how a field is edited, in a saved view. Read it with saved_view_get first and pass the exact Base view name when a file has several. Records keep their existing values. Use note_set_properties to fill values in a record.',
+    input: { path: SAVED_VIEW, part: VIEW_PART, name: S('Property name in the note.'), kind: { type: 'string', enum: ['text', 'number', 'date', 'checkbox', 'relation'] } },
+    required: ['path', 'name', 'kind'],
+  },
   // ── Notes and folders ──
   {
     name: 'note_write',

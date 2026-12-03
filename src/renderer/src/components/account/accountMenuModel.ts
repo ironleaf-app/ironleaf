@@ -81,7 +81,7 @@ export function updateHint(update: UpdateState | null): string | undefined {
   if (!update || !a) return undefined;
   if (update.stage === 'ready') return 'Restart to update';
   if (update.stage === 'downloading' || update.stage === 'verifying') return 'Downloading';
-  return a.dismissed ? undefined : 'Update available';
+  return !update.enabled || a.dismissed ? undefined : 'Update available';
 }
 
 /** The menu's rows, top to bottom (the header with the name, email and plan is drawn above them when signed in). */

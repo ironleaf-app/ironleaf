@@ -680,6 +680,7 @@ class Writer {
     const cols = Math.max(...kept.map((r) => r.cells.reduce((a, c) => a + span(c), 0)));
     const body = kept.filter((r) => !r.head);
     const words = (c: El) => textOf(c).replace(/\s+/g, ' ').trim();
+    const cellInset = 120;
     // Which columns hold numbers (every filled body cell a number), for right alignment.
     const colCells = (k: number) =>
       body.map((r) => {
@@ -699,19 +700,33 @@ class Writer {
       return checked.length > 0 && checked.every((c) => NUMERIC.test(words(c)));
     });
     // Column widths from how much each holds: numbers narrow, words wider.
-    const weight = Array.from({ length: cols }, (_, k) => {
+    const columns = Array.from({ length: cols }, (_, k) => {
       let most = 0;
+      let headingWord = 0;
+      let number = 0;
       for (const r of kept) {
         let at = 0;
         for (const c of r.cells) {
-          if (at === k && span(c) === 1) most = Math.max(most, Math.min(60, words(c).length));
+          if (at === k && span(c) === 1) {
+            const text = words(c);
+            most = Math.max(most, Math.min(60, text.length));
+            if (r.head) {
+              for (const word of text.split(' ')) headingWord = Math.max(headingWord, word.length);
+            } else if (numeric[k]) number = Math.max(number, text.length);
+          }
           at += span(c);
         }
       }
-      return numeric[k] ? Math.max(5, Math.min(14, most)) + 3 : Math.max(8, Math.min(48, most)) + 4;
+      // Make room for short header words and numeric values before distributing the rest.
+      const minimum = cellInset * 2 + Math.max(Math.min(headingWord, 18) * 110, Math.min(number, 16) * 120);
+      const additional = numeric[k] ? 0 : Math.max(0, cellInset * 2 + Math.min(48, most) * 100 - minimum);
+      return { minimum, additional };
     });
-    const sum = weight.reduce((a, b) => a + b, 0);
-    const widths = weight.map((w) => Math.round((w / sum) * TEXT_W));
+    const desired = columns.reduce((total, col) => total + col.additional, 0);
+    const reserved = columns.reduce((total, col) => total + col.minimum, 0);
+    const spare = Math.max(0, TEXT_W - reserved);
+    const scale = Math.min(1, TEXT_W / reserved);
+    const widths = columns.map(({ minimum, additional }) => Math.round(minimum * scale + (desired > 0 ? additional / desired : 1 / cols) * spare));
     widths[widths.length - 1] += TEXT_W - widths.reduce((a, b) => a + b, 0);
     const light = { style: BorderStyle.SINGLE, size: 4, color: this.p.line };
     const tableRows = kept.map((r, ri) => {
@@ -734,7 +749,7 @@ class Writer {
           width: { size: w, type: WidthType.DXA },
           verticalAlign: r.head ? VerticalAlignTable.BOTTOM : VerticalAlignTable.TOP,
           shading: r.head ? { type: ShadingType.CLEAR, color: 'auto', fill: this.p.accent } : undefined,
-          margins: { top: r.head ? 90 : 80, bottom: r.head ? 90 : 80, left: 120, right: 120 },
+          margins: { top: r.head ? 90 : 80, bottom: r.head ? 90 : 80, left: cellInset, right: cellInset },
           borders: {
             top: isTotal ? { style: BorderStyle.SINGLE, size: 8, color: this.p.ink } : r.head ? none : light,
             bottom: lastRow ? { style: BorderStyle.SINGLE, size: isTotal ? 8 : 6, color: isTotal ? this.p.ink : this.p.line } : r.head ? none : light,

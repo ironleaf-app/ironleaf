@@ -524,7 +524,7 @@ function SiteDeviceTrow({ d, m, canEdit }: { d: Device; m: SitesView; canEdit: b
       </span>
       <button type="button" onClick={open} className="t" title={d.name} style={{ border: 0, background: 'none', padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
         {d.name}
-        {what ? ` · ${what}` : ''}
+        {what && what !== d.name ? ` · ${what}` : ''}
       </button>
       <span className="end">
         <span className="meta">{[d.serial || d.assetTag, d.warranty ? `warranty to ${warrantyShort(d.warranty)}` : d.assigned ? `${d.assigned}’s care` : d.room].filter(Boolean).join(' · ')}</span>
@@ -614,6 +614,8 @@ function SitePage({ s, m, canEdit }: { s: Site; m: SitesView; canEdit: boolean }
   const panels = [...new Set(s.patch.map((p) => p.switch).filter(Boolean))];
   const panel = panels.length === 1 ? panels[0] : null;
   const photos = here.reduce((n, d) => n + d.photos.length, 0);
+  const linkedProjects = m.projects.filter((project) => project.name === s.project);
+  const linkedProject = linkedProjects.length === 1 ? linkedProjects[0] : undefined;
   const prop = (field: string) => (v: string) => save({ kind: 'site', path: s.path, field, value: v });
   const toggle = (row: number) => setOpenRooms((t) => (t.has(row) ? new Set([...t].filter((x) => x !== row)) : new Set([...t, row])));
   const togglePatch = (row: number) => setOpenPatch((t) => (t.has(row) ? new Set([...t].filter((x) => x !== row)) : new Set([...t, row])));
@@ -745,6 +747,11 @@ function SitePage({ s, m, canEdit }: { s: Site; m: SitesView; canEdit: boolean }
           <span className="k">Project</span>
           <span className="v">
             <Inline value={s.project} label="Project" kind="choice" options={['', ...m.projects.map((p) => p.name)]} placeholder="Link a project" canEdit={canEdit} onSave={prop('project')} />
+            {linkedProject && (
+              <button type="button" className="text-button" onClick={() => A.openPath(linkedProject.path, { where: 'current', reuse: true })}>
+                Open project
+              </button>
+            )}
           </span>
         </div>
         <div className="prow">
@@ -798,7 +805,7 @@ export function SitesPage({ tab }: { tab: W.TabState }) {
   const modules = useModules();
   const sections = SITES.sections.filter((s) => (s.id !== 'patch' || partOn(modules, 'sites', 'patch')) && (s.id !== 'lifecycle' || partOn(modules, 'sites', 'lifecycle')));
   const { section, detail } = placeOf(tab, SITES, sections);
-  const { data: m, error } = useWork<SitesView>('sites');
+  const { data: m, error, refreshing } = useWork<SitesView>('sites');
   const records = useMemo(() => (m ? siteRecords(m) : []), [m]);
   const [status, setStatus] = useState('all');
   const ctx = useWorkCtx('sites', records, {
@@ -826,9 +833,9 @@ export function SitesPage({ tab }: { tab: W.TabState }) {
         <div className="nv-page full p87">
           <p className="rm-failed">{error}</p>
         </div>
-      ) : !m ? (
+      ) : !m || (detail && !site && refreshing) ? (
         <div className="nv-page full p87">
-          <div className="view-loading" />
+          <div className="view-loading" role="status" aria-label="Loading site" />
         </div>
       ) : detail ? (
         site ? (

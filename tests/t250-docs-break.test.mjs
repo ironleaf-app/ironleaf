@@ -55,7 +55,7 @@ const pdf = (title, line) => {
   out += `xref\n0 6\n0000000000 65535 f \n` + offsets.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('') + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
   return Buffer.from(out, 'latin1');
 };
-const bigPdf = (pages) => {
+const bigPdf = (pages, linksOn) => {
   const objs = ['<< /Type /Catalog /Pages 2 0 R >>', ''];
   const kids = [];
   for (let i = 0; i < pages; i++) {
@@ -71,7 +71,17 @@ const bigPdf = (pages) => {
   const finalKids = [];
   for (let i = 0; i < pages; i++) finalKids.push(`${4 + i * 2} 0 R`);
   objs[1] = `<< /Type /Pages /Kids [${finalKids.join(' ')}] /Count ${pages} >>`;
-  for (let i = 0; i < pages; i++) objs[3 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`;
+  for (let i = 0; i < pages; i++) {
+    const links = i + 1 === linksOn
+      ? ` /Annots [${objs.length + 1} 0 R ${objs.length + 2} 0 R ${objs.length + 3} 0 R]`
+      : '';
+    objs[3 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R${links} >>`;
+    if (links) objs.push(
+      '<< /Type /Annot /Subtype /Link /Rect [70 765 170 788] /A << /S /URI /URI (https://example.com/record) >> >>',
+      '<< /Type /Annot /Subtype /Link /Rect [70 720 170 750] /Dest [4 0 R /Fit] >>',
+      '<< /Type /Annot /Subtype /Link /Rect [70 680 170 710] /A << /S /URI /URI (ftp://example.com/record) >> >>',
+    );
+  }
   let out = '%PDF-1.4\n';
   const offsets = [0];
   objs.forEach((o, i) => { offsets.push(Buffer.byteLength(out)); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
@@ -93,7 +103,8 @@ async function harness() {
     w(FLAG, `---\ntype: project\nstatus: active\nowner: Alex Chen\n---\n# Harbourline Cart Fix\n\n## Summary\n\nThe cart fix.\n\n## What's next\n\n- [ ] Ring the bank — Alex Chen\n\n## Documents\n\n- \`Docs/Kept.pdf\` — Shopfit contract\n- \`Docs/Empty.pdf\` — Empty scan\n- \`Docs/Gone.pdf\` — Deleted file\n- \`Docs/Big.pdf\` — Long report\n\n## Notes\n\nKept.\n`);
     w('Docs/Kept.pdf', pdf('Shopfit Contract', 'Signed by June Park.'));
     w('Docs/Empty.pdf', Buffer.alloc(0));
-    w('Docs/Big.pdf', bigPdf(300));
+    w('Docs/Big.pdf', bigPdf(300, 287));
+    w('Docs/Report reading guide.md', '# Report reading guide\n\n[[Docs/Big.pdf#page=287|Read the final review]]\n');
     w('Docs/Draft quote.md', `---\ntype: quote\nproject: ${FLAG}\ndoc_status: draft\n---\n# Draft quote\n\nTwelve hundred dollars fitted.\n`);
     w('Docs/Chain v1.md', `---\ntype: contract\nproject: ${FLAG}\n---\n# Chain v1\n\nFirst.\n`);
     w('Docs/Chain v2.md', `---\ntype: contract\nproject: ${FLAG}\nreplaces: "[[Docs/Chain v1]]"\n---\n# Chain v2\n\nSecond.\n`);
@@ -176,6 +187,26 @@ test('a 300-page PDF opens and pages', { timeout: 300000 }, async () => {
   assert.equal(count, 300, 'all 300 pages lay out');
   const first = await h.browser.ev(`!!document.querySelector('.pdfv-page canvas')`);
   assert.ok(first, 'the first page draws');
+  await openNote(h, 'Report reading guide');
+  const link = `[...document.querySelectorAll('a.internal-link, .cm-nv-wikilink')].find(el => el.textContent.trim() === 'Read the final review')`;
+  assert.ok(await waitFor(h, `!!(${link})`, 8000), 'the linked page is available from the source note');
+  try {
+    await tap(h, link);
+    await h.browser.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await waitFor(h, `document.querySelector('.pdfv-pageno-field')?.value === '287' &&
+      document.querySelector('.pdfv-page[data-page="287"].is-drawn canvas:not(.is-back)')?.width > 0`, 15000), 'the linked page survives remeasuring the reader');
+    const sheet = '.pdfv-page[data-page="287"]';
+    const source = `${sheet} a.pdfv-link[href="https://example.com/record"][target="_blank"]`;
+    assert.ok(await waitFor(h, `!!document.querySelector(${JSON.stringify(source)})`, 5000), 'exported link is accessible at its own location');
+    assert.equal(await h.browser.ev(`document.querySelectorAll('${sheet} .pdfv-link').length`), 2, 'only supported destinations are interactive');
+    await tap(h, "document.querySelector('button[aria-label=\"Clip a picture\"]')");
+    assert.equal(await h.browser.ev(`document.querySelectorAll('${sheet} .pdfv-link').length`), 0, 'links leave the page available for clipping');
+    await tap(h, "document.querySelector('button[aria-label=\"Clip a picture\"]')");
+    await tap(h, `document.querySelector('${sheet} button.pdfv-link')`);
+    assert.ok(await waitFor(h, "document.querySelector('.pdfv-pageno-field')?.value === '1'", 5000), 'the PDF’s own page link returns to the first page');
+  } finally {
+    await h.browser.send('Emulation.clearDeviceMetricsOverride');
+  }
 });
 
 test('a version chain with a link missing neither crashes nor doubles', { timeout: 300000 }, async () => {

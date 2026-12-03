@@ -6,6 +6,7 @@ import { createElement, Fragment, type ComponentType } from 'react';
 import { moduleInfo, moduleOn } from '../../../../shared/life-modules';
 import { EmptyState } from '../../components/EmptyState';
 import type { IconName } from '../../components/Icon';
+import { openSettings } from '../../state/actions';
 import { moduleOfTab, useModules } from '../../state/modules';
 import type * as W from '../../state/workspace';
 import { FamilyPage } from './FamilyPage';
@@ -67,7 +68,14 @@ export function ModulePage({ tab }: ModulePageProps) {
   const Page = MODULE_PAGES[id];
   const header = id === 'meetings' && on ? null : createElement(ViewHeader, { tab });
   if (!info || !on) return createElement(Fragment, null, header,
-    createElement(EmptyState, { icon: 'layers', title: info ? `${info.name} is switched off` : 'This module isn’t here', line: info ? 'Open Pack settings to switch it on. Everything it holds is kept.' : 'It may have been removed.' }));
+    createElement('div', { className: 'nv-page-scroll' },
+      createElement(EmptyState, {
+        icon: 'layers',
+        title: info ? `${info.name} is switched off` : 'This pack isn’t here',
+        line: info ? 'Everything it holds is kept.' : 'It may have been removed.',
+        action: info ? { label: 'Open pack settings', icon: 'settings', run: () => openSettings('packs', 'current', info.name) } : undefined,
+      }),
+    ));
   if (!Page) return createElement(EmptyState, { icon: info.icon as IconName, title: info.name, line: 'Its page is coming in a later version.' });
   // Inside its page: empty places lead with how it fills itself. The pack's tour is mounted with no link (8.7 round 2):
   // its ⋯ menu, the command list and Settings open it (the classic shells keep their own link under the title).

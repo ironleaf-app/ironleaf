@@ -239,6 +239,10 @@ test('Export vault → Import vault into a new vault on another PC: every file t
   livedIn(a, 5);
   put(path.join(a, '.neuralvault', 'views', 'board.json'), '{"kept":true}');
   put(path.join(a, 'Big', 'scan.pdf'), Buffer.alloc(300_000, 7));
+  put(path.join(a, 'Boards', 'Kitchen.canvas'), JSON.stringify({ nodes: [{ id: 'n', type: 'file', file: 'Notes/Call 1.md', x: 0, y: 0, width: 320, height: 160 }], edges: [] }));
+  put(path.join(a, 'Views', 'Calls.view.json'), JSON.stringify({ source: { kind: 'folder', value: 'Notes' }, formulas: { cost: 'price * count' } }));
+  put(path.join(a, 'Views', 'Calls.base'), 'filters: \'file.inFolder("Notes")\'\nviews: [{ name: Calls, type: table }]\n');
+  put(path.join(a, 'Views', 'Calls.csv'), 'Title,Length\nCall 1,10\n');
   put(path.join(a, 'Empty.md'), '');
   put(path.join(a, 'Ünïcode — notes', 'Café.md'), '# Café\n\nFlat white.\n');
   const id = await H.ensureIdentity(a);
@@ -382,6 +386,73 @@ test('notes from another app: Markdown, HTML and CSV exports become notes in a f
   const contacts = readFileSync(path.join(vault, 'Evernote export', 'Contacts.md'), 'utf8');
   assert.match(contacts, /^# Contacts\n\n\| Name \| Phone \| Notes \|\n\| --- \| --- \| --- \|\n\| Ana \| 0400 000 000 \| Likes tea, not coffee \|/);
   assert.equal(readFileSync(path.join(vault, 'Evernote export', 'Plain.md'), 'utf8'), '# Plain\n\nAlready Markdown.\n');
+});
+
+test('an imported workspace follows its own records, saved views and canvas, and reports incompatible rules', async () => {
+  const root = path.join(work, 'workspace-import');
+  const source = path.join(root, 'Archive');
+  const vault = path.join(root, 'Ironleaf');
+  const task = 'Orders/First order.md';
+  const summary = 'Notes/Workshop.md';
+  const canvas = 'Boards/Workshop.canvas';
+  const savedView = 'Views/Orders.view.json';
+  const base = 'Views/Orders.base';
+  put(path.join(vault, task), '# Another record already in this vault\n');
+  put(path.join(vault, 'First order.md'), '# Root duplicate\n');
+  put(path.join(source, task), '# First order\n\n## Receipt\n\n- [ ] Receive the stock\n');
+  const note = `---\nOrder: '[[Orders/First order|Order]]'\n---\n# Workshop\n\n[[Orders/First order#Receipt|Receipt]]\n[[First order|Short link]]\n[Read order](Orders/First%20order.md#Receipt)\n![[Views/Orders.base#Pending]]\n\n\`[[Orders/First order]]\`\n`;
+  put(path.join(source, summary), note);
+  const view = { version: 1, source: { kind: 'folder', value: 'Orders' }, layout: 'table', filters: [{ prop: 'status', op: 'is', value: 'pending' }], formulas: { total: 'price * qty' }, rollups: { spend: { relation: 'Order', field: 'total', op: 'sum' } }, futureField: 'kept' };
+  put(path.join(source, savedView), JSON.stringify(view));
+  put(path.join(source, base), [
+    '# Track the orders',
+    'filters:',
+    '  and: [\'file.inFolder("Orders")\', \'file.folder == note.sourceFolder\']',
+    'formulas:',
+    "  tax: 'price * 0.1'",
+    "  incomplete: '1 +'",
+    'views:',
+    '  - name: Pending',
+    '    type: table',
+    '    filters:',
+    '      and: [\'file.inFolder("Orders")\', \'status == "pending"\']',
+    '  - name: Receipts',
+    '    type: table',
+    '    filters: \'file.inFolder("Orders")\'',
+  ].join('\n'));
+  const board = { nodes: [
+    { id: 'a', type: 'file', file: task, x: 0, y: 0, width: 300, height: 170, subpath: '#Receipt' },
+    { id: 'b', type: 'text', text: '![[Views/Orders.base#Pending]]', x: 450, y: 0, width: 360, height: 200 },
+  ], edges: [{ id: 'link', fromNode: 'b', toNode: 'a' }], custom: 'kept' };
+  put(path.join(source, canvas), JSON.stringify(board));
+  put(path.join(source, 'Views', 'Orders.csv'), 'Reference,Quantity\n"First, second",3\n');
+  const src = await H.readImport(source, vault, { tempDir: path.join(root, 'temp') });
+  const imported = await H.importInto(vault, src, { targetIsNew: false });
+  const text = (rel) => readFileSync(path.join(vault, 'Archive', rel), 'utf8');
+  const words = text(summary);
+  assert.ok(words.includes('[[Archive/Orders/First order|Order]]'), 'relation property');
+  assert.ok(words.includes('[[Archive/Orders/First order#Receipt|Receipt]]'), 'wiki heading and alias');
+  assert.ok(words.includes('[[Archive/Orders/First order|Short link]]'), 'a unique source name stays with the import');
+  assert.ok(words.includes('[Read order](../Orders/First%20order.md#Receipt)'), 'portable Markdown link');
+  assert.ok(words.includes('![[Archive/Views/Orders.base#Pending]]'), 'named live view');
+  assert.ok(words.includes('`[[Orders/First order]]`'), 'code example unchanged');
+  assert.deepEqual(JSON.parse(text(savedView)), { ...view, source: { kind: 'folder', value: 'Archive/Orders' } });
+  assert.equal(text(base).match(/file\.inFolder\("Archive\/Orders"\)/g)?.length, 3, 'the global and both named Base folder filters follow the imported source');
+  assert.ok(text(base).includes('# Track the orders') && text(base).includes('price * 0.1'));
+  const importedBoard = JSON.parse(text(canvas));
+  assert.equal(importedBoard.nodes[0].file, `Archive/${task}`);
+  assert.equal(importedBoard.nodes[0].subpath, '#Receipt');
+  assert.equal(importedBoard.nodes[1].text, '![[Archive/Views/Orders.base#Pending]]');
+  assert.deepEqual(importedBoard.edges, board.edges);
+  assert.equal(importedBoard.custom, 'kept');
+  assert.equal(text('Views/Orders.csv'), 'Reference,Quantity\n"First, second",3\n');
+  assert.match(text('Views/Orders.md'), /\| First, second \| 3 \|/);
+  assert.deepEqual(imported.review?.map((file) => file.rel), ['Archive/Views/Orders.base']);
+  assert.match(imported.review[0].why, /folder paths.*incomplete/);
+  assert.equal(readFileSync(path.join(vault, task), 'utf8'), '# Another record already in this vault\n');
+  assert.equal(readFileSync(path.join(source, summary), 'utf8'), note, 'the source stays intact');
+  const again = await H.importInto(vault, src, { targetIsNew: false });
+  assert.deepEqual([again.added, again.merged.length, again.keptApart.length], [0, 0, 0]);
 });
 
 test('a zip of one folder (as Windows’ Send to › Compressed folder makes it) imports that folder; a name climbing out is never written', async () => {

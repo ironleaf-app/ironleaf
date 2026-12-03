@@ -215,8 +215,8 @@ test('history per workstream with trends, due on its day, and the update as text
   assert.match(html, /color:#0f766e/);
   // A workstream's project, surely or not at all.
   const projects = [{ path: 'P/Harbour Studio Relocation.md', name: 'Harbour Studio Relocation' }, { path: 'P/Spring Festival North.md', name: 'Spring Festival North' }, { path: 'P/Spring Festival South.md', name: 'Spring Festival South' }];
-  assert.equal(W.sureProject('Studio Relocation', projects), 'Harbour Studio Relocation');
-  assert.equal(W.sureProject('Seed Library', [{ path: 'P/Seed Library (Front Back)/Seed Library (Front Back).md', name: 'Seed Library (Front/Back)' }]), 'Seed Library (Front Back)', 'linked by its file’s name, never a slash');
+  assert.equal(W.sureProject('Studio Relocation', projects), 'P/Harbour Studio Relocation');
+  assert.equal(W.sureProject('Seed Library', [{ path: 'P/Seed Library (Front Back)/Seed Library (Front Back).md', name: 'Seed Library (Front/Back)' }]), 'P/Seed Library (Front Back)/Seed Library (Front Back)', 'linked by the exact path on disk');
   assert.equal(W.sureProject('Spring Festival', projects), '', 'two equally likely: never a guess');
   assert.equal(W.suggestProjects('SF 2027', [{ path: 'a', name: 'Spring Festival 2027' }])[0].name, 'Spring Festival 2027', 'initials count');
 });
@@ -853,6 +853,86 @@ test('one meeting hands reviewed words to Weekly and retries only unfinished rec
       assert.equal(Buffer.from(draft.data.split('\r\n\r\n')[1].trim(), 'base64').toString(), 'The reviewed message.');
     }
   } finally { rmSync(v.dir, { recursive: true, force: true }); }
+});
+
+test('assistant handoff saves reviewed follow-up once and respects both sides of the access boundary', async () => {
+  const meeting = 'Meetings/Main/Studio review.md';
+  const hidden = 'Meetings/Other/Studio review.md';
+  const prior = 'Weekly Updates/Weekly update 2026-10-12.md';
+  const draft = 'Weekly Updates/Weekly update 2026-10-19.md';
+  const note = '---\ntype: meeting\ndate: 2026-10-24\n---\n# Studio review\n';
+  const v = setup({
+    [meeting]: note,
+    [hidden]: note.replace('type: meeting', 'type: meeting\nsensitivity: personal'),
+    [prior]: '---\ntype: weekly-update\nweek: 2026-10-12\nsensitivity: personal\n---\n## A restricted workstream\n',
+  }, { meetings: { on: true }, weekly: { on: true } });
+  const bot = gateFor(v.index, 'neuralbot', 'Chat bot', S.sensitivity.emptyStore());
+  const handoff = (source) => v.w.callTool('weekly_add_meeting_review', {
+    meeting: source, reviewed_text: 'Send the revised map.',
+  }, bot);
+  try {
+    assert.equal((await handoff(hidden)).isError, true);
+    assert.equal(v.index.get(draft), undefined);
+    const created = await handoff(meeting);
+    assert.match(created.text, /Added the reviewed follow-up/);
+    assert.ok(v.read(draft).includes(meeting));
+    assert.match(v.read(draft), /Send the revised map/);
+    assert.doesNotMatch(v.read(draft), /A restricted workstream|Meetings\/Other/);
+    const edited = v.read(draft).replace('Send the revised map.', 'The map was sent.');
+    v.write(draft, edited);
+    assert.match((await handoff(meeting)).text, /already in this week/);
+    assert.equal(v.read(draft), edited);
+    v.write(draft, edited.replace('type: weekly-update', 'type: weekly-update\nsensitivity: personal'));
+    const locked = v.read(draft);
+    assert.equal((await handoff(meeting)).isError, true);
+    assert.equal(v.read(draft), locked);
+  } finally {
+    rmSync(v.dir, { recursive: true, force: true });
+  }
+});
+
+test('Weekly keeps project identities through handoff, reload, comparison and project tiles', async () => {
+  const north = 'Projects/North/Studio.md';
+  const south = 'Projects/South/Studio.md';
+  const first = 'Meetings/North review.md';
+  const second = 'Meetings/South review.md';
+  const project = '---\ntype: project\nstatus: active\n---\n# Studio\n';
+  const meeting = (name, path) => '---\ntype: meeting\ndate: 2026-10-24\nproject: "[[' + path + '|Studio]]"\n---\n# ' + name + '\n';
+  const v = setup({
+    [north]: project,
+    [south]: project,
+    [first]: meeting('North review', north),
+    [second]: meeting('South review', south),
+  }, { meetings: { on: true }, weekly: { on: true } });
+  try {
+    const { path: week } = await v.op('weekly', 'meeting-review', first, 'North approved.');
+    const handoff = await v.w.callTool('weekly_add_meeting_review', { meeting: second, reviewed_text: 'South approved.' });
+    assert.match(handoff.text, /Added the reviewed follow-up/);
+    const reloaded = S.weeklyUpdates.readWeekly(week, v.read(week));
+    assert.deepEqual(reloaded.sections.map((section) => section.project), ['Projects/North/Studio', 'Projects/South/Studio']);
+    assert.deepEqual(reloaded.sections.map((section) => section.progress), [['North approved.'], ['South approved.']]);
+    assert.equal(S.weeklyUpdates.writeWeekly(reloaded, v.read(week)), v.read(week));
+    const catalogue = [{ path: north, name: 'Studio' }, { path: south, name: 'Studio' }];
+    assert.equal(S.weeklyUpdates.linkedWeeklyProject('Studio', catalogue), undefined);
+    assert.equal(S.weeklyUpdates.linkedWeeklyProject('Projects/South/Studio', catalogue)?.path, south);
+    const diff = await v.op('weekly', 'changes', '2026-10-19');
+    assert.deepEqual(diff.streams.map((section) => section.project), [north, south]);
+    for (const [path, place] of [[north, 'North'], [south, 'South']]) {
+      const { tile } = await v.op('weekly', 'project', path);
+      assert.equal(tile.rows.length, 1);
+      assert.ok(tile.rows[0].sub.includes(place));
+    }
+    const renamed = 'Meetings/Updated north review.md';
+    v.write(renamed, v.read(first));
+    rmSync(path.join(v.dir, first));
+    v.index.delete(first);
+    v.write(week, v.read(week).replace(first, renamed));
+    const renamedDraft = v.read(week);
+    assert.equal((await v.op('weekly', 'meeting-review', renamed, 'North approved.')).added, false);
+    assert.equal(v.read(week), renamedDraft, 'a rewritten source link still identifies the same handoff');
+  } finally {
+    rmSync(v.dir, { recursive: true, force: true });
+  }
 });
 
 test('moving a monthly occurrence preserves its series day, the other occurrence and held notes', async () => {

@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import markUrl from '../../assets/ironleaf-mark-tile.svg?url&no-inline';
 import { Row, Toggle } from '../Settings';
 import { Icon } from '../Icon';
-import { ago, longDate, updateCard, type CardAction } from '../../lib/aboutStatus';
+import { ago, longDate, updateCard, updateDownloadHint, type CardAction } from '../../lib/aboutStatus';
 import { channelOf, entryFor, noteLines, type ReleaseEntry } from '../../../../shared/version-history';
 import { takeAboutRequest, takeState, useAboutRequestTick, useUpdateState, useVersionHistory } from './aboutState';
 import '../../styles/about.css';
@@ -127,10 +127,10 @@ function UpdateCardView({ info, autoCheck }: { info: Info | null; autoCheck: num
       {state && info?.packaged === false && <div className="about-update-foot">A development build: it checks only when it is given a stand-in site.</div>}
       {state && (
         <div className="about-switches">
-          <Row title="Check for updates automatically" hint={state.enabled ? `Once a day${state.checkedAt ? `, last ${ago(state.checkedAt, now)}` : ''}. ${state.paidFeed ? 'Checks use your signed-in account.' : 'Nothing about you or your notes is sent.'}` : 'Off: Ironleaf only checks when you ask.'}>
+          <Row title="Check for updates automatically" hint={state.enabled ? `Once a day${state.checkedAt ? `, last ${ago(state.checkedAt, now)}` : ''}. ${state.access === 'sign-in' ? 'Signed-out checks read the public release notice.' : state.paidFeed ? 'Checks use your signed-in account.' : 'Nothing about you or your notes is sent.'}` : 'Off: Ironleaf only checks when you ask.'}>
             <Toggle value={state.enabled} label="Check for updates automatically" onChange={(on) => void api!.setEnabled(on).then(takeState)} />
           </Row>
-          <Row title="Download updates automatically" hint={state.autoDownload ? 'A new version downloads in the background; you choose when to restart.' : 'Off: a new version downloads when you click Update now.'}>
+          <Row title="Download updates automatically" hint={updateDownloadHint(state)}>
             <Toggle value={state.autoDownload} label="Download updates automatically" onChange={(on) => void api!.setAutoDownload(on).then(takeState)} />
           </Row>
         </div>

@@ -11,9 +11,8 @@ import { errorMessage } from '../lib/errors';
 import { useEscape } from '../lib/useEscape';
 import * as A from '../state/actions';
 import { openModal } from '../state/modals';
-import { designInputFor, isKeepNote, keepWithNote } from '../state/share';
+import { attachExportToNote, designInputFor, isKeepNote } from '../state/share';
 import { docs } from '../state/docs';
-import { showError, toast } from '../state/store';
 import { Icon, type IconName } from './Icon';
 
 const KIND_ICONS: Record<DesignKind, IconName> = { report: 'doc', 'one-pager': 'file', proposal: 'briefcase', handout: 'newspaper', poster: 'image', slides: 'present' };
@@ -99,6 +98,9 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
   const [change, setChange] = useState('');
   const [failed, setFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState<DesignFormat | null>(null);
+  const [saved, setSaved] = useState<{ file: string; name: string; canKeep: boolean; kept?: boolean }>();
+  const [saveError, setSaveError] = useState('');
+  const [keeping, setKeeping] = useState(false);
   const request = useRef<string>('');
   useEscape(() => {
     if (stage !== 'working') onClose();
@@ -151,7 +153,7 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
   };
 
   const ask = async () => {
-    if (!view || !change.trim()) return;
+    if (!view || !change.trim() || saving || keeping) return;
     const headings = view.pageHeadings[page - 1];
     const context = headings?.length ? ` Its printed headings are ${JSON.stringify(headings)}.` : '';
     const words = view.pages > 1 ? `Preview is showing page ${page} of ${view.pages}.${context}\nRequest: ${change}` : change;
@@ -164,21 +166,39 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
   };
 
   const save = async (format: DesignFormat) => {
-    if (!view) return;
+    if (!view || saving || keeping) return;
+    setSaveError('');
     setSaving(format);
     try {
       const file = await window.nv.design.save(view.id, title, format);
       if (!file) return;
-      const name = file.split(/[\\/]/).pop();
-      const text = docs.text(path) ?? (await window.nv.notes.read(path));
-      if (isKeepNote(path, text)) toast(`Saved ${name}.`, { label: 'Keep with this note', run: () => void keepWithNote(path, file) });
-      else toast(`Saved ${name}.`, { label: 'Show', run: () => void window.nv.exports.reveal(file) });
+      const name = file.split(/[\\/]/).pop() || DESIGN_FORMATS[format].name;
+      const text = docs.text(path) ?? await window.nv.notes.read(path).catch(() => '');
+      setSaved({ file, name, canKeep: isKeepNote(path, text) });
     } catch (err) {
-      showError(err);
+      setSaveError(errorMessage(err));
     } finally {
       setSaving(null);
     }
   };
+
+  const keep = async () => {
+    if (!saved?.canKeep || saved.kept || saving || keeping) return;
+    setSaveError('');
+    setKeeping(true);
+    try {
+      if (await attachExportToNote(path, saved.file)) setSaved({ ...saved, kept: true });
+      else setSaveError('This file is already being added to the note.');
+    } catch (err) {
+      setSaveError(errorMessage(err));
+    } finally {
+      setKeeping(false);
+    }
+  };
+
+  const saveStatus = saving ? `Saving ${DESIGN_FORMATS[saving].name}…`
+    : keeping ? 'Adding the file to the note…'
+    : saveError || (saved ? `Saved ${saved.name}.${saved.kept ? ' Kept with this note.' : ''}` : '');
 
   const info = DESIGN_KINDS.find((k) => k.id === (view?.kind ?? kind)) ?? DESIGN_KINDS[0];
   const selectedReference = designReference(reference);
@@ -295,6 +315,26 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
           <div className="ds-body ds-result">
             <DesignProof view={view} page={page} onPage={setPage} />
             <aside className="ds-side">
+              <section className="ds-export" aria-label="Export design">
+                <div className="ds-label">Save as</div>
+                <div className="ds-saves" role="group" aria-label="Save as">
+                  {(view.formats?.length ? view.formats : (['pdf'] as DesignFormat[])).map((f) => (
+                    <button type="button" key={f} className={`button${f === mainFormat ? ' primary' : ''}`} aria-disabled={Boolean(saving || keeping)} title={`Save as ${DESIGN_FORMATS[f].name === 'PDF' ? 'a PDF' : `a ${DESIGN_FORMATS[f].name} file`}`} onClick={() => void save(f)}>
+                      <Icon name={saving === f ? 'refresh' : FORMAT_ICONS[f]} size={13} /> {DESIGN_FORMATS[f].name}
+                    </button>
+                  ))}
+                </div>
+                <div className="ds-save-feedback" data-error={Boolean(saveError)} role="status">{saveStatus}</div>
+                {saved && (
+                  <div className="ds-save-actions">
+                    <button type="button" className="button" onClick={() => {
+                      setSaveError('');
+                      void window.nv.exports.reveal(saved.file).catch((err: unknown) => setSaveError(errorMessage(err)));
+                    }}>Show in folder</button>
+                    {saved.canKeep && <button type="button" className="button" aria-disabled={Boolean(saved.kept || saving || keeping)} onClick={() => void keep()}>Keep with this note</button>}
+                  </div>
+                )}
+              </section>
               {view.problems.length > 0 && (
                 <details className="ds-left" open>
                   <summary className="ds-label">{view.problems.length} {view.problems.length === 1 ? 'layout note' : 'layout notes'}</summary>
@@ -325,28 +365,21 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
                   }}
                 />
               </label>
-              <button className="button" disabled={!change.trim()} onClick={() => void ask()}>
+              <button className="button" disabled={!change.trim() || Boolean(saving || keeping)} onClick={() => void ask()}>
                 <Icon name="sparkle" size={13} /> Change it
               </button>
               <button
                 className="button ds-again"
+                disabled={Boolean(saving || keeping)}
                 onClick={() => {
                   setFailed(null);
+                  setSaved(undefined);
+                  setSaveError('');
                   setStage('choose');
                 }}
               >
                 Make something else
               </button>
-              <span className="ds-space" />
-              {/* Every file it makes, in plain sight: the one that suits the design first (a deck as PowerPoint). */}
-              <div className="ds-label">Save as</div>
-              <div className="ds-saves" role="group" aria-label="Save as">
-                {(view.formats?.length ? view.formats : (['pdf'] as DesignFormat[])).map((f) => (
-                  <button key={f} className={`button${f === mainFormat ? ' primary' : ''}`} disabled={saving !== null} title={`Save as ${DESIGN_FORMATS[f].name === 'PDF' ? 'a PDF' : `a ${DESIGN_FORMATS[f].name} file`}`} onClick={() => void save(f)}>
-                    <Icon name={saving === f ? 'refresh' : FORMAT_ICONS[f]} size={13} /> {DESIGN_FORMATS[f].name}
-                  </button>
-                ))}
-              </div>
             </aside>
           </div>
         )}

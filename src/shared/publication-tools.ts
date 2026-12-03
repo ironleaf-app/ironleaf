@@ -80,6 +80,15 @@ export const PUBLICATION_TOOLS: PublicationToolDef[] = [
     parameters: { type: 'object', properties: { publication: PUB }, additionalProperties: false },
   },
   {
+    name: 'publication_edition_start',
+    module: 'publications',
+    write: true,
+    title: 'Start an edition',
+    step: 'Opened the publication’s edition',
+    description: 'Start an editable draft on the publication’s next scheduled day or on a day you give. If the day already has an edition, return that edition with its existing pieces intact. Use its exact path for publication_item_add.',
+    parameters: { type: 'object', properties: { publication: PUB, date: { type: 'string', description: 'Optional date in YYYY-MM-DD form.' } }, additionalProperties: false },
+  },
+  {
     name: 'publication_edition_build',
     module: 'publications',
     write: true,
@@ -106,8 +115,8 @@ export const PUBLICATION_TOOLS: PublicationToolDef[] = [
     write: true,
     title: 'Add a piece',
     step: 'Added a piece to Publications',
-    description: 'Put one piece (a story, brief, weather, sports table, picture, cartoon, quote or on-this-day) with its source into the day’s edition (made when there is none), inside its note. A piece with the same headline is replaced. For a whole edition use publication_edition_build once instead. A section that names its sources takes only those.',
-    parameters: { type: 'object', properties: { publication: PUB, ...ITEM.properties }, required: ['kind', 'headline'], additionalProperties: false },
+    description: 'Put one piece with its source into a named edition, or into today’s edition when an edition path is omitted. A piece with the same headline is replaced. Other pieces stay in place. A section that names its sources takes only those.',
+    parameters: { type: 'object', properties: { publication: PUB, edition: { type: 'string', description: 'Exact target edition path from publication_edition_start or the production board.' }, ...ITEM.properties }, required: ['kind', 'headline'], additionalProperties: false },
   },
   {
     name: 'publication_setup',

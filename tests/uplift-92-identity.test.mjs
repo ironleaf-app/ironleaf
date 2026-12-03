@@ -36,9 +36,8 @@ test('module rows join by note path through one helper (F49)', () => {
   const vendors = read('src/renderer/src/views/modules/work/VendorsPage.tsx');
   assert.equal((vendors.match(/sameRecord\(v\.path \|\| null, v\.name, x\.vendorPath, x\.vendor\)/g) ?? []).length, 2, 'both joins share it');
   const weekly = read('src/renderer/src/views/modules/work/WeeklyPage.tsx');
-  const pathAt = weekly.indexOf("endsWith(`/${n}`)");
-  const nameAt = weekly.indexOf('p.name.toLowerCase() === n');
-  assert.ok(pathAt > 0 && nameAt > pathAt, 'identity before display name');
+  assert.match(weekly, /linkedWeeklyProject\(w\.project, view\.projects\)/, 'current workstreams use the shared resolver');
+  assert.match(weekly, /linkedWeeklyProject\(h\.project, view\.projects\)/, 'workstream history uses the shared resolver');
 });
 
 test('synced blocks reuse identical words, never a 2 copy (F84)', () => {

@@ -55,7 +55,7 @@ let service: AccountService | null = null;
 /** The running account service (null before start, or when it could not start). */
 export const accountService = (): AccountService | null => service;
 
-export function startAccount(): void {
+export function startAccount(onUpdateAccessChange?: () => void): void {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { app, ipcMain, net, shell, webContents, BrowserWindow } = require('electron') as typeof import('electron');
@@ -93,6 +93,7 @@ export function startAccount(): void {
         },
       });
       const managedWords = config.source === 'policy' ? `${MANAGED_WORDS}. ${config.disabled ? 'Ironleaf accounts are turned off on this PC.' : `Accounts use ${config.apiBase}.`}` : undefined;
+      let updateAccount = '';
       const s = new AccountService({
         config,
         fetch,
@@ -103,6 +104,12 @@ export function startAccount(): void {
         changed: (view: AccountView) => {
           for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send(ACCOUNT_CHANNELS.changed, view);
           syncAccountChanged();
+          const next = view.status === 'signed-in'
+            ? JSON.stringify([view.me?.account.id, view.me?.plan.id, [...(view.me?.entitlements ?? [])].sort()])
+            : '';
+          if (next === updateAccount) return;
+          updateAccount = next;
+          onUpdateAccessChange?.();
         },
         focusApp: () => {
           const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && x.isVisible()) ?? BrowserWindow.getAllWindows()[0];

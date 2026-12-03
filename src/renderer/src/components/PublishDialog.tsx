@@ -7,13 +7,15 @@ import { useEffect, useMemo, useState } from 'react';
 import type { SiteDef, SiteSource } from '../../../shared/site-publish';
 import { plural } from '../../../shared/words';
 import { isProjectProps } from '../../../shared/project-file';
+import { errorMessage } from '../lib/errors';
 import { fuzzyFilter } from '../lib/fuzzy';
 import { useEscape } from '../lib/useEscape';
 import { docs } from '../state/docs';
-import { getState, showError, toast, useApp } from '../state/store';
+import { getState, toast, useApp } from '../state/store';
 import { pick, pickFile } from './Pickers';
 
 type Step = 'what' | 'preview' | 'where';
+type Draft = Pick<SiteDef, 'name' | 'description' | 'source'>;
 
 const KINDS: { id: SiteSource['kind']; label: string }[] = [
   { id: 'page', label: 'One page' },
@@ -55,9 +57,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
   const [description, setDescription] = useState('');
   const [source, setSource] = useState<SiteSource>(initialSource ?? { kind: 'page', path: '' });
   const [named, setNamed] = useState(false);
-  const [resolved, setResolved] = useState<Resolved | null>(null);
-  const [resolving, setResolving] = useState(false);
-  const [preview, setPreview] = useState<{ url: string; warnings: string[] } | null>(null);
+  const [review, setReview] = useState<{ draft: Draft; resolved: Resolved; preview?: { url: string; warnings: string[] } }>();
   const [previewing, setPreviewing] = useState(false);
   const [folder, setFolder] = useState('');
   const [hosts, setHosts] = useState<{ available: boolean; hosts: { id: string; name: string; free: string; help: string; keys: { id: string; label: string; secret: boolean }[]; connected: boolean | null; account: string }[]; last: string } | null>(null);
@@ -68,7 +68,10 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ words: string; url: string } | null>(null);
   const [ask, setAsk] = useState<{ title: string; text: string; confirm: string; cancel: string } | null>(null);
-  useEscape(onClose);
+  const [feedback, setFeedback] = useState<{ words: string; error?: boolean }>();
+  const reportError = (err: unknown) => setFeedback({ words: errorMessage(err), error: true });
+  const close = () => { if (!busy) onClose(); };
+  useEscape(close);
   // The pickers read the notes, folders and tags as they are now.
   void useApp((s) => s.revision);
   void useApp((s) => s.filesRevision);
@@ -99,8 +102,8 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
         setFolder(found.folder);
         setHostSel(found.host?.id ?? '');
         setSettings(found.host?.settings ?? {});
-      }, showError)
-      .catch(showError);
+      })
+      .catch(reportError);
     // Once, on open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteId]);
@@ -113,56 +116,47 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
     if (!named && sourceReady(source)) setName(defaultName(source));
   }, [source, named]);
 
-  const draft = useMemo(() => ({ name: name.trim() || 'Published notes', description: description.trim(), source }), [name, description, source]);
-
-  const sameAsSite = (): boolean => !!site && site.name === (name.trim() || 'Published notes') && site.description === description.trim() && JSON.stringify(site.source) === JSON.stringify(source);
-
-  const resolveNow = async (): Promise<Resolved | null> => {
-    setResolving(true);
-    try {
-      await docs.settle();
-      const r = await window.nv.site.resolve(site?.id && sameAsSite() ? site.id : draft);
-      setResolved(r);
-      return r;
-    } catch (err) {
-      showError(err);
-      return null;
-    } finally {
-      setResolving(false);
-    }
+  const draft = useMemo<Draft>(() => ({ name: name.trim() || 'Published notes', description: description.trim(), source }), [name, description, source]);
+  const currentReview = review?.draft === draft ? review : undefined;
+  const preview = currentReview?.preview;
+  const resolved = currentReview?.resolved;
+  const changeStep = (next: Step) => {
+    setFeedback(undefined);
+    setStep(next);
   };
 
   const toPreview = async () => {
-    if (!sourceReady(source)) {
-      toast('Choose what goes in first.');
-      return;
-    }
-    const r = await resolveNow();
-    if (!r) return;
-    if (!r.included.length) {
-      toast(r.excluded.length ? `Nothing can be published: ${r.excluded[0].reason}` : 'Nothing is chosen.');
-      return;
-    }
-    setStep('preview');
-    setPreview(null);
+    if (!sourceReady(source) || previewing) return;
+    setFeedback(undefined);
+    setReview(undefined);
+    setDone(null);
+    setAsk(null);
     setPreviewing(true);
     try {
-      const p = await window.nv.site.preview(site?.id && sameAsSite() ? site.id : draft);
-      setPreview({ url: p.url, warnings: p.warnings });
+      await docs.settle();
+      const result = await window.nv.site.resolve(draft);
+      if (!result.included.length) {
+        setReview({ draft, resolved: result });
+        reportError(result.excluded.length ? `Nothing can be published. ${result.excluded[0].reason}` : 'Nothing is chosen.');
+        return;
+      }
+      const built = await window.nv.site.preview(draft);
+      setReview({ draft, resolved: built, preview: { url: built.url, warnings: built.warnings } });
+      setStep('preview');
     } catch (err) {
-      showError(err);
-      setStep('what');
+      reportError(err);
     } finally {
       setPreviewing(false);
     }
   };
 
   const chooseFolder = async () => {
+    setFeedback(undefined);
     try {
       const picked = await window.nv.site.pickFolder();
       if (picked) setFolder(picked);
     } catch (err) {
-      showError(err);
+      reportError(err);
     }
   };
 
@@ -173,13 +167,14 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
       setSite(saved);
       return saved;
     } catch (err) {
-      showError(err);
+      reportError(err);
       return null;
     }
   };
 
   const publishNow = async () => {
-    if (busy) return;
+    if (busy || !preview) return;
+    setFeedback(undefined);
     setBusy(true);
     try {
       const saved = await saveFirst();
@@ -188,9 +183,9 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
       if (!r) return;
       setDone({ words: r.words, url: r.host?.url ?? '' });
       setSite(r.site);
-      toast(r.words);
+      setFolder(r.site.folder);
     } catch (err) {
-      showError(err);
+      reportError(err);
     } finally {
       setBusy(false);
     }
@@ -199,6 +194,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
   const unpublishNow = async (confirm: boolean) => {
     const id = site?.id;
     if (!id || busy) return;
+    setFeedback(undefined);
     setBusy(true);
     try {
       const r = await window.nv.site.unpublish(id, confirm);
@@ -207,11 +203,11 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
         return;
       }
       setAsk(null);
-      toast(r.words);
+      setFeedback({ words: r.words });
       const sites = await window.nv.site.list();
       setSite(sites.find((s) => s.id === id) ?? null);
     } catch (err) {
-      showError(err);
+      reportError(err);
     } finally {
       setBusy(false);
     }
@@ -222,7 +218,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
     project: () => {
       const projects = projectPaths();
       if (!projects.length) {
-        toast('No projects yet.');
+        setFeedback({ words: 'No projects yet.' });
         return;
       }
       void pickFile('Publish which project?', projects, titleOf).then((p) => p && setSource({ kind: 'project', path: p }));
@@ -242,7 +238,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
       }
       void pick({
         placeholder: 'Publish which tag?',
-        items: (q) => fuzzyFilter(tags, q, (t) => t).map((t) => ({ id: t, label: `#${t}` })),
+        items: (q) => fuzzyFilter(tags, q.trim().replace(/^#/, ''), (t) => t).map((t) => ({ id: t, label: `#${t}` })),
         footer: <span>↑↓ to move · Enter to choose · Esc to cancel</span>,
       }).then((id) => id !== null && setSource({ kind: 'tag', tag: id }));
     },
@@ -259,7 +255,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
   const host = hosts?.hosts.find((h) => h.id === hostSel) ?? null;
   const loadOptions = (accountId?: string) => {
     if (!hostSel) return;
-    window.nv.site.options(hostSel, accountId ?? (typeof settings.accountId === 'string' ? settings.accountId : undefined)).then(setOptions, showError);
+    window.nv.site.options(hostSel, accountId ?? (typeof settings.accountId === 'string' ? settings.accountId : undefined)).then(setOptions, reportError);
   };
   useEffect(() => {
     if (hostSel === 'github' || hostSel === 'ssh') loadOptions();
@@ -270,6 +266,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
 
   const connect = async () => {
     if (!host) return;
+    setFeedback(undefined);
     setBusy(true);
     try {
       const keys: Record<string, string> = {};
@@ -278,10 +275,10 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
       if (r.connected) {
         setHosts(await window.nv.site.hosts());
         setKeyDrafts({});
-        toast(`Connected to ${host.name}${r.account ? ` as ${r.account}` : ''}.`);
+        setFeedback({ words: `Connected to ${host.name}${r.account ? ` as ${r.account}` : ''}.` });
       }
     } catch (err) {
-      showError(err);
+      reportError(err);
     } finally {
       setBusy(false);
     }
@@ -290,43 +287,46 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
   const set = (k: string, v: unknown) => setSettings((s) => ({ ...s, [k]: v }));
 
   return (
-    <div className="overlay" onMouseDown={onClose}>
+    <div className="overlay" onMouseDown={close}>
       <div className="dialog publish-dialog" role="dialog" aria-modal="true" aria-label="Publish as a website" onMouseDown={(e) => e.stopPropagation()}>
         <div className="publish-head">
           <h2>{site?.publishedAt ? `Publish “${site.name}”` : 'Publish as a website'}</h2>
-          <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+          <button type="button" className="icon-button" aria-label="Close" disabled={busy} onClick={close}>
             ×
           </button>
         </div>
-        <div className="publish-steps" role="tablist" aria-label="Steps">
+        <nav className="publish-steps" aria-label="Publishing steps">
           {(['what', 'preview', 'where'] as Step[]).map((s, i) => (
-            <button key={s} role="tab" type="button" aria-selected={step === s} className={`publish-step${step === s ? ' is-on' : ''}`} onClick={() => (s === 'what' || (s === 'preview' && resolved) || (s === 'where' && preview) ? setStep(s) : undefined)}>
+            <button key={s} type="button" aria-current={step === s ? 'step' : undefined}
+              disabled={busy || previewing || (s !== 'what' && !preview)}
+              className={`publish-step${step === s ? ' is-on' : ''}`} onClick={() => changeStep(s)}>
               {i + 1}. {s === 'what' ? 'What goes in' : s === 'preview' ? 'Preview' : 'Where it goes'}
             </button>
           ))}
-        </div>
+        </nav>
+        {feedback && <p className="publish-feedback" data-error={Boolean(feedback.error)} role={feedback.error ? 'alert' : 'status'}>{feedback.words}</p>}
 
         {step === 'what' && (
           <div className="publish-body">
             <label className="publish-field">
               <span className="publish-label">Site name</span>
-              <input value={name} spellCheck={false} maxLength={80} placeholder="My baking" onChange={(e) => (setName(e.target.value), setNamed(true))} />
+              <input value={name} disabled={previewing} spellCheck={false} maxLength={80} placeholder="My baking" onChange={(e) => (setName(e.target.value), setNamed(true))} />
             </label>
             <label className="publish-field">
               <span className="publish-label">Description (for the home page)</span>
-              <input value={description} spellCheck={true} maxLength={300} placeholder="Cakes worth making." onChange={(e) => setDescription(e.target.value)} />
+              <input value={description} disabled={previewing} spellCheck={true} maxLength={300} placeholder="Cakes worth making." onChange={(e) => setDescription(e.target.value)} />
             </label>
             <div className="publish-field">
               <span className="publish-label">What goes in</span>
               <div className="segmented">
                 {KINDS.map((k) => (
-                  <button key={k.id} type="button" className={source.kind === k.id ? 'active' : ''} onClick={() => setSource(k.id === 'page' ? { kind: 'page', path: '' } : k.id === 'project' ? { kind: 'project', path: '' } : k.id === 'folder' ? { kind: 'folder', folder: '' } : k.id === 'tag' ? { kind: 'tag', tag: '' } : { kind: 'list', paths: [] })}>
+                  <button key={k.id} type="button" className={source.kind === k.id ? 'active' : ''} aria-pressed={source.kind === k.id} disabled={previewing} onClick={() => setSource(k.id === 'page' ? { kind: 'page', path: '' } : k.id === 'project' ? { kind: 'project', path: '' } : k.id === 'folder' ? { kind: 'folder', folder: '' } : k.id === 'tag' ? { kind: 'tag', tag: '' } : { kind: 'list', paths: [] })}>
                     {k.label}
                   </button>
                 ))}
               </div>
               <div className="publish-choice">
-                <button type="button" className="button" onClick={() => pickers[source.kind]()}>
+                <button type="button" className="button" disabled={previewing} onClick={() => { setFeedback(undefined); pickers[source.kind](); }}>
                   {source.kind === 'list' ? 'Add a page…' : 'Choose…'}
                 </button>
                 <span className="publish-choice-words">{sourceWords()}</span>
@@ -336,7 +336,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
                   {source.paths.map((p) => (
                     <li key={p}>
                       <span>{titleOf(p)}</span>
-                      <button type="button" className="text-button subtle" aria-label={`Take ${titleOf(p)} out`} onClick={() => setSource({ kind: 'list', paths: source.paths.filter((x) => x !== p) })}>
+                      <button type="button" className="text-button subtle" disabled={previewing} aria-label={`Take ${titleOf(p)} out`} onClick={() => setSource({ kind: 'list', paths: source.paths.filter((x) => x !== p) })}>
                         Take out
                       </button>
                     </li>
@@ -346,8 +346,8 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
             </div>
             <p className="hint">Private notes, secrets, health and marked pages never publish. The preview names what stays out.</p>
             <div className="publish-foot">
-              <span>{resolving ? 'Reading the choice…' : resolved ? `${plural(resolved.included.length, 'page')}${resolved.excluded.length ? `, ${resolved.excluded.length} left out` : ''}` : ''}</span>
-              <button type="button" className="button primary" disabled={!sourceReady(source) || resolving} onClick={() => void toPreview()}>
+              <span role="status">{previewing ? 'Building the preview…' : resolved ? `${plural(resolved.included.length, 'page')}${resolved.excluded.length ? `, ${resolved.excluded.length} left out` : ''}` : ''}</span>
+              <button type="button" className="button primary" disabled={!sourceReady(source) || previewing || (!!siteId && !site)} onClick={() => void toPreview()}>
                 Preview…
               </button>
             </div>
@@ -378,12 +378,12 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
                 {w}
               </p>
             ))}
-            <div className="publish-frame-wrap">{previewing || !preview ? <p className="hint">Building the preview…</p> : <iframe title="The site’s preview" src={preview.url} className="publish-frame" />}</div>
+            <div className="publish-frame-wrap">{preview && <iframe title="The site’s preview" src={preview.url} className="publish-frame" />}</div>
             <div className="publish-foot">
-              <button type="button" className="button" onClick={() => setStep('what')}>
+              <button type="button" className="button" onClick={() => changeStep('what')}>
                 Back
               </button>
-              <button type="button" className="button primary" disabled={!preview} onClick={() => setStep('where')}>
+              <button type="button" className="button primary" disabled={!preview} onClick={() => changeStep('where')}>
                 Where it goes…
               </button>
             </div>
@@ -395,7 +395,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
             <div className="publish-field">
               <span className="publish-label">Folder (always: the finished site, opened straight from here)</span>
               <div className="publish-choice">
-                <button type="button" className="button" onClick={() => void chooseFolder()}>
+                <button type="button" className="button" disabled={busy} onClick={() => void chooseFolder()}>
                   {folder ? 'Change…' : 'Choose…'}
                 </button>
                 <span className="publish-choice-words">{folder || 'Asked when you publish'}</span>
@@ -539,7 +539,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
               </div>
             ) : done ? (
               <div className="publish-done">
-                <p>{done.words}</p>
+                <p role="status">{done.words}</p>
                 {done.url && (
                   <p>
                     <button type="button" className="text-button" onClick={() => window.open(done.url, '_blank', 'noopener')}>
@@ -549,7 +549,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
                 )}
                 <div className="publish-foot">
                   {site?.publishedAt && (
-                    <button type="button" className="button" onClick={() => window.nv.site.open(site.id).catch(showError)}>
+                    <button type="button" className="button" onClick={() => window.nv.site.open(site.id).catch(reportError)}>
                       Open the folder’s site
                     </button>
                   )}
@@ -560,7 +560,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
               </div>
             ) : (
               <div className="publish-foot">
-                <button type="button" className="button" onClick={() => setStep('preview')}>
+                <button type="button" className="button" disabled={busy} onClick={() => changeStep('preview')}>
                   Back
                 </button>
                 <span className="publish-foot-actions">
@@ -569,7 +569,7 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
                       Unpublish…
                     </button>
                   )}
-                  <button type="button" className="button primary" disabled={busy || !sourceReady(source) || (!!hostSel && host?.connected === false)} onClick={() => void publishNow()}>
+                  <button type="button" className="button primary" disabled={busy || !preview || (!!hostSel && host?.connected === false)} onClick={() => void publishNow()}>
                     {busy ? 'Publishing…' : site?.publishedAt ? 'Republish' : 'Publish'}
                   </button>
                 </span>

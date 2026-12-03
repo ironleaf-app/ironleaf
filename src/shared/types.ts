@@ -360,9 +360,17 @@ page). */
 /** One thing the assistant did while answering (shown as it works). */
 export interface PackActionDraft { name: string; args: Record<string, unknown> }
 
+export interface CatalogueReview {
+  id: string;
+  title: string;
+  root: string;
+  fields: { label: string; values: string[] }[];
+}
+
 export interface ChatStep {
   packAction?: PackActionDraft;
   packRoot?: string;
+  catalogueReview?: CatalogueReview;
   kind: 'say' | 'search' | 'read' | 'list' | 'write' | 'move' | 'pc' | 'error';
   words: string;
   /** A note it read, made or changed (opened from the step). */

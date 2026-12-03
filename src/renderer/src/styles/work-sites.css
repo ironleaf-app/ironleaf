@@ -88,6 +88,7 @@
 }
 
 /* A site's register */
+.wm-sites .p87-body .prow .v { flex: 1; flex-wrap: wrap; }
 .wm-sites .wm-reg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: var(--space-4); align-items: start; max-width: 1240px; }
 .wm-sites .wm-reg-main, .wm-sites .wm-reg-side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .wm-sites .wm-card-tools .text-button { display: inline-flex; align-items: center; gap: var(--space-1); }
