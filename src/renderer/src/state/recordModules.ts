@@ -12,23 +12,25 @@ import { moduleChanged, useModuleTick } from './modules';
 import { showError, toast, useApp } from './store';
 
 /** A module's model, read again when the notes or files change (null while it is first read). */
-function useModel<T>(read: () => Promise<T>, on: boolean): { data: T | null; error: string; reload(): void } {
+function useModel<T>(read: () => Promise<T>, on: boolean): { data: T | null; error: string; refreshing: boolean; reload(): void } {
   const revision = useApp((s) => s.revision);
   const filesRevision = useApp((s) => s.filesRevision);
   const vault = useApp((s) => s.vault?.path);
   const tick = useModuleTick();
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState('');
+  const [result, setResult] = useState<{ vault: string; request: string; data: T | null; error: string } | null>(null);
   const [again, setAgain] = useState(0);
+  const request = JSON.stringify([vault, revision, filesRevision, tick, again]);
+  const data = on && result?.vault === vault ? result?.data ?? null : null;
+  const error = on && result?.vault === vault ? result?.error ?? '' : '';
+  const refreshing = on && !!vault && result?.request !== request;
   useEffect(() => {
     if (!on || !vault) return;
     let live = true;
     const t = window.setTimeout(
       () =>
         void read().then(
-          (d) => live && (setData(d), setError('')),
-          // A failure reads through the plain-error words (p16 loose ends: a raw message reached the page).
-          (e) => live && setError(errorMessage(e)),
+          (d) => live && setResult({ vault, request, data: d, error: '' }),
+          (e) => live && setResult({ vault, request, data, error: errorMessage(e) }),
         ),
       data ? 120 : 0,
     );
@@ -37,7 +39,7 @@ function useModel<T>(read: () => Promise<T>, on: boolean): { data: T | null; err
       window.clearTimeout(t);
     };
   }, [revision, filesRevision, tick, vault, on, again]);
-  return { data, error, reload: () => setAgain((n) => n + 1) };
+  return { data, error, refreshing, reload: () => setAgain((n) => n + 1) };
 }
 
 export function useFinance(on = true) {

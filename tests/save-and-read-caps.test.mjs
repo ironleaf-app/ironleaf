@@ -91,9 +91,9 @@ test('readCapped: a declared length over the limit is refused unread; a body tha
   assert.equal((await M.readCapped({ ok: true, status: 200, text: async () => 'stand-in' }, 64)).toString(), 'stand-in');
   // The updater reads latest.json, its signature, the block map and the ranges through it, never whole first.
   const src = readFileSync(path.join(root, 'src/main/update-check.ts'), 'utf8');
-  assert.match(src, /const text = \(await readCapped\(res, MAX_LATEST_BYTES\)\)\.toString\('utf8'\);/);
-  assert.match(src, /const sig = \(await readCapped\(sigRes, MAX_LATEST_BYTES \* 2\)\)\.toString\('utf8'\);/);
+  assert.match(src, /await readCapped\(response, MAX_LATEST_BYTES\)/);
+  assert.match(src, /await readCapped\(sig, MAX_LATEST_BYTES \* 2\)/);
   assert.match(src, /const bytes = await readCapped\(res, Math\.min\(ref\.size, MAX_BLOCKMAP_BYTES\)\);/);
   assert.match(src, /const bytes = await readCapped\(res, end - start\);/);
-  assert.equal(/await (res|sigRes)\.text\(\)/.test(src.slice(src.indexOf('export class UpdateChecker'))), false, 'no whole read of an answer left in the checker');
+  assert.equal(/await (res|response|sig|sigRes)\.text\(\)/.test(src.slice(src.indexOf('export class UpdateChecker'))), false, 'no whole read of an answer left in the checker');
 });

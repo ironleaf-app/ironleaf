@@ -22,6 +22,7 @@ import { DrawingPreview } from '../DrawingView';
 import { DashboardCard } from './DashboardCard';
 import { isViewPath } from '../../../../shared/views';
 import { ViewEmbed } from '../saved/ViewEmbed';
+import { openDashboardAction, useProjectActionRows } from './projectActions';
 import { revealItem } from '../timeline/reveal';
 
 const isNote = (p: string) => /\.md$/i.test(p);
@@ -96,10 +97,10 @@ const stripFront = (t: string) => t.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?
 
 function ProjectPanel({ path, panel, inDashboard }: { path: string; panel: string; inDashboard?: boolean }) {
   const text = useNoteText(path);
+  const actions = useProjectActionRows(panel === 'Next actions' || (panel === 'Status' && !inDashboard) ? [path] : []).get(path);
   if (text === null) return <p>Reading project…</p>;
   if (!text.trim()) return <p>Project source unavailable.</p>;
   const project = parseProject(text, path);
-  const open = project.next.map((task, index) => ({ task, index })).filter(({ task }) => !task.done);
   const risks = project.risks.map((risk, index) => ({ risk, index })).filter(({ risk }) => !risk.closed);
   const dates = project.dates.map((date, index) => ({ ...date, item: 'dates:' + index }));
   if (project.due) dates.push({ what: 'Project due', when: project.due, item: 'due' });
@@ -115,7 +116,7 @@ function ProjectPanel({ path, panel, inDashboard }: { path: string; panel: strin
         <>
           {inDashboard && project.summary && <p className="dash-project-summary">{firstLines(project.summary, 3).join(' ')}</p>}
           {!inDashboard && <div className="dash-numbers">
-            <div><strong>{open.length}</strong>Open actions</div>
+            <div><strong>{actions?.length ?? '–'}</strong>Open actions</div>
             <div><strong>{risks.length}</strong>Open risks</div>
             <div><strong>{dates.length}</strong>Key dates</div>
           </div>}
@@ -132,18 +133,18 @@ function ProjectPanel({ path, panel, inDashboard }: { path: string; panel: strin
           </dl>
         </>
       ) : panel === 'Next actions' ? (
-        open.length ? (
+        actions?.length ? (
           <ul className="dash-project-items">
-            {open.slice(0, 6).map(({ task, index }) => (
-              <li key={index}>
-                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => target('next:' + index)}>
+            {actions.slice(0, 6).map((action) => (
+              <li key={action.id}>
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => openDashboardAction(action)}>
                   <Icon name="task" size={15} />
-                  <span>{task.what}<small>{[task.who, task.when].filter(Boolean).join(' · ')}</small></span>
+                  <span>{action.title}<small>{[action.owner, action.when || action.due, action.path !== path && A.titleOf(action.path)].filter(Boolean).join(' · ')}</small></span>
                 </button>
               </li>
             ))}
           </ul>
-        ) : <p>No open actions.</p>
+        ) : <p>{actions === undefined ? 'Reading actions…' : actions === null ? 'The actions couldn’t be read.' : 'No open actions.'}</p>
       ) : (
         <>
           <ul className="dash-project-items">
@@ -356,7 +357,11 @@ export const CardFace = memo(function CardFace({ node, board, onOpen, inDashboar
   if (node.type === 'text') {
     const source = node.dashboardSource;
     if (source && typeof source === 'object' && 'kind' in source && 'value' in source && typeof source.kind === 'string' && typeof source.value === 'string' && ['folder','tag','budget','pack'].includes(source.kind)) {
-      return <DashboardCard inDashboard={inDashboard} source={{ kind: source.kind, value: source.value, metric: 'metric' in source && typeof source.metric === 'string' ? source.metric : undefined }} />;
+      return <DashboardCard inDashboard={inDashboard} canvas={board} card={node.id} source={{
+        kind: source.kind, value: source.value,
+        metric: 'metric' in source && typeof source.metric === 'string' ? source.metric : undefined,
+        actions: 'actions' in source ? source.actions : undefined,
+      }} />;
     }
     if (!(node.text ?? '').trim()) return <div className="cv-placeholder">Type, or drop a file</div>;
     return <Markdown text={node.text ?? ''} from={board} onOpen={onOpen} />;

@@ -14,7 +14,7 @@ import { Icon } from '../../components/Icon';
 import { showSecret } from '../../components/SecretLink';
 import { useEscape } from '../../lib/useEscape';
 import { did, numberToSecrets, secretsUnlocked } from '../../state/recordModules';
-import { moduleChanged } from '../../state/modules';
+import { moduleChanged, openModule } from '../../state/modules';
 import { showError, toast } from '../../state/store';
 import * as A from '../../state/actions';
 import { peek } from '../../state/peek';
@@ -212,6 +212,10 @@ export function financeOptions(currency: string, remindDays: number, income: { n
   });
 }
 
+export function openDocument(path: string): void {
+  openModule('documents', `doc:${encodeURIComponent(path)}`);
+}
+
 /** A document renewed in one tap (30 Oct 2026, 8.3 wave 1): the new expiry, a new copy made, the old copy kept. */
 export function renewDocument(d: IdDocument): void {
   openRecordForm({
@@ -226,7 +230,7 @@ export function renewDocument(d: IdDocument): void {
     submit: async (v) => {
       const rel = await window.nv.recmod.renewDocument(d.path, valueWords(v, 'expires'), valueWords(v, 'issued') || undefined);
       moduleChanged();
-      toast(`Renewed ${d.name}. The old copy is kept.`, { label: 'Open the new copy', run: () => A.openPath(rel, { where: 'tab' }) });
+      toast(`Renewed ${d.name}. The old copy is kept.`, { label: 'Open the new copy', run: () => openDocument(rel) });
     },
   });
 }
@@ -259,7 +263,7 @@ export async function addDocument(prefill: { kind?: string } = {}): Promise<void
       const rel = await window.nv.recmod.addDocument({ kind, holder, issuer: valueWords(v, 'issuer'), issued: valueWords(v, 'issued') || null, expires: valueWords(v, 'expires') || null, remind: valueNumber(v, 'remind'), version: valueWords(v, 'version'), ...(number ? { number } : {}) });
       if (valueFiles(v, 'files').length) await window.nv.recmod.attach(rel, valueFiles(v, 'files'));
       moduleChanged();
-      toast(`Added ${name}.`, { label: 'Open', run: () => A.openPath(rel, { where: 'tab' }) });
+      toast(`Added ${name}.`, { label: 'Open', run: () => openDocument(rel) });
     },
   });
 }

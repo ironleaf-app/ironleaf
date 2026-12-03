@@ -377,13 +377,13 @@ export class Vault extends EventEmitter {
    * `base` null is an explicit blind write (a maintenance write, an undo): it always lands. The check and the write
    * run inside the file's queue, so two saves can never interleave.
    */
-  async writeTextChecked(rel: unknown, content: unknown, base: string | null): Promise<CheckedWrite> {
+  async writeTextChecked(rel: unknown, content: unknown, base: string | null, conflict: 'keep' | 'reject' = 'keep'): Promise<CheckedWrite> {
     if (typeof content !== 'string') throw new Error('The file’s content must be text.');
     const abs = this.resolveText(rel);
-    return this.writes.run(abs, () => this.guarded(abs, this.toRel(abs), content, base, (r) => this.resolveText(r)));
+    return this.writes.run(abs, () => this.guarded(abs, this.toRel(abs), content, base, (r) => this.resolveText(r), conflict));
   }
 
-  private async guarded(abs: string, rel: string, content: string, base: string | null, resolve: (rel: string) => string): Promise<CheckedWrite> {
+  private async guarded(abs: string, rel: string, content: string, base: string | null, resolve: (rel: string) => string, conflict: 'keep' | 'reject' = 'keep'): Promise<CheckedWrite> {
     if (Buffer.byteLength(content, 'utf8') > MAX_EDIT_BYTES) throw new Error(tooBigToSave());
     await this.ensureParent(abs);
     const current = await fsp.readFile(abs, 'utf8').then(
@@ -400,6 +400,7 @@ export class Vault extends EventEmitter {
       return { ok: true };
     }
     if (base !== null && textVersion(current) !== base) {
+      if (conflict === 'reject') return { ok: false };
       const copy = await this.conflictRel(rel);
       await writeFileAtomic(resolve(copy), content);
       return { ok: false, conflict: copy };

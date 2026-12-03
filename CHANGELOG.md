@@ -6,6 +6,16 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.0.5 — 2026-12-03
+
+- Check for paid updates as soon as sign-in or a plan change is confirmed. The Community build shows the current release and a link to the paid plans.
+- Connect Meetings and Weekly workflows through their exact project links. Find pack settings from a hidden pack and reopen the correct record after saving.
+- Add sources and reviewed pack actions to live dashboards. Use the same sources in Canvas, and create or edit live views with typed fields through the assistant or MCP.
+- Keep long reports readable across pages. Follow evidence links in the native PDF viewer, and save PDF, Word, Excel and PowerPoint with the export buttons in view.
+- Preview changed selections before publishing. Review excluded notes and fix destination errors inside the Publish dialog.
+- Open the exact restored item from the Bin. Remove all applies to the items shown in its confirmation.
+- Keep headings and actions readable in narrow panes, and find the right Settings control from search.
+
 ## 3.0.4 — 2026-12-03
 
 - Build live dashboards with a reading outline and Canvas preview. Open the exact project action, inspect the payments behind a budget alert or jump to the corresponding Canvas card and back.

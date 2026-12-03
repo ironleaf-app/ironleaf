@@ -456,7 +456,7 @@ export function AiSettings({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>
       )}
       {/* The assistant's edits wait in the note for the person's say (state/suggestions.ts). */}
       <h3>The assistant</h3>
-      <Row title="Ask before the assistant changes a note" hint={prefs.askBeforeChanges ? 'Its changes to a note wait in the note, each to keep or discard. New notes it makes are made straight away.' : 'It changes notes straight away; Undo under its answer puts them back.'}>
+      <Row title="Ask before the assistant changes a note" hint={prefs.askBeforeChanges ? 'Note edits wait in the note. Proposed pack, dashboard and saved-view changes wait in chat. The assistant still creates new notes straight away.' : 'Changes apply straight away. Use Undo under the answer to put them back.'}>
         <Toggle label="Ask first" value={prefs.askBeforeChanges} onChange={(askBeforeChanges) => set({ askBeforeChanges, askBeforeChangesChosen: true })} />
       </Row>
       <SkillsSettings prefs={prefs} set={set} />

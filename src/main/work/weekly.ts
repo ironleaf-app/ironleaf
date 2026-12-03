@@ -9,11 +9,10 @@ import { createHash } from 'node:crypto';
 import { readProps } from '../../shared/frontmatter';
 import { setNoteProp } from '../../shared/views';
 import { parseProject, openSteps } from '../../shared/project-file';
-import { projectNameKeys } from '../../shared/work-modules';
 import { formatDate } from '../../shared/dates';
 import { isPrivatePath } from '../../shared/private';
 import { isMeetingNote, sameWhat } from '../../shared/meetings';
-import { applyWeeklyEdit, audienceFrom, gatheredSections, historyWords, importWeeklyNote, looksLikeWeeklyNote, mondayOf, newWeekly, readDayWords, readWeekly, streamKey, sureProject, weekShort, weekTitle, weeklyDocx, weeklyFileName, weeklyModel, weeklyText, writeWeekly, FLAGS, type ExportBrand, type ProjectInfo, type WeeklyEdit, type WeeklyUpdate } from '../../shared/weekly-updates';
+import { applyWeeklyEdit, audienceFrom, gatheredSections, historyWords, importWeeklyNote, looksLikeWeeklyNote, linkedWeeklyProject, mondayOf, newWeekly, projectLink, readDayWords, readWeekly, streamKey, sureProject, weekShort, weekTitle, weeklyDocx, weeklyProjectLabel, weeklyProjectTarget, weeklyFileName, weeklyModel, weeklyText, writeWeekly, FLAGS, type ExportBrand, type ProjectInfo, type WeeklyEdit, type WeeklyUpdate } from '../../shared/weekly-updates';
 import type { ToolCtx, WorkModules, WorkNotice, WorkPart } from '../work-modules';
 import type { VaultIndex } from '../indexer';
 
@@ -38,11 +37,6 @@ export function makeWeekly(w: WorkModules): WorkPart {
     }
     return out;
   }
-  const projectOf = (name: string, infos: ProjectInfo[]) => {
-    const n = name.trim().toLowerCase();
-    return n ? (infos.find((p) => p.name.toLowerCase() === n) ?? infos.find((p) => p.path.toLowerCase().replace(/\.md$/, '').endsWith(`/${n}`))) : undefined;
-  };
-
   /** Long notes of weekly updates that could be brought in (one heading a week), with how many weeks each holds. */
   function importable(): { path: string; title: string; weeks: number }[] {
     const out: { path: string; title: string; weeks: number }[] = [];
@@ -77,42 +71,65 @@ export function makeWeekly(w: WorkModules): WorkPart {
     return (await updates(index)).find((u) => u.week === monday) ?? null;
   }
 
-  async function create(week: string, opts: { fromLast?: boolean; audience?: string } = {}): Promise<string> {
+  async function create(week: string, opts: { fromLast?: boolean; audience?: string } = {}, ctx?: ToolCtx): Promise<string> {
     w.need('weekly');
+    const vault = w.d.vault().root;
     const monday = mondayOf(readDayWords(week) ?? w.todayIso());
     const all = await updates();
     const there = all.find((u) => u.week === monday);
-    if (there) return there.path;
-    const last = opts.fromLast === false ? null : ([...all].filter((u) => u.week < monday).sort((a, b) => b.week.localeCompare(a.week))[0] ?? null);
+    if (there) {
+      ctx?.check?.(there.path);
+      return there.path;
+    }
+    const readable = ctx ? all.filter((u) => ctx.gated.has(u.path)) : all;
+    const last = opts.fromLast === false ? null : (readable.filter((u) => u.week < monday).sort((a, b) => b.week.localeCompare(a.week))[0] ?? null);
     const s = await settings();
     const u = newWeekly(monday, last, { audience: S(opts.audience, 120) || s.audience });
-    return w.newNote(await w.folderOf('weekly-update'), weeklyFileName(monday), writeWeekly(u));
+    const rel = await w.freeNote(await w.folderOf('weekly-update'), weeklyFileName(monday));
+    ctx?.check?.(rel);
+    await w.d.requireCreate();
+    if (w.d.vault().root !== vault) throw new Error('Open the original vault to finish the update.');
+    await w.d.writeNote(rel, writeWeekly(u));
+    return rel;
   }
 
   let addingMeeting = false;
-  async function addMeetingReview(source: string, words: unknown) {
+  async function addMeetingReview(source: string, words: unknown, ctx?: ToolCtx) {
     w.need('weekly');
     if (typeof words !== 'string' || !words.trim() || words.length > 12000) throw new Error('Review up to 12,000 characters for Weekly.');
-    const meta = w.d.index.get(source);
+    const meta = (ctx?.gated ?? w.d.index).get(source);
     if (!meta || isPrivatePath(source) || !isMeetingNote(source, meta.props)) throw new Error('Choose a meeting for the weekly update.');
+    const catalogue = w.d.projects();
+    const reference = weeklyProjectTarget(meta.props.project);
+    const project = linkedWeeklyProject(reference, catalogue);
+    if (project && ctx && !ctx.gated.has(project.path)) throw new Error('Choose a meeting whose project you can read.');
+    const name = project ? weeklyProjectLabel(project, catalogue) : reference.split('/').pop() || meta.title;
+    const target = project ? projectLink(project) : '';
     if (addingMeeting) throw new Error('A meeting is being added to Weekly. Try again when it finishes.');
     addingMeeting = true;
     const vault = w.d.vault().root;
     try {
-      const rel = await create(w.todayIso());
+      const rel = await create(w.todayIso(), {}, ctx);
       if (w.d.vault().root !== vault) throw new Error('Open the original vault to finish the handoff.');
       const added = await w.change(rel, text => {
         const u = readWeekly(rel, text);
         const key = createHash('sha256').update(source).digest('hex');
         const saved = readProps(text).reviewed_meetings;
         const keys = Array.isArray(saved) ? saved.filter((v): v is string => typeof v === 'string') : [];
-        if (keys.includes(key)) return text;
+        if (keys.includes(key) || u.attachments.some((attachment) => attachment.link === source && attachment.what === 'Source meeting')) return text;
         if (u.status === 'Sent') throw new Error('This week’s update has already been sent.');
-        const name = String(meta.props.project ?? '').replace(/^\[\[|\]\]$/g, '').trim() || meta.title;
-        let section = u.sections.find(s => streamKey(s.name) === streamKey(name) || streamKey(s.project) === streamKey(name));
+        let section = project
+          ? u.sections.find((stream) => linkedWeeklyProject(stream.project, catalogue)?.path === project.path)
+          : u.sections.find((stream) => !stream.project && streamKey(stream.name) === streamKey(name));
+        if (!section && project) {
+          section = u.sections.find((stream) => !stream.project && linkedWeeklyProject(stream.name, catalogue)?.path === project.path);
+        }
         if (!section) {
-          applyWeeklyEdit(u, { kind: 'add-section', name });
+          const label = u.sections.some((stream) => streamKey(stream.name) === streamKey(name)) ? `${name} (${target || meta.title})` : name;
+          applyWeeklyEdit(u, { kind: 'add-section', name: label, project: target });
           section = u.sections[u.sections.length - 1];
+        } else if (target) {
+          section.project = target;
         }
         section.progress.push(...words.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean));
         if (!u.attachments.some(a => a.link === source)) {
@@ -164,7 +181,7 @@ export function makeWeekly(w: WorkModules): WorkPart {
     const u = updateAt(rel);
     const s = u.sections[section];
     if (!s) throw new Error('That workstream isn’t in this update any more.');
-    const p = projectOf(s.project, projectInfos());
+    const p = linkedWeeklyProject(s.project, projectInfos());
     if (!p) throw new Error(s.project ? `There’s no project called ${s.project} now.` : `${s.name} isn’t linked to a project yet. Link one first.`);
     const line = what === 'progress' ? s.progress[index] : s.blockers[index];
     if (!line) throw new Error('That line isn’t there any more.');
@@ -244,15 +261,14 @@ export function makeWeekly(w: WorkModules): WorkPart {
 
   /** What the project's page shows: each week's line for the workstreams linked to it. */
   async function forProject(projectPath: string) {
-    const p = w.d.projects().find((x) => x.path === projectPath);
-    if (!p) return { tile: null, attention: [] };
-    const keys = projectNameKeys(p);
+    const projects = w.d.projects();
+    if (!projects.some((project) => project.path === projectPath)) return { tile: null, attention: [] };
     const rows: { words: string; sub?: string; path?: string; detail?: { kind: string; key: string }; tone?: string }[] = [];
     const attention: { words: string; path: string; tone: 'bad' | 'warn' }[] = [];
     const all = await updates();
     for (const u of all.sort((a, b) => b.week.localeCompare(a.week)))
       for (const s of u.sections)
-        if (s.project && keys.includes(s.project.toLowerCase())) {
+        if (linkedWeeklyProject(s.project, projects)?.path === projectPath) {
           rows.push({ words: `${weekShort(u.week)} · ${s.flag || 'No flag'}`, sub: s.status || s.name, detail: { kind: 'week', key: u.week }, ...(s.flag ? { tone: s.flag } : {}) });
           if (rows.length === 1 && (s.flag === 'Blocked' || s.flag === 'At risk')) attention.push({ words: `${s.name} was ${s.flag.toLowerCase()} in the weekly update (${weekShort(u.week)})`, path: u.path, tone: s.flag === 'Blocked' ? 'bad' : 'warn' });
         }
@@ -273,6 +289,13 @@ export function makeWeekly(w: WorkModules): WorkPart {
   // ── The agents' tools ────────────────────────────────────────────────────────────────────────────────────────────
 
   async function tool(name: string, args: Record<string, unknown>, ctx: ToolCtx): Promise<string> {
+    if (name === 'weekly_add_meeting_review') {
+      const meeting = S(args.meeting, 1000);
+      const { path, added } = await addMeetingReview(meeting, args.reviewed_text, ctx);
+      return added
+        ? `Added the reviewed follow-up to this week’s draft [${path}]. Source meeting [${meeting}].`
+        : `That meeting is already in this week’s draft [${path}]. Your weekly edits are kept.`;
+    }
     const day = readDayWords(S(args.week, 20)) ?? w.todayIso();
     const monday = mondayOf(day);
     const mine = await updates(ctx.gated);
@@ -390,6 +413,6 @@ export function makeWeekly(w: WorkModules): WorkPart {
     },
     check,
     tool,
-    rules: () => 'Weekly: weekly_update_get reads a week (or a workstream’s history); draft with weekly_update_create, weekly_update_gather (a first draft from the projects’ own updates, next steps and risks, for the person to correct), weekly_update_add_section and weekly_update_set_metric from the person’s own words and numbers (never invent progress or figures); send it with weekly_update_send to the addresses they give (asked first, as every send is; marked sent only when it has gone) and weekly_update_mark_sent only when they say it went. This is the update sent to other people; it is not the Goals weekly review (a personal look-back) or a project catch-up.',
+    rules: () => 'Weekly: weekly_update_get reads a week (or a workstream’s history); draft with weekly_update_create, weekly_update_gather (a first draft from the projects’ own updates, next steps and risks, for the person to correct), weekly_update_add_section and weekly_update_set_metric from the person’s own words and numbers (never invent progress or figures); use weekly_add_meeting_review for follow-up the person has reviewed, with its exact meeting path; send it with weekly_update_send to the addresses they give (asked first, as every send is; marked sent only when it has gone) and weekly_update_mark_sent only when they say it went. This is the update sent to other people; it is not the Goals weekly review (a personal look-back) or a project catch-up.',
   };
 }

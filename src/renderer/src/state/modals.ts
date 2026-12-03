@@ -3,8 +3,13 @@
 import { useSyncExternalStore } from 'react';
 import type { SiteSource } from '../../../shared/site-publish';
 
+export type DashboardActionRequest =
+  | { kind: 'edit'; canvas: string; card: string }
+  | { kind: 'run'; pack: string; name: string; args?: Record<string, unknown> };
+
 export type Modal =
-  | { kind: 'dashboard'; initialFile?: string }
+  | { kind: 'dashboard'; initialFile?: string; target?: string }
+  | { kind: 'dashboard-action'; request: DashboardActionRequest }
   | { kind: 'switcher' }
   | { kind: 'palette' }
   /** The search window (components/SearchModal.tsx; 8.7 w2c): one search, opened from anywhere by requestSearch. */

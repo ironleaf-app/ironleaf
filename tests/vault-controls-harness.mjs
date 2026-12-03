@@ -233,7 +233,7 @@ export function loadCore(work) {
           `export { titleFromPath } from ${JSON.stringify(path.join(root, 'src/shared/markdown.ts'))};`,
           `export { findUnlinkedPhrase } from ${JSON.stringify(path.join(root, 'src/shared/markdown.ts'))};`,
           `export { meetingsModel, readMeeting, setTick, addToSection, newMeetingText, followUpDraft, meetingDay, ACTIONS_HEADING, AGENDA_HEADING, DECISIONS_HEADING } from ${JSON.stringify(path.join(root, 'src/shared/work-meetings.ts'))};`,
-          `export { isMeetingNote, sameWhat } from ${JSON.stringify(path.join(root, 'src/shared/meetings.ts'))};`,
+          `export { isMeetingNote, projectsFor, sameWhat } from ${JSON.stringify(path.join(root, 'src/shared/meetings.ts'))};`,
           `export { moduleOn, partOn } from ${JSON.stringify(path.join(root, 'src/shared/life-modules.ts'))};`,
           `export { planCapture } from ${JSON.stringify(path.join(root, 'src/shared/capture.ts'))};`,
           `export { listTemplates } from ${JSON.stringify(path.join(root, 'src/main/templates.ts'))};`,
@@ -1207,7 +1207,11 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
       }
     }
     const date = typeof props.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(props.date) ? props.date.slice(0, 10) : new Date(meta.mtime || Date.now()).toISOString().slice(0, 10);
-    return { meeting: core.isMeetingNote(p, props), date, people, projects: [], all: [], known: [...people] };
+    const all = projects.list().map(({ path, name }) => ({ path, name }));
+    const links = meta.links.map((link) => index.resolve(link.target, p)).filter(Boolean);
+    const linked = core.projectsFor({ path: p, props, links }, all, (target) => index.resolve(target, p));
+    const contextProjects = linked.map((item) => ({ ...item, next: core.parseProject(index.content(item.path) ?? '', item.path).next.map((step) => step.what) }));
+    return { meeting: core.isMeetingNote(p, props), date, people, projects: contextProjects, all, known: [...people] };
   });
   on('fileindex:status', () => ({ on: false, busy: false, done: 0, todo: 0, projects: [], files: 0, withText: 0, chars: 0, maxChars: 0, bridge: false }));
   on('fileindex:search', () => []);
@@ -1573,6 +1577,8 @@ export function stubScript(map) {
   const channels = {${entries}};
   const calls = [];
   window.__nvCalls = calls;
+  const vaultChanges = new Set();
+  window.__nvVaultChanged = (paths) => vaultChanges.forEach((listener) => listener({ paths }));
   window.__nvErrors = [];
   window.addEventListener('error', (e) => window.__nvErrors.push(String(e.message || e.error || e)));
   window.addEventListener('unhandledrejection', (e) => window.__nvErrors.push('reject: ' + String((e.reason && e.reason.stack) || (e.reason && e.reason.message) || e.reason).slice(0, 800)));
@@ -1609,6 +1615,11 @@ export function stubScript(map) {
       calls.push(key);
       const last = key.split('.').pop();
       if (key === 'nv' || !key) return undefined;
+      if (key === 'on.vaultChanged') {
+        const listener = args[0];
+        vaultChanges.add(listener);
+        return () => vaultChanges.delete(listener);
+      }
       if (key.startsWith('on.') || /^on[A-Z]/.test(last) || last === 'subscribe') return () => {};
       const channel = channels[key];
       if (!channel) return Promise.resolve(undefined);

@@ -5,9 +5,8 @@
 // team.
 //   node tools/teams-e2e.mjs <api base>   with IRONLEAF_TEAMS_E2E_OWNER, _MEMBER and _THIRD (bearer tokens; the owner
 //   owns a team with Teams and at least 3 seats, the other two are not in it yet and have the invited email)
-// It invites the two, makes a shared vault from the notes, has the member join and both sync, removes the member (the
-// Ironleaf rotates the key, the member is refused), lets the third join and read everything, and applies a team
-// policy. Prints counts, never file contents.
+// It invites members, verifies each PC and the vault in the same order as Settings, moves notes through Sync,
+// checks removal and lets the next member read the shared notes. It prints counts and stage names.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -71,6 +70,23 @@ async function person(name, token) {
   return { name, token, me, deviceId: dev.body.id, core, dir, api, bound, rings, engine, file: (rel) => path.join(dir, ...rel.split('/')) };
 }
 
+async function verifyAndJoin(owner, member, vaultId) {
+  const ownerView = await owner.core.refresh();
+  const memberView = await member.core.refresh();
+  const vaultCode = ownerView.vaults.find((vault) => vault.id === vaultId)?.code;
+  assert.ok(vaultCode, 'the owner’s PC shows a vault verification code');
+  assert.ok(memberView.deviceCode, 'the member’s PC shows a verification code');
+  assert.equal(memberView.vaults.find((vault) => vault.id === vaultId)?.hasKey, false, 'inviting a member leaves their PC unverified');
+
+  await owner.core.verify(vaultId, memberView.deviceCode);
+  const wrappedView = await member.core.refresh();
+  assert.equal(wrappedView.vaults.find((vault) => vault.id === vaultId)?.hasKey, false, 'the receiving PC waits for vault verification');
+  const verifiedView = await member.core.verify(vaultId, vaultCode);
+  assert.equal(verifiedView.vaults.find((vault) => vault.id === vaultId)?.hasKey, true, 'the matching vault code unlocks the shared notes');
+  const joinedView = await member.core.joinVault(vaultId);
+  assert.equal(joinedView.vaults.find((vault) => vault.id === vaultId)?.here, true, 'the verified vault is connected to this PC');
+}
+
 try {
   const owner = await person('owner', tokens.owner);
   const teamId = (await call(tokens.owner, 'GET', '/teams')).body.teams[0]?.id;
@@ -92,9 +108,7 @@ try {
   assert.ok(!v.error, v.error);
   const vaultId = v.vaults[0].id;
   await owner.engine().sync();
-  v = await member.core.refresh();
-  assert.equal(v.vaults[0].hasKey, true, 'the owner’s Ironleaf gave the member the key');
-  await member.core.joinVault(vaultId);
+  await verifyAndJoin(owner, member, vaultId);
   await member.engine().sync();
   write(member.file('Plans/Q2.md'), 'Member’s made-up idea.\n');
   await member.engine().sync();
@@ -112,11 +126,7 @@ try {
 
   const inv3 = await call(tokens.owner, 'POST', `/teams/${teamId}/invites`, { email: third.me.account.email, role: 'member' });
   assert.equal((await call(tokens.third, 'POST', '/invites/accept', { token: inv3.body.url.split('#')[1] })).status, 200);
-  await third.core.refresh();
-  await owner.core.refresh();
-  v = await third.core.refresh();
-  assert.equal(v.vaults[0].hasKey, true);
-  await third.core.joinVault(vaultId);
+  await verifyAndJoin(owner, third, vaultId);
   await third.engine().sync();
   assert.deepEqual(tree(third.dir), tree(owner.dir));
   step('a newer member reads everything, before and after the rotation');

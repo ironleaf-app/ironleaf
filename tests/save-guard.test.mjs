@@ -159,6 +159,17 @@ test('guarded canvas saves keep both too', async () => {
   v.close();
 });
 
+test('an assistant save rejected as stale leaves the existing canvas and creates no conflict copy', async () => {
+  const v = await M.Vault.open(vaultAt('canvas-assistant'));
+  await v.createText('Board.canvas', '{"nodes":[]}');
+  const { version } = await v.readTextForEdit('Board.canvas');
+  await v.writeText('Board.canvas', '{"nodes":[1]}');
+  assert.deepEqual(await v.writeTextChecked('Board.canvas', '{"nodes":[2]}', version, 'reject'), { ok: false });
+  assert.deepEqual((await v.listAll()).files.map((f) => f.rel), ['Board.canvas']);
+  assert.equal(await v.readText('Board.canvas'), '{"nodes":[1]}');
+  v.close();
+});
+
 test('a brief Windows lock is ridden out; a stuck one fails in plain words, never a code or a path', async () => {
   let tries = 0;
   await M.renameWithRetry('a', 'b', async () => {

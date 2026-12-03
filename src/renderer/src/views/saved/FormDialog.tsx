@@ -7,10 +7,10 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { PropKind } from '../../../../shared/frontmatter';
 import { readViewFile, writeViewFile } from '../../../../shared/base-file';
-import { isFormulaKey, isRollupKey, knownProps, newNoteText, propWords, runView, valueOf, valueText, viewName, type ViewDef, type ViewRow } from '../../../../shared/views';
+import { isFormulaKey, isRollupKey, knownViewProps, newNoteText, propWords, runView, valueOf, valueText, viewRelation, viewName, type ViewDef, type ViewRow } from '../../../../shared/views';
 import { fieldInput, fieldOptions, formKeys, formValues, validateForm } from '../../../../shared/view-forms';
 import { linkTargetType, notesOfType, typeForFolder } from '../../../../shared/note-types';
-import { linkFor, looksLikeRelation, relationTargets, resolveRelation } from '../../../../shared/relation-links';
+import { linkFor, relationTargets, resolveRelation } from '../../../../shared/relation-links';
 import { Icon } from '../../components/Icon';
 import { pick } from '../../components/Pickers';
 import { fuzzyFilter } from '../../lib/fuzzy';
@@ -184,11 +184,11 @@ function FormDialog({ request }: { request: Request }) {
     else setText(next);
   };
   const rows = useMemo(() => runView(def, notes, { exclude: [templatesFolder].filter(Boolean) }), [def, notes, templatesFolder]);
-  const known = useMemo(() => new Map(knownProps(rows).map((p) => [p.key.toLowerCase(), p])), [rows]);
+  const known = useMemo(() => new Map(knownViewProps(def, rows).map((p) => [p.key.toLowerCase(), p])), [def, rows]);
   const keys = useMemo(() => formKeys(def), [def]);
   const kinds = useMemo(() => new Map(keys.map((k) => [k, kindFor(k, known, rows.length ? valueOf(rows[0], k) : undefined)] as [string, PropKind])), [keys, known, rows]);
   const options = useMemo(() => new Map(keys.map((k) => [k, fieldOptions(sampled(rows, k), kinds.get(k) ?? 'text')] as [string, string[] | undefined])), [keys, rows, kinds]);
-  const relations = useMemo(() => new Set(keys.filter((k) => looksLikeRelation(rows.slice(0, 40).map((r) => valueOf(r, k))))), [keys, rows]);
+  const relations = useMemo(() => new Set(keys.filter((key) => viewRelation(def, key, rows))), [def, keys, rows]);
   const linkNotes = useMemo(() => notes.map((n) => ({ path: n.path, title: n.label || n.title })), [notes]);
   const folder = def.source.kind === 'folder' ? def.source.value : undefined;
   const required = useMemo(() => new Set((def.form?.required ?? []).map((r) => r.toLowerCase())), [def]);

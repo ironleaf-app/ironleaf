@@ -200,6 +200,11 @@ test('the meeting reads as Tasks and ticking marks them done (items 1, 7)', { ti
   assert.ok(await waitFor(h, `!!document.querySelector('section[aria-label="Tasks in this note"]')`, 8000), 'Tasks show');
   const head = await h.browser.ev(`document.querySelector('section[aria-label="Tasks in this note"] .mt-head')?.innerText ?? ''`);
   assert.ok(head.includes('Tasks'), `the rows are Tasks (saw ${head})`);
+  const linkedProject = `section[aria-label="Tasks in this note"] .mt-project button`;
+  assert.ok(await waitFor(h, `!!document.querySelector(${JSON.stringify(linkedProject)})`), 'the project has its own control beside the disclosure');
+  assert.equal(await h.browser.ev(`!!document.querySelector('.mt-head button')`), false, 'the project link is outside the disclosure button');
+  const projectLink = await h.browser.ev(`document.querySelector(${JSON.stringify(linkedProject)}).getAttribute('aria-label')`);
+  assert.equal(projectLink, 'Open Harbourline Cart Fix', 'the link names its exact project');
   const body = await h.browser.ev(`document.querySelector('section[aria-label="Tasks in this note"]')?.innerText ?? ''`);
   assert.ok(!body.includes('to keep') && !body.includes('Link a project'), 'no keep panel, no link prompt');
   // Whole words on every row: nothing cut mid-word.

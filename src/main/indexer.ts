@@ -967,10 +967,11 @@ export class VaultIndex {
    * relevance (the reranker reads the question with each result; exact title matches stay first). Without the
    * models, exactly search().
    */
-  async searchAsync(query: string, limit = 200, contextLines = 2): Promise<SearchHit[]> {
-    const ordered = this.wordSearch(query, limit, contextLines);
+  async searchAsync(query: string, limit = 200, contextLines = 2, hidden?: ReadonlySet<string>): Promise<SearchHit[]> {
+    const ordered = this.wordSearch(query, limit, contextLines, hidden);
     if (ordered.length < limit && isMeaningQuery(query)) {
-      const exclude = new Set(ordered.map((h) => h.path));
+      const exclude = new Set(hidden);
+      for (const hit of ordered) exclude.add(hit.path);
       const bag = meaningWords(query);
       // Meaning candidates, confirmed before they show: embedding hits join exactly as before, then each is
       // confirmed (a strong cosine, else the reranker); hashed hits keep their cover gate further down.
@@ -1086,13 +1087,13 @@ export class VaultIndex {
   }
 
   /** The word matches, best first (shared by search and searchAsync: the meaning each adds differs). */
-  private wordSearch(query: string, limit: number, contextLines: number): SearchHit[] {
+  private wordSearch(query: string, limit: number, contextLines: number, hidden?: ReadonlySet<string>): SearchHit[] {
     const root = parseQuery(query);
     if (!root) return [];
     const matcher = new QueryMatcher(root);
     const hits: SearchHit[] = [];
     for (const note of this.notes.values()) {
-      if (this.isExcluded(note.meta.path) || isPrivatePath(note.meta.path)) continue;
+      if (hidden?.has(note.meta.path) || this.isExcluded(note.meta.path) || isPrivatePath(note.meta.path)) continue;
       const doc = this.queryDoc(note);
       const folded = this.folds(note);
       if (!matcher.matches(doc, folded)) continue;

@@ -571,6 +571,50 @@ test('the paid feed distinguishes sign-in and plan access and keeps downloads on
   assert.ok(seen.fetched.every(({ url }) => url.startsWith(`${U.UPDATE_ORIGIN}/api/v1/updates/`) || url === `${U.UPDATE_ORIGIN}/download/update-notice.json`));
 });
 
+test('a manual paid-channel check shows the result with automatic checks off', async () => {
+  let code = 401;
+  const files = { 'update-notice.json': Buffer.from(JSON.stringify(latest())), 'Ironleaf-Setup-2.0.0.exe': SETUP };
+  const { checker, seen } = world({ paidFeed: true, status: () => code, files, stored: JSON.stringify({ enabled: false, autoDownload: true }) });
+  assert.equal((await checker.check()).available, null);
+  assert.equal(seen.fetched.length, 0);
+
+  const locked = await checker.check(true);
+  assert.equal(locked.enabled, false);
+  assert.equal(locked.access, 'sign-in');
+  assert.equal(locked.available.version, '2.0.0');
+  assert.equal(locked.available.canInstall, false);
+  await checker.download();
+  assert.deepEqual(seen.opened, [`${U.UPDATE_ORIGIN}/pricing/#supporter`]);
+
+  code = 200;
+  const paid = await checker.check(true);
+  assert.equal(paid.available.version, '2.0.0');
+  assert.equal(paid.available.canInstall, true);
+  assert.equal(paid.stage, 'idle');
+  assert.ok(!seen.fetched.some(({ url }) => url.endsWith('.exe')), 'the manual check leaves the download to the user');
+  assert.equal((await checker.download()).stage, 'ready');
+  assert.ok(seen.fetched.some(({ url }) => url.endsWith('/api/v1/updates/Ironleaf-Setup-2.0.0.exe')));
+});
+
+test('a paid plan change checks immediately and removes a ready update when access goes away', async () => {
+  let code = 403;
+  const files = { 'update-notice.json': Buffer.from(JSON.stringify(latest())), 'Ironleaf-Setup-2.0.0.exe': SETUP };
+  const { checker, seen } = world({ paidFeed: true, status: () => code, files, stored: JSON.stringify({ enabled: true, autoDownload: false }) });
+  assert.equal((await checker.check()).access, 'paid-plan');
+  code = 200;
+  await checker.accountChanged();
+  assert.equal((await checker.state()).available.canInstall, true);
+  assert.equal((await checker.download()).stage, 'ready');
+  code = 401;
+  await checker.accountChanged();
+  assert.equal((await checker.state()).access, 'sign-in');
+  assert.equal(checker.ready(), null);
+  await checker.setEnabled(false);
+  const requests = seen.fetched.length;
+  await checker.accountChanged();
+  assert.equal(seen.fetched.length, requests, 'account changes respect disabled automatic checks');
+});
+
 test('the wiring is three small edits: the main side starts it, the preload names it, the window shows it', async () => {
   const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
   assert.match(read('src/main/index.ts'), /if \(single\) \{[^}]*startUpdateCheck\(managedUpdates\(\),[^}]*accountService\(\)\?\.getAccessToken\(\)/, 'only the one running app checks and can use the signed-in account');

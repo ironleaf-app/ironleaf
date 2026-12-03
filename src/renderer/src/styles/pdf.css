@@ -348,6 +348,30 @@
   box-shadow: 0 0 0 1.5px rgba(200, 110, 20, 0.7);
 }
 
+/* Keep the link hit area aligned with the printed words at every zoom. */
+.pdfv-link {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.pdfv-link:hover {
+  background: color-mix(in srgb, var(--focus-ring) 16%, transparent);
+}
+
+.pdfv-link:active {
+  scale: 1;
+}
+
+.pdfv-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 /* PDF.js's word layer: invisible words laid exactly over the drawing, there to be selected, copied and found. */
 
 .pdfv-text {

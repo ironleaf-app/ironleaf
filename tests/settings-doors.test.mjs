@@ -99,9 +99,20 @@ test('the page lands a door row the same way as a search hit, and waits out a lo
   const tsx = read('src/renderer/src/components/Settings.tsx');
   assert.ok(tsx.includes('takeSettingsDoor') && tsx.includes('useSettingsDoor'), 'the page takes the asked row');
   assert.ok(tsx.includes('setFound({ title: req.row, command: false, n: req.at })'), 'a door row becomes the found setting, like a search hit');
-  assert.ok(tsx.includes('setFound({ title: entry.title, command: !!entry.command, n: Date.now() })'), 'search still lands through the same found setting');
+  assert.ok(tsx.includes('setFound({ title: entry.title, command: !!entry.command, n: Date.now(), fallbackTitle: entry.fallbackTitle })'), 'search still lands through the same found setting');
   assert.ok(tsx.includes('function showFound(body: HTMLElement | null, title: string, command: boolean): boolean'), 'landing reports whether it landed');
   assert.ok(tsx.includes("?? [...body.querySelectorAll<HTMLElement>('h1')].find((h) => h.textContent?.trim() === title)"), 'a landing with no row of its own falls back to the group title');
   assert.ok(tsx.includes('if (showFound(page.current, found.title, found.command)) return;'), 'a landed row stops; a missed one is tried again');
-  assert.ok(tsx.includes('if (++tries > 24) return;') && tsx.includes('frame = requestAnimationFrame(tick)'), 'bounded retries across a loading section');
+  assert.ok(tsx.includes('if (++tries > 24) {') && tsx.includes('frame = requestAnimationFrame(tick)'), 'bounded retries across a loading section');
+  assert.ok(tsx.includes('showFound(page.current, found.fallbackTitle, false)'), 'after loading, a hidden row points to its enabling control');
+  assert.ok(tsx.includes('showFound(page.current, SECTION_LABELS[current], false)'), 'a section heading gives a visible destination when its rows require a different state');
+});
+
+test('search keeps the exact settings result and names the control that reveals it', () => {
+  const labels = Object.fromEntries(S.SETTINGS_GROUPS.map(({ id, label }) => [id, label]));
+  const find = (title) => S.searchSettings(title, S.SETTINGS_INDEX, labels).find(({ entry }) => entry.title === title)?.entry;
+  assert.equal(find('Folder for new notes')?.fallbackTitle, 'New notes go');
+  assert.equal(find('That folder')?.fallbackTitle, 'Files you add to a note go');
+  assert.equal(find('Along the bottom')?.fallbackTitle, 'Status line');
+  assert.equal(find('Your plan')?.fallbackTitle, 'Your account');
 });

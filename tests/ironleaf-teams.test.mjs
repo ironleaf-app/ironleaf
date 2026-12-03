@@ -7,7 +7,7 @@
 // team"; the opt-in audit upload sends what agents did only when the policy asks, and never a note's name.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -24,6 +24,8 @@ before(async () => {
     entry,
     [
       ...['sync/crypto.ts', 'sync/protocol.ts', 'sync/local.ts', 'sync/engine.ts', 'sync/memory-api.ts', 'sync/team-keys.ts', 'teams/core.ts', 'teams/audit-upload.ts', 'teams/api.ts'].map((f) => `export * from ${src(f)};`),
+      `export { VaultIndex } from ${src('indexer.ts')};`,
+      `export { WorkModules } from ${src('work-modules.ts')};`,
       `export * as P from ${src('policy.ts')};`,
       `export * as E from ${src('enterprise.ts')};`,
     ].join('\n'),
@@ -208,6 +210,26 @@ function member(cloud, server, account, device, name) {
   return { core, dir, rings, bound, engine, file: (rel) => path.join(dir, ...rel.split('/')), keyPair: () => kept };
 }
 
+function meetingWorkspace(person) {
+  const index = new S.VaultIndex();
+  const now = new Date(2026, 9, 24, 12);
+  const put = (rel, text) => index.set(rel, text, now.getTime(), Buffer.byteLength(text));
+  for (const rel of walk(person.dir).filter((file) => file.endsWith('.md'))) put(rel, readFileSync(person.file(rel), 'utf8'));
+  return new S.WorkModules({
+    vault: () => ({ root: person.dir, any: async (rel) => existsSync(person.file(rel)) }),
+    index,
+    prefs: () => ({ modules: { meetings: { on: true }, weekly: { on: true } } }),
+    projects: () => index.allMeta().filter((note) => note.props.type === 'project').map((note) => ({ path: note.path, name: note.title })),
+    records: (source) => (source ?? index).records({ templatesFolder: 'Templates', today: '2026-10-24' }),
+    requireCreate: async () => {},
+    writeNote: async (rel, text) => {
+      write(person.file(rel), text);
+      put(rel, text);
+    },
+    now: () => now,
+  });
+}
+
 test('wraps: only this device, this vault and this epoch open one; the ring reads every epoch', () => {
   const me = { device: 'dev-1', keys: S.makeDeviceKeyPair() };
   const other = S.makeDeviceKeyPair();
@@ -261,6 +283,10 @@ test('two members share a team vault; removal rotates the key; a newer member re
   // Ana shares her notes: the vault is made, and her Ironleaf gives Ben's PC the key at once.
   write(ana.file('Plans/Q1.md'), '# Q1\nHire two people.\n');
   write(ana.file('Clients/Harbour.md'), 'Call on Monday.\n');
+  const project = 'Projects/Harbour fit-out/Harbour fit-out.md';
+  const meeting = 'Meetings/Harbour design review.md';
+  write(ana.file(project), '---\ntype: project\nstatus: active\n---\n# Harbour fit-out\n');
+  write(ana.file(meeting), `---\ntype: meeting\ndate: 2026-10-24\nproject: "[[${project}]]"\n---\n# Harbour design review\n\n## Agenda\n- Review the proof stock.\n`);
   let va = await ana.core.createVault('Acme plans');
   assert.equal(va.vaults.length, 1);
   const vaultId = va.vaults[0].id;
@@ -283,10 +309,33 @@ test('two members share a team vault; removal rotates the key; a newer member re
   assert.equal(vb.vaults[0].here, true);
   await ben.engine().sync();
   assert.deepEqual(tree(ben.dir), tree(ana.dir));
+  const benWork = meetingWorkspace(ben);
+  const details = await benWork.callTool('meeting_get', { meeting });
+  assert.match(details.text, /Project: Harbour fit-out/);
+  assert.match(details.text, /Review the proof stock/);
+  const prep = await benWork.callTool('meeting_prep', { meeting });
+  assert.match(prep.text, /Prep for Harbour design review/);
+  const decision = 'Use amber stock for the test print.';
+  const action = 'Confirm the proof sheet quantities.';
+  for (const args of [
+    { meeting, kind: 'decision', words: decision },
+    { meeting, kind: 'action', words: action, owner: 'Ben Example', due: '2026-10-27' },
+  ]) {
+    const result = await benWork.callTool('meeting_capture_item', args);
+    assert.ok(!result.isError, result.text);
+  }
+  const followUp = await benWork.callTool('weekly_add_meeting_review', { meeting, reviewed_text: decision });
+  assert.match(followUp.text, /Added the reviewed follow-up/);
   write(ben.file('Plans/Q2.md'), 'Ben’s ideas.\n');
   await ben.engine().sync();
   await ana.engine().sync();
   assert.deepEqual(tree(ana.dir), tree(ben.dir));
+  const anaWork = meetingWorkspace(ana);
+  const receivedMeeting = await anaWork.callTool('meeting_get', { meeting });
+  assert.match(receivedMeeting.text, /Use amber stock for the test print/);
+  assert.match(receivedMeeting.text, /Confirm the proof sheet quantities.*Ben Example/);
+  const receivedDraft = await anaWork.callTool('weekly_update_get', {});
+  assert.ok(receivedDraft.text.includes(decision));
   const benOldRing = ben.rings.get(vaultId);
 
   // Seats: 3 seats, 2 members; one invite fills it, the next is refused in plain words.
@@ -305,13 +354,18 @@ test('two members share a team vault; removal rotates the key; a newer member re
   assert.equal(ana.rings.get(vaultId).epoch, 2, 'Ana’s sync carries on with the new key');
   vb = await ben.core.refresh();
   assert.equal(vb.status, 'no-team');
+  const beforeNewWrites = server.vaults.get(vaultId).log.length;
+  const afterRemoval = 'Move the test print to the east room.';
+  const newMeetingDecision = await anaWork.callTool('meeting_capture_item', { meeting, kind: 'decision', words: afterRemoval });
+  assert.ok(!newMeetingDecision.isError, newMeetingDecision.text);
   write(ana.file('Plans/After.md'), 'Decided after Ben left.\n');
   await ana.engine().sync();
   // Ben's old key opens what he already had, never what came after.
   const benKeys = new S.TeamKeyRing(benOldRing, vaultId);
   const log = server.vaults.get(vaultId).log;
-  const last = log[log.length - 1];
-  assert.throws(() => benKeys.openMeta(last.slot, last.meta), S.Tampered);
+  const newWrites = log.slice(beforeNewWrites);
+  assert.ok(newWrites.length >= 2, 'the new meeting decision and plan both synced');
+  for (const entry of newWrites) assert.throws(() => benKeys.openMeta(entry.slot, entry.meta), S.Tampered);
   assert.doesNotThrow(() => benKeys.openMeta(log[0].slot, log[0].meta));
 
   // Cal joins (the invite turns into a seat): her Ironleaf registers its key, Ana's gives it the epoch-2 key, and the
@@ -332,6 +386,8 @@ test('two members share a team vault; removal rotates the key; a newer member re
   await cal.engine().sync();
   assert.deepEqual(tree(cal.dir), tree(ana.dir));
   assert.equal(readFileSync(cal.file('Plans/Q2.md'), 'utf8'), 'Ben’s ideas.\n');
+  const newMemberMeeting = await meetingWorkspace(cal).callTool('meeting_get', { meeting });
+  assert.ok(newMemberMeeting.text.includes(decision) && newMemberMeeting.text.includes(afterRemoval));
 
   // The team's policy: applied, shown as the team's; the machine's own policy still wins where it speaks.
   cloud.policy = { mcp: { allowed: false }, askBeforeChanges: { forceOn: true }, audit: { uploadAgentAccess: true }, cloud: { disabled: true }, updates: { origin: 'https://updates.example.test' } };

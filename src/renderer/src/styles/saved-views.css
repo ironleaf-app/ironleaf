@@ -2395,10 +2395,14 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .sv-bar {
   display: grid;
+  inline-size: 100%;
   grid-template-columns: minmax(90px, 200px) minmax(0, 1fr) 70px;
   align-items: center;
   gap: var(--space-3);
@@ -2414,9 +2418,7 @@
 }
 
 .sv-bar-label {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip;
+  overflow-wrap: anywhere;
   color: var(--text-muted);
 }
 
@@ -2613,4 +2615,83 @@
 .sv-chart-seg button.is-on {
   background: var(--bg-active);
   color: var(--text);
+}
+
+.sv-property-dialog {
+  inline-size: min(32rem, 94vw);
+  max-block-size: 90vh;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--e-3);
+  overscroll-behavior: contain;
+}
+
+.sv-property-dialog::backdrop {
+  background: color-mix(in srgb, var(--text) 32%, transparent);
+  overscroll-behavior: contain;
+}
+
+.sv-property-dialog h2 {
+  margin-block: 0 var(--space-3);
+  font-size: var(--fs-section);
+}
+
+.sv-property-dialog fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.sv-property-dialog legend {
+  margin-block-end: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.sv-property-types {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-1);
+}
+
+.sv-property-types label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  cursor: pointer;
+}
+
+.sv-property-types label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--bg-soft);
+}
+
+.sv-property-feedback {
+  margin-block: var(--space-3);
+  min-block-size: 2lh;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.sv-property-dialog .setting-input {
+  inline-size: 100%;
+}
+
+.sv-property-types input[type='radio'] {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.sv-property-dialog .dialog-actions {
+  margin-block-start: var(--space-2);
 }

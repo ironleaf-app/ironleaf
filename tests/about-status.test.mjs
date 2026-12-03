@@ -70,6 +70,21 @@ test('available: the version, its date, size and notes, and Update now (or Downl
   assert.deepEqual(card(base({ available: avail({ canInstall: false }) })).primary, { label: 'Download', action: 'website' });
 });
 
+test('manual checks still give an action without an automatic update notification', () => {
+  const state = base({ enabled: false, available: avail() });
+  assert.deepEqual(card(state).secondary, { label: 'Check for updates', action: 'check' });
+  assert.equal(card(state).primary.action, 'download');
+  assert.equal(S.updateNudge(state).dot, false);
+  assert.equal(S.updateNudge({ ...state, stage: 'ready' }).dot, true);
+});
+
+test('the automatic download setting describes access and manual checking', () => {
+  assert.match(S.updateDownloadHint(base({ paidFeed: true, access: 'sign-in' })), /Sign in with a paid plan/);
+  assert.match(S.updateDownloadHint(base({ paidFeed: true, access: 'paid-plan' })), /A paid plan includes/);
+  assert.match(S.updateDownloadHint(base({ enabled: false })), /Use Check for updates/);
+  assert.match(S.updateDownloadHint(base({ paidFeed: true })), /With a paid plan/);
+});
+
 test('downloading: a progress bar in percent and the MB words; then checking the download at 100', () => {
   const c = card(base({ available: avail(), stage: 'downloading', progress: { received: 20 * MB, total: 80 * MB, differential: false } }));
   assert.equal(c.stage, 'downloading');

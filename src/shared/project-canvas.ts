@@ -1032,6 +1032,18 @@ export function portfolioPath(projectPaths: string[]): string {
   return `${top}/Portfolio board.canvas`;
 }
 
+/** The files and bound records a board points to. Keep the other canvas data as it was written. */
+export function relinkBoardFiles(boardJson: string, rewrite: (target: string) => string | null): string {
+  return boardJson.replace(/("(?:file|doc|project)"\s*:\s*)("(?:[^"\\]|\\.)*")/g, (whole, key: string, literal: string) => {
+    try {
+      const to = rewrite(JSON.parse(literal) as string);
+      return to === null ? whole : `${key}${JSON.stringify(to)}`;
+    } catch {
+      return whole;
+    }
+  });
+}
+
 /**
  * A board's text cards with their links rewritten (a moved note's or file's cards follow it: CardFace renders card
  * words as Markdown, so [[links]] in them work and must keep working). Only link targets change — everything else

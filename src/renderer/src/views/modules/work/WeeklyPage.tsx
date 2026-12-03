@@ -12,7 +12,7 @@ import { kitWords } from '../../../../../shared/brand-kits';
 import { sameWhat } from '../../../../../shared/meetings';
 import { defaultRecordView } from '../../../../../shared/record-views';
 import { noteKit } from '../../../state/share';
-import { FLAGS, projectLink, groupLine, metricParts, metricWords, readMetricValue, streamKey, suggestProjects, weekShort, weekTitle, weeklyHtml, addDaysIso, mondayOf, type ExportBrand, type Metric, type ProjectInfo, type WeeklyEdit, type WeeklyModel, type WeeklyUpdate, type Workstream, type WorkstreamHistory, type WeeklyList } from '../../../../../shared/weekly-updates';
+import { FLAGS, linkedWeeklyProject, projectLink, weeklyProjectLabel, groupLine, metricParts, metricWords, readMetricValue, streamKey, suggestProjects, weekShort, weekTitle, weeklyHtml, addDaysIso, mondayOf, type ExportBrand, type Metric, type ProjectInfo, type WeeklyEdit, type WeeklyModel, type WeeklyUpdate, type Workstream, type WorkstreamHistory, type WeeklyList } from '../../../../../shared/weekly-updates';
 import { WEEKDAYS, WEEKLY } from '../../../../../shared/work-modules';
 import type { WsRecord } from '../../../../../shared/workspace-records';
 import { EmptyState } from '../../../components/EmptyState';
@@ -39,11 +39,6 @@ export type WeeklyView = WeeklyModel & { projects: Proj[]; settings: { dueDay: n
 export const call = <T,>(name: string, ...args: unknown[]) => workCall<T>('weekly', name, ...args);
 export const edit = (rel: string, edits: WeeklyEdit | WeeklyEdit[], words?: string) => workDid(call<string>('edit', rel, edits), (said) => words ?? said);
 export const flagTone = (f: string): 'ok' | 'warn' | 'bad' | 'none' => (f === 'On track' || f === 'Done' ? 'ok' : f === 'At risk' ? 'warn' : f === 'Blocked' ? 'bad' : 'none');
-const projectOf = (name: string, projects: Proj[]) => {
-  const n = name.trim().toLowerCase();
-  // Identity first (9.2 uplift F49): the note's path, then the display name — never a name that two spellings share.
-  return n ? (projects.find((p) => p.path.toLowerCase().replace(/\.md$/, '').endsWith(`/${n}`)) ?? projects.find((p) => p.name.toLowerCase() === n)) : undefined;
-};
 // Health tones read through the one shared healthTone (9.2 uplift F42): whole words, never substrings.
 export { healthTone };
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
@@ -121,7 +116,10 @@ export async function saveWord(u: WeeklyUpdate) {
 export async function savePdf(u: WeeklyUpdate, projects: Proj[]) {
   const root = document.createElement('div');
   root.className = 'print-root wu-print-root';
-  const info = Object.fromEntries(projects.map((p) => [p.name.toLowerCase(), { health: p.health ? cap(p.health) : '', due: p.due }]));
+  const info = Object.fromEntries(u.sections.flatMap((section) => {
+    const project = linkedWeeklyProject(section.project, projects);
+    return project ? [[section.project.toLowerCase(), { name: project.name, health: project.health ? cap(project.health) : '', due: project.due }]] : [];
+  }));
   const { brand, kit, multi } = await brandKitFor(u);
   root.innerHTML = weeklyHtml(u, brand, info);
   document.body.appendChild(root);
@@ -583,16 +581,16 @@ function GroupRows({ title, line, children }: { title: string; line: string; chi
 }
 
 function StreamCard({ u, index, w, view, history, canEdit, count }: { u: WeeklyUpdate; index: number; w: Workstream; view: WeeklyView; history?: WorkstreamHistory; canEdit: boolean; count: number }) {
-  const p = projectOf(w.project, view.projects);
+  const p = linkedWeeklyProject(w.project, view.projects);
   const [notesOpen, setNotesOpen] = useState(!!w.notes.trim());
   const flagMenu = (el: HTMLElement) => openMenu(el, [...FLAGS.map((f) => ({ label: f, icon: (f === w.flag ? 'check' : 'flag') as IconName, run: () => void edit(u.path, { kind: 'section', section: index, field: 'flag', value: f }) })), ...(w.flag ? [{ separator: true as const }, { label: 'No flag', icon: 'close' as IconName, run: () => void edit(u.path, { kind: 'section', section: index, field: 'flag', value: '' }) }] : [])]);
   const linkMenu = (el: HTMLElement) => {
     const best = suggestProjects(w.name, view.projects).slice(0, 5);
     const rest = view.projects.filter((x) => !best.some((b) => b.path === x.path)).sort((a, b) => a.name.localeCompare(b.name));
     openMenu(el, [
-      ...best.map((b) => ({ label: b.name, icon: 'star' as IconName, run: () => void edit(u.path, { kind: 'section', section: index, field: 'project', value: projectLink(b) }, `Linked ${w.name} to ${b.name}.`) })),
+      ...best.map((b) => ({ label: weeklyProjectLabel(b, view.projects), icon: 'star' as IconName, run: () => void edit(u.path, { kind: 'section', section: index, field: 'project', value: projectLink(b) }, `Linked ${w.name} to ${b.name}.`) })),
       ...(best.length && rest.length ? [{ separator: true as const }] : []),
-      ...rest.slice(0, 40).map((b) => ({ label: b.name, icon: 'layers' as IconName, run: () => void edit(u.path, { kind: 'section', section: index, field: 'project', value: projectLink(b) }, `Linked ${w.name} to ${b.name}.`) })),
+      ...rest.slice(0, 40).map((b) => ({ label: weeklyProjectLabel(b, view.projects), icon: 'layers' as IconName, run: () => void edit(u.path, { kind: 'section', section: index, field: 'project', value: projectLink(b) }, `Linked ${w.name} to ${b.name}.`) })),
       ...(w.project ? [{ separator: true as const }, { label: 'Unlink the project', icon: 'close' as IconName, run: () => void edit(u.path, { kind: 'section', section: index, field: 'project', value: '' }) }] : []),
     ]);
   };
@@ -970,7 +968,7 @@ function WorkstreamCards({ view }: { view: WeeklyView }) {
               <span className="wu-ws-card-foot">
                 <span className="wu-faint">
                   {h.weeks.length} {h.weeks.length === 1 ? 'week' : 'weeks'} · last {weekShort(h.last.week)}
-                  {h.project ? ` · ${h.project}` : ''}
+                  {h.project ? ` · ${linkedWeeklyProject(h.project, view.projects)?.name ?? h.project}` : ''}
                 </span>
                 {m && m.points.length > 1 && (
                   <span className="wu-ws-card-metric" title={m.name}>
@@ -987,7 +985,7 @@ function WorkstreamCards({ view }: { view: WeeklyView }) {
 }
 
 function WorkstreamPage({ view, h }: { view: WeeklyView; h: WorkstreamHistory }) {
-  const p = projectOf(h.project, view.projects);
+  const p = linkedWeeklyProject(h.project, view.projects);
   const charts = h.metrics.filter((m) => m.points.length > 0);
   return (
     <div className="wu-history">

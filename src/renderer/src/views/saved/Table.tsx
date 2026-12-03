@@ -8,8 +8,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { PropKind, PropValue } from '../../../../shared/frontmatter';
 import { linkTargetType, notesOfType, typeOfNote } from '../../../../shared/note-types';
-import { addLink, kindKeyFor, LINK_KINDS, linkFor, looksLikeRelation, readLinkKinds, relationTargets, removeLink, resolveRelation, setLinkKind } from '../../../../shared/relation-links';
-import { cellValue, columnKind, columnLabel, FIELD_TITLE, formulaKey, formulaName, isField, isFormulaKey, isRollupKey, movedDate, propWords, readDate, rollupKey, rollupName, sectionRows, summarize, summaryChoices, summaryText, SUMMARY_WORDS, valueOf, valueText, withoutFormula, withoutRollup, type KnownProp, type SummaryKind, type ViewDef, type ViewRow } from '../../../../shared/views';
+import { addLink, kindKeyFor, LINK_KINDS, linkFor, readLinkKinds, relationTargets, removeLink, resolveRelation, setLinkKind } from '../../../../shared/relation-links';
+import { cellValue, columnKind, columnLabel, FIELD_TITLE, formulaKey, formulaName, isField, isFormulaKey, isRollupKey, movedDate, propWords, readDate, rollupKey, rollupName, sectionRows, summarize, summaryChoices, summaryText, SUMMARY_WORDS, valueOf, valueText, viewPropertyKind, viewPropertyName, viewRelation, withoutFormula, withoutRollup, type KnownProp, type SummaryKind, type ViewDef, type ViewRow } from '../../../../shared/views';
 import { prompt } from '../../components/Dialogs';
 import { openFormulaEditor } from './FormulaEditor';
 import { openRollupEditor } from './RollupEditor';
@@ -31,9 +31,10 @@ interface Props {
   canEdit: boolean;
   change(patch: Partial<ViewDef>): void;
   write: WriteProp;
+  editProperty?(key?: string): void;
 }
 
-export function TableLayout({ def, rows, known, props, canEdit, change, write }: Props) {
+export function TableLayout({ def, rows, known, props, canEdit, change, write, editProperty }: Props) {
   const [limit, setLimit] = useState(FIRST.table);
   const [editing, setEditing] = useState<{ path: string; key: string } | null>(null);
   const columns = [FIELD_TITLE, ...def.columns];
@@ -41,7 +42,7 @@ export function TableLayout({ def, rows, known, props, canEdit, change, write }:
   // Relation columns (8.8): those holding links to other notes, picked, searched and made from the cell.
   const vaultNotes = useApp((s) => s.notes);
   const linkNotes = useMemo(() => vaultNotes.map((n) => ({ path: n.path, title: n.label || n.title })), [vaultNotes]);
-  const relations = useMemo(() => new Set(def.columns.filter((c) => looksLikeRelation(rows.slice(0, 40).map((r) => valueOf(r, c))))), [def.columns, rows]);
+  const relations = useMemo(() => new Set(def.columns.filter((key) => viewRelation(def, key, rows))), [def, rows]);
 
   const sortBy = (key: string) => {
     if (sort.prop !== key) return change({ sort: { prop: key, dir: 'asc' } });
@@ -82,6 +83,7 @@ export function TableLayout({ def, rows, known, props, canEdit, change, write }:
         { label: 'Hide this column', icon: 'eye', run: () => change({ columns: def.columns.filter((c) => c !== key), sort: sort.prop === key ? undefined : def.sort }) },
         { label: 'Rename the heading…', icon: 'pencil', run: () => void renameHeading(key) },
       );
+      if (canEdit && editProperty && viewPropertyName(key)) items.push({ label: viewPropertyKind(def, key) ? 'Change property type…' : 'Set property type…', icon: 'pencil', run: () => editProperty(key) });
       if (isFormulaKey(key))
         items.push(
           { separator: true },
@@ -102,6 +104,7 @@ export function TableLayout({ def, rows, known, props, canEdit, change, write }:
     const hiddenFormulas = Object.keys(def.formulas).filter((n) => !def.columns.includes(formulaKey(n)));
     const hiddenRollups = Object.keys(def.rollups ?? {}).filter((n) => !def.columns.includes(rollupKey(n)));
     const items: MenuItem[] = [
+      ...(canEdit && editProperty ? [{ label: 'New property…', icon: 'plus' as const, run: () => editProperty() }] : []),
       { label: 'New formula column…', icon: 'math', run: () => editFormula() },
       ...hiddenFormulas.map((n) => ({ label: n, icon: 'math', hint: 'Formula', run: () => change({ columns: [...def.columns, formulaKey(n)] }) }) as MenuItem),
       { label: 'New rollup column…', icon: 'chart', run: () => editRollup() },
@@ -319,7 +322,7 @@ export function Cell({ row, field, label: heading, kind, canEdit, editing, setEd
 
 /** A relation cell (8.8): each linked record a chip (opens it; × unlinks it), what it is to this one beside it, and a
  *  quiet + to pick, search or make one. The picker offers the field's type of note first (every note one press away). */
-function RelationCell({ row, field, label, notes, canEdit, write }: { row: ViewRow; field: string; label: string; notes: { path: string; title: string }[]; canEdit: boolean; write: WriteProp }) {
+export function RelationCell({ row, field, label, notes, canEdit, write }: { row: ViewRow; field: string; label: string; notes: { path: string; title: string }[]; canEdit: boolean; write: WriteProp }) {
   const value = valueOf(row, field);
   const targets = relationTargets(value);
   const paths = resolveRelation(targets, notes);

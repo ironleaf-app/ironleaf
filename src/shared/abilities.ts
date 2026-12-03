@@ -97,7 +97,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'formulas', group: 'views', title: 'Formulas in views', words: 'New columns worked out from other properties.', target: cmd('new-view') },
   { id: 'rollups', group: 'views', title: 'Rollups in views', words: 'Totals across linked records, such as a project’s hours.', target: cmd('new-view') },
   { id: 'view-forms', group: 'views', title: 'Forms from views', words: 'A form from a view’s fields, each answer a new record.', target: cmd('new-view') },
-  { id: 'saved-views', group: 'views', title: 'Saved views', words: 'Every view is a file you own: it syncs and opens like a note.', target: cmd('open-views-folder') },
+  { id: 'saved-views', group: 'views', title: 'Saved views', words: 'Define text, number, date, checkbox and linked-record fields from New property. Each view is a file you own and can embed in a note or canvas.', target: cmd('open-views-folder') },
   { id: 'records-views', group: 'views', title: 'Views across projects', words: 'Build your own tables, boards, timelines and charts.', target: cmd('records-new') },
   { id: 'all-actions', group: 'views', title: 'Every action', words: 'All actions across projects, in one view.', target: cmd('records-actions') },
   { id: 'all-meetings-view', group: 'views', title: 'Every meeting', words: 'All meetings across projects, in one view.', target: cmd('records-meetings') },

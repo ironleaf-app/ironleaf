@@ -84,18 +84,20 @@ export function ChartLayout({ def, rows }: Props) {
 function Bars({ data, cols, picked, pick }: { data: ChartData; cols: string[]; picked: number | null; pick(i: number | null): void }) {
   const max = Math.max(...data.points.map((p) => Math.max(p.value, p.target ?? 0)), 0) || 1;
   return (
-    <div className="sv-bars" role="list">
+    <ul className="sv-bars" role="list">
       {data.points.map((p, i) => (
-        <button key={p.label} type="button" role="listitem" className={`sv-bar${picked === i ? ' is-picked' : ''}${p.target !== undefined && p.target > 0 && p.value > p.target ? ' is-over' : ''}`} onClick={() => pick(picked === i ? null : i)} title={`${p.label}: ${plainFmt(p.value)}${p.target !== undefined ? ` of ${plainFmt(p.target)}` : ''}`}>
-          <span className="sv-bar-label">{p.label}</span>
-          <span className="sv-bar-track">
-            <span className="sv-bar-fill" style={{ width: `${p.value > 0 ? Math.max(1.5, (p.value / max) * 100) : 0}%`, background: p.target !== undefined && p.target > 0 && p.value > p.target ? 'var(--tone-bad)' : cols[i] }} />
-            {p.target !== undefined && p.target > 0 && <span className="sv-bar-target" style={{ left: `${(p.target / max) * 100}%` }} aria-hidden="true" />}
-          </span>
-          <span className="sv-bar-value">{plainFmt(p.value)}{p.target !== undefined && p.target > 0 && <span className="sv-bar-of"> of {plainFmt(p.target)}</span>}</span>
-        </button>
+        <li key={p.label}>
+          <button type="button" aria-pressed={picked === i} className={`sv-bar${picked === i ? ' is-picked' : ''}${p.target !== undefined && p.target > 0 && p.value > p.target ? ' is-over' : ''}`} onClick={() => pick(picked === i ? null : i)} title={`${p.label}: ${plainFmt(p.value)}${p.target !== undefined ? ` of ${plainFmt(p.target)}` : ''}`}>
+            <span className="sv-bar-label">{p.label}</span>
+            <span className="sv-bar-track">
+              <span className="sv-bar-fill" style={{ width: `${p.value > 0 ? Math.max(1.5, (p.value / max) * 100) : 0}%`, background: p.target !== undefined && p.target > 0 && p.value > p.target ? 'var(--tone-bad)' : cols[i] }} />
+              {p.target !== undefined && p.target > 0 && <span className="sv-bar-target" style={{ left: `${(p.target / max) * 100}%` }} aria-hidden="true" />}
+            </span>
+            <span className="sv-bar-value">{plainFmt(p.value)}{p.target !== undefined && p.target > 0 && <span className="sv-bar-of"> of {plainFmt(p.target)}</span>}</span>
+          </button>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -146,7 +148,7 @@ function Donut({ data, cols, picked, pick }: { data: ChartData; cols: string[]; 
       <ul className="sv-legend">
         {data.points.map((p, i) => (
           <li key={p.label}>
-            <button type="button" className={picked === i ? 'is-picked' : ''} onClick={() => pick(picked === i ? null : i)}>
+            <button type="button" aria-pressed={picked === i} className={picked === i ? 'is-picked' : ''} onClick={() => pick(picked === i ? null : i)}>
               <span className="sv-legend-swatch" style={{ background: cols[i] }} />
               <span className="sv-legend-label">{p.label}</span>
               <span className="sv-legend-value">{plainFmt(p.value)}</span>

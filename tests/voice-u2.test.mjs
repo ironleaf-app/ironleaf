@@ -31,7 +31,7 @@ test('Bin empties name their kind; the button matches its question', () => {
   for (const words of ['No notes here.', 'No conversations here.', 'No automations here.', 'No agents or skills here.']) assert.ok(bin.includes(words), `filter empty: ${words}`);
   assert.ok(!bin.includes('Nothing of that kind here'), 'no unnamed kind left');
   assert.ok(bin.includes('Remove all') && !bin.includes('>Empty all<') && !bin.includes("'Empty all'") && !bin.includes('Emptying'), 'Remove all, never Empty');
-  assert.ok(bin.includes('aria-label="Remove everything from the Bin?"'), 'the ask names the Bin');
+  assert.ok(bin.includes('aria-label="Remove these items from the Bin?"'), 'the ask names the Bin');
 });
 
 test('no Recycle Bin anywhere a person reads', () => {

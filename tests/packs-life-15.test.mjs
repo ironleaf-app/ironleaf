@@ -100,7 +100,7 @@ let H = null;
 async function harness() {
   if (!H) {
     H = await startHarness();
-    await H.services.invoke('settings:update', [{ prefs: { modules: { health: { on: true }, family: { on: true }, documents: { on: true }, house: { on: true }, vehicles: { on: true }, career: { on: true }, travel: { on: true } } } }]);
+    await H.services.invoke('settings:update', [{ prefs: { modules: { health: { on: true }, family: { on: true }, documents: { on: true }, house: { on: true }, vehicles: { on: true }, career: { on: true }, travel: { on: true }, sites: { on: true } } } }]);
     await H.services.rescanAll();
     await H.browser.send('Page.navigate', { url: `${H.origin}/harness.html` });
     for (let i = 0; i < 90; i++) {
@@ -133,6 +133,7 @@ async function clickWords(h, words, scope = '') {
     return 'CLICKED';
   })()`);
 }
+
 async function openPack(h, name) {
   // t10 the quiet More (8 Nov 2026): packs left the side bar and More for Ctrl+K, each by its own name.
   const direct = await clickWords(h, name, '.sidebar.left, aside');
@@ -220,4 +221,71 @@ test('a pack page keeps one left edge', async () => {
     }
     assert.ok(xs.words > xs.head, `${pack}: the title's words start past its tile, inside the column`);
   }
+});
+
+test('a narrow pack header keeps actions below a long record title', async () => {
+  const h = await harness();
+  await openPack(h, 'Sites');
+  assert.equal(await clickWords(h, 'Add your first site', 'main'), 'CLICKED');
+  for (const [id, words] of [['rf-name', 'Acacia Assembly Centre'], ['rf-code', 'AC-01']]) {
+    await h.browser.ev(`document.getElementById(${JSON.stringify(id)}).focus()`);
+    await h.browser.send('Input.insertText', { text: words });
+  }
+  assert.equal(await clickWords(h, 'Add the site', '.rf-dialog'), 'CLICKED');
+  assert.equal(await clickWords(h, 'Open', '.toast'), 'CLICKED');
+  assert.ok(await waitFor(h, "document.querySelector('main .nv-page-name')?.textContent.includes('Acacia Assembly Centre')"));
+  const measure = () => h.browser.ev(`(() => {
+    const head = document.querySelector('main .nv-page-head');
+    const words = head.querySelector('.nv-page-words').getBoundingClientRect();
+    const actions = head.querySelector('.nv-page-actions').getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(head.querySelector('.nv-page-name'));
+    return {
+      inline: actions.left >= words.right,
+      below: actions.top >= words.bottom - 1,
+      lines: range.getClientRects().length,
+      overflow: head.scrollWidth > head.clientWidth,
+    };
+  })()`);
+  try {
+    for (const width of [1920, 1000]) {
+      await h.browser.send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+      assert.ok(await waitFor(h, `innerWidth === ${width}`));
+      const header = await measure();
+      assert.equal(header.overflow, false);
+      assert.equal(width === 1920 ? header.inline : header.below, true, JSON.stringify(header));
+      assert.ok(header.lines <= 2, 'the record title fits in two lines');
+    }
+  } finally {
+    await h.browser.send('Emulation.clearDeviceMetricsOverride');
+  }
+});
+
+test('pack history offers the exact settings row after the pack is switched off', async () => {
+  const h = await harness();
+  await openPack(h, 'House');
+  await openPack(h, 'Open Settings');
+  assert.equal(await clickWords(h, 'Packs', '.settings-nav'), 'CLICKED');
+  assert.equal(await clickWords(h, 'House on', '.settings-body'), 'CLICKED');
+  assert.ok(await waitFor(h, `document.querySelector('input[aria-label="House on"]')?.checked === false`));
+  await openPack(h, 'Go back');
+  assert.ok(await waitFor(h, `document.querySelector('main .nv-empty-title')?.textContent === 'House is switched off'`));
+  assert.equal(await clickWords(h, 'Open pack settings', 'main'), 'CLICKED');
+  assert.ok(await waitFor(h, `!!document.querySelector('.settings-card[data-section="packs"] [data-setting="House"].is-open.setting-found')`), 'the link highlights and expands House');
+  assert.equal(await clickWords(h, 'House on', '.settings-body'), 'CLICKED');
+  assert.ok(await waitFor(h, `document.querySelector('input[aria-label="House on"]')?.checked === true`));
+});
+
+test('the exact Trips search shows the pack first and keeps the trips note type reachable', async () => {
+  const h = await harness();
+  assert.equal(await clickWords(h, 'Ask or find anything', '.topbar'), 'CLICKED');
+  assert.ok(await waitFor(h, `!!document.querySelector('.picker input')`));
+  await h.browser.send('Input.insertText', { text: 'Trips' });
+  const searchMatches = `[...document.querySelectorAll('.picker-row')].filter(row => row.querySelector('.picker-label')?.textContent.trim() === 'Trips')`;
+  assert.ok(await waitFor(h, `(${searchMatches}).length >= 2`));
+  const matches = await h.browser.ev(`(${searchMatches}).map(row => row.querySelector('.picker-detail')?.textContent)`);
+  assert.equal(matches[0], 'Pack');
+  assert.ok(matches.slice(1).some(detail => detail !== 'Pack'));
+  await h.browser.ev(`(${searchMatches})[0].click()`);
+  assert.ok(await waitFor(h, `[...document.querySelectorAll('main button')].some(button => button.textContent.includes('Plan a trip'))`));
 });

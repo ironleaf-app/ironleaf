@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PropValue } from '../../../shared/frontmatter';
 import { isBasePath, readViewFile, writeViewFile } from '../../../shared/base-file';
-import { columnLabel, filterWords, knownProps, LAYOUT_PHRASE, LAYOUT_WORDS, propWords, runView, sourceWords, suggestDisplay, viewName, type ViewDef } from '../../../shared/views';
+import { columnLabel, filterWords, knownViewProps, LAYOUT_PHRASE, LAYOUT_WORDS, propWords, runView, sourceWords, suggestDisplay, viewName, viewPropertyKind, viewRelation, withViewProperty, VIEW_PROPERTY_KINDS, type ViewDef, type ViewPropertyKind } from '../../../shared/views';
 import { Icon } from '../components/Icon';
 import { errorMessage } from '../lib/errors';
 import { linkTarget } from '../lib/links';
@@ -22,6 +22,7 @@ import * as W from '../state/workspace';
 import { LAYOUT_ICON } from './saved/common';
 import { DisplayPanel } from './saved/Display';
 import { ViewLayoutBody } from './saved/Layouts';
+import { ViewPropertyDialog } from './saved/ViewPropertyDialog';
 import { PageHead } from '../components/PageHead';
 
 /** Values written a moment ago, shown before the index has them (so a moved card never jumps back). */
@@ -47,6 +48,7 @@ export function SavedView({ tab }: { tab: W.TabState }) {
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [display, setDisplay] = useState(false);
+  const [property, setProperty] = useState<{ key?: string } | null>(null);
   const [pending, setPending] = useState<Pending>(() => new Map());
 
   // The view's file, shared with any other tab showing it and reloaded when it changes outside Ironleaf.
@@ -114,7 +116,7 @@ export function SavedView({ tab }: { tab: W.TabState }) {
     const s = suggestDisplay(sourceRows);
     if (s.columns.length) change({ columns: s.columns, groupBy: s.groupBy, dateProp: s.dateProp, cardProps: s.cardProps, ...(s.cover ? { cover: s.cover } : {}) });
   }, [sourceRows, def, text, problem, foreign, change]);
-  const props = useMemo(() => knownProps(sourceRows), [sourceRows]);
+  const props = useMemo(() => knownViewProps(def, sourceRows), [def, sourceRows]);
   const known = useMemo(() => new Map(props.map((p) => [p.key.toLowerCase(), p])), [props]);
   const tags = useMemo(() => {
     const counts = new Map<string, number>();
@@ -166,6 +168,7 @@ export function SavedView({ tab }: { tab: W.TabState }) {
     { label: 'Export as CSV…', icon: 'download', disabled: !rows.length, run: () => void exportViewCsv(name, def, rows) },
     { label: 'Import CSV…', icon: 'table', disabled: !canEdit, run: () => void import('../state/importCsv').then((m) => m.importCsv()) },
     { separator: true },
+    { label: 'New property…', icon: 'plus', disabled: !canEdit || text === null || !!problem, run: () => setProperty({}) },
     { label: 'Fill in the form…', icon: 'text', disabled: !canEdit, run: () => void import('./saved/FormDialog').then((m) => m.openFormDialog({ viewPath: path })) },
     {
       label: 'Copy a link to the form',
@@ -177,6 +180,12 @@ export function SavedView({ tab }: { tab: W.TabState }) {
   const pickFor = (layout: 'board' | 'calendar' | 'timeline' | 'map') => {
     const s = suggestDisplay(sourceRows);
     return layout === 'board' ? s.groupBy : layout === 'map' ? s.placeProp : s.dateProp;
+  };
+  const declaredKind = property?.key ? viewPropertyKind(def, property.key) : undefined;
+  const propertyKind = (key: string): ViewPropertyKind => {
+    if (viewRelation(def, key, sourceRows)) return 'relation';
+    const inferred = known.get(key.toLowerCase())?.kind;
+    return VIEW_PROPERTY_KINDS.includes(inferred as ViewPropertyKind) ? inferred as ViewPropertyKind : 'text';
   };
   const needsKind = needsGroup ? ('board' as const) : needsDate ? (def.layout === 'timeline' ? ('timeline' as const) : ('calendar' as const)) : ('map' as const);
 
@@ -267,9 +276,12 @@ export function SavedView({ tab }: { tab: W.TabState }) {
             </p>
             <div className="sv-empty-actions">
               {canEdit && (
-                <button type="button" className="button primary" onClick={() => newNote({})}>
-                  <Icon name="filePlus" size={14} /> New note here
-                </button>
+                <>
+                  <button type="button" className="button primary" onClick={() => newNote({})}>
+                    <Icon name="filePlus" size={14} /> New note here
+                  </button>
+                  {!problem && <button type="button" className="button" onClick={() => setProperty({})}>New property</button>}
+                </>
               )}
               <button type="button" className="button" onClick={() => setDisplay(true)}>
                 Show other notes
@@ -309,9 +321,23 @@ export function SavedView({ tab }: { tab: W.TabState }) {
             </div>
           </div>
         ) : (
-          <ViewLayoutBody def={def} rows={rows} known={known} props={props} canEdit={canEdit} change={change} write={write} newNote={newNote} />
+          <ViewLayoutBody def={def} rows={rows} known={known} props={props} canEdit={canEdit} change={change} write={write} newNote={newNote} editProperty={(key) => setProperty({ key })} />
         )}
       </div>
+      {property && canEdit && (
+        <ViewPropertyDialog
+          property={property.key}
+          kind={property.key ? declaredKind ?? propertyKind(property.key) : undefined}
+          onReset={property.key && declaredKind ? () => {
+            const key = property.key!.toLowerCase();
+            const properties = Object.fromEntries(Object.entries(def.properties ?? {}).filter(([name]) => name.toLowerCase() !== key));
+            change({ properties });
+          } : undefined}
+          names={[...def.columns, ...known.keys()]}
+          onClose={() => setProperty(null)}
+          onSave={(key, kind) => change(withViewProperty(def, key, kind))}
+        />
+      )}
     </div>
   );
 }

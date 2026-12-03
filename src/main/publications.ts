@@ -805,37 +805,49 @@ export class Publications {
   }
 
   async newEdition(pubRel: string, o: { date?: string; number?: number; copyFrom?: string } = {}, by = 'you'): Promise<string> {
+    return (await this.startEdition(pubRel, o, by)).path;
+  }
+
+  private async startEdition(pubRel: string, o: { date?: string; number?: number; copyFrom?: string }, by: string, reuse = false, gate?: Gate | null): Promise<{ path: string; created: boolean }> {
     this.need();
     await this.d.requireCreate();
-    const all = this.read();
-    const pub = this.pick(all.pubs, pubRel);
-    const mine = this.ofPub(pub, all);
-    const next = nextRun(pub.schedule, this.now());
-    const date = isoDay(o.date) ?? (next ? isoOf(next) : isoOf(this.now()));
-    const sameDay = mine.editions.find((e) => e.date === date && !e.preview);
-    if (sameDay) throw new Error(`${pub.title} already has an edition for ${date} (No. ${sameDay.number ?? '?'}, ${sameDay.path}). Open that one instead of making another.`);
-    const number = Number.isFinite(Number(o.number)) && Number(o.number) > 0 ? Math.round(Number(o.number)) : nextNumber(mine.editions);
-    if (mine.editions.some((e) => e.number === number && !e.preview)) throw new Error(`${pub.title} already has a No. ${number}.`);
-    // The puzzles section keeps nothing from before; a copy keeps the last edition's regular pieces (weather, quote…)
-    // only when asked.
-    const from = o.copyFrom ? mine.editions.find((e) => e.path === o.copyFrom) : null;
-    const rel = await this.freeNote(editionsFolder(pub), editionFileName(number, date));
-    // Copied pieces are copied into the new note (an edition is one note, 27 Oct 2026).
-    const blocks = new Map<string, string[]>();
-    const sections = pub.sections.map((s) => ({
-      name: s.name,
-      items: (from?.sections.find((x) => x.name.toLowerCase() === s.name.toLowerCase())?.items ?? [])
-        .map((t) => findItem(mine.items, t, from!.path))
-        .filter((it): it is Item => !!it && !it.puzzle)
-        .map((it) => {
-          const id = pieceId(rel, it.headline);
-          blocks.set(id, pieceBlock(itemInputOf(it)));
-          return id;
-        }),
-    }));
-    await this.d.writeNote(rel, newEditionText(pub, { number, date, template: pub.template.name, sections, blocks }), by);
-    this.d.changed();
-    return rel;
+    return this.productionWrites.run(pubRel, async () => {
+      const all = this.read();
+      const pub = this.pick(all.pubs, pubRel);
+      gate?.check(pub.path);
+      const mine = this.ofPub(pub, all);
+      const next = nextRun(pub.schedule, this.now());
+      const date = isoDay(o.date) ?? (next ? isoOf(next) : isoOf(this.now()));
+      const sameDay = mine.editions.find((e) => e.date === date && !e.preview);
+      if (sameDay) {
+        gate?.check(sameDay.path);
+        if (reuse) return { path: sameDay.path, created: false };
+        throw new Error(`${pub.title} already has an edition for ${date} (No. ${sameDay.number ?? '?'}, ${sameDay.path}). Open that one instead of making another.`);
+      }
+      const number = Number.isFinite(Number(o.number)) && Number(o.number) > 0 ? Math.round(Number(o.number)) : nextNumber(mine.editions);
+      if (mine.editions.some((e) => e.number === number && !e.preview)) throw new Error(`${pub.title} already has a No. ${number}.`);
+      // The puzzles section keeps nothing from before; a copy keeps the last edition's regular pieces (weather, quote…)
+      // only when asked.
+      const from = o.copyFrom ? mine.editions.find((e) => e.path === o.copyFrom) : null;
+      const rel = await this.freeNote(editionsFolder(pub), editionFileName(number, date));
+      gate?.check(rel, 'changed');
+      // Copied pieces are copied into the new note (an edition is one note, 27 Oct 2026).
+      const blocks = new Map<string, string[]>();
+      const sections = pub.sections.map((s) => ({
+        name: s.name,
+        items: (from?.sections.find((x) => x.name.toLowerCase() === s.name.toLowerCase())?.items ?? [])
+          .map((t) => findItem(mine.items, t, from!.path))
+          .filter((it): it is Item => !!it && !it.puzzle)
+          .map((it) => {
+            const id = pieceId(rel, it.headline);
+            blocks.set(id, pieceBlock(itemInputOf(it)));
+            return id;
+          }),
+      }));
+      await this.d.writeNote(rel, newEditionText(pub, { number, date, template: pub.template.name, sections, blocks }), by);
+      this.d.changed();
+      return { path: rel, created: true };
+    });
   }
 
   async setEdition(rel: string, patch: { sections?: { name: string; items: string[] }[]; template?: string; date?: string; number?: number; status?: string; notes?: string }, by = 'you'): Promise<void> {
@@ -901,7 +913,7 @@ export class Publications {
   /** A piece kept in a publication's store (a section that names its sources takes only those). */
   /** A piece put in its day's edition (27 Oct 2026: kept inside the edition's note, never a note of its own; the day's
    *  edition is made when there is none yet). A piece with the same headline in that edition is replaced. */
-  async addItem(pubRel: string, raw: Partial<ItemInput> & Record<string, unknown>, by = 'you', pub0?: Publication, into?: string): Promise<string> {
+  async addItem(pubRel: string, raw: Partial<ItemInput> & Record<string, unknown>, by = 'you', pub0?: Publication, into?: string, gate?: Gate | null): Promise<string> {
     this.need();
     await this.d.requireCreate();
     const pub = pub0 ?? this.pick(this.read().pubs, pubRel);
@@ -915,21 +927,27 @@ export class Publications {
     }
     const table = tableProblem({ kind: i.kind, headline: i.headline, body: i.body });
     if (table) throw new Error(table);
+    const date = i.date ?? isoOf(this.now());
+    const existing = into ?? this.dayEdition(pub, date);
+    if (existing) gate?.check(existing, 'changed');
     // A picture made on this PC (the cartoon strip from the picture tool) is copied into the publication's Pictures.
     if (i.image && path.isAbsolute(i.image) && existsSync(i.image)) i.image = (await this.d.copyIn([i.image], `${pub.folder}/Pictures`))[0] ?? i.image;
     if (i.image && !(await this.d.exists(this.fileRel(i.image, pub.path)))) throw new Error(`The picture ${i.image} isn’t in the vault or on this PC.`);
-    const date = i.date ?? isoOf(this.now());
-    const rel = into ?? this.dayEdition(pub, date) ?? (await this.newEdition(pub.path, { date }, by));
-    const ed = readEdition({ path: rel, title: baseOf(rel), props: {}, content: this.text(rel) });
+    const rel = existing ?? (await this.startEdition(pub.path, { date }, by, true, gate)).path;
     const id = pieceId(rel, i.headline);
-    const sections = pub.sections.map((s) => ({ name: s.name, items: (ed.sections.find((x) => x.name.toLowerCase() === s.name.toLowerCase())?.items ?? []).filter((t) => t !== id) }));
-    for (const x of ed.sections) if (!sections.some((s) => s.name.toLowerCase() === x.name.toLowerCase())) sections.push({ name: x.name, items: x.items.filter((t) => t !== id) });
-    const target = sections.find((s) => s.name.toLowerCase() === (i.section || (i.lead ? sections[0]?.name : sections.at(-1)?.name) || '').toLowerCase()) ?? sections.at(-1)!;
-    const was = ed.sections.find((s) => s.items.includes(id));
-    const at = was && was.name.toLowerCase() === target.name.toLowerCase() ? was.items.indexOf(id) : -1;
-    if (at >= 0) target.items.splice(at, 0, id);
-    else target.items.push(id);
-    await this.d.writeNote(rel, withEditionSections(this.text(rel), sections, rel, new Map([[id, pieceBlock({ ...i, section: target.name, date })]])), by);
+    await this.productionWrites.run(rel, async () => {
+      gate?.check(rel, 'changed');
+      const text = this.text(rel);
+      const ed = readEdition({ path: rel, title: baseOf(rel), props: {}, content: text });
+      const sections = pub.sections.map((s) => ({ name: s.name, items: (ed.sections.find((x) => x.name.toLowerCase() === s.name.toLowerCase())?.items ?? []).filter((t) => t !== id) }));
+      for (const x of ed.sections) if (!sections.some((s) => s.name.toLowerCase() === x.name.toLowerCase())) sections.push({ name: x.name, items: x.items.filter((t) => t !== id) });
+      const target = sections.find((s) => s.name.toLowerCase() === (i.section || (i.lead ? sections[0]?.name : sections.at(-1)?.name) || '').toLowerCase()) ?? sections.at(-1)!;
+      const was = ed.sections.find((s) => s.items.includes(id));
+      const at = was && was.name.toLowerCase() === target.name.toLowerCase() ? was.items.indexOf(id) : -1;
+      if (at >= 0) target.items.splice(at, 0, id);
+      else target.items.push(id);
+      await this.d.writeNote(rel, withEditionSections(text, sections, rel, new Map([[id, pieceBlock({ ...i, section: target.name, date })]])), by);
+    });
     this.d.changed();
     return id;
   }
@@ -1333,10 +1351,26 @@ export class Publications {
           const now = this.pick(this.read().pubs, p.path);
           return { text: `${now.title} is set up: ${now.sections.map((x) => `${x.name} (${plural(x.pages, 'page')})`).join(', ')}; ${scheduleWords(now.schedule)}; template ${now.template.name}. Each edition: research its sections, then one publication_edition_build with every piece (puzzles from puzzle_generate first).`, done: { words: `Set up ${now.title}.` } };
         }
+        case 'publication_edition_start': {
+          const p = pub();
+          const date = isoDay(args.date);
+          if (args.date !== undefined) {
+            const day = date && new Date(`${date}T12:00:00`);
+            if (!day || !Number.isFinite(day.valueOf()) || isoOf(day) !== date) throw new Error('Give a valid edition date in YYYY-MM-DD form.');
+          }
+          const edition = await this.startEdition(p.path, { date: date ?? undefined }, by, true, gate);
+          const title = baseOf(edition.path).replace(/\.md$/i, '');
+          const words = edition.created ? `Started ${p.title} ${title} as a draft.` : `Found the existing edition of ${p.title}, ${title}.`;
+          if (edition.created) gate?.note(edition.path, 'changed');
+          return { text: `${words} [[${edition.path}|${title}]]`, sources: [{ path: edition.path, title, section: '' }], ...(edition.created ? { done: { words } } : {}) };
+        }
         case 'publication_item_add': {
           const p = pub();
-          const rel = await this.addItem(p.path, args, by, p);
-          gate?.note(rel, 'changed');
+          const target = S(args.edition, 600);
+          const edition = target ? this.ofPub(p, all).editions.find((e) => e.path === target && !e.preview) : undefined;
+          if (args.edition !== undefined && !edition) throw new Error('Choose an edition of this publication by its exact path.');
+          const rel = await this.addItem(p.path, edition ? { ...args, date: edition.date } : args, by, p, edition?.path, gate);
+          gate?.note(rel.split('#')[0], 'changed');
           return { text: `Kept “${S(args.headline, 200)}” in ${p.title}’s pieces [${rel}].`, done: { words: `Added the piece “${S(args.headline, 120)}” to ${p.title}.` } };
         }
         case 'puzzle_generate': {

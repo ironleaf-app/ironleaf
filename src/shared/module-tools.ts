@@ -9,6 +9,7 @@ import { WORK_TOOLS } from './work-module-tools';
 import { PUBLICATION_TOOLS } from './publication-tools';
 import { PERSONAL_TOOLS } from './personal-module-tools';
 import { LIFE_RECORD_TOOLS } from './life-record-tools';
+import { FAMILY_TOOLS, HEALTH_TOOLS } from './life-tools';
 import type { ChatSource } from './types';
 
 export interface ModuleToolDef extends AgentToolDef {
@@ -136,6 +137,8 @@ export const MODULE_TOOLS: ModuleToolDef[] = [
       step: t.step,
     }),
   ),
+  ...HEALTH_TOOLS,
+  ...FAMILY_TOOLS,
 ];
 
 export const moduleToolDef = (name: string): ModuleToolDef | undefined => MODULE_TOOLS.find((t) => t.name === name);

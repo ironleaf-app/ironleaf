@@ -4,7 +4,7 @@
 // conversations, newest first, with Restore and Delete now for each and Empty for all. Delete now and Empty ask first,
 // in the page (never a browser dialog); nothing else removes anything before its 30 days are up.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { plural } from '../../../shared/words';
 import { EmptyState } from '../components/EmptyState';
 import { Icon, type IconName } from '../components/Icon';
@@ -28,6 +28,18 @@ interface Gone {
   deletedAt: number;
   daysLeft: number;
 }
+type Confirmation = { kind: 'item'; key: string } | { kind: 'all'; entries: Gone[] };
+type Restoration = { words: string; path?: string; folder: boolean };
+
+const binKey = (item: Gone) => `${item.type}:${item.id}`;
+const binAction = (item: Gone, action: 'restore' | 'purge') =>
+  window.nv.bin.call(item.type === 'conversation' ? { action, sessionId: item.id } : { action, id: item.id, type: item.type });
+
+async function purgeItem(item: Gone): Promise<boolean> {
+  const result = await binAction(item, 'purge');
+  return result !== false && (result as { forgotten?: boolean } | null)?.forgotten !== false;
+}
+
 type Group = 'all' | 'vault' | 'conversations' | 'automations' | 'agents';
 const GROUPS: readonly (readonly [Group, string])[] = [
   ['all', 'All'],
@@ -56,59 +68,81 @@ export function BinView({ tab }: { tab: W.TabState }) {
   const [error, setError] = useState('');
   const [group, setGroup] = useState<Group>('all');
   const [busy, setBusy] = useState('');
-  const [asking, setAsking] = useState<string | null>(null);
-  const [restored, setRestored] = useState<Record<string, true>>({});
+  const [asking, setAsking] = useState<Confirmation | null>(null);
+  const [restoration, setRestoration] = useState<Restoration | null>(null);
+  const reading = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++reading.current;
     try {
       const v = (await window.nv.bin.call({ action: 'list' })) as { items?: Omit<Gone, 'type'>[]; others?: Gone[] };
+      if (request !== reading.current) return;
       const conversations = (v.items ?? []).map((c) => ({ ...c, type: 'conversation' as const, kind: 'conversation', kindWords: 'Conversation' }));
       setItems([...conversations, ...(v.others ?? [])].sort((a, b) => b.deletedAt - a.deletedAt));
       setError('');
     } catch (e) {
+      if (request !== reading.current) return;
       setError(errorMessage(e));
       setItems([]);
     }
   }, []);
   useEffect(() => {
     void load();
+    const unsubscribe = window.nv.on.filesChanged(() => void load());
+    return () => {
+      reading.current++;
+      unsubscribe();
+    };
   }, [load]);
 
   const act = async (g: Gone, action: 'restore' | 'purge') => {
-    setBusy(g.id);
+    if (busy) return;
+    setBusy(binKey(g));
+    const title = g.title || g.kindWords || 'Untitled';
     try {
-      await window.nv.bin.call(g.type === 'conversation' ? { action, sessionId: g.id } : { action, id: g.id, type: g.type });
       if (action === 'restore') {
-        setRestored((r) => ({ ...r, [g.id]: true }));
-        toast(`“${g.title || g.kindWords}” is back.`);
+        const result = await binAction(g, 'restore') as { restored?: string; renamed?: boolean; filesLeftBehind?: string; attachmentsLeftBehind?: string } | null;
+        const path = result?.restored;
+        const words = result?.renamed && path
+          ? `Restored as “${A.titleOf(path)}” beside the item already there.`
+          : `“${title}” is back.`;
+        const details = result?.attachmentsLeftBehind || result?.filesLeftBehind
+          ? ' Some files could not be restored and are still in the Bin’s storage.'
+          : '';
+        setItems((items) => items?.filter((item) => binKey(item) !== binKey(g)) ?? null);
+        setRestoration({ words: words + details, path, folder: g.kind === 'folder' });
+      } else if (await purgeItem(g)) {
+        toast(`“${title}” is gone for good.`);
       } else {
-        setAsking(null);
-        setItems((list) => (list ?? []).filter((x) => x.id !== g.id));
-        toast(`“${g.title || g.kindWords}” is gone for good.`);
+        toast('That item is no longer in the Bin.');
       }
     } catch (e) {
       showError(e);
     } finally {
-      setBusy('');
-    }
-  };
-  const empty = async () => {
-    setBusy('empty');
-    try {
-      await window.nv.bin.call({ action: 'empty' });
+      await load();
       setAsking(null);
-      setItems([]);
-      toast('Recently deleted is empty now. Everything in it is gone for good.');
-    } catch (e) {
-      showError(e);
-    } finally {
       setBusy('');
     }
   };
 
+  const empty = async (entries: Gone[]) => {
+    if (busy) return;
+    setBusy('empty');
+    let removed = 0;
+    for (const item of entries) {
+      if (await purgeItem(item).catch(() => false)) removed++;
+    }
+    await load();
+    setAsking(null);
+    setBusy('');
+    const incomplete = entries.length - removed;
+    toast(`${plural(removed, 'item')} removed for good.${incomplete ? ` ${plural(incomplete, 'item')} could not be removed.` : ''}`);
+  };
+
   const all = items ?? [];
   const present = GROUPS.filter(([id]) => id === 'all' || all.some((g) => groupOf(g) === id));
-  const shown = all.filter((g) => group === 'all' || groupOf(g) === group);
+  const activeGroup = present.some(([id]) => id === group) ? group : 'all';
+  const shown = all.filter((g) => activeGroup === 'all' || groupOf(g) === activeGroup);
   return (
     <>
       <ViewHeader
@@ -118,12 +152,12 @@ export function BinView({ tab }: { tab: W.TabState }) {
         {/* The header contract (Round 2, 4 Nov 2026, the reviewer: nothing may ever overlap the centred
             search): Empty all yields into the ⋯ beside it when measured within 12px of the bar. */}
         {all.length > 0 && (
-          <button type="button" className="btn" data-overflow="empty-all" data-overflow-order={1} disabled={!!busy} onClick={() => setAsking('empty')}>
+          <button type="button" className="btn" data-overflow="empty-all" data-overflow-order={1} disabled={!!busy} onClick={() => setAsking({ kind: 'all', entries: all })}>
             Remove all
           </button>
         )}
         <button type="button" className="navbtn topbar-tight-only" data-overflow-fallback="" aria-label="More for the Bin" title="More" onClick={(e) => openMenu(e.currentTarget, overflowMenuItems(headerOverflowHidden(tab.id), {
-          'empty-all': () => ({ label: 'Remove all', icon: 'trash', disabled: !!busy, run: () => setAsking('empty') }),
+          'empty-all': () => ({ label: 'Remove all', icon: 'trash', disabled: !!busy, run: () => setAsking({ kind: 'all', entries: all }) }),
         }))}>
           <Icon name="more" size={16} />
         </button>
@@ -132,14 +166,26 @@ export function BinView({ tab }: { tab: W.TabState }) {
         <div className="nv-page">
           <h1 className="w4a-title">Bin</h1>
           <p className="vsub bin-lead">One bin for your notes. What you or another app delete stays here for 30 days, with Restore. After that it’s gone for good.</p>
-        {asking === 'empty' && (
-          <div className="bin-ask" role="alertdialog" aria-label="Remove everything from the Bin?">
-            {/* The one item reads as itself (3 Nov 2026, fourth-round G6): "Remove the 1 item", never "Remove all 1". */}
-            <span>Remove {all.length === 1 ? `the ${plural(all.length, 'item')}` : `all ${plural(all.length, 'item')}`} for good? This can’t be undone.</span>
-            <button type="button" className="button" autoFocus onClick={() => setAsking(null)}>
+        {restoration && (
+          <section className="bin-receipt">
+            <p role="status"><Icon name="check" size={14} /> {restoration.words}</p>
+            {restoration.path && (
+              <button type="button" className="button" onClick={() => {
+                const path = restoration.path;
+                if (!path) return;
+                if (restoration.folder) A.revealInExplorer(path);
+                else A.openPath(path, { reuse: true });
+              }}>{restoration.folder ? 'Show restored folder' : 'Open restored item'}</button>
+            )}
+          </section>
+        )}
+        {asking?.kind === 'all' && (
+          <div className="bin-ask" role="alertdialog" aria-label="Remove these items from the Bin?">
+            <span>Remove {asking.entries.length === 1 ? `the ${plural(asking.entries.length, 'item')}` : `all ${plural(asking.entries.length, 'item')}`} for good? This can’t be undone.</span>
+            <button type="button" className="button" autoFocus disabled={!!busy} onClick={() => setAsking(null)}>
               Cancel
             </button>
-            <button type="button" className="button danger" disabled={busy === 'empty'} onClick={() => void empty()}>
+            <button type="button" className="button danger" disabled={!!busy} onClick={() => void empty(asking.entries)}>
               {busy === 'empty' ? 'Removing…' : 'Remove all'}
             </button>
           </div>
@@ -147,7 +193,7 @@ export function BinView({ tab }: { tab: W.TabState }) {
         {present.length > 2 && (
           <div className="chips bin-chips" role="group" aria-label="What to show">
             {present.map(([id, w]) => (
-              <button key={id} className={`chip${group === id ? ' on' : ''}`} onClick={() => setGroup(id)}>
+              <button key={id} type="button" className={`chip${activeGroup === id ? ' on' : ''}`} aria-pressed={activeGroup === id} onClick={() => setGroup(id)}>
                 {w} <span className="n">{id === 'all' ? all.length : all.filter((g) => groupOf(g) === id).length}</span>
               </button>
             ))}
@@ -163,44 +209,42 @@ export function BinView({ tab }: { tab: W.TabState }) {
             <div className="glabel bin-count">{plural(all.length, 'item')} · Newest first</div>
             <ul className="bin-list-87" aria-label="Bin">
               {shown.map((g) => {
-                const back = restored[g.id];
+                const key = binKey(g);
                 const title = g.title || g.kindWords || 'Untitled';
                 const glyph = tileOf(g.kind);
                 return (
-                  <li key={g.type + g.id} className={`drow2${back ? ' is-back' : ''}`} data-kind={g.kind}>
+                  <li key={key} className="drow2" data-kind={g.kind}>
                     <span className="gtile xs slate" aria-hidden="true"><Icon name={glyph} size={13} /></span>
                     <div>
                       <div className="t clip">{title}</div>
                       <div className="p clip">
-                        {[g.kindWords ?? (g.kind === 'conversation' ? 'Conversation' : g.kind), g.detail && g.detail !== g.kindWords ? g.detail : '', `deleted ${when(g.deletedAt)}`, back ? '' : g.daysLeft <= 1 ? 'gone tomorrow' : `gone in ${g.daysLeft} days`].filter(Boolean).join(' · ')}
+                        {[g.kindWords ?? (g.kind === 'conversation' ? 'Conversation' : g.kind), g.detail && g.detail !== g.kindWords ? g.detail : '', `deleted ${when(g.deletedAt)}`, g.daysLeft <= 1 ? 'gone tomorrow' : `gone in ${g.daysLeft} days`].filter(Boolean).join(' · ')}
                       </div>
                     </div>
-                    {asking === g.id ? (
+                    {asking?.kind === 'item' && asking.key === key ? (
                       <span className="bin-ask is-row" role="alertdialog" aria-label="Delete for good?">
                         <span>Delete “{title}” for good?</span>
-                        <button type="button" className="button" autoFocus onClick={() => setAsking(null)}>
+                        <button type="button" className="button" autoFocus disabled={!!busy} onClick={() => setAsking(null)}>
                           Cancel
                         </button>
-                        <button type="button" className="button danger" disabled={busy === g.id} onClick={() => void act(g, 'purge')}>
-                          {busy === g.id ? 'Deleting…' : 'Delete for good'}
+                        <button type="button" className="button danger" disabled={!!busy} onClick={() => void act(g, 'purge')}>
+                          {busy === key ? 'Deleting…' : 'Delete for good'}
                         </button>
                       </span>
-                    ) : back ? (
-                      <span className="bin-done"><Icon name="check" size={13} /> Restored</span>
                     ) : (
                       <span className="ctl">
-                        <button type="button" className="delnow" disabled={!!busy} onClick={() => setAsking(g.id)}>
+                        <button type="button" className="delnow" disabled={!!busy} onClick={() => setAsking({ kind: 'item', key })}>
                           Delete now
                         </button>
                         <button type="button" className="btn" disabled={!!busy} onClick={() => void act(g, 'restore')}>
-                          {busy === g.id ? 'Restoring…' : 'Restore'}
+                          {busy === key ? 'Restoring…' : 'Restore'}
                         </button>
                       </span>
                     )}
                   </li>
                 );
               })}
-              {!shown.length && <li className="bin-none">{BIN_EMPTY[group]}</li>}
+              {!shown.length && <li className="bin-none">{BIN_EMPTY[activeGroup]}</li>}
             </ul>
             <p className="bin-foot">Delete now and Remove all ask first, here on the page, never in a pop-up.</p>
           </>

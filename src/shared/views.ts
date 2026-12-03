@@ -10,7 +10,7 @@
 import { changeProps, isMachineProp, isMap, isSeq, propKind, type PropKind, type PropValue } from './frontmatter';
 import { dayWords, isoDay, readDay } from './days';
 import { formulaTruthy, FormulaFault, isFault, runFormula } from './formula';
-import { relationTargets, resolveRelation } from './relation-links';
+import { isKindKey, isStructuralProp, looksLikeRelation, relationTargets, resolveRelation } from './relation-links';
 
 export const VIEW_EXT = '.view.json';
 export const VIEWS_FOLDER = 'Views';
@@ -55,6 +55,10 @@ export interface ViewSort {
   dir: 'asc' | 'desc';
 }
 
+export const VIEW_PROPERTY_KINDS = ['text', 'number', 'date', 'checkbox', 'relation'] as const;
+export type ViewPropertyKind = (typeof VIEW_PROPERTY_KINDS)[number];
+export const VIEW_PROPERTY_WORDS: Record<ViewPropertyKind, string> = { text: 'Text', number: 'Number', date: 'Date', checkbox: 'Checkbox', relation: 'Linked records' };
+
 export interface ViewDef {
   version: 1;
   source: ViewSource;
@@ -92,6 +96,8 @@ export interface ViewDef {
   formulas: Record<string, string>;
   /** Rollup columns (8.8): across the records a relation links to, what one of their fields adds up to. */
   rollups: Record<string, RollupDef>;
+  /** Property kinds chosen for this view, even when the underlying records have no values yet. */
+  properties?: Record<string, ViewPropertyKind>;
   /** The view's form (8.8): what its person chose about it; none when they chose nothing. */
   form?: FormDef;
   /** Table: the summary under each column (by its key): a count, a sum, the earliest day… */
@@ -259,6 +265,44 @@ function readMap(v: unknown, max: number, count: number): Record<string, string>
   return out;
 }
 
+export function viewPropertyName(name: string): string | null {
+  const key = name.trim();
+  if (!key || key.length > 120 || /[\x00-\x1f\x7f]/.test(key) || /^(?:file|formula|rollup)\./i.test(key)) return null;
+  if (Object.hasOwn(Object.prototype, key) || /^(?:__proto__|constructor|prototype)$/i.test(key) || isStructuralProp(key) || isMachineProp(key) || isKindKey(key)) return null;
+  return key;
+}
+
+function readViewProperties(value: unknown): ViewDef['properties'] {
+  const entries = Object.entries(readMap(value, 16, 60));
+  const found = new Set<string>();
+  const kinds: [string, ViewPropertyKind][] = [];
+  for (const [name, value] of entries) {
+    const key = viewPropertyName(name);
+    if (!key || found.has(key.toLowerCase()) || !VIEW_PROPERTY_KINDS.includes(value as ViewPropertyKind)) continue;
+    found.add(key.toLowerCase());
+    kinds.push([key, value as ViewPropertyKind]);
+  }
+  return kinds.length ? Object.fromEntries(kinds) : undefined;
+}
+
+export function viewPropertyKind(def: ViewDef, key: string): ViewPropertyKind | undefined {
+  return Object.entries(def.properties ?? {}).find(([name]) => name.toLowerCase() === key.toLowerCase())?.[1];
+}
+
+/** Declare a field without creating or converting any values in the records. */
+export function withViewProperty(def: ViewDef, name: string, kind: ViewPropertyKind): Pick<ViewDef, 'columns' | 'properties'> {
+  const valid = viewPropertyName(name);
+  if (!valid || !VIEW_PROPERTY_KINDS.includes(kind)) throw new Error('Choose a valid property name and type.');
+  const properties = { ...def.properties };
+  const sameName = (key: string) => key.toLowerCase() === valid.toLowerCase();
+  const column = def.columns.find(sameName);
+  const existing = Object.keys(properties).find(sameName);
+  const key = existing ?? column ?? valid;
+  if ((!existing && Object.keys(properties).length >= 60) || (!column && def.columns.length >= 60)) throw new Error('This view already has the maximum of 60 properties.');
+  properties[key] = kind;
+  return { columns: column ? def.columns : [...def.columns, key], properties };
+}
+
 function readSort(v: unknown): ViewSort | undefined {
   const raw = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
   return raw && str(raw.prop) ? { prop: str(raw.prop)!, dir: raw.dir === 'desc' ? 'desc' : 'asc' } : undefined;
@@ -346,6 +390,7 @@ export function readView(text: string): { def: ViewDef; problem: string | null }
   const first = sorts[0] ?? sort;
   const sectionBy = readSort(r.sectionBy);
   const form = readForm(r.form);
+  const properties = readViewProperties(r.properties);
   const filters: ViewFilter[] = Array.isArray(r.filters)
     ? (r.filters as unknown[])
         .map((f) => (f && typeof f === 'object' ? (f as Record<string, unknown>) : null))
@@ -376,6 +421,7 @@ export function readView(text: string): { def: ViewDef; problem: string | null }
       formulas: readMap(r.formulas, MAX_FORMULA, 30),
       rollups: readRollups(r.rollups),
       ...(form ? { form } : {}),
+      ...(properties ? { properties } : {}),
       summaries: Object.fromEntries(Object.entries(readMap(r.summaries, 20, 100)).filter(([, v]) => SUMMARY_KINDS.includes(v as SummaryKind))) as Record<string, SummaryKind>,
       labels: readMap(r.labels, 120, 100),
       ...(typeof r.limit === 'number' && r.limit >= 1 ? { limit: Math.min(Math.floor(r.limit), 100000) } : {}),
@@ -405,6 +451,7 @@ export function writeView(def: ViewDef): string {
   if (Object.keys(def.formulas ?? {}).length) out.formulas = def.formulas;
   if (Object.keys(def.rollups ?? {}).length) out.rollups = def.rollups;
   if (def.form && Object.keys(def.form).length) out.form = def.form;
+  if (def.properties && Object.keys(def.properties).length) out.properties = def.properties;
   if (Object.keys(def.summaries ?? {}).length) out.summaries = def.summaries;
   if (Object.keys(def.labels ?? {}).length) out.labels = def.labels;
   if (def.limit) out.limit = def.limit;
@@ -748,6 +795,23 @@ export function knownProps(rows: readonly ViewRow[]): KnownProp[] {
   return [...found.values()]
     .map((p) => ({ key: p.key, count: p.count, kind: [...p.kinds].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'text', list: p.list, distinct: Math.min(p.values.size, 51) }))
     .sort((a, b) => b.count - a.count || collator.compare(a.key, b.key));
+}
+
+/** The view's declared fields augment discovered Markdown properties without writing empty values to notes. */
+export function knownViewProps(def: ViewDef, rows: readonly ViewRow[]): KnownProp[] {
+  const found = new Map(knownProps(rows).map((p) => [p.key.toLowerCase(), p]));
+  for (const [key, kind] of Object.entries(def.properties ?? {})) {
+    const lower = key.toLowerCase();
+    const current = found.get(lower) ?? { key, count: 0, distinct: 0, list: false, kind: 'text' };
+    found.set(lower, { ...current, kind: kind === 'relation' ? 'list' : kind, list: kind === 'relation' });
+  }
+  return [...found.values()];
+}
+
+/** An explicit choice wins over inference. Older views still recognise the links already in their records. */
+export function viewRelation(def: ViewDef, key: string, rows: readonly ViewRow[]): boolean {
+  const declared = viewPropertyKind(def, key);
+  return declared ? declared === 'relation' : looksLikeRelation(rows.slice(0, 40).map((row) => valueOf(row, key)));
 }
 
 const DATE_NAMES = ['due', 'date', 'deadline', 'when', 'scheduled', 'start', 'day', 'created'];

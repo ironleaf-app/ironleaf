@@ -101,7 +101,7 @@ export const PUBLICATIONS: RecordModule = {
     { id: 'puzzles', label: 'Puzzles', icon: 'grid', line: 'Make a crossword, sudoku, word search or daily word; record the household’s solve times.' },
     { id: 'settings', label: 'Settings', icon: 'settings', line: 'The masthead, schedule, sections with their sources and rules, house style and delivery.' },
   ],
-  tools: ['publication_list', 'publication_search', 'publication_setup', 'publication_edition', 'publication_edition_build', 'publication_item_add', 'puzzle_generate', 'puzzle_solve_time', 'publication_edition_deliver'],
+  tools: ['publication_list', 'publication_search', 'publication_setup', 'publication_edition', 'publication_edition_start', 'publication_edition_build', 'publication_item_add', 'puzzle_generate', 'puzzle_solve_time', 'publication_edition_deliver'],
 };
 
 /** Words that say a note is about a publication (its offer on Today). A puzzle by any of its kinds, a numbered

@@ -112,12 +112,72 @@ test('suggest-mode read-only narrowing still holds, door included', async () => 
   assert.ok(after.includes('canvas_get'), 'opening the door adds the looks in suggest mode');
 });
 
+test('the chat guide uses the current tools, including its own aliases and approval mode', async () => {
+  const guide = async (host, query) => {
+    const chat = tools(host);
+    assert.ok(names(chat.offeredTools()).includes('ironleaf_guide'));
+    return JSON.parse((await chat.run({ id: 'guide', name: 'ironleaf_guide', arguments: JSON.stringify({ query }) })).text);
+  };
+  const editing = { catalogue: fakeCatalogue(sideSpecs()) };
+  const dashboard = await guide(editing, 'dashboard-create');
+  assert.ok(dashboard.tools.some((tool) => tool.name === 'dashboard_create'));
+  assert.ok((await guide(editing, 'note_read')).tools.some((tool) => tool.name === 'read_note'));
+  const review = {
+    catalogue: fakeCatalogue(sideSpecs().filter((tool) => tool.readOnly)),
+    suggest: { on: () => true },
+  };
+  const reviewed = await guide(review, 'dashboard');
+  assert.ok(reviewed.features.some((feature) => feature.id === 'dashboard-builder'));
+  assert.ok(reviewed.tools.some((tool) => tool.name === 'canvas_get'));
+  assert.ok(!reviewed.tools.some((tool) => tool.name === 'dashboard_create'));
+  assert.match(reviewed.usage, /Ask before changes is on/);
+});
+
 test('a call of a known tool runs whether the door opened or not', async () => {
   const seen = [];
   const t = tools({ catalogue: fakeCatalogue(sideSpecs(), seen) });
   const answer = await t.run({ id: '1', name: 'canvas_create', arguments: '{"path":"Boards/Launch plan.canvas"}' });
   assert.equal(answer.isError, undefined);
   assert.deepEqual(seen, [['canvas_create', { path: 'Boards/Launch plan.canvas' }]]);
+});
+
+test('a reviewable catalogue action prepares a review without calling the writer', async () => {
+  const spec = sideSpecs().find((tool) => tool.name === 'dashboard_create');
+  const args = { name: 'Workshop overview', sources: [{ kind: 'project', value: 'Workshop' }] };
+  const review = { id: 'review', title: spec.title, root: '/test-library', fields: [] };
+  const catalogue = {
+    specs: () => [{ ...spec, review: true }],
+    prepare: (tool, proposed) => {
+      assert.equal(tool.name, spec.name);
+      assert.deepEqual(proposed, args);
+      return review;
+    },
+    call: () => assert.fail('The write requires the person to apply the review'),
+  };
+  const t = tools({ catalogue });
+  const answer = await t.run({ id: 'board', name: spec.name, arguments: JSON.stringify(args) });
+  assert.equal(answer.isError, undefined);
+  assert.equal(answer.wrote, undefined);
+  assert.match(answer.text, /review and apply it/);
+  assert.deepEqual(t.steps.at(-1).catalogueReview, review);
+  assert.deepEqual(t.changes, []);
+});
+
+test('the side chat counts and undoes a view as a file', async () => {
+  const file = { kind: 'file-made', path: 'Views/Order queue.view.json', text: '{"version":1}' };
+  const library = '/test-library';
+  const catalogue = { specs: sideSpecs, call: async () => ({ text: 'Saved the view', changed: [], vaultFile: { file, library } }) };
+  const t = tools({ catalogue });
+  const result = await t.run({ id: 'view', name: 'saved_view_create', arguments: '{"name":"Order queue","source":{"kind":"all"}}' });
+  assert.equal(result.isError, undefined);
+  const summary = M.summarise('turn', t.changes);
+  assert.equal(summary.filesMade, 1);
+  assert.equal(summary.made, 0);
+  assert.deepEqual(summary.paths, [file.path]);
+  const undone = [];
+  const host = { undoVaultFile: async (change, root) => { undone.push({ change, root }); return null; } };
+  assert.equal(await M.undoChanges(host, t.changes), 'Undone: 1 change.');
+  assert.deepEqual(undone, [{ change: file, root: library }]);
 });
 
 test("the host app's served tools open through the door, never every turn", async () => {

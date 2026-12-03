@@ -217,19 +217,24 @@ The live `tools/list` response reflects your access level and enabled packs. A p
 | `meeting_items` | Read only | One meeting's items. |
 | `people_list` | Read only | The people the library has a page for (a note typed person, or kept in People or Contacts). |
 
-### Templates, canvases and bookmarks
+### Templates, views, canvases and bookmarks
 
 | Tool | Needs | What it does |
 | --- | --- | --- |
 | `templates_list` | Read only | The library’s templates. |
 | `ironleaf_guide` | Read only | Search the product directory and the operations available on this connection. |
 | `canvas_get` | Read only | Read a canvas (a board of cards and lines). |
+| `saved_view_get` | Read only | Read a saved view’s filters, layout and field types. A Base file can contain more than one named view. |
 | `bookmarks_list` | Read only | The person’s bookmarks. |
 | `template_apply` | Read and write | Make a new note from a note template (its path from templates_list). |
 | `template_create` | Read and write | Make a new template in the templates folder. |
 | `template_from_note` | Read and write | Save an existing note (or a project’s file) as a new template, its own words kept as the shape. |
 | `dashboard_create` | Read and write | Compose a dashboard from projects, notes, pack insights, budgets, tags and folders. |
 | `dashboard_add_sources` | Read and write | Add connected source cards to an existing canvas or dashboard. |
+| `dashboard_configure_actions` | Read and write | Pin local actions to a pack card, or clear its pins. Read the card ID and supported names with `canvas_get`. People open, review and run the pinned actions from the Dashboard or Canvas. |
+| `saved_view_create` | Read and write | Create a live table, board or other saved view in Views. Choose its source, then optionally define filters, ordering and typed fields. |
+| `saved_view_configure` | Read and write | Adjust an existing view’s source, layout, columns, filters or ordering. Read the file first and name the exact view when a Base contains several. |
+| `saved_view_set_property` | Read and write | Define a field’s type in a saved view, including a table with no records yet. Give the exact Base view name for a file with several views. Use `note_set_properties` to edit a record’s values. |
 | `canvas_create` | Read and write | Make a new canvas (a board for laying out ideas, plans and files) with cards and lines on it when given. |
 | `canvas_add` | Read and write | Add cards and lines to a canvas. |
 | `canvas_change` | Read and write | Change or move cards (by their ids from canvas_get). |
@@ -298,4 +303,4 @@ To correct a payment category, use `finance_spending` with a merchant or descrip
 | `src/renderer/src/components/ConnectAiSettings.tsx` | Settings › Connect an AI |
 | `tests/mcp-server.test.mjs`, `tests/mcp-local.test.mjs` | The checks |
 
-Dashboard pack tools include `quote_decision_board` and `quote_accept` in Suppliers, `weekly_changes` in Weekly, and `publication_production_board` and `publication_piece_assign` in Publications. Read the board for the exact source paths before changing a record. Access follows the enabled pack and the connection's permissions.
+Dashboard pack tools include `quote_decision_board` and `quote_accept` in Suppliers, `weekly_changes` in Weekly, and `publication_production_board` and `publication_piece_assign` in Publications. Read the board for the exact source paths before changing a record. Use `weekly_add_meeting_review` to save reviewed follow-up in this week’s draft with a link to the exact meeting. Access follows the enabled pack and the connection's permissions.

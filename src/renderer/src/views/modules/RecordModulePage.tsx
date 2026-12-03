@@ -30,7 +30,7 @@ import type * as W from '../../state/workspace';
 import { RecordView } from '../workspace/RecordView';
 import { RecordContext, type RecordCtx } from '../workspace/recordParts';
 import { EditorContext, Inline, InlineDate } from '../project/Inline';
-import { addAccount, addBill, addBudget, addDocument, addFromFiles, addPayment, BankImportHost, billPayMenu, documentNumber, documentOptions, financeOptions, importBankCsv, keepFileWith, markPaid, openBill, renewDocument } from './recordActions';
+import { addAccount, addBill, addBudget, addDocument, addFromFiles, addPayment, BankImportHost, billPayMenu, documentNumber, documentOptions, financeOptions, importBankCsv, keepFileWith, markPaid, openBill, openDocument, renewDocument } from './recordActions';
 import { RecordFormHost } from './RecordForm';
 import { AskFloat, PackSection, PackShell, Tick, longDay, packName, rowContext, rowMenu, type Tint } from './pack87';
 import { billRowTag, payableByHand } from './billRow';
@@ -974,7 +974,7 @@ function kindGroup(kind: string): string {
 
 function DocRow({ d, today, canEdit, fresh }: { d: IdDocument; today: string; canEdit: boolean; fresh?: boolean }) {
   const tone = docTone(d);
-  const open = () => openModule('documents', `doc:${encodeURIComponent(d.path)}`);
+  const open = () => openDocument(d.path);
   // "expired 12 Oct · Renew", "expires 18 Dec · 51 days", "renewed 21 Oct · 10 years".
   const meta = fresh && d.issued ? `renewed ${shortDay(d.issued)}` : d.status === 'Expired' && d.expires ? `expired ${shortDay(d.expires)}` : d.status === 'Expires soon' && d.expires ? `expires ${shortDay(d.expires)}` : d.status === 'Renewed' && d.issued ? `renewed ${shortDay(d.issued)}` : expiryWords(d, today);
   const tag = d.status === 'Expired' ? 'Renew' : d.status === 'Expires soon' && d.days !== null ? `${d.days} ${d.days === 1 ? 'day' : 'days'}` : (d.status === 'Renewed' || fresh) && d.issued && d.expires ? validityWords(d.issued, d.expires) : d.status;
@@ -1214,7 +1214,7 @@ function documentsMenu(m: DocumentsView | null, canEdit: boolean): import('../..
 
 export function DocumentsPage({ tab }: { tab: W.TabState }) {
   const canEdit = useApp((s) => s.canEdit);
-  const { data: m, error } = useDocuments();
+  const { data: m, error, refreshing } = useDocuments();
   const records = useMemo(() => (m ? documentRecords(m) : []), [m]);
   const ctx = useModuleCtx(records);
   const part = partOfTab(tab) ?? 'overview';
@@ -1228,9 +1228,9 @@ export function DocumentsPage({ tab }: { tab: W.TabState }) {
         <div className="nv-page full p87">
           <p className="rm-failed">{error}</p>
         </div>
-      ) : !m ? (
+      ) : !m || (detail && !doc && refreshing) ? (
         <div className="nv-page full p87">
-          <div className="view-loading" />
+          <div className="view-loading" role="status" aria-label="Loading document" />
         </div>
       ) : detail ? (
         doc ? (

@@ -959,7 +959,7 @@ export const VENDOR_TOOLS: WorkToolDef[] = [
     title: 'Accept a quote',
     step: 'Accepted a quote in Suppliers',
     description: 'Accept one quote in the Suppliers module (by its vendor or its name, for its project). The other open quotes for the same project are named back, never declined: the person says whether to decline them.',
-    parameters: { type: 'object', properties: { quote: { type: 'string', description: 'The quote’s name, or its vendor.' }, project: { type: 'string' } }, required: ['quote'], additionalProperties: false },
+    parameters: { type: 'object', properties: { quote: { type: 'string', description: 'The quote’s exact note path, name or vendor.' }, project: { type: 'string' } }, required: ['quote'], additionalProperties: false },
   },
   {
     name: 'quote_extend',

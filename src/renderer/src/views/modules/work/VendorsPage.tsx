@@ -1196,7 +1196,7 @@ function VendorDetailShell({ title, line, path, canEdit, children }: { title: st
 export function VendorsPage({ tab }: { tab: W.TabState }) {
   const canEdit = useApp((s) => s.canEdit);
   const on = useOn();
-  const { data: m, error } = useWork<View>('vendors');
+  const { data: m, error, refreshing } = useWork<View>('vendors');
   const { save } = useWorkOptions('vendors');
   if (m) setRecordCurrency(m.currency);
   const sections = VENDORS.sections.filter((s) => (s.id !== 'orders' || on.orders) && (s.id !== 'contracts' || on.contracts));
@@ -1219,64 +1219,45 @@ export function VendorsPage({ tab }: { tab: W.TabState }) {
   else if (!m) body = <div className="view-loading" />;
   else if (detail) {
     const key = detail.key;
+    // A just-saved record can be opened from its confirmation while the previous model is still on screen.
+    const missing = (kind: string, list: string, label: string) =>
+      refreshing ? (
+        <div className="view-loading" role="status" aria-label={`Loading ${kind}`} />
+      ) : (
+        <PackShell glyph="◇" tint="amber" title={`That ${kind} isn’t here any more`} sub="It may have been renamed or moved to Recently deleted." menu={() => vendorsMenu(m, canEdit, save)}>
+          <p>
+            <button type="button" className="btn" onClick={() => openModule('vendors', list)}>
+              {label}
+            </button>
+          </p>
+        </PackShell>
+      );
     if (detail.kind === 'vendor') {
       const v = m.vendors.find((x) => x.path === key || x.name === key);
       body = v ? (
         <VendorDetailShell title={v.name} line={[v.category, v.contact].filter(Boolean).join(' · ') || 'A vendor'} path={v.path || null} canEdit={canEdit}>
           <VendorDetail v={v} m={m} canEdit={canEdit} />
         </VendorDetailShell>
-      ) : (
-        <PackShell glyph="◇" tint="amber" title="That vendor isn’t here any more" sub="It may have been renamed or moved to Recently deleted." menu={() => vendorsMenu(m, canEdit, save)}>
-          <p>
-            <button type="button" className="btn" onClick={() => openModule('vendors', 'vendors')}>
-              All vendors
-            </button>
-          </p>
-        </PackShell>
-      );
+      ) : missing('vendor', 'vendors', 'All vendors');
     } else if (detail.kind === 'quote') {
       const q = m.quotes.find((x) => x.path === key);
       body = q ? (
         <VendorDetailShell title={q.name} line={[q.vendor, q.project, q.reference ? `ref ${q.reference}` : ''].filter(Boolean).join(' · ')} path={q.path} canEdit={canEdit}>
           <QuoteDetail q={q} m={m} canEdit={canEdit} />
         </VendorDetailShell>
-      ) : (
-        <PackShell glyph="◇" tint="amber" title="That quote isn’t here any more" sub="It may have been renamed or moved to Recently deleted." menu={() => vendorsMenu(m, canEdit, save)}>
-          <p>
-            <button type="button" className="btn" onClick={() => openModule('vendors', 'quotes')}>
-              All quotes
-            </button>
-          </p>
-        </PackShell>
-      );
+      ) : missing('quote', 'quotes', 'All quotes');
     } else if (detail.kind === 'order') {
       const o = m.orders.find((x) => x.path === key);
       body = o ? (
         <OrderDetail o={o} m={m} canEdit={canEdit} />
-      ) : (
-        <PackShell glyph="◇" tint="amber" title="That order isn’t here any more" sub="It may have been renamed or moved to Recently deleted." menu={() => vendorsMenu(m, canEdit, save)}>
-          <p>
-            <button type="button" className="btn" onClick={() => openModule('vendors', 'orders')}>
-              All orders
-            </button>
-          </p>
-        </PackShell>
-      );
+      ) : missing('order', 'orders', 'All orders');
     } else {
       const c = m.contracts.find((x) => x.path === key);
       body = c ? (
         <VendorDetailShell title={c.name} line={[c.vendor, c.project, c.reference].filter(Boolean).join(' · ')} path={c.path} canEdit={canEdit}>
           <ContractDetail c={c} m={m} canEdit={canEdit} />
         </VendorDetailShell>
-      ) : (
-        <PackShell glyph="◇" tint="amber" title="That contract isn’t here any more" sub="It may have been renamed or moved to Recently deleted." menu={() => vendorsMenu(m, canEdit, save)}>
-          <p>
-            <button type="button" className="btn" onClick={() => openModule('vendors', 'contracts')}>
-              All contracts
-            </button>
-          </p>
-        </PackShell>
-      );
+      ) : missing('contract', 'contracts', 'All contracts');
     }
   } else if (section === 'overview' && !m.vendors.length && !m.quotes.length && !m.contracts.length && !m.orders.length)
     body = (

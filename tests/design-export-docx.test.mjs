@@ -344,3 +344,17 @@ test('edited pages supply the Word body and page order', async () => {
   assert.match(xml, /Current decision[\s\S]*pageBreakBefore[\s\S]*Confirm the order/);
   assert.doesNotMatch(xml, /Superseded diary entry/);
 });
+
+test('a wide register reserves width for numeric headings and gives the rest to long evidence', async () => {
+  const headings = ['Ref', 'Evidence', 'Owner', 'Quantity', 'Rate', 'Amount', 'Source'];
+  const cells = ['R001', 'Evidence recorded for the maintenance inspection and reviewed with the workshop coordinator.', 'Maintenance and approvals coordinator', '2', '25.00', '50.00', 'Record 1'];
+  const designedPages = [`<table><thead><tr>${headings.map(heading => `<th>${heading}</th>`).join('')}</tr></thead><tbody><tr>${cells.map(cell => `<td>${cell}</td>`).join('')}</tr></tbody></table>`];
+  const content = X.brandContent({ title: 'Register', text: '# Register', path: 'Register.md', url: () => '' });
+  const word = read(await X.designDocx({ content, theme: X.designTheme(null), kindName: 'Report', brandName: '', designedPages })).get('word/document.xml');
+  const grid = word.match(/<w:tblGrid>([\s\S]*?)<\/w:tblGrid>/)?.[1] ?? '';
+  const widths = Array.from(grid.matchAll(/<w:gridCol w:w="(\d+)"\/>/g), match => Number(match[1]));
+  assert.equal(widths.length, headings.length);
+  assert.ok(widths[3] >= 1080 && widths[4] >= 840 && widths[5] >= 870, JSON.stringify(widths));
+  assert.ok(widths[1] > 2 * widths[3]);
+  assert.match(word, /<w:tblHeader\/>/);
+});

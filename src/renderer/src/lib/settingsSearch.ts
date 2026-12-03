@@ -101,6 +101,8 @@ export interface SettingEntry {
   title: string;
   /** What the row says under its title, or a short description of it. */
   hint?: string;
+  /** The enabling control or heading when the named row is hidden in this state. */
+  fallbackTitle?: string;
   /** Other words people look for it by. */
   words?: string;
   aliases?: readonly string[];
@@ -119,12 +121,12 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', title: 'About and updates', hint: 'The version you have, updates and the version history.', words: 'about version update' },
   // Account and plan (components/account/AccountSettings.tsx)
   { section: 'account', title: 'Your account', hint: 'Optional: sign in with Kaitiaki ID for Sync, Teams or to support Ironleaf.', words: 'account sign in log in login sign out kaitiaki id profile email' },
-  { section: 'account', title: 'Your plan', hint: 'Your plan and what it includes; Manage billing opens the billing portal.', words: 'plan subscription billing licence license supporter sync teams invoice payment cancel' },
-  { section: 'account', title: 'Upgrade', hint: 'Sync, Teams or Supporter, bought in your browser.', words: 'upgrade buy purchase checkout pro paid' },
+  { section: 'account', title: 'Your plan', fallbackTitle: 'Your account', hint: 'Your plan and what it includes; Manage billing opens the billing portal.', words: 'plan subscription billing licence license supporter sync teams invoice payment cancel' },
+  { section: 'account', title: 'Upgrade', fallbackTitle: 'Your account', hint: 'Sync, Teams or Supporter, bought in your browser.', words: 'upgrade buy purchase checkout pro paid' },
   { section: 'teams', title: 'Members', hint: 'Your team’s members and roles; owners and admins invite and remove.', words: 'team members invite roles admin owner remove seats colleagues' },
   { section: 'teams', title: 'Shared vaults', hint: 'Notes shared by the team, end-to-end encrypted.', words: 'shared vault team vault share notes with team collaborate' },
   { section: 'teams', title: 'Team policy', hint: 'What your team sets for everyone’s Ironleaf.', words: 'team policy managed by your team audit trail' },
-  { section: 'account', title: 'Devices', hint: 'The PCs and phones on your account: rename or remove them.', words: 'devices computers phones remove rename' },
+  { section: 'account', title: 'Devices', fallbackTitle: 'Your account', hint: 'The PCs and phones on your account: rename or remove them.', words: 'devices computers phones remove rename' },
   // About and updates (components/about/AboutPage.tsx)
   { section: 'about', title: 'Check for updates automatically', hint: 'Once a day from ironleaf.kaitiaki-it.com. Nothing about you or your notes is sent.', words: 'about version update upgrade new release check now latest' },
   { section: 'about', title: 'Download updates automatically', hint: 'A new version downloads in the background; you choose when to restart.', words: 'update download background install restart' },
@@ -138,9 +140,9 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', title: 'Your vault is somewhere else?', hint: 'Open its folder, and Ironleaf keeps your notes there from now on.', words: 'vault another folder usb drive sync' },
   { section: 'general', title: 'Another folder of notes', hint: 'Open a folder of Markdown notes that lives somewhere else, without making it your vault.', words: 'open folder markdown' },
   { section: 'general', title: 'New notes go', hint: 'At the top of your notes, in the open note’s folder, or a folder you choose.', words: 'new note location folder' },
-  { section: 'general', title: 'Folder for new notes', hint: 'Where new notes go, when you choose a folder.', words: 'new note folder' },
+  { section: 'general', title: 'Folder for new notes', fallbackTitle: 'New notes go', hint: 'Where new notes go, when you choose a folder.', words: 'new note folder' },
   { section: 'general', title: 'Files you add to a note go', hint: 'Beside the note, in its Files folder (with where each came from and its versions), or all in one folder.', words: 'attachments images paste drop folder files beside record versions' },
-  { section: 'general', title: 'That folder', hint: 'The one folder files go in, when they don’t go beside their note.', words: 'attachments folder' },
+  { section: 'general', title: 'That folder', fallbackTitle: 'Files you add to a note go', hint: 'The one folder files go in, when they don’t go beside their note.', words: 'attachments folder' },
   { section: 'general', title: 'Files already in one folder', hint: 'Moves the files in the attachments folder beside the notes that link to them, with a safety copy and Undo.', words: 'attachments move migrate tidy files beside notes' },
   { section: 'general', title: 'Weekly tidy', hint: 'This week’s small fixes, each with its own fix button, opened in full.', words: 'weekly tidy fixes duplicates broken links empty notes misplaced reminders review approve merge' },
   { section: 'general', title: 'Your assets are kept in', hint: 'A folder in your notes for logos, pictures, icons and documents (the Assets page).', words: 'assets logos brand folder' },
@@ -148,7 +150,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', title: 'Write new links as [[Note name]]', hint: 'Off writes standard Markdown links.', words: 'wikilinks markdown links brackets' },
   { section: 'general', title: 'A new link names its note by', hint: 'The shortest name, the path from the note, or the path from the top.', words: 'link format path relative absolute shortest' },
   { section: 'general', title: 'Folders left out of search, the graph and suggestions', hint: 'They stay in the file list and open as usual.', words: 'exclude excluded ignore hide folders' },
-  { section: 'general', title: 'Folders kept out of view', hint: 'Hidden from Notes, Today, the graph, Related and the chat. Search still finds them.', words: 'hide quiet folders show bring back out of view archive reference noise' },
+  { section: 'general', title: 'Folders kept out of view', fallbackTitle: 'Notes and files', hint: 'Hidden from Notes, Today, the graph, Related and the chat. Search still finds them.', words: 'hide quiet folders show bring back out of view archive reference noise' },
   { section: 'general', title: 'Show pictures, PDFs and other files', hint: 'Off shows only notes and canvases.', words: 'file list all files images pdf' },
   { section: 'general', title: 'Ask before deleting', hint: 'Folders, pictures and other files. A note goes at once with Undo on the message; everything deleted goes to Recently deleted either way.', words: 'confirm delete recycle bin trash' },
   // Tray and start-up (components/TraySettings.tsx; 20 Nov 2026).
@@ -162,7 +164,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', title: 'Search inside project files', hint: 'Find words inside the Word, Excel, PowerPoint, PDF, text and CSV files in your projects’ folders.', words: 'index documents office pdf word excel full text' },
   { section: 'general', title: 'What is read', hint: 'Which files are read inside, and how big.', words: 'limits size pages index' },
   { section: 'general', title: 'Read words in pictures and scans', hint: 'Windows reads photos and scanned pages, and search finds their words with where each line sits.', words: 'ocr pictures scans photos receipts recognise recognised text images language read again' },
-  { section: 'general', title: 'Language', hint: 'The language Windows reads.', words: 'ocr pictures scans reading language recognise recognised' },
+  { section: 'general', title: 'Language', fallbackTitle: 'Words in pictures and scans', hint: 'The language Windows reads.', words: 'ocr pictures scans reading language recognise recognised' },
   // Writing (was the Editor section; dictation lives in Quick add now).
   { section: 'general', title: 'New tabs open in', hint: 'Live Preview, Source or Reading.', words: 'mode view live preview source reading default' },
   { section: 'general', title: 'Comfortable line length', hint: 'Keeps lines to a width that is easy to read, however wide the window.', words: 'readable width line length wide' },
@@ -196,7 +198,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'look', title: 'Status line', hint: 'Words, links and saved along the bottom of the window.', words: 'status bar word count characters saved footer bottom' },
   { section: 'look', title: 'An empty tab shows', hint: 'Home, or a quiet page.', words: 'home today new tab start page' },
   { section: 'look', title: 'Places on the left side and in More', hint: 'Which places show down the left side.', words: 'ribbon sidebar side bar hide show buttons' },
-  { section: 'look', title: 'Along the bottom', hint: 'What the status line at the foot of the window shows.', words: 'status bar word count backlinks saved' },
+  { section: 'look', title: 'Along the bottom', fallbackTitle: 'Status line', hint: 'What the status line at the foot of the window shows.', words: 'status bar word count backlinks saved' },
   { section: 'look', title: 'On project pages', hint: 'Buttons and cards on every project’s page.', words: 'project page hide show' },
   { section: 'look', title: 'Preview links on hover', hint: 'Rest the pointer on a link to see the note it leads to in a small card.', words: 'hover preview popover link card ctrl' },
   { section: 'look', title: 'Suggested questions in the chat', hint: 'Shown while a chat is empty, to match where you are.', words: 'chat suggestions prompts assistant' },
@@ -207,7 +209,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'home', title: 'Home cards', hint: 'Which cards show on Home, and in what order.', words: 'home cards change arrange reorder show hide' },
   { section: 'home', title: 'On Today', hint: 'What Today shows.', words: 'today home cards sections brief morning week month calendar daily note tasks due activity quick actions' },
   { section: 'home', title: 'Day notes go', hint: 'Where each day’s note goes.', words: 'daily note today journal folder day' },
-  { section: 'home', title: 'Days found elsewhere', hint: 'Day-shaped notes found in another folder, pointed at in one click.', words: 'daily note folder elsewhere move found another app days' },
+  { section: 'home', title: 'Days found elsewhere', fallbackTitle: 'Day notes go', hint: 'Day-shaped notes found in another folder, pointed at in one click.', words: 'daily note folder elsewhere move found another app days' },
   { section: 'home', title: 'Day note names', hint: 'How each day’s note is named (YYYY-MM-DD…).', words: 'daily note date format name day' },
   { section: 'home', title: 'Day notes start with', hint: 'A note whose words start each day’s note.', words: 'daily note template day' },
   { section: 'home', title: 'Weekly review reminder', hint: 'The weekly review’s reminder, on the day and time you choose.', words: 'weekly review reminder friday' },
@@ -226,18 +228,18 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'quick-add', title: 'Dictation microphone', hint: 'Speak instead of typing, in a note, the chat or quick capture.', words: 'voice typing speech microphone dictate clean' },
   { section: 'quick-add', title: 'Meeting microphone', hint: 'The microphone meetings are recorded with.', words: 'meeting recording microphone mic headset input device record' },
   { section: 'quick-add', title: 'After notes are made', hint: 'Keep a meeting’s recording, or send it to Recently deleted, once its notes are made.', words: 'meeting recording record audio delete keep recycle bin transcript' },
-  { section: 'quick-add', title: 'Record the PC’s sound too', hint: 'A meeting recorded on Windows takes the other people on a call too, not only your microphone.', words: 'meeting recording system audio speakers call loopback microphone' },
+  { section: 'quick-add', title: 'Record the PC’s sound too', fallbackTitle: 'Meeting microphone', hint: 'A meeting recorded on Windows takes the other people on a call too, not only your microphone.', words: 'meeting recording system audio speakers call loopback microphone' },
   // Backups and sync (was Backup and sync plus File recovery, Recently deleted and Import behind it)
   { section: 'backups', title: 'Git backup', hint: 'A Git history of your notes, copied to a remote you choose.', words: 'backup git github gitea history commit push remote repository version' },
   { section: 'backups', title: 'When notes change', hint: 'How often the backup or sync looks for changes.', words: 'backup sync often every minutes' },
-  { section: 'backups', title: 'Remote', hint: 'Where the Git backup is copied: a private repository, an ssh address or a folder.', words: 'git remote github repository push nas usb' },
-  { section: 'backups', title: 'Signing in', hint: 'How the Git backup signs in to its remote: a token.', words: 'git token sign in github password' },
-  { section: 'backups', title: 'Last backup', hint: 'When the Git backup last ran, and what went wrong.', words: 'backup last run error now' },
+  { section: 'backups', title: 'Remote', fallbackTitle: 'Git backup', hint: 'Where the Git backup is copied: a private repository, an ssh address or a folder.', words: 'git remote github repository push nas usb' },
+  { section: 'backups', title: 'Signing in', fallbackTitle: 'Remote', hint: 'How the Git backup signs in to its remote: a token.', words: 'git token sign in github password' },
+  { section: 'backups', title: 'Last backup', fallbackTitle: 'Git backup', hint: 'When the Git backup last ran, and what went wrong.', words: 'backup last run error now' },
   { section: 'backups', title: 'Folder', hint: 'An encrypted copy of your notes in OneDrive, Dropbox, a NAS or a USB drive.', words: 'sync encrypted encryption onedrive dropbox nas usb passphrase end-to-end folder' },
-  { section: 'backups', title: 'Sync', hint: 'Sync the encrypted copy both ways with your other PCs.', words: 'sync two-way conflict other pc passphrase encrypted' },
-  { section: 'backups', title: 'Last sync', hint: 'When the encrypted copy last synced, and what went wrong.', words: 'sync last run error now' },
-  { section: 'backups', title: 'Choose a passphrase', hint: 'The passphrase only which opens the encrypted copy.', words: 'sync passphrase password' },
-  { section: 'backups', title: 'Passphrase for this copy', hint: 'The passphrase the encrypted copy was set up with.', words: 'sync passphrase password' },
+  { section: 'backups', title: 'Sync', fallbackTitle: 'Folder', hint: 'Sync the encrypted copy both ways with your other PCs.', words: 'sync two-way conflict other pc passphrase encrypted' },
+  { section: 'backups', title: 'Last sync', fallbackTitle: 'Folder', hint: 'When the encrypted copy last synced, and what went wrong.', words: 'sync last run error now' },
+  { section: 'backups', title: 'Choose a passphrase', fallbackTitle: 'Folder', hint: 'The passphrase only which opens the encrypted copy.', words: 'sync passphrase password' },
+  { section: 'backups', title: 'Passphrase for this copy', fallbackTitle: 'Folder', hint: 'The passphrase the encrypted copy was set up with.', words: 'sync passphrase password' },
   { section: 'backups', title: 'Keep a copy of a changed note every', hint: 'How often a copy is kept as notes change.', words: 'backup snapshot recovery history interval' },
   { section: 'backups', title: 'Keep copies for', hint: 'How many days copies are kept.', words: 'backup recovery days history' },
   { section: 'backups', title: 'Earlier versions', hint: 'Bring back a copy, including notes you deleted.', words: 'restore recover recovery undelete version history backup' },
@@ -251,21 +253,21 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // AI: the person's own connections (components/AiSettings.tsx)
   { section: 'models', title: 'Connections', hint: 'Your own AI connections: Anthropic, OpenAI, Google Gemini, Ollama, or any OpenAI-compatible address.', words: 'ai model provider claude gpt gemini ollama lm studio openrouter groq chat llm key api local connection add' },
   { section: 'models', title: 'Add connection', hint: 'Connect a provider with your own key, or a model running on this PC.', words: 'ai add connection key api provider anthropic openai google gemini ollama custom local' },
-  { section: 'models', title: 'Model for chat', hint: 'Which model the chat, Ask and suggestions use.', words: 'ai model default choose chat claude gpt gemini llm' },
-  { section: 'models', title: 'Thinking', hint: 'How much the chosen model thinks before it answers.', words: 'reasoning effort thinking level' },
+  { section: 'models', title: 'Model for chat', fallbackTitle: 'Connections', hint: 'Which model the chat, Ask and suggestions use.', words: 'ai model default choose chat claude gpt gemini llm' },
+  { section: 'models', title: 'Thinking', fallbackTitle: 'Model for chat', hint: 'How much the chosen model thinks before it answers.', words: 'reasoning effort thinking level' },
   { section: 'models', title: 'Transcription', hint: 'The connection and model that write recordings and dictation down.', words: 'speech to text transcribe transcription whisper dictation recording meeting voice' },
   { section: 'models', title: 'Ask before the assistant changes a note', hint: 'Whether its changes to a note wait in the note, each to keep or discard, or go in straight away with Undo.', words: 'approve suggestions proposals keep discard review edits assistant ai changes' },
   // Other AI apps on this PC (Ironleaf's own local MCP server).
   { section: 'agents', title: 'Connect an AI', hint: 'Claude Desktop, Claude Code, ChatGPT, Cursor, VS Code and other AI apps use your notes through MCP, as far as you allow.', words: 'mcp claude chatgpt cursor vscode other apps ai local server url http token setup connector notion' },
-  { section: 'agents', title: 'Local URL', hint: 'A Streamable HTTP address on this PC, with a token, for apps that connect by URL.', words: 'mcp http url token streamable' },
-  { section: 'agents', title: 'Port', hint: 'The local URL’s port: 47731 unless another program needs it.', words: 'mcp http url port 47731' },
-  { section: 'agents', title: 'What they may do', hint: 'Read only, or Read and write.', words: 'mcp permission read write level other apps' },
+  { section: 'agents', title: 'Local URL', fallbackTitle: 'Connect an AI', hint: 'A Streamable HTTP address on this PC, with a token, for apps that connect by URL.', words: 'mcp http url token streamable' },
+  { section: 'agents', title: 'Port', fallbackTitle: 'Local URL', hint: 'The local URL’s port: 47731 unless another program needs it.', words: 'mcp http url port 47731' },
+  { section: 'agents', title: 'What they may do', fallbackTitle: 'Connect an AI', hint: 'Read only, or Read and write.', words: 'mcp permission read write level other apps' },
   // Privacy and secrets
   { section: 'privacy', title: 'Who may read what', hint: 'The levels each AI app reads.', words: 'sensitivity levels access agents chat bots work confidential personal family health open privacy' },
   { section: 'privacy', title: 'Family-private photos', hint: 'Used only with your OK each time, or never.', words: 'photos pictures kids consent family private' },
   { section: 'privacy', title: 'Areas and folders', hint: 'The level each area of life gives everything inside it.', words: 'sensitivity folder area default level health family work' },
   { section: 'privacy', title: 'Stay unlocked for', hint: 'How long Locked stays open after one unlock: 1, 4 or 8 hours, until you sign out of Windows, or the stricter minutes.', words: 'remember unlock once hours sign out windows lock locked secrets private notes' },
-  { section: 'privacy', title: 'Ask again after', hint: 'In the stricter way, they lock after this long with no use.', words: 'strict lock minutes unused timeout secrets private' },
+  { section: 'privacy', title: 'Ask again after', fallbackTitle: 'Stay unlocked for', hint: 'In the stricter way, they lock after this long with no use.', words: 'strict lock minutes unused timeout secrets private' },
   { section: 'privacy', title: 'Lock when Windows locks or this PC sleeps', hint: 'Off unless you turn it on: locking Windows or sleep leaves Secrets as they are. Signing out of Windows always locks them.', words: 'windows lock screen sleep suspend sign out secrets private notes' },
   { section: 'privacy', title: 'Secrets', hint: 'Passwords, passcodes, licence keys and ID numbers, locked in your vault.', words: 'passwords passcodes pins keys licence vault locked secrets' },
   { section: 'privacy', title: 'Find secrets in notes', hint: 'Passwords, passcodes, card numbers and keys already written in notes, moved into Secrets.', words: 'scan scanner passwords card numbers find' },

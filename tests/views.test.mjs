@@ -25,6 +25,23 @@ after(() => rmSync(work, { recursive: true, force: true }));
 const T = Date.parse('2026-10-19T09:00:00');
 const note = (p, props = {}, tags = [], ago = 1) => ({ path: p, title: p.split('/').pop().replace(/\.md$/, ''), mtime: T - ago * 86400000, tags, props });
 
+test('a saved view declares relation and number fields before any values or notes exist', () => {
+  const input = { ...V.defaultView(), columns: ['Supplier', 'Quantity'], properties: { Supplier: 'relation', Quantity: 'number' } };
+  const output = V.readView(V.writeView(input));
+  assert.equal(output.problem, null);
+  assert.deepEqual(output.def.properties, input.properties);
+  const props = V.knownViewProps(output.def, []);
+  assert.deepEqual(props.map(({ key, kind, list, count }) => [key, kind, list, count]), [['Supplier', 'list', true, 0], ['Quantity', 'number', false, 0]]);
+  assert.equal(V.viewRelation(output.def, 'supplier', []), true);
+  assert.equal(V.viewRelation(output.def, 'Quantity', []), false);
+  assert.equal(V.viewPropertyName('  Delivery date  '), 'Delivery date');
+  for (const bad of ['file.name', 'formula.tax', '__proto__', 'constructor', 'type', 'Order Kind']) assert.equal(V.viewPropertyName(bad), null);
+  const old = V.defaultView();
+  const rows = V.runView(old, [note('Order.md', { Supplier: '[[Paper mill]]' })]);
+  assert.equal(V.viewRelation(old, 'Supplier', rows), true, 'older files infer the relation');
+  assert.equal(V.viewRelation({ ...old, properties: { Supplier: 'text' } }, 'Supplier', rows), false, 'an explicit text field wins over inference');
+});
+
 function bakery() {
   return [
     note('Bakery/Sourdough starter.md', { status: 'Done', due: '2026-10-02', owner: 'Mia', cost: 12 }, ['bakery']),

@@ -153,6 +153,8 @@ export interface ImportSummary {
   /** Pages from another app made into notes (HTML, Word, web archive, CSV). */
   converted: number;
   skipped: { rel: string; why: string }[];
+  /** Imported files with details to review, such as filters that depend on the old workspace. */
+  review?: { rel: string; why: string }[];
   /** An Ironleaf export's settings: used (the vault here was new), or this vault's own kept. */
   settings: 'applied' | 'kept' | null;
   /** Stopped halfway by the person: what came in stays; importing again continues. */
@@ -279,6 +281,7 @@ export function importWords(s: Omit<ImportSummary, 'words'>): string {
   const where = s.into ? ` It’s in the folder “${s.into}”.` : '';
   const set = s.settings === 'applied' ? ' Its settings are in use.' : s.settings === 'kept' ? ' This vault’s own settings were kept.' : '';
   const skip = s.skipped.length ? ` ${n(s.skipped.length, 'file')} couldn’t be brought in.` : '';
+  const review = s.review?.length ? ` ${n(s.review.length, 'imported file')} to review.` : '';
   const stop = s.stopped ? ' Stopped halfway. What came in stays; import it again to continue.' : '';
-  return `${head}${conv}${where}${set}${skip}${stop} Nothing was renamed or lost.`;
+  return `${head}${conv}${where}${set}${skip}${review}${stop} Nothing was renamed or lost.`;
 }

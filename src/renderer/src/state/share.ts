@@ -124,29 +124,34 @@ export function isKeepNote(path: string, text: string): boolean {
 
 const savedName = (file: string) => file.split(/[\\/]/).pop() ?? 'PDF';
 
-/**
- * Keep with this note: the PDF just made placed in the note's Files with its record (a new export of the same note a
- * new version), and linked in the note, once. The note's own words are never changed by making a PDF: only this tap.
- */
+/** Place an export with its record as a version and link the new file from the note. */
+export async function attachExportToNote(notePath: string, pdfFile: string): Promise<string | undefined> {
+  const result = await window.nv.vfiles.add(notePath, [pdfFile], 'version', 'added');
+  const rel = result.placed[0];
+  if (!rel) {
+    if (result.problems[0]) throw new Error(result.problems[0]);
+    return;
+  }
+  const dir = notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/')) : '';
+  const link = dir && rel.startsWith(`${dir}/`) ? rel.slice(dir.length + 1) : rel;
+  const text = await docs.acquire(notePath);
+  try {
+    if (!text.includes(rel) && !text.includes(link)) {
+      docs.update(notePath, `${text.replace(/\s*$/, '')}\n\n[[${link}]]\n`, 'keep-pdf');
+      await docs.flush(notePath);
+    }
+  } finally {
+    docs.release(notePath);
+  }
+  return rel;
+}
+
 export async function keepWithNote(notePath: string, pdfFile: string): Promise<void> {
   try {
-    const r = await window.nv.vfiles.add(notePath, [pdfFile], 'version', 'added');
-    const rel = r.placed[0];
+    const rel = await attachExportToNote(notePath, pdfFile);
     if (!rel) {
-      if (r.problems[0]) showError(new Error(r.problems[0]));
-      else toast('That PDF is already on its way in.');
+      toast('That PDF is already on its way in.');
       return;
-    }
-    const dir = notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/')) : '';
-    const link = dir && rel.startsWith(`${dir}/`) ? rel.slice(dir.length + 1) : rel;
-    const text = await docs.acquire(notePath);
-    try {
-      if (!text.includes(rel) && !text.includes(link)) {
-        docs.update(notePath, `${text.replace(/\s*$/, '')}\n\n[[${link}]]\n`, 'keep-pdf');
-        await docs.flush(notePath);
-      }
-    } finally {
-      docs.release(notePath);
     }
     toast(`Kept with ${A.displayName(notePath)}.`, { label: 'Show', run: () => void import('./peek').then((P) => P.peek({ type: 'file', path: rel }, { title: rel.split('/').pop(), type: 'file' })) });
   } catch (err) {

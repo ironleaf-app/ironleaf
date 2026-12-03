@@ -101,13 +101,20 @@ test('the AI is sent the note’s blocks by number, never a file address', () =>
   const late = D.designAsk(D.kindInfo('report'), { ...content, blocks: ['<p>' + 'old '.repeat(20000) + '</p>', '<p>Latest decision deferred</p>'] }, '');
   assert.match(late, /Latest decision deferred/);
   assert.ok(late.length < D.MAX_BLOCK_CHARS + 4000);
+  const longRegister = '<table><thead><tr><th>Evidence</th></tr></thead><tbody>' +
+    '<tr><td><a href="https://example.com/source">Inspection record</a></td></tr>'.repeat(1800) +
+    '<tr><td>Final approval</td></tr></tbody></table>';
+  const registerAsk = D.designAsk(D.kindInfo('report'), { ...content, blocks: ['<p>Review state</p>', longRegister] }, '');
+  assert.match(registerAsk, /place each full original block/);
+  assert.match(registerAsk, /<nv-block ref="b2">Table excerpt: Evidence Inspection record.*Final approval<\/nv-block>/);
+  assert.doesNotMatch(registerAsk, /example\.com/);
   assert.match(report, /There is no logo/);
   assert.match(D.designSystem(D.kindInfo('slides'), D.designTheme(null), { logo: false, brandName: '' }), /297 × 167 mm/);
   // A long note is cut at the cap, and the AI is told so.
   const long = D.designAsk(kind, { ...content, blocks: Array.from({ length: 400 }, (_, i) => `<p>${'word '.repeat(60)}${i}</p>`) }, '');
   assert.ok(long.length < D.MAX_BLOCK_CHARS + 4000);
   assert.match(long, /Source excerpts in document order/);
-  assert.match(long, /b400:/);
+  assert.match(long, /<nv-block ref="b400">/);
   for (const k of D.DESIGN_KINDS) {
     const prompt = D.designSystem(k, D.designTheme(null), { logo: false, brandName: '' });
     assert.match(prompt, /Document construction rules for every format/);
@@ -225,7 +232,12 @@ test('report evidence keeps headings with content and repeats table headers acro
   const app = await startBrowser();
   try {
     const rowCount = 86;
-    const rows = Array.from({ length: rowCount }, (_, i) => `<tr><td>Item ${i + 1}</td><td>Evidence recorded for review with the site coordinator.</td></tr>`).join('');
+    const headings = ['Item', 'Inspection evidence', 'Owner', 'Area', 'Status', 'Source'];
+    const rows = Array.from({ length: rowCount }, (_, i) => {
+      const evidence = i < 30 ? 'First inspection' : 'Evidence recorded for review with the site coordinator.';
+      const owner = i < 55 ? 'Workshop lead' : 'Maintenance and approvals coordinator';
+      return `<tr><td>Item ${i + 1}</td><td>${evidence}</td><td>${owner}</td><td>North</td><td>Ready</td><td><a href="https://example.com/records/${i + 1}">Record ${i + 1}</a></td></tr>`;
+    }).join('');
     const layout = `
       <section class="page"><h1>Workshop fitout</h1><p>Evidence supporting the decision.</p><footer class="nv-foot"><nv-page-number></nv-page-number></footer></section>
       <section class="flow evidence">
@@ -237,7 +249,7 @@ test('report evidence keeps headings with content and repeats table headers acro
     const file = path.join(work, 'long-evidence.html');
     writeFileSync(file, D.designPage({
       kind: D.kindInfo('report'), theme: D.designTheme(null), title: 'Workshop fitout', layout,
-      blocks: [`<table><thead><tr><th>Item</th><th>Inspection evidence</th></tr></thead><tbody>${rows}</tbody></table>`],
+      blocks: [`<table><thead><tr>${headings.map(heading => `<th>${heading}</th>`).join('')}</tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="6">Register reviewed by the site team.</td></tr></tfoot></table>`],
       logos: {}, brandName: '', foot: 'Workshop records', keepAll: false, nonce: 'testprint',
     }));
     await app.send('Page.navigate', { url: pathToFileURL(file).href });
@@ -255,14 +267,26 @@ test('report evidence keeps headings with content and repeats table headers acro
         labels: [...document.querySelectorAll('nv-page-number')].map(n => n.textContent),
         rows: tables.flatMap(table => [...table.tBodies[0].rows].map(row => row.cells[0].textContent)),
         headers: tables.map(table => table.tHead.textContent.trim()),
+        columnWidths: tables.map(table => [...table.tHead.rows[0].cells].map(cell => Math.round(cell.getBoundingClientRect().width))),
+        links: tables.flatMap(table => [...table.tBodies[0].querySelectorAll('a')].map(link => link.href)),
+        footers: tables.map(table => table.tFoot?.textContent ?? null),
         afterHeading: [...document.querySelectorAll('.nv-evidence h2')].map(h => [h.textContent, h.nextElementSibling?.textContent]),
       };
     })()`);
     assert.deepEqual(result.labels, Array.from({ length: report.pages }, (_, i) => `${i + 1} of ${report.pages}`));
     assert.deepEqual(result.rows, Array.from({ length: rowCount }, (_, i) => `Item ${i + 1}`));
-    assert.ok(result.headers.length >= 3 && result.headers.every((heading) => heading === 'ItemInspection evidence'));
+    assert.ok(result.headers.length >= 3 && result.headers.every((heading) => heading === headings.join('')));
+    assert.ok(result.columnWidths.every(widths => widths.every((width, index) => Math.abs(width - result.columnWidths[0][index]) <= 1)), JSON.stringify(result.columnWidths));
+    assert.deepEqual(result.links, Array.from({ length: rowCount }, (_, i) => `https://example.com/records/${i + 1}`));
+    assert.deepEqual(result.footers, [...Array(result.headers.length - 1).fill(null), 'Register reviewed by the site team.']);
     assert.match(result.afterHeading[0][1], /Item 1/);
     assert.equal(result.afterHeading[1][1], 'Arrange a walkthrough once the final checks are recorded.');
+    const word = await app.ev(D.WORD_READ_JS);
+    assert.equal(word.length, 2, 'Word keeps the cover break and lets the evidence reflow');
+    assert.equal((word[1].match(/<thead>/g) ?? []).length, 1);
+    assert.equal((word[1].match(/<tr>/g) ?? []).length, rowCount + 2);
+    assert.equal((word[1].match(/https:\/\/example\.com\/records\//g) ?? []).length, rowCount);
+    assert.match(word[1], /Register reviewed by the site team\.[\s\S]*What happens next/);
     const pdf = await app.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
     assert.equal((Buffer.from(pdf.result.data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, report.pages);
   } finally {

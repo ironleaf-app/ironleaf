@@ -382,15 +382,47 @@
   justify-content: center;
 }
 
+.ds-export {
+  display: grid;
+  gap: var(--space-2);
+  padding-block-end: var(--space-3);
+  border-block-end: 1px solid var(--border);
+}
+
+.ds-save-feedback {
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  overflow-wrap: anywhere;
+}
+
+.ds-save-feedback:empty {
+  margin-block-start: calc(-1 * var(--space-2));
+}
+
+.ds-save-feedback[data-error='true'] {
+  color: var(--red-tx);
+}
+
+.ds-save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .ds-saves {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
   gap: var(--space-2);
   flex: none;
 }
 
 .ds-saves .button {
   justify-content: center;
+}
+
+.ds-export .button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.65;
 }
 
 @media (max-width: 860px) {

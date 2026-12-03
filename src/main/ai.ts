@@ -14,7 +14,8 @@ import { addStep } from '../shared/chat-steps';
 import { agentSystem, AgentTools, ASSISTANT_VOICE, CONNECT_AN_AI, WEB_OFF_WORDS, namedPaths, runAgent, summarise, undoChanges, webToolsOffered, type AgentHost, type CatalogueCaller, type Change, type ModuleCaller, type Proposal } from './agent';
 import { memoryWords } from '../shared/assistant-memory';
 import type { ChatMessageIn, StreamResult } from './providers/types';
-import type { AiLinkResult, AiLinkSuggestion, ChatOptions, ChatResult, ChatSource, ChatStep, ChatTurn } from '../shared/types';
+import type { AiLinkResult, AiLinkSuggestion, CatalogueReview, ChatOptions, ChatResult, ChatSource, ChatStep, ChatTurn } from '../shared/types';
+import type { ServedTool } from '../shared/vault-tools';
 import { isProjectProps, parseProject, projectContext } from '../shared/project-file';
 import { projectWhere } from '../shared/project-folder';
 import { hereProject, projectPlace } from './project-places';
@@ -24,6 +25,25 @@ import { levelLabel } from '../shared/sensitivity';
 import { chatContextBlock, chatEmptyWords, chatMissingWords, chatWithheldWords, MAX_CHAT_CHARS } from '../shared/chat-context';
 
 const MAX_NOTE_CHARS = 60000;
+const REVIEWABLE_VIEWS = new Set(['dashboard_create', 'dashboard_add_sources', 'dashboard_configure_actions', 'saved_view_create', 'saved_view_configure', 'saved_view_set_property']);
+
+function reviewLabel(key: string): string {
+  return key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
+}
+
+function reviewValue(value: unknown): string {
+  if (Array.isArray(value)) return value.map(reviewValue).join(' · ') || 'None';
+  if (value && typeof value === 'object') {
+    const { kind, value: source, metric } = value as Record<string, unknown>;
+    if (kind === 'budget' && source === 'finance') return 'Money budgets';
+    if (typeof kind === 'string' && typeof source === 'string') {
+      return [kind, kind === 'pack' ? moduleInfo(source)?.name ?? source : source, metric].filter(Boolean).join(' · ');
+    }
+    if (kind === 'all') return 'All notes';
+    return Object.entries(value).map(([key, item]) => `${reviewLabel(key)} · ${reviewValue(item)}`).join('  /  ');
+  }
+  return value === null || value === '' ? 'Empty' : String(value);
+}
 
 /** What the assistant is told about itself and how to answer (the model's name filled in). Reads the one voice block,
  *  and what it already knows about them when there is any — the plain path sounds like the same colleague. */
@@ -119,14 +139,16 @@ export class AiService {
 
   private packHistory = new Map<string, { root: string; changes: Change[] }>();
   private packBusy = new Set<string>();
+  private catalogueReviews = new Map<string, { root: string; name: string; args: Record<string, unknown>; result?: ChatResult }>();
 
   vaultRoot?: () => string | undefined;
   private vaultGeneration = 0;
 
   leavingVault(root: string): void {
-    if (this.packBusy.has(root)) throw new Error('Wait for the pack action to finish before switching notes folders.');
+    if (this.packBusy.has(root)) throw new Error('Wait for the assistant action to finish before switching notes folders.');
     this.vaultGeneration++;
     this.packHistory.clear();
+    this.catalogueReviews.clear();
     this.journals.clear();
     this.proposals.clear();
     this.madeFiles.clear();
@@ -175,6 +197,47 @@ export class AiService {
     return undoChanges(gateNotes(this.agentHost, gate), entry.changes);
   }
 
+  private prepareCatalogueReview(root: string, tool: ServedTool, args: Record<string, unknown>): CatalogueReview {
+    const missing = tool.parameters.required?.find((key) => args[key] === undefined || args[key] === '');
+    if (missing) throw new Error('Fill in ' + reviewLabel(missing) + '.');
+    if (Object.keys(args).some((key) => !Object.hasOwn(tool.parameters.properties, key))) throw new Error('Use the fields in the tool description.');
+    const id = randomUUID();
+    const fields = Object.entries(args).map(([key, value]) => ({
+      label: reviewLabel(key),
+      values: Array.isArray(value) && value.length ? value.map(reviewValue) : [reviewValue(value)],
+    }));
+    this.catalogueReviews.set(id, { root, name: tool.name, args });
+    if (this.catalogueReviews.size > 40) this.catalogueReviews.delete(this.catalogueReviews.keys().next().value!);
+    return { id, title: tool.title, root, fields };
+  }
+
+  async applyCatalogueReview(root: string, id: string): Promise<ChatResult> {
+    const review = this.catalogueReviews.get(id);
+    const gate = this.gate?.();
+    const catalogue = gate && this.catalogue?.(gate);
+    if (!review || review.root !== root || this.vaultRoot?.() !== root || !catalogue ||
+        !REVIEWABLE_VIEWS.has(review.name) || !catalogue.specs().some((tool) => tool.name === review.name)) {
+      throw new Error('This review is no longer available in the current notes folder. Ask again to prepare a new review.');
+    }
+    if (review.result) return review.result;
+    if (this.packBusy.has(root)) throw new Error('Wait for the current assistant action to finish.');
+    this.packBusy.add(root);
+    try {
+      const out = await catalogue.call(review.name, review.args);
+      if (out.isError) throw new Error(out.text);
+      const changes: Change[] = out.vaultFile ? [{ kind: 'vault-file', ...out.vaultFile }] : [];
+      if (changes.length) this.journals.set(id, changes);
+      review.result = {
+        text: changes.length ? 'Saved.' : 'Already up to date.',
+        sources: [],
+        changes: summarise(id, changes),
+      };
+      return review.result;
+    } finally {
+      this.packBusy.delete(root);
+    }
+  }
+
   /** Each answer's changes, to undo as one (kept while Ironleaf is open). */
   private journals = new Map<string, Change[]>();
   /** Changes to projects waiting for the person (Catch up), by id. */
@@ -209,10 +272,31 @@ export class AiService {
     // The life modules' tools reach the side chat only through its gate (Wave 5), and only while a module is on.
     const modules = gated ? (this.modules?.(g) ?? null) : null;
     const withModules = gated && modules ? { ...gated, modules } : gated;
-    // The catalogue's tools (8.0 V1): while the person has asked to approve each change first (Settings › Models), only its
-    // looks, since a change through them would not wait in the note.
     const served = withModules && this.catalogue ? this.catalogue(g) : null;
-    const catalogue: CatalogueCaller | null = served ? { ...served, specs: () => served.specs().filter((t) => t.readOnly || !withModules!.suggest?.on()) } : null;
+    const root = this.vaultRoot?.();
+    const generation = this.vaultGeneration;
+    const reviewsThisAnswer = new Map<string, CatalogueReview>();
+    const catalogue: CatalogueCaller | null = served ? {
+      ...served,
+      specs: () => {
+        const specs = served.specs();
+        if (!withModules?.suggest?.on()) return specs;
+        return specs.flatMap((tool) => {
+          if (tool.readOnly) return [tool];
+          if (!root || !REVIEWABLE_VIEWS.has(tool.name)) return [];
+          return [{ ...tool, review: true, description: tool.description + ' Prepares a review in chat for the person to apply.' }];
+        });
+      },
+      prepare: (tool, args) => {
+        if (!root || this.vaultGeneration !== generation || this.vaultRoot?.() !== root || signal.aborted) throw new Error('Open the original notes folder and ask again.');
+        const key = JSON.stringify([tool.name, Object.entries(args).sort(([left], [right]) => left.localeCompare(right))]);
+        const existing = reviewsThisAnswer.get(key);
+        if (existing) return existing;
+        const review = this.prepareCatalogueReview(root, tool, args);
+        reviewsThisAnswer.set(key, review);
+        return review;
+      },
+    } : null;
     const host = withModules && catalogue ? { ...withModules, catalogue } : withModules;
     const turns = history.filter(hasWords);
     const question = turns.at(-1);
@@ -262,7 +346,6 @@ export class AiService {
     // needs it. Offered only with the catalogue (skill_use is one of its tools); one in a note it may not read is left out.
     const skillWords = catalogue && this.skills ? skillsBrief(this.skills().filter((s) => s.source === 'built-in' || !g || (!!s.path && g.sees(s.path)))) : '';
     const system = agentSystem(this.modelName(model), host.today(), open?.title ?? null, allowed, openWords, types, memory, skillWords) + (attached ? `\n\n${ATTACH_RULE}` : '') + held.words + (host?.modules ? `\n\n${host.modules.rules()}` : '') + (webOff ? `\n\n${WEB_OFF_WORDS} If asked to search the web, say so and say where to turn it on.` : '') + chatBrief;
-    const generation = this.vaultGeneration;
     const run = await runAgent({
       messages,
       tools,
@@ -369,7 +452,10 @@ export class AiService {
     const changes = this.journals.get(turnId);
     if (!changes || !this.agentHost) return 'There is nothing to undo for that answer now.';
     this.journals.delete(turnId);
-    return undoChanges(this.agentHost, changes);
+    const text = await undoChanges(this.agentHost, changes);
+    const review = this.catalogueReviews.get(turnId);
+    if (review) review.result = { text, sources: [] };
+    return text;
   }
 
   /** An answer from the parts of the notes that match the question (for models that can't use tools). */

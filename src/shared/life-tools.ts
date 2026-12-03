@@ -5,7 +5,7 @@
 // the rows asked for (one measure, the days named), never the whole store. Pure: words and schemas, shared by the side
 // chat, outside agents (src/shared/agent-access.ts) and the former host app (built into its desktop plugin).
 
-import { MODULE_TOOLS, type ModuleToolDef } from './module-tools';
+import type { ModuleToolDef } from './module-tools';
 
 const S = (description: string) => ({ type: 'string', description });
 const N = (description: string) => ({ type: 'number', description });
@@ -102,7 +102,6 @@ export const HEALTH_TOOLS: ModuleToolDef[] = [
     required: ['who', 'day'],
   },
 ];
-
 export const FAMILY_TOOLS: ModuleToolDef[] = [
   {
     module: 'family',
@@ -175,5 +174,3 @@ export const FAMILY_TOOLS: ModuleToolDef[] = [
     required: ['tracker'],
   },
 ];
-
-for (const t of [...HEALTH_TOOLS, ...FAMILY_TOOLS]) if (!MODULE_TOOLS.some((x) => x.name === t.name)) MODULE_TOOLS.push(t);

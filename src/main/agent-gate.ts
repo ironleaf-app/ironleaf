@@ -130,6 +130,13 @@ export function gateIndex(index: VaultIndex, g: Gate): VaultIndex {
       g.listed(hits.map((h) => h.path), `search for “${q.slice(0, 80)}”`);
       return hits;
     },
+    searchAsync: async (q: string, limit?: number, lines?: number) => {
+      // Apply the agent's access before choosing candidates or passing their text to the local reranker.
+      const hidden = new Set(index.allMeta().filter(({ path }) => !sees(path)).map(({ path }) => path));
+      const hits = (await index.searchAsync(q, limit, lines, hidden)).filter((hit) => sees(hit.path));
+      g.listed(hits.map(({ path }) => path), `search for “${q.slice(0, 80)}”`);
+      return hits;
+    },
     query: (q: string, limit?: number) => index.query(q, 100000).filter(sees).slice(0, limit ?? 5000),
     retrieve: (q: string, limit = 8, maxChars = 24000) => {
       const out = [];
@@ -421,16 +428,21 @@ export function gateAccessHost(base: AgentAccessHost, g: Gate): AgentAccessHost 
     const full = base.full;
     h.full = {
       ...full,
+      createText: async (rel, text) => {
+        g.check(rel, 'changed');
+        await full.createText(rel, text);
+        g.note(rel, 'changed');
+      },
       readText: async (rel) => {
         g.check(rel);
         const t = await full.readText(rel);
         g.note(rel, 'read');
         return t;
       },
-      writeText: async (rel, text) => {
+      writeText: async (rel, text, before) => {
         // Every write is checked, new or not (a level reads off the folder).
         g.check(rel, 'changed');
-        await full.writeText(rel, text);
+        await full.writeText(rel, text, before);
         g.note(rel, 'changed');
       },
       isFolder: (rel) => full.isFolder(rel),

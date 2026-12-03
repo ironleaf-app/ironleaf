@@ -11,25 +11,27 @@ import { showError, toast, useApp } from './store';
 export const workCall = <T>(module: string, name: string, ...args: unknown[]): Promise<T> => window.nv.work.call<T>(module, name, ...args);
 
 /** A module's model (or another of its reads), read again when the notes or files change (null while first read). */
-export function useWork<T>(module: string, name = 'model', args: unknown[] = [], on = true): { data: T | null; error: string; reload(): void } {
+export function useWork<T>(module: string, name = 'model', args: unknown[] = [], on = true): { data: T | null; error: string; refreshing: boolean; reload(): void } {
   const revision = useApp((s) => s.revision);
   const filesRevision = useApp((s) => s.filesRevision);
   const vault = useApp((s) => s.vault?.path);
   const tick = useModuleTick();
   const key = JSON.stringify([vault, module, name, args]);
-  const [result, setResult] = useState<{ key: string; data: T | null; error: string } | null>(null);
+  const [result, setResult] = useState<{ key: string; request: string; data: T | null; error: string } | null>(null);
   const [again, setAgain] = useState(0);
+  const request = JSON.stringify([key, revision, filesRevision, tick, again]);
   // A failed or slow load may retain the last result for this request only.
   const data = on && result?.key === key ? result.data : null;
   const error = on && result?.key === key ? result.error : '';
+  const refreshing = on && !!vault && result?.request !== request;
   useEffect(() => {
     if (!on || !vault) return;
     let live = true;
     const t = window.setTimeout(
       () =>
         void workCall<T>(module, name, ...args).then(
-          (d) => live && setResult({ key, data: d, error: '' }),
-          (e) => live && setResult({ key, data, error: plainWords(e) }),
+          (d) => live && setResult({ key, request, data: d, error: '' }),
+          (e) => live && setResult({ key, request, data, error: plainWords(e) }),
         ),
       data ? 120 : 0,
     );
@@ -38,7 +40,7 @@ export function useWork<T>(module: string, name = 'model', args: unknown[] = [],
       window.clearTimeout(t);
     };
   }, [revision, filesRevision, tick, vault, on, again, module, name, key]);
-  return { data, error, reload: () => setAgain((n) => n + 1) };
+  return { data, error, refreshing, reload: () => setAgain((n) => n + 1) };
 }
 
 /** A main-side error in the person's own words (lib/errors.ts, 9.2 uplift F22). */

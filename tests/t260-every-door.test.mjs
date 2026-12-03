@@ -103,7 +103,7 @@ const SKIP = [
 ];
 
 // Dialog-driven openers this walk drives all the way to their page (one pick, then the page).
-const DIALOG_DOORS = new Set(['open-note-type', 'records-new', 'open-pdf', 'new-note-from-template']);
+const DIALOG_DOORS = new Set(['open-note-type', 'records-new', 'open-pdf', 'new-note-from-template', 'open-views-folder']);
 // The Files command carries an opener it never runs standalone (the Files panel opens instead).
 const SKIP_IDS = new Map([['files', 'side panel'], ['capture-to', 'capture'], ['account-sign-in', 'sign-in (it hands over to the browser)']]);
 
@@ -207,6 +207,7 @@ function seedExtras(dir) {
   w('Family/Family calendar.md', `---\ntype: family-calendar\nsensitivity: family\n---\n# Family calendar\n\nWho’s where each week.\n\n## Activities\n\n| Who | What | Day | Time | Where | Until |\n| --- | --- | --- | --- | --- | --- |\n\n## Events\n\n| Date | Time | Who | What | Where |\n| --- | --- | --- | --- | --- | --- |\n\n## Milestones\n\n| Date | Who | Milestone |\n| --- | --- | --- |\n`);
   w('Me/Goals and Habits/Goals/Run the harbour loop.md', `---\ntype: goal\nstatus: Started\ntarget: Run 5 km without stopping\n---\n# Run the harbour loop\n\n## Milestones\n\n| Milestone | Day | Done |\n| --- | --- | --- |\n| Run 5 km without stopping | 2026-12-01 |  |\n\n## Notes\n\n`);
   w('Projects/Harbourline Cart Fix/Files/delivery-docket.csv', `item,qty\nreceipt rolls,4\nspare till key,1\n`);
+  w('Views/Packing view.base', 'views:\n  - type: table\n    name: Packing record list\n');
   // Bills for the Money room (t200 carries its own; the small vault needs one). Without areas the
   // list lives at the top (src/shared/module-records.ts moduleFolder: the record folder 'Finance').
   if (!existsSync(path.join(dir, 'Finance', 'Bills.md'))) {
@@ -787,6 +788,57 @@ test('every pack record opens: bill, appliance, trip, list, vehicle, member, goa
   }
 });
 
+test('opening a newly saved application does not show a false missing page', { timeout: 120000 }, async () => {
+  const h = await harness();
+  const { names } = packRegistry();
+  const label = names.career;
+  const onSidebar = await h.browser.ev(`(() => {
+    const row = [...document.querySelectorAll('button.srow')].find((b) => b.querySelector('.clip')?.textContent.trim() === ${JSON.stringify(label)});
+    row?.click();
+    return !!row;
+  })()`);
+  if (!onSidebar) await openPack(h, label);
+  const add = `[...document.querySelectorAll('main button')].find((b) =>
+    !b.disabled && b.getClientRects().length && /^(Add your first application|Add an application|New application|Save an application)$/.test(b.textContent.trim().replace(/^\\+\\s*/, '')))`;
+  assert.ok(await waitFor(h, `!!(${add})`, 10000), 'Career can add an application');
+  await h.browser.ev(`(${add}).click()`);
+  assert.ok(await waitFor(h, '!!document.querySelector("#rf-role")', 5000), 'the application form opens');
+  for (const [id, words] of [['rf-role', 'Workshop reviewer'], ['rf-company', 'Acacia Assembly']]) {
+    await h.browser.ev(`document.getElementById(${JSON.stringify(id)}).focus()`);
+    await h.browser.send('Input.insertText', { text: words });
+    assert.equal(await h.browser.ev(`document.getElementById(${JSON.stringify(id)}).value`), words);
+  }
+  const readback = await h.browser.ev(`new Promise((resolve) => {
+    let opened = false;
+    let missing = false;
+    const observer = new MutationObserver(() => {
+      if (!opened) {
+        const action = document.querySelector('.toast-action');
+        if (action && document.querySelector('.toast')?.textContent.includes('Workshop reviewer')) {
+          opened = true;
+          action.click();
+        }
+        return;
+      }
+      const title = document.querySelector('main h1')?.textContent ?? '';
+      if (title.includes('isn’t here any more')) missing = true;
+      if (title.includes('Applied · Workshop reviewer')) {
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve({ opened, missing, title });
+      }
+    });
+    const timer = setTimeout(() => {
+      observer.disconnect();
+      resolve({ opened, missing, title: document.querySelector('main h1')?.textContent });
+    }, 10000);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    requestAnimationFrame(() => document.querySelector('.rf-dialog button.primary').click());
+  })`);
+  const context = readback.opened ? '' : await h.browser.ev("document.body.innerText.slice(-1100)");
+  assert.deepEqual(readback, { opened: true, missing: false, title: 'Applied · Workshop reviewer' }, context);
+});
+
 // ── Settings ─────────────────────────────────────────────────────────────────
 
 test('every Settings section opens and reads (t260)', { timeout: 600000 }, async () => {
@@ -982,6 +1034,16 @@ test('every context command door opens its page, and Back returns (t260)', { tim
 
 test('every dialog-driven command door reaches its page, and Back returns (t260)', { timeout: 600000 }, async () => {
   const h = await harness();
+  // Open the Views folder → pick an existing interoperable view.
+  {
+    await goBase(h, false);
+    const before = { ...(await snap(h)), baseTitle: await h.browser.ev('document.title') };
+    assert.equal(await runPalette(h, 'Open the Views folder'), 'CLICKED', 'the saved views picker opens');
+    const pick = `[...document.querySelectorAll('.picker-row')].find(row => row.innerText.includes('Packing view'))`;
+    assert.ok(await waitFor(h, `!!(${pick})`, 8000), 'the existing view is offered');
+    await h.browser.ev(`(${pick}).click()`);
+    await checkDoor(h, 'cmd', 'open-views-folder', 'packing', before);
+  }
   // Open a note type → Docs → a doc.
   {
     const base = await goBase(h, false);

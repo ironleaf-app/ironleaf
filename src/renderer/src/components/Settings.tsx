@@ -1405,7 +1405,7 @@ export function SettingsPage({ tab }: { tab: W.TabState }) {
   const current = resolveSection(tab.path);
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
-  const [found, setFound] = useState<{ title: string; command: boolean; n: number } | null>(null);
+  const [found, setFound] = useState<{ title: string; command: boolean; n: number; fallbackTitle?: string } | null>(null);
   const [keysFind, setKeysFind] = useState<string | undefined>(undefined);
   const page = useRef<HTMLDivElement>(null);
   // The packs are in the index already (moduleEntries, with each pack's earlier names), so nothing is spread twice.
@@ -1426,7 +1426,7 @@ export function SettingsPage({ tab }: { tab: W.TabState }) {
     setQuery('');
     if (entry.command) setKeysFind(entry.title);
     setWorkspace((ws) => W.updateTab(ws, tab.id, { path: entry.section }));
-    setFound({ title: entry.title, command: !!entry.command, n: Date.now() });
+    setFound({ title: entry.title, command: !!entry.command, n: Date.now(), fallbackTitle: entry.fallbackTitle });
   };
   // A door naming its row (4 Nov 2026, the 14 doors): taken once, landed on the same way as a search hit.
   const door = useSettingsDoor();
@@ -1449,7 +1449,12 @@ export function SettingsPage({ tab }: { tab: W.TabState }) {
     const tick = (): void => {
       if (stop) return;
       if (showFound(page.current, found.title, found.command)) return;
-      if (++tries > 24) return;
+      if (++tries > 24) {
+        if (!found.fallbackTitle || !showFound(page.current, found.fallbackTitle, false)) {
+          showFound(page.current, SECTION_LABELS[current], false);
+        }
+        return;
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(() => {
@@ -1522,7 +1527,7 @@ export function SettingsPage({ tab }: { tab: W.TabState }) {
               {current === 'publish' && <PublishSettings />}
               {current === 'about' && <AboutPage />}
               {current === 'account' && <AccountSettings />}
-              {current === 'teams' && <TeamsSettings />}
+              {current === 'teams' && <TeamsSettings onAccount={() => showGroup('account')} />}
             </div>
           </div>
         </div>

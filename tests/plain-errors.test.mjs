@@ -62,7 +62,7 @@ test('each loose end reads through the plain-error words', () => {
   const read = (f) => readFileSync(path.join(root, f), 'utf8');
   for (const [file, want, why] of [
     ['src/renderer/src/lib/dictation.ts', `kind === 'error' && words ? errorMessage(words) : words`, 'dictation error events'],
-    ['src/renderer/src/state/recordModules.ts', 'setError(errorMessage(e))', 'record failures'],
+    ['src/renderer/src/state/recordModules.ts', 'error: errorMessage(e)', 'record failures'],
     ['src/renderer/src/state/projectWorkspace.ts', 'setError(errorMessage(e))', 'workspace record failures'],
     ['src/renderer/src/views/RecordsView.tsx', 'setError(errorMessage(e))', 'records view failures'],
     ['src/renderer/src/views/ProjectPage.tsx', 'setError(errorMessage(e))', 'project page failures'],

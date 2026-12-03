@@ -712,7 +712,7 @@ export function CareerPage({ tab }: { tab: W.TabState }) {
   const canEdit = useApp((s) => s.canEdit);
   const sections = CAREER.sections;
   const { section, detail } = placeOf(tab, CAREER, sections);
-  const { data: m, error } = useWork<CareerView>(MOD);
+  const { data: m, error, refreshing } = useWork<CareerView>(MOD);
   const records = useMemo(() => (m ? careerRecords(m) : []), [m]);
   const ctx = useWorkCtx(MOD, records, {
     editable: (r) => CAREER_EDITABLE[r.kind] ?? [],
@@ -733,9 +733,9 @@ export function CareerPage({ tab }: { tab: W.TabState }) {
         <div className="nv-page full p87">
           <p className="rm-failed">{error}</p>
         </div>
-      ) : !m ? (
+      ) : !m || (detail && !a && refreshing) ? (
         <div className="nv-page full p87">
-          <div className="view-loading" />
+          <div className="view-loading" role="status" aria-label="Loading application" />
         </div>
       ) : detail ? (
         a ? (

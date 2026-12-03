@@ -301,7 +301,7 @@ function readStream(name: string, lines: string[]): Workstream {
       const k = KEY_LINE.exec(line);
       if (k && sub === 'top') {
         const key = k[1].toLowerCase();
-        if (key === 'project') w.project = linkName(k[2]);
+        if (key === 'project') w.project = weeklyProjectTarget(k[2]);
         else if (key === 'flag') w.flag = readFlag(k[2]);
         else if (key === 'status') {
           w.status = k[2];
@@ -561,9 +561,13 @@ export function applyWeeklyEdit(u: WeeklyUpdate, e: WeeklyEdit): string {
       const name = clip(e.name, 120);
       if (!name) throw new Error('A workstream needs a name.');
       if (u.sections.some((w) => w.name.toLowerCase() === name.toLowerCase())) throw new Error(`${name} is in this update already.`);
-      const close = u.sections.find((w) => nearStreamKey(streamKey(w.name), streamKey(name)));
+      const project = weeklyProjectTarget(e.project);
+      const close = u.sections.find((w) =>
+        nearStreamKey(streamKey(w.name), streamKey(name)) &&
+        (!project || !w.project || w.project.toLowerCase() === project.toLowerCase())
+      );
       if (close) throw new Error(`“${name}” is very close to the workstream “${close.name}”. Fix the spelling, or rename that workstream first.`);
-      const w = { ...emptyStream(name), project: clip(e.project ?? '', 200) };
+      const w = { ...emptyStream(name), project };
       const at = typeof e.at === 'number' ? Math.max(0, Math.min(u.sections.length, e.at)) : u.sections.length;
       u.sections.splice(at, 0, w);
       return `Added ${name}.`;
@@ -591,7 +595,7 @@ export function applyWeeklyEdit(u: WeeklyUpdate, e: WeeklyEdit): string {
         if (close) throw new Error(`“${name}” is very close to the workstream “${close.name}”. Fix the spelling, or rename that workstream first.`);
         w.name = name;
       } else if (e.field === 'flag') w.flag = readFlag(e.value);
-      else if (e.field === 'project') w.project = linkName(clip(e.value, 200));
+      else if (e.field === 'project') w.project = weeklyProjectTarget(e.value);
       else if (e.field === 'notes') w.notes = String(e.value ?? '').slice(0, 20000);
       else w.status = clip(e.value, 1000);
       return '';
@@ -694,13 +698,16 @@ export function gatheredSections(projects: readonly ProjectInfo[], base: readonl
     const updates = (p.updates ?? []).filter(Boolean).slice(0, 10);
     const risks = (p.risks ?? []).filter(Boolean).slice(0, 10);
     if (!updates.length && !p.next.length && !risks.length) continue;
-    let w = sections.find((s) => s.project && s.project.toLowerCase() === p.name.toLowerCase()) ?? sections.find((s) => streamKey(s.name) === streamKey(p.name));
+    const target = projectLink(p);
+    const label = weeklyProjectLabel(p, projects);
+    let w = sections.find((s) => linkedWeeklyProject(s.project, projects)?.path === p.path);
+    w ??= sections.find((s) => !s.project && linkedWeeklyProject(s.name, projects)?.path === p.path);
     if (!w) {
-      w = { ...emptyStream(p.name), project: p.name };
+      w = { ...emptyStream(label), project: target };
       sections.push(w);
       sectionsAdded++;
     }
-    if (!w.project) w.project = p.name;
+    if (!w.project) w.project = target;
     for (const line of updates) if (!w.progress.some((x) => same(x, line))) { w.progress.push(line); added++; }
     for (const line of p.next.slice(0, 10)) if (!w.next.some((x) => same(x, line))) { w.next.push(line); added++; }
     for (const line of risks) if (!w.blockers.some((x) => same(x, line))) { w.blockers.push(line); added++; }
@@ -887,7 +894,7 @@ const safeColour = (c?: string) => (c && /^#[0-9a-f]{3,8}$/i.test(c) ? c : '#1f2
 const safeFont = (f?: string) => (f && /^[\w\s-]{1,60}$/.test(f) ? f : '');
 
 /** The update laid out as a page (the window prints it to PDF), in the brand kit's colour and font. */
-export function weeklyHtml(u: WeeklyUpdate, brand: ExportBrand = {}, projects: Record<string, { health?: string; due?: string }> = {}): string {
+export function weeklyHtml(u: WeeklyUpdate, brand: ExportBrand = {}, projects: Record<string, { name?: string; health?: string; due?: string }> = {}): string {
   const colour = safeColour(brand.colour);
   const font = safeFont(brand.font);
   const flagTone = (f: string) => (f === 'On track' || f === 'Done' ? '#15803d' : f === 'At risk' ? '#b45309' : f === 'Blocked' ? '#b91c1c' : '#475569');
@@ -898,7 +905,7 @@ export function weeklyHtml(u: WeeklyUpdate, brand: ExportBrand = {}, projects: R
   u.sections.forEach((w, i) => {
     const p = w.project ? projects[w.project.toLowerCase()] : undefined;
     parts.push(`<section class="wu-print-ws"><h2 style="color:${colour}">${i + 1}. ${esc(w.name)}${w.flag ? ` <span class="wu-print-flag" style="color:${flagTone(w.flag)};border-color:${flagTone(w.flag)}">${esc(w.flag)}</span>` : ''}</h2>`);
-    if (w.project) parts.push(`<p class="wu-print-project">Project: ${esc(w.project)}${p?.health ? ` · ${esc(p.health)}` : ''}${p?.due ? ` · due ${esc(p.due)}` : ''}</p>`);
+    if (w.project) parts.push(`<p class="wu-print-project">Project: ${esc(p?.name || linkName(w.project))}${p?.health ? ` · ${esc(p.health)}` : ''}${p?.due ? ` · due ${esc(p.due)}` : ''}</p>`);
     parts.push(`<p><strong>Status:</strong> ${esc(w.status || '—')}</p>`);
     if (w.progress.length) parts.push(`<h3>Progress</h3><ul>${w.progress.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`);
     if (w.next.length) parts.push(`<h3>Next steps</h3><ul>${w.next.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`);
@@ -975,7 +982,7 @@ export function weeklyDocx(u: WeeklyUpdate, brand: ExportBrand = {}): Uint8Array
   if (u.intro.trim()) for (const l of u.intro.trim().split('\n')) body.push(para(run(l, { size: 20 })));
   u.sections.forEach((w, i) => {
     body.push(para(run(`${i + 1}. ${w.name}`, { b: true, size: 28, color: colour }) + (w.flag ? run(`   ${w.flag}`, { b: true, size: 20, color: w.flag === 'At risk' ? 'B45309' : w.flag === 'Blocked' ? 'B91C1C' : '15803D' }) : ''), { after: 80 }));
-    if (w.project) body.push(para(run(`Project: ${w.project}`, { size: 20, color: '6B7280' })));
+    if (w.project) body.push(para(run(`Project: ${linkName(w.project)}`, { size: 20, color: '6B7280' })));
     body.push(para(run('Status: ', { b: true }) + run(w.status || '—')));
     if (w.progress.length) {
       body.push(para(run('Progress', { b: true, size: 22 }), { after: 40 }));
@@ -1108,7 +1115,7 @@ export function suggestProjects(name: string, projects: readonly { path: string;
       if (initials.includes(c)) hit += 0.75;
     }
     const score = hit / Math.max(mine.length, 1);
-    // Linked by its note's own name (a project called "Refresh (North/South)" has no slash in its file's name).
+    // Keep the full path so two project notes with the same title can be linked independently.
     if (score > 0) out.push({ ...p, link: projectLink(p), score: Math.round(score * 100) / 100 });
   }
   return out.sort((a, b) => b.score - a.score || a.name.length - b.name.length);
@@ -1122,14 +1129,50 @@ export function sureProject(name: string, projects: readonly { path: string; nam
   return s[0].link;
 }
 
-/** What a link to a project is written with: its note's file name (always without a slash). */
-export const projectLink = (p: { path: string; name: string }) => p.path.split('/').pop()!.replace(/\.md$/i, '') || p.name.replace(/\//g, ' ');
+/** The target of a Weekly project link, with its folders and without the wiki alias or heading. */
+export const weeklyProjectTarget = (value: unknown): string =>
+  str(value).replace(/^\[\[|\]\]$/g, '').split('|')[0].split('#')[0].trim().replace(/\\/g, '/').replace(/\.md$/i, '');
+
+export const projectLink = (project: { path: string }) => weeklyProjectTarget(project.path);
+
+export function linkedWeeklyProject<T extends { path: string; name: string }>(reference: string, projects: readonly T[]): T | undefined {
+  const target = weeklyProjectTarget(reference).toLowerCase();
+  if (!target) return undefined;
+  if (target.includes('/')) {
+    const path = projects.find((project) => projectLink(project).toLowerCase() === target);
+    if (path) return path;
+  }
+  const matching = projects.filter((project) =>
+    project.name.trim().toLowerCase() === target || ('/' + projectLink(project).toLowerCase()).endsWith('/' + target),
+  );
+  return matching.length === 1 ? matching[0] : undefined;
+}
+
+export function weeklyProjectLabel(project: { path: string; name: string }, projects: readonly { path: string; name: string }[]): string {
+  const duplicate = projects.some((other) => other.path !== project.path && other.name.toLowerCase() === project.name.toLowerCase());
+  if (!duplicate) return project.name;
+  const folder = project.path.split('/').slice(0, -1).join('/');
+  return folder ? `${project.name} (${folder})` : project.name;
+}
 
 // ── Agent tools ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const weekArg = { type: 'string', description: 'Any day in the week (YYYY-MM-DD); this week unless given.' };
 
 export const WEEKLY_TOOLS: WorkToolDef[] = [
+  {
+    name: 'weekly_add_meeting_review', module: 'weekly', write: true, title: 'Add a reviewed meeting to Weekly', step: 'Added the reviewed meeting to Weekly',
+    description: 'Use the person’s reviewed follow-up text to add a meeting to this week’s draft. Give the exact meeting note path from meeting_get. The draft retains the source and ignores repeat submissions. Review the words with the person first. This saves a draft and sends nothing.',
+    parameters: {
+      type: 'object',
+      properties: {
+        meeting: { type: 'string', description: 'The exact meeting note path.' },
+        reviewed_text: { type: 'string', description: 'The follow-up words the person has reviewed, up to 12,000 characters.' },
+      },
+      required: ['meeting', 'reviewed_text'],
+      additionalProperties: false,
+    },
+  },
   {
     name: 'weekly_changes', module: 'weekly', write: false, title: 'Compare weekly updates', step: 'Compare weekly updates', description: 'Compare a week with the preceding calendar week. Returns flag changes, new progress, next steps and recurring blockers with their source paths.',
     parameters: {type:'object', properties:{week:{type:'string',description:'Week to compare, YYYY-MM-DD. Defaults to this week.'}}, additionalProperties:false},

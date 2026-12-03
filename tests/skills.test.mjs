@@ -30,6 +30,7 @@ before(async () => {
       `export { AgentAccess, officeBrand } from ${src('src/main/agent-access.ts')};`,
       `export { readWorkbook } from ${src('src/main/office-edit.ts')};`,
       `export { AGENT_TOOLS } from ${src('src/shared/agent-access.ts')};`,
+      `export { MODULE_TOOLS } from ${src('src/shared/module-tools.ts')};`,
       `export { VaultIndex } from ${src('src/main/indexer.ts')};`,
       `export { catalogueFor, SIDE_EVERYDAY } from ${src('src/shared/vault-tools.ts')};`,
       `export { TOOLS as SIDE_TOOLS } from ${src('src/main/agent.ts')};`,
@@ -85,7 +86,7 @@ test('the built-in skills are well formed and name only tools there are', () => 
   const skills = M.builtInSkills();
   assert.ok(skills.length >= 9);
   const names = new Set();
-  const known = new Set([...M.AGENT_TOOLS.map((t) => t.name), ...M.SIDE_TOOLS.map((t) => t.name), 'office_make']);
+  const known = new Set([...M.AGENT_TOOLS, ...M.SIDE_TOOLS, ...M.MODULE_TOOLS].map((t) => t.name).concat('office_make'));
   for (const s of skills) {
     assert.ok(M.validName(s.name), s.name);
     assert.ok(!names.has(s.name), `${s.name} twice`);

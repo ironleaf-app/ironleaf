@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readViewFile } from '../../../../shared/base-file';
-import { columnLabel, isField, knownProps, runView, summarize, summaryText, valueOf, viewName, type KnownProp, type ViewDef, type ViewRow } from '../../../../shared/views';
+import { columnLabel, isField, knownViewProps, runView, summarize, summaryText, valueOf, viewName, viewRelation, type KnownProp, type ViewDef, type ViewRow } from '../../../../shared/views';
 import { Icon } from '../../components/Icon';
 import { errorMessage } from '../../lib/errors';
 import * as A from '../../state/actions';
@@ -17,7 +17,7 @@ import { getState, useApp, usePrefs } from '../../state/store';
 import { ViewCard } from './Cards';
 import { kindFor, LAYOUT_ICON, openNote, ValueView } from './common';
 import { ListLine } from './List';
-import { Cell } from './Table';
+import { Cell, RelationCell } from './Table';
 
 /** The most notes an embedded view draws; the rest are a click away. */
 export const EMBED_ROWS = 20;
@@ -61,7 +61,7 @@ export function ViewEmbed({ path, part }: { path: string; part?: string }) {
   const rows = useMemo(() => (text === null ? [] : runView(def, notes, { exclude, where })), [def, notes, exclude, where, text]);
   const name = part ? `${viewName(path)} › ${part}` : viewName(path);
   const open = (e: React.MouseEvent) => A.openPath(path, { where: e.ctrlKey || e.metaKey ? 'tab' : 'current', heading: part });
-  const kinds = useMemo(() => new Map(knownProps(rows).map((p) => [p.key.toLowerCase(), p])), [rows]);
+  const kinds = useMemo(() => new Map(knownViewProps(def, rows).map((p) => [p.key.toLowerCase(), p])), [def, rows]);
   const editable = canEdit && def.layout === 'table' && rows.length > 0 && def.columns.some((key) => !isField(key) && key !== 'file.title');
 
   return (
@@ -119,6 +119,10 @@ function EmbedTable({ def, rows, known, canEdit }: { def: ViewDef; rows: ViewRow
   useEffect(() => { if (!canEdit) setEditing(null); }, [canEdit]);
   const fields = def.layout === 'table' ? def.columns : [def.layout === 'board' ? def.groupBy : def.dateProp, ...def.cardProps].filter((k, i, all): k is string => !!k && all.indexOf(k) === i);
   const columns = fields.filter((key) => key !== 'file.title');
+  const notes = useApp((s) => s.notes);
+  const linkNotes = useMemo(() => notes.map((note) => ({ path: note.path, title: note.label || note.title })), [notes]);
+  const relations = new Set(columns.filter((key) => viewRelation(def, key, rows)));
+  const write = (path: string, field: string, value: Parameters<typeof setProp>[2]) => { if (getState().canEdit) void setProp(path, field, value); };
   const summaries = def.layout === 'table' ? columns.filter((k) => def.summaries[k]) : [];
   return (
     <div className="nv-view-embed-table" role="region" aria-label="Saved view table" tabIndex={0}>
@@ -149,9 +153,10 @@ function EmbedTable({ def, rows, known, canEdit }: { def: ViewDef; rows: ViewRow
                 const kind = kindFor(k, known, v);
                 return (
                   <td key={k}>
-                    {canEdit && !isField(k) ? <Cell row={r} field={k} label={columnLabel(def, k)} kind={kind} canEdit editing={editing?.path === r.path && editing.field === k}
+                    {relations.has(k) ? <RelationCell row={r} field={k} label={columnLabel(def, k)} notes={linkNotes} canEdit={canEdit} write={write} />
+                      : canEdit && !isField(k) ? <Cell row={r} field={k} label={columnLabel(def, k)} kind={kind} canEdit editing={editing?.path === r.path && editing.field === k}
                       setEditing={(on) => setEditing(on ? { path: r.path, field: k } : null)}
-                      write={(path, field, value) => { if (getState().canEdit) void setProp(path, field, value); }} />
+                      write={write} />
                       : <span className="sv-cell"><ValueView value={v} kind={kind} field={k} /></span>}
                   </td>
                 );
