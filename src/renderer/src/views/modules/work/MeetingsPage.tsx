@@ -46,7 +46,7 @@ import type * as W from '../../../state/workspace';
 import { setTabSection } from '../../../state/workspace';
 import { setWorkspace } from '../../../state/layout';
 import { EditorContext, Inline } from '../../project/Inline';
-import { openRecordForm, RecordFormHost, valueWords } from '../RecordForm';
+import { openRecordForm, RecordFormHost, valueWords, type RecordFormField } from '../RecordForm';
 import { addFromFiles } from '../recordActions';
 import { moduleFolder } from '../../../../../shared/module-records';
 import { getAreas } from '../../../state/areas';
@@ -130,6 +130,34 @@ function Person({ name, people, onRemove }: { name: string; people: string[]; on
 
 // ── Forms ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+function projectLabels(projects: MeetingsView['projects']): Record<string, string> {
+  const groups = new Map<string, MeetingsView['projects']>();
+  for (const project of projects) {
+    const key = project.name.toLowerCase();
+    const group = groups.get(key);
+    if (group) group.push(project);
+    else groups.set(key, [project]);
+  }
+  function namedFolder({ path, name }: MeetingsView['projects'][number]): string | undefined {
+    return path.split('/').slice(0, -1).findLast((part) => part.toLowerCase() !== name.toLowerCase());
+  }
+  return Object.fromEntries(projects.map((project) => {
+    const { path, name } = project;
+    const peers = groups.get(name.toLowerCase())!;
+    if (peers.length === 1) return [path, name];
+    const folder = namedFolder(project);
+    const distinct = folder && peers.filter((peer) => namedFolder(peer) === folder).length === 1;
+    return [path, distinct ? `${name} (${folder})` : path.replace(/\.md$/i, '')];
+  }));
+}
+
+function projectField(view: MeetingsView | null, value = ''): RecordFormField {
+  const projects = view?.projects ?? [];
+  const optionLabels = projectLabels(projects);
+  if (value && !optionLabels[value]) optionLabels[value] = A.titleOf(value);
+  return { key: 'project', label: 'Project', kind: 'choice', options: ['', ...Object.keys(optionLabels)], optionLabels, value };
+}
+
 export function newMeeting(view: MeetingsView | null, prefill: { project?: string; series?: string } = {}) {
   openRecordForm({
     title: 'New meeting',
@@ -141,7 +169,7 @@ export function newMeeting(view: MeetingsView | null, prefill: { project?: strin
       { key: 'date', label: 'Day', kind: 'date', required: true, value: todayIso() },
       { key: 'time', label: 'Time', kind: 'text', placeholder: '10:00 AM' },
       { key: 'attendees', label: 'Who is coming', kind: 'text', wide: true, placeholder: 'Names, with commas between', hint: view?.people.length ? `People you keep notes on: ${view.people.slice(0, 6).join(', ')}${view.people.length > 6 ? `, and ${view.people.length - 6} more` : ''}` : undefined },
-      { key: 'project', label: 'Project', kind: 'choice', options: ['', ...new Set([...(prefill.project ? [prefill.project] : []), ...(view?.projects.map((p) => p.name) ?? [])])], value: prefill.project ?? '' },
+      projectField(view, prefill.project),
       { key: 'where', label: 'Where', kind: 'text', placeholder: 'Teams, the site office…' },
       { key: 'agenda', label: 'Agenda', kind: 'text', wide: true, placeholder: 'Items, with semicolons between' },
     ],
@@ -165,7 +193,7 @@ function newSeries(view: MeetingsView | null) {
       { key: 'day', label: 'Day', kind: 'choice', options: ['', ...WEEKDAYS] },
       { key: 'time', label: 'Time', kind: 'text', placeholder: '10:00 AM' },
       { key: 'attendees', label: 'Who comes', kind: 'text', wide: true, placeholder: 'Names, with commas between' },
-      { key: 'project', label: 'Project', kind: 'choice', options: ['', ...(view?.projects.map((p) => p.name) ?? [])] },
+      projectField(view),
       { key: 'standing', label: 'Standing agenda', kind: 'text', wide: true, placeholder: 'Items every time, with semicolons between' },
     ],
     submit: async (v) => {
@@ -839,7 +867,8 @@ function MeetingPage({ m, view, canEdit, onMore }: { m: Meet; view: MeetingsView
   const live = v.live.note === m.path && isBusy(v.live);
   const phase = meetingPhase(m, view.today);
   const series = view.series.find((s) => s.name.toLowerCase() === m.series.toLowerCase());
-  const project = view.projects.find((p) => p.name.toLowerCase() === m.project.toLowerCase());
+  const project = view.projects.find((p) => p.path === m.projectPath);
+  const labels = projectLabels(view.projects);
   const setProp = (key: string, value: string) => workDid(call('set-prop', m.path, key, value)).then((r) => r !== null);
   return (
     <Editable path={m.path}>
@@ -881,7 +910,7 @@ function MeetingPage({ m, view, canEdit, onMore }: { m: Meet; view: MeetingsView
           ) : m.project ? (
             <span className="pill outline">{m.project} (not found)</span>
           ) : canEdit ? (
-            <button type="button" className="pill outline w2b-quiet" aria-label="Link a project" title="Link a project" onClick={(e) => openMenu(e.currentTarget, view.projects.slice(0, 40).map((p) => ({ label: p.name, icon: 'layers' as IconName, run: () => void setProp('project', p.name) })))}>
+            <button type="button" className="pill outline w2b-quiet" aria-label="Link a project" title="Link a project" onClick={(e) => openMenu(e.currentTarget, view.projects.slice(0, 40).map((p) => ({ label: labels[p.path], icon: 'layers' as IconName, run: () => void setProp('project', p.path) })))}>
               <Icon name="plus" size={12} /> Link a project
             </button>
           ) : null}
@@ -903,7 +932,7 @@ function MeetingPage({ m, view, canEdit, onMore }: { m: Meet; view: MeetingsView
 function SeriesPage({ s, view, canEdit, onMore }: { s: SeriesRec; view: MeetingsView; canEdit: boolean; onMore(el: HTMLElement): void }) {
   const meetings = view.meetings.filter((m) => s.meetings.includes(m.path)).sort((a, z) => z.date.localeCompare(a.date));
   const set = (key: string, value: string) => workDid(call('set-field', { kind: 'series', path: s.path, field: key, value })).then((r) => r !== null);
-  const project = s.project ? view.projects.find((p) => p.name.toLowerCase() === s.project.toLowerCase()) : undefined;
+  const project = view.projects.find((p) => p.path === s.projectPath);
   return (
     <Editable path={s.path}>
       <div className="w2b-meeting">
@@ -1039,7 +1068,7 @@ function SettingsPage({ view, canEdit }: { view: MeetingsView; canEdit: boolean 
   const { includeActions, save } = useMeetingSettings();
   const last = view.recent[0] ?? view.upcoming[view.upcoming.length - 1] ?? null;
   return (
-    <PackShell glyph="◑" tint="blue" title={`${packName('meetings', 'Meetings')} settings`} sub="How meetings start, what lands in the prep pack, and bringing in a transcript." menu={() => meetingsMenu(view, canEdit)}>
+    <PackShell icon="calendar" tint="blue" title={`${packName('meetings', 'Meetings')} settings`} sub="How meetings start, what lands in the prep pack, and bringing in a transcript." menu={() => meetingsMenu(view, canEdit)}>
       {view.seriesOn && (
         <PackSection label="Series">
           {view.series.length ? (
@@ -1166,6 +1195,7 @@ const meetingHasContent = (m: Meet) => !!m.summary || m.actions.length > 0 || m.
 /** A meeting with nothing in it yet (round 3 review): the ways to give it something, instead of two blank panes. */
 function EmptyMeetingDetail({ m, view, canEdit }: { m: Meet; view: MeetingsView; canEdit: boolean }) {
   const setProp = (key: string, value: string) => void workDid(call('set-prop', m.path, key, value));
+  const labels = projectLabels(view.projects);
   return (
     <section className="mt-empty" aria-label="Nothing in this meeting yet">
       <p className="mt-empty-words">Nothing in this meeting yet: no agenda, minutes, tasks or decisions.</p>
@@ -1180,7 +1210,7 @@ function EmptyMeetingDetail({ m, view, canEdit }: { m: Meet; view: MeetingsView;
           <Icon name="quote" size={14} /> Bring in a transcript
         </button>
         {!m.project && view.projects.length > 0 && (
-          <button type="button" className="button" disabled={!canEdit} onClick={(e) => openMenu(e.currentTarget, view.projects.slice(0, 40).map((p) => ({ label: p.name, icon: 'layers' as IconName, run: () => setProp('project', p.name) })))}>
+          <button type="button" className="button" disabled={!canEdit} onClick={(e) => openMenu(e.currentTarget, view.projects.slice(0, 40).map((p) => ({ label: labels[p.path], icon: 'layers' as IconName, run: () => setProp('project', p.path) })))}>
             <Icon name="layers" size={14} /> Link a project
           </button>
         )}
@@ -1203,8 +1233,12 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
   const previewRows = useRowPreview('data-pick', setPicked);
   const settled = useSettled(picked);
   const needle = find.trim().toLowerCase();
-  const projects = useMemo(() => [...new Set(view.meetings.map((m) => m.project).filter(Boolean))].sort(), [view.meetings]);
-  const inProject = (m: Meet) => !project || m.project === project;
+  const projects = useMemo(() => {
+    const labels = projectLabels(view.projects);
+    return [...new Map(view.meetings.filter((m) => m.project).map((m) => [m.projectPath ?? m.project, labels[m.projectPath ?? ''] ?? m.project]))]
+      .sort((a, b) => a[1].localeCompare(b[1]));
+  }, [view.meetings, view.projects]);
+  const inProject = (m: Meet) => !project || (m.projectPath ?? m.project) === project;
   const upcoming = view.meetings.filter((m) => m.dated && m.date >= view.today && inProject(m)).sort((a, z) => a.date.localeCompare(z.date) || a.time.localeCompare(z.time));
   // Newest dated first, the undated after them (round 3 review: "No day set" notes topped the list and were picked).
   const past = view.meetings.filter((m) => !(m.dated && m.date >= view.today) && inProject(m)).sort((a, z) => Number(z.dated) - Number(a.dated) || z.date.localeCompare(a.date) || z.time.localeCompare(a.time));
@@ -1272,7 +1306,7 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
         {projects.length > 0 && (chip === 'upcoming' || chip === 'past') && (
           <select className="select w2b-project" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Filter by project">
             <option value="">All projects</option>
-            {projects.map((p) => <option key={p} value={p}>{p}</option>)}
+            {projects.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         )}
       </div>
@@ -1467,10 +1501,9 @@ export function MeetingsPage({ tab }: { tab: W.TabState }) {
   ];
   const changeProject = () => {
     if (!m || !view) return;
-    void pickFile(m.project ? 'Change to which project?' : 'Link to which project?', view.projects.map((p) => p.path), (p) => view.projects.find((x) => x.path === p)?.name ?? p).then((chosen) => {
-      if (!chosen) return;
-      const project = view.projects.find((p) => p.path === chosen)?.name ?? '';
-      if (project) void workDid(call('set-prop', m.path, 'project', project));
+    const labels = projectLabels(view.projects);
+    void pickFile(m.project ? 'Change to which project?' : 'Link to which project?', Object.keys(labels), (p) => labels[p]).then((chosen) => {
+      if (chosen) void workDid(call('set-prop', m.path, 'project', chosen));
     });
   };
   const detailMore = (): MenuItem[] => [
@@ -1518,7 +1551,7 @@ export function MeetingsPage({ tab }: { tab: W.TabState }) {
           // line, the counts as facts. The list/calendar switch, New meeting and the whole list below are untouched.
           <PackShell
             wide={section !== 'calendar'}
-            glyph="◑"
+            icon="calendar"
             tint="blue"
             title={name}
             // One summary line under the title (round 3): what is kept and this month's count, never a facts block.

@@ -6,7 +6,7 @@
 // every other level; nothing reaches Settings, the licence or keys.
 
 import { KeyedQueue } from './save-guard';
-import { appendDashboard, composeDashboard, layouts, metricChoices, type DashboardLayout, type DashboardSource } from '../shared/dashboard';
+import { appendDashboard, composeDashboard, dashboardSections, layouts, metricChoices, type DashboardLayout, type DashboardSource } from '../shared/dashboard';
 import { moduleInfo } from '../shared/life-modules';
 import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
@@ -240,11 +240,13 @@ export function removeFromBoard(board: CanvasBoard, ids: unknown): { cards: numb
 
 /** A board as an agent reads it: short, every card's id first. */
 export function boardText(rel: string, board: CanvasBoard): string {
-  const nodes = board.nodes.slice(0, 400).map((n) => ({
+  const firstCards = board.nodes.slice(0, 400);
+  const nodes = firstCards.map((n) => ({
     id: n.id,
     type: n.type === 'file' ? 'note' : n.type,
     text: n.type === 'text' ? (String(n.text ?? '').length > 600 ? `${String(n.text).slice(0, 599)}…` : n.text) : undefined,
     file: n.file,
+    subpath: n.subpath,
     url: n.url,
     label: n.label,
     x: n.x,
@@ -260,7 +262,14 @@ export function boardText(rel: string, board: CanvasBoard): string {
     fromProject: n.neuralvault && (n.neuralvault as { part?: string }).part !== 'file' ? true : undefined,
   }));
   const edges = board.edges.slice(0, 600).map((e) => ({ id: e.id, from: e.fromNode, to: e.toNode, label: e.label }));
-  return json({ canvas: rel, layout: board.dashboardLayout, cards: nodes, lines: edges, ...(board.nodes.length > 400 ? { moreCards: board.nodes.length - 400 } : {}) });
+  const dashboard = /^Dashboards\//i.test(rel) || firstCards.some((n) => n.dashboardGroup);
+  const sections = dashboard ? dashboardSections({ ...board, nodes: firstCards }).map(({ id, cards }) => ({
+    id,
+    title: cards[0].dashboardGroupTitle || cards[0].dashboardTitle || cards[0].label,
+    source: cards[0].dashboardSource,
+    panels: cards.map((card) => ({ id: card.id, title: card.dashboardTitle || card.dashboardPanel || card.label, file: card.file, subpath: card.subpath })),
+  })) : undefined;
+  return json({ canvas: rel, layout: board.dashboardLayout, sections, cards: nodes, lines: edges, ...(board.nodes.length > 400 ? { moreCards: board.nodes.length - 400 } : {}) });
 }
 
 // ── The tools ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -549,9 +558,10 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
             throw new Error('Unknown dashboard source kind.');
         }
       }
-      const board = composeDashboard(sources, layout as DashboardLayout);
       if (append) {
         const { text: before, board: existing } = await loadBoard(rel);
+        const currentLayout = existing.dashboardLayout;
+        const board = composeDashboard(sources, typeof currentLayout === 'string' && Object.hasOwn(layouts, currentLayout) ? currentLayout as DashboardLayout : 'briefing');
         const after = writeBoard(appendDashboard(existing, board, newId() + '-'));
         await h.writeText(rel, after);
         return {
@@ -559,6 +569,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
           done: { words: 'Added dashboard sources.', note: rel, undo: { kind: 'file-edited', path: rel, before, after } },
         };
       }
+      const board = composeDashboard(sources, layout as DashboardLayout);
       if (await k.noteExists(rel)) throw new Error('A dashboard with this name already exists.');
       const text = writeBoard(board);
       await h.writeText(rel, text);

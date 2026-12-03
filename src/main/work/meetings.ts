@@ -11,7 +11,7 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { isIsoDay } from '../../shared/hub';
 import { meetingDelivery } from './meeting-follow-up';
-import { sameJob, sameWhat } from '../../shared/meetings';
+import { projectsFor, sameJob, sameWhat } from '../../shared/meetings';
 import { anyTaskText } from '../../shared/tasks';
 import { inFolder } from '../../shared/paths';
 import { cascadeForLine } from '../one-task';
@@ -21,12 +21,12 @@ import { isMeetingNote } from '../../shared/meetings';
 import { parseProject } from '../../shared/project-file';
 import { personOpenItems, projectNeeds } from '../../shared/records';
 import { setNoteProp } from '../../shared/views';
-import { ACTIONS_HEADING, addToSection, splitTranscript, AGENDA_HEADING, DECISIONS_HEADING, QUESTIONS_HEADING, findMeeting, followUpDraft, isoOf, lineInAgenda, linkName, meetingDay, meetingsModel, meetingWords, newMeetingText, prepProjectFirst, prepSheetWords, prepWords, readMeeting, readTranscriptText, setTick, transcriptSeconds, type MeetingInput, type MeetingRec, type PrepItem, type PrepPack } from '../../shared/work-meetings';
+import { ACTIONS_HEADING, addToSection, splitTranscript, AGENDA_HEADING, DECISIONS_HEADING, QUESTIONS_HEADING, findMeeting, followUpDraft, isoOf, lineInAgenda, linkName, meetingDay, meetingProjectLink, meetingsModel, meetingWords, newMeetingText, prepProjectFirst, prepSheetWords, prepWords, readMeeting, readTranscriptText, setTick, transcriptSeconds, type MeetingInput, type MeetingRec, type PrepItem, type PrepPack } from '../../shared/work-meetings';
 import { answerQuestionLine, questionDecisionLine, questionLine, questionTaskLine, splitQuestionTails } from '../../shared/questions';
 import { questionPeople } from '../../shared/task-links';
 import { withSectionText } from '../../shared/goals';
 import { ownerCompatible } from '../../shared/today-count';
-import { SERIES_CADENCES, WEEKDAYS, projectNameKeys } from '../../shared/work-modules';
+import { SERIES_CADENCES, WEEKDAYS } from '../../shared/work-modules';
 import { docxText } from '../doc-text';
 import type { VaultIndex } from '../indexer';
 import type { ToolCtx, WorkModules, WorkNotice, WorkPart } from '../work-modules';
@@ -58,27 +58,34 @@ export function makeMeetings(w: WorkModules): WorkPart {
 
   /** Each project's next steps by its name (and its file's name), lowercased. Steps keep their owners: joins
    *  below never cross people (t179). */
-  function projectSteps(index: VaultIndex = w.d.index): { steps: Record<string, { what: string; who?: string; done: boolean }[]>; byName: Map<string, { path: string; name: string }> } {
-    const steps: Record<string, { what: string; who?: string; done: boolean }[]> = {};
-    const byName = new Map<string, { path: string; name: string }>();
+  function projectSteps(index: VaultIndex = w.d.index) {
+    const steps = new Map<string, { what: string; who?: string; done: boolean }[]>();
+    const projects: { path: string; name: string }[] = [];
     for (const c of w.d.projects()) {
       const text = index.content(c.path);
       if (text === undefined) continue;
+      projects.push(c);
       const list = parseProject(text, c.path).next.map((n) => ({ what: n.what, ...(n.who ? { who: n.who } : {}), done: n.done }));
-      const file = c.path.split('/').pop()!.replace(/\.md$/i, '');
-      for (const k of [c.name.toLowerCase(), file.toLowerCase()]) {
-        steps[k] = list;
-        byName.set(k, c);
-      }
+      steps.set(c.path, list);
     }
-    return { steps, byName };
+    return { steps, projects };
   }
 
   async function read(index: VaultIndex = w.d.index) {
     const notes = await w.notesOf(index, ['meeting', 'meeting-series'], isMeeting);
-    const { steps, byName } = projectSteps(index);
+    const { steps, projects } = projectSteps(index);
     const model = meetingsModel(notes, w.today(), { known: people(index) });
-    return { notes, model, steps, byName };
+    const propsByPath = new Map(notes.map((note) => [note.path, note.props]));
+    function withProjectPath<T extends { path: string; project: string }>(meeting: T): T & { projectPath?: string } {
+      const props = propsByPath.get(meeting.path);
+      const found = projectsFor({ path: meeting.path, props }, projects, (target) => index.resolve(target, meeting.path))
+        .find((choice) => choice.why === 'property' || !meeting.project);
+      return found ? { ...meeting, project: found.name, projectPath: found.path } : meeting;
+    }
+    const meetings = model.meetings.map(withProjectPath);
+    const byPath = new Map(meetings.map((meeting) => [meeting.path, meeting]));
+    const series = model.series.map(withProjectPath);
+    return { notes, model: { ...model, meetings, series, upcoming: model.upcoming.map((meeting) => byPath.get(meeting.path)!), recent: model.recent.map((meeting) => byPath.get(meeting.path)!) }, steps, projects };
   }
 
   /** The window's model: every meeting (each action knowing whether it is in its project and done there), the series,
@@ -100,8 +107,9 @@ export function makeMeetings(w: WorkModules): WorkPart {
     const inOrder = (list: readonly { path: string }[]) => list.map((u) => byPath.get(u.path)).filter((x): x is (typeof meetings)[number] => !!x);
     return { ...m, meetings, upcoming: inOrder(m.upcoming), recent: inOrder(m.recent), people: people(), projects: w.d.projects(), folder: await w.moduleFolder('meetings'), seriesFolder: await w.folderOf('meeting-series'), prepOn: w.part('meetings', 'prep'), seriesOn: w.part('meetings', 'series') };
   }
-  const withProject = (m: MeetingRec, a: MeetingRec['actions'][number], steps: Record<string, { what: string; who?: string; done: boolean }[]>) => {
-    const list = steps[(a.filedTo ?? m.project ?? '').toLowerCase()] ?? [];
+  const withProject = (m: MeetingRec, a: MeetingRec['actions'][number], steps: ReturnType<typeof projectSteps>['steps']) => {
+    const path = a.filedTo ? w.d.index.resolve(a.filedTo, m.path) ?? m.projectPath : m.projectPath;
+    const list = path ? steps.get(path) ?? [] : [];
     const there = list.find((s) => sameWhat(s.what) === sameWhat(a.what) && ownerCompatible(s.who, a.who));
     // In its project from the moment it is written (t238: the meeting is in the project, so its tasks are too);
     // projectDone still reads a legacy copy ticked there.
@@ -127,7 +135,7 @@ export function makeMeetings(w: WorkModules): WorkPart {
     // belongs to the file only): `title:` keeps what the person typed whenever the file is not it.
     const folder = await w.moduleFolder('meetings');
     const rel = await w.freeNote(folder, `${date} ${title}`);
-    const text = newMeetingText({ title, date, fileBase: rel.split('/').pop()!.replace(/\.md$/i, ''), time: S(input.time, 20), where: S(input.where, 120), attendees: (input.attendees ?? []).map((x) => S(x, 80)).filter(Boolean).slice(0, 40), project: S(input.project, 200), series: S(input.series, 200), agenda: (input.agenda ?? []).map((x) => S(x, 400)).filter(Boolean).slice(0, 40), carried: (input.carried ?? []).map((x) => S(x, 400)).filter(Boolean).slice(0, 40) });
+    const text = newMeetingText({ title, date, fileBase: rel.split('/').pop()!.replace(/\.md$/i, ''), time: S(input.time, 20), where: S(input.where, 120), attendees: (input.attendees ?? []).map((x) => S(x, 80)).filter(Boolean).slice(0, 40), project: S(input.project, 400), series: S(input.series, 200), agenda: (input.agenda ?? []).map((x) => S(x, 400)).filter(Boolean).slice(0, 40), carried: (input.carried ?? []).map((x) => S(x, 400)).filter(Boolean).slice(0, 40) });
     await w.d.requireCreate();
     await w.d.writeNote(rel, text);
     return rel;
@@ -144,7 +152,8 @@ export function makeMeetings(w: WorkModules): WorkPart {
     const people = (input.attendees ?? []).map((x) => S(x, 80)).filter(Boolean);
     const standing = (input.standing ?? []).map((x) => S(x, 300)).filter(Boolean);
     const q = (s: string) => (/^[\w .-]+$/.test(s) && !/^\d/.test(s) ? s : JSON.stringify(s));
-    const front = ['type: meeting-series', `cadence: ${cadence}`, ...(day ? [`day: ${day}`] : []), ...(S(input.time, 20) ? [`time: ${q(S(input.time, 20))}`] : []), ...(people.length ? ['attendees:', ...people.map((p) => `  - "[[${linkName(p)}]]"`)] : []), ...(S(input.project, 200) ? [`project: "[[${linkName(S(input.project, 200))}]]"`] : []), ...(S(input.where, 120) ? [`where: ${q(S(input.where, 120))}`] : [])];
+    const project = S(input.project, 400);
+    const front = ['type: meeting-series', `cadence: ${cadence}`, ...(day ? [`day: ${day}`] : []), ...(S(input.time, 20) ? [`time: ${q(S(input.time, 20))}`] : []), ...(people.length ? ['attendees:', ...people.map((p) => `  - "[[${linkName(p)}]]"`)] : []), ...(project ? [`project: ${q(meetingProjectLink(project))}`] : []), ...(S(input.where, 120) ? [`where: ${q(S(input.where, 120))}`] : [])];
     return w.newNote(await w.folderOf('meeting-series'), name, `---\n${front.join('\n')}\n---\n## Purpose\n\n\n## Standing agenda\n\n${standing.length ? standing.map((s) => `- ${s}`).join('\n') : '- '}\n\n## Notes\n\n`);
   }
 
@@ -159,7 +168,7 @@ export function makeMeetings(w: WorkModules): WorkPart {
     if (there) return there.path;
     const last = m.meetings.filter((x) => x.series.toLowerCase() === s.name.toLowerCase() && x.date < date).sort((a, b) => b.date.localeCompare(a.date))[0];
     const carried = last ? [...last.actions.filter((a) => !a.done).map((a) => `Follow up: ${a.what}${a.who ? ` — ${a.who}` : ''}`), ...last.agenda.filter((a) => !a.done && !s.standing.some((x) => sameWhat(x) === sameWhat(a.text))).map((a) => `Carried over: ${a.text}`)] : [];
-    return addMeeting({ title: s.name, date, time: s.time, where: s.where, attendees: s.attendees, project: s.project, series: s.name, agenda: s.standing, carried });
+    return addMeeting({ title: s.name, date, time: s.time, where: s.where, attendees: s.attendees, project: s.projectPath ?? s.project, series: s.name, agenda: s.standing, carried });
   }
 
   /** A series made from a meeting (its people, project, time and place), the meeting (and others of the same name) in it. */
@@ -168,7 +177,9 @@ export function makeMeetings(w: WorkModules): WorkPart {
     const stem = m.title.replace(/^\d{4}-\d{2}-\d{2}\s*/, '').trim() || m.title;
     const name = S(input?.name, 120) || stem;
     const weekday = new Date(`${m.date}T12:00:00`).getDay();
-    const seriesRel = await addSeries({ name, cadence: input?.cadence || 'Weekly', day: input?.day || WEEKDAYS[(weekday + 6) % 7], time: m.time, attendees: m.people, project: m.project, where: m.where });
+    const meta = w.d.index.get(rel);
+    const project = projectsFor({ path: rel, props: meta?.props }, w.d.projects(), (target) => w.d.index.resolve(target, rel))[0];
+    const seriesRel = await addSeries({ name, cadence: input?.cadence || 'Weekly', day: input?.day || WEEKDAYS[(weekday + 6) % 7], time: m.time, attendees: m.people, project: project?.path ?? m.project, where: m.where });
     const seriesName = seriesRel.split('/').pop()!.replace(/\.md$/i, '');
     const targets = [rel];
     if (input?.alsoSame !== false) {
@@ -260,7 +271,8 @@ export function makeMeetings(w: WorkModules): WorkPart {
     if (!['date', 'time', 'where', 'project', 'series', 'people'].includes(k)) throw new Error('That can’t be changed here.');
     let v: unknown = typeof value === 'string' ? value.trim().slice(0, 200) : value;
     if (k === 'date' && v && !isIsoDay(v)) throw new Error('Give the day as it shows in the calendar.');
-    if ((k === 'project' || k === 'series') && v) v = `[[${linkName(String(v))}]]`;
+    if (k === 'project' && v) v = meetingProjectLink(S(value, 400));
+    if (k === 'series' && v) v = `[[${linkName(String(v))}]]`;
     if (k === 'people') {
       const list = (Array.isArray(value) ? value : []).map((x) => S(x, 80)).filter(Boolean).slice(0, 60);
       const meta = w.d.index.get(rel);
@@ -356,7 +368,7 @@ export function makeMeetings(w: WorkModules): WorkPart {
   // ── The prep pack ────────────────────────────────────────────────────────────────────────────────────────────────
 
   async function prep(rel: string, index: VaultIndex = w.d.index): Promise<PrepPack> {
-    const { model: all, byName } = await read(index);
+    const { model: all, projects } = await read(index);
     const m = all.meetings.find((x) => x.path === rel);
     if (!m) throw new Error('That meeting isn’t there any more.');
     const records = w.d.records(index);
@@ -382,7 +394,7 @@ export function makeMeetings(w: WorkModules): WorkPart {
       const prev = all.meetings.filter((x) => x.series.toLowerCase() === m.series.toLowerCase() && x.date < m.date).sort((a, b) => b.date.localeCompare(a.date))[0];
       if (prev) last = { path: prev.path, title: prev.title, date: prev.date, open: prev.actions.filter((a) => !a.done).map((a) => ({ what: a.what, ...(a.who ? { who: a.who } : {}), ...(a.due ? { due: a.due, overdue: a.due < today } : {}), path: prev.path, from: prev.title })).filter(fresh), notReached: prev.agenda.filter((a) => !a.done).map((a) => a.text) };
     }
-    const proj = m.project ? byName.get(m.project.toLowerCase()) : undefined;
+    const proj = projects.find((candidate) => candidate.path === m.projectPath);
     const ppl = m.people.map((name) => {
       const items = personOpenItems(records, name);
       // This meeting's project first, a few only (18 Nov 2026, t301): each person's open items across every
@@ -405,8 +417,8 @@ export function makeMeetings(w: WorkModules): WorkPart {
       if (shared < 2 || shared / mine.size < 0.5) continue;
       for (const a of x.actions) if (!a.done) earlier.push({ what: a.what, ...(a.who ? { who: a.who } : {}), ...(a.due ? { due: a.due, overdue: a.due < today } : {}), path: x.path, from: x.title });
     }
-    const meetingProject = new Map(all.meetings.map((x) => [x.path, x.project.toLowerCase()]));
-    const early = prepProjectFirst(earlier, (x) => !!m.project && (meetingProject.get(x.path) ?? '') === m.project.toLowerCase()).filter(fresh).slice(0, 8);
+    const meetingProject = new Map(all.meetings.map((x) => [x.path, x.projectPath]));
+    const early = prepProjectFirst(earlier, (x) => !!m.projectPath && meetingProject.get(x.path) === m.projectPath).filter(fresh).slice(0, 8);
     // Notes that link to the meeting or that it links to (round 3): the meeting's real context, newest first.
     const meetingPaths = new Set(all.meetings.map((x) => x.path));
     const isPerson = (p: string) => { const meta = index.get(p); return String(meta?.props?.type ?? '').toLowerCase() === 'person' || /(^|\/)people\//i.test(p); };
@@ -433,17 +445,12 @@ export function makeMeetings(w: WorkModules): WorkPart {
     // The project's recent notes (round 3): what the project said lately, newest first, the meeting itself left out.
     let recent: PrepItem[] = [];
     if (proj) {
-      const want = proj.name.toLowerCase();
-      const file = proj.path.split('/').pop()!.replace(/\.md$/i, '').toLowerCase();
-      const projFolder = proj.path.includes('/') ? proj.path.slice(0, proj.path.lastIndexOf('/')) : '';
       recent = index
         .allMeta()
         .filter((n) => {
           if (n.path === m.path || n.path === proj.path || meetingPaths.has(n.path) || isPerson(n.path)) return false;
-          const prop = n.props?.project;
-          const names = (Array.isArray(prop) ? prop : [prop]).map((v) => (typeof v === 'string' ? linkName(v).toLowerCase() : '')).filter(Boolean);
-          if (names.some((x) => x === want || x === file)) return true;
-          return !!projFolder && n.path.startsWith(`${projFolder}/`);
+          const linkedProject = projectsFor({ path: n.path, props: n.props }, projects, (target) => index.resolve(target, n.path))[0];
+          return linkedProject?.path === proj.path;
         })
         .sort((a, b) => (b.mtime ?? 0) - (a.mtime ?? 0))
         .slice(0, 5)
@@ -487,8 +494,7 @@ export function makeMeetings(w: WorkModules): WorkPart {
     const { model: m, steps } = await read();
     const p = w.d.projects().find((x) => x.path === projectPath);
     if (!p) return { tile: null, attention: [] };
-    const names = projectNameKeys(p);
-    const mine = m.meetings.filter((x) => names.includes(x.project.toLowerCase()));
+    const mine = m.meetings.filter((x) => x.projectPath === projectPath);
     const upcoming = mine.filter((x) => x.dated && x.date >= m.today).sort((a, b) => a.date.localeCompare(b.date));
     const past = mine.filter((x) => !(x.dated && x.date >= m.today));
     const rows = [...upcoming.slice(0, 3), ...past.slice(0, 5)].map((x) => {
@@ -539,10 +545,10 @@ export function makeMeetings(w: WorkModules): WorkPart {
       const days = typeof args.days === 'number' && args.days > 0 ? Math.min(366, Math.round(args.days)) : 14;
       const from = isoOf(new Date(w.today().getFullYear(), w.today().getMonth(), w.today().getDate() - days));
       const to = isoOf(new Date(w.today().getFullYear(), w.today().getMonth(), w.today().getDate() + days));
-      const project = S(args.project, 200).toLowerCase();
+      const project = S(args.project, 400).toLowerCase();
       const person = S(args.person, 80).toLowerCase();
       let list = when === 'recent' ? m.recent.filter((x) => x.date >= from) : when === 'all' ? m.meetings : m.upcoming.filter((x) => x.date <= to);
-      if (project) list = list.filter((x) => x.project.toLowerCase().includes(project));
+      if (project) list = list.filter((x) => x.project.toLowerCase().includes(project) || x.projectPath?.toLowerCase() === project);
       if (person) list = list.filter((x) => x.people.some((p) => p.toLowerCase().includes(person)));
       if (!list.length) return `No ${when === 'recent' ? 'recent ' : when === 'all' ? '' : 'upcoming '}meetings${project ? ` for ${args.project}` : ''}${person ? ` with ${args.person}` : ''}${when !== 'all' ? ` in the ${days} days ${when === 'recent' ? 'before' : 'ahead'}` : ''}.${refusedWords}`;
       return [`${list.length} ${list.length === 1 ? 'meeting' : 'meetings'}:`, ...list.slice(0, 40).map((x) => `- ${x.date}${x.time ? ` ${x.time}` : ''} ${x.title}${x.people.length ? ` — ${x.people.slice(0, 6).join(', ')}${x.people.length > 6 ? '…' : ''}` : ''}${x.project ? ` · ${x.project}` : ''}${x.decisions.length ? ` · ${x.decisions.length} decisions` : ''}${x.questions.filter((q) => !q.answered).length ? ` · ${x.questions.filter((q) => !q.answered).length} open questions` : ''}${x.actions.filter((a) => !done(x)(a)).length ? ` · ${x.actions.filter((a) => !done(x)(a)).length} open actions` : ''} [${x.path}]`), refusedWords].filter(Boolean).join('\n');
@@ -581,7 +587,7 @@ export function makeMeetings(w: WorkModules): WorkPart {
       const nameFor = S(args.name, 120);
       if (!nameFor) return 'A series needs a name.';
       try {
-        const rel = await addSeries({ name: nameFor, cadence: S(args.cadence, 20), day: S(args.day, 12), time: S(args.time, 20), attendees: Array.isArray(args.attendees) ? args.attendees.filter((a): a is string => typeof a === 'string').map((a) => a.slice(0, 80)) : [], project: S(args.project, 200), standing: Array.isArray(args.standing) ? args.standing.filter((a): a is string => typeof a === 'string').map((a) => a.slice(0, 300)) : [] });
+        const rel = await addSeries({ name: nameFor, cadence: S(args.cadence, 20), day: S(args.day, 12), time: S(args.time, 20), attendees: Array.isArray(args.attendees) ? args.attendees.filter((a): a is string => typeof a === 'string').map((a) => a.slice(0, 80)) : [], project: S(args.project, 400), standing: Array.isArray(args.standing) ? args.standing.filter((a): a is string => typeof a === 'string').map((a) => a.slice(0, 300)) : [] });
         return `Added the series ${nameFor}. [${rel}]`;
       } catch (e) {
         return e instanceof Error ? e.message : String(e);
@@ -611,7 +617,7 @@ export function makeMeetings(w: WorkModules): WorkPart {
       const rel = await w.freeNote(folder, `${date} ${title}`);
       ctx.check?.(rel);
       await w.d.requireCreate();
-      await w.d.writeNote(rel, newMeetingText({ title, date, fileBase: rel.split('/').pop()!.replace(/\.md$/i, ''), time: S(args.time, 20), attendees: Array.isArray(args.attendees) ? args.attendees.filter((a): a is string => typeof a === 'string').map((a) => a.slice(0, 80)) : [], project: S(args.project, 200), series: S(args.series, 200), agenda: Array.isArray(args.agenda) ? args.agenda.filter((a): a is string => typeof a === 'string').map((a) => a.slice(0, 400)) : [] }));
+      await w.d.writeNote(rel, newMeetingText({ title, date, fileBase: rel.split('/').pop()!.replace(/\.md$/i, ''), time: S(args.time, 20), attendees: Array.isArray(args.attendees) ? args.attendees.filter((a): a is string => typeof a === 'string').map((a) => a.slice(0, 80)) : [], project: S(args.project, 400), series: S(args.series, 200), agenda: Array.isArray(args.agenda) ? args.agenda.filter((a): a is string => typeof a === 'string').map((a) => a.slice(0, 400)) : [] }));
       return `Added the meeting ${title} on ${date} [${rel}].`;
     }
     return `There is no tool called ${name}.`;

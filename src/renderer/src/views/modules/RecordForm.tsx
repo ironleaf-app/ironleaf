@@ -18,6 +18,7 @@ export interface RecordFormField {
   label: string;
   kind: FormKind;
   options?: string[];
+  optionLabels?: Record<string, string>;
   hint?: string;
   placeholder?: string;
   required?: boolean;
@@ -232,7 +233,7 @@ function FormDialog({ spec }: { spec: RecordFormSpec }) {
                     >
                       {(f.options ?? []).map((o) => (
                         <option key={o} value={o}>
-                          {o || ''}
+                          {f.optionLabels?.[o] ?? o}
                         </option>
                       ))}
                       {f.own && <option value={'\u0000own'}>Something else…</option>}

@@ -106,6 +106,20 @@ export class DesignStudio {
     d.shots = shots;
   }
 
+  async previewPage(id: unknown, page: unknown): Promise<string> {
+    const design = this.get(id);
+    if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1 || page > (design.report?.pages ?? 0)) {
+      throw new Error('Choose a page in this design.');
+    }
+    const cached = design.shots[page - 1];
+    if (cached) return `data:image/jpeg;base64,${cached.toString('base64')}`;
+    const { w, h } = design.kind.page;
+    const html = await this.page(design, design.layout, true);
+    const { shots } = await this.deps.printer.look(html, { width: w * PX + 40, height: h * PX + 4, start: page - 1, max: 1 });
+    if (!shots[0]) throw new Error('The page preview could not be drawn.');
+    return `data:image/jpeg;base64,${shots[0].toString('base64')}`;
+  }
+
   private needsFixing(d: Design): boolean {
     const r = d.report;
     if (!r) return true;
@@ -177,6 +191,7 @@ export class DesignStudio {
       kind: d.kind.id,
       pages: d.report?.pages ?? 0,
       shots: d.shots.slice(0, MAX_VIEW_SHOTS).map((b) => `data:image/jpeg;base64,${b.toString('base64')}`),
+      pageHeadings: d.report?.pageHeadings ?? [],
       problems: (d.report?.problems ?? []).filter((p) => p.kind !== 'small' && p.kind !== 'contrast').map((p) => (p.page ? `Page ${p.page}: ${p.words}` : p.words)),
       rounds: d.rounds,
       ...(d.score ? { score: d.score } : {}),

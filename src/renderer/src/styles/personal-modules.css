@@ -153,11 +153,11 @@
 .pm .pm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .pm .pm-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 1px solid var(--border); border-radius: var(--r-1); font-size: var(--fs-small); color: var(--text-muted); background: var(--bg-raised); max-width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; }
 .pm .pm-chip:hover { color: var(--text); border-color: var(--border-strong); }
-.pm .pm-chip.is-on { color: var(--text); font-weight: 600; border-color: color-mix(in srgb, var(--mod) 55%, var(--border)); background: color-mix(in srgb, var(--mod) 10%, var(--bg-raised)); }
+.pm .pm-chip.is-on { color: var(--text); border-color: color-mix(in srgb, var(--mod) 55%, var(--border)); background: color-mix(in srgb, var(--mod) 10%, var(--bg-raised)); }
 .pm .pm-chip-n { font-size: var(--fs-caption); color: var(--text-muted); font-weight: 500; }
 .pm .pm-seg { display: inline-flex; padding: var(--space-0); border: 1px solid var(--border); border-radius: var(--r-3); background: var(--bg-raised); }
 .pm .pm-seg button { height: 24px; padding: 0 9px; border-radius: var(--r-2); font-size: var(--fs-caption); color: var(--text-muted); }
-.pm .pm-seg button.is-on { color: var(--text); font-weight: 600; background: var(--bg); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent); }
+.pm .pm-seg button.is-on { color: var(--text); background: var(--bg); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent); }
 
 /* Home: the glance */
 .pm .pm-glance { display: flex; flex-direction: column; gap: 10px; }

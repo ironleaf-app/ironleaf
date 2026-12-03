@@ -258,7 +258,6 @@
   border-color: var(--border-strong);
   background: var(--bg-raised);
   color: var(--text);
-  font-weight: 600;
 }
 
 .ly-form-foot {
@@ -712,7 +711,6 @@
   border-color: var(--border-strong);
   background: var(--sel);
   color: var(--text-strong);
-  font-weight: 600;
 }
 
 .ly-phases .ly-bar {
@@ -1057,7 +1055,6 @@
   border-color: var(--border-strong);
   background: var(--sel);
   color: var(--text-strong);
-  font-weight: 600;
 }
 
 .ly-table-wrap {

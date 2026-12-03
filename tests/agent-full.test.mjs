@@ -513,6 +513,10 @@ test('MCP builds a linked project dashboard, appends sources, reads it back and 
   assert.equal(read.layout,'sequence');
   assert.equal(read.cards[0].dashboardGroupTitle,'Studio Upgrade');
   assert.equal(read.cards.at(-1).dashboardSource.value,'weekly');
+  assert.deepEqual(read.sections.map(section => section.title), ['Studio Upgrade', 'Budgets', 'Weekly']);
+  assert.deepEqual(read.sections[0].panels.map(panel => panel.title), ['Status', 'Next actions', 'Dates and risks']);
+  assert.ok(read.sections[0].panels.every(panel => panel.file === read.cards[0].file &&
+    read.cards.some(card => card.id === panel.id)), 'the reader and canvas use the same linked cards');
   assert.deepEqual(JSON.parse(t.files.get(canvas)).nodes.slice(0,4),original.nodes);
   assert.equal((await call('dashboard_create',{name:'Workshop review',sources:[{kind:'budget',value:'finance'}]})).isError,true);
   await Promise.all(['review','delivery'].map(value => call('dashboard_add_sources',{canvas,sources:[{kind:'tag',value}]}).then(ok)));

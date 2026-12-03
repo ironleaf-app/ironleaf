@@ -835,20 +835,11 @@ h3.nv-context-head {
 /* A tall project can have more workstreams above its panes than fit on screen. */
 .vscroll.project-scroll[data-has-panes] { display: block; overflow-y: auto; }
 .project-scroll .pj-ov-more.nv-panes-root { min-block-size: min(50vh, 30rem); }
-.dashboard-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--space-3); margin-block: var(--space-4); }
-.dashboard-entry { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-4); text-align: start; overflow-wrap: anywhere; color: var(--text); cursor: pointer; }
-.dashboard-entry small { color: var(--text-muted); }
 .pack-workflow-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block: var(--space-3); }
 .pack-workflow-links > span { color: var(--text-muted); }
 .pack-review-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); padding: var(--space-3); background: var(--bg-soft); border: 0; border-radius: var(--r-3); text-align: start; color: var(--text); cursor: pointer; }
 .pack-review-row > span { color: var(--text-muted); }
 .ly-stream-next > summary { cursor: pointer; color: var(--text-muted); }
-.dashboard-reader-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap: var(--space-4); align-items: start; }
-.dashboard-reader-card { padding: var(--space-4); min-inline-size: 0; overflow-wrap: anywhere; }
-.dashboard-reader-card > .text-button { margin-block-end: var(--space-3); }
-.dashboard-reader-card :is(img,video) { max-inline-size: 100%; }
-.dashboard-reader .dashboard-source { height: auto; }
-.dashboard-return { padding: var(--space-2) var(--space-3); }
 
 .dash-studio { color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-4); box-shadow: var(--e-3); inline-size: min(66rem, 94vw); max-block-size: 90vh; padding: 0; overflow: auto; }
 .dash-studio::backdrop { background: color-mix(in srgb, var(--text) 32%, transparent); }
@@ -889,30 +880,21 @@ h3.nv-context-head {
 .dash-selected { max-height: 20vh; margin: 0; padding-inline-start: 0; border-radius: var(--r-3); }
 .dash-selected li { padding: var(--space-1) var(--space-2); border-block-end: 1px solid var(--border); }
 .dash-selected li span { flex:1; min-inline-size: 0; overflow-wrap: anywhere; }
-.dash-reading { display:grid; grid-template-columns:minmax(10rem,15rem) minmax(0,1fr); gap:var(--space-4); align-items:start; }
-.dash-index { position:sticky; top:var(--space-2); max-height:76vh; display:grid; justify-items:start; gap:var(--space-2); }
-.dash-index button { text-align:start; overflow-wrap:anywhere; }
 .dash-project-panel { padding:var(--space-3); }
 .dash-numbers { display:flex; gap:var(--space-4); flex-wrap:wrap; }
 .dash-numbers strong { display:block; font-size:1.9em; line-height:1.1; font-variant-numeric:tabular-nums; }
 .dash-project-panel li { padding-block:var(--space-1); }
 .dash-project-panel progress { width:100%; accent-color:var(--accent); }
 .dash-next { display:block; margin-block-start:var(--space-2); }
-.dashboard-reader-grid[data-layout="sequence"] > section { border-block-start:3px solid var(--accent); }
-.dashboard-reader-grid[data-layout="briefing"] > :first-child { grid-column:1/-1; background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 10%,var(--bg)),var(--bg)); }
-@media(max-width:1100px) { .dash-reading {grid-template-columns:1fr;} .dash-index {position:static; display:flex; flex-wrap:wrap; align-items:center; max-height:8rem;} }
 @media(max-width:760px) { .dash-workbench {grid-template-columns:1fr;} .dash-catalog {max-height:24vh;} }
 @media(max-width:480px) { .dash-compositions {grid-template-columns:1fr;} }
 
 .dash-map-label { display: grid; align-content: center; block-size: 100%; color: var(--text); line-height: 1.2; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .dash-map .is-current rect { fill:var(--accent); }
 .dash-map .is-current .dash-map-label { color: var(--bg); }
-.dash-index .dash-map { width:100%; height:7rem; }
-.dash-index { border-inline-end:1px solid var(--border); padding-inline-end:var(--space-3); }
 .dash-project-panel h3 { margin-block:0 var(--space-3); }
 .dash-numbers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
 .dash-numbers > div { border-inline-start:2px solid var(--border); padding-inline-start:var(--space-2); }
-@media(max-width:1100px) { .dash-index .dash-map {display:none;} }
 .dash-selected select { display:block; max-width:100%; }
 .dash-spending { margin:0; }
 .dash-spending ol { list-style:none; padding:0; }
@@ -921,10 +903,7 @@ h3.nv-context-head {
 
 .dash-map g[role="button"] { cursor: pointer; }
 .dash-map g:focus-visible rect { stroke: var(--focus); stroke-width: 2; }
-.dashboard-reader-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-.dash-comparison-column { display:grid; align-content:start; gap:var(--space-3); min-inline-size:0; }
-.dash-comparison-column > h2 { margin:0; font-size:1.2rem; padding-block-end:var(--space-2); border-block-end:2px solid var(--accent); }
 .dash-workflow { container-type:inline-size; min-width:0; }
 .dash-workflow label,.dash-workflow small { display:block; }
 .dash-workflow :is(input,select) { max-width:100%; }
@@ -939,18 +918,7 @@ h3.nv-context-head {
 .dash-stage-grid fieldset { display:grid; gap:var(--space-2); padding:0; border:0; }
 
 /* Keep the reading width tied to the content. The same board may also be open in a split pane. */
-.dashboard-reader { container-type:inline-size; }
-.dashboard-reader .nv-page.full { max-inline-size:100rem; margin-inline:auto; }
-.dashboard-reader .dash-reading { display:block; }
-.dashboard-reader .dash-index { position:relative; inset:auto; display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-3); padding:var(--space-2) 0 var(--space-4); margin-block-end:var(--space-4); border:0; border-block-end:1px solid var(--border); max-height:none; overflow:visible; }
-.dash-count { color:var(--text-muted); }
-.dash-minimap { position:relative; }
-.dash-minimap summary,.dash-assignment summary,.dash-insight summary { cursor:pointer; color:var(--text-muted); }
-.dashboard-reader .dash-index .dash-map { position:absolute; display:grid; z-index:2; inset-block-start:100%; width:18rem; max-width:70vw; height:10rem; padding:var(--space-2); border:1px solid var(--border); box-shadow:var(--e-3); }
-.dashboard-reader-grid:has(.dash-workflow) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-5); }
-.dashboard-reader-grid > :has(.dashboard-source[data-source="vendors"]) { grid-column:1/-1; }
-.dashboard-reader .dashboard-reader-card:has(.dash-workflow) { background:var(--bg); padding:clamp(var(--space-3),2cqi,var(--space-5)); border-block-start:1px solid var(--border); }
-.dashboard-reader .dashboard-source:has(.dash-workflow) { padding:0; overflow:visible; }
+.dash-assignment summary,.dash-insight summary { cursor:pointer; color:var(--text-muted); }
 .dashboard-source:has(.dash-workflow) > h3 { font-size:.88em; color:var(--text-muted); font-weight:600; margin-block-end:var(--space-1); }
 .dashboard-source .dash-workflow > h3,.pb-studio > .dash-workflow > h3 { font-size:1.4rem; margin-block:0 var(--space-4); letter-spacing:-.02em; }
 .dash-workflow > label { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-2); margin-block-end:var(--space-3); }

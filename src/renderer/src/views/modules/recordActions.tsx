@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { ACCOUNT_KINDS, BILL_CATEGORIES, BILL_CYCLES, DOCUMENT_KINDS, SPEND_CATEGORIES } from '../../../../shared/module-records';
 import { splitBillRow } from '../../../../shared/bills-table';
-import { dueWords, moneyWords, type Bill, type ImportPlan } from '../../../../shared/finance';
+import { dueWords, moneyWords, spendCategoryKey, type Bill, type ImportPlan } from '../../../../shared/finance';
 import type { IdDocument } from '../../../../shared/id-documents';
 import { documentName } from '../../../../shared/id-documents';
 import type { FinanceView } from '../../../../shared/record-modules-api';
@@ -84,9 +84,16 @@ export async function addAccount(): Promise<void> {
   });
 }
 
+function spendCategories(f: FinanceView | null): string[] {
+  const categories = new Map<string, string>(SPEND_CATEGORIES.map((name) => [spendCategoryKey(name), name]));
+  for (const payment of f?.spending ?? []) categories.set(spendCategoryKey(payment.category), payment.category);
+  for (const budget of f?.budgets ?? []) categories.set(spendCategoryKey(budget.category), budget.category);
+  return [...categories.values()].sort((a, b) => a.localeCompare(b));
+}
+
 export function addBudget(f: FinanceView | null): void {
-  const have = new Set(f?.budgets.map((b) => b.category.toLowerCase()) ?? []);
-  const free = SPEND_CATEGORIES.filter((c) => !have.has(c.toLowerCase()));
+  const have = new Set(f?.budgets.map((b) => spendCategoryKey(b.category)) ?? []);
+  const free = spendCategories(f).filter((name) => !have.has(spendCategoryKey(name)));
   openRecordForm({
     title: 'New budget',
     icon: 'target',
@@ -106,6 +113,7 @@ export function addBudget(f: FinanceView | null): void {
 }
 
 export function addPayment(f: FinanceView | null): void {
+  const categories = spendCategories(f);
   openRecordForm({
     title: 'New payment',
     icon: 'wallet',
@@ -115,7 +123,7 @@ export function addPayment(f: FinanceView | null): void {
       { key: 'what', label: 'What', kind: 'text', required: true, wide: true, placeholder: 'Groceries at the market' },
       { key: 'amount', label: 'Amount', kind: 'money', required: true },
       { key: 'date', label: 'Day', kind: 'date', value: todayIso(), required: true },
-      { key: 'category', label: 'Category', kind: 'choice', options: [...SPEND_CATEGORIES], own: true, value: 'Groceries' },
+      { key: 'category', label: 'Category', kind: 'choice', options: categories, own: true, value: categories.find((name) => spendCategoryKey(name) === 'groceries') },
       { key: 'account', label: 'Paid from', kind: 'choice', options: ['', ...(f?.accounts.map((a) => a.name) ?? [])], own: true },
       { key: 'receipt', label: 'Receipt', kind: 'files', wide: true, hint: 'A photo or PDF, kept with the month’s payments.' },
     ],

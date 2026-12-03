@@ -124,8 +124,8 @@
 .hl-choice { height: 30px; min-width: 56px; padding: 0 var(--space-3); font-size: var(--fs-small); color: var(--text-muted); }
 .hl-choice + .hl-choice { border-left: 1px solid var(--border); }
 .hl-choice:hover { background: var(--bg-hover); color: var(--text); }
-.hl-choice.is-yes.is-on { background: color-mix(in srgb, var(--tone-ok) 16%, var(--bg)); color: var(--tone-ok); font-weight: 650; }
-.hl-choice.is-no.is-on { background: color-mix(in srgb, var(--tone-bad) 12%, var(--bg)); color: var(--tone-bad); font-weight: 650; }
+.hl-choice.is-yes.is-on { background: color-mix(in srgb, var(--tone-ok) 16%, var(--bg)); color: var(--tone-ok); }
+.hl-choice.is-no.is-on { background: color-mix(in srgb, var(--tone-bad) 12%, var(--bg)); color: var(--tone-bad); }
 
 .hl-daynav { display: inline-flex; align-items: center; gap: var(--space-1); }
 .hl-daynav strong { min-width: 92px; text-align: center; font-size: var(--fs-small); font-weight: 600; color: var(--text); }
@@ -133,7 +133,7 @@
 .hl-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: var(--r-1); border: 1px solid var(--border); background: var(--bg-raised); color: var(--text-muted); font-size: var(--fs-small); }
 .hl-chip em { font-style: normal; color: var(--text-faint); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 .hl-chip:hover { background: var(--bg-hover); color: var(--text); }
-.hl-chip.is-on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
+.hl-chip.is-on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .hl-spans button { white-space: nowrap; }
 
 /* ── Today: the check-in ─────────────────────────────────────────────────────────────────────────────────────────── */

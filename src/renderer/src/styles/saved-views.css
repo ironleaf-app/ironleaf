@@ -206,7 +206,6 @@
   background: var(--bg-raised);
   border-color: var(--border-strong);
   color: var(--text);
-  font-weight: 600;
 }
 
 .sv-row {
@@ -358,7 +357,6 @@
 
 .sv-tick.on {
   color: var(--ok);
-  font-weight: 600;
 }
 
 .sv-date {
@@ -476,8 +474,8 @@
   color: var(--text);
 }
 
-.sv-th-sort.on {
-  font-weight: 600;
+.sv-th-sort:not(.on) > svg:last-child {
+  visibility: hidden;
 }
 
 .sv-up {
@@ -2186,7 +2184,6 @@
 .sv-tl-seg button.is-on {
   background: var(--bg-active);
   color: var(--text);
-  font-weight: 600;
 }
 
 .sv-tl-scroll {
@@ -2616,5 +2613,4 @@
 .sv-chart-seg button.is-on {
   background: var(--bg-active);
   color: var(--text);
-  font-weight: 600;
 }

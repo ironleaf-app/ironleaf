@@ -11,7 +11,7 @@
 //
 // Pure: no files, no Node, no DOM.
 
-import { affordCheck, billFromWords, dueWords, financeForecast, financeModel, incomeFromSettings, learnedCategories, merchantKey, monthWords, moneyWords, newAccountText, newBillText, newBudgetText, readCycle, readIsoDay, readMoney, safeFileName, spendDedupeKey, whenWords, type FinanceNote, type IncomeEntry } from './finance';
+import { affordCheck, billFromWords, dueWords, financeForecast, financeModel, incomeFromSettings, learnedCategories, merchantKey, monthWords, moneyWords, newAccountText, newBillText, newBudgetText, readCycle, readIsoDay, readMoney, safeFileName, spendCategoryKey, spendDedupeKey, whenWords, type FinanceNote, type IncomeEntry } from './finance';
 import { defaultRemindForKind, documentFromReading, documentName, documentsModel, expiryWords, newDocumentText, type DocumentNote, type IdDocument } from './id-documents';
 import { BILL_CATEGORIES, BILL_CYCLES, DOCUMENT_KINDS, readBillCategory, moduleOfTool, typeFolder } from './module-records';
 import { normalizeRef, resolveOne, sameRecordName } from './record-match';
@@ -44,8 +44,21 @@ export const RECORD_MODULE_TOOLS = [
     name: 'finance_spending',
     module: 'finance',
     write: false,
-    description: 'Money spent in one month (from the bank CSVs imported and receipts added): the total, by category, each budget beside what was spent, and the months before for comparison. Use it for "how much did I spend on groceries this month?", "am I over budget?".',
-    parameters: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM (this month unless given).' }, category: { type: 'string', description: 'Only this category, with its rows.' } }, additionalProperties: false },
+    description: 'Read Money’s spending and budgets for a month. Give a category or merchant query to see the payments with exact date, amount and source. Use this before correcting a payment category.',
+    parameters: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM (this month unless given).' }, category: { type: 'string', description: 'Only this category, with its rows.' }, query: { type: 'string', description: 'Merchant or description words, to find a payment.' } }, additionalProperties: false },
+  },
+  {
+    name: 'finance_payment_category',
+    module: 'finance',
+    write: true,
+    description: 'Change the category of one payment already recorded in Money. Find it first with finance_spending and copy its exact date, description and amount. Give the account if it distinguishes otherwise identical payments. The source payment, budget and dashboard will use the new category.',
+    parameters: { type: 'object', properties: {
+      date: { type: 'string', description: 'Payment date, YYYY-MM-DD.' },
+      what: { type: 'string', description: 'Exact payment description from finance_spending.' },
+      amount: { type: 'number', description: 'Exact amount from finance_spending, with its sign.' },
+      account: { type: 'string', description: 'Account name as shown, if needed to identify this payment.' },
+      category: { type: 'string', description: 'New spending category, using the person’s words.' },
+    }, required: ['date', 'what', 'amount', 'category'], additionalProperties: false },
   },
   {
     name: 'finance_bill_add',
@@ -275,21 +288,27 @@ export function answerRecordModuleTool(input: ModuleToolInput, name: string, arg
     }
     if (name === 'finance_spending') {
       const month = /^\d{4}-\d{2}$/.test(String(args.month ?? '')) ? String(args.month) : m.thisMonth;
-      const cat = String(args.category ?? '').trim().toLowerCase();
-      const rows = m.spending.filter((s) => s.date.startsWith(month) && (!cat || s.category.toLowerCase() === cat));
+      const cat = spendCategoryKey(String(args.category ?? ''));
+      const query = String(args.query ?? '').trim().toLowerCase();
+      const rows = m.spending.filter((s) => s.date.startsWith(month) && (!cat || spendCategoryKey(s.category) === cat) && (!query || s.what.toLowerCase().includes(query)));
       const ms = m.months.find((x) => x.month === month);
       const lines: string[] = [];
-      if (!rows.length) lines.push(`Nothing spent is recorded for ${monthWords(month)}${cat ? ` in ${args.category}` : ''} (spending comes from bank CSVs imported and receipts added in Money).`);
-      else if (cat) {
+      if (!rows.length) lines.push(query
+        ? `No payments in ${monthWords(month)} match “${args.query}”.`
+        : `Nothing spent is recorded for ${monthWords(month)}${cat ? ` in ${args.category}` : ''} (spending comes from bank CSVs imported and receipts added in Money).`);
+      else if (cat || query) {
         const total = rows.reduce((s, r) => s + r.amount, 0);
-        lines.push(`${String(args.category)} in ${monthWords(month)}: ${money(Math.round(total * 100) / 100)} over ${plural(rows.length, 'payment')}:`, ...rows.slice(0, 40).map((r) => `- ${dueWords(r.date, m.today)} ${r.what}: ${money(r.amount)}`), ...(rows.length > 40 ? [`- … and ${rows.length - 40} more`] : []));
+        const label = cat ? String(args.category) : 'Matching payments';
+        lines.push(`${label} in ${monthWords(month)}: ${money(Math.round(total * 100) / 100)} over ${plural(rows.length, 'payment')}:`,
+          ...rows.slice(0, 40).map((r) => `- ${r.date} ${r.what}: ${money(r.amount)} · ${r.category}${r.account ? ` · ${r.account}` : ''} [${r.path}]`),
+          ...(rows.length > 40 ? [`- … and ${rows.length - 40} more`] : []));
       } else if (ms) {
         lines.push(`${monthWords(month)}: ${money(ms.total)} spent.`, 'By category:', ...Object.entries(ms.byCategory).sort((a, b) => b[1] - a[1]).map(([c, v]) => `- ${c}: ${money(v)}`));
         if (ms.transfers) lines.push(`Plus ${money(ms.transfers)} in card and loan repayments, not counted as spending.`);
       }
-      if (month === m.thisMonth && m.budgets.length) lines.push('Budgets this month:', ...m.budgets.filter((b) => !cat || b.category.toLowerCase() === cat).map((b) => `- ${b.category}: ${money(b.spent)} of ${money(b.monthly)}${b.left !== null ? (b.left < 0 ? ` (over by ${money(-b.left)})` : ` (${money(b.left)} left)`) : ''}`));
+      if (month === m.thisMonth && m.budgets.length && !query) lines.push('Budgets this month:', ...m.budgets.filter((b) => !cat || spendCategoryKey(b.category) === cat).map((b) => `- ${b.category}: ${money(b.spent)} of ${money(b.monthly)}${b.left !== null ? (b.left < 0 ? ` (over by ${money(-b.left)})` : ` (${money(b.left)} left)`) : ''}`));
       const before = m.months.filter((x) => x.month < month).slice(-3);
-      if (before.length && !cat) lines.push(`Months before: ${before.map((x) => `${monthWords(x.month)} ${money(x.total)}`).join(', ')}.`);
+      if (before.length && !cat && !query) lines.push(`Months before: ${before.map((x) => `${monthWords(x.month)} ${money(x.total)}`).join(', ')}.`);
       if (refused) lines.push(refused);
       return lines.join('\n');
     }

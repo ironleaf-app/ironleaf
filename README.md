@@ -70,11 +70,11 @@ All screenshots use fictional sample vaults. The assistant example uses a script
 
 ## Build a dashboard
 
-Open **Dashboards › Build a dashboard** to combine projects, notes, folders, tags and enabled packs. Choose a briefing, comparison or sequence. Filter sources by type, arrange them in order and preview the canvas before saving. You can also start from a project’s menu or ask a connected assistant to build a dashboard from named sources. [See the builder](docs/images/dashboard-compose-3-0.webp)
+Open **Dashboards › Build a dashboard** to combine projects, notes, folders, tags and enabled packs. Choose a briefing, comparison or sequence. Preview the reading layout and the Canvas arrangement before saving. You can also start from a project’s menu or ask a connected assistant to build a dashboard from named sources. [See the builder](docs/images/dashboard-builder.png)
 
-![Workshop delivery dashboard with a supplier quote comparison, weekly progress and an edition production board](docs/images/dashboard-studio.webp)
+![A workshop dashboard highlights an overdue project action and a budget that needs attention](docs/images/dashboard-live.png)
 
-In this example, the organiser compares supplier prices and terms, sees which blocker carried over from the previous week, and assigns a draft for editorial review. The cards link back to the records they use. Select **Open canvas** to arrange the same live cards spatially, then **View dashboard** to return to the reading view. [See the canvas view](docs/images/dashboard-canvas.webp) · [What changed in 2.0.33](https://github.com/ironleaf-app/ironleaf/releases/tag/v2.0.33)
+In the workshop fitout example, the team can open the exact overdue action or review the payments behind an over-budget category. The dashboard reads its sources as they change. Open any panel on Canvas to see its position and linked cards. **View dashboard** takes you back to that panel. [See the same panel on Canvas](docs/images/dashboard-live-canvas.png)
 
 ## From workshop notes to a decision brief
 
@@ -82,7 +82,7 @@ In this example, the organiser compares supplier prices and terms, sees which bl
 
 The pilot filled 24 of 30 places. In the brief, the organiser can see the evidence, the decision to repeat the workshop and who needs to book the room. Open the [one-page PDF](https://ironleaf.kaitiaki-it.com/examples/workshop-brief.pdf), [facilitator handout](https://ironleaf.kaitiaki-it.com/examples/workshop-handout.pdf) or [editable slides](https://ironleaf.kaitiaki-it.com/examples/workshop-slides.pptx).
 
-Design with AI supports reports, proposals, one-pagers, handouts, posters and slides. It checks page boundaries before PDF export. Word exports keep the composed headings and tables editable, and PowerPoint exports preserve the slide layout. The native reader fits PDFs to the whole page, displays Word content and workbook sheets, and offers a text view of each PowerPoint slide.
+Design with AI supports reports, proposals, one-pagers, handouts, posters and slides. Choose a page, inspect it at actual size and ask for a change with that page in context. Reports and proposals keep headings with their evidence and repeat table headings across continuation pages. Ironleaf checks for cut-off content before saving the PDF. Word exports keep the composed headings and tables editable, and PowerPoint exports preserve the slide layout. The native reader fits PDFs to the whole page, displays Word content and workbook sheets, and offers a text view of each PowerPoint slide.
 
 ## Packs
 

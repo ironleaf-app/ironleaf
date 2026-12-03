@@ -262,6 +262,8 @@ test('the project a meeting belongs to: its property, its folder, then what it l
   assert.deepEqual(M.projectsFor({ path: 'Meetings/x.md', props: { project: 'Winter Menu Launch' } }, projects, resolve).map((p) => p.name), ['Winter Menu Launch']);
   assert.deepEqual(M.projectsFor({ path: 'Projects/Studio Upgrade/Studio Upgrade.md', props: {} }, projects, resolve), [], 'the project file itself');
   assert.deepEqual(M.projectsFor({ path: 'Meetings/x.md', props: { project: '[[Nothing like it]]' } }, projects, resolve), []);
+  const second = { path: 'Archive/Studio Upgrade/Studio Upgrade.md', name: 'Studio Upgrade' };
+  assert.deepEqual(M.projectsFor({ path: 'Meetings/x.md', props: { project: '[[Archive/Studio Upgrade/Studio Upgrade|Studio Upgrade]]' } }, [...projects, second], resolve), [{ ...second, why: 'property' }]);
 });
 
 test('filed marks: old notes still read them, and the tidy takes them off', () => {

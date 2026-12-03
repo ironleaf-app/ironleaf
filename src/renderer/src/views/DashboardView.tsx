@@ -1,16 +1,20 @@
-import { WorkflowFilters } from './canvas/workflowFilters';
-import { useEffect, useId, useState, type ComponentType } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { dashboardSections, layouts, type DashboardLayout } from '../../../shared/dashboard';
 import { readBoardText } from '../../../shared/project-canvas';
-import { getState, showError, useApp } from '../state/store';
 import { isPrivatePath } from '../../../shared/private';
+import { plural } from '../../../shared/words';
+import { Icon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
-import { openDashboards, openLink, openPath } from '../state/actions';
+import { DashboardMap } from '../components/DashboardMap';
+import { openDashboards, openLink, openPath, titleOf } from '../state/actions';
 import { fileMenu } from '../state/menus';
 import { docs } from '../state/docs';
+import { getState, showError, useApp } from '../state/store';
 import { errorMessage } from '../lib/errors';
 import type { TabState } from '../state/workspace';
-import { CardFace } from './canvas/CardFace';
-import { DashboardMap } from '../components/DashboardMap';
+import { CardFace, cardTitle } from './canvas/CardFace';
+import { DashboardBrief } from './canvas/DashboardBrief';
+import { WorkflowFilters } from './canvas/workflowFilters';
 import { ViewHeader } from './ViewHeader';
 
 export function DashboardView({
@@ -19,7 +23,7 @@ export function DashboardView({
   initiallyEditing = false,
 }: {
   tab: TabState;
-  CanvasView: ComponentType<{ tab: TabState; onRead?: () => void }>;
+  CanvasView: ComponentType<{ tab: TabState; onRead?(card?: string): void; initialCard?: string }>;
   initiallyEditing?: boolean;
 }) {
   const [filters] = useState(() => new Map<string, string>());
@@ -27,24 +31,32 @@ export function DashboardView({
   const path = tab.path!;
   const [editing, setEditing] = useState(initiallyEditing);
   const [result, setResult] = useState<ReturnType<typeof readBoardText>>();
-  const [focused, setFocused] = useState('');
-  const canEdit = useApp((s) => s.canEdit);
+  const [focused, setFocused] = useState<string>();
+  const [initialCard, setInitialCard] = useState<string>();
+  const [scope, setScope] = useState('');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const reader = useRef<HTMLDivElement>(null);
+  const readerScroll = useRef(0);
+  const pendingCard = useRef<string>(undefined);
+  const restore = useRef(false);
+  const canEdit = useApp((s) => s.canEdit);
+  const board = result?.board;
+  const title = titleOf(path);
+  const sections = board ? dashboardSections(board) : [];
+  const shown = sections.some((section) => section.id === scope) ? sections.filter((section) => section.id === scope) : sections;
+  const cards = shown.flatMap((section) => section.cards);
+  const names = new Map(board?.nodes.map((card) => [card.id, String(card.dashboardTitle || cardTitle(card) || 'Card')]));
+  const layout = board?.dashboardLayout as DashboardLayout | undefined;
+  const composition = layout && Object.hasOwn(layouts, layout) ? layouts[layout] : undefined;
+
   async function saveCopy() {
     const text = docs.text(path);
     const root = getState().vault?.path;
     if (!root || text === undefined || !getState().canEdit || saving || result?.damaged) return;
     setSaving(true);
     try {
-      const copy = await window.nv.files.create(
-        'Dashboards',
-        path
-          .split('/')
-          .pop()!
-          .replace(/\.canvas$/i, ''),
-        '.canvas',
-        text,
-      );
+      const copy = await window.nv.files.create('Dashboards', title, '.canvas', text);
       if (getState().vault?.path === root) openPath(copy, { where: 'tab' });
     } catch (err) {
       showError(err);
@@ -52,131 +64,170 @@ export function DashboardView({
       setSaving(false);
     }
   }
-  const [error, setError] = useState('');
+
+  // Both views hold the same document while open. A canvas edit appears in the reader without a second read.
   useEffect(() => {
-    if (editing) return;
-    setError('');
     let active = true;
-    let acquired = false;
-    let unsubscribe = () => {};
-    void docs
-      .acquire(path)
-      .then((text) => {
-        if (!active) {
-          docs.release(path);
-          return;
-        }
-        acquired = true;
-        setResult(readBoardText(text));
-        unsubscribe = docs.subscribe(path, (next) => setResult(readBoardText(next)));
-      })
-      .catch((err) => {
-        if (active) setError(errorMessage(err));
-      });
+    let release = () => {};
+    setResult(undefined);
+    setError('');
+    void docs.acquire(path).then((text) => {
+      if (!active) {
+        docs.release(path);
+        return;
+      }
+      setResult(readBoardText(text));
+      const unsubscribe = docs.subscribe(path, (next) => setResult(readBoardText(next)));
+      release = () => { unsubscribe(); docs.release(path); };
+    }).catch((err) => {
+      if (active) setError(errorMessage(err));
+    });
     return () => {
       active = false;
-      unsubscribe();
-      if (acquired) docs.release(path);
+      release();
     };
-  }, [path, editing]);
-  if (editing)
-    return (
-      <WorkflowFilters.Provider value={filters}>
-        <ViewHeader tab={tab} menu={() => fileMenu(path)} />
-        <CanvasView tab={tab} onRead={() => setEditing(false)} />
-      </WorkflowFilters.Provider>
-    );
-  const board = result?.board;
-  const composition = board?.dashboardLayout;
-  const sourceNames = new Map(board?.nodes.map((n) => [n.id, String(n.dashboardTitle || n.label || n.file?.split('/').pop() || n.text?.split('\n')[0] || 'Card')]));
-  const groups = new Map<string, NonNullable<typeof board>['nodes']>();
-  for (const node of (board?.nodes || []).toSorted((a, b) => a.x - b.x || a.y - b.y)) {
-    const group = String(node.dashboardGroup || node.id);
-    const members = groups.get(group) || [];
-    members.push(node);
-    groups.set(group, members);
+  }, [path]);
+
+  useLayoutEffect(() => {
+    if (editing || !reader.current) return;
+    const target = pendingCard.current;
+    const element = target ? document.getElementById(id + target) : null;
+    if (restore.current) {
+      reader.current.scrollTop = readerScroll.current;
+      if (!element) reader.current.focus({ preventScroll: true });
+      restore.current = false;
+    }
+    if (element) {
+      pendingCard.current = undefined;
+      element.focus();
+    }
+  }, [editing, result, scope, id]);
+
+  function goToCard(card: string) {
+    const section = sections.find((candidate) => candidate.cards.some((node) => node.id === card));
+    if (!section) return;
+    if (!scope || scope === section.id) document.getElementById(id + card)?.focus();
+    else {
+      pendingCard.current = card;
+      setScope(section.id);
+    }
   }
-  const useColumns = composition === 'comparison' && board?.nodes.some((n) => typeof n.dashboardGroup === 'string');
+
+  function openCanvas(card?: string) {
+    readerScroll.current = reader.current?.scrollTop ?? 0;
+    setInitialCard(card);
+    setEditing(true);
+  }
+
+  function returnFromCanvas(card?: string) {
+    if (card && card !== initialCard) {
+      const section = sections.find((candidate) => candidate.cards.some((node) => node.id === card));
+      if (section && scope && scope !== section.id) setScope(section.id);
+      pendingCard.current = card;
+    } else {
+      restore.current = true;
+      if (card) pendingCard.current = card;
+    }
+    setEditing(false);
+  }
+
+  if (editing) return (
+    <WorkflowFilters.Provider value={filters}>
+      <ViewHeader tab={tab} menu={() => fileMenu(path)} />
+      <CanvasView tab={tab} onRead={returnFromCanvas} initialCard={initialCard} />
+    </WorkflowFilters.Provider>
+  );
+
   return (
     <WorkflowFilters.Provider value={filters}>
       <ViewHeader tab={tab} />
-      <div className="nv-page-scroll dashboard-reader" tabIndex={0} role="region" aria-label="Dashboard viewer">
-        <div className="nv-page full">
-          <PageHead
-            title={path
-              .split('/')
-              .pop()
-              ?.replace(/\.canvas$/i, '')}
-            actions={
-              <>
-                <button className="btn" onClick={() => openDashboards()}>
-                  All dashboards
-                </button>
-                {canEdit && result && !result.damaged && !isPrivatePath(path) && !/^Dashboards\//i.test(path) && (
-                  <button className="btn" disabled={saving} onClick={() => void saveCopy()}>
-                    Save a dashboard copy
-                  </button>
-                )}
-                <button className="btn pri" onClick={() => setEditing(true)}>
-                  Open canvas
-                </button>
-              </>
-            }
+      <div ref={reader} className="nv-page-scroll dashboard-reader" tabIndex={0} role="region" aria-label="Dashboard viewer">
+        <div className="nv-page full dashboard-workspace">
+          <PageHead icon="views" title={title} className="dashboard-heading" lead={board && !result?.damaged && sections.length ? [composition, plural(sections.length, 'source')].filter(Boolean).join(' · ') : undefined}
+            actions={<>
+              <button type="button" className="btn" onClick={() => openDashboards()}>All dashboards</button>
+              {canEdit && result && !result.damaged && !isPrivatePath(path) && !/^Dashboards\//i.test(path) && (
+                <button type="button" className="btn" disabled={saving} onClick={() => void saveCopy()}>Save a dashboard copy</button>
+              )}
+              <button type="button" className="btn pri" onClick={() => openCanvas()}>
+                <Icon name="canvas" size={16} /> Open canvas
+              </button>
+            </>}
           />
-          {error ? (
-            <p role="alert">{error}</p>
-          ) : !result ? (
-            <p>Opening dashboard…</p>
-          ) : result.damaged ? (
+          {error ? <p role="alert">{error}</p> : !result ? <p role="status">Opening dashboard…</p> : result.damaged ? (
             <p role="alert">This dashboard could not be read. Open its canvas for recovery options.</p>
+          ) : !sections.length ? (
+            <div className="dashboard-blank">
+              <Icon name="canvas" size={32} />
+              <h2>Add sources to your dashboard</h2>
+              <p>Open the canvas and add a project, note, view or pack.</p>
+            </div>
           ) : (
-            <div className="dash-reading">
-              <nav className="dash-index" aria-label="Dashboard navigation">
-                <strong>{composition === 'sequence' ? 'Sequence' : composition === 'comparison' ? 'Comparison' : 'Overview'}</strong>
-                <span className="dash-count">{result.board.nodes.length} cards</span>
-                <details className="dash-minimap"><summary>Map</summary><DashboardMap board={result.board} active={focused} onSelect={(nodeId) => document.getElementById(id + nodeId)?.focus()} /></details>
-                {result.board.nodes.map((n) => (
-                  <button className="text-button" key={n.id} onClick={() => document.getElementById(id + n.id)?.focus()}>
-                    {sourceNames.get(n.id)}
-                  </button>
-                ))}
+            <div className="dashboard-body">
+              <nav className="dashboard-index" aria-label="Dashboard sources">
+                <h2>Sources</h2>
+                <select className="select dashboard-scope-select" aria-label="Show dashboard source" value={shown.length === sections.length ? '' : scope} onChange={(event) => setScope(event.currentTarget.value)}>
+                  <option value="">All sources</option>
+                  {sections.map(({ id, cards }) => <option key={id} value={id}>{String(cards[0].dashboardGroupTitle || names.get(cards[0].id))}</option>)}
+                </select>
+                <div className="dashboard-scope-buttons" role="group" aria-label="Show dashboard source">
+                  <button type="button" aria-pressed={shown.length === sections.length} onClick={() => setScope('')}><Icon name="layers" size={16} /> All sources</button>
+                  {sections.map(({ id, cards }) => (
+                    <button type="button" key={id} aria-pressed={scope === id && shown.length < sections.length} onClick={() => setScope(id)}>
+                      <Icon name={cards[0].dashboardPanel ? 'layers' : cards[0].file ? 'file' : 'views'} size={16} />
+                      <span>{String(cards[0].dashboardGroupTitle || names.get(cards[0].id))}</span>
+                    </button>
+                  ))}
+                </div>
+                <details className="dashboard-map-detail">
+                  <summary>Canvas map</summary>
+                  <DashboardMap board={result.board} active={focused} onSelect={goToCard} />
+                </details>
               </nav>
-              <div className="dashboard-reader-grid" data-layout={String(composition || 'comparison')}>
-                {(useColumns
-                  ? [...groups]
-                  : [['', result.board.nodes.toSorted((a, b) => (composition === 'sequence' ? a.x - b.x || a.y - b.y : a.y - b.y || a.x - b.x))] as const]
-                ).map(([group, members]) => {
-                  const panels = members.map((n) => (
-                    <section className="card dashboard-reader-card" id={id + n.id} tabIndex={-1} onFocus={() => setFocused(n.id)} key={n.id}>
-                      {n.type === 'file' && n.file && (
-                        <button type="button" className="text-button" onClick={() => openPath(n.file!, { where: 'tab', heading: n.subpath?.replace(/^#/, '') })}>
-                          Open {n.file.split('/').pop()}
-                        </button>
-                      )}
-                      {n.type === 'group' ? (
-                        <h2>{n.label || 'Group'}</h2>
-                      ) : (
-                        <CardFace node={n} board={path} onOpen={(target) => void openLink(target, n.file || path, 'tab')} />
-                      )}
-                      {result.board.edges
-                        .filter((e) => e.fromNode === n.id && sourceNames.has(e.toNode))
-                        .map((e) => (
-                          <button key={e.id} className="text-button dash-next" onClick={() => document.getElementById(id + e.toNode)?.focus()}>
-                            {e.label || 'Connected to'} → {sourceNames.get(e.toNode)}
-                          </button>
-                        ))}
+              <div className="dashboard-insights">
+                <DashboardBrief cards={cards} onCard={goToCard} />
+                <div className="dashboard-sources" data-layout={layout}>
+                  {shown.map(({ id: sectionId, cards: members }) => (
+                    <section className="dashboard-section" key={sectionId}>
+                      <header className="dashboard-section-heading">
+                        <h2>{String(members[0].dashboardGroupTitle || names.get(members[0].id))}</h2>
+                        <span>{plural(members.length, 'panel')}</span>
+                      </header>
+                      <div className="dashboard-section-grid">
+                        {members.map((card) => {
+                          const edges = result.board.edges.filter((edge) => edge.fromNode === card.id && names.has(edge.toNode));
+                          const heading = names.get(card.id);
+                          return (
+                            <article className="dashboard-panel" data-project-panel={card.dashboardPanel} id={id + card.id} tabIndex={-1} onFocus={() => setFocused(card.id)} key={card.id}>
+                              <div className="dashboard-panel-content">
+                                {card.type === 'group' ? (
+                                  <h3>{heading}</h3>
+                                ) : (
+                                  <CardFace node={card} board={path} inDashboard onOpen={(target) => void openLink(target, card.file || path, 'tab')} />
+                                )}
+                              </div>
+                              <footer className="dashboard-panel-footer">
+                                {card.type === 'file' && card.file && (
+                                  <button type="button" className="text-button" onClick={() => openPath(card.file!, { where: 'tab', heading: card.subpath?.replace(/^#/, '') })}>
+                                    <Icon name="external" size={14} /> Open source
+                                  </button>
+                                )}
+                                {edges.map((edge) => (
+                                  <button type="button" key={edge.id} className="text-button" onClick={() => goToCard(edge.toNode)}>
+                                    <Icon name="forward" size={14} /> {names.get(edge.toNode)}
+                                  </button>
+                                ))}
+                                <button type="button" className="text-button dashboard-in-canvas" aria-label={`Show ${heading} on canvas`} onClick={() => openCanvas(card.id)}>
+                                  <Icon name="canvas" size={15} /> Show on canvas
+                                </button>
+                              </footer>
+                            </article>
+                          );
+                        })}
+                      </div>
                     </section>
-                  ));
-                  return useColumns ? (
-                    <div className="dash-comparison-column" key={group}>
-                      <h2>{String(members[0].dashboardGroupTitle || sourceNames.get(members[0].id))}</h2>
-                      {panels}
-                    </div>
-                  ) : (
-                    panels
-                  );
-                })}
-                {!result.board.nodes.length && <p>Open the canvas to add a source.</p>}
+                  ))}
+                </div>
               </div>
             </div>
           )}

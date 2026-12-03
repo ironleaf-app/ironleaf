@@ -67,7 +67,7 @@ function Collection({ kind, value }: { kind: string; value: string }) {
   return <><p>{matches.length} notes · Recent changes</p>{matches.slice(0,10).map(n => <p key={n.path}><button className="text-button" onClick={() => openPath(n.path,{where:'tab'})}>{n.label || n.title}</button></p>)}</>;
 }
 
-export function DashboardCard({ source }: { source: { kind: string; value: string; metric?:string } }) {
+export function DashboardCard({ source, inDashboard }: { inDashboard?: boolean; source: { kind: string; value: string; metric?:string } }) {
   const {kind,value} = source;
   const switches = useModules();
   const root = useApp(s => s.vault?.path);
@@ -76,7 +76,7 @@ export function DashboardCard({ source }: { source: { kind: string; value: strin
   const info = pack ? moduleInfo(budget ? 'finance' : value) : undefined;
   const enabled = info && (budget ? partOn(switches,'finance','spending') : moduleOn(switches,info.id));
   return <article className="dashboard-source" data-source={value}>
-    <h3>{budget ? 'Budgets' : info?.name || value}</h3>
+    {!inDashboard && <h3>{budget ? 'Budgets' : info?.name || value}</h3>}
     <div onPointerDown={e => { if ((e.target as HTMLElement).closest('button')) e.stopPropagation(); }} onDoubleClick={e => e.stopPropagation()}>
       {pack ? !enabled ? <p>This source is switched off.</p> : budget ? <Budgets key={root}/> : root && Object.hasOwn(summaries,value) && <PackCard key={root+value+(source.metric||'')} pack={value} root={root} metric={source.metric}/> : <Collection kind={kind} value={value}/>}
     </div></article>;

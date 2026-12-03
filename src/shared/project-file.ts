@@ -176,6 +176,8 @@ const ALIASES: [RegExp, Section][] = [
   [/^(notes|my notes)$/i, 'notes'],
 ];
 
+export const projectHeadingKind = (title: string): Section | undefined => ALIASES.find(([pattern]) => pattern.test(title))?.[1];
+
 const FRONT = /^---\r?\n([\s\S]*?)\r?\n(---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 const clean = (s: unknown, max = 2000) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 // The Tasks list's own day mark on a step's line (5 Nov 2026: the list reads project steps too, and setting a
@@ -568,7 +570,7 @@ export function parseProject(text: string, fileName = ''): Project {
       top = text.trim();
       continue;
     }
-    const kind = ALIASES.find(([re]) => re.test(s.heading))?.[1];
+    const kind = projectHeadingKind(s.heading);
     if (!kind) {
       project.extra.push({ heading: s.heading, body: text, after: lastKnown });
       continue;
@@ -963,7 +965,7 @@ export function serializeProject(p: Project, previous = ''): string {
       const h = /^##\s+(.+?)\s*#*\s*$/.exec(prevLines[i]);
       if (!h) continue;
       const name = h[1].trim();
-      const kind = ALIASES.find(([re]) => re.test(name))?.[1];
+      const kind = projectHeadingKind(name);
       let j = i + 1, blanks = 0, empty = true;
       while (j < prevLines.length && !/^##\s+.+/.test(prevLines[j])) {
         if (prevLines[j].trim() !== '') { empty = false; break; }

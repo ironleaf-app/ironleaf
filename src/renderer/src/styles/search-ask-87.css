@@ -17,7 +17,7 @@
   max-width: 170px; white-space: nowrap;
 }
 .sas-f:hover { background: var(--bg-side); color: var(--text); }
-.sas-f.on { background: var(--bg-side); color: var(--text); font-weight: 600; }
+.sas-f.on { background: var(--bg-side); color: var(--text); }
 .sas-fsp { flex: 1; }
 .sas-aa {
   border: 0; background: none; font: inherit; font-size: var(--fs-small); font-weight: 600; color: var(--text-faint);

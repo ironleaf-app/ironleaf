@@ -11,7 +11,7 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BILL_CATEGORIES, MODULES, type RecordModule } from '../../../../shared/module-records';
 import { cleanRecordView, fieldsOf, type FieldInfo, type RecordViewDef } from '../../../../shared/record-views';
 import { billDays, documentRecords, EDITABLE, financeRecords, sectionViews } from '../../../../shared/record-modules';
-import { affordCheck, biggestOut, billsMonthlyTotal, dueWords, forecastHeadline, forecastWeekRange, linkName, moneyWords, type Bill } from '../../../../shared/finance';
+import { affordCheck, biggestOut, billsMonthlyTotal, dueWords, forecastHeadline, forecastWeekRange, linkName, moneyWords, spendCategoryKey, type Bill } from '../../../../shared/finance';
 import { attentionOrder } from '../../../../shared/module-purpose';
 import { plural } from '../../../../shared/words';
 import { expiryWords, type IdDocument } from '../../../../shared/id-documents';
@@ -42,6 +42,15 @@ const DOCUMENTS = MODULES.find((m) => m.id === 'documents')!;
 
 /** The pages a Finance part shows (its switch in Settings › Packs). The look-ahead reads the bills. */
 const FINANCE_PART: Record<string, string> = { bills: 'bills', 'bills-table': 'bills', calendar: 'bills', lookahead: 'bills', spending: 'spending', budgets: 'spending', receipts: 'spending', accounts: 'accounts' };
+
+function spendingCategory(section: string): string {
+  if (!section.startsWith('spending:')) return '';
+  try {
+    return decodeURIComponent(section.slice('spending:'.length));
+  } catch {
+    return '';
+  }
+}
 
 const todayIso = () => {
   const d = new Date();
@@ -97,7 +106,7 @@ function useModuleCtx(records: WsRecord[]): RecordCtx {
       },
       open: (r, e) => {
         if (!r.path) return;
-        if (e?.ctrlKey || e?.metaKey || r.kind === 'spend') return A.openPath(r.path, { where: e?.ctrlKey || e?.metaKey ? 'tab' : 'current' });
+        if (e?.ctrlKey || e?.metaKey || r.kind === 'spend') return A.openPath(r.path, { where: e?.ctrlKey || e?.metaKey ? 'tab' : 'current', ...(r.kind === 'spend' ? { line: r.line } : {}) });
         if (r.kind === 'bill') return openBill(r.path, r.title);
         peek({ type: 'note', path: r.path }, { title: r.title, type: 'note' });
       },
@@ -111,22 +120,25 @@ function useModuleCtx(records: WsRecord[]): RecordCtx {
 }
 
 /** A page's views: as first made, with the person's changes kept in the vault (module-options.json). */
-function SectionViews({ module, section, records }: { module: RecordModule; section: string; records: WsRecord[] }) {
+function SectionViews({ module, section, records, today = todayIso(), scoped = false }: { module: RecordModule; section: string; records: WsRecord[]; today?: string; scoped?: boolean }) {
   const { options } = useModuleOptions();
-  const made = useMemo(() => sectionViews(module.id, section === 'bills-table' ? 'bills' : section, todayIso()), [module.id, section]);
+  const [scopedView, setScopedView] = useState<RecordViewDef>();
+  const made = useMemo(() => sectionViews(module.id, section === 'bills-table' ? 'bills' : section, today), [module.id, section, today]);
   const saved = options?.[module.id]?.views ?? {};
   return (
     <div className="rm-views">
       {made.map((first, i) => {
+        if (scoped && first.layout !== 'table') return null;
         const key = `${section}:${i}`;
-        const def: RecordViewDef = saved[key] ? { ...cleanRecordView(saved[key]), scope: 'vault' } : first;
+        const def: RecordViewDef = scoped ? scopedView ?? first : saved[key] ? { ...cleanRecordView(saved[key]), scope: 'vault' } : first;
         const save = (next: RecordViewDef | null) =>
           void window.nv.recmod
             .setOptions(module.id, { views: { [key]: next } as Record<string, unknown> })
             .then(() => moduleChanged())
             .catch(showError);
         // A bill on each day it falls is still one bill.
-        return <RecordView key={key} def={def} records={records} titled={made.length > 1} onChange={(d) => save(d)} onReset={saved[key] ? () => save(null) : undefined} counted={(rows) => new Set(rows.map((r) => (r.kind === 'bill' ? r.path : r.id))).size} />;
+        const reset = scoped ? scopedView && (() => setScopedView(undefined)) : saved[key] ? () => save(null) : undefined;
+        return <RecordView key={key} def={def} records={records} titled={!scoped && made.length > 1} onChange={scoped ? setScopedView : (d) => save(d)} onReset={reset} counted={(rows) => new Set(rows.map((r) => (r.kind === 'bill' ? r.path : r.id))).size} />;
       })}
     </div>
   );
@@ -878,9 +890,11 @@ export function FinancePage({ tab }: { tab: W.TabState }) {
   const calendarRecords = useMemo(() => (f ? [...billDays(f), ...records.filter((r) => r.kind !== 'bill')] : []), [f, records]);
   const sections = [...FINANCE.sections, { id: 'lookahead', label: 'Next 90 days', icon: 'calendar', line: 'What goes out, what is expected in, and whether a cost fits.' }, { id: 'bills-table', label: 'Bills table', icon: 'table', line: 'Every bill as a table.' }].filter((s) => s.id === 'overview' || partOn(modules, 'finance', FINANCE_PART[s.id] ?? 'bills'));
   const section = partOfTab(tab) ?? 'overview';
+  const categoryScope = partOn(modules, 'finance', 'spending') ? spendingCategory(section) : '';
   const detail = /^bill:(.+)$/.exec(section);
   const bill = detail && f ? f.bills.find((b) => b.path === decodeURIComponent(detail[1]) || b.rowPath === decodeURIComponent(detail[1])) ?? null : null;
-  const here = sections.some((s) => s.id === section) ? section : 'overview';
+  const here = categoryScope ? 'spending' : sections.some((s) => s.id === section) ? section : 'overview';
+  const categoryPayments = categoryScope ? records.filter((r) => r.kind === 'spend' && spendCategoryKey(String(r.fields.category ?? '')) === spendCategoryKey(categoryScope) && r.fields.month === f?.thisMonth) : [];
   const ctx = useModuleCtx(here === 'calendar' ? calendarRecords : records);
   const empty = f && !f.bills.length && !f.accounts.length && !f.budgets.length && !f.spending.length;
   const info = sections.find((s) => s.id === here) ?? sections[0];
@@ -916,9 +930,17 @@ export function FinancePage({ tab }: { tab: W.TabState }) {
         <BillsPage f={f} canEdit={canEdit} />
       ) : here === 'lookahead' ? (
         <LookaheadPage f={f} canEdit={canEdit} />
+      ) : categoryScope ? (
+        <PackShell glyph="$" tint="green" title={categoryScope} sub="Payments in this category this month" menu={() => financeMenu(f, canEdit)}>
+          <div className="nv-page-actions">
+            <button type="button" className="btn" onClick={() => openModule('finance', 'spending')}>All spending</button>
+            <button type="button" className="btn" onClick={() => openModule('finance', 'budgets')}>Budgets</button>
+          </div>
+          <SectionViews key={categoryScope} module={FINANCE} section="spending" records={categoryPayments} today={f.today} scoped />
+        </PackShell>
       ) : (
         <PackShell glyph="$" tint="green" title={info.label} sub={info.line} menu={() => financeMenu(f, canEdit)}>
-          <SectionViews module={FINANCE} section={here} records={here === 'calendar' ? calendarRecords : records} />
+          <SectionViews module={FINANCE} section={here} records={here === 'calendar' ? calendarRecords : records} today={f.today} />
         </PackShell>
       )}
       <BankImportHost />

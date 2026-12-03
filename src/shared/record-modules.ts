@@ -5,7 +5,7 @@
 //
 // Pure: no files, no Node, no DOM. The window draws (views/modules/RecordModulePage.tsx); the tests run it directly.
 
-import { occurrence, type FinanceModel } from './finance';
+import { occurrence, TRANSFERS_CATEGORY, type FinanceModel } from './finance';
 import type { DocumentsModel } from './id-documents';
 import { defaultRecordView, type RecordViewDef } from './record-views';
 import type { WsRecord } from './workspace-records';
@@ -59,6 +59,7 @@ export function financeRecords(m: FinanceModel): WsRecord[] {
       kind: 'spend',
       title: s.what || 'Payment',
       path: s.path,
+      line: s.line,
       fields: { date: s.date, month: s.date.slice(0, 7), category: s.category, amount: s.amount, account: s.account || null, receipt: s.receipt || null },
       links: [],
       ref: { at: 'table', heading: 'Spending', row: s.row, cols: { date: 0, title: 1, category: 2, amount: 3, account: 4, receipt: 5 } },
@@ -121,7 +122,7 @@ export const PROPERTY_OF: Record<string, Record<string, string>> = {
 /** Each page's view as it is first made (the person's changes to it are kept in the vault, src/main/record-modules.ts). */
 export function sectionViews(module: string, section: string, today: string): RecordViewDef[] {
   const v = (kinds: WsRecord['kind'][], layout: RecordViewDef['layout'], title: string, patch: Partial<RecordViewDef> = {}): RecordViewDef => ({ ...defaultRecordView(kinds, layout, title), scope: 'vault', ...patch });
-  const monthStart = `${today.slice(0, 7)}-01`;
+  const month = today.slice(0, 7);
   if (module === 'finance') {
     switch (section) {
       case 'bills':
@@ -130,8 +131,8 @@ export function sectionViews(module: string, section: string, today: string): Re
         return [v(['bill'], 'calendar', 'Due dates', { dateField: 'due', fields: ['amount'], showDone: true })];
       case 'spending':
         return [
-          v(['spend'], 'chart', 'Spent each month', { chart: { type: 'bar', by: 'month', measure: 'amount', agg: 'sum' }, showDone: true }),
-          v(['spend'], 'chart', 'This month by category', { chart: { type: 'donut', by: 'category', measure: 'amount', agg: 'sum' }, filters: [{ field: 'date', op: 'after', value: isoBefore(monthStart) }], showDone: true }),
+          v(['spend'], 'chart', 'Spent each month', { chart: { type: 'bar', by: 'month', measure: 'amount', agg: 'sum' }, filters: [{ field: 'category', op: 'is-not', value: TRANSFERS_CATEGORY }], showDone: true }),
+          v(['spend'], 'chart', 'This month by category', { chart: { type: 'donut', by: 'category', measure: 'amount', agg: 'sum' }, filters: [{ field: 'month', op: 'is', value: month }, { field: 'category', op: 'is-not', value: TRANSFERS_CATEGORY }], showDone: true }),
           v(['spend'], 'table', 'Payments', { fields: ['date', 'category', 'amount', 'account', 'receipt'], sort: { field: 'date', dir: 'desc' }, showDone: true }),
         ];
       case 'budgets':
@@ -156,9 +157,4 @@ export function sectionViews(module: string, section: string, today: string): Re
     }
   }
   return [];
-}
-
-function isoBefore(iso: string): string {
-  const d = new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)) - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

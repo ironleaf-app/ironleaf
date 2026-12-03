@@ -574,6 +574,24 @@ test('meetings on the main side: actions are the project’s tasks with no filin
   assert.match((await v.w.callTool('meeting_prep', { meeting: 'fit-out sync 2026-10-27' }, spark)).text, /Prep for 2026-10-27 Fit-out sync/);
 });
 
+test('Meetings carries the chosen project path through prep, the project page and the next series meeting', async () => {
+  const chosen = 'Work/Projects/North/Harbour Fit-out/Harbour Fit-out.md';
+  const other = 'Work/Projects/South/Harbour Fit-out/Harbour Fit-out.md';
+  const v = setup({ [chosen]: PROJECT, [other]: PROJECT }, { meetings: { on: true } });
+  const rel = await v.op('meetings', 'add-meeting', { title: 'North check-in', date: '2026-10-27', project: chosen });
+  const savedProject = v.index.get(rel).props.project;
+  assert.equal(savedProject, '[[Work/Projects/North/Harbour Fit-out/Harbour Fit-out]]');
+  const meeting = (await v.op('meetings', 'model')).meetings.find((m) => m.path === rel);
+  assert.equal(meeting.projectPath, chosen);
+  assert.equal((await v.op('meetings', 'prep', rel)).project.path, chosen);
+  const { tile } = await v.op('meetings', 'project', chosen);
+  assert.ok(tile.rows.some((row) => row.detail?.key === rel));
+  assert.equal((await v.op('meetings', 'project', other)).tile, null);
+  const series = await v.op('meetings', 'add-series', { name: 'North check-in', day: 'Wednesday', project: chosen });
+  const next = await v.op('meetings', 'next-in-series', series);
+  assert.equal(v.index.get(next).props.project, savedProject);
+});
+
 test('questions: asked, answered, and made a task or a decision in one click', async () => {
   const areas = JSON.stringify({ version: 1, areas: [{ id: 'work', name: 'Work', folder: 'Work' }] });
   const m27 = 'Work/Meetings/2026-10-27 Fit-out sync.md';

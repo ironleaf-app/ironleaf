@@ -13,6 +13,7 @@ import { WhenInner, WhoCell } from '../components/plan/TaskCells';
 import type { MeetingAction } from '../../../shared/meetings';
 import { isPrivatePath } from '../../../shared/private';
 import { setTicked } from '../../../shared/reminders';
+import { meetingProjectLink } from '../../../shared/work-meetings';
 import { errorMessage } from '../lib/errors';
 import { saveNoteFact } from '../lib/noteFacts';
 import { Icon } from '../components/Icon';
@@ -102,9 +103,9 @@ export function MeetingActions({ path, text, canEdit }: { path: string; text: st
   if (!model) return null;
   // Its project as the note itself reads it (MeetingTop's own reading): the context's projects miss a
   // path-valued property, which read the stale "link a project" prompt under a linked chip (t248).
-  const project = model.project || ctx.projects[0]?.name || '';
-  // Its path, so the head's project opens what it names (p17-connected: a filed action's project opens).
-  const projectPath = ctx.projects.find((p) => p.name === project)?.path ?? ctx.all.find((p) => p.name === project)?.path ?? '';
+  const linked = ctx.projects.find((p) => p.why === 'property' || !model.project);
+  const project = linked?.name ?? model.project;
+  const projectPath = linked?.path ?? '';
   const openCount = rows.filter((r) => !r.done).length;
   const expanded = open ?? rows.length > 0;
   const toggle = () => {
@@ -129,10 +130,12 @@ export function MeetingActions({ path, text, canEdit }: { path: string; text: st
   const pickProject = async () => {
     const options = ctx.all.length ? ctx.all : ctx.projects;
     if (!options.length) return;
-    const chosen = await pickFile('Pick a project', options.map((p) => p.path), (p) => options.find((x) => x.path === p)?.name ?? p);
+    const chosen = await pickFile('Pick a project', options.map((p) => p.path), (p) => {
+      const found = options.find((item) => item.path === p);
+      return found && options.filter((item) => item.name === found.name).length === 1 ? found.name : p;
+    });
     if (!chosen) return;
-    const name = options.find((p) => p.path === chosen)?.name ?? '';
-    if (name) void saveNoteFact(path, { type: 'meeting', page: true }, 'project', name, 'Linked the project.');
+    void saveNoteFact(path, { type: 'meeting', page: true }, 'project', meetingProjectLink(chosen), 'Linked the project.');
   };
   const findMore = async () => {
     if (asking) return;

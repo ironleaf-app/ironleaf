@@ -21,7 +21,7 @@
 
 .ds-head {
   display: flex;
-  gap: 14px;
+  gap: var(--space-3);
   align-items: flex-start;
   flex: none;
 }
@@ -227,59 +227,130 @@
 /* Result: the pages fill the room; the controls sit in a column beside them. */
 .ds-result {
   flex: 1 1 auto;
+  min-block-size: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 19rem);
+  gap: var(--space-4);
 }
 
-.ds-pages {
-  min-height: 0;
+.ds-proof {
+  min-block-size: 0;
+  min-inline-size: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  background: var(--bg-soft);
+}
+
+.ds-proof-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-2);
+  border-block-end: 1px solid var(--border);
+}
+.ds-proof-toolbar > select {
+  inline-size: auto;
+  max-inline-size: 100%;
+}
+.ds-proof-toolbar .ds-proof-zoom {
+  margin-inline-start: auto;
+}
+.ds-proof-toolbar .ds-proof-zoom[aria-pressed='true'] {
+  background: var(--sel);
+}
+
+.ds-proof-layout {
+  display: grid;
+  min-inline-size: 0;
+  min-block-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ds-proof-layout:has(.ds-proof-thumbnails) {
+  grid-template-columns: 7rem minmax(0, 1fr);
+}
+
+.ds-proof-thumbnails {
   overflow: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   align-content: start;
-  gap: var(--space-4);
-  padding: 14px;
-  border-radius: var(--r-4);
-  background: var(--bg-sunken, color-mix(in srgb, var(--text) 6%, var(--bg)));
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-inline-end: 1px solid var(--border);
 }
-
-.ds-pages.is-wide {
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-}
-
-.ds-page {
-  margin: 0;
+.ds-proof-thumbnails > button {
   display: grid;
-  gap: 6px;
+  justify-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  color: var(--text-muted);
 }
-
-.ds-page img {
+.ds-proof-thumbnails > button:hover {
+  background: var(--bg-hover);
+}
+.ds-proof-thumbnails > button[aria-current='page'] {
+  border-color: var(--border-strong);
+  background: var(--sel);
+  color: var(--text-strong);
+}
+.ds-proof-thumb {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  aspect-ratio: 210 / 297;
+  background: var(--bg-raised);
+}
+.ds-proof-thumb[data-layout='wide'] { aspect-ratio: 16 / 9; }
+.ds-proof-thumb img {
   display: block;
-  width: 100%;
-  height: auto;
-  background: #fff;
-  border-radius: var(--r-1);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 18%), 0 6px 18px rgb(0 0 0 / 10%);
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
 }
 
-.ds-page figcaption {
-  font-size: var(--fs-caption);
-  color: var(--text-muted);
-  text-align: center;
+.ds-proof-page {
+  container-type: size;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  justify-items: safe center;
+  align-items: safe center;
+  overflow: auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: var(--space-3);
 }
-
-.ds-more {
-  align-self: center;
+.ds-proof-page > img {
+  display: block;
+  max-inline-size: 100cqi;
+  max-block-size: 100cqb;
+  object-fit: contain;
+  box-shadow: var(--e-2);
+}
+.ds-proof-page[data-actual-size='true'] {
+  display: block;
+}
+.ds-proof-page[data-actual-size='true'] > img {
+  margin-inline: auto;
+  max-inline-size: none;
+  max-block-size: none;
+}
+.ds-proof-status {
+  padding: var(--space-3);
   color: var(--text-muted);
-  font-size: var(--fs-small);
 }
 
 .ds-side {
   min-height: 0;
+  overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .ds-left {
@@ -291,8 +362,20 @@
 }
 
 .ds-left ul {
-  margin: 6px 0 0;
-  padding-left: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+  max-block-size: 9rem;
+  overflow: auto;
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+}
+.ds-left summary {
+  cursor: pointer;
+}
+.ds-left li button {
+  color: inherit;
+  text-align: start;
 }
 
 .ds-side .button {
@@ -316,7 +399,13 @@
   }
   .ds-result {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(16rem, 2fr) minmax(0, 1fr);
+  }
+  .ds-proof-thumbnails {
+    display: none;
+  }
+  .ds-proof-layout:has(.ds-proof-thumbnails) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

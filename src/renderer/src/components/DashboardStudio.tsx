@@ -38,6 +38,7 @@ export function DashboardStudio({ initialFile, onClose }: { initialFile?: string
   const [sourceKind, setSourceKind] = useState<Source['kind'] | 'all'>('all');
   const [limit, setLimit] = useState(40);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<'dashboard' | 'canvas'>('dashboard');
   const modal = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     modal.current?.showModal();
@@ -152,9 +153,26 @@ export function DashboardStudio({ initialFile, onClose }: { initialFile?: string
               </label>
             ))}
           </fieldset>
-          <section className="dash-preview" aria-label="Canvas preview">
-            <h3>Canvas preview</h3>
-            <DashboardMap board={board} />
+          <section className="dash-preview" aria-label="Layout preview">
+            <div className="dash-preview-switch" role="group" aria-label="Preview mode">
+              <button type="button" className="chip" aria-pressed={preview === 'dashboard'} onClick={() => setPreview('dashboard')}><Icon name="views" size={15} /> Dashboard</button>
+              <button type="button" className="chip" aria-pressed={preview === 'canvas'} onClick={() => setPreview('canvas')}><Icon name="canvas" size={15} /> Canvas</button>
+            </div>
+            {preview === 'canvas' ? <DashboardMap board={board} /> : (
+              <div className="dash-reader-preview" data-layout={layout}>
+                <h3>{title}</h3>
+                {selected.length ? selected.map((source, index) => (
+                  <section key={source.kind + ':' + source.value}>
+                    <h4><Icon name={sources[source.kind].icon} size={16} /> {source.label}</h4>
+                    <ul>
+                      {board.nodes.filter((card) => card.dashboardGroup === 'source-' + index).map((card) => (
+                        <li key={card.id}>{source.kind === 'project' ? String(card.dashboardTitle) : source.detail}</li>
+                      ))}
+                    </ul>
+                  </section>
+                )) : <p>Choose sources to see how they will be arranged.</p>}
+              </div>
+            )}
           </section>
           {selected.length > 0 && <h3>Selected sources</h3>}
           <ol className="dash-selected" aria-label="Selected sources in order">

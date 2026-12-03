@@ -192,7 +192,10 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const dailyWords = isDaily ? dailyPageTitle(A.titleOf(path)) || dailyTitleWords(A.titleOf(path)) : '';
   const mode = tab.mode === 'page' && !isProject ? prefsNow.defaultMode : (tab.mode ?? prefsNow.defaultMode);
   const canEdit = useApp((s) => s.canEdit);
-  const [text, setText] = useState<string | null>(() => (keptText && keptText.path === path && keptText.revision === getState().revision ? keptText.text : null));
+  const [loadedNote, setLoadedNote] = useState<{ path: string; text: string } | null>(
+    () => keptText && keptText.path === path && keptText.revision === getState().revision ? keptText : null,
+  );
+  const text = loadedNote?.path === path ? loadedNote.text : null;
   // Whether the context rail is open (5 Nov 2026): a doc's head shows On this page and tags only while shut.
   const [railOpen, setRailOpen] = useState<boolean>(() => contextOpenNow());
   // The rail stands beside the note only while the right side is not docked (t22-note-once, 8 Nov 2026, the :
@@ -220,10 +223,11 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   // The note's text for the title, properties, Reading mode and the outline (shared with the editor).
   useEffect(() => {
     let alive = true;
+    let acquired = false;
     let unsubscribe = () => {};
     const r0 = getState().revision;
     // The kept words stand until the open below confirms them; another note starts unopened, as before.
-    if (!keptText || keptText.path !== path || keptText.revision !== r0) setText(null);
+    if (!keptText || keptText.path !== path || keptText.revision !== r0) setLoadedNote(null);
     setFailed(null);
     void docs
       .acquire(path)
@@ -232,8 +236,9 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
           docs.release(path);
           return;
         }
+        acquired = true;
         if (getState().revision === r0) keptText = { path, revision: r0, text: t };
-        setText(t);
+        setLoadedNote({ path, text: t });
         // Coalesced (fnv3 F25): the editor is the source of truth while typing, so the page around it
         // re-reads the text at most a few times a second instead of on every keystroke.
         let pending: string | null = null;
@@ -242,7 +247,13 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
           if (keptText && keptText.path === path) keptText.text = next;
           pending = next;
           if (frame) return;
-          frame = requestAnimationFrame(() => { frame = 0; if (pending !== null) { setText(pending); pending = null; } });
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            if (pending !== null) {
+              setLoadedNote({ path, text: pending });
+              pending = null;
+            }
+          });
         });
         const keepUnsubscribe = unsubscribe;
         unsubscribe = () => { if (frame) cancelAnimationFrame(frame); keepUnsubscribe(); };
@@ -254,7 +265,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
     return () => {
       alive = false;
       unsubscribe();
-      docs.release(path);
+      if (acquired) docs.release(path);
     };
   }, [path, attempt]);
 
@@ -392,27 +403,21 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   // heading link followed while reading opened in Reading and sat at the top — only the editor took its
   // reveal). A line lands on its drawn line, as the context rail's jumps do; at once, not gliding in.
   const jumpRevealReading = useCallback(() => {
+    const box = readingScroll.current;
+    if (!box) return;
     const where = takeReveal(path);
     if (!where) return;
     requestAnimationFrame(() => {
+      if (readingScroll.current !== box) return;
       if (where.heading) {
         readingTarget(where.heading)?.scrollIntoView({ block: 'start' });
       } else if (where.line !== undefined) {
-        readingScroll.current?.querySelector(`[data-line="${where.line}"]`)?.scrollIntoView({ block: 'start' });
+        box.querySelector(`[data-line="${where.line}"]`)?.scrollIntoView({ block: 'start' });
       }
     });
   }, [path, readingTarget]);
-  // Which note the shown text belongs to: on the commit where the path changes the text is still the
-  // previous note's (its null comes next), and jumping then would spend the reveal on the old headings.
-  const textPath = useRef(path);
   useEffect(() => {
-    if (mode !== 'reading') return;
-    if (text === null) {
-      textPath.current = path;
-      return;
-    }
-    if (textPath.current !== path) return;
-    jumpRevealReading();
+    if (mode === 'reading' && text !== null) jumpRevealReading();
   }, [mode, text, path, jumpRevealReading]);
   useEffect(() => {
     if (mode !== 'reading') return;

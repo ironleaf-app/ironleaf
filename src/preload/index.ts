@@ -221,6 +221,7 @@ const api = {
   design: {
     start: (requestId: string, input: DesignStartIn) => invoke<DesignViewOut>('design:start', requestId, input),
     change: (requestId: string, id: string, words: string) => invoke<DesignViewOut>('design:change', requestId, id, words),
+    previewPage: (id: string, page: number) => invoke<string>('design:preview-page', id, page),
     cancel: (requestId: string) => invoke<void>('design:cancel', requestId),
     /** The design saved where the person picks, as a PDF, PowerPoint, Word or Excel file: the file, or null when they
      *  cancelled. */

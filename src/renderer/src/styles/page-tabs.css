@@ -27,13 +27,14 @@
   background: none;
   padding: var(--space-2) 10px 10px;
   font: inherit;
+  font-weight: 550;
   white-space: nowrap;
   color: var(--text-muted);
   cursor: pointer;
   box-shadow: inset 0 -2px 0 transparent;
 }
 .pt-tab:hover { color: var(--text-strong); background: var(--bg-soft); }
-.pt-tab.is-on { color: var(--text-strong); font-weight: 650; box-shadow: inset 0 -2px 0 var(--accent); }
+.pt-tab.is-on { color: var(--text-strong); box-shadow: inset 0 -2px 0 var(--accent); }
 /* A tab with nothing in it reads quietly, never hidden (the order never shifts). Quiet titles and counts
    read in the muted ink, never the faint (t266, 13 Nov 2026 break job: faint titles and counts fell to
    3.1:1 in the light looks; muted holds 4.5:1 in every look, light and dark — the missing badge still

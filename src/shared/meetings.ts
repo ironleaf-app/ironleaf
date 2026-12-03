@@ -469,6 +469,9 @@ export function projectsFor(note: { path: string; props?: Record<string, unknown
   const byWords = (words: string) => {
     const t = words.replace(/^\[\[|\]\]$/g, '').split('|')[0].split('#')[0].trim();
     if (!t) return undefined;
+    const full = t.replace(/\\/g, '/').toLowerCase().replace(/\.md$/, '');
+    const exact = projects.find((p) => p.path.toLowerCase().replace(/\.md$/, '') === full);
+    if (exact) return exact;
     const path = resolve(t);
     return projects.find((p) => p.path === path) ?? projects.find((p) => p.name.toLowerCase() === t.toLowerCase() || p.path.toLowerCase().replace(/\.md$/, '').endsWith(`/${t.toLowerCase()}`));
   };

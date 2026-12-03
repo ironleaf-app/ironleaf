@@ -124,6 +124,33 @@ test('bills: a model of bills, accounts, budgets and spending, with price change
 
 // ── Views ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+test('Spending edits preserve other tables and the budget uses the same category as each payment', () => {
+  const F = S.finance;
+  const path = 'Money/Spending/2026-10.md';
+  const before = '# October\r\n\r\n| Date | What | Category | Amount |\r\n| --- | --- | --- | --- |\r\n| 2026-10-02 | Quote | Estimate | 150 |\r\n\r\n';
+  const after = '\r\n## Notes\r\n\r\nConfirm the next invoice.\r\n';
+  const spending = '## Spending\r\n\r\n| Amount | Date | Payee | Category | Receipt |\r\n| --- | --- | --- | --- | --- |\r\n| 150 | 2026-10-03 | Studio supply | Other | |\r\n| 50 | 2026-10-05 | Scrap timber | workshop   equipment | |\r\n';
+  const edited = F.setSpendCell(before + spending + after, 0, 'category', 'Workshop Equipment');
+  assert.ok(edited.startsWith(before) && edited.endsWith(after));
+  assert.match(edited, /\| 150 \| 2026-10-03 \| Studio supply \| Workshop Equipment \|/);
+  const appended = F.withSpendRows(edited, [{ date: '2026-10-01', what: 'Boards | timber', category: 'Workshop equipment', amount: 25 }]);
+  assert.ok(appended.startsWith(before) && appended.endsWith(after));
+  const [payment] = F.spendRows({ path, content: appended });
+  assert.equal(payment.what, 'Boards | timber');
+  assert.match(appended.split(/\r?\n/)[payment.line], /Boards/);
+  assert.equal(F.withSpendRows(appended, [{ date: '2026-10-01', what: 'Boards | timber', category: 'Other', amount: 25 }]), appended);
+  const records = [
+    note(path, 'spending-month', appended),
+    note('Money/Budgets/Workshop equipment.md', 'budget-category', F.newBudgetText(190)),
+  ];
+  const model = F.financeModel(records, TODAY);
+  assert.deepEqual(model.months[0].byCategory, { 'Workshop equipment': 225 });
+  assert.equal(model.budgets[0].left, -35);
+  assert.deepEqual(model.spending.map((entry) => entry.category), Array(3).fill('Workshop equipment'));
+  const undone = F.withoutSpendRow(appended, '2026-10-01', 25, 'Boards | timber');
+  assert.equal(undone, edited);
+});
+
 test('views: each page is a view of records, money as money, months in order, budgets against their target', () => {
   const RV = S.recordViews;
   const notes = [
@@ -139,6 +166,14 @@ test('views: each page is a view of records, money as money, months in order, bu
   const [byMonth] = S.recordModules.sectionViews('finance', 'spending', '2026-10-24');
   const chart = RV.chartData(records, byMonth, TODAY);
   assert.deepEqual(chart.points.map((p) => [p.label, p.value]), [['Aug 26', 100], ['Sep 26', 200], ['Oct 26', 250]], 'months in order, as words');
+  const [, byCategory] = S.recordModules.sectionViews('finance', 'spending', '2026-10-24');
+  const otherPayments = [
+    { ...records.find((row) => row.kind === 'spend'), id: 'transfer', fields: { amount: 500, category: S.finance.TRANSFERS_CATEGORY, month: '2026-10' } },
+    { ...records.find((row) => row.kind === 'spend'), id: 'next month', fields: { amount: 100, category: 'Groceries', month: '2026-11' } },
+  ];
+  const categories = RV.chartData([...records, ...otherPayments], byCategory, TODAY);
+  assert.deepEqual(categories.points.map((p) => [p.label, p.value]), [['Groceries', 250]]);
+  assert.equal(RV.chartData([...records, otherPayments[0]], byMonth, TODAY).points.at(-1).value, 250);
   const [budget] = S.recordModules.sectionViews('finance', 'budgets', '2026-10-24');
   const b = RV.chartData(records, budget, TODAY);
   assert.deepEqual(b.points.map((p) => [p.label, p.value, p.target]), [['Groceries', 250, 600]]);
@@ -411,6 +446,46 @@ function vault(files) {
   for (const [rel, text] of Object.entries(files)) if (rel.endsWith('.md')) index.set(rel, text, 0, text.length);
   return { dir, index };
 }
+
+test('assistant finds and corrects a visible payment, with the result shared by Money and budgets', async () => {
+  const path = 'Me/Finance/Spending/2026-10.md';
+  const first = S.finance.withSpendRows(S.finance.newSpendingText('2026-10'), [
+    { date: '2026-10-03', what: 'Workshop tools', category: 'Other', amount: 75, account: 'Main' },
+    { date: '2026-10-04', what: 'Workshop tools', category: 'Other', amount: 75, account: 'Main' },
+  ]);
+  const files = {
+    [path]: first,
+    'Me/Finance/Budgets/Equipment.md': S.finance.newBudgetText(60),
+  };
+  const { dir, index } = vault(files);
+  let switches = { finance: { on: true } };
+  const written = [];
+  const rm = new M.RecordModules({
+    vault: () => ({ root: dir, any: async () => false }),
+    index,
+    prefs: () => ({ templatesFolder: 'Templates', modules: switches }),
+    writeNote: async (rel, text) => { written.push(rel); index.set(rel, text, 1, text.length); },
+    importFiles: async () => [], pickFiles: async () => [], requireCreate: async () => {},
+    movePath: async (from, to) => ({ path: to }), post: () => 0, now: () => TODAY,
+  });
+  const request = { date: '2026-10-03', what: 'Workshop tools', amount: 75, category: 'Equipment' };
+  const found = await rm.callTool('finance_spending', { query: 'workshop' });
+  assert.match(found.text, /2026-10-03 Workshop tools: \$75\.00.*\[Me\/Finance\/Spending\/2026-10\.md\]/);
+  const denied = await rm.callTool('finance_payment_category', request, {
+    name: 'Restricted assistant', allowsLevel: () => false, decision: () => 'no',
+  });
+  assert.equal(denied.isError, true);
+  assert.deepEqual(written, []);
+  const result = await rm.callTool('finance_payment_category', request);
+  assert.match(result.text, /Set the category for Workshop tools to Equipment/);
+  assert.deepEqual(written, [path]);
+  const finance = await rm.finance();
+  assert.deepEqual(finance.spending.map((row) => row.category), ['Equipment', 'Other']);
+  assert.equal(finance.budgets.find((budget) => budget.category === 'Equipment').left, -15);
+  switches = { finance: { on: true, off: ['spending'] } };
+  assert.equal((await rm.callTool('finance_payment_category', request)).isError, true);
+  assert.deepEqual(written, [path]);
+});
 
 test('main side: a payment with several receipts names every one in its row', async () => {
   const files = {

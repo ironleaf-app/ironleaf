@@ -911,7 +911,6 @@ button.pj-folder:hover {
 
 .pf-kind-chip.is-on {
   color: var(--text);
-  font-weight: 600;
   background: var(--bg);
   border-color: var(--border);
   box-shadow: var(--shadow-small);

@@ -128,7 +128,6 @@
   background: var(--accent-soft);
   border-color: var(--accent-line);
   color: var(--accent-strong);
-  font-weight: 600;
 }
 
 .tl-chip .pj-count {
@@ -194,7 +193,6 @@
 .tl-zoom button.on {
   background: var(--bg-raised);
   color: var(--text);
-  font-weight: 600;
   box-shadow: var(--shadow-card);
 }
 

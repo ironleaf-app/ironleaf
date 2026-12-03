@@ -64,6 +64,7 @@ holds the line.
   and `<a>` for anything clickable. A clickable `div` needs a role, a tab stop and keys, and is a last resort.
 - Every control has a visible focus ring (`--focus-ring`), a hover and a pressed state, and a disabled state that
   says why when it matters.
+- Hover, focus and selection preserve the control’s dimensions, line wrapping and neighbours’ positions. Reserve room for an edit icon or outline from the start. Use colour, an inset ring or a divider that sits outside the selection fill.
 - Every icon-only button has an accessible name (`aria-label` or `title`).
 - Enter submits only when no text is being composed (`event.isComposing`), so people typing in Chinese, Japanese or
   Korean are not cut off mid-word.
@@ -110,4 +111,5 @@ The design studio uses the following baseline for reports, proposals, handouts, 
 - Assign each page a purpose. A short report can open directly with the finding. Add a cover, chart, timeline or appendix when it answers a reader question. Put units, periods and the source of consequential figures beside them.
 - For portrait reports use A4 and a default 16 mm content inset. Use the shared type and spacing scale. Align labels, values and captions to the same grid. Reserve footer space before fitting the body.
 - Keep headings with evidence, figures with captions, and actions with their owner and due date. Divide long tables between rows and repeat the column headings. Use a labelled continuation when a topic needs another sheet. For running text keep three lines on each side of a paragraph break where possible.
+- Let short report sections share a page. Preserve a separately composed cover or closing page, and use the same reading width, heading hierarchy and running footer across continuation pages. The preview and exported PDF use the same pagination.
 - Review the physical pages at export. Check every edge, footer, continuation and final row. A missing source fact stays unknown. Reduce copy, move an intact block or add a page when the content exceeds the available space.

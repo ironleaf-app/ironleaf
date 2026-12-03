@@ -23,6 +23,69 @@ type Stage = 'choose' | 'working' | 'result';
 
 const newRequest = () => `design-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+function DesignProof({ view, page, onPage }: { view: DesignViewOut; page: number; onPage(page: number): void }) {
+  const [atSize, setAtSize] = useState(false);
+  const [image, setImage] = useState<{ view: DesignViewOut; page: number; source?: string; error?: string }>();
+  const [attempt, setAttempt] = useState(0);
+  const selectedThumbnail = useRef<HTMLButtonElement>(null);
+  const cached = view.shots[page - 1];
+  const current = image?.view === view && image.page === page ? image : undefined;
+  const source = cached ?? current?.source;
+  useEffect(() => {
+    const selected = selectedThumbnail.current;
+    if (selected?.getClientRects().length) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [page]);
+  useEffect(() => {
+    if (cached || page > view.pages) return;
+    let active = true;
+    void window.nv.design.previewPage(view.id, page).then((source) => {
+      if (active) setImage({ view, page, source });
+    }).catch((error: unknown) => {
+      if (active) setImage({ view, page, error: errorMessage(error) });
+    });
+    return () => { active = false; };
+  }, [view, page, cached, attempt]);
+  return (
+    <section className="ds-proof" aria-label="Document preview">
+      <div className="ds-proof-toolbar" role="group" aria-label="Preview controls">
+        <button type="button" className="button" aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)}><Icon name="back" size={15} /></button>
+        <select className="select" aria-label="Preview page" value={page} onChange={(event) => onPage(Number(event.currentTarget.value))}>
+          {Array.from({ length: view.pages }, (_, index) => <option key={index + 1} value={index + 1}>Page {index + 1} of {view.pages}</option>)}
+        </select>
+        <button type="button" className="button" aria-label="Next page" disabled={page >= view.pages} onClick={() => onPage(page + 1)}><Icon name="forward" size={15} /></button>
+        <button type="button" className="button ds-proof-zoom" aria-pressed={atSize} onClick={() => setAtSize((size) => !size)}>Actual size</button>
+      </div>
+      <div className="ds-proof-layout">
+        {view.pages > 1 && (
+          <div className="ds-proof-thumbnails" role="group" aria-label="Page thumbnails">
+            {Array.from({ length: view.pages }, (_, index) => {
+              const number = index + 1;
+              const selected = number === page;
+              const thumbnail = view.shots[index] || (selected ? source : undefined);
+              return (
+                <button type="button" key={number} ref={selected ? selectedThumbnail : undefined} aria-label={`Page ${number}`} aria-current={selected ? 'page' : undefined} onClick={() => onPage(number)}>
+                  <span className="ds-proof-thumb" data-layout={view.kind === 'slides' ? 'wide' : 'portrait'}>
+                    {thumbnail ? <img src={thumbnail} alt="" /> : <Icon name="doc" size={18} />}
+                  </span>
+                  <span>{number}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div className="ds-proof-page" data-actual-size={atSize} tabIndex={0} role="region" aria-label={`Page ${page} preview`}>
+          {source ? <img src={source} alt={`Page ${page} of the design`} /> : current?.error ? (
+            <div className="ds-proof-status">
+              <p role="alert">{current.error}</p>
+              <button type="button" className="button" onClick={() => { setImage(undefined); setAttempt((n) => n + 1); }}>Try again</button>
+            </div>
+          ) : <p className="ds-proof-status" role="status">{view.pages ? 'Drawing the page…' : 'This design has no pages.'}</p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function DesignDialog({ path, onClose }: { path: string; onClose(): void }) {
   const title = A.titleOf(path);
   const [stage, setStage] = useState<Stage>('choose');
@@ -32,6 +95,7 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
   const [ready, setReady] = useState<{ model: string | null; pictures: boolean } | null>(null);
   const [steps, setSteps] = useState<string[]>([]);
   const [view, setView] = useState<DesignViewOut | null>(null);
+  const [page, setPage] = useState(1);
   const [change, setChange] = useState('');
   const [failed, setFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState<DesignFormat | null>(null);
@@ -66,6 +130,7 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
       const v = await go(id);
       if (request.current !== id) return;
       setView(v);
+      setPage((current) => Math.max(1, Math.min(current, v.pages)));
       setStage('result');
     } catch (err) {
       if (request.current !== id) return;
@@ -81,12 +146,15 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
     await docs.settle();
     const input = await designInputFor(path, kind, brief);
     if (!input) return;
+    setPage(1);
     await run((id) => window.nv.design.start(id, { ...input, reference }));
   };
 
   const ask = async () => {
     if (!view || !change.trim()) return;
-    const words = change;
+    const headings = view.pageHeadings[page - 1];
+    const context = headings?.length ? ` Its printed headings are ${JSON.stringify(headings)}.` : '';
+    const words = view.pages > 1 ? `Preview is showing page ${page} of ${view.pages}.${context}\nRequest: ${change}` : change;
     setChange('');
     await run((id) => window.nv.design.change(id, view.id, words));
   };
@@ -225,25 +293,20 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
 
         {stage === 'result' && view && (
           <div className="ds-body ds-result">
-            <div className={`ds-pages${info.page.w > info.page.h ? ' is-wide' : ''}`}>
-              {view.shots.map((src, i) => (
-                <figure key={i} className="ds-page">
-                  <img src={src} alt={`Page ${i + 1}`} />
-                  <figcaption>{i + 1}</figcaption>
-                </figure>
-              ))}
-              {view.pages > view.shots.length && <p className="hint ds-more">and {view.pages - view.shots.length} more in the PDF</p>}
-            </div>
+            <DesignProof view={view} page={page} onPage={setPage} />
             <aside className="ds-side">
               {view.problems.length > 0 && (
-                <div className="ds-left">
-                  <div className="ds-label">Still to look at</div>
+                <details className="ds-left" open>
+                  <summary className="ds-label">{view.problems.length} {view.problems.length === 1 ? 'layout note' : 'layout notes'}</summary>
                   <ul>
-                    {view.problems.slice(0, 5).map((p, i) => (
-                      <li key={i}>{p}</li>
-                    ))}
+                    {view.problems.map((problem, index) => {
+                      const target = Number(problem.match(/^Page (\d+):/)?.[1]);
+                      return <li key={index}>{target >= 1 && target <= view.pages
+                        ? <button type="button" className="text-button" onClick={() => setPage(target)}>{problem}</button>
+                        : problem}</li>;
+                    })}
                   </ul>
-                </div>
+                </details>
               )}
               {failed && (
                 <p className="ds-failed" role="alert">

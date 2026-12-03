@@ -19,7 +19,7 @@
 // Pure: no files, no Node, no DOM. The main side (src/main/modules.ts), the window, the agent tools
 // (src/shared/module-tools.ts) and the former host app use it as it is.
 
-import { readTable, column } from './layouts';
+import { readTable, column, removeTableRow, setTableCell, tableLineCell, tableRowLines } from './layouts';
 import { SPEND_CATEGORIES } from './module-records';
 import { cleanFileName } from './paths';
 
@@ -103,6 +103,7 @@ export interface Spend {
   /** The Spending month note it is a row of, and its row there (from 0). */
   path: string;
   row: number;
+  line?: number;
   date: string;
   what: string;
   category: string;
@@ -404,20 +405,53 @@ function readAccount(n: FinanceNote): Account {
   return { path: n.path, name: n.title, names: nameList(p, [p.institution, p.holder, p.last4 ? `last4 ${str(p.last4)}` : '']), institution: str(p.institution), type: str(p.kind) || str(p.type_of) || 'Everyday', holder: str(p.holder), number: str(p.number), balance: readMoney(p.balance), asOf: readIsoDay(p.as_of) };
 }
 
+/** Locates the same table and headings for payment reads and edits. */
+function spendTable(content: string) {
+  const heading = /^#{2,3}[ \t]+spending[ \t]*\r?$/im.exec(content);
+  const start = heading ? heading.index + heading[0].length : 0;
+  const end = heading ? /^#{1,6}[ \t]+/m.exec(content.slice(start))?.index : undefined;
+  const stop = end === undefined ? content.length : start + end;
+  const body = content.slice(start, stop);
+  const table = readTable(body);
+  if (!table) return null;
+  const cols = {
+    date: column(table, /^date$/i),
+    title: column(table, /^(what|description|details|payee)$/i),
+    category: column(table, /^category$/i),
+    amount: column(table, /^amount$/i),
+    account: column(table, /^account$/i),
+    receipt: column(table, /^receipt$/i),
+  };
+  return cols.date >= 0 && cols.amount >= 0 ? { start, stop, body, table, cols } : null;
+}
+
+export const spendCategoryKey = (value: string): string => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+
 /** The rows of a Spending month note. */
 export function spendRows(n: Pick<FinanceNote, 'path' | 'content'>): Spend[] {
-  const at = /^#{2,3}\s+spending\s*$/im.exec(n.content);
-  const t = readTable(at ? n.content.slice(at.index) : n.content);
-  if (!t) return [];
-  const c = { date: column(t, /^date$/i), what: column(t, /^(what|description|details|payee)$/i), category: column(t, /^category$/i), amount: column(t, /^amount$/i), account: column(t, /^account$/i), receipt: column(t, /^receipt$/i) };
+  const found = spendTable(n.content);
+  if (!found) return [];
+  const { table: t, cols: c } = found;
+  const lines = tableRowLines(found.body);
+  const startLine = n.content.slice(0, found.start).split(/\r?\n/).length - 1;
   const out: Spend[] = [];
   t.rows.forEach((row, i) => {
     const amount = readMoney(row[c.amount]);
     const date = readIsoDay(row[c.date]);
     if (amount === null || !date) return;
-    out.push({ id: `${n.path}::spend:${i}`, path: n.path, row: i, date, what: (row[c.what] ?? '').trim(), category: (row[c.category] ?? '').trim() || 'Other', amount, account: linkName(row[c.account] ?? ''), receipt: (row[c.receipt] ?? '').trim() });
+    out.push({ id: `${n.path}::spend:${i}`, path: n.path, row: i, line: lines[i] === undefined ? undefined : startLine + lines[i], date, what: (row[c.title] ?? '').trim(), category: (row[c.category] ?? '').trim() || 'Other', amount, account: linkName(row[c.account] ?? ''), receipt: (row[c.receipt] ?? '').trim() });
   });
   return out;
+}
+
+export type SpendField = keyof NonNullable<ReturnType<typeof spendTable>>['cols'];
+
+export function setSpendCell(content: string, row: number, field: SpendField, value: string): string {
+  const found = spendTable(content);
+  if (!found?.table.rows[row]) throw new Error('That payment isn’t there any more.');
+  const col = found.cols[field];
+  if (col < 0) throw new Error(`The Spending table has no ${field === 'title' ? 'description' : field} column.`);
+  return content.slice(0, found.start) + setTableCell(found.body, row, col, value) + content.slice(found.stop);
 }
 
 const PER_MONTH_BUDGET: Record<string, number> = { Monthly: 1, Weekly: 52 / 12, Yearly: 1 / 12 };
@@ -428,10 +462,20 @@ export function financeModel(notes: readonly FinanceNote[], today: Date = new Da
   const thisMonth = t.slice(0, 7);
   const bills = notes.filter((n) => n.type === 'bill').map((n) => readBill(n, t));
   const accounts = notes.filter((n) => n.type === 'bank-account').map(readAccount);
+  const budgetNotes = notes.filter((note) => note.type === 'budget-category');
+  const categories = new Map<string, string>(SPEND_CATEGORIES.map((category) => [spendCategoryKey(category), category]));
+  for (const note of budgetNotes) categories.set(spendCategoryKey(note.title), note.title);
+  categories.set(spendCategoryKey(TRANSFERS_CATEGORY), TRANSFERS_CATEGORY);
   const spending = notes
     .filter((n) => n.type === 'spending-month')
     .flatMap(spendRows)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.row - b.row);
+    .sort((a, b) => a.date.localeCompare(b.date) || a.row - b.row)
+    .map((payment) => {
+      const key = spendCategoryKey(payment.category);
+      const label = categories.get(key) ?? payment.category;
+      categories.set(key, label);
+      return payment.category === label ? payment : { ...payment, category: label };
+    });
   const monthMap = new Map<string, MonthSpend>();
   for (const s of spending) {
     const m = s.date.slice(0, 7);
@@ -445,14 +489,13 @@ export function financeModel(notes: readonly FinanceNote[], today: Date = new Da
   }
   const months = [...monthMap.values()].sort((a, b) => a.month.localeCompare(b.month)).slice(-12);
   const spentNow = monthMap.get(thisMonth)?.byCategory ?? {};
-  const budgets = notes
-    .filter((n) => n.type === 'budget-category')
+  const budgets = budgetNotes
     .map((n): Budget => {
       const amount = readMoney(n.props.amount);
       const period = /week/i.test(str(n.props.period)) ? 'Weekly' : /year|annual/i.test(str(n.props.period)) ? 'Yearly' : 'Monthly';
       const monthly = amount === null ? null : Math.round(amount * PER_MONTH_BUDGET[period] * 100) / 100;
-      const key = n.title.toLowerCase();
-      const spent = Object.entries(spentNow).reduce((sum, [cat, v]) => (cat.toLowerCase() === key ? sum + v : sum), 0);
+      const key = spendCategoryKey(n.title);
+      const spent = Object.entries(spentNow).reduce((sum, [cat, v]) => (spendCategoryKey(cat) === key ? sum + v : sum), 0);
       return { path: n.path, category: n.title, amount, period, monthly, spent: Math.round(spent * 100) / 100, left: monthly === null ? null : Math.round((monthly - spent) * 100) / 100, progress: monthly ? Math.round((spent / monthly) * 100) : null };
     })
     .sort((a, b) => a.category.localeCompare(b.category));
@@ -768,17 +811,31 @@ export interface SpendInput {
 /** A Spending month's words with rows added to its table, every row in date order (the person's own rows keep their
  *  words; only the order of the new ones among them is chosen). */
 export function withSpendRows(content: string, rows: SpendInput[]): string {
-  const lines = content.replace(/\s*$/, '').split(/\r?\n/);
-  const head = lines.findIndex((l) => /^\s*\|\s*date\s*\|/i.test(l));
-  const line = (r: SpendInput) => `| ${r.date} | ${cell(r.what)} | ${cell(r.category)} | ${r.amount.toFixed(2)} | ${cell(accountCellOf(r.account ?? ''))} | ${cell(r.receipt ?? '')} |`;
+  const found = spendTable(content);
+  if (!found) {
+    if (/^#{2,3}[ \t]+spending[ \t]*\r?$/im.test(content)) throw new Error('Check the table under Spending. It needs Date and Amount columns.');
+    const headers = `\n\n## Spending\n\n| ${SPEND_HEAD.join(' | ')} |\n| ${SPEND_HEAD.map(() => '---').join(' | ')} |\n`;
+    return withSpendRows(content.trimEnd() + headers, rows);
+  }
+  const { body, cols, table } = found;
+  const eol = body.includes('\r\n') ? '\r\n' : '\n';
+  const lines = body.split(/\r?\n/);
+  const head = lines.findIndex((line) => /^\s*\|.*\|\s*$/.test(line));
+  const line = (r: SpendInput) => {
+    const cells = Array<string>(table.head.length).fill('');
+    const values: Record<SpendField, string> = { date: r.date, title: r.what, category: r.category, amount: r.amount.toFixed(2), account: accountCellOf(r.account ?? ''), receipt: r.receipt ?? '' };
+    for (const [key, value] of Object.entries(values)) {
+      const col = cols[key as SpendField];
+      if (col >= 0) cells[col] = cell(value);
+    }
+    return `| ${cells.join(' | ')} |`;
+  };
   // One identity everywhere (9.2): a row already there (same day, amount, merchant words) is never added again.
   const keyOfLine = (l: string) => {
-    const c = l.split('|').map((x) => x.trim());
-    const d = readIsoDay(c[1]);
-    const a = readMoney(c[4]);
-    return d && a !== null ? spendDedupeKey(d, a, c[2] ?? '') : null;
+    const d = readIsoDay(tableLineCell(l, cols.date));
+    const a = readMoney(tableLineCell(l, cols.amount));
+    return d && a !== null ? spendDedupeKey(d, a, tableLineCell(l, cols.title) ?? '') : null;
   };
-  if (head < 0) return `${lines.join('\n')}\n\n## Spending\n\n| ${SPEND_HEAD.join(' | ')} |\n| ${SPEND_HEAD.map(() => '---').join(' | ')} |\n${rows.map(line).join('\n')}\n`;
   let end = head + 2;
   while (end < lines.length && /^\s*\|.*\|\s*$/.test(lines[end])) end++;
   const existing = lines.slice(head + 2, end);
@@ -791,11 +848,12 @@ export function withSpendRows(content: string, rows: SpendInput[]): string {
     seen.set(k, n);
     return n > (have.get(k) ?? 0);
   });
-  const dateOfLine = (l: string) => readIsoDay(l.split('|')[1]?.trim()) ?? '';
+  const dateOfLine = (l: string) => readIsoDay(tableLineCell(l, cols.date)) ?? '';
   const merged = [...existing.map((l) => ({ l, d: dateOfLine(l), old: true })), ...rows.map((r) => ({ l: line(r), d: r.date, old: false }))];
   merged.sort((a, b) => a.d.localeCompare(b.d));
   lines.splice(head + 2, existing.length, ...merged.map((x) => x.l));
-  return `${lines.join('\n')}\n`;
+  const updated = lines.join(eol);
+  return content.slice(0, found.start) + updated + content.slice(found.stop);
 }
 
 /** A new Budget note's words. */
@@ -1438,18 +1496,8 @@ export function receiptBillMatch(receipt: Pick<ReceiptFromWords, 'merchant' | 't
  *  the rest byte for byte (10.0 v2money: undoing a filed receipt removes only its row, never a later one). */
 export function withoutSpendRow(content: string, date: string, amount: number, what: string): string {
   const want = spendDedupeKey(date, amount, what);
-  const eol = content.includes('\r\n') ? '\r\n' : '\n';
-  const lines = content.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*\|.*\|\s*$/.test(lines[i])) continue;
-    const c = lines[i].split('|').map((x) => x.trim());
-    if (/^date$/i.test(c[1] ?? '') || /^---+$/.test(c[1] ?? '')) continue;
-    const d = readIsoDay(c[1]);
-    const a = readMoney(c[4]);
-    if (d && a !== null && spendDedupeKey(d, a, c[2] ?? '') === want) {
-      lines.splice(i, 1);
-      return lines.join(eol);
-    }
-  }
-  return content;
+  const found = spendTable(content);
+  if (!found) return content;
+  const payment = spendRows({ path: '', content }).find((entry) => spendDedupeKey(entry.date, entry.amount, entry.what) === want);
+  return payment ? content.slice(0, found.start) + removeTableRow(found.body, payment.row) + content.slice(found.stop) : content;
 }

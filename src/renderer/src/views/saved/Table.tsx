@@ -184,7 +184,7 @@ export function TableLayout({ def, rows, known, props, canEdit, change, write }:
                       {isFormulaKey(key) && <Icon name="math" size={11} className="sv-th-formula" />}
                       {isRollupKey(key) && <Icon name="chart" size={11} className="sv-th-formula" />}
                       <span>{label(key)}</span>
-                      {on && <Icon name="chevronDown" size={11} className={sort.dir === 'asc' ? 'sv-up' : undefined} />}
+                      <Icon name="chevronDown" size={11} className={on && sort.dir === 'asc' ? 'sv-up' : undefined} />
                     </button>
                     <button type="button" className="sv-th-more" aria-label={`${label(key)}: more`} onClick={(e) => headMenu(key, e.currentTarget)}>
                       <Icon name="more" size={13} />
