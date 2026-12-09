@@ -6,13 +6,14 @@ import { app } from 'electron';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_PREFS, loadPrefs, mergePrefs, type Prefs } from '../shared/prefs';
+import { cleanModules, type ModuleSwitches } from '../shared/life-modules';
 import type { AppSettings, ModelChoice, SettingsPatch, ThinkingLevel } from '../shared/types';
 import type { FolderChoice } from '../shared/project-folder';
 import { libraryKey } from './library-state';
 import { KeyedFile } from './vault-settings';
 import { KeyedQueue, writeFileAtomic } from './save-guard';
 import { ID_DIR } from '../shared/vault-home';
-import { joinPrefs, moveIn, sameValue, splitPrefs, VAULT_SETTING_KEYS } from '../shared/vault-settings';
+import { joinPrefs, moveIn, movePacksIn, sameValue, splitPrefs, VAULT_SETTING_KEYS } from '../shared/vault-settings';
 
 export interface CurrentVault {
   path: string;
@@ -79,6 +80,19 @@ function cleanChoice(value: unknown): ModelChoice | null {
   if (typeof v.model !== 'string' || !v.model || v.model.length > 200 || /[\u0000-\u001f]/.test(v.model)) return null;
   const reasoning = typeof v.reasoning === 'string' && (LEVELS as string[]).includes(v.reasoning) ? (v.reasoning as ThinkingLevel) : undefined;
   return { provider: v.provider, model: v.model, ...(reasoning ? { reasoning } : {}) };
+}
+
+/** The packs switched on or off in one change (3.1.1, 10 Dec 2026): only those go to the vault, merged there pack by
+ *  pack, so a PC that hasn't yet seen another PC's newest switch never switches it back. A pack id the app folds into
+ *  another (Memories into Family, life-modules.ts cleanModules) is written off in the vault once its pack is changed. */
+function packChanges(was: ModuleSwitches, now: ModuleSwitches, stored: unknown): ModuleSwitches {
+  const out: ModuleSwitches = {};
+  for (const id of new Set([...Object.keys(was ?? {}), ...Object.keys(now ?? {})])) if (!sameValue(was?.[id] ?? { on: false }, now?.[id] ?? { on: false })) out[id] = now?.[id] ?? { on: false };
+  if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+    const kept = cleanModules(stored);
+    for (const id of Object.keys(stored)) if (!(id in kept) && !(id in out)) out[id] = { on: false };
+  }
+  return out;
 }
 
 export class SettingsStore {
@@ -150,7 +164,10 @@ export class SettingsStore {
   /** The preferences put together: this PC's, then the person's, then the open vault's; the daily notes' from the vault. */
   private combine(): void {
     const vault = this.vaultFile?.values() ?? {};
-    this.data.prefs = loadPrefs(joinPrefs(this.pcPrefs, this.personal?.values() ?? {}, vault));
+    // Which packs are on follows the open vault (3.1.1, 10 Dec 2026): a vault that has none on shows none, never the
+    // last vault's or an old copy kept here.
+    const fromVault = this.vaultFile && vault.modules === undefined ? { ...vault, modules: DEFAULT_PREFS.modules } : vault;
+    this.data.prefs = loadPrefs(joinPrefs(this.pcPrefs, this.personal?.values() ?? {}, fromVault));
     for (const key of VAULT_SETTING_KEYS) if (typeof vault[key] === 'string' && (vault[key] || key !== 'dailyFormat')) this.data[key] = vault[key] as string;
     // The base from now on: what is in use (a value missing from a file falls back to it, as settings.json keeps it).
     this.pcPrefs = this.data.prefs;
@@ -181,13 +198,31 @@ export class SettingsStore {
         mine[k] = this.data[k];
         defaults[k] = DEFAULTS[k];
       }
+      // Packs come in on their own, below (from the person's list, packs on only), never from this PC's copy, which
+      // may be another vault's.
+      delete mine.modules;
       const { doc } = moveIn(this.vaultFile.doc, 'settings', mine, defaults, this.lastChanged, this.device());
       await this.vaultFile.adopt(doc).catch(() => false);
       this.data.moved = { ...this.data.moved, vaults: { ...(this.data.moved?.vaults ?? {}), [key]: new Date().toISOString() } };
     }
+    await this.bringPacks();
     this.combine();
     await this.save().catch(() => undefined);
     return JSON.stringify([this.data.prefs, this.data.dailyFolder, this.data.dailyFormat, this.data.dailyTemplate]) !== before;
+  }
+
+  /** The packs this PC had on before they followed the vault (3.1.1, 10 Dec 2026; kept in personal.json, which nothing
+   *  carries between PCs in standalone Ironleaf) brought into the open vault: switched on there unless someone switched
+   *  that pack on or off in the vault since, never switched off; a second PC's list adds to the first's. Each time a
+   *  vault opens (nothing changes once they are in): a vault whose settings were reset gets them back. personal.json's
+   *  copy is left as it is and no longer read. */
+  private async bringPacks(): Promise<void> {
+    const entry = this.personal?.doc.keys.modules;
+    if (!this.vaultFile || !entry) return;
+    const { doc, taken } = movePacksIn(this.vaultFile.doc, 'settings', entry.value, entry.at, this.device());
+    if (!taken.length) return;
+    await this.vaultFile.adopt(doc).catch(() => false);
+    this.log(`Ironleaf switched on ${taken.length === 1 ? 'a pack' : `${taken.length} packs`} this PC had on (${taken.join(', ')}): packs now follow the vault.`);
   }
 
   /** Read again what may have changed elsewhere: the vault's settings (another PC, through OneDrive) and the person's (the
@@ -274,6 +309,7 @@ export class SettingsStore {
         if (sameValue(was.vault.hidden, parts.vault.hidden)) delete parts.vault.hidden;
         if (sameValue(was.personal.hidden, parts.personal.hidden)) delete parts.personal.hidden;
       }
+      if (parts.vault.modules) parts.vault.modules = packChanges(this.data.prefs.modules, next.modules, this.vaultFile?.values().modules);
       Object.assign(vaultChanges, parts.vault);
       personalChanges = parts.personal;
       this.data.prefs = next;

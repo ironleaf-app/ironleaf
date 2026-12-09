@@ -13,6 +13,8 @@ export interface RoomStat {
   /** What a click does; without it the tile is a plain figure. */
   run?(): void;
   title?: string;
+  /** A tile that filters the page below says whether its filter is on (3.1.1, 10 Dec 2026): left out, it is a plain way in. */
+  pressed?: boolean;
 }
 
 export function RoomStats({ items, label }: { items: (RoomStat | null | false | undefined)[]; label: string }) {
@@ -32,7 +34,7 @@ export function RoomStats({ items, label }: { items: (RoomStat | null | false | 
           </>
         );
         return s.run ? (
-          <button key={s.label} type="button" className={cls} title={s.title} onClick={s.run}>
+          <button key={s.label} type="button" className={cls} title={s.title} aria-pressed={s.pressed === undefined ? undefined : s.pressed} onClick={s.run}>
             {body}
           </button>
         ) : (

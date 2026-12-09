@@ -10,18 +10,74 @@ import { showError } from '../../state/store';
 
 const moveLines = (p: TidyPreview) => p.moves.reduce((n, m) => n + m.text.split('\n').filter((l) => l.trim()).length, 0);
 
-function SaidList({ said }: { said: string[] }) {
-  if (!said.length) return null;
+/** What only the person can settle, by its kind (the words project-tidy.ts writes). A gone-by date reads as its words
+ *  and its day; anything else keeps its sentence. */
+const KINDS = ['Dates to confirm', 'Too long to scan', 'These say the same thing'] as const;
+type SaidItem = { kind: string; what: string; when: string };
+function readSaid(s: string): SaidItem {
+  const kind = KINDS.find((k) => s.startsWith(`${k}: `)) ?? '';
+  const rest = kind ? s.slice(kind.length + 2) : s;
+  const date = kind === 'Dates to confirm' ? /^“([\s\S]*)” was (\S+) and has no status saying it happened\.?$/.exec(rest) : null;
+  return date ? { kind, what: date[1], when: date[2] } : { kind, what: rest, when: '' };
+}
+type SaidGroup = { name: string; items: SaidItem[] };
+/** Groups in first-seen order: by project for every project at once, by kind for one project. */
+function groupSaid(rows: { group: string; text: string }[]): SaidGroup[] {
+  const out = new Map<string, SaidItem[]>();
+  for (const r of rows) {
+    const item = readSaid(r.text);
+    const name = r.group || item.kind || 'Other';
+    out.set(name, [...(out.get(name) ?? []), item]);
+  }
+  return [...out].map(([name, items]) => ({ name, items }));
+}
+
+/** How many rows show before "Show all": enough to see what kind of thing it is, never a wall. */
+const FOLD = 6;
+
+function SaidList({ groups, byKind }: { groups: SaidGroup[]; byKind: boolean }) {
+  const [open, setOpen] = useState(false);
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
+  if (!total) return null;
+  let budget = open ? Infinity : FOLD;
+  // Folded, the first rows spread over the groups (one each when there are many), so every group is seen.
+  const each = open ? Infinity : groups.length === 1 ? FOLD : Math.max(1, Math.min(3, Math.floor(FOLD / groups.length)));
   return (
-    <div className="tidy-said">
-      <h3>Only you can settle these</h3>
-      <p className="hint">Tidy leaves these exactly as they are.</p>
-      <ul>
-        {said.map((s, i) => (
-          <li key={i}>{s}</li>
-        ))}
-      </ul>
-    </div>
+    <section className="tidy-said" aria-label="Only you can settle these">
+      <h3>
+        Only you can settle these <span className="tidy-count">{total}</span>
+      </h3>
+      <p className="hint">Tidy leaves these exactly as they are. A date to confirm has gone by with no status saying it happened.</p>
+      <div className="tidy-said-groups">
+        {groups.map((g) => {
+          const shown = g.items.slice(0, Math.max(0, Math.min(each, budget)));
+          budget -= shown.length;
+          return (
+            <div className="tidy-said-group" key={g.name} data-folded={shown.length < g.items.length ? '1' : undefined}>
+              <h4>
+                <span className="tidy-said-name">{g.name}</span> <span className="tidy-count">{g.items.length}</span>
+              </h4>
+              {shown.length > 0 && (
+                <ul>
+                  {shown.map((it, i) => (
+                    <li key={i}>
+                      {!byKind && it.kind && it.kind !== 'Dates to confirm' && <span className="tidy-said-kind">{it.kind}</span>}
+                      <span className="tidy-said-what">{it.what}</span>
+                      {it.when && <span className="tidy-said-when">{it.when}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {total > FOLD && (
+        <button type="button" className="button quiet tidy-said-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Show fewer' : `Show all ${total}`}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -75,7 +131,7 @@ export function TidyDialog({ path, onClose, onTidied }: { path: string; onClose(
             ) : (
               <p>Nothing needs to move in this project just now.</p>
             )}
-            <SaidList said={preview.said} />
+            <SaidList groups={groupSaid(preview.said.map((text) => ({ group: '', text })))} byKind />
           </>
         )}
         <div className="dialog-actions">
@@ -134,7 +190,7 @@ export function TidyAllDialog({ onClose, onTidied }: { onClose(): void; onTidied
         ) : (
           <p>Every project is tidy just now.</p>
         )}
-        {!!rows?.length && <SaidList said={[...new Set(rows.flatMap((r) => r.said.map((s) => `${r.name}: ${s}`)))]} />}
+        {!!rows?.length && <SaidList groups={groupSaid([...new Map(rows.flatMap((r) => r.said.map((text) => [`${r.name}\n${text}`, { group: r.name, text }] as const))).values()])} byKind={false} />}
         <div className="dialog-actions">
           <button type="button" className="button" onClick={onClose}>
             Cancel

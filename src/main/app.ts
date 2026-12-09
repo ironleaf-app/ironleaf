@@ -61,6 +61,7 @@ import { Recovery } from './recovery';
 import { NoteSuggestions } from './suggestions';
 import { askerWords, ChangeSetStore } from './change-sets';
 import { changeSetSummary } from '../shared/change-sets';
+import { fitToWorkArea, sameRect } from '../shared/window-bounds';
 import { cleanAuthor, type VersionAuthor } from '../shared/versions';
 import { isMachineryTop, movedFolder, movedFolderList, type MachineryCtx } from '../shared/fewer-folders';
 import { SettingsStore } from './settings';
@@ -6041,10 +6042,29 @@ reminders. */
       const y = n(v.y);
       // Its top-left corner area on a screen that is still there (a screen may have been unplugged).
       const onScreen = x !== null && y !== null && screen.getAllDisplays().some((d) => x + 100 > d.workArea.x && x < d.workArea.x + d.workArea.width - 100 && y >= d.workArea.y - 8 && y < d.workArea.y + d.workArea.height - 60);
-      return { ...(onScreen ? { x: x!, y: y! } : {}), width, height, maximized: v.maximized === true };
+      return { ...fitWindowBounds({ ...(onScreen ? { x: x!, y: y! } : {}), width, height }), maximized: v.maximized === true };
     } catch {
-      return fallback;
+      return { ...fitWindowBounds(fallback), maximized: false };
     }
+  }
+  /** Whole inside one screen's usable area (3.1.1, 10 Dec 2026: a dialog's buttons sat under the Windows taskbar):
+   *  never taller or wider than the work area, moved back in where it hangs off an edge. A first window is centred. */
+  function fitWindowBounds(b: { x?: number; y?: number; width: number; height: number }): { x?: number; y?: number; width: number; height: number } {
+    const areas = screen.getAllDisplays().map((d) => d.workArea);
+    if (!areas.length) return b;
+    const f = fitToWorkArea(b, b.x === undefined ? [screen.getPrimaryDisplay().workArea] : areas);
+    return { x: f.x, y: f.y, width: f.width, height: f.height };
+  }
+  /** A shown window put back inside its screen: on restore from maximised, and when a screen changes size, scale or
+   *  taskbar, or goes away. Maximised and full-screen windows are the system's to place. */
+  function keepOnScreen(w: BrowserWindow): void {
+    if (w.isDestroyed() || w.isMaximized() || w.isFullScreen() || w.isMinimized()) return;
+    const b = w.getBounds();
+    const f = fitToWorkArea(b, screen.getAllDisplays().map((d) => d.workArea));
+    if (sameRect(b, f)) return;
+    const min = w.getMinimumSize();
+    if (min[0] > f.width || min[1] > f.height) w.setMinimumSize(Math.min(min[0], f.width), Math.min(min[1], f.height));
+    w.setBounds({ x: f.x, y: f.y, width: f.width, height: f.height });
   }
   let windowSaveTimer: NodeJS.Timeout | undefined;
   function rememberWindow(w: BrowserWindow): void {
@@ -6104,8 +6124,9 @@ reminders. */
       ...(place.x !== undefined ? { x: place.x, y: place.y } : {}),
       width: place.width,
       height: place.height,
-      minWidth: 900,
-      minHeight: 600,
+      // A small laptop's work area may be under the usual least size: the window takes the area, never more.
+      minWidth: Math.min(900, place.width),
+      minHeight: Math.min(600, place.height),
       show: false,
       title: 'Ironleaf',
       // Cool white before the page paints (8.6.1): Bright's page and side bar, never the old cream, until the page
@@ -6137,6 +6158,15 @@ reminders. */
         }, 1500);
     });
     for (const e of ['resize', 'move', 'maximize', 'unmaximize'] as const) next.on(e as 'resize', () => rememberWindow(next));
+    // Back inside its screen when it comes back from maximised and when the screens change (3.1.1).
+    for (const e of ['restore', 'unmaximize'] as const) next.on(e as 'restore', () => setTimeout(() => keepOnScreen(next), 50));
+    const screensChanged = () => setTimeout(() => keepOnScreen(next), 200);
+    screen.on('display-metrics-changed', screensChanged);
+    screen.on('display-removed', screensChanged);
+    next.once('closed', () => {
+      screen.off('display-metrics-changed', screensChanged);
+      screen.off('display-removed', screensChanged);
+    });
     // Grow with the window: a new width can mean a new zoom (applied once the resize settles).
     let regrow: ReturnType<typeof setTimeout> | null = null;
     for (const e of ['resize', 'maximize', 'unmaximize'] as const)

@@ -6,6 +6,17 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.1.1 — 2026-12-10
+
+- 100% is now a little smaller: what 90% used to be. Every other size moves with it, and a size you chose keeps its name.
+- Packs follow the vault: a pack switched on, on one computer, is on everywhere the vault opens. Settings › Packs is redrawn with cards of one height, the switch in one place, packs that are on shown in green, and a band that offers the packs your notes already use.
+- A project's page is calmer: workstream cards share one shape, key dates and updates sit in fixed columns, highlighted rows have room inside them, cards show six rows and "All" instead of scrolling inside, the tabs stay on one row with a More tab, and the Overview's columns end together.
+- Today's banner fits every window: the greeting stays on one line, the areas sit in one row, and the day's numbers never run off the edge.
+- Dialogs keep their buttons in view, and the window always fits the screen's usable area, so a long Tidy no longer hides its Tidy button under the taskbar. Tidy groups what it found and shows six at first.
+- Notes open as quickly as in 3.0.6 again, and the references list is read only for notes that cite.
+- A page that could not show clears as soon as you move on, and filtering tiles show when they are on.
+- Diagrams use Mermaid 12, drawn as before.
+
 ## 3.1.0 — 2026-12-10
 
 - A new look on every page: raised cards, coloured section marks, role colours for late, due, meetings, risk and done, a gallery of eight looks in light and dark, and an app that grows with a wide window.

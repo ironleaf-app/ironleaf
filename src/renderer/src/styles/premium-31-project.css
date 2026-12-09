@@ -120,10 +120,11 @@
 /* The progress ring lives in the hero now: the status band below keeps the words (health, status, due, owner). */
 .pj-folio:has(.nv-hero[data-look='31']) .ly-status-band :is(.ly-ring-button, .ly-count-link) { display: none; }
 
-/* The project tabs (bug: the last tabs hid past the edge behind the fade): every tab shows, wrapping to a second
-   line on a narrow window instead of scrolling out of sight. Pills with their counts, the open one filled. */
+/* The project tabs (bug: the last tabs hid past the edge behind the fade): every tab is reachable on one row, the
+   ones that do not fit folded into a last "More" tab (3.1.1, 10 Dec 2026: wrapping to a second row read as clutter
+   at 1375 px). Pills with their counts, the open one filled. */
 .pj-stickhead .pt-bar[role='tablist'] {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   overflow: visible;
   mask-image: none;
   gap: var(--space-1);

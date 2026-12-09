@@ -69,8 +69,11 @@ test('the Overview is the ten-second read, each block ending in its tab', () => 
   assert.ok(ov.includes('All {n}'), 'the one All N link all blocks share');
   // Layout round 3: a roomy window (useRoomy, 1800x900 and up) shows each block whole in its own pane; a smaller
   // one keeps three rows each.
-  assert.ok(ov.includes('const cap = roomy ? 50 : 3;'), 'three rows a block, every row on a roomy window');
-  assert.ok(ov.includes('mine.slice(0, cap)') && ov.includes('kd.coming.slice(0, cap)'), 'next steps and key dates by that cap');
+  // 3.1 (10 Dec 2026): a roomy window shows six rows a block then All N; every row in a block that scrolled inside
+  // itself read as clutter in the screenshots (t311-premium judges it live).
+  assert.ok(ov.includes('const cap = roomy ? 6 : 3;'), 'three rows a block, six on a roomy window, then All N');
+  // 3.1 (10 Dec 2026): key dates fill the block's rows after the gone-by dates that ask (two coming at least).
+  assert.ok(ov.includes('mine.slice(0, cap)') && ov.includes('kd.coming.slice(0, comingCap)') && ov.includes('Math.max(2, cap - kd.asked.length)'), 'next steps and key dates by that cap');
   assert.ok(ov.includes('updates.slice(-cap)') && ov.includes('decisions.slice(0, cap)'), 'the latest updates and decisions by that cap');
   assert.ok(ov.includes('openRisksRanked(p)'), 'open risks by rank');
   const ovDate = t.slice(t.indexOf('function OvDateRow'), t.indexOf('function OvDateRow') + 1500);

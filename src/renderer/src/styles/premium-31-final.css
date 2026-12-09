@@ -113,3 +113,10 @@
   .pp-ov[data-pair="stack"] { display: block; columns: 2; column-gap: var(--space-5); }
   .pp-ov[data-pair="stack"] > * { break-inside: avoid; margin-bottom: var(--space-5); }
 }
+
+/* A room tile that filters the page shows when its filter is on (3.1.1, 10 Dec 2026, Templates by kind: with every
+   template one kind, pressing the tile changed no row and gave no sign it had taken). */
+.app .rm31-stat.is-link[aria-pressed='true'] {
+  border-color: color-mix(in oklab, var(--st) 60%, var(--border));
+  background: color-mix(in oklab, var(--st) 12%, var(--bg-raised));
+}

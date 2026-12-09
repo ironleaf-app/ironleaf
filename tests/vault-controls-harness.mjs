@@ -259,6 +259,7 @@ export function loadCore(work) {
           `export { JournalService, registerJournal } from ${JSON.stringify(path.join(root, 'src/main/journal.ts'))};`,
           `export { QueryBlockService, registerQueryBlock } from ${JSON.stringify(path.join(root, 'src/main/query-block.ts'))};`,
           `export { TemplatePackService, registerTemplatePacks } from ${JSON.stringify(path.join(root, 'src/main/template-pack.ts'))};`,
+          `export { isPeriod, PERIOD_KEYS, periodPath, starterPeriodNote } from ${JSON.stringify(path.join(root, 'src/shared/periodic.ts'))};`,
         ].join('\n'),
       );
       const file = path.join(work, 'core.mjs');
@@ -839,6 +840,26 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     }
     return rel;
   });
+  // A week, month or year note (3.1.1, 10 Dec 2026): as app.ts's periodic:open, made from the small starter when missing.
+  // Without it "Open this week's note" got nothing back and opened an empty tab (t260's cmd/week-note).
+  if (typeof core.periodPath === 'function') {
+    on('periodic:open', async (period, iso) => {
+      if (!core.isPeriod(period)) throw new Error('That isn’t a week, month or year.');
+      const m = typeof iso === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim()) : null;
+      const day = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+      const keys = core.PERIOD_KEYS[period];
+      const prefs = settings.prefs ?? {};
+      const rel = core.periodPath(period, day, { folder: prefs[keys.folder], format: prefs[keys.format] });
+      if (!(await vault.any(rel))) {
+        const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+        if (dir && !(await vault.any(dir))) await vault.makeFolder(dir);
+        const dayNote = (d) => `${settings.dailyFolder || 'Daily'}/${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        await vault.create(rel, core.starterPeriodNote(period, day, dayNote));
+        await rescan(rel);
+      }
+      return rel;
+    });
+  }
   // The journal (3.1 wave B, 10 Dec 2026): the real service, as app.ts wires it. Without it Settings › Home cards'
   // journal rows read the view's settings off nothing and the page threw.
   if (typeof core.registerJournal === 'function') {

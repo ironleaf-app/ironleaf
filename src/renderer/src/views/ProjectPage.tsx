@@ -602,7 +602,13 @@ function ProjectShell({
     heroWatch.current = null;
     const head = el?.parentElement;
     if (!el || !head) return;
-    const ro = new ResizeObserver(() => head.style.setProperty('--pj-hero-h', `${el.offsetHeight}px`));
+    // 3.1.1 (10 Dec 2026): also how far below the head's top the standing line starts (the hero's margins
+    // included), so the head sticks with that line whole under the window's top bar, never clipped beneath it.
+    const ro = new ResizeObserver(() => {
+      head.style.setProperty('--pj-hero-h', `${el.offsetHeight}px`);
+      const below = el.nextElementSibling as HTMLElement | null;
+      if (below) head.style.setProperty('--pj-stick-y', `${Math.round(below.getBoundingClientRect().top - head.getBoundingClientRect().top)}px`);
+    });
     ro.observe(el);
     heroWatch.current = ro;
   }, []);

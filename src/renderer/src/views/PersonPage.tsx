@@ -1,7 +1,7 @@
 // A person's page (Job B, 29 Oct 2026, SPEC B; 8.7 w2b, 30 Oct 2026): who they are, what is between you, and one
 // timeline of the meetings you share, the promises either way, their projects and the notes that name them. Their
 // details change in their note; their note deletes to the Recycle Bin from here.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { spanWords } from '../../../shared/days';
 import { TASK_LINE } from '../../../shared/markdown';
 import { checkInDraft, nextMeetingWords, personRecordIdOfTab, personTimeline, type PersonAction, type PersonCard } from '../../../shared/people';
@@ -29,6 +29,7 @@ import * as Ws from '../state/workspace';
 import type * as W from '../state/workspace';
 import { EditorContext, Inline } from './project/Inline';
 import { PageTabs, TabFind, usePageTabs } from '../components/PageTabs';
+import { useOvMasonry } from './project/ovMasonry';
 import { PERSON_TABS, usePersonMemory, usePersonMemoryReady } from './personMemory';
 import '../styles/people-meetings.css';
 import '../styles/w2b.css';
@@ -142,6 +143,10 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
   const remembered = useMemo(() => (PERSON_TABS.some((t) => t.id === memory.section) ? memory.section : undefined), [memory.section]);
   const rememberTab = (tabId: string) => remember((m) => ({ ...m, section: tabId }));
   const { active, openTab, isMounted, focusSignal } = usePageTabs({ tabId: tab.id, pageKey: `person:${id}`, tabs: tabDefs, defaultTab: 'overview', section: tab.section, remembered, ready: memReady, remember: rememberTab });
+  // 3.1.1 (10 Dec 2026): the Overview's cards in balanced columns, each at its own height (no card ending in a hole
+  // beside a longer one), as a project's Overview.
+  const ppOv = useRef<HTMLDivElement>(null);
+  useOvMasonry(ppOv, active === 'overview', `${id}:${card?.youOweItems.length ?? 0}:${card?.owesYouItems.length ?? 0}:${card?.projects.length ?? 0}:${timeline.length}`);
   // The page scrolls in the frame's scroller, as its siblings do (a1, 6 Nov 2026: a long page overflowed
   // the pane with no scroller, its Timeline unreachable). Every branch brings the wrapper, as PeoplePage does.
   if (failed) return (<div className="nv-page-scroll"><div className="nv-page"><PageHead icon="person" title="Person" lead="Their card could not be read just now." /><EmptyState size="panel" icon="people" title="Couldn't check" line={failed} action={{ label: 'Try again', run: () => setAttempt((a) => a + 1) }} /></div></div>);
@@ -314,7 +319,7 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
                 bare ? (
                   <p className="vsub">Nothing with {card.name} yet.</p>
                 ) : (
-                  <div className="pp-ov">
+                  <div className="pp-ov" ref={ppOv}>
                     <section className="pj-ov-block" aria-label="You owe">
                       {card.youOweItems.length > 0 ? (
                         <>

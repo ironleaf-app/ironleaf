@@ -811,8 +811,10 @@ test('opening a newly saved application does not show a false missing page', { t
     return !!row;
   })()`);
   if (!onSidebar) await openPack(h, label);
+  // 3.1.1 (10 Dec 2026): an empty Career opens on the 3.1 first-use band (views/modules/RoomStart.tsx), whose starter
+  // buttons carry a bold title over a line of words, so the door is "Add an application" read from the starter's title.
   const add = `[...document.querySelectorAll('main button')].find((b) =>
-    !b.disabled && b.getClientRects().length && /^(Add your first application|Add an application|New application|Save an application)$/.test(b.textContent.trim().replace(/^\\+\\s*/, '')))`;
+    !b.disabled && b.getClientRects().length && /^(Add your first application|Add an application|New application|Save an application)$/.test(((b.classList.contains('rs31-starter') && b.querySelector('b')?.textContent) || b.textContent).trim().replace(/^\\+\\s*/, '')))`;
   assert.ok(await waitFor(h, `!!(${add})`, 10000), 'Career can add an application');
   await h.browser.ev(`(${add}).click()`);
   assert.ok(await waitFor(h, '!!document.querySelector("#rf-role")', 5000), 'the application form opens');
@@ -934,6 +936,11 @@ const EXPECT = {
   'new-flow': 'automations',
   // Locked without setup: the page honestly offers setup, with no audit words yet.
   'secrets-activity': 'locked',
+  // 3.1.1 (10 Dec 2026): week, month and year notes came in 3.1 (src/shared/periodic.ts); each opens its own note, named
+  // by the default formats: "2026-W50" headed "Week 50, 2026", "2026-12" and "2026".
+  'week-note': 'week',
+  'month-note': `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`,
+  'year-note': String(new Date().getFullYear()),
 };
 
 async function openNoteByName(h, name) {

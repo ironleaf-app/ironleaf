@@ -1,0 +1,194 @@
+/* Settings › Packs, 3.1.1 (10 Dec 2026; components/ModulesSettings.tsx). Feedback on 3.1.0: cards in a row had
+   different heights, the switches sat at different heights, a lone card trailed at the end and the hint lines made a
+   ragged wall. Now: the packs sit straight on the page (no card around the cards), every card in a row is the row's
+   height, each card has one shape (glyph, name and parts, switch, all on the top line; its line under; a foot pinned
+   to the bottom), packs that are on read as on at a glance, and a quiet "how packs work" tile takes the cells the last
+   row leaves over. Words wrap; nothing is cut with dots. */
+
+.app .settings-page .settings-card[data-section='packs'] {
+  max-inline-size: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The packs your notes already use, off on this computer: said plainly, one button turns them on. */
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+  margin-bottom: var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--border));
+  border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--accent) 7%, var(--bg-raised));
+  box-shadow: var(--card-31-shadow);
+}
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--r-3);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest-words { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest-words > strong { font-size: var(--fs-card); font-weight: 650; color: var(--text-strong); line-height: 1.3; }
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest-words > span:not(.ms-suggest-chips) { font-size: var(--fs-md); color: var(--text-muted); line-height: 1.45; }
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  color: var(--text-strong);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest-chip:hover { border-color: var(--accent-text); }
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest-chip svg { color: var(--accent-text); }
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest-count { color: var(--text-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.app .settings-page .settings-card[data-section='packs'] .ms-suggest-all { align-self: center; white-space: nowrap; }
+
+/* The grid: rows stretch every card to the row's height; an open card takes a whole row, the rest close up. */
+.app .settings-page .settings-card[data-section='packs'] .ms-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  grid-auto-flow: row dense;
+  align-items: stretch;
+  gap: var(--space-3);
+  max-width: none;
+}
+.app .settings-page .settings-card[data-section='packs'] .ms-list > .packrow {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  align-self: stretch;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.app .settings-page .settings-card[data-section='packs'] .ms-list > .packrow:hover { border-color: var(--border-strong); box-shadow: var(--sh-raise-hover); }
+.app .settings-page .settings-card[data-section='packs'] .ms-list > .packrow:focus-within { border-color: var(--accent-text); }
+.app .settings-page .settings-card[data-section='packs'] .ms-list > .packrow.is-open { grid-column: 1 / -1; background: var(--bg-raised); }
+
+/* One top line on every card: glyph, words, switch. The switch keeps the same spot (top right) whatever the words do. */
+.app .settings-page .settings-card[data-section='packs'] .packrow-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--space-3);
+}
+.app .settings-page .settings-card[data-section='packs'] .packrow-top > .gtile {
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--r-3);
+  background: var(--bg-soft);
+  color: var(--text-muted);
+}
+.app .settings-page .settings-card[data-section='packs'] .packrow-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.app .settings-page .settings-card[data-section='packs'] .packrow-words .ms-pack-heading { min-block-size: 1.5rem; flex-wrap: wrap; row-gap: 0; }
+.app .settings-page .settings-card[data-section='packs'] .packrow-words .nm { font-size: var(--fs-body); font-weight: 650; color: var(--text-strong); white-space: normal; overflow: visible; }
+.app .settings-page .settings-card[data-section='packs'] .packrow-words .ds { font-size: var(--fs-small); line-height: 1.45; color: var(--text-muted); overflow-wrap: break-word; }
+.app .settings-page .settings-card[data-section='packs'] .packrow-ctl { margin: 0; align-self: start; min-block-size: 1.5rem; display: flex; align-items: center; }
+
+/* The foot, pinned to the card's bottom so the feet of a row line up: why the notes would use it, or Open. */
+.app .settings-page .settings-card[data-section='packs'] .packrow-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.app .settings-page .settings-card[data-section='packs'] .packrow-foot .ms-offer {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--text);
+}
+.app .settings-page .settings-card[data-section='packs'] .packrow-foot .ms-offer > svg { flex: none; margin-top: var(--space-0); color: var(--accent-text); }
+.app .settings-page .settings-card[data-section='packs'] .packrow-foot .ms-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+/* On reads as on: a green-tinted card, a green edge and a filled glyph. */
+.app .settings-page .settings-card[data-section='packs'] .ms-list > .packrow.is-on {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
+  background: color-mix(in oklab, var(--accent) 6%, var(--bg-raised));
+}
+.app .settings-page .settings-card[data-section='packs'] .ms-list > .packrow.is-on .packrow-top > .gtile { background: var(--accent); color: var(--on-accent); }
+.app .settings-page .settings-card[data-section='packs'] .ms-list > .packrow.is-on .packrow-foot { border-top-color: color-mix(in oklab, var(--accent) 25%, var(--border)); }
+
+/* An open card: its details in columns across the row. */
+.app .settings-page .settings-card[data-section='packs'] .packrow-open { padding: var(--space-2) 0 0; border-top: 1px solid var(--border); }
+.app .settings-page .settings-card[data-section='packs'] .packrow-open .ms-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+.app .settings-page .settings-card[data-section='packs'] .packrow-open .ms-part-help { grid-column: 1 / -1; }
+
+/* The tile that fills the last row's spare cells. */
+.app .settings-page .settings-card[data-section='packs'] .ms-fill {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-4);
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+}
+.app .settings-page .settings-card[data-section='packs'] .ms-fill > svg { flex: none; color: var(--accent-text); }
+.app .settings-page .settings-card[data-section='packs'] .ms-fill strong { color: var(--text-strong); font-weight: 600; }
+.app .settings-page .settings-card[data-section='packs'] .ms-list-empty { grid-column: 1 / -1; margin: 0; color: var(--text-muted); font-size: var(--fs-md); }
+
+@media (max-width: 720px) {
+  .app .settings-page .settings-card[data-section='packs'] .ms-suggest { grid-template-columns: auto minmax(0, 1fr); }
+  .app .settings-page .settings-card[data-section='packs'] .ms-suggest-all { grid-column: 1 / -1; justify-self: start; }
+}
+
+/* ── Card grids app-wide (3.1.1 sweep, 10 Dec 2026): a row's cards are the row's height and their lines line up ── */
+
+/* Settings › Look: each look card was stretched to its row, and the grid inside it shared the spare height between
+   its rows, so names and lines sat at different heights card to card. Now the picture, name and words stack from the
+   top and the tags sit on the card's bottom edge; the name line keeps one height with or without "In use". */
+.look-card { grid-template-rows: auto auto auto 1fr; align-content: start; }
+.look-card > .look-name-line { min-block-size: 1.5rem; align-items: center; }
+.look-card > .look-meta { align-self: end; }

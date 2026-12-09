@@ -57,7 +57,9 @@ async function mermaid() {
   const lib = await mermaidPromise;
   if (mermaidTheme !== key) {
     const series = [themeVariables.pie1, themeVariables.pie2, themeVariables.pie3, themeVariables.pie4, themeVariables.pie5].join(',');
-    lib.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', themeVariables: { ...themeVariables, darkMode: themeVariables.darkMode === 'true', xyChart: { plotColorPalette: series, backgroundColor: themeVariables.background, titleColor: themeVariables.textColor, xAxisLabelColor: themeVariables.textColor, yAxisLabelColor: themeVariables.textColor, xAxisTitleColor: themeVariables.textColor, yAxisTitleColor: themeVariables.textColor, xAxisLineColor: themeVariables.lineColor, yAxisLineColor: themeVariables.lineColor, xAxisTickColor: themeVariables.lineColor, yAxisTickColor: themeVariables.lineColor } }, fontFamily: 'Inter, Segoe UI, sans-serif' } as Parameters<typeof lib.initialize>[0]);
+    // Mermaid 12 (3.1.1): its new defaults (the ELK layout and the "neo" look) are set back to dagre and classic, so
+    // diagrams keep the shape and the app's colours they had; a note can still ask for another in its front matter.
+    lib.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', look: 'classic', layout: 'dagre', themeVariables: { ...themeVariables, darkMode: themeVariables.darkMode === 'true', xyChart: { plotColorPalette: series, backgroundColor: themeVariables.background, titleColor: themeVariables.textColor, xAxisLabelColor: themeVariables.textColor, yAxisLabelColor: themeVariables.textColor, xAxisTitleColor: themeVariables.textColor, yAxisTitleColor: themeVariables.textColor, xAxisLineColor: themeVariables.lineColor, yAxisLineColor: themeVariables.lineColor, xAxisTickColor: themeVariables.lineColor, yAxisTickColor: themeVariables.lineColor } }, fontFamily: 'Inter, Segoe UI, sans-serif' } as Parameters<typeof lib.initialize>[0]);
     mermaidTheme = key;
   }
   return lib;

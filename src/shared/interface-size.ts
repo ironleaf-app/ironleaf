@@ -34,9 +34,17 @@ export function autoFactor(width: unknown): number {
   return pts[pts.length - 1][1];
 }
 
-/** The zoom the window gets: the chosen size, times the width factor when "Grow with the window" is on. */
+/**
+ * 90% is the new 100% (3.1.1, 10 Dec 2026, feedback: "100% is too big, make 90% the new 100% standard"): every size
+ * the person picks is drawn at this base under the hood, so "100%" now looks like the old 90%, "110%" like the old 99%,
+ * and so on. The saved choice keeps its label (prefs.zoom 1 is still "100%"); only what each label draws changed. At
+ * 1280 the body text (--fs-body 15) is 13.5 px, still above 12.
+ */
+export const BASE_SIZE = 0.9;
+
+/** The zoom the window gets: the chosen size on the 90% base, times the width factor when "Grow with the window" is on. */
 export function windowZoom(chosen: unknown, autoSize: boolean, width: unknown): number {
-  return Math.round(nearestSize(chosen) * (autoSize ? autoFactor(width) : 1) * 100) / 100;
+  return Math.round(nearestSize(chosen) * BASE_SIZE * (autoSize ? autoFactor(width) : 1) * 100) / 100;
 }
 
 /** One size larger (+1), smaller (-1), or back to 100% (0); it stops at either end. */

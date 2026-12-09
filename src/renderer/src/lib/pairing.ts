@@ -286,6 +286,13 @@ function evaluateOne(c: HTMLElement, def: PairContainer, meetingWide: boolean): 
     // Prep asked off (or not yet loaded): through to the simulation, which stacks hole-free.
   }
   c.removeAttribute('data-layout');
+  // Balanced columns (3.1.1, 10 Dec 2026, the project Overview: views/project/ovMasonry.ts): each block drops into the
+  // shortest column, so the flow has no holes to stack away; the quiet blocks still fold.
+  if (c.dataset.masonry === '1') {
+    c.removeAttribute('data-pair');
+    const quiet = markQuiet(c, def);
+    return { sel: def.sel, mode: 'masonry', kids: pairs.length, quiet, holes: 0 };
+  }
   // Measure in the grid: below its breakpoint the container is not a grid and there is nothing
   // to decide; stacked, the attributes come off to measure, then the decision lands back.
   c.removeAttribute('data-pair');

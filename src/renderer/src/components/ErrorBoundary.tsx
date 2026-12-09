@@ -10,13 +10,17 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 type GuardKind = 'card' | 'page' | 'app';
 
+// 3.1.1 (10 Dec 2026): a guard follows its place. A tab keeps one page guard while the person moves on in it, so a page
+// that failed used to keep "This page couldn't show" over every place opened after it in that tab (Today, Inbox, a
+// note) until Try again was pressed. When `place` changes, a failed guard stands down and the new place draws.
+
 interface Caught {
   at: string;
   message: string;
   stack: string;
 }
 
-export class ErrorBoundary extends Component<{ children: ReactNode; kind: GuardKind; name?: string }, { failed: boolean; caught: Caught | null; copied: boolean }> {
+export class ErrorBoundary extends Component<{ children: ReactNode; kind: GuardKind; name?: string; place?: string }, { failed: boolean; caught: Caught | null; copied: boolean }> {
   state = { failed: false, caught: null as Caught | null, copied: false };
   private standing = false;
   static getDerivedStateFromError(): { failed: boolean } {
@@ -27,6 +31,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode; kind: GuardK
   }
   componentWillUnmount(): void {
     this.standing = false;
+  }
+  componentDidUpdate(prev: { place?: string }, was: { failed: boolean }): void {
+    // Only a guard that had already failed before the move stands down: a place that fails as it opens keeps its words.
+    if (this.state.failed && was.failed && prev.place !== this.props.place) this.setState({ failed: false, caught: null, copied: false });
   }
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error(`[neuralvault:${this.props.name ?? this.props.kind}]`, error);
@@ -117,9 +125,9 @@ export function CardGuard({ children, name }: { children: ReactNode; name?: stri
 }
 
 /** A page's main area's guard: a page that fails shows plain words with Try again instead of a blank window. */
-export function PageGuard({ children, name }: { children: ReactNode; name?: string }) {
+export function PageGuard({ children, name, place }: { children: ReactNode; name?: string; /** Where the tab is: a failed page gives way when it changes. */ place?: string }) {
   return (
-    <ErrorBoundary kind="page" name={name ?? 'page'}>
+    <ErrorBoundary kind="page" name={name ?? 'page'} place={place}>
       {children}
     </ErrorBoundary>
   );

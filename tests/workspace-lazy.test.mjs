@@ -16,7 +16,8 @@ test('views load with their route behind Suspense', () => {
     assert.match(ws, new RegExp(`const ${view} = lazy\\(\\(\\) => import\\(`), `${view} is lazy`);
   }
   assert.match(ws, /<Suspense fallback=\{<PageLoading label="Opening…"><CardsSkeleton cards=\{3\} \/><\/PageLoading>\}>/, 'a calm placeholder while a view loads');
-  assert.match(ws, /<PageGuard key=\{tab\.id\} name=\{tab\.type\}>[\s\S]*<Suspense/, 'a failing view still shows Try again (guard outside suspense)');
+  // 3.1.1 (10 Dec 2026): the guard also takes the tab's place, so a failed page gives way when the person moves on.
+  assert.match(ws, /<PageGuard key=\{tab\.id\} name=\{tab\.type\} place=\{`[^`]*tab\.type[^`]*tab\.path[^`]*`\}>[\s\S]*<Suspense/, 'a failing view still shows Try again (guard outside suspense)');
   assert.doesNotMatch(ws, /import \{ NoteView \} from/, 'no static NoteView');
   assert.doesNotMatch(ws, /import \{ CanvasView \} from/, 'no static CanvasView');
   assert.doesNotMatch(ws, /from '\.\.\/editor\/NoteEditor'/, 'the tab strip never loads the editor');

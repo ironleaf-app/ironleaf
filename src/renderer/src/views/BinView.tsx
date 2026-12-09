@@ -175,7 +175,9 @@ export function BinView({ tab }: { tab: W.TabState }) {
               <RoomStats
                 label="The Bin at a glance"
                 items={[
-                  { n: all.length, label: all.length === 1 ? 'Item' : 'Items', tone: 'note', run: () => setGroup('all') },
+                  // Everything again only while a kind is chosen (final2, 10 Dec 2026): with all showing, the tile pressed did
+                  // nothing (t152), so it stands as a plain count.
+                  { n: all.length, label: all.length === 1 ? 'Item' : 'Items', tone: 'note', run: activeGroup !== 'all' ? () => setGroup('all') : undefined },
                   { n: all.filter((g) => g.daysLeft <= 7).length, label: 'Gone within a week', tone: 'late' },
                   { n: Math.min(...all.map((g) => g.daysLeft)), label: 'Days until the next goes', tone: 'due' },
                 ]}
