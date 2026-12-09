@@ -132,6 +132,8 @@ export const FINANCE: RecordModule = {
         { key: 'category', kind: 'choice', options: [...BILL_CATEGORIES], initial: 'Other' },
         { key: 'account', kind: 'link', linkType: 'bank-account' },
         { key: 'project', kind: 'link', linkType: 'project' },
+        // Its supplier (3.1 rooms 2, link audit #34): a Suppliers record; the supplier's page lists its bills.
+        { key: 'supplier', kind: 'link', linkType: 'vendor' },
         { key: 'nickname', kind: 'text' },
         { key: 'autopay', kind: 'choice', options: ['No', 'Yes'], initial: 'No' },
         { key: 'status', kind: 'choice', options: ['Active', 'Paused', 'Cancelled'], initial: 'Active' },

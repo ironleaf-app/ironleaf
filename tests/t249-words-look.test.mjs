@@ -71,7 +71,8 @@ test('Today’s empty Meetings block carries its name', () => {
   const view = read('src/renderer/src/views/TodayView.tsx');
   // Layout round 2 (20 Nov 2026): the day's column always heads with Meetings; with none, its head and one quiet
   // line ("No meetings today"), New and Record under it.
-  const at = view.indexOf("th-meetings${hubDay.meetings.length ? '' : ' is-none'}");
+  // 3.1 (10 Dec 2026): the day's calendar events count as meetings too, so the quiet mark reads the combined count.
+  const at = view.indexOf("th-meetings${meetingsCount ? '' : ' is-none'}");
   assert.ok(at > 0, 'the empty meetings block is marked quiet');
   assert.ok(view.slice(at, at + 900).includes('Meetings') && view.slice(at, at + 1400).includes('No meetings today.'), 'it names itself Meetings and says there are none');
 });

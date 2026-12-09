@@ -11,6 +11,7 @@ import { choose, prompt } from '../components/Dialogs';
 import { FilterMenu } from '../components/FilterMenu';
 import { Icon, type IconName } from '../components/Icon';
 import { openMenu, type MenuItem } from '../components/Menu';
+import { RoomStats } from '../components/RoomStats';
 import { PageHead } from '../components/PageHead';
 import { PageEmpty, PageError, PageLoading, CardsSkeleton, TableSkeleton } from '../components/PageStates';
 import { showError, toast, useApp } from '../state/store';
@@ -380,7 +381,18 @@ export function AssetsPage() {
     >
       <main className="as-main">
         {/* The one page head (8.7 wave 2 round 3): Files and assets, Add files at right. */}
-        <PageHead
+        <PageHead className="rm31-head rm-assets"
+          icon="assets"
+          stats={listing && all.length > 0 ? (
+            <RoomStats
+              label="Files and assets at a glance"
+              items={[
+                { n: all.length, label: 'Files', tone: 'wait', run: () => setAssets({ section: { kind: 'all' }, selected: null }) },
+                counts.attachments > 0 && { n: counts.attachments, label: 'Kept with notes', tone: 'note', run: () => setAssets({ section: { kind: 'attachments' }, selected: null }) },
+                { n: kinds.filter((k) => (counts.kinds.get(k.id) ?? 0) > 0).length, label: 'Kinds', tone: 'meet' },
+              ]}
+            />
+          ) : undefined}
           title="Files and assets"
           lead={section.kind === 'brand' ? ((listing?.kits?.length ?? 0) > 1 ? 'Your brand kits: colours, fonts and logos, one per area or project.' : 'Your brand kit: colours, fonts and logos.') : `${sectionTitle(section)} · ${items.length.toLocaleString('en-AU')} ${items.length === 1 ? 'file' : 'files'}`}
           actions={section.kind !== 'brand' ? (

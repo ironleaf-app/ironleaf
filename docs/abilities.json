@@ -65,6 +65,24 @@
       "words": "One note per day, today’s a key away."
     },
     {
+      "id": "week-notes",
+      "group": "write",
+      "title": "Week notes",
+      "words": "One note per week to plan in, linked to its days."
+    },
+    {
+      "id": "month-notes",
+      "group": "write",
+      "title": "Month notes",
+      "words": "One note per month for goals and looking back."
+    },
+    {
+      "id": "year-notes",
+      "group": "write",
+      "title": "Year notes",
+      "words": "One note per year for themes and the big picture."
+    },
+    {
       "id": "note-templates",
       "group": "write",
       "title": "Note templates",
@@ -147,6 +165,42 @@
       "group": "write",
       "title": "Synced blocks",
       "words": "One block shown in several notes, changed everywhere at once."
+    },
+    {
+      "id": "outline-mode",
+      "group": "write",
+      "title": "Outline mode",
+      "words": "Every bullet a block: move it with what is under it, fold it, zoom in to it."
+    },
+    {
+      "id": "comments",
+      "group": "write",
+      "title": "Comments and mentions",
+      "words": "Comment on words in a note, reply, resolve, and @name a person."
+    },
+    {
+      "id": "write-in-place",
+      "group": "write",
+      "title": "Writing help in place",
+      "words": "Rewrite, shorten, expand, fix or translate the words you select, and keep or undo it."
+    },
+    {
+      "id": "mind-map",
+      "group": "write",
+      "title": "Mind map",
+      "words": "See a note’s headings and bullets as a map, and change them there."
+    },
+    {
+      "id": "media-embeds",
+      "group": "write",
+      "title": "Video and audio with time stamps",
+      "words": "Play a video or recording inside a note; time stamps play from their moment."
+    },
+    {
+      "id": "citations",
+      "group": "write",
+      "title": "Citations",
+      "words": "Cite your sources as you write, and a bibliography that keeps up."
     },
     {
       "id": "page-columns",
@@ -347,6 +401,24 @@
       "words": "The day’s work across every project."
     },
     {
+      "id": "plan-my-day",
+      "group": "projects",
+      "title": "Plan my day",
+      "words": "Pick today’s tasks, give each a rough length, and see if the day fits."
+    },
+    {
+      "id": "shut-down",
+      "group": "projects",
+      "title": "Shut down",
+      "words": "Close the day: tick what got done and move the rest to tomorrow."
+    },
+    {
+      "id": "find-tasks",
+      "group": "projects",
+      "title": "Find tasks in any note",
+      "words": "The jobs in a note, a selection or pasted text, checked by you before they are added."
+    },
+    {
       "id": "project-timeline",
       "group": "projects",
       "title": "Project timelines",
@@ -417,6 +489,12 @@
       "group": "find",
       "title": "Search everything",
       "words": "Inside notes too, with filters for kind and day."
+    },
+    {
+      "id": "replace-all",
+      "group": "find",
+      "title": "Find and replace in all notes",
+      "words": "Every change shown first, ticked one by one, and one Undo."
     },
     {
       "id": "picture-words",
@@ -503,6 +581,18 @@
       "words": "Speak and the words land where the cursor is."
     },
     {
+      "id": "voice-note",
+      "group": "capture",
+      "title": "Voice notes",
+      "words": "Record while you type; each line marks its moment to play back."
+    },
+    {
+      "id": "pop-out",
+      "group": "write",
+      "title": "Pop-out windows",
+      "words": "Any note or page in its own window, back after a restart."
+    },
+    {
       "id": "import-apps",
       "group": "capture",
       "title": "Import from other apps",
@@ -519,6 +609,42 @@
       "group": "capture",
       "title": "Open files from the PC",
       "words": "Markdown files from anywhere, opened where they sit."
+    },
+    {
+      "id": "book-highlights",
+      "group": "capture",
+      "title": "Book highlights",
+      "words": "A Kindle’s or Kobo reader’s highlights and notes, one note per book; again adds only new ones."
+    },
+    {
+      "id": "highlights-library",
+      "group": "find",
+      "title": "Highlights library",
+      "words": "Every highlight from notes, PDFs, books and clips, by colour, source and tag."
+    },
+    {
+      "id": "reading-list",
+      "group": "capture",
+      "title": "Reading list",
+      "words": "Links to read later and new posts from sites you follow, in a clean reader."
+    },
+    {
+      "id": "follow-feeds",
+      "group": "capture",
+      "title": "Follow sites",
+      "words": "A site’s new posts land in your reading list every couple of hours."
+    },
+    {
+      "id": "sketch-in-notes",
+      "group": "write",
+      "title": "Sketches in notes",
+      "words": "A drawing inside any note, shown in place; draw with a pen’s pressure beside it."
+    },
+    {
+      "id": "scanner",
+      "group": "capture",
+      "title": "Scan a page",
+      "words": "Square up a photo of a page and file it as a PDF or picture."
     },
     {
       "id": "private-notes",
@@ -639,6 +765,48 @@
       "group": "spark",
       "title": "Publish as a website",
       "words": "Chosen pages as a finished site, in a folder or on your own host."
+    },
+    {
+      "id": "journal",
+      "group": "write",
+      "title": "Journal with a prompt a day",
+      "words": "A rotating prompt for the day note, a writing streak and a year of days as a heatmap. Kept on this PC."
+    },
+    {
+      "id": "query-blocks",
+      "group": "organise",
+      "title": "Query blocks",
+      "words": "A live table, list, board or calendar of notes, tasks or typed lines inside any note, from a few plain rules."
+    },
+    {
+      "id": "typed-lines",
+      "group": "write",
+      "title": "Typed lines",
+      "words": "Any line can be a small record: “idea:: a herb shelf [cost:: 40]”, listed by query blocks across your notes."
+    },
+    {
+      "id": "ai-fields",
+      "group": "spark",
+      "title": "AI fields",
+      "words": "A query column your AI fills from each note, like a 12-word summary or a category, only when you press Fill. Kept in the note."
+    },
+    {
+      "id": "buttons",
+      "group": "organise",
+      "title": "Buttons in notes",
+      "words": "A button in a note that runs a command, starts a note from a template or adds a task."
+    },
+    {
+      "id": "rules",
+      "group": "organise",
+      "title": "Rules",
+      "words": "When a tagged task is ticked, add a line to a note; when a note is made in a folder, give it a template. Local, with an off switch."
+    },
+    {
+      "id": "templates-gallery",
+      "group": "write",
+      "title": "Templates gallery",
+      "words": "Ready-made templates to add in one click, and packs of templates to share or bring in."
     },
     {
       "id": "pack-health",

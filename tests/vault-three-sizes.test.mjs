@@ -447,9 +447,11 @@ async function walk(size) {
       assert.ok(m.folioW !== null && m.folioW / W >= SHARE[W].folio, `${tag}: the folio joins the rooms (stood ${m.folioW}px, needs ${SHARE[W].folio} of ${W})`);
     }
     if (p.id === 'graph') {
+      // 3.1 (10 Dec 2026): 3.1 notes part 2 (428bf2dc) frames the picture as a raised, rounded card with a var(--space-4)
+      // gutter inside .nj-graph-body, so the canvas fills the body's padded inner box, not its outer edge.
       const g = await h.browser.ev(`(() => {
         const cr = document.querySelector('.bg-canvas')?.getBoundingClientRect();
-        const br = document.querySelector('.nj-graph-body')?.getBoundingClientRect();
+        const br = (() => { const b = document.querySelector('.nj-graph-body'); if (!b) return null; const r = b.getBoundingClientRect(), s = getComputedStyle(b); return { width: r.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), height: r.height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) }; })();
         return { fill: cr && br ? Math.abs(cr.width - br.width) <= 2 && Math.abs(cr.height - br.height) <= 2 : false, count: window.__nvBrainGraph ? window.__nvBrainGraph.snapshot().count : 0 };
       })()`);
       assert.ok(g.count > 40, `${tag}: the vault draws (${g.count} points)`);

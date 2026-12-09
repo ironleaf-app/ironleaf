@@ -5,7 +5,7 @@ import type { PluginCommandView } from '../../../shared/plugins';
 import { fileHitsSection } from './FileHits';
 import { Icon, type IconName } from './Icon';
 import { openMenu } from './Menu';
-import { fuzzyFilter, fuzzyFilterLower } from '../lib/fuzzy';
+import { fuzzyFilter, fuzzyFilterLower, pagesFirst, strongerFirst } from '../lib/fuzzy';
 import { formatHotkey } from '../lib/hotkeys';
 import * as A from '../state/actions';
 import { draftInChat, sendChat } from '../state/chat';
@@ -15,6 +15,8 @@ import { getWorkspace } from '../state/layout';
 import { showError, toast, useApp } from '../state/store';
 import { pluginCommands } from '../state/plugins';
 import { Picker, type PickerItem } from './Picker';
+import { DemoInside, ImportApps, PathCard, type ImportApp } from './FirstRun';
+import { VaultMark } from '../panels/Places';
 import { DOCS_FOLDER, isDocNote } from '../../../shared/doc-file';
 import { modulesOn } from '../../../shared/life-modules';
 import { openTypePage, newNoteOfType, useNoteTypes } from '../state/noteTypes';
@@ -204,8 +206,8 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
   return (
     <Picker
       placeholder="Ask or find anything…"
-      items={(q) => [
-        ...modeRows(q),
+      items={(q) => {
+        const commandRows: PickerItem[] = [
         ...fuzzyFilter(q.trim() ? [...matchable, ...aliasRows] : matchableOrdered, q, (r) => (r.kind === 'command' ? r.cmd.name : r.name), 80).map((r) => {
           if (r.kind !== 'command') return { id: r.id, section: 'Commands', label: r.name, icon: r.icon, detail: r.detail, hint: '↵ open' };
           const keys = hotkeyOf(r.cmd);
@@ -213,8 +215,8 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
         }),
         ...fuzzyFilter(extra, q, (c) => `${c.title} ${c.pluginName}`, 20).map((c) => ({ id: `plugin:${c.pluginId}:${c.commandId}`, section: 'Commands', label: c.title, icon: 'command' as const, detail: c.pluginName })),
         ...goRows(q),
-        ...pages(q),
-        ...(q.trim() ? fuzzyFilter(linkedFiles, q, (file) => file.rel, 6).map((file): PickerItem => {
+        ];
+        const pageRows = strongerFirst(q, pages(q), q.trim() ? fuzzyFilter(linkedFiles, q, (file) => file.rel, 6).map((file): PickerItem => {
           const saved = isViewPath(file.rel);
           return {
             id: `page:${file.rel}`,
@@ -223,8 +225,10 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
             label: saved ? viewName(file.rel) : file.rel.split('/').pop()!.replace(/\.canvas$/i, ''),
             detail: file.rel,
           };
-        }) : []),
-      ]}
+        }) : [], (row) => String(row.label));
+        const label = (row: PickerItem) => (typeof row.label === 'string' ? row.label : '');
+        return [...modeRows(q), ...(pagesFirst(q, commandRows.map(label), pageRows.map(label)) ? [...pageRows, ...commandRows] : [...commandRows, ...pageRows])];
+      }}
       extraRow={(q) => {
         // Joined to the search (8.7 w2c): the typed words jump into full search.
         const words = q.trim();
@@ -321,29 +325,46 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
   );
 }
 
-export function Welcome({ recent, onPick, onOpenRecent, error }: { recent: string[]; onPick(): void; onOpenRecent(path: string): void; error: string | null }) {
+export function Welcome({ recent, onPick, onOpenRecent, onDemo, onBring, error }: { recent: string[]; onPick(): void; onOpenRecent(path: string): void; onDemo(): void; onBring(app: ImportApp, at: HTMLElement): void; error: string | null }) {
   // Choosing, not failing (t156, 9 Nov 2026): with no reason known there is no failure to claim — the person
-  // picks their folder, or makes a new one in the window (its picker allows it).
+  // picks their folder, or makes a new one in the window (its picker allows it). 3.1 (9 Dec 2026, the first five
+  // minutes): three ways in, side by side — see the demo, bring notes from the app used now, or start with a folder.
   return (
-    <div className="welcome">
-      <h1>Ironleaf</h1>
-      {error ? (
-        <>
+    <div className="welcome fr-welcome">
+      <header className="fr-welcome-head">
+        <span className="fr-welcome-mark" aria-hidden="true"><VaultMark size={64} /></span>
+        <h1>Ironleaf</h1>
+        <p className="fr-welcome-tag">Notes, projects, meetings and people in one calm place. Plain files on this PC, yours for good.</p>
+      </header>
+      {error && (
+        <div className="fr-welcome-error" role="alert">
           <p>Ironleaf couldn’t open your notes folder.</p>
           <p className="notice">{error}</p>
-        </>
-      ) : (
-        <p>Your notes live in a folder on this PC. Choose it here, or make a new one in the window that opens.</p>
+        </div>
       )}
-      <button className="button primary large" onClick={onPick}>
-        Choose a folder of notes
-      </button>
+      <div className="fr-paths is-welcome">
+        <PathCard tone="demo" icon="sparkle" step="See it first" title="Try the demo" words="A small studio’s week, ready in a second: Today, a project at risk, two meetings and the people in them.">
+          <DemoInside />
+          <button type="button" className="button primary large" onClick={onDemo}>Open the demo</button>
+        </PathCard>
+        <PathCard tone="bring" icon="download" step="Move in" title="Bring my notes" words="From the app you use now. Links, folders and tasks come with them, and you see what comes in first.">
+          <ImportApps compact onPick={onBring} />
+        </PathCard>
+        <PathCard tone="start" icon="folder" step="Start fresh" title="Start with a folder" words="Your notes live in a folder on this PC. Choose one you have, or make a new one in the window that opens.">
+          <ul className="fr-path-points">
+            <li><Icon name="check" size={13} /> Any folder of Markdown notes works as it is</li>
+            <li><Icon name="check" size={13} /> No account needed; sync and teams only if you want them</li>
+            <li><Icon name="check" size={13} /> Any text editor can still open every note</li>
+          </ul>
+          <button type="button" className="button primary large" onClick={onPick}>Choose a folder of notes</button>
+        </PathCard>
+      </div>
       {recent.length > 0 && (
         <div className="recent">
           <h3>Opened before</h3>
           {recent.map((v) => (
             <button key={v} className="tree-row" onClick={() => onOpenRecent(v)} title={v}>
-              {v}
+              <Icon name="folder" size={14} /> {v}
             </button>
           ))}
         </div>

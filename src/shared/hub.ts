@@ -19,6 +19,7 @@ import { isRecordProps } from './module-records';
 import type { Hideable, Prefs } from './prefs';
 import { parseReminderLine, type ReminderItem } from './reminders';
 import { readDay } from './today';
+import { heldBack, plannedBy } from './task-plan';
 import type { TaskSource } from './unified-tasks';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -152,7 +153,14 @@ const DUE_MARKS: { re: RegExp; day(m: RegExpExecArray, ref: Date): string | null
 /** Other marks community task formats put on a line, read but not shown in the words (21 Oct 2026, gap G24): when it
  *  was done (✅), scheduled (⏳), starts (🛫), was made (➕) or cancelled (❌), its priority (🔺 ⏫ 🔼 🔽 ⏬) and a repeat
  *  (🔁 every week). */
-const QUIET_MARKS = [/\s*[✅⏳🛫➕❌]\uFE0F?\s*\d{4}-\d{2}-\d{2}/gu, /\s*(?:🔺|⏫|🔼|🔽|⏬)\uFE0F?/gu, /\s*🔁\uFE0F?\s*every\b[^📅⏳🛫➕✅❌#^\[]*/gu];
+const QUIET_MARKS = [
+  /\s*[✅⏳🛫➕❌]\uFE0F?\s*\d{4}-\d{2}-\d{2}/gu,
+  /\s*(?:🔺|⏫|🔼|🔽|⏬)\uFE0F?/gu,
+  /\s*🔁\uFE0F?\s*every\b[^📅⏳🛫➕✅❌⏱#^\[]*/gu,
+  // 3.1 (9 Dec 2026): a rough length (⏱ 45m) and time spent ([spent:: 25m]), src/shared/task-plan.ts.
+  /\s*⏱\uFE0F?\s*\d{1,3}\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?)(?:\s*\d{1,2}\s*(?:m|min|mins|minutes?))?(?![\p{L}])/giu,
+  /\s*\[spent::[^\]]*\]/giu,
+];
 
 function fromWritten(text: string, ref: Date): string | null {
   const r = readDay(text, ref);
@@ -347,6 +355,13 @@ export function groupDue(tasks: DueTask[], reminders: ReminderItem[], now: numbe
   }
   const undated: DueTask[] = [];
   for (const t of tasks) {
+    // 3.1 (9 Dec 2026, src/shared/task-plan.ts): a task that starts or is planned for a later day, or is for some day,
+    // stays off Today until then; one planned for today (⏳) with no due day lists under Today.
+    if (heldBack(t.text, today)) continue;
+    if (!t.due && plannedBy(t.text, today)) {
+      groups.today.push({ kind: 'task', key: t.key, day: today, item: t });
+      continue;
+    }
     if (!t.due) undated.push(t);
     else {
       const n = daysApart(today, t.due);

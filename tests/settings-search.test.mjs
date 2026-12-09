@@ -150,7 +150,7 @@ test('every row written in Settings is in the index, in a section Settings has',
   assert.ok(Object.keys(sections).length >= 10);
   for (const e of S.SETTINGS_INDEX) assert.ok(sections[e.section], `${e.title}: no section ${e.section}`);
   const titles = new Set(S.SETTINGS_INDEX.map((e) => e.title));
-  const files = ['src/renderer/src/components/Settings.tsx', 'src/renderer/src/components/CaptureSettings.tsx', 'src/renderer/src/components/CaptureFlowsSettings.tsx', 'src/renderer/src/components/AgentsSettings.tsx', 'src/renderer/src/components/ConnectAiSettings.tsx', 'src/renderer/src/components/NoteTypesSettings.tsx', 'src/renderer/src/components/PrivacySettings.tsx', 'src/renderer/src/components/BackupSettings.tsx', 'src/renderer/src/components/ExternalSettings.tsx', 'src/renderer/src/components/PublishSettings.tsx'];
+  const files = ['src/renderer/src/components/Settings.tsx', 'src/renderer/src/components/CaptureSettings.tsx', 'src/renderer/src/components/CaptureFlowsSettings.tsx', 'src/renderer/src/components/CaptureInSettings.tsx', 'src/renderer/src/components/AgentsSettings.tsx', 'src/renderer/src/components/ConnectAiSettings.tsx', 'src/renderer/src/components/NoteTypesSettings.tsx', 'src/renderer/src/components/PrivacySettings.tsx', 'src/renderer/src/components/BackupSettings.tsx', 'src/renderer/src/components/ExternalSettings.tsx', 'src/renderer/src/components/PublishSettings.tsx'];
   const missing = [];
   for (const f of files) {
     for (const m of read(f).matchAll(/<(?:Row|ShowChips)\b[^>]*?\btitle="([^"]+)"/gs)) if (!titles.has(m[1])) missing.push(`${path.basename(f)}: ${m[1]}`);

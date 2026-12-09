@@ -16,7 +16,9 @@ import { joinState, moveIn, splitState, STATE_PLAN } from '../shared/vault-setti
 // brief: the morning brief's "Not useful" (src/main/brief.ts, 21 Oct 2026). backup: Settings › Backup and sync's choices
 // for this vault (src/main/backup.ts, 21 Oct 2026). dismissed: suggestions put away (24 Oct 2026). home-cards: Home's
 // arrangement of its cards (8.7 wave 1).
-const NAMES = new Set(['workspace', 'bookmarks', 'graph', 'explorer', 'search', 'projects', 'templates', 'reviews', 'timeline', 'brief', 'backup', 'dismissed', 'home-cards', 'moving-in', 'project-keeps', 'people']);
+// Pinned notes and a meeting's word fixes (polish 2, 9 Dec 2026): the window saved both, but they were missing here,
+// so each save failed with "Unknown state" and neither was kept.
+const NAMES = new Set(['workspace', 'bookmarks', 'graph', 'explorer', 'search', 'projects', 'templates', 'reviews', 'timeline', 'brief', 'backup', 'dismissed', 'home-cards', 'moving-in', 'project-keeps', 'people', 'notes-pinned', 'word-fixes']);
 const MAX_BYTES = 2 * 1024 * 1024;
 
 export function libraryKey(root: string): string {

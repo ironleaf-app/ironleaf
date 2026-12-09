@@ -95,7 +95,8 @@ test('each project view is one switch over the same projects, kept on this PC', 
   const home = read('src/renderer/src/views/ProjectsHome.tsx');
   for (const v of ['list', 'gallery', 'board', 'timeline']) assert.ok(home.includes(`'${v}'`), `the ${v} view`);
   assert.ok(home.includes('readProjectsView') && home.includes('writeProjectsView'), 'the choice sticks on this PC');
-  assert.ok(home.includes('findProblems'), 'the timeline reuses the Timeline’s own clash reading');
+  // 3.1 (9 Dec 2026): the timeline pane is the planner in views/project/TimelinePlanner.tsx.
+  assert.ok(read('src/renderer/src/views/project/TimelinePlanner.tsx').includes('findProblems'), 'the timeline reuses the Timeline’s own clash reading');
   assert.ok(home.includes('By health') && home.includes('By status'), 'the board groups by health or status');
   assert.ok(home.includes('projectBoardDrop') || home.includes('moveProject'), 'a dropped card moves the project');
   assert.ok(home.includes('openWeeklyReview'), 'the weekly review stays');
@@ -170,7 +171,8 @@ test('round 2: the board card is a title, small tags and the owner’s avatar', 
   const home = read('src/renderer/src/views/ProjectsHome.tsx');
   assert.ok(home.includes('miniava'), 'the owner’s avatar on the card');
   assert.ok(!home.includes('{c.progress}%'), 'no percentage tag');
-  assert.ok(!home.includes('Next: '), 'no next-step line on the list row');
+  // 3.1 (9 Dec 2026): the list row carries its next step under the name, muted and one line, beside a health rail.
+  assert.ok(home.includes('pj-row31-next'), 'the list row says what is next');
   assert.ok(home.includes('<ViewHeader tab={tab}'), 'the home draws the top bar itself');
 });
 

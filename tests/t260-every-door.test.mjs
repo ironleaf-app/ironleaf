@@ -100,6 +100,13 @@ const SKIP = [
   [/window\.dispatchEvent\(new CustomEvent\('nv-add-property'/, 'dialog'],
   [/setHeading|toggleNumbered|toggleQuote|insertCallout|insertTable|insertCodeBlock|insertMathBlock|insertMermaid|insertRule|insertFootnote|insertDate|addCursor|moveLineUp|moveLineDown|copyLineUp|copyLineDown|deleteLine|selectLine|openSearchPanel|closeSearchPanel|tableCommand|focusFormatBar|toggleMark|cycleTask|insertLink|toggleBullet/, 'editor command'],
   [/A\.newFolder/, 'folder action'],
+  // 3.1 (10 Dec 2026): the 3.1 commands. Find and replace across notes and the task helpers (find tasks, plan my day,
+  // shut down) open dialogs over the page; pop-out opens a second window (the walk stays in this one); the voice-note
+  // time mark only acts while a voice note records.
+  [/openModal\(\{\s*kind:\s*'replace'/, 'dialog'],
+  [/openTaskDialog\(|findTasksIn\(/, 'dialog'],
+  [/popOut\(/, 'new window'],
+  [/markNow\(/, 'recording'],
 ];
 
 // Dialog-driven openers this walk drives all the way to their page (one pick, then the page).
@@ -400,11 +407,17 @@ test('every room in the side bar opens, reads its title, and Back returns (t260)
   const fold = await h.browser.ev(`document.querySelector('nav.places-list')?.dataset.fold`);
   assert.equal(fold, '0', 'nothing folds away at this size: every room shows');
   const rows = await h.browser.ev(`[...document.querySelectorAll('nav.places-list .srow .clip')].map((e) => e.innerText.trim())`);
-  assert.deepEqual(rows, [
-    'Today', 'Inbox', 'Projects', 'Tasks', 'Meetings', 'Notes', 'People', 'Dashboards',
-    'Health', 'Family', 'Money', 'Papers', 'House', 'Cars', 'Career', 'Trips', 'Weekly',
-    'Sites', 'Suppliers', 'Business', 'Systems', 'Goals', 'Lists', 'Publications', 'More',
-  ], `the side bar's rooms (${rows.join(', ')})`);
+  // 3.1 (10 Dec 2026): the 3.1 side bar's rows stand taller and calmer, so at this window the last packs (Systems,
+  // Goals, Lists and Publications here) no longer fit under the core rooms. The bar never scrolls: packs past the room
+  // stand in More › Packs and kinds (Places.tsx, packSlots), and the More walk below opens every pack from there ("More
+  // offers <pack>"). So the bar reads the core rooms, then the packs in order for as many as fit, then More.
+  const core = ['Today', 'Inbox', 'Projects', 'Tasks', 'Meetings', 'Notes', 'People', 'Dashboards'];
+  const packOrder = ['Health', 'Family', 'Money', 'Papers', 'House', 'Cars', 'Career', 'Trips', 'Weekly', 'Sites', 'Suppliers', 'Business', 'Systems', 'Goals', 'Lists', 'Publications'];
+  assert.deepEqual(rows.slice(0, core.length), core, `the side bar's core rooms (${rows.join(', ')})`);
+  assert.equal(rows.at(-1), 'More', 'More closes the bar');
+  const packRows = rows.slice(core.length, -1);
+  assert.deepEqual(packRows, packOrder.slice(0, packRows.length), `the packs in order, as many as fit (${packRows.join(', ')})`);
+  assert.ok(packRows.length >= 8, `most packs stand in the bar (${packRows.length})`);
   for (const room of rows.filter((r) => r !== 'More')) {
     const base = await goBase(h, room === 'Today');
     const before = { ...(await snap(h)), baseTitle: await h.browser.ev('document.title') };

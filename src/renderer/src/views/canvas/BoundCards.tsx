@@ -349,6 +349,6 @@ export function editableWords(node: CanvasNode): string | null {
 }
 
 /** A card drawn from a project (a doc's cards are ordinary file cards: src/shared/doc-canvas.ts). */
-export const isBoundCard = (node: CanvasNode) => !!node.neuralvault && node.type !== 'group' && node.neuralvault.part !== 'doc' && node.neuralvault.part !== 'section';
+export const isBoundCard = (node: CanvasNode) => !!node.neuralvault && node.type !== 'group' && node.neuralvault.part !== 'doc' && node.neuralvault.part !== 'section' && node.neuralvault.part !== 'task';
 export const ADDABLE: Partial<Record<BoundSection, string>> = { next: 'Add a next step', dates: 'Add a key date', risks: 'Add a risk or issue', people: 'Add a person' };
 export const ADD_HINT: Partial<Record<BoundSection, string>> = { next: 'What needs doing: who, by when', dates: 'When: what happens', risks: 'What could go wrong', people: 'Name: their role' };

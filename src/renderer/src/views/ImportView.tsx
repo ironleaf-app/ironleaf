@@ -10,6 +10,7 @@ import { Icon } from '../components/Icon';
 import { openMenu } from '../components/Menu';
 import { ImportDialog } from '../components/VaultHome';
 import { PairDialog } from '../components/PairedSources';
+import { ImportApps, isFileKind, vaultMenu, takeImportHint, type ImportApp } from '../components/FirstRun';
 import * as A from '../state/actions';
 import type * as W from '../state/workspace';
 import { showError, toast, useApp } from '../state/store';
@@ -46,6 +47,20 @@ export function ImportView({ tab }: { tab: W.TabState }) {
   useEffect(() => {
     setLast(loadLastImport(vault?.path));
   }, [vault?.path]);
+  // 3.1 (9 Dec 2026, the first five minutes): one tile per app the person knows, each to the way in that handles it.
+  const fromApp = (app: ImportApp, at?: HTMLElement) => {
+    if (!canEdit) return;
+    if (isFileKind(app.id)) setPair(app.id);
+    else if (app.id === 'vault' && at) vaultMenu(at, () => setDialog('folder'));
+    else setDialog('folder');
+  };
+  // Sent here for one app (Today's guide, the welcome screen): its way in opens at once.
+  useEffect(() => {
+    const hint = takeImportHint();
+    if (!hint) return;
+    if (isFileKind(hint)) setPair(hint);
+    else setDialog('folder');
+  }, []);
   const done = (made: string[], where: string, source: string) => {
     const v: LastImport = { source, where, paths: made, at: Date.now() };
     saveLastImport(vault?.path, v);
@@ -95,6 +110,15 @@ export function ImportView({ tab }: { tab: W.TabState }) {
         <div className="nv-page im-page">
           <h1 className="w4a-title">Import</h1>
         <p className="vsub">Bring outside stuff in. You see where each bit goes first, and you can undo it.</p>
+        <section className="fr-import-apps" aria-labelledby="fr-import-apps-h">
+          <header className="fr-import-apps-head">
+            <h2 id="fr-import-apps-h">From the app you use now</h2>
+            <span>Links, folders, tags and tasks come with your notes. Bring them in again later and your changes are kept.</span>
+          </header>
+          <ImportApps onPick={fromApp} />
+        </section>
+        <div className="fr-import-grid">
+        <div className="fr-import-side">
         <div
           className={`im-drop${over ? ' is-over' : ''}`}
           onDragOver={(e) => (e.preventDefault(), e.stopPropagation(), setOver(true))}
@@ -110,7 +134,22 @@ export function ImportView({ tab }: { tab: W.TabState }) {
           <input ref={mailPick} type="file" accept=".eml,.msg" multiple hidden onChange={(e) => (e.target.files?.length && void landFiles([...e.target.files]), (e.target.value = ''))} />
           <input ref={pdfPick} type="file" accept=".pdf" multiple hidden onChange={(e) => (e.target.files?.length && void landFiles([...e.target.files]), (e.target.value = ''))} />
         </div>
-        <div className="glabel" style={{ margin: '16px 0 2px' }}>How each arrives</div>
+        {last && (
+          <div className="fr-import-last">
+            <div className="glabel">Last import</div>
+            <div className="irow" style={{ borderBottom: 0 }}>
+              <span className="gtile xs green" aria-hidden="true"><Icon name="check" size={12} /></span>
+              <div>
+                <div className="nm">{last.source} → {last.where || 'the top of your notes'} · {last.paths.length} {last.paths.length === 1 ? 'note' : 'notes'} · {when(last.at)}</div>
+                <div className="ds">{last.undone ? 'Undone: its notes went to the Bin.' : 'Filed where you said.'}</div>
+              </div>
+              <span className="ctl">{last.undone ? <span className="tag slate">Undone</span> : <button className="btn" style={{ height: 32 }} disabled={!canEdit} onClick={() => void undoLastImport(vault?.path, last).then(setLast)}>Undo</button>}</span>
+            </div>
+          </div>
+        )}
+        </div>
+        <div className="fr-import-ways">
+        <div className="glabel">Every way in</div>
         <div className="irow">
           <span className="gtile sm slate" aria-hidden="true"><Icon name="mail" size={15} /></span>
           <div><div className="nm">Email</div><div className="ds">A saved email, pasted text, or one from Gmail or Outlook. Lands with who sent it and what it carries.</div></div>
@@ -151,19 +190,8 @@ export function ImportView({ tab }: { tab: W.TabState }) {
           <div><div className="nm">From another app</div><div className="ds">Evernote, Notion, Google Keep, Readwise, Logseq or Roam, each keeping where it came from.</div></div>
           <span className="ctl"><button className="btn" style={{ height: 32 }} disabled={!canEdit} onClick={() => setDialog('apps')}>Choose…</button></span>
         </div>
-        {last && (
-          <>
-            <div className="glabel" style={{ margin: '16px 0 2px' }}>Last import</div>
-            <div className="irow" style={{ borderBottom: 0 }}>
-              <span className="gtile xs green" aria-hidden="true"><Icon name="check" size={12} /></span>
-              <div>
-                <div className="nm" style={{ fontSize: 14 }}>{last.source} → {last.where || 'the top of your notes'} · {last.paths.length} {last.paths.length === 1 ? 'note' : 'notes'} · {when(last.at)}</div>
-                <div className="ds">{last.undone ? 'Undone: its notes went to the Bin.' : 'Filed where you said.'}</div>
-              </div>
-              <span className="ctl">{last.undone ? <span className="tag slate">Undone</span> : <button className="btn" style={{ height: 32 }} disabled={!canEdit} onClick={() => void undoLastImport(vault?.path, last).then(setLast)}>Undo</button>}</span>
-            </div>
-          </>
-        )}
+        </div>
+        </div>
         {dialog && <ImportDialog initial={dialog} onClose={() => setDialog(null)} onPair={(source) => (setDialog(null), setPair(source))} />}
         {pair && <PairDialog source={pair} onClose={() => setPair(null)} />}
         </div>

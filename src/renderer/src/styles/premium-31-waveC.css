@@ -1,0 +1,309 @@
+/* 3.1 wave C: days, people and time (day story, on this day, keep in touch, pop-out windows, voice notes). */
+
+/* ── The day's story and On this day (views/today/DayStory.tsx) ─────────────────────────────────────────────────── */
+.ds-wrap {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(15rem, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+@container (max-width: 46rem) {
+  .ds-wrap > * { grid-column: 1 / -1; }
+}
+.ds-wrap > .ds-story,
+.ds-wrap > .otd-aside {
+  padding: var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  min-width: 0;
+}
+.ds-story { --ds-kind: var(--tone-note); }
+.ds-story.is-loading { min-height: 9rem; }
+.ds-head { display: grid; gap: var(--space-1); }
+.ds-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  letter-spacing: -.01em;
+  color: var(--text-strong, var(--text));
+}
+.ds-title::before {
+  content: '';
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--tone-note);
+  outline: 4px solid color-mix(in oklab, var(--tone-note) 18%, transparent);
+  flex: none;
+}
+.otd-aside .ds-title::before { background: var(--tone-wait); outline-color: color-mix(in oklab, var(--tone-wait) 18%, transparent); }
+.ds-summary { margin: 0; font-size: var(--fs-body); line-height: 1.45; color: var(--text); }
+
+[data-kind='wrote'] { --ds-kind: var(--tone-note); }
+[data-kind='met'] { --ds-kind: var(--tone-meet); }
+[data-kind='made'] { --ds-kind: var(--tone-ok); }
+[data-kind='ticked'] { --ds-kind: var(--tone-due); }
+[data-kind='changed'] { --ds-kind: var(--tone-wait); }
+[data-kind='saved'] { --ds-kind: var(--tone-risk); }
+[data-kind='named'] { --ds-kind: var(--text-muted); }
+
+.ds-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-3); }
+.ds-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--ds-kind) 30%, var(--border));
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--ds-kind) 8%, var(--bg-raised));
+  color: color-mix(in oklab, var(--ds-kind) 75%, var(--text));
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ds-chip b { font-weight: 700; color: var(--text-strong, var(--text)); font-variant-numeric: tabular-nums; }
+.ds-chip:hover { background: color-mix(in oklab, var(--ds-kind) 15%, var(--bg-raised)); }
+.ds-chip[aria-pressed='true'] {
+  background: var(--ds-kind);
+  border-color: var(--ds-kind);
+  color: var(--bg-raised);
+}
+.ds-chip[aria-pressed='true'] b { color: var(--bg-raised); }
+
+.ds-line { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; }
+.ds-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.25rem 1.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+/* The rail: one line down the dots, so the rows read as a day in order. */
+.ds-row::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(4.25rem + var(--space-2) + .75rem - .5px);
+  width: 1px;
+  background: color-mix(in oklab, var(--border) 90%, transparent);
+}
+.ds-row:first-child::before { inset-block-start: 50%; }
+.ds-row:last-child::before { inset-block-end: 50%; }
+.ds-row:only-child::before { display: none; }
+.ds-time {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ds-dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--ds-kind) 16%, var(--bg-raised));
+  color: color-mix(in oklab, var(--ds-kind) 85%, var(--text));
+  outline: 3px solid var(--bg-raised);
+}
+.ds-open {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+.ds-open:hover, .ds-open:focus-visible { background: color-mix(in oklab, var(--ds-kind) 8%, transparent); }
+.ds-verb {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--ds-kind) 80%, var(--text-muted));
+  min-width: 4.5rem;
+}
+.ds-what {
+  min-width: 0;
+  overflow-wrap: break-word;
+  font-size: var(--fs-md);
+  font-weight: 550;
+}
+.ds-what.is-task { font-weight: 500; text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--ds-kind) 60%, transparent); }
+.ds-in {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+.ds-more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0 calc(4.25rem + var(--space-2) * 2 + 1.5rem);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--accent);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ds-more:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
+
+/* On this day: under a day's note (beside the story) and on Today. */
+.otd-card { --td-mark: var(--tone-wait); }
+.otd-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-3); }
+.otd-card .otd-list { margin-top: 0; }
+.otd-day {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid color-mix(in oklab, var(--tone-wait) 55%, transparent);
+  border-radius: var(--r-2);
+  background: color-mix(in oklab, var(--tone-wait) 5%, var(--bg-raised));
+}
+.otd-day[data-key='month'] { border-inline-start-color: color-mix(in oklab, var(--tone-meet) 55%, transparent); background: color-mix(in oklab, var(--tone-meet) 5%, var(--bg-raised)); }
+.otd-when { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.otd-ago { font-size: var(--fs-caption); font-weight: 700; color: var(--text-strong, var(--text)); }
+.otd-date { font-size: var(--fs-caption); color: var(--text-muted); }
+.otd-note,
+.otd-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-0) var(--space-1);
+  border: 0;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+.otd-note { font-family: var(--font-reading, inherit); font-size: var(--fs-md); line-height: 1.45; }
+.otd-note > svg, .otd-item > svg { flex: none; color: var(--text-muted); transform: translateY(.1em); }
+.otd-item { font-size: var(--fs-small); }
+.otd-item > span, .otd-note > span { min-width: 0; overflow-wrap: break-word; }
+.otd-note:hover, .otd-item:hover, .otd-note:focus-visible, .otd-item:focus-visible { background: color-mix(in oklab, var(--tone-wait) 9%, transparent); }
+.otd-items { list-style: none; margin: 0; padding: 0; display: grid; }
+.otd-sum { margin: 0; font-size: var(--fs-caption); color: var(--text-muted); }
+.otd-none { margin: var(--space-2) 0 0; font-size: var(--fs-small); color: var(--text-muted); }
+.ds-wrap > .otd-aside { align-self: start; }
+/* No times in the list (a day from before the journal): the time column folds away. */
+.ds-line.is-untimed .ds-row { grid-template-columns: 1.5rem minmax(0, 1fr); }
+.ds-line.is-untimed .ds-time { display: none; }
+.ds-line.is-untimed .ds-row::before { inset-inline-start: calc(.75rem - .5px); }
+.ds-line.is-untimed + .ds-more { margin-inline-start: calc(1.5rem + var(--space-2)); }
+
+/* ── Keep in touch on Today, and the person page's pill (views/today/KeepInTouch.tsx) ─────────────────────────── */
+.kit-card { --td-mark: var(--tone-meet); }
+.kit-dates { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.kit-date {
+  --kit-tone: var(--tone-due);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border: 1px solid color-mix(in oklab, var(--kit-tone) 30%, var(--border));
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--kit-tone) 7%, var(--bg-raised));
+  color: var(--text);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.kit-date[data-kind='anniversary'] { --kit-tone: var(--tone-late); }
+.kit-date[data-today] { border-color: var(--kit-tone); outline: 3px solid color-mix(in oklab, var(--kit-tone) 18%, transparent); }
+.kit-date:hover:not(:disabled) { background: color-mix(in oklab, var(--kit-tone) 13%, var(--bg-raised)); }
+.kit-date:disabled { cursor: default; }
+.kit-date-day {
+  display: grid;
+  place-items: center;
+  min-width: 2.4rem;
+  padding: var(--space-0) var(--space-1);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  line-height: 1.05;
+}
+.kit-date-day b { font-size: var(--fs-card); font-weight: 700; color: color-mix(in oklab, var(--kit-tone) 80%, var(--text)); font-variant-numeric: tabular-nums; }
+.kit-date-day span { font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+.kit-date-line { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 550; }
+.kit-date-line > svg { color: var(--kit-tone); }
+
+.kit-due { list-style: none; margin: 0; padding: 0; display: grid; }
+.kit-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2);
+  border-radius: var(--r-2);
+}
+.kit-row + .kit-row { border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent); }
+.kit-row:hover { background: color-mix(in oklab, var(--tone-meet) 5%, transparent); }
+.kit-avatar.pc-avatar { width: 2rem; height: 2rem; font-size: var(--fs-caption); }
+.kit-main { display: grid; gap: var(--space-0); min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: start; cursor: pointer; }
+.kit-line { font-size: var(--fs-md); font-weight: 600; overflow-wrap: break-word; }
+.kit-main:hover .kit-line { text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--text) 35%, transparent); text-underline-offset: 3px; }
+.kit-sub { font-size: var(--fs-caption); color: var(--text-muted); overflow-wrap: break-word; }
+.kit-acts { display: inline-flex; gap: var(--space-1); opacity: .75; }
+.kit-row:hover .kit-acts, .kit-row:focus-within .kit-acts { opacity: 1; }
+.kit-act { font-size: var(--fs-caption); white-space: nowrap; }
+.kit-more { margin: var(--space-1) 0 0 var(--space-2); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--r-2); background: none; color: var(--accent); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+
+.kit-pill { cursor: pointer; border: 1px solid var(--border); }
+.kit-pill.green { background: color-mix(in oklab, var(--tone-ok) 12%, var(--bg-raised)); color: color-mix(in oklab, var(--tone-ok) 80%, var(--text)); border-color: color-mix(in oklab, var(--tone-ok) 35%, var(--border)); }
+
+/* ── Pop-out windows (lib/popout.ts): one page, so no way to the left side ─────────────────────────────────────── */
+.app[data-popout] .navbtn[aria-label='Show the left side'],
+.app[data-popout] .navbtn[aria-label='Hide the left side'] { display: none; }
+
+/* ── Voice notes (views/VoiceNote.tsx): the bar while recording, the player and its marks after ─────────────── */
+.vn-live,
+.vn-player {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+}
+.vn-live { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.vn-dot { inline-size: 0.6rem; block-size: 0.6rem; border-radius: 50%; background: var(--tone-late); animation: nv-pulse var(--nv-pulse) ease-in-out infinite; }
+.vn-dot.is-paused { background: var(--text-faint); animation: none; }
+@media (prefers-reduced-motion: reduce) { .vn-dot { animation: none; } }
+.vn-time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: var(--fs-md); }
+.vn-state { color: var(--text-muted); font-size: var(--fs-small); }
+.vn-auto { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-small); color: var(--text-muted); }
+.vn-gap { flex: 1; }
+.vn-head { display: flex; align-items: center; gap: var(--space-2); margin-block-end: var(--space-2); color: var(--text-muted); }
+.vn-title { font-weight: 600; color: var(--text); }
+.vn-count { font-size: var(--fs-small); }
+.vn-audio { inline-size: 100%; }
+.vn-marks { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-0); }
+.vn-mark {
+  display: flex; align-items: baseline; gap: var(--space-3); inline-size: 100%;
+  padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--r-2);
+  background: none; color: var(--text); text-align: start; font: inherit; cursor: pointer;
+}
+.vn-mark:hover { background: var(--bg-hover); }
+.vn-mark.is-now { background: var(--sel); }
+.vn-at { font-variant-numeric: tabular-nums; font-size: var(--fs-small); color: var(--accent); min-inline-size: 3.5rem; }
+.vn-words { font-size: var(--fs-small); }

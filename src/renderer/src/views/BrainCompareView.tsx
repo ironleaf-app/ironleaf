@@ -18,7 +18,7 @@ export function BrainCompareView() {
   return (
     <div className="bgc">
       <div className="nj-graph-head" style={{ maxWidth: 'none' }}>
-        <PageHead
+        <PageHead className="rm31-head rm-graph"
           title="Graph designs"
           lead="Two calm brains on the same notes, each with the same find, walk, focus and lenses. Rings reads most like a brain: one rounded silhouette with the fold down the middle and what matters near the middle. Halves reads clearest: each lobe separate, the easiest to focus. My recommendation is rings."
         />

@@ -13,6 +13,9 @@ import { resolveNote } from '../lib/resolve';
 import { useApp } from '../state/store';
 import { Icon } from './Icon';
 import { LinkChip } from './NoteFields';
+import { openPersonByName } from '../state/peek';
+import { whereOf } from '../lib/openRules';
+import { hoverProps } from './LinkParts';
 
 const SHOWN = 5;
 
@@ -31,7 +34,7 @@ function RefList({ title, refs, onOpen, dated }: { title: string; refs: PageRef[
           const when = dated && r.date ? readDate(r.date) : null;
           return (
             <li key={r.path}>
-              <button className="page-links-row" title="Open (Ctrl+click: in a new tab)" onClick={(e) => onOpen(r.path, e.ctrlKey || e.metaKey)}>
+              <button className="page-links-row" title="Open (Ctrl+click: in a new tab)" {...hoverProps(r.path)} onClick={(e) => onOpen(r.path, e.ctrlKey || e.metaKey)}>
                 <Icon name={dated ? 'calendar' : 'layers'} size={13} />
                 <span className="page-links-name">{r.title}</span>
                 {when !== null && <span className="page-links-when">{shortDate(when)}</span>}
@@ -77,10 +80,14 @@ export function PageConnections({ path, onOpen, onOpenLink }: { path: string; on
   }, [isMeeting, me, notes, path]);
 
   if (isPrivatePath(path)) return null;
-  if (person && (person.meetings.length || person.projects.length)) {
+  if (person) {
     const name = me?.title ?? path.split('/').pop()!.replace(/\.md$/i, '');
     return (
       <div className="page-connections">
+        {/* Everything about them (3.1 links): the person's page — promises, projects, timeline and prep — from their note. */}
+        <button type="button" className="page-links-more ln-everything" title="Their people page (Ctrl+click: in a new tab)" onClick={(e) => void openPersonByName(name, whereOf(e))}>
+          <Icon name="person" size={13} /> Everything about {name}
+        </button>
         <RefList title={`Meetings with ${name}`} refs={person.meetings} onOpen={onOpen} dated />
         <RefList title="Projects" refs={person.projects} onOpen={onOpen} />
       </div>

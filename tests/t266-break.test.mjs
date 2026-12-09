@@ -288,9 +288,24 @@ function parseA(c) {
   if (m) return oklch(num(m[1]), num(m[2]), num(m[3]));
   m = c.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?/);
   if (m) return [m[1] / 255, m[2] / 255, m[3] / 255, m[4] === undefined ? 1 : +m[4]];
+  // 3.1 (10 Dec 2026): a project's count badges wear a translucent wash (color-mix in oklab), which Chromium
+  // serialises as oklab(L a b / alpha); it is read and laid over the ground under it (see readGround).
+  m = c.match(/^oklab\(\s*([-\d.]+|none)\s+([-\d.]+|none)\s+([-\d.]+|none)(?:\s*\/\s*([\d.]+))?/);
+  if (m) { const L = num(m[1]), A = num(m[2]), B = num(m[3]); const rgb = oklch(L, Math.hypot(A, B), (Math.atan2(B, A) * 180) / Math.PI); rgb[3] = m[4] === undefined ? 1 : +m[4]; return rgb; }
   m = c.match(/^#([0-9a-fA-F]{6})$/);
   if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).concat([1]);
   return null;
+}
+// 3.1 (10 Dec 2026): the ground is the stack of backgrounds from the element up to the first opaque one, laid
+// bottom up, so a translucent wash (the count badge's 14% tint) counts against its words instead of being read alone.
+function readGround(stack) {
+  let out = [1, 1, 1];
+  for (const c of [...stack].reverse()) {
+    const p = parseA(c);
+    if (!p) return null;
+    out = out.map((u, i) => p[i] * p[3] + u * (1 - p[3]));
+  }
+  return out.concat([1]);
 }
 const lum = ([r, g, b]) => {
   const f = (u) => (u <= 0.03928 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4);
@@ -315,7 +330,7 @@ test('tabs and the Find read 4.5:1 in every look, light and dark', { timeout: 30
       // mid-flight (dark honey, first after the switch, read grey-on-navy at 60ms).
       await sleep(i === 0 ? 500 : 120);
       const m = await H.browser.ev(`(() => {
-        const ground = (el) => { let p = el; for (let i = 0; i < 8 && p; i++) { const bg = getComputedStyle(p).backgroundColor; const m4 = bg.match(/^rgba?\\([\\d.\\s,]+,\\s*([\\d.]+)\\)$/); if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' && (!m4 || +m4[1] > 0.5)) return bg; p = p.parentElement; } return 'rgb(255, 255, 255)'; };
+        const ground = (el) => { const out = []; let p = el; for (let i = 0; i < 12 && p; i++) { const bg = getComputedStyle(p).backgroundColor; const m4 = bg.match(/^rgba\\([\\d.\\s,]+,\\s*([\\d.]+)\\)$|\\/\\s*([\\d.]+)\\)$/); if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') { out.push(bg); if (!m4) return out; } p = p.parentElement; } out.push('rgb(255, 255, 255)'); return out; };
         const fg = (s) => getComputedStyle(document.querySelector(s)).color;
         const g = (s) => ground(document.querySelector(s));
         return {
@@ -323,11 +338,11 @@ test('tabs and the Find read 4.5:1 in every look, light and dark', { timeout: 30
           off: { fg: fg('[data-tab="whats-next"]'), bg: g('[data-tab="whats-next"]') },
           quiet: { fg: fg('[data-tab="risks"]'), bg: g('[data-tab="risks"]') },
           count: { fg: fg('[data-tab="whats-next"] .pt-count'), bg: g('[data-tab="whats-next"] .pt-count') },
-          n: { fg: document.querySelector('main .pt-find-n') ? getComputedStyle(document.querySelector('main .pt-find-n')).color : 'rgb(0, 0, 0)', bg: document.querySelector('main .pt-find-n') ? ground(document.querySelector('main .pt-find-n')) : 'rgb(255, 255, 255)' },
+          n: { fg: document.querySelector('main .pt-find-n') ? getComputedStyle(document.querySelector('main .pt-find-n')).color : 'rgb(0, 0, 0)', bg: document.querySelector('main .pt-find-n') ? ground(document.querySelector('main .pt-find-n')) : ['rgb(255, 255, 255)'] },
         };
       })()`);
       for (const [label, cell] of [['open tab', m.on], ['tab', m.off], ['quiet tab', m.quiet], ['count badge', m.count], ['find count', m.n]]) {
-        const f = parseA(cell.fg), b = parseA(cell.bg);
+        const f = parseA(cell.fg), b = readGround(cell.bg);
         assert.ok(f && b, `${label} colours parse (${cell.fg} on ${cell.bg})`);
         const q = ratio(f.slice(0, 3), b.slice(0, 3));
         if (q < 4.5) bad.push(`${theme} ${palette}: ${label} ${q.toFixed(2)}:1 (${cell.fg} on ${cell.bg})`);

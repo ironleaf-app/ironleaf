@@ -25,6 +25,8 @@ const TOKENS: Record<string, (d: Date) => string> = {
   D: (d) => String(d.getDate()),
   dddd: (d) => DAYS[d.getDay()],
   ddd: (d) => DAYS[d.getDay()].slice(0, 3),
+  // The ISO week's own year (3.1, 9 Dec 2026, week notes): 29 Dec 2025 is in 2026-W01, so a week note names that year.
+  GGGG: (d) => String(isoWeekYear(d)),
   ww: (d) => pad(isoWeek(d)),
   w: (d) => String(isoWeek(d)),
   HH: (d) => pad(d.getHours()),
@@ -45,6 +47,12 @@ function dayOfYear(d: Date): number {
   return Math.floor((d.getTime() - start.getTime()) / 86_400_000);
 }
 
+function isoWeekYear(d: Date): number {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+  return date.getUTCFullYear();
+}
+
 function isoWeek(d: Date): number {
   const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
   const day = date.getUTCDay() || 7;
@@ -53,7 +61,7 @@ function isoWeek(d: Date): number {
   return Math.ceil(((date.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
 }
 
-const TOKEN_RE = /\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DDDD|Do|DD|D|dddd|ddd|ww|w|HH|H|hh|h|mm|m|ss|s|A|a|X/g;
+const TOKEN_RE = /\[([^\]]*)\]|GGGG|YYYY|YY|MMMM|MMM|MM|M|DDDD|Do|DD|D|dddd|ddd|ww|w|HH|H|hh|h|mm|m|ss|s|A|a|X/g;
 
 export function formatDate(format: string, d: Date = new Date()): string {
   return format.replace(TOKEN_RE, (token, literal: string | undefined) => (literal !== undefined ? literal : TOKENS[token]?.(d) ?? token));

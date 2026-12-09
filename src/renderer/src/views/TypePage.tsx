@@ -13,6 +13,9 @@ import { Icon, type IconName } from '../components/Icon';
 import { changeTypes, newNoteOfType, typeOfTab, typesProblem, useAllNoteTypes } from '../state/noteTypes';
 import { exportViewCsv, setProp, viewExclusions } from '../state/savedViews';
 import { openMenu } from '../components/Menu';
+import * as A from '../state/actions';
+import { openModule } from '../state/modules';
+import { roomOf } from '../lib/openRules';
 import { showError, useApp, usePrefs } from '../state/store';
 import type * as W from '../state/workspace';
 import { LAYOUT_ICON } from './saved/common';
@@ -89,7 +92,7 @@ export function TypePage({ tab }: { tab: W.TabState }) {
   if (!type || !def) {
     return (
       <div className="sv-page">
-        <PageHead title="Note type" lead="This type is not here any more." />
+        <PageHead className="rm31-head rm-view" title="Note type" lead="This type is not here any more." />
         <EmptyState icon="notes" title="This type isn’t here any more" line="It was taken away in Settings › Note types. Its notes are as they were, and show as notes." />
       </div>
     );
@@ -110,11 +113,11 @@ export function TypePage({ tab }: { tab: W.TabState }) {
   return (
     <div className={`sv-page nt-page nt-${type.color}`}>
       <PageHead
-        className="sv-head nt-head"
+        className="sv-head nt-head rm31-head rm-view"
         icon={type.icon as IconName}
         title={type.plural}
         count={count}
-        lead={<>{type.hint}{def.filters.length ? ` · ${rows.length} of ${count} shown` : ''}{type.folder && type.id !== 'note' ? ` · new ones go in ${type.folder}` : ''}</>}
+        lead={<>{type.hint}{def.filters.length ? ` · ${rows.length} of ${count} shown` : ''}{type.folder && type.id !== 'note' ? <> · new ones go in <button type="button" className="ln-link" title="Show the folder" onClick={() => A.revealInExplorer(type.folder)}>{type.folder}</button></> : ''}</>}
         actions={<div className="sv-tools">
           {canEdit && (
             <button type="button" className="sv-tool nt-new" onClick={() => newNote({})}>
@@ -122,7 +125,15 @@ export function TypePage({ tab }: { tab: W.TabState }) {
               New {name}
             </button>
           )}
-          <button type="button" className="sv-tool sv-tool-icon" aria-label={`More for ${type.plural}`} title="More" onClick={(e) => openMenu(e.currentTarget, [{ label: 'Export as CSV…', icon: 'download', disabled: !rows.length, run: () => void exportViewCsv(type.plural, def, rows) }])}>
+          <button type="button" className="sv-tool sv-tool-icon" aria-label={`More for ${type.plural}`} title="More" onClick={(e) => {
+            // Ways back (3.1 links, #25): the room that keeps this type, and the folder new ones go in.
+            const room = roomOf(type.id);
+            openMenu(e.currentTarget, [
+              ...(room ? [{ label: `Open in ${room.name}`, icon: 'forward' as const, run: () => openModule(room.module, room.part) }] : []),
+              ...(type.folder && type.id !== 'note' ? [{ label: 'Show the folder', icon: 'reveal' as const, run: () => A.revealInExplorer(type.folder) }] : []),
+              { label: 'Export as CSV…', icon: 'download', disabled: !rows.length, run: () => void exportViewCsv(type.plural, def, rows) },
+            ]);
+          }}>
             <Icon name="more" size={15} />
           </button>
           <div className="sv-display-anchor">

@@ -1,0 +1,853 @@
+/* 3.1 wave A (9 Dec 2026): how a page is written and read. Outline mode (editor/outliner.ts), comments
+   (editor/commentMarks.ts, components/CommentsPanel.tsx), writing in place (editor/writeInPlace.ts), the mind map
+   (views/MindMapView.tsx), media players and time stamps (editor/mediaEmbed.ts) and citations (editor/citations.ts).
+   Tokens only; colours come from the palette's own accent, ink and role tones, so light, dark and every palette follow. */
+
+/* Wave A's roles, drawn from the palette's own tokens (no new colours): the comment wash and line, and rings. */
+:root {
+  --cmt-line: var(--tone-due);
+  --cmt-wash: color-mix(in oklab, var(--tone-due) 14%, transparent);
+  --cmt-focus-ring: 0 0 0 3px color-mix(in oklab, var(--tone-due) 22%, transparent);
+  --ol-folded-ring: 0 0 0 4px color-mix(in oklab, var(--text) 16%, transparent);
+  /* A video's poster stays dark like a screen, in light and dark alike. */
+  --media-poster: var(--ink);
+  --media-poster-text: var(--on-ink);
+}
+:root[data-theme='dark'] {
+  --cmt-wash: color-mix(in oklab, var(--tone-due) 20%, transparent);
+  --media-poster: var(--on-ink);
+  --media-poster-text: var(--ink);
+}
+
+/* ── Outline mode ───────────────────────────────────────────────────────────── */
+.cm-nv-outline .cm-nv-ol-item {
+  position: relative;
+  border-radius: var(--r-1);
+  transition: background-color 0.12s ease;
+}
+.cm-nv-outline .cm-nv-ol-item:hover {
+  background: color-mix(in oklab, var(--accent) 4%, transparent);
+}
+/* Bullets read as blocks' handles: a firm dot, and a ring round one whose children are folded away. */
+.cm-nv-outline .cm-nv-bullet {
+  transform: scale(1.25);
+  background: color-mix(in oklab, var(--text) 62%, transparent);
+}
+.cm-nv-outline .cm-nv-ol-item.is-folded .cm-nv-bullet {
+  background: var(--text-strong);
+  box-shadow: var(--ol-folded-ring);
+}
+.cm-nv-ol-chev-wrap {
+  display: inline-block;
+  position: relative;
+  width: 0;
+  height: 1em;
+  vertical-align: baseline;
+}
+.cm-nv-ol-chev {
+  position: absolute;
+  right: 0.35rem;
+  top: 0.1em;
+  width: 1.15rem;
+  height: 1.15rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, transform 0.15s ease, background-color 0.12s ease;
+}
+.cm-nv-ol-chev svg {
+  transform: rotate(90deg);
+  transition: transform 0.15s ease;
+}
+.cm-nv-ol-chev.is-folded svg {
+  transform: rotate(0deg);
+}
+.cm-nv-ol-item:hover .cm-nv-ol-chev,
+.cm-nv-ol-chev.is-folded,
+.cm-nv-ol-chev:focus-visible {
+  opacity: 1;
+}
+.cm-nv-ol-chev:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.cm-nv-ol-chev.is-folded {
+  color: var(--accent);
+}
+.cm-nv-outline .cm-foldPlaceholder {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--r-1);
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+}
+
+/* The way back out of a zoomed bullet. */
+.cm-nv-ol-crumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+}
+.cm-nv-ol-crumb {
+  padding: var(--space-0) var(--space-2);
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.cm-nv-ol-crumb:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.cm-nv-ol-crumb.is-home {
+  color: var(--accent-text, var(--accent));
+  font-weight: 600;
+}
+.cm-nv-ol-sep {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-top: 1.5px solid var(--text-faint);
+  border-right: 1.5px solid var(--text-faint);
+  transform: rotate(45deg);
+  margin: 0 var(--space-1);
+}
+.cm-nv-ol-here {
+  color: var(--text-strong);
+  font-weight: 650;
+}
+.cm-nv-ol-hint {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: var(--fs-caption);
+}
+.cm-nv-ol-rest {
+  height: 1px;
+}
+
+/* ── Comments in the note ───────────────────────────────────────────────────── */
+.cm-nv-cmt {
+  background: var(--cmt-wash);
+  border-bottom: 2px solid var(--cmt-line);
+  border-radius: var(--r-1) var(--r-1) 0 0;
+  cursor: pointer;
+}
+.cm-nv-cmt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0);
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--r-2);
+  background: var(--cmt-line);
+  color: var(--on-accent);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  line-height: 1.5;
+  vertical-align: 0.15em;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* The Comments panel beside the note. */
+.cmt-panel {
+  flex: 0 0 22rem;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: var(--space-3) var(--space-3) var(--space-3) 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  font-family: var(--font-ui);
+  overflow: hidden;
+}
+.cmt-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-soft);
+}
+.cmt-head h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--text-strong);
+}
+.cmt-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--cmt-line);
+}
+.cmt-count {
+  min-width: 1.3rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--r-2);
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  text-align: center;
+}
+.cmt-spacer {
+  flex: 1;
+}
+.cmt-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.cmt-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-3);
+  background: var(--bg);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.cmt-thread.is-draft {
+  margin: var(--space-3) var(--space-3) 0;
+  border-color: var(--cmt-line);
+}
+.cmt-thread.is-focused {
+  border-color: var(--cmt-line);
+  box-shadow: var(--cmt-focus-ring);
+}
+.cmt-thread.is-resolved {
+  opacity: 0.66;
+}
+.cmt-quote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-left: 3px solid var(--cmt-line);
+  border-radius: 0 var(--r-1) var(--r-1) 0;
+  background: var(--cmt-wash);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-style: italic;
+  text-align: left;
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+.cmt-quote.is-static {
+  cursor: default;
+}
+.cmt-quote:disabled {
+  cursor: default;
+  text-decoration: line-through;
+}
+.cmt-gone {
+  font-size: var(--fs-caption);
+  color: var(--tone-late);
+  text-decoration: none;
+}
+.cmt-msg-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cmt-avatar {
+  width: 1.45rem;
+  height: 1.45rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--accent) 16%, var(--bg-raised));
+  color: var(--accent-text, var(--accent));
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.cmt-author {
+  font-size: var(--fs-small);
+  font-weight: 650;
+  color: var(--text-strong);
+}
+.cmt-when {
+  margin-left: auto;
+  font-size: var(--fs-caption);
+  color: var(--text-faint);
+}
+.cmt-words {
+  margin: var(--space-1) 0 0 calc(1.45rem + var(--space-2));
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cmt-mention {
+  display: inline;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--r-1);
+  background: color-mix(in oklab, var(--tone-meet) 14%, transparent);
+  color: var(--tone-meet);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cmt-mention:hover {
+  background: color-mix(in oklab, var(--tone-meet) 24%, transparent);
+}
+.cmt-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: calc(1.45rem + var(--space-1));
+}
+.cmt-actions .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-caption);
+}
+.cmt-delete {
+  margin-left: auto;
+}
+.cmt-compose {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.cmt-compose textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 3.4rem;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  resize: vertical;
+  field-sizing: content;
+}
+.cmt-compose textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.cmt-compose-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cmt-hint {
+  margin-right: auto;
+  color: var(--text-faint);
+  font-size: var(--fs-caption);
+}
+.cmt-people {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  margin-top: calc(-1 * var(--space-5));
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.cmt-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-small);
+  text-align: left;
+  cursor: pointer;
+}
+.cmt-person.is-picked,
+.cmt-person:hover {
+  background: var(--bg-hover);
+}
+.cmt-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-6) var(--space-4);
+  color: var(--text-muted);
+  text-align: center;
+}
+.cmt-empty p {
+  margin: 0;
+}
+/* On a person's page. */
+.cmt-mentions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.cmt-mention-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-left: 3px solid var(--cmt-line);
+  border-radius: 0 var(--r-2) var(--r-2) 0;
+  background: var(--cmt-wash);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cmt-mention-row.is-resolved {
+  opacity: 0.6;
+}
+.cmt-mention-text {
+  font-size: var(--fs-md);
+}
+.cmt-mention-where {
+  overflow-wrap: break-word;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+/* ── Writing in place ───────────────────────────────────────────────────────── */
+.cm-nv-writing .cm-selectionBackground {
+  animation: nv-writing var(--nv-pulse) ease-in-out infinite alternate;
+}
+@keyframes nv-writing {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.4;
+  }
+}
+.nv-fb-group .nv-fb-btn[data-id='comment'] svg {
+  color: var(--cmt-line);
+}
+
+/* ── Mind map ───────────────────────────────────────────────────────────────── */
+.mm-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  font-family: var(--font-ui);
+}
+.mm-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-raised);
+}
+.mm-bar h2 {
+  margin: 0;
+  font-size: var(--fs-card);
+  font-weight: 650;
+  color: var(--text-strong);
+}
+.mm-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.mm-sub,
+.mm-hint {
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+.mm-hint {
+  color: var(--text-faint);
+  margin-right: var(--space-2);
+}
+.mm-spacer {
+  flex: 1;
+}
+.mm-bar .text-button,
+.mm-bar .button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.mm-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at 1px 1px, var(--canvas-grid) 1px, transparent 0);
+  background-size: 22px 22px;
+  touch-action: none;
+}
+.mm-canvas:active {
+  cursor: grabbing;
+}
+.mm-svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.mm-nodes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.mm-edge {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.mm-edge.d2 {
+  stroke-width: 1.8;
+}
+.mm-edge.d3 {
+  stroke-width: 1.3;
+}
+.mm-node {
+  position: absolute;
+  display: flex;
+  align-items: center;
+}
+.mm-node.is-left {
+  flex-direction: row-reverse;
+}
+.mm-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  height: 100%;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  cursor: pointer;
+}
+/* 3.1 final (10 Dec 2026): a map node is a measured one-line slot, so a label past the widest node clips without
+   dots; the whole label shows on hover (t207). */
+.mm-label span {
+  overflow: hidden;
+  text-overflow: clip;
+}
+.mm-node.d1 .mm-label {
+  padding: 0 var(--space-3);
+  border-color: color-mix(in oklab, var(--mm-branch) 45%, transparent);
+  background: color-mix(in oklab, var(--mm-branch) 12%, var(--bg-raised));
+  color: var(--text-strong);
+  font-size: var(--fs-md);
+  font-weight: 650;
+  box-shadow: var(--card-31-shadow);
+}
+.mm-node.d2 .mm-label,
+.mm-node.d3 .mm-label {
+  border-bottom: 2px solid color-mix(in oklab, var(--mm-branch) 55%, transparent);
+  border-radius: var(--r-1);
+}
+.mm-label:hover {
+  background: color-mix(in oklab, var(--mm-branch, var(--accent)) 18%, var(--bg-raised));
+}
+.mm-node.d0 .mm-label {
+  width: 100%;
+  justify-content: center;
+  border-radius: var(--r-4);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--fs-card);
+  font-weight: 700;
+  box-shadow: var(--hero-shadow);
+}
+.mm-node.k-done .mm-label span {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+.mm-node.k-task .mm-label svg,
+.mm-node.k-done .mm-label svg {
+  color: var(--mm-branch);
+  flex: none;
+}
+.mm-fold {
+  flex: none;
+  min-width: 0.85rem;
+  height: 0.85rem;
+  margin: 0 var(--space-1);
+  padding: 0 var(--space-0);
+  border: 2px solid var(--mm-branch);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  color: var(--mm-branch);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.mm-fold.is-folded {
+  min-width: 1.3rem;
+  height: 1.1rem;
+  background: var(--mm-branch);
+  color: var(--on-accent);
+}
+.mm-node.b1, .mm-edge.b1 { --mm-branch: var(--tone-meet); stroke: var(--tone-meet); }
+.mm-node.b2, .mm-edge.b2 { --mm-branch: var(--tone-ok); stroke: var(--tone-ok); }
+.mm-node.b3, .mm-edge.b3 { --mm-branch: var(--tone-wait); stroke: var(--tone-wait); }
+.mm-node.b4, .mm-edge.b4 { --mm-branch: var(--tone-due); stroke: var(--tone-due); }
+.mm-node.b5, .mm-edge.b5 { --mm-branch: var(--tone-risk); stroke: var(--tone-risk); }
+.mm-node.b6, .mm-edge.b6 { --mm-branch: var(--tone-late); stroke: var(--tone-late); }
+.mm-empty {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-7);
+  transform: translateX(-50%);
+  color: var(--text-muted);
+}
+
+/* ── Media players and time stamps ──────────────────────────────────────────── */
+.nv-media {
+  margin: var(--space-2) 0 var(--space-3);
+  max-width: 44rem;
+  border-radius: var(--r-3);
+  overflow: hidden;
+}
+.nv-media-youtube,
+.nv-media-vimeo {
+  aspect-ratio: 16 / 9;
+  background: var(--media-poster);
+  box-shadow: var(--card-31-shadow);
+}
+.nv-media-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.nv-media-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 0;
+  background: radial-gradient(120% 90% at 30% 20%, color-mix(in oklab, var(--accent) 45%, var(--media-poster)), var(--media-poster));
+  color: var(--media-poster-text);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.nv-media-play {
+  width: 3.2rem;
+  height: 3.2rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--pulse-glass-hover);
+  border: 1px solid var(--pulse-edge-hover);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.nv-media-card:hover .nv-media-play {
+  transform: scale(1.08);
+  background: var(--accent);
+}
+.nv-media-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+}
+.nv-media-title {
+  font-size: var(--fs-card);
+  font-weight: 650;
+}
+.nv-media-note {
+  font-size: var(--fs-caption);
+  opacity: 0.75;
+}
+.nv-media-audio,
+.nv-media-video {
+  border: 1px solid var(--border-soft);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.nv-media-audio {
+  padding: var(--space-2) var(--space-3);
+}
+.nv-media-el {
+  display: block;
+  width: 100%;
+}
+.nv-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0);
+  padding: 0 var(--space-1);
+  border-radius: var(--r-1);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  color: var(--accent-text, var(--accent));
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  vertical-align: 0.05em;
+}
+.nv-stamp:hover {
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+/* ── Citations ──────────────────────────────────────────────────────────────── */
+.nv-cite {
+  padding: 0 var(--space-0);
+  border-radius: var(--r-1);
+  color: var(--accent-text, var(--accent));
+  background: color-mix(in oklab, var(--accent) 7%, transparent);
+  cursor: help;
+}
+.nv-cite.is-missing {
+  color: var(--tone-late);
+  background: color-mix(in oklab, var(--tone-late) 9%, transparent);
+}
+.nv-cite-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 26rem;
+  padding: var(--space-3);
+  font-family: var(--font-ui);
+}
+.nv-cite-card.is-floating {
+  position: fixed;
+  z-index: 60;
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.nv-cite-item + .nv-cite-item {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-soft);
+}
+.nv-cite-title {
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--text-strong);
+}
+.nv-cite-meta,
+.nv-cite-where {
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+.nv-cite-where {
+  font-style: italic;
+}
+.nv-cite-link {
+  font-size: var(--fs-caption);
+  color: var(--accent-text, var(--accent));
+}
+.nv-cite-missing {
+  font-size: var(--fs-small);
+  color: var(--tone-late);
+}
+.nv-bib {
+  margin: var(--space-2) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  font-family: var(--font-text);
+}
+.nv-bib-head {
+  margin-bottom: var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.nv-bib ol {
+  margin: 0;
+  padding-left: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.nv-bib li {
+  padding-left: var(--space-1);
+  line-height: 1.5;
+  font-size: var(--fs-body);
+}
+.nv-bib li a {
+  color: var(--accent-text, var(--accent));
+  overflow-wrap: anywhere;
+}
+.nv-bib-empty,
+.nv-bib-missing {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+.nv-bib-missing {
+  color: var(--tone-late);
+}
+
+/* polish 2 (9 Dec 2026): in outline mode a bullet folds by its own chevron, so the editor's fold arrow in the gutter
+   stays hidden on bullet lines (editor/outliner.ts marks them); a heading's arrow stays. */
+.cm-nv-outline .cm-foldGutter .cm-gutterElement.cm-nv-ol-gutline .cm-nv-fold {
+  visibility: hidden;
+}
+
+/* polish 3 (10 Dec 2026): the comments panel's heading takes the keyboard when the panel opens. */
+.cmt-head h2:focus { outline: none; }
+.cmt-head h2:focus-visible { outline: 2px solid var(--focus); outline-offset: var(--space-1); border-radius: var(--r-1); }

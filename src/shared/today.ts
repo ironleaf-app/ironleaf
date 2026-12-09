@@ -16,6 +16,8 @@ import { healthTone } from './project-standing';
 import { DAY, MONTH_NAMES, isLive, isOwnText, isPerson, isShelved, isStaleOffset, ownerOf, pad, readDay, utcDay, whoIsMe, type ReadDay } from './today-count';
 import type { DueEntry } from './hub';
 import type { TaskSource } from './unified-tasks';
+import { heldBack } from './task-plan';
+import { isoDay } from './days';
 export { STALE_AFTER_DAYS, isDormantProjectText, isKnownOwner, isLive, isOwnText, isPerson, isShelved, isStaleOffset, ownerOf, projectHead, readDay, shelvedProjectText, whoIsMe, type DateStyle, type ReadDay } from './today-count';
 
 /** A day written in the style another date was (a snoozed date keeps the file's own way of writing dates). */
@@ -711,6 +713,8 @@ export interface CountTask {
   words: string;
   due: string | null;
   done: boolean;
+  /** The line's words as written (3.1: its start, planned and Someday marks keep it off the count until its day). */
+  text?: string;
 }
 
 /**
@@ -729,6 +733,7 @@ export function countLateTodayWeek(tasks: readonly CountTask[], me: string | nul
   for (const t of tasks) {
     if (t.done) continue;
     if (!isOwnText(t.words, me, now, known)) continue;
+    if (t.text && heldBack(t.text, isoDay(now))) continue;
     const offset = t.due ? readDay(t.due, now)?.offset ?? null : null;
     if (offset === null) continue;
     if (offset < 0) late++;

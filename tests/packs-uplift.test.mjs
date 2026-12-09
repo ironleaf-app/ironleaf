@@ -100,8 +100,10 @@ test('item 2: the new overviews show the fills line when the pack is empty', () 
   assert.match(read('src/renderer/src/views/modules/w3b/W3b.tsx'), /export function FillsLine/, 'one shared fills line');
   for (const [file, id] of [['Family87', 'family'], ['House87', 'house'], ['Vehicles87', 'vehicles'], ['Travel87', 'travel'], ['Goals87', 'goals'], ['Lists87', 'lists'], ['Health87', 'health'], ['Weekly87', 'weekly']]) {
     const src = read(`src/renderer/src/views/modules/w3b/${file}.tsx`);
-    assert.ok(src.includes('<FillsLine') && src.includes(`id="${id}"`), `${file} shows the fills line when empty`);
+    // 3.1 (9 Dec 2026): an empty room opens on RoomStart, which leads with the same catalogue fills line.
+    assert.ok((src.includes('<FillsLine') || src.includes('<RoomStart')) && src.includes(`id="${id}"`), `${file} shows the fills line when empty`);
   }
+  assert.match(read('src/renderer/src/views/modules/RoomStart.tsx'), /<b>Fills itself\.<\/b> \{info\.fills\}/, 'RoomStart says how the room fills itself');
 });
 
 // ── Item 3: one column at every window (reconciled with p25) ─────────────────────────────────────────────────────────

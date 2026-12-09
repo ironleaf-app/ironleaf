@@ -42,7 +42,7 @@ function SignedOut({ view }: { view: AccountView | null }) {
           ))}
         </ul>
         {can && (
-          <div className="acct-actions">
+          <div className="acct-actions nv-protected">
             {waiting ? (
               <>
                 <button className="button" disabled>

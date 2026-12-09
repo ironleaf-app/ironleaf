@@ -1,0 +1,165 @@
+/* Ironleaf 3.1 premium layer (9 Dec 2026), loaded just before kit.css (main.tsx). Colours are the role tones in
+   palettes.css; sizes, radii and spacing are the scale. Today's banner gains the day's pulse: big numbers, each a
+   way in, so the wide band between the greeting and the week is information, not empty paint. */
+
+/* The banner: greeting | pulse | week on a wide window; the pulse wraps under the greeting on a narrower one. */
+.td-view .td-inner.tklist > .td-head.nv-today-head {
+  grid-template-columns: minmax(18rem, 1fr) minmax(0, auto) minmax(0, auto);
+  align-items: end;
+  gap: var(--space-5) clamp(1.5rem, 2.5vw, 3rem);
+  padding: clamp(1.25rem, 2.2vw, 2.5rem) clamp(1.25rem, 2.5vw, 2.75rem);
+  border: 0;
+  border-radius: var(--r-4);
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in oklab, var(--accent) 38%, transparent) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, color-mix(in oklab, var(--accent-strong, var(--accent)) 30%, transparent) 0%, transparent 60%),
+    var(--workspace-ink);
+  box-shadow: var(--hero-shadow);
+}
+@media (max-width: 1500px) {
+  .td-view .td-inner.tklist > .td-head.nv-today-head { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+  .td-view .td-inner.tklist > .td-head.nv-today-head > .td-pulse { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 900px) {
+  .td-view .td-inner.tklist > .td-head.nv-today-head { grid-template-columns: minmax(0, 1fr); }
+}
+
+.td-pulse {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(6.5rem, 1fr));
+  gap: var(--space-2);
+  align-self: stretch;
+  align-content: end;
+}
+@media (max-width: 900px) { .td-pulse { grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); } }
+
+.td-pulse-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-height: 5.75rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--pulse-edge);
+  border-radius: var(--r-4);
+  background: var(--pulse-glass);
+  color: var(--workspace-paper);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.td-pulse-tile:hover { background: var(--pulse-glass-hover); border-color: var(--pulse-edge-hover); }
+.td-pulse-tile:focus-visible { outline: 2px solid var(--workspace-paper); outline-offset: 2px; }
+.td-pulse-n {
+  font-size: var(--fs-page);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+.td-pulse-label { font-size: var(--fs-small); font-weight: 550; opacity: .82; white-space: nowrap; }
+.td-pulse-tile.is-late .td-pulse-n { color: var(--pulse-late); }
+.td-pulse-tile.is-due .td-pulse-n { color: var(--pulse-due); }
+.td-pulse-tile.is-risk .td-pulse-n { color: var(--pulse-risk); }
+.td-pulse-tile.is-meet .td-pulse-n { color: var(--pulse-meet); }
+.td-pulse-tile.is-wait .td-pulse-n { color: var(--pulse-wait); }
+.td-pulse-tile.is-zero .td-pulse-n { color: var(--workspace-paper); opacity: .45; }
+.td-pulse-tile.is-zero { background: transparent; }
+.td-view .td-head.nv-today-head .td-brief-week { align-self: end; }
+
+/* A jumped-to section shows where it is for a moment. */
+.td-section.is-flash { animation: td-flash 1.2s ease-out; }
+@keyframes td-flash {
+  0% { outline: 3px solid color-mix(in oklab, var(--accent) 55%, transparent); }
+  100% { outline: 3px solid transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .td-section.is-flash { animation: none; } }
+
+/* Today's cards: a clear heading with a coloured mark per kind, a soft raised card, comfortable inner padding. */
+.td-view .td-section {
+  padding: var(--space-4) var(--space-3) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.td-view .td-section > .td-section-head { padding: 0 var(--space-2) var(--space-2); align-items: center; }
+.td-view .td-section > .td-section-head > h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-reading);
+  font-weight: 650;
+  letter-spacing: -.01em;
+  color: var(--text-strong, var(--text));
+}
+.td-view .td-section > .td-section-head > h2::before {
+  content: '';
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--td-mark, var(--accent));
+  outline: 4px solid color-mix(in oklab, var(--td-mark, var(--accent)) 18%, transparent);
+  flex: none;
+}
+.td-view .td-section .td-count {
+  padding: 0 var(--space-2);
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--td-mark, var(--accent)) 14%, transparent);
+  color: color-mix(in oklab, var(--td-mark, var(--accent)) 80%, var(--text));
+  font-size: var(--fs-caption);
+  font-weight: 650;
+}
+.td-view .td-section[data-section='late'] { --td-mark: var(--tone-late); }
+.td-view .td-section[data-section='today'], .td-view .td-section[data-section='due'] { --td-mark: var(--tone-due); }
+.td-view .td-section[data-section='meetings'] { --td-mark: var(--tone-meet); }
+.td-view .td-section[data-section='risk'] { --td-mark: var(--tone-risk); }
+.td-view .td-section[data-section='waiting'], .td-view .td-section[data-section='questions'] { --td-mark: var(--tone-wait); }
+.td-view .td-section[data-section='changed'], .td-view .td-section[data-section='docs'], .td-view .td-section[data-section='glance'] { --td-mark: var(--tone-note); }
+
+/* Projects: the review asks fold to one strip; each row has a health rail, its next step and a progress ring. */
+.pj-offers-strip {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%;
+  margin-top: var(--space-3); padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--tone-due) 35%, var(--border));
+  border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--tone-due) 7%, var(--bg-raised));
+  color: var(--text); text-align: left; cursor: pointer;
+}
+.pj-offers-strip:hover { background: color-mix(in oklab, var(--tone-due) 12%, var(--bg-raised)); }
+.pj-offers-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--tone-due); outline: 4px solid color-mix(in oklab, var(--tone-due) 20%, transparent); flex: none; }
+.pj-offers-words { flex: 1; min-width: 0; font-size: var(--fs-md); }
+.pj-offers-go { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 600; font-size: var(--fs-small); }
+.pj-offers { position: relative; }
+.pj-offers-hide { position: absolute; top: var(--space-2); right: var(--space-3); z-index: 1; }
+
+.trow.pj-row31 {
+  position: relative;
+  min-height: 3.75rem;
+  padding-block: var(--space-2);
+  padding-left: var(--space-3);
+  border-radius: var(--r-4);
+  gap: var(--space-3);
+}
+.trow.pj-row31::before {
+  content: ''; position: absolute; left: 0; top: var(--space-3); bottom: var(--space-3); width: 3px; border-radius: var(--r-1);
+  background: var(--pj-tone, color-mix(in oklab, var(--text-muted) 35%, transparent));
+}
+.trow.pj-row31.tone-bad { --pj-tone: var(--tone-late); }
+.trow.pj-row31.tone-warn { --pj-tone: var(--tone-risk); }
+.trow.pj-row31.tone-ok { --pj-tone: var(--tone-ok); }
+.trow.pj-row31.tone-done { --pj-tone: transparent; opacity: .75; }
+.pj-row31-words { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; gap: var(--space-0); }
+.pj-row31-words > .t { font-size: var(--fs-body); font-weight: 600; letter-spacing: -.005em; }
+.pj-row31-next { font-size: var(--fs-small); color: var(--text-muted); }
+.pj-ring {
+  --p: 0;
+  flex: none; display: grid; place-items: center;
+  width: 2.125rem; height: 2.125rem; border-radius: 50%;
+  background: conic-gradient(var(--pj-tone, var(--accent)) calc(var(--p) * 1%), color-mix(in oklab, var(--text-muted) 16%, transparent) 0);
+}
+.pj-ring > span {
+  display: grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%;
+  background: var(--bg-raised); font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text);
+}

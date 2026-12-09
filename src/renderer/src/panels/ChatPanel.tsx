@@ -22,6 +22,8 @@ import { openProjectFileLink } from '../state/fileSearch';
 import { FolderCards } from './ChatFolders';
 import ReviewChange from './CatalogueReview';
 import * as A from '../state/actions';
+import { openInRoom } from '../state/modules';
+import { hoverProps } from '../components/LinkParts';
 import { acceptAllProposals, acceptProposal, addChatFolder, attachFiles, clearChat, dismissProposal, onChatDraft, removeAttachment, removeChatFolder, retryChat, sendChat, setChatScope, setUpProjectsFromFolder, showChanges, stopChat, undoAnswer, undoProposal, useChat, type ChatMessage } from '../state/chat';
 import { splitAskScope, splitScopeFor, splitScopeWords } from '../../../shared/split-focus';
 import { chatWithheldWords, splitSaveFolder } from '../../../shared/chat-context';
@@ -714,7 +716,7 @@ export function ChatPanel({ tab }: { tab: TabState }) {
                         From · {m.sources.length}
                       </div>
                       {m.sources.map((s) => (
-                        <button key={JSON.stringify([s.path, s.meetingDecision?.line])} className="srcrow chat-source-row" onClick={(e) => s.meetingDecision ? void openMeetingPassage(s.path, 'decisions', s.meetingDecision, e.ctrlKey || e.metaKey ? 'tab' : 'current') : A.openPath(s.path, { where: e.ctrlKey || e.metaKey ? 'tab' : 'current' })} title={s.path}>
+                        <button key={JSON.stringify([s.path, s.meetingDecision?.line])} className="srcrow chat-source-row" {...hoverProps(s.path)} onClick={(e) => s.meetingDecision ? void openMeetingPassage(s.path, 'decisions', s.meetingDecision, e.ctrlKey || e.metaKey ? 'tab' : 'current') : openInRoom(s.path, A.whereOf(e)) || A.openPath(s.path, { where: A.whereOf(e) })} title={s.path}>
                           <span className="gtile xs slate">
                             <Icon name={fileIcon(s.path)} size={13} />
                           </span>

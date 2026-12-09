@@ -6,13 +6,73 @@
 // setTaskDue). A plain-words day is written canonically once the cursor leaves its line (src/shared/note-task.ts),
 // so "fri" written today is still that Friday next week.
 
-import { type Extension, type Range } from '@codemirror/state';
+import { MapMode, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { dueChipTone, plainDateRewrite, taskChips } from '../../../shared/note-task';
 import { setTaskDue } from '../../../shared/tasks';
 import { minPopupTop } from '../lib/windowButtons';
 import { toast } from '../state/store';
 import { isEnterKey } from '../lib/enterKey';
+import { parentNowComplete, setTaskIds, taskTree, waitingOn } from '../../../shared/task-deps';
+
+// 3.1 wave B (#5): a parent task's parts as "2/5" at its line's end, and "waiting" on a task that waits on an open one.
+class PartsChip extends WidgetType {
+  constructor(
+    readonly done: number,
+    readonly total: number,
+  ) {
+    super();
+  }
+  eq(other: PartsChip) {
+    return other.done === this.done && other.total === this.total;
+  }
+  toDOM() {
+    const chip = document.createElement('span');
+    chip.className = `cm-nv-chip wb-chip-parts${this.done === this.total ? ' is-all' : ''}`;
+    chip.title = `${this.done} of ${this.total} parts done`;
+    chip.style.setProperty('--wb-pct', `${Math.round((this.done / this.total) * 100)}%`);
+    const dot = document.createElement('span');
+    dot.className = 'wb-chip-ring';
+    dot.setAttribute('aria-hidden', 'true');
+    const words = document.createElement('span');
+    words.textContent = `${this.done}/${this.total}`;
+    chip.append(dot, words);
+    return chip;
+  }
+}
+
+class WaitChip extends WidgetType {
+  constructor(readonly words: string) {
+    super();
+  }
+  eq(other: WaitChip) {
+    return other.words === this.words;
+  }
+  toDOM() {
+    const chip = document.createElement('span');
+    chip.className = 'cm-nv-chip wb-chip-wait';
+    chip.title = `Waiting on ${this.words}. It stays off Today until that is done.`;
+    chip.textContent = `Waiting on ${this.words}`;
+    return chip;
+  }
+}
+
+// The window learns which task ids are open once, the first time a line waits on one (the Tasks view keeps it fresh).
+let idsAsked = 0;
+let idsVersion = 0;
+function askIds(view: EditorView): void {
+  // Asked again after a short while, so a task ticked elsewhere lets this one go.
+  if (Date.now() - idsAsked < 15_000) return;
+  idsAsked = Date.now();
+  void window.nv.tasks.view().then(
+    (d) => {
+      if (d.ids) setTaskIds(new Map(d.ids));
+      idsVersion++;
+      view.dispatch({});
+    },
+    () => undefined,
+  );
+}
 
 class OwnerChip extends WidgetType {
   constructor(
@@ -74,6 +134,7 @@ function build(view: EditorView): DecorationSet {
   const now = new Date();
   const today = todayIso(now);
   const { doc } = view.state;
+  const tree = doc.length < 400_000 ? taskTree(doc.toString()) : new Map();
   for (const { from, to } of view.visibleRanges) {
     let pos = from;
     while (pos <= to) {
@@ -93,6 +154,14 @@ function build(view: EditorView): DecorationSet {
           for (const [a, b] of chips.hideSpans ?? []) {
             if (b > a && a >= 0 && b <= line.text.length) out.push(Decoration.replace({}).range(line.from + a, line.from + b));
           }
+        }
+        const node = tree.get(line.number - 1);
+        if (node?.total) out.push(Decoration.widget({ widget: new PartsChip(node.doneCount, node.total), side: 1 }).range(line.to));
+        if (line.text.includes('⛔') && !node?.done) {
+          askIds(view);
+          const w = waitingOn(line.text);
+          // Nothing open to wait on (or not known yet): no chip.
+          if (w.length) out.push(Decoration.widget({ widget: new WaitChip(w.map((x) => `“${x.words}”`).join(', ')), side: 1 }).range(line.to));
         }
       }
       pos = line.to + 1;
@@ -169,16 +238,61 @@ function showPicker(view: EditorView, chipEl: HTMLElement, iso: string): void {
   });
 }
 
+/** The last open part of a task just ticked in the note: offer to tick the parent too (3.1 wave B, #5). */
+export function offerParent(u: Pick<ViewUpdate, 'changes' | 'state' | 'startState' | 'view'>): void {
+  const ticked: number[] = [];
+  u.changes.iterChangedRanges((_fa, _ta, fromB, toB) => {
+    const a = u.state.doc.lineAt(fromB).number;
+    const b = u.state.doc.lineAt(Math.min(toB, u.state.doc.length)).number;
+    for (let n = a; n <= b && ticked.length < 4; n++) if (/^\s*(?:[-*+]|\d{1,9}[.)])\s+\[[xX]\]/.test(u.state.doc.line(n).text)) ticked.push(n);
+  });
+  if (!ticked.length) return;
+  const was = u.startState.doc;
+  const text = u.state.doc.toString();
+  const back = u.changes.invertedDesc;
+  for (const n of ticked) {
+    // Only a box that was open before this change: the line as it was, found through the change (lines added above
+    // in the same step shift the numbers; 3.1 review, 9 Dec 2026).
+    // A box written in this very step (pasted, typed whole) has no earlier line and counts as open.
+    const line = u.state.doc.line(n);
+    const at = back.mapPos(line.from + line.text.indexOf('['), -1, MapMode.TrackDel);
+    if (at !== null && /\[[xX]\]/.test(was.lineAt(at).text.slice(0, 12))) continue;
+    const p = parentNowComplete(text, n - 1);
+    if (p === null) continue;
+    const view = u.view;
+    const parentText = u.state.doc.line(p + 1).text;
+    const words = parentText.replace(/^\s*(?:[-*+]|\d{1,9}[.)])\s+\[.\]\s+/, '').slice(0, 60);
+    toast(
+      `Every part is done. Tick “${words}” too?`,
+      {
+        label: 'Tick it',
+        run: () => {
+          const line = view.state.doc.line(p + 1);
+          const next = line.text.replace(/\[ \]/, '[x]');
+          if (next !== line.text) view.dispatch({ changes: { from: line.from, to: line.to, insert: next } });
+        },
+      },
+      9000,
+    );
+    return;
+  }
+}
+
 /** Live Preview's task chips, their picker, and plain-words days made canonical on leaving the line. */
 export function taskChipPills(): Extension {
   const pills = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      seen = idsVersion;
       constructor(view: EditorView) {
         this.decorations = build(view);
       }
       update(u: ViewUpdate) {
-        if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged) this.decorations = build(u.view);
+        if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || this.seen !== idsVersion) {
+          this.seen = idsVersion;
+          this.decorations = build(u.view);
+        }
+        if (u.docChanged && u.transactions.some((t) => t.isUserEvent('input'))) offerParent(u);
         if (u.selectionSet && !u.docChanged && u.view.hasFocus) {
           const was = u.startState.doc.lineAt(u.startState.selection.main.head).number;
           const is = u.state.doc.lineAt(u.state.selection.main.head).number;

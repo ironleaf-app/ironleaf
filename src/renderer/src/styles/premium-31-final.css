@@ -1,0 +1,115 @@
+/* 3.1 final pass (10 Dec 2026): small fixes found on the last look across every page, light and dark, 3440 and 1920. */
+
+/* A page's heading takes focus when the page opens (lib/pageLanding.ts); its ring is for keyboard travel. Landed with
+   no key pressed (start-up, a click), the heading is marked quiet and shows no box around the title. */
+.app [data-quiet-focus]:focus-visible { outline: none; }
+
+/* Sites and Suppliers overviews: an empty section folds to one quiet line (t300-no-holes.css), but the first
+   section's title kept its 18 px drop from the boxed layout, so "Sites" sat a line below "No sites yet". */
+.app .p87-body > .p87-sec[data-quiet='1'] > .glabel { margin-top: 0; margin-bottom: 0; }
+.app .p87-body > .p87-sec[data-quiet='1'] { align-items: baseline; }
+
+/* An empty Inbox read as loose words on a bare page: it gets the rooms' inviting empty card, toned with the accent. */
+.app .vpage:has(> .ib31-head) > .nv-empty {
+  margin-top: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+  border: 1px dashed color-mix(in oklab, var(--accent) 30%, var(--border));
+  border-radius: var(--r-4);
+  background:
+    radial-gradient(60% 140% at 0% 0%, color-mix(in oklab, var(--accent) 8%, transparent) 0%, transparent 70%),
+    var(--bg-raised);
+}
+.app .vpage:has(> .ib31-head) > .nv-empty .nv-empty-tile {
+  background: color-mix(in oklab, var(--accent) 14%, var(--bg-raised));
+  color: color-mix(in oklab, var(--accent) 85%, var(--text));
+}
+
+/* A fact in words in a room's head ("0 runbooks · 0 logins not yet kept") read at the big-number size and crowded
+   the head; it reads at section size (components/RoomStats.tsx marks it is-words). */
+.app .rm31-stat.is-words .rm31-stat-n { font-size: var(--fs-section); letter-spacing: -.01em; line-height: 1.25; }
+
+/* Pack cards split into columns on a wide window (kit.css) clipped a record's name to fit its status words beside it
+   ("Build and ship NeuralSpa"). In those columns the name reads whole and the words wrap under it when they must. */
+.app :is(.p87-body, .w3b-page) .card:has(> .trow:nth-child(4)):has(> .trow:first-child > button.t):not(:has(> :not(.trow), input, select, textarea)) > .trow {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+.app :is(.p87-body, .w3b-page) .card:has(> .trow:nth-child(4)):has(> .trow:first-child > button.t):not(:has(> :not(.trow), input, select, textarea)) > .trow > .t {
+  flex: 1 1 16rem;
+  white-space: normal;
+}
+.app :is(.p87-body, .w3b-page) .card:has(> .trow:nth-child(4)):has(> .trow:first-child > button.t):not(:has(> :not(.trow), input, select, textarea)) > .trow > .end {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.app :is(.p87-body, .w3b-page) .card:has(> .trow:nth-child(4)):has(> .trow:first-child > button.t):not(:has(> :not(.trow), input, select, textarea)) > .trow > .end .meta {
+  white-space: normal;
+  flex: 0 1 auto;
+  text-align: right;
+}
+
+/* The Tasks page's group cards titled their rows at 550 beside Today's and a project's 500 (t208: one task title,
+   15px/500, on every task list). The rows keep their card look; the title reads as every other task's. */
+.tk31-group .tkrow-title { font-weight: 500; }
+
+/* A project's pulse tiles at a small window (1219 px) are narrower than "Waiting on others" or "Your next · 2 late"
+   on one line, so the label ran out of its tile (t200). The label wraps whole inside the tile instead. */
+.pj-pulse-label { white-space: normal; text-wrap: balance; }
+
+/* The plan's scale sticks to the top of its scroller and the names to its left, so a bar brought into view (a Tab
+   onto it, a jump to a day) landed under the names column. The scroller keeps those strips clear. */
+.tl2-scroll { scroll-padding-top: var(--tl2-head); scroll-padding-left: var(--tl2-name); }
+/* Today on the scale is off while today already stands in its place: it stays the marker, never greyed. */
+.tl2-todaypill:disabled { cursor: default; opacity: 1; }
+/* A key date at a bar's end sat under that end's grip (invisible until hover), so pressing the date grabbed the bar
+   instead: the dates stand above the grips, still under the sticky names. */
+.tl2-diamond { z-index: 5; }
+
+/* A House room with only its Appliances section keeps a reading width (was a :has(> :only-child) in w3b-packs.css,
+   which t254 keeps free of :has): House87 sets .solo when the room shows no Maintenance section. */
+.house-room-content.solo { max-inline-size: 46rem; }
+
+/* A Notes preview reads at 1.45 line height (premium-31-notes.css) but kept w2b's 54 px cap, made for 18 px lines,
+   so a long preview stopped part-way down its third line (t278: 2.86 lines). The cap is three of its own lines. */
+.w2b-notes .w2b-row-line2 .clip { max-height: 3lh; }
+
+/* The command bar stands 40 px tall (premium-31-shell.css), and with the header's 8 px above and below plus its edge
+   the header grew to 57 px, a pixel past --header-h, so its edge no longer met the side bars' 56 px bands
+   (vault-header-overflow, vault-search-one). The header keeps its one height: no block padding, the 56 px minimum
+   centring the row. */
+.app .main .topbar { padding-block: 0; }
+
+/* Short windows set the places rows closer again (kit.css's 30/28/26 px steps, which the shell's roomy 2.25rem rows
+   outranked), so at 320 px high Today, Inbox, Dashboards and More still fit without the bar scrolling
+   (vault-one-door). */
+@media (max-height: 820px) { .app .side .places-list .srow { height: 1.875rem; min-height: 1.875rem; } }
+@media (max-height: 700px) { .app .side .places-list .srow { height: 1.75rem; min-height: 1.75rem; } }
+@media (max-height: 620px) { .app .side .places-list .srow { height: 1.625rem; min-height: 1.625rem; } }
+
+/* Today's banner (t152, 10 Dec 2026): greeting | pulse | week sat on one row whenever the WINDOW passed 1500 px, but
+   the side bar takes its share first, so at 1600 px the five pulse tiles (5 x 6.5rem) were squeezed into a 415 px
+   column and spilled over the head's buttons (Timeline sat under "Late") and under the week. The banner now answers
+   its own width (.td-view is the "today" container): the pulse takes its own row until the three really fit, and
+   the head's buttons wrap inside the greeting's column rather than running out of it. */
+.td-brief-copy .td-head-actions.nv-page-actions { flex-wrap: wrap; }
+@media (min-width: 901px) {
+  @container today (inline-size < 96rem) {
+    .td-view .td-inner.tklist > .td-head.nv-today-head { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+    .td-view .td-inner.tklist > .td-head.nv-today-head > .td-pulse { grid-column: 1 / -1; grid-row: 2; }
+  }
+}
+
+/* Three starters sat three across even when their column was narrow (Goals at 1920: one word a line). They go three
+   across only when each gets 13rem, else two and one. Narrow rooms still stack them (premium-31-rooms.css). */
+@container (inline-size >= 56rem) {
+  .app .rs31-grid:has(> :nth-child(3):last-child) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+}
+
+/* A person's Overview (final2, 10 Dec 2026): when the pairing gate stacked it (blocks of uneven height would leave holes
+   side by side), five blocks stood in one full-width column and the page scrolled at 1920 with half the width bare.
+   Stacked now flows the same blocks, in order, down two balanced columns: no holes and no wasted width. */
+@media (min-width: 900px) {
+  .pp-ov[data-pair="stack"] { display: block; columns: 2; column-gap: var(--space-5); }
+  .pp-ov[data-pair="stack"] > * { break-inside: avoid; margin-bottom: var(--space-5); }
+}

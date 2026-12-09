@@ -27,6 +27,7 @@ export function financeRecords(m: FinanceModel): WsRecord[] {
         category: b.category,
         account: b.account,
         project: b.project,
+        supplier: b.supplier ?? null,
         autopay: b.autopay,
         status: b.overdue ? 'Overdue' : b.status,
         monthly: b.monthly,
@@ -104,7 +105,7 @@ export function documentRecords(m: DocumentsModel): WsRecord[] {
 
 /** The fields of each kind that can be changed where they show (each one property of its note, or a payment's cell). */
 export const EDITABLE: Record<string, string[]> = {
-  bill: ['title', 'amount', 'cycle', 'due', 'category', 'account', 'project', 'autopay', 'bill_type'],
+  bill: ['title', 'amount', 'cycle', 'due', 'category', 'account', 'project', 'supplier', 'autopay', 'bill_type'],
   account: ['institution', 'account_type', 'holder', 'balance', 'as_of'],
   budget: ['budget'],
   spend: ['title', 'date', 'category', 'amount', 'account'],
@@ -113,7 +114,7 @@ export const EDITABLE: Record<string, string[]> = {
 
 /** A record's field → the note property it is written as (a payment's fields are its table's cells). */
 export const PROPERTY_OF: Record<string, Record<string, string>> = {
-  bill: { amount: 'amount', cycle: 'cycle', due: 'due', category: 'category', account: 'account', project: 'project', autopay: 'autopay', bill_type: 'kind' },
+  bill: { amount: 'amount', cycle: 'cycle', due: 'due', category: 'category', account: 'account', project: 'project', supplier: 'supplier', autopay: 'autopay', bill_type: 'kind' },
   account: { institution: 'institution', account_type: 'kind', holder: 'holder', balance: 'balance', as_of: 'as_of' },
   budget: { budget: 'amount' },
   document: { doc_type: 'kind', holder: 'holder', issuer: 'issuer', issued: 'issued', expires: 'expires', version: 'version' },

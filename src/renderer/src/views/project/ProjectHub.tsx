@@ -32,6 +32,10 @@ import { PlanRow } from '../../components/plan/PlanRow';
 import { DateStrip } from '../../components/DateStrip';
 import type { StripStop } from '../../../../shared/date-strip';
 import { revealItem } from '../timeline/reveal';
+import { projectOwnsFolder } from '../../../../shared/project-file';
+import type { MeetingsView } from '../modules/work/MeetingsPage';
+import { useWork } from '../../state/workModules';
+import { openMeetingPassage } from '../meeting/openMeetingPassage';
 
 const dayOfMs = (ms: number) => {
   const d = new Date(ms);
@@ -76,6 +80,13 @@ export function ProjectHub({ view, files, ctx, onTab, timeline = true }: { view:
   const work = useProjectWork(path);
   const hub = useMemo(() => hubModel({ project: p, props: view.props, today, ...(connected?.me ? { me: connected.me } : {}), connected: connected?.elsewhere ?? [] }), [p, view.props, today, connected]);
   const miles = useMemo(() => projectMilestones(p, today), [p, today]);
+  // Its meetings' decisions count with its own (3.1 links, #13): the tile said 2 while the Decisions tab said 7.
+  const { data: meetingsView } = useWork<MeetingsView>('meetings');
+  const meetingDecisions = useMemo(() => {
+    const members = new Set([...view.notes, ...view.activity].map((entry) => entry.path));
+    const dir = projectOwnsFolder(path) ? path.slice(0, path.lastIndexOf('/') + 1) : '';
+    return (meetingsView?.meetings ?? []).filter((m) => members.has(m.path) || (dir && m.path.startsWith(dir))).flatMap((m) => m.decisions.map((item) => ({ item, path: m.path, meeting: m.title, date: m.date })));
+  }, [path, view, meetingsView]);
   // A strip stop goes to its row on the project's page (v9, 6 Nov 2026): the page opens at that very line.
   const openMilestoneRow = (m: HubMilestone) => {
     revealItem(path, itemKey(m.ref));
@@ -280,8 +291,8 @@ export function ProjectHub({ view, files, ctx, onTab, timeline = true }: { view:
         {hub.people.length > 8 && <p className="ph-faint ph-indent">and {hub.people.length - 8} more</p>}
       </Tile>
     ),
-    decisions: hub.decisions.length > 0 && (
-      <Tile key="decisions" area="decisions" icon="check" title="Decisions" count={hub.decisions.length} action={<TileLink onClick={go({ kind: 'section', heading: 'decisions' })}>All</TileLink>}>
+    decisions: hub.decisions.length + meetingDecisions.length > 0 && (
+      <Tile key="decisions" area="decisions" icon="check" title="Decisions" count={hub.decisions.length + meetingDecisions.length} action={<TileLink onClick={go({ kind: 'section', heading: 'decisions' })}>All</TileLink>}>
         <ul className="ph-list">
           {hub.decisions.slice(0, 4).map((d) => (
             <li key={`${d.ref.kind}:${'index' in d.ref ? d.ref.index : ''}`}>
@@ -294,12 +305,22 @@ export function ProjectHub({ view, files, ctx, onTab, timeline = true }: { view:
               </button>
             </li>
           ))}
+          {meetingDecisions.slice(0, Math.max(0, 4 - hub.decisions.length)).map((d) => (
+            <li key={`${d.path}:${d.item.line}`}>
+              <button className="ph-row ph-row-top" onClick={(e) => void openMeetingPassage(d.path, 'decisions', d.item, A.whereOf(e))}>
+                <span className="ph-row-words">
+                  <span className="ph-clamp">{plain(d.item.text)}</span>
+                  <span className="ph-why ph-clamp">From {d.meeting}</span>
+                </span>
+              </button>
+            </li>
+          ))}
         </ul>
       </Tile>
     ),
   };
 
-  const workTiles = work.length > 0 && <ProjectWorkTiles key="work" work={work} />;
+  const workTiles = work.length > 0 && <ProjectWorkTiles key="work" work={work} projectPath={path} />;
   const firstLeft = [tiles.waiting].filter(Boolean);
   const firstRight = [tiles.milestones].filter(Boolean);
   const moreLeft = [workTiles, tiles.files, tiles.decisions].filter(Boolean);

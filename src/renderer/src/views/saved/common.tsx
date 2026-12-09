@@ -70,11 +70,28 @@ export function ValueView({ value, kind, field }: { value: unknown; kind: PropKi
     return (
       // Capped at two rows in a table (8.6); the full list stays on hover.
       <span className="sv-value sv-pills" title={words.join(', ')}>
-        {words.map((w, i) => (
-          <span key={i} className="sv-pill">
-            {w}
-          </span>
-        ))}
+        {words.map((w, i) => {
+          // A tag finds everything with it; a link opens what it names (3.1 links). The row's own click stays out.
+          const raw = valueText(list[i]);
+          const link = /^\[\[([^\]|#]+)/.exec(raw)?.[1];
+          if (kind === 'tags')
+            return (
+              <button key={i} type="button" className="sv-pill ln-pill" title={`Everything tagged ${w}`} onClick={(e) => (e.stopPropagation(), A.openTag(w, A.whereOf(e)))}>
+                {w}
+              </button>
+            );
+          if (link)
+            return (
+              <button key={i} type="button" className="sv-pill ln-pill" title={`Open ${w}`} onClick={(e) => (e.stopPropagation(), void A.openLink(link, undefined, A.whereOf(e)))}>
+                {w}
+              </button>
+            );
+          return (
+            <span key={i} className="sv-pill">
+              {w}
+            </span>
+          );
+        })}
       </span>
     );
   }
@@ -88,7 +105,7 @@ export function ValueView({ value, kind, field }: { value: unknown; kind: PropKi
   // (21 Oct 2026, the Docs table showed the raw path); the full path stays in the tooltip.
   const text = unlink(valueText(value));
   const file = /^[^\s\\/][^\n]*\/[^/\n]+\.(canvas|md|pdf|base|view\.json)$/i.exec(text);
-  if (file) return <span className="sv-value sv-file" title={text}>{text.split('/').pop()!.replace(/\.(canvas|md|pdf|base|view\.json)$/i, '')}</span>;
+  if (file) return <button type="button" className="sv-value sv-file ln-link" title={text} onClick={(e) => (e.stopPropagation(), A.openPath(text, { where: A.whereOf(e) }))}>{text.split('/').pop()!.replace(/\.(canvas|md|pdf|base|view\.json)$/i, '')}</button>;
   // Clipped at two lines in a table (8.6); the full words stay on hover.
   return <span className="sv-value" title={text}>{text}</span>;
 }

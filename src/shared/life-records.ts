@@ -73,6 +73,9 @@ export const MEMORIES: RecordModule = {
         { key: 'end', kind: 'date' },
         { key: 'place', kind: 'text' },
         { key: 'people', kind: 'links', linkType: 'person' },
+        // The trip it was taken on (3.1 rooms 2, link audit #41): the trip's page lists the album, and the album
+        // names the trip (shared/room-links.ts reads either side).
+        { key: 'trip', kind: 'link', linkType: 'trip' },
         { key: 'cover', kind: 'text' },
       ],
       template: '## Photos\n\n| File | Who | Caption | Date |\n| --- | --- | --- | --- |\n\n## Notes\n\n',
@@ -371,6 +374,8 @@ export const GOALS: RecordModule = {
         { key: 'start_value', kind: 'number' },
         { key: 'target_value', kind: 'number' },
         { key: 'current', kind: 'number' },
+        // The projects that get it there (3.1 rooms 2, link audit #35): each project's page shows the goal.
+        { key: 'projects', kind: 'links', linkType: 'project' },
       ],
       template: '## Why\n\n\n## Milestones\n\n| Milestone | Due | Done |\n| --- | --- | --- |\n\n## Notes\n\n',
       sub: 'Goals',

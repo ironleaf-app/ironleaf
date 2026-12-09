@@ -11,6 +11,12 @@
     "extensions/**",
     "extra-loopback/**",
     "node_modules/onnxruntime-web/**",
+    "node_modules/tesseract.js/**",
+    "node_modules/tesseract.js-core/**",
+    "node_modules/regenerator-runtime/**",
+    "node_modules/is-url/**",
+    "node_modules/bmp-js/**",
+    "node_modules/wasm-feature-detect/**",
     "node_modules/onnxruntime-common/**",
     "**/*.node"
   ],

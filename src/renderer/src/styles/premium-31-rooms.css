@@ -1,0 +1,672 @@
+/* Ironleaf 3.1 premium layer: rooms (9 Dec 2026). Loaded before kit.css (main.tsx). Tokens only.
+   Every room that is not Today, Projects, Notes, Tasks, Inbox, People, a project or Meetings: the packs, areas,
+   Templates, the Bin, Bookmarks, Files and assets, the Graph, What Ironleaf can do, Shared spaces, Changes, the
+   weekly tidy and review, views, kinds, Locked, notebooks and files. Three shared shapes, built once here:
+   1. the room head (.rm31-head): a raised band with the room's tone, its mark, title, lead and signals;
+   2. the room's signals (.rm31-stats, components/RoomStats.tsx): big numbers with a coloured mark, each a way in;
+   3. raised cards and dotted section headings, the way Today draws them.
+   A room picks its tone with --rm-tone; it falls back to the accent. */
+
+/* 1. The room head ---------------------------------------------------------------------------------------- */
+.nv-page-head.nv-page-head.rm31-head,
+:is(.bin-page, .tidy-page, .ss-home, .ss-page, .nb-view) .rm31-band {
+  --rm-tone: var(--accent);
+  position: relative;
+  align-items: center;
+  gap: var(--space-4) var(--space-5);
+  margin: var(--space-5) 0 var(--space-5);
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid color-mix(in oklab, var(--rm-tone) 22%, var(--border));
+  border-radius: var(--r-4);
+  background:
+    radial-gradient(70% 180% at 100% 0%, color-mix(in oklab, var(--rm-tone) 16%, transparent) 0%, transparent 62%),
+    radial-gradient(50% 140% at 0% 100%, color-mix(in oklab, var(--rm-tone) 7%, transparent) 0%, transparent 70%),
+    var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.nv-page-head.rm31-head > .nv-page-words { flex: 1 1 min(100%, 26rem); }
+.nv-page-head.rm31-head h1.nv-page-title.nv-page-title.nv-page-title { gap: var(--space-3); margin-bottom: var(--space-1); }
+.nv-page-head.rm31-head .nv-page-icon,
+.nv-page-head.rm31-head .nv-page-icon .gtile {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--r-4);
+}
+.nv-page-head.rm31-head .nv-page-icon {
+  background: color-mix(in oklab, var(--rm-tone) 15%, var(--bg-raised));
+  color: color-mix(in oklab, var(--rm-tone) 85%, var(--text));
+  border: 1px solid color-mix(in oklab, var(--rm-tone) 25%, transparent);
+}
+.nv-page-head.rm31-head .nv-page-icon:has(.gtile) { background: none; border: 0; }
+.nv-page-head.rm31-head .nv-page-count {
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--rm-tone) 13%, transparent);
+  color: color-mix(in oklab, var(--rm-tone) 80%, var(--text));
+  font-size: var(--fs-small);
+  font-weight: 650;
+}
+.nv-page-head.rm31-head .nv-page-lead { max-width: 60rem; }
+.nv-page-head.rm31-head > .nv-page-actions { align-self: center; padding-top: 0; }
+.rm31-stats-slot { flex: 0 1 auto; display: flex; min-width: 0; }
+@container page-head (inline-size < 60rem) {
+  .rm31-stats-slot { flex-basis: 100%; order: 3; }
+}
+
+/* Each room's tone. */
+.nv-page-head.rm31-head.rm-bin { --rm-tone: var(--tone-late); }
+.nv-page-head.rm31-head.rm-templates { --rm-tone: var(--tone-meet); }
+.nv-page-head.rm31-head.rm-bookmarks { --rm-tone: var(--tone-due); }
+.nv-page-head.rm31-head.rm-assets { --rm-tone: var(--tone-wait); }
+.nv-page-head.rm31-head.rm-graph { --rm-tone: var(--tone-wait); }
+.nv-page-head.rm31-head.rm-abilities { --rm-tone: var(--tone-note); }
+.nv-page-head.rm31-head.rm-changes { --rm-tone: var(--tone-risk); }
+.nv-page-head.rm31-head.rm-shared { --rm-tone: var(--tone-meet); }
+.nv-page-head.rm31-head.rm-review { --rm-tone: var(--tone-ok); }
+.nv-page-head.rm31-head.rm-view { --rm-tone: var(--tone-meet); }
+.nv-page-head.rm31-head.rm-pack { --rm-tone: var(--tone-ok); }
+.nv-page-head.rm31-head.rm-pack.tint-amber { --rm-tone: var(--tone-due); }
+.nv-page-head.rm31-head.rm-pack.tint-red { --rm-tone: var(--tone-late); }
+.nv-page-head.rm31-head.rm-pack.tint-blue { --rm-tone: var(--tone-meet); }
+.nv-page-head.rm31-head.rm-pack.tint-slate { --rm-tone: var(--tone-wait); }
+
+/* 2. The room's signals ------------------------------------------------------------------------------------ */
+.rm31-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(7.5rem, auto);
+  gap: var(--space-2);
+  min-width: 0;
+}
+@container page-head (inline-size < 60rem) {
+  .rm31-stats { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); width: 100%; }
+}
+.rm31-stat {
+  --st: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-height: 4.75rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--bg) 55%, var(--bg-raised));
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.rm31-stat.is-link { cursor: pointer; transition: border-color .15s ease, background-color .15s ease, transform .15s ease; }
+.rm31-stat.is-link:hover {
+  border-color: color-mix(in oklab, var(--st) 45%, var(--border));
+  background: color-mix(in oklab, var(--st) 7%, var(--bg-raised));
+}
+.rm31-stat.is-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.rm31-stat-n {
+  font-size: var(--fs-page);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--st) 75%, var(--text-strong, var(--text)));
+  white-space: nowrap;
+}
+.rm31-stat-n:has(> .pill) { font-size: var(--fs-md); letter-spacing: 0; }
+.rm31-stat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-small);
+  font-weight: 550;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.rm31-stat-label::before {
+  content: '';
+  width: .4375rem;
+  height: .4375rem;
+  border-radius: 50%;
+  background: var(--st);
+  flex: none;
+}
+.rm31-stat.tone-late { --st: var(--tone-late); }
+.rm31-stat.tone-due { --st: var(--tone-due); }
+.rm31-stat.tone-risk { --st: var(--tone-risk); }
+.rm31-stat.tone-meet { --st: var(--tone-meet); }
+.rm31-stat.tone-wait { --st: var(--tone-wait); }
+.rm31-stat.tone-ok { --st: var(--tone-ok); }
+.rm31-stat.tone-note { --st: var(--tone-note); }
+.rm31-stat.tone-none { --st: color-mix(in oklab, var(--text-muted) 70%, transparent); }
+.rm31-stat.is-zero .rm31-stat-n { color: var(--text-faint); }
+.rm31-stat.is-zero .rm31-stat-label::before { background: color-mix(in oklab, var(--text-muted) 35%, transparent); }
+
+/* 3. Raised cards and dotted headings in the rooms -------------------------------------------------------- */
+:is(.p87-body, .w3b-page, .ab-page, .bin-page, .w4b-bm-page, .tidy-page, .ss-page, .cs-page, .nb-view) .card {
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+:is(.p87-body .p87-sec, .w3b-page .w3b-sec, .ab-page .ab-group, .ss-page, .tp31) > .glabel,
+.w3b-page .w3b-sec-head,
+.bin-page .glabel.bin-count {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-md);
+  font-weight: 650;
+  letter-spacing: -.005em;
+  text-transform: none;
+  color: var(--text-strong, var(--text));
+}
+:is(.p87-body .p87-sec, .w3b-page .w3b-sec, .ab-page .ab-group, .ss-page, .tp31) > .glabel::before,
+.w3b-page .w3b-sec-head::before,
+.bin-page .glabel.bin-count::before {
+  content: '';
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--sec-mark, var(--accent));
+  outline: 4px solid color-mix(in oklab, var(--sec-mark, var(--accent)) 18%, transparent);
+  flex: none;
+}
+
+/* Packs: the column grows on a wide window and the sections sit side by side, so an ultrawide shows the pack,
+   not a strip of it with empty paint either side. A section that holds a wide board spans the row. */
+.nv-page.full.p87,
+.nv-page.full.w3b-page { max-width: min(100%, 132rem); }
+.p87-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr));
+  align-items: start;
+  gap: var(--space-4) var(--space-5);
+}
+.p87-body > :not(.p87-sec) { grid-column: 1 / -1; }
+.p87-body > .p87-sec { min-width: 0; margin: 0; }
+.p87-body > .p87-sec > .glabel { margin: 0 0 var(--space-2); }
+.p87-body .p87-sec:nth-of-type(4n + 1) { --sec-mark: var(--tone-ok); }
+.p87-body .p87-sec:nth-of-type(4n + 2) { --sec-mark: var(--tone-meet); }
+.p87-body .p87-sec:nth-of-type(4n + 3) { --sec-mark: var(--tone-due); }
+.p87-body .p87-sec:nth-of-type(4n + 4) { --sec-mark: var(--tone-wait); }
+.w3b-page .w3b-sec:nth-of-type(4n + 1) { --sec-mark: var(--tone-ok); }
+.w3b-page .w3b-sec:nth-of-type(4n + 2) { --sec-mark: var(--tone-meet); }
+.w3b-page .w3b-sec:nth-of-type(4n + 3) { --sec-mark: var(--tone-due); }
+.w3b-page .w3b-sec:nth-of-type(4n + 4) { --sec-mark: var(--tone-wait); }
+
+
+/* Inviting empty places in the rooms: a soft card with the room's tone, the next step plain to see. */
+:is(.rm31-room, .p87-body, .w3b-page, .bin-page, .w4b-bm-page, .ss-home, .ar-page) .nv-empty {
+  padding: var(--space-5) var(--space-6);
+  border: 1px dashed color-mix(in oklab, var(--accent) 30%, var(--border));
+  border-radius: var(--r-4);
+  background:
+    radial-gradient(60% 140% at 0% 0%, color-mix(in oklab, var(--accent) 8%, transparent) 0%, transparent 70%),
+    var(--bg-raised);
+}
+:is(.rm31-room, .p87-body, .w3b-page, .bin-page, .w4b-bm-page, .ss-home, .ar-page) .nv-empty .nv-empty-tile {
+  background: color-mix(in oklab, var(--accent) 14%, var(--bg-raised));
+  color: color-mix(in oklab, var(--accent) 85%, var(--text));
+}
+
+/* Areas: the five kinds read as big signal tiles, each a way in; project cards are raised with a health rail. */
+.ar-page .ar-kinds {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  border: 0;
+}
+.ar-page .ar-kind {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-height: 4.5rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  font-size: var(--fs-small);
+  font-weight: 550;
+  color: var(--text-muted);
+  text-align: left;
+}
+.ar-page .ar-kind > .ar-kind-count {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: start;
+  padding: 0;
+  background: none;
+  font-size: var(--fs-section);
+  font-weight: 650;
+  letter-spacing: -.02em;
+  color: var(--text-strong, var(--text));
+  font-variant-numeric: tabular-nums;
+}
+.ar-page .ar-kind.on {
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--border));
+  background: color-mix(in oklab, var(--accent) 7%, var(--bg-raised));
+  color: var(--text);
+}
+.ar-page .ar-kind.on::after { display: none; }
+.ar-page .ar-kind.is-empty > .ar-kind-count { color: var(--text-faint); }
+.ar-page .ar-projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: var(--space-3); }
+.ar-page .ar-project {
+  position: relative;
+  height: 100%;
+  padding: var(--space-4) var(--space-4) var(--space-3) var(--space-5);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.ar-page .ar-project::before {
+  content: ''; position: absolute; left: var(--space-2); top: var(--space-4); bottom: var(--space-4); width: 3px; border-radius: var(--r-1);
+  background: var(--ar-tone, color-mix(in oklab, var(--text-muted) 30%, transparent));
+}
+.ar-page .ar-project.tone-bad { --ar-tone: var(--tone-late); }
+.ar-page .ar-project.tone-warn { --ar-tone: var(--tone-risk); }
+.ar-page .ar-project.tone-ok { --ar-tone: var(--tone-ok); }
+.ar-page .ar-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 36rem), 1fr)); gap: var(--space-4); align-items: start; }
+.ar-page .ar-group {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.ar-page .ar-modules .ar-module {
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+
+/* Templates: the list sits in two raised cards side by side; the preview is a raised card. */
+.tp31 .w4b-tp-row { border-radius: var(--r-3); }
+.tp31 .w4b-tp-row:hover { background: color-mix(in oklab, var(--tone-meet) 6%, var(--bg-raised)); }
+
+/* The Bin: rows on a raised card with a clock for each; the soonest to go carries the warm tone. */
+.bin-page .bin-list-87 {
+  padding: var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.bin-page .bin-count { --sec-mark: var(--tone-late); }
+
+/* What Ironleaf can do: each group a raised card with its own mark. */
+.ab-page .ab-group:nth-of-type(4n + 1) { --sec-mark: var(--tone-ok); }
+.ab-page .ab-group:nth-of-type(4n + 2) { --sec-mark: var(--tone-meet); }
+.ab-page .ab-group:nth-of-type(4n + 3) { --sec-mark: var(--tone-due); }
+.ab-page .ab-group:nth-of-type(4n + 4) { --sec-mark: var(--tone-wait); }
+
+/* Shared spaces: the spaces as raised cards in a grid. */
+/* Its room head brings its own space above the title, as every pack's does (page-frame.css: a box a page head sits
+   in starts at the top); the frame's .vscroll > .vpage.wide pad outranked that and sat the title 36 px below every
+   other room (3.1, 10 Dec 2026, tests/p25-one-column.test.mjs). */
+.vscroll > .vpage.wide.ss-home { padding-top: 0; }
+.ss-home .ss-spaces { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--space-3); }
+.ss-home .ss-space {
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+
+/* The graph: its head sits as a band over the picture; the picture keeps a rounded, raised frame. */
+.graph-view .nv-page-head.rm31-head { margin: var(--space-4) var(--space-4) var(--space-3); }
+
+/* polish (9 Dec 2026) ------------------------------------------------------------------------------------------
+   Pack pages: a section's heading stands clear of the card above it (the rows touched), and the first one sits
+   close under the room head instead of after a double gap. */
+.p87-body { row-gap: var(--space-6); }
+.p87-body > .p87-sec:first-child > .glabel,
+.p87-body > .glabel:first-child { margin-top: 0; }
+.nv-page-head.rm31-head + .p87-body { margin-top: calc(-1 * var(--space-2)); }
+/* The head tile's chips ("6 late · 1 this week") at their own size with room between, not squeezed by the big
+   number's tight tracking. */
+.rm31-stat-n:has(.pill) { font-size: var(--fs-md); letter-spacing: 0; line-height: 1.3; }
+.rm31-stat-n:has(.pill) > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.rm31-stat-n .pill { padding: var(--space-0) var(--space-2); font-size: var(--fs-caption); font-weight: 650; letter-spacing: 0; line-height: 1.5; }
+/* Bin, Bookmarks and Shared spaces while empty: the empty card takes the page's height and centres its words, so
+   there is no bare strip of page under a short card. */
+:root:root:root :is(.bin-page, .w4b-bm-page, .ss-home) .nv-empty.nv-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3);
+  max-width: none; min-height: max(20rem, calc(100vh - 19rem));
+  margin: 0; padding: var(--space-6);
+  text-align: center;
+  background:
+    radial-gradient(50% 70% at 50% 35%, color-mix(in oklab, var(--accent) 9%, transparent) 0%, transparent 70%),
+    var(--bg-raised);
+}
+:root:root:root :is(.bin-page, .w4b-bm-page, .ss-home) .nv-empty.nv-empty .nv-empty-tile { width: 3.5rem; height: 3.5rem; margin: 0; border-radius: var(--r-4); font-size: var(--fs-section); }
+:root:root:root :is(.bin-page, .w4b-bm-page, .ss-home) .nv-empty.nv-empty .nv-empty-title { font-size: var(--fs-card); font-weight: 650; }
+:root:root:root :is(.bin-page, .w4b-bm-page, .ss-home) .nv-empty.nv-empty .nv-empty-line { max-width: 34rem; font-size: var(--fs-md); }
+:root:root:root :is(.bin-page, .w4b-bm-page, .ss-home) .nv-empty.nv-empty .nv-empty-actions { justify-content: center; }
+:root:root:root :is(.bin-page, .w4b-bm-page, .ss-home) .nv-empty.nv-empty .nv-empty-words { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
+/* Bookmarks holds its empty card inside a card of its own: a little less height so nothing runs under the fold. */
+:root:root:root .w4b-bm-page .nv-empty.nv-empty { min-height: max(18rem, calc(100vh - 23rem)); }
+/* A pack runs the window's width on an ultrawide, like Today and Projects (it stopped 15% short of the edge). */
+.nv-page.full.p87.p87 { max-width: 100%; }
+
+/* polish 2 (9 Dec 2026) ─────────────────────────────────────────────────────────────────────────────────────────
+   Pack pages: the paired-sections grid (packs-87.css, ≥2400 px) set its row gap back to nil, so a section's head sat
+   on the card above it; the gap wins again here. A one-line ("quiet") section beside a carded one ("Budgets ·
+   December" beside "Looking ahead") starts at the same top: no extra padding, no taller button pulling its
+   head down. */
+.p87-body.p87-body {
+  row-gap: var(--space-5);
+}
+.p87-body > .p87-sec[data-quiet='1'] {
+  padding-top: 0;
+  align-items: flex-start;
+}
+.p87-body > .p87-sec[data-quiet='1'] > .p87-bare .btn.quiet {
+  height: auto;
+  padding-block: 0;
+}
+/* A meeting row's meta (where, who) wraps whole words inside its column instead of running under the row's count
+   tag (3.1 final, 10 Dec 2026: no dots, t207). */
+.w2b-meetings .w2b-row-main > .meta {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/* The featured meeting's project (audit #31) is a link of its own: the brief's eyebrow, on the dark side, above the row. */
+.w2b-meetings .meeting-entry.meeting-brief:has(> .meeting-project-link) {
+  grid-template-rows: auto 1fr;
+}
+.w2b-meetings .meeting-brief > .meeting-project-link {
+  grid-column: 1;
+  grid-row: 1;
+  padding: var(--space-4) var(--space-5) 0 calc(var(--space-5) + 3.5rem + var(--space-3));
+  background: var(--workspace-ink);
+  color: var(--workspace-paper);
+}
+.w2b-meetings .meeting-brief > .meeting-project-link .ln-link { color: inherit; }
+.w2b-meetings .meeting-brief:has(> .meeting-project-link) > button.trow.w2b-row {
+  grid-column: 1;
+  grid-row: 2;
+  padding-top: var(--space-2);
+}
+/* Beside the row only where the brief has two columns (two of its 24rem tracks); in one column the agenda follows. */
+.w2b-meetings .w2b-card:has(> .meeting-entry.meeting-brief > .meeting-project-link) { container: mt-brief / inline-size; }
+@container mt-brief (min-width: 48rem) {
+  .w2b-meetings .meeting-brief:has(> .meeting-project-link) > .meeting-passages { grid-column: 2; grid-row: 1 / span 2; }
+}
+/* Family, Trips, Lists and the other w3b rooms run the window's width too, like the packs above (they stopped
+   ~240px short of the edge at 3440). */
+.nv-page.full.w3b-page.w3b-page { max-width: 100%; }
+
+/* rooms 2 (9 Dec 2026) ───────────────────────────────────────────────────────────────────────────────────────────
+   A room's first use (views/modules/RoomStart.tsx): one full-width band in three columns on a wide window (what it
+   is for, the one-click starters, an example record), two on a middle one, one on a narrow one. */
+.rs31 {
+  --rs-tone: var(--accent);
+  grid-column: 1 / -1;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-5) var(--space-6);
+  align-items: stretch;
+  margin: 0 0 var(--space-5);
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid color-mix(in oklab, var(--rs-tone) 18%, var(--border));
+  border-radius: var(--r-4);
+  background:
+    radial-gradient(60% 160% at 0% 0%, color-mix(in oklab, var(--rs-tone) 9%, transparent) 0%, transparent 70%),
+    var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.rs31.no-example { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+@media (width < 1500px) {
+  .rs31, .rs31.no-example { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+  .rs31 .rs31-example { grid-column: 1 / -1; }
+}
+@media (width < 900px) {
+  .rs31, .rs31.no-example { grid-template-columns: minmax(0, 1fr); }
+}
+.rs31-intro { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.rs31-tile {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-bottom: var(--space-1);
+  border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--rs-tone) 14%, var(--bg-raised));
+  color: color-mix(in oklab, var(--rs-tone) 85%, var(--text));
+  border: 1px solid color-mix(in oklab, var(--rs-tone) 24%, transparent);
+}
+.rs31 .rs31-title { margin: 0; font-size: var(--fs-section); font-weight: 700; line-height: 1.25; color: var(--text); letter-spacing: -0.01em; }
+.rs31 .rs31-line { margin: 0; font-size: var(--fs-body); line-height: 1.5; color: var(--text-muted); }
+.rs31 .rs31-fills {
+  margin: auto 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--rs-tone) 7%, transparent);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.rs31 .rs31-fills b { color: color-mix(in oklab, var(--rs-tone) 80%, var(--text)); }
+.rs31-starts { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.rs31 .rs31-kicker,
+.rs31 .rs31-example figcaption {
+  margin: 0;
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.rs31-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+}
+.rs31-starter {
+  --st-tone: var(--tone-ok);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+  min-height: 5.5rem;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+}
+.rs31-starter.t1 { --st-tone: var(--tone-meet); }
+.rs31-starter.t2 { --st-tone: var(--tone-due); }
+.rs31-starter.t3 { --st-tone: var(--tone-wait); }
+.rs31-starter:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--st-tone) 45%, var(--border));
+  box-shadow: var(--card-31-shadow);
+  transform: translateY(-1px);
+}
+.rs31-starter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.rs31-starter:disabled { cursor: default; opacity: 0.6; }
+.rs31-starter-ic {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--st-tone) 14%, transparent);
+  color: color-mix(in oklab, var(--st-tone) 85%, var(--text));
+}
+.rs31-starter-words { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
+.rs31-starter-words b { font-size: var(--fs-md); font-weight: 650; }
+.rs31-starter-words span { font-size: var(--fs-small); line-height: 1.45; color: var(--text-muted); }
+.rs31-starter-go {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+.rs31-starter:hover:not(:disabled) .rs31-starter-go { color: var(--st-tone); border-color: var(--st-tone); }
+.rs31-example {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px dashed color-mix(in oklab, var(--rs-tone) 30%, var(--border));
+  border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--rs-tone) 4%, var(--bg));
+}
+.rs31 .rs31-example figcaption i {
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--r-1);
+  background: color-mix(in oklab, var(--rs-tone) 14%, transparent);
+  color: color-mix(in oklab, var(--rs-tone) 80%, var(--text));
+  font-style: normal;
+}
+.rs31 .rs31-ex-title { font-size: var(--fs-card); font-weight: 650; color: var(--text); }
+.rs31-example ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
+.rs31-example li { position: relative; padding-left: var(--space-4); font-size: var(--fs-md); line-height: 1.45; color: var(--text-muted); }
+.rs31-example li::before {
+  content: '';
+  position: absolute;
+  left: var(--space-1);
+  top: 0.6em;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--rs-tone) 60%, transparent);
+}
+/* Each room's band carries its head's tone. */
+.w3b-page:has(.rm-pack.tint-amber) .rs31 { --rs-tone: var(--tone-due); }
+.w3b-page:has(.rm-pack.tint-blue) .rs31 { --rs-tone: var(--tone-meet); }
+.w3b-page:has(.rm-pack.tint-slate) .rs31 { --rs-tone: var(--tone-wait); }
+.w3b-page:has(.rm-pack.tint-red) .rs31 { --rs-tone: var(--tone-late); }
+/* Starters sit two by two (four), three across (three) or side by side, never stretched into tall empty boxes. */
+.rs31-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
+.rs31-grid:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rs31-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+@container (inline-size < 56rem) {
+  .rs31-grid, .rs31-grid:has(> :nth-child(3):last-child) { grid-template-columns: minmax(0, 1fr); }
+}
+.rs31-starter { min-height: 0; align-items: center; }
+/* The room's map: what it keeps, each part a quiet tile, across the band's full width. */
+.rs31-parts {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.rs31-parts-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); }
+.rs31 .rs31-kept { flex: 1 1 24rem; margin: 0; font-size: var(--fs-small); color: var(--text-muted); }
+.rs31 .rs31-parts-set { font-size: var(--fs-small); }
+.rs31-part-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rs31-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid color-mix(in oklab, var(--rs-tone) 45%, transparent);
+  border-radius: var(--r-1);
+  background: color-mix(in oklab, var(--rs-tone) 4%, transparent);
+}
+.rs31-part b { font-size: var(--fs-md); font-weight: 650; color: var(--text); }
+.rs31-part span { font-size: var(--fs-small); line-height: 1.45; color: var(--text-muted); }
+.rs31-part-grid { grid-template-columns: repeat(var(--rs-cols, 4), minmax(0, 1fr)); }
+@container (inline-size < 64rem) {
+  .rs31-part-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+}
+/* A room's quiet line (an empty section folded to one row, t300) reads as a deliberate strip, not words floating
+   across an ultrawide: a soft raised band with its words and its action together. */
+.w3b-page > .w3b-sec[data-quiet='1'] {
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+}
+.w3b-page > .w3b-sec[data-quiet='1'] > .w3b-sec-head { flex: 0 0 auto; }
+/* Where the example takes its own row (a middle window), it reads as one compact strip, not a tall box. */
+@media (width < 1500px) {
+  .rs31 .rs31-example { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); padding: var(--space-3) var(--space-4); }
+  .rs31 .rs31-example ul { flex-direction: row; flex-wrap: wrap; gap: var(--space-1) var(--space-5); }
+}
+/* A fact that is a link with its own change control beside it (a bill's supplier): two targets, never nested. */
+.rs31-fact { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.rs31-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.rs31-link:hover { text-decoration-color: currentColor; }
+.rs31-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-1); }
+/* A room's cross-links (views/modules/RoomLinks.tsx): a label, its links, and the picker at the end, on one line. */
+.rl31 { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-2) 0; }
+.rl31-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); margin: var(--space-1) 0; font-size: var(--fs-md); }
+.rl31-k { flex: 0 0 auto; min-width: 7rem; color: var(--text-muted); font-size: var(--fs-small); }
+.rl31-v { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
+.rl31-none { color: var(--text-muted); }
+.rl31-pick {
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-small);
+}
+.rl31-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Split targets in a row (link audit #37): the row's words are a plain button, the names beside them their own links. */
+.w3b-rowwords {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.w3b-rowwords:disabled { cursor: default; }
+.w3b-rowwords:focus-visible,
+.w3b-evt-what:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-1); }
+.w3b-page .w3b-evt.w3b-evt-split { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-0); }
+.w3b-evt-what {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: break-word;
+}
+.w3b-evt-who { font-size: var(--fs-xs); }
+.w3b-evt-who .rs31-link { color: inherit; }

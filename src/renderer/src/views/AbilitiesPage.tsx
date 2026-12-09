@@ -9,6 +9,7 @@ import { ABILITIES, ABILITY_GROUPS, searchAbilities, type Ability } from '../../
 import { moduleOn } from '../../../shared/life-modules';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
+import { RoomStats } from '../components/RoomStats';
 import { PageHead } from '../components/PageHead';
 import { runAbility } from '../state/abilities';
 import { useModules } from '../state/modules';
@@ -36,10 +37,20 @@ export function AbilitiesPage() {
   return (
     <div className="nv-page-scroll">
       <div className="ab-page">
-        <PageHead
+        <PageHead className="rm31-head rm-abilities"
           icon="sparkle"
           title="What Ironleaf can do"
           count={ABILITIES.length}
+          stats={!query ? (
+            <RoomStats
+              label="What Ironleaf can do at a glance"
+              items={[
+                { n: ABILITIES.length, label: 'Abilities', tone: 'note' },
+                { n: ABILITY_GROUPS.length, label: 'Groups', tone: 'meet' },
+                { n: Object.values(switches ?? {}).filter((m) => m?.on).length, label: 'Packs switched on', tone: 'ok' },
+              ]}
+            />
+          ) : undefined}
           lead={query ? `${found.length} ${found.length === 1 ? 'ability matches' : 'abilities match'} “${query}”.` : 'Every ability, grouped. Open goes to the real place.'}
         />
         <label className="searchbox ab-search">

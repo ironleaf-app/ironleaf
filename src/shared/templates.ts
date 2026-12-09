@@ -157,9 +157,13 @@ export function templateUsedFor(t: { kind: TemplateKind; text: string; path: str
 /** The words of a new note made from a template: filled in, the template's own properties left out. Its prompts, AI
  * fields and cursor (src/shared/template-fields.ts; 21 Oct 2026) take the answers given, else what they had filled in or
  * nothing; nothing in a template is ever run. */
-export function noteFromTemplate(text: string, vars: TemplateVars & { answers?: TemplateAnswers }): string {
+export function noteFromTemplate(text: string, vars: TemplateVars & { answers?: TemplateAnswers; madeFrom?: string }): string {
   const filled = fillFields(fillTemplate(String(text ?? ''), vars), vars.answers);
-  const { lines, body } = splitFront(filled);
+  const { lines: found, body } = splitFront(filled);
+  // The template it was made from, as a link (3.1 links, #25): the note leads back to it, and the template counts
+  // the notes made from it by their links.
+  const from = vars.madeFrom?.replace(/\.md$/i, '').replace(/["\]\[|]/g, '').trim();
+  const lines = from ? [...(found ?? []).filter((l) => !/^made_from:/.test(l)), `made_from: "[[${from}]]"`] : found;
   if (!lines) return body.replace(/^\s*\n/, '');
   const kept = cleanFront(lines).filter((l, i, all) => l.trim() || (i > 0 && i < all.length - 1));
   const rest = body.replace(/^\s*\n/, '');

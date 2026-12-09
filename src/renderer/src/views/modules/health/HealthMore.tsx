@@ -33,6 +33,7 @@ import { showError, toast } from '../../../state/store';
 import { Answer, Card, DayNav, NOT_ADVICE, WhoReads } from './bits';
 import { MeasuresEditor } from './HealthTrack';
 import { H, type HealthStatus } from './useHealth';
+import { keyProtectedWords, keyStoreMissingWords } from '../../../../../shared/key-protection';
 
 type Act = (p: Promise<HealthDb>, said?: string) => Promise<boolean>;
 const numIn = (v: string): number | undefined => (v.trim() === '' || !Number.isFinite(Number(v)) ? undefined : Number(v));
@@ -167,7 +168,7 @@ export function HealthAppointments({ db, act }: { db: HealthDb; act: Act }) {
   return (
     <div className="hl-stack">
       <div className="hl-toolbar">
-        <p className="hl-hint">Ironleaf reminds you before each one (a Windows notice, and on Today).</p>
+        <p className="hl-hint">Ironleaf reminds you before each one (a desktop notice, and on Today).</p>
         <span className="hl-grow" />
         <button type="button" className="button primary small" onClick={() => setForm(blankAppt())}>
           <Icon name="plus" size={13} /> Add an appointment
@@ -397,11 +398,11 @@ export function HealthSettings({ db, act, status }: { db: HealthDb; act: Act; st
       <LogNotes db={db} />
       <Card title="Where it is kept" icon="lock" wide>
         <p className="hl-kept">
-          Your health records are kept on this PC only, in their own encrypted file, with the key protected by Windows for your Windows account. They are not in your vault, so they don’t sync to your other PCs, and they are never sent to an assistant unless you ask it something specific; then only the entries that answer it, with a line in Settings › Privacy and secrets › Activity.
+          Your health records are kept on this PC only, in their own encrypted file, with the key {keyProtectedWords(window.nv.window.platform, { account: true })}. They are not in your vault, so they don’t sync to your other PCs, and they are never sent to an assistant unless you ask it something specific; then only the entries that answer it, with a line in Settings › Privacy and secrets › Activity.
         </p>
         <WhoReads level="health" />
         {status?.problem && <p className="hl-warn">{status.problem}</p>}
-        {status && !status.protectable && <p className="hl-warn">This PC can’t protect the key right now (Windows’ protected store isn’t available), so nothing new can be saved.</p>}
+        {status && !status.protectable && <p className="hl-warn">This PC can’t protect the key right now ({keyStoreMissingWords(window.nv.window.platform)}), so nothing new can be saved.</p>}
         <div className="hl-form-foot">
           <button type="button" className="button small" onClick={() => void H().exportFile().then((f) => f && toast(`Exported to ${f}. That file isn’t encrypted: keep it somewhere safe.`), showError)}>
             <Icon name="download" size={13} /> Export a copy

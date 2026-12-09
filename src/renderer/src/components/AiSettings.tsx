@@ -383,9 +383,9 @@ export function AiSettings({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>
   };
   const anyModel = !!view?.connections.some((c) => c.models.length);
   return (
-    // Two columns where the card has the room (2.0.1: half the card stood empty at 2560): the connections
-    // and adding one at the left, what the model does (chat model, thinking, transcription, the assistant)
-    // at the right.
+    // Two columns where the card has the room (2.0.1: half the card stood empty at 2560): the connections,
+    // adding one and what the model does (chat model, thinking, transcription, the assistant) at the left;
+    // skills at the right.
     <div className="ai-settings ai-two">
       <div className="ai-col-main">
       <p className="setting-said ai-privacy">
@@ -406,8 +406,6 @@ export function AiSettings({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>
           <AddConnection onView={onView} first={!view.connections.length} />
         </>
       )}
-      </div>
-      <div className="ai-col-side">
       {view && (
         <>
           {anyModel && (
@@ -459,6 +457,10 @@ export function AiSettings({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>
       <Row title="Ask before the assistant changes a note" hint={prefs.askBeforeChanges ? 'Note edits wait in the note. Proposed pack, dashboard and saved-view changes wait in chat. The assistant still creates new notes straight away.' : 'Changes apply straight away. Use Undo under the answer to put them back.'}>
         <Toggle label="Ask first" value={prefs.askBeforeChanges} onChange={(askBeforeChanges) => set({ askBeforeChanges, askBeforeChangesChosen: true })} />
       </Row>
+      </div>
+      {/* 3.1 polish (9 Dec 2026): the connections, the model, transcription and the assistant at the left; skills
+          (the long list of what's built in) at the right, so neither column stands half empty. */}
+      <div className="ai-col-side">
       <SkillsSettings prefs={prefs} set={set} />
       </div>
     </div>

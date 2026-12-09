@@ -10,6 +10,8 @@ export interface VaultInfo {
   name: string;
   /** Whether this is Ironleaf's library (where it keeps its notes) rather than another folder opened from the menu. */
   library?: boolean;
+  /** Whether this is the demo workspace (3.1): made-up notes to try Ironleaf with, kept apart from the person's own. */
+  demo?: boolean;
 }
 
 export interface LinkRef {

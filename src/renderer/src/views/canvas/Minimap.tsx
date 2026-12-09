@@ -49,6 +49,7 @@ export const Minimap = memo(function Minimap({ nodes, view, surface, colorOf, on
       {nodes.map((n) => {
         const r = toMap(n);
         const c = colorOf(n.color);
+        if ((n.type as string) === 'nv-ink') return <rect key={n.id} {...r} rx={1} className="cv-mm-ink" />;
         return n.type === 'group' ? (
           <rect key={n.id} {...r} rx={2} className="cv-mm-group" style={c ? { stroke: c } : undefined} />
         ) : (

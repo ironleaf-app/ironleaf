@@ -68,7 +68,24 @@ function ProjectsKind({ area, rows }: { area: Area; rows: ItemRow[] }) {
     const due = dueWords(c.due, c.status);
     return (
       <li key={c.path}>
-        <button type="button" className={`ar-project tone-${done(c) ? 'none' : tone}`} onClick={(e) => A.openPath(c.path, { where: e.ctrlKey || e.metaKey ? 'tab' : 'current' })} title={`${c.name}\nOpen the project`}>
+        <button
+          type="button"
+          className={`ar-project tone-${done(c) ? 'none' : tone}`}
+          onClick={(e) => A.openPath(c.path, { where: A.whereOf(e) })}
+          // Its counts open what they count (3.1 links, #4/#20): the menu holds them, as a card can't hold buttons.
+          onContextMenu={(e) => {
+            e.preventDefault();
+            openMenu(e.currentTarget, [
+              { label: 'Open the project', icon: 'layers', run: () => A.openPath(c.path) },
+              { label: 'Open in a new tab', icon: 'newTab', run: () => A.openPath(c.path, { where: 'tab' }) },
+              { separator: true },
+              { label: c.openNext > 0 ? `Its open tasks (${c.openNext})` : 'Its tasks', icon: 'task', run: () => A.openTasks('current', { project: c.path }) },
+              { label: c.risks > 0 ? `Its risks (${c.risks})` : 'Its risks', icon: 'warning', run: () => A.openProjectAt(c.path, 'risks') },
+              { label: 'Its decisions', icon: 'check', run: () => A.openProjectAt(c.path, 'decisions') },
+            ]);
+          }}
+          title={`${c.name}\nOpen the project · right-click for its tasks and risks`}
+        >
           <span className="ar-project-head">
             <span className="ar-project-name">{c.name}</span>
             {h && !done(c) && <span className={`ar-pill tone-${tone}`}>{healthPill(c).words}</span>}
@@ -228,7 +245,7 @@ export function AreaPage({ tab }: { tab: W.TabState }) {
   if (!config || !area) {
     return (
       <div className="sv-page life-page">
-        <PageHead icon="layers" title="Area" lead="Areas of life put everything about each part of your life in one place." />
+        <PageHead className="rm31-head rm-area" icon="layers" title="Area" lead="Areas of life put everything about each part of your life in one place." />
         <EmptyState icon="layers" title={config ? 'This area isn’t here any more' : 'Your vault isn’t organised by area yet'} line={config ? 'It was taken off the list of areas. Its folder and everything in it are where they were.' : 'Areas of life put everything about each part of your life in one place.'} action={!config ? { label: 'Organise by area…', icon: 'layers', run: () => openLife({ kind: 'migration' }) } : undefined} />
       </div>
     );
@@ -273,7 +290,7 @@ export function AreaPage({ tab }: { tab: W.TabState }) {
   return (
     <div className={`sv-page nt-page nt-${area.color} life-page ar-page`}>
       {/* One page header for every page (8.0 section D): PageHead, no icon-tile header. */}
-      <PageHead
+      <PageHead className="rm31-head rm-area"
         icon={area.icon as IconName}
         title={area.name}
         count={c?.total ?? 0}

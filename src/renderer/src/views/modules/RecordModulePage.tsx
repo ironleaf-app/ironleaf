@@ -17,10 +17,15 @@ import { plural } from '../../../../shared/words';
 import { expiryWords, type IdDocument } from '../../../../shared/id-documents';
 import type { BillsConflict, BillsMovePreview, DocumentsView, FinanceView } from '../../../../shared/record-modules-api';
 import type { WsRecord } from '../../../../shared/workspace-records';
-import { partOn } from '../../../../shared/life-modules';
+import { moduleOn, partOn } from '../../../../shared/life-modules';
+import type { Vendor } from '../../../../shared/work-vendors';
+import { useWork } from '../../state/workModules';
+import { openDetail } from './work/WorkShell';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
 import * as A from '../../state/actions';
+import { RecordScope } from '../../components/RecordScope';
+import { ProjectLink } from '../../components/LinkParts';
 import { openTour } from '../../state/moduleFills';
 import { moduleChanged, openModule, partOfTab, useModules } from '../../state/modules';
 import { peek } from '../../state/peek';
@@ -36,6 +41,7 @@ import { AskFloat, PackSection, PackShell, Tick, longDay, packName, rowContext, 
 import { billRowTag, payableByHand } from './billRow';
 import { billNameKey, splitBillRow } from '../../../../shared/bills-table';
 import type { MenuItem } from '../../components/Menu';
+import { RoomStart } from './RoomStart';
 
 const FINANCE = MODULES.find((m) => m.id === 'finance')!;
 const DOCUMENTS = MODULES.find((m) => m.id === 'documents')!;
@@ -328,7 +334,7 @@ function FinanceMain({ f, canEdit }: { f: FinanceView; canEdit: boolean }) {
       {spending && !f.budgets.length && (
         <PackSection label={`Budgets · ${fullMonth(f.thisMonth)}`} bare>
           <p className="vsub">
-            No budgets yet. <button type="button" className="btn quiet" style={{ height: 26 }} disabled={!canEdit} onClick={() => addBudget(f)}>Set one</button>
+            No budgets yet. <button type="button" className="btn quiet" disabled={!canEdit} onClick={() => addBudget(f)}>Set one</button>
           </p>
         </PackSection>
       )}
@@ -697,6 +703,7 @@ const BILL_CYCLES = ['Weekly', 'Fortnightly', 'Monthly', 'Quarterly', 'Half-year
 function BillPage({ b, f, canEdit }: { b: Bill; f: FinanceView; canEdit: boolean }) {
   const tag = billTag(b, f.today);
   const isRow = !!splitBillRow(b.path);
+  const vendorsOn = moduleOn(useModules(), 'vendors');
   const conflict = (f.billsConflicts ?? []).find((x) => billNameKey(x.name) === billNameKey(b.name)) ?? null;
   const [words, setWords] = useState('');
   const [busy, setBusy] = useState(false);
@@ -767,7 +774,8 @@ function BillPage({ b, f, canEdit }: { b: Bill; f: FinanceView; canEdit: boolean
         { k: 'Amount', v: amountFact },
         ...((b.account || canEdit) ? [{ k: 'Account', v: textFact('Account', 'account', b.account, 'Set the account') }] : []),
         ...((b.category || canEdit) ? [{ k: 'Category', v: categoryFact }] : []),
-        ...((b.project || canEdit) ? [{ k: 'Project', v: textFact('Project', 'project', b.project, 'Link a project') }] : []),
+        ...((b.project || canEdit) ? [{ k: 'Project', v: <ProjectFact name={b.project}>{textFact('Project', 'project', b.project, 'Link a project')}</ProjectFact> }] : []),
+        ...((b.supplier || (canEdit && vendorsOn)) ? [{ k: 'Supplier', v: <SupplierFact b={b} canEdit={canEdit} /> }] : []),
         { k: 'Autopay', v: textFact('Autopay', 'autopay', b.autopay ? 'Yes' : 'No', 'Yes or no', [{ value: 'Yes' }, { value: 'No' }]) },
         ...(b.paid ? [{ k: 'Last paid', v: <span title="Written when the bill is marked paid.">{longDay(b.paid)}</span> }] : []),
       ]}
@@ -922,7 +930,14 @@ export function FinancePage({ tab }: { tab: W.TabState }) {
         )
       ) : empty && here === 'overview' ? (
         <PackShell glyph="$" tint="green" title={packName('finance', 'Money')} sub="Bills and subscriptions, spending and budgets." menu={() => financeMenu(f, canEdit)}>
-          <EmptyState icon="wallet" title="Your money, in one place" line="Add your bills and subscriptions to see what’s due on Today and in the bell, and import your bank’s CSV to see where it goes each month." action={{ label: 'Add your first bill', icon: 'plus', run: () => addBill(f), disabled: !canEdit }} also={partOn(modules, 'finance', 'spending') ? { label: 'Import your bank’s CSV', icon: 'upload', run: () => void importBankCsv(f), disabled: !canEdit } : undefined} />
+          <RoomStart id="finance" icon="wallet" canEdit={canEdit} title="Your bills, spending and budgets, in one place"
+            line="What is due on Today and in the bell, where the money goes each month, and the accounts it comes out of."
+            starters={[
+              { icon: 'receipt', title: 'Add a bill or subscription', line: 'Its amount, how often and the next due day.', run: () => addBill(f) },
+              ...(partOn(modules, 'finance', 'spending') ? [{ icon: 'upload' as const, title: 'Import your bank’s CSV', line: 'Each month’s spending, by category.', run: () => void importBankCsv(f) }] : []),
+              ...(partOn(modules, 'finance', 'accounts') ? [{ icon: 'bank' as const, title: 'Add an account', line: 'Where the bills come out of, with its balance.', run: () => void addAccount() }] : []),
+              { icon: 'files', title: 'Add from a file', line: 'A statement or receipt, read into bills for you.', run: () => void addFromFiles(packName('finance', 'Money'), f.folder, 'add each bill, subscription and repayment in them to Money (amount, how often, the next due day, category, autopay), and the month\'s spending when it is a statement.') },
+            ]} />
         </PackShell>
       ) : here === 'overview' ? (
         <FinanceMain f={f} canEdit={canEdit} />
@@ -1246,7 +1261,14 @@ export function DocumentsPage({ tab }: { tab: W.TabState }) {
         )
       ) : !m.documents.length && here === 'overview' ? (
         <PackShell glyph="▤" tint="slate" title={packName('documents', 'Papers')} sub="Passports, licences, policies and certificates. Numbers stay locked away." menu={() => documentsMenu(m, canEdit)}>
-          <EmptyState icon="idcard" title="Your documents, and when they expire" line="Add a passport, licence, certificate or insurance policy to be reminded before it expires. Numbers are kept in your locked Secrets." action={{ label: 'Add your first document', icon: 'plus', run: () => addDocument(), disabled: !canEdit }} also={{ label: 'Add a CV version', icon: 'doc', run: () => addDocument({ kind: 'CV' }), disabled: !canEdit }} />
+          <RoomStart id="documents" icon="idcard" canEdit={canEdit} title="Your papers, and when they run out"
+            line="Passports, licences, certificates and policies, reminded before each expires. Numbers stay locked in Secrets."
+            starters={[
+              { icon: 'idcard', title: 'Add a passport or licence', line: 'Whose it is and when it runs out.', run: () => void addDocument() },
+              { icon: 'lock', title: 'Add an insurance policy', line: 'Its insurer and renewal day, reminded.', run: () => void addDocument({ kind: 'Insurance policy' }) },
+              { icon: 'doc', title: 'Add a CV version', line: 'Kept with Career’s applications too.', run: () => void addDocument({ kind: 'CV' }) },
+              { icon: 'files', title: 'Add from a file', line: 'A scan, read into a document for you.', run: () => void addFromFiles(packName('documents', 'Papers'), m.folder, 'add each document in them to Papers (what it is, whose it is, its issuer, and its issue and expiry dates) and keep each file with its document. Never write a document number anywhere or say one back: numbers go in Secrets in the window, by the person.') },
+            ]} />
         </PackShell>
       ) : here === 'overview' ? (
         <DocumentsMain m={m} canEdit={canEdit} />
@@ -1258,4 +1280,32 @@ export function DocumentsPage({ tab }: { tab: W.TabState }) {
       <RecordFormHost />
     </RecordContext.Provider>
   );
+}
+
+/** A bill's supplier (3.1 rooms 2, link audit #34): a link to the supplier's page, and a picker of the suppliers
+ *  kept in Suppliers to name or change it. Its own button, so opening the supplier never starts an edit. */
+function SupplierFact({ b, canEdit }: { b: Bill; canEdit: boolean }) {
+  const vendorsOn = moduleOn(useModules(), 'vendors');
+  const { data } = useWork<{ vendors: Vendor[] }>('vendors', 'model', [], vendorsOn);
+  const kept = (data?.vendors ?? []).filter((v) => v.path);
+  const hit = b.supplier ? kept.find((v) => v.name.toLowerCase() === b.supplier!.toLowerCase()) : undefined;
+  const open = () => b.supplier && openDetail('vendors', 'vendor', hit?.path || b.supplier);
+  return (
+    <span className="rs31-fact">
+      {b.supplier && (vendorsOn ? <button type="button" className="rs31-link" title={`Open ${b.supplier}`} onClick={open}>{b.supplier}</button> : <span>{b.supplier}</span>)}
+      {canEdit && (
+        <Inline value={b.supplier ?? ''} label="Supplier" compact placeholder="Name its supplier" suggest={kept.map((v) => ({ value: v.name }))} onSave={(v) => saveBillCell(b, 'supplier', v)}>
+          {b.supplier ? 'Change' : undefined}
+        </Inline>
+      )}
+    </span>
+  );
+}
+
+/** A bill's project opens the project (3.1 links); a double-click still changes it. Read-only, a link. */
+function ProjectFact({ name, children }: { name: string | null; children: ReactNode }) {
+  const path = A.projectPathByName(name);
+  if (!path) return <>{children}</>;
+  if (typeof children === 'string') return <ProjectLink path={path} name={children} />;
+  return <RecordScope at={{ type: 'project', path }}>{children}</RecordScope>;
 }

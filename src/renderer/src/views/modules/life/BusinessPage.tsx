@@ -25,6 +25,8 @@ import { moneyWords } from '../../../../../shared/personal-records';
 import { Card, dayText, inDays, openDetail, Pill, placeOf, Tile, useWorkCtx, WithRecords, WorkViews } from '../work/WorkShell';
 import { AskFloat, PackSection, PackShell, Tick, checkedWords, packName, rowContext, rowMenu, shortDay, weekdayOf, type Tint } from '../pack87';
 import { Fact, hostOf, hrefOf, Inline, QuickAdd, saved, StatusChip } from './parts';
+import { RoomStart } from '../RoomStart';
+import { RoomProjects } from '../RoomLinks';
 
 type BusinessView = BusinessModel & { folder: string };
 
@@ -180,10 +182,12 @@ function SupportRow({ s, canEdit, today }: { s: SupportItem; canEdit: boolean; t
         </span>
         <span className="rm-row-words">
           <span className="rm-row-name">{s.name}</span>
-          <span className="rm-row-sub">{[s.customer, s.received && (s.age === 0 ? 'came in today' : `came in ${inDays(s.received, today)}`), s.product && `${s.product}${s.version ? ` ${s.version}` : ''}`].filter(Boolean).join(' · ')}</span>
+          <span className="rm-row-sub">{[s.customerPath ? '' : s.customer, s.received && (s.age === 0 ? 'came in today' : `came in ${inDays(s.received, today)}`), s.product && `${s.product}${s.version ? ` ${s.version}` : ''}`].filter(Boolean).join(' · ')}</span>
         </span>
       </button>
       <span className="rm-row-end">
+        {/* Its customer, a link of its own beside the row's button (3.1 rooms 2, link audit #37). */}
+        {s.customer && s.customerPath && <button type="button" className="rs31-link" title={`Open ${s.customer}`} onClick={() => open('customer', s.customerPath!)}>{s.customer}</button>}
         {s.priority !== 'Normal' && <Pill tone={tone(s.priority)}>{s.priority}</Pill>}
         <StatusChip status={s.status} next={SUPPORT_NEXT[s.status]} canEdit={canEdit} onSet={(v) => void saved(call('set-field', { kind: 'ticket', path: s.path, field: 'status', value: v }))} />
       </span>
@@ -320,6 +324,8 @@ function SupportTrow({ s }: { s: SupportItem }) {
       <button type="button" onClick={go} className="t" title={s.name} style={{ border: 0, background: 'none', padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
         {s.name}
       </button>
+      {/* Its customer opens the customer (3.1 rooms 2, link audit #37): a target of its own beside the row's. */}
+      {s.customer && (s.customerPath ? <button type="button" className="rs31-link meta" title={`Open ${s.customer}`} onClick={() => open('customer', s.customerPath!)}>{s.customer}</button> : <span className="meta">{s.customer}</span>)}
       <span className="end">
         <span className={`tag ${tint}`}>{s.priority}</span>
       </span>
@@ -409,6 +415,8 @@ function Overview({ m, canEdit }: { m: BusinessView; canEdit: boolean }) {
       }
       menu={() => businessMenu(m, canEdit)}
     >
+      {/* The projects that belong to Business, both ways (3.1 rooms 2, link audit #35). */}
+      <RoomProjects room="business" />
       {showReleases && (
         <PackSection label="Release log · this week">
           {log.map((r) => (
@@ -933,7 +941,14 @@ export function BusinessPage({ tab }: { tab: W.TabState }) {
         )
       ) : empty && section === 'overview' ? (
         <PackShell glyph="◧" tint="blue" title={packName('business', 'Business')} sub="Releases, customers, campaigns, support and site health." menu={() => businessMenu(m, canEdit)}>
-          <EmptyState icon="chart" title="Your business in one place" line="Log each release with what changed, keep customers with what they pay, plan campaigns on a board, follow support from new to solved, and keep an eye on your sites and their renewals." action={{ label: 'Log a release', icon: 'plus', run: () => newRelease(m), disabled: !canEdit }} also={{ label: 'Add a customer', icon: 'person', run: () => newCustomer(), disabled: !canEdit }} />
+          <RoomStart id="business" icon="chart" canEdit={canEdit} title="Your business in one place"
+            line="Customers with what they pay, each release and what changed, campaigns on a board and support from new to solved."
+            starters={[
+              { icon: 'person', title: 'Add a customer', line: 'What they pay and how often.', run: () => newCustomer() },
+              { icon: 'bolt', title: 'Log a release', line: 'What changed and when it shipped.', run: () => newRelease(m) },
+              { icon: 'newspaper', title: 'Plan a campaign', line: 'Its posts on a board, by channel.', run: () => newCampaign() },
+              { icon: 'help', title: 'Log a support item', line: 'A question or a problem, until it is solved.', run: () => newSupport(m) },
+            ]} />
         </PackShell>
       ) : section === 'overview' ? (
         <Overview m={m} canEdit={canEdit} />

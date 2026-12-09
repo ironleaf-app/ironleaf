@@ -11,7 +11,7 @@
 // chosen in the strip shows that day's hub; ← and → move a day, T comes back to today. The brief and the Ask box are
 // today's: another day keeps its day-first order.
 
-import { todayFor } from '../../../shared/areas';
+import { MOVING_IN_MIN_NOTES, todayFor } from '../../../shared/areas';
 import { isFreshVault, isOwnNote } from '../../../shared/vault-place';
 import type { Brief, BriefItem } from '../../../shared/brief';
 import { todayCardBrief } from '../../../shared/brief';
@@ -30,11 +30,14 @@ import { splitDayPlan } from '../../../shared/projects-87';
 import { docs } from '../state/docs';
 import { EditorContext, Inline, InlineDate } from './project/Inline';
 import { prompt } from '../components/Dialogs';
+import { writeLink } from '../lib/links';
 import { billsHeadCounts, billsKeepWelcome } from '../../../shared/finance';
 import { sparkTodayRows, inboxLine } from '../../../shared/spark-needs';
 
 import { chaseWords, datePill, dueOwnerText, groupWaiting, visibleWho, whenTone } from '../components/plan/plan';
 import { WhenInner, WhoInner } from '../components/plan/TaskCells';
+import { RecordScope } from '../components/RecordScope';
+import { MeetingLink, PersonLink, ProjectLink, TaskWords } from '../components/LinkParts';
 import { OwnerChip } from '../components/plan/OwnerChip';
 import { StatusPill } from '../components/plan/StatusPill';
 import { SetupLine } from './today/SetupLine';
@@ -51,7 +54,7 @@ import { inVaultView } from '../lib/inWindow';
 import * as A from '../state/actions';
 import { isReviewDue, noteReviewSeen, useReviewStanding } from '../state/reviews';
 import { revealItem } from './timeline/reveal';
-import { peek } from '../state/peek';
+import { openPersonByName, peek } from '../state/peek';
 import { draftInChat } from '../state/chat';
 import { openStarterPicker } from '../state/abilities';
 import { getWorkspace, setWorkspace } from '../state/layout';
@@ -70,20 +73,26 @@ import { ViewHeader } from './ViewHeader';
 import { LookRow } from '../components/LookRow';
 import { Balance, type BalanceItem } from '../components/Balance';
 import { useRoomy } from '../components/ListDetail';
+import { DemoBanner, useGuideMemory } from '../components/FirstRun';
 import { BillsCard, BriefCardHome, FamilyCard, HabitsCard, InboxCard, MovingIn, RecentCard, SetupSteps, useHomeLayout, useMovingIn, WeeklyCard } from './HomeView';
 import { ChangesWaiting } from '../components/ChangesWaiting';
 import { ImportDialog, VaultTodayCards } from '../components/VaultHome';
 import { PairDialog } from '../components/PairedSources';
 import type { FileKind } from '../../../shared/pairing/types';
 import { WeekStrip } from './today/WeekStrip';
+import { CalendarDayEvents, useCalendarDays } from './today/CalendarDayEvents';
 import { ProjectChecksToday } from './today/ProjectChecksToday';
 import { DayNote } from './today/DayNote';
 import { DueOnDay, DueRow, useTicks } from './today/DueCard';
+import { DayRoutineButtons } from '../components/tasks/TaskDialogs';
 import { rankAllFor, splitTodayTop, type TopWork } from '../../../shared/brief-tasks';
 import { splitRiskTail } from '../../../shared/project-file';
 import { DayActivity, DayAgenda, DayMeetingActions, DaySaved } from './today/DayParts';
 import { MeetingsAfterLine } from './modules/work/MeetingsPage';
 import { CardsDue } from './today/CardsDue';
+import { Resurface } from './today/Resurface';
+import { OnThisDay } from './today/DayStory';
+import { KeepInTouch } from './today/KeepInTouch';
 import { Glance, useGlance } from './today/Glance';
 
 const cap = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
@@ -306,8 +315,15 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
   // The person's own notes, and whether the vault is new (t156, 9 Nov 2026): the welcome note and the ready-made
   // templates are the app's, never theirs — the setup steps and the teaching lines read these, never the raw count.
   const ownNotes = useMemo(() => notes.filter((n) => isOwnNote(n.path, prefsNow.templatesFolder)), [notes, prefsNow.templatesFolder]);
-  const fresh = useMemo(() => isFreshVault(notes.map((n) => n.path), prefsNow.templatesFolder), [notes, prefsNow.templatesFolder]);
+  // 3.1 (9 Dec 2026): never fresh before the notes are listed — a 1,300-note vault drew "Your new vault is empty"
+  // for its first second while the list loaded (a new vault always holds its welcome note, so empty means not yet read).
+  const listed = useApp((s) => s.notes.length > 0 || s.revision > 0);
+  const fresh = useMemo(() => listed && isFreshVault(notes.map((n) => n.path), prefsNow.templatesFolder), [listed, notes, prefsNow.templatesFolder]);
+  // The first-run guide (3.1): until hidden, or until the vault holds notes enough for Moving in; never in the demo.
+  const guide = useGuideMemory();
+  const isDemo = useApp((s) => !!s.vault?.demo);
   const movingIn = useMovingIn(ownNotes.length);
+  const guideOn = listed && !isDemo && !guide.memory.hidden && ownNotes.length < MOVING_IN_MIN_NOTES;
   // Bills for the figures (3 Nov 2026, fourth-round G1): the same Money read the Bills card uses, so the head counts
   // every late thing the page shows. Null while first read counts nothing, like Due not loaded yet.
   const billsOn = usePartOn('finance', 'bills');
@@ -316,7 +332,16 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
   // The hub: the day chosen in the strip (today unless another was chosen), its note, meetings and activity, the strip's
   // dots, and what is due (src/main/hub.ts, all from the index).
   const todayIso = isoOf(now);
-  const [selected, setSelected] = useState(todayIso);
+  // A day asked for from elsewhere (3.1 links, A.openDay): a due date, a meeting's day, a daily note.
+  const [selected, setSelected] = useState(() => A.takeDayAsk() ?? todayIso);
+  useEffect(() => {
+    const hear = () => {
+      const d = A.takeDayAsk();
+      if (d) setSelected(d);
+    };
+    window.addEventListener('nv-today-day', hear);
+    return () => window.removeEventListener('nv-today-day', hear);
+  }, []);
   const [monthOpen, setMonthOpen] = useState(readMonthOpen);
   const [elseOpenAsked, setElseOpen] = useState(readElseOpen);
   // Three columns (round 3): More for today stands open in its own column, never one shut line beside a blank.
@@ -580,9 +605,8 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
   };
   /** A Today line opens what it is in the peek (WS1 part B): the step, the key date or the project; Ctrl+click its page. */
   const peekLine = (x: DueItem | WaitingItem, e?: React.MouseEvent | React.KeyboardEvent) => {
-    if (e && (e.ctrlKey || e.metaKey)) return openAt(x.project, itemOfLine(x), e);
-    const kind = 'kind' in x ? x.kind : 'step';
-    peek(kind === 'project' ? { type: 'project', path: x.project } : { type: kind === 'date' ? 'milestone' : 'action', path: x.project, title: x.what });
+    // At the step itself (3.1 links): a plain click lands on the line, as the arrow does; Ctrl or Cmd in a new tab.
+    return openAt(x.project, itemOfLine(x), e);
   };
   const itemOfLine = (x: DueItem | WaitingItem) => ('kind' in x && x.kind === 'project' ? 'due' : x.index === undefined ? undefined : 'kind' in x && x.kind === 'date' ? `dates:${x.index}` : `next:${x.index}`);
   const tick = (item: { id: string; index?: number } & TodayRef) => {
@@ -629,6 +653,8 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
       { separator: true },
       { label: 'Ask about this', icon: 'sparkle', run: () => askStep(x) },
       { label: `Open ${x.projectName}`, icon: 'forward', run: () => openAt(x.project, itemOfLine(x)) },
+      ...(/^\d{4}-\d{2}-\d{2}/.test(x.when ?? '') ? [{ label: 'Open that day in Today', icon: 'calendar' as IconName, run: () => (setSelected((x.when ?? '').slice(0, 10)), page.current?.scrollIntoView?.({ block: 'start' })) }] : []),
+      ...('who' in x && x.who && visibleWho(x.who, view?.me) ? [{ label: `Everything about ${x.who}`, icon: 'person' as IconName, run: () => void openPersonByName(x.who!) }] : []),
     ]);
   };
 
@@ -681,10 +707,10 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
             <span className="td-row-what" onClick={editableTitle ? stop : undefined}>
               {editableTitle ? (
                 <Inline value={x.what} label="words" required onSave={(v) => editTitle(x, v)}>
-                  <span className="td-text" title={x.what}>{x.what}</span>
+                  <span className="td-text" title={x.what}><TaskWords shown={x.what} written={x.what} from={x.project} /></span>
                 </Inline>
               ) : (
-                <span className="td-text" title={x.what}>{x.what}</span>
+                <span className="td-text" title={x.what}><TaskWords shown={x.what} written={x.what} from={x.project} /></span>
               )}
             </span>
             <span className="td-row-sub">
@@ -698,7 +724,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
               </button>
               {/* One job, one row (t249): a step written in a meeting too names it here, as Tasks does. */}
               {x.kind === 'step' && (x.sources ?? []).some((s) => s.kind !== 'project') && (
-                <span className="td-faint" title={x.sources!.filter((s) => s.kind !== 'project').map((s) => s.label).join(' · ')}>{x.sources!.filter((s) => s.kind !== 'project').map((s) => s.label).join(' · ')}</span>
+                <span className="td-faint" title={x.sources!.filter((s) => s.kind !== 'project').map((s) => s.label).join(' · ')}>{x.sources!.filter((s) => s.kind !== 'project').map((s, i) => <span key={`${s.path}:${i}`}>{i > 0 && ' · '}<button type="button" className="ln-link" onClick={(e) => (e.stopPropagation(), s.kind === 'meeting' ? A.openMeeting(s.path, A.whereOf(e)) : A.openPath(s.path, { where: A.whereOf(e) }))} onKeyDown={(e) => e.stopPropagation()} title={`Open ${s.label}`}>{s.label}</button></span>)}</span>
               )}
               {x.kind === 'date' && <span className="td-faint">Key date{x.status ? ` · ${x.status}` : ''}</span>}
             </span>
@@ -706,12 +732,16 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
           <span className="tkrow-who">
             {whoEditable ? (
               <span onClick={stop}>
-                <Inline value={x.who ?? ''} label="owner" compact onSave={(v) => editWho(x, v)}>
-                  <WhoInner name={x.kind === 'step' ? visibleWho(x.who, view?.me) || undefined : undefined} />
-                </Inline>
+                <RecordScope at={x.kind === 'step' && visibleWho(x.who, view?.me) ? { type: 'person', name: x.who! } : null}>
+                  <Inline value={x.who ?? ''} label="owner" compact onSave={(v) => editWho(x, v)}>
+                    <WhoInner name={x.kind === 'step' ? visibleWho(x.who, view?.me) || undefined : undefined} />
+                  </Inline>
+                </RecordScope>
               </span>
+            ) : x.kind === 'step' && visibleWho(x.who, view?.me) ? (
+              <PersonLink name={x.who!}><WhoInner name={visibleWho(x.who, view?.me) || undefined} /></PersonLink>
             ) : (
-              <WhoInner name={x.kind === 'step' ? visibleWho(x.who, view?.me) || undefined : undefined} />
+              <WhoInner name={undefined} />
             )}
           </span>
           <span className="tkrow-when">
@@ -746,10 +776,10 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
             <span className="td-row-what" onClick={canEdit ? stop : undefined}>
               {canEdit ? (
                 <Inline value={x.what} label="words" required onSave={(v) => editTitle(x, v)}>
-                  <span className="td-text" title={x.what}>{x.what}</span>
+                  <span className="td-text" title={x.what}><TaskWords shown={x.what} written={x.what} from={x.project} /></span>
                 </Inline>
               ) : (
-                <span className="td-text" title={x.what}>{x.what}</span>
+                <span className="td-text" title={x.what}><TaskWords shown={x.what} written={x.what} from={x.project} /></span>
               )}
             </span>
             <span className="td-row-sub">
@@ -758,19 +788,21 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
               <button type="button" className="td-project" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', textAlign: 'left' }} onClick={(e) => (e.stopPropagation(), peek({ type: 'project', path: x.project }, { title: x.projectName, type: 'project' }))} onKeyDown={(e) => e.stopPropagation()} title={`Open ${x.projectName}`}><span className="td-text">{x.projectName}</span></button>
               {/* One job, one row (t249): a step written elsewhere too names it here, as due lines do. */}
               {(x.sources ?? []).some((s) => s.kind !== 'project') && (
-                <span className="td-faint" title={x.sources!.filter((s) => s.kind !== 'project').map((s) => s.label).join(' · ')}>{x.sources!.filter((s) => s.kind !== 'project').map((s) => s.label).join(' · ')}</span>
+                <span className="td-faint" title={x.sources!.filter((s) => s.kind !== 'project').map((s) => s.label).join(' · ')}>{x.sources!.filter((s) => s.kind !== 'project').map((s, i) => <span key={`${s.path}:${i}`}>{i > 0 && ' · '}<button type="button" className="ln-link" onClick={(e) => (e.stopPropagation(), s.kind === 'meeting' ? A.openMeeting(s.path, A.whereOf(e)) : A.openPath(s.path, { where: A.whereOf(e) }))} onKeyDown={(e) => e.stopPropagation()} title={`Open ${s.label}`}>{s.label}</button></span>)}</span>
               )}
             </span>
           </span>
           <span className="tkrow-who">
             {canEdit ? (
               <span onClick={stop}>
-                <Inline value={x.who} label="owner" compact onSave={(v) => editWho(x, v)}>
-                  <WhoInner name={x.who} />
-                </Inline>
+                <RecordScope at={x.who ? { type: 'person', name: x.who } : null}>
+                  <Inline value={x.who} label="owner" compact onSave={(v) => editWho(x, v)}>
+                    <WhoInner name={x.who} />
+                  </Inline>
+                </RecordScope>
               </span>
             ) : (
-              <WhoInner name={x.who} />
+              <PersonLink name={x.who}><WhoInner name={x.who} /></PersonLink>
             )}
           </span>
           <span className="tkrow-when">
@@ -794,8 +826,66 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
       </Row>
     );
   };
+  /** A link to a note on the clipboard, written the way the vault writes links. */
+  const copyLinkTo = (path: string, heading?: string) => void navigator.clipboard.writeText(writeLink(path, undefined, heading ? { heading } : {})).then(() => toast('A link to it is on the clipboard.'), showError);
+  /** A task made from a Today line: into the Inbox, with a link back to where it came from. */
+  const taskFrom = async (words: string, from: string, label: string) => {
+    const said = await prompt('Make a task', { value: words, ok: 'Add the task', message: 'It goes to your Inbox, with a link back.' });
+    if (!said?.trim()) return;
+    try {
+      const r = await window.nv.capture.save({ kind: 'task', text: `${said.trim()} ${writeLink(from, undefined, { alias: label.replace(/[|\]]/g, ' ') })}`, project: null, pictures: [], files: [], toAssets: false });
+      toast(r.words || 'Task in your Inbox.', r.open ? { label: 'Open', run: () => A.openPath(r.open!) } : undefined);
+    } catch (err) {
+      showError(err);
+    }
+  };
+  /** A question that needs no answer after all: written as answered, so it leaves the list everywhere. */
+  const resolveQuestion = async (q: { path: string; line: number; raw: string }) => {
+    await workDid(workCall<string>('meetings', 'answer-question', q.path, q.line, q.raw, 'Resolved, no answer needed.'));
+  };
+  /** A project at risk's menu (3.1 links3, #20): its risks, the project here, in a tab or beside, a link, a step
+   *  to deal with its top risk, and that risk closed. One list for the right-click and the ⋯ button. */
+  const riskMenu = (x: AtRiskItem): MenuItem[] => {
+    const top = x.risks[0];
+    return [
+      { label: 'Open its risks', icon: 'warning' as IconName, run: () => A.openProjectAt(x.project, 'risks') },
+      { label: `Open ${x.projectName}`, icon: 'forward' as IconName, run: () => A.openPath(x.project) },
+      { label: 'Open in a new tab', icon: 'newTab' as IconName, run: () => A.openPath(x.project, { where: 'tab' }) },
+      { label: 'Open to the right', icon: 'splitRight' as IconName, run: () => A.openPath(x.project, { where: 'right' }) },
+      { label: 'Copy link', icon: 'link' as IconName, run: () => copyLinkTo(x.project) },
+      { label: 'Its tasks', icon: 'task' as IconName, run: () => A.openTasks('current', { project: x.project }) },
+      { separator: true },
+      ...(top
+        ? [
+            { label: 'Make a task', icon: 'task' as IconName, hint: 'A next step for it', disabled: !canEdit, run: () => void stepForRisk(x, top) },
+            { label: 'Mark resolved', icon: 'check' as IconName, hint: 'Closes the risk', disabled: !canEdit, run: () => void edit(x, { kind: 'change', list: 'risks', index: top.index, item: { closed: true } }, `Closed the risk “${splitRiskTail(top.what).what}”.`) },
+          ]
+        : []),
+      { label: 'Ask about this', icon: 'sparkle' as IconName, run: () => askRisk(x) },
+    ];
+  };
+  /** A next step in the project to deal with a risk, written in its What's next. */
+  const stepForRisk = async (x: AtRiskItem, r: { what: string }) => {
+    const said = await prompt('Make a task', { value: `Deal with: ${splitRiskTail(r.what).what}`.slice(0, 200), ok: 'Add the step', message: `It goes into ${x.projectName}’s next steps.` });
+    if (!said?.trim()) return;
+    void edit(x, { kind: 'add', list: 'next', item: { what: said.trim() } }, `Added “${said.trim()}”.`);
+  };
+  // The question's menu (3.1 links3, #20): the same ways in as every other row — open it, beside, a link to it, a task
+  // from it, and resolved without an answer when none is needed. One list for the right-click and the ⋯ button.
+  const questionMenu = (q: { path: string; meeting: string; what: string; askedBy?: string; owner?: string; line: number; raw: string }): MenuItem[] => [
+    ...(canEdit ? [{ label: 'Answer it', icon: 'pencil' as IconName, run: () => void answerQuestion(q) }] : []),
+    { label: 'Mark resolved', icon: 'check' as IconName, hint: 'No answer needed', disabled: !canEdit, run: () => void resolveQuestion(q) },
+    { label: 'Make a task', icon: 'task' as IconName, disabled: !canEdit, run: () => void taskFrom(`Get an answer: ${q.what}`, q.path, q.meeting) },
+    { separator: true },
+    { label: `Open ${q.meeting}`, icon: 'forward' as IconName, run: () => A.openAtLine(q.path, q.line) },
+    { label: 'Open in a new tab', icon: 'newTab' as IconName, run: () => A.openAtLine(q.path, q.line, 'tab') },
+    { label: 'Open to the right', icon: 'splitRight' as IconName, run: () => A.openPath(q.path, { line: q.line, span: 0, where: 'right' }) },
+    { label: 'Copy link', icon: 'link' as IconName, run: () => copyLinkTo(q.path) },
+    ...(q.askedBy || q.owner ? [{ separator: true } as const] : []),
+    ...[q.askedBy, q.owner].filter((n): n is string => !!n).map((n) => ({ label: `Everything about ${n}`, icon: 'person' as IconName, run: () => void openPersonByName(n) })),
+  ];
   const questionRow = (q: { path: string; meeting: string; projectName?: string; what: string; askedBy?: string; owner?: string; line: number; raw: string }) => (
-    <Row key={`${q.path}:${q.line}`} className="td-due" label={`${q.what}, waiting on an answer`} onOpen={() => A.openPath(q.path)}>
+    <Row key={`${q.path}:${q.line}`} className="td-due" label={`${q.what}, waiting on an answer`} onOpen={(e) => A.openAtLine(q.path, q.line, A.whereOf(e))} onMenu={(e) => openMenu(e, questionMenu(q))}>
       <span className="td-glyph" title="Waiting on an answer">
         <Icon name="help" size={13} />
       </span>
@@ -805,21 +895,27 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
         </span>
         <span className="td-row-sub">
           {q.projectName && (
-            <span className="td-project" title={q.projectName}><span className="td-text">{q.projectName}</span></span>
+            <span className="td-project" title={q.projectName}><ProjectLink name={q.projectName} from={q.path}><span className="td-text">{q.projectName}</span></ProjectLink></span>
           )}
-          <span className="td-faint">{[q.askedBy ? `asked by ${q.askedBy}` : '', q.owner ? `for ${q.owner}` : '', `in ${q.meeting}`].filter(Boolean).join(' · ')}</span>
+          <span className="td-faint">
+            {/* Who asked, who answers and the meeting, each a way in (3.1 links). */}
+            {q.askedBy && <>asked by <PersonLink name={q.askedBy} /> · </>}
+            {q.owner && <>for <PersonLink name={q.owner} /> · </>}
+            in <MeetingLink path={q.path}>{q.meeting}</MeetingLink>
+          </span>
         </span>
       </span>
       <span className="td-actions">
         {canEdit && <RowButton icon="pencil" title="Answer it" onClick={() => void answerQuestion(q)} />}
-        <RowButton icon="forward" title={`Open ${q.meeting}`} onClick={() => A.openPath(q.path)} />
+        <RowButton icon="forward" title={`Open ${q.meeting}`} onClick={(e) => A.openAtLine(q.path, q.line, A.whereOf(e))} />
+        <RowButton icon="more" title="More" haspopup onClick={(e) => openMenu(e.currentTarget, questionMenu(q))} />
       </span>
     </Row>
   );
   const riskRow = (x: AtRiskItem) => {
     const top = x.risks[0];
     return (
-      <Row key={x.id} className="td-risk" label={`${x.projectName}, ${x.health ?? 'at risk'}`} onOpen={(e) => openAt(x.project, x.risks.length ? 'risks' : undefined, e)}>
+      <Row key={x.id} className="td-risk" label={`${x.projectName}, ${x.health ?? 'at risk'}`} onOpen={(e) => openAt(x.project, x.risks.length ? 'risks' : undefined, e)} onMenu={(e) => openMenu(e, riskMenu(x))}>
         <span className="td-row-main">
           <span className="td-row-what strong">
             <span className="td-text">{x.projectName}</span>
@@ -853,6 +949,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
         <span className="td-actions">
           <RowButton icon="sparkle" title="Ask about this" onClick={() => askRisk(x)} />
           <RowButton icon="forward" title={`Open ${x.projectName}`} onClick={() => openAt(x.project, x.risks.length ? 'risks' : undefined)} />
+          <RowButton icon="more" title="More" haspopup onClick={(e) => openMenu(e.currentTarget, riskMenu(x))} />
         </span>
       </Row>
     );
@@ -949,7 +1046,38 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
   // The day's shape in one sentence (5 Nov 2026): late, today and meetings; waiting folds below with its chase.
   // With no projects it reads too (t163, 9 Nov 2026: Today never says nothing while late or
   // due-today tasks sit anywhere in the vault) — unless the welcome says the empty vault instead.
-  const meetingsCount = hubDay?.meetings.length ?? view?.meetings.length ?? 0;
+  // Calendar events count as meetings too (3.1 QA, 10 Dec 2026): the hero said 0 Meetings while the Meetings card
+  // listed the day's events from the calendar links (ICS and CalDAV).
+  const calendarOnDay = useCalendarDays(selected, selected)[selected] ?? 0;
+  const dayMeetings = hubDay && hubDay.date === selected ? hubDay.meetings.length : (view?.meetings.length ?? 0);
+  const meetingsCount = dayMeetings + calendarOnDay;
+  // A pulse tile's way in: the section on this page when it shows, else the page it summarises.
+  const jumpTo = (section: string, otherwise?: () => void) => {
+    const find = () => page.current?.querySelector<HTMLElement>(`[data-section="${section}"]`);
+    const go = (el: HTMLElement) => {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('is-flash');
+      window.setTimeout(() => el.classList.remove('is-flash'), 1200);
+    };
+    const el = find();
+    if (el) return go(el);
+    // 3.1 (10 Dec 2026, t152): a pulse tile whose section sits shut in More for today ("383 Waiting on others")
+    // did nothing at all. The fold opens for the visit and the section comes into view once it has drawn.
+    if (!elseOpen && moreForToday.some((m) => m.key === section)) {
+      if (columns === 3) setShutInThree(false);
+      else setElseOpen(true);
+      let tries = 0;
+      const later = () => {
+        const found = find();
+        if (found) go(found);
+        else if (++tries < 20) requestAnimationFrame(later);
+        else otherwise?.();
+      };
+      requestAnimationFrame(later);
+      return;
+    }
+    otherwise?.();
+  };
   const sentence = view && (!noProjects || !welcomeOn) ? daySentence({ late: oneCount.late, today: oneCount.today, meetings: meetingsCount, waiting: waitingCount }) : '';
   // One ranked list (round 4): the person's own project steps and their own dated note lines through the same rank.
   // The five are its top; the fold below unfolds the rest of that same list. Dates (key dates, project dues) never
@@ -1224,7 +1352,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
           {groupWaiting(view.waiting).slice(0, 4).map((g) => (
             <div key={g.who} className="td-wait-group">
               <div className="td-wait-head">
-                <OwnerChip name={g.who} size="small" />
+                <OwnerChip name={g.who} size="small" onClick={() => void openPersonByName(g.who)} />
                 <span className="td-faint">{g.items.length} {g.items.length === 1 ? 'item' : 'items'}{g.oldest !== null && g.oldest < 0 ? ` · oldest ${-g.oldest} ${g.oldest === -1 ? 'day' : 'days'} late` : ''}</span>
                 <button type="button" className="td-chase" title={`Draft a message to ${g.who} (nothing is sent)`} onClick={() => askAbout(chaseWords(g))}>
                   <Icon name="send" size={11} /> Chase
@@ -1234,7 +1362,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
             </div>
           ))}
           {waitingCount > 8 && (
-            <button type="button" className="td-count-row" onClick={() => A.openTasks()} title="Every task, with who it waits on">
+            <button type="button" className="td-count-row" onClick={(e) => A.openTasks(A.whereOf(e), { ownership: 'others' })} title="Every task, with who it waits on">
               <Icon name="people" size={13} />
               <span>
                 <b>{waitingCount}</b> waiting on others in all
@@ -1246,7 +1374,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
           )}
           {/* Other people's lines in your notes: counted here, listed in Tasks (layout round 2: never 80 rows on Today). */}
           {dueOthersCount > 0 && (
-            <button type="button" className="td-count-row" onClick={() => A.openTasks()} title="Every task, with who it waits on">
+            <button type="button" className="td-count-row" onClick={(e) => A.openTasks(A.whereOf(e), { ownership: 'others' })} title="Every task, with who it waits on">
               <Icon name="notes" size={13} />
               <span>
                 <b>{dueOthersCount}</b> more for others in your notes
@@ -1403,6 +1531,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                   far edge of a one-line card): in the head's action slot, as on every page. */}
               {isToday && view && (
                 <div className="nv-page-actions td-head-actions">
+                  <DayRoutineButtons canEdit={canEdit} />
                   <button type="button" className="btn" onClick={() => A.openTasks()}>
                     <Icon name="task" size={13} /> All tasks
                   </button>
@@ -1412,6 +1541,23 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                 </div>
               )}
             </div>
+          {/* The day's pulse (3.1): the numbers that matter, large, each one a way in. */}
+          {isToday && view && (
+            <nav className="td-pulse" aria-label="Your day in numbers">
+              {[
+                { key: 'late', n: oneCount.late, label: 'Late', tone: 'late', go: (e?: { ctrlKey?: boolean; metaKey?: boolean }) => (A.whereOf(e) === 'tab' ? A.openTasks('tab', { when: 'late' }) : jumpTo('late', () => A.openTasks('current', { when: 'late' }))) },
+                { key: 'today', n: oneCount.today, label: 'Due today', tone: 'due', go: (e?: { ctrlKey?: boolean; metaKey?: boolean }) => A.openTasks(A.whereOf(e), { when: 'today' }) },
+                { key: 'meetings', n: meetingsCount, label: meetingsCount === 1 ? 'Meeting' : 'Meetings', tone: 'meet', go: () => jumpTo('meetings') },
+                { key: 'risk', n: view.atRisk.length, label: 'Projects at risk', tone: 'risk', go: () => jumpTo('risk', () => A.openProjects('current', { filter: 'risk' })) },
+                { key: 'waiting', n: waitingCount, label: 'Waiting on others', tone: 'wait', go: () => jumpTo('waiting') },
+              ].map((t) => (
+                <button key={t.key} type="button" className={`td-pulse-tile is-${t.tone}${t.n ? '' : ' is-zero'}`} onClick={(e) => t.go(e)}>
+                  <span className="td-pulse-n">{t.n}</span>
+                  <span className="td-pulse-label">{t.label}</span>
+                </button>
+              ))}
+            </nav>
+          )}
           {(!isToday || view) && foldWeek && (
             <div className="td-brief-week">
               <WeekStrip selected={selected} today={todayIso} marks={marks} open={monthOpen} onOpen={openMonth} onSelect={setSelected} />
@@ -1457,7 +1603,8 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
           </PageLoading>
         ) : (
           <>
-          {fresh && <SetupSteps vaultName={vaultName} />}
+          <DemoBanner />
+          {guideOn && <SetupSteps vaultName={vaultName} ownCount={ownNotes.length} guide={guide} />}
           {/* Moved in with notes already (t156, 9 Nov 2026): what was found, with doors into it — the card the
               Home fold orphaned, back where the morning starts. Never beside the setup steps (a new vault holds
               no own notes, so the two can never show together). */}
@@ -1511,7 +1658,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                 )}
                 {/* Nothing on you yet (29 Oct 2026, ITEMS: an empty vault's first look): one calm block where the
                     lists will be, with the ways to start that already exist. Never beside the setup steps (t156). */}
-                {welcomeOn && !fresh && (
+                {welcomeOn && !fresh && !guideOn && (
                   <section className="td-section td-welcome" data-section="empty" aria-labelledby="td-h-empty">
                     <span className="td-welcome-icon">
                       <Icon name="sun" size={20} />
@@ -1563,18 +1710,19 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                 {/* One Meetings card (2.0.1): the day's timeline (or none), the meetings finished with actions still open
                     under it, New and Record small in its head. The Meetings pack's own block, which repeated the
                     timeline's meetings, no longer stands on Today. */}
-                {hubDay && hubDay.date === selected && on('today:day') && (hubDay.meetings.length > 0 || canEdit) && (
-                  <section className={`td-section th-meetings${hubDay.meetings.length ? '' : ' is-none'}`} data-section="meetings" aria-labelledby="td-h-meetings">
+                {hubDay && hubDay.date === selected && on('today:day') && (meetingsCount > 0 || canEdit) && (
+                  <section className={`td-section th-meetings${meetingsCount ? '' : ' is-none'}`} data-section="meetings" aria-labelledby="td-h-meetings">
                     <header className="td-section-head">
                       <h2 id="td-h-meetings">
                         Meetings
-                        {hubDay.meetings.length > 0 && <span className="td-count">{hubDay.meetings.length}</span>}
+                        {meetingsCount > 0 && <span className="td-count">{meetingsCount}</span>}
                       </h2>
                       <span className="th-meetings-actions">
                         <DayMeetingActions day={hubDay} today={todayIso} canEdit={canEdit} />
                       </span>
                     </header>
-                    {hubDay.meetings.length > 0 ? <DayAgenda day={hubDay} today={todayIso} canEdit={canEdit} actions={false} /> : <p className="td-none">No meetings today.</p>}
+                    <CalendarDayEvents day={selected} />
+                    {hubDay.meetings.length > 0 ? <DayAgenda day={hubDay} today={todayIso} canEdit={canEdit} actions={false} /> : calendarOnDay === 0 && <p className="td-none">No meetings today.</p>}
                     <div className="th-meetings-after" ref={setWaitEl}>
                       <MeetingsAfterLine />
                     </div>
@@ -1639,6 +1787,11 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                   <div ref={setLiveEl} className="td-live">
                     <ChangesWaiting />
                     {on('today:tasks') && <CardsDue />}
+                    {/* 3.1 wave C: who is due a contact, and birthdays near (views/today/KeepInTouch.tsx). */}
+                    {isToday && <KeepInTouch />}
+                    {isToday && <Resurface />}
+                    {/* 3.1 wave C: On this day (views/today/DayStory.tsx), a month and years back. */}
+                    {isToday && <OnThisDay iso={todayIso} inToday />}
                   </div>
                 </section>
                 ),

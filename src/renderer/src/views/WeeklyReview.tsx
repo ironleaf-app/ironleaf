@@ -22,6 +22,7 @@ import { showError, toast, useApp } from '../state/store';
 import { EditorContext, Inline, InlineDate } from './project/Inline';
 import { TidyAllDialog } from './project/TidyDialog';
 import { Pill } from './ProjectPage';
+import { PersonLink } from '../components/LinkParts';
 
 const cap = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 // One plural rule everywhere (3 Nov 2026, fourth-round G5-G7): imported from shared/words above.
@@ -29,7 +30,13 @@ const fromDay = (iso: string) => readDay(iso) ?? new Date();
 
 type Done = { words: string; note: string; id: string; changes: number };
 
-function ItemList({ title, icon, tone, items, left, onLeave, onOpen }: { title: string; icon: IconName; tone: string; items: ReviewItem[]; left: Set<string>; onLeave(id: string): void; onOpen(i: ReviewItem): void }) {
+/** A step's who as written ("Ayham with Kinly", "Derek Lam / Ayham"): each name opens its person, the joins stay words. */
+function WhoWords({ who }: { who: string }) {
+  const parts = who.split(/(\s*(?:,|\/|&|\bwith\b|\band\b|\bvia\b)\s*)/i);
+  return <>{parts.map((x, k) => (k % 2 ? x : x.trim() ? <PersonLink key={k} name={x.trim()} /> : null))}</>;
+}
+
+function ItemList({ title, icon, tone, items, left, onLeave, onOpen }: { title: string; icon: IconName; tone: string; items: ReviewItem[]; left: Set<string>; onLeave(id: string): void; onOpen(i: ReviewItem, e?: { ctrlKey?: boolean; metaKey?: boolean }): void }) {
   if (!items.length) return null;
   return (
     <div className={`wr-block tone-${tone}`}>
@@ -41,9 +48,9 @@ function ItemList({ title, icon, tone, items, left, onLeave, onOpen }: { title: 
         {items.map((i) => (
           <li key={i.id} className={`wr-item${left.has(i.id) ? ' left' : ''}${i.open ? ' opens' : ''}`}>
             <span className="wr-dot" />
-            <span className="wr-item-words" role={i.open ? 'button' : undefined} tabIndex={i.open ? 0 : undefined} onClick={() => i.open && onOpen(i)} onKeyDown={(e) => e.key === 'Enter' && i.open && onOpen(i)}>
-              <span>{i.words}</span>
-              {i.detail && <span className="wr-detail">{i.detail}</span>}
+            <span className="wr-item-words" role={i.open ? 'button' : undefined} tabIndex={i.open ? 0 : undefined} onClick={(e) => i.open && onOpen(i, e)} onKeyDown={(e) => e.key === 'Enter' && i.open && onOpen(i, e)}>
+              <span>{i.who && i.words.startsWith(`${i.who}: `) ? <><WhoWords who={i.who} />{i.words.slice(i.who.length)}</> : i.words}</span>
+              {i.detail && <span className="wr-detail">{i.who && i.detail.startsWith(i.who) && !i.words.startsWith(`${i.who}: `) ? <><WhoWords who={i.who} />{i.detail.slice(i.who.length)}</> : i.detail}</span>}
             </span>
             <button className="wr-leave" title={left.has(i.id) ? 'Keep it in the review’s note' : 'Leave it out of the review’s note'} aria-label={left.has(i.id) ? 'Keep' : 'Leave out'} onClick={() => onLeave(i.id)}>
               <Icon name={left.has(i.id) ? 'undo' : 'close'} size={12} />
@@ -113,10 +120,14 @@ function ProposalRow({ x, health, onChange }: { x: ReviewProposal; health?: stri
 function ProjectBlock({ r, left, onLeave, onProposal }: { r: ProjectReview; left: Set<string>; onLeave(id: string): void; onProposal(id: string, next: Partial<ReviewProposal>): void }) {
   const tone = healthTone(r.health);
   // Opening from the review (t239): the document itself, where the person is — a file in the full viewer.
-  const open = (i: ReviewItem) => {
+  const open = (i: ReviewItem, e?: { ctrlKey?: boolean; metaKey?: boolean }) => {
     if (!i.open) return;
-    if ('note' in i.open) A.openPath(i.open.note);
-    else A.openFolderFile(r.path, i.open.file);
+    const where = A.whereOf(e);
+    if ('note' in i.open) A.openPath(i.open.note, { where });
+    else if ('file' in i.open) A.openFolderFile(r.path, i.open.file, where);
+    // A line of the project's page (3.1 links, #24): the page opens there and marks it.
+    else if (i.open.item) A.openProjectAt(r.path, i.open.item, where);
+    else A.openPath(r.path, { where, mode: 'page' });
   };
   return (
     <article className={`wr-project tone-${tone}`}>
@@ -267,7 +278,7 @@ export function WeeklyReview() {
       <div className="pj-page wr-page">
         <div className="pj-inner">
           {/* One page header for every page (8.0 section D): PageHead. */}
-          <PageHead icon="review" title="Weekly review" lead={draft && from && to && draft.projects.length > 0 ? <>
+          <PageHead className="rm31-head rm-review" icon="review" title="Weekly review" lead={draft && from && to && draft.projects.length > 0 ? <>
                   <span>
                     {dayWords(from)} – {dayWords(to)}
                   </span>

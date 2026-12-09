@@ -101,7 +101,7 @@ export function RecordsView({ tab }: { tab: TabState }) {
     setDef(next);
     void saveRecordsView(name, next).catch(showError);
   };
-  const header = <PageHead icon="views" title={def?.title ?? 'View'} lead="From every project in this vault. Kept in the vault, so your other PCs have it too." />;
+  const header = <PageHead className="rm31-head rm-view" icon="views" title={def?.title ?? 'View'} lead="From every project in this vault. Kept in the vault, so your other PCs have it too." />;
   if (error)
     return (
       <div className="ws-root">
@@ -134,6 +134,7 @@ export function RecordsView({ tab }: { tab: TabState }) {
         <div className="ws-vault-view">
           {/* One page header for every page (8.0 section D): PageHead, no icon-tile header. */}
           <PageHead
+            className="rm31-head rm-view"
             icon="views"
             title={
               <button

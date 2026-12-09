@@ -11,6 +11,10 @@ import * as A from './actions';
 import { revealItem, takeItem, showItem } from '../views/timeline/reveal';
 import { getState, showError, toast } from './store';
 import type { Where } from './workspace';
+import * as W from './workspace';
+import { setWorkspace } from './layout';
+import { personTabPath } from '../../../shared/people';
+import { personCardId } from '../lib/openRules';
 
 export interface PeekEntry {
   ref: RecordRef;
@@ -100,17 +104,18 @@ export function openReference(ref: RecordRef, opts: PeekOpts = {}): void {
   closePeek();
   const where = opts.where ?? (dispatchingNewTab() ? 'tab' : 'current');
   if (ref.folderFile && ref.path) return A.openFolderFile(ref.path, ref.folderFile, where);
+  // A task opens at its own line (3.1 links): a note with forty tick-boxes is no use opened at its top.
+  if (ref.path && ref.type === 'action' && ref.line) return A.openAtLine(ref.path, ref.line, where);
   if (ref.path) return A.openPath(ref.path, { where });
   // Named without a path: their page when one is kept (the title must match — first spelling wins nowhere), else
   // plain words with a way to make one for a person — never a guessed page, never a silent nothing.
+  // A person by name reaches everything about them (3.1 links): their people page, which leads to their note.
+  if (ref.type === 'person' && ref.name && !ref.id) return void openPersonByName(ref.name, where);
   if ((ref.type === 'person' || ref.type === 'org') && ref.name && !ref.id) {
     const page = ref.type === 'person' ? personNote(ref.name) : titledNote(ref.name);
     if (page) return A.openPath(page, { where });
-    if (ref.type === 'person') {
-      const name = plainName(ref.name);
-      toast(`“${name}” has no page yet.`, { label: 'Make one', run: () => void makePersonPage({ id: '', type: 'person', title: name, path: '', facts: [] } as VaultRecord) });
-      return;
-    }
+    // No note of their own (3.1 links): everything about them on their people page, when the vault knows them.
+    if (ref.type === 'person') return void openPersonByName(ref.name, where);
     toast(`“${plainName(ref.name)}” has no page yet.`);
     return;
   }
@@ -128,17 +133,40 @@ export function openReference(ref: RecordRef, opts: PeekOpts = {}): void {
       if ((rec.type === 'person' || rec.type === 'org') && !rec.page) {
         const page = rec.type === 'person' ? personNote(rec.title) : titledNote(rec.title);
         if (page) return A.openPath(page, { where });
-        if (rec.type === 'person') {
-          toast(`“${rec.title}” has no page yet.`, { label: 'Make one', run: () => void makePersonPage(rec) });
-          return;
-        }
-        toast(`“${rec.title}” has no page yet.`);
-        return;
+        if (rec.type === 'person') return openPersonPage(rec.id, where);
+        // An organisation the vault knows without a note: its people page (3.1 links), never "no page yet".
+        return openPersonPage(rec.id, where);
       }
       A.openPath(rec.path, { where });
     },
     (err: unknown) => showError(err),
   );
+}
+
+/** The rich people page for a card id (promises, projects, timeline, prep): the one PeoplePage's openPerson opens. */
+export function openPersonPage(id: string, where: Where = 'current'): void {
+  setWorkspace((ws) => W.open(ws, { type: 'people', path: personTabPath(id) }, where));
+}
+
+/**
+ * A person by name, from anywhere (3.1 links): their people page (everything about them) whenever the vault knows
+ * them, else their note when one is kept, else plain words with a way to make one. Never "has no page yet" for
+ * someone with a card. Ctrl or Cmd (held on the click) opens it in a new tab.
+ */
+export async function openPersonByName(name: string, where?: Where): Promise<void> {
+  const w: Where = where ?? (dispatchingNewTab() ? 'tab' : 'current');
+  const shown = plainName(name);
+  if (!shown) return;
+  const id = personCardId(shown);
+  const card = id ? await window.nv.life.people.card(id).catch(() => null) : null;
+  if (card) return openPersonPage(card.id, w);
+  const page = personNote(shown);
+  if (page) return A.openPath(page, { where: w });
+  if (!id) {
+    toast(`“${shown}” has no page yet.`);
+    return;
+  }
+  toast(`“${shown}” has no page yet.`, { label: 'Make one', run: () => void makePersonPage({ id: '', type: 'person', title: shown, path: '', facts: [] } as VaultRecord) });
 }
 
 /**

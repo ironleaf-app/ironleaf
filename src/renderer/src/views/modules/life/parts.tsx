@@ -8,14 +8,18 @@ import { Icon, type IconName } from '../../../components/Icon';
 import { workDid } from '../../../state/workModules';
 import { toneOf } from '../../workspace/recordParts';
 import { isEnterKey } from '../../../lib/enterKey';
+import { useInlineLink, type InlineOpen } from '../../../components/InlineLink';
 
 export type InlineKind = 'text' | 'date' | 'choice' | 'number' | 'long';
 
 /** A value that turns into its input when clicked; Enter or leaving it saves, Escape puts it back. */
-export function Inline({ value, shown, label, kind = 'text', options, canEdit, placeholder, onSave, className, own }: { value: string; shown?: ReactNode; label: string; kind?: InlineKind; options?: readonly string[]; canEdit: boolean; placeholder?: string; onSave(v: string): Promise<boolean>; className?: string; own?: boolean }) {
+export function Inline({ value, shown, label, kind = 'text', options, canEdit, placeholder, onSave, className, own, open }: { value: string; shown?: ReactNode; label: string; kind?: InlineKind; options?: readonly string[]; canEdit: boolean; placeholder?: string; onSave(v: string): Promise<boolean>; className?: string; own?: boolean; open?: InlineOpen }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(value);
   const [busy, setBusy] = useState(false);
+  // A value that names something (3.1 links): a click opens it, once a double-click had its chance; a double-click
+  // or the keyboard's E changes it. Read-only, it still opens.
+  const link = useInlineLink(value, canEdit, open, () => setEditing(true));
   const input = useRef<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null>(null);
   useEffect(() => {
     if (!editing) setText(value);
@@ -35,7 +39,7 @@ export function Inline({ value, shown, label, kind = 'text', options, canEdit, p
   };
   if (!editing)
     return (
-      <button type="button" className={`lr-inline${value ? '' : ' is-empty'}${kind === 'long' ? ' is-long' : ''}${className ? ` ${className}` : ''}`} disabled={!canEdit} title={canEdit ? `Change ${label.toLowerCase()}` : undefined} aria-label={`${label}: ${value || 'not set'}${canEdit ? ', change it' : ''}`} onClick={() => setEditing(true)}>
+      <button type="button" className={`lr-inline${value ? '' : ' is-empty'}${kind === 'long' ? ' is-long' : ''}${className ? ` ${className}` : ''}`} disabled={!canEdit && !link.on} title={link.on ? link.title(label) : canEdit ? `Change ${label.toLowerCase()}` : undefined} aria-label={`${label}: ${value || 'not set'}${link.on ? ', open it' : canEdit ? ', change it' : ''}`} onClick={link.click} onDoubleClick={link.double} onKeyDown={link.key}>
         {value ? (shown ?? value) : <span className="lr-inline-none">{canEdit ? placeholder ?? 'Add' : ''}</span>}
       </button>
     );

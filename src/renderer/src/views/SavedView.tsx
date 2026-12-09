@@ -141,7 +141,7 @@ export function SavedView({ tab }: { tab: W.TabState }) {
   if (failed) {
     return (
       <div className="sv-page nv-page">
-        <PageHead icon="views" title={viewName(path)} />
+        <PageHead className="rm31-head rm-view" icon="views" title={viewName(path)} />
         <div className="sv-empty">
           <Icon name="warning" size={26} />
           <h2>This view can’t be opened</h2>
@@ -192,7 +192,7 @@ export function SavedView({ tab }: { tab: W.TabState }) {
   return (
     <div className="sv-page nv-page">
       {/* Job C: this page's header is the one PageHead, as every page (SPEC: no screen left on the old header). */}
-      <PageHead
+      <PageHead className="rm31-head rm-view"
         icon="views"
         title={name}
         count={count}

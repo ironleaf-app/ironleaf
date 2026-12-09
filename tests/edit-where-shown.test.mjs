@@ -311,7 +311,10 @@ test('a person page: role, organisation and contact facts change where they show
   await sleep(900);
   assert.equal(await h.browser.ev(`!!document.querySelector('.w2b-person [aria-label^="role"]')`), true, 'the role edits where it shows');
   assert.equal(await h.browser.ev(`!!document.querySelector('.w2b-person [aria-label^="email"]')`), true, 'the email edits where it shows');
-  assert.equal(await h.browser.ev(`document.querySelector('.w2b-person .pill.slate')?.title`), 'From your meetings with them.', 'Last met says where it comes from');
+  // 3.1 (10 Dec 2026): 3.1 links (2110e354) made Last met a way in: with the meeting known, the pill is a button
+  // that opens that meeting; without one it keeps the plain "From your meetings with them." line.
+  const lastMet = await h.browser.ev(`(() => { const p = document.querySelector('.w2b-person .pill.slate'); return p ? p.tagName + '|' + p.title : null; })()`);
+  assert.ok(lastMet === 'BUTTON|Open it (Ctrl+click: in a new tab)' || lastMet === 'SPAN|From your meetings with them.', `Last met says where it comes from (saw ${lastMet})`);
   // The organisation (read from the email until set) changes with a double-click.
   await dbltap('.w2b-person [aria-label^="organisation"]');
   await waitFor(`!!document.querySelector('.pj-ed-input')`);

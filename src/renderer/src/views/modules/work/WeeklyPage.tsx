@@ -21,6 +21,7 @@ import { openMenu, type MenuItem } from '../../../components/Menu';
 import { healthTone } from '../../../lib/projectLook';
 import { useEscape } from '../../../lib/useEscape';
 import * as A from '../../../state/actions';
+import { RecordScope } from '../../../components/RecordScope';
 import { moduleChanged, openModule, partOfTab } from '../../../state/modules';
 import { WeeklyDraft, WeeklyOverview, weeklyPlace } from '../w3b/Weekly87';
 import { peek } from '../../../state/peek';
@@ -624,7 +625,7 @@ function StreamCard({ u, index, w, view, history, canEdit, count }: { u: WeeklyU
       { separator: true },
       { label: 'Its history, week by week', icon: 'history', disabled: !history, run: () => history && openDetail('weekly', 'ws', history.key) },
       { label: w.project ? 'Change the project…' : 'Link a project…', icon: 'layers', disabled: !canEdit, run: () => linkMenu(el) },
-      ...(p ? [{ label: `Open ${p.name}`, icon: 'layers' as IconName, run: () => A.openPath(p.path, { where: 'tab' }) }] : []),
+      ...(p ? [{ label: `Open ${p.name}`, icon: 'layers' as IconName, run: () => A.openPath(p.path, { where: 'current' }) }] : []),
       { label: notesOpen ? 'Hide notes' : 'Add notes', icon: 'notes', run: () => setNotesOpen(!notesOpen) },
       { separator: true },
       { label: 'Take it out of this week', icon: 'trash', disabled: !canEdit, run: () => void edit(u.path, { kind: 'remove-section', section: index }) },
@@ -851,7 +852,7 @@ function Attachments({ u, canEdit }: { u: WeeklyUpdate; canEdit: boolean }) {
         <ul className="wu-files">
           {u.attachments.map((a, i) => (
             <li key={`${a.name}:${i}`} className="wu-file">
-              <button type="button" className="wu-file-main" disabled={!a.link} onClick={() => a.link && A.openPath(a.link, { where: 'tab' })} title={a.link ? `Open ${a.name}` : 'Named only: no file is linked'}>
+              <button type="button" className="wu-file-main" disabled={!a.link} onClick={(e) => a.link && A.openPath(a.link, { where: A.whereOf(e) })} title={a.link ? `Open ${a.name}` : 'Named only: no file is linked'}>
                 <span className="wu-file-icon" aria-hidden="true">
                   <Icon name={/\.xlsx?$|\.csv$/i.test(a.name) ? 'table' : /\.pdf$/i.test(a.name) ? 'pdf' : /\.(png|jpe?g|gif|webp)$/i.test(a.name) ? 'image' : 'file'} size={16} />
                 </span>
@@ -888,7 +889,9 @@ function WeekEditor({ view, week, canEdit }: { view: WeeklyView; week: string; c
             <div className="wu-header-fields">
               <label className="wu-field">
                 <span>To</span>
-                <Inline value={u.audience} label="Who it goes to" placeholder="Who it goes to" compact onSave={(v) => edit(u.path, { kind: 'header', field: 'audience', value: v }).then((r) => r !== null)} />
+                <RecordScope at={u.audience && !/,/.test(u.audience) ? { type: 'person', name: u.audience } : null}>
+                  <Inline value={u.audience} label="Who it goes to" placeholder="Who it goes to" compact onSave={(v) => edit(u.path, { kind: 'header', field: 'audience', value: v }).then((r) => r !== null)} />
+                </RecordScope>
               </label>
               <label className="wu-field">
                 <span>Status</span>
@@ -905,7 +908,9 @@ function WeekEditor({ view, week, canEdit }: { view: WeeklyView; week: string; c
                   </label>
                   <label className="wu-field">
                     <span>By</span>
-                    <Inline value={u.sentBy} label="Sent by" placeholder="Who sent it" compact onSave={(v) => edit(u.path, { kind: 'header', field: 'sentBy', value: v }).then((r) => r !== null)} />
+                    <RecordScope at={u.sentBy ? { type: 'person', name: u.sentBy } : null}>
+                      <Inline value={u.sentBy} label="Sent by" placeholder="Who sent it" compact onSave={(v) => edit(u.path, { kind: 'header', field: 'sentBy', value: v }).then((r) => r !== null)} />
+                    </RecordScope>
                   </label>
                 </>
               )}

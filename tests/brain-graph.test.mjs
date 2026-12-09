@@ -718,10 +718,16 @@ test('live: the default graph keeps every promise with real input', { timeout: 6
       await sleep(120);
     }
     await sleep(1200);
-    const camBefore = (await snap(h)).cam;
     const graphTitle = await h.browser.ev(`document.querySelector('.tab-item.active .tab-title')?.textContent`);
     const leaver = (await snap(h)).nodes.filter((n) => n.x > 300 && n.y > 80).sort((a, b) => b.r - a.r)[0];
-    const nxy = await at(leaver, MAIN);
+    // 3.1 (10 Dec 2026): a click now glides the camera to frame the note with its neighbours (97decb51,
+    // brain-engine frameNeighbourhood), so the double-click's first press moves the view the person leaves from.
+    // Pick the note first and let the glide land; the camera judged is the one standing as the note opens.
+    await tap((await at(leaver, MAIN)).x, (await at(leaver, MAIN)).y, 1);
+    assert.ok(await waitFor(h, `window.__nvBrainGraph.snapshot().selected === ${JSON.stringify(leaver.id)} && window.__nvBrainGraph.snapshot().framed`, 10000), 'the pick frames its neighbourhood');
+    await sleep(800);
+    const camBefore = (await snap(h)).cam;
+    const nxy = await at((await snap(h)).nodes.find((n) => n.id === leaver.id), MAIN);
     await tap(nxy.x, nxy.y, 1);
     await sleep(120);
     await tap(nxy.x, nxy.y, 2);

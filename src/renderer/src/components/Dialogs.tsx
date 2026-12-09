@@ -284,7 +284,7 @@ export function DialogHost() {
     run();
   };
   return (
-    <div className="overlay" data-nv-leaving={held.leaving ? 'true' : undefined} inert={held.leaving} onMouseDown={cancel}>
+    <div className="overlay nv-protected" data-nv-leaving={held.leaving ? 'true' : undefined} inert={held.leaving} onMouseDown={cancel}>
       <div
         className="dialog small"
         role="dialog"

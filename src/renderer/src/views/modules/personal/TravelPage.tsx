@@ -18,6 +18,7 @@ import { Icon, type IconName } from '../../../components/Icon';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { fileUrl } from '../../../lib/resolve';
 import * as A from '../../../state/actions';
+import { openPeopleFrom, openProjectNamed } from '../../../components/LinkParts';
 import { openModule, partOfTab, useModules } from '../../../state/modules';
 import { TravelOverview, TripDetail, travelPlace, tripPathOf } from '../w3b/Travel87';
 import { peek } from '../../../state/peek';
@@ -29,6 +30,7 @@ import { Card, dayText, openDetail, Pill, placeOf, Tile, useWorkCtx, WithRecords
 import { travelNeeds } from '../../../../../shared/module-purpose';
 import { NeedsYou } from '../NeedsYou';
 import { caller, EditTable, Fact, FilesList, Inline, keepFiles, Meter, money, MonthBars, plural } from './PersonalParts';
+import { cardMenu, showRowMenu } from '../../../components/rowMenus';
 
 export type TravelView = TravelModel & { folder: string; currency: string; people: string[]; projects: { path: string; name: string }[] };
 
@@ -44,7 +46,7 @@ export async function save(kind: string, rel: string, field: string, value: stri
   return (await workDid(call<string | null>('set-field', { kind, path: rel, field, value, ...(row ? { ref: { row: row.row }, title: row.title } : {}) }).then((said) => ({ said })), (x) => x.said ?? '')) !== null;
 }
 
-export function newTrip(m: TravelView | null): void {
+export function newTrip(m: TravelView | null, prefill: { purpose?: string; status?: string } = {}): void {
   openRecordForm({
     title: 'New trip',
     icon: 'plane',
@@ -54,9 +56,9 @@ export function newTrip(m: TravelView | null): void {
       { key: 'destination', label: 'Destination', kind: 'text', required: true, wide: true, placeholder: 'Harbour City' },
       { key: 'starts', label: 'Leaving', kind: 'date' },
       { key: 'ends', label: 'Back', kind: 'date' },
-      { key: 'purpose', label: 'Purpose', kind: 'segment', options: [...TRIP_PURPOSES], value: 'Personal' },
+      { key: 'purpose', label: 'Purpose', kind: 'segment', options: [...TRIP_PURPOSES], value: prefill.purpose ?? 'Personal' },
       { key: 'budget', label: 'Budget', kind: 'money' },
-      { key: 'status', label: 'Status', kind: 'choice', options: [...TRIP_STATUSES], value: 'Planning' },
+      { key: 'status', label: 'Status', kind: 'choice', options: [...TRIP_STATUSES], value: prefill.status ?? 'Planning' },
       { key: 'project', label: 'Project', kind: 'choice', options: ['', ...(m?.projects.map((p) => p.name) ?? [])], show: (v) => v.purpose === 'Work', hint: 'The work this trip is for.' },
       { key: 'name', label: 'Name (optional)', kind: 'text', hint: 'The destination and month when left empty.' },
     ],
@@ -210,7 +212,7 @@ function TripCard({ x, m }: { x: Trip; m: TravelView }) {
   const photo = x.photos[0];
   return (
     <li className={`pm-card${x.phase === 'Cancelled' ? ' is-gone' : ''}`}>
-      <button type="button" className="pm-card-main" onClick={() => openTrip(x.path)}>
+      <button type="button" className="pm-card-main" onClick={() => openTrip(x.path)} onContextMenu={(e) => showRowMenu(e, cardMenu(x.path, () => openTrip(x.path)))}>
         <span className="pm-card-pic" aria-hidden="true">
           {photo ? <img src={fileUrl(photo)} alt="" loading="lazy" /> : <Icon name="plane" size={20} />}
         </span>
@@ -445,11 +447,11 @@ function TripPage({ x, m, canEdit }: { x: Trip; m: TravelView; canEdit: boolean 
               <Inline value={x.status} label="Status" kind="choice" options={[...TRIP_STATUSES]} canEdit={canEdit} onSave={prop('status')} />
             </Fact>
             <Fact label="Travellers">
-              <Inline value={x.travellers.join(', ')} label="Travellers" placeholder="Who is going" canEdit={canEdit} onSave={prop('travellers')} />
+              <Inline value={x.travellers.join(', ')} label="Travellers" placeholder="Who is going" canEdit={canEdit} onSave={prop('travellers')} open={(e) => openPeopleFrom(x.travellers.join(', '), e)} />
             </Fact>
             {(x.purpose === 'Work' || x.project) && (
               <Fact label="Project">
-                <Inline value={x.project} label="Project" kind="choice" options={['', ...m.projects.map((p) => p.name)]} placeholder="Link a project" canEdit={canEdit} onSave={prop('project')} />
+                <Inline value={x.project} label="Project" kind="choice" options={['', ...m.projects.map((p) => p.name)]} placeholder="Link a project" canEdit={canEdit} onSave={prop('project')} open={(e) => openProjectNamed(x.project, e)} />
               </Fact>
             )}
           </div>

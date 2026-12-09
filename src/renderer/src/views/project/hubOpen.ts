@@ -9,6 +9,8 @@
 
 import type { ItemRef } from '../../../../shared/project-hub';
 import { itemKey } from '../../../../shared/project-hub';
+import { personCardId } from '../../lib/openRules';
+import { openPersonPage } from '../../state/peek';
 import * as A from '../../state/actions';
 import { getState, showError } from '../../state/store';
 import { getWorkspace } from '../../state/layout';
@@ -102,9 +104,12 @@ export async function openHubItem(ctx: OpenContext, ref: ItemRef, title?: string
     if (ctx.openFolderFile) return ctx.openFolderFile(ref.path);
   }
   if (ref.kind === 'person') {
-    // Their own note, when they have one; else the People card.
-    const want = ref.name.replace(/\(.*?\)/g, '').trim().toLowerCase();
-    const note = getState().notes.find((n) => /(^|\/)People\//i.test(n.path) && n.title.trim().toLowerCase() === want);
+    // Everything about them (3.1 links): their people page, else their note, else the People card here.
+    const want = ref.name.replace(/\(.*?\)/g, '').trim();
+    const id = personCardId(want);
+    const card = id ? await window.nv.life.people.card(id).catch(() => null) : null;
+    if (card) return openPersonPage(card.id, where);
+    const note = getState().notes.find((n) => /(^|\/)People\//i.test(n.path) && n.title.trim().toLowerCase() === want.toLowerCase());
     if (note) return A.openPath(note.path, { where });
   }
   const page = ctx.show ? await ctx.show(ref) : await ctx.details();

@@ -17,6 +17,7 @@ import { isDoneRecord, toneOf } from '../../lib/recordTone';
 import { minPopupTop } from '../../lib/windowButtons';
 import { visibleWho } from '../../components/plan/plan';
 import * as A from '../../state/actions';
+import { MeetingLink, PersonLink, ProjectLink } from '../../components/LinkParts';
 import { isEnterKey } from '../../lib/enterKey';
 
 // ── What a view edits and opens with ─────────────────────────────────────────────────────────────────────────────────
@@ -125,7 +126,7 @@ export function Value({ r, field, fields, compact }: { r: WsRecord; field: strin
           {shown.map((n) => (
             <span key={n} className="ws-person">
               <Avatar name={n} size={compact ? 18 : 20} />
-              <span>{n}</span>
+              <PersonLink name={n} />
             </span>
           ))}
           {names.length > shown.length && <span className="ws-more">+{names.length - shown.length}</span>}
@@ -133,7 +134,10 @@ export function Value({ r, field, fields, compact }: { r: WsRecord; field: strin
       );
     }
   }
-  if (field === 'project') return <span className="ws-proj-ref" title={String(v)}>{String(v)}</span>;
+  // The project, a person and a meeting each open what they name (3.1 links); the row's own click stays out.
+  if (field === 'project') return <span className="ws-proj-ref" title={String(v)}><ProjectLink path={r.project} name={String(v)} /></span>;
+  // A meeting's actions, decisions and questions name the meeting they came from: it opens by the one meeting rule (#8).
+  if (field === 'meeting' && typeof v === 'string' && v && r.path && /\.md$/i.test(r.path) && r.kind !== 'meeting') return <MeetingLink path={r.path}>{v}</MeetingLink>;
   // An open action says nothing about its status (only overdue, due today or done do).
   if (field === 'status' && (r.kind === 'action' || r.kind === 'risk') && /^open$/i.test(String(v)) && compact) return null;
   const type = typeOf(fields, field);
@@ -161,7 +165,7 @@ export function Value({ r, field, fields, compact }: { r: WsRecord; field: strin
     return (
       <span className="ws-person">
         <Avatar name={shown} size={compact ? 18 : 20} />
-        <span>{shown}</span>
+        <PersonLink name={shown} />
       </span>
     );
   }

@@ -12,6 +12,7 @@ import { prompt } from '../components/Dialogs';
 import { Icon, type IconName } from '../components/Icon';
 import { hashTint } from '../lib/projectLook';
 import { openMenu } from '../components/Menu';
+import { RoomStats } from '../components/RoomStats';
 import { PageHead } from '../components/PageHead';
 import { ListDetail, RecordDetail, useSettled, useRowPreview } from '../components/ListDetail';
 import { PageEmpty } from '../components/PageStates';
@@ -174,7 +175,7 @@ export function BookmarksPage() {
     <div className="nv-page-scroll">
       <div className="w4b-bm-page has-split">
         {/* The one page head (8.7 wave 2 round 3). */}
-        <PageHead title="Bookmarks" lead={items.length ? 'Notes, files and searches kept to hand. Drag to put them in order.' : 'Notes, files and searches kept to hand.'} />
+        <PageHead className="rm31-head rm-bookmarks" icon="bookmark" stats={items.length ? <RoomStats label="Bookmarks at a glance" items={[{ n: kept.filter((b) => b.type !== 'group').length, label: 'Kept', tone: 'due' }, { n: items.filter((b) => b.type === 'group').length, label: 'Groups', tone: 'meet' }, { n: kept.filter((b) => b.type === 'search').length, label: 'Searches', tone: 'wait' }]} /> : undefined} title="Bookmarks" lead={items.length ? 'Notes, files and searches kept to hand. Drag to put them in order.' : 'Notes, files and searches kept to hand.'} />
         {items.length === 0 ? (
           <div className="card" style={{ marginTop: 14 }}>
             <PageEmpty icon="bookmark" title="No bookmarks yet" line="Bookmark a page from its ⋯ menu, or drag notes here." action={canEdit ? { label: 'Bookmark the open note', run: () => { const p = A.activePath(); if (p) addBookmark({ type: 'file', path: p }); else toast('Open a note first, then bookmark it.'); } } : undefined} />

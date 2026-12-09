@@ -1,0 +1,119 @@
+/* Ironleaf 3.1: writing and capture features (9 Dec 2026): week/month/year notes, find and replace across the notes,
+   live task lists in notes, calendar links. Loaded after premium-31-rooms.css, before kit.css (main.tsx). Tokens only. */
+
+/* ── Week, month and year notes: the strip's buttons, the Settings rows ─────────────────────────────────────────── */
+.th-pill-btn.fn-period { display: inline-flex; align-items: center; gap: var(--space-1); font-variant-numeric: tabular-nums; }
+.fn-period-fields { display: flex; flex-wrap: wrap; gap: var(--space-2); width: 100%; }
+.fn-period-fields .fn-period-input { min-width: 0; flex: 1 1 auto; }
+
+/* ── Find and replace in all notes ──────────────────────────────────────────────────────────────────────────────── */
+.dlg.fr-dialog {
+  width: min(72rem, calc(100vw - 3rem));
+  display: flex; flex-direction: column; gap: var(--space-3);
+  overflow: hidden; padding: var(--space-4) var(--space-5);
+}
+.fr-head { display: flex; align-items: center; gap: var(--space-2); }
+.fr-head h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0; flex: 1; font-size: var(--fs-card); }
+.fr-head h2 .icon, .fr-head h2 svg { color: var(--accent); }
+.fr-form { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-3); }
+.fr-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-caption); color: var(--text-muted); font-weight: 600; }
+.fr-field .setting-input { width: 100%; font-size: var(--fs-body); padding: var(--space-2) var(--space-3); }
+.fr-options { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.fr-chip {
+  display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--r-2); background: var(--bg-soft); font-size: var(--fs-small); cursor: pointer;
+}
+.fr-chip:has(input:checked) { border-color: var(--accent-line); background: var(--accent-softer); color: var(--accent-text); }
+.fr-folder { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; font-size: var(--fs-small); color: var(--text-muted); }
+.fr-folder .setting-input { width: 16rem; }
+.fr-summary {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); font-size: var(--fs-small); color: var(--text-muted);
+  padding: var(--space-2) var(--space-3); border-radius: var(--r-2); background: var(--bg-sunken);
+}
+.fr-summary strong { color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.fr-summary .fr-space { flex: 1; }
+.fr-summary .link-button { margin-left: var(--space-2); }
+.fr-error { color: var(--danger); }
+.fr-results { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); padding-right: var(--space-1); }
+.fr-file { flex-shrink: 0; border: 1px solid var(--border); border-radius: var(--r-3); background: var(--bg-raised); box-shadow: var(--card-31-shadow); overflow: hidden; }
+.fr-file-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--bg-soft); border-bottom: 1px solid var(--border-soft); }
+.fr-file-name { font-weight: 600; color: var(--text-strong); font-size: var(--fs-md); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.fr-file-name:hover { color: var(--accent); text-decoration: underline; }
+.fr-file-path { color: var(--text-faint); font-size: var(--fs-caption); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fr-count { font-size: var(--fs-xs); font-weight: 700; color: var(--accent-text); background: var(--accent-softer); border-radius: var(--r-2); padding: 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.fr-matches { list-style: none; margin: 0; padding: var(--space-1) 0; }
+.fr-match label { display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-1) var(--space-3); cursor: pointer; font-size: var(--fs-small); }
+.fr-match label:hover { background: var(--bg-hover); }
+.fr-match.is-off .fr-line { opacity: 0.55; }
+.fr-match.is-off .fr-ins { display: none; }
+.fr-match.is-off .fr-del { text-decoration: none; background: none; }
+.fr-ln { color: var(--text-faint); font-size: var(--fs-xs); min-width: 2.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.fr-line { font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.fr-del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; border-radius: var(--r-1); }
+.fr-ins { background: var(--ok-soft); color: var(--ok); text-decoration: none; border-radius: var(--r-1); font-weight: 600; }
+.fr-foot { display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border-soft); }
+.fr-foot-words { flex: 1; font-size: var(--fs-small); color: var(--text-muted); }
+
+/* ── Live task lists inside notes (```tasks; lib/taskBlock.ts), in Live Preview and Reading ───────────────────────── */
+.tq-block {
+  margin: var(--space-2) 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--r-3);
+  background: var(--bg-raised); box-shadow: var(--card-31-shadow); font-family: var(--font-ui, inherit); font-size: var(--fs-md); color: var(--text-muted);
+}
+.tq-head { display: flex; align-items: center; gap: var(--space-2); padding-bottom: var(--space-2); margin-bottom: var(--space-1); border-bottom: 1px solid var(--border-soft); }
+.tq-head::before { content: ''; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--tone-due); flex: none; }
+.tq-title { font-weight: 700; color: var(--text-strong); font-size: var(--fs-md); }
+.tq-count { font-size: var(--fs-xs); font-weight: 700; color: var(--accent-text); background: var(--accent-softer); border-radius: var(--r-2); padding: 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.tq-query { flex: 1; min-width: 0; color: var(--text-faint); font-size: var(--fs-caption); font-family: var(--font-mono); overflow-wrap: anywhere; text-align: right; }
+.tq-list { list-style: none; margin: 0; padding: 0; }
+.tq-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1); border-radius: var(--r-1); color: var(--text); }
+.tq-row + .tq-row { border-top: 1px solid var(--border-soft); }
+.tq-row:hover { background: var(--bg-hover); }
+.tq-check { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.tq-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tq-row.is-done .tq-words { color: var(--text-faint); text-decoration: line-through; }
+.tq-note {
+  flex: none; max-width: 30%; border: 0; background: var(--bg-soft); color: var(--text-muted); font-size: var(--fs-caption);
+  border-radius: var(--r-2); padding: 0 var(--space-2); cursor: pointer; overflow-wrap: anywhere; text-align: left;
+}
+.tq-note:hover { color: var(--accent); background: var(--accent-softer); }
+.tq-day { flex: none; font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; min-width: 5rem; text-align: right; }
+.tq-day.is-late { color: var(--tone-late); }
+.tq-day.is-due { color: var(--tone-due); }
+.tq-day.is-later { color: var(--text-muted); }
+.tq-none, .tq-more, .tq-unread { margin: var(--space-2) 0 0; font-size: var(--fs-small); color: var(--text-faint); }
+.tq-unread { color: var(--tone-risk); }
+
+/* ── Calendar links: Settings rows, Today's events, the strip's dot ─────────────────────────────────────────────── */
+.cl-body { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; }
+.cl-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cl-add .setting-input { flex: 1; min-width: 18rem; }
+.cl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.cl-item {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--r-2); background: var(--bg-soft);
+}
+.cl-item.is-off { opacity: 0.6; }
+.cl-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--tone-meet); flex: none; }
+.cl-name { font-weight: 600; color: var(--text-strong); font-size: var(--fs-md); }
+.cl-meta { flex: 1; min-width: 0; color: var(--text-faint); font-size: var(--fs-caption); }
+.cl-problem { flex-basis: 100%; color: var(--tone-risk); font-size: var(--fs-caption); }
+
+.cal-ev-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.th-meetings:has(.cal-ev-list) .td-none { display: none; }
+.cal-ev {
+  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-2); background: var(--bg-soft); border-left: 3px solid var(--tone-meet);
+}
+.cal-ev.is-past { opacity: 0.6; }
+.cal-ev.is-now { background: var(--accent-softer); border-left-color: var(--accent); }
+.cal-ev.is-free { border-left-style: dashed; }
+.cal-ev-time { flex: none; min-width: 9rem; font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.cal-ev-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cal-ev-title { font-size: var(--fs-md); font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+.cal-ev-where { font-size: var(--fs-caption); color: var(--text-faint); overflow-wrap: anywhere; }
+.cal-ev-join {
+  flex: none; font-size: var(--fs-caption); font-weight: 700; color: var(--accent-text); background: var(--accent-softer);
+  border-radius: var(--r-2); padding: var(--space-1) var(--space-3); text-decoration: none;
+}
+.cal-ev-join:hover { background: var(--accent-soft); }
+.th-dot.cal { background: var(--tone-meet); }

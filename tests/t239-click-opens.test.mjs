@@ -423,8 +423,10 @@ const CASES = [
     },
   },
   {
-    id: '08-person-row', expect: 'Alex Chen', backTab: 'people',
-    marker: `document.querySelector('main .inline-title')?.value?.includes('Alex Chen') ?? false`,
+    // 3.1 (10 Dec 2026): 3.1 links made a person's name open everything about them, their person page in People
+    // (hubOpen.ts: their people page, else their note), which keeps the room's title.
+    id: '08-person-row', expect: 'People', backTab: 'people',
+    marker: `!![...document.querySelectorAll('main .w2b-person h1')].find((e) => (e.innerText || '').includes('Alex Chen'))`,
     click: `document.querySelector('[data-section="people"] [data-person="Alex Chen (owner)"] button.t')`,
     start: async (h) => {
       await openNote(h, 'Harbourline Cart Fix');
@@ -705,7 +707,11 @@ test('the right side stays the place to ask: a click never lands a document ther
   await shot(h, 'right-stays-chat-1219x709.png');
 });
 
-test('a person without a page says so, with a way to make one — never a guessed page', { timeout: 300000 }, async () => {
+// 3.1 (10 Dec 2026): 3.1 links (state/peek.ts openPersonByName) open everything about a person the vault knows on
+// their people page, never "has no page yet" for someone with a card; the toast with Make one stays for a name the
+// vault does not know. Sam Ortega attends, so they have a card: the click lands on their people page, and it never
+// guesses a note for them (no Their note button).
+test('a person without a note opens their people page — never a guessed page', { timeout: 300000 }, async () => {
   const h = await harness();
   await openNote(h, '2026-11-03 Cart standup');
   await sleep(1000);
@@ -713,12 +719,11 @@ test('a person without a page says so, with a way to make one — never a guesse
   await tap(h, `[...document.querySelectorAll('main .note-foot-wrap .peek-row.kind-person')].find((b) => (b.textContent || '').includes('Sam Ortega'))`);
   await sleep(800);
   assert.ok(await noPeek(h), 'no side panel opens');
+  assert.ok(await waitFor(h, `!![...document.querySelectorAll('main .w2b-person h1')].find((e) => (e.innerText || '').includes('Sam Ortega'))`, 8000), 'their people page opens, with their name at the top');
+  assert.ok((await titleNow(h)).includes('People'), 'in People');
   const toast = await h.browser.ev(`document.querySelector('.toast')?.innerText ?? ''`);
-  assert.ok(toast.includes('Sam Ortega') && toast.includes('has no page yet'), `plain words, not a guess (saw ${toast})`);
-  assert.ok(toast.includes('Make one'), 'a way to make one stands beside it');
-  assert.ok((await titleNow(h)).includes('Cart standup'), 'the person stays where they were');
+  assert.ok(!toast.includes('has no page yet'), `never "no page yet" for someone the vault knows (saw ${toast})`);
+  assert.equal(await h.browser.ev(`[...document.querySelectorAll('main .w2b-person button')].some((b) => (b.innerText || '').trim() === 'Their note')`), false, 'no guessed note for them');
   await shot(h, 'person-without-page-1219x709.png');
-  await h.browser.ev(`document.querySelector('.toast-close')?.click()`);
-  await sleep(300);
   await esc(h);
 });

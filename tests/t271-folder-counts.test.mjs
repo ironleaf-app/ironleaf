@@ -340,7 +340,12 @@ test('hover and active wash one highlight across the whole row', { timeout: 3000
   await setShowAll(true);
   await pickFolder('Me/Finance');
   await pickChip('All');
-  const sel = await ev(`(() => { const d = document.createElement('div'); d.style.background = 'var(--sel)'; document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; })()`);
+  // 3.1 (10 Dec 2026): the Notes list washes its rows in its own accent tints (premium-31-notes.css): the active
+  // wrap wears --notes-row-on and a hovered one --notes-row-hover, the button inside stays clear so the wrap's
+  // one wash shows through out to the date. Both read off the page, never retyped.
+  const wash = (v) => `(() => { const d = document.createElement('div'); d.style.background = 'var(${v})'; (document.querySelector('main .w2b-notes') || document.body).appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; })()`;
+  const sel = await ev(wash('--notes-row-on'));
+  const hovWash = await ev(wash('--notes-row-hover'));
   // The keyboard-active row: the wrap and its button wash as one, out to the date.
   const active = await ev(`(() => {
     const wrap = document.querySelector('main .w2b-rowwrap.is-active');
@@ -352,7 +357,7 @@ test('hover and active wash one highlight across the whole row', { timeout: 3000
   })()`);
   assert.ok(active, 'an active row stands');
   assert.equal(active.wrap, sel, 'the active wrap wears the one wash');
-  assert.equal(active.btn, sel, 'its button wears the same wash');
+  assert.equal(active.btn, 'rgba(0, 0, 0, 0)', 'its button stays clear, the wrap’s one wash showing through');
   assert.ok(active.wrapAt >= active.dateAt - 2, `the wash runs out to the date (${active.wrapAt} to ${active.dateAt})`);
   // A hovered row: the same one wash, the same whole width. The mouse rests over the first row
   // (hovering it), then the keyboard moves the active row down: hover without mouse-enter, as a row
@@ -374,7 +379,7 @@ test('hover and active wash one highlight across the whole row', { timeout: 3000
     return { active: w.classList.contains('is-active'), wrap: getComputedStyle(w).backgroundColor, wrapAt: Math.round(wb.right), dateAt: Math.round(hb.right) };
   })()`);
   assert.equal(hov.active, false, 'the first row is hovered, not active');
-  assert.equal(hov.wrap, sel, `a hovered row wears the one wash (stood ${hov.wrap})`);
+  assert.equal(hov.wrap, hovWash, `a hovered row wears the one wash (stood ${hov.wrap})`);
   assert.ok(hov.wrapAt >= hov.dateAt - 2, `hover runs the whole width too (${hov.wrapAt} to ${hov.dateAt})`);
   await H.browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8, y: 8 });
 });

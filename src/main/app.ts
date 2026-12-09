@@ -1,3 +1,9 @@
+/* wave B */ import { QueryBlockService, registerQueryBlock } from './query-block';
+/* wave B */ import { JournalService, registerJournal } from './journal';
+/* wave B */ import { TemplatePackService, registerTemplatePacks } from './template-pack';
+/* wave B */ import { RulesService, registerRules } from './rules';
+/* wave B2 */ import { AiFieldsService, registerAiFields } from './ai-fields';
+/* wave B2 */ import { levelLabel as aiLevelLabel } from '../shared/sensitivity';
 import { resolveChatAsk, MAX_CHAT_CHARS } from '../shared/chat-context';
 import { notePage } from '../shared/note-passage';
 // Ironleaf's main side: its window, the notes it keeps (its library), the index and the AI. The same code runs on its
@@ -20,14 +26,16 @@ import { applyRerank, defaultRerankModelDirs, MeaningReranker, ortPairSessionFac
 import { WorkerMeaningRunner, type MeaningWorkerHost } from './meaning-worker-client';
 import { embedShortTexts } from './meaning-service';
 import { MEANING_STATUS_QUIET, RERANK_MAX, RERANK_MAX_TEXT_CHARS, type MeaningStatus } from '../shared/meaning';
-import { OcrQueue, OcrStore, WindowsOcrEngine, ocrFileText, ocrPageState, searchOcr, type OcrEngine, type OcrQueueFile } from './ocr';
+import { OcrQueue, OcrStore, WindowsOcrEngine, ocrFileText, toLines, ocrPageState, searchOcr, type OcrEngine, type OcrQueueFile } from './ocr';
 import { isOcrImage, OCR_LIMITS } from '../shared/ocr';
 import { officePreview } from './office-preview';
 import { canPreviewOffice } from '../shared/office-preview';
 import { attachmentText, PdfReader, readFileText, type PdfJsFiles } from './doc-text';
 import { registerNotebook } from './notebook';
 import { calendarList, calendarRange, calendarToday, calendarWrite } from './calendar';
-import type { CalendarList, CalendarRange, CalendarToday, CalendarWrite } from '../shared/calendar';
+import { IcsCalendars } from './ics-calendars';
+import { CalDavCalendars } from './caldav';
+import { sortEvents, type CalendarList, type CalendarRange, type CalendarToday, type CalendarWrite } from '../shared/calendar';
 import { registerBrief } from './brief';
 import { allowRecording, registerRecorder, type RecorderDeps } from './meeting-recorder';
 import { registerSpeakerEngine } from './meeting-speakers';
@@ -58,6 +66,7 @@ import { isMachineryTop, movedFolder, movedFolderList, type MachineryCtx } from 
 import { SettingsStore } from './settings';
 import { confirmedMissing, kindOf, setVaultBin, Vault, type ListedFile } from './vault';
 import { WELCOME_NOTE } from './welcome';
+import { DEMO_FOLDER, DEMO_MARKER, demoVaultFiles } from '../shared/demo-vault';
 import { reportError } from './error-log';
 import { detectPlaces, findVaults, holdsOnlyOwn, isInside, isNewVault, lookAtVault, moveTargets, moveVault, placeOf, planMove, reopenMoved, switchLibrary, systemDeps, vaultCards, WELCOME_NAME, type Places } from './vault-place';
 import { isRefusal, isWelcomeName, type FoundVault, type MoveDone, type MovePlan, type MoveRefusal, type PlaceStatus } from '../shared/vault-place';
@@ -78,7 +87,7 @@ import { cleanNotices, mergeNotices, MIRRORED_KINDS, type HostNotices, type Noti
 import { Reminders } from './reminders';
 import { WeeklyTidy } from './weekly-tidy';
 import { Hub } from './hub';
-import { TasksService } from './tasks';
+import { TasksService, type PlanOp } from './tasks';
 import { SharedSpacesService } from './shared-spaces';
 import { writeFileSafely } from './office-edit';
 import { FolderProblem, ProjectFolders, RemoteFolders, type RemoteFolderAsk } from './project-folders';
@@ -96,16 +105,21 @@ import { Sensitivity } from './sensitivity';
 import { SecretsStore } from './secrets';
 import { registerSensitive, SensitiveWork } from './sensitive';
 import { makeGate } from './agent-gate';
+/* wave A */ import { registerWaveA } from './waveA';
 import { readTypes, resolveTypes } from '../shared/note-types';
 import { countsOnNotes } from '../shared/notes-list';
 import { allowDictationMic, dictationHandlers, startDictation, type DictationDeps } from './dictation';
-import { QuickCapture } from './capture';
+import { QuickCapture, type CaptureHost } from './capture';
+import { appendUnder, captureLines, parseDue, taskLine } from '../shared/capture';
 import { ClipperService, outsideAsar } from './clipper';
 import { canonicalClipUrl } from '../shared/clipper';
 import { undoFull, type FullHost, type VaultFileUndo } from './agent-full';
 import { forgetFact, rememberFact, type AssistantMemory } from '../shared/assistant-memory';
 import { applyProjectEdit, claimFolderText, isProjectProps, isProjectText, parseProject, projectPath, projectsFolder, safeName, serializeProject, textVersion, unclaimProjectText, type ProjectEdit } from '../shared/project-file';
 import { formatDate } from '../shared/dates';
+import { cleanReplaceQuery, compileFind, inReplaceFolder, MAX_REPLACE_FILES, MAX_REPLACE_MATCHES, replaceWords, type ReplacePreview } from '../shared/vault-replace';
+import { runReplace } from './replace-runner';
+import { fillPeriodVars, isPeriod, PERIOD_KEYS, periodPath, starterPeriodNote, type Period } from '../shared/periodic';
 import { dailyFolderHint, dayShapedByFolder } from '../shared/days';
 import { AI_FIELDS_SYSTEM, aiFieldsPrompt, cleanAnswers, readAiFields, takeCursor, templateFields } from '../shared/template-fields';
 import { PRIVATE_DIR, isPrivatePath } from '../shared/private';
@@ -114,7 +128,7 @@ import { personCards, quietBriefPeople } from '../shared/people';
 import type { LockedStatus } from '../shared/secrets';
 import { emlDraft, withoutPrivate, withoutSecrets } from '../shared/share';
 import { captureToFlow } from './capture-flows';
-import { keyStep, mainTakesZoomKey, nearestSize, stepSize } from '../shared/interface-size';
+import { keyStep, mainTakesZoomKey, nearestSize, stepSize, windowZoom } from '../shared/interface-size';
 import { GROUPS, noteFromTemplate, projectFromTemplate, starterTemplate, templateFromNote, templateKind, type TemplateGroup, type TemplateInfo } from '../shared/templates';
 import { applyItemEdit, copyTarget, relinkBoardFiles, relinkBoardText } from '../shared/project-canvas';
 import { readProps } from '../shared/frontmatter';
@@ -123,7 +137,15 @@ import { applyRelationWrites, planSyncAfterWrite, planUnlinkForTrash, templateNo
 import { rebaseViewFolders } from '../shared/base-file';
 import { readTypesFile, typesWords, writeTypesFile } from './note-types';
 import { followMoves, listViews, loadWorkspace, removeView, saveView, saveWorkspace } from './workspaces';
-import { purposefulCard, purposefulPeek, purposefulPersonItems, purposefulRelatedSkip, registerLife, type LifeDeps } from './life';
+import { purposefulCard, purposefulPeek, purposefulPersonItems, purposefulRelatedSkip, registerLife, type LifeApi, type LifeDeps } from './life';
+import { MailIn } from './mail-in';
+import { PhoneCapture } from './phone-capture';
+/* wave D */ import { registerReading } from './reading';
+/* wave D */ import { registerScan } from './scan';
+/* looks */ import { registerSnippets } from './css-snippets';
+/* looks */ import { ScanReader, ScanWordsJobs } from './ocr-scan';
+import { fieldsOf } from '../shared/email-note';
+import { readEmlFile } from '../shared/email-file';
 import { Modules } from './modules';
 import { LIFE_MODULES, moduleInfo, moduleOn, modulesOn, withSwitch } from '../shared/life-modules';
 import { MODULE_TOOLS, moduleToolDef } from '../shared/module-tools';
@@ -176,9 +198,15 @@ import { noteBefore, recordingWrites } from './module-writes';
 import { KEEP_DAYS, createVaultBin, type BinItem, type BinListed, type BinRestored } from './bin';
 import { filesFolderFor, ownsFolder } from '../shared/file-records';
 import { DueToday } from './due-today';
-import { cleanHits, readPage } from './web-read';
+import { cleanHits, pageTitle, readPage } from './web-read';
 import { openAbout } from './update-about';
 import { installFileGuard } from './file-url-guard';
+/* wave C */
+import { registerDayStory } from './day-story';
+import { registerContacts } from './contacts';
+import { PopoutWindows } from './popout';
+import { cleanPopouts } from '../shared/popout';
+/* end wave C */
 
 export interface IronleafHost {
   kind: 'standalone';
@@ -640,6 +668,8 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
       : new WindowsOcrEngine();
   let ocrStore: OcrStore | null = null;
   let ocrQueue: OcrQueue | null = null;
+  // Filed scans still waiting for their words, read again when their vault opens (3.1 round 5, src/main/ocr-scan.ts).
+  let resumeScanWords: ((root: string) => void) | null = null;
   // Real find-by-meaning (10.0 Wave 2): the on-device model and each library's embeddings, kept in Ironleaf's own
   // data. The model starts beside the open, never holding it; the hashed fallback answers until it runs. Off the main
   // thread (9 Nov 2026, the stutters): in the worker when its file stands, in-process as before when missing.
@@ -699,6 +729,7 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
   const sensitivity = new Sensitivity({ root: () => vault?.root ?? null, props: (rel) => index.get(rel)?.props, pc: os.hostname(), log: (m) => host.log?.(m) });
   const secrets = new SecretsStore({ store: privateNotes, trash: (abs) => toTrash(abs), clipboard: { write: (t) => clipboard.writeText(t), read: () => clipboard.readText(), clear: () => clipboard.clear() } });
   let vault: Vault | null = null;
+  /* wave D */ let waveDCalendar: (() => Promise<CalendarToday>) | null = null;
   ai.vaultRoot = () => vault?.root;
   // The window's file: requests (security review, 20 Nov 2026; src/main/file-url-guard.ts): only the open vault,
   // Ironleaf's own folders and this PC's project folders; never another computer (a
@@ -878,9 +909,14 @@ null. */
   let pendingMoves = new Map<string, string>();
   let changeTimer: NodeJS.Timeout | undefined;
 
+  /* wave C */
+  /** Pop-out windows (src/main/popout.ts): made with the handlers, heard by every event the window hears. */
+  let popouts: PopoutWindows | null = null;
+  /* end wave C */
   const send = (channel: string, payload: unknown) => {
     if (win && !win.isDestroyed()) win.webContents.send(CHANNEL(channel), payload);
     if (viewContents && !viewContents.isDestroyed()) viewContents.send(CHANNEL(channel), payload);
+    popouts?.send(channel, payload); // wave C
   };
   /** To the view's page alone (one product step 1): view-only navigation, never the window too. */
   const sendToView = (channel: string, payload: unknown) => {
@@ -1001,7 +1037,8 @@ null. */
   function isTrustedSender(event: IpcMainInvokeEvent): boolean {
     const fromWindow = !!win && !win.isDestroyed() && event.sender === win.webContents;
     const fromView = !!viewContents && !viewContents.isDestroyed() && event.sender === viewContents;
-    if (!fromWindow && !fromView) return false;
+    const fromPopout = !!popouts?.owns(event.sender); // wave C
+    if (!fromWindow && !fromView && !fromPopout) return false;
     const url = event.senderFrame?.url ?? '';
     return host.renderer.devUrl ? url.startsWith(host.renderer.devUrl) : url.startsWith('file://');
   }
@@ -1170,7 +1207,17 @@ null. */
     if (ocrQueue && vault === v) ocrQueue.scan(ocrFilesOf(v, all.files));
   }
 
-  const info = (v: Vault): VaultInfo => ({ path: v.root, name: v.name, library: path.resolve(v.root).toLowerCase() === path.resolve(libraryPath()).toLowerCase() });
+  const info = (v: Vault): VaultInfo => ({
+    path: v.root,
+    name: v.name,
+    library: path.resolve(v.root).toLowerCase() === path.resolve(libraryPath()).toLowerCase(),
+    // The demo workspace (3.1): Today shows a way back to the person's own vault.
+    ...(path.resolve(v.root).toLowerCase() === path.resolve(demoPath()).toLowerCase() ? { demo: true } : {}),
+  });
+  /** Where the demo workspace is made: Ironleaf's own data, never beside the person's notes. */
+  function demoPath(): string {
+    return path.join(host.dataDir, DEMO_FOLDER);
+  }
 
   /** Real find-by-meaning for the library opening: its kept embeddings install, the model starts beside the open. */
   function wireMeaning(v: Vault): void {
@@ -1357,6 +1404,7 @@ null. */
     await rescan(next);
     syncFileIndex();
     wireMeaning(next);
+    resumeScanWords?.(next.root);
     next.on('change', async (rel: string) => {
       if (vault !== next || importHold > 0) return;
       const content = await indexFile(next, rel);
@@ -1448,6 +1496,8 @@ null. */
     publications.switched();
     // The window may have loaded before the notes finished indexing at start.
     send('vault:opened', opened);
+    // wave C: the pop-outs open last time come back once the notes are open, with the main window there.
+    if (win && !win.isDestroyed()) popouts?.restore();
     if (pendingNote) {
       send('note:show', pendingNote);
       pendingNote = null;
@@ -1893,7 +1943,7 @@ null. */
   async function makeFromTemplate(template: unknown, name: unknown, folder: unknown, project: unknown, answers: unknown): Promise<{ path: string; cursor: { line: number; ch: number } | null }> {
     await requireCreate();
     const v = requireVault();
-    const { text } = await readTemplate(template);
+    const { rel: templateRel, text } = await readTemplate(template);
     if (templateKind(text) !== 'note') throw new Error('That template isn’t one for a note.');
     const dir = typeof folder === 'string' && folder ? cleanRel(folder) : '';
     const base = cleanFileName(name, 'Untitled');
@@ -1901,7 +1951,7 @@ null. */
     const { dateFormat, timeFormat } = settings.raw.prefs;
     const projectName = typeof project === 'string' && isProjectProps(index.get(project)?.props) ? projects.view(project).project.name : undefined;
     if (dir && !(await v.any(dir))) await v.makeFolder(dir);
-    const made = takeCursor(noteFromTemplate(text, { title: rel.split('/').pop()!.replace(/\.md$/i, ''), dateFormat, timeFormat, project: projectName, answers: { ...cleanAnswers(answers), cursor: true } }));
+    const made = takeCursor(noteFromTemplate(text, { title: rel.split('/').pop()!.replace(/\.md$/i, ''), dateFormat, timeFormat, project: projectName, answers: { ...cleanAnswers(answers), cursor: true }, madeFrom: templateRel }));
     await v.createText(rel, made.text);
     await indexFile(v, rel);
     await relationSyncForCreates(v, [rel], 'you');
@@ -2339,6 +2389,45 @@ null. */
   // Tasks across the notes (src/main/tasks.ts; 21 Oct 2026, gap G24): every tick-box line, open and done, for the Tasks
   // view; ticks, due days and reminders written through the same write every save uses.
   const tasks = new TasksService({ index, templatesFolder: () => settings.raw.prefs.templatesFolder, write: (rel, text) => writeNote(rel, text) });
+  /* wave B */ let queryBlocks: QueryBlockService | null = null;
+  /* wave B */ let templatePacks: TemplatePackService | null = null;
+  /* wave B2 */ // A rule's line for a note the window has open goes into the editor's own words (3.1 wave B2): the window
+  // claims it (it has the note open) or says no, within a moment; past that the line goes to the file, guarded.
+  const ruleClaims = new Map<string, (ok: boolean) => void>();
+  const appendInEditor = async (rel: string, line: string): Promise<boolean> => {
+    // The window and its view (one product) and every pop-out (3.1 review: a note open only in one went to the file).
+    const pages = [win && !win.isDestroyed() ? win.webContents : null, viewContents && !viewContents.isDestroyed() ? viewContents : null, ...(popouts?.contents() ?? [])].filter((c): c is WebContents => !!c);
+    // Asked one page at a time: the first that has the note open takes the line, and no second page adds it again.
+    // Each page has a moment of its own to answer and takes it only before its `until`, so a late claim never lands
+    // beside the file's copy, and one page not answering (reloading) never uses up the others' turn (3.1, 10 Dec 2026).
+    for (const page of pages) {
+      if (page.isDestroyed()) continue;
+      const until = Date.now() + 1000;
+      const id = randomUUID();
+      const ok = await new Promise<boolean>((resolve) => {
+        const done = (yes: boolean) => {
+          clearTimeout(timer);
+          ruleClaims.delete(id);
+          resolve(yes);
+        };
+        const timer = setTimeout(() => done(false), Math.max(0, until - Date.now()) + 500);
+        ruleClaims.set(id, done);
+        page.send(CHANNEL('rules:append'), { id, path: rel, line, until });
+      });
+      if (ok) return true;
+    }
+    return false;
+  };
+  /** A note written by something that brings words of its own (quick capture, the phone, mail, an assistant or bot):
+   *  when it is new, the "note made in a folder" rule gets its say (3.1 wave B2). Never for imports, syncs or restores. */
+  async function writeArrived(rel: string, text: string, by?: VersionAuthor): Promise<void> {
+    const fresh = kindOf(rel) === 'note' && index.content(rel) === undefined && !(await requireVault().any(rel));
+    await writeNote(rel, text, by);
+    if (fresh && by !== 'restored') await rules.afterCreate(rel, 'arrived').catch((e) => host.log?.(`Rules: ${String(e)}`));
+  }
+  /* wave B2 */ let aiFields: AiFieldsService | null = null;
+  /* wave B */ const rules = new RulesService({ root: () => vault?.root ?? null, index, write: (rel, text, base) => writeNote(rel, text, undefined, base), appendInEditor, openDaily: () => openDailyNote(), fromTemplate: (t, title) => noteFromTemplate(t, { title, dateFormat: settings.raw.prefs.dateFormat, timeFormat: settings.raw.prefs.timeFormat, now: new Date() }), templatesFolder: () => settings.raw.prefs.templatesFolder });
+  /* wave B */ const journal = new JournalService({ root: () => vault?.root ?? null, index, dailyPath: (d) => dailyPath(d), openDaily: (d) => openDailyNote(d), write: (rel, text) => writeNote(rel, text) });
   // Shared spaces (10.0 item 26, src/main/shared-spaces.ts): the household's spaces and one space's home.
   const spaces = new SharedSpacesService({ root: () => vault?.root ?? null, index });
   /** The bell's list: The former host app's notices (inside the former host app) with Ironleaf's own
@@ -2464,8 +2553,9 @@ reminders. */
     },
     write: async (rel, text) => {
       const before = index.content(rel);
-      // The vault assistant's own write (an agent reaching the notes through these steps keeps its own name).
-      await writeNote(rel, text, writer.getStore() ?? 'assistant');
+      // The vault assistant's own write (an agent reaching the notes through these steps keeps its own name). A new
+      // note it makes gets a folder's rule like any arrival (3.1 wave B2).
+      /* wave B2 */ await writeArrived(rel, text, writer.getStore() ?? 'assistant');
       // A project the assistant changed: in the project's history with the person's own changes (Undo on its page).
       if (before !== undefined && (isProjectText(text) || isProjectText(before))) projectHistory.record(rel, { before, after: text, words: 'The assistant’s change to the project.', by: 'assistant' });
     },
@@ -2719,6 +2809,7 @@ reminders. */
     }
     await noteWritten(v, rel, text, author, r);
     if (isNew) filesChanged();
+    /* wave B */ void rules.afterWrite(rel, known, text).catch((e) => host.log?.(`Rules: ${String(e)}`));
   }
 
   /**
@@ -3415,10 +3506,42 @@ reminders. */
           // A missing template leaves the day's note empty.
         }
       }
+      /* wave B */ content = await journal.intoNewDaily(content, day);
       await v.create(rel, content);
       await indexFile(v, rel);
       await relationSyncForCreates(v, [rel], 'you');
       notifyChanged([rel]);
+    }
+    return rel;
+  }
+
+  /** A week, month or year note (3.1, 9 Dec 2026; src/shared/periodic.ts): made from its template (or a small starter)
+   *  the first time, as the day note is. */
+  async function openPeriodNote(period: Period, day = new Date()): Promise<string> {
+    const v = requireVault();
+    const prefs = settings.raw.prefs;
+    const keys = PERIOD_KEYS[period];
+    const rel = cleanNotePath(periodPath(period, day, { folder: prefs[keys.folder], format: prefs[keys.format] }));
+    if (!(await v.exists(rel))) {
+      const dayNote = (d: Date) => dailyPath(d).replace(/\.md$/i, '');
+      const title = rel.split('/').pop()!.replace(/\.md$/i, '');
+      let content = '';
+      const own = prefs[keys.template]?.trim();
+      if (own) {
+        try {
+          content = noteFromTemplate(fillPeriodVars(await v.read(cleanNotePath(own)), period, day, dayNote), { title, dateFormat: prefs.dateFormat, timeFormat: prefs.timeFormat, now: day });
+        } catch {
+          content = '';
+        }
+      }
+      if (!content) content = starterPeriodNote(period, day, dayNote);
+      const dir = folderOf(rel);
+      if (dir && !(await v.any(dir))) await v.makeFolder(dir);
+      await v.create(rel, content);
+      await indexFile(v, rel);
+      await relationSyncForCreates(v, [rel], 'you');
+      notifyChanged([rel]);
+      filesChanged();
     }
     return rel;
   }
@@ -3481,6 +3604,8 @@ reminders. */
     }
   }
 
+  /** The Inbox's own email door, for Mail to Ironleaf (set when the life OS registers). */
+  let lifeApi: LifeApi | null = null;
   function registerIpc(): void {
     handle('vault:pick', async () => {
       const result = await showOpen({ title: 'Open a folder of notes', buttonLabel: 'Open folder', properties: ['openDirectory', 'createDirectory'] });
@@ -3495,6 +3620,24 @@ reminders. */
         await settings.forgetVault(folder);
         throw err;
       }
+    });
+    // The demo workspace (3.1, 9 Dec 2026): made fresh, dated from today, in Ironleaf's own data, then opened. Made again
+    // over a folder only when the demo made it (its marker), so nothing else is ever replaced.
+    handle('vault:demo', async () => {
+      const folder = demoPath();
+      const made = await fsp.access(path.join(folder, DEMO_MARKER)).then(() => true, () => false);
+      if (made) {
+        if (vault && sameFolder(vault.root, folder)) return info(vault);
+        await fsp.rm(folder, { recursive: true, force: true });
+      }
+      await fsp.mkdir(folder, { recursive: true });
+      await fsp.writeFile(path.join(folder, DEMO_MARKER), 'Made by Ironleaf: the demo workspace. Safe to delete.\n', 'utf8');
+      for (const f of demoVaultFiles(new Date())) {
+        const abs = path.join(folder, ...f.path.split('/'));
+        await fsp.mkdir(path.dirname(abs), { recursive: true });
+        await fsp.writeFile(abs, f.text, { encoding: 'utf8', flag: 'wx' }).catch(() => {});
+      }
+      return openVault(folder);
     });
     handle('vault:library', async () => {
       await fsp.mkdir(libraryPath(), { recursive: true });
@@ -3516,6 +3659,7 @@ reminders. */
         viewReady?.();
         viewReady = null;
       }
+      popouts?.closeReady(event.sender); // wave C: a pop-out saved everything
     }, { sender: true });
     handle('vault:list', () => index.allMeta());
     // The light list for boot (5 Nov 2026, v5-vault-speed): names first, links on the full list behind it.
@@ -3602,13 +3746,18 @@ reminders. */
       const author: VersionAuthor = by === 'assistant' || by === 'restored' ? by : 'you';
       const was = author === 'restored' ? index.content(rel) : undefined;
       if (was !== undefined) await recovery.keep(rel, was, true);
-      const r = await v.writeChecked(rel, content, typeof base === 'string' ? base : null);
+      /* wave B */ const prior = index.content(rel);
+      // A save that would conflict may ask to be turned back instead (3.1 QA): the window then puts both changes
+      // together when they touch different places, and saves again; only a real clash makes the copy.
+      const reject = (opts as { onConflict?: unknown } | undefined)?.onConflict === 'reject';
+      const r = await v.writeChecked(rel, content, typeof base === 'string' ? base : null, reject ? 'reject' : 'keep');
       if (!r.ok) {
-        if (typeof content === 'string' && content.trim()) void recovery.keep(rel, content, { by: author, force: true });
+        if (typeof content === 'string' && content.trim() && !(reject && !r.conflict && !r.missing)) void recovery.keep(rel, content, { by: author, force: true });
         return r;
       }
       // An import's merge into an existing note (state/imports.ts through docs.writeThrough) syncs nothing back.
       const s = await noteWritten(v, rel, content, author, r, { relationSync: (opts as { imported?: unknown } | undefined)?.imported !== true });
+      /* wave B */ if (typeof content === 'string') void rules.afterWrite(rel, prior, content).catch((e) => host.log?.(`Rules: ${String(e)}`));
       return withSyncResult(r, s);
     });
     handle('suggestions:list', () => suggestions.list());
@@ -3644,6 +3793,7 @@ reminders. */
       if ((opts as { imported?: unknown } | undefined)?.imported !== true) await relationSyncForCreates(v, [p], 'you');
       notifyChanged([p]);
       filesChanged();
+      /* wave B */ if ((opts as { imported?: unknown } | undefined)?.imported !== true) await rules.afterCreate(p).catch((e) => host.log?.(`Rules: ${String(e)}`));
       return p;
     });
     handle('note:resolve', (target: unknown, from: unknown) => (typeof target === 'string' ? index.resolve(target, typeof from === 'string' ? from : undefined) : null));
@@ -3696,6 +3846,8 @@ reminders. */
       if (extension === '.md') await relationSyncForCreates(v, [rel], 'you');
       notifyChanged([rel]);
       filesChanged();
+      // New note, a link followed, a table or form row (3.1 wave B2): a folder's rule applies while it is empty.
+      /* wave B2 */ if (extension === '.md') await rules.afterCreate(rel, 'made').catch((e) => host.log?.(`Rules: ${String(e)}`));
       return rel;
     });
     // Import CSV (src/shared/csv.ts): the person picks a spreadsheet; its words come back for the renderer to shape.
@@ -4213,7 +4365,7 @@ reminders. */
       // The front door's mail (t243): Gmail and Outlook through the former host app's connection, never a
       // new one.
       ...(host.mail ? { mail: host.mail } : {}) };
-    registerLife(lifeDeps);
+    lifeApi = registerLife(lifeDeps);
     // Finance and Documents and ID (Wave 5 part a): their models, edits, imports and options (src/main/record-modules.ts).
     registerRecordModules(recordModules, { handle, vault: requireVault, index, requireCreate });
     // The work modules (Wave 6 part b): each module's calls and the shared options (src/main/work-modules.ts).
@@ -4229,6 +4381,109 @@ reminders. */
     // Yesterday's note from a daily note (8.7 w2b): an ISO day opens that day's note (made from the template when
     // it isn't there yet, as today's is); anything else opens today's.
     handle('daily:open', (iso: unknown) => openDailyNote(dayFromIso(iso)));
+    // Find and replace across the notes (3.1, 9 Dec 2026; src/shared/vault-replace.ts): the preview from the index's
+    // words, the apply read fresh and written through the guarded write (each note's earlier words kept in file
+    // recovery first), and one Undo that puts back every note still as the apply left it. Private notes are never read.
+    let lastReplace: { id: string; files: { path: string; before: string; after: string }[] } | null = null;
+    // The worker beside the bundle (tools/build-replace-worker.mjs); without it, the matching runs here.
+    const replaceWorkerFile = path.join(__dirname, 'replace-worker.cjs');
+    const replaceSkip = (p: string) => isPrivatePath(p) || p.startsWith('.');
+    handle('replace:preview', async (raw: unknown) => {
+      const q = cleanReplaceQuery(raw);
+      const notes = index.allMeta().flatMap((m) => {
+        const text = index.content(m.path);
+        return text === undefined ? [] : [{ path: m.path, title: m.label || m.title, text }];
+      });
+      // Each note's version as previewed: the apply leaves a note alone when its words have changed since, as the
+      // match numbers it was given would then point at other places.
+      const seen = new Map(notes.map((n) => [n.path, n.text]));
+      // Matched in a thread of its own, stopped after about two seconds (src/main/replace-runner.ts): a slow pattern
+      // says so and never freezes the app.
+      let shown: ReplacePreview;
+      try {
+        const a = await runReplace({ kind: 'preview', q, notes: notes.map((n) => ({ ...n, skip: replaceSkip(n.path) })) }, replaceWorkerFile);
+        if (a.kind !== 'preview') throw new Error('Find and replace stopped.');
+        shown = a.preview;
+      } catch (err) {
+        return { files: [], total: 0, skipped: 0, error: err instanceof Error ? err.message : String(err) };
+      }
+      return { ...shown, files: shown.files.map((f) => ({ ...f, version: textVersion(seen.get(f.path) ?? '') })) };
+    });
+    handle('replace:apply', async (raw: unknown, picks: unknown) => {
+      await requireCreate();
+      const v = requireVault();
+      const q = cleanReplaceQuery(raw);
+      if (typeof compileFind(q) === 'string') throw new Error('Type what to find first.');
+      const chosen = (Array.isArray(picks) ? picks : []).slice(0, MAX_REPLACE_FILES).flatMap((x) => {
+        const r = x && typeof x === 'object' ? (x as { path?: unknown; ids?: unknown; version?: unknown }) : {};
+        if (typeof r.path !== 'string' || !Array.isArray(r.ids) || typeof r.version !== 'string') return [];
+        const rel = cleanNotePath(r.path);
+        if (replaceSkip(rel) || !inReplaceFolder(rel, q.folder)) return [];
+        return [{ rel, version: r.version, ids: r.ids.filter((n): n is number => Number.isInteger(n) && n >= 0).slice(0, MAX_REPLACE_MATCHES) }];
+      });
+      const done: { path: string; before: string; after: string }[] = [];
+      let changes = 0;
+      let missed = 0;
+      const read: { rel: string; ids: number[]; before: string }[] = [];
+      for (const { rel, ids, version } of chosen) {
+        if (!ids.length) continue;
+        try {
+          const before = await v.read(rel);
+          // Changed since the preview (an edit, a sync): its match numbers no longer point at what was ticked.
+          if (textVersion(before) !== version) missed++;
+          else read.push({ rel, ids, before });
+        } catch {
+          missed++;
+        }
+      }
+      // The changes worked out in the worker too (a slow pattern stops there, nothing written), then written here.
+      const worked = read.length ? await runReplace({ kind: 'apply', q, files: read.map((f) => ({ path: f.rel, text: f.before, ids: f.ids })) }, replaceWorkerFile) : { kind: 'apply' as const, files: [] };
+      const results = worked.kind === 'apply' ? worked.files : [];
+      for (const [i, { rel, before }] of read.entries()) {
+        try {
+          const after = results[i]?.after ?? before;
+          const real = results[i]?.changes ?? 0;
+          if (after === before) continue;
+          await recovery.keep(rel, before, true);
+          await writeNote(rel, after, 'you', textVersion(before));
+          done.push({ path: rel, before, after });
+          changes += real;
+        } catch {
+          missed++;
+        }
+      }
+      lastReplace = done.length ? { id: `r${Date.now().toString(36)}`, files: done } : null;
+      return { words: replaceWords(changes, done.length, missed), undo: lastReplace?.id ?? null, notes: done.length, changes };
+    });
+    handle('replace:undo', async (id: unknown) => {
+      await requireCreate();
+      const v = requireVault();
+      if (!lastReplace || lastReplace.id !== id) return 'That change can’t be undone any more.';
+      let back = 0;
+      let missed = 0;
+      for (const f of lastReplace.files) {
+        try {
+          const now = await v.read(f.path);
+          if (now !== f.after) {
+            missed++;
+            continue;
+          }
+          await writeNote(f.path, f.before, 'restored', textVersion(now));
+          back++;
+        } catch {
+          missed++;
+        }
+      }
+      lastReplace = null;
+      return `${back === 0 ? 'Nothing was put back.' : `Put back ${back} ${back === 1 ? 'note' : 'notes'}.`}${missed ? ` ${missed} changed since, so ${missed === 1 ? 'it was' : 'they were'} left as they are.` : ''}`;
+    });
+    // A pasted web address's page title (3.1; src/main/web-read.ts pageTitle): fetched here, never in the window, with
+    // no cookies and a short wait; '' when there is none.
+    handle('web:title', (url: unknown) => pageTitle(url));
+    handle('periodic:open', (period: unknown, iso: unknown) => {
+      if (!isPeriod(period)) throw new Error('That isn’t a week, month or year.');
+      return openPeriodNote(period, dayFromIso(iso));
+    });
     // Where the days live when they don't live in the day-notes folder (5 Nov 2026, u3 moving-in): one suggestion
     // line in Settings, never auto-switching.
     handle('daily:folder-hint', () => dailyFolderHint(dayShapedByFolder([...index.allMeta()].map((m) => m.path)), settings.raw.dailyFolder));
@@ -4703,6 +4958,36 @@ reminders. */
       return todayData(index, { path: daily, exists: index.has(daily) }, new Date(), settings.raw.prefs.templatesFolder ?? '');
     });
     handle('hub:day', (iso: unknown, opened: unknown) => hub.day(String(iso ?? ''), Array.isArray(opened) ? opened.filter((p): p is string => typeof p === 'string').slice(0, 200) : undefined));
+    /* wave C */
+    // The day's story and On this day (src/main/day-story.ts).
+    registerDayStory({ handle, index, root: () => vault?.root ?? null, day: (iso) => hub.day(iso), dailyPath: (d) => dailyPath(d), log: (m) => host.log?.(m) });
+    // Keep in touch, birthdays on Today, contacts in and out as vCard (src/main/contacts.ts).
+    registerContacts({ handle, index, records: () => index.records({ templatesFolder: settings.raw.prefs.templatesFolder || 'Templates' }), writeNote: (rel, text) => writeNote(rel, text), freeName: (folder, base) => uniqueRel(requireVault(), folder, cleanFileName(base, 'Someone'), '.md'), requireCreate,
+      pickVcf: async () => {
+        const r = await showOpen({ title: 'Contacts to add to People', properties: ['openFile'], filters: [{ name: 'Contacts', extensions: ['vcf', 'vcard'] }] });
+        const file = r.canceled ? undefined : r.filePaths[0];
+        if (!file) return null;
+        if ((await fsp.stat(file)).size > 5 * 1024 * 1024) throw new Error('That file is too big to be a contacts file.');
+        return fsp.readFile(file, 'utf8');
+      },
+      saveVcf: async (text) => {
+        const r = await showSave({ title: 'Save People as contacts', defaultPath: 'People.vcf', filters: [{ name: 'Contacts', extensions: ['vcf'] }] });
+        if (r.canceled || !r.filePath) return null;
+        await fsp.writeFile(r.filePath, text, 'utf8');
+        return r.filePath;
+      },
+    });
+    // Pop-out windows (src/main/popout.ts): a page in its own window, kept across restarts.
+    popouts = new PopoutWindows({ dataDir: host.dataDir, preload: host.preload, renderer: host.renderer, ...(host.icon ? { icon: host.icon } : {}), webPreferences: (preload) => viewWebPreferences(preload), zoomFor: (w) => zoomFor(nearestSize(settings.raw.prefs.zoom), w), channel: CHANNEL, closeRequest: CLOSE_REQUEST, flushMs: VIEW_FLUSH_MS, log: (m) => host.log?.(m) });
+    handle('popout:open', (place: unknown) => {
+      const clean = cleanPopouts({ windows: [{ place }] })[0]?.place;
+      if (!clean) throw new Error('That page can’t open in its own window.');
+      popouts?.pop(clean);
+    });
+    handle('popout:report', (event: IpcMainInvokeEvent, place: unknown, title: unknown) => popouts?.report(event.sender, place, title), { sender: true });
+    closedListeners.add(() => popouts?.closeAll());
+    app.once('before-quit', () => popouts?.closeAll());
+    /* end wave C */
     handle('hub:marks', (from: unknown, to: unknown) => hub.marks(String(from ?? ''), String(to ?? '')));
     handle('hub:due', () => hub.due());
     handle('hub:due-on', (iso: unknown) => hub.dueOn(String(iso ?? '')));
@@ -4714,6 +4999,48 @@ reminders. */
     handle('hub:start', (iso: unknown) => hub.start(String(iso ?? '')));
     // The Tasks view (src/main/tasks.ts): the list, a tick, a due day and a reminder made from a task's day and time.
     handle('tasks:view', () => tasks.view());
+    /* wave B */ registerJournal(handle, () => journal);
+    /* wave B */ registerRules(handle, () => rules);
+    /* wave B2 */ registerAiFields(
+      handle,
+      () =>
+        (aiFields ??= new AiFieldsService({
+          content: (p) => index.content(p),
+          title: (p) => index.get(p)?.title ?? p.split('/').pop()!.replace(/\.md$/i, ''),
+          sees: (p) => ai.gate?.()?.sees(p) ?? true,
+          levelWords: (p) => {
+            const g = ai.gate?.();
+            return g ? aiLevelLabel(g.level(p)) : 'private';
+          },
+          ask: async (system, user, signal) => {
+            const r = await ai.askTurns(system, [{ role: 'user', text: user }], { signal, maxTokens: 300 });
+            return { text: r.text, ...(r.error ? { error: r.error } : r.stopReason === 'aborted' ? { error: 'Stopped.' } : {}) };
+          },
+          ready: () => !!models.effectiveChoice(settings.raw.model),
+        })),
+      () => ({ name: ai.currentModelName(), ready: !!models.effectiveChoice(settings.raw.model) }),
+    );
+    /* wave B2 */ handle('rules:append-claim', (id: unknown, ok: unknown) => void ruleClaims.get(String(id))?.(ok === true));
+    /* wave B */ registerTemplatePacks(
+      handle,
+      () =>
+        (templatePacks ??= new TemplatePackService({
+          index,
+          templatesFolder: () => settings.raw.prefs.templatesFolder,
+          // A view in a pack goes in through the view writer (the note writer refuses anything but .md).
+          write: async (rel, text) => {
+            if (kindOf(rel) === 'note') return writeNote(rel, text);
+            await requireCreate();
+            await requireVault().writeText(rel, text);
+            notifyChanged([rel]);
+            filesChanged();
+          },
+          exists: (rel) => requireVault().any(rel),
+          showOpen,
+          showSave,
+        })),
+    );
+    /* wave B */ registerQueryBlock(handle, () => (queryBlocks ??= new QueryBlockService({ index, tasks, templatesFolder: () => settings.raw.prefs.templatesFolder })));
     handle('tasks:tick', async (rel: unknown, line: unknown, text: unknown, done: unknown) => {
       if (typeof text !== 'string' || typeof line !== 'number') throw new Error('Which task?');
       await requireCreate();
@@ -4724,6 +5051,14 @@ reminders. */
       await requireCreate();
       return tasks.setDue(cleanNotePath(rel), line, text, typeof iso === 'string' && iso ? iso : null, typeof time === 'string' && time ? time : null);
     });
+    // 3.1 (9 Dec 2026): planning marks on a task's line (src/main/tasks.ts plan).
+    handle('tasks:plan', async (rel: unknown, line: unknown, text: unknown, op: unknown, value: unknown) => {
+      if (typeof text !== 'string' || typeof line !== 'number') throw new Error('Which task?');
+      if (!['scheduled', 'start', 'someday', 'repeat', 'length', 'spent'].includes(String(op))) throw new Error('Which change?');
+      if (value !== null && !['string', 'number', 'boolean'].includes(typeof value)) throw new Error('Which change?');
+      await requireCreate();
+      return tasks.plan(cleanNotePath(rel), line, text, op as PlanOp, value as string | number | boolean | null);
+    });
     handle('tasks:remind', async (rel: unknown, line: unknown, text: unknown) => {
       if (typeof text !== 'string' || typeof line !== 'number') throw new Error('Which task?');
       await requireCreate();
@@ -4733,6 +5068,11 @@ reminders. */
       if (typeof text !== 'string' || typeof line !== 'number' || typeof rest !== 'string') throw new Error('Which task?');
       await requireCreate();
       return tasks.edit(cleanNotePath(rel), line, text, rest);
+    });
+    handle('tasks:mark', async (rel: unknown, line: unknown, text: unknown, mark: unknown) => {
+      if (typeof text !== 'string' || typeof line !== 'number' || (mark !== ' ' && mark !== '/' && mark !== 'x')) throw new Error('Which task?');
+      await requireCreate();
+      return tasks.mark(cleanNotePath(rel), line, text, mark);
     });
     // Shared spaces (10.0 item 26): the list and one space's home.
     handle('shared-spaces:list', () => spaces.list());
@@ -5232,9 +5572,77 @@ reminders. */
     // except a made-up day for a development build's screen tests (NV_TEST_CALENDAR, never set in the product). Kept a
     // minute, so the calendar and the brief opening together ask the former host app once.
     let calendarKept: { at: number; value: Promise<CalendarToday> } | null = null;
+    // Calendar links (3.1, 9 Dec 2026; src/main/ics-calendars.ts): on its own, Ironleaf reads the iCal links and .ics
+    // files the person added (kept in Ironleaf's data, never the vault), read only, in the same shapes the former host
+    // app's answers take. Inside the former host app its own calendar answers first, as before.
+    const icsCalendars = new IcsCalendars(path.join(host.dataDir, 'ics-calendars.json'), undefined, (m) => host.log?.(m));
+    // CalDAV calendars (3.1, 10 Dec 2026; src/main/caldav.ts): the person's own calendar account, read only, its app
+    // password sealed by this PC's protected store. Their events join the calendar links' in the same shapes.
+    const calDav = new CalDavCalendars(path.join(host.dataDir, 'caldav'), { protect: osProtect, log: (m) => host.log?.(m) });
+    const icsAsked = async (from: string, to: string) => {
+      const [a, b] = await Promise.all([icsCalendars.between(from, to), calDav.between(from, to)]);
+      return { connected: true, from, to, date: from, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, updated: new Date().toISOString(), events: sortEvents([...a, ...b]) };
+    };
+    const useIcs = async () => !host.calendarToday && ((await icsCalendars.has()) || (await calDav.has()));
+    const icsChanged = () => {
+      calendarKept = null;
+      rangeKept.clear();
+    };
+    handle('ics:list', () => icsCalendars.views());
+    handle('ics:add', async (address: unknown, name: unknown) => {
+      const r = await icsCalendars.add(address, name, 'link');
+      icsChanged();
+      return r;
+    });
+    handle('ics:add-file', async () => {
+      const picked = await showOpen({ title: 'Choose a calendar file', properties: ['openFile'], filters: [{ name: 'Calendar', extensions: ['ics'] }] });
+      if (picked.canceled || !picked.filePaths[0]) return icsCalendars.views();
+      const r = await icsCalendars.add(picked.filePaths[0], path.basename(picked.filePaths[0]).replace(/\.ics$/i, ''), 'file');
+      icsChanged();
+      return r;
+    });
+    handle('ics:remove', async (id: unknown) => {
+      const r = await icsCalendars.remove(id);
+      icsChanged();
+      return r;
+    });
+    handle('ics:set', async (id: unknown, patch: unknown) => {
+      const r = await icsCalendars.set(id, patch);
+      icsChanged();
+      return r;
+    });
+    handle('ics:refresh', async () => {
+      const r = await icsCalendars.refreshAll();
+      icsChanged();
+      return r;
+    });
+    handle('caldav:list', () => calDav.views());
+    handle('caldav:discover', (server: unknown, user: unknown, password: unknown) => calDav.discover(server, user, password));
+    handle('caldav:add', async (token: unknown, hrefs: unknown) => {
+      const r = await calDav.add(token, hrefs);
+      icsChanged();
+      return r;
+    });
+    handle('caldav:remove', async (id: unknown) => {
+      const r = await calDav.remove(id);
+      icsChanged();
+      return r;
+    });
+    handle('caldav:set', async (id: unknown, href: unknown, patch: unknown) => {
+      const r = await calDav.set(id, href, patch);
+      icsChanged();
+      return r;
+    });
+    handle('caldav:refresh', async () => {
+      const r = await calDav.refreshAll();
+      icsChanged();
+      return r;
+    });
     const calendarNow = (): Promise<CalendarToday> => {
       if (calendarKept && Date.now() - calendarKept.at < 60_000) return calendarKept.value;
+      const day = formatDate('YYYY-MM-DD', new Date());
       const value = calendarToday({
+        ...(!host.calendarToday && !process.env.NV_TEST_CALENDAR ? { ask: async () => ((await useIcs()) ? icsAsked(day, day) : { connected: false, reason: 'unavailable' }) } : {}),
         ...(host.calendarToday ? { ask: () => host.calendarToday!() } : {}),
         ...(!app.isPackaged && host.kind === 'standalone' && process.env.NV_TEST_CALENDAR ? { testFile: process.env.NV_TEST_CALENDAR } : {}),
         log: (m) => host.log?.(m),
@@ -5243,6 +5651,7 @@ reminders. */
       return value;
     };
     handle('calendar:today', () => calendarNow());
+    /* wave D */ waveDCalendar = calendarNow;
     // Two-way sync (8.9): the calendars, events across days, and writes, each through the former host app when
     // there. A development build's screen tests stand in files (NV_TEST_CALENDAR_LIST, NV_TEST_CALENDAR_RANGE).
     // Kept half a minute, so the week opening with the month asks once.
@@ -5269,6 +5678,7 @@ reminders. */
       if (kept && Date.now() - kept.at < 30_000) return kept.value;
       const value = calendarRange({
         ...(host.calendarRange ? { ask: () => host.calendarRange!({ from: f, to: t }) } : {}),
+        ...(!host.calendarRange && !process.env.NV_TEST_CALENDAR_RANGE ? { ask: async () => ((await useIcs()) ? icsAsked(f, t) : { connected: false, reason: 'unavailable' }) } : {}),
         ...(devStandalone && process.env.NV_TEST_CALENDAR_RANGE ? { testFile: process.env.NV_TEST_CALENDAR_RANGE } : {}),
         log: (m) => host.log?.(m),
       });
@@ -5468,6 +5878,8 @@ reminders. */
       return agentAccess.state();
     });
     // Plugins, a first small door (8.9): Settings › Plugins, the palette's plugin commands, Home's plugin cards.
+    // Style snippets (3.1, src/main/css-snippets.ts): Settings › Look; cleaned to looks only before the window sees one.
+    registerSnippets({ handle, vaultRoot: () => vault?.root ?? null, openPath: (abs) => shell.openPath(abs) });
     handle('plugins:list', () => plugins.list());
     // Settings › Plugins opened (8.9 round 3): the example present the first time in any vault.
     handle('plugins:ensure', () => plugins.listWithExample());
@@ -5559,11 +5971,17 @@ reminders. */
   // former host app alike (this window is Ironleaf's own in both). The page is told, so Settings shows the new size.
   let ownZoomKeys = false;
   let sizeSaving: Promise<unknown> = Promise.resolve();
+  // The zoom put on the window: the chosen size, grown with the window's width unless Settings turned that off.
+  function zoomFor(size: number, w: BrowserWindow | null = win): number {
+    const width = w && !w.isDestroyed() ? w.getContentBounds().width : 0;
+    return windowZoom(size, settings.raw.prefs.autoSize !== false, width);
+  }
   function applyInterfaceSize(factor = settings.raw.prefs.zoom): number {
     const size = nearestSize(factor);
+    const zoom = zoomFor(size);
     if (win && !win.isDestroyed()) {
       try {
-        win.webContents.setZoomFactor(size);
+        if (Math.abs(win.webContents.getZoomFactor() - zoom) > 0.001) win.webContents.setZoomFactor(zoom);
       } catch {
         // A window on its way out: the next one takes the size as it opens.
       }
@@ -5571,7 +5989,7 @@ reminders. */
     // The view shows the same size (one product step 1; the host puts its shared size on after every load).
     if (viewContents && !viewContents.isDestroyed()) {
       try {
-        viewContents.setZoomFactor(size);
+        viewContents.setZoomFactor(zoom);
       } catch {
         // A view on its way out: the next show takes the size.
       }
@@ -5712,8 +6130,23 @@ reminders. */
     next.on('ready-to-show', () => {
       if (place.maximized) next.maximize();
       next.show();
+      // wave C: last time's pop-outs, once the window is up (never once it has closed again).
+      if (vault)
+        setTimeout(() => {
+          if (win === next && !next.isDestroyed()) popouts?.restore();
+        }, 1500);
     });
     for (const e of ['resize', 'move', 'maximize', 'unmaximize'] as const) next.on(e as 'resize', () => rememberWindow(next));
+    // Grow with the window: a new width can mean a new zoom (applied once the resize settles).
+    let regrow: ReturnType<typeof setTimeout> | null = null;
+    for (const e of ['resize', 'maximize', 'unmaximize'] as const)
+      next.on(e as 'resize', () => {
+        if (regrow) clearTimeout(regrow);
+        regrow = setTimeout(() => {
+          regrow = null;
+          if (win === next) applyInterfaceSize();
+        }, 150);
+      });
     // What closed the window, in the log (19 Oct 2026: it closed by itself while the former host app made designs for a
     // job, and nothing said why): a close from code names its caller; one with no caller came from Windows or the
     // person.
@@ -5729,7 +6162,7 @@ reminders. */
     next.webContents.on('dom-ready', () => {
       ownZoomKeys = false;
       try {
-        next.webContents.setZoomFactor(nearestSize(settings.raw.prefs.zoom));
+        next.webContents.setZoomFactor(zoomFor(nearestSize(settings.raw.prefs.zoom), next));
       } catch {
         // The page shows at 100% and asks for its size once it has read its settings.
       }
@@ -5801,7 +6234,7 @@ reminders. */
   }
 
   // Quick capture (src/main/capture.ts): the Windows-wide key and its box, filing through the same steps as the window.
-  const quickCapture = new QuickCapture({
+  const quickCaptureHost: CaptureHost = {
     kind: host.kind,
     dataDir: host.dataDir,
     preload: host.preload,
@@ -5842,7 +6275,7 @@ reminders. */
       };
     },
     readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel).catch(() => null)),
-    writeNote,
+    /* wave B2 */ writeNote: (rel, text) => writeArrived(rel, text),
     removeFile: async (rel) => {
       const v = requireVault();
       await fsp.rm(v.absolute(cleanRel(rel)), { force: true });
@@ -5888,7 +6321,8 @@ reminders. */
       ...(models.transcribeStatus ? { transcribeStatus: async () => models.transcribeStatus!() } : {}),
       requireCreate,
     },
-  });
+  };
+  const quickCapture = new QuickCapture(quickCaptureHost);
 
   // Full control (src/main/agent-full.ts): what an agent may do beyond Jobs, through the steps the person's own pages use.
   const fullHost: FullHost = {
@@ -6164,7 +6598,7 @@ reminders. */
       projectHistory.record(file, { before: step.after, after: step.before, words, by: 'you' });
     },
     createProject: (name, template) => createProject(name, undefined, template),
-    writeNote,
+    /* wave B2 */ writeNote: (rel, text) => writeArrived(rel, text),
     trash: async (rel) => {
       await requireCreate();
       await trashRel(cleanRel(rel));
@@ -6392,6 +6826,7 @@ reminders. */
   }
   registerIpc();
   registerSensitive(handle, sensitive, sensitivity);
+  /* wave A */ registerWaveA(handle, { root: () => vault?.root ?? null, askText: (sys, user, t, m) => ai.askText(sys, user, t, m), sees: (rel) => ai.gate?.()?.sees(rel) ?? true, offer: (rel, cur, after) => suggestions.offer(rel, cur, after) });
   // Where the vault is, looked up once soon after start (never in its way): Today and Settings ask for it later.
   setTimeout(() => void places(), 2500).unref?.();
   quickCapture.register(handle);
@@ -6464,6 +6899,177 @@ reminders. */
     return dir;
   });
   void clipper.start().catch((err) => host.log?.(`The web clipper could not start: ${err instanceof Error ? err.message : String(err)}`));
+  // Mail to Ironleaf (3.1, src/main/mail-in.ts): a mailbox the person owns, looked in on a schedule; each new message
+  // lands in the Inbox through the Inbox's own email door. The password is sealed by the OS's protected store.
+  const mailIn = new MailIn({
+    dataDir: host.dataDir,
+    // The screen checks' made-up mail server signs with its own certificate (never in the product).
+    ...(!app.isPackaged && process.env.NV_TEST_MAIL_CA && existsSync(process.env.NV_TEST_MAIL_CA) ? { ca: readFileSync(process.env.NV_TEST_MAIL_CA, 'utf8') } : {}),
+    protect: osProtect,
+    land: async (raw) => {
+      if (!vault) await openAtStart();
+      await requireCreate();
+      const parsed = readEmlFile(raw);
+      if (!parsed) throw new Error('A message couldn’t be read.');
+      if (!lifeApi) throw new Error('The Inbox isn’t ready yet.');
+      const landed = await lifeApi.landEmail(fieldsOf(parsed), parsed.files.map((f) => ({ name: f.name, data: f.data })));
+      /* wave B2 */ await rules.afterCreate(landed.path, 'arrived').catch((e) => host.log?.(`Rules: ${String(e)}`));
+      return landed.path;
+    },
+    changed: (view) => send('mail-in:changed', view),
+    log: (message) => host.log?.(message),
+  });
+  handle('mail-in:status', () => mailIn.status());
+  handle('mail-in:set', (config: unknown, password: unknown) => mailIn.set(config, password));
+  handle('mail-in:check', () => mailIn.check());
+  handle('mail-in:forget', () => mailIn.forget());
+  void mailIn.start().catch((err) => host.log?.(`Mail to Ironleaf could not start: ${err instanceof Error ? err.message : String(err)}`));
+
+  // Capture from your phone (3.1, src/main/phone-capture.ts): a tiny page on the home network, off until switched on.
+  const phoneInbox = async (lines: string[]): Promise<void> => {
+    if (!vault) await openAtStart();
+    await requireCreate();
+    const before = (await quickCaptureHost.readNote('Inbox.md')) ?? '';
+    await quickCaptureHost.writeNote('Inbox.md', appendUnder(before, lines));
+  };
+  /* wave D */ let phoneScan: ((bytes: Buffer, ext: string, words: string) => Promise<string>) | null = null;
+  const phoneTime = () => formatDate(settings.raw.prefs.timeFormat || 'HH:mm', new Date());
+  const phone = new PhoneCapture({
+    dataDir: host.dataDir,
+    // The screen checks on a server with no home network (never in the product): a stand-in address to show.
+    ...(!app.isPackaged && process.env.NV_TEST_PHONE_ADDRESS ? { addresses: () => [String(process.env.NV_TEST_PHONE_ADDRESS)] } : {}),
+    vaultName: () => (vault ? path.basename(libraryPath()) : null),
+    add: async (note) => {
+      if (note.kind === 'task') {
+        const due = parseDue(note.text.split('\n')[0], new Date());
+        const body = due ? due.rest : note.text;
+        const [first, ...rest] = body.split('\n');
+        await phoneInbox([taskLine(first.trim() || note.text.split('\n')[0], due, rest.join('\n'))]);
+        return due ? `Task in your Inbox, by ${due.words}.` : 'Task in your Inbox.';
+      }
+      await phoneInbox(captureLines(note.text, phoneTime(), []));
+      return 'Note in your Inbox.';
+    },
+    photo: async (bytes, ext, words) => {
+      if (!vault) await openAtStart();
+      await requireCreate();
+      const now = new Date();
+      const name = `Phone photo ${formatDate('YYYY-MM-DD HHmm', now)}.${ext}`;
+      const rel = await quickCaptureHost.saveFile(attachmentsFolder('Inbox.md'), name, bytes);
+      await phoneInbox(captureLines(words || 'Photo from your phone', phoneTime(), [`!${newLink(rel, 'Inbox.md')}`]));
+      return 'Photo in your Inbox.';
+    },
+    log: (message) => host.log?.(message),
+    /* wave D */ today: async () => {
+      const view = tasks.view();
+      const open = view.tasks.filter((t) => !t.done && !isPrivatePath(t.path) && t.due && t.due <= view.today).slice(0, 40);
+      const cal = await (waveDCalendar ? waveDCalendar().catch(() => null) : Promise.resolve(null));
+      const agenda = cal && cal.connected ? cal.events.filter((e) => !e.free).slice(0, 30).map((e) => ({ time: e.allDay ? 'All day' : formatDate(settings.raw.prefs.timeFormat || 'HH:mm', new Date(e.start)), title: e.title.slice(0, 200) })) : [];
+      return { date: view.today, tasks: open.map((t) => ({ words: (t.words || t.text).replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, '$1').slice(0, 300), late: !!t.due && t.due < view.today, where: (t.projectName ?? t.title).slice(0, 120) })), agenda };
+    },
+    /* wave D */ scan: (bytes, ext, words) => (phoneScan ? phoneScan(bytes, ext, words) : Promise.reject(new Error('The scanner isn’t ready yet.'))),
+  });
+  handle('phone-capture:status', () => phone.status());
+  handle('phone-capture:set', (on: unknown) => phone.set(on === true));
+  handle('phone-capture:renew', () => phone.renew());
+  /* wave D */ handle('phone-capture:today', (on: unknown) => phone.setToday(on === true));
+  void phone.start().catch((err) => host.log?.(`Capture from your phone could not start: ${err instanceof Error ? err.message : String(err)}`));
+
+  /* wave D */
+  // Reading (src/main/reading.ts): book highlights in, the Highlights library, the Reading list and its feeds. The
+  // scanner (src/main/scan.ts): pages from the phone's "Scan a page" wait there, and filed pages land as a PDF or picture.
+  const waveDFree = async (folder: string, base: string, ext: string) => {
+    const v = requireVault();
+    const dir = folder ? cleanRel(folder) : '';
+    if (dir && !(await v.any(dir))) await v.makeFolder(dir);
+    return uniqueRel(v, dir, base, `.${ext}`);
+  };
+  const reading = registerReading({
+    handle,
+    requireCreate,
+    root: () => (vault ? vault.root : null),
+    index,
+    writeNote: (rel, text) => writeNote(rel, text),
+    freeName: waveDFree,
+    skip: (rel) => {
+      const t = (settings.raw.prefs.templatesFolder || '').toLowerCase();
+      return (!!t && rel.toLowerCase().startsWith(`${t}/`)) || index.isExcluded(rel);
+    },
+    showOpen,
+    today: () => formatDate('YYYY-MM-DD', new Date()),
+    log: (m) => host.log?.(m),
+  });
+  // Followed feeds are read a minute after start and then every two hours while Ironleaf is open.
+  setTimeout(() => void reading.refreshFeeds().catch(() => undefined), 60_000).unref?.();
+  setInterval(() => void reading.refreshFeeds().catch(() => undefined), 2 * 3_600_000).unref?.();
+  // Words in filed scans (3.1, row #6; src/main/ocr-scan.ts): Tesseract with the shipped English data, in its own
+  // worker thread, on every system. Kept like every picture's words (OcrStore), so search finds the scan by them.
+  // The base is the folder outside the archive: app.asar.unpacked in the installed app, and resources/app itself in
+  // the Windows folder tools/pack-win.mjs makes, which has no archive (3.1 round 5: it pointed at a missing folder).
+  const scanReader = new ScanReader({ base: app.isPackaged ? outsideAsar(app.getAppPath()) : app.getAppPath(), log: (m) => host.log?.(m) });
+  // Each filed scan's pages are kept until its words are, so a scan cut short is read again on the next start.
+  const scanJobs = new ScanWordsJobs(path.join(host.dataDir, 'scan-words'));
+  const scanReading = new Set<string>();
+  const readScanWords = async (rel: string, pages: Uint8Array[], job?: string): Promise<void> => {
+    const v = vault;
+    const store = ocrStore;
+    if (!v || !store || !settings.raw.prefs.ocrRead || isPrivatePath(rel)) {
+      if (job) await scanJobs.done(job);
+      return;
+    }
+    const key = rel.toLowerCase();
+    scanReading.add(key);
+    send('scan:words', { path: rel, state: 'reading' });
+    try {
+      const id = job ?? (await scanJobs.add(v.root, rel, pages).catch(() => undefined));
+      const reads = await scanReader.read(pages);
+      if (vault !== v || ocrStore !== store) return;
+      const st = await fsp.stat(v.absolute(rel));
+      const kept: Record<string, ReturnType<typeof toLines>> = {};
+      reads.forEach((r, i) => (kept[String(i + 1)] = toLines(r)));
+      store.set({ rel, mtime: st.mtimeMs, size: st.size, state: 'words', at: Date.now(), pages: kept, ...(/\.pdf$/i.test(rel) ? { scanned: reads.map((_, i) => i + 1) } : {}) });
+      await store.flush();
+      if (id) await scanJobs.done(id);
+    } catch (e) {
+      host.log?.(`Scan words: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      scanReading.delete(key);
+      send('scan:words', { path: rel, state: 'done' });
+    }
+  };
+  resumeScanWords = (root) =>
+    void scanJobs.pending(root).then(
+      (jobs) => {
+        for (const j of jobs) void readScanWords(j.rel, j.pages, j.id);
+      },
+      () => undefined,
+    );
+  // A vault already open by now (its open ran before this was set) is caught up here.
+  const openAtSetup = (vault as unknown as { root: string } | null)?.root;
+  if (openAtSetup) resumeScanWords(openAtSetup);
+  const scanner = registerScan({
+    filed: (rel, pages) => void readScanWords(rel, pages),
+    words: (rel) => {
+      if (scanReading.has(rel.toLowerCase())) return { state: 'reading', text: '' };
+      const text = ocrStore ? ocrFileText(ocrStore.get(rel)) : null;
+      return text ? { state: 'done', text } : { state: 'none', text: '' };
+    },
+    handle,
+    dataDir: host.dataDir,
+    requireCreate,
+    freeName: waveDFree,
+    writeBinary: async (rel, bytes) => {
+      const v = requireVault();
+      await fsp.writeFile(v.absolute(rel), bytes, { flag: 'wx' });
+      await refreshFiles(v);
+      notifyChanged([rel]);
+      filesChanged();
+    },
+    send,
+  });
+  phoneScan = (bytes, ext, words) => scanner.arrive(bytes, ext, words);
+  /* end wave D */
+
   // What this start of the program was for (a link or a file it was opened with), and what each later start is for.
   setTimeout(() => void external.launch(process.argv), 0);
   app.on('second-instance', (_event, argv) => void external.launch(argv));
@@ -6915,6 +7521,8 @@ place. */
       void external.stop();
       void mcpHttp?.stop();
       void clipper.stop();
+      mailIn.stop();
+      void phone.stop();
       reminders.stop();
       dueToday.stop();
       tidy.stop();
@@ -6929,6 +7537,7 @@ place. */
       void fileIndex.flush().finally(() => fileIndex.stop());
       void ocrStore?.flush();
       ocrQueue?.stop();
+      void scanReader.stop();
       void meaningBuilder?.flush().finally(() => meaningBuilder?.stop());
       void meaningEmbedder?.close();
       void meaningReranker?.close();

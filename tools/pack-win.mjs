@@ -8,6 +8,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MEANING_MODEL_DIR, RERANK_MODEL_DIR, SPEAKER_MODEL_DIR, trimOrtCommon, trimOrtDist } from './ort-ship.mjs';
+import { trimTesseract } from './tesseract-ship.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const runtime = path.join(root, 'node_modules', 'electron', 'dist');
@@ -71,8 +72,14 @@ if (!existsSync(path.join(app, 'out', 'main', 'speaker-worker.cjs'))) {
 if (!existsSync(path.join(app, 'out', 'main', 'meaning-worker.cjs'))) {
   fail('the meaning worker (out/main/meaning-worker.cjs) was not built; run `npm run build` first.');
 }
+// Find and replace's worker (3.1 review: a slow pattern is stopped there; built by tools/build-replace-worker.mjs).
+if (!existsSync(path.join(app, 'out', 'main', 'replace-worker.cjs'))) {
+  fail('the find and replace worker (out/main/replace-worker.cjs) was not built; run `npm run build` first.');
+}
 // Real find-by-meaning (10.0 Wave 2): the runner ships trimmed (its one WASM build, not the dozen; its shared
 // package's plain scripts, not the browser builds or type files), the model with resources/ above.
 const ort = trimOrtDist(path.join(app, 'node_modules', 'onnxruntime-web', 'dist'));
+// The scan reader (3.1, row #6): its three LSTM builds and Node sources only (tools/tesseract-ship.mjs).
+if (existsSync(path.join(app, 'node_modules', 'tesseract.js'))) trimTesseract(path.join(app, 'node_modules'));
 trimOrtCommon(path.join(app, 'node_modules', 'onnxruntime-common'));
 console.log(`pack-win: dist/Ironleaf (${copied} packages, ${Math.round(size(out) / 1048576)} MB; meaning runner: ${ort.kept.join(', ')}; meaning: ${MEANING_MODEL_DIR}, ${RERANK_MODEL_DIR})`);

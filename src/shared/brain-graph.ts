@@ -450,9 +450,11 @@ export function brainLocalLayout(
   links: readonly BrainLinkIn[],
   now: number = Date.now(),
   colourOrder?: readonly string[],
+  depth = 2,
 ): BrainLayout {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const centre = byId.get(centreId);
+  const steps = Math.min(3, Math.max(1, Math.round(depth)));
   if (!centre) return { design: 'rings', nodes: [], curves: [], lobes: [], loose: [], looseAt: { x: 0, y: 0 }, bounds: { minX: -100, minY: -100, maxX: 100, maxY: 100 } };
   const ids = new Set(nodes.map((n) => n.id));
   const kept: BrainLinkIn[] = [];
@@ -472,10 +474,25 @@ export function brainLocalLayout(
     degree.set(l.source, (degree.get(l.source) ?? 0) + 1);
     degree.set(l.target, (degree.get(l.target) ?? 0) + 1);
   }
+  // Steps out (3.1, 9 Dec 2026: 1 to 3, the panel's slider). The third step draws as the second does,
+  // faint, on a ring further out.
   const hop = new Map<string, 0 | 1 | 2>([[centreId, 0]]);
+  const third = new Set<string>();
   for (const id of adj.get(centreId) ?? []) hop.set(id, 1);
-  for (const id of [...hop.keys()].filter((x) => hop.get(x) === 1)) {
-    for (const o of adj.get(id) ?? []) if (!hop.has(o)) hop.set(o, 2);
+  if (steps >= 2) {
+    for (const id of [...hop.keys()].filter((x) => hop.get(x) === 1)) {
+      for (const o of adj.get(id) ?? []) if (!hop.has(o)) hop.set(o, 2);
+    }
+  }
+  if (steps >= 3) {
+    for (const id of [...hop.keys()].filter((x) => hop.get(x) === 2)) {
+      for (const o of adj.get(id) ?? []) {
+        if (!hop.has(o)) {
+          hop.set(o, 2);
+          third.add(o);
+        }
+      }
+    }
   }
   const counts = new Map<string, number>();
   for (const n of nodes) {
@@ -491,7 +508,8 @@ export function brainLocalLayout(
     recent: recentOf(n), person: !!n.person, project: !!n.project, loose: false, hop: h,
   });
   const one = [...hop].filter(([, h]) => h === 1).map(([id]) => byId.get(id)!).sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0) || a.title.localeCompare(b.title));
-  const two = [...hop].filter(([, h]) => h === 2).map(([id]) => byId.get(id)!).sort((a, b) => a.title.localeCompare(b.title));
+  const two = [...hop].filter(([id, h]) => h === 2 && !third.has(id)).map(([id]) => byId.get(id)!).sort((a, b) => a.title.localeCompare(b.title));
+  const three = [...third].map((id) => byId.get(id)!).sort((a, b) => a.title.localeCompare(b.title));
   const placed: BrainPlaced[] = [mk(centre, 0, 0, 0)];
   const pos = new Map<string, { x: number; y: number }>([[centreId, { x: 0, y: 0 }]]);
   const angOf = new Map<string, number>();
@@ -513,6 +531,19 @@ export function brainLocalLayout(
     const pa = parents.length ? (angOf.get(parents[0]) ?? 0) : (h % 628) / 100;
     const a = pa + jitter(h, 305) * 0.35;
     const r = r2 + jitter(h, 307) * 20;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    pos.set(n.id, { x, y });
+    angOf.set(n.id, a);
+    placed.push(mk(n, x, y, 2));
+  }
+  const r3 = r2 + 100 + 5 * Math.sqrt(Math.max(1, three.length));
+  for (const n of three) {
+    const h = hashOf(n.id);
+    const parents = [...(adj.get(n.id) ?? [])].filter((p) => hop.get(p) === 2 && !third.has(p)).sort();
+    const pa = parents.length ? (angOf.get(parents[0]) ?? 0) : (h % 628) / 100;
+    const a = pa + jitter(h, 309) * 0.3;
+    const r = r3 + jitter(h, 311) * 18;
     const x = Math.cos(a) * r;
     const y = Math.sin(a) * r;
     pos.set(n.id, { x, y });

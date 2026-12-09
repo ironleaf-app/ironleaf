@@ -495,9 +495,22 @@ export function InboxPage({ tab }: { tab: W.TabState }) {
       >
       {/* The frame sets the column (p25 one column; was: 960 here, its own left edge). */}
       <div className="vpage wide has-split">
-        <div className="w2a-head">
+        <div className="w2a-head ib31-head">
           <h1 className="w2a-title">Inbox</h1>
           {items.length > 0 && <span className="nv-page-count">{items.length} waiting</span>}
+          {/* What the pile holds at a glance (3.1, 9 Dec 2026): tasks, the ones with a home ready (one click files
+              them) and the ones that need a place chosen, in Today's tones. */}
+          {items.length > 0 && (() => {
+            const tasks = items.filter((it) => it.task).length;
+            const homed = items.filter((it) => suggestionsFor(it).length > 0).length;
+            return (
+              <span className="ib31-pulse" aria-label="What is waiting">
+                <span className="ib31-stat is-due"><b>{tasks}</b> {tasks === 1 ? 'task' : 'tasks'}</span>
+                <span className="ib31-stat is-ok"><b>{homed}</b> with a home ready</span>
+                <span className={`ib31-stat is-risk${items.length - homed ? '' : ' is-zero'}`}><b>{items.length - homed}</b> need a place</span>
+              </span>
+            );
+          })()}
           <span className="w2a-views" style={{ alignItems: 'center' }}>
             <button
               className="chip"
@@ -558,7 +571,7 @@ export function InboxPage({ tab }: { tab: W.TabState }) {
                     <button type="button" className={prefs.captureNoProject === 'inbox' ? 'on' : ''} aria-pressed={prefs.captureNoProject === 'inbox'} onClick={() => void savePrefs({ captureNoProject: 'inbox', captureNoProjectChosen: true }).catch(showError)}>The Inbox</button>
                     <button type="button" className={prefs.captureNoProject === 'daily' ? 'on' : ''} aria-pressed={prefs.captureNoProject === 'daily'} onClick={() => void savePrefs({ captureNoProject: 'daily', captureNoProjectChosen: true }).catch(showError)}>Today's note</button>
                   </span>
-                  <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--text-faint)' }}>j/k move · f files · t task · d done · ⌫ deletes</span>
+                  <span className="ib31-keys">j/k move · f files · t task · d done · ⌫ deletes</span>
                 </div>
                 {/* The lesson after the items (t243: the Inbox leads with what is waiting, not "Where things go"). */}
                 {!tourDone && (

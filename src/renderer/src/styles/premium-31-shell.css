@@ -1,0 +1,525 @@
+/* Ironleaf 3.1 premium layer: shell (9 Dec 2026). Loaded before kit.css (main.tsx). Tokens only: colours as role tones in
+   palettes.css, sizes from --fs-*, radii --r-1..4 or 50%, spacing --space-*, shadows as var(--…).
+   The frame every page sits in: the side bar, the top bar and its command bar, the page head, the shared controls
+   (buttons, segmented switches, chips, inputs, menus, dialogs, toasts, empty states), the chat side and Settings.
+   Rules lead with .app so they hold over the older sheets and the kit without !important. */
+
+/* ---------- the shell's own tokens, mixed from the palette (both themes follow) ---------- */
+:root {
+  --sh-hover: color-mix(in oklab, var(--text) 5%, transparent);
+  --sh-hover-strong: color-mix(in oklab, var(--text) 8%, transparent);
+  --sh-on: color-mix(in oklab, var(--accent) 11%, var(--bg-raised));
+  --sh-on-ink: color-mix(in oklab, var(--accent-text, var(--accent)) 80%, var(--text-strong));
+  --sh-edge: color-mix(in oklab, var(--border) 80%, transparent);
+  --sh-side: linear-gradient(180deg, color-mix(in oklab, var(--bg-side) 70%, var(--bg-raised)) 0%, var(--bg-side) 100%);
+  --sh-count: color-mix(in oklab, var(--text) 7%, transparent);
+  --sh-ring: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+  --sh-row-edge: inset 3px 0 0 var(--accent);
+  --sh-raise: 0 1px 2px color-mix(in oklab, var(--text-strong) 7%, transparent), 0 1px 0 color-mix(in oklab, var(--bg-raised) 60%, transparent) inset;
+  --sh-raise-hover: 0 2px 6px -1px color-mix(in oklab, var(--text-strong) 12%, transparent), 0 1px 0 color-mix(in oklab, var(--bg-raised) 60%, transparent) inset;
+  --sh-pri-glow: 0 1px 2px color-mix(in oklab, var(--primary) 40%, transparent), 0 6px 16px -8px color-mix(in oklab, var(--primary) 70%, transparent), 0 1px 0 color-mix(in oklab, var(--on-primary) 16%, transparent) inset;
+  --sh-bar: 0 1px 2px color-mix(in oklab, var(--text-strong) 5%, transparent), 0 8px 22px -14px color-mix(in oklab, var(--text-strong) 28%, transparent);
+  --sh-bar-hover: 0 2px 4px color-mix(in oklab, var(--text-strong) 6%, transparent), 0 14px 30px -16px color-mix(in oklab, var(--text-strong) 36%, transparent);
+  --sh-mark: 0 1px 2px color-mix(in oklab, var(--accent-strong, var(--accent)) 40%, transparent), 0 6px 14px -6px color-mix(in oklab, var(--accent-strong, var(--accent)) 60%, transparent);
+  --sh-seg-on: 0 1px 2px color-mix(in oklab, var(--text-strong) 10%, transparent), 0 0 0 1px color-mix(in oklab, var(--border) 70%, transparent);
+  --sh-inner-edge: inset -1px 0 0 var(--sh-edge);
+  /* The premium layer's row hover was the selected fill; it is the light wash now, so hover never reads as chosen. */
+  --pl-row-hover: var(--sh-hover);
+}
+:root[data-theme='dark'] {
+  --sh-hover: color-mix(in oklab, var(--text) 7%, transparent);
+  --sh-hover-strong: color-mix(in oklab, var(--text) 11%, transparent);
+  --sh-on: color-mix(in oklab, var(--accent) 20%, var(--bg-raised));
+  --sh-on-ink: var(--text-strong);
+  --sh-count: color-mix(in oklab, var(--text) 10%, transparent);
+  --sh-side: linear-gradient(180deg, color-mix(in oklab, var(--bg-side) 88%, var(--text)) 0%, var(--bg-side) 100%);
+  --sh-raise: 0 1px 0 color-mix(in oklab, var(--text) 6%, transparent) inset, 0 1px 2px color-mix(in oklab, var(--bg) 60%, transparent);
+  --sh-raise-hover: 0 1px 0 color-mix(in oklab, var(--text) 8%, transparent) inset, 0 4px 10px -2px color-mix(in oklab, var(--bg) 80%, transparent);
+  --sh-bar: 0 1px 0 color-mix(in oklab, var(--text) 5%, transparent) inset, 0 10px 26px -16px color-mix(in oklab, var(--bg) 90%, transparent);
+  --sh-bar-hover: 0 1px 0 color-mix(in oklab, var(--text) 7%, transparent) inset, 0 14px 30px -16px color-mix(in oklab, var(--bg) 95%, transparent);
+  --sh-seg-on: 0 1px 0 color-mix(in oklab, var(--text) 7%, transparent) inset, 0 1px 3px color-mix(in oklab, var(--bg) 70%, transparent);
+  --pl-row-hover: var(--sh-hover);
+}
+
+/* ---------- the left side bar ---------- */
+.app .sidebar.left.side {
+  background: var(--sh-side);
+  border-right: 1px solid var(--sh-edge);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  box-shadow: var(--sh-inner-edge);
+}
+/* The brand block: the leaf mark lifts off the bar, the name sits beside it in the display weight. */
+.app .side .vault { gap: var(--space-3); padding: var(--space-0) var(--space-1) var(--space-3); }
+.app .side .vault .mark {
+  width: 2.25rem; height: 2.25rem; border-radius: var(--r-3);
+  box-shadow: var(--sh-mark);
+}
+.app .side .vault .wm-text {
+  font-size: var(--fs-card); font-weight: 700; letter-spacing: -.025em; color: var(--text-strong);
+}
+.app .side .vault .places-hide { opacity: .55; border-radius: var(--r-2); transition: opacity .15s ease, background-color .15s ease; }
+.app .side .vault:hover .places-hide, .app .side .vault .places-hide:focus-visible { opacity: 1; }
+.app .side .vault .places-hide:hover { background: var(--sh-hover); }
+
+/* New: the one primary of the bar, raised with a soft glow. */
+.app .side .btn.places-action {
+  height: 2.5rem; min-height: 2.5rem; margin: 0 0 var(--space-4);
+  padding: 0 var(--space-3); border-radius: var(--r-3);
+  background-image: linear-gradient(180deg, color-mix(in oklab, var(--on-primary) 9%, transparent), transparent);
+  box-shadow: var(--sh-pri-glow);
+  letter-spacing: -.005em;
+  transition: filter .15s ease, box-shadow .15s ease, transform .1s ease;
+}
+.app .side .btn.places-action:active { transform: translateY(1px); }
+
+/* The places: roomy rows, a calm hover, and one unmistakable "you are here" with a leaf-green edge. */
+.app .side .places-list { display: flex; flex-direction: column; gap: var(--space-0); }
+.app .side .places-list .srow {
+  position: relative; height: 2.25rem; min-height: 2.25rem; padding: 0 var(--space-3);
+  gap: var(--space-3); border-radius: var(--r-2);
+  font-size: var(--fs-body); font-weight: 500; color: var(--text);
+  transition: background-color .12s ease, color .12s ease;
+}
+.app .side .places-list .srow svg { width: 1.0625rem; height: 1.0625rem; color: var(--text-muted); transition: color .12s ease; }
+.app .side .places-list .srow:not(.on):not([aria-current='page']):hover { background: var(--sh-hover); color: var(--text-strong); }
+.app .side .places-list .srow:not(.on):not([aria-current='page']):hover svg { color: var(--text); }
+.app .side .places-list .srow:is(.on, [aria-current='page']) {
+  background: var(--bg-raised); color: var(--text-strong); font-weight: 650;
+  box-shadow: var(--sh-raise);
+}
+.app .side .places-list .srow:is(.on, [aria-current='page'])::before {
+  content: ''; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: 3px;
+  border-radius: var(--r-1); background: var(--accent);
+}
+.app .side .places-list .srow:is(.on, [aria-current='page']) svg { color: var(--accent-text, var(--accent)); }
+/* Counts: a small tabular pill, tinted green on the place you are on. */
+.app .side .places-list .srow .n {
+  min-width: 1.5rem; height: 1.25rem; padding: 0 var(--space-1); border-radius: var(--r-1);
+  display: inline-grid; place-items: center;
+  background: var(--sh-count); color: var(--text-muted);
+  font-size: var(--fs-xs); font-weight: 650; line-height: 1;
+}
+.app .side .places-list .srow:is(.on, [aria-current='page']) .n {
+  background: color-mix(in oklab, var(--accent) 16%, transparent); color: var(--sh-on-ink);
+}
+/* More: set apart from the places above it by a hairline, quieter words. */
+.app .side .places-list .srow[aria-haspopup='menu'] { margin-top: var(--space-2); color: var(--text-muted); }
+.app .side .places-list .srow[aria-haspopup='menu']::after {
+  content: ''; position: absolute; left: var(--space-3); right: var(--space-3); top: calc(-1 * var(--space-1) - 1px);
+  height: 1px; background: var(--sh-edge);
+}
+.app .side .places-list .srow[aria-haspopup='menu'][aria-expanded='true'] { background: var(--sh-hover); color: var(--text-strong); }
+
+/* The foot: the account as a raised card, the bell beside it. */
+.app .side .places-foot { padding: var(--space-2) 0 0; }
+.app .side .places-profile {
+  gap: var(--space-1); padding: var(--space-1); border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--bg-raised) 80%, transparent);
+  border: 1px solid var(--sh-edge); box-shadow: var(--sh-raise);
+}
+.app .side .places-profile .acct-chip { min-height: 2.75rem; border-radius: var(--r-2); padding: var(--space-1) var(--space-2); gap: var(--space-2); }
+.app .side .places-profile .acct-chip:hover { background: var(--sh-hover); }
+.app .side .acct-ava.is-out {
+  background: color-mix(in oklab, var(--accent) 14%, var(--bg-raised)); color: var(--accent-text, var(--accent));
+  outline: 1px solid color-mix(in oklab, var(--accent) 25%, transparent); outline-offset: 0;
+}
+.app .side .acct-chip-name { font-size: var(--fs-small); font-weight: 650; color: var(--text-strong); }
+.app .side .acct-chip-sub { font-size: var(--fs-xs); color: var(--text-muted); }
+.app .side .places-bell { border-radius: var(--r-2); }
+.app .side .places-bell:hover { background: var(--sh-hover); }
+.app .side .places-bell-count { background: var(--tone-late); color: var(--on-accent); font-weight: 700; }
+
+/* The folded rail answers the same way. */
+.app .rail { background: var(--sh-side); border-right: 1px solid var(--sh-edge); }
+.app .rail .rrow:hover { background: var(--sh-hover); }
+.app .rail .rrow.on { background: var(--bg-raised); color: var(--accent-text, var(--accent)); box-shadow: var(--sh-raise); }
+
+/* ---------- the top bar and its command bar ---------- */
+.app .main .topbar {
+  background: color-mix(in oklab, var(--bg) 92%, var(--bg-side));
+  border-bottom: 1px solid var(--sh-edge);
+}
+.app .topbar .view-nav { gap: var(--space-0); padding: var(--space-0); border-radius: var(--r-3); }
+.app .topbar .navbtn { width: 2rem; height: 2rem; border-radius: var(--r-2); color: var(--text-muted); transition: background-color .12s ease, color .12s ease; }
+.app .topbar .navbtn:hover:not(:disabled) { background: var(--sh-hover); color: var(--text-strong); }
+.app .topbar .navbtn:disabled { opacity: .3; }
+.app .topbar .crumb { font-size: var(--fs-small); }
+.app .topbar .crumb b { font-weight: 650; color: var(--text-strong); }
+/* "Ask or find anything": the hero of the bar, raised, roomy, with a green search mark and a crisp key cap. */
+.app .topbar .top-search {
+  height: 2.5rem; padding: 0 var(--space-2) 0 var(--space-3); gap: var(--space-2);
+  background: var(--bg-raised); border: 1px solid color-mix(in oklab, var(--border-strong) 70%, var(--border));
+  border-radius: var(--r-3); box-shadow: var(--sh-bar);
+  color: var(--text-muted); font-size: var(--fs-md); font-weight: 500;
+  transition: box-shadow .18s ease, border-color .18s ease, transform .18s ease;
+}
+.app .topbar .top-search > svg { color: var(--accent-text, var(--accent)); width: 1.0625rem; height: 1.0625rem; flex: none; }
+.app .topbar .top-search:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--border-strong)); box-shadow: var(--sh-bar-hover); color: var(--text); }
+.app .topbar .top-search:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app .topbar .top-search kbd {
+  padding: 0 var(--space-1); height: 1.375rem; display: inline-grid; place-items: center;
+  background: var(--bg-side); border: 1px solid var(--border); border-bottom-width: 2px;
+  border-radius: var(--r-1); color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .02em;
+}
+.app .topbar .right { gap: var(--space-2); }
+.app .topbar .right > .navbtn { border-radius: var(--r-2); }
+
+/* ---------- the page head every room shares ---------- */
+/* One weight for every room's title: the house's 650 (page-frame.css). 700 here reached only the w2a titles (Inbox,
+   Projects, Tasks; the tripled PageHead rule outranks this one), so rooms read in two weights (3.1, 10 Dec 2026,
+   tests/p25-one-column.test.mjs). */
+.app :is(h1.nv-page-title, h1.w2a-title, h1.w4a-title) { letter-spacing: -.035em; font-weight: 650; color: var(--text-strong); }
+.app .nv-page-head { gap: var(--space-4); }
+.app :is(.nv-page-scroll, .nv-page-frame) header.nv-page-head .nv-page-icon,
+.app .nv-page-head .nv-page-icon {
+  border-radius: var(--r-3);
+  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 16%, var(--bg-raised)), color-mix(in oklab, var(--accent) 6%, var(--bg-raised)));
+  color: var(--accent-text, var(--accent));
+  box-shadow: var(--sh-raise);
+  border: 1px solid color-mix(in oklab, var(--accent) 18%, transparent);
+}
+/* The count beside a title: a tabular pill on the title's middle, never loose grey words. */
+.app .nv-page-count {
+  display: inline-flex; align-items: center; align-self: center; height: 1.75rem; padding: 0 var(--space-2);
+  border-radius: var(--r-2); background: var(--sh-count); color: var(--text-muted);
+  font-size: var(--fs-small); font-weight: 650; letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap;
+  vertical-align: middle;
+}
+.app .w2a-head { align-items: center; gap: var(--space-3); }
+.app .nv-page-lead { color: var(--text-muted); }
+.app .nv-page-actions { gap: var(--space-2); align-items: center; }
+
+/* ---------- buttons ---------- */
+.app :is(.btn, .button):not(.quiet):not(.danger-text):not(.pri):not(.primary):not(.places-action):not(.link-button) {
+  border-color: color-mix(in oklab, var(--border-strong) 55%, var(--border));
+  box-shadow: var(--sh-raise);
+  transition: background-color .12s ease, border-color .12s ease, box-shadow .12s ease;
+}
+.app :is(.btn, .button):not(.quiet):not(.danger-text):not(.pri):not(.primary):not(.places-action):not(.link-button):hover:not(:disabled) {
+  background: color-mix(in oklab, var(--bg-raised) 92%, var(--text)); border-color: var(--border-strong); box-shadow: var(--sh-raise-hover);
+}
+.app :is(.btn, .button):is(.pri, .primary) {
+  background-image: linear-gradient(180deg, color-mix(in oklab, var(--on-primary) 9%, transparent), transparent);
+  box-shadow: var(--sh-pri-glow);
+  transition: filter .12s ease, box-shadow .12s ease, transform .1s ease;
+}
+.app :is(.btn, .button):active:not(:disabled) { transform: translateY(.5px); }
+.app :is(.btn, .button):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app .btn.quiet:hover:not(:disabled), .app .button.quiet:hover:not(:disabled) { background: var(--sh-hover); }
+.app .btn.danger-text:hover:not(:disabled), .app .button.danger-text:hover:not(:disabled) { background: color-mix(in oklab, var(--tone-late) 10%, transparent); }
+.app .iconbtn:hover { background: var(--sh-hover); }
+
+/* ---------- segmented switches (List / Gallery / Board / Timeline, and the rest) ---------- */
+.app :is(.seg, .kindtabs, .segmented) {
+  padding: var(--space-0); gap: var(--space-0); border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--text) 5%, var(--bg-side));
+  border: 1px solid var(--sh-edge);
+}
+.app :is(.seg, .kindtabs, .segmented) > button {
+  min-height: 1.875rem; padding: 0 var(--space-3); border-radius: var(--r-2);
+  color: var(--text-muted); font-weight: 600; transition: background-color .12s ease, color .12s ease;
+}
+.app :is(.seg, .kindtabs, .segmented) > button:hover:not(:disabled):not(.on):not(.active):not([aria-selected='true']) { color: var(--text-strong); background: var(--sh-hover); }
+.app :is(.seg, .kindtabs, .segmented) > button:is(.on, .active, [aria-selected='true']) {
+  background: var(--bg-raised); color: var(--text-strong); box-shadow: var(--sh-seg-on);
+}
+
+/* ---------- chips and filter tabs ---------- */
+.app .chip {
+  height: 2rem; padding: 0 var(--space-3); border-radius: var(--r-2);
+  border-color: var(--sh-edge); background: var(--bg-raised); color: var(--text-muted);
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+.app .chip:hover:not(.on) { color: var(--text-strong); border-color: var(--border-strong); background: color-mix(in oklab, var(--bg-raised) 94%, var(--text)); }
+.app .chip.on {
+  background: var(--sh-on); border-color: color-mix(in oklab, var(--accent) 40%, var(--border)); color: var(--sh-on-ink);
+}
+.app .chip .n {
+  min-width: 1.25rem; height: 1.25rem; padding: 0 var(--space-1); border-radius: var(--r-1);
+  display: inline-grid; place-items: center; background: var(--sh-count); font-size: var(--fs-xs); font-weight: 650;
+}
+.app .chip.on .n { background: color-mix(in oklab, var(--accent) 18%, transparent); color: var(--sh-on-ink); }
+
+/* ---------- inputs, selects and search boxes ---------- */
+.app :is(.input, .select, .text-input, .setting-input) {
+  border-radius: var(--r-2); border-color: color-mix(in oklab, var(--border-strong) 65%, var(--border));
+  background-color: var(--bg-raised); box-shadow: var(--sh-raise);
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+.app :is(.input, .select, .text-input, .setting-input):hover:not(:disabled) { border-color: var(--border-strong); }
+.app :is(.input, .select, .text-input, .setting-input):focus,
+.app :is(.input, .select, .text-input, .setting-input):focus-visible {
+  outline: 0; border-color: color-mix(in oklab, var(--accent) 60%, var(--border-strong)); box-shadow: var(--sh-ring);
+}
+.app .searchbox { border-radius: var(--r-2); background: var(--bg-raised); border-color: color-mix(in oklab, var(--border-strong) 65%, var(--border)); box-shadow: var(--sh-raise); }
+.app .searchbox:focus-within { border-color: color-mix(in oklab, var(--accent) 60%, var(--border-strong)); box-shadow: var(--sh-ring); }
+
+/* ---------- list rows: one hover wash, one selected fill (never two rows looking chosen) ---------- */
+/* The hover is a light wash; the chosen row is the green-tinted fill with its edge. Before, hover and chosen
+   were the same --sel, so a hovered row looked like a second selection; a wrap and its row both painted. */
+.app .trow:hover { background: var(--sh-hover); }
+.app .trow:is(.is-active, [aria-current='true'], [aria-selected='true']) { background: var(--sh-on); }
+.app .w2b-rowwrap:hover { background: var(--sh-hover); }
+.app .w2b-rowwrap.is-active, .app .w2b-rowwrap.is-active:hover { background: var(--sh-on); box-shadow: var(--sh-row-edge); }
+.app .w2b-rowwrap > button.trow.w2b-row, .app .w2b-rowwrap > button.trow.w2b-row:hover, .app .w2b-rowwrap.is-active > button.trow.w2b-row { background: transparent; }
+
+/* Today's rows used the selected fill on hover too, and an editable date inside a hovered row laid its own wash
+   (and its pencil a third) on top: three backgrounds stacked. Inside a row only the row answers; the value shows
+   its underline and pencil, never another box. */
+.app .td-row:is(:hover, :focus-within) { background: var(--sh-hover); }
+.app :is(.td-row, .tkrow, .tk-row, .trow, .w2b-rowwrap, .pm-row, .nj-row) .pj-ed:hover { background: transparent; }
+.app :is(.td-row, .tkrow, .tk-row, .trow, .w2b-rowwrap, .pm-row, .nj-row) .rec-pencil:hover { background: transparent; color: var(--accent-text, var(--accent)); }
+
+/* ---------- menus and popovers ---------- */
+.app .menu {
+  padding: var(--space-1); border-radius: var(--r-3);
+  border: 1px solid color-mix(in oklab, var(--border-strong) 50%, var(--border));
+  background: var(--bg-raised); box-shadow: var(--e-3);
+}
+.app .menu > button, .app .menu .menu-row {
+  min-height: 2rem; padding: var(--space-1) var(--space-2); border-radius: var(--r-2); gap: var(--space-2);
+  transition: background-color .08s ease;
+}
+/* One highlight in a menu: the row the keys or the pointer are on. The pointer moves the selection with it, so a
+   hovered row that is not the selected one (the keys moved on) paints nothing — no two rows lit at once. */
+.app .menu > button:hover, .app .menu .menu-row:hover, .app .menu > button.hot, .app .menu .menu-row.selected { background: var(--sh-hover-strong); }
+.app .menu:has(.menu-row.selected) .menu-row:hover:not(.selected) { background: transparent; }
+.app .menu .menu-row.selected .menu-icon, .app .menu .menu-row:hover .menu-icon { color: var(--text-strong); }
+.app .menu .menu-row.danger:is(:hover, .selected) { background: color-mix(in oklab, var(--tone-late) 10%, transparent); }
+.app .menu .menu-row :is(.menu-hotkey, .menu-hint) {
+  padding: 0 var(--space-1); border-radius: var(--r-1); border: 1px solid var(--sh-edge);
+  background: var(--bg-side); color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; line-height: 1.5;
+}
+.app .menu .menu-heading { text-transform: none; letter-spacing: .01em; color: var(--text-faint); }
+.app .menu .menu-separator { background: var(--sh-edge); margin: var(--space-1) var(--space-1); }
+.app .menu .menu-more { color: var(--text-faint); margin-left: auto; }
+
+/* ---------- dialogs, toasts, tooltips ---------- */
+.app :is(.dlg, .dialog) { border-radius: var(--r-4); border: 1px solid color-mix(in oklab, var(--border-strong) 40%, var(--border)); box-shadow: var(--e-3); }
+.app :is(.dlg, .dialog) h2 { letter-spacing: -.02em; font-weight: 700; }
+.app :is(.dlgback, .overlay) { backdrop-filter: blur(3px) saturate(1.1); }
+.app .toast { border-radius: var(--r-3); box-shadow: var(--e-3); padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in oklab, var(--on-primary) 12%, transparent); }
+.app .tip { border-radius: var(--r-2); box-shadow: var(--e-2); }
+.app :is(.smodal, .picker) { border-radius: var(--r-4); box-shadow: var(--e-3); border-color: color-mix(in oklab, var(--border-strong) 40%, var(--border)); }
+
+/* ---------- empty states ---------- */
+.app .nv-empty .nv-empty-tile {
+  width: 3.25rem; height: 3.25rem; border-radius: var(--r-4);
+  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 16%, var(--bg-raised)), color-mix(in oklab, var(--accent) 5%, var(--bg-raised)));
+  color: var(--accent-text, var(--accent));
+  border: 1px solid color-mix(in oklab, var(--accent) 18%, transparent);
+  box-shadow: var(--sh-raise);
+}
+.app .nv-empty .nv-empty-title { font-size: var(--fs-reading); font-weight: 650; letter-spacing: -.01em; color: var(--text-strong); }
+.app .nv-empty .nv-empty-line { line-height: 1.5; }
+
+/* ---------- the right side: chat and the note's stacks ---------- */
+.app .sidebar.right { background: var(--sh-side); border-left: 1px solid var(--sh-edge); }
+.app .sidebar.right > .side-band { height: var(--header-h); padding: 0 var(--space-3); gap: var(--space-2); border-bottom: 1px solid var(--sh-edge); }
+.app .sidebar.right .side-toggle { border-radius: var(--r-2); }
+.app .sidebar.right .side-toggle:hover { background: var(--sh-hover); }
+.app .sidebar.right .rside-tabs { padding: var(--space-0); gap: var(--space-0); border-radius: var(--r-3); background: color-mix(in oklab, var(--text) 5%, var(--bg-side)); border: 1px solid var(--sh-edge); }
+.app .sidebar.right .rside-tab { min-height: 1.75rem; padding: 0 var(--space-4); border-radius: var(--r-2); font-weight: 600; }
+.app .sidebar.right .rside-tab.is-on { background: var(--bg-raised); color: var(--text-strong); box-shadow: var(--sh-seg-on); }
+.app .sidebar.right .chat-bar { padding: var(--space-3) var(--space-3) var(--space-2); gap: var(--space-2); }
+.app .sidebar.right .chat-bar .segmented { flex: 1; }
+.app .sidebar.right .chat-bar .segmented > button { flex: 1; }
+.app .sidebar.right .chat-input {
+  margin: var(--space-2) var(--space-3) var(--space-1); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-radius: var(--r-4); background: var(--bg-raised);
+  border: 1px solid color-mix(in oklab, var(--border-strong) 60%, var(--border)); box-shadow: var(--sh-bar);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.app .sidebar.right .chat-input:focus-within { border-color: color-mix(in oklab, var(--accent) 55%, var(--border-strong)); box-shadow: var(--sh-ring); }
+.app .sidebar.right .chat-send { border-radius: var(--r-3); background: var(--primary); color: var(--on-primary); box-shadow: var(--sh-pri-glow); }
+.app .sidebar.right .chat-send:disabled { background: var(--sh-count); color: var(--text-faint); box-shadow: none; }
+.app .sidebar.right .chat-modelfoot { padding: 0 var(--space-4) var(--space-2); }
+.app .sidebar.right .side-stack-head { font-size: var(--fs-caption); font-weight: 650; letter-spacing: .02em; color: var(--text-muted); }
+
+/* ---------- Settings: a raised navigator with a clear place, cards with grouped rows ---------- */
+.app .settings-page .settings-nav {
+  padding: var(--space-3); border-radius: var(--r-4);
+  background: var(--bg-raised); border: 1px solid var(--sh-edge); box-shadow: var(--card-31-shadow);
+  top: var(--space-4);
+}
+.app .settings-page .set-search {
+  border-radius: var(--r-2); background: var(--bg-side); border: 1px solid var(--sh-edge);
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+.app .settings-page .set-search:focus-within { border-color: color-mix(in oklab, var(--accent) 60%, var(--border-strong)); box-shadow: var(--sh-ring); background: var(--bg-raised); }
+.app .settings-page .set-nav-name {
+  font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint);
+}
+.app .settings-page .settings-nav button {
+  position: relative; min-height: 2.125rem; border-radius: var(--r-2); gap: var(--space-3);
+  color: var(--text); font-weight: 500; transition: background-color .12s ease, color .12s ease;
+}
+.app .settings-page .settings-nav button svg { color: var(--text-muted); }
+.app .settings-page .settings-nav button:not(.active):hover { background: var(--sh-hover); color: var(--text-strong); }
+.app .settings-page .settings-nav button.active {
+  background: var(--sh-on); color: var(--sh-on-ink); font-weight: 650;
+}
+.app .settings-page .settings-nav button.active::before {
+  content: ''; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: 3px; border-radius: var(--r-1); background: var(--accent);
+}
+.app .settings-page .settings-nav button.active svg { color: var(--accent-text, var(--accent)); }
+
+.app .settings-page .settings-body > .workspace-settings-head h1,
+.app .settings-page .settings-body > h1 { letter-spacing: -.035em; font-weight: 700; color: var(--text-strong); }
+.app .settings-page .settings-body .setting-words { color: var(--text-muted); font-size: var(--fs-body); }
+.app .settings-page .settings-card.card {
+  border-radius: var(--r-4); border: 1px solid var(--sh-edge); box-shadow: var(--card-31-shadow); background: var(--bg-raised);
+  column-rule: 1px solid var(--sh-edge);
+}
+/* Group heads read as headings with the house's coloured mark, a rule above each later group. */
+.app .settings-page .settings-card h3 {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-1); padding-top: var(--space-2);
+  font-size: var(--fs-md); font-weight: 700; letter-spacing: -.005em; color: var(--text-strong);
+}
+.app .settings-page .settings-card h3::before {
+  content: ''; width: .4375rem; height: .4375rem; border-radius: 50%; flex: none; background: var(--accent);
+  outline: 3px solid color-mix(in oklab, var(--accent) 16%, transparent);
+}
+.app .settings-page .settings-card > h3:first-child { margin-top: 0; padding-top: 0; }
+.app .settings-page .settings-card .setting-row { border-bottom-color: color-mix(in oklab, var(--border) 60%, transparent); transition: background-color .12s ease; }
+.app .settings-page .settings-card .setting-row:hover { background: var(--sh-hover); }
+.app .settings-page .setting-title { font-weight: 600; color: var(--text-strong); }
+.app .settings-page .setting-hint { color: var(--text-muted); line-height: 1.45; }
+.app .settings-page .settings-card .set-more { border-radius: var(--r-2); }
+.app .settings-page .settings-card .set-more:hover { background: var(--sh-hover); }
+.app .settings-page .link-button { font-weight: 600; color: var(--accent-text, var(--accent)); }
+/* The account's line wraps whole words in a narrow bar, never cut. */
+.app .side .acct-chip-words { min-width: 0; }
+.app .side .acct-chip-sub { white-space: normal; overflow-wrap: break-word; line-height: 1.3; }
+/* The group's icon tile beside its name (Settings.tsx), the same tile every room's head wears. */
+.app .settings-page .workspace-settings-head:has(> .set-head-icon) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3);
+}
+.app .settings-page .workspace-settings-head:has(> .set-head-icon) > :not(.set-head-icon, h1) { grid-column: 1 / -1; }
+.app .settings-page .set-head-icon {
+  display: inline-grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: var(--r-3);
+  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 16%, var(--bg-raised)), color-mix(in oklab, var(--accent) 6%, var(--bg-raised)));
+  color: var(--accent-text, var(--accent)); border: 1px solid color-mix(in oklab, var(--accent) 18%, transparent); box-shadow: var(--sh-raise);
+}
+
+/* A group with a single thing to do (Teams signed out, Connect an AI, Publish with no sites) reads as one
+   intentional panel with a soft green wash, not a lone row in a big empty card. */
+.app .settings-page .settings-card:not(:has(.setting-row ~ .setting-row, .setting-row ~ * .setting-row, .ai-presets, .set-mores)):has(.setting-row) {
+  padding: var(--space-5) var(--space-5);
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in oklab, var(--accent) 9%, transparent) 0%, transparent 60%),
+    var(--bg-raised);
+}
+.app .settings-page .settings-card:not(:has(.setting-row ~ .setting-row, .setting-row ~ * .setting-row, .ai-presets, .set-mores)):has(.setting-row) .setting-title { font-size: var(--fs-card); letter-spacing: -.01em; }
+.app .settings-page .settings-card:not(:has(.setting-row ~ .setting-row, .setting-row ~ * .setting-row, .ai-presets, .set-mores)):has(.setting-row) .setting-row:hover { background: transparent; }
+
+/* AI: the providers to add are raised tiles that lift on hover, the plus in a green tile. */
+.app .settings-page .ai-presets { gap: var(--space-2); }
+.app .settings-page .ai-preset {
+  border-radius: var(--r-3); border: 1px solid var(--sh-edge); background: var(--bg-raised); box-shadow: var(--sh-raise);
+  padding: var(--space-3) var(--space-4); text-align: left;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.app .settings-page .ai-preset:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--border-strong)); box-shadow: var(--sh-raise-hover); transform: translateY(-1px); }
+.app .settings-page .ai-preset strong { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-body); color: var(--text-strong); }
+.app .settings-page .ai-preset strong svg {
+  width: 1.25rem; height: 1.25rem; padding: var(--space-0); border-radius: var(--r-1);
+  background: color-mix(in oklab, var(--accent) 14%, transparent); color: var(--accent-text, var(--accent));
+}
+.app .settings-page .ai-preset span { color: var(--text-muted); font-size: var(--fs-small); line-height: 1.45; }
+.app .settings-page .ai-add-lead { font-size: var(--fs-md); font-weight: 650; color: var(--text-strong); }
+
+/* Packs use the whole width on a wide window: three columns of pack cards instead of two beside a blank strip.
+   Each pack card lifts on hover; an enabled one carries the green edge. */
+.app .settings-page .settings-card[data-section='packs'] { max-inline-size: none; }
+.app .settings-page .settings-card[data-section='packs'] .ms-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); }
+.app .settings-page .settings-card[data-section='packs'] .packrow {
+  border-color: var(--sh-edge); background: var(--bg-raised); box-shadow: var(--sh-raise);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.app .settings-page .settings-card[data-section='packs'] .packrow:hover { border-color: var(--border-strong); box-shadow: var(--sh-raise-hover); }
+.app .settings-page .settings-card[data-section='packs'] .packrow.is-on { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); box-shadow: var(--sh-row-edge); }
+
+/* polish (9 Dec 2026): a switch that is on wears the accent (the leaf green by default), not the black of a primary
+   button — on reads as "on", and it matches the selected chips, the today line and the side bar's selected row. */
+:root:root input[type='checkbox'].switch:checked { background: var(--accent); }
+:root:root .switch:not(input):not(.off) { background: var(--accent); }
+
+/* polish: Keyboard shortcuts — the keys never shorten to "Ctrl+Alt+…"; a long command name wraps instead. */
+.settings-page .keys-row .keys-combo { flex: none; max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
+.settings-page .keys-row .keys-combo > kbd { max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
+.settings-page .keys-row .keys-name { overflow-wrap: anywhere; line-height: 1.35; padding-block: var(--space-1); }
+
+/* polish: the pack parts on Today (Publications, Health) read like their neighbour "Weekly update due" inside the
+   same card — the 16.5 px heading with its coloured dot, no box of their own inside the card. */
+:root .td-view .td-look-items .tm-modules > :is(.pb-today-card, .tm-card) {
+  padding: var(--space-2) 0 var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.td-view .td-look-items .tm-modules .pb-today-card { --td-mark: var(--tone-wait); }
+.td-view .td-look-items .tm-modules .hl-today { --td-mark: var(--tone-ok); }
+.td-view .td-look-items .tm-modules :is(.pb-today-head, .tm-card-head) { gap: var(--space-2); margin-bottom: var(--space-2); }
+.td-view .td-look-items .tm-modules :is(.pb-today-head > .pb-mark, .tm-card-head > .hl-mark) { display: none; }
+.td-view .td-look-items .tm-modules :is(.pb-today-head, .tm-card-head)::before {
+  content: ''; width: .5rem; height: .5rem; border-radius: 50%; flex: none;
+  background: var(--td-mark); outline: 4px solid color-mix(in oklab, var(--td-mark) 18%, transparent);
+}
+.td-view .td-look-items .tm-modules :is(.pb-today-head h2, .tm-card-head .tm-card-title) {
+  font-size: var(--fs-reading); font-weight: 650; letter-spacing: -.01em; color: var(--text-strong, var(--text));
+}
+
+/* polish 2 (9 Dec 2026) ─────────────────────────────────────────────────────────────────────────────────────────
+   The media viewer says where the file is used and leads into Assets (audit #39). */
+.media-uses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+.media-uses-head { font-weight: 600; color: var(--text-faint); }
+.media-uses .ln-link { display: inline-flex; align-items: center; gap: var(--space-1); }
+.media-uses-more { color: var(--text-faint); }
+.media-uses-assets { margin-left: auto; }
+/* An asset's folder and tags lead somewhere (audit #38). */
+.as-d-where .as-d-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: inherit;
+  text-align: left;
+}
+.as-d-tagged {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-faint);
+}
+/* Settings › Account and plan, signed out: the three "what an account is for" tiles fill the card instead of
+   stopping at the content width with a third of the card empty on a wide window. */
+@container settings (min-width: 1400px) {
+  .acct-page:not(.is-in) { max-width: none; }
+}
+
+/* polish 3 (10 Dec 2026): keyboard. A page's heading takes focus when the page opens (lib/pageLanding.ts): the ring
+   shows only for the keyboard, hugging the words. Search boxes show the house focus ring (var(--focus)), as Tasks,
+   Files and Settings already do; the soft halo alone was too faint to find. */
+.nv-page-title:focus { outline: none; }
+.nv-page-title:focus-visible,
+h1[tabindex='-1']:focus-visible { width: fit-content; max-width: 100%; outline: 2px solid var(--focus); outline-offset: var(--space-1); border-radius: var(--r-2); }
+.app .searchbox:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* The Graph's canvas takes the arrow keys but showed no sign of focus: its frame wears the ring instead. */
+.bg:has(> .bg-canvas:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* A squeezed top bar (a narrow pop-out or pane) keeps the search as its icon alone, as kit.css means: the raised
+   key cap above came back over it and sat clipped half out of a 40 px button. */
+.app .topbar.is-squeezed .top-search { padding: var(--space-2) 0; justify-content: center; }
+.app .topbar.is-squeezed .top-search :is(kbd, .clip) { display: none; }

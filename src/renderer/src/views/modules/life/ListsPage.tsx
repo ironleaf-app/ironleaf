@@ -41,6 +41,12 @@ export function countWords(l: ListRecord): string {
 export const setItem = (l: { path: string }, i: ListItem, values: Record<string, unknown>) => saved(call<string | null>('set-item', l.path, i.row, i.title, values));
 export const addItem = (l: { path: string }, values: Record<string, string>) => workDid(call<string>('add-item', l.path, values)).then((r) => r !== null);
 
+/** A list started in one click (3.1 rooms 2: the empty room's starters), then opened so its first item can go in. */
+export async function startList(name: string, kind: ListKind): Promise<void> {
+  const rel = await workDid(call<string>('add-list', { name, kind }), `Started ${name}.`);
+  if (rel) openList(rel);
+}
+
 export function newList(prefill: { kind?: ListKind; name?: string } = {}): void {
   openRecordForm({
     title: 'New list',

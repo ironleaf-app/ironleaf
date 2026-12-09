@@ -29,8 +29,11 @@ export interface ReviewItem {
   id: string;
   words: string;
   detail?: string;
-  /** A note to open, or a file in the project's folder. */
-  open?: { note: string } | { file: string };
+  /** A note to open, a file in the project's folder, or a line of the project's page ("next:2", "decisions:0",
+   *  "due"; '' for the page's top). 3.1 links (9 Dec 2026): every row leads somewhere. */
+  open?: { note: string } | { file: string } | { item: string };
+  /** The person it names (a step's who), so the row can open their page. */
+  who?: string;
 }
 
 export type ProposalKind = 'health' | 'update' | 'move' | 'status' | 'next';
@@ -118,18 +121,18 @@ export function draftReview(sources: ReviewSource[], { now = new Date(), days = 
     // ── What changed ──────────────────────────────────────────────────────────────────────────────────────────────
     const before = new Map((was?.next ?? []).map((s) => [sameWhat(s.what), s]));
     const ticked = was ? p.next.filter((s) => s.done && !before.get(sameWhat(s.what))?.done) : [];
-    for (const s of ticked) add(changed, 'ticked', { words: `Done: ${s.what}`, ...(s.who ? { detail: s.who } : {}) });
+    for (const s of ticked) add(changed, 'ticked', { words: `Done: ${s.what}`, ...(s.who ? { detail: s.who, who: s.who } : {}), open: { item: `next:${p.next.indexOf(s)}` } });
     const added = was ? p.next.filter((s) => !s.done && !before.has(sameWhat(s.what))) : [];
-    for (const s of added) add(changed, 'added', { words: `New next step: ${s.what}`, ...(s.who || s.when ? { detail: [s.who, s.when ? `by ${s.when}` : ''].filter(Boolean).join(' · ') } : {}) });
-    if (was && was.health !== p.health && (was.health || p.health)) add(changed, 'health', { words: `Health: ${cap(was.health) || 'not set'} → ${cap(p.health) || 'not set'}` });
-    if (was && was.status !== p.status && (was.status || p.status)) add(changed, 'status', { words: `Status: ${cap(was.status) || 'not set'} → ${cap(p.status) || 'not set'}` });
-    if (was && was.progress !== p.progress && typeof p.progress === 'number') add(changed, 'progress', { words: `Progress: ${typeof was.progress === 'number' ? `${was.progress}%` : 'not set'} → ${p.progress}%` });
-    for (const u of p.updates) if (inWeek(readDay(u.date, now))) add(changed, 'update', { words: u.what, detail: [u.date, u.from ? `from ${u.from}` : ''].filter(Boolean).join(' · ') });
-    for (const d of p.decisions) if (inWeek(readDay(d.date, now))) add(changed, 'decision', { words: `Decided: ${d.what}`, ...(d.date ? { detail: d.date } : {}) });
+    for (const s of added) add(changed, 'added', { words: `New next step: ${s.what}`, ...(s.who || s.when ? { detail: [s.who, s.when ? `by ${s.when}` : ''].filter(Boolean).join(' · ') } : {}), ...(s.who ? { who: s.who } : {}), open: { item: `next:${p.next.indexOf(s)}` } });
+    if (was && was.health !== p.health && (was.health || p.health)) add(changed, 'health', { words: `Health: ${cap(was.health) || 'not set'} → ${cap(p.health) || 'not set'}`, open: { item: '' } });
+    if (was && was.status !== p.status && (was.status || p.status)) add(changed, 'status', { words: `Status: ${cap(was.status) || 'not set'} → ${cap(p.status) || 'not set'}`, open: { item: '' } });
+    if (was && was.progress !== p.progress && typeof p.progress === 'number') add(changed, 'progress', { words: `Progress: ${typeof was.progress === 'number' ? `${was.progress}%` : 'not set'} → ${p.progress}%`, open: { item: '' } });
+    p.updates.forEach((u, ui) => inWeek(readDay(u.date, now)) && add(changed, 'update', { words: u.what, detail: [u.date, u.from ? `from ${u.from}` : ''].filter(Boolean).join(' · '), open: { item: `updates:${ui}` } }));
+    p.decisions.forEach((d, di) => inWeek(readDay(d.date, now)) && add(changed, 'decision', { words: `Decided: ${d.what}`, ...(d.date ? { detail: d.date } : {}), open: { item: `decisions:${di}` } }));
     const oldRisks = new Set((was?.risks ?? []).map((r) => sameWhat(r.what)));
     for (const r of p.risks) {
-      if (r.closed && inWeek(readDay(r.closedOn, now))) add(changed, 'risk-closed', { words: `Risk closed: ${r.what}` });
-      else if (was && !r.closed && !oldRisks.has(sameWhat(r.what))) add(changed, 'risk-new', { words: `New risk: ${r.what}`, ...(r.level ? { detail: cap(r.level) } : {}) });
+      if (r.closed && inWeek(readDay(r.closedOn, now))) add(changed, 'risk-closed', { words: `Risk closed: ${r.what}`, open: { item: 'risks' } });
+      else if (was && !r.closed && !oldRisks.has(sameWhat(r.what))) add(changed, 'risk-new', { words: `New risk: ${r.what}`, ...(r.level ? { detail: cap(r.level) } : {}), open: { item: 'risks' } });
     }
     for (const a of (src.activity ?? []).filter((x) => x.modified >= fromMs).sort((a, b) => b.modified - a.modified)) add(changed, 'activity', { words: `Task: ${a.title}`, ...(a.status ? { detail: cap(a.status) } : {}), open: { note: a.path } });
     for (const n of (src.notes ?? []).filter((x) => x.modified >= fromMs).sort((a, b) => b.modified - a.modified)) add(changed, 'note', { words: `Note: ${n.title}`, open: { note: n.path } });
@@ -147,23 +150,23 @@ export function draftReview(sources: ReviewSource[], { now = new Date(), days = 
       }
     for (const { step, day } of overdue) {
       const late = daysBetween(day, today);
-      add(slipped, 'overdue', { words: `${step.what}`, detail: [step.who, `was due ${dayWords(day, now)} (${late === 1 ? 'yesterday' : `${late} days ago`})`].filter(Boolean).join(' · ') });
+      add(slipped, 'overdue', { words: `${step.what}`, detail: [step.who, `was due ${dayWords(day, now)} (${late === 1 ? 'yesterday' : `${late} days ago`})`].filter(Boolean).join(' · '), ...(step.who ? { who: step.who } : {}), open: { item: `next:${p.next.indexOf(step)}` } });
     }
     if (was)
       for (const s of p.next) {
         const old = before.get(sameWhat(s.what));
         const a = old && stepDay(old, now);
         const b = stepDay(s, now);
-        if (!s.done && a && b && b.getTime() > a.getTime()) add(slipped, 'moved', { words: `${s.what}`, detail: `moved from ${dayWords(a, now)} to ${dayWords(b, now)}` });
+        if (!s.done && a && b && b.getTime() > a.getTime()) add(slipped, 'moved', { words: `${s.what}`, detail: `moved from ${dayWords(a, now)} to ${dayWords(b, now)}`, open: { item: `next:${p.next.indexOf(s)}` } });
       }
     const due = readDay(p.due, now);
     const dueWas = readDay(was?.due, now);
-    if (due && dueWas && due.getTime() > dueWas.getTime()) add(slipped, 'due-moved', { words: 'The project’s due date moved', detail: `from ${dayWords(dueWas, now)} to ${dayWords(due, now)}` });
-    if (!done && due && due.getTime() < today.getTime()) add(slipped, 'due-passed', { words: `The project was due ${dayWords(due, now)}`, detail: `${plural(daysBetween(due, today), 'day')} ago, still ${p.status ?? 'open'}` });
-    for (const d of p.dates) {
+    if (due && dueWas && due.getTime() > dueWas.getTime()) add(slipped, 'due-moved', { words: 'The project’s due date moved', detail: `from ${dayWords(dueWas, now)} to ${dayWords(due, now)}`, open: { item: 'due' } });
+    if (!done && due && due.getTime() < today.getTime()) add(slipped, 'due-passed', { words: `The project was due ${dayWords(due, now)}`, detail: `${plural(daysBetween(due, today), 'day')} ago, still ${p.status ?? 'open'}`, open: { item: 'due' } });
+    p.dates.forEach((d, i) => {
       const day = readDay(d.when, now);
-      if (day && inWeek(day) && day.getTime() < today.getTime() && !/done|met|complete|achieved|held|signed|passed ok|✓/i.test(d.status ?? '')) add(slipped, 'date', { words: `Key date passed: ${d.what}`, detail: `${dayWords(day, now)}${d.status ? ` · ${d.status}` : ''}` });
-    }
+      if (day && inWeek(day) && day.getTime() < today.getTime() && !/done|met|complete|achieved|held|signed|passed ok|✓/i.test(d.status ?? '')) add(slipped, 'date', { words: `Key date passed: ${d.what}`, detail: `${dayWords(day, now)}${d.status ? ` · ${d.status}` : ''}`, open: { item: `dates:${i}` } });
+    });
 
     // ── What to chase (waiting on others, due within a week or with no day) ───────────────────────────────────────
     if (!done) {
@@ -174,7 +177,7 @@ export function draftReview(sources: ReviewSource[], { now = new Date(), days = 
       });
       for (const s of waiting.slice(0, 6)) {
         const day = stepDay(s, now);
-        add(chase, 'chase', { words: `${s.who}: ${s.what}`, detail: day ? (daysBetween(today, day) === 0 ? 'due today' : `due ${dayWords(day, now)}`) : 'no day set' });
+        add(chase, 'chase', { words: `${s.who}: ${s.what}`, detail: day ? (daysBetween(today, day) === 0 ? 'due today' : `due ${dayWords(day, now)}`) : 'no day set', ...(s.who ? { who: s.who } : {}), open: { item: `next:${p.next.indexOf(s)}` } });
       }
     }
 

@@ -16,7 +16,7 @@ export function EmptyView({ tab, closable }: { tab: TabState; closable: boolean 
   const canEdit = useApp((s) => s.canEdit);
   if (prefsNow.home) return <TodayView tab={tab} />;
   return (
-    <div className="home-view quiet">
+    <div className="home-view quiet rm31-room">
       <EmptyState
         icon="file"
         title="Nothing open"

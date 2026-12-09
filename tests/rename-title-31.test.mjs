@@ -40,11 +40,7 @@ test('the title box renames the heading before the move, and puts the caret past
   const src = readFileSync(path.join(root, 'src/renderer/src/views/NoteView.tsx'), 'utf8');
   assert.match(src, /retitleRepeatLine\(before, A\.titleOf\(path\), name\)/);
   assert.ok(src.indexOf('retitleRepeatLine(before') < src.indexOf('await A.renamePath(path, name)'));
-  // 3.0.7: 3.0.6 has no editor rule that keeps a caret out of the hidden line, so focusBodyStart moves it past itself.
-  assert.match(src, /onDone=\{\(\) => focusBodyStart\(tab\.id, path\)\}/);
-  const fb = src.slice(src.indexOf('function focusBodyStart('), src.indexOf('function InlineTitle('));
-  assert.match(fb, /firstRepeatLine\(/);
-  assert.match(fb, /view\.dispatch\(\{ selection: \{ anchor: to \+ 1 \} \}\)/);
+  assert.match(src, /onDone=\{\(\) => focusBodyStart\(tab\.id\)\}/);
   // Enter moves into the words at once (the rename is saved on leaving the box), and Escape leaves the old name.
   assert.ok(!/commit\(\)\.then\(onDone\)/.test(src), 'Enter no longer waits for the rename before moving on');
   assert.match(src, /cancelled\.current = true;\s*setValue\(bareHead\(full\)\);/);

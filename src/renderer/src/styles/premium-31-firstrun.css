@@ -1,0 +1,255 @@
+/* Ironleaf 3.1 premium layer: firstrun (9 Dec 2026). Loaded before kit.css (main.tsx). Tokens only: colours as role tones in
+   palettes.css, sizes from --fs-*, radii --r-1..4 or 50%, spacing --space-*, shadows as var(--…). */
+
+/* ── Three ways in (Today's guide, the welcome screen) ─────────────────────────────────────────────────────── */
+.fr-path {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4) var(--space-4) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--fr-tone) 22%, var(--border));
+  border-radius: var(--r-4);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in oklab, var(--fr-tone) 13%, transparent) 0%, transparent 60%),
+    var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  transition: border-color .15s ease, transform .15s ease;
+}
+.fr-path:hover { border-color: color-mix(in oklab, var(--fr-tone) 45%, var(--border)); }
+.fr-path.is-demo { --fr-tone: var(--tone-meet); }
+.fr-path.is-bring { --fr-tone: var(--tone-wait); }
+.fr-path.is-start { --fr-tone: var(--tone-ok); }
+.fr-path-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.fr-path-icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--fr-tone) 16%, var(--bg-raised));
+  color: color-mix(in oklab, var(--fr-tone) 85%, var(--text));
+}
+.fr-path-step {
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--fr-tone) 75%, var(--text-faint));
+}
+.fr-path-title { margin: var(--space-1) 0 0; font-size: var(--fs-card); font-weight: 680; letter-spacing: -.01em; color: var(--text); }
+.fr-path-words { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--text-muted, var(--text-faint)); }
+.fr-path-do { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); }
+.fr-path-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.fr-more-apps { font-size: var(--fs-small); }
+
+/* The apps as tiles: two letters, the name, and (full size) what to bring. */
+.fr-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: var(--space-2); width: 100%; }
+.fr-apps.is-compact { grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr)); gap: var(--space-1); }
+.fr-app {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.fr-apps.is-compact .fr-app { padding: var(--space-1) var(--space-2); }
+.fr-app:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); background: color-mix(in oklab, var(--accent) 6%, var(--bg-raised)); }
+.fr-app-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--r-2);
+  background: color-mix(in oklab, var(--fr-app-tone, var(--accent)) 16%, var(--bg-raised));
+  color: color-mix(in oklab, var(--fr-app-tone, var(--accent)) 85%, var(--text));
+  font-size: var(--fs-caption);
+  font-weight: 750;
+  letter-spacing: -.02em;
+}
+.fr-apps.is-compact .fr-app-mark { width: 1.6rem; height: 1.6rem; font-size: var(--fs-xs); }
+.fr-app[data-app='vault'] { --fr-app-tone: var(--tone-wait); }
+.fr-app[data-app='notion'] { --fr-app-tone: var(--text); }
+.fr-app[data-app='evernote'] { --fr-app-tone: var(--tone-ok); }
+.fr-app[data-app='logseq'] { --fr-app-tone: var(--tone-meet); }
+.fr-app[data-app='apple'] { --fr-app-tone: var(--tone-due); }
+.fr-app[data-app='onenote'] { --fr-app-tone: var(--tone-wait); }
+.fr-app[data-app='keep'] { --fr-app-tone: var(--tone-due); }
+.fr-app[data-app='roam'] { --fr-app-tone: var(--tone-risk); }
+.fr-app[data-app='readwise'] { --fr-app-tone: var(--tone-late); }
+.fr-app-words { display: flex; flex-direction: column; min-width: 0; }
+.fr-app-name { font-size: var(--fs-small); font-weight: 600; overflow-wrap: break-word; }
+.fr-app-what { font-size: var(--fs-caption); color: var(--text-faint); overflow-wrap: break-word; }
+
+/* ── Today's first-run guide: the three ways in | five small steps ─────────────────────────────────────────── */
+.fr-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  gap: var(--space-4);
+  align-items: stretch;
+  margin-bottom: var(--space-4);
+}
+@media (max-width: 1300px) { .fr-guide { grid-template-columns: minmax(0, 1fr); } }
+.fr-guide-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.fr-guide-head h2 { margin: 0; font-size: var(--fs-section); font-weight: 700; letter-spacing: -.015em; color: var(--text); }
+.fr-guide-head .home-setup-lead { margin: var(--space-1) 0 0; font-size: var(--fs-md); color: var(--text-faint); }
+.fr-paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); flex: 1; }
+@media (max-width: 1100px) { .fr-paths { grid-template-columns: minmax(0, 1fr); } }
+
+.fr-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.fr-steps-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.fr-steps-head h3 { margin: 0; font-size: var(--fs-reading); font-weight: 650; color: var(--text); }
+.fr-steps-count { font-size: var(--fs-caption); font-weight: 600; color: var(--text-faint); }
+.fr-steps-bar { height: .375rem; border-radius: var(--r-1); background: color-mix(in oklab, var(--tone-ok) 14%, var(--bg-raised)); overflow: hidden; }
+.fr-steps-bar > span { display: block; height: 100%; min-inline-size: .375rem; border-radius: var(--r-1); background: var(--tone-ok); transition: inline-size .3s ease; }
+.fr-steps .home-setup-card { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.fr-steps .home-setup-card .trow { min-height: 2.6rem; padding: var(--space-1) 0; gap: var(--space-2); border-radius: 0; background: none; }
+.fr-steps .home-setup-card .trow + .trow { border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent); }
+.fr-steps .home-setup-card .trow .t { font-size: var(--fs-md); }
+.fr-steps .home-setup-card .trow .meta { font-size: var(--fs-caption); color: var(--text-faint); }
+.fr-steps .home-setup-card .trow.is-done .t { color: var(--text-faint); text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--text-faint) 50%, transparent); }
+.fr-steps .check.done { background: var(--tone-ok); border-color: var(--tone-ok); color: var(--workspace-paper); }
+.fr-hide { align-self: flex-start; margin-top: auto; font-size: var(--fs-small); color: var(--text-faint); }
+
+/* ── The demo's line on Today ──────────────────────────────────────────────────────────────────────────────── */
+.fr-demo-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--tone-meet) 35%, var(--border));
+  border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--tone-meet) 8%, var(--bg-raised));
+  box-shadow: var(--card-31-shadow);
+}
+.fr-demo-icon { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: color-mix(in oklab, var(--tone-meet) 18%, var(--bg-raised)); color: var(--tone-meet); }
+.fr-demo-words { flex: 1; min-width: 0; font-size: var(--fs-md); color: var(--text); }
+.fr-demo-actions { display: flex; gap: var(--space-2); flex: none; }
+@media (max-width: 900px) { .fr-demo-banner { flex-wrap: wrap; } }
+
+/* ── The welcome screen (no vault open) ────────────────────────────────────────────────────────────────────── */
+.welcome.fr-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  min-height: 100vh;
+  max-width: none;
+  margin: 0;
+  padding: var(--space-6) var(--space-5);
+  text-align: left;
+  background:
+    radial-gradient(70% 55% at 50% 0%, color-mix(in oklab, var(--accent) 14%, transparent) 0%, transparent 70%),
+    var(--bg);
+}
+.fr-welcome-head { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
+.fr-welcome-mark {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--r-4);
+  background: var(--workspace-ink);
+  color: var(--workspace-paper);
+  box-shadow: var(--hero-shadow);
+}
+.welcome.fr-welcome h1 { margin: var(--space-1) 0 0; font-size: var(--fs-display); font-weight: 750; letter-spacing: -.03em; }
+.fr-welcome-tag { max-width: 34rem; margin: 0; font-size: var(--fs-reading); line-height: 1.5; color: var(--text-faint); }
+.fr-welcome-error { max-width: 46rem; padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in oklab, var(--tone-late) 40%, var(--border)); border-radius: var(--r-3); background: color-mix(in oklab, var(--tone-late) 7%, var(--bg-raised)); }
+.fr-welcome-error p { margin: 0; }
+.fr-paths.is-welcome { width: min(100%, 72rem); flex: none; }
+.welcome.fr-welcome .fr-path { padding: var(--space-5); }
+.welcome.fr-welcome .fr-path-do > .button { width: auto; }
+.welcome.fr-welcome .recent { width: min(100%, 72rem); max-width: none; }
+.welcome.fr-welcome .recent h3 { font-size: var(--fs-caption); font-weight: 650; color: var(--text-faint); }
+.welcome.fr-welcome .recent .tree-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; font-size: var(--fs-small); }
+
+/* ── Import: the apps first, then the drop zone beside every way in ────────────────────────────────────────── */
+.fr-import-apps {
+  margin: var(--space-4) 0 var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background:
+    radial-gradient(80% 120% at 100% 0%, color-mix(in oklab, var(--accent) 9%, transparent) 0%, transparent 60%),
+    var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.fr-import-apps-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-3); }
+.fr-import-apps-head h2 { margin: 0; font-size: var(--fs-card); font-weight: 680; color: var(--text); }
+.fr-import-apps-head span { font-size: var(--fs-small); color: var(--text-faint); }
+.fr-import-apps .fr-apps { grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+.fr-import-grid { display: grid; grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr); gap: var(--space-4); align-items: start; }
+@media (max-width: 1200px) { .fr-import-grid { grid-template-columns: minmax(0, 1fr); } }
+.fr-import-side { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.fr-import-side .im-drop { margin: 0; }
+.fr-import-ways .glabel, .fr-import-last .glabel { margin: 0 0 var(--space-1); }
+
+/* Import, done: what came in as four numbers, then where to go next. */
+.fr-import-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: var(--space-3); }
+.fr-import-stat { display: flex; flex-direction: column; gap: var(--space-0); padding: var(--space-2) var(--space-3); border-radius: var(--r-3); background: color-mix(in oklab, var(--tone-ok) 9%, var(--bg-raised)); }
+.fr-import-stat strong { font-size: var(--fs-section); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.fr-import-stat span { font-size: var(--fs-caption); color: var(--text-faint); }
+.fr-import-stat.is-zero { background: color-mix(in oklab, var(--border) 30%, var(--bg-raised)); }
+.fr-import-stat.is-zero strong { color: var(--text-faint); }
+.fr-import-next { display: inline-flex; gap: var(--space-2); margin-right: auto; }
+
+/* ── Today: no card that draws with nothing in it ──────────────────────────────────────────────────────────── */
+/* More for today, open, is a heading over the cards it holds, never a card of its own (it read as an empty card). */
+.td-view .td-section.td-else:not(.is-shut) {
+  padding: var(--space-2) var(--space-2) 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+.td-view .td-section.td-else:not(.is-shut) > .td-section-head { padding: 0; }
+.td-view .td-section.td-else:not(.is-shut) h2 { font-size: var(--fs-small); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--text-faint); }
+.td-view .td-section.td-else:not(.is-shut) h2::before { display: none; }
+/* A section left with nothing to say draws nothing. */
+.td-view .td-section:empty,
+.td-view .td-needs.is-empty:not(:has(.td-look-items > *, .td-live > *)),
+.td-view .td-needs-part:not(:has(.td-look-items > *)) { display: none; }
+
+/* What the demo holds, in Today's own tones; the folder card's three promises. */
+.fr-demo-inside { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-2); padding: 0; list-style: none; }
+.fr-demo-inside li {
+  display: inline-flex; align-items: baseline; gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-2);
+  background: color-mix(in oklab, var(--fr-chip) 12%, var(--bg-raised));
+  color: color-mix(in oklab, var(--fr-chip) 70%, var(--text));
+  font-size: var(--fs-caption); font-weight: 550;
+}
+.fr-demo-inside li strong { font-weight: 750; }
+.fr-demo-inside .is-late { --fr-chip: var(--tone-late); }
+.fr-demo-inside .is-due { --fr-chip: var(--tone-due); }
+.fr-demo-inside .is-meet { --fr-chip: var(--tone-meet); }
+.fr-demo-inside .is-risk { --fr-chip: var(--tone-risk); }
+.fr-demo-inside .is-wait { --fr-chip: var(--tone-wait); }
+.fr-path-points { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-2); padding: 0; list-style: none; font-size: var(--fs-small); color: var(--text-muted, var(--text-faint)); }
+.fr-path-points li { display: flex; align-items: center; gap: var(--space-2); }
+.fr-path-points li svg { color: var(--tone-ok); flex: none; }
+.fr-welcome-mark { width: auto; height: auto; background: none; box-shadow: none; border-radius: var(--r-4); filter: drop-shadow(0 10px 18px color-mix(in oklab, var(--workspace-ink) 35%, transparent)); }
+/* 3.1: the page is the apps strip across the top, then its own two columns (drop zone | every way in). */
+.nv-page-scroll > .nv-page.im-page { display: block; }
+.nv-page-scroll > .nv-page.im-page > * { grid-column: auto; }
+.fr-import-side .im-drop { position: sticky; top: var(--space-4); }

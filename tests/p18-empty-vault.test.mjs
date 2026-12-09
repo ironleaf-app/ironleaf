@@ -24,8 +24,12 @@ test('PageHead hides a zero count itself, so no page shows "Notes 0"', () => {
 test('Tasks shows its open pill only past zero, as late and today already do', () => {
   const src = read('src/renderer/src/views/TasksView.tsx');
   // 5 Nov 2026, status in plain words: the pills read plain (is-plain), never filled slate; the zero rule stands.
-  assert.ok(src.includes('{leadOpen > 0 && <span className="pill is-plain is-muted">{leadOpen} open</span>}'), 'the open pill hides at zero');
-  assert.ok(src.includes('{leadLate > 0 &&') && src.includes('{leadToday > 0 &&'), 'late and today hide at zero too');
+  // 3.1 (10 Dec 2026): the Tasks head became a pulse (ca80d790): at zero the open pill gives way to the words
+  // "Nothing open", and late/today became fixed jump buttons whose zero is marked is-zero (faint) while the red
+  // "late" pill shows only past zero. Still no filled zero pill anywhere in the head.
+  assert.ok(src.includes('{leadOpen > 0 ? <span className="pill is-plain is-muted">{leadOpen} open</span> : <span>Nothing open</span>}'), 'the open pill hides at zero');
+  assert.ok(src.includes("{ id: 'late', n: leadLate,") && src.includes("{ id: 'today', n: leadToday,"), 'late and today ride on the pulse');
+  assert.ok(src.includes("${p.n ? '' : ' is-zero'}") && src.includes("p.id === 'late' && p.n > 0 ? <span className=\"pill is-plain is-attention\">late</span>"), 'a zero stat reads faint, and the late pill shows only past zero');
   // t249: Tasks is one view — the board, its switch and its columns are gone, so no column keeps a
   // zero there; the zero rule stands on the pills above.
   assert.ok(!src.includes('col.items.length'), 'no board columns left on Tasks to count');

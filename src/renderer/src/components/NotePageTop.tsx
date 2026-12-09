@@ -17,6 +17,20 @@ import { openMenu, type MenuItem } from './Menu';
 import { pickFile } from './Pickers';
 import { LevelChip, pickLevel, plainlyOpen, type LiveNote } from './LevelPicker';
 import { isEnterKey } from '../lib/enterKey';
+import { openInRoom, roomOfPath } from '../state/modules';
+import { whereOf } from '../lib/openRules';
+
+/** A record note leads back to its room (3.1 links): a trip to Travel, an album to Memories, a goal to Goals. */
+function RoomPill({ path }: { path: string }) {
+  const room = roomOfPath(path);
+  if (!room) return null;
+  return (
+    <button type="button" className="page-type ln-room" title={`Open it in ${room.name} (Ctrl+click: in a new tab)`} onClick={(e) => void openInRoom(path, whereOf(e))}>
+      <Icon name="forward" size={13} />
+      <span>Open in {room.name}</span>
+    </button>
+  );
+}
 
 // Checked when the app is built: every icon a note can wear is one the app draws.
 const PAGE_ICONS = LINE_ICONS satisfies readonly IconName[];
@@ -258,6 +272,7 @@ export function NotePageTop({ path, text, canEdit, onChange }: TopProps) {
             <span>{type.name}</span>
           </span>
         ))}
+      <RoomPill path={path} />
       <LevelChip path={path} live={live} />
       {picking && (
         <IconPicker

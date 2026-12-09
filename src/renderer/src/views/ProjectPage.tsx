@@ -10,6 +10,7 @@ import { projectOwnsFolder } from '../../../shared/project-file';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isOwnName } from '../components/plan/plan';
+import { RecordScope } from '../components/RecordScope';
 import { isFinished } from '../../../shared/finished';
 import { parseSayOverride, projectStanding, standingLine } from '../../../shared/project-standing';
 import { weekdayDate } from '../../../shared/due-words';
@@ -49,6 +50,7 @@ import { hubModel, itemKey, type ItemRef } from '../../../shared/project-hub';
 import { isoDay, todayDay } from '../../../shared/timeline';
 import { PROP_STATUS_WORDS, propStatus, propStatusEdits, type PropStatus } from '../../../shared/projects-87';
 import { PageProps } from '../components/PageHead';
+import { ProjectRoomsGoals } from './modules/RoomLinks';
 import { PublishedMark } from '../components/PublishedMark';
 import { BoardSkeleton, PageError, PageLoading, Skel } from '../components/PageStates';
 
@@ -67,6 +69,7 @@ import { PortableExportDialog } from '../components/PortableExport';
 import { openHubItem, type OpenContext } from './project/hubOpen';
 
 import { ProjectChecksBanner } from './project/ProjectChecks';
+import { NextStepLine, ProjectPulse } from './project/ProjectPulse';
 import { PROJECT_TABS, isProjectTabId, moveProjectMemory, sectionForTab, useProjectMemory, useProjectMemoryReady, type FolioSection, type ProjectTabId } from './project/memory';
 import { PageTabs, TabFind, usePageTabs } from '../components/PageTabs';
 import { ActivitySection, DecisionsSection, FolioEmpty, KeyDatesSection, MoneySection, NotesSection, OverviewSection, PeopleSection, QuestionsSection, RisksSection, TabbedOn, UpdatesSection, WaitingSection, WhatsNextSection, attachProjectFiles, canAttachHere, chooseProjectFolder, folioEmptySections, needsFolderChoice, ownOpen, startSection, tabCounts, tabStarter, type TabsCtx } from './project/ProjectTabs87';
@@ -154,6 +157,8 @@ function tabForKey(key: string, id: FolioSection | null, hub: TabsCtx['hub']): P
 
 /** Which folio section holds an opened-at line ("dates:2", "next:0", "due"); null is the top of the page. */
 function sectionForKey(key: string): FolioSection | null {
+  // A tab by name (3.1 links, A.openProjectAt): risks, decisions, notes, questions, waiting, people and the rest.
+  if (key !== 'overview' && isProjectTabId(key)) return key as FolioSection;
   const head = key.split(':')[0];
   if (head === 'next' || head === 'run') return 'whats-next';
   if (head === 'dates') return 'key-dates';
@@ -589,6 +594,18 @@ function ProjectShell({
   // Read more only when something actually hides (n3, 6 Nov 2026: it showed at 3456 where the lead fit whole):
   // more lines below the lead, or the lead overflowing its two-line clamp — measured, never guessed by length.
   const leadRef = useRef<HTMLSpanElement>(null);
+  // 3.1 (9 Dec 2026): the hero scrolls away and the standing line and tabs stay fixed, so the head never eats the
+  // window while reading a tab. The head sticks at minus the hero's own height, measured as it changes.
+  const heroWatch = useRef<ResizeObserver | null>(null);
+  const heroRef = useCallback((el: HTMLDivElement | null) => {
+    heroWatch.current?.disconnect();
+    heroWatch.current = null;
+    const head = el?.parentElement;
+    if (!el || !head) return;
+    const ro = new ResizeObserver(() => head.style.setProperty('--pj-hero-h', `${el.offsetHeight}px`));
+    ro.observe(el);
+    heroWatch.current = ro;
+  }, []);
   const [leadClipped, setLeadClipped] = useState(false);
   useEffect(() => {
     if (leadMore) return;
@@ -755,6 +772,10 @@ function ProjectShell({
       if (value === null || !value.trim()) return;
       await edit({ kind: 'prop', key: key.trim().toLowerCase().replace(/\s+/g, '_'), value: value.trim() });
     })().catch(showError);
+  const progressMenuItems = (): MenuItem[] => [
+    ...[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((n) => ({ label: `${n}%`, checked: p.progress === n, run: () => void set('progress', n) })),
+    ...(typeof p.progress === 'number' ? [{ separator: true } as const, { label: 'Clear progress', run: () => void set('progress', null) }] : []),
+  ];
   const fieldsMenuItems = (): MenuItem[] => {
     const items: MenuItem[] = [
       { label: 'Page layout', icon: 'layers' as const, submenu: layoutMenuItems(view, edit) },
@@ -810,7 +831,9 @@ function ProjectShell({
                     {initials(p.owner)}
                   </i>
                 )}
-                <Inline compact value={p.owner ?? ''} label="Owner" placeholder="Add an owner" quiet={!canEdit} suggest={people} onSave={(v) => set('owner', v)} />
+                <RecordScope at={p.owner ? { type: 'person', name: p.owner } : null}>
+                  <Inline compact value={p.owner ?? ''} label="Owner" placeholder="Add an owner" quiet={!canEdit} suggest={people} onSave={(v) => set('owner', v)} />
+                </RecordScope>
               </span>
             ),
           } as { k: string; v: React.ReactNode },
@@ -982,6 +1005,8 @@ function ProjectShell({
               {elsewhere && <FolderHere path={path} place={elsewhere} onDone={onFolderHere} />}
               <div style={{ marginLeft: 54 }}>
                 <PageProps facts={facts} />
+                {/* The rooms it belongs to and the goals that name it, both ways (3.1 rooms 2, link audit #35). */}
+                <ProjectRoomsGoals path={path} />
                 {canEdit && (
                   <button className="w2a-addfact" onClick={addFact} title="Add a fact of your own">
                     <span className="k">+ Add a fact</span>
@@ -1003,7 +1028,8 @@ function ProjectShell({
                   until asked (one quiet Read more; the words unchanged, still edited where they sit). The status
                   line is gone with the pill back: owner and due date live in the status band below (and Facts), each
                   shown once. */}
-              <div className="nv-hero" key={path}>
+              <div className="nv-hero" key={path} data-look="31" data-tone={tone} ref={heroRef}>
+                <div className="pj-hero-words">
                 <div className="w2a-phead">
                   <span className={`gtile ${tileTint}`} aria-hidden="true">◧</span>
                   <h1 className="w2a-title" style={{ margin: 0 }}>
@@ -1029,6 +1055,17 @@ function ProjectShell({
                     )}
                   </div>
                 )}
+                {!isFinished(p.status) && <NextStepLine next={hub.next} onOpen={() => hub.next && void openHubItem(openCtx, hub.next.ref)} />}
+                </div>
+                {/* 3.1 (9 Dec 2026): the pulse, as Today's banner has it: how far, how long, what waits, each a way in. */}
+                <ProjectPulse
+                  progress={typeof p.progress === 'number' ? p.progress : undefined}
+                  due={p.due}
+                  finished={isFinished(p.status)}
+                  counts={{ next: counts['whats-next'] ?? 0, late: hub.plan.late.length, waiting: counts.waiting ?? 0, risks: counts.risks ?? 0, decisions: counts.decisions ?? 0 }}
+                  onProgress={(anchor) => openMenu(anchor, progressMenuItems())}
+                  onSection={(id) => goSection(id)}
+                />
               </div>
               {/* The standing, worked out from the dates (step 2): yours open and late, others open and late, the
                   next milestone. The chip above reads the one standing, as Projects home does; your own "I say"
@@ -1182,7 +1219,8 @@ function Tags({ tags, known }: { tags: string[]; known: string[] }) {
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
       {tags.map((t) => (
         <span key={t} className="minichip slate">
-          #{t}
+          {/* Every note with the tag (3.1 links), one click. */}
+          <button type="button" className="ln-link" title={`Everything tagged #${t}`} onClick={(e) => A.openTag(t, A.whereOf(e))}>#{t}</button>
           {canEdit && (
             <button style={{ border: 0, background: 'none', cursor: 'pointer', padding: '0 0 0 2px', font: 'inherit', color: 'inherit' }} title={`Take off #${t}`} aria-label={`Take off #${t}`} onClick={() => void edit({ kind: 'tags', tags: tags.filter((x) => x !== t) })}>
               ✕

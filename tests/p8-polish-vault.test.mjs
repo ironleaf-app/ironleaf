@@ -87,7 +87,8 @@ test('F8 the projects view switch is the segmented control', () => {
 test('F9 every pictured count is plain words by the title', () => {
   assert.ok(read('src/renderer/src/views/ProjectsHome.tsx').includes('nv-page-count">{openCount} open</span>'), 'projects plain');
   assert.ok(read('src/renderer/src/views/InboxPage.tsx').includes('nv-page-count">{items.length} waiting</span>'), 'inbox plain');
-  assert.ok(read('src/renderer/src/views/SharedSpacesHome.tsx').includes('nv-page-count">'), 'shared spaces plain');
+  // 3.1 (9 Dec 2026): Shared spaces has the one room head; its count is PageHead's plain count by the title.
+  assert.ok(read('src/renderer/src/views/SharedSpacesHome.tsx').includes("count={items && items.length > 0 ? (items.length === 1 ? '1 space' : `${items.length} spaces`) : null}"), 'shared spaces plain');
   const meet = read('src/renderer/src/views/modules/work/MeetingsPage.tsx');
   // (suite-green, 4 Nov 2026: the empty-vault job guards the slot past zero — no "0 this month" beside the
   // title, as every filter and tab (p18-empty-vault pins both the guard and the rendered page); the slot and

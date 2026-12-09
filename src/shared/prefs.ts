@@ -6,6 +6,7 @@ import { captureFlowCommandId, cleanFlows, DEFAULT_FLOWS, MAX_FLOWS, type Captur
 import { INBOX_FOLDER } from './inbox';
 import { cleanModules, type ModuleSwitches } from './life-modules';
 import { plural } from './words';
+import { LOOK_IDS, type LookId } from './looks';
 
 export type ThemeChoice = 'light' | 'dark' | 'system';
 export type ViewMode = 'live' | 'source' | 'reading' | 'page';
@@ -48,6 +49,8 @@ export interface Prefs {
   accentLeaf: boolean;
   /** The whole window's size: one of src/shared/interface-size.ts's six (80% to 150%). */
   zoom: number;
+  /** Grow with the window (3.1): the chosen size times interface-size.ts autoFactor for the window's width. */
+  autoSize: boolean;
   /** How close together rows sit in the side bar, the file list, tabs and lists (5.0.0): Compact fits about a fifth more. */
   density: Density;
   /** The notes' text size in pixels. */
@@ -59,6 +62,8 @@ export interface Prefs {
   inlineTitle: boolean;
   autoPair: boolean;
   foldHeadings: boolean;
+  /** Focus writing (3.1): the block being written stays bright, the rest eases back, the caret's line glides to the middle. */
+  focusWriting: boolean;
   newNotePlace: NewNotePlace;
   newNoteFolder: string;
   /** Where pasted and dropped files go: a folder in the notes ('' is the top), or './…' next to the note. */
@@ -99,8 +104,17 @@ export interface Prefs {
   /** Folders kept out of view (the folder menu): left out of Notes, Today, the graph, Related and the chat's
    *  all-notes scope; still found by search, still opening from links. */
   quietFolders: string[];
-  /** Style files (.neuralvault/styles/*.css in the notes) switched on. */
+  /** Style snippets switched on (3.1): the names of .css files in the vault's .neuralvault/snippets/ folder, each
+   *  checked to change only looks before it loads (src/shared/css-snippets.ts). Off until switched on. */
   snippets: string[];
+  /** The vault's snippets this PC has said yes to (3.1 round 5): each `name#fingerprint`. A vault shared or synced from
+   *  elsewhere turns snippets on for itself, but this PC runs one only once its person has said yes to those exact
+   *  words here; a changed snippet needs a new yes. */
+  snippetsOkHere: string[];
+  /** The look picked from the gallery (3.1, src/shared/looks.ts): its fonts, corners and dark ground. */
+  look: LookId;
+  /** Vim keys in the editor (3.1): off by default. */
+  vimMode: boolean;
   /** Private notes lock after this many minutes unused (0: only when Ironleaf closes). */
   privateLockMinutes: number;
   /** How long Secrets and Private notes stay open after one unlock (8.2); 'strict' uses privateLockMinutes. */
@@ -155,6 +169,20 @@ export interface Prefs {
   weeklyReview: boolean;
   weeklyReviewDay: number;
   weeklyReviewTime: string;
+  /** Week, month and year notes (3.1, 9 Dec 2026; src/shared/periodic.ts): each period's folder, name format and
+   *  template, as the day note has (Settings › Home cards › Today). */
+  weeklyFolder: string;
+  weeklyFormat: string;
+  weeklyTemplate: string;
+  monthlyFolder: string;
+  monthlyFormat: string;
+  monthlyTemplate: string;
+  yearlyFolder: string;
+  yearlyFormat: string;
+  yearlyTemplate: string;
+  /** A web address pasted on its own becomes a link named by its page's title (3.1, 9 Dec 2026). Ctrl+Shift+V always
+   *  pastes it plain. */
+  pasteLinkTitles: boolean;
   // Quick capture (src/main/capture.ts, Settings › Capture).
   /** The Windows-wide keys that open the capture box, as Electron writes them ('' is off). */
   captureKey: string;
@@ -250,6 +278,7 @@ export const DEFAULT_PREFS: Prefs = {
   accent: '#357553',
   accentLeaf: true,
   zoom: 1,
+  autoSize: true,
   density: 'comfortable',
   fontSize: 16,
   defaultMode: 'live',
@@ -259,6 +288,7 @@ export const DEFAULT_PREFS: Prefs = {
   inlineTitle: true,
   autoPair: true,
   foldHeadings: true,
+  focusWriting: false,
   newNotePlace: 'root',
   newNoteFolder: '',
   attachmentsFolder: 'Attachments',
@@ -297,6 +327,16 @@ export const DEFAULT_PREFS: Prefs = {
   weeklyReview: true,
   weeklyReviewDay: 5,
   weeklyReviewTime: '15:00',
+  weeklyFolder: 'Weekly',
+  weeklyFormat: 'GGGG-[W]ww',
+  weeklyTemplate: '',
+  monthlyFolder: 'Monthly',
+  monthlyFormat: 'YYYY-MM',
+  monthlyTemplate: '',
+  yearlyFolder: 'Yearly',
+  yearlyFormat: 'YYYY',
+  yearlyTemplate: '',
+  pasteLinkTitles: true,
   fileSearch: true,
   fileSearchOff: [],
   ocrRead: true,
@@ -313,6 +353,9 @@ export const DEFAULT_PREFS: Prefs = {
   excluded: [],
   quietFolders: [],
   snippets: [],
+  snippetsOkHere: [],
+  look: 'ironleaf',
+  vimMode: false,
   captureKey: 'Control+Alt+N',
   captureNoProject: 'inbox',
   captureNoProjectChosen: false,
@@ -433,10 +476,11 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
   if (has('accent')) next.accent = typeof p.accent === 'string' && /^#[0-9a-f]{6}$/i.test(p.accent) ? p.accent : current.accent;
   if (has('accentLeaf')) next.accentLeaf = p.accentLeaf === true;
   if (has('zoom')) next.zoom = nearestSize(num(p.zoom, 0.8, 1.6, current.zoom));
+  if (has('autoSize')) next.autoSize = bool(p.autoSize, current.autoSize);
   if (has('density')) next.density = pick(p.density, ['comfortable', 'compact'] as const, current.density);
   if (has('fontSize')) next.fontSize = Math.round(num(p.fontSize, 12, 26, current.fontSize));
   if (has('defaultMode')) next.defaultMode = pick(p.defaultMode, ['live', 'source', 'reading'] as const, current.defaultMode);
-  for (const key of ['readableWidth', 'lineNumbers', 'spellcheck', 'inlineTitle', 'autoPair', 'foldHeadings', 'confirmDelete', 'wikilinks', 'showAllFiles'] as const) {
+  for (const key of ['readableWidth', 'lineNumbers', 'spellcheck', 'inlineTitle', 'autoPair', 'foldHeadings', 'focusWriting', 'confirmDelete', 'wikilinks', 'showAllFiles'] as const) {
     if (has(key)) next[key] = bool(p[key], current[key]);
   }
   if (has('newNotePlace')) next.newNotePlace = pick(p.newNotePlace, ['root', 'current', 'folder'] as const, current.newNotePlace);
@@ -468,6 +512,10 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
   if (has('weeklyReview')) next.weeklyReview = bool(p.weeklyReview, current.weeklyReview);
   if (has('weeklyReviewDay')) next.weeklyReviewDay = Math.round(num(p.weeklyReviewDay, 0, 6, current.weeklyReviewDay));
   if (has('weeklyReviewTime')) next.weeklyReviewTime = typeof p.weeklyReviewTime === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(p.weeklyReviewTime) ? p.weeklyReviewTime.padStart(5, '0') : current.weeklyReviewTime;
+  for (const key of ['weeklyFolder', 'monthlyFolder', 'yearlyFolder'] as const) if (has(key)) next[key] = cleanFolder(p[key], current[key]);
+  for (const key of ['weeklyFormat', 'monthlyFormat', 'yearlyFormat'] as const) if (has(key)) next[key] = typeof p[key] === 'string' && (p[key] as string).trim() && (p[key] as string).length <= 60 && !/[\\/:*?"<>|]/.test((p[key] as string).replace(/\[[^\]]*\]/g, '')) ? (p[key] as string).trim() : current[key];
+  for (const key of ['weeklyTemplate', 'monthlyTemplate', 'yearlyTemplate'] as const) if (has(key)) next[key] = typeof p[key] === 'string' && (p[key] as string).length <= 300 && !(p[key] as string).split(/[\\/]/).includes('..') ? (p[key] as string).trim() : current[key];
+  if (has('pasteLinkTitles')) next.pasteLinkTitles = bool(p.pasteLinkTitles, current.pasteLinkTitles);
   if (has('fileSearch')) next.fileSearch = bool(p.fileSearch, current.fileSearch);
   if (has('fileSearchOff')) next.fileSearchOff = cleanList(p.fileSearchOff, current.fileSearchOff, (v) => (v.length <= 400 && /\.md$/i.test(v) && !v.split('/').includes('..') ? v : null), 500);
   if (has('ocrRead')) next.ocrRead = bool(p.ocrRead, current.ocrRead);
@@ -484,7 +532,10 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
     const c = cleanFolder(v, '') || null;
     return c && c.toLowerCase() !== INBOX_FOLDER.toLowerCase() ? c : null;
   }, 50);
+  if (has('look')) next.look = pick(p.look, LOOK_IDS, current.look);
+  if (has('vimMode')) next.vimMode = bool(p.vimMode, current.vimMode);
   if (has('snippets')) next.snippets = cleanList(p.snippets, current.snippets, (v) => (/^[\w .()-]{1,80}\.css$/i.test(v) && !v.startsWith('.') ? v : null), 50);
+  if (has('snippetsOkHere')) next.snippetsOkHere = cleanList(p.snippetsOkHere, current.snippetsOkHere, (v) => (/^[\w .()-]{1,80}\.css#[0-9a-f]{64}$/i.test(v) && !v.startsWith('.') ? v : null), 50);
   // Quick capture.
   if (has('captureKey')) next.captureKey = p.captureKey === '' ? '' : typeof p.captureKey === 'string' && p.captureKey.length <= 60 && /^[A-Za-z0-9+]+$/.test(p.captureKey) ? p.captureKey : current.captureKey;
   if (has('captureNoProject')) next.captureNoProject = pick(p.captureNoProject, ['daily', 'inbox'] as const, current.captureNoProject);

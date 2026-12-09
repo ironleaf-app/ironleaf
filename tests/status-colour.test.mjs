@@ -92,7 +92,11 @@ test('Projects list, board and Overview: neutral unless attention is needed', ()
   // 5 Nov 2026, the plan: columns and health read plain words (is-attention/is-muted classes),
   // off track strong, never a dot or inline fill.
   const home = read('src/renderer/src/views/ProjectsHome.tsx');
-  assert.ok(home.includes("tone === 'warn' || tone === 'bad' ? 'red' : 'slate'"), 'timeline bars neutral unless attention');
+  // 3.1 (9 Dec 2026): the timeline is the planner (views/project/TimelinePlanner.tsx); its bars keep the same rule.
+  const planner = read('src/renderer/src/views/project/TimelinePlanner.tsx');
+  assert.ok(planner.includes("tone === 'late' || tone === 'risk' ? 'attention' : 'plain'"), 'timeline bars neutral unless attention');
+  const css = read('src/renderer/src/styles/premium-31-project.css');
+  assert.ok(/\.tl2-row \{ --tl-tone: var\(--text-muted\)/.test(css) && !/\.tl2-row\.tl2-ok \{[^}]*--tl-tone/.test(css), 'an on-track bar is plain');
   assert.ok(home.includes("col.id === 'off-track' ? 'is-attention is-strong'"), 'the off-track column reads strong');
   assert.ok(home.includes("col.id === 'at-risk' ? 'is-attention'"), 'the at-risk column reads attention');
   assert.ok(!home.includes('<span className="dot"'), 'no dot on plain words');

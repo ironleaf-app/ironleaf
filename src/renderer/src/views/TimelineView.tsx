@@ -7,6 +7,7 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Project } from '../../../shared/project-file';
+import { DayLink, PersonLink } from '../components/LinkParts';
 import { barWords, filterRows, findProblems, groupRows, isoDay, longDay, monthName, moveEdit, moveWords, packMarks, PX_PER_DAY, projectTimeline, quarterOf, shortDay, span, ticks, todayDay, ZOOMS, type GroupBy, type Mark, type SortBy, type TimelineProject, type Zoom } from '../../../shared/timeline';
 import { Icon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
@@ -524,7 +525,8 @@ export function TimelineView({ tab }: { tab: W.TabState }) {
                       }
                       return (
                         <span key={t.day} style={{ ['--d' as string]: t.day - from, ...(shift ? { marginLeft: shift } : {}) }}>
-                          {zoom === 'months' ? monthName(t.day) : t.label}
+                          {/* A day's tick opens that day in Today (3.1 links, #6); a month's head stays a heading. */}
+                          {zoom === 'months' ? monthName(t.day) : <DayLink iso={isoDay(t.day)} title={`Open ${longDay(t.day)} in Today`}>{t.label}</DayLink>}
                         </span>
                       );
                     })}
@@ -567,7 +569,8 @@ export function TimelineView({ tab }: { tab: W.TabState }) {
                     {mem.group !== 'none' && (
                       <div className="tl-group">
                         <span className="tl-group-label">
-                          {g.label}
+                          {/* An owner's group head opens everything about them (3.1 links, #26). */}
+                          {mem.group === 'owner' && g.key !== '~' ? <PersonLink name={g.label} /> : g.label}
                           <span className="pj-count">{g.rows.length}</span>
                         </span>
                       </div>

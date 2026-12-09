@@ -27,6 +27,7 @@ import { docs } from '../state/docs';
 import { usePerson } from '../state/person';
 import { savePrefs, showError, useApp, usePrefs } from '../state/store';
 import { MeetingPlayback, useMeetingParts } from './MeetingPlayback';
+import { VoiceNote } from './VoiceNote';
 
 /** The microphones to record with (the PC's default first). */
 export function MicPicker({ compact = false, always = false }: { compact?: boolean; always?: boolean }) {
@@ -92,8 +93,15 @@ export function MeetingRecorder({ path, canEdit }: { path: string; canEdit: bool
   // Ordinary notes skip the subscription below (t102, 9 Nov 2026): it re-read the note's text on every
   // keystroke, then returned null here.
   const props = useApp((s) => s.byPath.get(path)?.props);
-  if (isPrivatePath(path) || !isMeetingNote(path, props ?? {})) return null;
-  return <MeetingRecorderInner path={path} canEdit={canEdit} />;
+  // wave C: a voice note's bar or player (views/VoiceNote.tsx), in any note.
+  const voice = isPrivatePath(path) ? null : <VoiceNote path={path} canEdit={canEdit} />;
+  if (isPrivatePath(path) || !isMeetingNote(path, props ?? {})) return voice;
+  return (
+    <>
+      {voice}
+      <MeetingRecorderInner path={path} canEdit={canEdit} />
+    </>
+  );
 }
 
 function MeetingRecorderInner({ path, canEdit }: { path: string; canEdit: boolean }) {

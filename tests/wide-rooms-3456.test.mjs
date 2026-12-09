@@ -210,9 +210,11 @@ test('the rings graph fills a wide window with its legend over it', { timeout: 6
   await openRoom(h, 'Graph');
   assert.ok(await waitFor(h, `window.__nvBrainGraph && window.__nvBrainGraph.snapshot().count > 0`), 'points draw');
   await sleep(1200);
+  // 3.1 (10 Dec 2026): 3.1 notes part 2 (428bf2dc) frames the picture as a raised, rounded card with a var(--space-4)
+  // gutter inside .nj-graph-body, so the canvas fills the body's padded inner box, not its outer edge.
   const m = await h.browser.ev(`(() => {
     const cr = document.querySelector('.bg-canvas')?.getBoundingClientRect();
-    const br = document.querySelector('.nj-graph-body')?.getBoundingClientRect();
+    const br = (() => { const b = document.querySelector('.nj-graph-body'); if (!b) return null; const r = b.getBoundingClientRect(), s = getComputedStyle(b); return { width: r.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), height: r.height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) }; })();
     const lr = document.querySelector('.bg-legend')?.getBoundingClientRect();
     return {
       canvas: cr ? { w: Math.round(cr.width), h: Math.round(cr.height) } : null,
@@ -224,7 +226,9 @@ test('the rings graph fills a wide window with its legend over it', { timeout: 6
   })()`);
   assert.equal(m.x, false, 'the graph scrolls nowhere sideways at 3456x1408');
   assert.ok(m.canvas && m.body && Math.abs(m.canvas.w - m.body.w) <= 2 && Math.abs(m.canvas.h - m.body.h) <= 2, `the canvas fills the page (${JSON.stringify(m.canvas)} in ${JSON.stringify(m.body)})`);
-  assert.ok(m.legend && Math.abs(m.legend.w - 196) <= 2 && m.legend.rows > 0, `the legend holds 196 with its rows (${JSON.stringify(m.legend)})`);
+  // 3.1 (10 Dec 2026): 3.1 notes part 2 (428bf2dc) sets the glass legend at 220 (premium-31-notes.css); it still holds
+  // that width at 3456 rather than stretching.
+  assert.ok(m.legend && Math.abs(m.legend.w - 220) <= 2 && m.legend.rows > 0, `the legend holds 220 with its rows (${JSON.stringify(m.legend)})`);
   assert.ok(m.count > 0, 'points draw');
 });
 
@@ -248,10 +252,12 @@ test("'Centre here' and Space centre the graph on a note, still filling the wind
     await h.browser.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: count });
     await h.browser.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: count });
   };
+  // 3.1 (10 Dec 2026): 3.1 notes part 2 (428bf2dc) frames the picture as a raised, rounded card with a var(--space-4)
+  // gutter inside .nj-graph-body, so the canvas fills the body's padded inner box, not its outer edge.
   const filled = () =>
     h.browser.ev(`(() => {
       const cr = document.querySelector('.bg-canvas')?.getBoundingClientRect();
-      const br = document.querySelector('.nj-graph-body')?.getBoundingClientRect();
+      const br = (() => { const b = document.querySelector('.nj-graph-body'); if (!b) return null; const r = b.getBoundingClientRect(), s = getComputedStyle(b); return { width: r.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), height: r.height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) }; })();
       const whole = [...document.querySelectorAll('main button')].some((e) => (e.textContent || '').trim() === 'Whole vault');
       return {
         fill: cr && br ? Math.abs(cr.width - br.width) <= 2 && Math.abs(cr.height - br.height) <= 2 : false,

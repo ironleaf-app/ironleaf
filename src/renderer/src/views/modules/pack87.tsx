@@ -6,7 +6,8 @@
 import { useContext, type ReactNode } from 'react';
 import { moduleInfo } from '../../../../shared/life-modules';
 import { Icon, type IconName } from '../../components/Icon';
-import { PageHead, PageProps } from '../../components/PageHead';
+import { PageHead } from '../../components/PageHead';
+import { RoomStats } from '../../components/RoomStats';
 import { ShareButton } from '../../components/ShareButton';
 import { DesignButton } from '../../components/DesignButton';
 import { openMenu, type MenuItem } from '../../components/Menu';
@@ -37,6 +38,8 @@ export function PackShell({ glyph, icon, tint, title, sub, facts, actions, menu,
     // `wide`: the page lays a list and its detail side by side on a wide window (components/ListDetail.tsx).
     <div className={`nv-page full p87${wide ? ' has-split' : ''}`}>
       <PageHead
+        className={`rm31-head rm-pack tint-${tint}`}
+        stats={facts && facts.length > 0 ? <RoomStats label="At a glance" items={facts.map((f) => ({ n: f.v, label: f.k }))} /> : undefined}
         icon={
           <span className={`gtile ${tint}`} aria-hidden="true">
             {packIcon ? <Icon name={packIcon} size={18} /> : glyph}
@@ -56,7 +59,6 @@ export function PackShell({ glyph, icon, tint, title, sub, facts, actions, menu,
           </>
         }
       />
-      {facts && facts.length > 0 && <PageProps facts={facts} />}
       <div className="p87-body">{children}</div>
       <RecordFormHost />
     </div>

@@ -1,0 +1,187 @@
+/* 3.1 ink: pen, highlighter and eraser on the canvas (views/canvas/InkLayer.tsx, views/CanvasView.tsx), the pointer
+   tools in the canvas's bar, the ink bar above it, and the Arrange word in the selection bar. Tokens only. */
+
+/* The strokes: above the cards (a card being written in comes above them), under the handles and bars. */
+.canvas-world .cv-ink-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+  /* Its own layer: moving about the board reuses the drawn strokes instead of drawing hundreds again each frame. */
+  will-change: transform;
+}
+.cv-ink-pen,
+.cv-ink-live.is-pen {
+  fill: var(--ink);
+  stroke: none;
+}
+.cv-ink-hl,
+.cv-ink-live.is-highlighter {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.42;
+  mix-blend-mode: multiply;
+}
+:root[data-theme='dark'] :is(.cv-ink-hl, .cv-ink-live.is-highlighter) {
+  opacity: 0.5;
+  mix-blend-mode: screen;
+}
+.cv-ink-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.cv-ink-layer.is-drawing .cv-ink-hit {
+  pointer-events: none;
+}
+.cv-ink:has(.cv-ink-hit:hover):not(.selected) :is(.cv-ink-pen, .cv-ink-hl) {
+  filter: drop-shadow(0 0 2px var(--accent-soft));
+}
+.cv-ink-sel {
+  fill: var(--accent-softer);
+  stroke: none;
+}
+
+/* Ink in hand: the board takes the pointer. */
+.cv-ink-capture {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  touch-action: none;
+  cursor: crosshair;
+}
+.cv-ink-capture.is-eraser {
+  cursor: none;
+}
+.cv-eraser-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 20px;
+  height: 20px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-muted);
+  background: color-mix(in srgb, var(--bg-raised) 45%, transparent);
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* The pointer tools in the canvas's bar: one set, the tool in hand marked. */
+.cv-ink-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-0);
+}
+.canvas-view .cv-ink-tools button.active {
+  background: var(--accent-softer);
+  color: var(--accent-text);
+}
+
+/* The ink bar: colour and width for the pen or highlighter, floating just above the canvas's bar. */
+.cv-ink-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  border: 1px solid var(--workspace-line);
+  box-shadow: var(--e-3);
+  z-index: 5;
+}
+.cv-ink-bar.is-hint {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-caption);
+  font-weight: 550;
+  color: var(--text-muted);
+}
+.cv-ink-bar .canvas-toolbar-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--space-1);
+  background: var(--border);
+}
+.cv-ink-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 2px solid var(--bg-raised);
+  outline: 1px solid var(--border);
+  cursor: pointer;
+}
+.cv-ink-swatch:hover {
+  outline-color: var(--text-muted);
+}
+.cv-ink-swatch.on {
+  outline: 2px solid var(--accent);
+}
+.cv-ink-size {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-2);
+  cursor: pointer;
+}
+.cv-ink-size:hover {
+  background: var(--bg-hover);
+}
+.cv-ink-size.on {
+  background: var(--accent-softer);
+  outline: 1px solid var(--accent-text);
+  outline-offset: -1px;
+}
+.cv-ink-dot {
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--ink);
+}
+.cv-ink-dot.is-highlighter {
+  width: 18px;
+  border-radius: var(--r-1);
+  opacity: 0.5;
+}
+
+/* Arrange in the selection bar says what it is. */
+.canvas-selection-bar button:has(.cv-bar-word) {
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}
+
+/* The map shows strokes as faint outlines (a circle drawn round cards mustn't hide them). */
+.cv-mm-ink {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+
+/* "Back to content" sits at the top, clear of the longer bar (and the ink bar) at the bottom. */
+.canvas-surface .cv-back-to-content {
+  top: var(--space-4);
+  bottom: auto;
+}
+
+/* polish 3 (10 Dec 2026): the ink bar from the keyboard. A swatch's resting ring hid the focus ring (both are the
+   outline), so the swatch and the width with focus wear the house ring instead. */
+.cv-ink-swatch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cv-ink-size:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }

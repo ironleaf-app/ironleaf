@@ -55,6 +55,11 @@ test('a warm Tasks open reads no bridge and rows the same rows', { timeout: 3000
     assert.equal(await sideClick('Today'), 'CLICKED', 'the sidebar leaves Tasks');
     await waitMain(TODAY);
     await sleep(400);
+    // 3.1 (10 Dec 2026): Today now carries Plan my day and Shut down with the day's load chip (e8367dff,
+    // TaskDialogs.tsx DayRoutineButtons), which reads the task list itself (kept warm on the main side). That read
+    // belongs to Today, so the count starts once Today has landed: what is judged is still the warm Tasks open.
+    await sleep(600);
+    await ev(`window.__nvCalls.length = 0`);
     assert.equal(await sideClick('Tasks'), 'CLICKED', 'the sidebar returns to Tasks');
     await waitMain(TASKS);
     await sleep(800);

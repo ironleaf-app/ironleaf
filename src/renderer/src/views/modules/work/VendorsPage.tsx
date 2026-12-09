@@ -6,7 +6,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { partOn } from '../../../../../shared/life-modules';
-import { dueWords, moneyWords, whenWords } from '../../../../../shared/finance';
+import { billsForSupplier, dueWords, moneyWords, supplierSpend, whenWords } from '../../../../../shared/finance';
 import { whenWords as lateWords } from '../../../../../shared/module-purpose';
 import { plural } from '../../../../../shared/words';
 import { CONTRACT_PERIODS, CONTRACT_RENEWALS, CONTRACT_STATUSES, PO_STATUSES, QUOTE_STATUSES, VENDOR_CATEGORIES, VENDOR_STATUSES, VENDORS } from '../../../../../shared/work-modules';
@@ -27,6 +27,10 @@ import { openRecordForm, valueNumber, valueWords } from '../RecordForm';
 import { AskFloat, PackSection, PackShell, monthYear, packName, rowContext, rowMenu, shortDay, weekdayLong, type Tint } from '../pack87';
 import { Card, dayText, openDetail, Pill, placeOf, sameRecord, Tile, todayIso, useWorkCtx, WithRecords, WorkViews } from './WorkShell';
 import { isEnterKey } from '../../../lib/enterKey';
+import { PersonLink, ProjectLink } from '../../../components/LinkParts';
+import { RoomStart } from '../RoomStart';
+import { useFinance } from '../../../state/recordModules';
+import { addBill, openBill } from '../recordActions';
 
 type View = VendorsModel & { currency: string; folder: string; projects: { path: string; name: string }[] };
 type Tone = 'ok' | 'warn' | 'bad' | 'next' | 'none';
@@ -690,6 +694,11 @@ function VendorDetail({ v, m, canEdit }: { v: Vendor; m: View; canEdit: boolean 
   const orders = mine(m.orders);
   const contracts = mine(m.contracts);
   const cur = m.currency;
+  // Its bills (3.1 rooms 2, link audit #34): every bill naming this supplier, and what they cost a month and a year.
+  const billsOn = partOn(useModules(), 'finance', 'bills');
+  const { data: f } = useFinance(billsOn);
+  const bills = useMemo(() => (f ? f.bills.filter((b) => billsForSupplier([b], v.name).length > 0 || (!!v.path && billsForSupplier([b], v.path).length > 0)) : []), [f, v.path, v.name]);
+  const spend = supplierSpend(bills);
   return (
     <div className="rm-overview wv-detail">
       {!v.path && (
@@ -706,6 +715,7 @@ function VendorDetail({ v, m, canEdit }: { v: Vendor; m: View; canEdit: boolean 
         <Tile icon="check" label="Accepted" value={v.acceptedValueWords} sub={`${say('quote', v.quotes)} in all`} />
         {on.orders && <Tile icon="receipt" label="Ordered" value={cash(v.ordersValue, cur)} sub={`${say('order', v.orders)}, ${v.openOrders} open`} />}
         {on.contracts && <Tile icon="doc" label="Contracts" value={String(v.activeContracts)} sub={v.contracts ? `${v.contracts} in all` : 'None yet'} />}
+        {billsOn && <Tile icon="wallet" label="Bills" value={bills.length ? `${moneyWords(spend.monthly, f?.currency ?? cur)} a month` : 'None'} sub={bills.length ? `${say('bill', bills.length)} · ${moneyWords(spend.yearly, f?.currency ?? cur)} a year${spend.overdue ? ` · ${spend.overdue} late` : ''}` : 'Name it on a bill'} />}
       </div>
       <div className="rm-cols wv-cols">
         <Card id="vdetails" title="Details">
@@ -716,7 +726,7 @@ function VendorDetail({ v, m, canEdit }: { v: Vendor; m: View; canEdit: boolean 
             fields={[
               { field: 'category', label: 'Supplies', kind: 'choice', value: v.category, options: VENDOR_CATEGORIES },
               { field: 'status', label: 'Status', kind: 'choice', value: v.status, options: VENDOR_STATUSES },
-              { field: 'contact', label: 'Contact', kind: 'text', value: v.contact, placeholder: 'Who you deal with' },
+              { field: 'contact', label: 'Contact', kind: 'text', value: v.contact, placeholder: 'Who you deal with', shown: v.contact ? <PersonLink name={v.contact} /> : undefined },
               { field: 'email', label: 'Email', kind: 'text', value: v.email, shown: v.email ? <a href={`mailto:${v.email}`} onClick={(e) => e.stopPropagation()}>{v.email}</a> : undefined },
               { field: 'phone', label: 'Phone', kind: 'text', value: v.phone },
               { field: 'website', label: 'Website', kind: 'text', value: v.website },
@@ -763,6 +773,19 @@ function VendorDetail({ v, m, canEdit }: { v: Vendor; m: View; canEdit: boolean 
           </Card>
         )}
       </div>
+      {billsOn && (
+        <Card id="vbills" title="Bills" count={bills.length} actions={<button type="button" className="text-button" disabled={!canEdit} onClick={() => addBill(f, { name: v.name, supplier: v.name })}><Icon name="plus" size={12} /> New bill</button>}>
+          {bills.length ? (
+            <ul className="rm-rows">
+              {bills.map((b) => (
+                <Row key={b.path} icon="receipt" name={b.name} sub={[b.cycle, b.next ? `due ${dueWords(b.next, m.today)}` : b.status].filter(Boolean).join(' · ')} tone={b.overdue ? 'bad' : undefined} onClick={() => openBill(b.path, b.name)} end={<span className="rm-row-amount">{b.amount !== null ? moneyWords(b.amount, f?.currency ?? cur) : ''}</span>} />
+              ))}
+            </ul>
+          ) : (
+            <p className="rm-none">No bills name {v.name} yet. Name it as the supplier on a bill’s page, or add one here.</p>
+          )}
+        </Card>
+      )}
       {v.path && <Files files={v.files} path={v.path} name={v.name} canEdit={canEdit} />}
     </div>
   );
@@ -832,7 +855,7 @@ function QuoteDetail({ q, m, canEdit }: { q: Quote; m: View; canEdit: boolean })
             canEdit={canEdit}
             fields={[
               { field: 'vendor', label: 'From', kind: 'choice', value: q.vendor, options: m.vendors.map((v) => v.name) },
-              { field: 'project', label: 'For project', kind: 'choice', value: q.project, options: ['', ...m.projects.map((p) => p.name)] },
+              { field: 'project', label: 'For project', kind: 'choice', value: q.project, options: ['', ...m.projects.map((p) => p.name)], shown: q.project ? <ProjectLink name={q.project}>{q.project}</ProjectLink> : undefined },
               { field: 'amount', label: 'Amount', kind: 'money', value: q.amount !== null ? String(q.amount) : '', shown: cash(q.amount, q.currency), hint: differs ? <>Items add up to {cash(q.itemsTotal!, q.currency)}. <button type="button" className="text-button" disabled={!canEdit} onClick={() => void setField('quote', q.path, 'amount', q.itemsTotal)}>Use that</button></> : undefined },
               { field: 'received', label: 'Received', kind: 'date', value: q.received ?? '', shown: dayText(q.received) },
               { field: 'valid_until', label: 'Valid until', kind: 'date', value: q.validUntil ?? '', shown: q.validUntil ? `${dayText(q.validUntil)}${q.days !== null && q.state !== 'Accepted' && q.state !== 'Declined' ? ` · ${q.days < 0 ? `${plural(-q.days, 'day')} ago` : whenWords(q.days)}` : ''}` : undefined },
@@ -980,7 +1003,7 @@ function OrderDetail({ o, m, canEdit }: { o: PurchaseOrder; m: View; canEdit: bo
       facts={[
         { k: 'Status', v: <span className={`pill ${o.late ? 'red' : orderStageTint(o.status)}`}>{o.late ? 'Late' : orderStageWords(o.status)}</span> },
         { k: 'Amount', v: `${cash(o.amount, cur)}${o.quote ? ` · raised from ${o.quote}` : ''}` },
-        ...(o.project ? [{ k: 'Project', v: o.project }] : []),
+        ...(o.project ? [{ k: 'Project', v: <ProjectLink name={o.project}>{o.project}</ProjectLink> }] : []),
       ]}
       actions={nextAction ? <button type="button" className="btn pri" disabled={!canEdit} onClick={() => void setField('order', o.path, 'status', nextAction.status)}>{nextAction.label}</button> : undefined}
       sharePath={o.path}
@@ -1262,7 +1285,14 @@ export function VendorsPage({ tab }: { tab: W.TabState }) {
   } else if (section === 'overview' && !m.vendors.length && !m.quotes.length && !m.contracts.length && !m.orders.length)
     body = (
       <PackShell glyph="◇" tint="amber" title={packName('vendors', 'Suppliers')} sub="Vendors, quotes, orders and contracts, each tied to its project." menu={() => vendorsMenu(m, canEdit, save)}>
-        <EmptyState icon="briefcase" title="Your vendors, quotes and contracts" line="Add a quote to be told before it lapses and to compare it with others; add a contract to be told before its notice day and its end. Everything here is Work-confidential." action={{ label: 'Add a quote', icon: 'plus', run: () => addQuote(m), disabled: !canEdit }} also={{ label: 'Add a vendor', icon: 'briefcase', run: () => addVendor(), disabled: !canEdit }} />
+        <RoomStart id="vendors" icon="briefcase" canEdit={canEdit} title="The people you buy from, and what you owe them"
+          line="Quotes compared and reminded before they lapse, orders from raised to paid, contracts before their notice day. Work-confidential."
+          starters={[
+            { icon: 'briefcase', title: 'Add a supplier', line: 'Who they are, how to reach them, what they supply.', run: () => addVendor() },
+            { icon: 'receipt', title: 'Add a quote', line: 'Its amount and the day it lapses.', run: () => addQuote(m) },
+            { icon: 'task', title: 'Raise an order', line: 'From raised to paid, tied to its project.', run: () => addOrder(m) },
+            { icon: 'doc', title: 'Add a contract', line: 'Its notice day and end, reminded.', run: () => addContract(m) },
+          ]} />
       </PackShell>
     );
   else if (section === 'overview') body = <Overview m={m} canEdit={canEdit} />;

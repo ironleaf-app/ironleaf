@@ -28,7 +28,7 @@ import {
   placeLivingCard,
 } from '../../../shared/living-graph';
 import type { LineContext } from '../../../shared/types';
-import { BrainEngine } from '../lib/brain-engine';
+import { BrainEngine, graphAreaVar } from '../lib/brain-engine';
 import { useGraphData } from '../state/graphData';
 import { useApp } from '../state/store';
 import { PageError } from './PageStates';
@@ -53,6 +53,8 @@ interface BrainModelInputs {
   centre: string | null;
   ownNames: readonly string[] | undefined;
   day: number;
+  /** The note's own graph: how many steps out (1 to 3, 3.1). */
+  depth: number;
 }
 const keptBrainModels: { inputs: BrainModelInputs; model: ReturnType<typeof buildBrainModel> }[] = [];
 function keptBrainModel(inputs: BrainModelInputs): ReturnType<typeof buildBrainModel> {
@@ -67,7 +69,8 @@ function keptBrainModel(inputs: BrainModelInputs): ReturnType<typeof buildBrainM
       e.inputs.local === inputs.local &&
       e.inputs.centre === inputs.centre &&
       e.inputs.ownNames === inputs.ownNames &&
-      e.inputs.day === inputs.day,
+      e.inputs.day === inputs.day &&
+      e.inputs.depth === inputs.depth,
   );
   if (at >= 0) {
     const [hit] = keptBrainModels.splice(at, 1);
@@ -86,7 +89,7 @@ function buildBrainModel(inputs: BrainModelInputs): {
   recentTotal: number;
   lensCounts: Map<BrainLens, number>;
 } {
-  const { data, settings, notes, files, design, showRest, local, centre, ownNames } = inputs;
+  const { data, settings, notes, files, design, showRest, local, centre, ownNames, depth } = inputs;
   const store = {
     templatesFolder: settings?.prefs.templatesFolder,
     assetsFolder: settings?.prefs.assetsFolder,
@@ -94,7 +97,7 @@ function buildBrainModel(inputs: BrainModelInputs): {
     dailyFolder: settings?.dailyFolder ?? 'Daily',
   };
   const scoped = livingScope(data.nodes, data.links, { showRest, store, forceIds: centre ? [centre] : [] });
-  const sub = local && centre ? livingLocal(scoped.nodes, scoped.links, centre, 2, ownNames ?? []) : scoped;
+  const sub = local && centre ? livingLocal(scoped.nodes, scoped.links, centre, depth, ownNames ?? []) : scoped;
   const mtime = new Map<string, number>();
   for (const n of notes) mtime.set(n.path, n.mtime);
   for (const f of files) if (!mtime.has(f.rel)) mtime.set(f.rel, f.mtime);
@@ -115,7 +118,7 @@ function buildBrainModel(inputs: BrainModelInputs): {
     ? (() => {
         const counts = new Map<string, number>();
         for (const n of scoped.nodes) counts.set(livingAreaOf(n.id), (counts.get(livingAreaOf(n.id)) ?? 0) + 1);
-        return brainLocalLayout(centre, ins, inLinks, now, orderLivingAreas(counts));
+        return brainLocalLayout(centre, ins, inLinks, now, orderLivingAreas(counts), depth);
       })()
     : brainLayout(ins, inLinks, design, now);
   const recentByArea = new Map<string, number>();
@@ -152,6 +155,8 @@ interface BrainGraphViewProps {
   compact?: boolean;
   local?: boolean;
   ownNames?: readonly string[];
+  /** The note's own graph: steps out from the note, 1 to 3 (3.1, 9 Dec 2026). */
+  depth?: number;
 }
 
 function ConnectionSources({ first, second, revision, onOpen }: {
@@ -205,7 +210,19 @@ function ConnectionSources({ first, second, revision, onOpen }: {
   );
 }
 
-export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSummary, centre = null, onCentre, compact, local, ownNames }: BrainGraphViewProps) {
+/** "Changed" in the graph's filter: a slider of windows, all time first. */
+const CHANGED_WINDOWS: readonly { days: number; words: string }[] = [
+  { days: 0, words: 'Any time' },
+  { days: 365, words: 'This year' },
+  { days: 180, words: 'Last 6 months' },
+  { days: 90, words: 'Last 3 months' },
+  { days: 30, words: 'This month' },
+  { days: 14, words: 'Last 2 weeks' },
+  { days: 7, words: 'This week' },
+  { days: 1, words: 'Today' },
+];
+
+export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSummary, centre = null, onCentre, compact, local, ownNames, depth = 2 }: BrainGraphViewProps) {
   const { data, failed, reload } = useGraphData(revision);
   const settings = useApp((s) => s.settings);
   const notes = useApp((s) => s.notes);
@@ -216,6 +233,9 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
   const [focus, setFocus] = useState<string | null>(() => keptBrainViews.get(viewKey)?.focus ?? null);
   const [allAreas, setAllAreas] = useState(false);
   const [showRest, setShowRest] = useState(() => keptBrainViews.get(viewKey)?.showRest ?? false);
+  const [showLoose, setShowLoose] = useState(false);
+  const [tag, setTag] = useState('');
+  const [changed, setChanged] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [allNeighbours, setAllNeighbours] = useState(false);
   const [sourcePair, setSourcePair] = useState<{ from: string; to: string } | null>(null);
@@ -255,8 +275,9 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
       centre,
       ownNames,
       day: Math.floor(Date.now() / 86400000),
+      depth: Math.min(3, Math.max(1, Math.round(depth))),
     });
-  }, [data, settings, notes, files, design, showRest, local, centre, ownNames]);
+  }, [data, settings, notes, files, design, showRest, local, centre, ownNames, depth]);
 
   useEffect(() => {
     if (model && onSummary) onSummary(model.summary);
@@ -301,6 +322,38 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
   useEffect(() => {
     engineRef.current?.setLens(lens);
   }, [lens, model]);
+  useEffect(() => {
+    engineRef.current?.setShowLoose(showLoose);
+  }, [showLoose, model]);
+
+  // The filter (3.1, 9 Dec 2026): a tag and a changed-since window light their notes, the rest step back.
+  const tagsById = useMemo(() => new Map((data?.nodes ?? []).map((n) => [n.id, n.tags ?? []])), [data]);
+  const tagList = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const n of model?.layout.nodes ?? []) {
+      if (n.loose && !showLoose) continue;
+      for (const t of tagsById.get(n.id) ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 60);
+  }, [model, tagsById, showLoose]);
+  const filterIds = useMemo(() => {
+    const days = CHANGED_WINDOWS[changed]?.days ?? 0;
+    if (!model || (!tag && !days)) return null;
+    const mtimes = new Map<string, number>();
+    if (days) for (const n of notes) mtimes.set(n.path, n.mtime);
+    const since = Date.now() - days * 86400000;
+    const want = tag.toLowerCase();
+    const out = new Set<string>();
+    for (const n of model.layout.nodes) {
+      if (want && !(tagsById.get(n.id) ?? []).some((t) => t.toLowerCase() === want || t.toLowerCase().startsWith(`${want}/`))) continue;
+      if (days && (mtimes.get(n.id) ?? 0) < since) continue;
+      out.add(n.id);
+    }
+    return out;
+  }, [model, tag, changed, notes, tagsById]);
+  useEffect(() => {
+    engineRef.current?.setFilter(filterIds);
+  }, [filterIds, model]);
   useEffect(() => {
     engineRef.current?.setFocus(focus);
     engineRef.current?.refreshOverlays();
@@ -418,7 +471,7 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
                 title={focus === l.area ? 'Back to the whole graph' : `Zoom into ${l.name}`}
                 onClick={() => toggleFocus(l.area)}
               >
-                <span className="bg-dot" style={{ background: l.colour }} aria-hidden="true" />
+                <span className="bg-dot" style={{ background: graphAreaVar(l.colour) }} aria-hidden="true" />
                 <span className="bg-name">{l.name}</span>
                 <span className="bg-count">{l.count}</span>
               </button>
@@ -447,9 +500,47 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
               Whole graph
             </button>
           )}
+          <div className="bg-filter" role="group" aria-label="Filter the graph">
+            <div className="bg-head">
+              Filter
+              {filterIds && <span className="bg-filter-count">{plural(filterIds.size, 'match', 'matches')}</span>}
+            </div>
+            <label className="bg-field">
+              <span className="bg-field-name">Tag</span>
+              <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Only notes with this tag">
+                <option value="">Any tag</option>
+                {tagList.map(([t, c]) => (
+                  <option key={t} value={t}>#{t} ({c})</option>
+                ))}
+              </select>
+            </label>
+            <label className="bg-field">
+              <span className="bg-field-name">Changed</span>
+              <span className="bg-when">{CHANGED_WINDOWS[changed].words}</span>
+              <input
+                type="range"
+                min={0}
+                max={CHANGED_WINDOWS.length - 1}
+                step={1}
+                value={changed}
+                onChange={(e) => setChanged(Number(e.target.value))}
+                aria-label="Only notes changed in this window"
+                aria-valuetext={CHANGED_WINDOWS[changed].words}
+              />
+            </label>
+            {(tag || changed > 0) && (
+              <button type="button" className="bg-whole" onClick={() => { setTag(''); setChanged(0); }}>
+                Clear the filter
+              </button>
+            )}
+          </div>
           <label className="bg-rest">
             <input type="checkbox" className="switch" checked={showRest} onChange={(e) => setShowRest(e.target.checked)} />
             <span>Show everything</span>
+          </label>
+          <label className="bg-rest bg-unlinked">
+            <input type="checkbox" className="switch" checked={showLoose} onChange={(e) => setShowLoose(e.target.checked)} />
+            <span>Show unlinked notes</span>
           </label>
         </div>
       )}
@@ -535,7 +626,7 @@ export function BrainGraphView({ revision, onOpen, designInit = 'rings', onSumma
                   <div key={n.id}>
                     <div className="bg-neighbour-row">
                       <button type="button" className="bg-neighbour" onClick={() => walk(n.id)} title={`Walk to ${n.title}`}>
-                        <span className="bg-dot" style={{ background: n.colour }} aria-hidden="true" />
+                        <span className="bg-dot" style={{ background: graphAreaVar(n.colour) }} aria-hidden="true" />
                         <span className="bg-connection">
                           <span className="bg-name">{n.title}</span>
                           {n.reasons.length > 0 && <span className="bg-reasons">{n.reasons.join(' · ')}</span>}

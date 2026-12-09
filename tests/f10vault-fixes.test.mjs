@@ -157,6 +157,11 @@ test('13: a switch on is primary, whichever switch it is', () => {
   assert.ok(noComments(read('src/renderer/src/styles/record-modules.css')).includes('.rf-switch.is-on .rf-knob { background: var(--primary); }'), 'records');
   assert.ok(!read('src/renderer/src/styles.css').includes('coral when on'), 'the base comment agrees');
   assert.ok(!read('src/renderer/src/styles/settings-87.css').includes('coral when on'), 'the Settings comment agrees');
+  // 3.1 (9 Dec 2026): on now wears the accent (the leaf green), not primary black; one override in the 3.1 frame
+  // sheet paints every switch, so the base rules above stay as the fallback and all switches still agree.
+  const p31 = noComments(read('src/renderer/src/styles/premium-31-shell.css'));
+  assert.ok(p31.includes(":root:root input[type='checkbox'].switch:checked { background: var(--accent); }"), 'every input switch on in accent');
+  assert.ok(p31.includes(':root:root .switch:not(input):not(.off) { background: var(--accent); }'), 'the button twin on in accent');
 });
 
 test('14: Blush is offered like Sunny and Paper: a block, a choice, no migration (4 Nov 2026: nothing removed)', () => {

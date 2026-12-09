@@ -1,6 +1,8 @@
 // Every command Ironleaf has, with its default keys: the command list (Ctrl+K), the keys (changeable in Settings ›
 // Keys), and the menus all run the same commands.
 
+import { popOut } from '../lib/popout';
+import { markNow, startVoice, voiceLive } from './voiceNote'; // wave C
 import { isDocPath } from '../lib/docPath';
 import { resolveNote } from '../lib/resolve';
 import { pdfChoices } from '../../../shared/pdf-highlights';
@@ -18,7 +20,7 @@ import { prompt } from '../components/Dialogs';
 import type { IconName } from '../components/Icon';
 import { pick, pickFile } from '../components/Pickers';
 import { goToNoteFoot } from '../components/NoteFoot';
-import { addCursor, cycleTask, insertCallout, insertCodeBlock, insertDate, insertFootnote, insertLink, insertMathBlock, insertMermaid, insertRule, insertTable, setHeading, tableCommand, toggleBullet, toggleMark, toggleNumbered, toggleQuote } from '../editor/commands';
+import { addCursor, cycleTask, insertBlock, insertCallout, insertCodeBlock, insertDate, insertFootnote, insertLink, insertMathBlock, insertMermaid, insertRule, insertTable, setHeading, tableCommand, toggleBullet, toggleMark, toggleNumbered, toggleQuote } from '../editor/commands';
 import { focusFormatBar } from '../editor/formatBar';
 import { bodyOfTemplate, noteFromTemplate, splitFront } from '../../../shared/templates';
 import { takeCursor } from '../../../shared/template-fields';
@@ -38,6 +40,7 @@ import { meetingName } from '../../../shared/hub';
 import * as A from './actions';
 import { addBookmark, isBookmarked, toggleBookmark } from './bookmarks';
 import { docs } from './docs';
+import { openTaskDialog } from './taskDialogs';
 import { editorFor, getWorkspace, setWorkspace } from './layout';
 import { openModal, requestSearch } from './modals';
 import { openModule } from './modules';
@@ -49,6 +52,8 @@ import { discardSuggestion, keepSuggestion, moveSuggestion, suggestionsOf } from
 import { openTour } from './moduleFills';
 import { moduleOfTab } from './module-tabs';
 import { inVaultView } from '../lib/inWindow';
+/* wave A */ import { WAVE_A_COMMANDS } from './waveACommands';
+/* wave A */ import { outlineMove } from '../editor/outliner';
 
 export interface CommandContext {
   tab: W.TabState;
@@ -232,6 +237,14 @@ async function mergeInto(path: string): Promise<void> {
   }
 }
 
+/** Find tasks: in the selection when there is one, else the whole note (3.1, 9 Dec 2026). */
+async function findTasksIn(path: string, view: EditorView | null): Promise<void> {
+  const sel = view?.state.selection.main;
+  const picked = sel && !sel.empty ? view!.state.sliceDoc(sel.from, sel.to) : '';
+  const text = picked || (docs.text(path) ?? (await window.nv.notes.read(path)));
+  openTaskDialog({ kind: 'find', path, title: A.titleOf(path), text, ...(picked ? { selection: true } : {}) });
+}
+
 /** The selection becomes a note of its own, linked (or embedded) where it was. */
 async function extractSelection(view: EditorView, path: string): Promise<void> {
   const sel = view.state.selection.main;
@@ -286,6 +299,17 @@ export const COMMANDS: Command[] = [
   { id: 'new-idea', name: 'New idea', aliasOf: 'new-note', icon: 'bulb', when: () => getState().canEdit, run: () => void newNoteOfType('idea') },
   { id: 'open-note-type', name: 'Open a note type (people, meetings, ideas…)', icon: 'layers', run: () => void chooseType({ open: true }).then((id) => id && openTypePage(id)) },
   { id: 'new-note-from-template', name: 'New note from a template…', aliasOf: 'new-note', icon: 'template', when: () => getState().canEdit, run: () => void newNoteFromTemplate() },
+  /* wave B */
+  { id: 'journal', name: 'Open the journal (prompt, streak and year of days)', icon: 'book', run: () => void window.nv.waveB.journalOpen().then(async (p) => (await loadNotes(), A.openPath(p, { reuse: true })), showError) },
+  /* end wave B */
+  /* wave B2: the wave B blocks and rules from the palette (and so the abilities page and Settings search) */
+  { id: 'insert-query', name: 'Query block (live notes, tasks or typed lines)', icon: 'table', editor: true, run: ed((v) => insertBlock(v, '```query\nfrom notes\nwhere status exists\nsort by modified desc\nshow table\n```', 9)) },
+  { id: 'insert-ai-field', name: 'AI field (a query column your AI fills when asked)', icon: 'sparkle', editor: true, run: ed((v) => insertBlock(v, '```query\nfrom notes\nwhere status exists\nai summary: summary in 12 words\n```', 9)) },
+  { id: 'insert-button', name: 'Button block (run a command, a template or add a task)', icon: 'command', editor: true, run: ed((v) => insertBlock(v, '```button\nlabel: Add a task for today\ntask: \n```', 10)) },
+  { id: 'insert-typed-line', name: 'Typed line (idea::, decision::, quote::)', icon: 'list', editor: true, run: ed((v) => insertBlock(v, '- idea:: ', 9)) },
+  { id: 'rules', name: 'Rules (when a task is ticked or a note is made)', icon: 'flow', run: () => A.openSettings('home', 'current', 'Rules') },
+  { id: 'templates-gallery', name: 'Templates gallery and packs', icon: 'template', run: () => openTemplates(currentProject()) },
+  /* end wave B2 */
   { id: 'templates', name: 'Open the Templates page', icon: 'template', run: () => openTemplates(currentProject()) },
   // Starter templates (8.8, src/shared/starter-templates.ts): ten one-click starts, each in a folder the person names.
   { id: 'starter-template', name: 'Start from a template…', icon: 'template', when: () => getState().canEdit, run: () => openModal({ kind: 'starter-picker' }) },
@@ -326,12 +350,18 @@ export const COMMANDS: Command[] = [
   // own New folder, so this is an alias of Show your files.
   { id: 'new-folder', name: 'New folder', aliasOf: 'files', icon: 'folderPlus', run: async () => { const f = await A.newFolder(A.newNoteFolder()); if (f) A.revealInExplorer(f); } },
   { id: 'daily', name: 'Open the daily note', hotkey: 'Mod+Shift+D', icon: 'calendar', run: () => void A.openDaily() },
+  // Week, month and year notes (3.1, 9 Dec 2026; src/shared/periodic.ts).
+  { id: 'week-note', name: 'Open this week’s note', icon: 'calendar', run: () => void A.openPeriod('week') },
+  { id: 'month-note', name: 'Open this month’s note', icon: 'calendar', run: () => void A.openPeriod('month') },
+  { id: 'year-note', name: 'Open this year’s note', icon: 'calendar', run: () => void A.openPeriod('year') },
   // Quick capture (src/main/capture.ts): the box the Windows-wide key opens, from inside Ironleaf too.
   { id: 'quick-capture', name: 'Quick capture', icon: 'inbox', when: () => getState().canEdit, run: () => void window.nv.capture.show() },
   // "Capture to…" a project's log, the Inbox or a note, with the time (state/captureFlows.ts; 21 Oct 2026, gap G27).
   ...CAPTURE_COMMANDS,
   { id: 'random', name: 'Open a random note', icon: 'dice', run: () => A.openRandom() },
   { id: 'unique-note', name: 'New note named by the date and time', icon: 'filePlus', run: () => void A.uniqueNote() },
+  // Find and replace across the notes (3.1, 9 Dec 2026; components/FindReplacePanel.tsx).
+  { id: 'replace-all', name: 'Find and replace in all notes', hotkey: 'Mod+Shift+H', icon: 'search', when: () => getState().canEdit, run: () => openModal({ kind: 'replace' }) },
   { id: 'search', name: 'Search inside notes and project files', hotkey: 'Mod+Shift+F', icon: 'search', run: () => requestSearch('') },
   // Words in pictures and scans (9.0 w123ocr): Settings › General, where the switch, the language and Read again are.
   { id: 'ocr-settings', name: 'Read words in pictures and scans', icon: 'text', run: () => openModal({ kind: 'settings', section: 'general' }) },
@@ -427,6 +457,11 @@ export const COMMANDS: Command[] = [
   { id: 'prev-tab', name: 'Previous tab', hotkey: 'Ctrl+Shift+Tab', run: () => cycleTabs(-1) },
   { id: 'split-right', name: 'Split right', icon: 'splitRight', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'row')) },
   { id: 'split-down', name: 'Split down', icon: 'splitDown', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'column')) },
+  /* wave C */
+  { id: 'pop-out', name: 'Open this page in a new window', icon: 'external', run: (c) => popOut(c.tab) },
+  { id: 'voice-note', name: 'Record a voice note in this note', icon: 'mic', editor: true, when: () => getState().canEdit, run: (c) => c.path && void startVoice(c.path) },
+  { id: 'voice-mark', name: 'Mark the time in the voice note', hotkey: 'Mod+Alt+M', icon: 'clock', when: () => voiceLive(), run: () => markNow() },
+  /* end wave C */
   { id: 'pin-tab', name: 'Pin or unpin this tab', icon: 'pin', run: (c) => setWorkspace((ws) => W.updateTab(ws, c.tab.id, { pinned: !c.tab.pinned })) },
   { id: 'back', name: 'Go back', hotkey: 'Mod+Alt+Left', also: ['Alt+Left'], icon: 'back', run: (c) => setWorkspace((ws) => W.navigate(ws, c.tab.id, -1)) },
   { id: 'forward', name: 'Go forward', hotkey: 'Mod+Alt+Right', also: ['Alt+Right'], icon: 'forward', run: (c) => setWorkspace((ws) => W.navigate(ws, c.tab.id, 1)) },
@@ -440,6 +475,14 @@ export const COMMANDS: Command[] = [
   // carries the folders.
   { id: 'files', name: 'Show your files', icon: 'files', run: () => (inVaultView() ? openTypePage('note') : setPanel('left', 'files')) },
   { id: 'bookmarks', name: 'Show bookmarks', icon: 'bookmark', run: () => A.openBookmarks() },
+  /* wave D */
+  { id: 'highlights', name: 'Open highlights', icon: 'highlight', run: () => A.openHighlights() },
+  { id: 'book-highlights', name: 'Bring in book highlights…', icon: 'book', run: () => A.openHighlights() },
+  { id: 'reading-list', name: 'Open the reading list', icon: 'newspaper', run: () => A.openReading() },
+  { id: 'follow-feed', name: 'Follow a site’s feed…', icon: 'newspaper', run: () => A.openReading() },
+  { id: 'scan-page', name: 'Scan a page…', icon: 'receipt', run: () => A.openScanner() },
+  { id: 'insert-sketch', name: 'Sketch (a drawing in this note)', icon: 'pencil', editor: true, run: ed((v) => void import('../editor/sketchBlock').then((m) => m.insertSketch(v))) },
+  /* end wave D */
   { id: 'weekly-tidy', name: 'Open the weekly tidy', icon: 'sparkle', run: () => A.openTidy() },
   { id: 'backlinks', name: 'Show links to this note', hotkey: 'Mod+Shift+B', icon: 'backlinks', note: true, run: () => goToNoteFoot() },
   { id: 'outgoing', name: 'Show links from this note', icon: 'outgoing', run: () => setPanel('right', 'outgoing') },
@@ -458,6 +501,7 @@ export const COMMANDS: Command[] = [
   { id: 'related-notes', name: 'Show related notes', icon: 'link', note: true, run: () => goToNoteFoot() },
   // This note
   { id: 'toggle-mode', name: 'Switch between reading and editing', hotkey: 'Mod+E', icon: 'book', note: true, run: (c) => setMode(c.tab.id, (c.tab.mode ?? prefs().defaultMode) === 'reading' ? (prefs().defaultMode === 'reading' ? 'live' : prefs().defaultMode) : 'reading') },
+  { id: 'focus-writing', name: 'Focus writing on or off', hotkey: 'Mod+Shift+Enter', icon: 'pencil', run: () => { const on = !prefs().focusWriting; void savePrefs({ focusWriting: on }); toast(on ? 'Focus writing on: the paragraph you write stays bright.' : 'Focus writing off.'); } },
   { id: 'toggle-source', name: 'Switch between Live Preview and Source', icon: 'code', note: true, run: (c) => setMode(c.tab.id, (c.tab.mode ?? prefs().defaultMode) === 'source' ? 'live' : 'source') },
   // Notes save themselves as you type; Ctrl+S saves straight away and says so (the status line is off by default).
   { id: 'save', name: 'Save now', hotkey: 'Mod+S', icon: 'check', run: (c) => void docs.flush(c.tab.path).then(() => { const s = c.tab.path ? docs.saveState(c.tab.path) : 'saved'; if (s === 'saved' || s === 'saving') flashSaved(); }) },
@@ -477,6 +521,12 @@ export const COMMANDS: Command[] = [
   { id: 'design-note', outward: true, name: 'Design with AI: a report, one-pager, slides or poster…', icon: 'palette', note: true, run: (c) => c.path && openModal({ kind: 'design', path: c.path }) },
   { id: 'present', outward: true, name: 'Present as slides', icon: 'present', note: true, run: (c) => c.path && openModal({ kind: 'slides', path: c.path }) },
   { id: 'merge', outward: true, name: 'Merge into another note…', icon: 'merge', note: true, run: (c) => c.path && void mergeInto(c.path) },
+  // 3.1 (9 Dec 2026): tasks found in any note, a selection or pasted text, reviewed before they are written
+  // (components/tasks/TaskDialogs.tsx); the day's plan and shutdown.
+  { id: 'find-tasks', name: 'Find tasks in this note', icon: 'task', note: true, when: () => getState().canEdit, run: (c) => c.path && void findTasksIn(c.path, c.view ?? null) },
+  { id: 'find-tasks-paste', name: 'Find tasks in pasted text', icon: 'task', when: () => getState().canEdit, run: () => openTaskDialog({ kind: 'find', text: '' }) },
+  { id: 'plan-my-day', name: 'Plan my day', icon: 'sun', when: () => getState().canEdit, run: () => openTaskDialog({ kind: 'plan' }) },
+  { id: 'shut-down', name: 'Shut down for the day', icon: 'check', when: () => getState().canEdit, run: () => openTaskDialog({ kind: 'shutdown' }) },
   { id: 'extract', outward: true, name: 'Move the selection to a new note', icon: 'scissors', editor: true, run: (c) => c.view && c.path && void extractSelection(c.view, c.path) },
   { id: 'add-property', name: 'Add a property', icon: 'properties', note: true, when: () => getState().canEdit, run: (c) => window.dispatchEvent(new CustomEvent('nv-add-property', { detail: c.tab.id })) },
   { id: 'history', outward: true, name: 'Earlier versions of this note', icon: 'history', note: true, run: (c) => openModal({ kind: 'recovery', path: c.path }) },
@@ -524,8 +574,8 @@ export const COMMANDS: Command[] = [
   { id: 'cursor-below', name: 'Add a cursor below', hotkey: 'Mod+Alt+Down', editor: true, run: ed((v) => addCursor(v, 1)) },
   // Lines, from the installed editor (5 Nov 2026, the audit: the stock keymap already answered these keys, but the
   // jobs were missing from the command list and unchangeable in Settings › Keys).
-  { id: 'move-line-up', name: 'Move line up', hotkey: 'Alt+Up', icon: 'chevronUp', editor: true, run: ed(moveLineUp) },
-  { id: 'move-line-down', name: 'Move line down', hotkey: 'Alt+Down', icon: 'chevronDown', editor: true, run: ed(moveLineDown) },
+  { id: 'move-line-up', name: 'Move line up', hotkey: 'Alt+Up', icon: 'chevronUp', editor: true, run: ed((v) => /* wave A */ outlineMove(v, -1) || moveLineUp(v)) },
+  { id: 'move-line-down', name: 'Move line down', hotkey: 'Alt+Down', icon: 'chevronDown', editor: true, run: ed((v) => /* wave A */ outlineMove(v, 1) || moveLineDown(v)) },
   { id: 'copy-line-up', name: 'Copy line up', hotkey: 'Alt+Shift+Up', icon: 'copy', editor: true, run: ed(copyLineUp) },
   { id: 'copy-line-down', name: 'Copy line down', hotkey: 'Alt+Shift+Down', icon: 'copy', editor: true, run: ed(copyLineDown) },
   { id: 'delete-line', name: 'Delete line', icon: 'trash', editor: true, run: ed(deleteLine) },
@@ -562,6 +612,7 @@ export const COMMANDS: Command[] = [
   { id: 'reveal-library', name: 'Show your notes folder in File Explorer', icon: 'reveal', run: () => void A.revealInSystem('') },
   { id: 'open-folder', name: 'Open another folder of notes…', icon: 'folderOpen', run: () => void openFolder() },
   { id: 'bookmark-search', name: 'Bookmark the current search', icon: 'bookmark', when: () => !!lastSearch, run: () => lastSearch && addBookmark({ type: 'search', query: lastSearch }) },
+  /* wave A */ ...WAVE_A_COMMANDS,
 ];
 
 let lastSearch = '';

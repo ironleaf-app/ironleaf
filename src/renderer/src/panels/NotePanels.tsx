@@ -9,6 +9,7 @@ import { tagList } from '../../../shared/tags';
 import { noteTags } from '../lib/noteTags';
 import { readDate, shortDate } from '../lib/projectLook';
 import { BrainGraphView } from '../components/BrainGraphView';
+import { plural } from '../../../shared/words';
 import { GraphView } from '../components/GraphView';
 import { Icon } from '../components/Icon';
 import { EmptyState } from '../components/EmptyState';
@@ -237,9 +238,8 @@ export function TagsPanel() {
     return root;
   }, [tags]);
   type TagNode = typeof tree;
-  const search = (tag: string) => {
-    requestSearch(`tag:#${tag}`);
-  };
+  // A tag opens its page (3.1 links, #16); its search is one click away there.
+  const search = (tag: string) => A.openTag(tag, A.whereNow());
   const render = (node: TagNode, depth: number): React.ReactNode =>
     [...node.children.values()]
       .sort((a, b) => (byCount ? b.count - a.count : 0) || a.name.localeCompare(b.name))
@@ -343,7 +343,7 @@ export function TagsDates({ path }: { path: string }) {
           </div>
           <div className="side-tags">
             {tags.map((t) => (
-              <button key={t} className="side-tag" onClick={() => requestSearch(`tag:#${t}`)} title={`Search for #${t}`}>
+              <button key={t} className="side-tag" onClick={(e) => A.openTag(t, A.whereOf(e))} title={`Everything tagged #${t}`}>
                 #{t}
               </button>
             ))}
@@ -391,8 +391,29 @@ export function useNoteHasGraphLinks(path: string | undefined): boolean {
 /** The note's own small graph (t151, 9 Nov 2026): the dark neighbourhood in its Connections stack, with a way
  *  to the big graph. A note with no links shows nothing (the stack hides with it, so no head is left
  *  behind). */
+/** How many steps out the note's own graph reaches (3.1, 9 Dec 2026): 1 to 3, kept for the session and,
+ *  where the window allows, across restarts. */
+const LOCAL_DEPTH_KEY = 'nv.localGraphDepth';
+function readLocalDepth(): number {
+  try {
+    const v = Number(localStorage.getItem(LOCAL_DEPTH_KEY));
+    return v >= 1 && v <= 3 ? Math.round(v) : 2;
+  } catch {
+    return 2;
+  }
+}
+
 export function LocalGraphPanel({ tab }: { tab: TabState }) {
   const revision = useApp((s) => s.revision);
+  const [depth, setDepthState] = useState(readLocalDepth);
+  const setDepth = (d: number): void => {
+    setDepthState(d);
+    try {
+      localStorage.setItem(LOCAL_DEPTH_KEY, String(d));
+    } catch {
+      // Private windows keep it for the session only.
+    }
+  };
   const [living] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).get('graph') === 'living';
@@ -409,9 +430,25 @@ export function LocalGraphPanel({ tab }: { tab: TabState }) {
         {living ? (
           <GraphView compact current={path} revision={revision} local onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} />
         ) : (
-          <BrainGraphView compact local centre={path} revision={revision} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} />
+          <BrainGraphView compact local centre={path} depth={depth} revision={revision} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} />
         )}
       </div>
+      {!living && (
+        <label className="local-graph-depth">
+          <span className="local-graph-depth-name">Steps out</span>
+          <input
+            type="range"
+            min={1}
+            max={3}
+            step={1}
+            value={depth}
+            onChange={(e) => setDepth(Number(e.target.value))}
+            aria-label="How many steps out from this note"
+            aria-valuetext={plural(depth, 'step')}
+          />
+          <span className="local-graph-depth-value">{depth}</span>
+        </label>
+      )}
       <button type="button" className="side-suggest" onClick={() => void A.openGraph()} title="Open the big graph on this note">
         Open in the graph
       </button>

@@ -12,6 +12,8 @@ import { plural } from '../../../../../shared/words';
 import { openMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
+import { openPersonByName } from '../../../state/peek';
+import { openPhotosOf } from '../life/MemoriesPage';
 import { closeTours, openTour } from '../../../state/moduleFills';
 import { openModal } from '../../../state/modals';
 import { openModule, partOfTab, usePartOn } from '../../../state/modules';
@@ -21,8 +23,10 @@ import type * as W from '../../../state/workspace';
 import { ActivityForm, colourOf, EventForm, MemberForm, MilestoneForm, RewardCard, RewardForm, useFamily } from '../FamilyPage';
 import { CreativePage, PersonPage, newAlbum, openAlbum, span, type MemoriesView } from '../life/MemoriesPage';
 import { Cover } from './Memories87';
-import { AskFloat, EmptyState, FillsLine, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
+import { RoomStart } from '../RoomStart';
+import { AskFloat, EmptyState, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
 import { deleteToBin } from '../../../lib/removeWords';
+import { PersonLink } from '../../../components/LinkParts';
 
 type Tint = 'slate' | 'green' | 'amber' | 'red' | 'blue';
 const tintOf = (colour: string): Tint => ({ rose: 'red', sky: 'blue', ochre: 'amber', sage: 'green', plum: 'slate', teal: 'green', clay: 'amber', slate: 'slate', stone: 'slate' })[colour] as Tint ?? 'slate';
@@ -85,11 +89,35 @@ function moreMenu(el: HTMLElement, state: FamilyState | null, mem: MemoriesView 
 }
 
 /** One happening as a small tinted block; birthdays read, the rest open their form. */
+/** Each name a link to that person's page (3.1 rooms 2, link audit #37): its own button beside the row's, never
+ *  inside it, so opening the person never opens the row's form. Someone not in Family opens everything about them. */
+function WhoLinks({ who, members }: { who: string[]; members: Member[] }) {
+  return (
+    <>
+      {who.map((name, i) => {
+        const m = members.find((x) => x.name.toLowerCase() === name.toLowerCase() || firstOf(x.name).toLowerCase() === name.toLowerCase());
+        return (
+          <span key={`${name}-${i}`}>
+            {i > 0 && ', '}
+            {m ? <button type="button" className="rs31-link" title={`Open ${m.name}’s page`} onClick={(e) => { e.stopPropagation(); openMember(m.path); }}>{name}</button> : <PersonLink name={name} className="rs31-link" />}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 function HappeningBlock({ h, members, onOpen }: { h: Happening; members: Member[]; onOpen(): void }) {
   const tint = tintOf(colourOf(h.who, members));
   const words = `${h.time ? `${timeWords(h.time)} ` : ''}${h.what}${h.who.length ? `, ${h.who.join(', ')}` : ''}${h.where ? `, at ${h.where}` : ''}`;
   if (h.kind === 'birthday') return <span className={`w3b-evt ${tint}`} title={words}>{h.what}</span>;
-  return <button type="button" className={`w3b-evt ${tint}`} title={`${words} (click to change it)`} onClick={onOpen}>{h.time ? `${timeWords(h.time)} ` : ''}{h.what}</button>;
+  // The block's words change it; the names under them open each person (two targets side by side, 3.1 rooms 2).
+  return (
+    <span className={`w3b-evt w3b-evt-split ${tint}`}>
+      <button type="button" className="w3b-evt-what" title={`${words} (click to change it)`} onClick={onOpen}>{h.time ? `${timeWords(h.time)} ` : ''}{h.what}</button>
+      {h.who.length > 0 && <span className="w3b-evt-who"><WhoLinks who={h.who} members={members} /></span>}
+    </span>
+  );
 }
 
 // ── The overview ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -126,12 +154,23 @@ export function FamilyOverview({ tab }: { tab: W.TabState }) {
   if (state && state.members.length) parts.push(`${state.members.length} ${state.members.length === 1 ? 'person' : 'people'}`);
   if (state && onTrack) parts.push(`${onTrack} reward${onTrack === 1 ? '' : 's'} on track`);
   const facts = parts.length ? [{ k: 'Week ahead', v: parts.join(' · ') }] : [];
+  // First use (3.1 rooms 2): no one, nothing on and no albums. The starters stand for the empty sections.
+  const first = !!state && !state.members.length && !count && !state.calendar.milestones.length && !(mem?.albums.length);
   return (
     <PackPage label="Family">
       <PackHead glyph="●" tint="green" title="Family" lead="Who is where, milestones, rewards, papers and albums."
         actions={<><AddMenu onPick={setForm} onAlbum={() => newAlbum(mem ?? null)} /><MoreButton label="More for Family" onOpen={(el) => moreMenu(el, state, mem ?? null)} /></>} />
       {state && <PageProps facts={facts} />}
-      {state && !state.members.length && !count && <FillsLine id="family" />}
+      {first && (
+        <RoomStart id="family" icon="people" canEdit={canEdit} title="Your family’s week, people, milestones and albums"
+          line="Each person once, then who is where on the week, the moments worth keeping and the photos that go with them."
+          starters={[
+            { icon: 'person', title: 'Add someone', line: 'A name and a colour that marks them on the week.', run: () => setForm({ kind: 'member' }) },
+            { icon: 'calendar', title: 'Put something on the week', line: 'School, sport, a party: on its day, for who.', run: () => setForm({ kind: 'event', date: today }) },
+            { icon: 'star', title: 'Keep a milestone', line: 'A first, an award or a big moment, by day.', run: () => setForm({ kind: 'milestone' }) },
+            ...(albumsOn ? [{ icon: 'image' as const, title: 'Make an album', line: 'For an event, a trip, a person or a year.', run: () => newAlbum(mem ?? null) }] : []),
+          ]} />
+      )}
       {failed && !state && <EmptyState size="panel" icon="warning" title="Family couldn’t be read" line={failed} />}
       {!state && !failed && <p className="vsub">Reading your family’s notes…</p>}
       {state && state.members.length > 0 && (
@@ -154,7 +193,7 @@ export function FamilyOverview({ tab }: { tab: W.TabState }) {
           </div>
         </Section>
       )}
-      {state && (
+      {state && !first && (
         <div className="w3b-cols">
           <div>
             <Section label="Each person" action={canEdit ? <button type="button" className="btn quiet" onClick={() => setForm({ kind: 'member' })}>Add someone</button> : undefined}>
@@ -188,11 +227,15 @@ export function FamilyOverview({ tab }: { tab: W.TabState }) {
                 ) : (
                 <div className="card" style={{ padding: '6px 20px' }}>
                   {recent.map((m) => (
-                    <button key={m.row} type="button" className="trow" style={{ width: '100%', background: 'none', border: 0, font: 'inherit', textAlign: 'left', color: 'var(--text)', cursor: canEdit ? 'pointer' : 'default' }} disabled={!canEdit} onClick={() => setForm({ kind: 'milestone', m })} title={canEdit ? 'Click to change it' : undefined}>
+                    // Split targets (3.1 rooms 2, link audit #37): each name opens its person; the words change the milestone.
+                    <div key={m.row} className="trow">
                       <span className="check done" aria-hidden="true">✓</span>
-                      <span className="t clip-2">{m.who.length ? `${m.who.join(', ')}: ${m.what}` : m.what}</span>
+                      <span className="t clip-2">
+                        {m.who.length > 0 && <><WhoLinks who={m.who} members={state.members} />{': '}</>}
+                        <button type="button" className="w3b-rowwords" disabled={!canEdit} onClick={() => setForm({ kind: 'milestone', m })} title={canEdit ? 'Click to change it' : undefined}>{m.what}</button>
+                      </span>
                       <span className="meta" style={{ marginLeft: 'auto' }}>{dayWords(m.date, today)}</span>
-                    </button>
+                    </div>
                   ))}
                   {rwOn && state.rewards.slice(0, 3).map((r) => (
                     <button key={r.path} type="button" className="trow" style={{ width: '100%', background: 'none', border: 0, cursor: 'pointer', font: 'inherit', textAlign: 'left', color: 'var(--text)' }} onClick={() => openMember(state.members.find((m) => m.name.toLowerCase() === r.who.toLowerCase())?.path ?? r.path)} title={`Open ${r.who}’s rewards`}>
@@ -224,7 +267,7 @@ export function FamilyOverview({ tab }: { tab: W.TabState }) {
           </div>
         </Section>
       )}
-      {state && albumsOn && (
+      {state && albumsOn && !first && (
         <Section label="Albums" action={<>{(mem?.albums.length ?? 0) > 6 && <button type="button" className="btn quiet" onClick={() => openModule('family', 'albums')}>Every album</button>}{canEdit && <button type="button" className="btn quiet" onClick={() => newAlbum(mem ?? null)}>New album</button>}</>}>
           {!!state.legacy.length && (
             <div className="callout amber" style={{ marginBottom: 12 }}>
@@ -247,7 +290,8 @@ export function FamilyOverview({ tab }: { tab: W.TabState }) {
           </div>
         </Section>
       )}
-      {state && <HomeCard pack="Family today" glyph="●" tint="green" title={todayLine(state, today)} meta={count ? `${count} events this week` : ''} />}
+      {/* Only with something on today (3.1 rooms 2): "Nothing on today" paired a stray card with Albums. */}
+      {state && todayLine(state, today) !== 'Nothing on today' && <HomeCard pack="Family today" glyph="●" tint="green" title={todayLine(state, today)} meta={count ? `${count} events this week` : ''} />}
       {form && state && (
         <FormDialog title="Family" onDone={() => setForm(null)}>
           {form.kind === 'event' && <EventForm members={state.members} initial={form.e} date={form.date} onDone={() => setForm(null)} />}
@@ -295,6 +339,10 @@ export function MemberDetail({ path }: { path: string }) {
       <PackHead tint={tintOf(m.colour)} icon={<span className={`w3b-ava ${tintOf(m.colour)}`} aria-hidden="true">{m.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('')}</span>} title={m.name} sharePath={m.path} lead={<>{sub}{age !== null ? ` · ${age}` : ''}{bday ? (bday.in === 0 ? ` · Birthday today (${bday.age})` : ` · Turns ${bday.age} ${dayWords(bday.day, today)}`) : ''}</>}
         actions={<><button type="button" className="btn" onClick={() => A.openPath(m.path)}>Open their card</button><MoreButton label={`More for ${m.name}`} onOpen={(el) => openMenu(el, [
           { label: 'Change their details…', icon: 'pencil', disabled: !canEdit, run: () => setForm({ kind: 'member', m }) },
+          // Their other pages (3.1 links, #36): everything about them, and their photos across albums.
+          { label: `Everything about ${m.name}`, icon: 'person', run: () => void openPersonByName(m.name) },
+          { label: 'Photos of them', icon: 'image', run: () => openPhotosOf(m.name) },
+          { separator: true },
           { label: 'Copy link', icon: 'link', run: copyLink },
           { separator: true },
           { label: deleteToBin('their card'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(m.path).then((ok) => ok && openModule('family')) },

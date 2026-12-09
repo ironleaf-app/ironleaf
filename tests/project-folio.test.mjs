@@ -76,7 +76,9 @@ test('every old tab link lands on its section, and the page still remembers wher
   assert.ok(wst.includes('export function setTabSection'), 'opening a tab stands in history');
   assert.ok(wst.includes('section: place.section, back:') && wst.includes('section: place.section, forward:'), 'Back and Forward carry the tab');
   const ws = read('src/renderer/src/views/Workspace.tsx');
-  assert.ok(ws.includes('<PageTop tab={tab}>') && ws.includes('takeRestore(tab.id)'), 'Back and tab switches restore in the shared wrapper');
+  // 3.1 (10 Dec 2026): polish 3 (98fc2b46) passes the pane's focus into PageTop so a page opened in the focused
+  // pane takes the keyboard; the wrapper and its restore are the same.
+  assert.ok(/<PageTop tab=\{tab\}[^>]*>/.test(ws) && ws.includes('takeRestore(tab.id)'), 'Back and tab switches restore in the shared wrapper');
   assert.ok(p.includes('pj-expand'), 'a revealed line opens every fold on the way');
 });
 
@@ -263,7 +265,8 @@ test('the folio live: Overview first, every tab opens its whole list, quiet tabs
       const bar = document.querySelector('.pj-stickhead [role="tablist"]').getBoundingClientRect();
       return { hero: Math.round(hero.top - sc.top), bar: Math.round(bar.top - sc.top) };
     })()`);
-    assert.ok(stuck.hero >= -4 && stuck.bar >= -4, `the head stays fixed (hero ${stuck.hero}px, tabs ${stuck.bar}px)`);
+    // 3.1 (9 Dec 2026): the hero (now the dark banner with the pulse) scrolls away; the standing line and the tabs stay fixed.
+    assert.ok(stuck.bar >= -4, `the tabs stay fixed (tabs ${stuck.bar}px)`);
     // A long list shows whole in its tab: eight open steps, no fold, each row ticking where it shows.
     const fs = await import('node:fs');
     const proj = `${h.vaultDir}/Projects/Harbourline Cart Fix/Harbourline Cart Fix.md`;

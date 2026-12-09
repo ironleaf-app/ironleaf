@@ -72,7 +72,10 @@ export function makeMeetings(w: WorkModules): WorkPart {
   }
 
   async function read(index: VaultIndex = w.d.index) {
-    const notes = await w.notesOf(index, ['meeting', 'meeting-series'], isMeeting);
+    // A meeting template is not a meeting (3.1, 9 Dec 2026: "90 Templates/Notes/Meeting notes" sat in Upcoming as
+    // today's "{{project}}" meeting): any folder named Templates, numbered or not, and any note still holding
+    // its template's blanks in its title stay out.
+    const notes = (await w.notesOf(index, ['meeting', 'meeting-series'], isMeeting)).filter((n) => !/(^|\/)(\d+\s+)?templates\//i.test(n.path) && !/\{\{[^}]*\}\}/.test(n.title));
     const { steps, projects } = projectSteps(index);
     const model = meetingsModel(notes, w.today(), { known: people(index) });
     const propsByPath = new Map(notes.map((note) => [note.path, note.props]));
@@ -501,7 +504,8 @@ export function makeMeetings(w: WorkModules): WorkPart {
       const open = x.actions.map((a) => withProject(x, a, steps)).filter((a) => !a.done && !a.projectDone).length;
       return { words: x.title.replace(/^\d{4}-\d{2}-\d{2}\s+/, '') || x.title, sub: `${x.date >= m.today && x.dated ? 'Coming up · ' : ''}${dayShort(x.date, m.today)}${x.time ? ` ${x.time}` : ''}${x.decisions.length ? ` · ${x.decisions.length} ${x.decisions.length === 1 ? 'decision' : 'decisions'}` : ''}${open ? ` · ${open} open ${open === 1 ? 'action' : 'actions'}` : ''}`, detail: { kind: 'meeting', key: x.path } };
     });
-    return { tile: rows.length ? { title: 'Meetings', rows } : null, attention: [] };
+    // The whole count rides along (3.1 links): the tile shows eight, its count says how many there are.
+    return { tile: rows.length ? { title: 'Meetings', rows, total: mine.length } : null, attention: [] };
   }
 
   // ── Notices: prep for today's and tomorrow's meetings ────────────────────────────────────────────────────────────

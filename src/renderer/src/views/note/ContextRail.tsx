@@ -6,6 +6,7 @@
 // and stays as it was left.
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { EditorView } from '@codemirror/view';
 import { changeProps, readProps } from '../../../../shared/frontmatter';
 import { headingsWithLines } from '../../../../shared/markdown';
 import { firstRepeatLine } from '../../../../shared/notes-list';
@@ -14,6 +15,8 @@ import { tagList } from '../../../../shared/tags';
 import { noteTags } from '../../lib/noteTags';
 import { resolveNote } from '../../lib/resolve';
 import { useNoteLinks } from '../../lib/noteLinks';
+import { canvasesHolding, type NoteOnCanvas } from '../../lib/canvasRefs';
+import { openPath as openAt } from '../../state/actions';
 import { todayData } from '../../lib/todayData';
 import { Icon } from '../../components/Icon';
 import { isOwnName } from '../../components/plan/plan';
@@ -21,6 +24,7 @@ import { showError, toast, useApp } from '../../state/store';
 import '../../styles/note-context.css';
 
 export const OPEN_KEY = 'nv.noteRail.open';
+const NO_HEADS: { line: number }[] = [];
 const recall = (fallback: boolean) => {
   try {
     const v = localStorage.getItem(OPEN_KEY);
@@ -37,16 +41,95 @@ const remember = (open: boolean) => {
   }
 };
 /** A strip row, drawn once per words (t102, 9 Nov 2026): two hundred headings re-rendered on every
- *  keystroke, each with a fresh click. The words and the jump are steady, so steady rows stand. */
-const StripHeadRow = memo(function StripHeadRow({ line, text, onJump }: { line: number; text: string; onJump(line: number): void }) {
+ *  keystroke, each with a fresh click. The words and the jump are steady, so steady rows stand.
+ *  3.1 (9 Dec 2026): a row knows its depth and whether it is the section being read, or one already read. */
+const StripHeadRow = memo(function StripHeadRow({ line, text, level, depth, on, past, onJump }: { line: number; text: string; level: number; depth: number; on: boolean; past: boolean; onJump(line: number): void }) {
   return (
-    <li>
-      <button className="nv-strip-row" onClick={() => onJump(line)} title={`Go to ${text}`}>
+    <li className={`nv-strip-item${on ? ' is-on' : ''}${past ? ' is-past' : ''}`} data-depth={depth} data-level={level}>
+      <button className="nv-strip-row" onClick={() => onJump(line)} title={`Go to ${text}`} aria-current={on ? 'location' : undefined}>
         <span>{text}</span>
       </button>
     </li>
   );
 });
+
+/** Where the reader is (3.1, 9 Dec 2026): the section on show and how far down the note they are. It reads the
+ *  pane the rail stands beside: in Live Preview the editor's own line at the top of the view (so headings far
+ *  off screen, never drawn, still count), in Reading the drawn headings by their data-line. One read per frame
+ *  while scrolling, nothing while still. */
+function useReadingPlace(railRef: React.RefObject<HTMLElement | null>, heads: { line: number }[], path: string) {
+  const [place, setPlace] = useState<{ line: number | null; progress: number }>({ line: null, progress: 0 });
+  useEffect(() => {
+    // No outline shown: nothing to light, so no watching every scroll.
+    if (!heads.length) return;
+    const rail = railRef.current;
+    const layout = rail?.closest('.nv-note-layout');
+    if (!layout) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const scroller = layout.querySelector<HTMLElement>('.nv-note-main .cm-scroller') ?? layout.querySelector<HTMLElement>('.nv-note-main .reading');
+      if (!scroller) return;
+      const room = scroller.scrollHeight - scroller.clientHeight;
+      const progress = room > 4 ? Math.min(1, Math.max(0, scroller.scrollTop / room)) : 1;
+      const box = scroller.getBoundingClientRect();
+      const mark = box.top + Math.min(160, scroller.clientHeight * 0.25);
+      let line: number | null = null;
+      const cm = scroller.closest('.cm-editor') as HTMLElement | null;
+      const view = cm ? EditorView.findFromDOM(cm) : null;
+      if (view) {
+        const block = view.lineBlockAtHeight(mark - view.documentTop);
+        const top = view.state.doc.lineAt(Math.min(block.from, view.state.doc.length)).number - 1;
+        for (const h of heads) if (h.line <= top) line = h.line;
+      } else {
+        for (const h of heads) {
+          const el = scroller.querySelector(`[data-line="${h.line}"]`);
+          if (el && el.getBoundingClientRect().top <= mark) line = h.line;
+        }
+      }
+      // At the very end the last section is the one being read, even when it is too short to reach the mark.
+      if (progress >= 0.995 && heads.length && room > 4) line = heads[heads.length - 1].line;
+      setPlace((was) => (was.line === line && Math.abs(was.progress - progress) < 0.004 ? was : { line, progress }));
+    };
+    const onScroll = (e: Event) => {
+      const t = e.target as Node | null;
+      if (t && t instanceof Node && layout.contains(t) && !frame) frame = requestAnimationFrame(measure);
+    };
+    document.addEventListener('scroll', onScroll, true);
+    const first = setTimeout(measure, 120);
+    return () => {
+      document.removeEventListener('scroll', onScroll, true);
+      clearTimeout(first);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [railRef, heads, path]);
+  return place;
+}
+
+/** The outline: the note's sections nested by depth, the one being read lit, a rail beside them filling as
+ *  the note is read, and how long is left (3.1, 9 Dec 2026). */
+function Outline({ heads, words, place, onJump }: { heads: { line: number; text: string; level: number }[]; words: number; place: { line: number | null; progress: number }; onJump(line: number): void }) {
+  const top = Math.min(...heads.map((h) => h.level));
+  const left = Math.max(0, Math.round((words * (1 - place.progress)) / 230));
+  const pct = Math.round(place.progress * 100);
+  const onIndex = place.line === null ? -1 : heads.findIndex((h) => h.line === place.line);
+  return (
+    <section className="nv-strip-section nv-outline" style={{ ['--read' as string]: `${pct}%` }}>
+      <h3>
+        <span>On this page</span>
+        <span className="nv-outline-left" title={`${pct}% read`}>{pct >= 99 ? 'Read' : left < 1 ? 'Under a minute left' : `${left} min left`}</span>
+      </h3>
+      <div className="nv-outline-meter" role="progressbar" aria-label="How far down the note" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <span />
+      </div>
+      <ul className="nv-strip-list">
+        {heads.map((h, i) => (
+          <StripHeadRow key={h.line} line={h.line} text={h.text} level={h.level} depth={Math.min(3, h.level - top)} on={i === onIndex} past={onIndex >= 0 && i < onIndex} onJump={onJump} />
+        ))}
+      </ul>
+    </section>
+  );
+}
 const StripTagRow = memo(function StripTagRow({ tag, onTag }: { tag: string; onTag(tag: string): void }) {
   return (
     <button className="nv-strip-tag" onClick={() => onTag(tag)} title={`Search for #${tag}`}>
@@ -66,6 +149,74 @@ export const contextOpenNow = (): boolean => {
 };
 /** Ask the open note's rail to fold or unfold (the top bar menu's way in). */
 export const askContextToggle = () => window.dispatchEvent(new CustomEvent('nv-context-toggle'));
+
+/** Where the note sits and what it came from (3.1 links3, #25): the canvases whose cards show it, each opening the
+ *  canvas with its card picked, and the template it was made from (its made_from property), one click to edit. */
+function SitsOn({ path, made, strip }: { path: string; made: string | null; strip: boolean }) {
+  const files = useApp((s) => s.files);
+  const [boards, setBoards] = useState<NoteOnCanvas[]>([]);
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => void canvasesHolding(path).then((b) => live && setBoards(b), () => live && setBoards([])), 120);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [path, files]);
+  if (!boards.length && !made) return null;
+  const go = (e: React.MouseEvent, p: string, card?: string) => openAt(p, { where: e.ctrlKey || e.metaKey ? 'tab' : 'current', ...(card ? { card } : {}) });
+  return (
+    <>
+      {boards.length > 0 && (
+        <section className={strip ? 'nv-strip-section nv-sits' : 'nv-rail-section nv-sits'}>
+          <h3>
+            On canvases <span className="nv-rail-count">{boards.length}</span>
+          </h3>
+          <ul className="nv-rail-list">
+            {boards.map((b) => (
+              <li key={b.canvas}>
+                <button className="nv-rail-row nv-sits-row" onClick={(e) => go(e, b.canvas, b.card)} title={`Open ${b.title} with this note’s card picked`}>
+                  <Icon name="canvas" size={12} />
+                  <span>{b.title}</span>
+                  {b.cards > 1 && <span className="nv-rail-date">{b.cards} cards</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {made && (
+        <section className={strip ? 'nv-strip-section nv-sits' : 'nv-rail-section nv-sits'}>
+          <h3>Made from</h3>
+          <button className="nv-rail-row nv-sits-row" onClick={(e) => go(e, made)} title="Open the template this note was made from">
+            <Icon name="template" size={12} />
+            <span>{made.split('/').pop()!.replace(/\.md$/i, '')}</span>
+            <span className="nv-sits-act">Edit its template</span>
+          </button>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** The template a note was made from: its made_from (or template) property, found in the vault. */
+function madeFrom(text: string, path: string): string | null {
+  let props: Record<string, unknown> = {};
+  try {
+    props = readProps(text) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  for (const key of ['made_from', 'template']) {
+    const raw = props[key];
+    const v = typeof raw === 'string' ? raw : Array.isArray(raw) && typeof raw[0] === 'string' ? raw[0] : '';
+    const target = /^\[\[([^\]|#]+)/.exec(v.trim())?.[1] ?? v.trim();
+    if (!target || target.length > 300) continue;
+    const found = resolveNote(target, path);
+    if (found && found !== path) return found;
+  }
+  return null;
+}
 
 interface Props {
   path: string;
@@ -169,6 +320,11 @@ export function ContextRail({ path, text, canEdit, onChangeText, onOpen, onJump,
     const hidden = firstRepeatLine(stripText, title);
     return headingsWithLines(stripText).filter((h) => h.line !== hidden && h.text);
   }, [path, stripText]);
+  const made = useMemo(() => madeFrom(stripText, path), [stripText, path]);
+  const stripWords = useMemo(() => stripText.replace(/^---[\s\S]*?\n---/, '').split(/\s+/).filter(Boolean).length, [stripText]);
+  const railRef = useRef<HTMLElement | null>(null);
+  const showOutline = stripHeads.length >= 3 && (open || !isDoc);
+  const place = useReadingPlace(railRef, showOutline ? stripHeads : NO_HEADS, `${path}:${open}`);
   const stripTags = useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
@@ -183,18 +339,9 @@ export function ContextRail({ path, text, canEdit, onChangeText, onOpen, onJump,
 
   if (!open && strip)
     return (
-      <aside className="nv-rail is-strip" aria-label="On this page and tags">
+      <aside className="nv-rail is-strip" aria-label="On this page and tags" ref={railRef}>
         {/* A doc's own row carries these while shut (5 Nov 2026): never twice. Past two headings only. */}
-        {!isDoc && stripHeads.length >= 3 && (
-          <section className="nv-strip-section">
-            <h3>On this page</h3>
-            <ul className="nv-strip-list">
-              {stripHeads.map((h) => (
-                <StripHeadRow key={h.line} line={h.line} text={h.text} onJump={onJump} />
-              ))}
-            </ul>
-          </section>
-        )}
+        {!isDoc && stripHeads.length >= 3 && <Outline heads={stripHeads} words={stripWords} place={place} onJump={onJump} />}
         {!isDoc && stripTags.length > 0 && (
           <section className="nv-strip-section">
             <h3>Tags</h3>
@@ -205,6 +352,7 @@ export function ContextRail({ path, text, canEdit, onChangeText, onOpen, onJump,
             </div>
           </section>
         )}
+        <SitsOn path={path} made={made} strip />
         <button className="nv-strip-context" onClick={toggle} title="Show this note's context" aria-label="Show context">
           <Icon name="sidebarRight" size={14} />
           <span>Context</span>
@@ -223,7 +371,7 @@ export function ContextRail({ path, text, canEdit, onChangeText, onOpen, onJump,
     );
 
   return (
-    <aside className="nv-rail" aria-label="This note's context">
+    <aside className="nv-rail" aria-label="This note's context" ref={railRef}>
       <div className="nv-rail-head">
         <span>Context</span>
         <button className="icon-button" onClick={toggle} title="Fold the context away" aria-label="Fold context away">
@@ -233,16 +381,7 @@ export function ContextRail({ path, text, canEdit, onChangeText, onOpen, onJump,
 
       {/* Open, the rail carries On this page and tags (5 Nov 2026): a doc's head stands aside, so they read
           once. Jumping and filtering by tag keep working from here. */}
-      {stripHeads.length >= 3 && (
-        <section className="nv-strip-section">
-          <h3>On this page</h3>
-          <ul className="nv-strip-list">
-            {stripHeads.map((h) => (
-              <StripHeadRow key={h.line} line={h.line} text={h.text} onJump={onJump} />
-            ))}
-          </ul>
-        </section>
-      )}
+      {stripHeads.length >= 3 && <Outline heads={stripHeads} words={stripWords} place={place} onJump={onJump} />}
 
       <section className="nv-rail-section">
         <h3>Belongs to</h3>
@@ -338,6 +477,8 @@ export function ContextRail({ path, text, canEdit, onChangeText, onOpen, onJump,
           </ul>
         </section>
       )}
+
+      <SitsOn path={path} made={made} strip={false} />
 
       {stripTags.length > 0 && (
         <section className="nv-strip-section">

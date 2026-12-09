@@ -320,7 +320,9 @@ test('shut: one calm screen at 3456, 1920 and 1219, pictured', { timeout: 420000
   assert.equal(await ev(`document.querySelectorAll('[data-section="next"] .td-row').length`), 5, 'Next (5)');
   assert.ok(await ev(`!!document.querySelector('[data-section="meetings"]')`), 'today’s meetings, with Record beside them');
   assert.ok(await ev(`[...document.querySelectorAll('[data-section="meetings"] button')].some((b) => (b.innerText || '').includes('Record a meeting'))`), 'Record beside them');
-  const head = await ev(`document.querySelector('[data-section="also"] h2')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
+  // 3.1 (10 Dec 2026): open, the head reads as a small capitals label (CSS text-transform, premium-31-firstrun.css), so
+  // the words are read from the text, not the drawn capitals.
+  const head = await ev(`document.querySelector('[data-section="also"] h2')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
   assert.equal(head, 'More for today', 'one quiet head for the rest of the day');
   // Needs you counts what it shows: its number is the rows across its lists, and a busy vault folds into a few.
   const needs = await ev(`document.querySelector('[data-section="needs"] h2')?.innerText.replace(/\\s+/g, ' ') ?? ''`);

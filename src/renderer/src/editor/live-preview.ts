@@ -3,20 +3,22 @@
 // is: for words, the element under the cursor; for blocks (headings, quotes, tables, code), the lines it is on.
 
 import { codeFolding, foldedRanges, foldEffect, foldService, syntaxTree, unfoldEffect } from '@codemirror/language';
-import { StateEffect, StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
+import { EditorSelection, EditorState, StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { SyntaxNodeRef } from '@lezer/common';
 import { frontMatterRange, propsReadable } from '../../../shared/frontmatter';
 import { readChange } from '../../../shared/doc-file';
 import { parseWikilink } from '../../../shared/markdown';
 import { columnDividerLabel, columnSeparators, isColumnMarker, parseColumns } from '../../../shared/page-columns';
-import { firstRepeatLine } from '../../../shared/notes-list';
+import { repeatTitleRange } from './repeatTitle';
 import { calloutBlocks, calloutKind } from '../lib/callouts';
 import { fileUrl, resolveFile } from '../lib/resolve';
 import { BLOCKED_REMOTE_FILE, isRemoteFileSource } from '../../../shared/remote-file';
 import { revealField, revealShow } from './flash';
+/* wave D */ import { sketchWidget } from './sketchBlock';
 import { embedFillsParagraph } from './markdown-ext';
-import { BulletWidget, CalloutFoldWidget, CalloutTitleWidget, ChartWidget, CheckboxWidget, ColumnDividerWidget, EmbedWidget, HiddenBlockWidget, ImageWidget, MathWidget, MentionWidget, MermaidWidget, RuleWidget, TableWidget, TextWidget } from './widgets';
+import { QueryBlockWidget, WAVE_B_BLOCKS } from './queryBlock'; // wave B
+import { BulletWidget, CalcBlockWidget, CalloutFoldWidget, CalloutTitleWidget, ChartWidget, CheckboxWidget, ColumnDividerWidget, EmbedWidget, HiddenBlockWidget, ImageWidget, MathWidget, MentionWidget, MermaidWidget, RuleWidget, TableWidget, TaskBlockWidget, TextWidget } from './widgets';
 
 /** What Live Preview needs from the note's tab. */
 export interface PreviewContext {
@@ -386,7 +388,7 @@ function buildInline(view: EditorView, ctx: PreviewContext): DecorationSet {
             const last = doc.lineAt(node.to);
             const info = node.node.getChild('CodeInfo');
             const lang = info ? doc.sliceString(info.from, info.to).trim().toLowerCase() : '';
-            if ((lang === 'mermaid' || lang === 'chart') && !onLines(state, node.from, node.to)) return false;
+            if ((lang === 'mermaid' || lang === 'chart' || lang === 'tasks' || lang === 'calc' || WAVE_B_BLOCKS.has(lang)) && !onLines(state, node.from, node.to)) return false;
             for (let n = first.number; n <= last.number; n++) {
               const line = doc.line(n);
               out.push(lineDeco(`cm-nv-codeblock${n === first.number ? ' cm-nv-codeblock-begin' : ''}${n === last.number ? ' cm-nv-codeblock-end' : ''}`).range(line.from));
@@ -445,13 +447,14 @@ function buildBlocks(state: EditorState, ctx: PreviewContext): DecorationSet {
   // A note's first heading when it only repeats the page title (8.7 w2b round 3 for the daily note, round 4 for
   // any note): the page head already says it, so the line hides here without touching the file (Source mode still
   // shows it for editing).
-  const title = ctx.path.split('/').pop()!.replace(/\.md$/i, '');
-  const at = firstRepeatLine(doc.sliceString(0, Math.min(doc.length, 50000)), title);
-  if (at !== null && at < doc.lines) {
-    const line = doc.line(at + 1);
-    const next = at + 1 < doc.lines ? doc.line(at + 2) : null;
-    const to = next && !next.text.trim() ? next.to : line.to;
-    if (!onLines(state, line.from, to)) out.push(Decoration.replace({ block: true, widget: new HiddenBlockWidget('repeat-title') }).range(line.from, to));
+  // 3.1 (9 Dec 2026): a lone caret on it no longer shows it as source. A note opened with the caret at its top
+  // showed "# Title" in a full-width grey band; the caret is moved past it instead (repeatTitleCaret below), and
+  // only a selection over it or a reveal (Find) shows the line.
+  const hiddenTitle = repeatTitleRange(doc, ctx.path);
+  if (hiddenTitle) {
+    const { from, to } = hiddenTitle;
+    const shown = revealTouches(state, from, to) || (marksShow(state) && state.selection.ranges.some((r) => !r.empty && r.from <= to && r.to >= from));
+    if (!shown) out.push(Decoration.replace({ block: true, widget: new HiddenBlockWidget('repeat-title') }).range(from, to));
   }
   // Page columns' dividers (8.8 round 2): each marker of a finished block hidden behind its divider, the file
   // keeping its markers. An unfinished block's markers stay as quiet words while they are typed.
@@ -493,13 +496,13 @@ function buildBlocks(state: EditorState, ctx: PreviewContext): DecorationSet {
         case 'FencedCode': {
           const info = node.node.getChild('CodeInfo');
           const lang = info ? doc.sliceString(info.from, info.to).trim().toLowerCase() : '';
-          if (lang !== 'mermaid' && lang !== 'chart') return false;
+          if (lang !== 'mermaid' && lang !== 'chart' && lang !== 'tasks' && lang !== 'calc' && !WAVE_B_BLOCKS.has(lang)) return false;
           const first = doc.lineAt(node.from);
           const last = doc.lineAt(node.to);
           if (onLines(state, first.from, last.to)) return false;
           const lines = doc.sliceString(first.from, last.to).split('\n');
           const source = lines.slice(1, /^\s*(```|~~~)/.test(lines[lines.length - 1]) ? -1 : undefined).join('\n');
-          out.push(Decoration.replace({ block: true, widget: lang === 'chart' ? new ChartWidget(source) : new MermaidWidget(source) }).range(first.from, last.to));
+          out.push(Decoration.replace({ block: true, widget: WAVE_B_BLOCKS.has(lang) ? new QueryBlockWidget(source, lang) /* wave B */ : lang === 'tasks' ? new TaskBlockWidget(source) : lang === 'calc' ? new CalcBlockWidget(source) : lang === 'chart' ? new ChartWidget(source) : new MermaidWidget(source) }).range(first.from, last.to));
           return false;
         }
         case 'CommentBlock': {
@@ -526,7 +529,7 @@ function buildBlocks(state: EditorState, ctx: PreviewContext): DecorationSet {
           const m = /^!\[\[([^[\]\n]+)\]\]$/.exec(text);
           if (m && doc.lineAt(node.to).number === line.number && !onLines(state, line.from, line.to)) {
             const link = parseWikilink(m[1]);
-            out.push(Decoration.replace({ block: true, widget: new EmbedWidget(link.target, link.heading ?? '', link.alias ?? '', ctx.path, true, ctx.version()) }).range(line.from, line.to));
+            /* wave D */ out.push(Decoration.replace({ block: true, widget: sketchWidget(link.target, ctx.path, ctx.version()) ?? new EmbedWidget(link.target, link.heading ?? '', link.alias ?? '', ctx.path, true, ctx.version()) }).range(line.from, line.to));
           }
           return false;
         }
@@ -613,6 +616,39 @@ function buildDoc(state: EditorState, ctx: PreviewContext): DecorationSet {
 }
 
 /** Live Preview for a note: the inline layer (what is on screen) and the block layer (the whole note). */
+/** A lone caret never rests inside the hidden title (3.1, 9 Dec 2026): it lands on the first line after it, so
+ *  opening a note, Ctrl+Home or arrowing up never types into a line nobody can see. Source mode edits it. */
+function repeatTitleCaret(ctx: PreviewContext): Extension {
+  const past = (state: EditorState): number | null => {
+    const sel = state.selection;
+    if (sel.ranges.length !== 1 || !sel.main.empty) return null;
+    const r = repeatTitleRange(state.doc, ctx.path);
+    if (!r || sel.main.head < r.from || sel.main.head > r.to) return null;
+    if (revealTouches(state, r.from, r.to)) return null;
+    const after = Math.min(state.doc.length, r.to + 1);
+    return after > r.to ? after : null;
+  };
+  const filter = EditorState.transactionFilter.of((tr) => {
+    if (!tr.selection && !(tr.docChanged && tr.startState.doc.length === 0)) return tr;
+    const at = past(tr.state);
+    return at === null ? tr : [tr, { selection: EditorSelection.cursor(at), sequential: true }];
+  });
+  // A note opened with its caret already there (the state made, not dispatched): moved once, after the first paint.
+  const onOpen = ViewPlugin.fromClass(class {
+    constructor(view: EditorView) {
+      queueMicrotask(() => {
+        try {
+          const at = past(view.state);
+          if (at !== null) view.dispatch({ selection: EditorSelection.cursor(at) });
+        } catch {
+          // The editor closed before its first paint.
+        }
+      });
+    }
+  });
+  return [filter, onOpen];
+}
+
 export function livePreview(ctx: PreviewContext): Extension {
   const inline = ViewPlugin.fromClass(
     class {
@@ -644,7 +680,7 @@ export function livePreview(ctx: PreviewContext): Extension {
     },
     provide: (f) => EditorView.decorations.from(f),
   });
-  return [focusField, focusTracker, blocks, docLayer, inline, calloutFolding, EditorView.editorAttributes.of({ class: 'cm-nv-live' })];
+  return [focusField, focusTracker, blocks, docLayer, inline, calloutFolding, repeatTitleCaret(ctx), EditorView.editorAttributes.of({ class: 'cm-nv-live' })];
 }
 
 /** The lines a callout can fold away: from the end of its first line to the end of its last (only "[!kind]-" or "+"). */

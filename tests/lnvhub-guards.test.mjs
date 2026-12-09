@@ -33,8 +33,8 @@ test('the board’s move undoes as one action, however many writes it took', () 
 });
 
 test('the portfolio timeline reads again when the notes change', () => {
-  const src = read('src/renderer/src/views/ProjectsHome.tsx');
-  const pane = src.split('function TimelinePane')[1].split('function ')[0];
+  // 3.1 (9 Dec 2026): the pane is the planner in views/project/TimelinePlanner.tsx now; it reads the same way.
+  const pane = read('src/renderer/src/views/project/TimelinePlanner.tsx');
   assert.ok(pane.includes('useApp((s) => s.revision)'), 'subscribed to the revision');
   assert.ok(pane.includes('}, [revision]);'), 'reloaded on it, like every list around it');
 });

@@ -11,7 +11,6 @@ import type { SecretView, SecretsStatus } from '../../../../../shared/secrets';
 import { alertsOf, historyOf, serviceObserved, machineState, machineTone, SYSTEM_EDITABLE, systemRecords, systemSectionViews, type Credential, type HealthNote, type Machine, type Runbook, type Service, type SystemsModel } from '../../../../../shared/systems';
 import { joinNames } from '../../../../../shared/words';
 import { splitRowPath } from '../../../../../shared/system-tables';
-import { EmptyState } from '../../../components/EmptyState';
 import { Icon, type IconName } from '../../../components/Icon';
 import { errorMessage } from '../../../lib/errors';
 import { openMenu, type MenuItem } from '../../../components/Menu';
@@ -27,6 +26,7 @@ import { openRecordForm, valueWords } from '../RecordForm';
 import { PackSection, PackShell, Tick, checkedWords, packName, rowContext, rowMenu, shortDay, weekdayOf, type Tint } from '../pack87';
 import { Card, dayText, inDays, openDetail, Pill, placeOf, useWorkCtx, WithRecords, WorkViews } from '../work/WorkShell';
 import { Fact, hostOf, hrefOf, Inline, plural, QuickAdd, saved } from './parts';
+import { RoomStart } from '../RoomStart';
 
 interface FoundGroup { machinePath: string; machineName: string; services: { name: string; kind: string; port: string }[]; runbooks: { name: string; template: string; for: string }[] }
 interface MoveStateView { offer: boolean; deferred: boolean; done: { at: string; folded: number; backup: string } | null; interrupted: boolean; undoable: boolean; pcsBlock: { names: string[]; words: string } | null; counts: { fold: number; stay: number }; missingLists: string[]; missingWords: string[]; backupExists: boolean; stoppedWords?: string[] }
@@ -637,7 +637,7 @@ function RecordLinks({ path }: { path: string }) {
     <Card id="links" title="Links to this record" count={sources.length}>
       {sources.map(([src, l]) => (
         <div key={src} className="backlink-group">
-          <div className="backlink-head" role="button" tabIndex={0} onClick={() => A.openPath(src, { where: 'tab' })} onKeyDown={(e) => e.key === 'Enter' && A.openPath(src, { where: 'tab' })}>
+          <div className="backlink-head" role="button" tabIndex={0} onClick={(e) => A.openPath(src, { where: A.whereOf(e) })} onKeyDown={(e) => e.key === 'Enter' && A.openPath(src, { where: A.whereOf(e) })}>
             <span className="backlink-title">{l.sourceTitle}</span>
             {!src.includes('#') && src.includes('/') && <span className="result-folder">{src.slice(0, src.lastIndexOf('/'))}</span>}
             <span className="result-count">{links.filter((x) => x.source === src).length}</span>
@@ -782,7 +782,7 @@ function Overview({ m, canEdit }: { m: SystemsView; canEdit: boolean }) {
       glyph="▣"
       tint="slate"
       title={packName('systems', 'Systems')}
-      sub={`Servers, PCs and services as a map, with runbooks and logins${lastChecked ? `. Checked ${checkedWords(lastChecked, m.today).toLowerCase()}` : ''}.`}
+      sub={`Servers, PCs and services as a map, with runbooks and logins${lastChecked ? `. Checked ${checkedWords(lastChecked, m.today).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}` : ''}.`}
       facts={[
         {
           k: 'Right now',
@@ -1065,7 +1065,7 @@ function ServicePage({ s, m, canEdit }: { s: Service; m: SystemsView; canEdit: b
               <Inline value={s.kind} label="Kind" kind="choice" options={[...SERVICE_KINDS]} canEdit={canEdit} onSave={set('service', s.path, 'service_kind')} />
             </Fact>
             <Fact label="Runs on">
-              <Inline value={s.runsOn} shown={s.machinePath ? <span className="lr-linkish">{s.runsOn}</span> : undefined} label="Runs on" kind="choice" options={['', ...m.machines.map((x) => x.name)]} placeholder="Choose" canEdit={canEdit} onSave={set('service', s.path, 'runs_on')} />
+              <Inline value={s.runsOn} shown={s.machinePath ? <span className="lr-linkish">{s.runsOn}</span> : undefined} label="Runs on" kind="choice" options={['', ...m.machines.map((x) => x.name)]} placeholder="Choose" canEdit={canEdit} onSave={set('service', s.path, 'runs_on')} open={s.machinePath ? () => openDetail('systems', 'machine', s.machinePath!) : undefined} />
             </Fact>
             <Fact label="Port">
               <Inline value={s.port} label="Port" placeholder="Add" canEdit={canEdit} onSave={set('service', s.path, 'port')} className="lr-mono" />
@@ -1309,7 +1309,13 @@ export function SystemsPage({ tab }: { tab: W.TabState }) {
         )
       ) : empty && section === 'overview' ? (
         <PackShell glyph="▣" tint="slate" title={packName('systems', 'Systems')} sub="Servers, PCs and services as a map, with runbooks and logins." menu={() => systemsMenu(m, canEdit)}>
-          <EmptyState icon="computer" title="Your machines and services, on one map" line="Add a server, NAS or PC, then the services on it. Write runbooks for the jobs you do now and then, and keep every login in Secrets with only a locked link here." action={{ label: 'Add your first machine', icon: 'plus', run: () => newMachine(), disabled: !canEdit }} also={{ label: 'Add a service', icon: 'bolt', run: () => newService(m), disabled: !canEdit }} />
+          <RoomStart id="systems" icon="computer" canEdit={canEdit} title="Your machines and services, on one map"
+            line="Servers, NAS boxes and PCs with the services on them, runbooks for the jobs you do now and then, logins locked in Secrets."
+            starters={[
+              { icon: 'server', title: 'Add a machine', line: 'A server, NAS, PC or router.', run: () => newMachine() },
+              { icon: 'bolt', title: 'Add a service', line: 'What runs on it, and where to reach it.', run: () => newService(m) },
+              { icon: 'task', title: 'Write a runbook', line: 'Steps for an update, a restore or a restart.', run: () => newRunbook(m) },
+            ]} />
         </PackShell>
       ) : section === 'overview' ? (
         <Overview m={m} canEdit={canEdit} />

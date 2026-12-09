@@ -183,6 +183,20 @@ test('what to chase: steps waiting on others, due within a week or undated', () 
   assert.ok(!R.waitsOnOthers({}, 'Sam Taylor'));
 });
 
+test('every row leads somewhere (3.1 links): steps, decisions, risks, dates and dues open their line of the page', () => {
+  const d = R.draftReview(sources(), { now: NOW });
+  const studio = d.projects.find((r) => r.name === 'Studio Upgrade');
+  for (const list of [studio.changed, studio.slipped, studio.chase]) for (const i of list) assert.ok(i.open, `${i.words} opens`);
+  assert.match(studio.slipped[0].open.item, /^next:\d+$/);
+  assert.equal(studio.slipped[0].who, 'Sam', 'the step’s person, for their page');
+  assert.match(studio.slipped.find((i) => i.words.startsWith('Key date')).open.item, /^dates:\d+$/);
+  assert.match(studio.changed.find((i) => i.words.startsWith('Decided')).open.item, /^decisions:\d+$/);
+  assert.equal(studio.changed.find((i) => i.words.startsWith('Risk closed')).open.item, 'risks');
+  assert.equal(studio.chase.find((i) => i.words.startsWith('Priya')).who, 'Priya');
+  const harbour = d.projects.find((r) => r.name === 'Harbour Fit-out');
+  assert.deepEqual(harbour.slipped.at(-1).open, { item: 'due' });
+});
+
 test('the changes proposed: health from what slipped, overdue steps to the coming Friday, the week’s update', () => {
   const d = R.draftReview(sources(), { now: NOW });
   const studio = d.projects.find((r) => r.name === 'Studio Upgrade');

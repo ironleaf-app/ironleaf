@@ -119,6 +119,26 @@ import './styles/weekly-tidy.css';
 import './styles/dashboard-workspace.css';
 // The one kit (8.7 wave 1): every control's shape and the frame, after everything so the kit's word holds on ties.
 import './styles/workspace-surfaces.css';
+import './styles/premium-31.css';
+import './styles/premium-31-shell.css';
+import './styles/premium-31-notes.css';
+import './styles/premium-31-tasks.css';
+import './styles/premium-31-project.css';
+import './styles/premium-31-firstrun.css';
+import './styles/premium-31-rooms.css';
+import './styles/premium-31-featnotes.css';
+import './styles/premium-31-links.css';
+import './styles/premium-31-feattasks.css';
+import './styles/premium-31-featcapture.css';
+/* wave A */ import './styles/premium-31-waveA.css';
+import './styles/premium-31-waveB.css';
+import './styles/premium-31-waveD.css';
+import './styles/premium-31-waveC.css';
+/* wave B2 */ import './styles/premium-31-waveB2.css';
+/* ink */ import './styles/premium-31-ink.css';
+/* links3 */ import './styles/premium-31-links3.css';
+/* looks */ import './styles/premium-31-looks.css';
+/* final */ import './styles/premium-31-final.css';
 import './styles/kit.css';
 // No holes from pairing (t300): the gate's stack and minutes layouts, last so they settle the grids.
 import './styles/t300-no-holes.css';

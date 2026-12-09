@@ -21,6 +21,8 @@ before(async () => {
   M = await import(pathToFileURL(path.join(work, 'web.mjs')).href);
 });
 after(() => rmSync(work, { recursive: true, force: true }));
+// Names are looked up by a stand-in (every one on the open web), so nothing here asks the real DNS.
+const openWeb = async () => ['203.0.113.5'];
 
 test('a page as words; only the open web', async () => {
   const html = '<html><head><title>Bosch SMS6 &amp; warranty</title><script>evil()</script></head><body><nav>Home | Shop</nav><main><h1>Warranty</h1><p>Every dishwasher has a <b>2-year</b> warranty.</p><ul><li>Parts</li><li>Labour</li></ul></main><footer>© Bosch</footer></body></html>';
@@ -32,13 +34,13 @@ test('a page as words; only the open web', async () => {
   for (const bad of ['file:///C:/x', 'http://localhost:8080/', 'http://192.168.1.5/', 'http://10.0.0.2/a', 'ftp://x.com/', 'not a url']) assert.throws(() => M.webAddress(bad), undefined, bad);
   assert.equal(M.webAddress('https://www.bosch-home.com.au/warranty').hostname, 'www.bosch-home.com.au');
   const fake = async (url) => ({ ok: true, status: 200, url, headers: { get: () => 'text/html; charset=utf-8' }, text: async () => html });
-  const page = await M.readPage('https://www.bosch-home.com.au/warranty', fake);
+  const page = await M.readPage('https://www.bosch-home.com.au/warranty', fake, openWeb);
   assert.equal(page.title, 'Bosch SMS6 & warranty');
   assert.match(page.text, /2-year/);
   const redirected = async () => ({ ok: true, status: 200, url: 'http://127.0.0.1/admin', headers: { get: () => 'text/html' }, text: async () => '' });
-  await assert.rejects(M.readPage('https://example.com/', redirected), /open web/, 'a redirect to this PC is refused');
+  await assert.rejects(M.readPage('https://example.com/', redirected, openWeb), /open web/, 'a redirect to this PC is refused');
   const pdf = async (url) => ({ ok: true, status: 200, url, headers: { get: () => 'application/pdf' }, text: async () => '' });
-  await assert.rejects(M.readPage('https://example.com/a.pdf', pdf), /a file, not a page/);
+  await assert.rejects(M.readPage('https://example.com/a.pdf', pdf, openWeb), /a file, not a page/);
   assert.deepEqual(M.cleanHits({ results: [{ title: 'A', url: 'https://a.example/x', snippet: 's' }, { title: 'bad', url: 'javascript:1' }] }), [{ title: 'A', url: 'https://a.example/x', snippet: 's' }]);
 });
 

@@ -27,7 +27,6 @@ function eventDay(e: Pick<CalendarEvent, 'start'>): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 import { openMeetingNoteFor } from '../../state/noteTypes';
-import { peek } from '../../state/peek';
 
 type Meet = Pick<MeetingRec, 'path' | 'title' | 'date' | 'dated' | 'time' | 'where' | 'people' | 'project'>;
 
@@ -54,7 +53,7 @@ function DayColumn({ day, meetings, events, tasks, today, onOpen }: { day: strin
         ) : (
           <>
             {rows.map((m) => (
-              <button key={m.path} type="button" className="w2b-dayrow" onClick={() => peek({ path: m.path }, { title: bareTitle(m.title), type: 'note' })} onDoubleClick={() => onOpen(m.path)} title={`${bareTitle(m.title)} (open the meeting)`}>
+              <button key={m.path} type="button" className="w2b-dayrow" onClick={(e) => (A.whereOf(e) === 'tab' ? A.openMeeting(m.path, 'tab') : onOpen(m.path))} title={`${bareTitle(m.title)} (open the meeting)`}>
                 <span className="w2b-daytime">{meetingTimeWords(m.time) || 'Any time'}</span>
                 <span className="ev green w2b-dayev">{bareTitle(m.title)}</span>
               </button>
@@ -69,7 +68,7 @@ function DayColumn({ day, meetings, events, tasks, today, onOpen }: { day: strin
               </div>
             ))}
             {due.map((t) => (
-              <button key={t.key} type="button" className="w2b-dayrow" onClick={() => void A.openPath(t.path, { where: 'current' })} title={`${t.words} (open its note)`}>
+              <button key={t.key} type="button" className="w2b-dayrow" onClick={(e) => A.openAtLine(t.path, t.line, A.whereOf(e))} title={`${t.words} (open its note)`}>
                 <span className="w2b-daytime">{t.time || 'Due'}</span>
                 <span className={`ev ${taskTint(t.due!, today)} w2b-dayev`}>{t.words}</span>
               </button>
@@ -77,7 +76,7 @@ function DayColumn({ day, meetings, events, tasks, today, onOpen }: { day: strin
           </>
         )}
       </div>
-      <p className="vsub w2b-keys">Choosing a block opens the meeting in a side peek. Choosing a day opens its column here.</p>
+      <p className="vsub w2b-keys">Choosing a block opens the meeting (Ctrl+click: in a new tab). Choosing a day opens its column here.</p>
     </div>
   );
 }
@@ -116,7 +115,7 @@ function SyncMonth({ meetings, events, tasks, today, onOpen }: { meetings: reado
                   <td key={d} className={inMonth ? '' : 'outside'}>
                     <div className={`d${d === today ? ' today' : ''}`}><span>{Number(d.slice(8, 10))}</span></div>
                     {ms.slice(0, 3).map((m) => (
-                      <button key={m.path} type="button" className="ev amber w2b-ev" onClick={() => peek({ path: m.path }, { title: bareTitle(m.title), type: 'note' })} onDoubleClick={() => onOpen(m.path)} title={`${bareTitle(m.title)} (open the meeting)`}>
+                      <button key={m.path} type="button" className="ev amber w2b-ev" onClick={(e) => (A.whereOf(e) === 'tab' ? A.openMeeting(m.path, 'tab') : onOpen(m.path))} title={`${bareTitle(m.title)} (open the meeting)`}>
                         {bareTitle(m.title)}
                       </button>
                     ))}
@@ -126,7 +125,7 @@ function SyncMonth({ meetings, events, tasks, today, onOpen }: { meetings: reado
                       </button>
                     ))}
                     {ts.slice(0, 2).map((t) => (
-                      <button key={t.key} type="button" className={`ev ${taskTint(t.due!, today)} w2b-ev`} onClick={() => void A.openPath(t.path, { where: 'current' })} title={`${t.words} (open its note)`}>
+                      <button key={t.key} type="button" className={`ev ${taskTint(t.due!, today)} w2b-ev`} onClick={(e) => A.openAtLine(t.path, t.line, A.whereOf(e))} title={`${t.words} (open its note)`}>
                         {t.words}
                       </button>
                     ))}
@@ -223,7 +222,7 @@ export function WeekCalendar({ meetings, today, onOpen, monthView, syncOn }: { m
                       {d === today && <div className="d today"><span>{Number(d.slice(8, 10))}</span></div>}
                       {meetingsOn(meetings, d).map((m) => (
                         <div key={m.path}>
-                          <button type="button" className="ev amber w2b-ev" onClick={(e) => { e.stopPropagation(); peek({ path: m.path }, { title: bareTitle(m.title), type: 'note' }); }} onDoubleClick={(e) => { e.stopPropagation(); onOpen(m.path); }} title={`${bareTitle(m.title)}${m.time ? `, ${meetingTimeWords(m.time)}` : ''} (open the meeting)`}>
+                          <button type="button" className="ev amber w2b-ev" onClick={(e) => { e.stopPropagation(); if (A.whereOf(e) === 'tab') A.openMeeting(m.path, 'tab'); else onOpen(m.path); }} title={`${bareTitle(m.title)}${m.time ? `, ${meetingTimeWords(m.time)}` : ''} (open the meeting)`}>
                             {bareTitle(m.title)}
                           </button>
                           {m.time ? <div className="w2b-evtime">{meetingTimeWords(m.time)}</div> : null}

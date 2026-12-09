@@ -31,6 +31,7 @@ import { CardGuard } from '../components/ErrorBoundary';
 import * as A from '../state/actions';
 import { openModal } from '../state/modals';
 import { openStarterPicker } from '../state/abilities';
+import { bringFrom, DemoInside, ImportApps, IMPORT_APPS, openDemo, PathCard, useGuideMemory } from '../components/FirstRun';
 import { showError, toast, useApp, usePrefs } from '../state/store';
 import { billRowTag, justPaid, payableByHand } from './modules/billRow';
 import { markPaid, openBill } from './modules/recordActions';
@@ -399,23 +400,71 @@ export function ChangeHome({ layout, onSave, onClose }: { layout: HomeLayout; on
   );
 }
 
-/** First run on an empty vault: four small steps, then the calm empty card. The last two lines (8.8) point at
- *  what the Vault can do and the starter templates, one line each, never a wall. The first step writes here (5 Nov
- *  2026 first-ten-minutes F17: the three-key shortcut came before any note); capture stays one click below. */
-export function SetupSteps({ vaultName }: { vaultName: string }) {
+/** First run (3.1, 9 Dec 2026, the first five minutes): three ways in, side by side (try the demo, bring the notes
+ *  you have from the app you use now, or start fresh), beside five small steps that tick themselves as they are done
+ *  (the first note, a pack on) or tried. Hidden for good from its own link; gone by itself once the vault holds
+ *  notes enough for Moving in. The first step still writes here (5 Nov 2026 first-ten-minutes F17). */
+export function SetupSteps({ vaultName, ownCount, guide }: { vaultName: string; ownCount: number; guide: ReturnType<typeof useGuideMemory> }) {
   const canEdit = useApp((s) => s.canEdit);
+  const tried = guide.memory.tried ?? {};
+  const steps: { key: string; label: string; meta?: string; done: boolean; button: React.ReactNode }[] = [
+    { key: 'note', label: 'Write your first note', done: ownCount > 0, button: <button className="btn small push" disabled={!canEdit} onClick={() => void A.newNote()}>New note</button> },
+    { key: 'capture', label: 'Capture from anywhere', meta: 'press Ctrl+Alt+N', done: !!tried.capture, button: <button className="btn small push" disabled={!canEdit} onClick={() => (guide.tried('capture'), void window.nv.capture.show())}>Capture</button> },
+    { key: 'pack', label: 'Switch on a pack', meta: 'Money, House, Cars…', done: !!tried.pack, button: <button className="btn small push" onClick={() => (guide.tried('pack'), openModal({ kind: 'settings', section: 'modules' }))}>Packs</button> },
+    { key: 'abilities', label: 'See what Ironleaf can do', meta: 'every ability, grouped', done: !!tried.abilities, button: <button className="btn small push" onClick={() => (guide.tried('abilities'), A.openAbilities())}>Open</button> },
+    { key: 'template', label: 'Start from a template', meta: 'a CRM, habits, reading…', done: !!tried.template, button: <button className="btn small push" disabled={!canEdit} onClick={() => (guide.tried('template'), openStarterPicker())}>Start</button> },
+  ];
+  const done = steps.filter((s) => s.done).length;
   return (
-    <>
-      <p className="vsub home-setup-lead">Your new vault is empty. Five small steps and it starts working for you.</p>
-      <div className="card home-setup-card">
-        <div className="trow"><span className="check done"><Icon name="check" size={12} /></span><span className="t">Vault created: {vaultName}</span><span className="meta push">done</span></div>
-        <div className="trow"><span className="check" /><span className="t">Write your first note</span><button className="btn small push" disabled={!canEdit} onClick={() => void A.newNote()}>New note</button></div>
-        <div className="trow"><span className="check" /><span className="t">Capture from anywhere <span className="meta">(press Ctrl+Alt+N)</span></span><button className="btn small push" disabled={!canEdit} onClick={() => void window.nv.capture.show()}>Capture</button></div>
-        <div className="trow"><span className="check" /><span className="t">Switch on a pack <span className="meta">(Money, House, Cars…)</span></span><button className="btn small push" onClick={() => openModal({ kind: 'settings', section: 'modules' })}>Packs</button></div>
-        <div className="trow"><span className="check" /><span className="t">See what Ironleaf can do <span className="meta">(every ability, grouped)</span></span><button className="btn small push" onClick={() => A.openAbilities()}>Open</button></div>
-        <div className="trow"><span className="check" /><span className="t">Start from a template <span className="meta">(a CRM, habits, reading…)</span></span><button className="btn small push" disabled={!canEdit} onClick={() => openStarterPicker()}>Start</button></div>
+    <section className="fr-guide" data-section="first-run" aria-labelledby="fr-guide-h">
+      <div className="fr-guide-main">
+        <header className="fr-guide-head">
+          <h2 id="fr-guide-h">Make Ironleaf yours</h2>
+          <p className="home-setup-lead">Your vault “{vaultName}” is ready. Pick a way in, or take the five small steps beside it.</p>
+        </header>
+        <div className="fr-paths">
+          <PathCard tone="demo" icon="sparkle" step="See it first" title="Try the demo" words="A small studio’s week: late work, today’s meetings, a project at risk and the people in it. Kept apart from your notes.">
+            <DemoInside />
+            <button type="button" className="button primary" onClick={() => void openDemo()}>Open the demo</button>
+          </PathCard>
+          <PathCard tone="bring" icon="download" step="Move in" title="Bring your notes" words="Links, folders, tags and tasks come with them. You see what comes in first, and can undo it.">
+            <ImportApps compact apps={IMPORT_APPS.slice(0, 6)} onPick={(app) => bringFrom(app.id)} />
+            <button type="button" className="text-button fr-more-apps" onClick={() => A.openImport()}>Every way to import</button>
+          </PathCard>
+          <PathCard tone="start" icon="pencil" step="Start fresh" title="Write your first note" words="Type as you would in a document. Link notes with [[ and they find each other.">
+            <ul className="fr-path-points">
+              <li><Icon name="check" size={13} /> Plain files in a folder on this PC</li>
+              <li><Icon name="check" size={13} /> Ctrl+O finds any note, Ctrl+K every command</li>
+              <li><Icon name="check" size={13} /> Ask answers from your own notes</li>
+            </ul>
+            <span className="fr-path-buttons">
+              <button type="button" className="button primary" disabled={!canEdit} onClick={() => void A.newNote()}>New note</button>
+              <button type="button" className="button" disabled={!canEdit} onClick={() => (guide.tried('template'), openStarterPicker())}>From a template</button>
+            </span>
+          </PathCard>
+        </div>
       </div>
-    </>
+      <aside className="fr-steps" aria-label="Five small steps">
+        <header className="fr-steps-head">
+          <h3>Five small steps</h3>
+          <span className="fr-steps-count">{done} of {steps.length} done</span>
+        </header>
+        <div className="fr-steps-bar" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done} aria-label="Steps done">
+          <span style={{ inlineSize: `${(done / steps.length) * 100}%` }} />
+        </div>
+        <div className="card home-setup-card">
+          <div className="trow is-done"><span className="check done"><Icon name="check" size={12} /></span><span className="t">Vault created: {vaultName}</span><span className="meta push">done</span></div>
+          {steps.map((s) => (
+            <div key={s.key} className={`trow${s.done ? ' is-done' : ''}`} data-step={s.key}>
+              <span className={`check${s.done ? ' done' : ''}`}>{s.done && <Icon name="check" size={12} />}</span>
+              <span className="t">{s.label}{s.meta && <span className="meta"> ({s.meta})</span>}</span>
+              {s.button}
+            </div>
+          ))}
+        </div>
+        <button type="button" className="text-button fr-hide" onClick={guide.hide}>Hide this guide</button>
+      </aside>
+    </section>
   );
 }
 
@@ -592,7 +641,9 @@ export function HomeView({ tab }: { tab: TabState }) {
   const prefsNow = usePrefs();
   // The person's own notes (t156): the welcome note and the ready-made templates are the app's, never theirs.
   const ownNotes = useMemo(() => notes.filter((n) => isOwnNote(n.path, prefsNow.templatesFolder)), [notes, prefsNow.templatesFolder]);
-  const fresh = useMemo(() => isFreshVault(notes.map((n) => n.path), prefsNow.templatesFolder), [notes, prefsNow.templatesFolder]);
+  // 3.1: never fresh before the notes are listed (an empty list means not yet read: a new vault holds its welcome note).
+  const fresh = useMemo(() => notes.length > 0 && isFreshVault(notes.map((n) => n.path), prefsNow.templatesFolder), [notes, prefsNow.templatesFolder]);
+  const guide = useGuideMemory();
   const [layout, saveLayout] = useHomeLayout(vaultPath);
   const [changing, setChanging] = useState(false);
   // How many wait in the Inbox (9 Nov 2026, t119 one-tap filing: the one hook, as Today and the side bar).
@@ -674,7 +725,7 @@ export function HomeView({ tab }: { tab: TabState }) {
         <div className="vpage wide">
           <h1 className="w2a-title">Home</h1>
           <p className="vsub">Your areas and overview.</p>
-          {fresh && <SetupSteps vaultName={vaultName} />}
+          {fresh && !guide.memory.hidden && <SetupSteps vaultName={vaultName} ownCount={ownNotes.length} guide={guide} />}
           <section aria-label="Areas of life" style={{ marginTop: 24 }}>
             <div className="glabel home-label">Areas of life</div>
             <div className="card home-card">

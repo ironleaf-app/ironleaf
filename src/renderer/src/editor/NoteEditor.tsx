@@ -1,6 +1,7 @@
 // A note's editor in a tab. Its undo history, cursor and scroll survive switching tabs; changes made in another tab with
 // the same note (or on disk) arrive without disturbing the cursor; settings apply as they change.
 
+import { vimExtension } from './vimMode';
 import { writeLink } from '../lib/links';
 import { resolveNote } from '../lib/resolve';
 import { useEffect, useRef, useState } from 'react';
@@ -21,6 +22,7 @@ import { docHeadFor } from './docHead';
 import { noteFootFor } from './noteFoot';
 import { buildExtensions, editableExtension, foldExtension, gutterExtension, indentExtension, modeExtension, newCompartments, pairsExtension, previewContext, spellExtension, type Compartments, type EditorHost } from './setup';
 import { quietScroll } from '../lib/quietScroll';
+import { focusWritingExtension } from './focusWriting';
 import { keepFor, readKept } from './tabCache';
 
 interface Cached {
@@ -308,11 +310,13 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
         entry.compartments.pairs.reconfigure(pairsExtension(prefs.autoPair)),
         entry.compartments.spell.reconfigure(spellExtension(prefs.spellcheck)),
         entry.compartments.fold.reconfigure(foldExtension(prefs.foldHeadings)),
+        entry.compartments.focus.reconfigure(focusWritingExtension(prefs.focusWriting)),
         entry.compartments.editable.reconfigure(editableExtension(canEdit)),
         entry.compartments.indent.reconfigure(indentExtension(prefs)),
+        entry.compartments.vim.reconfigure(vimExtension(prefs.vimMode)),
       ],
     });
-  }, [prefs.lineNumbers, prefs.autoPair, prefs.spellcheck, prefs.foldHeadings, prefs.indentWithTabs, prefs.tabSize, canEdit]);
+  }, [prefs.lineNumbers, prefs.autoPair, prefs.spellcheck, prefs.foldHeadings, prefs.focusWriting, prefs.indentWithTabs, prefs.tabSize, prefs.vimMode, canEdit]);
 
   // Properties shown as text (or not): Live Preview draws the note again.
   useEffect(() => {

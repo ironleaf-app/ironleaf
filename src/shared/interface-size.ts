@@ -16,6 +16,29 @@ export function nearestSize(value: unknown): number {
   return INTERFACE_SIZES.reduce<number>((best, step) => (Math.abs(step - v) < Math.abs(best - v) ? step : best), 1);
 }
 
+/**
+ * Grow with the window (3.1, 9 Dec 2026): a wide window gets bigger type and spacing instead of more empty space.
+ * The chosen size is multiplied by this factor for the window's width in screen units: 1 up to 1280, 1.15 at 1920,
+ * 1.3 at 3440 and wider, straight lines between. Rounded to 0.01 so a resize does not re-lay the page for nothing.
+ */
+export const AUTO_POINTS: readonly (readonly [number, number])[] = [[1280, 1], [1920, 1.15], [3440, 1.3]];
+export function autoFactor(width: unknown): number {
+  const w = typeof width === 'number' && Number.isFinite(width) ? width : 0;
+  const pts = AUTO_POINTS;
+  if (w <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1];
+    const [x1, y1] = pts[i];
+    if (w <= x1) return Math.round((y0 + ((w - x0) / (x1 - x0)) * (y1 - y0)) * 100) / 100;
+  }
+  return pts[pts.length - 1][1];
+}
+
+/** The zoom the window gets: the chosen size, times the width factor when "Grow with the window" is on. */
+export function windowZoom(chosen: unknown, autoSize: boolean, width: unknown): number {
+  return Math.round(nearestSize(chosen) * (autoSize ? autoFactor(width) : 1) * 100) / 100;
+}
+
 /** One size larger (+1), smaller (-1), or back to 100% (0); it stops at either end. */
 export function stepSize(current: number, direction: number): number {
   if (direction === 0) return 1;

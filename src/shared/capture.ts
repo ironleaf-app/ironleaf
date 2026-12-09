@@ -8,6 +8,7 @@
 //   acceleratorOf   the keys chosen in Settings, as Electron's global shortcut writes them ("Control+Alt+N")
 
 import { cleanFileName } from './paths';
+import { repeatFromWords } from './task-plan';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -423,12 +424,19 @@ export const captureNotePath = (folder: string, title: string) => `${folder ? `$
 
 export function planCapture(input: CapturePlanInput): CapturePlan {
   const text = String(input.text ?? '').replace(/\r\n/g, '\n').trim();
-  const due = input.kind === 'task' && !input.ignoreDue ? parseDue(text.split('\n')[0], input.now) : null;
+  // 3.1 (9 Dec 2026): a repeat said in plain words ("every Monday", "every month on the 1st") becomes its 🔁 mark,
+  // taken off before the day is read so "Monday" is never read as the due day (src/shared/task-plan.ts).
+  const head = text.split('\n')[0];
+  const rep = input.kind === 'task' ? repeatFromWords(head) : { text: head, repeat: null };
+  const repAt = rep.repeat ? rep.text.lastIndexOf(' 🔁 ') : -1;
+  const repMark = repAt >= 0 ? rep.text.slice(repAt) : '';
+  const plain = repAt >= 0 ? [rep.text.slice(0, repAt), ...text.split('\n').slice(1)].join('\n') : text;
+  const due = input.kind === 'task' && !input.ignoreDue ? parseDue(plain.split('\n')[0], input.now) : null;
   // A task's first line with words is the task; its later lines ride along (never dropped, never mushed into it).
-  const body = input.kind === 'task' ? (due ? due.rest : text) : text;
+  const body = input.kind === 'task' ? (due ? due.rest : plain) : text;
   const lines = body.split('\n');
   const firstIdx = lines.findIndex((l) => l.trim() !== '');
-  const what = input.kind === 'task' ? (firstIdx >= 0 ? lines[firstIdx].trim() : '') : text;
+  const what = input.kind === 'task' ? (firstIdx >= 0 ? `${lines[firstIdx].trim()}${repMark}` : '') : text;
   const rest = input.kind === 'task' && firstIdx >= 0 ? lines.slice(firstIdx + 1).join('\n').trim() : '';
   const hasAttachments = input.pictures + input.files > 0;
   const plan: CapturePlan = { attach: null, due, what, ...(rest ? { rest } : {}) };

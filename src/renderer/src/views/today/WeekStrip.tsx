@@ -6,6 +6,8 @@
 import { useRef } from 'react';
 import { addDays, dateOf, isoOf, longDay, monthGrid, monthWords, nearWords, weekOf, type DayMark } from '../../../../shared/hub';
 import { Icon } from '../../components/Icon';
+import { PeriodNoteButtons } from './PeriodNoteButtons';
+import { useCalendarDays } from './CalendarDayEvents';
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -29,6 +31,8 @@ export interface WeekStripProps {
 export function WeekStrip({ selected, today, marks, open, onOpen, onSelect }: WeekStripProps) {
   const grid = useRef<HTMLDivElement>(null);
   const days = open ? monthGrid(selected) : weekOf(selected);
+  // Calendar links' events (3.1): a dot of their own under each day that has one.
+  const cal = useCalendarDays(days[0], days[days.length - 1]);
   const month = dateOf(selected).getMonth();
   const step = (n: number) => onSelect(open ? monthOn(selected, n) : addDays(selected, 7 * n));
   // The chosen day keeps the focus as it moves (the keys), so the strip reads as one control.
@@ -59,6 +63,7 @@ export function WeekStrip({ selected, today, marks, open, onOpen, onSelect }: We
           <Icon name="forward" size={14} />
         </button>
         <span className="th-strip-space" />
+        <PeriodNoteButtons selected={selected} month={open} />
         {selected !== today && (
           <button className="th-pill-btn" onClick={() => onSelect(today)} title="Back to today (T)">
             Today
@@ -117,6 +122,7 @@ export function WeekStrip({ selected, today, marks, open, onOpen, onSelect }: We
                 {m?.note && <i className="th-dot note" />}
                 {!!m?.meetings && <i className="th-dot meeting" />}
                 {!!m?.due && <i className="th-dot due" />}
+                {!!cal[iso] && <i className="th-dot cal" title={`${cal[iso]} in your calendar`} />}
               </span>
             </button>
           );

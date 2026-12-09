@@ -230,9 +230,28 @@ export function toggleQuote(view: EditorView): boolean {
 /** Puts a block in on its own lines at the cursor, with the cursor where typing goes. With replaceSelection
  *  (code block, callout: the block already holds the selected words) the selection is replaced, never kept
  *  beside its copy (fnv3 F20). */
+/** The fenced block (```query, ```button, code) a position sits inside, if any. */
+function fenceAround(state: EditorView['state'], pos: number): { from: number; to: number } | null {
+  for (let node: ReturnType<ReturnType<typeof syntaxTree>['resolveInner']> | null = syntaxTree(state).resolveInner(pos, -1); node; node = node.parent) {
+    if (node.name === 'FencedCode') return { from: node.from, to: node.to };
+  }
+  return null;
+}
+
 export function insertBlock(view: EditorView, text: string, cursorAt: number = text.length, replaceSelection = false): boolean {
   const { state } = view;
-  const range = state.selection.main;
+  // Never inside another block (3.1 QA, 10 Dec 2026): a query block inserted leaves the caret in its words, and a
+  // button block inserted next went inside it, breaking both. A block asked for inside a fenced block goes after it.
+  // With words selected too (3.1 round 5): either end inside a block sends the new one after that block (the selected
+  // words stay where they are; a block made of them is a copy after it, never a fence inside a fence).
+  const sel = state.selection.main;
+  const inside = (pos: number): number => {
+    const fence = fenceAround(state, pos);
+    const end = fence ? state.doc.lineAt(fence.to).to : -1;
+    return fence && fence.from < pos && pos < end ? end : -1;
+  };
+  const fenceEnd = Math.max(inside(sel.head), inside(sel.anchor));
+  const range = fenceEnd >= 0 ? EditorSelection.cursor(fenceEnd) : sel;
   const line = state.doc.lineAt(range.from);
   const blankLine = !line.text.trim() && !(replaceSelection && range.to > range.from);
   const from = blankLine ? line.from : replaceSelection ? range.from : range.to;

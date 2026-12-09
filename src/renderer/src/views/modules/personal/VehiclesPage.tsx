@@ -16,6 +16,7 @@ import { Icon, type IconName } from '../../../components/Icon';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { fileUrl } from '../../../lib/resolve';
 import * as A from '../../../state/actions';
+import { peek } from '../../../state/peek';
 import { openModule, partOfTab, useModules, modulesNow } from '../../../state/modules';
 import { VehicleDetail, VehiclesOverview, vehiclePathOf, vehiclesPlace } from '../w3b/Vehicles87';
 import { useApp } from '../../../state/store';
@@ -54,14 +55,14 @@ export async function saveCell(v: Vehicle, kind: 'fuel' | 'servicing' | 'trip', 
   return (await workDid(call<string | null>('set-field', { kind, path: v.path, field, value, ref: { row }, title }).then((said) => ({ said })), (x) => x.said ?? '')) !== null;
 }
 
-export function newVehicle(): void {
+export function newVehicle(prefill: { kind?: string } = {}): void {
   openRecordForm({
     title: 'New vehicle',
     icon: 'car',
     line: 'A car, bike, van or trailer. Its rego, insurance and service come to Today before they are due.',
     ok: 'Add the vehicle',
     fields: [
-      { key: 'kind', label: 'Kind', kind: 'choice', options: [...VEHICLE_KINDS], value: 'Car' },
+      { key: 'kind', label: 'Kind', kind: 'choice', options: [...VEHICLE_KINDS], value: prefill.kind ?? 'Car' },
       { key: 'fuel', label: 'Fuel', kind: 'choice', options: [...FUEL_TYPES], value: 'Petrol' },
       { key: 'make', label: 'Make', kind: 'text', placeholder: 'Roadster' },
       { key: 'model', label: 'Model', kind: 'text', placeholder: 'Wagon' },
@@ -534,7 +535,7 @@ function VehiclePage({ v, m, canEdit }: { v: Vehicle; m: VehiclesView; canEdit: 
               <Inline value={v.rego} label="Rego" canEdit={canEdit} onSave={prop('rego')} />
             </Fact>
             <Fact label="Insurer">
-              <Inline value={v.insurer} label="Insurer" canEdit={canEdit} onSave={prop('insurer')} />
+              <Inline value={v.insurer} label="Insurer" canEdit={canEdit} onSave={prop('insurer')} open={(e) => peek({ type: 'org', name: v.insurer }, { where: A.whereOf(e) })} />
             </Fact>
             <Fact label="Fuel">
               <Inline value={v.fuel} label="Fuel" kind="choice" options={[...FUEL_TYPES]} canEdit={canEdit} onSave={prop('fuel_type')} />

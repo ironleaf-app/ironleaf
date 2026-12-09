@@ -11,7 +11,6 @@ import { pickFile } from '../../components/Pickers';
 import { shownInPlace, writeLink } from '../../lib/links';
 import * as A from '../../state/actions';
 import { insertTemplate } from '../../state/commands';
-import { requestSearch } from '../../state/modals';
 import { getState, loadFiles, prefs, showError } from '../../state/store';
 
 /** The link to write for a file just added: shown in place (a picture, a PDF, a recording) or named (a note). */
@@ -24,9 +23,8 @@ export function noteEditorHost(path: string): Omit<EditorHost, 'path' | 'version
   return {
     openLink: (target, newTab) => void A.openLink(target, path, newTab ? 'tab' : 'current'),
     openUrl: (url) => window.open(url, '_blank'),
-    openTag: (tag) => {
-      requestSearch(`tag:#${tag}`);
-    },
+    // A tag opens its page (3.1 links, #16); Ctrl or Cmd, in a new tab.
+    openTag: (tag) => A.openTag(tag, A.whereNow()),
     hover: (target, anchor, held) => hoverLink(target, anchor, path, 350, held),
     insertTemplate: (view: EditorView) => void insertTemplate(view, path),
     linkToNote: async (view: EditorView) => {

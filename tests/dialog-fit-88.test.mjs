@@ -25,6 +25,8 @@ const PINNED = {
   'as-picker': 'as-pick-grid',
   'life-dialog': 'ld-body',
   'sv-form-dialog': 'sv-form-body',
+  // 3.1 (9 Dec 2026): find and replace across the notes pins its search and footer, the changes scroll.
+  'fr-dialog': 'fr-results',
   'publish-dialog': 'publish-body',
 };
 

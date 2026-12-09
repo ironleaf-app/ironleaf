@@ -252,17 +252,21 @@ test('N1: one bar per page — the frame sets decide it once, and every page obe
 // Real acronyms, codes and names a person may read in caps. Closed sets (days, months, currencies, units, sizes,
 // keys, date-format tokens) plus attested file badges, formats, places and content conventions. Anything else in
 // all caps is a label to sentence-case.
+// 3.1 (9 Dec 2026): IMAP and QR added (Settings › Capture: Mail to Ironleaf names the mailbox protocol people look up in their mail settings; Capture from your phone pairs by a QR code).
+// 3.1 (9 Dec 2026): BEGIN … ANNIVERSARY are the vCard file’s own frame and property names (src/shared/vcard.ts toVcards), file
+// format like DTSTART and SUMMARY above, never words a person reads.
 const ACRONYMS = new Set(
   `PC PCS AI PDF CSV USB NAS HTTPS HTTP SSH URL ID IDS MB KB GB TB OK OR MCP NS RTF HTML MD ENEX
-   VLAN CV GP VIN PO QF ABC NRMA LF DS HC AV VM TV SUV LPG CRM POS TBC VS NV UI UTF JSON API DNS VPN CSS ATX SHA AWS
+   IMAP QR VLAN CV GP VIN PO QF ABC NRMA LF DS HC AV VM TV SUV LPG CRM POS TBC VS NV UI UTF JSON API DNS VPN CSS ATX SHA AWS
    RIFF WAVE MIME PIN NFC NFD NFKD NFKC INPUT SELECT BUTTON BR DESC ASC DTSTART DTEND SUMMARY LOCATION DESCRIPTION
    IMG MAIL FILE VID DOC XLS PPT KEY ODT ODS PAGES JPG JPEG PNG GIF WEBP SVG BMP AVIF MP3 WAV OGG MP4 MOV WEBM
    DOCX XLSX PPTX ICS ZIP EPUB TXT YAML
    MON TUE WED THU FRI SAT SUN JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC GST VAT ABN BSB
    AUD NZD USD EUR GBP SGD AED CAD JPY CHF CNY HKD SEK NOK DKK ZAR KRW INR TWD THB MYR IDR PHP VND
-   AM PM AU NZ UK US USA EU S M L XL XS XXL CTRL ALT SHIFT TAB ESC DEL CMD OPT FN YYYY YY MM DD HH MMM MMMM
+   AM PM AU NZ UK US USA EU S M L XL XS XXL CTRL ALT SHIFT TAB ESC DEL CMD OPT FN YYYY GGGG YY MM DD HH MMM MMMM
    TABLE DIV ASIDE FIGURE
-   ONE RULE STRUCTURE ANSWER BOLAND HARBOUR LIGHTHOUSE GULL SKILL`
+   ONE RULE STRUCTURE ANSWER BOLAND HARBOUR LIGHTHOUSE GULL SKILL
+   BEGIN END VCARD VERSION TEL ORG TITLE BDAY ADR NOTE ANNIVERSARY`
     .split(/\s+/)
     .filter(Boolean),
 );

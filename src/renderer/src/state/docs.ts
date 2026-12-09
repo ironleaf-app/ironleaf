@@ -15,6 +15,7 @@ import { textVersion } from '../../../shared/project-file';
 import { diffRelationProps } from '../../../shared/relation-links';
 import type { CheckedWrite, SyncedBacklink } from '../../../shared/types';
 import { setNoteProp } from '../../../shared/views';
+import { mergeEdits } from '../../../shared/merge-text';
 import { errorMessage } from '../lib/errors';
 import { getState, showError, toast } from './store';
 
@@ -82,6 +83,9 @@ const docOf = (path: string): Doc | undefined => {
 };
 const saveListeners = new Set<() => void>();
 const textListeners = new Set<TextListener>();
+// The notice last handed out for each document (docs.notice): one object while it stands.
+const notices = new WeakMap<Doc, DocNotice>();
+const keepNotice = (doc: Doc, n: DocNotice): DocNotice => (notices.set(doc, n), n);
 const textChanged = (path: string, text: string, how: 'edit' | 'disk' | 'load', prev: string) => {
   for (const fn of textListeners) fn(path, text, how, prev);
 };
@@ -93,9 +97,12 @@ const readDoc = async (path: string): Promise<{ text: string; version: string | 
   if (isNote(path)) return window.nv.notes.open(path);
   return window.nv.files.openText(path);
 };
-const writeDoc = (path: string, text: string, base: string | null, by?: SaveBy, imported?: boolean): Promise<CheckedWrite> => {
+const writeDoc = (path: string, text: string, base: string | null, by?: SaveBy, imported?: boolean, merge?: boolean): Promise<CheckedWrite> => {
   if (isPrivatePath(path)) return window.nv.private.write(path, text).then(() => ({ ok: true }));
-  if (isNote(path)) return imported ? window.nv.notes.write(path, text, by, base, { imported: true }) : window.nv.notes.write(path, text, by, base);
+  if (isNote(path)) {
+    if (merge && base !== null) return window.nv.notes.write(path, text, by, base, imported ? { imported: true, onConflict: 'reject' } : { onConflict: 'reject' });
+    return imported ? window.nv.notes.write(path, text, by, base, { imported: true }) : window.nv.notes.write(path, text, by, base);
+  }
   return window.nv.files.writeText(path, text, base);
 };
 
@@ -129,6 +136,41 @@ export function syncWords(synced: readonly SyncedBacklink[], missed: number, dir
   else if (synced.length) words = `Also ${verb} “${label(synced[0].path)}”, “${label(synced[1].path)}” and ${synced.length - 2} other${synced.length - 2 === 1 ? '' : 's'}.`;
   if (missed) words = `${words ? `${words} ` : 'Linked, but '}the other note${missed === 1 ? '' : 's'} could not be updated${missed === 1 ? '' : ` (${missed} of them)`}.`;
   return words;
+}
+
+/**
+ * A save turned back because the note changed elsewhere: the words on disk now, with this window's change put into
+ * them when the two touch different places (lib merge-text). The editor shows the merged words, and they are saved on
+ * what is there now. Null when the changes clash (or the disk can't be read): the caller saves a conflict copy.
+ */
+async function mergeOnDisk(doc: Doc, at: string, text: string, prev: string, by?: SaveBy, imported?: boolean): Promise<{ r: CheckedWrite; landed: string } | null> {
+  let fresh: { text: string; version: string | null };
+  try {
+    fresh = await readDoc(at);
+  } catch {
+    return null;
+  }
+  const merged = mergeEdits(prev, text, fresh.text);
+  if (merged === null) return null;
+  // The retry is the same save: the same credit, and an import still syncs nothing back (3.1 round 5).
+  const r = await writeDoc(at, merged, fresh.version, by, imported, true);
+  if (!r.ok) return r.conflict || r.missing ? { r, landed: merged } : null;
+  // Typing that came in meanwhile (while reading, and while writing) is put into the merged words the same way. It is
+  // worked out only now the write has landed, with nothing awaited before the editor is told: typed during the write,
+  // it was dropped (3.1 round 5, 10 Dec 2026).
+  const now = doc.text === text ? merged : mergeEdits(text, doc.text, merged);
+  if (now === null) {
+    // That typing clashes with the other window's change: the editor keeps it, and this window counts its own words
+    // as the last it saved, so the next save finds the note changed, cannot merge, and keeps both (a conflict copy).
+    return { r, landed: text };
+  }
+  if (doc.text !== now) {
+    const was = doc.text;
+    doc.text = now;
+    for (const fn of doc.listeners) fn(now, 'merge');
+    textChanged(doc.path, now, 'edit', was);
+  }
+  return { r, landed: merged };
 }
 
 export const docs = {
@@ -278,7 +320,16 @@ export const docs = {
     const job = (async (): Promise<CheckedWrite | null> => {
       await Promise.resolve();
       try {
-        const r = await writeDoc(at, text, base, by, imported);
+        let landed = text;
+        let r = await writeDoc(at, text, base, by, imported, true);
+        // Changed elsewhere since this window read it (another window on the same note, typed into straight after):
+        // both changes put together when they touch different places, and saved on what is there now. A real clash
+        // saves as before, as a conflict copy beside the note (3.1 QA, 10 Dec 2026).
+        if (!r.ok && !r.conflict && !r.missing) {
+          const merged = await mergeOnDisk(doc, at, text, prev, by, imported);
+          if (merged) ({ r, landed } = merged);
+          else r = await writeDoc(at, text, base, by, imported);
+        }
         if (!r.ok) {
           if (r.conflict) {
             doc.conflict = r.conflict;
@@ -289,8 +340,8 @@ export const docs = {
           }
         } else {
           // Landed: based on what is there now (a save racing in after us conflicts next time, never silently).
-          doc.disk = text;
-          doc.base = isPrivatePath(at) ? null : textVersion(text);
+          doc.disk = landed;
+          doc.base = isPrivatePath(at) ? null : textVersion(landed);
           doc.error = undefined;
           doc.attempts = 0;
         }
@@ -355,8 +406,11 @@ export const docs = {
   notice(path: string): DocNotice | null {
     const doc = open.get(path);
     if (!doc) return null;
-    if (doc.conflict !== undefined) return { kind: 'conflict', copy: doc.conflict };
-    if (doc.missing) return { kind: 'missing' };
+    // The same object while nothing changed (3.1 wave C, 9 Dec 2026): useDocNotice reads it through
+    // useSyncExternalStore, and a fresh object on every read looped the note to "This page couldn't show".
+    const was = notices.get(doc);
+    if (doc.conflict !== undefined) return was?.kind === 'conflict' && was.copy === doc.conflict ? was : keepNotice(doc, { kind: 'conflict', copy: doc.conflict });
+    if (doc.missing) return was?.kind === 'missing' ? was : keepNotice(doc, { kind: 'missing' });
     return null;
   },
 

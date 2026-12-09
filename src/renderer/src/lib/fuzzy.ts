@@ -134,3 +134,29 @@ export function narrowWords(total: number, shown: number, what = 'items'): strin
   if (total <= shown) return '';
   return `${total} ${what}. Type a few letters to narrow them down.`;
 }
+
+/**
+ * The better of two lists of rows first (3.1 QA, 10 Dec 2026): Ctrl+K showed notes before canvases and dashboards,
+ * so "QA Board" typed in full put a note that only fuzzily matched ahead of the canvas called exactly that, and Enter
+ * opened the wrong page. The list whose best row matches the words better goes first; ties keep the given order.
+ */
+export function strongerFirst<T>(query: string, first: T[], second: T[], label: (row: T) => string): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q || !second.length) return [...first, ...second];
+  const best = (rows: T[]) => rows.reduce((m, r) => Math.max(m, fuzzyScoreNorm(q, label(r)) ?? -Infinity), -Infinity);
+  return best(second) > best(first) ? [...second, ...first] : [...first, ...second];
+}
+
+/**
+ * Whether the pages found go above the commands (3.1 QA, 10 Dec 2026): typing a page's whole name and pressing Enter
+ * ran a command that only matched letter by letter ("QA Ink" inserted an AI field into the open note). Pages go
+ * first when one is named exactly, or when no command holds the words as typed and a page does. Otherwise commands
+ * stay first, as before ("new project" still makes a project).
+ */
+export function pagesFirst(query: string, commandLabels: string[], pageLabels: string[]): boolean {
+  const q = query.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!q || !pageLabels.length) return false;
+  const low = (s: string) => s.toLowerCase().replace(/\s+/g, ' ');
+  if (pageLabels.some((p) => low(p).trim() === q)) return true;
+  return !commandLabels.some((c) => low(c).includes(q)) && pageLabels.some((p) => low(p).includes(q));
+}

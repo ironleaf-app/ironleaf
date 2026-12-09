@@ -16,6 +16,7 @@ import { closeModal } from '../state/modals';
 import { showError, useApp } from '../state/store';
 import { Icon, type IconName } from './Icon';
 import { Toggle } from './Settings';
+import { keyWordsFor } from '../../../shared/key-protection';
 
 function PackRow({ m, areaName, folder, offer, onNotNow, reveal, revealAt }: { m: LifeModule; areaName: string; folder: string; offer?: ModuleOffer; onNotNow(): void; reveal?: string; revealAt?: number }) {
   const switches = useModules();
@@ -55,7 +56,7 @@ function PackRow({ m, areaName, folder, offer, onNotNow, reveal, revealAt }: { m
           <p className="ms-kept">
             <Icon name="lock" size={12} />
             <span>
-              {m.kept} Level: <strong>{levelLabel(m.level)}</strong>.
+              {keyWordsFor(m.kept, window.nv.window.platform)} Level: <strong>{levelLabel(m.level)}</strong>.
             </span>
           </p>
           {m.parts.length > 0 && (

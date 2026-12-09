@@ -66,9 +66,38 @@ function bodyOf(text: string): string {
   return m ? text.slice(m[0].length) : text;
 }
 
-/** Every card in a flashcards note, in order (a card missing its question or answer is skipped). */
+/** A one-line card anywhere (3.1, 9 Dec 2026): "Question :: Answer", spaces round the two colons (Dataview's
+ *  "key:: value" has none before them, so it is never read as a card). A list dash, number or quote mark in front is
+ *  left out; a table row, a heading or a task line is never a card. */
+export function inlineCard(line: string): { q: string; a: string } | null {
+  if (!line.includes(' :: ') || /^\s*(\||#{1,6}\s)/.test(line) || /^\s*(?:[-*+]|\d{1,9}[.)])\s+\[.\]\s/.test(line)) return null;
+  // Indented prose or code (a wrapped line, four spaces, a tab) is never a card; a list item at any depth may be.
+  if (/^(\t| {2,})(?![-*+]\s|\d{1,9}[.)]\s)/.test(line)) return null;
+  // The separator inside `code` is code.
+  if (!line.replace(/`[^`]*`/g, '').includes(' :: ')) return null;
+  const body = line.replace(/^\s*(?:>\s*)*(?:[-*+]\s+|\d{1,9}[.)]\s+)?/, '');
+  const at = body.indexOf(' :: ');
+  if (at < 0) return null;
+  const q = body.slice(0, at).trim();
+  const a = body.slice(at + 4).trim();
+  if (q.length < 2 || !a || a.includes(' :: ')) return null;
+  // A question cut through a bracket or a quote is a sentence that happens to hold "::", not a card.
+  const open = (t: string, a1: string, b1: string) => t.split(a1).length !== t.split(b1).length;
+  if (open(q, '(', ')') || open(q, '[', ']') || (q.split('"').length - 1) % 2 === 1) return null;
+  return { q, a };
+}
+
+/** Whether a note has cards in it, either way (a quick look first, then the real reading). */
+export function hasCards(text: string): boolean {
+  if (!text.includes(' :: ') && !/^Q:/m.test(text)) return false;
+  return parseCards(text).length > 0;
+}
+
+/** Every card in a note, in order (a card missing its question or answer is skipped): "Q:"/"A:" pairs, and since 3.1
+ *  "Question :: Answer" lines in any note. Nothing inside a fenced code block is a card. */
 export function parseCards(text: string): Card[] {
   const out: Card[] = [];
+  let fence: string | null = null;
   let q: string[] | null = null;
   let a: string[] | null = null;
   const end = () => {
@@ -80,6 +109,20 @@ export function parseCards(text: string): Card[] {
     a = null;
   };
   for (const line of bodyOf(text).split(/\r?\n/)) {
+    const f = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (f) {
+      if (!fence) {
+        end();
+        fence = f[1][0];
+      } else if (f[1][0] === fence) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    const inline = !q ? inlineCard(line) : null;
+    if (inline) {
+      out.push({ id: cardId(inline.q), q: inline.q, a: inline.a });
+      continue;
+    }
     const qm = /^Q:\s?(.*)$/.exec(line);
     const am = /^A:\s?(.*)$/.exec(line);
     if (qm) {

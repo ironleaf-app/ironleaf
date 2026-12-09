@@ -23,7 +23,8 @@ export type MemoriesView = MemoriesModel & { folder: string; peopleNames: string
 const call = <T,>(name: string, ...args: unknown[]) => workCall<T>('memories', name, ...args);
 export const openAlbum = (rel: string) => openDetail('family', 'album', rel);
 export const openCreative = (rel: string) => openDetail('family', 'creative', rel);
-export const openPerson = (name: string) => openDetail('family', 'person', name);
+// Their photos across albums (3.1 links: renamed from openPerson, which every other view means as the people page).
+export const openPhotosOf = (name: string) => openDetail('family', 'person', name);
 export const set = (kind: string, rel: string, field: string) => (v: string) => saved(call('set-field', { kind, path: rel, field, value: v }));
 export const span = (a: { date: string | null; end: string | null }) => (a.date ? `${dayText(a.date)}${a.end && a.end !== a.date ? ` to ${dayText(a.end)}` : ''}` : 'No day');
 export const statusTone = (s: string): 'ok' | 'warn' | undefined => (/^(done|shared)$/i.test(s) ? 'ok' : /^making$/i.test(s) ? 'warn' : undefined);
@@ -185,7 +186,7 @@ export function PersonCard({ name, photos, albums }: { name: string; photos: Pho
   const pics = photos.filter((p) => !p.video).slice(0, 4);
   return (
     <li className="lr-person">
-      <button type="button" className="lr-person-main" onClick={() => openPerson(name)}>
+      <button type="button" className="lr-person-main" onClick={() => openPhotosOf(name)}>
         <span className={`lr-mosaic n-${Math.max(1, pics.length)}`}>
           {pics.length ? pics.map((p) => <img key={p.rel} src={fileUrl(p.rel)} alt="" loading="lazy" />) : <Avatar name={name} size={44} />}
         </span>

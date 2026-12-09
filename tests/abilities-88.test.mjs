@@ -39,6 +39,12 @@ function commandIds() {
   const max = Number(read('src/shared/capture-flows.ts').match(/MAX_FLOWS = (\d+)/)?.[1] ?? 0);
   assert.ok(max > 0, 'MAX_FLOWS read');
   for (let n = 1; n <= max; n++) ids.add(`capture-flow-${n}`);
+  // 3.1 (9 Dec 2026, polish 2): wave A's commands (state/waveACommands.ts) join the palette, writing help's one per
+  // action (shared/write-in-place.ts WRITE_ACTIONS), so each needs an entry or a mark like every other.
+  for (const m of read('src/renderer/src/state/waveACommands.ts').matchAll(/\bid: '([^']+)'/g)) ids.add(m[1]);
+  assert.ok(read('src/renderer/src/state/waveACommands.ts').includes('id: `write-${a.id}`'), 'writing help is still one command per action');
+  const writeSrc = read('src/shared/write-in-place.ts');
+  for (const m of writeSrc.slice(writeSrc.indexOf('WRITE_ACTIONS'), writeSrc.indexOf('] as const')).matchAll(/\bid: '([^']+)'/g)) ids.add(`write-${m[1]}`);
   ids.delete('id');
   return ids;
 }

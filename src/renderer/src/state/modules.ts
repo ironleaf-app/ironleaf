@@ -8,6 +8,7 @@ import { getWorkspace, setWorkspace } from './layout';
 import { getState, savePrefs, showError, toast, usePrefs } from './store';
 import * as W from './workspace';
 import { moduleOfTab, withModuleOpen } from './module-tabs';
+import { roomOf, roomPart, type RoomPlace } from '../lib/openRules';
 export { moduleOfTab, moduleTabPath, partOfTab } from './module-tabs';
 
 export function useModules(): ModuleSwitches {
@@ -44,6 +45,22 @@ export function openModule(id: string, part?: string, where: W.Where = 'current'
   }
   // Asked for the module itself: its first part, in the tab already open on another page (state/module-tabs.ts).
   setWorkspace((ws) => withModuleOpen(ws, id, part, where));
+}
+
+/** A record note in its room (3.1 links): a trip in Travel, an album in Memories, a goal in Goals, a meeting in
+ *  Meetings… by its type, at its own page there when the room has one. False when no room holds its type. */
+export function openInRoom(path: string, where: W.Where = 'current'): boolean {
+  const type = getState().byPath.get(path)?.props?.type;
+  const place = roomOf(typeof type === 'string' ? type : null);
+  if (!place) return false;
+  openModule(place.module, roomPart(place, path), where);
+  return true;
+}
+
+/** The room a note belongs in, for "Open in {room}" (null when none). */
+export function roomOfPath(path: string): RoomPlace | null {
+  const type = getState().byPath.get(path)?.props?.type;
+  return roomOf(typeof type === 'string' ? type : null);
 }
 
 let switchSave = Promise.resolve();

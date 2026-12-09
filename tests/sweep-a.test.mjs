@@ -59,7 +59,9 @@ test("area pages don't override the frame's side pad", () => {
 // list stands in the frame with every other room (a space's own pages keep their 980: out of p25's rooms).
 test("shared spaces keep the lists' column on a wide window", () => {
   const home = read('src/renderer/src/views/SharedSpacesHome.tsx');
-  assert.ok(home.includes('<div className="vpage wide">') && !home.includes('maxWidth:'), 'the spaces list stands in the frame, carrying no width of its own');
+  // 3.1 (10 Dec 2026): 3.1 rooms (c7fcfe65) added a styling hook to the page (vpage wide ss-home) for its room head and
+  // card grid; still no width of its own.
+  assert.ok(/<div className="vpage wide(?: [\w-]+)*">/.test(home) && !home.includes('maxWidth:'), 'the spaces list stands in the frame, carrying no width of its own');
   assert.ok(/\.vscroll > \.vpage\.wide \{[^}]*max-width: var\(--page-max\)/s.test(read('src/renderer/src/styles/page-frame.css')), 'the frame caps it at the one width');
   const page = read('src/renderer/src/views/SharedSpacePage.tsx');
   const capped = (page.match(/<div className="vpage wide" style=\{\{ maxWidth: 980 \}\}>/g) || []).length;

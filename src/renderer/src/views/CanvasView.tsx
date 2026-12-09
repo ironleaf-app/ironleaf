@@ -15,6 +15,7 @@
 // A project's canvas and the portfolio board (src/shared/project-canvas.ts) are canvases too: their cards are drawn from
 // the project files and kept in step with them (canvas/BoundCards.tsx), and edits on them write the project files.
 
+import { droppedTarget } from '../../../shared/canvas-refs';
 import { appendDashboard } from '../../../shared/dashboard';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Project } from '../../../shared/project-file';
@@ -35,6 +36,7 @@ import {
   RISK_LEVELS,
   syncPortfolio,
   syncProject,
+  tidyKept,
   withWords,
   type CanvasBoard,
   type CanvasEdge,
@@ -52,7 +54,7 @@ import { isDrawingPath } from '../../../shared/drawing';
 import { openProjectTasks, wantsDone } from '../../../shared/project-close';
 import { useProjectCloser } from './project/useProjectCloser';
 import { pastedPictureName } from '../lib/attach';
-import { isImage } from '../lib/resolve';
+import { isImage, resolveAny } from '../lib/resolve';
 import * as A from '../state/actions';
 import { fileMenu } from '../state/menus';
 import { docs, useSaveState } from '../state/docs';
@@ -63,7 +65,12 @@ import { ADD_HINT, ADDABLE, BoundFace, editableWords, isBoundCard, type BoundHan
 import { CardEditor } from './canvas/CardEditor';
 import { CardFace, cardWords } from './canvas/CardFace';
 import { updateDocCanvas } from '../state/docKind';
-import { align, anchor, bounds, distribute, driftedAway, edgePath, facing, freeNear, GRID, HANDLES, intersects, MIN_H, MIN_W, openingView, resizeRect, scaleInto, snapGrid, snapMove, viewFor, type Alignment, type Guide, type Handle, type LineStyle, type Rect, type Side } from './canvas/geometry';
+import { align, anchor, bounds, distribute, driftedAway, edgePath, facing, freeNear, GRID, HANDLES, INK_MIN, intersects, layout, MIN_H, MIN_W, openingView, resizeRect, scaleInto, snapGrid, snapMove, viewFor, type Alignment, type Guide, type Handle, type Layout, type LineStyle, type Rect, type Side } from './canvas/geometry';
+import { HIGHLIGHT_COLOUR, HIGHLIGHT_SIZES, inkData, inkHitsAlong, inkShape, isInk, PEN_SIZES, rescaleInk, smoothPoint, strokeNode, type InkPoint } from './canvas/ink';
+import { InkLayer, type InkHandlers } from './canvas/InkLayer';
+import { DRAG_MIME as VIEW_ROW_MIME } from './saved/common';
+import { TaskCardFace } from './canvas/TaskCard';
+import { readTaskDrag, taskCardNode, TASK_CARD_MIME } from '../lib/taskCards';
 import { Minimap } from './canvas/Minimap';
 import { arrowPan, between, clampZoom, easeOut, fitGroupLabels, levels, LABEL_PX, pinchView, styleZoom, wheelIntent, zoomAround, type LabelFit } from './canvas/navigation';
 import { Overview } from './canvas/Overview';
@@ -74,6 +81,9 @@ type CNode = CanvasNode;
 type CEdge = CanvasEdge;
 type Board = CanvasBoard;
 type View = { x: number; y: number; k: number };
+/** What the pointer does on the board: pick and move (the usual), or ink (3.1). */
+type Tool = 'select' | 'pen' | 'highlighter' | 'eraser';
+const TOOL_WORDS: Record<Tool, string> = { select: 'Select and move (V)', pen: 'Pen (P)', highlighter: 'Highlighter (H)', eraser: 'Eraser (E): drag across strokes to rub them out' };
 
 const PRESETS: Record<string, { name: string; var: string }> = {
   '1': { name: 'Red', var: '--canvas-1' },
@@ -87,6 +97,9 @@ const PRESETS: Record<string, { name: string; var: string }> = {
 const colorOf = (c?: string) => (!c ? undefined : PRESETS[c] ? `var(${PRESETS[c].var})` : /^#[0-9a-f]{3,8}$/i.test(c) ? c : undefined);
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 const isNotePath = (p?: string) => /\.md$/i.test(p ?? '');
+/** A stroke's colour: its canvas preset, else the ink colour of the theme. */
+const inkColour = (c?: string) => colorOf(c) ?? 'var(--draw-ink)';
+const inkColourOf = (n: CanvasNode) => inkColour(n.color);
 const locked = (n?: CNode) => n?.nvLocked === true;
 const lineOf = (e: CEdge): LineStyle => (e.nvLine === 'straight' || e.nvLine === 'elbow' ? e.nvLine : 'curved');
 const stored = (key: string, fallback: boolean) => {
@@ -262,6 +275,8 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
                   <CardEditor source={{ kind: 'note', path: node.file }} from={node.file} onDone={(t) => api.finishEdit(node, t)} />
                 ) : editing === 'bound' ? (
                   <CardEditor source={{ kind: 'text', text: editableWords(node) ?? '' }} from={bound.projectPath ?? board} singleLine={b?.part === 'item'} onDone={(t) => api.finishEdit(node, t)} />
+                ) : b?.part === 'task' ? (
+                  <TaskCardFace binding={b} fallback={node.text ?? ''} canEdit={bound.canEdit} />
                 ) : isBound ? (
                   <BoundFace node={node} h={handlers} />
                 ) : (
@@ -291,6 +306,17 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
   );
 });
 
+/** The pointer tools' small pictures (drawn here: the app's icon set has no arrow or eraser). */
+function ToolIcon({ tool }: { tool: Tool }) {
+  if (tool === 'pen') return <Icon name="pencil" size={17} />;
+  if (tool === 'highlighter') return <Icon name="highlight" size={17} />;
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {tool === 'select' ? <path d="M5 3.5 L18.5 12 L12.2 13.4 L9.2 19.5 Z" /> : <><path d="M8.5 19.5 L3.8 14.8 a1.6 1.6 0 0 1 0-2.3 L12.6 3.7 a1.6 1.6 0 0 1 2.3 0 L20.3 9.1 a1.6 1.6 0 0 1 0 2.3 L12.3 19.5 Z" /><path d="M8.2 8.2 L15.8 15.8" /><path d="M8.5 19.5 H20" /></>}
+    </svg>
+  );
+}
+
 // ── The canvas ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead?: (card?: string) => void; initialCard?: string }) {
@@ -317,6 +343,16 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   const [swatches, setSwatches] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [search, setSearch] = useState<{ query: string; at: number } | null>(null);
+  // Ink (3.1): the tool in hand, and each ink tool's colour (a canvas preset, or none for the ink colour) and width.
+  const [tool, setToolState] = useState<Tool>('select');
+  const [penColour, setPenColour] = useState<string | undefined>(undefined);
+  const [hlColour, setHlColour] = useState<string | undefined>(HIGHLIGHT_COLOUR);
+  const [penSize, setPenSize] = useState<number>(PEN_SIZES[1]);
+  const [hlSize, setHlSize] = useState<number>(HIGHLIGHT_SIZES[0]);
+  const livePath = useRef<SVGPathElement>(null);
+  const eraserRing = useRef<HTMLDivElement>(null);
+  /** A pen has been used here: from then on a finger moves the board instead of drawing (the hand rests on the screen). */
+  const penSeen = useRef(false);
   const [size, setSize] = useState({ width: 1000, height: 700 });
   // The map needs room beside the toolbar: a narrow canvas (a small window, a pane beside another) goes without it.
   const roomForMap = size.width > 900 && size.height > 480;
@@ -358,6 +394,8 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     return () => clearTimeout(t);
   }, [hint, hasCards, closeHint]);
   useEffect(() => () => clearTimeout(hintTimer.current), []);
+  // A gesture under way when the board goes is called off (its pointer's let-go never comes).
+  useEffect(() => () => gesture.current?.cancel(), []);
 
   // A project's canvas or the portfolio board: the projects as they are now (the cards follow them).
   const meta = board?.neuralvault;
@@ -582,6 +620,15 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     setView(viewFor(bounds(nodes), s, maxZoom), eased);
   }
 
+  // Asked again for a card while open (3.1 links3, #25: a note's context opens its canvas at its card): picked, in view.
+  useEffect(() => {
+    const card = initialCard ? boardRef.current?.nodes.find((n) => n.id === initialCard) : undefined;
+    if (!card) return;
+    setSelected(new Set([card.id]));
+    fitTo([card], true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCard]);
+
   /** A doc's canvas, first seen: the doc's card centred near the top and its sections under it, all of it when that can
    *  be read, else at 78% (words still readable) centred on the doc's card. */
   function docOpeningView(cards: Rect[], doc: Rect, s: { width: number; height: number }): View {
@@ -700,9 +747,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   const tidy = () => {
     const b = boardRef.current;
     if (!b || !canEdit) return;
-    const own = b.nodes.filter((n) => !n.neuralvault || n.neuralvault.part === 'file');
-    const ids = new Set(own.map((n) => n.id));
-    const kept: Board = { ...b, nodes: own, edges: b.edges.filter((e) => !e.neuralvault && ids.has(e.fromNode) && ids.has(e.toNode)) };
+    const kept = tidyKept(b);
     if (b.neuralvault?.kind === 'portfolio' && bound.current.entries) commit(layoutPortfolio(bound.current.entries, b.neuralvault.groupBy, kept));
     else commit(kept);
     requestAnimationFrame(() => boardRef.current && fitTo(boardRef.current.nodes, true));
@@ -901,10 +946,48 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     return { nodes: copies, edges: lines };
   }
 
-  const arrange = (how: Alignment | 'x' | 'y') => {
+  /** Line up, space out and lay out (3.1: a row, a column, a grid, or tidied into the rows they were roughly in). */
+  const arrangeItems = (count: number): MenuItem[] => [
+    { heading: 'Lay out' },
+    { label: 'Tidy up', run: () => arrange('tidy') },
+    { label: 'In a row', run: () => arrange('row') },
+    { label: 'In a column', run: () => arrange('column') },
+    { label: 'In a grid', disabled: count < 3, run: () => arrange('grid') },
+    { separator: true },
+    { label: 'Line up left edges', run: () => arrange('left') },
+    { label: 'Line up centres', run: () => arrange('centre') },
+    { label: 'Line up right edges', run: () => arrange('right') },
+    { separator: true },
+    { label: 'Line up tops', run: () => arrange('top') },
+    { label: 'Line up middles', run: () => arrange('middle') },
+    { label: 'Line up bottoms', run: () => arrange('bottom') },
+    { separator: true },
+    { label: 'Space evenly across', disabled: count < 3, run: () => arrange('x') },
+    { label: 'Space evenly down', disabled: count < 3, run: () => arrange('y') },
+  ];
+
+  const arrange = (how: Alignment | 'x' | 'y' | Layout) => {
     const b = boardRef.current;
     if (!b) return;
     const sel = b.nodes.filter((n) => selected.has(n.id) && !locked(n));
+    if (how === 'row' || how === 'column' || how === 'grid' || how === 'tidy') {
+      // Laid out afresh: a picked group is one block that carries what's inside it (as dragging it does); strokes stay
+      // with whatever they were drawn on.
+      const inside = (n: CNode, g: CNode) => n.id !== g.id && n.x >= g.x && n.y >= g.y && n.x + n.width <= g.x + g.width && n.y + n.height <= g.y + g.height;
+      const groups = sel.filter((n) => n.type === 'group');
+      const units = sel.filter((n) => !isInk(n) && !groups.some((g) => inside(n, g)));
+      const placed = layout(units, how, snapOn ? GRID * 2 : 40);
+      const shift = new Map<string, { dx: number; dy: number }>();
+      for (const p of placed) {
+        const was = units.find((u) => u.id === p.id)!;
+        const d = { dx: p.x - was.x, dy: p.y - was.y };
+        if (!d.dx && !d.dy) continue;
+        shift.set(p.id, d);
+        if (p.type === 'group') for (const n of b.nodes) if (!locked(n) && inside(n, was) && !shift.has(n.id)) shift.set(n.id, d);
+      }
+      commit({ ...b, nodes: b.nodes.map((n) => (shift.has(n.id) ? { ...n, x: n.x + shift.get(n.id)!.dx, y: n.y + shift.get(n.id)!.dy } : n)) });
+      return;
+    }
     const moved = how === 'x' || how === 'y' ? distribute(sel, how) : align(sel, how);
     const at = new Map(moved.map((n) => [n.id, n]));
     commit({ ...b, nodes: b.nodes.map((n) => at.get(n.id) ?? n) });
@@ -969,6 +1052,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   const openCard = (n: CNode, newTab: boolean) => {
     const b = n.neuralvault;
     if (b?.part === 'project' || b?.part === 'portfolio-project') A.openPath(b.project, { where: newTab ? 'tab' : 'current', mode: 'page' });
+    else if (b?.part === 'task') A.openPath(b.path, { line: b.line, span: 0, where: newTab ? 'tab' : 'current' });
     else if (b?.part === 'file') boardProject && A.openFolderFile(boardProject, b.rel, newTab ? 'tab' : 'current');
     else if (b?.part === 'item' && b.section === 'documents') {
       const x = itemOf(n);
@@ -1099,6 +1183,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     } else if (e.key === 'Escape') {
       setSelected(new Set());
       setSwatches(false);
+      if (tool !== 'select') setTool('select');
     } else if (e.key.startsWith('Arrow') && selected.size && b) {
       e.preventDefault();
       const step = e.shiftKey ? GRID * 2 : snapOn ? GRID : 1;
@@ -1123,6 +1208,11 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
       } else if (key === 'g') {
         e.preventDefault();
         addGroup();
+      } else if (key === 'p' || key === 'h' || key === 'e' || key === 'v') {
+        // Ink (3.1): P pen, H highlighter, E eraser, V back to selecting (the key again puts the tool down).
+        e.preventDefault();
+        const want: Tool = key === 'p' ? 'pen' : key === 'h' ? 'highlighter' : key === 'e' ? 'eraser' : 'select';
+        setTool(tool === want ? 'select' : want);
       }
     }
   };
@@ -1133,7 +1223,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   const snapTargets = (moving: Set<string>) => {
     const v = viewRef.current;
     const seen = { x: -v.x / v.k - 200, y: -v.y / v.k - 200, width: size.width / v.k + 400, height: size.height / v.k + 400 };
-    return (boardRef.current?.nodes ?? []).filter((n) => !moving.has(n.id) && intersects(n, seen));
+    return (boardRef.current?.nodes ?? []).filter((n) => !moving.has(n.id) && !isInk(n) && intersects(n, seen));
   };
 
   const startDrag = (e: ReactPointerEvent, node: CNode) => {
@@ -1274,6 +1364,8 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     const ids = new Set(members.map((n) => n.id));
     const targets = snapTargets(ids);
     const ratio = node?.type === 'file' && isImage(node.file ?? '');
+    // Strokes alone keep their own shape: a thin underline is not stretched to a card's least height (3.1, 10 Dec 2026).
+    const inkOnly = members.every(isInk);
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
@@ -1283,11 +1375,15 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
         grid: snapOn && !ev.altKey,
         others: ev.altKey ? [] : targets,
         threshold: 6 / viewRef.current.k,
-        minW: node?.type === 'group' ? 160 : MIN_W,
-        minH: node?.type === 'group' ? 100 : MIN_H,
+        minW: node?.type === 'group' ? 160 : inkOnly ? INK_MIN : MIN_W,
+        minH: node?.type === 'group' ? 100 : inkOnly ? INK_MIN : MIN_H,
       });
       setGuides(g);
-      const sized = node ? [{ ...node, ...rect }] : scaleInto(members, box, rect);
+      const sized = (node ? [{ ...node, ...rect }] : scaleInto(members, box, rect, isInk)).map((n) => {
+        // A stroke stretches its line to its new box (its points are kept relative to the box).
+        const was = isInk(n) ? members.find((m) => m.id === n.id) : undefined;
+        return was ? rescaleInk(was, n) : n;
+      });
       const at = new Map(sized.map((n) => [n.id, n]));
       const next = { ...base, nodes: base.nodes.map((n) => at.get(n.id) ?? n) };
       boardRef.current = next;
@@ -1353,7 +1449,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
       const p = toWorld(ev.clientX, ev.clientY);
       const b = boardRef.current;
       if (!b) return;
-      const hit = [...b.nodes].reverse().find((n) => n.id !== node.id && n.type !== 'group' && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height) ?? [...b.nodes].reverse().find((n) => n.id !== node.id && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height);
+      const hit = [...b.nodes].reverse().find((n) => n.id !== node.id && n.type !== 'group' && !isInk(n) && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height) ?? [...b.nodes].reverse().find((n) => n.id !== node.id && !isInk(n) && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height);
       if (hit) {
         const edge: CEdge = { id: newId(), fromNode: node.id, fromSide: side, toNode: hit.id, toSide: facing(hit, p0) };
         commit({ ...b, edges: [...b.edges, edge] });
@@ -1371,6 +1467,161 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     };
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
+  };
+
+  // ── Ink (3.1) ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+  const setTool = (t: Tool) => {
+    // A stroke or a rub still under way ends with the tool (3.1, 10 Dec 2026): the drawing layer goes, and with it the
+    // pointer's let-go, so an erase was neither saved nor undoable and a half line stayed on screen.
+    gesture.current?.cancel();
+    gesture.current = null;
+    setToolState(t);
+    if (t !== 'select') {
+      setSelected(new Set());
+      setEditing(null);
+      setEdgeEditing(null);
+      setSwatches(false);
+    }
+    surface.current?.focus({ preventScroll: true });
+  };
+
+  /** Pen or highlighter down on the board: the line follows the pointer (smoothed, with a pen's pressure), drawn
+   * straight to the live path; let go and it's one stroke on the board (simplified), kept for Undo. */
+  const startInk = (e: ReactPointerEvent) => {
+    if (e.button !== 0 || !canEdit || damagedRef.current || !boardRef.current) return;
+    if (e.pointerType === 'pen') penSeen.current = true;
+    else if (e.pointerType === 'touch' && penSeen.current) {
+      // A palm resting while the pen draws is ignored; the board never slides under the pen.
+      if (!gesture.current) startPan(e);
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    surface.current?.focus({ preventScroll: true });
+    const el = e.currentTarget as HTMLElement;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // The pointer had already gone.
+    }
+    if (tool === 'eraser') {
+      startErase(e, el);
+      return;
+    }
+    const kind = tool === 'highlighter' ? 'highlighter' : 'pen';
+    const size = kind === 'pen' ? penSize : hlSize;
+    const colour = kind === 'pen' ? penColour : hlColour;
+    const pressured = e.pointerType === 'pen';
+    const id = e.pointerId;
+    const pts: InkPoint[] = [];
+    let lastRaw: InkPoint | null = null;
+    const path = livePath.current;
+    if (path) {
+      path.setAttribute('class', `cv-ink-live is-${kind}`);
+      path.style.setProperty('--ink', inkColour(colour));
+      if (kind === 'highlighter') path.setAttribute('stroke-width', String(size));
+      else path.removeAttribute('stroke-width');
+    }
+    const add = (ev: { clientX: number; clientY: number; pressure: number }) => {
+      const p = toWorld(ev.clientX, ev.clientY);
+      const raw: InkPoint = pressured ? [p.x, p.y, ev.pressure || 0.5] : [p.x, p.y];
+      lastRaw = raw;
+      const last = pts[pts.length - 1];
+      if (last && Math.hypot(raw[0] - last[0], raw[1] - last[1]) < 0.75 / viewRef.current.k) return;
+      pts.push(smoothPoint(last, raw));
+    };
+    let frame = 0;
+    const draw = () => {
+      frame = 0;
+      if (path) path.setAttribute('d', inkShape({ tool: kind, size, points: pts }).d);
+    };
+    add(e);
+    draw();
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      // Every point the pointer passed through since the last event (a fast pen gives several per frame).
+      const many = ev.getCoalescedEvents?.();
+      for (const c of many?.length ? many : [ev]) add(c);
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+    const finish = (keep: boolean) => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', cancel);
+      if (frame) cancelAnimationFrame(frame);
+      if (gesture.current === handle) gesture.current = null;
+      path?.removeAttribute('d');
+      const b = boardRef.current;
+      if (!keep || !b) return;
+      // The line ends where the pen lifted (the smoothing trails a little behind).
+      const end = lastRaw;
+      const tail = pts[pts.length - 1];
+      if (end && tail && (end[0] !== tail[0] || end[1] !== tail[1])) pts.push(end);
+      const node = strokeNode(newId(), kind, size, pts, colour);
+      if (node) commit({ ...b, nodes: [...b.nodes, node] });
+    };
+    const up = (ev: PointerEvent) => ev.pointerId === id && finish(true);
+    const cancel = (ev: PointerEvent) => ev.pointerId === id && finish(false);
+    const handle = { cancel: () => finish(false) };
+    gesture.current = handle;
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', cancel);
+  };
+
+  /** The eraser: every stroke it passes over goes (locked ones stay); one Undo brings the lot back. */
+  const startErase = (e: ReactPointerEvent, el: HTMLElement) => {
+    const base = boardRef.current;
+    if (!base) return;
+    const id = e.pointerId;
+    const gone = new Set<string>();
+    let last = toWorld(e.clientX, e.clientY);
+    const rub = (p: { x: number; y: number }) => {
+      const now = boardRef.current;
+      if (!now) return;
+      const hits = inkHitsAlong(now.nodes.filter((n) => isInk(n) && !locked(n)), last, p, 10 / viewRef.current.k);
+      last = p;
+      if (!hits.length) return;
+      for (const h of hits) gone.add(h);
+      const next = { ...now, nodes: now.nodes.filter((n) => !gone.has(n.id)), edges: now.edges.filter((x) => !gone.has(x.fromNode) && !gone.has(x.toNode)) };
+      boardRef.current = next;
+      setBoard(next);
+    };
+    rub(last);
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      placeRing(ev);
+      rub(toWorld(ev.clientX, ev.clientY));
+    };
+    const finish = (keep: boolean) => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', cancel);
+      if (gesture.current === handle) gesture.current = null;
+      if (!gone.size) return;
+      if (keep && boardRef.current) commit(boardRef.current, true, base);
+      else {
+        boardRef.current = base;
+        setBoard(base);
+      }
+    };
+    const up = (ev: PointerEvent) => ev.pointerId === id && finish(true);
+    const cancel = (ev: PointerEvent) => ev.pointerId === id && finish(false);
+    const handle = { cancel: () => finish(false) };
+    gesture.current = handle;
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', cancel);
+  };
+
+  /** The eraser's ring follows the pointer, so it's plain what it will touch. */
+  const placeRing = (ev: { clientX: number; clientY: number }) => {
+    const ring = eraserRing.current;
+    const r = surface.current?.getBoundingClientRect();
+    if (!ring || !r) return;
+    ring.style.transform = `translate(${ev.clientX - r.left}px, ${ev.clientY - r.top}px)`;
+    ring.hidden = false;
   };
 
   /** Dragging the canvas itself: the view follows the pointer (the hint's job is done). A press that doesn't move is a
@@ -1575,11 +1826,38 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   const projectFolder = projectView?.project.folder;
   const onDrop = async (e: React.DragEvent) => {
     setDropping(false);
-    if (!canEdit) return;
+    // Dropped into a card being written in: the card's editor takes it.
+    if (!canEdit || (e.target as HTMLElement).closest?.('.cm-editor, input, textarea')) return;
     e.preventDefault();
     const at = toWorld(e.clientX, e.clientY);
+    // A task from Tasks, its board or a query block (3.1 links3): a live task card, ticked here, linked to its note.
+    const task = readTaskDrag(e.dataTransfer);
+    if (task) {
+      const card = taskCardNode(task, at);
+      addNode({ ...card, x: snapGrid(card.x, snapOn), y: snapGrid(card.y, snapOn) });
+      return;
+    }
     const internal = e.dataTransfer.getData('application/x-nv-paths');
     let paths = internal ? internal.split('\n').filter(Boolean) : [];
+    // Words dragged in (3.1): a row of a saved view, a project or doc from the side panel (as its link), a PDF's
+    // highlight (a quote with its link back), any text. One link becomes that note's card; other words a text card.
+    if (!paths.length && !e.dataTransfer.files.length) {
+      let row = '';
+      try {
+        row = (JSON.parse(e.dataTransfer.getData(VIEW_ROW_MIME) || '{}') as { path?: string }).path ?? '';
+      } catch {
+        row = '';
+      }
+      const text = e.dataTransfer.getData('text/plain').trim();
+      const one = /^!?\[\[([^\]|#]+)(#[^\]|]*)?(?:\|[^\]]*)?\]\]$/.exec(text) ?? /^!?\[[^\]]*\]\(([^)#\s]+)(#[^)\s]*)?\)$/.exec(text);
+      const target = one ? droppedTarget(text, one[1]) : '';
+      const linked = row || (one ? resolveAny(target.replace(/\.md$/i, ''), path) ?? resolveAny(target, path) : null);
+      if (linked) paths = [linked];
+      else if (text) {
+        addNode({ type: 'text', text, x: snapGrid(at.x - 160, snapOn), y: snapGrid(at.y - 40, snapOn), width: 320, height: Math.min(480, 72 + Math.ceil(text.length / 38) * 24) });
+        return;
+      }
+    }
     const external = !paths.length && e.dataTransfer.files.length ? [...e.dataTransfer.files].map((f) => window.nv.files.pathOf(f)).filter(Boolean) : [];
     // On a project's canvas, files from the PC are copied into the project's folder (the originals stay where they are).
     if (external.length && boardProject && projectFolder) {
@@ -1664,18 +1942,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
                 label: 'Arrange',
                 icon: 'layers',
                 disabled: !canEdit,
-                submenu: [
-                  { label: 'Line up left edges', run: () => arrange('left') },
-                  { label: 'Line up centres', run: () => arrange('centre') },
-                  { label: 'Line up right edges', run: () => arrange('right') },
-                  { separator: true },
-                  { label: 'Line up tops', run: () => arrange('top') },
-                  { label: 'Line up middles', run: () => arrange('middle') },
-                  { label: 'Line up bottoms', run: () => arrange('bottom') },
-                  { separator: true },
-                  { label: 'Space evenly across', disabled: selected.size < 3, run: () => arrange('x') },
-                  { label: 'Space evenly down', disabled: selected.size < 3, run: () => arrange('y') },
-                ],
+                submenu: arrangeItems(selected.size),
               } as MenuItem,
               { label: 'Put in a group', icon: 'frame', hotkey: 'G', disabled: !canEdit, run: () => addGroup() } as MenuItem,
             ]
@@ -1718,7 +1985,8 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
       const b = node.neuralvault;
       if (node.type === 'group') {
         if (canEdit && !locked(node)) setLabelEditing(node.id);
-      } else if (b?.part === 'project' || b?.part === 'portfolio-project' || b?.part === 'file' || (b?.part === 'item' && b.section === 'documents') || (node.type === 'file' && node.subpath) || b?.part === 'doc') openCard(node, e.ctrlKey || e.metaKey);
+      } else if (b?.part === 'task') A.openPath(b.path, { line: b.line, span: 0, where: e.ctrlKey || e.metaKey ? 'tab' : 'current' });
+      else if (b?.part === 'project' || b?.part === 'portfolio-project' || b?.part === 'file' || (b?.part === 'item' && b.section === 'documents') || (node.type === 'file' && node.subpath) || b?.part === 'doc') openCard(node, e.ctrlKey || e.metaKey);
       else if (node.type === 'text' || editableWords(node) !== null || (node.type === 'file' && isNotePath(node.file))) startEdit(node);
       else openCard(node, e.ctrlKey || e.metaKey);
     },
@@ -1818,7 +2086,11 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   const toolbarAt = selBox ? { x: selBox.x * view.k + view.x, y: selBox.y * view.k + view.y - 52 } : null;
   const oneEdge = selected.size === 1 && !selectedNodes.length ? board?.edges.find((e) => selected.has(e.id)) : undefined;
   const oneEdgeMid = oneEdge && byId.has(oneEdge.fromNode) && byId.has(oneEdge.toNode) ? (() => { const { a, as, b, bs } = edgeEnds(oneEdge, byId); return edgePath(a, as, b, bs, lineOf(oneEdge)).mid; })() : null;
-  const ordered = useMemo(() => (board ? [...board.nodes.filter((n) => n.type === 'group'), ...board.nodes.filter((n) => n.type !== 'group')] : []), [board]);
+  const ordered = useMemo(() => (board ? [...board.nodes.filter((n) => n.type === 'group'), ...board.nodes.filter((n) => n.type !== 'group' && !isInk(n))] : []), [board]);
+  const inkNodes = useMemo(() => (board ? board.nodes.filter((n) => isInk(n) && inkData(n)) : []), [board]);
+  const cardCount = board ? board.nodes.length - inkNodes.length : 0;
+  const inkOn = useMemo<InkHandlers>(() => ({ press: (e, n) => apiRef.current.startDrag(e, n), menu: (e, n) => apiRef.current.contextMenu(e, n) }), []);
+  const inking = tool !== 'select' && canEdit && !damaged;
   const single = selectedNodes.length === 1 ? selectedNodes[0] : null;
 
   // Where each group's name goes at this zoom (above it, inside its corner, or not at all far out), so names stay
@@ -1852,7 +2124,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
       {/* The count and saved words under the title (8.7 wave 2, design C). Adds live in the toolbar below
           alone (5 Nov 2026, rest-quieten M5: the top repeated every add the toolbar already had). */}
       <div className="w4b-cv-bar">
-        <span className="w4b-cv-status">{damaged ? 'damaged · read-only' : board ? `${board.nodes.length} ${board.nodes.length === 1 ? 'card' : 'cards'} · ${saveWords}` : ''}</span>
+        <span className="w4b-cv-status">{damaged ? 'damaged · read-only' : board ? `${cardCount} ${cardCount === 1 ? 'card' : 'cards'}${inkNodes.length ? ` · ${inkNodes.length} ${inkNodes.length === 1 ? 'stroke' : 'strokes'}` : ''} · ${saveWords}` : ''}</span>
       </div>
       {damaged && (
         <div className="cv-damaged" role="alert">
@@ -1909,9 +2181,11 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
         }}
         onContextMenu={(e) => contextMenu(e)}
         onDragOver={(e) => {
-          if (e.dataTransfer.types.includes('application/x-nv-paths') || e.dataTransfer.types.includes('Files')) {
+          const types = e.dataTransfer.types;
+          if ((e.target as HTMLElement).closest?.('.cm-editor, input, textarea')) return;
+          if (types.includes(TASK_CARD_MIME) || types.includes('application/x-nv-paths') || types.includes('Files') || types.includes(VIEW_ROW_MIME) || types.includes('text/plain')) {
             e.preventDefault();
-            if (!dropping && e.dataTransfer.types.includes('Files') && boardProject && projectFolder) setDropping(true);
+            if (!dropping && types.includes('Files') && boardProject && projectFolder) setDropping(true);
           }
         }}
         onDragLeave={(e) => {
@@ -1999,7 +2273,8 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
                 />
               ) : null,
             )}
-            {selBox && selectedNodes.length > 1 && canEdit && (
+            <InkLayer nodes={inkNodes} selected={selected} colourOf={inkColourOf} on={inkOn} live={livePath} drawing={inking} />
+            {selBox && (selectedNodes.length > 1 || (single && isInk(single))) && canEdit && (
               <div className="cv-selection-box" style={{ left: selBox.x, top: selBox.y, width: selBox.width, height: selBox.height }}>
                 {HANDLES.map((h) => (
                   <div key={h} className={`cv-handle h-${h}`} onPointerDown={(e) => startResize(e, null, h)} />
@@ -2009,6 +2284,21 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
             {marquee && <div className="canvas-marquee" style={{ left: Math.min(marquee.x0, marquee.x1), top: Math.min(marquee.y0, marquee.y1), width: Math.abs(marquee.x1 - marquee.x0), height: Math.abs(marquee.y1 - marquee.y0) }} />}
           </div>
         )}
+
+        {/* Ink in hand (3.1): the board takes the pointer for drawing; Space or the middle button still move it. */}
+        {inking && (
+          <div
+            className={`cv-ink-capture is-${tool}`}
+            onPointerDown={startInk}
+            onPointerMove={(e) => tool === 'eraser' && e.buttons === 0 && placeRing(e)}
+            onPointerLeave={() => eraserRing.current && (eraserRing.current.hidden = true)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setTool('select');
+            }}
+          />
+        )}
+        {inking && tool === 'eraser' && <div ref={eraserRing} className="cv-eraser-ring" hidden />}
 
         {toolbarAt && canEdit && !editing && !labelEditing && (
           <div className="canvas-selection-bar cv-bar" style={{ left: Math.max(8, Math.min(size.width - 340, toolbarAt.x)), top: Math.max(8, toolbarAt.y) }} onPointerDown={(e) => e.stopPropagation()}>
@@ -2035,24 +2325,9 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
                 <button title="Put in a group (G)" onClick={() => addGroup()}>
                   <Icon name="frame" size={15} />
                 </button>
-                <button
-                  title="Line up and space out"
-                  onClick={(e) =>
-                    openMenu(e.currentTarget, [
-                      { label: 'Line up left edges', run: () => arrange('left') },
-                      { label: 'Line up centres', run: () => arrange('centre') },
-                      { label: 'Line up right edges', run: () => arrange('right') },
-                      { separator: true },
-                      { label: 'Line up tops', run: () => arrange('top') },
-                      { label: 'Line up middles', run: () => arrange('middle') },
-                      { label: 'Line up bottoms', run: () => arrange('bottom') },
-                      { separator: true },
-                      { label: 'Space evenly across', disabled: selectedNodes.length < 3, run: () => arrange('x') },
-                      { label: 'Space evenly down', disabled: selectedNodes.length < 3, run: () => arrange('y') },
-                    ])
-                  }
-                >
+                <button title="Arrange: tidy up, a row, a column, a grid, line up" onClick={(e) => openMenu(e.currentTarget, arrangeItems(selectedNodes.length))}>
                   <Icon name="layers" size={15} />
+                  <span className="cv-bar-word">Arrange</span>
                 </button>
               </>
             )}
@@ -2195,7 +2470,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
           </div>
         )}
 
-        {hint && hasCards && (
+        {hint && hasCards && !inking && (
           <div className="cv-nav-hint" role="note" onPointerDown={(e) => e.stopPropagation()}>
             <span className="cv-nav-words">
               <span>
@@ -2213,6 +2488,31 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
             <button title="Got it" onClick={closeHint}>
               <Icon name="close" size={13} />
             </button>
+          </div>
+        )}
+
+        {inking && (tool === 'pen' || tool === 'highlighter') && (
+          <div className="cv-ink-bar" role="toolbar" aria-label={tool === 'pen' ? 'Pen colour and width' : 'Highlighter colour and width'} onPointerDown={(e) => e.stopPropagation()}>
+            {[undefined, ...Object.keys(PRESETS)].map((k) => {
+              const now = tool === 'pen' ? penColour : hlColour;
+              return (
+                <button key={k ?? 'ink'} className={`cv-ink-swatch${now === k ? ' on' : ''}`} title={k ? PRESETS[k].name : 'Ink'} aria-pressed={now === k} style={{ ['--ink' as string]: inkColour(k) }} onClick={() => (tool === 'pen' ? setPenColour(k) : setHlColour(k))} />
+              );
+            })}
+            <span className="canvas-toolbar-sep" />
+            {(tool === 'pen' ? PEN_SIZES : HIGHLIGHT_SIZES).map((w, i) => {
+              const now = tool === 'pen' ? penSize : hlSize;
+              return (
+                <button key={w} className={`cv-ink-size${now === w ? ' on' : ''}`} title={['Fine', 'Medium', 'Bold'][tool === 'pen' ? i : i + 1]} aria-pressed={now === w} onClick={() => (tool === 'pen' ? setPenSize(w) : setHlSize(w))}>
+                  <span className={`cv-ink-dot is-${tool}`} style={{ ['--dot' as string]: `${Math.min(18, tool === 'pen' ? w * 1.6 + 2 : w * 0.6)}px`, ['--ink' as string]: inkColour(tool === 'pen' ? penColour : hlColour) }} />
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {inking && tool === 'eraser' && (
+          <div className="cv-ink-bar is-hint" role="note" onPointerDown={(e) => e.stopPropagation()}>
+            Drag across strokes to rub them out · Ctrl+Z brings them back
           </div>
         )}
 
@@ -2246,6 +2546,15 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
             <Icon name="frame" size={17} />
             <span>Group</span>
           </button>
+          <span className="canvas-toolbar-sep" />
+          <div className="cv-ink-tools" role="radiogroup" aria-label="Pointer tool">
+            {(['select', 'pen', 'highlighter', 'eraser'] as Tool[]).map((t) => (
+              <button key={t} role="radio" aria-checked={tool === t} className={tool === t ? 'active' : ''} title={TOOL_WORDS[t]} disabled={t !== 'select' && (!canEdit || !!damaged)} onClick={() => setTool(t)}>
+                <ToolIcon tool={t} />
+                <span>{t === 'select' ? 'Select' : t === 'pen' ? 'Pen' : t === 'highlighter' ? 'Highlight' : 'Eraser'}</span>
+              </button>
+            ))}
+          </div>
           <span className="canvas-toolbar-sep" />
           <button title="Undo (Ctrl+Z)" disabled={!history.current.undo.length} onClick={undo}>
             <Icon name="undo" size={17} />

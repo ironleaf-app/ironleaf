@@ -7,6 +7,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { plural } from '../../../shared/words';
 import { EmptyState } from '../components/EmptyState';
+import { PageHead } from '../components/PageHead';
+import { RoomStats } from '../components/RoomStats';
 import { Icon, type IconName } from '../components/Icon';
 import { openMenu } from '../components/Menu';
 import { errorMessage } from '../lib/errors';
@@ -164,8 +166,22 @@ export function BinView({ tab }: { tab: W.TabState }) {
       </ViewHeader>
       <div className="nv-page-scroll bin-page">
         <div className="nv-page">
-          <h1 className="w4a-title">Bin</h1>
-          <p className="vsub bin-lead">One bin for your notes. What you or another app delete stays here for 30 days, with Restore. After that it’s gone for good.</p>
+          <PageHead
+            className="rm31-head rm-bin"
+            icon="trash"
+            title="Bin"
+            lead="One bin for your notes. What you or another app delete stays here for 30 days, with Restore. After that it’s gone for good."
+            stats={items !== null && all.length > 0 ? (
+              <RoomStats
+                label="The Bin at a glance"
+                items={[
+                  { n: all.length, label: all.length === 1 ? 'Item' : 'Items', tone: 'note', run: () => setGroup('all') },
+                  { n: all.filter((g) => g.daysLeft <= 7).length, label: 'Gone within a week', tone: 'late' },
+                  { n: Math.min(...all.map((g) => g.daysLeft)), label: 'Days until the next goes', tone: 'due' },
+                ]}
+              />
+            ) : undefined}
+          />
         {restoration && (
           <section className="bin-receipt">
             <p role="status"><Icon name="check" size={14} /> {restoration.words}</p>
@@ -203,7 +219,7 @@ export function BinView({ tab }: { tab: W.TabState }) {
         {items === null ? (
           <div className="nv-skeleton" role="status" aria-label="Reading the Bin" />
         ) : !all.length ? (
-          <EmptyState icon="trash" title="Nothing here" line="What you delete stays here for 30 days, so it can come back." />
+          <EmptyState icon="trash" title="The Bin is empty" line="What you delete stays here for 30 days, so it can come back. Older copies of every note are kept in Backups." action={{ label: 'Open Backups', icon: 'history', run: () => A.openSettings('backups') }} />
         ) : (
           <>
             <div className="glabel bin-count">{plural(all.length, 'item')} · Newest first</div>

@@ -80,7 +80,10 @@ function prepare(source: string, propertiesAsText = false): string {
   const masked = maskCode(text);
   let out = '';
   let last = 0;
-  for (const m of masked.matchAll(/%%[\s\S]*?%%/g)) {
+  // HTML comments (<!-- … -->) are notes to the writer, hidden as %%…%% are (3.1, 9 Dec 2026: a roll-up's
+  // "keeps the part below up to date" read as raw text at the top of Reading and previews). The page columns'
+  // own markers stay, for their rule.
+  for (const m of masked.matchAll(/%%[\s\S]*?%%|<!--(?![ \t]*(?:end[ \t]+)?columns?\b)[\s\S]*?-->/gi)) {
     const start = m.index ?? 0;
     out += text.slice(last, start) + m[0].replace(/[^\n]/g, '');
     last = start + m[0].length;
@@ -472,6 +475,9 @@ function makeRenderer(): MarkdownIt {
     if (lang === 'mermaid') return `<div class="nv-mermaid" data-line="${line}" data-src="${esc(token.content)}"></div>`;
     // A chart block (src/shared/chart-kit.ts): drawn live from the notes it names (lib/charts.ts).
     if (lang === 'chart') return `<div class="nv-chart" data-line="${line}" data-src="${esc(token.content)}"></div>`;
+    // A live task list (3.1, lib/taskBlock.ts): the tasks its words ask for, tickable.
+    if (lang === 'tasks') return `<div class="nv-tasks" data-line="${line}" data-src="${esc(token.content)}"></div>`;
+    if (lang === 'query' || lang === 'journal' || lang === 'button') return `<div class="nv-query" data-lang="${lang}" data-line="${line}" data-src="${esc(token.content)}"></div>`; // wave B
     if (!lang) return fence(tokens, idx, options, env, self);
     return `<div class="code-block" data-line="${line}"><div class="code-block-head"><span>${esc(lang)}</span><button class="code-copy" title="Copy">${iconSvg('copy', 14)}</button></div><pre data-lang="${esc(lang)}"><code>${esc(token.content)}</code></pre></div>`;
   };

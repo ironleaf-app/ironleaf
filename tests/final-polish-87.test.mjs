@@ -48,7 +48,10 @@ test('item 3: the window reports how wide its docked left side is', () => {
   // so the docked flag reads `fit.left === 'docked' && !frameless` and the style carries the width through that
   // flag, else 0.
   const app = read('src/renderer/src/App.tsx');
-  assert.ok(app.includes("const leftDocked = fit.left === 'docked' && !frameless;"), 'docked only with a frame to dock in');
+  // 3.1 (9 Dec 2026): a pop-out window (wave C, lib/popout.ts) has no left side either, so the flag reads `!noLeft`,
+  // which is frameless or a pop-out; frameless still always counts.
+  assert.ok(app.includes("const noLeft = frameless || !!POPOUT;"), 'frameless (or a pop-out) means no left side');
+  assert.ok(app.includes("const leftDocked = fit.left === 'docked' && !noLeft;"), 'docked only with a frame to dock in');
   assert.match(app, /'--left-dock': leftDocked \? `\$\{fit\.leftWidth\}px` : '0px'/, 'the .app carries --left-dock: the docked width, else 0');
 });
 

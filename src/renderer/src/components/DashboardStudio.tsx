@@ -33,7 +33,8 @@ export function DashboardStudio({ initialFile, target, onClose }: { initialFile?
   const revision = useApp((s) => s.revision);
   const choices = useMemo(() => dashboardSources().filter((source) => source.kind !== 'file' || source.value !== target), [root, revision, target]);
   const [selected, setSelected] = useState<Source[]>(() =>
-    choices.filter((s) => s.kind + ':' + s.value === initialFile || (s.value === initialFile && (s.kind === 'file' || s.kind === 'project'))),
+    // 3.1 (9 Dec 2026): a ready-made dashboard opens with several sources chosen, one per line, in their order.
+    (initialFile ?? '').split('\n').flatMap((want) => choices.filter((s) => s.kind + ':' + s.value === want || (s.value === want && (s.kind === 'file' || s.kind === 'project')))),
   );
   const [layout, setLayout] = useState<DashboardLayout>('briefing');
   const [name, setName] = useState('');

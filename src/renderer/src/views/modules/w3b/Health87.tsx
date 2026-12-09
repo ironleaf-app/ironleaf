@@ -14,7 +14,8 @@ import { showError, toast } from '../../../state/store';
 import type * as W from '../../../state/workspace';
 import { Answer } from '../health/bits';
 import { H, useHealth } from '../health/useHealth';
-import { FillsLine, HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
+import { RoomStart } from '../RoomStart';
+import { HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
 
 const GROUP_LABEL: Record<string, string> = { sleep: 'Sleep', food: 'Food and water', body: 'Body', training: 'Move', checkin: 'Today', habit: 'Habits' };
 
@@ -59,7 +60,16 @@ export function HealthOverview({ tab }: { tab: W.TabState }) {
       <PackHead glyph="♥" tint="green" title="Health" lead="Check-ins, training, meals, sleep and visits. Locked on this PC."
         actions={<>{on('checkin') && <button type="button" className="btn pri" onClick={() => openModule('health', 'checkin')}>Check in today</button>}<MoreButton label="More for Health" onOpen={(el) => moreMenu(el, db)} /></>} />
       {db && ci && <PageProps facts={[{ k: 'Streak', v: ci.streak.current ? (ci.streak.current >= ci.streak.best ? <>{ci.streak.current} {ci.streak.current === 1 ? 'day' : 'days'} checked in <span className="pill green">best yet</span></> : `${ci.streak.current} ${ci.streak.current === 1 ? 'day' : 'days'} checked in · best ${ci.streak.best}`) : ci.streak.best ? `Not checked in today · best ${ci.streak.best}` : 'Check in to start a streak' }]} />}
-      {db && !db.sessions.length && !db.entries.length && !db.meals.length && !db.appointments.length && <FillsLine id="health" />}
+      {db && !db.sessions.length && !db.entries.length && !db.meals.length && !db.appointments.length && (
+        <RoomStart id="health" icon="heart" canEdit={canEdit} title="How you sleep, move, eat and feel, day by day"
+          line="A short check-in a day builds the streak; training, food and visits add up beside it. Locked on this PC."
+          starters={[
+            ...(on('checkin') ? [{ icon: 'check' as const, title: 'Check in today', line: 'A few quick answers: sleep, water, how you feel.', run: () => openModule('health', 'checkin') }] : []),
+            ...(on('training') ? [{ icon: 'bolt' as const, title: 'Log a session', line: 'A walk, a run or a workout, with how long.', run: () => openModule('health', 'training') }] : []),
+            ...(on('food') ? [{ icon: 'notes' as const, title: 'Log a meal or water', line: 'Meals and glasses against the day’s targets.', run: () => openModule('health', 'food') }] : []),
+            ...(on('appointments') ? [{ icon: 'calendar' as const, title: 'Book a visit', line: 'GP and other visits, reminded the day before.', run: () => openModule('health', 'appointments') }] : []),
+          ]} />
+      )}
       {failed && !db && <p className="vsub">{failed}</p>}
       {!db && !failed && <p className="vsub">Opening your health records…</p>}
       {db && (
@@ -109,7 +119,7 @@ export function HealthOverview({ tab }: { tab: W.TabState }) {
           )}
         </Section>
       )}
-      {db && ci && <HomeCard pack="Check in" glyph="♥" tint="green" title={ci.done ? `Day ${dayNum} saved, streak kept` : `Day ${dayNum}: a few quick answers`} meta={[sleepE && sleep ? `sleep ${valueWords(sleep, sleepE)}` : '', weightE && weight ? `weight ${valueWords(weight, weightE)}` : ''].filter(Boolean).join(' · ') || 'sleep, water, weight'} />}
+      {db && ci && (db.sessions.length > 0 || db.entries.length > 0 || db.meals.length > 0 || db.appointments.length > 0) && <HomeCard pack="Check in" glyph="♥" tint="green" title={ci.done ? `Day ${dayNum} saved, streak kept` : `Day ${dayNum}: a few quick answers`} meta={[sleepE && sleep ? `sleep ${valueWords(sleep, sleepE)}` : '', weightE && weight ? `weight ${valueWords(weight, weightE)}` : ''].filter(Boolean).join(' · ') || 'sleep, water, weight'} />}
     </PackPage>
   );
 }

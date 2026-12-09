@@ -123,7 +123,7 @@ test('Back restores where the person was', async () => {
   })()`);
   assert.ok(ok, `Back returns to the project (saw ${where})`);
   await sleep(1500);
-  const tab = await h.browser.ev(`document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab')`);
+  const tab = await h.browser.ev(`document.querySelector('[role="tab"][aria-selected="true"][data-tab]')?.getAttribute('data-tab')`);
   assert.equal(tab, 'notes', 'Back restores the tab');
   const s = await openState(h);
   assert.ok(Math.abs(s.top - was) <= 60, `Back restores the tab's scroll (was ${was}, saw ${s.top})`);
@@ -176,7 +176,9 @@ test('returning to an open tab restores it', async () => {
   })()`);
   assert.ok(reshown, `the project page shows again (saw ${whereC})`);
   await sleep(1500);
-  const retab = await h.browser.ev(`document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab')`);
+  // 3.1 (10 Dec 2026): polish 3 (98fc2b46) made the window's tab strip a real tablist, so its open tab is a
+  // [role="tab"][aria-selected="true"] too and came first; the page's own tabs are the ones with data-tab.
+  const retab =await h.browser.ev(`document.querySelector('[role="tab"][aria-selected="true"][data-tab]')?.getAttribute('data-tab')`);
   assert.equal(retab, 'notes', 'the window tab restores the page tab');
   const s = await openState(h);
   assert.ok(Math.abs(s.top - was) <= 60, `the window tab restores the scroll (was ${was}, saw ${s.top})`);
@@ -190,7 +192,7 @@ test('a link to a section goes there', async () => {
   await openTestProject(h);
   assert.equal(await clickWords(h, 'Key dates', 'main'), 'CLICKED', 'Key dates is on the tab bar');
   await sleep(900);
-  assert.equal(await h.browser.ev(`document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab')`), 'key-dates', 'the bar opens its tab');
+  assert.equal(await h.browser.ev(`document.querySelector('[role="tab"][aria-selected="true"][data-tab]')?.getAttribute('data-tab')`), 'key-dates', 'the bar opens its tab');
   const shown = await h.browser.ev(`(() => { const p = document.querySelector('#pj-panel-key-dates'); const r = p?.getBoundingClientRect(); return p && r.height > 100 ? (p.innerText ?? '').slice(0, 80) : null; })()`);
   assert.ok(shown && shown.includes('Key dates'), `its panel shows with its rows (saw ${JSON.stringify(shown)})`);
   // The palette's Go to is a link too: Go to People opens People.
@@ -204,5 +206,5 @@ test('a link to a section goes there', async () => {
   const picked = await h.browser.ev(`(() => { const row = [...document.querySelectorAll('.picker-row')].find((x) => (x.querySelector('.picker-label')?.innerText || '') === 'Go to People'); if (!row) return 'NOTFOUND'; row.click(); return 'CLICKED'; })()`);
   assert.equal(picked, 'CLICKED', 'Go to People answers');
   await sleep(1200);
-  assert.equal(await h.browser.ev(`document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab')`), 'people', 'picking it opens the tab');
+  assert.equal(await h.browser.ev(`document.querySelector('[role="tab"][aria-selected="true"][data-tab]')?.getAttribute('data-tab')`), 'people', 'picking it opens the tab');
 });

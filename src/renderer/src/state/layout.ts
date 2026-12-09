@@ -3,7 +3,8 @@
 import { useSyncExternalStore } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { prefs } from './store';
-import { activeTab, defaultWorkspace, restore, showTabs, withoutPrivate, type Workspace } from './workspace';
+import { activeTab, defaultWorkspace, open as openPlace, restore, showTabs, withoutPrivate, type ViewType, type Workspace } from './workspace';
+import { POPOUT } from '../lib/popout';
 
 let ws: Workspace = defaultWorkspace();
 let loaded = false;
@@ -32,7 +33,8 @@ export function setWorkspace(next: Workspace | ((w: Workspace) => Workspace)): v
   ws = value;
   for (const fn of listeners) fn();
   for (const fn of changeListeners) fn(prev, value);
-  if (!loaded) return;
+  // A pop-out window keeps no layout of its own (3.1 wave C): the main window's saved tabs stay as they are.
+  if (!loaded || POPOUT) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void window.nv.state.save('workspace', withoutPrivate(ws)).catch(() => {}), 800);
 }
@@ -49,6 +51,14 @@ export async function loadWorkspace(): Promise<void> {
   // Every vault open (Polish round 3, ITEMS 4): the tabs setting as it stands now decides whether a saved
   // split comes back as one pane (tabs off) or as it was (tabs on), so it is set before the layout is read.
   showTabs(prefs().showTabs);
+  if (POPOUT) {
+    // A pop-out (3.1 wave C, lib/popout.ts): one page, both sides shut.
+    const base = defaultWorkspace();
+    ws = openPlace({ ...base, left: { ...base.left, open: false }, right: { ...base.right, open: false } }, { type: POPOUT.type as ViewType, ...(POPOUT.path ? { path: POPOUT.path } : {}) }, 'current');
+    loaded = true;
+    for (const fn of listeners) fn();
+    return;
+  }
   const saved = restore(await window.nv.state.load('workspace').catch(() => null));
   ws = saved ?? defaultWorkspace();
   loaded = true;
@@ -57,7 +67,7 @@ export async function loadWorkspace(): Promise<void> {
 
 export async function saveWorkspaceNow(): Promise<void> {
   clearTimeout(saveTimer);
-  if (loaded) await window.nv.state.save('workspace', withoutPrivate(ws)).catch(() => {});
+  if (loaded && !POPOUT) await window.nv.state.save('workspace', withoutPrivate(ws)).catch(() => {});
 }
 
 /** What a note tab offers to commands (formatting, templates, links) and to panels (outline, auto-link). */

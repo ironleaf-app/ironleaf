@@ -19,12 +19,19 @@ import type { TemplateAnswers } from '../shared/template-fields';
 import type { AssetDetails, AssetKind, AssetListing, AssetPatch, BrandAction, BrandKit, BrandSection, NamedBrandKit } from '../shared/assets';
 import type { AiLinkResult, AppSettings, ChatEvent, ChatOptions, ChatResult, ChatStepEvent, ChatTurn, ModelConnectionInput, ModelsView, CheckedWrite, FileList, GraphData, GraphSnapshot, LineContext, Mention, MoveResult, NoteMeta, OutgoingLink, RelatedNote, SearchHit, SettingsPatch, Snapshot, SnapshotFile, TagCount, VaultChange, VaultInfo, VaultLockView, NoteSuggestionEvent } from '../shared/types';
 import type { ItemEdit } from '../shared/project-canvas';
+/* wave A */ import type { CommentMention, NoteComments } from '../shared/comments';
 import type { MeetingAction } from '../shared/meetings';
 import type { TidyReport } from '../shared/vault-tidy';
 import type { ReviewDraft, ReviewOutcome } from '../shared/weekly-review';
 import type { MeetingContext } from '../main/reviews';
 import type { CaptureContext, CaptureSaved, CaptureStatus, SnipResult } from '../shared/capture';
 import type { ClipperStatus } from '../main/clipper';
+import type { MailInConfig, MailInView } from '../main/mail-in';
+import type { PhoneStatus } from '../main/phone-capture';
+/* wave D */ import type { BookPreview, ReadingArticle } from '../main/reading';
+/* wave D */ import type { WaitingScan } from '../main/scan';
+/* wave D */ import type { ReadingItem, ReadingStore } from '../shared/feeds';
+/* wave D */ import type { LibraryHighlight } from '../shared/highlights-index';
 import type { FileHit, FileIndexStatus, FileTextState } from '../shared/file-index';
 import type { OcrEntryState, OcrHit, OcrLine, OcrStatus } from '../shared/ocr';
 import type { MeaningStatus } from '../shared/meaning';
@@ -38,11 +45,24 @@ import type { DueView } from '../main/hub';
 import type { TidyLine, TidyNeed, TidyProposal, TidyStatus } from '../main/weekly-tidy';
 import type { RelatedItem } from '../shared/related';
 import type { TasksView } from '../main/tasks';
+/* wave B */ import type { QueryResult } from '../shared/query-block';
+/* wave B */ import type { JournalView } from '../main/journal';
+/* wave B */ import type { JournalSettings } from '../shared/journal';
+/* wave B */ import type { RulesFile } from '../shared/rules';
 import type { SharedSpaceHome } from '../main/shared-spaces';
 import type { SharedSpaceListItem } from '../shared/shared-space';
 import type { DueDeck, NotebookAnswer, NotebookState } from '../main/notebook';
+import type { Highlight } from '../shared/resurface';
+/* wave C */
+import type { DayStory, PastDay } from '../shared/day-story';
+import type { KeepInTouchView } from '../shared/keep-in-touch';
+import type { PopoutPlace } from '../shared/popout';
+/* end wave C */
 import type { Card, ReviewState } from '../shared/flashcards';
 import type { ScriptLine, StudioKind, SourcesChoice } from '../shared/notebook';
+import type { ReplacePreview, ReplaceQuery } from '../shared/vault-replace';
+import type { IcsCalendarView } from '../main/ics-calendars';
+import type { CalDavAccountView, CalDavFound } from '../main/caldav';
 import type { CalendarList, CalendarRange, CalendarToday, CalendarWrite } from '../shared/calendar';
 import type { BackupView, GitBackupPrefs } from '../shared/backup';
 import type { PortableProgress, PortableResult } from '../shared/portable-export';
@@ -70,6 +90,7 @@ import { publicationsApi } from '../shared/publications-api';
 import { sitePublishApi } from '../shared/site-publish-api';
 import type { AgentsState } from '../shared/agent-access';
 import type { ChangeSet, ChangeSetSummary } from '../shared/change-sets';
+import type { SnippetInfo } from '../shared/css-snippets';
 import type { PluginCardView, PluginCommandView, PluginToast, PluginView } from '../shared/plugins';
 
 // Every channel is named nv:… so Ironleaf's never meet the former host app's when it runs inside the
@@ -126,6 +147,8 @@ const api = {
     current: () => invoke<VaultInfo | null>('vault:current'),
     /** Back to Ironleaf's own notes (after another folder was opened). */
     library: () => invoke<VaultInfo>('vault:library'),
+    /** The demo workspace (3.1): a made-up studio's notes, made fresh and opened (never in the person's vault). */
+    demo: () => invoke<VaultInfo>('vault:demo'),
     list: () => invoke<NoteMeta[]>('vault:list'),
     /** The light list for boot: every note's names, tags and properties without its links and headings. */
     listSlim: () => invoke<NoteMeta[]>('vault:list-slim'),
@@ -137,7 +160,7 @@ const api = {
     open: (path: string) => invoke<{ text: string; version: string }>('note:open', path),
     /** `by`: a suggested change the person kept (the assistant's) or an earlier version brought back, for the history.
      *  `base`: the fingerprint of what was read — a save on a stale one comes back unlanded, with both copies kept. */
-    write: (path: string, content: string, by?: 'assistant' | 'restored', base?: string | null, opts?: { imported?: boolean }) => invoke<CheckedWrite>('note:write', path, content, by, base, opts),
+    write: (path: string, content: string, by?: 'assistant' | 'restored', base?: string | null, opts?: { imported?: boolean; onConflict?: 'reject' }) => invoke<CheckedWrite>('note:write', path, content, by, base, opts),
     /** Pass null as the path to create a uniquely named "Untitled" note. */
     create: (path: string | null, content = '', opts?: { imported?: boolean }) => invoke<string>('note:create', path, content, opts),
     resolve: (target: string, from?: string) => invoke<string | null>('note:resolve', target, from),
@@ -196,6 +219,17 @@ const api = {
   },
   /** The assistant's suggested changes waiting in notes (src/main/suggestions.ts): all of them, and what still waits in a
    *  note after the person kept or discarded some (null: nothing). */
+  /* wave A */
+  /** Comments kept beside notes (3.1 #3; src/main/waveA.ts) and writing in place (#10). */
+  comments: {
+    read: (path: string) => invoke<NoteComments>('comments:read', path),
+    write: (path: string, data: NoteComments) => invoke<void>('comments:write', path, data),
+    move: (from: string, to: string) => invoke<void>('comments:move', from, to),
+    mentions: (name: string) => invoke<CommentMention[]>('comments:mentions', name),
+  },
+  /** The reference files in the notes folder (3.1 #22): BibTeX and CSL JSON, read from disk only. */
+  citationFiles: () => invoke<{ rel: string; text: string }[]>('citations:files'),
+  writeInPlace: (path: string, current: string, from: number, to: number, action: string, language?: string) => invoke<{ count?: number; error?: string }>('write:in-place', path, current, from, to, action, language ?? ''),
   suggestions: {
     list: () => invoke<NoteSuggestionEvent[]>('suggestions:list'),
     settle: (path: string, base: string, after: string | null) => invoke<void>('suggestions:settle', path, base, after),
@@ -298,6 +332,8 @@ const api = {
     open: (iso?: string) => invoke<string>('daily:open', iso),
     /** Where the days live when they don't live in the day-notes folder: one suggestion line, never auto-switching. */
     folderHint: () => invoke<{ folder: string; count: number } | null>('daily:folder-hint'),
+    /** A week, month or year note (3.1): made the first time, its path back. */
+    period: (period: 'week' | 'month' | 'year', iso?: string) => invoke<string>('periodic:open', period, iso),
   },
   settings: {
     get: () => invoke<AppSettings>('settings:get'),
@@ -456,6 +492,52 @@ const api = {
     onHidden: (cb: () => void) => subscribe('capture:hidden', () => cb()),
     onWindow: (cb: (title: string) => void) => subscribe('capture:window', cb),
   },
+  /** Mail to Ironleaf (3.1, src/main/mail-in.ts): the person's own mailbox, looked in on a schedule; Check now. */
+  mailIn: {
+    status: () => invoke<MailInView>('mail-in:status'),
+    set: (config: Partial<MailInConfig>, password?: string) => invoke<MailInView>('mail-in:set', config, password ?? ''),
+    check: () => invoke<MailInView>('mail-in:check'),
+    forget: () => invoke<MailInView>('mail-in:forget'),
+    onChanged: (cb: (view: MailInView) => void) => subscribe('mail-in:changed', cb),
+  },
+  /** Capture from your phone (3.1, src/main/phone-capture.ts): on or off, its link, and a new link. */
+  phoneCapture: {
+    status: () => invoke<PhoneStatus>('phone-capture:status'),
+    set: (on: boolean) => invoke<PhoneStatus>('phone-capture:set', on),
+    renew: () => invoke<PhoneStatus>('phone-capture:renew'),
+    /* wave D */ setToday: (on: boolean) => invoke<PhoneStatus>('phone-capture:today', on),
+  },
+  /* wave D */
+  /** Reading (3.1 wave D, src/main/reading.ts): book highlights in, the Highlights library, the Reading list and feeds. */
+  reading: {
+    booksPick: () => invoke<BookPreview | null>('reading:books-pick'),
+    booksRead: (name: string, text: string) => invoke<BookPreview>('reading:books-read', name, text),
+    booksImport: (token: string) => invoke<{ made: number; updated: number; added: number; paths: string[]; words: string; folder: string }>('reading:books-import', token),
+    highlights: () => invoke<LibraryHighlight[]>('reading:highlights'),
+    list: () => invoke<ReadingStore>('reading:list'),
+    addLink: (url: string, title?: string) => invoke<ReadingItem>('reading:add-link', url, title ?? ''),
+    follow: (url: string) => invoke<{ title: string; added: number }>('reading:follow', url),
+    unfollow: (url: string) => invoke<boolean>('reading:unfollow', url),
+    refresh: () => invoke<number>('reading:refresh'),
+    mark: (id: string, patch: { read?: boolean; starred?: boolean }) => invoke<ReadingItem>('reading:mark', id, patch),
+    markAllRead: (feed?: string) => invoke<boolean>('reading:mark-all-read', feed ?? ''),
+    remove: (id: string) => invoke<boolean>('reading:remove', id),
+    article: (id: string) => invoke<ReadingArticle>('reading:article', id),
+    keep: (id: string) => invoke<string>('reading:keep', id),
+    highlight: (id: string, text: string) => invoke<{ path: string; inLine: boolean }>('reading:highlight', id, text),
+  },
+  /** The document scanner (3.1 wave D, src/main/scan.ts): pages waiting from the phone, and filing finished pages. */
+  scanner: {
+    waiting: () => invoke<WaitingScan[]>('scan:waiting'),
+    read: (id: string) => invoke<Uint8Array>('scan:read', id),
+    drop: (id: string) => invoke<boolean>('scan:drop', id),
+    file: (request: { name: string; folder: string; format: 'pdf' | 'jpg'; pages: Uint8Array[]; from: string[] }) => invoke<{ path: string; words: string }>('scan:file', request),
+    onArrived: (cb: (info: { id: string }) => void) => subscribe('scan:arrived', cb),
+    /** A filed scan's words (3.1, src/main/ocr-scan.ts): 'reading' while they are read, then the text. */
+    words: (path: string) => invoke<{ state: 'reading' | 'done' | 'none'; text: string }>('scan:words', path),
+    onWords: (cb: (info: { path: string; state: 'reading' | 'done' }) => void) => subscribe('scan:words', cb),
+  },
+  /* end wave D */
   /** The web clipper (src/main/clipper.ts): its pairing code, on or off, and the extension's folder. */
   clipper: {
     status: () => invoke<ClipperStatus>('clipper:status'),
@@ -563,6 +645,24 @@ const api = {
     list: () => invoke<CalendarList>('calendar:list'),
     range: (from: string, to: string) => invoke<CalendarRange>('calendar:range', from, to),
     write: (args: { op: 'create' | 'update' | 'delete'; calendarId: string; eventId?: string; event?: { title: string; start: string; end: string; allDay: boolean; location: string } }) => invoke<CalendarWrite>('calendar:write', args),
+    /** Calendar links on Ironleaf's own (3.1, src/main/ics-calendars.ts): iCal links and .ics files, read only. */
+    links: {
+      list: () => invoke<IcsCalendarView[]>('ics:list'),
+      add: (address: string, name?: string) => invoke<IcsCalendarView[]>('ics:add', address, name ?? ''),
+      addFile: () => invoke<IcsCalendarView[]>('ics:add-file'),
+      remove: (id: string) => invoke<IcsCalendarView[]>('ics:remove', id),
+      set: (id: string, patch: { on?: boolean; name?: string }) => invoke<IcsCalendarView[]>('ics:set', id, patch),
+      refresh: () => invoke<IcsCalendarView[]>('ics:refresh'),
+    },
+    /** CalDAV calendars (3.1, src/main/caldav.ts): read only; the app password is sealed on this PC, never sent back. */
+    caldav: {
+      list: () => invoke<CalDavAccountView[]>('caldav:list'),
+      discover: (server: string, user: string, password: string) => invoke<{ token: string; where: string; found: CalDavFound[] }>('caldav:discover', server, user, password),
+      add: (token: string, hrefs: string[]) => invoke<CalDavAccountView[]>('caldav:add', token, hrefs),
+      remove: (id: string) => invoke<CalDavAccountView[]>('caldav:remove', id),
+      set: (id: string, href: string, patch: { on?: boolean }) => invoke<CalDavAccountView[]>('caldav:set', id, href, patch),
+      refresh: () => invoke<CalDavAccountView[]>('caldav:refresh'),
+    },
   },
   /** The morning brief on Today (src/main/brief.ts): its lines, and "Not useful" (and its Undo) by a line's id. */
   brief: {
@@ -650,6 +750,8 @@ const api = {
     deck: (path: string) => invoke<{ path: string; title: string; cards: Card[]; due: string[]; review: Record<string, ReviewState> }>('notebook:deck', path),
     grade: (path: string, id: string, grade: 'again' | 'hard' | 'good' | 'easy') => invoke<ReviewState>('notebook:grade', path, id, grade),
     due: () => invoke<DueDeck[]>('notebook:due'),
+    /** Resurface on Today (3.1): one to three past highlights, the same all day. */
+    resurface: () => invoke<(Highlight & { ago: number })[]>('notebook:resurface'),
     script: (path: string) => invoke<{ lines: ScriptLine[]; voices: string[] }>('notebook:script', path),
   },
   /** Today as the hub (src/main/hub.ts): a day's note, meetings and activity, the week strip's dots, the Due list, a task
@@ -669,12 +771,48 @@ const api = {
   },
   /** Tasks across the notes (src/main/tasks.ts; 21 Oct 2026, gap G24): every tick-box line for the Tasks view, a tick
    *  written into its note, a due day set ("📅 2026-10-24", with a time) and a task made a reminder at its time. */
+  /* wave B */
+  waveB: {
+    /** A ```query block's rows (src/main/query-block.ts). */
+    query: (source: string) => invoke<QueryResult & { today: string }>('query:run', source),
+    /** The journal (src/main/journal.ts): the day's prompt, the streak and the year of days. */
+    journal: (skip?: number) => invoke<JournalView>('journal:view', skip ?? 0),
+    journalSave: (patch: Partial<JournalSettings>) => invoke<JournalSettings>('journal:save', patch),
+    journalOpen: () => invoke<string>('journal:open'),
+    /** Rules and buttons (src/main/rules.ts). */
+    rules: () => invoke<RulesFile>('rules:get'),
+    rulesSave: (patch: Partial<RulesFile>) => invoke<RulesFile>('rules:save', patch),
+    addTask: (words: string, to?: string | null) => invoke<string>('rules:add-task', words, to ?? ''),
+    /** The templates gallery and packs (src/main/template-pack.ts). */
+    galleryAdd: (id: string) => invoke<string>('gallery:add', id),
+    packFolders: () => invoke<{ folder: string; count: number }[]>('packs:folders'),
+    packExport: (folder: string) => invoke<{ file: string; count: number } | null>('packs:export', folder),
+    packRead: () => invoke<{ token: string; name: string; files: string[]; skipped: number } | null>('packs:read'),
+    packImport: (token: string) => invoke<{ folder: string; added: number; kept: number }>('packs:import', token),
+    journalWrite: (prompt?: string) => invoke<{ path: string; line: number }>('journal:write', prompt ?? ''),
+  },
+  /* end wave B */
+  /* wave B2 */
+  waveB2: {
+    /** A rule's line for a note open here (src/main/rules.ts): claimed (and added in the editor) or refused. */
+    onRuleAppend: (fn: (p: { id: string; path: string; line: string; until: number }) => void) => subscribe('rules:append', fn),
+    ruleAppendClaim: (id: string, ok: boolean) => invoke<void>('rules:append-claim', id, ok),
+    /** AI fields (src/main/ai-fields.ts): one note's field filled by the chosen model, on request only. */
+    aiFill: (path: string, field: string, instruction: string) => invoke<{ ok: true; value: string } | { ok: false; words: string }>('ai-fields:fill', path, field, instruction),
+    aiFillCancel: () => invoke<void>('ai-fields:cancel'),
+    aiModel: () => invoke<{ name: string | null; ready: boolean }>('ai-fields:model'),
+  },
+  /* end wave B2 */
   tasks: {
     view: () => invoke<TasksView>('tasks:view'),
-    tick: (path: string, line: number, text: string, done: boolean) => invoke<{ words: string; line: string }>('tasks:tick', path, line, text, done),
+    tick: (path: string, line: number, text: string, done: boolean) => invoke<{ words: string; line: string; parent?: { line: number; text: string; words: string } }>('tasks:tick', path, line, text, done),
     setDue: (path: string, line: number, text: string, iso: string | null, time: string | null) => invoke<string>('tasks:due', path, line, text, iso ?? '', time ?? ''),
     remind: (path: string, line: number, text: string) => invoke<string>('tasks:remind', path, line, text),
+    /** 3.1: planning marks on a task's line: planned day, start day, Someday, repeat, rough length, time spent. */
+    plan: (path: string, line: number, text: string, op: 'scheduled' | 'start' | 'someday' | 'repeat' | 'length' | 'spent', value: string | number | boolean | null) => invoke<{ words: string; line: string }>('tasks:plan', path, line, text, op, value),
     edit: (path: string, line: number, text: string, rest: string) => invoke<{ words: string; line: string }>('tasks:edit', path, line, text, rest),
+    /** The Board (3.1): a task's box set to doing ("/"), to do (" ") or done ("x"). */
+    mark: (path: string, line: number, text: string, mark: ' ' | '/' | 'x') => invoke<{ words: string; line: string }>('tasks:mark', path, line, text, mark),
   },
   /** Shared spaces (10.0 item 26, src/main/shared-spaces.ts): the household's spaces and one space's home. */
   sharedSpaces: {
@@ -688,6 +826,14 @@ const api = {
     done: (key: string) => invoke<string>('reminders:done', key),
     untick: (key: string) => invoke<string>('reminders:untick', key),
     snooze: (key: string, until: number) => invoke<string>('reminders:snooze', key, until),
+  },
+  /** A web page's title for a pasted link (3.1): '' when there is none. Fetched by Ironleaf, with no cookies. */
+  webTitle: (url: string) => invoke<string>('web:title', url),
+  /** Find and replace across the notes (3.1, src/shared/vault-replace.ts): the preview, apply the ticked changes, one Undo. */
+  replace: {
+    preview: (q: ReplaceQuery) => invoke<ReplacePreview>('replace:preview', q),
+    apply: (q: ReplaceQuery, picks: { path: string; version: string; ids: number[] }[]) => invoke<{ words: string; undo: string | null; notes: number; changes: number }>('replace:apply', q, picks),
+    undo: (id: string) => invoke<string>('replace:undo', id),
   },
   /** Names Windows cannot keep (src/main/vault-check.ts): the plan, the person's word, and one Undo. */
   names: {
@@ -860,6 +1006,12 @@ PC). */
     /** A delivered file opened or put away. */
     seenFile: (activityId: string) => invoke<void>('agents:seen', activityId),
   },
+  /** Style snippets (3.1, src/main/css-snippets.ts): the vault's .neuralvault/snippets/, cleaned to looks only. */
+  snippets: {
+    list: () => invoke<SnippetInfo[]>('snippets:list'),
+    read: (names: string[]) => invoke<{ name: string; css: string }[]>('snippets:read', names),
+    openFolder: () => invoke<boolean>('snippets:open-folder'),
+  },
   /** Plugins, a first small door (src/main/plugins.ts): Settings › Plugins, the palette and Home. */
   plugins: {
     list: () => invoke<PluginView[]>('plugins:list'),
@@ -875,6 +1027,29 @@ PC). */
     openFolder: () => invoke<void>('plugins:open-folder'),
   },
   /** The bell's notices (inside the former host app; empty on its own). */
+  /* wave C */
+  /** The day's story and On this day (src/main/day-story.ts): what happened on a day, and the days to look back on. */
+  dayStory: {
+    get: (iso: string) => invoke<DayStory>('dayStory:get', iso),
+    past: (iso: string) => invoke<PastDay[]>('dayStory:past', iso),
+  },
+  /** Keep in touch and contacts (src/main/contacts.ts): who is due a contact, birthdays near, a person's cadence,
+   *  in touch today, and contacts in and out as vCard. */
+  contacts: {
+    keepInTouch: () => invoke<KeepInTouchView>('people:keep-in-touch'),
+    setCadence: (path: string, days: number | null) => invoke<string | null>('people:set-cadence', path, days),
+    touched: (path: string) => invoke<string>('people:touched', path),
+    importPreview: (text: string) => invoke<{ words: string; make: string[]; update: { name: string; add: string[] }[]; same: number; folder: string }>('people:import-preview', text),
+    importVcf: (text: string) => invoke<{ made: string[]; updated: string[]; words: string }>('people:import', text),
+    pickVcf: () => invoke<string | null>('people:pick-vcf'),
+    exportVcf: () => invoke<{ count: number; path: string | null }>('people:export-vcf'),
+  },
+  /** Pop-out windows (src/main/popout.ts): a page in its own window, and a pop-out saying what it shows now. */
+  popout: {
+    open: (place: PopoutPlace) => invoke<void>('popout:open', place),
+    report: (place: PopoutPlace, title: string) => invoke<void>('popout:report', place, title),
+  },
+  /* end wave C */
   notices: {
     list: () => invoke<NoticesView>('notices:list'),
     read: (id?: string) => invoke<NoticesView>('notices:read', id),

@@ -15,6 +15,8 @@ import { plural } from '../../../shared/words';
 import { FileIndexLine } from '../components/FileHits';
 import { Icon, fileIcon, type IconName } from '../components/Icon';
 import { openMenu } from '../components/Menu';
+import { fileMenu } from '../state/menus';
+import { hoverProps } from './LinkParts';
 import { PageEmpty, PageError, PageLoading, Skel } from './PageStates';
 import { renderMarkdown, wikilinkFromClick } from '../lib/markdownRender';
 import { errorMessage } from '../lib/errors';
@@ -752,7 +754,7 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
                   <Icon name={KIND_ICON[kindOfHit(hit, (p) => typeOfPath(p)?.id)]} size={13} />
                 </span>
                 <div className="sas-rowbody">
-                  <button className="sas-rowhead" onClick={(e) => openHit(hit.path, undefined, e.ctrlKey || e.metaKey)} title={hit.title === hit.path ? hit.path : `${hit.title} · ${hit.path}`}>
+                  <button className="sas-rowhead" {...hoverProps(hit.path)} onContextMenu={(e) => (e.preventDefault(), openMenu(e, fileMenu(hit.path)))} onClick={(e) => openHit(hit.path, undefined, e.ctrlKey || e.metaKey)} title={hit.title === hit.path ? hit.path : `${hit.title} · ${hit.path}`}>
                     <span className="t clip">
                       {hit.title}
                       {hit.meaning ? <span className="tag slate sas-meaning">Similar meaning</span> : anyMeaning ? <span className="tag slate sas-meaning">Matching words</span> : null}

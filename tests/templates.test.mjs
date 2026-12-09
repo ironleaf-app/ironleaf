@@ -99,6 +99,10 @@ test('a note from a template: filled in, the template’s own properties left ou
   assert.ok(!plain.includes('{{'), 'nothing left unfilled');
   const inProject = S.noteFromTemplate(meeting, { ...vars, project: 'Northgate office opening' });
   assert.ok(/^project: "\[\[Northgate office opening\]\]"$/m.test(inProject));
+  // 3.1 links (#25): a note made from a template names it, so it leads back; with no front matter, one is made.
+  assert.ok(/^made_from: "\[\[Templates\/Notes\/Meeting\]\]"$/m.test(S.noteFromTemplate(meeting, { ...vars, madeFrom: 'Templates/Notes/Meeting.md' })));
+  assert.equal(S.noteFromTemplate('Hello', { ...vars, madeFrom: 'Templates/Notes/Plain.md' }), '---\nmade_from: "[[Templates/Notes/Plain]]"\n---\nHello');
+  assert.ok(!/made_from/.test(plain), 'only when asked: a daily note made from its template stays as it was');
   // Every note template fills completely.
   for (const b of M.BUILT_INS.filter((x) => S.templateKind(x.text) === 'note')) {
     const out = S.noteFromTemplate(b.text, { ...vars, project: 'P' });

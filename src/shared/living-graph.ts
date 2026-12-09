@@ -579,6 +579,10 @@ export function placeLivingCard(
       if (lr) {
         cands.push({ l, t: lr.b + labelGap });
         cands.push({ l, t: lr.t - labelGap - cardH });
+        // 3.1 (10 Dec 2026): a click now frames the note with its neighbours, so the point lands mid-view and a
+        // tall card fits neither under nor over its name. Then beside the name itself, still centred on the point.
+        const past = s === 'R' ? Math.max(l, lr.r + labelGap) : Math.min(l, lr.l - labelGap - cardW);
+        if (past !== l) cands.push({ l: past, t: point.y - cardH / 2 });
       }
     } else if (s === 'B') cands.push({ l: point.x - cardW / 2, t: point.y + off });
     else cands.push({ l: point.x - cardW / 2, t: point.y - off - cardH });

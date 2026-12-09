@@ -1421,7 +1421,7 @@ export class AgentAccess {
     if (!this.host.tasks) throw new Error('The tasks can’t be read here.');
     const view = this.host.tasks();
     const gate = callAgent.getStore()?.gate;
-    const when = (['any', 'overdue', 'today', 'week', 'none'] as const).includes(a.when as TaskWhen) ? (a.when as TaskWhen) : 'any';
+    const when = (['any', 'overdue', 'today', 'week', 'none', 'someday', 'later'] as readonly string[]).includes(String(a.when)) ? (a.when as TaskWhen) : 'any';
     const status = (['open', 'done', 'all'] as const).includes(a.status as TaskStatus) ? (a.status as TaskStatus) : 'open';
     const project = str(a.project, 300).trim() ? this.findProject(a.project).path : undefined;
     const filter: TaskFilter = { status, when, sort: 'due', ...(project ? { project } : {}), ...(str(a.text, 200).trim() ? { text: str(a.text, 200).trim() } : {}) };

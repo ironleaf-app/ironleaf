@@ -9,6 +9,18 @@ import { dailyTitleWords } from '../../../../shared/notes-list';
 import { newNoteOfType } from '../../state/noteTypes';
 import { Icon, type IconName } from '../../components/Icon';
 import * as A from '../../state/actions';
+import { openMenu } from '../../components/Menu';
+import { openPersonByName } from '../../state/peek';
+
+/** A meeting's menu on Today (3.1 links): the meeting here or in a new tab, and each person coming. */
+function meetingMenu(e: React.MouseEvent, path: string, people: string[]): void {
+  openMenu(e, [
+    { label: 'Open the meeting', icon: 'forward', run: () => A.openMeeting(path) },
+    { label: 'Open in a new tab', icon: 'newTab', run: () => A.openMeeting(path, 'tab') },
+    ...(people.length ? [{ separator: true } as const] : []),
+    ...people.slice(0, 8).map((n) => ({ label: `Everything about ${n}`, icon: 'person' as const, run: () => void openPersonByName(n) })),
+  ]);
+}
 import { startRecording, useRecorder } from '../../state/recorder';
 import { isBusy } from '../../../../shared/recorder';
 
@@ -78,7 +90,7 @@ export function DayAgenda({ day, today, canEdit, actions = true }: { day: HubDay
   return (
     <section className={`th-agenda${day.meetings.length ? '' : ' is-empty'}`} aria-label="Meetings">
       {(all ? day.meetings : day.meetings.slice(0, SHOWN)).map((m) => (
-        <button key={m.path} className="th-meeting" onClick={(e) => open(m.path, e)} title={m.path}>
+        <button key={m.path} className="th-meeting" onClick={(e) => open(m.path, e)} onContextMenu={(e) => { e.preventDefault(); meetingMenu(e, m.path, m.attendees); }} title={m.path}>
           <span className="th-meeting-time">{m.time ?? 'All day'}</span>
           <span className="th-meeting-words">
             <b>{m.title}</b>

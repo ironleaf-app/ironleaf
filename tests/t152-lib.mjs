@@ -678,6 +678,10 @@ export const enumControls = (h, scope = '') => h.browser.ev(ENUM_JS(scope));
 
 // ── snapshots: what a person would see ───────────────────────────────
 export const DIALOG_SEL = 'dialog[open], .modal-backdrop, .modal, [role="dialog"], .slides';
+// 3.1 (10 Dec 2026): Projects › Timeline is a plan that scrolls sideways (its Today jumps there), so the plan's
+// sideways scroll is one of the scrolls a person sees move.
+// 3.1 (10 Dec 2026): Today scrolls in its own .td-view (not .vscroll), so a pulse tile's jump to its section (Late,
+// Waiting on others) moved the page yet read as nothing happened; the visible Today scroller counts too.
 export const SNAP_JS = `(() => {
   const hash = (s) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return (x >>> 0).toString(36); };
   const mainText = document.querySelector('main')?.innerText ?? '';
@@ -695,7 +699,7 @@ export const SNAP_JS = `(() => {
   peekTitle: document.querySelector('.peek-title')?.innerText?.replace(/\\s+/g, ' ').slice(0, 50) ?? null,
   toast: document.querySelector('.toast, .toasts')?.innerText?.replace(/\\s+/g, ' ').slice(0, 100) ?? null,
   editor: !!document.querySelector('.cm-editor'),
-  scroll: [window.scrollY, document.querySelector('.vscroll')?.scrollTop ?? -1, document.querySelector('.cm-scroller')?.scrollTop ?? -1, document.querySelector('.nv-page-scroll')?.scrollTop ?? -1].join(','),
+  scroll: [window.scrollY, document.querySelector('.vscroll')?.scrollTop ?? -1, document.querySelector('.cm-scroller')?.scrollTop ?? -1, document.querySelector('.nv-page-scroll')?.scrollTop ?? -1, document.querySelector('.tl2-scroll')?.scrollLeft ?? -1, [...document.querySelectorAll('.td-view')].find((v) => v.offsetParent)?.scrollTop ?? -1].join(','),
   sel: [...document.querySelectorAll('.is-selected')].length + ':' + [...document.querySelectorAll('.is-selected')].map((e) => (e.getAttribute('data-mark') || e.getAttribute('data-path') || (e.innerText || '').slice(0, 12)).replace(/\\\\s+/g, ' ').slice(-28)).join('|').slice(0, 100),
   side: [Math.round(document.querySelector('.sidebar.left')?.getBoundingClientRect().width ?? -1), Math.round(document.querySelector('.sidebar.right, .rightside')?.getBoundingClientRect().width ?? -1), hash(document.querySelector('.sidebar.right, .rightside')?.innerText ?? '')].join(','),
   errors: window.__nvErrors.length,

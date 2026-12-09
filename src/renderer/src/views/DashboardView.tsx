@@ -6,8 +6,9 @@ import { plural } from '../../../shared/words';
 import { Icon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
 import { DashboardMap } from '../components/DashboardMap';
-import { openDashboards, openLink, openPath, titleOf } from '../state/actions';
+import { openDashboards, openLink, openPath, titleOf, whereNow, whereOf } from '../state/actions';
 import { fileMenu } from '../state/menus';
+import { showRowMenu } from '../components/rowMenus';
 import { docs } from '../state/docs';
 import { openModal } from '../state/modals';
 import { getState, showError, useApp } from '../state/store';
@@ -30,10 +31,17 @@ export function DashboardView({
   const filters = useState<WorkflowFilterValues>(() => new Map());
   const id = useId();
   const path = tab.path!;
-  const [editing, setEditing] = useState(initiallyEditing);
+  const [editing, setEditing] = useState(initiallyEditing || !!tab.section?.startsWith('card:'));
   const [result, setResult] = useState<ReturnType<typeof readBoardText>>();
   const [focused, setFocused] = useState<string>();
-  const [initialCard, setInitialCard] = useState<string>();
+  // Opened at a card (3.1 links3, #25: a note's context, a task card's link): the canvas, with that card picked.
+  const askedCard = tab.section?.startsWith('card:') ? tab.section.slice(5) : undefined;
+  const [initialCard, setInitialCard] = useState<string | undefined>(askedCard);
+  useEffect(() => {
+    if (!askedCard) return;
+    setInitialCard(askedCard);
+    setEditing(true);
+  }, [askedCard]);
   const [scope, setScope] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -195,8 +203,17 @@ export function DashboardView({
                 <div className="dashboard-sources" data-layout={layout}>
                   {shown.map(({ id: sectionId, cards: members }) => (
                     <section className="dashboard-section" key={sectionId}>
-                      <header className="dashboard-section-heading">
-                        <h2>{String(members[0].dashboardGroupTitle || names.get(members[0].id))}</h2>
+                      <header className="dashboard-section-heading" onContextMenu={members[0].file ? (e) => showRowMenu(e, fileMenu(members[0].file!)) : undefined}>
+                        <h2>
+                          {/* A section from a note opens it (audit #32, polish 2); its menu is the note's own. */}
+                          {members[0].file ? (
+                            <button type="button" className="ln-link" title={`Open ${titleOf(members[0].file)}`} onClick={(e) => openPath(members[0].file!, { where: whereOf(e), heading: members[0].subpath?.replace(/^#/, '') })}>
+                              {String(members[0].dashboardGroupTitle || names.get(members[0].id))}
+                            </button>
+                          ) : (
+                            String(members[0].dashboardGroupTitle || names.get(members[0].id))
+                          )}
+                        </h2>
                         <span>{plural(members.length, 'panel')}</span>
                       </header>
                       <div className="dashboard-section-grid">
@@ -209,12 +226,12 @@ export function DashboardView({
                                 {card.type === 'group' ? (
                                   <h3>{heading}</h3>
                                 ) : (
-                                  <CardFace node={card} board={path} inDashboard onOpen={(target) => void openLink(target, card.file || path, 'tab')} />
+                                  <CardFace node={card} board={path} inDashboard onOpen={(target) => void openLink(target, card.file || path, whereNow())} />
                                 )}
                               </div>
                               <footer className="dashboard-panel-footer">
                                 {card.type === 'file' && card.file && (
-                                  <button type="button" className="text-button" onClick={() => openPath(card.file!, { where: 'tab', heading: card.subpath?.replace(/^#/, '') })}>
+                                  <button type="button" className="text-button" onClick={(e) => openPath(card.file!, { where: whereOf(e), heading: card.subpath?.replace(/^#/, '') })}>
                                     <Icon name="external" size={14} /> Open source
                                   </button>
                                 )}

@@ -1,0 +1,745 @@
+/* Ironleaf 3.1 premium layer: notes (9 Dec 2026). Loaded before kit.css (main.tsx). Tokens only: colours as role tones in
+   palettes.css, sizes from --fs-*, radii --r-1..4 or 50%, spacing --space-*, shadows as var(--…). */
+
+/* ═══════════════ 1. Notes home: the list as a raised card, rows that read at a glance, a preview that is a page ═══ */
+
+.w2b-notes .w2b-card {
+  border-radius: var(--r-4);
+  border-color: var(--notes-edge);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  padding: var(--space-1) var(--space-3);
+}
+/* Tick all ends where the rows' dates end: the card's side pad plus a row's own (w2b.css set it for the older 24 px
+   card pad, so it stood 12 px short of the dates; 3.1, 10 Dec 2026, tests/p25-one-column.test.mjs). */
+.w2b-notes .w2b-card.w2b-card > .w2b-tickall { inset-inline-end: calc(var(--space-3) + var(--space-2)); }
+/* The day groups read as small section heads with the house's coloured dot. */
+.w2b-notes .w2b-card .glabel.w2b-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.w2b-notes .w2b-card .glabel.w2b-group::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--td-mark, var(--accent));
+  flex: none;
+}
+/* Rows: no rules between them (the hover and the selected rail do the separating), tighter, the title strong. */
+.w2b-notes .w2b-rowwrap + .w2b-rowwrap { border-top-color: transparent; }
+.w2b-notes .w2b-rowwrap {
+  position: relative;
+  padding: 0 var(--space-2);
+  border-radius: var(--r-3);
+  transition: background-color .12s ease;
+}
+.w2b-notes .w2b-rowwrap > button.trow.w2b-row { padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.w2b-notes .w2b-rowwrap:hover { background: var(--notes-row-hover); }
+.w2b-notes .w2b-rowwrap.is-active { background: var(--notes-row-on); }
+.w2b-notes .w2b-rowwrap > button.trow.w2b-row,
+.w2b-notes .w2b-rowwrap.is-active > button.trow.w2b-row.is-active { background: transparent; }
+.w2b-notes .w2b-rowwrap.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  width: 3px;
+  border-radius: var(--r-1);
+  background: var(--accent);
+}
+.w2b-notes .w2b-row-main .t { font-size: var(--fs-body); font-weight: 600; color: var(--text-strong, var(--text)); letter-spacing: -.005em; }
+.w2b-notes .w2b-row-line2 { font-size: var(--fs-small); color: var(--text-muted); }
+.w2b-notes .w2b-row-line2 .clip { color: var(--text-faint); line-height: 1.45; }
+.w2b-notes .w2b-rowwrap > .w2b-when { color: var(--text-faint); font-size: var(--fs-caption); }
+.w2b-notes .w2b-row .gtile { border-radius: var(--r-2); }
+
+/* The folder rail: the chosen folder carries the accent, counts line up. */
+.w2b-notes .w2b-folders .frow { padding-top: var(--space-1); padding-bottom: var(--space-1); border-radius: var(--r-2); font-size: var(--fs-md); }
+.w2b-notes .w2b-folders .frow:hover { background: var(--notes-row-hover); }
+.w2b-notes .w2b-folders .frow.on { background: var(--notes-row-on); color: var(--text-strong, var(--text)); }
+.w2b-notes .w2b-folders .frow.on svg { color: var(--accent); }
+.w2b-notes .w2b-folders .frow .n,
+.w2b-notes .w2b-folders .frow > :last-child:not(.clip) { font-variant-numeric: tabular-nums; color: var(--text-faint); font-size: var(--fs-caption); }
+.w2b-notes .w2b-folders .glabel { font-size: var(--fs-caption); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+
+/* The kind chips read as a segmented switch. */
+.w2b-notes .chips .chip,
+.w2b-notes .chip-group .chip { border-radius: var(--r-2); }
+
+/* The preview beside the list: a page on a raised card, its head a quiet band. */
+.w2b-notes .nv-split-side .nv-detail {
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.w2b-notes .nv-split-side .nv-detail-head {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--notes-edge);
+}
+.w2b-notes .nv-split-side .nv-detail .markdown { font-size: var(--fs-body); line-height: 1.65; }
+
+/* ═══════════════ 2. A note: type that reads like a well-set page, in Live Preview and Reading alike ═══════════════ */
+
+/* The inline title: confident, tight, the page's one big thing. */
+.note-view.w2b-note .inline-title {
+  font-weight: 760;
+  letter-spacing: -.028em;
+  color: var(--text-strong, var(--text));
+}
+
+/* Body: a calmer line, a touch more air between lines than between paragraphs. */
+.reading .markdown { line-height: 1.7; }
+.note-view .cm-nv-live .cm-content { line-height: 1.7; }
+
+/* Headings: a real scale with weight and tight tracking; h4 and below become small capitals labels. */
+.markdown h1, .cm-nv-h1 { font-weight: 760; letter-spacing: -.024em; color: var(--text-strong, var(--text)); }
+.markdown h2, .cm-nv-h2 { font-size: 1.42em; font-weight: 720; letter-spacing: -.018em; color: var(--text-strong, var(--text)); }
+.markdown h3, .cm-nv-h3 { font-size: 1.18em; font-weight: 680; letter-spacing: -.01em; }
+.reading .markdown h2 { padding-bottom: var(--space-1); border-bottom: 1px solid var(--notes-edge); }
+.markdown h4, .markdown h5, .markdown h6,
+.cm-nv-h4, .cm-nv-h5, .cm-nv-h6 {
+  font-size: .8em;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Lists: quiet markers, tight items even when written loose. */
+.markdown li::marker { color: var(--notes-marker); }
+.markdown li { margin: var(--space-0) 0; }
+.markdown li > p { margin: var(--space-0) 0; }
+.markdown ul ul, .markdown ol ol, .markdown ul ol, .markdown ol ul { margin: var(--space-0) 0 var(--space-1); }
+
+/* Links and wikilinks: the accent's ink with a soft underline that firms up on hover. */
+.markdown a.internal-link:not(.is-unresolved),
+.cm-nv-live .cm-nv-link {
+  color: var(--notes-link);
+  text-decoration-color: var(--notes-link-line);
+}
+.markdown a.internal-link:not(.is-unresolved):hover { text-decoration-color: currentColor; }
+
+/* Quotes: a coloured edge on a faint wash, not grey italics. */
+.reading .markdown blockquote {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-4);
+  border-left: 3px solid var(--notes-quote-edge);
+  border-radius: 0 var(--r-2) var(--r-2) 0;
+  background: var(--notes-quote-wash);
+  color: var(--text);
+}
+
+/* Code: a soft panel with the code font; inline code a small chip. */
+.reading .markdown pre {
+  border: 1px solid var(--notes-edge);
+  border-radius: var(--r-3);
+  background: var(--bg-soft);
+  padding: var(--space-3) var(--space-4);
+}
+.reading .markdown :not(pre) > code {
+  border-radius: var(--r-1);
+  padding: 0 var(--space-1);
+  background: var(--notes-code-chip);
+}
+
+/* Tables: a raised card with a tinted head and a row that lights under the pointer. */
+.markdown table,
+.cm-nv-table table {
+  background: var(--bg-raised);
+  border-color: var(--notes-edge);
+  border-radius: var(--r-3);
+  box-shadow: var(--card-31-shadow);
+}
+.markdown thead th,
+.cm-nv-table thead th {
+  background: var(--notes-table-head);
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.markdown tbody tr:hover > td,
+.cm-nv-table tbody tr:hover > td { background: var(--notes-row-hover); }
+.markdown td, .cm-nv-table td { line-height: 1.5; }
+
+/* Tick-boxes: done ones step back. */
+.markdown li.task-list-item.is-done,
+.markdown li.is-checked { color: var(--text-faint); }
+
+/* Callouts. In Reading the kit's notice box (a row of icon and words) took them over, so the title stood in a
+   column of its own beside the content: they stack again, title over words, with a coloured edge. */
+.reading .markdown .callout,
+.nv-embed-body .callout {
+  display: block;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-3);
+  border-left-width: 3px;
+  border-left-color: var(--callout, var(--accent));
+}
+.reading .markdown .callout > .callout-title { margin-bottom: var(--space-1); }
+.cm-nv-callout { border-left: 3px solid var(--callout, var(--accent)); }
+
+/* An embedded note stands as a framed excerpt, and a long one keeps to a window of its own (it scrolls inside,
+   with a soft shade where more waits), so a 40-screen status page never buries the note it sits in. */
+/* In Live Preview the embed sits inside an editor line, whose kept spaces turned every gap between the drawn
+   blocks into a blank line (a heading, then two empty lines, then its paragraph): it reads as the page does. */
+.cm-nv-embed .nv-embed-body { white-space: normal; line-height: 1.65; }
+.nv-embed-note > .nv-embed-body,
+.cm-nv-embed:not(.is-image) > .nv-embed-body:has(> :is(h1, h2, h3, ul, ol, table)) {
+  max-height: min(34rem, 60vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-right: var(--space-2);
+  background:
+    linear-gradient(var(--notes-embed-bg) 30%, transparent) top / 100% var(--space-6) no-repeat local,
+    linear-gradient(transparent, var(--notes-embed-bg) 70%) bottom / 100% var(--space-6) no-repeat local,
+    radial-gradient(farthest-side at 50% 0, var(--notes-embed-shade), transparent) top / 100% var(--space-3) no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, var(--notes-embed-shade), transparent) bottom / 100% var(--space-3) no-repeat scroll;
+}
+/* Inside a callout the cover that hides the shade at rest matches the callout's own wash. */
+.callout .nv-embed-body,
+.cm-nv-callout .nv-embed-body { --notes-embed-bg: color-mix(in srgb, var(--callout, var(--accent)) 7%, var(--bg)); }
+.nv-embed-body.markdown h1 { font-size: 1.35em; margin-top: var(--space-1); }
+.nv-embed-body.markdown h2 { font-size: 1.15em; border-bottom: 0; }
+
+/* Properties: a quiet card of rows. */
+.note-view .note-head .nf-fields,
+.note-view .note-head .note-fields { border-radius: var(--r-3); }
+
+/* ═══════════════ 3. Focus writing (editor/focusWriting.ts): the block being written bright, the rest eased back ═══ */
+
+.nv-focus-writing .cm-content > .cm-line,
+.nv-focus-writing .cm-content > :not(.cm-line) { transition: opacity .28s ease; }
+.nv-focus-writing.cm-focused .cm-content > :not(.cm-focus-on):not(:focus-within):not(.cm-gap) { opacity: var(--notes-focus-dim); }
+.nv-focus-writing.cm-focused .cm-content > .cm-focus-on { opacity: 1; }
+/* The brightness marks the place; the active line's grey bar would mark it twice. */
+.nv-focus-writing .cm-activeLine { background: transparent; }
+/* Room below the last line, so even the end of the note can glide to the middle. */
+.nv-focus-writing .cm-content { padding-bottom: 42vh; }
+@media (prefers-reduced-motion: reduce) {
+  .nv-focus-writing .cm-content > * { transition: none; }
+}
+
+/* ═══════════════ 4. Search: results that scan ═══════════════════════════════════════════════════════════════════ */
+
+/* The matched words carry a soft highlighter wash, not just bold; the note's name leads, its place follows small. */
+.sas-snippet b { font-weight: 650; color: var(--text-strong, var(--text)); background: var(--notes-hit); border-radius: var(--r-1); padding: 0 var(--space-0); }
+.sas-results .srow2 { border-radius: var(--r-3); padding: var(--space-2) var(--space-3); transition: background-color .12s ease; }
+.sas-results .srow2:hover { background: var(--notes-row-hover); }
+.sas-results .srow2.hot { background: var(--notes-row-on); }
+.sas-results .srow2 .sas-snippet { display: block; margin-top: var(--space-1); padding-left: var(--space-2); border-left: 2px solid var(--notes-edge); line-height: 1.5; }
+.sas-results .sas-count { font-variant-numeric: tabular-nums; border-radius: var(--r-2); }
+.sas-results .rlabel { font-size: var(--fs-caption); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+
+/* notes part 2 */
+/* ═══════════════ 5. Beside the note: the outline that knows where you are, tags, the way into Context ════════════ */
+
+/* The strip is a column of raised cards on the page's own ground, a little wider on a big screen. */
+@container nvnote (min-width: 1400px) {
+  .w2b-note .nv-rail:not(.is-shut) { width: 312px; flex: 0 0 312px; max-width: 312px; }
+}
+.nv-rail.is-strip,
+.nv-rail:not(.is-shut) { padding: var(--space-4) var(--space-3) var(--space-5) var(--space-2); background: transparent; }
+.nv-rail .nv-strip-section {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--notes-edge);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.nv-rail .nv-strip-section h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.nv-rail .nv-strip-section h3::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--td-mark, var(--accent));
+}
+
+/* The outline: how long is left, a meter of how far down, then the sections on a track whose read part fills. */
+.nv-outline .nv-outline-left {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+.nv-outline-meter {
+  height: 3px;
+  margin: 0 0 var(--space-2);
+  border-radius: var(--r-1);
+  background: var(--notes-track);
+  overflow: hidden;
+}
+.nv-outline-meter > span {
+  display: block;
+  width: var(--read, 0%);
+  height: 100%;
+  border-radius: var(--r-1);
+  background: var(--accent);
+  transition: width .18s ease-out;
+}
+.nv-outline .nv-strip-list { position: relative; }
+.nv-outline .nv-strip-item { position: relative; padding-left: var(--space-3); }
+/* The track: one hairline down the left, drawn per row so the read rows can colour their own part. */
+.nv-outline .nv-strip-item::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--notes-track);
+}
+.nv-outline .nv-strip-item:first-child::before { top: 50%; }
+.nv-outline .nv-strip-item:last-child::before { bottom: 50%; }
+.nv-outline .nv-strip-item.is-past::before,
+.nv-outline .nv-strip-item.is-on::before { background: var(--notes-track-read); }
+.nv-outline .nv-strip-item.is-on::before { bottom: 50%; }
+.nv-outline .nv-strip-item.is-on:first-child::before { display: none; }
+/* Each section's stop on the track. */
+.nv-outline .nv-strip-item::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bg-raised);
+  box-shadow: var(--notes-track-stop-ring);
+  transition: transform .15s ease, background-color .15s ease;
+}
+.nv-outline .nv-strip-item.is-past::after { background: var(--notes-track-read); box-shadow: none; }
+.nv-outline .nv-strip-item.is-on::after {
+  background: var(--accent);
+  box-shadow: var(--notes-track-on-ring);
+  transform: scale(1.35);
+}
+.nv-outline .nv-strip-row {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  line-height: 1.35;
+  transition: background-color .12s ease, color .12s ease;
+}
+.nv-outline .nv-strip-row:hover { background: var(--notes-row-hover); color: var(--text-strong, var(--text)); }
+.nv-outline .nv-strip-item.is-past .nv-strip-row { color: var(--text-faint); }
+.nv-outline .nv-strip-item.is-on .nv-strip-row {
+  background: var(--notes-row-on);
+  color: var(--text-strong, var(--text));
+  font-weight: 650;
+}
+.nv-outline .nv-strip-item[data-depth='0'] .nv-strip-row { font-weight: 550; color: var(--text); }
+.nv-outline .nv-strip-item.is-past[data-depth='0'] .nv-strip-row { font-weight: 500; }
+.nv-outline .nv-strip-item[data-depth='1'] .nv-strip-row { padding-left: var(--space-4); }
+.nv-outline .nv-strip-item[data-depth='2'] .nv-strip-row,
+.nv-outline .nv-strip-item[data-depth='3'] .nv-strip-row { padding-left: var(--space-5); font-size: var(--fs-caption); }
+.nv-outline .nv-strip-row span { white-space: normal; overflow-wrap: anywhere; }
+/* A long outline keeps to its card and scrolls inside, the place on show kept in view by the reader. */
+.nv-outline .nv-strip-list { max-height: 52vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+
+/* Tags: small accent chips, the # in the accent. */
+.nv-rail .nv-strip-tag {
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--notes-edge);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  color: var(--text);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  line-height: 1.8;
+}
+.nv-rail .nv-strip-tag:hover { border-color: var(--notes-link-line); background: var(--notes-row-on); color: var(--notes-link); }
+
+/* The way into Context: a full-width soft button, not a stray grey word. */
+.nv-rail .nv-strip-context {
+  justify-content: center;
+  width: 100%;
+  margin-top: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--notes-edge);
+  border-radius: var(--r-3);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.nv-rail .nv-strip-context:hover { border-style: solid; border-color: var(--notes-link-line); background: var(--notes-row-hover); color: var(--text-strong, var(--text)); }
+
+/* The open rail: its head a quiet title row, each of its parts a card like the strip's. */
+.nv-rail:not(.is-strip):not(.is-shut) .nv-rail-head { margin: 0 var(--space-1) var(--space-3); font-size: var(--fs-small); font-weight: 700; color: var(--text-strong, var(--text)); }
+.nv-rail .nv-rail-section {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--notes-edge);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.nv-rail .nv-rail-section + .nv-rail-section { border-top: 1px solid var(--notes-edge); }
+.nv-rail .nv-rail-section h3 { font-size: var(--fs-caption); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 var(--space-2); }
+.nv-rail .nv-rail-count { margin-left: var(--space-1); padding: 0 var(--space-1); border-radius: var(--r-1); background: var(--bg-soft); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.nv-rail .nv-rail-field select { border-radius: var(--r-2); background: var(--bg-soft); border-color: var(--notes-edge); }
+.nv-rail .nv-rail-row { border-radius: var(--r-2); }
+.nv-rail .nv-rail-row:hover,
+.nv-rail .nv-rail-task-words:hover { background: var(--notes-row-hover); }
+.nv-rail .nv-rail-avatar { background: var(--notes-row-on); color: var(--notes-link); border-color: transparent; font-weight: 700; }
+.nv-rail .nv-rail-row > svg { flex: none; color: var(--tone-meet, var(--accent)); }
+.nv-rail .nv-rail-date { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ═══════════════ 6. The foot: what links here, each with the sentence that does ══════════════════════════════════ */
+
+.note-foot.is-open .foot-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.note-foot.is-open .foot-section-head::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--td-mark, var(--accent));
+}
+.note-foot .foot-count { padding: 0 var(--space-1); border-radius: var(--r-1); background: var(--bg-soft); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.note-foot .foot-search { border-radius: var(--r-3); background: var(--bg-raised); border-color: var(--notes-edge); }
+/* The marked name in a snippet: the accent's own soft wash, not a yellow highlighter. */
+.note-foot mark {
+  padding: 0 var(--space-0);
+  border-radius: var(--r-1);
+  background: var(--notes-row-on);
+  color: var(--notes-link);
+  font-weight: 600;
+}
+/* The Connected groups: each a raised card. */
+.note-foot .foot-connected > * {
+  padding: var(--space-3);
+  border: 1px solid var(--notes-edge);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+/* The Linked list: one raised card; each note a row with its sentences set as quotes. */
+.note-foot .foot-list {
+  padding: var(--space-1);
+  border: 1px solid var(--notes-edge);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.note-foot .foot-item { border-radius: var(--r-3); padding: var(--space-2) var(--space-3); transition: background-color .12s ease; }
+.note-foot .foot-item + .foot-item { border-top-color: var(--notes-edge); }
+.note-foot .foot-item:hover { background: var(--notes-row-hover); }
+.note-foot .foot-item-name { font-size: var(--fs-md); font-weight: 650; color: var(--text-strong, var(--text)); }
+.note-foot .foot-item-folder { color: var(--text-faint); }
+.note-foot .foot-snippet:not(.is-shared) {
+  border-left: 2px solid var(--notes-quote-edge);
+  border-radius: 0 var(--r-2) var(--r-2) 0;
+  padding-left: var(--space-3);
+  color: var(--text);
+}
+.note-foot .foot-snippet:not(.is-shared):hover { background: var(--notes-quote-wash); }
+.note-foot .foot-snippet.is-shared { color: var(--text-faint); font-size: var(--fs-caption); }
+.note-foot .foot-snippet.is-shared mark { background: var(--bg-soft); color: var(--text-muted); font-weight: 500; }
+
+/* ═══════════════ 7. Note tabs: a calm strip, the tab on show a raised card that joins the page ══════════════════ */
+
+.tab-strip { background: var(--bg-side); border-bottom-color: var(--notes-edge); padding-left: var(--space-2); gap: var(--space-1); }
+.tab-item {
+  height: 34px;
+  border-radius: var(--r-3) var(--r-3) 0 0;
+  color: var(--text-muted);
+  transition: background-color .12s ease, color .12s ease;
+}
+.tab-item:hover { background: var(--notes-tab-hover); color: var(--text); }
+/* A hairline between quiet tabs, gone beside the hovered or active one. */
+.tab-item:not(.active) + .tab-item:not(.active)::before {
+  content: '';
+  position: absolute;
+  left: -3px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: var(--notes-edge);
+}
+.tab-item:hover + .tab-item::before,
+.tab-item:hover::before { opacity: 0; }
+.tab-item.active {
+  background: var(--bg);
+  color: var(--text-strong, var(--text));
+  border-color: var(--notes-edge);
+  box-shadow: var(--notes-tab-lift);
+  font-weight: 600;
+}
+.tab-item.active .tab-title { font-weight: 600; }
+.tab-item.active .tab-icon { color: var(--accent); }
+/* The focused pane's tab carries the accent along its top. */
+.group.is-focused .tab-item.active::before { left: var(--space-2); right: var(--space-2); height: 2px; background: var(--accent); }
+.tab-close { border-radius: var(--r-2); }
+.tab-close:hover { background: var(--notes-row-on); color: var(--text-strong, var(--text)); }
+.tab-new { border-radius: var(--r-2); margin-left: var(--space-1); }
+.tab-new:hover { background: var(--notes-tab-hover); color: var(--accent); }
+
+/* ═══════════════ 8. The graph: the dark picture as a raised, rounded frame in the page; its controls glass cards ═══ */
+
+/* The picture sits in the page as a card does (light or dark theme, the canvas itself stays its own deep dark). */
+.graph-view.nj-graph .nj-graph-body { padding: 0 var(--space-4) var(--space-4); }
+.graph-view.nj-graph .nj-graph-body > .bg {
+  border-radius: var(--r-4);
+  box-shadow: var(--notes-graph-frame);
+}
+/* Glass on the dark: one shape for every floating control. */
+.bg-legend,
+.bg-lenses.seg,
+.bg-find input,
+.bg-hits,
+.bg-card {
+  border-color: var(--graph-border);
+  border-radius: var(--r-4);
+  background: var(--notes-graph-glass);
+  box-shadow: var(--notes-graph-float);
+  backdrop-filter: blur(14px) saturate(1.2);
+}
+.bg-legend { top: var(--space-4); left: var(--space-4); width: 220px; padding: var(--space-3) var(--space-2) var(--space-2); }
+.bg-lenses.seg { top: var(--space-4); right: var(--space-4); padding: var(--space-0); }
+.bg-find { top: var(--space-4); }
+.bg-find input { border-radius: var(--r-3); padding: var(--space-2) var(--space-3); }
+.bg-find input:focus { border-color: var(--notes-graph-focus); box-shadow: var(--notes-graph-float-focus); }
+/* The legend's head: the house's small capitals with its dot. */
+.bg-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-1) var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--graph-muted);
+}
+.bg-head::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.bg-row { padding: var(--space-1) var(--space-2); border-radius: var(--r-2); color: var(--graph-label); transition: background-color .12s ease, color .12s ease; }
+.bg-row:hover { color: var(--graph-text); }
+.bg-row.is-on { background: var(--notes-graph-on); color: var(--graph-text); box-shadow: var(--notes-graph-row-on); }
+/* An area's dot glows a little in its own colour. */
+.bg-dot:not(.is-hollow) { width: 10px; height: 10px; box-shadow: var(--notes-graph-dot-ring); }
+.bg-count {
+  min-width: 2.2em;
+  padding: 0 var(--space-1);
+  border-radius: var(--r-1);
+  background: var(--graph-hover);
+  font-size: var(--fs-xs);
+  text-align: right;
+}
+.bg-more { margin: var(--space-1) var(--space-1) 0; color: var(--graph-muted); font-size: var(--fs-caption); }
+.bg-more:hover { color: var(--graph-text); }
+.bg-whole { border-radius: var(--r-3); background: var(--notes-graph-on); }
+.bg-rest { border-top-color: var(--graph-border); }
+.bg-lenses.seg > button { border-radius: var(--r-3); font-weight: 600; }
+.graph-view .bg-lenses.seg > button.on { background: var(--notes-graph-on); color: var(--graph-text); box-shadow: var(--notes-graph-lens-on); }
+/* The picked note's card: its title strong, its actions the house's buttons on the dark. */
+.bg-card { padding: var(--space-3); }
+.bg-card-title { font-size: var(--fs-card); font-weight: 700; letter-spacing: -.01em; }
+.bg-card-open { border-radius: var(--r-2); background: var(--accent); color: var(--on-accent); font-weight: 650; }
+.bg-card-centre { border-radius: var(--r-2); }
+.bg-neighbour { border-radius: var(--r-2); }
+.bg-neighbour:hover { background: var(--graph-hover); }
+.bg-hit { border-radius: 0; }
+
+/* Tabs past the edge: that edge of the strip shades (the strip marks it, views/Workspace.tsx), never a tab cut. */
+.tab-strip[data-more-right] { box-shadow: var(--notes-tab-more-right); }
+.tab-strip[data-more-left] { box-shadow: var(--notes-tab-more-left); }
+.tab-strip[data-more-left][data-more-right] { box-shadow: var(--notes-tab-more-both); }
+
+/* ═══════════════ 9. A callout or code block holding the caret keeps its own fill ═════════════════════════════════ */
+/* The active line's whisper (kit.css) replaced the block's wash on the line with the caret: an opened note whose
+   first block is a callout showed a grey band across the callout's top line. The block's fill wins on its lines. */
+.cm-editor .cm-content .cm-line.cm-activeLine.cm-nv-callout { background-color: color-mix(in srgb, var(--callout, var(--accent)) 7%, transparent); }
+.cm-editor .cm-content .cm-line.cm-activeLine.cm-nv-codeblock { background-color: var(--bg-code); }
+
+/* ═══════════════ 10. Notes home: the kind chips and the two drop-downs share a row that wraps, never spills ══════ */
+.w2b-notes .w2b-main > .chips { flex-wrap: wrap; row-gap: var(--space-2); min-width: 0; }
+.w2b-notes .w2b-main > .chips > .w2b-selects { display: flex; gap: var(--space-2); flex: 0 1 auto; min-width: 0; max-width: 100%; margin-left: auto; }
+.w2b-notes .w2b-selects > .w2b-project { flex: 0 1 15rem; width: auto; min-width: 7rem; max-width: 15rem; }
+.w2b-notes .w2b-selects > .w2b-sort { flex: 0 1 auto; min-width: 7rem; }
+
+/* ═══════════════ 11. Live Preview's plain links read as Reading's do: the accent's ink, a soft underline ═══════ */
+/* (Part 1 styled .cm-nv-link, but a [[link]] in Live Preview is .cm-nv-wikilink: in dark it stood white on the page
+   while the same link in Reading was green.) People, projects and meetings keep their chips. */
+.cm-nv-live .cm-nv-wikilink:not(.cm-nv-mention):not(.is-unresolved),
+.cm-nv-live .cm-nv-wikilink:not(.cm-nv-mention):not(.is-unresolved) .cm-nv-hl-link {
+  color: var(--notes-link);
+  text-decoration-color: var(--notes-link-line);
+}
+.cm-nv-live .cm-nv-wikilink:not(.cm-nv-mention):not(.is-unresolved):hover { text-decoration-color: currentColor; }
+
+/* graph */
+/* ═══════════════ 12. The graph follows the theme (3.1, 9 Dec 2026) ═════════════════════════════════════════════
+   The canvas paints itself from palettes.css's graph tones (lib/brain-engine.ts); the frame behind it and the
+   note's own small graph take the same canvas colour, so nothing dark flashes before the first paint. In light,
+   the floating controls turn to light glass: the graph's own tokens are restated inside the picture. */
+.graph-view .bg,
+.local-graph,
+.local-graph .bg { background: var(--g31-canvas); }
+.local-graph { outline: 1px solid var(--border-soft); outline-offset: -1px; }
+
+:root:not([data-theme='dark']) :is(.bg, .bgc-panel) {
+  --graph-text: var(--g31-ctl-text);
+  --graph-label: var(--g31-ctl-label);
+  --graph-muted: var(--g31-ctl-muted);
+  --graph-hover: var(--g31-ctl-hover);
+  --graph-border: var(--g31-ctl-border);
+  --graph-overlay: var(--g31-ctl-glass);
+  --notes-graph-glass: var(--g31-ctl-glass);
+  --notes-graph-float: var(--g31-ctl-float);
+  --notes-graph-dot-ring: var(--g31-ctl-dot-ring);
+  --notes-graph-on: var(--g31-ctl-on);
+  --notes-graph-focus: var(--accent);
+}
+:root:not([data-theme='dark']) .bg :is(.bg-whole, .bg-hit, .bg-neighbour) { color: var(--graph-text); }
+:root:not([data-theme='dark']) .bg :is(.bg-hit-area, .bg-trail-words, .bg-find input::placeholder) { color: var(--graph-muted); }
+:root:not([data-theme='dark']) .bg :is(.bg-back, .bg-card-centre, .bg-more-connections):hover { color: var(--graph-text); }
+:root:not([data-theme='dark']) .bg :is(.bg-loose, .bg-neighbours) { border-top-color: var(--graph-border); }
+:root:not([data-theme='dark']) .bg :is(.bg-hits, .bg-card) { border-color: var(--graph-border); }
+:root:not([data-theme='dark']) .bg .bg-dot.is-hollow { border-color: var(--graph-muted); }
+:root:not([data-theme='dark']) .bg .bg-find input:focus { border-color: var(--accent); }
+
+/* The legend's filter: a tag and a "changed" window, then the two switches. Dense, one column. */
+.bg-filter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--graph-border);
+}
+.bg-filter .bg-head { margin-bottom: 0; }
+.bg-filter-count {
+  margin-left: auto;
+  padding: 0 var(--space-1);
+  border-radius: var(--r-1);
+  background: var(--notes-graph-on);
+  color: var(--graph-text);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.bg-field {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: 0 var(--space-1);
+  color: var(--graph-label);
+  font-size: var(--fs-caption);
+}
+.bg-field-name { font-weight: 600; color: var(--graph-muted); }
+.bg-when { justify-self: end; color: var(--graph-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.bg-field select {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--graph-border);
+  border-radius: var(--r-2);
+  background: var(--graph-hover);
+  color: var(--graph-text);
+  font: inherit;
+  font-size: var(--fs-small);
+}
+.bg-field select:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
+.bg-field input[type='range'] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
+.bg-filter .bg-whole { margin-top: 0; padding: var(--space-1); font-size: var(--fs-caption); color: var(--graph-text); }
+.bg-rest + .bg-rest { margin-top: 0; border-top: 0; }
+
+/* The note's own graph: a "steps out" slider under its picture. */
+.local-graph-depth {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+}
+.local-graph-depth-name { font-weight: 600; }
+.local-graph-depth input[type='range'] { width: 100%; margin: 0; accent-color: var(--accent); }
+.local-graph-depth-value {
+  min-width: 1.6em;
+  padding: 0 var(--space-1);
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+  color: var(--text-strong);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Notes leftovers (3.1, 9 Dec 2026). A tab's name that runs past its tab fades out at the end, never cut
+   mid-word and never "…": the fade only applies while the name overflows (a scroll timeline on the name is
+   active only when it can scroll). */
+@keyframes nv31-tab-fade {
+  from, to { mask-image: linear-gradient(90deg, black calc(100% - 22px), transparent); }
+}
+.tab-item .tab-title {
+  animation-name: nv31-tab-fade;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+/* Kept in its own rule: the build folds longhands into a shorthand, and a timeline inside it is dropped. */
+.tab-strip .tab-item > .tab-title { animation-timeline: scroll(self inline); }
+.tab-item:not(.active):hover .tab-title { animation: none; }
+
+/* polish 2 (9 Dec 2026) ─────────────────────────────────────────────────────────────────────────────────────────
+   The caret line's wash (kit.css) waits for the first click or key: a note that opens focused shows no band across
+   its first paragraph (editor/setup.ts caretLineAfterTouch adds .cm-nv-touched). */
+.cm-editor.cm-focused:not(.cm-nv-touched) .cm-content .cm-line.cm-activeLine:not(.cm-nv-callout, .cm-nv-codeblock) {
+  background-color: transparent;
+}
+
+/* polish 3 (10 Dec 2026): the tab strip is one Tab stop (views/Workspace.tsx); the tab with focus wears the house ring
+   inside its own edge, so the strip's scroller never clips it. */
+.tab-item:focus { outline: none; }
+.tab-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* The tab with focus shows its close, as on hover: Delete closes it. */
+.tab-item:focus-visible .tab-close { opacity: 1; }
+.tab-item:not(.active):focus-visible .tab-title { mask-image: linear-gradient(90deg, black calc(100% - 26px), transparent calc(100% - 18px)); }
+
+/* polish 3 (10 Dec 2026): a narrow note (a pop-out window, a thin pane). The text box was the scroller's full width
+   beside the 16 px gutter, so every line ran 16 px under the scroll bar and a long code word was cut there; it now
+   shrinks to the room left and long words break. Prose keeps a little room before the bar on the right, and the
+   strip beside a narrow note folds to its 40 px bar as note-context.css meant (the w2b rule kept it 220 px wide). */
+.note-view.readable .nv-note-main .cm-content { min-width: 0; }
+.note-view.readable .nv-note-main { --cm-line-pad: var(--space-4); }
+@container nvnote (max-width: 600px) {
+  .w2b-note .nv-rail.is-strip { width: 40px; flex: 0 0 40px; max-width: 40px; padding: var(--space-2) var(--space-1); }
+}

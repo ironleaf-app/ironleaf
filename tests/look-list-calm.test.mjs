@@ -284,7 +284,9 @@ test('a busy vault reads about 6 to 8, folded and ordered, pictured shut and ope
   await waitFor(h, `!!document.querySelector('[data-section="also"]')`);
   await sleep(2500);
   // The rest of the day sits behind one quiet "More for today" head (it stands open in three columns).
-  const head = await ev(`document.querySelector('[data-section="also"] h2')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
+  // 3.1 (10 Dec 2026): 3.1 first run (56a2ce6f) set the open head as a small capitals label in CSS, so innerText reads
+  // it upper case; the words in the page are still the one quiet head, read from textContent.
+  const head = await ev(`document.querySelector('[data-section="also"] h2')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
   assert.equal(head, 'More for today', 'one quiet head for the rest of the day');
   const kinds = await ev(KINDS_JS);
   assert.ok(kinds.length >= 6 && kinds.length <= 8, `about 6 to 8 look kinds, not 22 (saw ${kinds.length}: ${JSON.stringify(kinds)})`);

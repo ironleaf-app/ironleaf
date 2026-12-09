@@ -17,6 +17,7 @@ import { meetingProjectLink } from '../../../shared/work-meetings';
 import { errorMessage } from '../lib/errors';
 import { saveNoteFact } from '../lib/noteFacts';
 import { Icon } from '../components/Icon';
+import * as A from '../state/actions';
 import { pickFile } from '../components/Pickers';
 import { docs } from '../state/docs';
 import { peek } from '../state/peek';
@@ -194,7 +195,7 @@ export function MeetingActions({ path, text, canEdit }: { path: string; text: st
                     </button>
                     <span className={`tkrow-title${r.done ? ' is-done' : ''}`}>
                       <span className="mt-words" title={r.what}>
-                        <span className="clip-2">{r.what}</span>
+                        <button type="button" className="clip-2 ln-link" title="Go to it in the note" onClick={(e) => A.openAtLine(path, r.line, A.whereOf(e))}>{r.what}</button>
                         {r.ai && (
                           <span className="mt-ai" title="Found by the assistant: kept only if you tick it">
                             <Icon name="sparkle" size={11} /> Assistant

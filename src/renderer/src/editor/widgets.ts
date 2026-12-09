@@ -432,6 +432,61 @@ export class ChartWidget extends WidgetType {
   }
 }
 
+/** A ```calc block drawn as its lines with answers (3.1, lib/calcBlock.ts): refilled, never rebuilt, as it is edited. */
+export class CalcBlockWidget extends WidgetType {
+  constructor(readonly source: string) {
+    super();
+  }
+  eq(other: CalcBlockWidget) {
+    return other.source === this.source;
+  }
+  get estimatedHeight() {
+    return 120;
+  }
+  toDOM(view: EditorView) {
+    const box = document.createElement('div');
+    box.className = 'cm-nv-calcblock calc-block';
+    box.textContent = 'Working out…';
+    void import('../lib/calcBlock').then((m) => m.fillCalcBlock(box, this.source)).then(() => view.requestMeasure());
+    return box;
+  }
+  updateDOM(dom: HTMLElement, view: EditorView) {
+    void import('../lib/calcBlock').then((m) => m.fillCalcBlock(dom, this.source)).then(() => view.requestMeasure());
+    return true;
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
+
+/** A ```tasks block drawn as its live list (3.1, lib/taskBlock.ts): refilled, never rebuilt, as its words change. */
+export class TaskBlockWidget extends WidgetType {
+  constructor(readonly source: string) {
+    super();
+  }
+  eq(other: TaskBlockWidget) {
+    return other.source === this.source;
+  }
+  get estimatedHeight() {
+    return 160;
+  }
+  toDOM(view: EditorView) {
+    const box = document.createElement('div');
+    box.className = 'cm-nv-taskblock tq-block';
+    box.textContent = 'Finding the tasks…';
+    void import('../lib/taskBlock').then((m) => m.fillTaskBlock(box, this.source)).then(() => view.requestMeasure());
+    return box;
+  }
+  updateDOM(dom: HTMLElement, view: EditorView) {
+    void import('../lib/taskBlock').then((m) => m.fillTaskBlock(dom, this.source)).then(() => view.requestMeasure());
+    return true;
+  }
+  ignoreEvent(e: Event) {
+    // The rows' ticks and note links are the list's; a click elsewhere on the list puts the cursor in its words.
+    return e.type !== 'mousedown' || !!(e.target as HTMLElement).closest?.('.tq-check, .tq-note');
+  }
+}
+
 /** Hides a block (the properties, shown above the note instead, or the former host app's markers) without leaving a
 gap. */
 export class HiddenBlockWidget extends WidgetType {

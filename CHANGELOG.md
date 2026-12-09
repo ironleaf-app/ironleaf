@@ -6,6 +6,21 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.1.0 — 2026-12-10
+
+- A new look on every page: raised cards, coloured section marks, role colours for late, due, meetings, risk and done, a gallery of eight looks in light and dark, and an app that grows with a wide window.
+- Today, redesigned: the day's numbers as ways in, Plan my day and Shut down, the story of the day, On this day and resurfaced highlights.
+- Writing: comments with @mentions, outline mode, mind maps, focus writing, calculations, typed lines with live query blocks, citations, sketches, voice notes with time marks, week, month and year notes, find and replace in all notes, style snippets and Vim keys.
+- Linking: hover previews, a page for every tag, links back on people, days, tasks and rooms, titled link paste, a rebuilt graph with a local graph, and exact names first in Ctrl+K.
+- Tasks and projects: repeating tasks, start dates, someday, sub-tasks, waiting on, a focus timer, time blocking, time spent, a task board, live task lists, project List, Gallery, Board and Timeline views, a timeline planner and dashboards.
+- Days and people: meeting series and prep, read-only CalDAV calendars, birthdays and keeping in touch, vCard contacts in and out, a journal with prompts and streaks, and rooms that explain themselves with one-click starters.
+- Reading and capture: one Highlights library in colours with e-reader highlights, a reading list with feeds and a clean reader, a page scanner, words in pictures and scans read on this PC, mail to Ironleaf, phone capture by QR and flashcards.
+- Canvas: ink with pen, highlighter and eraser, tidy layouts, words dropped as cards and live task cards.
+- Keyboard: pages take focus when they open, the tab strip works with the arrow keys, and focus rings show where you are.
+- Saving: two windows on one note merge instead of making a copy, typing just before closing is always written, and moved notes keep saving.
+- Safety: web reads are guarded, heavy pattern searches can't freeze the window, private notes' comments stay private, and template packs and rules are checked before they run.
+- Many smaller fixes: nothing in the window is cut off with dots, pages fit narrow pop-outs, and every page opens even when a list it reads is damaged.
+
 ## 3.0.7 — 2026-12-10
 
 - Words are no longer lost or doubled while saving. Typing during a save, typing just after Ironleaf starts, and typing just before a window closes or another vault opens are all kept, and a note saved twice in quick succession no longer leaves an identical conflict copy.
