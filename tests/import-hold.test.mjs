@@ -128,6 +128,10 @@ test('a big Obsidian vault comes in with the watcher held for the whole merge, t
   assert.ok(existsSync(path.join(into, '01 Work', 'Board.canvas')), 'canvases come in');
   assert.ok(existsSync(path.join(into, '91 Assets', 'Menu.pdf')), 'PDFs come in');
   assert.match(readFileSync(path.join(into, '00 Inbox', 'Note 0.md'), 'utf8'), /\[\[Note 1#Plan\|the plan\]\]/, 'links with headings untouched');
+  // Names unique in the vault they land in: links, block references and picture embeds come in byte for byte (c05ffba7).
+  for (const rel of ['00 Inbox/Note 0.md', '01 Work/Projects/Bakery Fit-out/Note 1.md', '04 Creative/Game/Levels/L1 Garden/Note 4.md']) {
+    assert.equal(readFileSync(path.join(into, ...rel.split('/')), 'utf8'), readFileSync(path.join(src, ...rel.split('/')), 'utf8'), `${rel} comes in exactly as it was`);
+  }
 });
 
 test('a failed import still releases the hold (the app rescans what did arrive)', async () => {

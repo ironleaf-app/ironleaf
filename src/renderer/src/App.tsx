@@ -315,8 +315,12 @@ export function App() {
     try {
       // The same notes again (vault:opened after the start): a page opened a moment ago is not saved yet, and the
       // saved layout is about to be read back.
-      if (info && getState().vault?.path === info.path) await saveWorkspaceNow();
-      await docs.reset();
+      const same = !!info && getState().vault?.path === info.path;
+      if (same) await saveWorkspaceNow();
+      // The same notes again keep their open documents (3.1 saves, 9 Dec 2026): the editors showing them stay
+      // mounted, and a reset under them sent their typing nowhere. Another folder of notes starts clean.
+      if (same) await docs.reopened();
+      else await docs.reset();
       setState({ vault: info });
       // The same notes again (the window opened again): their conversation stays; other notes start a new one.
       chatLibrary(info?.path ?? null);

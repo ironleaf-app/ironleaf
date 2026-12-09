@@ -5,7 +5,7 @@
 import { noteFontCss } from '../lib/noteFont';
 import { dictate, editorTarget } from '../lib/dictation';
 import { blockOf, matchesHeading } from '../../../shared/blocks';
-import { dailyPageTitle, dailyTitleWords, hidesFirstLine, noteKindOf, stripRepeatHeading } from '../../../shared/notes-list';
+import { dailyPageTitle, dailyTitleWords, firstRepeatLine, hidesFirstLine, noteKindOf, retitleRepeatLine, stripRepeatHeading } from '../../../shared/notes-list';
 import { displayTitle } from '../../../shared/markdown';
 import { setNoteProp } from '../../../shared/views';
 import { isProjectProps } from '../../../shared/project-file';
@@ -90,9 +90,30 @@ const keepHeadStamp = (title: string, next: string) => {
 // below still runs and puts right anything that moved meanwhile. Typing keeps it live while mounted.
 let keptText: { path: string; revision: number; text: string } | null = null;
 
+/** From the title into the words (3.0.7, from the 3.1 QA fix of 10 Dec 2026): a caret resting in the hidden first
+ *  heading that repeats the note's name is moved just past it (with the blank line after it), so the words typed next
+ *  go into the note, never into that line (a renamed note's caret otherwise sat at the very top, inside it). */
+function focusBodyStart(tabId: string, path: string): void {
+  const ed = editorFor(tabId);
+  const view = ed?.view();
+  if (view) {
+    const { doc, selection } = view.state;
+    const at = firstRepeatLine(doc.sliceString(0, Math.min(doc.length, 50000)), path.split('/').pop()!.replace(/\.md$/i, ''));
+    const head = selection.main.head;
+    if (at !== null && at < doc.lines && selection.ranges.length === 1 && selection.main.empty) {
+      const line = doc.line(at + 1);
+      const next = at + 1 < doc.lines ? doc.line(at + 2) : null;
+      const to = next && !next.text.trim() && next.to < doc.length ? next.to : line.to;
+      if (head >= line.from && head <= to && to < doc.length) view.dispatch({ selection: { anchor: to + 1 } });
+    }
+  }
+  ed?.focus();
+}
+
 function InlineTitle({ path, full, canEdit, autoFocus, onDone }: { path: string; full: string; canEdit: boolean; autoFocus: boolean; onDone(): void }) {
   const [value, setValue] = useState(() => bareHead(full));
   const ref = useRef<HTMLTextAreaElement>(null);
+  const cancelled = useRef(false);
   useEffect(() => setValue(bareHead(full)), [path, full]);
   useEffect(() => {
     if (!autoFocus || !ref.current) return;
@@ -141,8 +162,19 @@ function InlineTitle({ path, full, canEdit, autoFocus, onDone }: { path: string;
       setValue(shown);
       return;
     }
-    const moved = await A.renamePath(path, keepHeadStamp(A.titleOf(path), next));
-    if (!moved) setValue(shown);
+    const name = keepHeadStamp(A.titleOf(path), next);
+    // The hidden first heading follows the name (3.1 QA, 10 Dec 2026), saved before the move so the file moves with it.
+    const before = docs.text(path);
+    const retitled = before === undefined ? before : retitleRepeatLine(before, A.titleOf(path), name);
+    if (before !== undefined && retitled !== undefined && retitled !== before) {
+      docs.update(path, retitled, 'rename');
+      await docs.flush(path);
+    }
+    const moved = await A.renamePath(path, name);
+    if (!moved) {
+      setValue(shown);
+      if (before !== undefined && retitled !== before && docs.text(path) === retitled) docs.update(path, before, 'undo-rename');
+    }
   };
   return (
     <textarea
@@ -153,13 +185,23 @@ function InlineTitle({ path, full, canEdit, autoFocus, onDone }: { path: string;
       spellCheck={false}
       readOnly={!canEdit}
       onChange={(e) => setValue(e.target.value.replace(/\n/g, ''))}
-      onBlur={() => void commit()}
+      onBlur={() => {
+        if (cancelled.current) {
+          cancelled.current = false;
+          return;
+        }
+        void commit();
+      }}
       onKeyDown={(e) => {
+        // Into the words at once (3.1 QA, 10 Dec 2026): the move to the editor saves the name (on leaving the box),
+        // so words typed straight after Enter go into the note, never into a box about to be reset by the rename.
         if (e.key === 'Enter' || e.key === 'ArrowDown') {
           e.preventDefault();
-          void commit().then(onDone);
+          onDone();
         }
         if (e.key === 'Escape') {
+          // Escape keeps the old name: leaving the box no longer saves the words typed in it.
+          cancelled.current = true;
           setValue(bareHead(full));
           onDone();
         }
@@ -468,7 +510,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
     <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}${isDaily ? ' w2b-is-daily' : ''}`}>
       {/* The page's top (components/NotePageTop.tsx): cover, icon and type, above the title; Reading shows it too. */}
       {mode !== 'source' && <NotePageTop path={path} text={text} canEdit={canEdit && mode !== 'reading'} onChange={applyText} />}
-      {dailyWords ? <DailyHead title={A.titleOf(path)} /> : prefsNow.inlineTitle && <InlineTitle path={path} full={displayTitle(path, (noteEntry?.props ?? {}) as Record<string, unknown>)} canEdit={canEdit} autoFocus={titleFocus && focused} onDone={() => editorFor(tab.id)?.focus()} />}
+      {dailyWords ? <DailyHead title={A.titleOf(path)} /> : prefsNow.inlineTitle && <InlineTitle path={path} full={displayTitle(path, (noteEntry?.props ?? {}) as Record<string, unknown>)} canEdit={canEdit} autoFocus={titleFocus && focused} onDone={() => focusBodyStart(tab.id, path)} />}
       {/* A document's facts (components/DocFacts.tsx): version, status and signer, at the top. */}
       {mode !== 'source' && !isProject && <DocFactsLine path={path} text={text} kind={docKindWord} canEdit={canEdit && mode !== 'reading'} showWhenPlain={docKindPlain} onChangeText={applyText} />}
       {/* The fields as quiet rows (components/NoteFields.tsx); Source mode, and "As text", show them as the YAML they are. */}

@@ -7,10 +7,11 @@
 
 import { app, Menu, nativeImage, nativeTheme, Notification, Tray, type BrowserWindow, type MenuItemConstructorOptions, type NativeImage } from 'electron';
 import { execFile } from 'node:child_process';
+import { showDesktopNotification } from './desktop-notify';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { autostartDesktop, autostartFile, autostartOn, cleanTrayPrefs, closeDecision, firstCloseNotice, HIDDEN_ARG, loginItemSettings, loginLabel, secondStartShows, startsHidden, STILL_RUNNING_WORDS, notificationsListed, trayHostFromBus, trayIconFile, trayMenu, trayTooltip, updateWords, type TrayAction, type TrayPrefs, type TrayView } from '../shared/tray-model';
+import { autostartDesktop, autostartFile, autostartOn, cleanTrayPrefs, closeDecision, firstCloseNotice, HIDDEN_ARG, loginItemSettings, loginLabel, secondStartShows, startsHidden, STILL_RUNNING_WORDS, trayHostFromBus, trayIconFile, trayMenu, trayTooltip, updateWords, type TrayAction, type TrayPrefs, type TrayView } from '../shared/tray-model';
 
 /** What the app's window asks the tray (IronleafHost.tray): a close that came through the save handshake. */
 export interface TrayHost {
@@ -81,7 +82,7 @@ function trayImage(dir: string, fallback: string, file: string): NativeImage {
 
 /** Linux: one question to the session bus's own service, with whichever tool is there (gdbus, dbus-send, busctl).
  *  The words it printed, or null when no tool or no bus answered. */
-function askBus(method: 'NameHasOwner' | 'ListActivatableNames', name?: string): Promise<string | null> {
+function askBus(method: 'NameHasOwner', name?: string): Promise<string | null> {
   const asks: [string, string[]][] = [
     ['gdbus', ['call', '--session', '--dest', 'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus', '--method', `org.freedesktop.DBus.${method}`, ...(name ? [name] : [])]],
     ['dbus-send', ['--session', '--print-reply', '--dest=org.freedesktop.DBus', '/org/freedesktop/DBus', `org.freedesktop.DBus.${method}`, ...(name ? [`string:${name}`] : [])]],
@@ -106,14 +107,6 @@ function askBus(method: 'NameHasOwner' | 'ListActivatableNames', name?: string):
  *  have nothing: Electron makes the icon without complaint and it shows nowhere). No tool or no bus reads as no
  *  tray, so a close then quits as it always did. */
 const busHasTrayHost = async (): Promise<boolean> => trayHostFromBus(await askBus('NameHasOwner', 'org.kde.StatusNotifierWatcher'));
-
-/** Linux: whether a notification would be taken by anything (running, or started by the bus when asked). Without
- *  one, showing a notification waits on the bus for a long time with the whole app held, so it is not shown. */
-async function busTakesNotifications(): Promise<boolean> {
-  const name = 'org.freedesktop.Notifications';
-  if (trayHostFromBus(await askBus('NameHasOwner', name))) return true;
-  return notificationsListed(await askBus('ListActivatableNames'));
-}
 
 export function createTray(opts: TrayOptions): TrayController {
   const log = (m: string) => {
@@ -198,17 +191,8 @@ export function createTray(opts: TrayOptions): TrayController {
       return null;
     }
   };
-  const notify = (body: string, onClick?: () => void): boolean => {
-    try {
-      if (!Notification.isSupported()) return false;
-      const n = new Notification({ title: 'Ironleaf', body, icon: opts.icon });
-      if (onClick) n.on('click', onClick);
-      n.show();
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  // Never holds the app where the desktop has no notification service (src/main/desktop-notify.ts, 3.1 QA).
+  const notify = (body: string, onClick?: () => void): Promise<boolean> => showDesktopNotification(Notification, { title: 'Ironleaf', body, icon: opts.icon, onClick }, log);
   const show = (target?: { place?: string; newNote?: boolean }): void => {
     void vault?.open(target).catch((err) => log('Ironleaf could not open its window: ' + (err instanceof Error ? err.message : String(err))));
   };
@@ -230,7 +214,7 @@ export function createTray(opts: TrayOptions): TrayController {
           (v) => ({ v, failed: false }),
           () => ({ v: null, failed: true }),
         );
-        notify(updateWords(found.v, found.failed), found.v ? () => show() : undefined);
+        if (!(await notify(updateWords(found.v, found.failed), found.v ? () => show() : undefined))) log('Ironleaf tray: ' + updateWords(found.v, found.failed));
       } else if (id === 'quit') {
         quitting = true;
         app.quit();
@@ -330,12 +314,11 @@ export function createTray(opts: TrayOptions): TrayController {
       refreshDue();
       const notice = firstCloseNotice(prefs);
       if (!notice.show) return;
-      void (process.platform === 'linux' ? busTakesNotifications() : Promise.resolve(true)).then((taken) => {
-        if (!taken) return log('Ironleaf tray: nothing here shows notifications, so the still-running notice waits for a later close.');
-        if (notice.show && notify(STILL_RUNNING_WORDS, () => show())) {
-          prefs = notice.prefs;
-          savePrefs();
-        }
+      // Asked of the notification service itself (3.1 QA): one only listed on the bus held the app for 25 s a time.
+      void notify(STILL_RUNNING_WORDS, () => show()).then((shown) => {
+        if (!shown) return log('Ironleaf tray: nothing here shows notifications, so the still-running notice waits for a later close.');
+        prefs = notice.prefs;
+        savePrefs();
       });
     }, 400);
     return true;
