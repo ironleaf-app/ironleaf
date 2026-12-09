@@ -141,7 +141,8 @@ test('N1: one bar per page — the frame sets decide it once, and every page obe
   assert.ok(self.has('tidy') && !self.has('abilities'), 'the tidy draws its own bar; Abilities takes the frame’s');
   assert.ok(!own.has('graph') && !own.has('view'), 'the map and a saved view draw no bar of their own');
   // The dispatch: each tab type to the component that renders it (consecutive tab.type matches are one || chain).
-  const body = ws.split('<PageGuard key={tab.id} name={tab.type}>')[1].split('</PageGuard>')[0];
+  // 3.1.1 (10 Dec 2026): the guard line carries the tab's place too (a failed page gives way on a move).
+  const body = ws.split(/<PageGuard key=\{tab\.id\} name=\{tab\.type\}[^>]*>/)[1].split('</PageGuard>')[0];
   const hits = [...body.matchAll(/tab\.type === '([a-z0-9-]+)'/g)].map((m) => ({ type: m[1], at: m.index, end: m.index + m[0].length }));
   const groups = [];
   for (const h of hits) {

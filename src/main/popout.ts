@@ -9,6 +9,7 @@ import { BrowserWindow, screen, shell, type WebContents } from 'electron';
 import { promises as fsp, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { cleanPopouts, onSomeScreen, popoutQuery, type PopoutBounds, type PopoutPlace, type PopoutSaved } from '../shared/popout';
+import { fitToWorkArea } from '../shared/window-bounds';
 
 export interface PopoutDeps {
   dataDir: string;
@@ -157,9 +158,13 @@ export class PopoutWindows {
     const last = [...this.open.values()].filter((o) => !o.win.isDestroyed()).pop()?.win.getNormalBounds();
     const place2 = bounds ?? (last ? { x: last.x + 32, y: last.y + 32, width: last.width, height: last.height } : undefined);
     // Its corner on a screen that is there now, else wherever the system puts a new window.
-    const reachable = !!place2 && onSomeScreen(place2, screen.getAllDisplays().map((d) => d.workArea));
+    const areas = screen.getAllDisplays().map((d) => d.workArea);
+    const reachable = !!place2 && onSomeScreen(place2, areas);
+    // Never past the screen's usable area (3.1.1): a size kept from a bigger screen, or the first 900x1000 on a laptop.
+    const asked = place2 ? { ...(reachable ? { x: place2.x, y: place2.y } : {}), width: place2.width, height: place2.height } : { width: 900, height: 1000 };
+    const fit = areas.length ? fitToWorkArea(asked, !('x' in asked) ? [screen.getPrimaryDisplay().workArea] : areas) : null;
     const win = new BrowserWindow({
-      ...(place2 ? { ...(reachable ? { x: place2.x, y: place2.y } : {}), width: place2.width, height: place2.height } : { width: 900, height: 1000 }),
+      ...(fit ? { ...(fit.placed ? { x: fit.x, y: fit.y } : {}), width: fit.width, height: fit.height } : asked),
       minWidth: 420,
       minHeight: 360,
       show: false,

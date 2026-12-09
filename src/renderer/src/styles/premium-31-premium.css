@@ -1,0 +1,251 @@
+/* Ironleaf 3.1.1 premium polish (10 Dec 2026). Feedback with five screenshots: "just different sizes
+   everywhere.. things pushed out.. clutter.. and highlighted areas with no padding". Fixed at the root, once each:
+   1. Workstream cards: one anatomy (title wraps, its status pinned top-right always; owner; the next step in one
+      form) and rows of equal height, with no card trailing alone (LayoutDashboard.tsx streamColumns).
+   2. The project's Overview blocks: one row anatomy (the day in a fixed column, the words at body size and regular
+      weight, a gone-by date's question always on the line under its words), six rows then All N on a roomy window,
+      cards that grow instead of scrolling inside themselves.
+   3. A highlighted row (hover, current, selected) always has room inside its wash: rows carry their own inner
+      padding and bleed it into the card's padding, so the words stay on the column's edge.
+   4. Scrolling areas inside a page show their bar only while the pointer is over them.
+   5. Today's banner fits every width from 1280 to 3440: the greeting on one line where it fits, the areas in one
+      row that scrolls, the numbers wrapping rather than running off the edge.
+   Tokens only (sizes var(--fs-*), spacing var(--space-*), radii var(--r-*)); colours are existing roles. */
+
+/* ── 1. Workstream cards ─────────────────────────────────────────────────────────────────────────────────────── */
+.ly-streams { --ly-stream-least: 22; }
+.app .ly-streams[data-cols] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.app .ly-streams[data-cols] > .ly-stream {
+  flex: 1 1 calc((100% - (var(--ly-stream-cols) - 1) * var(--space-3)) / var(--ly-stream-cols));
+  min-width: 0;
+}
+.app .ly-stream {
+  grid-template-rows: auto 1fr;
+  align-content: stretch;
+  gap: var(--space-3);
+}
+.app .ly-stream:has(> .ly-stream-bar) { grid-template-rows: auto auto 1fr; }
+/* Title left, its status chip pinned top-right on the title's first line, at any title length. */
+.app .ly-stream .ly-stream-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--space-3);
+  flex-wrap: nowrap;
+}
+.app .ly-stream .ly-stream-top .ly-stream-name {
+  min-width: 0;
+  font-size: var(--fs-body);
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.app .ly-stream .ly-stream-acts { align-self: start; margin-block-start: var(--space-0); }
+.app .ly-stream .ly-stream-foot {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+}
+.app .ly-stream .ly-stream-who { min-height: 1.5rem; }
+/* The next step: one form on every card ("Next: …", whole, wrapping; never folded behind "Read next step"). */
+.app .ly-stream .ly-stream-next { color: var(--text-muted); line-height: 1.45; overflow-wrap: anywhere; }
+
+/* ── 2. The project's Overview blocks ────────────────────────────────────────────────────────────────────────── */
+/* Cards that grow to their rows (six, then All N), never a scrollbar inside a card. */
+.app .pj-page .pj-ov.is-roomy > .pj-ov-block:not(.pj-ov-people) {
+  max-height: none;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4) var(--space-5) var(--space-3);
+}
+.app .pj-page .pj-ov.is-roomy > .pj-ov-block > .pj-ov-all { margin-top: auto; align-self: flex-start; }
+/* One heading size for every block, as Today's cards. */
+.app .pj-page .pj-ov-block > h2 { margin: 0 0 var(--space-2); font-size: var(--fs-reading); }
+/* Body text one size, regular weight, in every block: the entry is read, not shouted. */
+.app .pj-page .pj-ov .trow .t,
+.app .pj-page .pj-ov .trow .pj-ov-open {
+  font-size: var(--fs-body);
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text);
+}
+.app .pj-page .pj-ov .trow.pj-ov-wait .t { font-weight: 500; }
+.app .pj-page .pj-ov .trow { align-items: flex-start; }
+.app .pj-page .pj-ov .trow > .meta { line-height: 1.6; }
+.app .pj-page .pj-ov .trow > .check { margin-top: var(--space-0); }
+.app .pj-page .pj-ov-names .pj-ov-name { font-size: var(--fs-body); }
+/* A dated row: the day in its fixed column (a long range wraps inside it), the words, a line under them. */
+.app .pj-page .trow.pj-ov-dated {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+.app .pj-page .trow.pj-ov-dated > .pj-ov-day {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+.pj-ov-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.pj-ov-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.app .pj-ov-sub .pj-ask { margin-left: 0; gap: var(--space-1); }
+/* The gone-by answers: one small quiet button each, the same at rest, hovered and pressed. */
+.app .pj-ask .btn.pj-ask-btn {
+  height: auto;
+  min-height: 1.75rem;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text);
+}
+.app .pj-ask .btn.pj-ask-btn:hover,
+.app .pj-ask .btn.pj-ask-btn:active { border-color: var(--border); background: var(--bg-raised); }
+.app .pj-ask .btn.pj-ask-btn:focus { outline: 0; }
+.app .pj-ask .btn.pj-ask-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* The Key dates tab's day column, as the Overview's. */
+.pj-kd-day { flex: none; min-width: 4.5rem; font-size: var(--fs-small); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ── 3. Highlighted rows have room inside their wash ─────────────────────────────────────────────────────────── */
+/* The row carries its own inner padding and gives it back as a negative margin, so its words keep the column's edge
+   and the wash (hover, current, selected) reaches 8px past them into the card's own padding, with rounded corners. */
+.app :is(.pj-page, .td-view, .w2b-meeting, .w2b-person) .trow {
+  padding-inline: var(--space-2);
+  margin-inline: calc(-1 * var(--space-2));
+}
+.app :is(.pj-page, .td-view, .w2b-meeting, .w2b-person) .trow:is(:hover, :focus-visible, .is-active, [aria-current='true'], [aria-selected='true']) {
+  border-radius: var(--r-2);
+}
+
+/* ── 4. Scrolling areas inside a page: quiet until the pointer is over them ──────────────────────────────────── */
+/* Every scrolling area inside a room (a pane, a card, a list's detail) except the room's own page scroller. */
+.app main *:not(.vscroll, .nv-page-scroll):not(:hover) { scrollbar-color: transparent transparent; }
+.app main *:not(.vscroll, .nv-page-scroll):hover { scrollbar-color: var(--scroll) transparent; }
+
+/* ── 5. Today's banner at every width ────────────────────────────────────────────────────────────────────────── */
+/* Four shapes by the banner's own width: greeting | numbers | week where the greeting keeps 40rem beside them; then
+   the greeting across the top (one line, the areas and buttons in one row each) with the numbers and the week under
+   it side by side; then greeting | week with the numbers on their own row (five across, never four and a lone one);
+   narrow, everything stacked. The numbers never run past the banner's edge: on a row of their own
+   they share it and wrap. */
+@container today (inline-size < 120rem) {
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head { grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: end; }
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head > .td-brief-copy { grid-column: 1 / -1; grid-row: 1; }
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head > .td-pulse { grid-column: 1; grid-row: 2; }
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head > .td-brief-week { grid-column: 2; grid-row: 2; }
+  .app .td-view .td-head.nv-today-head .td-pulse { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); }
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head:not(:has(> .td-brief-week)) > .td-pulse { grid-column: 1 / -1; }
+}
+@container today (inline-size < 80rem) {
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head > .td-brief-copy { grid-column: 1; grid-row: 1; }
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head > .td-brief-week { grid-column: 2; grid-row: 1; }
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head > .td-pulse { grid-column: 1 / -1; grid-row: 2; }
+}
+@container today (inline-size < 52rem) {
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head { grid-template-columns: minmax(0, 1fr); }
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head > :is(.td-brief-copy, .td-pulse, .td-brief-week) { grid-column: 1; grid-row: auto; }
+  .app .td-view .td-head.nv-today-head .td-brief-week { justify-self: start; width: min(100%, 33rem); }
+}
+.app .td-view .td-head.nv-today-head .td-pulse { min-width: 0; }
+.app .td-view .td-head.nv-today-head .td-pulse-label { white-space: normal; }
+/* The greeting sizes to its column, so it reads on one line wherever a line can hold it. */
+.app .td-view .td-head.nv-today-head .td-brief-copy { container-type: inline-size; min-width: 0; }
+.app .td-view .td-head.nv-today-head .td-brief-copy h1.nv-page-title.nv-page-title {
+  font-size: clamp(1.75rem, 8cqi, 3.25rem);
+  overflow-wrap: normal;
+  text-wrap: balance;
+}
+/* The areas: one row; more than fit scroll sideways, the edge fading so the row reads as going on. */
+.app .td-view .td-head.nv-today-head .td-areas {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  mask-image: linear-gradient(to right, var(--on-ink) calc(100% - var(--space-6)), transparent);
+}
+.app .td-view .td-head.nv-today-head .td-areas::-webkit-scrollbar { display: none; }
+.app .td-view .td-head.nv-today-head .td-areas > button { flex: none; white-space: nowrap; }
+.app .td-view .td-head.nv-today-head .td-areas > button:last-child { margin-inline-end: var(--space-6); }
+
+/* ── 6. The Overview's blocks on a roomy window: rows of equal cards, never one trailing alone ────────────────── */
+/* Six blocks read six across where each keeps 22rem, else three and three, else two a row (they flexed 5 + 1). */
+.app .pj-page section[role='tabpanel']:has(> .pj-ov.is-roomy) { container: pjov / inline-size; }
+.app .pj-page .pj-ov.pj-ov.is-roomy > .pj-ov-block:not(.pj-ov-people) { flex: 1 1 calc((100% - 2 * var(--pane-gap)) / 3); }
+@container pjov (inline-size >= 140rem) {
+  .app .pj-page .pj-ov.pj-ov.is-roomy > .pj-ov-block:not(.pj-ov-people) { flex-basis: calc((100% - 5 * var(--pane-gap)) / 6); }
+}
+@container pjov (inline-size < 70rem) {
+  .app .pj-page .pj-ov.pj-ov.is-roomy > .pj-ov-block:not(.pj-ov-people) { flex-basis: calc((100% - var(--pane-gap)) / 2); }
+}
+/* The panes under them (Notes and files, Waiting on others, Activity) keep the blocks' type steps: the same heading
+   size as every card on the page, a sub-heading at body size, tables and counts on the small and caption steps. */
+.app .pj-page .pj-ov-pane h2 { font-size: var(--fs-reading); }
+.app .pj-page .pj-ov-pane h3 { font-size: var(--fs-body); }
+.app .pj-page .pj-ov-pane :is(td, th) { font-size: var(--fs-small); }
+.app .pj-page .pj-ov-pane li { font-size: var(--fs-body); }
+.app .pj-page .pj-ov-pane .n { font-size: var(--fs-caption); }
+
+/* ── 7. A person's Overview: every block the same card ────────────────────────────────────────────────────────── */
+/* You owe and Owes you were cards with All N outside them; Projects, Decisions and the timeline were bare lists. Now
+   each block is one card holding its heading, its rows and its All N, with the project Overview's type: the heading
+   at the reading step, rows at body size and regular weight, days and states on the small step. */
+.app .w2b-person .pp-ov > .pj-ov-block {
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.app .w2b-person .pp-ov > .pj-ov-block[data-quiet='1'] { padding-block: var(--space-3); }
+.app .w2b-person .pp-ov > .pj-ov-block > .card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.app .w2b-person .pp-ov > section .glabel:first-child,
+.app .w2b-person .pp-ov > section > h2 { margin: 0 0 var(--space-2); font-size: var(--fs-reading); }
+.app .w2b-person .pp-ov .trow .t,
+.app .w2b-person .pp-ov .trow .pj-ov-open {
+  font-size: var(--fs-body);
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text);
+}
+.app .w2b-person .pp-ov .trow { align-items: flex-start; }
+.app .w2b-person .pp-ov .trow > :is(.meta, .gtile, .check) { margin-top: var(--space-0); }
+
+/* ── 8. Words that ran under the next thing ───────────────────────────────────────────────────────────────────── */
+/* A meeting row's title and its "day · where · with" line held one line (the pack rows' trailing-meta rule), so a long
+   line ran under the row's "4 tasks" tag. They wrap inside their own column. */
+.app .w2b-meetings .trow .w2b-row-main > :is(.t, .meta) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.app .pj-page .pj-ov-pane :is(p, p.pj-faint) { font-size: var(--fs-small); }
+
+/* ── 9. A meeting's minutes region: the note's own words at the page's steps ─────────────────────────────────────── */
+/* The minutes read at body size (final pass, 9 Dec 2026) but the note's list items stood at 16 and a heading at 20, five
+   sizes in one region. Headings take the reading step, prose and list items the body step. */
+.app .w2b-meeting .mt-minutes :is(h1, h2, h3) { font-size: var(--fs-reading); }
+.app .w2b-meeting .mt-minutes :is(p, li) { font-size: var(--fs-body); }
+
+/* ── 10. The project tabs' own lines at the page's steps (they were inline 14px, between the small and body steps) ── */
+.pj-tab-line { margin: var(--space-3) 0; font-size: var(--fs-small); }
+.pj-tab-md { font-size: var(--fs-body); }
+/* A meeting decision's line under its words names the meeting: a long name wraps inside the card, never past it. */
+.app .pj-page .pj-ov-sub { max-width: 100%; }
+.app .pj-page .pj-ov-sub :is(.meta, a, button, span) { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.app .pj-page .pj-ov-sub > .meta { flex: 1 1 auto; }

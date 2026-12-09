@@ -572,9 +572,9 @@ function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Ed
       >
         {zone && <div className={`drop-zone zone-${zone}`} aria-hidden="true" />}
         {/* A page that fails shows plain words with Try again, never a blank window (8.7 urgent, 30 Oct 2026); a new
-            tab starts with a fresh guard. */}
+            tab starts with a fresh guard, and a new place in the tab clears a failed one (3.1.1, 10 Dec 2026). */}
         <PageTop tab={tab} focused={focused}>
-        <PageGuard key={tab.id} name={tab.type}>
+        <PageGuard key={tab.id} name={tab.type} place={`${tab.type}\n${tab.path ?? ''}`}>
           <Suspense fallback={<PageLoading label="Opening…"><CardsSkeleton cards={3} /></PageLoading>}>
           {tab.type === 'note' && tab.path ? (
           <NoteView key={tab.id} tab={tab} focused={focused} />

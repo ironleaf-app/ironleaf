@@ -842,15 +842,48 @@ function Progress({ m, path }: { m: ProgressBlock; path: string }) {
 export const STREAM_STATUSES = ['Not started', 'On track', 'At risk', 'Off track', 'Done'];
 
 /** A table with a Progress column as cards: every part edited where it is, and each card's ⋯. */
-function StreamNext({ text, children }: { text: string; children: React.ReactNode }) {
-  if (text.length <= 200) return <div className="ly-stream-next">{children}</div>;
-  const openingSentence = text.match(/^.{1,140}?[.!?](?=\s|$)/u)?.[0];
-  return <details className="ly-stream-next"><summary>{openingSentence || 'Read next step'}</summary>{children}</details>;
+function StreamNext({ children }: { children: React.ReactNode }) {
+  // 3.1.1 (10 Dec 2026, the screenshot: "Read next step" folded on some cards and "Next: …" plain on others): one
+  // form on every card, the step whole.
+  return <div className="ly-stream-next">{children}</div>;
+}
+
+/** How many workstream cards a row holds (3.1.1): as many as fit at the card's least width, then fewer when that
+ *  fills the last row for at most one more row (nine cards that fit four across read 3 + 3 + 3, never 4 + 4 + 1). A
+ *  short last row that can't be avoided stretches its cards across the row, so no card trails alone beside a hole. */
+export function streamColumns(width: number, n: number, least: number, gap: number): number {
+  const fit = Math.max(1, Math.floor((width + gap) / (least + gap)));
+  if (n <= fit) return Math.max(1, n);
+  const empty = (c: number) => (c - (n % c)) % c;
+  let best = fit;
+  for (const c of [fit - 1, fit - 2]) if (c >= 2 && empty(c) < empty(best) && Math.ceil(n / c) <= Math.ceil(n / fit) + 1) best = c;
+  return best;
+}
+
+function useStreamColumns(n: number) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [cols, setCols] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const least = parseFloat(cs.getPropertyValue('--ly-stream-least')) * parseFloat(getComputedStyle(document.documentElement).fontSize) || 352;
+      const gap = parseFloat(cs.columnGap) || 12;
+      setCols(streamColumns(el.clientWidth, n, least, gap));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [n]);
+  return { ref, cols };
 }
 
 function Streams({ m, path }: { m: ProgressBlock; path: string }) {
   const dash = useDash();
   const [editing, setEditing] = useState<number | null>(null);
+  const grid = useStreamColumns(m.rows.length);
   // Live rows (p12-close-and-noise C): every project with the person's own next step in it, read again as the vault
   // changes, so a row named for a project never goes stale. Null while reading: rows show as typed until then.
   const revision = useApp((s) => s.revision);
@@ -921,7 +954,7 @@ function Streams({ m, path }: { m: ProgressBlock; path: string }) {
           </div>
         )
       )}
-      <ul className="ly-streams">
+      <ul className="ly-streams" ref={grid.ref} data-cols={grid.cols || undefined} style={grid.cols ? { ['--ly-stream-cols' as string]: grid.cols } : undefined}>
         {m.rows.map((r, k) => {
           // A row named for a project reads live (display only: the note's text stays as typed); any part the
           // project doesn't have falls back to the typed row.
@@ -946,7 +979,7 @@ function Streams({ m, path }: { m: ProgressBlock; path: string }) {
             }}
           >
             <RecordScope at={{ type: 'workstream', path, title: r.name }}>
-              <div className={`ly-stream-top${r.name.length + status.length > 34 ? ' is-long' : ''}`}>
+              <div className="ly-stream-top">
                 <Inline value={r.name} required label="Name" className="ly-stream-name" onSave={(v) => cell(r, c.name, v, `Renamed ${q(r.name)} to ${q(v)}.`)}>
                   <Words text={r.name} from={path} />
                 </Inline>
@@ -997,7 +1030,7 @@ function Streams({ m, path }: { m: ProgressBlock; path: string }) {
                   </span>
                 )}
                 {c.next >= 0 && (
-                  <StreamNext text={next}>
+                  <StreamNext>
                     {next && <span className="ly-faint">Next: </span>}
                     {nextLive ? (
                       <span title={liveTitle}>

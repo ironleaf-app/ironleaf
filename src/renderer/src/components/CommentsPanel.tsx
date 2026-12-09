@@ -20,14 +20,15 @@ const when = (iso: string) => {
 };
 
 /** What a screen reader hears for a thread (final2, 10 Dec 2026): the quote's first sentence, whole, not cut at 40
- *  characters mid-word; only a sentence that runs past 200 characters ends at a word with an ellipsis. */
+ *  characters mid-word; only a sentence that runs past 200 characters ends at a word, said as continuing (3.1.1: no dots,
+ *  t207). */
 function quoteLabel(quote: string): string {
   const flat = quote.replace(/\s+/g, ' ').trim();
   const end = flat.search(/[.!?](\s|$)/);
   const one = end >= 0 ? flat.slice(0, end + 1) : flat;
   if (one.length <= 200) return one;
   const cut = one.slice(0, 200);
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 120)).trimEnd()}…`;
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 120)).trimEnd()} (continues)`;
 }
 
 const initials = (name: string) =>

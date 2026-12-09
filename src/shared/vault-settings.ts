@@ -86,8 +86,12 @@ export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   yearlyTemplate: 'vault',
   // Pasting a web address as a titled link (3.1): how the person likes to write.
   pasteLinkTitles: 'personal',
-  // Life modules switched on (Wave 5): the person's, so they follow them to their other PCs.
-  modules: 'personal',
+  // Packs (life modules) switched on, with their parts: the vault's (3.1.1, 10 Dec 2026). They were the person's, kept
+  // in personal.json on each PC, and standalone Ironleaf has nothing that carries that file between PCs, so a new or
+  // reset PC opened a vault full of bills and meetings with every pack off. Now they follow the vault, pack by pack
+  // (two PCs switching different packs at once both keep theirs), and each PC's old list is brought in, switching
+  // packs on only, never off (movePacksIn).
+  modules: 'vault',
   // The calendar sync switch and the calendar chosen (8.9): the person's, so every PC keeps the same calendar.
   calendarSync: 'personal',
   calendarChosen: 'personal',
@@ -250,7 +254,7 @@ export function docText(doc: KeyedDoc): string {
 
 /** Whether entry `a` wins over `b`: a deliberate change over one brought in the first time, else the newer, else (the same
  *  moment on two PCs) the larger PC id, so every PC picks the same one. */
-export function wins(a: KeyedEntry, b: KeyedEntry): boolean {
+export function wins(a: Pick<KeyedEntry, 'at' | 'by' | 'moved'>, b: Pick<KeyedEntry, 'at' | 'by' | 'moved'>): boolean {
   if (!!a.moved !== !!b.moved) return !a.moved;
   if (a.at !== b.at) return a.at > b.at;
   return a.by > b.by;
@@ -328,6 +332,77 @@ function quietMergeDicts(a: QuietDict, b: QuietDict): QuietDict {
   return Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));
 }
 
+// ── Packs merge pack by pack (3.1.1, 10 Dec 2026) ──────────────────────────────────────────────────────────────────
+// Which packs are on (prefs.modules, src/shared/life-modules.ts ModuleSwitches: each pack on or off, with the parts
+// switched off) is the vault's. Kept under the one `modules` key as a dict of packs, each with its own time and PC, so two
+// PCs switching different packs at once both keep theirs, and a pack brought in from a PC's old list (moved) never
+// beats a pack someone switched on or off. A plain switches dict (no times) reads as changed at the key's own time.
+
+interface PackEntry {
+  on: boolean;
+  off?: string[];
+  at: number;
+  by: string;
+  moved?: true;
+}
+type PackDict = Record<string, PackEntry>;
+
+const PACK_ID = /^[a-z][a-z0-9-]{0,30}$/;
+const packParts = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && PACK_ID.test(x)))].slice(0, 30) : []);
+const sortedDict = <T>(d: Record<string, T>): Record<string, T> => Object.fromEntries(Object.keys(d).sort().map((k) => [k, d[k]]));
+
+function packDictFromValue(value: unknown, outer?: KeyedEntry): PackDict {
+  const out: PackDict = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const [id, e] of Object.entries(value as Record<string, unknown>).slice(0, 60)) {
+    if (!PACK_ID.test(id) || !e || typeof e !== 'object' || Array.isArray(e)) continue;
+    const x = e as Record<string, unknown>;
+    const stamped = typeof x.at === 'number' && Number.isFinite(x.at) && typeof x.by === 'string';
+    const moved = stamped ? x.moved === true : outer?.moved === true;
+    const off = packParts(x.off);
+    out[id] = { on: x.on === true, ...(off.length ? { off } : {}), at: stamped ? (x.at as number) : outer?.at ?? 0, by: stamped ? (x.by as string).slice(0, 80) : outer?.by ?? '', ...(moved ? { moved: true as const } : {}) };
+  }
+  return out;
+}
+
+/** The switches as the app reads them (prefs.modules): each pack on or off, with its parts off. */
+const packSwitches = (d: PackDict): Record<string, { on: boolean; off?: string[] }> => sortedDict(Object.fromEntries(Object.entries(d).map(([id, e]) => [id, { on: e.on, ...(e.off?.length ? { off: e.off } : {}) }])));
+
+function packMerge(a: PackDict, b: PackDict): PackDict {
+  const out: PackDict = {};
+  for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[id];
+    const y = b[id];
+    out[id] = !x ? y : !y ? x : wins(y, x) ? y : x;
+  }
+  return sortedDict(out);
+}
+
+/** The `modules` key's entry for a merged dict: stamped with its newest pack (moved only when every pack was). */
+function packKeyEntry(merged: PackDict, have: KeyedEntry | undefined, e: KeyedEntry): KeyedEntry {
+  const winners = Object.values(merged);
+  if (!winners.length) return have && wins(have, e) ? have : e;
+  const at = Math.max(...winners.map((w) => w.at));
+  const by = winners.filter((w) => w.at === at).map((w) => w.by).sort().pop() ?? '';
+  return { value: merged, at, by, ...(winners.every((w) => w.moved === true) ? { moved: true as const } : {}) };
+}
+
+/** A PC's own list of packs (from its personal.json, where they were kept before 3.1.1) brought into the vault's
+ *  settings: packs that list had on are switched on in the vault, marked as brought in, so a pack someone switched on or
+ *  off in the vault keeps that choice and a pack is never switched off by this. Two PCs bringing theirs in make the
+ *  union. Safe to run every time a vault opens: what is already in changes nothing. */
+export function movePacksIn(doc: KeyedDoc | null, kind: string, switches: unknown, at: number, by: string): { doc: KeyedDoc; taken: string[] } {
+  const incoming: PackDict = {};
+  for (const [id, e] of Object.entries(packDictFromValue(switches))) if (e.on) incoming[id] = { on: true, ...(e.off?.length ? { off: e.off } : {}), at, by, moved: true };
+  const base = doc ?? emptyDoc(kind);
+  if (!Object.keys(incoming).length) return { doc: base, taken: [] };
+  const merged = mergeDocs(base, { neuralvault: kind, format: 1, keys: { modules: { value: incoming, at, by, moved: true } } }, kind);
+  const now = packDictFromValue(merged.keys.modules?.value, merged.keys.modules);
+  const was = packDictFromValue(base.keys.modules?.value, base.keys.modules);
+  const taken = Object.keys(incoming).filter((id) => now[id]?.on && !was[id]?.on);
+  return { doc: merged, taken };
+}
+
 /** Two copies of a document made one, key by key (the order doesn't matter: merging A into B is merging B into A). */
 export function mergeDocs(a: KeyedDoc | null, b: KeyedDoc | null, kind = a?.neuralvault ?? b?.neuralvault ?? 'settings'): KeyedDoc {
   const out = emptyDoc(kind);
@@ -343,6 +418,11 @@ export function mergeDocs(a: KeyedDoc | null, b: KeyedDoc | null, kind = a?.neur
         const by = outer ? outer.by : winners.filter((w) => w.at === at).map((w) => w.by).sort().pop() ?? '';
         const moved = outer ? outer.moved === true : winners.every((w) => w.moved === true);
         out.keys[key] = { value: merged, at, by, ...(moved ? { moved: true as const } : {}) };
+        continue;
+      }
+      if (key === 'modules') {
+        const have = out.keys[key];
+        out.keys[key] = packKeyEntry(packMerge(have ? packDictFromValue(have.value, have) : {}, packDictFromValue(e.value, e)), have, e);
         continue;
       }
       const have = out.keys[key];
@@ -395,6 +475,25 @@ export function setValues(doc: KeyedDoc, values: Record<string, unknown>, at: nu
       changed.push(key);
       continue;
     }
+    if (key === 'modules' && value && typeof value === 'object' && !Array.isArray(value)) {
+      // Only the packs that changed get the time and this PC; a pack not in the list is left as the vault has it (a PC
+      // that hasn't seen another's newest switch never switches it back: settings.ts sends only the packs changed).
+      const have = next.keys[key];
+      const old = packDictFromValue(have?.value, have);
+      const want = packDictFromValue(value);
+      const nextDict: PackDict = { ...old };
+      let touched = false;
+      for (const [id, w] of Object.entries(want)) {
+        const o = old[id];
+        if (o && o.on === w.on && sameValue(o.off ?? [], w.off ?? [])) continue;
+        nextDict[id] = { on: w.on, ...(w.off?.length ? { off: w.off } : {}), at, by };
+        touched = true;
+      }
+      if (!touched) continue;
+      next.keys[key] = { value: sortedDict(nextDict), at, by };
+      changed.push(key);
+      continue;
+    }
     const have = next.keys[key];
     if (have && sameValue(have.value, value)) continue;
     next.keys[key] = { value, at, by };
@@ -411,6 +510,10 @@ export function docValues(doc: KeyedDoc | null): Record<string, unknown> {
       if (isQuietDict(e.value)) out[k] = quietListFromDict(e.value);
       else if (Array.isArray(e.value)) out[k] = (e.value as unknown[]).filter((x): x is string => typeof x === 'string').map(quietClean).filter((c) => c && quietLower(c) !== inbox);
       else out[k] = e.value;
+      continue;
+    }
+    if (k === 'modules') {
+      out[k] = packSwitches(packDictFromValue(e.value, e));
       continue;
     }
     out[k] = e.value;
@@ -528,7 +631,7 @@ export function joinState(name: string, local: unknown, vault: Record<string, un
 
 /** Settings › Files and links' plain words for where things are kept. */
 export const HOME_WORDS: Record<SettingHome, { title: string; words: string }> = {
-  vault: { title: 'In the vault', words: 'Its folders and links, Today’s sections, the side bar’s order, bookmarks, views, the graph and the timeline, templates and suggestions put away. Every PC that opens it shows the same.' },
+  vault: { title: 'In the vault', words: 'Its folders and links, the packs switched on, Today’s sections, the side bar’s order, bookmarks, views, the graph and the timeline, templates and suggestions put away. Every PC that opens it shows the same.' },
   personal: { title: 'Yours', words: 'The look, text size, the editor and your keys.' },
   pc: { title: 'This PC only', words: 'The window’s size, open tabs, project folders, the model chosen, file recovery and the microphone.' },
 };

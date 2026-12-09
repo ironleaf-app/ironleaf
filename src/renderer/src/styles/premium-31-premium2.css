@@ -1,0 +1,100 @@
+/* Ironleaf 3.1.1 premium polish, round 2 (10 Dec 2026). The owner: "just different sizes everywhere.. things pushed
+   out.. clutter.. highlighted areas with no padding.. we are starting to look like an absolutely polished app... just
+   need that extra effort." Judged in the built app at the 90% base size, at 1375, 1920 and 3440, light and dark.
+   Loaded before kit.css, so every rule is scoped under .app to hold its place whatever the order. Tokens only. */
+
+/* ── 1. A project's head: the standing line whole under the window's top bar ─────────────────────────────────────── */
+/* The head sticks at minus the hero's height, measured (ProjectPage.tsx sets --pj-stick-y to the standing line's own
+   offset, the hero's margins included), with a step of the head's background above the line: it never slides under. */
+.app .pj-stickhead:has(> .nv-hero[data-look='31']) { top: calc(var(--space-2) - var(--pj-stick-y, calc(var(--pj-hero-h, 0px) + var(--space-3)))); }
+
+/* Its background runs to the scroller's edges (the scroller clips it): cards scrolling under the head showed their
+   shadows and corners in the gutters beside it, an empty box drawn round the standing line and the tabs. */
+.app .pj-stickhead::before {
+  content: '';
+  position: absolute;
+  inset: 0 -100vw;
+  z-index: -1;
+  background: var(--bg);
+  pointer-events: none;
+}
+/* Stuck, the hero sits above the window's top and its deep shadow fell over the standing line and the tabs: a grey
+   smudge across the top and the outline of an empty box around them. Stuck, the hero drops its shadow. */
+.app .pj-stickhead:has(> .nv-hero[data-look='31']) { container-type: scroll-state; }
+@container scroll-state(stuck: top) {
+  .app .pj-page .vpage.wide.pj-folio > .pj-stickhead > .nv-hero[data-look='31'] { box-shadow: none; }
+}
+
+/* ── 2. The Overview's blocks: balanced columns (ovMasonry.ts) ───────────────────────────────────────────────────── */
+/* Each block keeps its own height on a 4 px row grid and drops into the shortest column; People, last, fills the
+   shortest one. */
+.app .pj-page .pj-ov.pj-ov.is-roomy {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--pane-gap);
+}
+/* Four across on the widest windows (six across stood one row of cards with holes under the short ones: Waiting on
+   others holds a line a person, Decisions whole paragraphs). Four lets the short ones share a column. */
+@container pjov (inline-size >= 140rem) {
+  .app .pj-page .pj-ov.pj-ov.is-roomy { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container pjov (inline-size < 70rem) {
+  .app .pj-page .pj-ov.pj-ov.is-roomy { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.app .pj-page .pj-ov.pj-ov[data-masonry='1'] {
+  grid-auto-rows: var(--space-1);
+  row-gap: 0;
+  align-items: start;
+}
+.app .pj-page .pj-ov.is-roomy > .pj-ov-block:not(.pj-ov-people) { min-width: 0; }
+/* People in a column is a card like the others (it stood bare as the strip across the foot). */
+.app .pj-page .pj-ov.pj-ov.is-roomy[data-masonry='1'] > .pj-ov-people {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--pane-radius);
+  background: var(--bg-raised, var(--bg));
+  box-shadow: var(--card-31-shadow);
+}
+
+/* ── 3. The Projects list: one column each for health and the count, the left edge shared ─────────────────────── */
+/* The health word sat wherever the count's length left it ("At risk" at six different places down the list), the
+   ring (34 px) pushed its row's name 8 px right of the tile rows' names, and a long next step was cut mid-word. */
+.app .trow.pj-row31 > :is(.pj-ring, .gtile) { flex: none; width: 2.125rem; height: 2.125rem; }
+.app .trow.pj-row31 > .gtile { border-radius: var(--r-3); }
+.app .trow.pj-row31 > :is(button:has(> .pill), .pill) { flex: none; min-width: 4.5rem; text-align: right; }
+.app .trow.pj-row31 > .meta { flex: none; min-width: 15rem; text-align: right; }
+.app .trow.pj-row31 .pj-row31-next { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.4; }
+
+/* ── 4. A project card on the Board: the due day left, the task count right, on every card ──────────────────────── */
+/* The two wrapped onto two lines on some cards and sat side by side, unaligned, on others. */
+.app .bcard.pj-b31 .tags { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--space-2); }
+.app .bcard.pj-b31 .tags > .ln-count { grid-column: 2; justify-self: end; }
+
+/* ── 5. Tasks' numbers: the number over its words on every tile ─────────────────────────────────────────────────── */
+/* "3006 no date" broke onto two lines beside four tiles holding one: one shape for all five. */
+.app .tk31-stat { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: center; gap: var(--space-1); }
+
+/* ── 6. A person's Overview: the project Overview's balanced columns, and its pill tabs ─────────────────────────── */
+.app .w2b-person .pp-ov[data-masonry='1'] { display: grid; grid-auto-rows: var(--space-1); row-gap: 0; align-items: start; columns: auto; }
+.app .w2b-person .pt-bar[role='tablist'] {
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  mask-image: none;
+}
+.app .w2b-person .pt-bar[role='tablist'] .pt-tab {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--r-3);
+  box-shadow: none;
+  font-size: var(--fs-small);
+}
+.app .w2b-person .pt-bar[role='tablist'] .pt-tab:hover { background: var(--bg-soft); }
+.app .w2b-person .pt-bar[role='tablist'] .pt-tab.is-on { background: var(--text-strong); color: var(--bg); box-shadow: none; }
+.app .w2b-person .pt-bar[role='tablist'] .pt-count {
+  display: inline-grid; place-items: center; min-width: 1.25rem; margin-left: var(--space-1); padding: 0 var(--space-1);
+  border-radius: var(--r-2); background: color-mix(in oklab, var(--text-muted) 14%, transparent);
+  font-size: var(--fs-xs); font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.app .w2b-person .pt-bar[role='tablist'] .pt-tab.is-on .pt-count { color: inherit; background: color-mix(in oklab, var(--bg) 18%, transparent); }
+

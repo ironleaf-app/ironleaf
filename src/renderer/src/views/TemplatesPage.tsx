@@ -309,10 +309,11 @@ explains the obvious. The how-to stays. */}
           icon="template"
           stats={templates.length ? (
             // A kind's tile shows your templates of that kind (final2, 10 Dec 2026: pressed while the Gallery showed, it
-            // changed a filter the Gallery does not read, so nothing happened).
+            // changed a filter the Gallery does not read, so nothing happened). It shows when its filter is on (3.1.1, 10 Dec
+            // 2026): with every template one kind, pressing it changed no row and the tile gave no sign it had taken.
             <RoomStats
               label="Templates by kind"
-              items={GROUPS.filter((g) => counts[g.id] > 0).map((g) => ({ n: counts[g.id], label: g.label, tone: TEMPLATE_TONE[g.id], run: () => (mode === 'yours' ? setFilter(filter === g.id ? 'all' : g.id) : (setMode('yours'), setFilter(g.id))), title: `Show ${g.label.toLowerCase()} templates` }))}
+              items={GROUPS.filter((g) => counts[g.id] > 0).map((g) => ({ n: counts[g.id], label: g.label, tone: TEMPLATE_TONE[g.id], pressed: mode === 'yours' && filter === g.id, run: () => (mode === 'yours' ? setFilter(filter === g.id ? 'all' : g.id) : (setMode('yours'), setFilter(g.id))), title: `Show ${g.label.toLowerCase()} templates` }))}
             />
           ) : undefined}
           title="Templates"

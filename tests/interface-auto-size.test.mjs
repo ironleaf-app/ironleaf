@@ -31,11 +31,26 @@ test('the width factor: 1 up to 1280, 1.15 at 1920, 1.3 at 3440 and wider, strai
   assert.equal(S.autoFactor('wide'), 1);
 });
 
-test('the window zoom keeps the chosen size and multiplies it only when Grow with the window is on', () => {
-  assert.equal(S.windowZoom(1, true, 3440), 1.3);
-  assert.equal(S.windowZoom(1.25, true, 1920), 1.44);
-  assert.equal(S.windowZoom(1.25, false, 3440), 1.25);
-  assert.equal(S.windowZoom(0.87, true, 1280), 0.9, 'an odd saved size goes to the nearest of the six first');
+// 3.1.1 (10 Dec 2026): 90% is the new 100%. Every chosen size is drawn on a 0.9 base (BASE_SIZE), so each pinned zoom
+// below is the old value times 0.9; the label kept in the preferences does not change.
+test('the window zoom keeps the chosen size on the 90% base and multiplies it only when Grow with the window is on', () => {
+  assert.equal(S.BASE_SIZE, 0.9);
+  assert.equal(S.windowZoom(1, false, 800), 0.9, '"100%" draws what 90% used to');
+  assert.equal(S.windowZoom(1.1, false, 800), 0.99, '"110%" draws what 99% used to');
+  assert.equal(S.windowZoom(1, true, 3440), 1.17);
+  assert.equal(S.windowZoom(1.25, true, 1920), 1.29);
+  assert.equal(S.windowZoom(1.25, false, 3440), 1.13);
+  assert.equal(S.windowZoom(0.87, true, 1280), 0.81, 'an odd saved size goes to the nearest of the six first');
+});
+
+test('a saved choice keeps its label: 100% stays 100% in the preferences and in Settings', () => {
+  assert.equal(S.mergePrefs(S.DEFAULT_PREFS, { zoom: 1 }).zoom, 1);
+  assert.equal(S.sizeWords(1), '100%');
+  assert.equal(S.DEFAULT_PREFS.zoom, 1);
+});
+
+test('body text stays at 12 px or more at 100% on a 1280 window (--fs-body is 15)', () => {
+  assert.ok(15 * S.windowZoom(1, true, 1280) >= 12);
 });
 
 test('Grow with the window is on by default and only a real true/false changes it', () => {

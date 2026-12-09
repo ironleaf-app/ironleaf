@@ -200,7 +200,7 @@ button.rm-tile:hover { border-color: var(--border-strong); }
 .rm-today-amount { flex: none; font-size: var(--fs-small); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 
 /* ── The record form ─────────────────────────────────────────────────────────────────────────────────────────────── */
-.rf-dialog { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column; padding: 22px var(--space-5) 18px; }
+.rf-dialog { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 12vh - 24px); display: flex; flex-direction: column; padding: 22px var(--space-5) 18px; }
 .rf-head { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4); }
 .rf-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-4); color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
 .rf-head h2 { margin: var(--space-0) 0 var(--space-0); font-size: var(--fs-card); font-weight: 650; }

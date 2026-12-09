@@ -23,7 +23,9 @@ export const ROOTS = [
 // (src/main/design-export/xlsx.ts), which writes with JSZip, so its Node build's zip and temp-file packages stay out.
 const NOT_SHIPPED = { exceljs: ['archiver', 'unzipper', 'tmp'], 'tesseract.js': ['opencollective-postinstall', 'idb-keyval', 'zlibjs'] };
 // Compatible with distribution under AGPL-3.0-or-later (permissive, or weak copyleft kept file-level).
-export const COMPATIBLE = /^(MIT|ISC|BSD-2-Clause|BSD-3-Clause|Apache-2\.0|0BSD|OFL-1\.1|Unlicense|CC0-1\.0|BlueOak-1\.0\.0|Python-2\.0|PSF-2\.0|Zlib|MPL-2\.0|\(MPL-2\.0 OR Apache-2\.0\)|\(MIT OR Apache-2\.0\)|\(Apache-2\.0 OR MIT\)|\(MIT OR CC0-1\.0\)|\(BSD-2-Clause OR MIT OR Apache-2\.0\)|\(MIT AND Zlib\)|\(MIT OR GPL-3\.0-or-later\)|\(MIT AND BSD-3-Clause\)|\(WTFPL OR MIT\)|LGPL-3\.0-or-later|AGPL-3\.0-or-later|GPL-3\.0-or-later)$/;
+// A choice of licences is taken under the compatible one: elkjs (Mermaid 12's layout engine) is EPL-2.0 OR
+// GPL-3.0-or-later, used under GPL-3.0-or-later (3.1.1, 10 Dec 2026).
+export const COMPATIBLE = /^(MIT|ISC|BSD-2-Clause|BSD-3-Clause|Apache-2\.0|0BSD|OFL-1\.1|Unlicense|CC0-1\.0|BlueOak-1\.0\.0|Python-2\.0|PSF-2\.0|Zlib|MPL-2\.0|\(MPL-2\.0 OR Apache-2\.0\)|\(MIT OR Apache-2\.0\)|\(Apache-2\.0 OR MIT\)|\(MIT OR CC0-1\.0\)|\(BSD-2-Clause OR MIT OR Apache-2\.0\)|\(MIT AND Zlib\)|\(MIT OR GPL-3\.0-or-later\)|\(MIT AND BSD-3-Clause\)|\(WTFPL OR MIT\)|LGPL-3\.0-or-later|AGPL-3\.0-or-later|GPL-3\.0-or-later|EPL-2\.0 OR GPL-3\.0-or-later)$/;
 
 export function collect() {
   const found = new Map();

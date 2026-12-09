@@ -50,3 +50,10 @@
 .pt-find .pt-find-box::-webkit-search-cancel-button { display: none; }
 .pt-find .pt-find-n { font-size: var(--fs-small); color: var(--text-muted); white-space: nowrap; }
 .pt-find .pt-find-x { height: 28px; }
+
+/* One row, never two (3.1.1, 10 Dec 2026): the tabs that do not fit fold into a last "More" tab (PageTabs.tsx). A
+   folded tab stays drawn so it can be measured, out of the flow and unseen; More stands the same way until needed. */
+.pt-bar[role="tablist"] { position: relative; }
+.pt-bar[role="tablist"] > .pt-tab.is-over { position: absolute; inset-inline-start: 0; top: 0; visibility: hidden; pointer-events: none; }
+.pt-bar[role="tablist"] > .pt-more { display: inline-flex; align-items: center; gap: var(--space-1); }
+.pt-bar[role="tablist"] > .pt-more .pt-more-chev { flex: none; opacity: .7; }

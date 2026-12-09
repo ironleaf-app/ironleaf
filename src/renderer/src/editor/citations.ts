@@ -3,7 +3,7 @@
 // note cites, in Live Preview and Reading. src/shared/citations.ts reads the files; nothing is looked up on the web.
 
 import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
-import { Annotation, StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
+import { Annotation, StateField, type EditorState, type Extension, type Range, type Text as DocText } from '@codemirror/state';
 import { Decoration, EditorView, hoverTooltip, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { bibliography, bibParts, CITATION, libraryFrom, parseCitation, shortCite, type Reference } from '../../../shared/citations';
 
@@ -219,9 +219,22 @@ function wordsOf(inner: string): { words: string; known: boolean } | null {
   return { words: cites.map((c) => shortCite(library.get(c.key), c.key, c.locator)).join('; '), known: cites.every((c) => library.has(c.key)) };
 }
 
+/** Whether a note has a bibliography block or a citation at all (3.1.1 speed): most notes have neither, and they skip the
+ *  line-by-line walk, the whole-note copy and the reference files' read. */
+const BIB_OPEN = /^\s*```bibliography\s*$/i;
+function hasBibliography(doc: DocText): boolean {
+  for (const line of doc.iterLines()) if (BIB_OPEN.test(line)) return true;
+  return false;
+}
+function citesAnything(doc: DocText): boolean {
+  for (const line of doc.iterLines()) if (line.includes('[@') || BIB_OPEN.test(line)) return true;
+  return false;
+}
+
 function bibBlocks(state: EditorState): DecorationSet {
-  const out: Range<Decoration>[] = [];
   const doc = state.doc;
+  if (!hasBibliography(doc)) return Decoration.none;
+  const out: Range<Decoration>[] = [];
   const text = doc.toString();
   const sel = state.selection.main;
   for (let n = 1; n <= doc.lines; n++) {
@@ -260,9 +273,23 @@ export function citations(): Extension {
         this.off = onLibrary(() => queueMicrotask(() => {
           if (view.dom.isConnected) view.dispatch({ annotations: libraryRead.of(true) });
         }));
-        void loadLibrary();
+        // The reference files are read when the note cites something (or gains a citation), not for every note opened:
+        // reading them walks the whole notes folder (3.1.1 speed). Typing "[@" asks for them through the suggestions.
+        this.asked = citesAnything(view.state.doc);
+        if (this.asked) void loadLibrary();
       }
+      private asked = false;
       update(u: ViewUpdate) {
+        if (!this.asked && u.docChanged) {
+          // Only the lines just typed in are looked at, so a keystroke never walks the whole note.
+          u.changes.iterChangedRanges((_fa, _ta, from, to) => {
+            if (this.asked) return;
+            const a = u.state.doc.lineAt(from);
+            const text = u.state.doc.sliceString(a.from, u.state.doc.lineAt(to).to);
+            if (text.includes('[@') || /^\s*```bibliography/im.test(text)) this.asked = true;
+          });
+          if (this.asked) void loadLibrary();
+        }
         if (u.docChanged || u.viewportChanged || u.selectionSet || u.transactions.some((t) => t.reconfigured || t.annotation(libraryRead))) this.decorations = this.build(u.view);
       }
       build(view: EditorView): DecorationSet {

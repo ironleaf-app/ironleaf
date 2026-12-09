@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { prefs } from './store';
-import { activeTab, defaultWorkspace, open as openPlace, restore, showTabs, withoutPrivate, type ViewType, type Workspace } from './workspace';
+import { activeTab, defaultWorkspace, groups, open as openPlace, restore, showTabs, withoutPrivate, type ViewType, type Workspace } from './workspace';
 import { POPOUT } from '../lib/popout';
 
 let ws: Workspace = defaultWorkspace();
@@ -26,10 +26,39 @@ export function useWorkspace(): Workspace {
   );
 }
 
+/**
+ * Focus leaves a page before the page goes (3.1.1 speed, 10 Dec 2026). A click on a list row focuses the row, and
+ * when the page holding it is taken down with the focus still inside, Chromium settles the focus in the middle of
+ * React's removal and works out the whole page's styles again there and then, half-changed. Opening a note from the
+ * Notes list spent a third of its time doing that. Let go here, before anything changes, it costs nothing: the
+ * focus ends on the page body either way, and the new page takes it as it always did (the editor, or its heading).
+ * A box or editor being typed in keeps its caret unless another kind of page takes its place.
+ */
+function releaseLeavingFocus(prev: Workspace, next: Workspace): void {
+  if (typeof document === 'undefined') return;
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || active === document.body || !active.closest('.page-top')) return;
+  // Words being written keep their caret while the same kind of page stays (a rename moves the tab's path with the
+  // caret in the note); they let go only when another kind of page takes the place, as a note going back to a list.
+  const typing = active.isContentEditable || active.matches('input, textarea, select');
+  const id = active.closest<HTMLElement>('section.group[data-group]')?.dataset.group;
+  if (!id) return;
+  const shown = (w: Workspace) => {
+    const g = groups(w.root).find((x) => x.id === id);
+    return g ? (g.tabs.find((t) => t.id === g.active) ?? g.tabs[0]) : undefined;
+  };
+  const before = shown(prev);
+  const after = shown(next);
+  if (!before) return;
+  if (!after || after.id !== before.id || after.type !== before.type) active.blur();
+  else if (!typing && after.path !== before.path) active.blur();
+}
+
 export function setWorkspace(next: Workspace | ((w: Workspace) => Workspace)): void {
   const value = typeof next === 'function' ? next(ws) : next;
   if (value === ws) return;
   const prev = ws;
+  releaseLeavingFocus(prev, value);
   ws = value;
   for (const fn of listeners) fn();
   for (const fn of changeListeners) fn(prev, value);

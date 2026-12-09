@@ -59,6 +59,7 @@ import { namedFiles, type DeliveredFile } from '../../../../shared/agent-files';
 import { projectWhere, type RemoteProblem } from '../../../../shared/project-folder';
 
 import type { FolioSection } from './memory';
+import { useOvMasonry } from './ovMasonry';
 import { meetingMenu, showRowMenu } from '../../components/rowMenus';
 
 /** One open question asked in the project's meetings (step 1's Questions, step 2 lists them): what was asked,
@@ -996,8 +997,8 @@ function WentByAsk({ index, today, detail }: { index: number; today: number; det
   return (
     <span className="pj-ask" title={detail}>
       <span className="pj-ask-q">Did it happen?</span>
-      <button type="button" className="btn quiet" style={{ height: 28 }} onClick={() => void line.change(index, { status: 'Happened' })}>It happened</button>
-      <button type="button" className="btn quiet" style={{ height: 28 }} onClick={() => void line.change(index, { when: isoDay(today) })}>Not yet</button>
+      <button type="button" className="btn quiet pj-ask-btn" onClick={(e) => (e.stopPropagation(), void line.change(index, { status: 'Happened' }))}>It happened</button>
+      <button type="button" className="btn quiet pj-ask-btn" onClick={(e) => (e.stopPropagation(), void line.change(index, { when: isoDay(today) }))}>Not yet</button>
     </span>
   );
 }
@@ -1013,7 +1014,7 @@ function KeyDateRow({ ctx, m, wentBy }: { ctx: TabsCtx; m: HubMilestone; wentBy?
   const isToday = m.day === today;
   return (
     <div className="trow compact" data-item={`dates:${index}`} data-milestone={m.id} role="button" tabIndex={0} aria-label={plain(m.what)} title={`${plain(m.what)} (open it)`} onClick={openUnlessEditing(ctx.go(m.ref, m.what))} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); ctx.go(m.ref, m.what)(); } }}>
-      <span style={{ fontSize: 13, fontWeight: 700, flex: 'none' }}>
+      <span className="pj-kd-day">
         <InlineDate value={m.when} label="Date" placeholder="+ Date" quiet={!m.when} onSave={(when) => line.change(index, { when })}>
           {m.day !== undefined ? (isToday ? 'Today' : shortDay(m.day, today)) : undefined}
         </InlineDate>
@@ -1072,7 +1073,7 @@ export function WhatsNextSection({ ctx }: { ctx: TabsCtx }) {
       <div className="card tklist" data-item-card="next" style={{ padding: '8px 20px', marginTop: 12 }}>
         {mine.length === 0 ? (
           // Every open step is with someone else: one quiet pointer, never an apology.
-          <p className="pj-faint" style={{ fontSize: 14, margin: '12px 0' }}>Every step is with someone else. <button type="button" className="w2a-tilelink" style={{ marginLeft: 6 }} onClick={() => ctx.goSection('waiting')}>Waiting on others <Icon name="forward" size={12} /></button></p>
+          <p className="pj-faint pj-tab-line">Every step is with someone else. <button type="button" className="w2a-tilelink" style={{ marginLeft: 6 }} onClick={() => ctx.goSection('waiting')}>Waiting on others <Icon name="forward" size={12} /></button></p>
         ) : (
           <>
             {shown.map((a) => (a.ref.kind === 'next' ? <StepRow key={a.id} ctx={ctx} index={a.ref.index} what={p.next[a.ref.index].what} who={p.next[a.ref.index].who} when={p.next[a.ref.index].when} done={false} people={people} /> : <ElsewhereRow key={a.id} ctx={ctx} action={a} />))}
@@ -1455,7 +1456,7 @@ export function NotesSection({ ctx }: { ctx: TabsCtx }) {
       </div>
       <div className="card" data-item-card="files" style={{ padding: '8px 20px', marginTop: 12 }}>
         {kept.length === 0 ? (
-          <p className="pj-faint" style={{ fontSize: 14, margin: '12px 0' }}>{files === undefined ? 'Reading the folder…' : 'Nothing here yet.'}</p>
+          <p className="pj-faint pj-tab-line">{files === undefined ? 'Reading the folder…' : 'Nothing here yet.'}</p>
         ) : (
           <>
             {fresh.length > 0 && <div className="glabel" style={{ paddingTop: 8 }}>This week</div>}
@@ -1490,7 +1491,7 @@ export function NotesSection({ ctx }: { ctx: TabsCtx }) {
         <div className="card" style={{ padding: '14px 18px', marginTop: 16 }}>
           <div className="w2a-tilehead"><h3>Your notes</h3></div>
           <Inline value={p.notes} multiline label="Your notes" placeholder="Your own notes on this project: they’re kept word for word…" onSave={(v) => edit({ kind: 'set', field: 'notes', value: v })}>
-            <div className="markdown" style={{ fontSize: 14 }} dangerouslySetInnerHTML={{ __html: renderMarkdown(p.notes, { from: ctx.path }) }} />
+            <div className="markdown pj-tab-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(p.notes, { from: ctx.path }) }} />
           </Inline>
         </div>
       )}
@@ -1501,7 +1502,7 @@ export function NotesSection({ ctx }: { ctx: TabsCtx }) {
             <div className="card" key={`${x.i}:${x.heading}`} style={{ padding: '14px 18px', marginTop: 12 }}>
               <div className="w2a-tilehead"><h3>{x.heading}</h3></div>
               <Inline value={x.body} multiline label={x.heading} placeholder="Nothing written here yet…" onSave={(body) => edit({ kind: 'extra', index: x.i, body })}>
-                <div className="markdown" style={{ fontSize: 14 }} dangerouslySetInnerHTML={{ __html: renderMarkdown(x.body, { from: ctx.path }) }} />
+                <div className="markdown pj-tab-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(x.body, { from: ctx.path }) }} />
               </Inline>
             </div>
           ))}
@@ -1815,7 +1816,7 @@ export function KeyDatesSection({ ctx }: { ctx: TabsCtx }) {
     >
       <div className="card" data-item-card="dates" style={{ padding: '8px 20px' }}>
         {wentBy.size > 0 && (
-          <p className="pj-faint" style={{ fontSize: 14, margin: '12px 0' }}>{wentBy.size === 1 ? '1 date went by. Did it happen?' : `${wentBy.size} dates went by. Did they happen?`}</p>
+          <p className="pj-faint pj-tab-line">{wentBy.size === 1 ? '1 date went by. Did it happen?' : `${wentBy.size} dates went by. Did they happen?`}</p>
         )}
         {asked.map((m) => (
           <KeyDateRow key={m.id} ctx={ctx} m={m} wentBy={wentBy.get(itemKey(m.ref))} />
@@ -1876,16 +1877,33 @@ function OvNextRow({ ctx, action: a }: { ctx: TabsCtx; action: HubAction }) {
 function OvDateRow({ ctx, m, wentBy }: { ctx: TabsCtx; m: HubMilestone; wentBy?: string }) {
   const { canEdit } = useEditor();
   const index = m.ref.kind === 'date' ? (m.ref as { index: number }).index : -1;
-  // A gone-by date's question drops under its words in a narrow column, never squeezing them.
-  const wrap = wentBy !== undefined && canEdit && index >= 0;
+  // 3.1.1 (10 Dec 2026, the screenshot: some rows put day, words and "Went by" on one line, others stacked, and
+  // the question floated at a different offset each time): one anatomy. The day in its fixed column with "Went by"
+  // under it; the words; a gone-by date's question and answers always on the line under the words.
+  const ask = wentBy !== undefined;
   return (
-    <div className="trow compact" style={wrap ? { flexWrap: 'wrap' } : undefined}>
-      <span className="meta" style={{ flex: 'none' }}>{m.day === undefined ? '' : m.day === ctx.today ? 'Today' : shortDay(m.day, ctx.today)}</span>
-      <button type="button" className="t clip-2 pj-ov-open" onClick={ctx.go(m.ref, m.what)} title={plain(m.what)}>
+    <OvDated day={m.day === undefined ? '' : m.day === ctx.today ? 'Today' : shortDay(m.day, ctx.today)} mark={ask ? <span className="tag is-plain is-attention" title={`${wentBy}. Open it to confirm.`}>Went by</span> : undefined} sub={ask && canEdit && index >= 0 ? <WentByAsk index={index} today={ctx.today} detail={wentBy!} /> : undefined}>
+      <button type="button" className="t pj-ov-open" onClick={ctx.go(m.ref, m.what)} title={plain(m.what)}>
         {plain(m.what)}
       </button>
-      {wentBy !== undefined && <span className="tag is-plain is-attention" title={`${wentBy}. Open it to confirm.`}>Went by</span>}
-      {wrap && <WentByAsk index={index} today={ctx.today} detail={wentBy!} />}
+    </OvDated>
+  );
+}
+
+/** One dated row on the Overview (3.1.1): the day in a fixed column, so every row's words start at the same edge
+ *  ("21 Oct" and "27 to 29 Oct 2026" alike, the longer one wrapping inside its column), the words at body size, and
+ *  an optional line under them. Key dates, updates and decisions all read this way. */
+function OvDated({ day, mark, sub, children }: { day: string; mark?: ReactNode; sub?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="trow compact pj-ov-dated">
+      <span className="meta pj-ov-day">
+        {day}
+        {mark}
+      </span>
+      <span className="pj-ov-body">
+        {children}
+        {sub && <span className="pj-ov-sub">{sub}</span>}
+      </span>
     </div>
   );
 }
@@ -1912,8 +1930,12 @@ export function OverviewSection({ ctx, shown = true }: { ctx: TabsCtx; /** Wheth
   const fills = useRoomy('(min-width: 2300px) and (min-height: 1250px)');
   const more = useRef<HTMLDivElement>(null);
   usePanesMark(more, roomy && fills && shown);
-  const cap = roomy ? 50 : 3;
+  // 3.1.1 (10 Dec 2026): a roomy window shows six rows a block, then All N, never a block scrolling inside itself
+  // (the screenshots: a scrollbar in every card read as clutter). The cards grow to their rows instead.
+  const cap = roomy ? 6 : 3;
   const latestUpdates = updates.slice(-cap).reverse();
+  // Key dates (3.1.1): every gone-by date asks, then coming dates up to the block's rows (two at least).
+  const comingCap = Math.max(2, cap - kd.asked.length);
   const risks = useMemo(() => openRisksRanked(p), [p]);
   const names = useMemo(() => [...ctx.hub.people].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name)), [ctx.hub]);
   const counts = useMemo(() => tabCounts(ctx, byPath), [ctx, byPath]);
@@ -1924,45 +1946,87 @@ export function OverviewSection({ ctx, shown = true }: { ctx: TabsCtx; /** Wheth
       </button>
     ) : null;
   const waitingCount = ctx.hub.waiting.reduce((n, g) => n + g.items.length, 0);
+  // 3.1.1 (10 Dec 2026): balanced columns. Each block keeps its own height in the shortest column, and a block ending
+  // its column short takes up to EXTRA more of its own rows (ovMasonry.ts), so no card ends in a tall hole.
+  const EXTRA = 8;
+  const ovRef = useRef<HTMLDivElement>(null);
+  const allUpdates = useMemo(() => updates.toReversed(), [updates]);
+  const dataKey = [cap, mine.length, ctx.hub.waiting.length, kd.asked.length, kd.coming.length, updates.length, decisions.length, risks.length, names.length].join(':');
+  const fill = useOvMasonry(ovRef, shown, dataKey);
+  // A block may also give back rows down to three (its All N stays), when it alone stands longest.
+  const extra = (block: string, left: number, base: number) => ({ 'data-ov': block, 'data-more': Math.max(0, Math.min(EXTRA, left)), 'data-less': Math.max(0, base - 3) });
+  const plus = (block: string) => fill[block] ?? 0;
+  const waitRow = (g: HubWaiting) => {
+    const late = g.items.filter((a) => !a.done && a.due !== undefined && a.due < ctx.today).length;
+    return (
+      <button type="button" key={g.person} className="trow compact pj-ov-wait" onClick={() => ctx.goSection('waiting')} title={`${g.person}: open Waiting on others`}>
+        <Avatar name={g.person} />
+        <span className="t clip">{g.person}</span>
+        <span className="meta" style={{ marginLeft: 'auto' }}>
+          {g.items.length} open{late > 0 ? ` · ${late} late` : ''}
+        </span>
+      </button>
+    );
+  };
+  const updateRow = (u: (typeof updates)[number]) => (
+    <OvDated key={u.i} day={u.date ? niceDate(u.date) : ''}>
+      <button type="button" className="t clip-2 pj-ov-open" onClick={ctx.go({ kind: 'update', index: u.i }, u.what)} title={plain(u.what)}>
+        <Words text={u.what} from={ctx.path} />
+      </button>
+    </OvDated>
+  );
+  const decisionRow = (d: (typeof decisions)[number]) =>
+    'item' in d ? (
+      <OvDated key={d.path + ':' + d.item.line} day={niceDate(d.date)} sub={<span className="meta"><MeetingLink path={d.path}>{d.meeting}</MeetingLink></span>}>
+        <button type="button" className="t clip-2 pj-ov-open" onClick={(e) => void openMeetingPassage(d.path, 'decisions', d.item, A.whereOf(e))} title={d.item.text}>{d.item.text}</button>
+      </OvDated>
+    ) : (
+      <OvDated key={d.i} day={d.date ? niceDate(d.date) : ''}>
+        <button type="button" className="t clip-2 pj-ov-open" onClick={ctx.go({ kind: 'decision', index: d.i }, d.what)} title={plain(d.what)}>
+          <Words text={d.what} from={ctx.path} />
+        </button>
+      </OvDated>
+    );
+  const riskRow = (r: (typeof risks)[number]) => {
+    const tail = splitRiskTail(r.what);
+    const level = r.level ?? tail.level ?? '';
+    return (
+      <div className="trow compact" key={r.i}>
+        <button type="button" className="t clip-2 pj-ov-open" onClick={ctx.go({ kind: 'risk', index: r.i }, tail.what)} title={plain(tail.what)}>
+          <Words text={tail.what} from={ctx.path} />
+        </button>
+        {level && <span className="meta" style={{ marginLeft: 'auto' }}>{level}</span>}
+      </div>
+    );
+  };
   return (
     <>
-    <div className={`pj-ov${roomy ? ' is-roomy' : ''}`}>
-      <section className="pj-ov-block" aria-label="Your next">
+    <div ref={ovRef} className={`pj-ov${roomy ? ' is-roomy' : ''}`}>
+      <section className="pj-ov-block" aria-label="Your next" {...extra('next', mine.length - cap, Math.min(cap, mine.length))}>
         <h2>Your next</h2>
         {mine.length === 0 ? (
           <p className="pj-faint">{waitingCount > 0 ? 'Every step is with someone else.' : 'Nothing of yours is open.'}</p>
         ) : (
           <>
-            {mine.slice(0, cap).map((a) => (
+            {mine.slice(0, cap + plus('next')).map((a) => (
               <OvNextRow key={a.id} ctx={ctx} action={a} />
             ))}
             {all('whats-next', counts['whats-next'])}
           </>
         )}
       </section>
-      <section className="pj-ov-block" aria-label="Waiting on others">
+      <section className="pj-ov-block" aria-label="Waiting on others" {...extra('waiting', ctx.hub.waiting.length - cap, Math.min(cap, ctx.hub.waiting.length))}>
         <h2>Waiting on others</h2>
         {ctx.hub.waiting.length === 0 ? (
           <p className="pj-faint">Nothing with others.</p>
         ) : (
           <>
-            {ctx.hub.waiting.map((g) => {
-              const late = g.items.filter((a) => !a.done && a.due !== undefined && a.due < ctx.today).length;
-              return (
-                <button type="button" key={g.person} className="trow compact pj-ov-wait" onClick={() => ctx.goSection('waiting')} title={`${g.person}: open Waiting on others`}>
-                  <Avatar name={g.person} />
-                  <span className="t clip">{g.person}</span>
-                  <span className="meta" style={{ marginLeft: 'auto' }}>
-                    {g.items.length} open{late > 0 ? ` · ${late} late` : ''}
-                  </span>
-                </button>
-              );
-            })}
+            {ctx.hub.waiting.slice(0, cap + plus('waiting')).map(waitRow)}
             {all('waiting', counts.waiting)}
           </>
         )}
       </section>
-      <section className="pj-ov-block" aria-label="Key dates">
+      <section className="pj-ov-block" aria-label="Key dates" {...extra('dates', kd.coming.length - comingCap, Math.min(comingCap, kd.coming.length))}>
         <h2>Key dates</h2>
         {kd.asked.length + kd.coming.length === 0 ? (
           <p className="pj-faint">No key dates.</p>
@@ -1971,67 +2035,42 @@ export function OverviewSection({ ctx, shown = true }: { ctx: TabsCtx; /** Wheth
             {kd.asked.map((m) => (
               <OvDateRow key={m.id} ctx={ctx} m={m} wentBy={kd.wentBy.get(itemKey(m.ref))} />
             ))}
-            {kd.coming.slice(0, cap).map((m) => (
+            {kd.coming.slice(0, comingCap + plus('dates')).map((m) => (
               <OvDateRow key={m.id} ctx={ctx} m={m} wentBy={kd.wentBy.get(itemKey(m.ref))} />
             ))}
             {all('key-dates', counts['key-dates'])}
           </>
         )}
       </section>
-      <section className="pj-ov-block" aria-label="Latest updates">
+      <section className="pj-ov-block" aria-label="Latest updates" {...extra('updates', updates.length - cap, latestUpdates.length)}>
         <h2>Latest updates</h2>
         {latestUpdates.length === 0 ? (
           <p className="pj-faint">No updates yet.</p>
         ) : (
           <>
-            {latestUpdates.map((u) => (
-              <div className="trow compact" key={u.i}>
-                <span className="meta" style={{ flex: 'none' }}>{u.date ? niceDate(u.date) : ''}</span>
-                <button type="button" className="t clip-2 pj-ov-open" onClick={ctx.go({ kind: 'update', index: u.i }, u.what)} title={plain(u.what)}>
-                  <Words text={u.what} from={ctx.path} />
-                </button>
-              </div>
-            ))}
+            {allUpdates.slice(0, latestUpdates.length + plus('updates')).map(updateRow)}
             {all('updates', counts.updates)}
           </>
         )}
       </section>
-      <section className="pj-ov-block" aria-label="Latest decisions">
+      <section className="pj-ov-block" aria-label="Latest decisions" {...extra('decisions', decisions.length - cap, Math.min(cap, decisions.length))}>
         <h2>Latest decisions</h2>
         {decisions.length === 0 ? (
           <p className="pj-faint">No decisions yet.</p>
         ) : (
           <>
-            {decisions.slice(0, cap).map((d) => 'item' in d ? meetingDecisionRow(d) : (
-              <div className="trow compact" key={d.i}>
-                <button type="button" className="t clip-2 pj-ov-open" onClick={ctx.go({ kind: 'decision', index: d.i }, d.what)} title={plain(d.what)}>
-                  <Words text={d.what} from={ctx.path} />
-                </button>
-                <span className="meta" style={{ marginLeft: 'auto' }}>{d.date ? niceDate(d.date) : ''}</span>
-              </div>
-            ))}
+            {decisions.slice(0, cap + plus('decisions')).map(decisionRow)}
             {all('decisions', counts.decisions)}
           </>
         )}
       </section>
-      <section className="pj-ov-block" aria-label="Open risks">
+      <section className="pj-ov-block" aria-label="Open risks" {...extra('risks', risks.length - cap, Math.min(cap, risks.length))}>
         <h2>Open risks</h2>
         {risks.length === 0 ? (
           <p className="pj-faint">No open risks.</p>
         ) : (
           <>
-            {risks.map((r) => {
-              const tail = splitRiskTail(r.what);
-              const level = r.level ?? tail.level ?? '';
-              return (
-                <div className="trow compact" key={r.i}>
-                  <button type="button" className="t clip-2 pj-ov-open" onClick={ctx.go({ kind: 'risk', index: r.i }, tail.what)} title={plain(tail.what)}>
-                    <Words text={tail.what} from={ctx.path} />
-                  </button>
-                  {level && <span className="meta" style={{ marginLeft: 'auto' }}>{level}</span>}
-                </div>
-              );
-            })}
+            {risks.slice(0, cap + plus('risks')).map(riskRow)}
             {all('risks', counts.risks)}
           </>
         )}

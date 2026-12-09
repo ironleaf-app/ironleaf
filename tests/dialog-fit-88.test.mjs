@@ -119,9 +119,40 @@ function winning(classes, prop) {
   return best;
 }
 
+// Every value that can win a tie (3.1.1, 10 Dec 2026): the built window does not load kit.css last. The capture window
+// imports it too, so the build puts it in a shared stylesheet that index.html links BEFORE the main one, and a
+// one-class rule anywhere else beats the kit's `.dlg, .dialog` (the Tidy dialog's `calc(100vh - 80px)` did, and ran
+// 12vh past the window's foot with its buttons). So a dialog must fit whichever of its most specific rules wins.
+function contenders(classes, prop) {
+  const set = new Set(classes);
+  let top = 0;
+  const all = [];
+  for (const r of rules) {
+    for (const sel of r.selectors) {
+      if (!/^\.[\w-]+(\.[\w-]+)*$/.test(sel)) continue;
+      const names = sel.slice(1).split('.');
+      if (!names.every((n) => set.has(n))) continue;
+      const val = r.decls[prop];
+      if (val === undefined) continue;
+      if (names.length > top) all.length = 0;
+      if (names.length >= top) {
+        top = names.length;
+        all.push({ val, file: r.file, sel });
+      }
+    }
+  }
+  // Within one stylesheet chunk the file order holds: the last of the kit's ties and the last of everyone else's.
+  const kit = all.filter((c) => c.file === 'styles/kit.css').at(-1);
+  const rest = all.filter((c) => c.file !== 'styles/kit.css').at(-1);
+  return [kit, rest].filter(Boolean);
+}
+
 // A px/vh/calc/min/max length in CSS pixels at window height H (widths never reach here: heights only).
 function px(value, H) {
+  // The spacing scale's steps read as their pixels (tokens.css: 2, 4, 8, 12, 16, 24, 36, 64).
+  const SPACE = [2, 4, 8, 12, 16, 24, 36, 64];
   const expr = value
+    .replace(/var\(--space-(\d)\)/g, (_, n) => `(${SPACE[+n]})`)
     .replace(/(-?\d+(?:\.\d+)?)vh/g, (_, n) => `(${(+n / 100) * H})`)
     .replace(/(-?\d+(?:\.\d+)?)px/g, '($1)')
     .replace(/calc\(/g, '(')
@@ -147,6 +178,13 @@ test('no dialog runs past the window: its top plus its height stay inside, at 90
       const top = px(pad.val, H) + (margin ? px(margin.val, H) : 0);
       const bottom = top + px(max.val, H);
       assert.ok(bottom <= H, `${key}: ${Math.round(top)} + ${Math.round(px(max.val, H))} = ${Math.round(bottom)} past ${H} (${d.file})`);
+      // Whichever tie wins in the built window (see contenders): every equally specific height and offset fits.
+      for (const p of contenders(d.overlay, 'padding-top'))
+        for (const m of [null, ...contenders(d.classes, 'margin-top')])
+          for (const c of contenders(d.classes, 'max-height')) {
+            const end = px(p.val, H) + (m ? px(m.val, H) : 0) + px(c.val, H);
+            assert.ok(end <= H, `${key}: ${c.sel} (${c.file}) ${c.val} under ${p.sel} ${p.val} ends at ${Math.round(end)}, past ${H} (${d.file})`);
+          }
     }
   }
 });

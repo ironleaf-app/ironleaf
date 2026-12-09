@@ -2012,10 +2012,12 @@ button.ph-act-words:hover {
 }
 
 /* Tidy (29 Oct 2026): its preview dialog, in a project and for every project at once. */
+/* Its height counts the overlay's 12vh start (3.1.1, 10 Dec 2026): `100vh - 80px` won over the kit's rule in the built
+   window (kit.css is linked first there) and ran the dialog, buttons and all, past the window's foot. */
 .tidy-dialog {
   max-width: 640px;
   width: min(640px, calc(100vw - 48px));
-  max-height: calc(100vh - 80px);
+  max-height: calc(100vh - 12vh - 24px);
   overflow: auto;
 }
 .tidy-dialog h3 {
@@ -2023,11 +2025,84 @@ button.ph-act-words:hover {
   font-size: var(--fs-small);
   color: var(--text);
 }
-.tidy-moves ul,
-.tidy-said ul {
+.tidy-moves ul {
   margin: 0;
   padding-left: 18px;
   color: var(--text-muted);
+}
+/* What only the person can settle (3.1.1, 10 Dec 2026: sixty sentences in one list were a wall, and Tidy sat below
+   it): grouped by project (or by kind in one project) with counts, the first few rows shown and the rest behind
+   Show all. A row is the thing's words and, for a date, its day at the right. */
+.tidy-count {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 var(--space-1);
+  border-radius: var(--r-1);
+  background: var(--bg-side);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.tidy-said .hint {
+  margin: 0 0 var(--space-2);
+}
+.tidy-said-groups {
+  display: grid;
+  gap: var(--space-1);
+}
+.tidy-said-group h4 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-1) 0;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text);
+}
+.tidy-said-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tidy-said-group[data-folded] h4 {
+  color: var(--text-muted);
+}
+.tidy-said-group ul {
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  list-style: none;
+  border-left: 2px solid var(--border);
+}
+.tidy-said-group li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-0) 0 var(--space-0) var(--space-3);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.tidy-said-what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tidy-said-when,
+.tidy-said-kind {
+  flex: none;
+  font-size: var(--fs-caption);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tidy-said-kind {
+  order: -1;
+  font-weight: 600;
+}
+.tidy-said-more {
+  margin-top: var(--space-1);
 }
 .tidy-moves li {
   margin: 6px 0;
@@ -2073,7 +2148,7 @@ button.ph-act-words:hover {
 .close-dialog {
   max-width: 640px;
   width: min(640px, calc(100vw - 48px));
-  max-height: calc(100vh - 80px);
+  max-height: calc(100vh - 12vh - 24px);
   overflow: auto;
 }
 .close-tasks {

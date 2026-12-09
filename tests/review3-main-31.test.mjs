@@ -52,7 +52,7 @@ export class BrowserWindow extends EventEmitter {
   }
 }
 export const shell = { openExternal() {} };
-export const screen = { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }] };
+export const screen = { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }], getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }) };
 `;
 
 before(async () => {

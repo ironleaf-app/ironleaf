@@ -4,7 +4,9 @@
 // page's own key (state/pageScroll.ts). Tab panels mount with the head's tab first and stream the rest after
 // paint, and stay mounted: moving between tabs is instant, with no reload and no flash.
 
-import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type RefObject } from 'react';
+import { Icon } from './Icon';
+import { openMenu } from './Menu';
 import { setWorkspace } from '../state/layout';
 import * as W from '../state/workspace';
 
@@ -123,20 +125,70 @@ export function usePageTabs(opts: {
   return { active, openTab, reveal, isMounted: (id: string) => mounted.has(id), focusSignal };
 }
 
-/** The bar: a real tablist. Left and Right move along it, Enter opens, Home and End jump. Tab names
- *  never cut: the bar scrolls sideways with a fade at the end that hides more. */
+/** The bar: a real tablist on one row. Left and Right move along it, Enter opens, Home and End jump. Tab names
+ *  never cut and never wrap to a second row (3.1.1, 10 Dec 2026: the project bar wrapped to two rows at
+ *  1375 px): the tabs that do not fit go into a last "More" tab, which lists them in a menu. The open tab always
+ *  shows on the row, the last fitting tab giving way to it. */
 export function PageTabs({ tabs, active, onOpen, label, focusSignal, idPrefix }: { tabs: PageTabDef[]; active: string; onOpen(id: string): void; label: string; focusSignal: { id: string; n: number } | null; idPrefix: string }) {
   const barRef = useRef<HTMLDivElement>(null);
   const [focusId, setFocusId] = useState(active);
   useEffect(() => setFocusId(active), [active]);
+  // The tabs folded into More, measured: every tab stays drawn (a folded one out of the flow, unseen) so its width
+  // is known on each pass.
+  const [over, setOver] = useState<string[]>([]);
+  const overSet = new Set(over);
+  const shown = tabs.filter((t) => !overSet.has(t.id));
+  const MORE = '__more';
+  const order = [...shown.map((t) => t.id), ...(over.length > 0 ? [MORE] : [])];
+  const tabsKey = tabs.map((t) => `${t.id}:${t.title}:${t.count ?? ''}`).join('|');
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const fit = () => {
+      const cs = getComputedStyle(el);
+      const gap = parseFloat(cs.columnGap) || 0;
+      const room = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      const widths = tabs.map((t) => el.querySelector<HTMLElement>(`[data-tab="${CSS.escape(t.id)}"]`)?.offsetWidth ?? 0);
+      const all = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, widths.length - 1);
+      let next: string[] = [];
+      if (room > 0 && all > room + 0.5) {
+        const moreW = el.querySelector<HTMLElement>('.pt-more')?.offsetWidth ?? 0;
+        const at = tabs.findIndex((t) => t.id === active);
+        let used = moreW + (at >= 0 ? widths[at] + gap : 0);
+        const keep = new Set<number>(at >= 0 ? [at] : []);
+        for (let i = 0; i < tabs.length; i++) {
+          if (i === at) continue;
+          if (used + widths[i] + gap > room) break;
+          used += widths[i] + gap;
+          keep.add(i);
+        }
+        next = tabs.filter((_, i) => !keep.has(i)).map((t) => t.id);
+      }
+      setOver((o) => (o.length === next.length && o.every((id, i) => id === next[i]) ? o : next));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    // Webfonts settle after the first paint and widen the words: measure again then.
+    void document.fonts?.ready.then(fit);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabsKey, active]);
   useEffect(() => {
     if (!focusSignal) return;
     barRef.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(focusSignal.id)}"]`)?.focus();
     setFocusId(focusSignal.id);
   }, [focusSignal]);
+  const openMore = (at: HTMLElement) =>
+    openMenu(
+      at,
+      tabs
+        .filter((t) => overSet.has(t.id))
+        .map((t) => ({ label: t.title, hint: t.count ? String(t.count) : undefined, run: () => onOpen(t.id) })),
+    );
   const onKeyDown = (e: React.KeyboardEvent) => {
     // Enter and Space open the focused tab, handled here so one path opens for every key (prevented: the
-    // button's own activation would open it a second time).
+    // button's own activation would open it a second time). More opens its menu by its own click.
     if (e.key === 'Enter' || e.key === ' ') {
       const id = (e.target as HTMLElement | null)?.getAttribute?.('data-tab') ?? focusId;
       if (tabs.some((t) => t.id === id)) {
@@ -145,17 +197,17 @@ export function PageTabs({ tabs, active, onOpen, label, focusSignal, idPrefix }:
       }
       return;
     }
-    const at = tabs.findIndex((t) => t.id === focusId);
-    const j = e.key === 'ArrowRight' ? (at + 1) % tabs.length : e.key === 'ArrowLeft' ? (at - 1 + tabs.length) % tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
-    if (j === null || j < 0 || j >= tabs.length) return;
+    const at = order.indexOf(focusId);
+    const j = e.key === 'ArrowRight' ? (at + 1) % order.length : e.key === 'ArrowLeft' ? (at - 1 + order.length) % order.length : e.key === 'Home' ? 0 : e.key === 'End' ? order.length - 1 : null;
+    if (j === null || j < 0 || j >= order.length) return;
     e.preventDefault();
-    const id = tabs[j].id;
+    const id = order[j];
     setFocusId(id);
     const el = barRef.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(id)}"]`);
     el?.focus();
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
-  // The fade follows what hides (plain words wrap whole below; the bar scrolls instead of cutting them).
+  // The fade follows what hides (a bar too narrow even for More scrolls instead of cutting a name).
   const [fade, setFade] = useState('none');
   useEffect(() => {
     const el = barRef.current;
@@ -173,11 +225,13 @@ export function PageTabs({ tabs, active, onOpen, label, focusSignal, idPrefix }:
       ro.disconnect();
     };
   }, [tabs.length]);
+  const folded = over.length > 0;
   return (
-    <div ref={barRef} role="tablist" aria-label={label} className="pt-bar" data-fade={fade} onKeyDown={onKeyDown}>
+    <div ref={barRef} role="tablist" aria-label={label} className="pt-bar" data-fade={fade} data-folded={folded ? over.length : undefined} onKeyDown={onKeyDown}>
       {tabs.map((t) => {
         const on = active === t.id;
         const quiet = (t.count ?? 1) === 0;
+        const out = overSet.has(t.id);
         return (
           <button
             key={t.id}
@@ -186,8 +240,9 @@ export function PageTabs({ tabs, active, onOpen, label, focusSignal, idPrefix }:
             id={`${idPrefix}-tab-${t.id}`}
             aria-selected={on}
             aria-controls={`${idPrefix}-panel-${t.id}`}
-            tabIndex={focusId === t.id ? 0 : -1}
-            className={`pt-tab${on ? ' is-on' : ''}${quiet && !on ? ' is-quiet' : ''}`}
+            aria-hidden={out || undefined}
+            tabIndex={!out && focusId === t.id ? 0 : -1}
+            className={`pt-tab${on ? ' is-on' : ''}${quiet && !on ? ' is-quiet' : ''}${out ? ' is-over' : ''}`}
             onClick={() => onOpen(t.id)}
             onFocus={() => setFocusId(t.id)}
           >
@@ -196,6 +251,23 @@ export function PageTabs({ tabs, active, onOpen, label, focusSignal, idPrefix }:
           </button>
         );
       })}
+      {/* Always drawn so it can be measured; out of the flow and unseen while every tab fits. */}
+      <button
+        type="button"
+        role="tab"
+        data-tab={MORE}
+        aria-selected={false}
+        aria-haspopup="menu"
+        aria-hidden={!folded || undefined}
+        tabIndex={folded && focusId === MORE ? 0 : -1}
+        className={`pt-tab pt-more${folded ? '' : ' is-over'}`}
+        title={folded ? tabs.filter((t) => overSet.has(t.id)).map((t) => t.title).join(', ') : undefined}
+        onClick={(e) => openMore(e.currentTarget)}
+        onFocus={() => setFocusId(MORE)}
+      >
+        <span className="pt-title">More</span>
+        <Icon name="chevronDown" size={12} className="pt-more-chev" />
+      </button>
     </div>
   );
 }

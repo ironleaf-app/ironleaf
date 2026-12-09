@@ -57,3 +57,16 @@ test("the guard's card reports what it caught and offers Copy details", () => {
   const main = readFileSync(path.join(root, 'src/main/app.ts'), 'utf8');
   assert.ok(main.includes("'errors:report'"), 'the main side keeps the log');
 });
+
+// 3.1.1 (10 Dec 2026): a page that failed kept "This page couldn't show" over every place opened after it in the same
+// tab (Today, Inbox, a note), with no Back, until Try again; proved in the harness by a Templates list that throws. The
+// guard now takes the tab's place and stands down when it changes, but only once it had failed before the move, so a
+// place that fails as it opens keeps its words instead of looping into the window's own guard.
+test("a failed page gives way when the person moves on in the tab", () => {
+  const src = readFileSync(path.join(root, 'src/renderer/src/components/ErrorBoundary.tsx'), 'utf8');
+  assert.match(src, /componentDidUpdate\(prev: \{ place\?: string \}, was: \{ failed: boolean \}\)/, 'the guard looks at where it was');
+  assert.match(src, /this\.state\.failed && was\.failed && prev\.place !== this\.props\.place/, 'only a guard that had already failed stands down, on a new place');
+  assert.match(src, /<ErrorBoundary kind="page" name=\{name \?\? 'page'\} place=\{place\}>/, 'the page guard passes the place on');
+  const ws = readFileSync(path.join(root, 'src/renderer/src/views/Workspace.tsx'), 'utf8');
+  assert.match(ws, /<PageGuard key=\{tab\.id\} name=\{tab\.type\} place=\{`\$\{tab\.type\}\\n\$\{tab\.path \?\? ''\}`\}>/, 'each tab gives its guard the place it shows');
+});
