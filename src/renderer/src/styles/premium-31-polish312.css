@@ -1,0 +1,174 @@
+/* Ironleaf 3.1.2 polish (10 Dec 2026). Feedback: "just different sizes everywhere.. things pushed out.. clutter..
+   highlighted areas with no padding". Judged in the built app at the 90% base size, at 1375, 1920 and 3440, light and
+   dark. Loaded before kit.css, so every rule is scoped under .app to hold its place whatever the order. Tokens only. */
+
+/* ── 1. Every record List view: one set of columns down the list ──────────────────────────────────────────────────── */
+/* Each row packed its own values to the right, so a date sat at four different places down All meetings and three
+   attendee names ran past the card's right edge. The list is one grid (RecordLayouts.tsx sets --ws-meta-n, the number
+   of short fields); groups, their lists and every row take its columns (subgrid), so a field sits in one column on
+   every row, and a cell wraps inside its column. */
+.app .ws-list[data-cols] {
+  display: grid;
+  grid-template-columns: auto minmax(12rem, 1fr) repeat(var(--ws-meta-n), minmax(0, max-content));
+}
+.app .ws-list[data-cols] > :is(.ws-list-group, .ws-more),
+.app .ws-list[data-cols] > .ws-list-group > :is(ul, .ws-group-head),
+.app .ws-list[data-cols] .ws-row {
+  grid-column: 1 / -1;
+}
+.app .ws-list[data-cols] > .ws-list-group,
+.app .ws-list[data-cols] > .ws-list-group > ul,
+.app .ws-list[data-cols] .ws-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  column-gap: var(--space-4);
+}
+.app .ws-list[data-cols] .ws-row { align-items: center; }
+.app .ws-list[data-cols] .ws-row-meta { display: contents; }
+.app .ws-list[data-cols] .ws-row-meta > .ws-cell {
+  min-width: 0;
+  max-width: 14rem;
+  justify-self: start;
+  overflow-wrap: break-word;
+}
+.app .ws-list[data-cols] .ws-row-meta > .ws-cell[data-field='people'] { max-width: 18rem; }
+.app .ws-list[data-cols] .ws-row-meta .ws-people { flex-wrap: wrap; row-gap: var(--space-1); }
+
+/* ── 2. The Projects list: the count keeps its column, every count ends on one edge ───────────────────────────────── */
+/* A long count line ("4 tasks · 34 spare hardware units · 4 needs parts") widened its column and pushed the health
+   word left of everyone else's; and a count ending in a due date ended 22 px short of the others, the date's hidden
+   pencil holding its space. The column is one width on every row and a long line wraps inside it; every row keeps the
+   pencil's room at the end, and the pencil shows in that room. */
+.app .trow.pj-row31 > .meta {
+  flex: none;
+  width: 15rem;
+  min-width: 15rem;
+  box-sizing: border-box;
+  padding-inline-end: 1.375rem;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.4;
+}
+.app .trow.pj-row31 > .meta .pj-ed.has-pencil { padding-inline-end: 0; }
+.app .trow.pj-row31 > .meta .pj-ed.has-pencil > .rec-pencil { inset-inline-end: -1.375rem; }
+
+/* A project's name that just fits its column stood two lines tall: the hidden pencil's reserved room (22 px of end
+   padding) wrapped onto a line of its own, opening a gap between the name and its Next line on some rows only. The
+   pencil sits just past the name's end instead, in the gap before the health column, and reserves nothing. */
+.app .trow.pj-row31 .pj-row31-words > .t { overflow: visible; }
+.app .trow.pj-row31 .pj-row31-words > .t .pj-ed.has-pencil { padding-inline-end: 0; }
+.app .trow.pj-row31 .pj-row31-words > .t .pj-ed.has-pencil > .rec-pencil { inset-inline-end: -1.375rem; }
+/* The health word's step from the words (it was an inline style, so a narrow list could not move it). */
+.app .trow.pj-row31 > .pj-row31-health { margin-left: var(--space-3); }
+/* Beside the chosen project's detail (a list a few hundred pixels wide) the fixed count column squeezed the name to
+   two words a line and the Next line to five lines. In a narrow list the health word and the count sit on a line of
+   their own under the words, at the words' left edge. */
+.app .nv-split-main:has(.trow.pj-row31) { container: pjlist / inline-size; }
+@container pjlist (inline-size < 46rem) {
+  .app .trow.pj-row31 { flex-wrap: wrap; row-gap: var(--space-1); }
+  .app .trow.pj-row31 > .pj-row31-words { flex: 1 1 calc(100% - 3.5rem); }
+  .app .trow.pj-row31.pj-row31 > .pj-row31-health { order: 5; margin-left: calc(2.125rem + var(--space-3)); min-width: 0; text-align: left; }
+  .app .trow.pj-row31 > .meta { order: 6; flex: 1 1 auto; width: auto; min-width: 0; text-align: right; }
+}
+
+/* ── 1b. A vault-wide record view (All meetings, Actions, every pack's list) sits under its head ───────────────────── */
+/* The head stood at the page's left edge while the view under it was centred on its own 1240 px, so at 3440 the list
+   started 670 px right of its title, with empty room both sides. One left edge, and the wide-page measure. */
+.app .ws-vault-view > * { max-width: var(--w-wide); margin-inline: 0; }
+
+/* ── 3. A project's Overview on a wide window: the panes under the cards read as the cards do ───────────────────── */
+/* The Waiting on others pane repeated the card above it and is gone (ProjectTabs87.tsx). Notes and files and Activity
+   stood as flat boxes with a darker line and plain headings under raised cards with marked headings: the same edge,
+   corner, shadow and marked heading now. */
+.app .pj-page .pj-ov-more > .pj-ov-pane {
+  border-color: color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  box-shadow: var(--card-31-shadow);
+}
+.app .pj-page .pj-ov-pane .pj-folio-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  letter-spacing: -0.01em;
+}
+.app .pj-page .pj-ov-pane .pj-folio-head h2::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--ov-mark, var(--accent));
+  outline: 4px solid color-mix(in oklab, var(--ov-mark, var(--accent)) 18%, transparent);
+}
+.app .pj-page .pj-ov-pane:first-child { --ov-mark: var(--tone-note); }
+.app .pj-page .pj-ov-pane:last-child { --ov-mark: var(--tone-ok); }
+
+/* ── 4. Notes: the kinds of note on one row ───────────────────────────────────────────────────────────────────────── */
+/* All, Notes, Docs, Daily (and Records) wrapped onto a second row at 1375 with the chat open, the selects under them.
+   The kinds scroll sideways in their own strip and the selects give way first; while more kinds sit past the strip's
+   edge, a fade stands at that edge (a scroll-state query: with nothing more to scroll, no fade). */
+.app .w2b-notes .w2b-main > .chips { flex-wrap: nowrap; }
+.app .w2b-notes .w2b-main > .chips > .nt-kinds {
+  display: flex;
+  flex: 0 1 auto;
+  gap: inherit;
+  min-width: min(100%, 11rem);
+  overflow-x: auto;
+  scrollbar-width: none;
+  container-type: scroll-state;
+}
+.app .w2b-notes .w2b-main > .chips > .nt-kinds > .chip { flex: none; white-space: nowrap; }
+.app .w2b-notes .w2b-main > .chips > .w2b-selects { flex: 0 4 auto; }
+.app .w2b-notes .nt-kinds > .nt-kinds-fade {
+  position: sticky;
+  inset-inline-end: 0;
+  flex: none;
+  align-self: stretch;
+  inline-size: var(--space-6);
+  margin-inline-start: calc(-1 * var(--space-6));
+  background: linear-gradient(to right, transparent, var(--bg));
+  pointer-events: none;
+  opacity: 0;
+}
+@container scroll-state(scrollable: inline-end) {
+  .app .w2b-notes .nt-kinds > .nt-kinds-fade { opacity: 1; }
+}
+
+/* ── 6. Settings › Look: every small window holds its words ──────────────────────────────────────────────────────── */
+/* At 1375 Studio's typewriter words ran out of its small window ("Order tiles" cut at the edge). The side bar takes
+   less of the window and the page's sides are a step narrower, so the widest look's words fit; a card never runs
+   past its page. */
+.app .look-mini { grid-template-columns: 22% minmax(0, 1fr); }
+.app .look-mini .lm-page { padding-inline: var(--space-1) var(--space-2); }
+.app .look-mini .lm-card { max-inline-size: 100%; min-inline-size: 0; box-sizing: border-box; overflow: hidden; }
+/* Import's apps stood in as many columns as fitted, so nine apps at six across left three empty cells in the last
+   row. Nine apps (FirstRun.tsx IMPORT_APPS) take three columns, or all nine in one row where the page holds them. */
+.app .fr-import-apps { container: frapps / inline-size; }
+.app .fr-import-apps .fr-apps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container frapps (inline-size >= 120rem) {
+  .app .fr-import-apps .fr-apps { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+}
+@container frapps (inline-size < 36rem) {
+  .app .fr-import-apps .fr-apps { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── 4b. Notes' folders: every count on one edge ──────────────────────────────────────────────────────────────────── */
+/* A folder's hidden More button kept 28 px at the row's end, so the folders' counts ended short of All notes, Daily
+   and Docs above them, and a long name ("Old projects (archived)") was cut for room nothing showed in. The row runs
+   the rail's full width; More shows over the count's place on hover or keyboard focus. */
+.app .w2b-folders .frow-wrap { position: relative; gap: 0; }
+.app .w2b-folders .frow-wrap > .frow-more {
+  position: absolute;
+  inset-inline-end: var(--space-1);
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  background: var(--bg-hover);
+  pointer-events: none;
+}
+.app .w2b-folders .frow-wrap:is(:hover, :focus-within) > .frow-more { pointer-events: auto; }
+.app .w2b-folders .frow-wrap:is(:hover, :has(> .frow-more:focus-visible)) > .frow .n { visibility: hidden; }
+
+/* ── 8. Templates: a template's line reads whole ──────────────────────────────────────────────────────────────────── */
+/* Each template's description ran under the Use button and was cut mid-word ("What we talked about · Decis"). It wraps
+   onto a second line instead. */
+.app .w4b-tp-row .w4b-tp-ds { white-space: normal; overflow-wrap: break-word; line-height: 1.4; }

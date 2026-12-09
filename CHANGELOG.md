@@ -6,6 +6,16 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.1.2 — 2026-12-10
+
+- Meetings and every record list line their fields up in shared columns, and a row with many people shows two and "+N" instead of running past the card.
+- Record views on wide windows start under their own heading.
+- The Projects list ends every count on one edge, wraps long counts inside their column, and stays readable beside the detail pane.
+- A project's Overview no longer repeats Waiting on others below its cards, and the panes below match the cards.
+- Notes: the kinds of note sit in one row that scrolls sideways, and folder counts line up.
+- A page's heading stays quiet after switching to another window and back.
+- Settings › Look previews and the Import grid fit, and template descriptions wrap instead of being cut.
+
 ## 3.1.1 — 2026-12-10
 
 - 100% is now a little smaller: what 90% used to be. Every other size moves with it, and a size you chose keeps its name.

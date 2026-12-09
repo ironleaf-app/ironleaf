@@ -89,7 +89,8 @@ test('sweep 3: Assets has one heading line and one card per file', () => {
 
 test('sweep 3: record cells cap people, read times one way, and keep the project to one line', () => {
   const parts = read('src/renderer/src/views/workspace/recordParts.tsx');
-  assert.match(parts, /names\.slice\(0, 3\)/);
+  // 3.1.2 (10 Dec 2026): a list row's cell folds after two names (three ran past the card's edge); other cells keep three.
+  assert.match(parts, /names\.slice\(0, compact \? 2 : 3\)/);
   assert.match(parts, /meetingTimeWords/);
   assert.match(parts, /className="ws-proj-ref" title=/);
   assert.match(parts, /visibleWho/);

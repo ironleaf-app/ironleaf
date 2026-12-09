@@ -380,10 +380,14 @@ function TitleEditor({ r, onDone }: { r: WsRecord; onDone(): void }) {
 // ── List ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export function ListLayout({ def, run, change }: LayoutProps) {
+  const ctx = useRecords();
   const [limit, setLimit] = useState(FIRST);
+  // One set of columns for every row (3.1.2): the short fields line up down the list, each in its own column, instead
+  // of each row packing its own values to the right (a date sat at four places, names ran past the card's edge).
+  const metaN = def.fields.filter((f) => f !== def.groupBy && (isComputedKey(f) || typeOf(ctx.fields, f) !== 'long')).length;
   let shown = 0;
   return (
-    <div className="ws-list">
+    <div className="ws-list" data-cols={metaN || undefined} style={metaN ? ({ '--ws-meta-n': metaN } as React.CSSProperties) : undefined}>
       {groupsOf(run).map((g) => {
         const folded = (def.collapsed ?? []).includes(g.key);
         const rows = folded ? [] : g.rows.slice(0, Math.max(0, limit - shown));
@@ -440,9 +444,15 @@ function ListRow({ r, fields, run }: { r: WsRecord; fields: string[]; run: Recor
         )}
       </div>
       <div className="ws-row-meta">
-        {short.map((f) => (
-          <FieldCell key={f} r={r} field={f} run={run} compact />
-        ))}
+        {short.map((f) =>
+          isComputedKey(f) ? (
+            <span key={f} className="ws-cell" data-field={f}>
+              <FieldCell r={r} field={f} run={run} compact />
+            </span>
+          ) : (
+            <FieldCell key={f} r={r} field={f} run={run} compact />
+          ),
+        )}
       </div>
     </li>
   );
