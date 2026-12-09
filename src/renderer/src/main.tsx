@@ -142,6 +142,7 @@ import './styles/premium-31-waveC.css';
 /* packs 3.1.1 */ import './styles/premium-31-packs.css';
 /* premium */ import './styles/premium-31-premium.css';
 /* premium2 */ import './styles/premium-31-premium2.css';
+/* polish 3.1.2 */ import './styles/premium-31-polish312.css';
 import './styles/kit.css';
 // No holes from pairing (t300): the gate's stack and minutes layouts, last so they settle the grids.
 import './styles/t300-no-holes.css';

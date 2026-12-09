@@ -222,11 +222,11 @@ function RowView({ c, requestDone }: { c: ProjectCard; requestDone: (path: strin
       </span>
       {health &&
         (canEdit ? (
-          <button type="button" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer', marginLeft: 12 }} aria-haspopup="menu" title="Change how it is going" onClick={(e) => (e.stopPropagation(), chooseHealth(c, e.currentTarget))}>
+          <button type="button" className="pj-row31-health" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer' }} aria-haspopup="menu" title="Change how it is going" onClick={(e) => (e.stopPropagation(), chooseHealth(c, e.currentTarget))}>
             <span className={`pill is-plain ${cls}`}>{health.words}</span>
           </button>
         ) : (
-          <span className={`pill is-plain ${cls}`} style={{ marginLeft: 12 }}>{health.words}</span>
+          <span className={`pill is-plain pj-row31-health ${cls}`}>{health.words}</span>
         ))}
       <span className="meta w2a-clip" style={{ marginLeft: 'auto' }}>
         {finished ? 'Finished' : <span title="Counted from the project's open tasks.">{`${c.openNext} task${c.openNext === 1 ? '' : 's'}`}</span>}

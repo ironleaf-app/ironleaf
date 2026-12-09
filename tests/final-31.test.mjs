@@ -16,7 +16,9 @@ test('a heading landed without a key press shows no ring; one reached by keyboar
   assert.match(landing, /addEventListener\('pointerdown', \(\) => void \(keyboardLast = false\), true\)/);
   assert.match(landing, /if \(keyboardLast \|\| target\.matches\(CONTROLS\)\) return;/, 'controls always keep their ring');
   assert.match(landing, /markQuiet\(target\);\s+target\.focus\(/);
-  assert.match(landing, /addEventListener\('blur', \(\) => target\.removeAttribute\('data-quiet-focus'\), \{ once: true \}\)/);
+  // 3.1.2 (10 Dec 2026): the mark goes when focus really moves; a window switch (the heading keeps focus) keeps it.
+  assert.match(landing, /if \(doc\.activeElement === target && !doc\.hasFocus\(\)\) target\.addEventListener\('blur', onBlur, \{ once: true \}\);\s+else target\.removeAttribute\('data-quiet-focus'\);/);
+  assert.match(landing, /target\.addEventListener\('blur', onBlur, \{ once: true \}\);/);
   const css = read('src/renderer/src/styles/premium-31-final.css');
   assert.match(css, /\.app \[data-quiet-focus\]:focus-visible \{ outline: none; \}/);
   // The keyboard's ring itself is untouched (polish 3).

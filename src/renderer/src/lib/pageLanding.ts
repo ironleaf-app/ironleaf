@@ -51,7 +51,14 @@ if (typeof document !== 'undefined') {
 function markQuiet(target: HTMLElement): void {
   if (keyboardLast || target.matches(CONTROLS)) return;
   target.setAttribute('data-quiet-focus', '');
-  target.addEventListener('blur', () => target.removeAttribute('data-quiet-focus'), { once: true });
+  // Only a real move takes the mark (3.1.2): switching to another window blurs the heading too while it keeps focus,
+  // and coming back drew the ring round the title, a box after mouse travel.
+  const onBlur = (): void => {
+    const doc = target.ownerDocument;
+    if (doc.activeElement === target && !doc.hasFocus()) target.addEventListener('blur', onBlur, { once: true });
+    else target.removeAttribute('data-quiet-focus');
+  };
+  target.addEventListener('blur', onBlur, { once: true });
 }
 
 /**

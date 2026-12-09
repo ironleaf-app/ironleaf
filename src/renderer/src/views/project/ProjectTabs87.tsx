@@ -2096,7 +2096,8 @@ export function OverviewSection({ ctx, shown = true }: { ctx: TabsCtx; /** Wheth
     </div>
     {/* A roomy window (round 3, at 3440x1400: the overview ended a third of the way down): the project's notes and files,
         what is waiting on whom, and its activity fill the rest of the window as panes that scroll inside
-        themselves. */}
+        themselves. Waiting on others is not among them (3.1.2): the Waiting on others card above already holds it, and
+        the pane repeated it under the cards. */}
     {/* Panes only while the Overview shows (21 Nov 2026): its panel stays mounted, hidden, under the other tabs, and
         a panes root anywhere in the page's scroller turns that scroller's own scrolling off (panes.css 1). Kept on,
         Notes and files and every other tab of a big project would not scroll at all on a tall wide window. */}
@@ -2104,9 +2105,6 @@ export function OverviewSection({ ctx, shown = true }: { ctx: TabsCtx; /** Wheth
       <div ref={more} className={`pj-ov-more${fills && shown ? ' nv-panes-root' : ''}`}>
         <div className="pj-ov-pane">
           <NotesSection ctx={ctx} />
-        </div>
-        <div className="pj-ov-pane">
-          <WaitingSection ctx={ctx} />
         </div>
         <div className="pj-ov-pane">
           <ActivitySection ctx={ctx} />

@@ -120,7 +120,8 @@ export function Value({ r, field, fields, compact }: { r: WsRecord; field: strin
   if (field === 'people' && typeof v === 'string') {
     const names = v.split(/,\s*/).map((n) => n.trim()).filter(Boolean).filter((n) => visibleWho(n, ctx?.me) !== '');
     if (names.length > 1) {
-      const shown = names.slice(0, 3);
+      // A list row is one line: two names, then "+N" (3.1.2: three names ran past the card's right edge).
+      const shown = names.slice(0, compact ? 2 : 3);
       return (
         <span className="ws-people" title={names.join(', ')}>
           {shown.map((n) => (

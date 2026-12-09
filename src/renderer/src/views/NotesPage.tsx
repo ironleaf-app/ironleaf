@@ -612,11 +612,16 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
             {/* The chips stay All, Notes, Docs, Daily; records count under All and Notes counts notes only.
                 While records are on show one quiet Records chip joins through the same mechanism (t277), so
                 every row on show belongs to a chip. It stays drawn while picked, so Back never strands it. */}
-            {NOTE_KIND_FILTERS.filter((f) => f.id !== 'records' || kind === 'records' || inFolder.some((r) => r.record)).map((f) => (
-              <button key={f.id} type="button" role="tab" aria-selected={kind === f.id} className={`chip${kind === f.id ? ' on' : ''}`} onClick={() => { setKind(f.id); setActive(0); }}>
-                {f.label}{showCount(kindCount(f.id)) ? <span className="n">{kindCount(f.id)}</span> : null}
-              </button>
-            ))}
+            {/* One row (3.1.2: the kinds wrapped onto two rows at 1375 with the chat open): the kinds scroll sideways
+                inside their own strip, its edge fading while more sit past it; the selects keep their place. */}
+            <span className="nt-kinds" role="presentation">
+              {NOTE_KIND_FILTERS.filter((f) => f.id !== 'records' || kind === 'records' || inFolder.some((r) => r.record)).map((f) => (
+                <button key={f.id} type="button" role="tab" aria-selected={kind === f.id} className={`chip${kind === f.id ? ' on' : ''}`} onClick={() => { setKind(f.id); setActive(0); }}>
+                  {f.label}{showCount(kindCount(f.id)) ? <span className="n">{kindCount(f.id)}</span> : null}
+                </button>
+              ))}
+              <span className="nt-kinds-fade" aria-hidden="true" />
+            </span>
             <span className="chip-group w2b-selects">
               {choices.length > 0 && (
                 <select className="select w2b-project" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Filter by project">
