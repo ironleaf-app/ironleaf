@@ -25,6 +25,7 @@ import { RecordContext, type RecordCtx } from '../../workspace/recordParts';
 import { RecordFormHost } from '../RecordForm';
 import { moduleInfo } from '../../../../../shared/life-modules';
 import { ModuleTour } from '../ModuleTour';
+import type { LineContext } from '../../../../../shared/types';
 
 export const todayIso = () => {
   const d = new Date();
@@ -73,8 +74,11 @@ export interface Detail {
 }
 
 export function WorkShell({ tab: _tab, module, sections, here, actions, more, detail, sharePath, children }: { tab: W.TabState; module: RecordModule; sections: RecordModule['sections']; here: string; actions?: ReactNode; more?(): MenuItem[]; detail?: Detail | null; sharePath?: string; children: ReactNode }) {
-  void _tab;
   const info = sections.find((s) => s.id === here) ?? sections[0];
+  // A record's own page shows what links to it (3.1 links: a note that writes [[Japan trip]] is seen from the trip).
+  // Systems draws its own in place.
+  const recordPath = detail && module.id !== 'systems' ? /^[a-z]+:([^:]+)/.exec(partOfTab(_tab) ?? '')?.[1] : undefined;
+  const linkedPath = recordPath ? safeDecode(recordPath) : undefined;
   const tour = moduleInfo(module.id);
   const canEdit = useApp((s) => s.canEdit);
   return (
@@ -120,9 +124,52 @@ export function WorkShell({ tab: _tab, module, sections, here, actions, more, de
           </button>
         ))}
       </nav>
-      <div className="sv-body rm-body wm-body">{children}</div>
+      <div className="sv-body rm-body wm-body">
+        {children}
+        {linkedPath && /\.md$/i.test(linkedPath) && <RecordLinks path={linkedPath} />}
+      </div>
       <RecordFormHost />
     </div>
+  );
+}
+
+const safeDecode = (s: string): string => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+/** What links to a record (notes and folded rows alike, through the index's one backlinks): each a click away, Ctrl
+ *  or Cmd in a new tab. Quiet when nothing does. */
+export function RecordLinks({ path }: { path: string }) {
+  const [links, setLinks] = useState<LineContext[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    setLinks(null);
+    void window.nv.index.backlinks(path).then(
+      (b) => live && setLinks(b.filter((x) => x.source !== path)),
+      () => live && setLinks([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  if (!links?.length) return null;
+  const sources = [...new Map(links.map((l) => [l.source, l])).entries()];
+  return (
+    <Card id="links" title="Links to this record" count={sources.length}>
+      {sources.map(([src, l]) => (
+        <div key={src} className="backlink-group">
+          <button type="button" className="backlink-head ln-backlink" onClick={(e) => A.openPath(src, { where: A.whereOf(e) })}>
+            <span className="backlink-title">{l.sourceTitle}</span>
+            {!src.includes('#') && src.includes('/') && <span className="result-folder">{src.slice(0, src.lastIndexOf('/'))}</span>}
+            <span className="result-count">{links.filter((x) => x.source === src).length}</span>
+          </button>
+        </div>
+      ))}
+    </Card>
   );
 }
 

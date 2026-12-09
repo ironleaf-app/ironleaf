@@ -18,7 +18,8 @@ import type * as W from '../../../state/workspace';
 import { dayText } from '../work/WorkShell';
 import { logFill, logTrip, newVehicle, openVehicle, recordService, renewed, saveProp, vehicleMenu, vehiclesOptions, type VehiclesView } from '../personal/VehiclesPage';
 import { caller, Inline, money, plural } from '../personal/PersonalParts';
-import { PackReadState, AskFloat, FillsLine, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL , EDIT_DETAILS_LABEL } from './W3b';
+import { PackReadState, AskFloat, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL , EDIT_DETAILS_LABEL } from './W3b';
+import { RoomStart } from '../RoomStart';
 import { deleteToBin } from '../../../lib/removeWords';
 
 const MOD = 'vehicles';
@@ -70,10 +71,18 @@ export function VehiclesOverview({ tab }: { tab: W.TabState }) {
       {m && <PageProps facts={[...(m.due.length ? [{ k: 'Due soon', v: <>{m.due.slice(0, 2).map((d, i) => <span key={`${d.vehicle.path}:${d.what}`}><span className={`pill ${d.late ? 'red' : d.soon ? 'amber' : 'green'}`}>{d.what[0].toUpperCase() + d.what.slice(1)} {d.date ? dmy(d.date, m.today) : d.kmLeft !== null ? `${km(d.kmLeft)} km` : 'due'}</span>{i === 0 && m.due.length > 1 ? ' ' : ''}</span>)}</> }] : []), ...(m.vehicles.length ? [{ k: 'Kept', v: `${plural(m.vehicles.length, 'vehicle')}${trending ? ' · fuel use trending down' : ''}` }] : [])]} />}
       {/* The fills line sits under the head when empty, as House's does (t254, 13 Nov 2026: with no facts
           and no fills line the first section paired and ended mid-column, off every other room's edge). */}
-      {m && !m.vehicles.length && !m.due.length && <FillsLine id="vehicles" />}
+      {m && !m.vehicles.length && !m.due.length && (
+        <RoomStart id="vehicles" icon="car" canEdit={canEdit} title="Every car, bike and trailer, with what is due on each"
+          line="Rego, insurance and the next service come to Today before they are due; fill-ups show fuel use and distance for tax."
+          starters={[
+            { icon: 'car', title: 'Add a car', line: 'Make, rego and its due days.', run: () => newVehicle() },
+            { icon: 'bolt', title: 'Add a motorbike', line: 'The same reminders, for two wheels.', run: () => newVehicle({ kind: 'Motorbike' }) },
+            { icon: 'grid', title: 'Add a trailer or caravan', line: 'Its rego and insurance, reminded.', run: () => newVehicle({ kind: 'Trailer' }) },
+          ]} />
+      )}
       {error && <p className="vsub">{error}</p>}
       {!m && !error && <p className="vsub">Reading your vehicles…</p>}
-      {m && (
+      {m && (m.vehicles.length > 0 || m.due.length > 0) && (
         <Section label="Vehicles">
           {/* Bare when there is nothing but the line (t254: one short line in a box is the empty space). */}
           {!m.vehicles.length ? (
@@ -96,7 +105,7 @@ export function VehiclesOverview({ tab }: { tab: W.TabState }) {
           )}
         </Section>
       )}
-      {m && (
+      {m && (m.vehicles.length > 0 || m.due.length > 0) && (
         <Section label="Reminders">
           {/* Bare when there is nothing but the line (t254); the rows keep their card. */}
           {!m.due.length ? (

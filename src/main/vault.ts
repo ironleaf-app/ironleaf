@@ -548,10 +548,10 @@ export class Vault extends EventEmitter {
   }
 
   /** A note's guarded save: the check in `writeTextChecked`, for `.md` notes. */
-  async writeChecked(rel: unknown, content: unknown, base: string | null): Promise<CheckedWrite> {
+  async writeChecked(rel: unknown, content: unknown, base: string | null, conflict: 'keep' | 'reject' = 'keep'): Promise<CheckedWrite> {
     if (typeof content !== 'string') throw new Error('Note content must be text.');
     const abs = this.resolveNote(rel);
-    return this.writes.run(abs, () => this.guarded(abs, this.toRel(abs), content, base, (r) => this.resolveNote(r)));
+    return this.writes.run(abs, () => this.guarded(abs, this.toRel(abs), content, base, (r) => this.resolveNote(r), conflict));
   }
 
   async create(rel: unknown, content = ''): Promise<void> {

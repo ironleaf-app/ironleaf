@@ -6,11 +6,15 @@
 // Backups and sync, Keys, Models, Privacy and secrets, Agents, Plugins, Publish. The old sixteen sections fold into
 // these (lib/settingsSearch.ts maps every old id); nothing the person could do is lost. Every change applies at once.
 
+/* wave B */ import { JournalRows } from './JournalSettings';
+/* wave B */ import { RulesRows } from './RulesSettings';
 import { usePickerHover } from '../lib/usePickerHover';
 import { MicPicker } from '../views/MeetingRecorder';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { formatDate } from '../../../shared/dates';
-import { ACCENTS, PALETTES, HIDEABLE_ITEMS, shows, type Prefs } from '../../../shared/prefs';
+import { ACCENTS, PALETTES, HIDEABLE_ITEMS, LEAF_ACCENT, LEAF_ACCENT_DARK, shows, type Prefs } from '../../../shared/prefs';
+import { LOOKS, lookIntact, lookPatch, type Look as LookDef } from '../../../shared/looks';
+import { SnippetsRows } from './SnippetsSettings';
 import type { TidyStatus } from '../../../main/weekly-tidy';
 import { tidyKindCountWords } from '../../../shared/weekly-tidy';
 import { plural } from '../../../shared/words';
@@ -36,6 +40,8 @@ import { confirm } from './Dialogs';
 import { ViewHeader } from '../views/ViewHeader';
 import { Icon, type IconName } from './Icon';
 import { VarWords } from './TemplateVar';
+import { PeriodNotesSettings } from './PeriodNotesSettings';
+import { CalendarLinksSettings } from './CalendarLinksSettings';
 import { CaptureSettings } from './CaptureSettings';
 import { BackupSettings } from './BackupSettings';
 import { SyncSettings } from './SyncSettings';
@@ -201,7 +207,7 @@ const GENERAL_DETAILS: Record<string, string[]> = {
   datetime: ['Date', 'Time'],
   searchfiles: ['Search inside project files', 'What is read'],
   external: ['Links that change notes', 'The ironleaf command', 'Markdown files from outside your notes'],
-  writing: ['New tabs open in', 'The note’s name as its title', 'Close brackets and marks', 'Line numbers', 'A note’s properties', 'One Enter starts a new line in Reading too', 'Indent with tabs', 'Indent width'],
+  writing: ['New tabs open in', 'The note’s name as its title', 'Close brackets and marks', 'Line numbers', 'Vim keys', 'A note’s properties', 'One Enter starts a new line in Reading too', 'Indent with tabs', 'Indent width', 'Outline mode', 'Comments', 'Writing help in place', 'Mind map', 'Video and audio in notes', 'Citations'],
   notetypes: ['Your note types', 'Add a type of your own'],
   templatesfolder: ['Templates folder'],
 };
@@ -328,11 +334,73 @@ function OwnColour({ value, onSave }: { value: string; onSave(hex: string): void
   );
 }
 
+/** One look's small window, light or dark, drawn in its own tokens (palettes.css "3.1 looks tones"). */
+function LookMini({ look, dark }: { look: LookDef; dark: boolean }) {
+  const ink = { '--lk-accent': look.accent, ...(dark && look.accent.toLowerCase() === LEAF_ACCENT ? { '--lk-accent-dark': LEAF_ACCENT_DARK } : {}) } as CSSProperties;
+  return (
+    <span className="look-mini" data-mini={dark ? 'dark' : 'light'} data-mini-palette={look.palette} data-look={look.id} style={ink} aria-hidden="true">
+      <span className="lm-side">
+        <i />
+        <i />
+        <i />
+        <i />
+      </span>
+      <span className="lm-page">
+        <span className="lm-title">Week ahead</span>
+        <span className="lm-line">
+          See the <span className="lm-link">Plan</span>.
+        </span>
+        <span className="lm-card">
+          <i />
+          Order tiles
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/** The looks gallery (3.1, plan row #30): whole looks, each a light and a dark window drawn live in its own colours,
+ *  fonts and corners. Picking one sets its colours, accent and density at once and keeps it (prefs.look). */
+function LookGallery({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void }) {
+  const intact = lookIntact(prefs);
+  return (
+    <div className="look-gallery" role="radiogroup" aria-label="Looks">
+      {LOOKS.map((l) => {
+        const on = prefs.look === l.id;
+        return (
+          <button key={l.id} type="button" role="radio" aria-checked={on} className="look-card" onClick={() => set(lookPatch(l.id))} title={`Use the ${l.name} look`}>
+            <span className="look-pair">
+              <LookMini look={l} dark={false} />
+              <LookMini look={l} dark />
+            </span>
+            <span className="look-name-line">
+              <span className="look-name">{l.name}</span>
+              {on && <span className="look-state">{intact ? 'In use' : 'In use, colours changed'}</span>}
+            </span>
+            <span className="look-words">{l.words}</span>
+            <span className="look-meta">
+              <span>{l.fonts}</span>
+              <span>{l.corners} corners</span>
+              <span>{l.density === 'compact' ? 'Compact' : 'Comfortable'}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Look: theme, colours, sizes, the window and fonts. The former host app follows the same choice. */
 function Look({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void }) {
   // No h3 here (sweep-vault-b F-B13): the page title is already "Look", and no other section repeats its title.
   return (
     <>
+      {/* 3.1 (10 Dec 2026, plan row #30): whole looks first; the choices below fine-tune whichever is picked. */}
+      <section className="settings-cluster" aria-label="Looks">
+        <Row title="Looks" hint="A whole look in one click: colours, accent, fonts, corners and density, light and dark. Change any part below afterwards." stacked>
+          <LookGallery prefs={prefs} set={set} />
+        </Row>
+      </section>
       <section className="settings-cluster" aria-label="Theme and colours">
         <Row title="Theme">
           <Segmented value={prefs.theme} options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'system', label: 'Match Windows' }]} onChange={(theme) => set({ theme })} />
@@ -340,7 +408,7 @@ function Look({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void }) {
         {/* 5.2.0: the light look's colours and the accent, live as they're clicked; the former host app follows the same choice. 4
             Nov 2026: the look picker sits directly above the accent picker and both show together, as in the former host
             app. */}
-        <Row title="Colours" hint={prefs.theme === 'dark' ? 'For the Light theme: Dark keeps its own colours.' : 'The page and side bar.'} stacked>
+        <Row title="Colours" hint={prefs.theme === 'dark' ? 'For the Light theme: Dark uses the look’s own dark colours.' : 'The page and side bar.'} stacked>
           <div className="palette-row" role="radiogroup" aria-label="Colours">
             {PALETTES.map((p) => (
               <button key={p.id} role="radio" aria-checked={prefs.palette === p.id} className={`palette-swatch${prefs.palette === p.id ? ' active' : ''}`} title={p.name} onClick={() => set({ palette: p.id })}>
@@ -377,6 +445,9 @@ function Look({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void }) {
         <Row title="Interface size" hint={`The whole window: side bars, menus, pages and words. ${formatHotkey('Mod')} + plus and ${formatHotkey('Mod')} + minus anywhere in Ironleaf, ${formatHotkey('Mod')} + 0 for 100%.`}>
           <Segmented value={String(nearestSize(prefs.zoom))} options={INTERFACE_SIZES.map((z) => ({ id: String(z), label: sizeWords(z) }))} onChange={(v) => set({ zoom: Number(v) })} />
         </Row>
+        <Row title="Grow with the window" hint={prefs.autoSize !== false ? 'A wide window gets bigger words and spacing, up to 1.3 times on an ultrawide screen, on top of the size above.' : 'The size above is used as it is, whatever the window\'s width.'}>
+          <Toggle label="Grow with the window" value={prefs.autoSize !== false} onChange={(autoSize) => set({ autoSize })} />
+        </Row>
         <Row title="Density" hint="Compact fits more rows in the side bar, the file list, tabs and lists.">
           <Segmented value={prefs.density} options={[{ id: 'comfortable', label: 'Comfortable' }, { id: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} />
         </Row>
@@ -403,6 +474,7 @@ function Look({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void }) {
       </section>
       <section className="settings-cluster" aria-label="Fonts">
         <h3>Fonts</h3>
+        {/* 3.1: a look sets its own fonts; a font named here wins over the look's. */}
         <Row title="The window" hint="Menus, lists and buttons. Any font on this PC, by its name; empty is Ironleaf’s own.">
           <TextSetting value={prefs.uiFont} placeholder="Inter" onSave={(uiFont) => set({ uiFont: uiFont.trim() })} />
         </Row>
@@ -413,6 +485,7 @@ function Look({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void }) {
           <TextSetting value={prefs.codeFont} placeholder="Cascadia Code" onSave={(codeFont) => set({ codeFont: codeFont.trim() })} />
         </Row>
       </section>
+      <SnippetsRows prefs={prefs} set={set} />
     </>
   );
 }
@@ -461,8 +534,14 @@ function WritingTop({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void
       <Row title="Check spelling" hint="Squiggles as you type." oneLine>
         <Toggle label="Spelling" value={prefs.spellcheck} onChange={(spellcheck) => set({ spellcheck })} />
       </Row>
+      <Row title="Name pasted links" hint="A web address pasted on its own takes its page’s title. Ctrl+Shift+V pastes it plain." oneLine>
+        <Toggle label="Name pasted links" value={prefs.pasteLinkTitles} onChange={(pasteLinkTitles) => set({ pasteLinkTitles })} />
+      </Row>
       <Row title="Fold headings" hint="An arrow beside each heading folds what is under it." oneLine>
         <Toggle label="Fold" value={prefs.foldHeadings} onChange={(foldHeadings) => set({ foldHeadings })} />
+      </Row>
+      <Row title="Focus writing" hint="The paragraph you are writing stays bright and stays mid-window. Ctrl+Shift+Enter." oneLine>
+        <Toggle label="Focus writing" value={prefs.focusWriting} onChange={(focusWriting) => set({ focusWriting })} />
       </Row>
       <Row title="Comfortable line length" hint="Easy to read, however wide the window." oneLine>
         <Toggle label="Comfortable line length" value={prefs.readableWidth} onChange={(readableWidth) => set({ readableWidth })} />
@@ -487,6 +566,10 @@ function WritingMore({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): voi
       <Row title="Line numbers">
         <Toggle label="Line numbers" value={prefs.lineNumbers} onChange={(lineNumbers) => set({ lineNumbers })} />
       </Row>
+      {/* 3.1 (10 Dec 2026, plan row #30): Vim keys, off by default; the mode shows at the bottom, :w saves. */}
+      <Row title="Vim keys" hint={prefs.vimMode ? 'On: the editor starts in Normal mode. The mode shows at the bottom; :w saves; Esc in Insert mode goes back to Normal.' : 'Type with Vim’s keys and modes in the editor.'}>
+        <Toggle label="Vim keys" value={prefs.vimMode} onChange={(vimMode) => set({ vimMode })} />
+      </Row>
       <Row title="A note’s properties" hint="Its details at the top (tags, status, dates…).">
         <Segmented value={prefs.propertiesShow} options={[{ id: 'shown', label: 'Above the note' }, { id: 'hidden', label: 'Hidden' }, { id: 'source', label: 'As text' }]} onChange={(propertiesShow) => set({ propertiesShow })} />
       </Row>
@@ -498,6 +581,39 @@ function WritingMore({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): voi
       </Row>
       <Row title="Indent width">
         <Segmented value={String(prefs.tabSize) as '2' | '4' | '8'} options={[{ id: '2', label: '2' }, { id: '4', label: '4' }, { id: '8', label: '8' }]} onChange={(v) => set({ tabSize: Number(v) })} />
+      </Row>
+      <WritingTools />
+    </>
+  );
+}
+
+/** Wave A's writing tools (3.1; rows added in polish 2, 9 Dec 2026): each one line on what it does and its keys, so
+ *  they are found here and in Settings search. Each keeps nothing to set; the keys change in Keyboard shortcuts. */
+function WritingTools() {
+  const keys = (id: string) => {
+    const cmd = COMMANDS.find((c) => c.id === id);
+    const combo = cmd ? hotkeyOf(cmd) : undefined;
+    return combo ? <kbd>{formatHotkey(combo)}</kbd> : <span className="keys-none">From the command menu</span>;
+  };
+  return (
+    <>
+      <Row title="Outline mode" hint="A note’s bullets as blocks: Tab and Shift+Tab move one with everything under it, Alt+Up and Alt+Down reorder, Alt+. zooms in. Turned on per note.">
+        {keys('outline-mode')}
+      </Row>
+      <Row title="Comments" hint="Select words and comment on them; reply, resolve, and @name a person, whose page lists it. Kept beside the note, never in it.">
+        {keys('comment-add')}
+      </Row>
+      <Row title="Writing help in place" hint="Select words, then Rewrite, Make shorter, Expand, Fix spelling or Translate from the formatting bar. You see the change and keep or undo it.">
+        {keys('write-rewrite')}
+      </Row>
+      <Row title="Mind map" hint="A note’s headings and bullets as a map you can change; the note changes with it.">
+        {keys('mind-map')}
+      </Row>
+      <Row title="Video and audio in notes" hint="A video or recording link on its own line plays inside the note. A time stamp plays from its moment.">
+        {keys('media-timestamp')}
+      </Row>
+      <Row title="Citations" hint="Type [@ or /Citation to cite a source from a .bib or CSL JSON file in your notes; /Bibliography lists what you cited.">
+        {keys('cite')}
       </Row>
     </>
   );
@@ -911,6 +1027,9 @@ function DayNote() {
       <Row title="Day notes start with" hint={<VarWords text="A note whose words start each day’s note ({{date}} and {{title}} filled in). Left empty, the Daily note template is used when it’s there." />}>
         <TextSetting value={settings.dailyTemplate} placeholder="Templates/Notes/Daily note" onSave={(dailyTemplate) => void save({ dailyTemplate })} />
       </Row>
+      {/* wave B */}
+      <JournalRows />
+      <RulesRows />
     </>
   );
 }
@@ -1089,6 +1208,8 @@ function HomeGroup({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void 
       <h3>Today</h3>
       <TodayChips prefs={prefs} set={set} />
       <DayNote />
+      <PeriodNotesSettings prefs={prefs} set={set} />
+      <CalendarLinksSettings />
       <WeeklyReviewRows prefs={prefs} set={set} />
     </>
   );
@@ -1469,6 +1590,9 @@ export function SettingsPage({ tab }: { tab: W.TabState }) {
   const ws = useWorkspace();
   const set = (patch: Partial<Prefs>) => void savePrefs(patch).catch(showError);
   useEscape(() => {
+    // A small form open inside Settings (a CalDAV account, …) closes first, by its own Cancel (3.1 polish 3).
+    const cancel = (document.activeElement as HTMLElement | null)?.closest('form, [role="group"]')?.querySelector<HTMLButtonElement>('[data-esc-cancel]:not(:disabled)');
+    if (cancel) return void cancel.click();
     const live = W.groups(ws.root).flatMap((g) => g.tabs).find((t) => t.id === tab.id) ?? tab;
     if (live.back.length) setWorkspace((w) => W.navigate(w, tab.id, -1));
   });
@@ -1508,6 +1632,8 @@ export function SettingsPage({ tab }: { tab: W.TabState }) {
               </div>
             )}
             <header className="workspace-settings-head">
+              {/* 3.1 (9 Dec 2026): the group's own icon in a tile beside its name, as every room's page head. */}
+              {(() => { const s = SECTIONS.find((x) => x.id === current); return s ? <span className="set-head-icon" aria-hidden="true"><Icon name={s.icon} size={18} /></span> : null; })()}
               <h1>{SECTIONS.find((s) => s.id === current)?.label}</h1>
               <p className="setting-words">{SECTION_WORDS[current]}</p>
             </header>

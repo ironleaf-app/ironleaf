@@ -4,6 +4,7 @@
 // and each site's own register page ("site:<path>"): its details, its rooms with the devices in each, its patch points as
 // a table changed cell by cell, its devices and its photos. Everything shown changes where it is.
 
+import { PersonLink } from '../../../components/LinkParts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { partOn } from '../../../../../shared/life-modules';
 import { DEVICE_KINDS, DEVICE_STATUSES, PATCH_STATUSES, SITE_KINDS, SITE_STATUSES, SITES } from '../../../../../shared/work-modules';
@@ -25,6 +26,7 @@ import { openRecordForm, valueWords } from '../RecordForm';
 import { AskFloat, PackSection, PackShell, Tick, packName, rowContext, rowMenu, shortDay, weekdayOf, type Tint } from '../pack87';
 import { dayText, openDetail, Pill, placeOf, useWorkCtx, WithRecords, WorkViews } from './WorkShell';
 import { isEnterKey } from '../../../lib/enterKey';
+import { RoomStart } from '../RoomStart';
 
 /** A site's register page (WorkShell keeps the note's path in the tab without its slashes). */
 const openSite = (rel: string) => openDetail('sites', 'site', rel);
@@ -757,7 +759,7 @@ function SitePage({ s, m, canEdit }: { s: Site; m: SitesView; canEdit: boolean }
         <div className="prow">
           <span className="k">Contact</span>
           <span className="v">
-            <Inline value={s.contact} label="Contact" kind="choice" options={['', ...m.people]} placeholder="Choose someone" canEdit={canEdit} onSave={prop('contact')} />
+            <Inline value={s.contact} label="Contact" kind="choice" options={['', ...m.people]} placeholder="Choose someone" canEdit={canEdit} onSave={prop('contact')} shown={s.contact ? <PersonLink name={s.contact} /> : undefined} />
           </span>
         </div>
       </PackSection>
@@ -851,7 +853,13 @@ export function SitesPage({ tab }: { tab: W.TabState }) {
         )
       ) : empty && section === 'overview' ? (
         <PackShell glyph="▦" tint="slate" title={packName('sites', 'Sites')} sub="Rooms, gear, serials, patch points and photos for each site." menu={() => sitesMenu(m, canEdit)}>
-          <EmptyState icon="server" title="Your sites and equipment, in one register" line="Add a site to keep its rooms, patch points, devices and photos together, and a device with its serial to know where it is and when its warranty ends." action={{ label: 'Add your first site', icon: 'plus', run: () => newSite(m), disabled: !canEdit }} also={{ label: 'Add a device', icon: 'computer', run: () => newDevice(m), disabled: !canEdit }} />
+          <RoomStart id="sites" icon="server" canEdit={canEdit} title="Your sites and equipment, in one register"
+            line="Each site’s rooms, patch points, devices and photos together; each device with its serial, where it is and when its warranty ends."
+            starters={[
+              { icon: 'server', title: 'Add a site', line: 'An office, a comms room or a client’s premises.', run: () => newSite(m) },
+              { icon: 'computer', title: 'Add a device', line: 'Its serial, where it sits, its warranty.', run: () => newDevice(m) },
+              { icon: 'grid', title: 'Map a patch point', line: 'A panel port and what it runs to.', run: () => newPatch(null, m) },
+            ]} />
         </PackShell>
       ) : section === 'overview' ? (
         <Overview m={m} canEdit={canEdit} />

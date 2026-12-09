@@ -97,6 +97,9 @@ export interface PersonCard {
   openItems: CardRef[];
   /** An organisation's people. */
   people: CardRef[];
+  /** Decisions they made, own or are named in (3.1 links, #15), newest first: where each is written, and its place on
+   *  its project's page ("decisions:2") when it sits in one. */
+  decisions: (CardRef & { line?: number; item?: string; project?: string })[];
   /** Gone quiet (10.0 v2locked): set when a person you used to hear from often has been silent past their
    *  usual gap. Never on organisations, yourself, or anyone with a meeting coming up. */
   quiet?: PersonQuiet;
@@ -229,13 +232,16 @@ export function personCard(model: RecordModel, id: string, props?: Record<string
     doneItems,
     ...(upcoming ? { nextMeeting: upcoming } : {}),
     notes: dedupe(near.filter((x) => x.record.type === 'note').map((x) => ({ id: x.record.id, title: x.record.title, path: x.record.page ? x.record.path : undefined }))).sort((a, z) => a.title.localeCompare(z.title)).slice(0, 12),
-    projects: dedupe(projects).sort((a, z) => a.title.localeCompare(z.title)),
+    projects: oneByTitle(dedupe(projects)).sort((a, z) => a.title.localeCompare(z.title)),
     meetings,
     ...(lastContact ? { lastContact } : {}),
     ...(quiet ? { quiet } : {}),
     open: open.filter(isOpen).length,
     openItems: open.slice(0, 5).map((x) => ({ id: x.id, title: x.title, path: x.path, date: x.due })),
     people: dedupe(people),
+    decisions: dedupe(near.filter((x) => x.record.type === 'decision').map((x) => ({ id: x.record.id, title: x.record.title, path: x.record.path, ...(x.record.date ? { date: x.record.date } : {}), ...(x.record.line !== undefined ? { line: x.record.line } : {}), ...(x.record.item ? { item: x.record.item } : {}), ...(x.record.project ? { project: x.record.project } : {}) })))
+      .sort((a, z) => (z.date ?? '').localeCompare(a.date ?? ''))
+      .slice(0, 20),
     mentions: near.length,
     names: [...new Set([r.title, ...(r.names ?? [])])],
   };
@@ -246,6 +252,19 @@ const isMe = (model: RecordModel, r: VaultRecord) => !!model.me && r.type === 'p
 function dedupe<T extends { id: string }>(list: T[]): T[] {
   const seen = new Set<string>();
   return list.filter((x) => !seen.has(x.id) && !!seen.add(x.id));
+}
+
+/** One entry per name (3.1, 9 Dec 2026): a project's note and its canvas share the project's name, so a person's
+ *  page listed "APAC-MEIA AV Programme" twice. The note (.md) stands for the pair; otherwise the first kept. */
+export function oneByTitle<T extends { title: string; path?: string }>(list: T[]): T[] {
+  const byTitle = new Map<string, T>();
+  for (const x of list) {
+    const key = x.title.trim().toLowerCase();
+    const had = byTitle.get(key);
+    if (!had || (!had.path?.endsWith('.md') && x.path?.endsWith('.md'))) byTitle.set(key, x);
+  }
+  const kept = new Set(byTitle.values());
+  return list.filter((x) => kept.has(x));
 }
 
 /** Every person and organisation in the vault, as cards (people first, by name). */

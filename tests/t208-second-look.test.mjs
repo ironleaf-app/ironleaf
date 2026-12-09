@@ -266,7 +266,9 @@ test("a person page's day reads plain and dated", { timeout: 120000 }, async () 
   assert.ok(dated.length >= 1, 'a dated promise stands to judge');
   for (const x of dated) {
     assert.equal(x.bg, 'rgba(0, 0, 0, 0)', `no filled block (${x.words})`);
-    assert.match(x.words, /\d+ days? late|Today|Tomorrow|Yesterday|^\w{3} \d{1,2} \w{3}/, `the day in words (${x.words})`);
+    // 3.1 (10 Dec 2026): the harness vault's fixed days (early Nov) are now over a month gone, and a task that
+    // late reads as its quiet date ("4 Nov", taskDueTag's stale rule since 5 Nov 2026), plain and dated too.
+    assert.match(x.words, /\d+ days? late|Today|Tomorrow|Yesterday|^\w{3} \d{1,2} \w{3}|^\d{1,2} \w{3}( \d{4})?$/, `the day in words (${x.words})`);
     assert.equal(x.metrics, ONE_TITLE, `titled as every task (${x.words}: ${x.metrics})`);
   }
 });

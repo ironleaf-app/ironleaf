@@ -6,7 +6,7 @@
 
 import { useMemo, useState } from 'react';
 import { LIST_FLOW, doneStatus, nextStatus, type ListItem, type ListKind, type ListRecord } from '../../../../../shared/lists';
-import { Icon } from '../../../components/Icon';
+import { Icon, type IconName } from '../../../components/Icon';
 import { openMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
@@ -18,10 +18,20 @@ import type * as W from '../../../state/workspace';
 import { moneyText } from '../../workspace/recordParts';
 import { plural } from '../personal/PersonalParts';
 import { dayText } from '../work/WorkShell';
-import { addItem, itemMenu, listMenu, newList, openList, setItem, type ListsView } from '../life/ListsPage';
+import { addItem, itemMenu, listMenu, newList, openList, setItem, startList, type ListsView } from '../life/ListsPage';
+import { RoomStart } from '../RoomStart';
+import { PersonLink } from '../../../components/LinkParts';
 import { Inline, Stars } from '../life/parts';
-import { PackReadState, FillsLine, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
+import { PackReadState, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
 import { deleteToBin } from '../../../lib/removeWords';
+
+/** The lists one click starts (3.1 rooms 2): on the empty room, and beside a room with only a few lists. */
+const LIST_STARTERS: { name: string; kind: ListKind; icon: IconName; line: string }[] = [
+  { name: 'Shows to watch', kind: 'Watching', icon: 'video', line: 'To watch, watching, watched, with a rating.' },
+  { name: 'Reading list', kind: 'Reading', icon: 'book', line: 'Books and articles, by who wrote them.' },
+  { name: 'Shopping', kind: 'Shopping', icon: 'receipt', line: 'What is still needed shows on Today.' },
+  { name: 'Wish list', kind: 'Wish list', icon: 'star', line: 'Gift ideas, for you or someone else.' },
+];
 
 type Tint = 'slate' | 'green' | 'amber' | 'red' | 'blue';
 const KIND_TINT: Record<ListKind, Tint> = { Watching: 'blue', Reading: 'green', Listening: 'blue', Shopping: 'amber', 'Wish list': 'red', Places: 'green', Other: 'slate' };
@@ -65,12 +75,34 @@ export function ListsOverview({ tab }: { tab: W.TabState }) {
       {m && !!kinds.length && <PageProps facts={[{ k: 'In progress', v: `${doing} now watching or reading · ${toBuy} still to buy` }]} />}
       {error && <p className="vsub">{error}</p>}
       {!m && !error && <p className="vsub">Reading your lists…</p>}
-      {m && m.lists.length === 0 && <div className="card"><p className="vsub">No lists yet.</p><FillsLine id="lists" /></div>}
+      {m && m.lists.length === 0 && (
+        <RoomStart id="lists" icon="list" canEdit={canEdit} title="Lists with a status for each thing"
+          line="Shows to watch, books to read, the shopping, a wish list. Click an item’s status to move it on."
+          starters={LIST_STARTERS.map((x) => ({ icon: x.icon, title: x.name, line: x.line, run: () => void startList(x.name, x.kind) }))} />
+      )}
       {m && !kinds.length && m.lists.some(list => list.items.length > 0) && <p className="vsub">Everything on every list is done.</p>}
       {!!m?.lists.length && <Section label="Your lists"><div className="card">{m.lists.map(list =>
         <button type="button" className="trow w2a-rowbtn" key={list.path} onClick={() => openList(list.path)}>
           <span className="t">{list.name}</span><span>{plural(list.items.length, 'item')}</span>
         </button>)}</div></Section>}
+      {/* A room with a little in it (3.1 rooms 2): the kinds not started yet stand beside Your lists as one-click
+          starters, so one list with nothing on it doesn't sit alone across the width. */}
+      {m && canEdit && m.lists.length > 0 && m.lists.length < 4 && (() => {
+        const missing = LIST_STARTERS.filter((x) => !m.lists.some((l) => l.kind === x.kind));
+        return missing.length > 0 && (
+          <Section label="Start another list">
+            <div className="rs31-grid">
+              {missing.map((x, i) => (
+                <button key={x.kind} type="button" className={`rs31-starter t${i % 4}`} onClick={() => void startList(x.name, x.kind)}>
+                  <span className="rs31-starter-ic" aria-hidden="true"><Icon name={x.icon} size={18} /></span>
+                  <span className="rs31-starter-words"><b>{x.name}</b><span>{x.line}</span></span>
+                  <span className="rs31-starter-go" aria-hidden="true"><Icon name="plus" size={14} /></span>
+                </button>
+              ))}
+            </div>
+          </Section>
+        );
+      })()}
       {m && kinds.map(([kind, items]) => {
         const lists = m.lists.filter((l) => l.kind === kind);
         return (
@@ -81,7 +113,8 @@ export function ListsOverview({ tab }: { tab: W.TabState }) {
                 return (
                   <div key={`${l.path}:${i.row}`} className="trow">
                     <button type="button" className="t clip" style={{ background: 'none', border: 0, cursor: 'pointer', font: 'inherit', textAlign: 'left', color: 'var(--text)', fontSize: 15 }} onClick={() => openList(l.path)} title={`Open ${l.name}`}>{i.title}{lists.length > 1 ? ` · ${l.name}` : ''}</button>
-                    <span className="meta clip" style={{ marginLeft: 'auto' }}>{metaOf(i)}</span>
+                    {/* Who made it is a link of its own (3.1 rooms 2, link audit #37): everything about that name. */}
+                    <span className="meta clip" style={{ marginLeft: 'auto' }}>{i.by ? <><PersonLink name={i.by} className="rs31-link" />{metaOf({ ...i, by: '' }) ? ` · ${metaOf({ ...i, by: '' })}` : ''}</> : metaOf(i)}</span>
                     <StatusTag l={l} i={i} canEdit={canEdit} />
                   </div>
                 );

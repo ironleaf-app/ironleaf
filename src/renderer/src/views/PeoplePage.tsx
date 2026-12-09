@@ -10,6 +10,7 @@ import type { PersonCard, SamePerson } from '../../../shared/people';
 import { mergePreviewWords, personTabPath } from '../../../shared/people';
 import { recordFactEdit, recordFactText } from '../../../shared/record-edits';
 import { Icon } from '../components/Icon';
+import { exportContacts, importContacts } from './today/KeepInTouch';
 import { ListDetail, RecordDetail } from '../components/ListDetail';
 import { EmptyState } from '../components/EmptyState';
 import { openMenu } from '../components/Menu';
@@ -339,9 +340,9 @@ const FILTERS: readonly (readonly [PeopleFilter, string])[] = [['all', 'All'], [
 function rowMeta(c: ShownCard): string {
   const who = [c.role, c.orgName].filter(Boolean).join(' · ');
   const first = c.owesYouItems[0] ? `owes you: ${c.owesYouItems[0].title}` : c.youOweItems[0] ? `you owe: ${c.youOweItems[0].title}` : '';
-  const met = c.lastContact ? `met ${lastWords(c.lastContact.date)}` : '';
   const projs = !c.projects.length ? '' : c.projects.length <= 2 ? `on ${c.projects.map((p) => p.title).join(', ')}` : `on ${c.projects.slice(0, 2).map((p) => p.title).join(', ')} +${c.projects.length - 2} more`;
-  return [who, first || (!c.youOwe && !c.owesYou ? 'nothing open' : ''), met, projs].filter(Boolean).join(' · ');
+  // When you last met stands in the row's signals (3.1), not again here.
+  return [who, first || (!c.youOwe && !c.owesYou ? 'nothing open' : ''), projs].filter(Boolean).join(' · ');
 }
 
 export function PeoplePage({ tab }: { tab: W.TabState }) {
@@ -406,6 +407,10 @@ export function PeoplePage({ tab }: { tab: W.TabState }) {
               { label: 'Make cards for people named in projects…', icon: 'people', disabled: !canEdit, run: () => openLife({ kind: 'make-cards' }) },
               { label: 'Find the same person under two names…', icon: 'merge', disabled: !canEdit, run: () => openLife({ kind: 'same-people' }) },
               { separator: true },
+              /* wave C: contacts in and out as vCard (views/today/KeepInTouch.tsx). */
+              { label: 'Add contacts (.vcf)…', icon: 'upload', disabled: !canEdit, run: () => void importContacts() },
+              { label: 'Save as contacts (.vcf)…', icon: 'download', run: () => void exportContacts() },
+              { separator: true },
               { label: 'Show as a table', icon: 'table', run: () => openTypePage('person', 'tab', { asTable: true }) },
             ])}><Icon name="more" size={15} /></button>
           </>
@@ -465,8 +470,8 @@ export function PeoplePage({ tab }: { tab: W.TabState }) {
         <EmptyState size="panel" icon={show === 'orgs' ? 'briefcase' : 'people'} title={find ? 'No one by that name' : show === 'orgs' ? 'No organisations here yet' : 'No one here yet'} line={find ? 'Try another name, or part of one.' : 'People named in projects, meetings and notes show here. Make a card for anyone you work with.'} action={!find && canEdit ? { label: show === 'orgs' ? 'New organisation' : 'New person', icon: 'plus', run: () => void (show === 'orgs' ? newOrganisation() : newNoteOfType('person')) } : undefined} />
       ) : (
         <ListDetail
-                rows={shown.length}
-
+          rows={shown.length}
+          className="pp31-split"
           label="The person chosen"
           list={
           <div className="card w2b-card" onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setSelected((s) => Math.min(s + 1, shown.length - 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setSelected((s) => Math.max(s - 1, 0)); } else if (e.key === 'Enter') { const c = shown[selected]; if (c) openPerson(c.id); } }}>
@@ -485,7 +490,14 @@ export function PeoplePage({ tab }: { tab: W.TabState }) {
                   </span>
                   <span className="meta clip" title={show === 'orgs' && c.people.length ? `${c.people.length} ${c.people.length === 1 ? 'person' : 'people'} · ${rowMeta(c)}` : rowMeta(c)}>{show === 'orgs' && c.people.length ? `${c.people.length} ${c.people.length === 1 ? 'person' : 'people'} · ${rowMeta(c)}` : rowMeta(c)}</span>
                 </span>
-                {c.owesYou > 0 ? <span className="tag slate w2b-tag"><span className="dot" aria-hidden="true" />Owes you {c.owesYou}</span> : c.youOwe > 0 ? <span className="tag slate w2b-tag">You owe {c.youOwe}</span> : <span className="tag slate w2b-tag">Nothing open</span>}
+                {/* Every signal at once (3.1, 9 Dec 2026: a row showed only one, so "You owe 4" hid behind "Owes you 2"):
+                    owes you, you owe and when you last met, each in its tone, one column at the row's end. */}
+                <span className="w2b-signals">
+                  {c.owesYou > 0 && <span className="tag slate w2b-tag"><span className="dot" aria-hidden="true" />Owes you {c.owesYou}</span>}
+                  {c.youOwe > 0 && <span className="tag slate w2b-tag" data-tone="due">You owe {c.youOwe}</span>}
+                  {!c.owesYou && !c.youOwe && <span className="tag slate w2b-tag">Nothing open</span>}
+                  {c.lastContact && <span className="w2b-met" title={`Last met ${c.lastContact.date}`}>Met {lastWords(c.lastContact.date)}</span>}
+                </span>
               </button>
             ))}
           </div>

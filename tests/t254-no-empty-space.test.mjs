@@ -436,13 +436,20 @@ test('the note keeps its reading width and the graph still fills', { timeout: 60
   await openRoom(h, 'Graph');
   assert.ok(await waitFor(h, `window.__nvBrainGraph && window.__nvBrainGraph.snapshot().count > 0`), 'points draw');
   await sleep(1200);
+  // 3.1 (10 Dec 2026): the picture sits in the page as a raised, rounded frame (premium-31-notes.css §8), the
+  // graph body keeping a card's inset round it; the canvas fills that body's content box, inset aside.
   const g = await h.browser.ev(`(() => {
     const cr = document.querySelector('.bg-canvas')?.getBoundingClientRect();
-    const br = document.querySelector('.nj-graph-body')?.getBoundingClientRect();
-    return cr && br ? { dw: Math.abs(cr.width - br.width), dh: Math.abs(cr.height - br.height) } : { error: 'no canvas' };
+    const body = document.querySelector('.nj-graph-body');
+    const br = body?.getBoundingClientRect();
+    if (!cr || !br) return { error: 'no canvas' };
+    const cs = getComputedStyle(body);
+    const w = br.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+    const hh = br.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth);
+    return { dw: Math.abs(cr.width - w), dh: Math.abs(cr.height - hh) };
   })()`);
   assert.ok(!g.error, g.error ?? '');
-  assert.ok(g.dw <= 2 && g.dh <= 2, 'the canvas still fills the page');
+  assert.ok(g.dw <= 2 && g.dh <= 2, `the canvas still fills the page (${g.dw} by ${g.dh} short of its frame)`);
 });
 
 // ── t258: the Vault's inner pages (13 Nov 2026, at 3456x1408). t254 fixed the rooms; its "Not done"

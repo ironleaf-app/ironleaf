@@ -588,6 +588,10 @@ function TagManager({ onClose, start }: { onClose(): void; start?: string }) {
                 <h3 className="tm-title">
                   #{sel.tag} <span className="ma-faint">on {sel.count} {sel.count === 1 ? 'note' : 'notes'}</span>
                 </h3>
+                {/* Its page (3.1 links, #16): everything carrying it, notes, tasks, projects, meetings, people and records. */}
+                <button type="button" className="button small tm-page" onClick={(e) => (onClose(), A.openTag(sel.tag, A.whereOf(e)))}>
+                  <Icon name="hash" size={12} /> Everything tagged #{sel.tag}
+                </button>
                 <label className="tm-field">
                   <span>New name</span>
                   <input value={to} onChange={(e) => setTo(e.target.value)} spellCheck={false} />
@@ -612,7 +616,7 @@ function TagManager({ onClose, start }: { onClose(): void; start?: string }) {
                 <ul className="tm-notes">
                   {sel.paths.slice(0, 40).map((p) => (
                     <li key={p}>
-                      <button type="button" className="tm-note" onClick={() => A.openPath(p, { where: 'tab' })}>
+                      <button type="button" className="tm-note" onClick={(e) => (onClose(), A.openPath(p, { where: A.whereOf(e) }))}>
                         <Icon name="notes" size={12} /> {A.titleOf(p)} <span className="ma-faint">{p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''}</span>
                       </button>
                     </li>

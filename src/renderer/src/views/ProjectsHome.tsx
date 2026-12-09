@@ -5,9 +5,8 @@
 // update across every project, catching them all up and setting more up from a folder are all still here; the old
 // Timeline button is the Timeline view now, and the portfolio board canvas moved under ⋯.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FolderProjectOffer, ProjectCard } from '../../../shared/types';
-import type { Project } from '../../../shared/project-file';
 import { FileHitRow, FileIndexLine } from '../components/FileHits';
 import { Icon } from '../components/Icon';
 import { ListDetail, RecordDetail, useRowPreview } from '../components/ListDetail';
@@ -31,10 +30,12 @@ import { showCount } from '../../../shared/words';
 import { plainText } from '../../../shared/plain-text';
 import type { ProjectEdit } from '../../../shared/project-file';
 import { runEditBatch } from '../state/projectWorkspace';
-import { PROJECT_BOARD_COLUMNS, barPct, ganttLabelSide, ganttSegments, projectBoardColumn, projectBoardDrop, readProjectsView, thinGanttMonths, writeProjectsView, type ProjectsView } from '../../../shared/projects-87';
-import { findProblems, projectTimeline, span, todayDay } from '../../../shared/timeline';
+import { PROJECT_BOARD_COLUMNS, projectBoardColumn, projectBoardDrop, readProjectsView, writeProjectsView, type ProjectsView } from '../../../shared/projects-87';
 import { wantsDone } from '../../../shared/project-close';
 import { useProjectCloser } from './project/useProjectCloser';
+import { TimelinePlanner } from './project/TimelinePlanner';
+import { RecordScope } from '../components/RecordScope';
+import { PersonLink } from '../components/LinkParts';
 
 type Filter = 'all' | 'risk' | 'track' | 'due' | 'done';
 const FILTERS: { id: Filter; label: string }[] = [
@@ -51,8 +52,6 @@ const VIEWS: { id: ProjectsView; label: string }[] = [
   { id: 'timeline', label: 'Timeline' },
 ];
 const cap = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
-// Health tints read the one set (p13-vault-status): on track neutral, at risk and off track attention.
-const tintOf = (tone: string) => (tone === 'warn' || tone === 'bad' ? 'red' : 'slate');
 /** An avatar's tint, steady per name, from the kit's five. */
 
 
@@ -197,9 +196,17 @@ function RowView({ c, requestDone }: { c: ProjectCard; requestDone: (path: strin
   const cls = tone === 'bad' ? 'is-attention is-strong' : tone === 'warn' ? 'is-attention' : 'is-muted';
   const editor = useMemo(() => ({ path: c.path, canEdit, known: { people: [], tags: [] as string[] }, edit: async () => false }), [c.path, canEdit]);
   return (
-    <div className="trow w2a-rowbtn" role="button" tabIndex={0} aria-label={c.name} onClick={(e) => openCard(c, e)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openPath(c.path); }} onContextMenu={(e) => cardMenu(c, e, requestDone)}>
-      <span className="gtile xs slate" aria-hidden="true"><Icon name="briefcase" size={14} /></span>
+    <div className={`trow w2a-rowbtn pj-row31 tone-${finished ? 'done' : tone}`} role="button" tabIndex={0} aria-label={c.name} onClick={(e) => openCard(c, e)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openPath(c.path); }} onContextMenu={(e) => cardMenu(c, e, requestDone)}>
+      {/* 3.1: a progress ring stands in for the plain tile when the project says how far along it is. */}
+      {typeof c.progress === 'number' && !finished ? (
+        <span className="pj-ring" aria-label={`${Math.round(c.progress)}% done`} title={`${Math.round(c.progress)}% done`} style={{ ['--p' as string]: `${Math.max(0, Math.min(100, c.progress))}` }}>
+          <span>{Math.round(c.progress)}</span>
+        </span>
+      ) : (
+        <span className="gtile xs slate" aria-hidden="true"><Icon name={finished ? 'check' : 'briefcase'} size={14} /></span>
+      )}
       {/* A value's clicks belong to it (as a task row's title keeps its own): a double-click edits instead of opening. */}
+      <span className="pj-row31-words">
       <span className="t w2a-clip" title={c.name} onClick={canEdit ? (e) => e.stopPropagation() : undefined}>
         {canEdit ? (
           <EditorContext.Provider value={editor}>
@@ -210,6 +217,8 @@ function RowView({ c, requestDone }: { c: ProjectCard; requestDone: (path: strin
         ) : (
           c.name
         )}
+      </span>
+      {!finished && (c.nextMine ?? c.next) && <span className="pj-row31-next w2a-clip" title={plainText((c.nextMine ?? c.next)!)}>Next: {plainText((c.nextMine ?? c.next)!)}</span>}
       </span>
       {health &&
         (canEdit ? (
@@ -254,16 +263,30 @@ function GalleryCard({ c, requestDone }: { c: ProjectCard; requestDone: (path: s
   const sub = finished ? (due ? `Finished · ${due.words}` : 'Finished') : due ? due.words : nextForYou ? plainText(nextForYou) : 'Nothing next written down';
   const tone = projectStanding({ status: c.status, health: effectiveHealth(c) }).tone;
   const cls = tone === 'bad' ? 'is-attention is-strong' : tone === 'warn' ? 'is-attention' : 'is-muted';
+  const pct = typeof c.progress === 'number' && !finished ? Math.max(0, Math.min(100, Math.round(c.progress))) : undefined;
+  // 3.1 (9 Dec 2026): the list's language on a card: the health rail along the top, the progress ring, what is next
+  // in words, and the due day and open tasks at its foot.
   return (
-    <button className="gcard w2a-cardbtn" onClick={(e) => openCard(c, e)} onContextMenu={(e) => cardMenu(c, e, requestDone)} aria-label={c.name}>
-      <span className="gtile slate" aria-hidden="true"><Icon name="briefcase" size={18} /></span>
-      <div className="t w2a-clip" title={c.name}>{c.name}</div>
-      <div className="s w2a-clip">{sub}</div>
-      {health && (
-        <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+    <button className={`gcard w2a-cardbtn pj-g31 tone-${finished ? 'done' : tone}`} onClick={(e) => openCard(c, e)} onContextMenu={(e) => cardMenu(c, e, requestDone)} aria-label={c.name}>
+      <span className="pj-g31-top">
+        {pct !== undefined ? (
+          <span className="pj-ring" aria-label={`${pct}% done`} title={`${pct}% done`} style={{ ['--p' as string]: `${pct}` }}>
+            <span>{pct}</span>
+          </span>
+        ) : (
+          <span className="gtile slate" aria-hidden="true">{finished ? <Icon name="check" size={14} /> : <Icon name="briefcase" size={14} />}</span>
+        )}
+        {health && (
           <span className={`tag is-plain ${cls}`}>{health.words}</span>
-          <span className="tag is-plain is-muted" title="Counted from the project's open tasks.">{c.openNext ? `${c.openNext} task${c.openNext === 1 ? '' : 's'}` : 'no open tasks'}</span>
-        </div>
+        )}
+      </span>
+      <div className="t" title={c.name}>{c.name}</div>
+      <div className="s pj-g31-next">{finished ? sub : nextForYou ? <><b>Next</b> {plainText(nextForYou)}</> : 'Nothing next written down'}</div>
+      {!finished && (
+        <span className="pj-g31-foot">
+          <span className={due?.tone === 'bad' ? 'is-late' : undefined}>{due ? due.words : 'No due day'}</span>
+          <span title="Counted from the project's open tasks.">{c.openNext ? `${c.openNext} task${c.openNext === 1 ? '' : 's'}` : 'no open tasks'}</span>
+        </span>
       )}
     </button>
   );
@@ -292,9 +315,12 @@ function BoardCard({ c, requestDone }: { c: ProjectCard; requestDone: (path: str
   const due = finished ? null : dueWords(c.due, c.status);
   const first = c.owner?.trim().split(/\s+/)[0] ?? '';
   const editor = useMemo(() => ({ path: c.path, canEdit, known: { people: [], tags: [] as string[] }, edit: async () => false }), [c.path, canEdit]);
+  const tone = projectStanding({ status: c.status, health: effectiveHealth(c) }).tone;
+  const pct = typeof c.progress === 'number' && !finished ? Math.max(0, Math.min(100, Math.round(c.progress))) : undefined;
+  const nextForYou = finished ? undefined : (c.nextMine ?? c.next);
   return (
     <div
-      className="bcard w2a-drag"
+      className={`bcard w2a-drag pj-b31 tone-${finished ? 'done' : tone}`}
       role="button"
       tabIndex={0}
       aria-label={c.name}
@@ -318,7 +344,13 @@ function BoardCard({ c, requestDone }: { c: ProjectCard; requestDone: (path: str
         ) : (
           c.name
         )}
+        {pct !== undefined && (
+          <span className="pj-ring" aria-label={`${pct}% done`} title={`${pct}% done`} style={{ ['--p' as string]: `${pct}` }}>
+            <span>{pct}</span>
+          </span>
+        )}
       </div>
+      {nextForYou && <div className="pj-b31-next" title={plainText(nextForYou)}>{plainText(nextForYou)}</div>}
       {!finished && (due || c.openNext > 0) && (
         <div className="tags">
           <EditorContext.Provider value={editor}>
@@ -332,7 +364,7 @@ function BoardCard({ c, requestDone }: { c: ProjectCard; requestDone: (path: str
               ) : (
                 <span className={`tag is-plain ${due.tone === 'bad' ? 'is-attention' : 'is-muted'}`}>{due.words}</span>
               ))}
-            {c.openNext > 0 && <span className="tag is-plain is-muted" title="Counted from the project's open tasks.">{c.openNext} task{c.openNext === 1 ? '' : 's'}</span>}
+            {c.openNext > 0 && <button type="button" className="tag is-plain is-muted ln-count" title="Open these tasks (Ctrl+click: in a new tab)" onClick={(e) => (e.stopPropagation(), A.openTasks(A.whereOf(e), { project: c.path }))} onKeyDown={(e) => e.stopPropagation()}>{c.openNext} task{c.openNext === 1 ? '' : 's'}</button>}
           </EditorContext.Provider>
         </div>
       )}
@@ -341,12 +373,14 @@ function BoardCard({ c, requestDone }: { c: ProjectCard; requestDone: (path: str
           <i className={`miniava ${hashTint(c.owner)}`} aria-hidden="true">{initials(c.owner)}</i>
           {canEdit ? (
             <EditorContext.Provider value={editor}>
-              <Inline value={c.owner} label="Owner" compact onSave={(v) => saveCard(c, 'owner', v)}>
-                {first}
-              </Inline>
+              <RecordScope at={{ type: 'person', name: c.owner }}>
+                <Inline value={c.owner} label="Owner" compact onSave={(v) => saveCard(c, 'owner', v)}>
+                  {first}
+                </Inline>
+              </RecordScope>
             </EditorContext.Provider>
           ) : (
-            first
+            <PersonLink name={c.owner}>{first}</PersonLink>
           )}
         </div>
       )}
@@ -382,6 +416,7 @@ function BoardView({ cards, by, requestDone }: { cards: ProjectCard[]; by: 'heal
             <div
               key={col.id}
               className={`bcol${over === col.id ? ' is-over' : ''}`}
+              data-col={col.id}
               onDragOver={(e) => {
                 e.preventDefault();
                 setOver(col.id);
@@ -410,129 +445,31 @@ function BoardView({ cards, by, requestDone }: { cards: ProjectCard[]; by: 'heal
   );
 }
 
-/** The portfolio timeline: every project's dates on one gantt, with the Timeline's own clash reading. Names read whole
- *  (a wider column, wrapping to full names, opening the project); the scale is proportional to days and thins to
- *  what fits; a bar's label reads beside it when it will not fit inside; clash dots sit below the bars at the
- *  clashing day, never on a label (n3, 6 Nov 2026). */
-function TimelinePane({ cards, onClash, requestDone }: { cards: ProjectCard[]; onClash(n: number): void; requestDone: (path: string) => void }) {
-  const revision = useApp((s) => s.revision);
-  const [all, setAll] = useState<{ path: string; project: Project }[] | null>(null);
-  // Read again when the notes change, like every list around it: a date moved on a project page shows here.
-  useEffect(() => {
-    window.nv.projects.all().then(setAll, showError);
-  }, [revision]);
-  const today = todayDay();
-  const rows = useMemo(() => (all ?? []).map((e) => projectTimeline(e.path, e.project, today)), [all, today]);
-  const wanted = useMemo(() => {
-    const keep = new Set(cards.map((c) => c.path));
-    return rows.filter((r) => keep.has(r.path) && (r.start !== undefined || r.due !== undefined || r.marks.length > 0));
-  }, [rows, cards]);
-  const problems = useMemo(() => findProblems(wanted, today), [wanted, today]);
-  useEffect(() => void onClash(problems.counts.clash), [problems.counts.clash, onClash]);
-  const { from, to } = useMemo(() => (wanted.length ? span(wanted, today, 'months') : { from: today - 30, to: today + 90 }), [wanted, today]);
-  const segs = useMemo(() => ganttSegments(from, to), [from, to]);
-  // The track's measured width: the scale thins and the labels place by real room, re-read as it narrows.
-  const scaleRef = useRef<HTMLDivElement>(null);
-  const [trackPx, setTrackPx] = useState(0);
-  const hasRows = wanted.length > 0;
-  useEffect(() => {
-    if (!hasRows) return;
-    const el = scaleRef.current;
-    if (!el) return;
-    const read = () => setTrackPx((v) => (el.clientWidth !== v ? el.clientWidth : v));
-    read();
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [hasRows]);
-  const px = trackPx || 800;
-  const kept = useMemo(() => {
-    const k = thinGanttMonths(segs.map((s) => s.width), px);
-    // A pinned end label that would touch the previous kept one yields instead (its gridline still shows).
-    const idx = k.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
-    if (idx.length >= 2) {
-      const L = idx[idx.length - 1], P = idx[idx.length - 2];
-      const labelPx = segs[L].label.length * 6.2 + 14;
-      if ((segs[L].left / 100) * px + labelPx > px && px - labelPx - (segs[P].left / 100) * px < 64) k[L] = false;
-    }
-    return k;
-  }, [segs, px]);
-  const clash = problems.list.find((x) => x.problem.kind === 'clash');
-  const clashProject = clash ? wanted.find((r) => r.path === clash.mark.path)?.name : '';
-  if (!all) return <LoadingRows rows={6} className="is-page" label="Reading every project’s dates" />;
-  if (!wanted.length)
-    return (
-      <EmptyState
-        size="panel"
-        icon="timeline"
-        title="No dates to line up yet"
-        line="Give your projects start and due dates or key dates, and they line up here, so clashes and slips show early."
-      />
-    );
-  return (
-    <>
-      <div className="card n3-gantt" style={{ padding: '16px 22px', marginTop: 12 }}>
-        <div className="gmonths" ref={scaleRef}>
-          {segs.map((s, i) => {
-            // A kept label that would run past the track's end pins to it instead.
-            const end = kept[i] && (s.left / 100) * px + s.label.length * 6.2 + 14 > px;
-            return (
-              <span key={`${s.label}-${i}`} className="gm-seg" style={{ left: `${s.left}%`, width: `${s.width}%` }}>
-                {kept[i] ? <span className={end ? 'is-end' : undefined}>{s.label}</span> : null}
-              </span>
-            );
-          })}
-        </div>
-        <div className="gantt" style={{ marginTop: 6 }}>
-          {wanted.map((r, i) => {
-            const { left, width } = barPct(r.start ?? null, r.due ?? null, from, to);
-            const card = cards.find((c) => c.path === r.path);
-            const tone = healthTone(card ? effectiveHealth(card) : r.health);
-            const tint = r.done ? 'slate' : tintOf(tone);
-            const label = card ? (dueWords(card.due, card.status)?.words ?? (r.done ? 'done' : '')) : '';
-            const side = label ? ganttLabelSide(left, width, px, label) : 'in';
-            const clashDay = r.marks.find((m) => (problems.marks.get(m.id) ?? []).some((p) => p.kind === 'clash'))?.day;
-            const clashLeft = clashDay !== undefined ? ((clashDay - from) / Math.max(1, to - from + 1)) * 100 : Math.min(98, left + width / 2);
-            return (
-              <div key={r.path} className="grow" style={i === wanted.length - 1 ? { borderBottom: 0 } : undefined}>
-                <button className="nm" title={`Open ${r.name}`} onClick={() => card && A.openPath(card.path)}>{r.name}</button>
-                <div className="gtrack">
-                  <button
-                    className={`gbar ${tint} w2a-link`}
-                    style={{ left: `${left}%`, width: `${width}%`, ...(tone === 'bad' && !r.done ? { fontWeight: 800 } : undefined) }}
-                    title={`Open ${r.name}`}
-                    onClick={() => card && A.openPath(card.path)}
-                    onContextMenu={(e) => card && cardMenu(card, e, requestDone)}
-                  >
-                    {!!label && <span className={`gbar-label${side === 'in' ? '' : side === 'left' ? ' is-out is-left' : ' is-out'}`}>{label}</span>}
-                  </button>
-                  {clashDay !== undefined && <span className="w2a-clash" style={{ left: `${clashLeft}%` }} title="Clash: see below" />}
-                  {from <= today && today <= to && <span className="w2a-today" style={{ left: `${((today - from) / Math.max(1, to - from + 1)) * 100}%` }} />}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      {clash && (
-        <div className="callout red" style={{ marginTop: 14 }}>
-          <span aria-hidden="true"><Icon name="warning" size={15} /></span>
-          <span><b>Clash{clashProject ? ` on ${clashProject}` : ''}:</b> {clash.problem.words}</span>
-        </div>
-      )}
-    </>
-  );
+/** The portfolio timeline (3.1, 9 Dec 2026): a real planner now — bars from start to due, zoom, drag to replan with
+ *  Undo, groups and the clashes lane — in views/project/TimelinePlanner.tsx. It reads again when the notes change. */
+function TimelinePane({ cards, onClash, clashOpen, onClashOpen, requestDone }: { cards: ProjectCard[]; onClash(n: number): void; clashOpen: boolean; onClashOpen(open: boolean): void; requestDone: (path: string) => void }) {
+  return <TimelinePlanner cards={cards} onClash={onClash} clashOpen={clashOpen} onClashOpen={onClashOpen} onMenu={(c, e) => cardMenu(c, e, requestDone)} />;
 }
 
 export function ProjectsHome({ tab }: { tab: W.TabState }) {
   const revision = useApp((s) => s.revision);
   const canEdit = useApp((s) => s.canEdit);
   const [cards, setCards] = useState<ProjectCard[] | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<Filter>(() => (A.takeProjectsAsk() as Filter | null) ?? 'all');
+  // A count that opens Projects on its filter (3.1 links, #29) when Projects is already open.
+  useEffect(() => {
+    const hear = () => {
+      const f = A.takeProjectsAsk() as Filter | null;
+      if (f) setFilter(f);
+    };
+    window.addEventListener('nv-projects-ask', hear);
+    return () => window.removeEventListener('nv-projects-ask', hear);
+  }, []);
   const [view, setView] = useState<ProjectsView>(() => readProjectsView());
   const [by, setBy] = useState<'health' | 'status'>('health');
   const [query, setQuery] = useState('');
   const [clashes, setClashes] = useState(0);
+  const [clashOpen, setClashOpen] = useState(false);
   // The row the pointer or the keys are on: its overview stands beside the list on a wide window.
   const [picked, setPicked] = useState<string | null>(null);
   const previewRows = useRowPreview('data-pick', setPicked);
@@ -556,6 +493,7 @@ export function ProjectsHome({ tab }: { tab: W.TabState }) {
   }, []);
   const checks = (cards ?? []).filter((c) => c.thin && !keeps.includes(c.path));
   const offerCount = (offers ?? []).length + checks.length;
+  const [offersOpen, setOffersOpen] = useState(false);
   const makeOffer = async (o: FolderProjectOffer) => {
     try {
       await window.nv.projects.fromFolder(o.folder);
@@ -657,7 +595,11 @@ export function ProjectsHome({ tab }: { tab: W.TabState }) {
               <button className={by === 'status' ? 'on' : ''} aria-pressed={by === 'status'} onClick={() => setBy('status')}>By status</button>
             </span>
           )}
-          {view === 'timeline' && clashes > 0 && <span className="pill coral">{clashes} clash{clashes === 1 ? '' : 'es'}</span>}
+          {view === 'timeline' && clashes > 0 && (
+            <button type="button" className={`pill coral tl2-chip${clashOpen ? ' on' : ''}`} aria-pressed={clashOpen} title={clashOpen ? 'Hide the clashes' : 'Show the clashes: which projects meet on the same day with the same people'} onClick={() => setClashOpen((o) => !o)}>
+              <Icon name="warning" size={12} /> {clashes} clash{clashes === 1 ? '' : 'es'}
+            </button>
+          )}
           <span className="seg" role="tablist" aria-label="How the projects are shown" style={{ marginLeft: 'auto' }}>
             {VIEWS.map((v) => (
               <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} title={`Projects as ${v.label.toLowerCase()}`} onClick={() => switchView(v.id)}>
@@ -667,8 +609,20 @@ export function ProjectsHome({ tab }: { tab: W.TabState }) {
           </span>
         </div>
 
-        {offerCount > 0 && (
+        {/* 3.1: the review asks fold to one line, so the projects lead the page; a click opens them. */}
+        {offerCount > 0 && !offersOpen && (
+          <button type="button" className="pj-offers-strip" onClick={() => setOffersOpen(true)}>
+            <span className="pj-offers-dot" aria-hidden="true" />
+            <span className="pj-offers-words">
+              {[(offers ?? []).length ? `${(offers ?? []).length} folder${(offers ?? []).length === 1 ? ' looks' : 's look'} like ${(offers ?? []).length === 1 ? 'a project' : 'projects'}` : '', checks.length ? `${checks.length} project file${checks.length === 1 ? '' : 's'} to keep or take back` : ''].filter(Boolean).join(' · ')}
+              <span className="meta"> · a quick yes or no each</span>
+            </span>
+            <span className="pj-offers-go">Review <Icon name="chevron" size={14} /></span>
+          </button>
+        )}
+        {offerCount > 0 && offersOpen && (
           <div className="pj-offers" style={{ marginTop: 14 }}>
+            <button type="button" className="btn small pj-offers-hide" onClick={() => setOffersOpen(false)}>Hide</button>
             {(offers ?? []).length > 0 && (
               <section className="card pj-offer-card" aria-label="Folders that look like projects">
                 <div className="pj-offer-title">These folders look like projects</div>
@@ -800,7 +754,7 @@ export function ProjectsHome({ tab }: { tab: W.TabState }) {
                   </div>
                 ))}
               {view === 'board' && <BoardView cards={boardCards} by={by} requestDone={requestDone} />}
-              {view === 'timeline' && <TimelinePane cards={cards} onClash={setClashes} requestDone={requestDone} />}
+              {view === 'timeline' && <TimelinePane cards={cards} onClash={setClashes} clashOpen={clashOpen} onClashOpen={setClashOpen} requestDone={requestDone} />}
             </div>
             )}
 

@@ -17,6 +17,7 @@ import { fileMenu } from '../state/menus';
 import { takeWaiting } from '../state/playback';
 import type { TabState } from '../state/workspace';
 import { ViewHeader } from './ViewHeader';
+import type { AssetUse } from '../../../shared/assets';
 import { PdfView } from './pdf/PdfView';
 
 export function MediaView({ tab }: { tab: TabState }) {
@@ -66,6 +67,20 @@ function OtherMedia({ tab }: { tab: TabState }) {
       if (p === path) show();
     });
   }, [path]);
+  // Where this file is used, and a way into Assets (audit #39, polish 2): the viewer is no longer a dead end.
+  const [uses, setUses] = useState<AssetUse[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    setUses(null);
+    window.nv.assets.details(path).then((d) => live && setUses(d?.usedIn ?? []), () => live && setUses([]));
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  const showInAssets = (e: { ctrlKey?: boolean; metaKey?: boolean }) => {
+    void import('./assets/store').then((m) => m.setAssets({ section: { kind: 'all' }, selected: path, query: '' }));
+    A.openAssets(A.whereOf(e));
+  };
   return (
     <div className="media-view">
       {/* The header contract (Round 2, 4 Nov 2026, the reviewer: nothing may ever overlap the centred
@@ -76,6 +91,18 @@ function OtherMedia({ tab }: { tab: TabState }) {
           <Icon name="external" size={16} />
         </button>
       </ViewHeader>
+      <div className="media-uses" aria-label="Where this file is used">
+        <span className="media-uses-head">{uses === null ? 'Looking for where it is used' : uses.length ? 'Used in' : 'Not used in any note yet'}</span>
+        {uses?.slice(0, 8).map((u) => (
+          <button type="button" key={u.path} className="ln-link" title={`Open ${u.title}`} onClick={(e) => A.openPath(u.path, { where: A.whereOf(e) })}>
+            <Icon name={u.kind === 'canvas' ? 'canvas' : u.kind === 'project' ? 'layers' : 'notes'} size={13} /> {u.title}
+          </button>
+        ))}
+        {uses && uses.length > 8 && <span className="media-uses-more">and {uses.length - 8} more</span>}
+        <button type="button" className="text-button media-uses-assets" onClick={showInAssets}>
+          <Icon name="image" size={13} /> Show in Assets
+        </button>
+      </div>
       <div className="media-body">
         {isImage(path) ? (
           <span className="media-marked">

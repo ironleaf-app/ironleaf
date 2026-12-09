@@ -1,5 +1,5 @@
 // Tasks (21 Oct 2026, gap G24; 8.7 wave 2a, 30 Oct 2026; 5 Nov 2026: Today owns the day, Tasks owns the list; t249:
-// one view, done well — the plan decision 2, no Board switch): every tick-box line in the notes in one calm list of
+// one view, done well — the plan decision 2, no Board switch; 3.1, 9 Dec 2026: a Board after all, views/tasks/TaskBoard.tsx): every tick-box line in the notes in one calm list of
 // grouped rows (src/shared/tasks.ts says what a task is; any of them ticked for a bulk day, owner or done). The
 // app's real due logic throughout: whose and when come from Today's own reading (components/plan/plan.ts taskInfo),
 // never Tasks' own day or people rules. Filters for open or done, when it is due (today, overdue, this week, no
@@ -8,10 +8,11 @@
 // tags stay), its day is set from its tag or its menu (written "📅 2026-10-24", with a time when there is one), its
 // owner from its menu or its card, and a task with a day can become a reminder at its time. Each line opens its note
 // at its line. A new task goes through Quick add (heard days land on it). The day's own add row lives in Today's
-// rest fold, where the day lives. Keys: ↑ and ↓ move between tasks, Enter opens one, Space or X ticks it, D sets its
-// day.
+// rest fold, where the day lives. Keys (3.1): j/k or ↑/↓ move, Enter opens, x or Space ticks, s tomorrow, m next Monday, t
+// today, D the day's menu (src/shared/task-keys.ts).
 
-import { peek } from '../state/peek';
+import { setTaskDrag } from '../lib/taskCards';
+import { openPersonByName, peek } from '../state/peek';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { addDays, dueDayWords, isIsoDay, isoOf, weekOf } from '../../../shared/hub';
 import { dailyTitleWords } from '../../../shared/notes-list';
@@ -29,6 +30,9 @@ import { openMenu, type MenuItem } from '../components/Menu';
 import { ListFind } from '../components/PageTabs';
 import type * as W from '../state/workspace';
 import { ViewHeader } from './ViewHeader';
+import { TaskBoard } from './tasks/TaskBoard';
+import { TaskDeps } from './tasks/TaskDeps';
+import { setTaskIds, taskIdsOf, isWaiting } from '../../../shared/task-deps';
 import * as A from '../state/actions';
 import { askInChat } from '../state/chat';
 import { getState, showError, toast, useApp } from '../state/store';
@@ -37,6 +41,11 @@ import { todayData } from '../lib/todayData';
 import { taskDueTag } from '../../../shared/projects-87';
 import { toggleSelected } from '../../../shared/notes-list';
 import { plural } from '../../../shared/words';
+import { TASK_KEY_HINTS, taskKeyAction, triageDay } from '../../../shared/task-keys';
+import { tasksStart, whereOf, type TasksAsk } from '../lib/openRules';
+import { RecordScope } from '../components/RecordScope';
+import { hoverProps, TaskWords } from '../components/LinkParts';
+import { PlanChips, TaskMarks, planInfo, planMenuItems } from '../components/tasks/TaskPlan';
 
 const GROUP_WORDS: Record<PlanGroup, string> = { late: 'Late', today: 'Today', week: 'This week', later: 'Later', stale: 'From a while back', earlier: 'Earlier', none: 'No date' };
 const GROUP_ORDER: PlanGroup[] = ['late', 'today', 'week', 'later', 'stale', 'earlier', 'none'];
@@ -53,14 +62,14 @@ const WHEN_CHIPS: { id: PlanGroup; label: string }[] = [{ id: 'late', label: 'La
  *  people rules: the when filter in filterTasks is left at any time and its counts are not used. So Mine › Late
  *  is Today's late for you. One reading for the page and the left side's badge (plan.ts taskInfos; sweep 001/008). */
 function entriesFor(tasks: VaultTask[], f: TaskFilter, me: string | null, today: string, known: TasksData['known']): { t: VaultTask; info: TaskInfo }[] {
-  const kept = filterTasks(tasks, { ...f, when: 'any' }, today);
+  const kept = filterTasks(tasks, { ...f, when: f.when === 'someday' || f.when === 'later' ? f.when : 'any' }, today);
   const infos = taskInfos(
     kept.map((t) => ({ words: t.words, due: t.due, done: t.done, people: t.people.map((p) => A.titleOf(p)) })),
     me,
     today,
     known,
   );
-  return kept.map((t, i) => ({ t, info: infos[i] }));
+  return kept.map((t, i) => ({ t, info: planInfo(t, infos[i], today) }));
 }
 
 /** An empty Tasks view says why, in plain words (vault rebuild step 2: never the confident wrong "No tasks
@@ -192,22 +201,60 @@ export function TasksView({ tab }: { tab: W.TabState }) {
   const revision = useApp((s) => s.revision);
   const canEdit = useApp((s) => s.canEdit);
   const [data, setData] = useState<TasksData | null>(() => keptTasksNow());
+  // 3.1 wave B (#5): which task ids are open, so a row can say what it waits on (and Today's rules agree).
+  const holds = useMemo(() => {
+    setTaskIds(data?.ids ? new Map(data.ids) : null);
+    const out = new Map<string, number>();
+    if (!data) return out;
+    const waiting = data.tasks.filter((t) => !t.done && t.waits?.length);
+    if (!waiting.length) return out;
+    for (const t of data.tasks) {
+      const ids = taskIdsOf(t.text);
+      if (!ids.length) continue;
+      const n = waiting.filter((w) => w.waits!.some((x) => ids.includes(x))).length;
+      if (n) out.set(t.key, n);
+    }
+    return out;
+  }, [data]);
   const [filter, setFilter] = useTasksMemory();
   // Whose tasks (29 Oct 2026, REDESIGN Job A): Mine by default, the same reading as Today (components/plan/plan.ts).
-  const [ownership, setOwnership] = useState<Ownership>('mine');
-  const [whenGroup, setWhenGroup] = useState<PlanGroup | 'any'>(() => (A.takeTasksAsk()?.when === 'none' ? 'none' : 'any'));
-  // Today's undated count row asks for just the tasks with no date (layout round 2).
+  // What a count asked for when it opened Tasks (3.1 links, lib/openRules.ts tasksStart): its "when" group, whose,
+  // and a project, person or tag, so the list opens on the very items counted.
+  const [firstAsk] = useState(() => A.takeTasksAsk());
+  const [ownership, setOwnership] = useState<Ownership>(() => (firstAsk ? tasksStart(firstAsk).ownership : 'mine'));
+  const [whenGroup, setWhenGroup] = useState<PlanGroup | 'any'>(() => (firstAsk ? tasksStart(firstAsk).when ?? 'any' : 'any'));
+  // Today's undated count row asks for just the tasks with no date (layout round 2); every other count its own.
   useEffect(() => {
-    const hear = () => {
-      if (A.takeTasksAsk()?.when === 'none') {
-        setFilter({ ...DEFAULT_FILTER, status: 'open' });
-        setWhenGroup('none');
-      }
+    const apply = (ask: TasksAsk | null) => {
+      if (!ask) return;
+      const start = tasksStart(ask);
+      setFilter({ ...DEFAULT_FILTER, status: 'open', ...start.narrow });
+      setWhenGroup(start.when ?? 'any');
+      setOwnership(start.ownership);
     };
+    apply(firstAsk);
+    const hear = () => apply(A.takeTasksAsk());
     window.addEventListener('nv-tasks-ask', hear);
     return () => window.removeEventListener('nv-tasks-ask', hear);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setFilter]);
   const [showFilters, setShowFilters] = useState(false);
+  // List or Board (3.1, 9 Dec 2026: the Board of tasks, views/tasks/TaskBoard.tsx), remembered on this PC.
+  const [layout, setLayoutState] = useState<'list' | 'board'>(() => {
+    try {
+      return localStorage.getItem('nv-tasks-layout') === 'board' ? 'board' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+  const setLayout = (next: 'list' | 'board') => {
+    setLayoutState(next);
+    try {
+      localStorage.setItem('nv-tasks-layout', next);
+    } catch {
+      // This sitting only.
+    }
+  };
   const findRef = useRef<HTMLInputElement>(null);
   // The rows ticked for a bulk change (5 Nov 2026, the Inbox's bulk, reused: Tick all plus a toolbar).
   const [selected, setSelected] = useState<string[]>([]);
@@ -257,6 +304,12 @@ export function TasksView({ tab }: { tab: W.TabState }) {
   // The Find counts its chip without its words (t262): the same reading with the words off, only while words stand.
   const entriesNoText = useMemo(() => (!data || !today || !filter.text?.trim() ? null : entriesFor(data.tasks, { ...filter, text: '' }, me, today, data.known)), [data, filter, today, me]);
   const ownEntries = useMemo(() => (ownership === 'everyone' ? entries : entries.filter((x) => x.info.ownership === ownership)), [entries, ownership]);
+  // The Board shows open and done together (its Done column), under the same whose and other filters.
+  const boardEntries = useMemo(() => {
+    if (layout !== 'board' || !data || !today) return [];
+    const all = entriesFor(data.tasks, { ...filter, status: 'all' }, me, today, data.known);
+    return ownership === 'everyone' ? all : all.filter((x) => x.info.ownership === ownership);
+  }, [layout, data, filter, today, me, ownership]);
   const shownEntries = useMemo(() => (whenGroup === 'any' ? ownEntries : ownEntries.filter((x) => x.info.group === whenGroup)), [ownEntries, whenGroup]);
   const match = !filter.text?.trim() || !entriesNoText ? null : { n: shownEntries.length, m: (ownership === 'everyone' ? entriesNoText : entriesNoText.filter((x) => x.info.ownership === ownership)).filter((x) => whenGroup === 'any' || x.info.group === whenGroup).length };
   // Ticked rows that filtered or cleared away untick themselves, so the bar never acts on what isn't shown.
@@ -302,6 +355,11 @@ export function TasksView({ tab }: { tab: W.TabState }) {
         const what = `“${doneWords(t.words)}”`;
         // A repeating reminder moved on to its next time: there is nothing to undo, it is simply next time's now.
         if (done && t.repeats) return toast(`${r.words} ${what}`);
+        // 3.1 wave B (#5): that was its parent's last open part: offer to tick the parent too.
+        if (done && r.parent) {
+          const p = r.parent;
+          return toast(`All parts of “${doneWords(p.words)}” are done.`, { label: 'Tick it too', run: () => void window.nv.tasks.tick(t.path, p.line, p.text, true).then(() => (toast(doneWords(p.words)), load()), showError) }, 9000);
+        }
         toast(done ? doneWords(t.words) : `Not done: ${what}`, {
           label: 'Undo',
           run: () => void window.nv.tasks.tick(t.path, t.line, r.line.replace(/^\s*(?:[-*+]|\d{1,9}[.)])\s+\[[^\]]\]\s+/, ''), !done).then(load, showError),
@@ -591,9 +649,15 @@ export function TasksView({ tab }: { tab: W.TabState }) {
         ? { label: 'It’s a reminder already', icon: 'clock', disabled: true, run: () => undefined }
         : { label: t.time ? `Remind me at ${t.time} on its day` : 'Remind me on its day (9:00 am)', icon: 'clock', disabled: !canEdit || !t.due || t.done, run: () => remind(t) },
       { separator: true },
+      ...planMenuItems(t, { today, canEdit, reload: load }),
+      { separator: true },
       { label: 'Who does it', icon: 'person', hint: infoOf.get(t.key)?.owner, disabled: !canEdit, run: () => void changeWho(t) },
       { separator: true },
       { label: `Open “${t.title}”`, icon: 'forward', run: () => A.openAtLine(t.path, t.line) },
+      // Its day, and who does it, one step away (3.1 links).
+      ...(t.due && isIsoDay(t.due) ? [{ label: `Open ${dueDayWords(t.due, today)} in Today`, icon: 'calendar' as const, run: () => A.openDay(t.due!) }] : []),
+      ...(infoOf.get(t.key)?.owner && visibleWho(infoOf.get(t.key)?.owner, me) ? [{ label: `Everything about ${infoOf.get(t.key)!.owner}`, icon: 'person' as const, run: () => void openPersonByName(infoOf.get(t.key)!.owner!) }] : []),
+      ...(t.project ? [{ label: `All tasks in ${t.projectName ?? 'its project'}`, icon: 'layers' as const, run: () => A.openTasks('current', { project: t.project! }) }] : []),
     ];
   };
   const openRowMenu = (t: VaultTask, anchor: HTMLElement) => openMenu(anchor, dayMenu(t));
@@ -605,28 +669,45 @@ export function TasksView({ tab }: { tab: W.TabState }) {
     );
   };
 
-  // ↑ ↓ move between tasks; Space or X ticks; D opens the day's menu; Enter opens the note (the row's own handler).
+  // The keys (3.1, 9 Dec 2026, src/shared/task-keys.ts): j/k or ↑/↓ move, x or Space ticks, s tomorrow, m next
+  // Monday, t today, d the day's menu, Enter opens (the row's own handler). After a tick or a move the next row
+  // takes the focus, so a late pile is triaged one key at a time without the mouse.
+  const focusNext = useRef<string | null>(null);
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    // Not while a title is being changed: the arrows move in the field.
+    if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    const act = taskKeyAction(e.key, { ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey });
+    if (!act) return;
     const rows = [...(list.current?.querySelectorAll<HTMLElement>('.tk-row') ?? [])];
     const at = rows.findIndex((r) => r === document.activeElement || r.contains(document.activeElement));
-    // Not while a title is being changed: the arrows move in the field.
-    if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (act === 'down' || act === 'up') {
       e.preventDefault();
-      rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+      rows[Math.max(0, Math.min(rows.length - 1, at + (act === 'down' ? 1 : -1)))]?.focus();
       return;
     }
     if (at < 0 || e.target !== rows[at]) return;
     const t = shown.find((x) => x.key === rows[at].dataset.key);
     if (!t) return;
-    if ((e.key === ' ' || e.key.toLowerCase() === 'x') && canEdit) {
-      e.preventDefault();
+    e.preventDefault();
+    if (act === 'day') return openMenu(rows[at].querySelector<HTMLElement>('.tkrow-when') ?? rows[at], dayMenu(t));
+    if (!canEdit) return;
+    // The row after this one keeps the place once the list redraws (the row itself may move group or go).
+    focusNext.current = rows[at + 1]?.dataset.key ?? rows[at - 1]?.dataset.key ?? null;
+    if (act === 'tick') {
       tick(t, !(ticked.get(t.key) ?? t.done));
-    } else if (e.key.toLowerCase() === 'd') {
-      e.preventDefault();
-      openMenu(rows[at].querySelector<HTMLElement>('.tk-day') ?? rows[at], dayMenu(t));
+      rows[at + 1]?.focus();
+      return;
     }
+    if (t.reminder) return toast('A reminder keeps its time: change it from its menu (D).');
+    setDue(t, triageDay(act, today));
   };
+  useEffect(() => {
+    const key = focusNext.current;
+    if (!key) return;
+    focusNext.current = null;
+    const row = [...(list.current?.querySelectorAll<HTMLElement>('.tk-row') ?? [])].find((r) => r.dataset.key === key);
+    row?.focus({ preventScroll: false });
+  }, [data]);
 
   const filtered = filter.project !== undefined || !!filter.person || !!filter.tag || !!filter.text?.trim() || whenGroup !== 'any';
   const newTask = () => void window.nv.capture.show().catch(showError);
@@ -714,11 +795,37 @@ export function TasksView({ tab }: { tab: W.TabState }) {
       {/* The frame sets the column (p25 one column, 5 Nov 2026: Tasks' own 980 px sat its box narrower than
           every room and its title 12 px high): the list stands in it. */}
       <div className="vpage wide has-split">
-        <div className="w2a-head">
-          <h1 className="w2a-title">Tasks</h1>
-          {leadOpen > 0 && <span className="pill is-plain is-muted">{leadOpen} open</span>}
-          {leadLate > 0 && <span className="pill is-plain is-attention">{leadLate} late</span>}
-          {leadToday > 0 && <span className="pill is-plain is-muted">{leadToday} today</span>}
+        {/* The head (3.1, 9 Dec 2026): the title and what is open, then the list's pulse — late, today, this week,
+            no date and done as big numbers in Today's tones, each a way into its group (the same filter as the
+            chips below; pressed again, every task). */}
+        <div className="w2a-head tk31-head">
+          <div className="tk31-title">
+            <h1 className="w2a-title">Tasks</h1>
+            <span className="tk31-sub">
+              {leadOpen > 0 ? <span className="pill is-plain is-muted">{leadOpen} open</span> : <span>Nothing open</span>}
+              <span className="tk31-sub-words">{ownership === 'mine' ? 'yours, from every note' : 'everyone’s, from every note'}</span>
+            </span>
+          </div>
+          <div className="tk31-pulse" role="group" aria-label="Jump to a group">
+            {([
+              { id: 'late', n: leadLate, words: 'late', tone: 'is-late' },
+              { id: 'today', n: leadToday, words: 'today', tone: 'is-due' },
+              { id: 'week', n: groupCount('week'), words: 'this week', tone: 'is-meet' },
+              { id: 'none', n: groupCount('none'), words: 'no date', tone: 'is-note' },
+            ] as { id: PlanGroup; n: number; words: string; tone: string }[]).map((p) => {
+              const on = whenGroup === p.id && filter.status !== 'done';
+              return (
+                <button key={p.id} type="button" className={`tk31-stat ${p.tone}${p.n ? '' : ' is-zero'}${on ? ' on' : ''}`} aria-pressed={on} title={on ? 'Showing only these. Press again for every task.' : `Only the ${p.words === 'late' ? 'late ones' : p.words === 'no date' ? 'ones with no date' : `ones for ${p.words}`}`} onClick={() => (on ? setWhenGroup('any') : (set({ status: 'open' }), setWhenGroup(p.id)))}>
+                  <b className="tk31-stat-n">{p.n}</b>
+                  {p.id === 'late' && p.n > 0 ? <span className="pill is-plain is-attention">late</span> : <span className="tk31-stat-words">{p.words}</span>}
+                </button>
+              );
+            })}
+            <button type="button" className={`tk31-stat is-ok${doneCount ? '' : ' is-zero'}${filter.status === 'done' ? ' on' : ''}`} aria-pressed={filter.status === 'done'} title={filter.status === 'done' ? 'Showing done. Press again for open tasks.' : 'Only done'} onClick={() => (filter.status === 'done' ? set({ status: 'open' }) : (setWhenGroup('any'), set({ status: 'done' })))}>
+              <b className="tk31-stat-n">{doneCount}</b>
+              <span className="tk31-stat-words">done</span>
+            </button>
+          </div>
         </div>
 
         {/* One row (29 Oct 2026, ITEMS 3; t249: whose, the day's two whens and done, and one Filters
@@ -740,9 +847,18 @@ export function TasksView({ tab }: { tab: W.TabState }) {
             Done
             {doneCount > 0 && <span className="n">{doneCount}</span>}
           </button>
+          <span className="seg tb-layout" role="radiogroup" aria-label="List or board">
+            <button role="radio" aria-checked={layout === 'list'} className={layout === 'list' ? 'on' : ''} onClick={() => setLayout('list')}>
+              <Icon name="list" size={13} /> List
+            </button>
+            <button role="radio" aria-checked={layout === 'board'} className={layout === 'board' ? 'on' : ''} onClick={() => setLayout('board')}>
+              <Icon name="board" size={13} /> Board
+            </button>
+          </span>
           <button type="button" className={`chip${extraFiltered ? ' on' : ''}`} aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
             Filters{extraFiltered ? ' · on' : ''} <Icon name="chevronDown" size={12} />
           </button>
+          <PlanChips filter={filter} facets={f} set={set} />
         </div>
         {/* The find and Tick all on one row (one toolbar over the list, never two bands). */}
         <div className="list-tools">
@@ -786,9 +902,12 @@ export function TasksView({ tab }: { tab: W.TabState }) {
 
         {/* The task the pointer or the keys are on: its detail (its note, its project, its people) stands beside
             the list on a wide window (components/ListDetail.tsx), so three short groups never leave a cavern. */}
+        {layout === 'board' ? (
+          <TaskBoard entries={boardEntries} today={today} canEdit={canEdit} onChanged={load} />
+        ) : (
         <ListDetail
-                rows={shown.length}
-
+          rows={shown.length}
+          className="tk31-split"
           label="The task chosen"
           detail={(() => {
             const t = shown.find((x) => x.key === picked) ?? shown[0];
@@ -799,9 +918,19 @@ export function TasksView({ tab }: { tab: W.TabState }) {
           ref={list}
           onKeyDown={onKeyDown}
           aria-label="Tasks"
-          style={{ marginTop: 14 }}
+          className="tk31-list"
           {...previewRows}
         >
+          {shown.length > 0 && canEdit && (
+            <p className="tk31-keys" aria-label="Keys for the list">
+              {TASK_KEY_HINTS.map((h) => (
+                <span key={h.words} className="tk31-key">
+                  {h.keys.map((k) => <kbd key={k}>{k}</kbd>)}
+                  <span>{h.words}</span>
+                </span>
+              ))}
+            </p>
+          )}
           <EditorContext.Provider value={taskEditor}>
             {!shown.length &&
               (data.tasks.length ? (
@@ -810,10 +939,15 @@ export function TasksView({ tab }: { tab: W.TabState }) {
                 <EmptyState size="panel" icon="task" title="No tasks yet" line="Type - [ ] at the start of a line in any note for a task, then set its day here." action={canEdit ? { label: 'New task', icon: 'plus', run: newTask } : undefined} />
               ))}
             {groups.map((g) => (
-              <div key={g.id ?? 'all'} className="card tklist tk-bulk" style={{ padding: '8px 20px', marginBottom: 12 }} aria-label={g.id ? GROUP_WORDS[g.id] : 'Tasks'}>
-                {g.id && <div className="glabel" style={{ paddingTop: 8 }}>{GROUP_WORDS[g.id]} · {g.total}</div>}
+              <div key={g.id ?? 'all'} className="card tklist tk-bulk tk31-group" data-group={g.id ?? 'all'} aria-label={g.id ? GROUP_WORDS[g.id] : 'Tasks'}>
+                {g.id && (
+                  <div className="glabel tk31-group-head">
+                    <span className="tk31-group-name">{GROUP_WORDS[g.id]}</span>
+                    <span className="tk31-group-n" aria-label={plural(g.total, 'task')}>{g.total}</span>
+                  </div>
+                )}
                 {(g.id === 'none' ? g.items.slice(0, 10) : g.items).map((t) => (
-                  <TaskRow key={t.key} task={t} info={infoOf.get(t.key)} today={today} canEdit={canEdit} done={ticked.get(t.key) ?? t.done} selected={selected.includes(t.key)} onSelect={() => setSelected((s) => toggleSelected(s, t.key))} onTick={tick} onEdit={editRest} onMenu={openRowMenu} people={people} onWhoEdit={saveWho} onWhenEdit={(t, iso) => setDue(t, iso)} me={me} />
+                  <TaskRow key={t.key} task={t} info={infoOf.get(t.key)} today={today} canEdit={canEdit} done={ticked.get(t.key) ?? t.done} selected={selected.includes(t.key)} onSelect={() => setSelected((s) => toggleSelected(s, t.key))} onTick={tick} onEdit={editRest} onMenu={openRowMenu} people={people} onWhoEdit={saveWho} onWhenEdit={(t, iso) => setDue(t, iso)} holds={holds.get(t.key)} me={me} />
                 ))}
                 {/* No date folds by project after the first 10 (29 Oct 2026, REDESIGN Job A). */}
                 {g.id === 'none' && g.items.length > 10 &&
@@ -823,7 +957,7 @@ export function TasksView({ tab }: { tab: W.TabState }) {
                         {pg.name} · {pg.items.length} with no date
                       </summary>
                       {pg.items.map((t) => (
-                        <TaskRow key={t.key} task={t} info={infoOf.get(t.key)} today={today} canEdit={canEdit} done={ticked.get(t.key) ?? t.done} selected={selected.includes(t.key)} onSelect={() => setSelected((s) => toggleSelected(s, t.key))} onTick={tick} onEdit={editRest} onMenu={openRowMenu} people={people} onWhoEdit={saveWho} onWhenEdit={(t, iso) => setDue(t, iso)} me={me} />
+                        <TaskRow key={t.key} task={t} info={infoOf.get(t.key)} today={today} canEdit={canEdit} done={ticked.get(t.key) ?? t.done} selected={selected.includes(t.key)} onSelect={() => setSelected((s) => toggleSelected(s, t.key))} onTick={tick} onEdit={editRest} onMenu={openRowMenu} people={people} onWhoEdit={saveWho} onWhenEdit={(t, iso) => setDue(t, iso)} holds={holds.get(t.key)} me={me} />
                       ))}
                     </details>
                   ))}
@@ -840,6 +974,7 @@ export function TasksView({ tab }: { tab: W.TabState }) {
         </div>
           }
         />
+        )}
       </div>
       </div>
     </>
@@ -870,6 +1005,8 @@ interface RowProps {
   onMenu(t: VaultTask, anchor: HTMLElement): void;
   onWhoEdit(t: VaultTask, name: string): Promise<boolean>;
   onWhenEdit(t: VaultTask, iso: string | null): void;
+  /** How many open tasks wait on this one (3.1 wave B, #5). */
+  holds?: number;
 }
 
 /** Whether an event came from inside an open field (its row must not open or menu from it). */
@@ -891,15 +1028,18 @@ function RowTitle({ t, children, canEdit, onEdit }: { t: VaultTask; children: Re
 
 /** A click opens the task in the peek with what it's joined to; its arrow (or Ctrl+click) opens its note. */
 function useLook(task: VaultTask, words: string) {
-  const open = () => A.openAtLine(task.path, task.line);
-  const look = (e?: React.MouseEvent | React.KeyboardEvent) => (e && (e.ctrlKey || e.metaKey) ? open() : peek({ type: 'action', path: task.path, line: task.line }, { title: words, type: 'action' }));
+  // At the task's own line (3.1 links): a plain click here, Ctrl or Cmd in a new tab.
+  void words;
+  const open = (where: W.Where = 'current') => A.openAtLine(task.path, task.line, where);
+  const look = (e?: React.MouseEvent | React.KeyboardEvent) => open(whereOf(e));
   return { open, look };
 }
 
 /** One row of the list: box, words, who, when — the one task grid (D still sets the day). Its title never
  *  carries its owner (29 Oct 2026, ITEMS 3): taskInfo split it with ownerOf, and who shows it. Who and when change
  *  on the row, by the same gesture as the words (p17-editable, Nov 2026); the menu keeps the rest (a time, a reminder). */
-function TaskRow({ task: t, info, today, canEdit, done, selected, onSelect, people, onTick, onEdit, onMenu, onWhoEdit, onWhenEdit, me }: RowProps) {
+function TaskRow({ task: t, info, today, canEdit, done, selected, onSelect, people, onTick, onEdit, onMenu, onWhoEdit, onWhenEdit, me, holds }: RowProps) {
+  const waiting = !done && !!t.waits?.length && isWaiting(t.text);
   const words = info?.title ?? plainWords(t.words);
   const group = info?.group ?? 'none';
   const when = t.due ? `${dueDayWords(t.due, today)}${t.time ? ` ${t.time}` : ''}` : '';
@@ -911,10 +1051,13 @@ function TaskRow({ task: t, info, today, canEdit, done, selected, onSelect, peop
   const said = saidWhen(when);
   return (
     <div
-      className={`trow tkrow tk-row${done ? ' is-done' : ''} is-${group}`}
+      className={`trow tkrow tk-row${done ? ' is-done' : ''} is-${group}${waiting ? ' wb-is-waiting' : ''}${t.parentLine !== undefined ? ' wb-is-part' : ''}`}
       role="button"
       tabIndex={0}
       data-key={t.key}
+      // Dragged onto a canvas (3.1 links3): a live task card.
+      draggable
+      onDragStart={(e) => setTaskDrag(e.dataTransfer, { path: t.path, line: t.line, text: t.text, words, done })}
       aria-label={`${words}${said ? `, ${said}` : ''}${done ? ', done' : ''}, in ${where}`}
       onClick={(e) => (fromField(e) ? undefined : look(e))}
       onContextMenu={(e) => (fromField(e) ? undefined : (e.preventDefault(), onMenu(t, e.currentTarget)))}
@@ -935,15 +1078,26 @@ function TaskRow({ task: t, info, today, canEdit, done, selected, onSelect, peop
         <span className="clip-2" title={words} onClick={stop}>
           <RowTitle t={t} canEdit={canEdit} onEdit={onEdit}>
             {t.priority && (t.priority === 'high' || t.priority === 'highest') && <span className="tag red" style={{ marginRight: 8 }} title="High priority">! high</span>}
-            {words}
+            {/* Its links and #tags stay live (3.1 links, #17). */}
+            <TaskWords shown={words} written={t.text} from={t.path} />
           </RowTitle>
         </span>
+        <TaskMarks text={t.text} today={today} />
+        <TaskDeps text={t.text} parts={t.parts} holds={holds} done={done} />
         {/* The source reads faint through its class (t208, 11 Nov 2026: an inline inherit read the title's ink instead).
             One task, one row (t238): written in two places, both read here, never a second row. */}
         {(t.sources ?? []).length > 1 ? (
-          <span className="tkrow-sub" title={t.sources!.map((s) => s.label).join(' · ')}>{t.sources!.map((s) => s.label).join(' · ')}</span>
+          <span className="tkrow-sub" title={t.sources!.map((s) => s.label).join(' · ')}>
+            {/* Each place it is written opens there, at its line (3.1 links). */}
+            {t.sources!.map((s, i) => (
+              <span key={`${s.path}:${i}`}>
+                {i > 0 && ' · '}
+                <button type="button" className="ln-link" onClick={(e) => (stop(e), s.path === t.path ? A.openAtLine(t.path, t.line, whereOf(e)) : A.openPath(s.path, { where: whereOf(e) }))} title={`Open ${s.label}`}>{s.label}</button>
+              </span>
+            ))}
+          </span>
         ) : t.project && t.projectName ? (
-          <button type="button" className="tkrow-sub" style={{ border: 0, background: 'none', padding: 0, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }} onClick={(e) => (stop(e), peek({ type: 'project', path: t.project! }, { title: t.projectName!, type: 'project' }))} title={`Open ${t.projectName}`}>
+          <button type="button" className="tkrow-sub" style={{ border: 0, background: 'none', padding: 0, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }} {...hoverProps(t.project)} onClick={(e) => (stop(e), peek({ type: 'project', path: t.project! }, { title: t.projectName!, type: 'project' }))} title={`Open ${t.projectName}`}>
             {t.projectName}
           </button>
         ) : (
@@ -952,10 +1106,12 @@ function TaskRow({ task: t, info, today, canEdit, done, selected, onSelect, peop
       </span>
       <span className="tkrow-who">
         {canEdit ? (
-          <Inline value={info?.owner ?? ''} quiet placeholder="+ Who" label="Who does it" suggest={people} compact onSave={(v) => onWhoEdit(t, v)}>
-            {/* Your own name never heads your own rows: the same visibleWho rule as Today and Your next (critic look N9). */}
-            <WhoInner name={visibleWho(info?.owner, me) || undefined} />
-          </Inline>
+          <RecordScope at={visibleWho(info?.owner, me) ? { type: 'person', name: info!.owner! } : null}>
+            <Inline value={info?.owner ?? ''} quiet placeholder="+ Who" label="Who does it" suggest={people} compact onSave={(v) => onWhoEdit(t, v)}>
+              {/* Your own name never heads your own rows: the same visibleWho rule as Today and Your next (critic look N9). */}
+              <WhoInner name={visibleWho(info?.owner, me) || undefined} />
+            </Inline>
+          </RecordScope>
         ) : (
           <WhoCell name={visibleWho(info?.owner, me) || undefined} />
         )}

@@ -51,6 +51,7 @@ export function GraphTab({ tab }: { tab: W.TabState }) {
       <div className="graph-view nj-graph">
         <div className="nj-graph-head" style={{ maxWidth: 'none' }}>
           <PageHead
+            className="rm31-head rm-graph"
             title="Graph"
             count={centreNode ? `${linked} linked` : null}
             lead={whole ? 'Click a point to see its links. Double-click to open it.' : undefined}
@@ -71,6 +72,7 @@ export function GraphTab({ tab }: { tab: W.TabState }) {
     <div className="graph-view nj-graph">
       <div className="nj-graph-head" style={{ maxWidth: 'none' }}>
         <PageHead
+          className="rm31-head rm-graph"
           title="Graph"
           count={centreNode && !whole ? `${linked} linked` : null}
           lead={brainSummary ?? 'Click a point to see its links. Double-click to open it.'}

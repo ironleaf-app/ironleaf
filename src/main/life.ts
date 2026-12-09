@@ -307,7 +307,12 @@ async function writeWhole(abs: string, text: string): Promise<void> {
   await fsp.rename(temp, abs);
 }
 
-export function registerLife(d: LifeDeps): void {
+/** What other parts of Ironleaf use (3.1: Mail to Ironleaf files each message through the Inbox's own email door). */
+export interface LifeApi {
+  landEmail(email: EmailFields, files: { name: string; data: Uint8Array }[]): Promise<{ id: string; path: string; title: string }>;
+}
+
+export function registerLife(d: LifeDeps): LifeApi {
   const { handle, index } = d;
   const root = () => d.vault().root;
   const abs = (rel: string) => path.join(root(), ...rel.split('/'));
@@ -1802,7 +1807,14 @@ export function registerLife(d: LifeDeps): void {
     const attDir = emailAttachmentsFor(rel) ?? `${INBOX_FOLDER}/Attachments/${stem}`;
     for (const [i, f] of files.slice(0, 50).entries()) {
       const dest = await freePlace(attDir, attachmentName(f.name, i));
-      await v.writeBinary(dest, f.data);
+      // A document or other file (a .docx, a .txt) is kept too, as it came (3.1: the vault's attachment write takes
+      // pictures, PDFs and media only, so a mailed quote.docx stopped the whole email from landing).
+      await v.writeBinary(dest, f.data).catch(async (e: unknown) => {
+        if (!/Only pictures, PDFs, audio and video/.test(e instanceof Error ? e.message : '')) throw e;
+        if (/\.(md|canvas|nvdraw|base)$|\.view\.json$/i.test(dest)) return;
+        await fsp.mkdir(path.dirname(v.absolute(dest)), { recursive: true });
+        await fsp.writeFile(v.absolute(dest), f.data, { flag: 'wx' });
+      });
       kept.push(dest);
     }
     await d.indexFile(v, rel);
@@ -2072,4 +2084,5 @@ export function registerLife(d: LifeDeps): void {
     const r = await changeTag((m) => has(m, tag.replace(/^#/, '')), (t) => removeTag(t, tag));
     return { ...r, words: `#${tag.replace(/^#/, '')} taken off ${plural(r.notes, 'note')}.` };
   });
+  return { landEmail };
 }

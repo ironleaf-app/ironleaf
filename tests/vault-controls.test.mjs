@@ -243,11 +243,13 @@ test('pack overviews open their record forms', async () => {
   assert.ok(await switchPackOn(h, 'Goals'), 'Settings › Packs switches Goals on');
   await openPack(h, 'Goals');
   await waitFor(h, H1('★ Goals'));
-  for (const words of ['New goal', 'New habit']) {
+  // 3.1 (10 Dec 2026): rooms 2 (db8b89aa) opens an empty Goals room on its first-use band: New goal stays in the
+  // head, and the habit form opens from the band's "Add a daily habit" starter (the Habits section waits for records).
+  for (const [words, form] of [['New goal', 'New goal'], ['Add a daily habit', 'New habit']]) {
     const at = await clickWords(h, words, 'main');
     assert.equal(at, 'CLICKED', `${words} is on the overview`);
-    const opened = await waitFor(h, `[...document.querySelectorAll('[role="dialog"] h2')].some((e) => e.innerText.trim() === ${JSON.stringify(words)})`);
-    assert.ok(opened, `${words} opens its form`);
+    const opened = await waitFor(h, `[...document.querySelectorAll('[role="dialog"] h2')].some((e) => e.innerText.trim() === ${JSON.stringify(form)})`);
+    assert.ok(opened, `${words} opens the ${form} form`);
     await dismiss(h);
   }
 });
@@ -266,7 +268,8 @@ test('opening a record form closes the pack tour', async () => {
   await waitFor(h, `!!document.querySelector('.menu, [role="menu"]')`);
   assert.equal(await clickWords(h, 'Show me around Money', '.menu, [role="menu"]'), 'CLICKED', 'the tour opens');
   assert.ok(await waitFor(h, `!!document.querySelector('.mt-tour')`), 'the tour shows');
-  assert.equal(await clickWords(h, 'Add your first bill', 'main'), 'CLICKED', 'Add your first bill is on the page');
+  // 3.1 (10 Dec 2026): rooms 2 (3f7c8021) opens an empty Money room on its first-use band; its first starter adds a bill.
+  assert.equal(await clickWords(h, 'Add a bill or subscription', 'main'), 'CLICKED', 'Add a bill or subscription is on the page');
   await sleep(600);
   const tour = await h.browser.ev(`!!document.querySelector('.mt-tour')`);
   assert.equal(tour, false, 'the tour closed under the form');
@@ -321,12 +324,14 @@ test('Bin empties only after asking', async () => {
   await gotoBin(h);
   assert.ok(await waitFor(h, `document.querySelectorAll('.bin-list-87 > li').length === 1`), 'the deleted note waits in the Bin');
   assert.equal(await clickWords(h, 'Remove all', 'main'), 'CLICKED', 'Remove all is in the header');
-  assert.ok(await waitFor(h, `!!document.querySelector('.bin-ask[aria-label="Remove everything from the Bin?"]')`), 'it asks first');
+  // 3.1 (10 Dec 2026): 6ae0677b names the confirm for what it removes ("these items"), not "everything".
+  assert.ok(await waitFor(h, `!!document.querySelector('.bin-ask[aria-label="Remove these items from the Bin?"]')`), 'it asks first');
   assert.equal(await clickWords(h, 'Remove all', '.bin-ask'), 'CLICKED', 'Remove all is in the confirm');
   assert.ok(await waitFor(h, `document.querySelectorAll('.bin-list-87 > li').length === 0`), 'the Bin is empty');
   await sleep(400);
   const said = await h.browser.ev(`document.querySelector('.toast, .toasts')?.innerText?.replace(/\\s+/g, ' ') ?? ''`);
-  assert.match(said, /empty now/, `the toast says it (${JSON.stringify(said).slice(0, 100)})`);
+  // 3.1 (10 Dec 2026): 6ae0677b counts what went ("1 item removed for good.") instead of saying the Bin is empty.
+  assert.match(said, /1 item removed for good/, `the toast says it (${JSON.stringify(said).slice(0, 100)})`);
 });
 
 // k3 (5 Nov 2026): the centred bar's panel IS p7's palette (80 commands): the sweep presses search only — its

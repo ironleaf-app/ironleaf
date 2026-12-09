@@ -333,3 +333,34 @@ test('every Done door toasts the words, never `Done: …` (p14-words)', () => {
   assert.ok(tasks.includes('`“${doneWords(t.words)}”`'), 'the quoted task goes through doneWords too');
   assert.doesNotMatch(tasks, /short\(plainWords\(t\.words\)\)/, 'no raw-words quote left beside the Done toast');
 });
+
+test('3.1: a repeating task ticked in Tasks writes its next one above, and Undo takes it away (9 Dec 2026)', async () => {
+  const index = new T.VaultIndex();
+  const files = new Map([['Home.md', '# Home\n- [ ] Bins out 🔁 every week 📅 2026-10-21\n']]);
+  index.set('Home.md', files.get('Home.md'), NOW, 50);
+  const service = new T.TasksService({ index, templatesFolder: () => 'Templates', write: async (p, t) => { files.set(p, t); index.set(p, t, NOW, t.length); }, now: () => NOW });
+  const bins = service.view().tasks[0];
+  assert.equal(bins.repeat, 'every week');
+  assert.equal(bins.repeats, true);
+  assert.equal(bins.words, 'Bins out');
+  const said = await service.tick(bins.path, bins.line, bins.text, true);
+  assert.match(said.words, /next one is on Wed 28 Oct/);
+  assert.equal(files.get('Home.md'), '# Home\n- [ ] Bins out 🔁 every week 📅 2026-10-28\n- [x] Bins out 🔁 every week 📅 2026-10-21 ✅ 2026-10-21\n');
+  await service.tick(bins.path, bins.line, bins.text, false);
+  assert.equal(files.get('Home.md'), '# Home\n- [ ] Bins out 🔁 every week 📅 2026-10-21\n');
+});
+
+test('3.1: Someday, a later start and priority in the filters (9 Dec 2026)', () => {
+  const ref = new Date(2026, 9, 21, 9);
+  const mk = (text, path = 'A.md') => ({ ...T.parseTaskLine(`- [ ] ${text}`, ref), key: text, path, title: 'A', line: 0, project: null, projectName: null, people: [], allTags: [], mtime: 0 });
+  const tasks = [mk('Learn Italian #someday'), mk('Book flights 🛫 2026-10-25 📅 2026-10-20'), mk('Pay ⏫ 📅 2026-10-20'), mk('Tidy 🔽')];
+  const words = (f) => T.filterTasks(tasks, { ...T.DEFAULT_FILTER, ...f }, TODAY).map((t) => t.words);
+  assert.deepEqual(words({ when: 'someday' }), ['Learn Italian #someday']);
+  assert.deepEqual(words({ when: 'later' }), ['Book flights']);
+  assert.deepEqual(words({ when: 'overdue' }), ['Pay'], 'a task that starts later is not late yet');
+  assert.deepEqual(words({ priority: 'high' }), ['Pay']);
+  assert.deepEqual(words({ priority: 'low' }), ['Tidy']);
+  const f = T.taskFacets(tasks, TODAY, (p) => p);
+  assert.equal(f.counts.overdue, 1);
+  assert.deepEqual(f.plan, { someday: 1, later: 1, repeating: 0, priority: { high: 1, low: 1 } });
+});

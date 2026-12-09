@@ -10,6 +10,7 @@ import { WhenInner } from '../components/plan/TaskCells';
 import { recordFactEdit, recordFactText } from '../../../shared/record-edits';
 import { PageHead } from '../components/PageHead';
 import { Icon } from '../components/Icon';
+import { KeepInTouchPill } from './today/KeepInTouch';
 import { EmptyState } from '../components/EmptyState';
 import { errorMessage } from '../lib/errors';
 import { openMenu } from '../components/Menu';
@@ -19,7 +20,10 @@ import * as A from '../state/actions';
 import { askInChat, draftInChat } from '../state/chat';
 import { docs } from '../state/docs';
 import { setWorkspace } from '../state/layout';
-import { peek } from '../state/peek';
+import { openPersonPage, peek } from '../state/peek';
+import { openInRoom } from '../state/modules';
+import { newNoteOfType } from '../state/noteTypes';
+import { personInRooms } from '../lib/openRules';
 import { showError, toast, useApp } from '../state/store';
 import * as Ws from '../state/workspace';
 import type * as W from '../state/workspace';
@@ -28,6 +32,7 @@ import { PageTabs, TabFind, usePageTabs } from '../components/PageTabs';
 import { PERSON_TABS, usePersonMemory, usePersonMemoryReady } from './personMemory';
 import '../styles/people-meetings.css';
 import '../styles/w2b.css';
+/* wave A */ import { CommentMentions } from '../components/CommentMentions';
 
 function dayWords(iso?: string): string {
   if (!iso) return '';
@@ -111,6 +116,9 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
   // You owe / Owes you above (t12, 8 Nov 2026), so the timeline keeps meetings, finished promises and notes
   // only: nothing reads twice on the page.
   const timeline = useMemo(() => (card ? personTimeline(card).filter((e) => e.kind !== 'project') : []), [card]);
+  // The rooms that name them (3.1 links, #15): a trip's travellers, an album's people, a job's who.
+  const notesNow = useApp((s) => s.notes);
+  const inRooms = useMemo(() => (card && card.type === 'person' ? personInRooms(notesNow, card.names) : []), [card, notesNow]);
   // Only the head of the timeline is drawn (t102, 9 Nov 2026, as Tasks' hundred): a connected person has
   // hundreds of rows, and drawing them all kept the page. The rest waits behind the same Show more.
   const [timelineCount, setTimelineCount] = useState(50);
@@ -181,6 +189,8 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
           <Inline value={card.orgName} label="organisation" placeholder="+ Organisation" onSave={(v) => saveNoteFact(card.path!, { type: 'person', page: true }, 'org', v, v.trim() ? 'Changed the organisation.' : 'Took the organisation off.')}>
             {card.orgName}
           </Inline>
+        ) : card.org?.id ? (
+          <button type="button" className="ln-link" title={`Everything about ${card.orgName}`} onClick={(e) => openPersonPage(card.org!.id!, A.whereOf(e))}>{card.orgName}</button>
         ) : (
           card.orgName
         )}
@@ -205,7 +215,7 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
         All {n} <Icon name="forward" size={12} />
       </button>
     ) : null;
-  const bare = !card.youOweItems.length && !card.owesYouItems.length && !card.projects.length && !timeline.length;
+  const bare = !card.youOweItems.length && !card.owesYouItems.length && !card.projects.length && !timeline.length && !card.decisions?.length && !inRooms.length;
   return (
     <div className="nv-page-scroll" data-tab={tab.id}>
     <div className="nv-page read w2b-person">
@@ -217,7 +227,13 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
         lead={lead}
         actions={
           <>
-            {card.path ? <button type="button" className="button" onClick={() => A.openPath(card.path!, { where: 'current' })}><Icon name="notes" size={14} /> Their note</button> : null}
+            {card.path ? (
+              <button type="button" className="button" onClick={() => A.openPath(card.path!, { where: 'current' })}><Icon name="notes" size={14} /> Their note</button>
+            ) : canEdit && card.type === 'person' ? (
+              /* final2 (10 Dec 2026): someone named in meetings and projects but with no note of their own gets one here,
+                 named for them, so their facts have somewhere to live. */
+              <button type="button" className="button" onClick={() => void newNoteOfType('person', { title: card.name, where: 'current' })}><Icon name="filePlus" size={14} /> Make a note for {card.name}</button>
+            ) : null}
             <button type="button" className="button primary" onClick={prep}><Icon name="sparkle" size={14} /> {card.nextMeeting ? 'Prep for next meeting' : 'Prep for working together'}</button>
             {card.path ? (
               <button type="button" className="iconbtn" aria-label={`More for ${card.name}`} title="More" onClick={(e) => openMenu(e.currentTarget, [
@@ -267,8 +283,16 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
               </span>
             ) : null}
           </EditorContext.Provider>
-          {card.lastContact ? <span className="pill slate" title="From your meetings with them.">Last met {dayWords(card.lastContact.date)}</span> : null}
-          {card.nextMeeting?.date ? <span className="pill blue" title="Your next meeting with them.">{nextMeetingWords(card.nextMeeting.date, today)}</span> : null}
+          {/* Each a way in (3.1 links): the last meeting itself, the next one, and an organisation's people. */}
+          {card.lastContact ? (card.lastContact.id ? <button type="button" className="pill slate" title="Open it (Ctrl+click: in a new tab)" onClick={(e) => peek({ id: card.lastContact!.id! }, { where: A.whereOf(e) })}>Last met {dayWords(card.lastContact.date)}</button> : <span className="pill slate" title="From your meetings with them.">Last met {dayWords(card.lastContact.date)}</span>) : null}
+          {/* 3.1 wave C: how often to keep in touch (views/today/KeepInTouch.tsx); Today nudges past it. */}
+          {card.type === 'person' && card.path ? <KeepInTouchPill path={card.path} name={card.name} /> : null}
+          {card.nextMeeting?.date ? (card.nextMeeting.path ? <button type="button" className="pill blue" title="Open the meeting (Ctrl+click: in a new tab)" onClick={(e) => A.openMeeting(card.nextMeeting!.path!, A.whereOf(e))}>{nextMeetingWords(card.nextMeeting.date, today)}</button> : <span className="pill blue" title="Your next meeting with them.">{nextMeetingWords(card.nextMeeting.date, today)}</span>) : null}
+          {card.type === 'org' && card.people.slice(0, 8).map((x) => (
+            <button key={x.id} type="button" className="pill outline" title={`Everything about ${x.title}`} onClick={(e) => openPersonPage(x.id, A.whereOf(e))}>
+              <Icon name="person" size={12} /> {x.title}
+            </button>
+          ))}
         </div>
       )}
       {/* Gone quiet (10.0 v2locked): one line with a drafted check-in, put in the chat box, never sent. */}
@@ -317,13 +341,16 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
                         </>
                       )}
                     </section>
+                    {/* wave A */}<CommentMentions name={card.name} />
                     <section className="pj-ov-block" aria-label="Projects">
                       <h2>Projects</h2>
                       {card.projects.length === 0 ? (
                         <p className="pj-faint">No shared projects.</p>
                       ) : (
                         <>
-                          {card.projects.map((p) => (
+                          {/* The head of the list (final2, 10 Dec 2026): sixteen projects stood 740 px tall on the Overview; five
+                              read here and All opens the Projects tab, as the timeline does. */}
+                          {card.projects.slice(0, 5).map((p) => (
                             <div className="trow compact" key={p.id}>
                               <span className="gtile xs green" aria-hidden="true">
                                 <Icon name="layers" size={13} />
@@ -337,6 +364,43 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
                         </>
                       )}
                     </section>
+                    {/* Decisions they made or own (3.1 links, #15): each opens where it is written, on its project's
+                        page at its line when it sits in one. */}
+                    {card.decisions?.length > 0 && (
+                      <section className="pj-ov-block" aria-label="Decisions">
+                        <h2>Decisions</h2>
+                        {card.decisions.slice(0, 5).map((d) => (
+                          <div className="trow compact" key={d.id}>
+                            <span className="gtile xs slate" aria-hidden="true">
+                              <Icon name="check" size={13} />
+                            </span>
+                            <button type="button" className="t pj-ov-open" style={{ whiteSpace: 'normal', overflowWrap: 'break-word' }} title={d.title} onClick={(e) => (d.item && d.project ? A.openProjectAt(d.project, d.item, A.whereOf(e)) : d.path ? (d.line !== undefined ? A.openAtLine(d.path, d.line, A.whereOf(e)) : A.openPath(d.path, { where: A.whereOf(e) })) : peek({ id: d.id }))}>
+                              {d.title}
+                            </button>
+                            {d.date ? <span className="meta w2b-when" style={{ marginLeft: 'auto' }}>{dayWords(d.date)}</span> : null}
+                          </div>
+                        ))}
+                      </section>
+                    )}
+                    {/* In your rooms (3.1 links, #15): trips, albums, house jobs, career contacts that name them. */}
+                    {inRooms.length > 0 && (
+                      <section className="pj-ov-block" aria-label="In your rooms">
+                        <h2>In your rooms</h2>
+                        {inRooms.flatMap((g) =>
+                          g.notes.slice(0, 4).map((n) => (
+                            <div className="trow compact" key={n.path}>
+                              <span className="gtile xs amber" aria-hidden="true">
+                                <Icon name="home" size={13} />
+                              </span>
+                              <button type="button" className="t pj-ov-open" style={{ whiteSpace: 'normal', overflowWrap: 'break-word' }} title={`Open in ${g.room}`} onClick={(e) => openInRoom(n.path, A.whereOf(e)) || A.openPath(n.path, { where: A.whereOf(e) })}>
+                                {n.title}
+                              </button>
+                              <span className="meta w2b-when" style={{ marginLeft: 'auto' }}>{g.room}</span>
+                            </div>
+                          )),
+                        )}
+                      </section>
+                    )}
                     <section className="pj-ov-block" aria-label="Latest timeline">
                       <h2>Latest timeline</h2>
                       {timeline.length === 0 ? (

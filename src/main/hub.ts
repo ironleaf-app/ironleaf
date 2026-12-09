@@ -13,6 +13,7 @@ import { isProjectProps } from '../shared/project-file';
 import { knownPeople } from '../shared/tasks';
 import { setTicked, type ReminderItem } from '../shared/reminders';
 import { cascadeForLine, isDormantOwned, keptProjectContents, keptStepKeys, projectLive } from './one-task';
+import { repeatTick } from './task-repeat';
 
 export interface HubHost {
   index: VaultIndex;
@@ -222,6 +223,9 @@ export class Hub {
    *  one row, its matching steps and lines in its project set the same (one change: Undo takes them all back). */
   async tick(path: string, line: number, text: string, done: boolean): Promise<string> {
     if (!Number.isInteger(line)) throw new Error('Which task?');
+    // 3.1 (9 Dec 2026): a repeating task (🔁) ticked writes its next one above it; Undo takes that one away again.
+    const repeat = await repeatTick(this.host, path, line, text, done, isoOf(this.now()));
+    if (repeat) return repeat.words;
     const content = this.host.index.content(path);
     if (content === undefined) throw new Error('That note isn’t in your notes any more.');
     const eol = content.includes('\r\n') ? '\r\n' : '\n';

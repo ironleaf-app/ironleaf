@@ -4,6 +4,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { SharedSpaceListItem } from '../../../shared/shared-space';
+import { PageHead } from '../components/PageHead';
+import { RoomStats } from '../components/RoomStats';
 import { EmptyState, LoadingRows } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { hashTint } from '../lib/projectLook';
@@ -34,16 +36,29 @@ export function SharedSpacesHome({ tab }: { tab: W.TabState }) {
       <ViewHeader tab={tab} title="Shared spaces" />
       <div className="vscroll">
         {/* The frame sets the column (p25 one column; was: 980 here, its own left edge). */}
-        <div className="vpage wide">
-          <div className="w2a-head">
-            <h1 className="w2a-title">Shared spaces</h1>
-            {items && items.length > 0 && <span className="nv-page-count">{items.length === 1 ? '1 space' : `${items.length} spaces`}</span>}
-          </div>
-          {items && items.length > 0 && <p className="nv-page-lead ss-lead">Folders one of your bots looks after with the people you share them with. Open one to see what is open in it.</p>}
+        <div className="vpage wide ss-home">
+          <PageHead
+            className="rm31-head rm-shared"
+            icon="people"
+            title="Shared spaces"
+            count={items && items.length > 0 ? (items.length === 1 ? '1 space' : `${items.length} spaces`) : null}
+            lead="Folders one of your bots looks after with the people you share them with. Open one to see what is open in it."
+            stats={items && items.length > 0 ? (
+              <RoomStats
+                label="Shared spaces at a glance"
+                items={[
+                  { n: items.length, label: items.length === 1 ? 'Space' : 'Spaces', tone: 'meet' },
+                  { n: items.reduce((n, s) => n + s.open, 0), label: 'Open', tone: 'wait' },
+                  { n: items.reduce((n, s) => n + s.dueToday, 0), label: 'Due today', tone: 'due' },
+                  { n: items.reduce((n, s) => n + s.overdue, 0), label: 'Overdue', tone: 'late' },
+                ]}
+              />
+            ) : undefined}
+          />
           {items === null ? (
             <LoadingRows rows={4} className="is-page" label="Reading your shared spaces" />
           ) : items.length === 0 ? (
-            <EmptyState icon="people" title="No shared spaces yet" line="When one of your bots looks after a shared space, it shows here." />
+            <EmptyState icon="people" title="No shared spaces yet" line="A shared space is a folder you share with your household or team, kept in order by one of your bots. When one looks after a space, it shows here." action={{ label: 'How sharing works', icon: 'people', run: () => A.openAbilities() }} />
           ) : (
             // The spaces side by side, as many across as the page holds (23 Nov 2026: one stretched row put a space's
             // name at one edge and its count 1,000 px away).

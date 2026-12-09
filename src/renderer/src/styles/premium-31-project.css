@@ -1,0 +1,732 @@
+/* Ironleaf 3.1 premium layer: project (9 Dec 2026). Loaded before kit.css (main.tsx). Tokens only: colours as role tones in
+   palettes.css, sizes from --fs-*, radii --r-1..4 or 50%, spacing --space-*, shadows as var(--…). */
+
+/* ── One project's hero (9 Dec 2026): the dark banner Today has, holding the name, the standing, the summary's lead,
+   the next step, and the pulse: progress, the due countdown, your next, waiting, risks, decisions. It scrolls away;
+   the standing line and the tabs stay fixed below it (the head sticks at minus the hero's measured height). */
+.pj-stickhead:has(> .nv-hero[data-look='31']) { top: calc(-1 * var(--pj-hero-h, 0px) - var(--space-3)); }
+.pj-page .vpage.wide.pj-folio > .pj-stickhead > .nv-hero[data-look='31'] {
+  display: grid;
+  grid-template-columns: minmax(30rem, 1fr) auto;
+  align-items: end;
+  gap: var(--space-4) clamp(1.25rem, 2.4vw, 3rem);
+  margin: var(--space-4) 0 var(--space-3);
+  padding: clamp(1.1rem, 1.8vw, 2rem) clamp(1.25rem, 2.2vw, 2.5rem);
+  border: 0;
+  border-radius: var(--r-4);
+  color: var(--workspace-paper);
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in oklab, var(--accent) 38%, transparent) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, color-mix(in oklab, var(--accent-strong, var(--accent)) 30%, transparent) 0%, transparent 60%),
+    var(--workspace-ink);
+  box-shadow: var(--hero-shadow);
+}
+.pj-page .pj-stickhead > .nv-hero[data-look='31'][data-tone='bad'] {
+  background:
+    radial-gradient(110% 140% at 100% 0%, color-mix(in oklab, var(--tone-late) 30%, transparent) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, color-mix(in oklab, var(--accent-strong, var(--accent)) 30%, transparent) 0%, transparent 60%),
+    var(--workspace-ink);
+}
+.pj-page .pj-stickhead > .nv-hero[data-look='31'][data-tone='warn'] {
+  background:
+    radial-gradient(110% 140% at 100% 0%, color-mix(in oklab, var(--tone-risk) 26%, transparent) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, color-mix(in oklab, var(--accent-strong, var(--accent)) 30%, transparent) 0%, transparent 60%),
+    var(--workspace-ink);
+}
+@container pj (max-width: 1640px) {
+  .pj-page .vpage.wide.pj-folio > .pj-stickhead > .nv-hero[data-look='31'] { grid-template-columns: minmax(0, 1fr); }
+}
+.nv-hero[data-look='31'] .pj-hero-words { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.nv-hero[data-look='31'] .w2a-phead { gap: var(--space-3); flex-wrap: wrap; }
+.nv-hero[data-look='31'] .w2a-title { color: var(--workspace-paper); margin: 0; font-size: clamp(1.75rem, 2.2vw, 2.5rem); letter-spacing: -.025em; }
+.nv-hero[data-look='31'] .gtile {
+  background: var(--pulse-glass);
+  border: 1px solid var(--pulse-edge);
+  color: var(--workspace-paper);
+}
+.nv-hero[data-look='31'][data-tone='bad'] .gtile { color: var(--pulse-late); }
+.nv-hero[data-look='31'][data-tone='warn'] .gtile { color: var(--pulse-risk); }
+.nv-hero[data-look='31'] .w2a-phead .pill {
+  border: 1px solid var(--pulse-edge);
+  background: var(--pulse-glass);
+  color: var(--workspace-paper);
+  font-size: var(--fs-small);
+}
+.nv-hero[data-look='31'][data-tone='bad'] .w2a-phead .pill { color: var(--pulse-late); border-color: color-mix(in oklab, var(--pulse-late) 45%, transparent); }
+.nv-hero[data-look='31'][data-tone='warn'] .w2a-phead .pill { color: var(--pulse-risk); border-color: color-mix(in oklab, var(--pulse-risk) 45%, transparent); }
+.nv-hero[data-look='31'] .w2a-psub { margin: 0 0 0 calc(var(--space-6) + var(--space-3)); color: color-mix(in oklab, var(--workspace-paper) 80%, transparent); font-size: var(--fs-md); line-height: 1.5; max-width: 150ch; }
+.nv-hero[data-look='31'] .w2a-psub a,
+.nv-hero[data-look='31'] .w2a-psub .w2a-readmore { color: var(--workspace-paper); }
+.nv-hero[data-look='31'] .w2a-psub strong, .nv-hero[data-look='31'] .w2a-psub b { color: var(--workspace-paper); }
+
+/* The one next step, a glass line under the summary. */
+.pj-hero-next {
+  display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; max-width: 100%;
+  margin-left: calc(var(--space-6) + var(--space-3));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--pulse-edge); border-radius: var(--r-3);
+  background: var(--pulse-glass); color: var(--workspace-paper);
+  font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer;
+  align-self: flex-start;
+}
+.pj-hero-next:hover { background: var(--pulse-glass-hover); border-color: var(--pulse-edge-hover); }
+.pj-hero-next:focus-visible { outline: 2px solid var(--workspace-paper); outline-offset: 2px; }
+.pj-hero-next-k { flex: none; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--pulse-due); }
+.pj-hero-next.is-late .pj-hero-next-k { color: var(--pulse-late); }
+.pj-hero-next-what { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.pj-hero-next-meta { flex: none; font-size: var(--fs-small); opacity: .72; white-space: nowrap; }
+
+/* The pulse: big numbers, each a way in. */
+.pj-pulse { display: grid; grid-template-columns: minmax(10.5rem, 1.25fr) repeat(5, minmax(6.75rem, 1fr)); gap: var(--space-2); align-self: stretch; align-content: end; }
+@container pj (max-width: 900px) { .pj-pulse { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); } }
+.pj-pulse-tile {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: var(--space-1);
+  min-height: 5.5rem; padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--pulse-edge); border-radius: var(--r-4);
+  background: var(--pulse-glass); color: var(--workspace-paper);
+  font: inherit; text-align: left; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.pj-pulse-tile:hover { background: var(--pulse-glass-hover); border-color: var(--pulse-edge-hover); }
+.pj-pulse-tile:focus-visible { outline: 2px solid var(--workspace-paper); outline-offset: 2px; }
+.pj-pulse-n { font-size: var(--fs-page); font-weight: 650; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.pj-pulse-label { font-size: var(--fs-small); font-weight: 550; opacity: .82; white-space: nowrap; }
+.pj-pulse-tile.is-late .pj-pulse-n { color: var(--pulse-late); }
+.pj-pulse-tile.is-due .pj-pulse-n { color: var(--pulse-due); }
+.pj-pulse-tile.is-risk .pj-pulse-n { color: var(--pulse-risk); }
+.pj-pulse-tile.is-meet .pj-pulse-n { color: var(--pulse-meet); }
+.pj-pulse-tile.is-wait .pj-pulse-n { color: var(--pulse-wait); }
+.pj-pulse-tile.is-ok .pj-pulse-n { color: var(--pulse-ok); }
+.pj-pulse-tile.is-zero .pj-pulse-n { opacity: .45; }
+.pj-pulse-tile.is-zero { background: transparent; }
+.pj-pulse-progress { flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--space-3); }
+.pj-pulse-ring {
+  --p: 0;
+  flex: none; display: grid; place-items: center;
+  width: 3.75rem; height: 3.75rem; border-radius: 50%;
+  background: conic-gradient(var(--pulse-ok) calc(var(--p) * 1%), var(--pulse-edge) 0);
+}
+.nv-hero[data-tone='bad'] .pj-pulse-ring { background: conic-gradient(var(--pulse-late) calc(var(--p) * 1%), var(--pulse-edge) 0); }
+.nv-hero[data-tone='warn'] .pj-pulse-ring { background: conic-gradient(var(--pulse-risk) calc(var(--p) * 1%), var(--pulse-edge) 0); }
+.pj-pulse-ring > span {
+  display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%;
+  background: var(--workspace-ink); font-size: var(--fs-md); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+
+/* The worked-out standing under the hero: a quiet line beside the tabs' top. */
+.pj-folio .pj-stickhead > .w2a-standing { margin: 0 0 var(--space-1); padding: 0 var(--space-1); }
+.pj-folio .pj-stickhead > .w2a-standing p { font-size: var(--fs-md); color: var(--text-muted); }
+
+/* The progress ring lives in the hero now: the status band below keeps the words (health, status, due, owner). */
+.pj-folio:has(.nv-hero[data-look='31']) .ly-status-band :is(.ly-ring-button, .ly-count-link) { display: none; }
+
+/* The project tabs (bug: the last tabs hid past the edge behind the fade): every tab shows, wrapping to a second
+   line on a narrow window instead of scrolling out of sight. Pills with their counts, the open one filled. */
+.pj-stickhead .pt-bar[role='tablist'] {
+  flex-wrap: wrap;
+  overflow: visible;
+  mask-image: none;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+.pj-stickhead .pt-bar[role='tablist'] .pt-tab {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--r-3);
+  box-shadow: none;
+  font-size: var(--fs-small);
+}
+.pj-stickhead .pt-bar[role='tablist'] .pt-tab:hover { background: var(--bg-soft); }
+.pj-stickhead .pt-bar[role='tablist'] .pt-tab.is-on {
+  background: var(--text-strong);
+  color: var(--bg);
+  box-shadow: none;
+}
+.pj-stickhead .pt-bar[role='tablist'] .pt-tab.is-on .pt-count { color: inherit; opacity: .7; }
+.pj-stickhead .pt-bar[role='tablist'] .pt-count {
+  display: inline-grid; place-items: center; min-width: 1.25rem; margin-left: var(--space-1); padding: 0 var(--space-1);
+  border-radius: var(--r-2); background: color-mix(in oklab, var(--text-muted) 14%, transparent);
+  font-size: var(--fs-xs); font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.pj-stickhead .pt-bar[role='tablist'] .pt-tab.is-on .pt-count { background: color-mix(in oklab, var(--bg) 18%, transparent); }
+.pj-stickhead .pt-bar[role='tablist'] .pt-tab[data-tab='risks'] .pt-count { color: var(--tone-risk); }
+.pj-stickhead .pt-bar[role='tablist'] .pt-tab[data-tab='waiting'] .pt-count { color: var(--tone-wait); }
+.pj-stickhead .pt-bar[role='tablist'] .pt-tab.is-on[data-tab] .pt-count { color: inherit; }
+
+/* ── Projects Gallery (9 Dec 2026): the list's language on a card. A health rail along the top, the progress ring and
+   health beside each other, the name whole, the next step in words, and the due day and open tasks at the foot. */
+.gal:has(> .pj-g31) { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--space-3); }
+.gcard.pj-g31 {
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  text-align: left;
+  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.gcard.pj-g31::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 3px;
+  background: var(--pj-tone, color-mix(in oklab, var(--text-muted) 30%, transparent));
+}
+.gcard.pj-g31:hover { border-color: color-mix(in oklab, var(--pj-tone, var(--accent)) 40%, var(--border)); transform: translateY(-1px); }
+.gcard.pj-g31.tone-bad { --pj-tone: var(--tone-late); }
+.gcard.pj-g31.tone-warn { --pj-tone: var(--tone-risk); }
+.gcard.pj-g31.tone-ok { --pj-tone: var(--tone-ok); }
+.gcard.pj-g31.tone-done { --pj-tone: transparent; opacity: .8; }
+.pj-g31-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.gcard.pj-g31 .t { margin: 0; font-size: var(--fs-card); font-weight: 650; letter-spacing: -.01em; line-height: 1.3; overflow-wrap: anywhere; }
+.gcard.pj-g31 .pj-g31-next { margin: 0; flex: 1; font-size: var(--fs-small); line-height: 1.45; color: var(--text-muted); overflow-wrap: anywhere; }
+.gcard.pj-g31 .pj-g31-next b { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--pj-tone, var(--accent)); margin-right: var(--space-1); }
+.pj-g31-foot {
+  display: flex; justify-content: space-between; gap: var(--space-2);
+  padding-top: var(--space-2); border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums;
+}
+.pj-g31-foot .is-late { color: var(--tone-late); }
+.gcard.pj-g31 .pj-ring { --pj-tone: inherit; }
+
+/* ── Projects Board: columns as soft lanes with a coloured heading mark; cards carry the rail, ring and next step. */
+.board:has(.pj-b31) { gap: var(--space-3); align-items: flex-start; }
+.board:has(.pj-b31) > .bcol {
+  padding: var(--space-3);
+  border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--bg-soft) 70%, transparent);
+  border: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
+}
+.board:has(.pj-b31) > .bcol > .bhead { padding: 0 var(--space-1); margin-bottom: var(--space-2); }
+.board:has(.pj-b31) > .bcol > .bhead::before {
+  content: ''; width: .5rem; height: .5rem; border-radius: 50%; flex: none;
+  background: var(--col-tone, var(--text-muted));
+  outline: 4px solid color-mix(in oklab, var(--col-tone, var(--text-muted)) 18%, transparent);
+}
+.board:has(.pj-b31) > .bcol[data-col='off-track'] { --col-tone: var(--tone-late); }
+.board:has(.pj-b31) > .bcol[data-col='at-risk'] { --col-tone: var(--tone-risk); }
+.board:has(.pj-b31) > .bcol[data-col='on-track'], .board:has(.pj-b31) > .bcol[data-col='active'] { --col-tone: var(--tone-ok); }
+.board:has(.pj-b31) > .bcol[data-col='planning'], .board:has(.pj-b31) > .bcol[data-col='idea'] { --col-tone: var(--tone-meet); }
+.board:has(.pj-b31) > .bcol[data-col='on hold'] { --col-tone: var(--tone-wait); }
+.board:has(.pj-b31) > .bcol > .bhead .tag { font-size: var(--fs-md); font-weight: 650; background: none; padding: 0; color: var(--text-strong); }
+.board:has(.pj-b31) > .bcol > .bhead .c {
+  padding: 0 var(--space-2); border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--col-tone, var(--text-muted)) 14%, transparent);
+  color: color-mix(in oklab, var(--col-tone, var(--text-muted)) 80%, var(--text));
+  font-size: var(--fs-caption); font-weight: 650;
+}
+.board:has(.pj-b31) > .bcol > .badd { padding: var(--space-1); border-width: 1px; border-color: color-mix(in oklab, var(--border) 80%, transparent); font-size: var(--fs-caption); }
+.board:has(.pj-b31) > .bcol > .badd + div { height: var(--space-2); }
+.bcard.pj-b31 {
+  position: relative;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  box-shadow: var(--card-31-shadow);
+}
+.bcard.pj-b31::before {
+  content: ''; position: absolute; left: 0; top: var(--space-3); bottom: var(--space-3); width: 3px; border-radius: var(--r-1);
+  background: var(--pj-tone, color-mix(in oklab, var(--text-muted) 30%, transparent));
+}
+.bcard.pj-b31.tone-bad { --pj-tone: var(--tone-late); }
+.bcard.pj-b31.tone-warn { --pj-tone: var(--tone-risk); }
+.bcard.pj-b31.tone-ok { --pj-tone: var(--tone-ok); }
+.bcard.pj-b31.tone-done { --pj-tone: transparent; }
+.bcard.pj-b31:hover { border-color: color-mix(in oklab, var(--pj-tone, var(--accent)) 40%, var(--border)); }
+.bcard.pj-b31 > .t { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+.bcard.pj-b31 > .t .pj-ring { margin-top: calc(-1 * var(--space-0)); }
+.pj-b31-next { margin-top: var(--space-1); font-size: var(--fs-small); line-height: 1.45; color: var(--text-muted); overflow-wrap: anywhere; }
+.bcard.pj-b31 .tags { margin-top: var(--space-2); }
+.bcard.pj-b31 .who { margin-top: var(--space-2); }
+
+/* ── The overview's blocks (9 Dec 2026): Today's cards. A soft raised card, a clear heading with a coloured mark for its
+   kind (your next amber, waiting violet, dates blue, updates and decisions green, risks orange). */
+.pj-page .pj-ov.is-roomy > .pj-ov-block:not(.pj-ov-people),
+.pj-page .ly-block {
+  border-color: color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  box-shadow: var(--card-31-shadow);
+}
+.pj-page .pj-ov-block > h2,
+.pj-page .ly-block-head h3 {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  font-size: var(--fs-md); font-weight: 650; letter-spacing: -.01em; color: var(--text-strong);
+}
+.pj-page .pj-ov-block > h2::before,
+.pj-page .ly-block-head h3::before {
+  content: ''; width: .5rem; height: .5rem; border-radius: 50%; flex: none;
+  background: var(--ov-mark, var(--accent));
+  outline: 4px solid color-mix(in oklab, var(--ov-mark, var(--accent)) 18%, transparent);
+}
+.pj-page .pj-ov-block[aria-label='Your next'] { --ov-mark: var(--tone-due); }
+.pj-page .pj-ov-block[aria-label='Waiting on others'] { --ov-mark: var(--tone-wait); }
+.pj-page .pj-ov-block[aria-label='Key dates'] { --ov-mark: var(--tone-meet); }
+.pj-page .pj-ov-block[aria-label='Latest updates'] { --ov-mark: var(--tone-note); }
+.pj-page .pj-ov-block[aria-label='Latest decisions'] { --ov-mark: var(--tone-ok); }
+.pj-page .pj-ov-block[aria-label='Open risks'] { --ov-mark: var(--tone-risk); }
+.pj-page .pj-ov-block.pj-ov-people { --ov-mark: var(--tone-meet); }
+/* The status band under the hero: the facts' own card, quieter than the hero above it. */
+.pj-page .ly-status-band { border-radius: var(--r-4); }
+
+/* ── Dashboards home (9 Dec 2026): no saved dashboard reads as an invitation, not an empty box. The banner says what a
+   dashboard is; under it, ready-made ones from this vault's own projects, packs, folders and tags, each one click. */
+.dashboard-library-page .dashboard-blank {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-4);
+  padding: clamp(1.25rem, 2vw, 2.25rem) clamp(1.25rem, 2.4vw, 2.75rem);
+  border: 0;
+  border-radius: var(--r-4);
+  color: var(--workspace-paper);
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in oklab, var(--accent) 38%, transparent) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, color-mix(in oklab, var(--accent-strong, var(--accent)) 30%, transparent) 0%, transparent 60%),
+    var(--workspace-ink);
+  box-shadow: var(--hero-shadow);
+}
+.dashboard-library-page .dashboard-blank > svg {
+  grid-row: span 2; width: 3.5rem; height: 3.5rem; padding: var(--space-3);
+  border: 1px solid var(--pulse-edge); border-radius: var(--r-4); background: var(--pulse-glass);
+}
+.dashboard-library-page .dashboard-blank h2 { font-size: var(--fs-section); font-weight: 650; letter-spacing: -.015em; }
+.dashboard-library-page .dashboard-blank p { font-size: var(--fs-md); opacity: .82; }
+
+.dash-ready { display: grid; gap: var(--space-3); }
+.dash-ready-head h2 {
+  display: inline-flex; align-items: center; gap: var(--space-2); margin: 0;
+  font-size: var(--fs-reading); font-weight: 650; letter-spacing: -.01em; color: var(--text-strong);
+}
+.dash-ready-head h2::before {
+  content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent);
+  outline: 4px solid color-mix(in oklab, var(--accent) 18%, transparent);
+}
+.dash-ready-head p { margin: var(--space-1) 0 0; font-size: var(--fs-small); color: var(--text-muted); }
+.dash-ready-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: var(--space-3); }
+.dash-offer {
+  --dash-tone: var(--accent);
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised); color: var(--text);
+  box-shadow: var(--card-31-shadow);
+  font: inherit; text-align: left; cursor: pointer;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.dash-offer::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--dash-tone); }
+.dash-offer:hover:not(:disabled) { transform: translateY(-1px); border-color: color-mix(in oklab, var(--dash-tone) 45%, var(--border)); }
+.dash-offer:focus-visible { outline: 2px solid var(--dash-tone); outline-offset: 2px; }
+.dash-offer.tone-late { --dash-tone: var(--tone-late); }
+.dash-offer.tone-due { --dash-tone: var(--tone-due); }
+.dash-offer.tone-meet { --dash-tone: var(--tone-meet); }
+.dash-offer.tone-ok { --dash-tone: var(--tone-ok); }
+.dash-offer.tone-note { --dash-tone: var(--tone-note); }
+.dash-offer.tone-wait { --dash-tone: var(--tone-wait); }
+.dash-offer.is-own { --dash-tone: transparent; border-style: dashed; background: transparent; box-shadow: none; }
+.dash-offer-icon {
+  display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--dash-tone) 14%, transparent);
+  color: color-mix(in oklab, var(--dash-tone) 85%, var(--text));
+}
+.dash-offer.is-own .dash-offer-icon { background: var(--bg-soft); color: var(--text-muted); }
+.dash-offer-title { font-size: var(--fs-card); font-weight: 650; letter-spacing: -.01em; color: var(--text-strong); overflow-wrap: anywhere; }
+.dash-offer-words { font-size: var(--fs-small); line-height: 1.45; color: var(--text-muted); }
+.dash-offer-sources { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.dash-offer-chip {
+  max-width: 100%; padding: 0 var(--space-2); border-radius: var(--r-2);
+  background: var(--bg-soft); font-size: var(--fs-caption); line-height: 1.6; color: var(--text);
+  overflow-wrap: anywhere;
+}
+.dash-offer-go {
+  display: inline-flex; align-items: center; gap: var(--space-1); margin-top: auto; padding-top: var(--space-1);
+  font-size: var(--fs-small); font-weight: 650; color: color-mix(in oklab, var(--dash-tone) 70%, var(--text-strong));
+}
+.dash-offer.is-own .dash-offer-go { color: var(--text-strong); }
+
+/* ── A meeting's top (9 Dec 2026): the card that says when, who and which project, then what the meeting turned into:
+   tasks made, still open, done, decisions and questions as big numbers with a done bar under them. */
+section.mt-top.mt-top {
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background:
+    radial-gradient(90% 140% at 100% 0%, var(--tone-meet-soft) 0%, transparent 60%),
+    var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+section.mt-top.mt-top .mt-top-when { font-size: var(--fs-reading); color: var(--text-strong); }
+.mt-yield {
+  position: relative;
+  display: grid; grid-template-columns: repeat(5, minmax(6rem, 1fr)); gap: var(--space-2);
+  padding-bottom: var(--space-3);
+}
+@container (max-width: 640px) { .mt-yield { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.mt-yield-tile {
+  display: flex; flex-direction: column; gap: var(--space-0);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  border-radius: var(--r-3);
+  background: var(--bg);
+}
+.mt-yield-tile > b { font-size: var(--fs-page); font-weight: 650; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--text-strong); }
+.mt-yield-tile > span { font-size: var(--fs-small); font-weight: 550; color: var(--text-muted); }
+.mt-yield-tile.is-open > b { color: var(--tone-due); }
+.mt-yield-tile.is-done > b { color: var(--tone-ok); }
+.mt-yield-tile.is-decision > b { color: var(--tone-meet); }
+.mt-yield-tile.is-question > b { color: var(--tone-wait); }
+.mt-yield-tile.is-zero > b { color: var(--text-muted); opacity: .5; }
+.mt-yield-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: var(--r-1);
+  background: color-mix(in oklab, var(--text-muted) 16%, transparent); overflow: hidden;
+}
+.mt-yield-bar > span { --p: 0; display: block; height: 100%; width: calc(var(--p) * 1%); border-radius: var(--r-1); background: var(--tone-ok); }
+.gcard.pj-g31 .pj-g31-top > .gtile { width: 2.125rem; height: 2.125rem; border-radius: var(--r-3); }
+
+/* polish: "What it connects to" (the third pane beside Projects, Meetings and every list) reads like Today — the
+   pane's title small and quiet, each group a raised card with a coloured dot, its count as a chip, rows split by
+   hairlines. */
+.nv-split.is-three > .nv-split-context .nv-context { gap: var(--space-3); }
+.nv-split.is-three > .nv-split-context h3.nv-context-head {
+  font-size: var(--fs-xs); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint);
+}
+.nv-context .nv-detail-groups { gap: var(--space-3); }
+.nv-context .peek-group {
+  --td-mark: var(--tone-note);
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.nv-context .peek-group[data-group='actions'] { --td-mark: var(--tone-due); }
+.nv-context .peek-group[data-group='meetings'] { --td-mark: var(--tone-meet); }
+.nv-context .peek-group[data-group='people'] { --td-mark: var(--tone-wait); }
+.nv-context .peek-group[data-group='timeline'] { --td-mark: var(--tone-risk); }
+.nv-context .peek-group[data-group='projects'] { --td-mark: var(--tone-ok); }
+.nv-context .peek-group[data-group='files'] { --td-mark: var(--text-muted); }
+.nv-panes-root .nv-context .peek-group-head {
+  align-items: center; justify-content: flex-start; gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-md); font-weight: 650; letter-spacing: -.005em; color: var(--text-strong, var(--text));
+}
+.nv-context .peek-group-head::before {
+  content: ''; width: .5rem; height: .5rem; border-radius: 50%; flex: none;
+  background: var(--td-mark); outline: 4px solid color-mix(in oklab, var(--td-mark) 18%, transparent);
+}
+.nv-context .peek-group-count {
+  margin-left: auto; padding: 0 var(--space-2); border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--td-mark) 14%, transparent);
+  color: color-mix(in oklab, var(--td-mark) 80%, var(--text));
+  font-size: var(--fs-caption); font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.nv-context .peek-list > li + li { border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent); }
+.nv-context .peek-row { padding-block: var(--space-2); }
+.nv-context .peek-row.is-done { opacity: .72; }
+.nv-context .peek-more { margin-top: var(--space-1); font-size: var(--fs-small); font-weight: 600; color: var(--accent-text, var(--accent)); }
+
+/* polish: Meetings — the list's group heads and empty line, and the open meeting's headings, in Today's language. */
+.w2b-meetings .glabel.w2b-section {
+  --td-mark: var(--tone-meet);
+  display: flex; align-items: center; gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-2); padding: 0 var(--space-1);
+  font-size: var(--fs-reading); font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--text-strong, var(--text));
+}
+.w2b-meetings .glabel.w2b-section::before {
+  content: ''; width: .5rem; height: .5rem; border-radius: 50%; flex: none;
+  background: var(--td-mark); outline: 4px solid color-mix(in oklab, var(--td-mark) 18%, transparent);
+}
+.w2b-meetings .card.w2b-card {
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.w2b-meetings p.w2b-none-line {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed color-mix(in oklab, var(--tone-meet) 35%, var(--border));
+  border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--tone-meet) 5%, var(--bg-raised));
+  color: var(--text-muted); font-size: var(--fs-md);
+}
+/* The note read beside a list (a meeting or a project): its section heads carry the dot, like Today's cards. */
+.nv-split.is-panes .nv-detail-read .reading-body > h2 {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin-top: var(--space-5);
+  font-size: var(--fs-card); font-weight: 650; letter-spacing: -.01em;
+}
+.nv-split.is-panes .nv-detail-read .reading-body > h2::before {
+  content: ''; width: .5rem; height: .5rem; border-radius: 50%; flex: none;
+  background: var(--accent); outline: 4px solid color-mix(in oklab, var(--accent) 18%, transparent);
+}
+
+/* polish: the open meeting's minutes — Decisions and Actions as two toned cards with a dot head and a count chip,
+   their rows split by hairlines instead of a run of bare paragraphs. */
+.mt-regions .mm-done > .mm-head .mm-title strong,
+.note-view .mm-done > .mm-head .mm-title strong { font-size: var(--fs-reading); font-weight: 650; letter-spacing: -.01em; }
+.mt-regions .mm-done > .mm-head .mm-title > svg { color: var(--tone-ok); }
+:is(.mt-regions, .note-view) .mm-minutes > .mm-min-block {
+  --td-mark: var(--tone-note);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+:is(.mt-regions, .note-view) .mm-minutes > .mm-min-block[data-kind='actions'] { --td-mark: var(--tone-due); }
+:is(.mt-regions, .note-view) .mm-minutes .mm-faint.mm-block-head {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-md); font-weight: 650; letter-spacing: -.005em; color: var(--text-strong, var(--text));
+}
+:is(.mt-regions, .note-view) .mm-block-head::before {
+  content: ''; width: .5rem; height: .5rem; border-radius: 50%; flex: none;
+  background: var(--td-mark); outline: 4px solid color-mix(in oklab, var(--td-mark) 18%, transparent);
+}
+:is(.mt-regions, .note-view) .mm-block-count {
+  padding: 0 var(--space-2); border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--td-mark) 14%, transparent);
+  color: color-mix(in oklab, var(--td-mark) 80%, var(--text));
+  font-size: var(--fs-caption); font-weight: 650; font-variant-numeric: tabular-nums;
+}
+:is(.mt-regions, .note-view) .mm-minutes > .mm-min-block ul { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; }
+:is(.mt-regions, .note-view) .mm-minutes > .mm-min-block li {
+  position: relative; padding: var(--space-2) 0 var(--space-2) var(--space-4);
+  /* final2 (10 Dec 2026): the body step, not 14 px: the minutes are the page's reading (t300 round 3). */
+  font-size: var(--fs-body); line-height: 1.5;
+}
+:is(.mt-regions, .note-view) .mm-minutes > .mm-min-block li + li { border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent); }
+:is(.mt-regions, .note-view) .mm-minutes > .mm-min-block li::before {
+  content: ''; position: absolute; left: var(--space-1); top: calc(var(--space-2) + .55em); width: .375rem; height: .375rem; border-radius: 50%;
+  background: color-mix(in oklab, var(--td-mark) 70%, transparent);
+}
+
+/* timeline 2 (9 Dec 2026): Projects › Timeline as a real planner — bars from start to due (a start not written leads in,
+   faded), share done filled inside, key dates as diamonds spread into three lanes, a two-line scale for week, month,
+   quarter or year that stays on top, names that stay at the left, groups that fold, and the clashes lane. */
+.n3-gantt.tl2 {
+  --tl2-name: clamp(250px, 15vw, 340px);
+  --tl2-head: 3.5rem;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.tl2-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.tl2-toollabel { font-size: var(--fs-xs); font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--text-faint); }
+.tl2-sep { width: 1px; height: 1.25rem; background: var(--border); }
+.tl2-todaybtn { display: inline-flex; align-items: center; gap: var(--space-1); }
+.tl2-clashbtn {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: var(--space-1) var(--space-3); border-radius: var(--r-2);
+  border: 1px solid color-mix(in oklab, var(--tone-late) 40%, transparent);
+  background: color-mix(in oklab, var(--tone-late) 8%, var(--bg-raised));
+  color: var(--tone-late); font: inherit; font-size: var(--fs-caption); font-weight: 650; cursor: pointer;
+}
+.tl2-clashbtn:hover { background: color-mix(in oklab, var(--tone-late) 14%, var(--bg-raised)); }
+.tl2-clashbtn.on { background: var(--tone-late); border-color: var(--tone-late); color: var(--bg-raised); }
+.tl2-legend { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); font-size: var(--fs-xs); color: var(--text-muted); }
+.tl2-legend > span { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.tl2-key { display: inline-block; width: .875rem; height: .5rem; border-radius: var(--r-1); background: var(--text-muted); }
+.tl2-key.is-ok { background: color-mix(in oklab, var(--text-muted) 45%, var(--bg-raised)); }
+.tl2-key.is-risk { background: var(--tone-risk); }
+.tl2-key.is-late { background: var(--tone-late); }
+.tl2-key.is-lead { background: linear-gradient(90deg, transparent, var(--text-muted)); }
+.tl2-key.is-diamond { width: .6875rem; height: .6875rem; border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: var(--text); }
+.w2a-head .tl2-chip { display: inline-flex; align-items: center; gap: var(--space-1); border: 0; font: inherit; font-size: var(--fs-caption); font-weight: 700; cursor: pointer; }
+.w2a-head .tl2-chip.on { outline: 2px solid var(--tone-late); outline-offset: 2px; }
+
+/* The scroller holds both axes: the scale sticks to its top, the names to its left. */
+.tl2-scroll {
+  position: relative; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent); border-radius: var(--r-3);
+  background: var(--bg-raised);
+}
+.tl2-head { position: sticky; top: 0; z-index: 8; display: flex; width: max-content; background: var(--bg-raised); border-bottom: 1px solid var(--border); }
+.tl2-corner {
+  position: sticky; left: 0; z-index: 9; flex: none; width: var(--tl2-name); height: var(--tl2-head);
+  display: flex; flex-direction: column; justify-content: center; gap: var(--space-0);
+  padding: 0 var(--space-3) 0 var(--space-4); background: var(--bg-raised); border-right: 1px solid var(--border);
+  font-size: var(--fs-caption); font-weight: 650; color: var(--text);
+}
+.tl2-corner-sub { font-size: var(--fs-xs); font-weight: 500; color: var(--text-muted); }
+.tl2-scale { position: relative; flex: none; height: var(--tl2-head); }
+.tl2-major, .tl2-minor { position: relative; height: 50%; }
+.tl2-major { border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent); }
+.tl2-tick {
+  position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: var(--space-2);
+  border-left: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); white-space: nowrap; overflow: clip;
+}
+.tl2-minor .tl2-tick { letter-spacing: .03em; }
+.tl2-minor .tl2-tick.is-now { color: var(--text); font-weight: 750; background: color-mix(in oklab, var(--accent) 7%, transparent); }
+.tl2-major .tl2-tick { border-left-color: var(--border-strong); }
+/* The year (or month) label rides along while its span is in view. */
+.tl2-major .tl2-tick > b { position: sticky; left: calc(var(--tl2-name) + var(--space-2)); font-weight: 750; color: var(--text); letter-spacing: .02em; }
+.tl2-todaypill {
+  position: absolute; top: 50%; z-index: 2; transform: translate(-50%, -50%);
+  padding: 0 var(--space-2); border: 0; border-radius: var(--r-2);
+  background: var(--accent); color: var(--on-accent); font: inherit; font-size: var(--fs-xs); font-weight: 750; line-height: 1.6; cursor: pointer;
+}
+
+.tl2-body { position: relative; width: max-content; min-width: 100%; }
+.tl2-lines { position: absolute; top: 0; bottom: 0; left: var(--tl2-name); pointer-events: none; }
+.tl2-gridline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid color-mix(in oklab, var(--border) 50%, transparent); }
+.tl2-gridline.is-major { border-left-color: var(--border); }
+.tl2-weekend { position: absolute; top: 0; bottom: 0; background: color-mix(in oklab, var(--text-muted) 4%, transparent); }
+:root[data-theme='dark'] .tl2-weekend { background: color-mix(in oklab, var(--text-muted) 2.5%, transparent); }
+.tl2-today { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--accent); transform: translateX(-1px); z-index: 2; }
+.tl2-focusday { position: absolute; top: 0; bottom: 0; background: color-mix(in oklab, var(--tone-late) 12%, transparent); }
+
+.tl2-row { position: relative; display: flex; width: max-content; min-width: 100%; min-height: 3.5rem; border-bottom: 1px solid color-mix(in oklab, var(--border) 45%, transparent); }
+.tl2-row > .tl2-track, .tl2-row > .tl2-name > * { transition: opacity .15s ease; }
+.tl2-row { --tl-tone: var(--text-muted); --tl-rail: var(--border-strong); }
+.tl2-row.tl2-ok { --tl-rail: var(--tone-ok); }
+.tl2-row.tl2-risk { --tl-tone: var(--tone-risk); --tl-rail: var(--tone-risk); }
+.tl2-row.tl2-late { --tl-tone: var(--tone-late); --tl-rail: var(--tone-late); }
+.tl2-row.tl2-done { --tl-tone: var(--text-faint); --tl-rail: var(--text-faint); }
+.tl2-name {
+  position: sticky; left: 0; z-index: 6; flex: none; width: var(--tl2-name);
+  display: flex; flex-direction: column; justify-content: center; gap: var(--space-0);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5);
+  background: var(--bg-raised); border-right: 1px solid var(--border);
+}
+.tl2-row:not(.tl2-grouphead):not(.tl2-clashlane) > .tl2-name::before {
+  content: ''; position: absolute; left: var(--space-3); top: var(--space-3); bottom: var(--space-3); width: 3px; border-radius: var(--r-1);
+  background: var(--tl-rail); opacity: .9;
+}
+.tl2-row.tl2-done > .tl2-name::before { opacity: .35; }
+.tl2-row:not(.tl2-grouphead):hover > .tl2-name { background: color-mix(in oklab, var(--accent) 5%, var(--bg-raised)); }
+.tl2-row:not(.tl2-grouphead):hover > .tl2-track { background: color-mix(in oklab, var(--accent) 3%, transparent); }
+.tl2-nm {
+  padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-md); font-weight: 650; line-height: 1.25; letter-spacing: -.005em;
+  color: var(--text); text-align: left; cursor: pointer; white-space: normal; overflow-wrap: anywhere;
+}
+.tl2-nm:hover { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.tl2-nm.is-static { display: inline-flex; align-items: center; gap: var(--space-1); cursor: default; color: var(--tone-late); }
+.tl2-nm.is-static:hover { text-decoration: none; }
+.tl2-done .tl2-nm { color: var(--text-muted); font-weight: 550; }
+.tl2-sub { display: flex; flex-wrap: wrap; gap: var(--space-0) var(--space-2); font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.35; }
+.tl2-sub .is-late { color: var(--tone-late); font-weight: 650; }
+.tl2-share { font-variant-numeric: tabular-nums; font-weight: 650; color: var(--text); }
+.tl2-owner::before { content: '· '; }
+.tl2-track { position: relative; flex: none; z-index: 1; }
+.tl2-track.is-plannable { cursor: crosshair; }
+
+.tl2-bar {
+  position: absolute; top: 50%; height: 1.5rem; transform: translateY(-50%); z-index: 2;
+  display: flex; align-items: center; padding: 0; overflow: clip;
+  border: 1px solid color-mix(in oklab, var(--tl-tone) 55%, transparent); border-radius: var(--r-2);
+  background: color-mix(in oklab, var(--tl-tone) 16%, var(--bg-raised));
+  font: inherit; color: var(--text); cursor: grab; touch-action: none;
+}
+.tl2-bar:hover { border-color: var(--tl-tone); }
+.tl2-bar:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tl2-bar.is-dragging { cursor: grabbing; z-index: 5; outline: 2px solid var(--accent); outline-offset: 1px; }
+.tl2-fill { position: absolute; inset: 0 auto 0 0; width: var(--share); background: color-mix(in oklab, var(--tl-tone) 46%, var(--bg-raised)); }
+.tl2-bar.is-lead { mask-image: linear-gradient(90deg, transparent 0, black min(45%, 7rem)); justify-content: flex-end; border-left-style: dashed; }
+.tl2-bar.is-open { mask-image: linear-gradient(90deg, black max(55%, calc(100% - 7rem)), transparent); border-right-style: dashed; }
+.tl2-bar.is-lead.is-open { mask-image: linear-gradient(90deg, transparent 0, black 30%, black 70%, transparent); justify-content: center; }
+.tl2-done .tl2-bar { background: color-mix(in oklab, var(--text-faint) 12%, var(--bg-raised)); }
+.tl2-label { position: sticky; left: calc(var(--tl2-name) + var(--space-1)); right: var(--space-2); z-index: 1; padding: 0 var(--space-2); font-size: var(--fs-caption); font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.tl2-label.is-out { position: absolute; top: 50%; transform: translateY(-50%); padding: 0; color: var(--text-muted); font-weight: 600; z-index: 2; }
+.tl2-late .tl2-label.is-out { color: var(--tone-late); }
+.tl2-overrun {
+  position: absolute; top: 50%; height: .5rem; transform: translateY(-50%); z-index: 1;
+  border-radius: 0 var(--r-1) var(--r-1) 0;
+  background: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--tone-late) 55%, transparent) 0 3px, transparent 3px 7px);
+}
+.tl2-grip { position: absolute; top: 50%; z-index: 4; width: 10px; height: 1.5rem; transform: translateY(-50%); cursor: ew-resize; touch-action: none; opacity: 0; transition: opacity .12s ease; }
+.tl2-grip::after { content: ''; position: absolute; left: 3px; top: 25%; bottom: 25%; width: 4px; border-radius: var(--r-1); background: var(--text); }
+.tl2-row:hover .tl2-grip, .tl2-grip.is-on { opacity: .85; }
+.tl2-dragword {
+  position: absolute; top: calc(50% - 2rem); z-index: 7; transform: translateX(-50%);
+  padding: 0 var(--space-2); border-radius: var(--r-2); background: var(--text); color: var(--bg-raised);
+  font-size: var(--fs-xs); font-weight: 700; line-height: 1.7; white-space: nowrap; pointer-events: none;
+}
+.tl2-hint { position: absolute; top: 50%; transform: translateY(-50%); font-size: var(--fs-caption); font-style: italic; color: var(--text-faint); white-space: nowrap; pointer-events: none; }
+.tl2-track.is-plannable:hover .tl2-hint { color: var(--text-muted); }
+
+/* Key dates: diamonds on the bar's line, above or below it when they would touch. */
+.tl2-diamond { position: absolute; top: 50%; z-index: 3; width: .8125rem; height: .8125rem; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); cursor: pointer; }
+.tl2-diamond.is-up { top: calc(50% - .95rem); }
+.tl2-diamond.is-down { top: calc(50% + .95rem); }
+.tl2-diamond::before, .tl2-diamond::after { content: ''; position: absolute; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: transform .12s ease; }
+.tl2-diamond::before { inset: 0; background: var(--text); }
+.tl2-diamond::after { inset: 3px; background: var(--bg-raised); }
+.tl2-diamond.is-next::before, .tl2-diamond.is-next::after { clip-path: circle(50%); }
+.tl2-diamond.is-next::before { inset: 2px; background: var(--text-muted); }
+.tl2-diamond.is-next::after { inset: 4px; }
+.tl2-diamond.is-met::before, .tl2-diamond.is-met::after { background: var(--tone-ok); }
+.tl2-diamond.is-past::before { background: var(--tone-late); }
+.tl2-diamond.is-past::after { background: color-mix(in oklab, var(--tone-late) 22%, var(--bg-raised)); }
+.tl2-done .tl2-diamond::before, .tl2-done .tl2-diamond.is-met::after { background: var(--text-faint); }
+.tl2-diamond.is-clash { outline: 2px solid var(--tone-late); outline-offset: 2px; border-radius: 50%; }
+.tl2-diamond:hover::before, .tl2-diamond:hover::after, .tl2-diamond:focus-visible::before, .tl2-diamond:focus-visible::after { transform: scale(1.3); }
+.tl2-diamond:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 50%; }
+.tl2-more { position: absolute; left: calc(100% + 1px); top: 50%; transform: translateY(-50%); font-size: var(--fs-xs); font-weight: 750; color: var(--text-muted); pointer-events: none; }
+.tl2-clashring { position: absolute; top: 50%; z-index: 2; width: 1.75rem; height: 1.75rem; transform: translate(-50%, -50%); border: 2px solid var(--tone-late); border-radius: 50%; pointer-events: none; animation: tl2-ping 1.6s ease-out 2; }
+@keyframes tl2-ping { 0% { transform: translate(-50%, -50%) scale(.6); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1.25); opacity: .35; } }
+
+/* Groups: a quiet band with its span; folded, each project's due date shows as a dot on it. */
+.tl2-grouphead { min-height: 2.5rem; background: color-mix(in oklab, var(--text-muted) 5%, var(--bg-raised)); }
+.tl2-grouphead > .tl2-name { background: color-mix(in oklab, var(--text-muted) 5%, var(--bg-raised)); padding-left: var(--space-3); }
+.tl2-fold { display: flex; align-items: center; gap: var(--space-2); padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-small); font-weight: 750; color: var(--text); text-align: left; cursor: pointer; }
+.tl2-fold svg { transition: transform .15s ease; transform: rotate(90deg); color: var(--text-muted); }
+.tl2-group.is-folded .tl2-fold svg { transform: none; }
+.tl2-gcount { padding: 0 var(--space-1); border-radius: var(--r-1); background: color-mix(in oklab, var(--text-muted) 14%, transparent); font-size: var(--fs-xs); font-weight: 650; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tl2-glate { font-size: var(--fs-xs); font-weight: 700; color: var(--tone-late); }
+.tl2-gspan { position: absolute; top: 50%; height: .375rem; transform: translateY(-50%); border-radius: var(--r-1); background: color-mix(in oklab, var(--text-muted) 22%, transparent); }
+.tl2-gdue { position: absolute; top: 50%; width: .5rem; height: .5rem; transform: translate(-50%, -50%); border-radius: 50%; background: var(--text-muted); }
+
+/* Clashes: the lane sticks under the scale; picking a stop lights its projects and dims the rest. */
+.tl2-clashlane { position: sticky; top: var(--tl2-head); z-index: 7; min-height: 2.75rem; background: color-mix(in oklab, var(--tone-late) 6%, var(--bg-raised)); border-bottom-color: color-mix(in oklab, var(--tone-late) 30%, transparent); }
+.tl2-clashlane > .tl2-name { background: color-mix(in oklab, var(--tone-late) 6%, var(--bg-raised)); }
+.tl2-stop {
+  position: absolute; top: 50%; z-index: 2; min-width: 1.375rem; height: 1.375rem; transform: translate(-50%, -50%);
+  padding: 0 var(--space-1); border: 0; border-radius: var(--r-3); background: var(--tone-late); color: var(--bg-raised);
+  font: inherit; font-size: var(--fs-xs); font-weight: 750; cursor: pointer;
+}
+.tl2-stop:hover, .tl2-stop.on { outline: 2px solid var(--text); outline-offset: 2px; }
+.tl2-row.is-dim > .tl2-name > *, .tl2-row.is-dim > .tl2-track { opacity: .3; }
+.tl2-row.is-hit > .tl2-name { background: color-mix(in oklab, var(--tone-late) 9%, var(--bg-raised)); }
+.tl2-row.is-hit > .tl2-track { background: color-mix(in oklab, var(--tone-late) 5%, transparent); }
+.tl2-clashlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); gap: var(--space-2); margin-top: var(--space-3); }
+.tl2-clashitem {
+  display: flex; flex-direction: column; gap: var(--space-0); padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--tone-late) 28%, transparent); border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--tone-late) 5%, var(--bg-raised)); font: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+.tl2-clashitem:hover { border-color: color-mix(in oklab, var(--tone-late) 55%, transparent); }
+.tl2-clashitem.on { border-color: var(--tone-late); background: color-mix(in oklab, var(--tone-late) 12%, var(--bg-raised)); }
+.tl2-clashday { font-size: var(--fs-xs); font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--tone-late); }
+.tl2-clashwords { font-size: var(--fs-small); line-height: 1.4; }
+
+/* The hover label. */
+.tl2-tip {
+  position: fixed; z-index: 1000; transform: translate(-50%, calc(-100% - var(--space-2)));
+  display: flex; flex-direction: column; gap: var(--space-0); max-width: 22rem; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border); border-top: 3px solid var(--tl-tone, var(--accent)); border-radius: var(--r-3);
+  background: var(--bg-raised); box-shadow: var(--card-31-shadow); color: var(--text-muted);
+  font-size: var(--fs-caption); line-height: 1.4; pointer-events: none;
+}
+.tl2-tip > b { font-size: var(--fs-small); color: var(--text); }
+.tl2-tip.tl2-ok { --tl-tone: var(--tone-ok); }
+.tl2-tip.tl2-risk { --tl-tone: var(--tone-risk); }
+.tl2-tip.tl2-late { --tl-tone: var(--tone-late); }
+.tl2-tip.tl2-none { --tl-tone: var(--text-muted); }
+.tl2-tip.tl2-done { --tl-tone: var(--text-faint); }
+
+/* polish 2 (9 Dec 2026): a ready-made dashboard's two sources with one name carry their folder, quieter. */
+.dash-offer-chip-where {
+  color: var(--text-faint);
+  font-weight: 450;
+}
+/* A timeline label hides once it scrolls under the names or slides over a key date (TimelinePlanner hideUnder). */
+.tl2-label.is-under { visibility: hidden; }
+/* An outside label is as wide as its words: the sticky label's right inset stretched it to the end of the track. */
+.tl2-label.is-out { right: auto; }

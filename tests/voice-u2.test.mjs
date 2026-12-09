@@ -13,7 +13,8 @@ const read = (f) => readFileSync(path.join(root, f), 'utf8');
 
 test('one Bin: titles, tabs and doors', () => {
   const bin = read('src/renderer/src/views/BinView.tsx');
-  assert.ok(bin.includes('<h1 className="w4a-title">Bin</h1>'), 'Bin title');
+  // 3.1 (9 Dec 2026): the Bin's title is the one room head (PageHead) with its signals, still named Bin.
+  assert.ok(bin.includes('title="Bin"'), 'Bin title');
   assert.ok(bin.includes('<b>Bin</b>'), 'Bin crumb');
   assert.ok(bin.includes('aria-label="Bin"'), 'Bin list name');
   assert.ok(bin.includes('aria-label="More for the Bin"'), 'Bin overflow name');

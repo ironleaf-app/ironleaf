@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TidyLine, TidyProposal } from '../../../main/weekly-tidy';
 import { tidyApplyWords } from '../../../shared/weekly-tidy';
+import { PageHead } from '../components/PageHead';
+import { RoomStats } from '../components/RoomStats';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { openMenu } from '../components/Menu';
@@ -133,7 +135,22 @@ export function WeeklyTidyView({ tab }: { tab: W.TabState }) {
       </ViewHeader>
       <div className="nv-page-scroll tidy-page">
         <div className="nv-page">
-          <h1 className="w4a-title">Weekly tidy</h1>
+          <PageHead
+            className="rm31-head rm-review"
+            icon="sparkle"
+            title="Weekly tidy"
+            lead="Duplicates, broken links, empty or thin notes, misplaced notes and stale reminders, one line each, with Undo."
+            stats={proposal && lines.length > 0 ? (
+              <RoomStats
+                label="This week’s tidy"
+                items={[
+                  { n: waiting.length, label: 'To decide', tone: 'due' },
+                  { n: decided.filter((l) => l.status === 'applied').length, label: 'Applied', tone: 'ok' },
+                  { n: decided.filter((l) => l.status !== 'applied').length, label: 'Skipped', tone: 'none' },
+                ]}
+              />
+            ) : undefined}
+          />
           {proposal === undefined ? (
             <p className="vsub">Looking over your notes…</p>
           ) : error ? (

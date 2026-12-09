@@ -498,11 +498,14 @@ test('every layout in the switch uses the width at 3456x1408', { timeout: 300000
     const svg = view.querySelector('.ws-donut svg').getBoundingClientRect();
     const legend = view.querySelector('.ws-legend').getBoundingClientRect();
     const left = Math.min(svg.left, legend.left), right = Math.max(svg.right, legend.right);
-    return { gapL: Math.round(left - body.left), gapR: Math.round(body.right - right) };
+    return { gapL: Math.round(left - body.left), gapR: Math.round(body.right - right), body: Math.round(body.width), svg: Math.round(svg.width), legend: Math.round(legend.width) };
   })()`);
   assert.ok(Math.abs(ring.gapL - ring.gapR) <= 120, `the ring sits centred (saw ${ring.gapL} left, ${ring.gapR} right)`);
   // Centred, neither side strands the void the left-aligned ring left (right gap read 1700).
-  assert.ok(ring.gapR <= 950, `no large empty area beside the ring (saw ${ring.gapR})`);
+  // 3.1 (10 Dec 2026): since 9556c877 (3 Dec, "Give meeting records the full pane width") Every action's views take the
+  // whole room (a 3066 body at 3456, not the old ~2300 pane), so a fixed 950 cap no longer fits a centred ring and its
+  // 380 legend. Judged against its own body instead: the left-aligned failure stranded three-quarters of it on one side.
+  assert.ok(ring.gapR <= ring.body * 0.45, `no large empty area beside the ring (saw ${ring.gapR}: a ${ring.svg}px ring and ${ring.legend}px legend in ${ring.body})`);
   await pickChart('Line', '.ws-line');
   const line = await h.browser.ev(`(() => {
     const view = [...document.querySelectorAll('section.ws-view')].find((s) => (s.getAttribute('aria-label') || '').includes('Open actions'));

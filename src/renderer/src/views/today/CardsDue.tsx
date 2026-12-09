@@ -1,4 +1,5 @@
 // Cards to review on Today (21 Oct 2026, notebook mode; src/shared/flashcards.ts): the flashcard decks with cards due
+// (3.1, 9 Dec 2026: any note with "Question :: Answer" lines counts, and "Review now" takes today's handful across them)
 // today (new ones and those whose day has come), each with Review, read again as the notes change. Nothing shows when
 // no cards are due.
 
@@ -21,14 +22,25 @@ export function CardsDue() {
   }, [revision]);
   if (!decks.length) return null;
   const total = decks.reduce((n, d) => n + d.due, 0);
+  // Today's handful (3.1): up to ten due cards from every note, in one sitting.
+  const handful = Math.min(10, total);
   return (
     <section className="td-section th-cards" data-section="cards" aria-labelledby="td-h-cards" data-look-row>
       <header className="td-section-head">
         <h2 id="td-h-cards">
-          Cards to review<span className="td-count">{total}</span>
+          Review cards<span className="td-count">{total}</span>
         </h2>
-        <span className="td-section-hint">Flashcards from your notebooks</span>
+        <span className="td-section-hint">From your notes and notebooks</span>
       </header>
+      <div className="fc-handful">
+        <span className="fc-handful-words">
+          <b>{handful === 1 ? 'One card' : `${handful} cards`}</b> today{total > handful ? `, of ${total} due` : ''}. A few minutes keeps them fresh.
+        </span>
+        <button className="button primary fc-handful-go" onClick={() => openModal({ kind: 'review-cards', path: '*today' })}>
+          <Icon name="layers" size={13} />
+          Review now
+        </button>
+      </div>
       <ul className="th-cards-list">
         {(all ? decks : decks.slice(0, 5)).map((d) => (
           <li key={d.path}>

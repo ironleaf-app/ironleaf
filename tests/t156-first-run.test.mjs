@@ -28,12 +28,15 @@ test('the setup card counts its steps honestly: the lead names how many rows fol
   const home = read('src/renderer/src/views/HomeView.tsx');
   const at = home.indexOf('export function SetupSteps');
   assert.ok(at > 0, 'SetupSteps is there');
-  const body = home.slice(at, home.indexOf('</>', at) + 4);
-  const rows = (body.match(/<div className="trow">/g) ?? []).length - 1; // the done row is not a step
+  // 3.1 (9 Dec 2026): the steps are one list the card maps (each ticks itself), so the rows are its entries.
+  const body = home.slice(at, home.indexOf('export function', at + 10));
+  const list = body.slice(body.indexOf('const steps'), body.indexOf('];', body.indexOf('const steps')));
+  const rows = (list.match(/\{ key: '/g) ?? []).length;
   const m = /([A-Za-z]+) small steps/.exec(body);
   assert.ok(m, 'the lead names a step count');
   const words = { One: 1, Two: 2, Three: 3, Four: 4, Five: 5, Six: 6 };
-  assert.equal(words[m[1]], rows, `the lead says ${m[1]} but ${rows} rows follow`);
+  const named = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); // 3.1: the lead may say it mid-sentence
+  assert.equal(words[named], rows, `the lead says ${m[1]} but ${rows} rows follow`);
 });
 
 test('a vault holding only the app’s own files reads as fresh, in one shared place', () => {
@@ -416,8 +419,12 @@ test('person 2 is welcomed with what was found, and browsing changes nothing on 
   // A walk through: Notes, a note, Tasks.
   assert.equal(await clickWords(h, 'Notes', '.places-list'), 'CLICKED', 'Notes opens');
   await sleep(1800);
-  assert.match(await mainText(h), /Note 1 about/, 'their notes list');
-  assert.equal(await h.browser.ev(`(() => { const row = [...document.querySelectorAll('main .trow.w2b-row')].find((r) => (r.innerText || '').includes('Note 1 about')); if (!row) return 'NOTFOUND'; row.click(); return 'CLICKED'; })()`), 'CLICKED', 'a note opens');
+  // 3.1 (10 Dec 2026): the 500 notes are written in one burst, so on a coarse-clock disk (tmpfs) most share one
+  // modified time and "Newest first" may lead with any of them; "Note 1 about" stood only while Note 500 (whose
+  // line links to Note 1) happened to sort near the top. Any of their notes in the list is the claim, and the
+  // first one opens.
+  assert.match(await mainText(h), /Note \d+ about/, 'their notes list');
+  assert.equal(await h.browser.ev(`(() => { const row = [...document.querySelectorAll('main .trow.w2b-row')].find((r) => /^Note \\d+ about/.test((r.innerText || '').trim())); if (!row) return 'NOTFOUND'; row.click(); return 'CLICKED'; })()`), 'CLICKED', 'a note opens');
   assert.ok(await waitFor(h, `(document.querySelector('main')?.innerText ?? '').includes('Kept from the old app')`, 15000), 'it reads as they left it (got: ' + (await mainText(h)).slice(0, 300) + ')');
   const tasksAt = await clickWords(h, 'Tasks', '.places-list');
   assert.equal(tasksAt, 'CLICKED', 'Tasks opens');

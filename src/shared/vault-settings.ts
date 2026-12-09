@@ -32,14 +32,17 @@ export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   uiFont: 'personal',
   textFont: 'personal',
   codeFont: 'personal',
+  look: 'personal',
   // The editor.
   defaultMode: 'personal',
   readableWidth: 'personal',
   lineNumbers: 'personal',
+  vimMode: 'personal',
   spellcheck: 'personal',
   inlineTitle: 'personal',
   autoPair: 'personal',
   foldHeadings: 'personal',
+  focusWriting: 'personal',
   propertiesShow: 'personal',
   strictBreaks: 'personal',
   indentWithTabs: 'personal',
@@ -71,6 +74,18 @@ export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   weeklyReview: 'personal',
   weeklyReviewDay: 'personal',
   weeklyReviewTime: 'personal',
+  // Week, month and year notes (3.1): where they go and how they are named is the vault's layout, like the day note.
+  weeklyFolder: 'vault',
+  weeklyFormat: 'vault',
+  weeklyTemplate: 'vault',
+  monthlyFolder: 'vault',
+  monthlyFormat: 'vault',
+  monthlyTemplate: 'vault',
+  yearlyFolder: 'vault',
+  yearlyFormat: 'vault',
+  yearlyTemplate: 'vault',
+  // Pasting a web address as a titled link (3.1): how the person likes to write.
+  pasteLinkTitles: 'personal',
   // Life modules switched on (Wave 5): the person's, so they follow them to their other PCs.
   modules: 'personal',
   // The calendar sync switch and the calendar chosen (8.9): the person's, so every PC keeps the same calendar.
@@ -94,6 +109,9 @@ export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   excluded: 'vault',
   quietFolders: 'vault',
   snippets: 'vault',
+  // Which of the vault's snippets this PC has said yes to (3.1 round 5): a vault from elsewhere never runs its
+  // snippets here until the person here says so.
+  snippetsOkHere: 'pc',
   captureNoProject: 'vault',
   captureNoProjectChosen: 'vault',
   captureFlows: 'vault',
@@ -103,6 +121,7 @@ export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   hidden: 'split',
   // This PC: the window's size suits its screen; file recovery's copies, the document index and the microphone are its own.
   zoom: 'pc',
+  autoSize: 'pc',
   recoveryMinutes: 'pc',
   recoveryDays: 'pc',
   meetingMic: 'pc',

@@ -19,7 +19,8 @@ import type * as W from '../../../state/workspace';
 import { dayText } from '../work/WorkShell';
 import { TextHost, call, canGatherWeek, edit, exportMenu, flagTone, gatherWeek, type Proj, type WeeklyView } from '../work/WeeklyPage';
 import { plural } from '../life/parts';
-import { FillsLine, HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, trashRecord, useCanEdit, EDIT_DETAILS_LABEL, FULL_DETAILS_LABEL } from './W3b';
+import { HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, trashRecord, useCanEdit, EDIT_DETAILS_LABEL, FULL_DETAILS_LABEL } from './W3b';
+import { RoomStart } from '../RoomStart';
 import { TAKE_OUT_BUTTON, takeOutAria } from '../../../lib/removeWords';
 import { isEnterKey } from '../../../lib/enterKey';
 
@@ -104,18 +105,13 @@ export function WeeklyOverview({ tab }: { tab: W.TabState }) {
       {error && <p className="vsub">{error}</p>}
       {!view && !error && <p className="vsub">Reading this week…</p>}
       {view && !u && (
-        <div className="card" style={{ marginTop: 14 }}>
-          <p className="vsub">{(() => {
-            const from: string[] = [];
-            if (hasPrev) from.push('starts from last week’s');
-            if (hasProjects) from.push('gathers its first draft from your projects');
-            return from.length ? `This week’s update hasn’t started. It ${from.join(', or ')}.` : 'This week’s update hasn’t started.';
-          })()}</p>
-          <FillsLine id="weekly" />
-          <p style={{ marginTop: 8, display: 'flex', gap: 8 }}>
-            <button type="button" className="btn pri" disabled={!canEdit} onClick={() => void workDid(call<string>('create', view.thisWeek, { fromLast: true }), hasPrev ? 'Started this week’s update from last week.' : 'Started this week’s update.')}>Start this week</button>
-          </p>
-        </div>
+        <RoomStart id="weekly" icon="review" canEdit={canEdit} title={hasPrev ? 'This week’s update isn’t started yet' : 'The update you send out each week'}
+          line={`One section per workstream: a status line and flag, progress, next steps, blockers and numbers.${hasPrev ? ' Last week’s carry on, so only what changed is typed.' : ''}${hasProjects ? ' A first draft can be gathered from your projects.' : ''}`}
+          starters={[
+            { icon: 'plus', title: hasPrev ? 'Start from last week' : 'Start this week', line: hasPrev ? 'Its workstreams, flags and next steps carry on.' : 'A section per workstream, ready to fill.', run: () => void workDid(call<string>('create', view.thisWeek, { fromLast: true }), hasPrev ? 'Started this week’s update from last week.' : 'Started this week’s update.') },
+            ...(hasPrev ? [{ icon: 'doc' as const, title: 'Start blank', line: 'A clean page for this week.', run: () => void workDid(call<string>('create', view.thisWeek, { fromLast: false }), 'Started this week’s update.') }] : []),
+            ...(hasProjects ? [{ icon: 'sparkle' as const, title: 'Draft it from your projects', line: 'Started, then filled from your projects’ notes.', run: () => void workDid(call<string>('create', view.thisWeek, { fromLast: true }), 'Started this week’s update.').then(() => openModule(MOD, 'draft')) }] : []),
+          ]} />
       )}
       {u && (
         <Section label="This week" action={canEdit && canGatherWeek(u) ? <button type="button" className="btn quiet" onClick={() => void gatherWeek(u).then(() => openModule(MOD, 'draft'))}>Draft from projects</button> : undefined}>

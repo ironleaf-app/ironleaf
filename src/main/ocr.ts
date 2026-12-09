@@ -682,7 +682,8 @@ export class OcrQueue {
 }
 
 /** The recogniser's pixels as fractions of the picture, tidied (empty lines left out, the words kept in order). */
-function toLines(read: OcrRead): OcrLine[] {
+/** A read's lines as kept (boxes as fractions, words and lines capped). */
+export function toLines(read: OcrRead): OcrLine[] {
   const out: OcrLine[] = [];
   let chars = 0;
   for (const l of read.lines) {

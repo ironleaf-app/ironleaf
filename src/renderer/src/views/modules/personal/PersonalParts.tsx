@@ -11,6 +11,7 @@ import * as A from '../../../state/actions';
 import { workCall, workDid } from '../../../state/workModules';
 import { dayText } from '../work/WorkShell';
 import { isEnterKey } from '../../../lib/enterKey';
+import { useInlineLink, type InlineOpen } from '../../../components/InlineLink';
 
 /** A module's jobs by name. */
 export const caller =
@@ -26,10 +27,13 @@ export const fileName = (p: string) => p.split('/').pop() ?? p;
 export type InlineKind = 'text' | 'date' | 'choice' | 'number' | 'time' | 'long';
 
 /** A value changed where it shows: a click makes it editable (a choice opens its list), Enter or leaving saves it. */
-export function Inline({ value, shown, label, kind = 'text', options, canEdit, placeholder, onSave, className }: { value: string; shown?: ReactNode; label: string; kind?: InlineKind; options?: readonly string[]; canEdit: boolean; placeholder?: string; onSave(v: string): Promise<boolean>; className?: string }) {
+export function Inline({ value, shown, label, kind = 'text', options, canEdit, placeholder, onSave, className, open }: { value: string; shown?: ReactNode; label: string; kind?: InlineKind; options?: readonly string[]; canEdit: boolean; placeholder?: string; onSave(v: string): Promise<boolean>; className?: string; open?: InlineOpen }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(value);
   const [busy, setBusy] = useState(false);
+  // A value that names something (3.1 links): a click opens it, once a double-click had its chance; a double-click
+  // or the keyboard's E changes it. Read-only, it still opens.
+  const link = useInlineLink(value, canEdit, open, () => setEditing(true));
   const input = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
   useEffect(() => {
     if (!editing) setText(value);
@@ -50,7 +54,7 @@ export function Inline({ value, shown, label, kind = 'text', options, canEdit, p
   };
   if (!editing)
     return (
-      <button type="button" className={`pm-inline${value ? '' : ' is-empty'}${kind === 'long' ? ' is-long' : ''}${className ? ` ${className}` : ''}`} disabled={!canEdit} title={canEdit ? `Change ${label.toLowerCase()}` : undefined} aria-label={`${label}: ${value || 'not set'}${canEdit ? ', change it' : ''}`} onClick={() => setEditing(true)}>
+      <button type="button" className={`pm-inline${value ? '' : ' is-empty'}${kind === 'long' ? ' is-long' : ''}${className ? ` ${className}` : ''}`} disabled={!canEdit && !link.on} title={link.on ? link.title(label) : canEdit ? `Change ${label.toLowerCase()}` : undefined} aria-label={`${label}: ${value || 'not set'}${link.on ? ', open it' : canEdit ? ', change it' : ''}`} onClick={link.click} onDoubleClick={link.double} onKeyDown={link.key}>
         {value ? (shown ?? value) : <span className="pm-inline-none">{canEdit ? (placeholder ?? 'Add') : ''}</span>}
       </button>
     );
@@ -193,7 +197,7 @@ export function FilesList({ files, empty }: { files: string[]; empty: string }) 
         <ul className="pm-files">
           {docs.map((f) => (
             <li key={f}>
-              <button type="button" className="pm-file" title={f} onClick={() => A.openPath(f, { where: 'tab' })}>
+              <button type="button" className="pm-file" title={f} onClick={(e) => A.openPath(f, { where: A.whereOf(e) })}>
                 <Icon name={fileIcon(f)} size={14} />
                 <span className="pm-file-name">{fileName(f)}</span>
               </button>
@@ -205,7 +209,7 @@ export function FilesList({ files, empty }: { files: string[]; empty: string }) 
         <ul className="pm-photos">
           {pics.slice(0, 12).map((p) => (
             <li key={p}>
-              <button type="button" className="pm-photo" title={fileName(p)} onClick={() => A.openPath(p, { where: 'tab' })}>
+              <button type="button" className="pm-photo" title={fileName(p)} onClick={(e) => A.openPath(p, { where: A.whereOf(e) })}>
                 <img src={fileUrl(p)} alt={fileName(p)} loading="lazy" />
               </button>
             </li>

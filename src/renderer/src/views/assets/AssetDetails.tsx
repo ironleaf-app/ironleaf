@@ -13,7 +13,7 @@ import { addBrandColour, assetMenu, deleteAsset, openAsset, renameAsset, setRole
 import { backdropFor, PdfPage, TypeTile } from './AssetTile';
 import { Chips, SavedText } from './Fields';
 import { copyLink, insertIntoNote, noteTarget } from './insert';
-import { patchAsset, reloadAssets, useAssets } from './store';
+import { patchAsset, reloadAssets, setAssets, useAssets } from './store';
 import { absUrl } from './thumbs';
 import { LEVELS, levelLabel, type Level } from '../../../../shared/sensitivity';
 import { levelHere, setLevel, usePrivacy } from '../../state/privacy';
@@ -165,7 +165,10 @@ export function AssetDetails({ a, onClose }: { a: AssetEntry; onClose(): void })
             <span>Changed {whenAgo(a.mtime)}</span>
           </p>
           <p className="as-d-where" title={a.path}>
-            <Icon name="folder" size={12} /> {folder || 'The top of your notes'}
+            {/* The folder shows the file where it sits (audit #38, polish 2). */}
+            <button type="button" className="ln-link as-d-folder" title="Show it in its folder" onClick={() => A.revealInExplorer(a.path)}>
+              <Icon name="folder" size={12} /> {folder || 'The top of your notes'}
+            </button>
             {a.attachment && <span className="as-badge">Pasted into a note</span>}
           </p>
         </div>
@@ -240,6 +243,17 @@ export function AssetDetails({ a, onClose }: { a: AssetEntry; onClose(): void })
         </div>
         <Section title="Tags">
           <Chips label="Add a tag" values={a.tags} prefix="#" suggestions={tags} placeholder="Add a tag" disabled={!canEdit} onChange={(next) => void save({ tags: next })} />
+          {a.tags.length > 0 && (
+            <p className="as-d-tagged">
+              {/* Each tag leads to everything else filed under it (audit #38, polish 2). */}
+              Everything tagged{' '}
+              {a.tags.map((t) => (
+                <button type="button" key={t} className="ln-link" onClick={() => setAssets({ section: { kind: 'tag', tag: t }, selected: null })}>
+                  #{t}
+                </button>
+              ))}
+            </p>
+          )}
         </Section>
         <Section title="Collections">
           <Chips label="Add to a collection" values={a.collections} suggestions={collections} placeholder="Add to a collection" disabled={!canEdit} onChange={(next) => void save({ collections: next })} />
@@ -254,7 +268,7 @@ export function AssetDetails({ a, onClose }: { a: AssetEntry; onClose(): void })
             <ul className="as-uses">
               {used.map((u) => (
                 <li key={`${u.kind}:${u.path}`}>
-                  <button onClick={() => A.openPath(u.path, { where: 'tab', reuse: true })}>
+                  <button onClick={(e) => A.openPath(u.path, { where: A.whereOf(e), reuse: true })}>
                     <Icon name={u.kind === 'canvas' ? 'canvas' : u.kind === 'project' ? 'layers' : 'notes'} size={14} />
                     <span className="as-ellipsis">{u.title}</span>
                     <span className="as-uses-kind">{u.kind === 'project' ? 'Project' : u.kind === 'canvas' ? 'Canvas' : 'Note'}</span>

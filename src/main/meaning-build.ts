@@ -7,6 +7,7 @@
 
 import { createHash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
+import { endianness } from 'node:os';
 import path from 'node:path';
 import { chunkNote, EMBED_DIM, type MeaningStatus } from '../shared/meaning';
 import { isPrivatePath } from '../shared/private';
@@ -34,6 +35,19 @@ export interface MeaningBuildOptions {
 
 const STORE_VERSION = 1;
 const tick = () => new Promise<void>((r) => setImmediate(r));
+
+/**
+ * Saves of one folder, one after another (polish 2, 9 Dec 2026). A library reopened (or a builder stopped while its
+ * successor starts) had two saves writing the same ".part" file at once: one renamed it away and the other failed with
+ * ENOENT, so the index was never kept and every launch built it again, saving the whole index every two seconds on
+ * the main thread meanwhile. Each save now waits for the one before it in the same folder and writes its own part file.
+ */
+const saveChains = new Map<string, Promise<void>>();
+let partSeq = 0;
+const LITTLE_ENDIAN = endianness() === 'LE';
+/** While notes are still being embedded, the index is written at most this often (a save copies every vector). */
+const BUSY_SAVE_MS = 30_000;
+const IDLE_SAVE_MS = 2000;
 
 /** What a note says, hashed: the cache key (its name counts, as its name counts in the vector). */
 export function meaningHash(title: string, content: string): string {
@@ -269,6 +283,12 @@ export class MeaningBuilder {
       this.done = 0;
       this.todo = 0;
       this.emit(true);
+      // The queue is empty: a save waiting the busy half minute comes soon instead (3.1, 10 Dec 2026).
+      if (this.dirty && this.saveTimer) {
+        clearTimeout(this.saveTimer);
+        this.saveTimer = undefined;
+        this.scheduleSave();
+      }
       const waiters = this.idleWaiters;
       this.idleWaiters = [];
       for (const w of waiters) w();
@@ -293,15 +313,29 @@ export class MeaningBuilder {
 
   private scheduleSave(): void {
     if (this.saveTimer || this.stopped) return;
+    // Mid-build, a save every half minute at most; once the queue is empty, soon after the last change.
+    const wait = this.running && this.queue.length ? BUSY_SAVE_MS : IDLE_SAVE_MS;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = undefined;
       void this.save();
-    }, 2000);
+    }, wait);
     this.saveTimer.unref?.();
   }
 
-  private async save(): Promise<void> {
+  private save(): Promise<void> {
+    const dir = this.o.dir;
+    const before = saveChains.get(dir) ?? Promise.resolve();
+    const run = before.then(() => this.saveNow());
+    saveChains.set(dir, run);
+    void run.then(() => {
+      if (saveChains.get(dir) === run) saveChains.delete(dir);
+    });
+    return run;
+  }
+
+  private async saveNow(): Promise<void> {
     this.dirty = false;
+    const part = `.${process.pid}.${++partSeq}.part`;
     try {
       await fsp.mkdir(this.o.dir, { recursive: true });
       // The vectors in path order, then the map that reads them (the map lands last, so a half-write reads as none).
@@ -318,25 +352,35 @@ export class MeaningBuilder {
       const total = rows.reduce((n, r) => n + r.vecs.length, 0);
       const buf = Buffer.alloc(total * EMBED_DIM * 4);
       let at = 0;
+      // Little-endian floats as load() reads them: copied a vector at a time where the machine is little-endian
+      // (every PC Ironleaf runs on), a float at a time otherwise.
+      const floats = LITTLE_ENDIAN ? new Float32Array(buf.buffer, buf.byteOffset, total * EMBED_DIM) : null;
       for (let i = 0; i < rows.length; i++) {
         if (i % 100 === 99) await tick();
         for (const vec of rows[i].vecs) {
-          for (const x of vec) {
-            buf.writeFloatLE(x, at);
-            at += 4;
+          if (floats) {
+            floats.set(vec, at / 4);
+            at += vec.length * 4;
+          } else {
+            for (const x of vec) {
+              buf.writeFloatLE(x, at);
+              at += 4;
+            }
           }
         }
       }
       const vecTarget = this.vecFile();
-      await fsp.writeFile(`${vecTarget}.part`, buf.subarray(0, at));
-      await fsp.rename(`${vecTarget}.part`, vecTarget);
+      await fsp.writeFile(`${vecTarget}${part}`, buf.subarray(0, at));
+      await fsp.rename(`${vecTarget}${part}`, vecTarget);
       const kept = rows.map((r) => ({ path: r.path, hash: r.hash, chunks: r.vecs.length }));
       const mapTarget = this.mapFile();
-      await fsp.writeFile(`${mapTarget}.part`, JSON.stringify({ v: STORE_VERSION, dim: EMBED_DIM, order: kept }));
-      await fsp.rename(`${mapTarget}.part`, mapTarget);
+      await fsp.writeFile(`${mapTarget}${part}`, JSON.stringify({ v: STORE_VERSION, dim: EMBED_DIM, order: kept }));
+      await fsp.rename(`${mapTarget}${part}`, mapTarget);
       for (const r of rows) this.kept.set(r.path, { hash: r.hash, chunks: r.vecs.length });
     } catch (err) {
       this.o.log?.(`Ironleaf could not keep the meaning index: ${err instanceof Error ? err.message : String(err)}`);
+      await fsp.rm(`${this.vecFile()}${part}`, { force: true }).catch(() => undefined);
+      await fsp.rm(`${this.mapFile()}${part}`, { force: true }).catch(() => undefined);
     }
   }
 

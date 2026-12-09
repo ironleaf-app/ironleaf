@@ -317,8 +317,8 @@ function MeetingMinutesInner({ path, text, canEdit, onChangeText }: { path: stri
                   ))
                 : null}
               {(minutesHere.decisions?.length ?? 0) > 0 ? (
-                <div className="mm-min-block">
-                  <span className="mm-faint">Decisions · {minutesHere.decisions!.length}</span>
+                <div className="mm-min-block" data-kind="decisions">
+                  <span className="mm-faint mm-block-head">Decisions <span className="mm-block-count">{minutesHere.decisions!.length}</span></span>
                   <ul>
                     {minutesHere.decisions!.map((d, i) => (
                       <li key={i}>{stripLinks(d)}</li>
@@ -327,8 +327,8 @@ function MeetingMinutesInner({ path, text, canEdit, onChangeText }: { path: stri
                 </div>
               ) : null}
               {(minutesHere.actions?.length ?? 0) > 0 ? (
-                <div className="mm-min-block">
-                  <span className="mm-faint">Actions · {minutesHere.actions!.length}</span>
+                <div className="mm-min-block" data-kind="actions">
+                  <span className="mm-faint mm-block-head">Actions <span className="mm-block-count">{minutesHere.actions!.length}</span></span>
                   <ul>
                     {minutesHere.actions!.map((a, i) => (
                       <li key={i}>{stripLinks(`${a.what}${a.who ? ` — ${a.who}` : ''}${a.due ? ` · by ${dueWords(a.due)}` : a.when ? ` · by ${a.when}` : ''}`)}</li>

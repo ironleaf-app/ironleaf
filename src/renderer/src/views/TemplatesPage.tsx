@@ -3,6 +3,7 @@
 // would be today; Use (a note from it, or a project shaped by it), Edit (the template itself), New template. Opened from
 // a project's page, notes made here go in that project's folder.
 
+import { TemplateGallery } from './templates/Gallery'; // wave B
 import { ListDetail } from '../components/ListDetail';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { formatDate } from '../../../shared/dates';
@@ -15,6 +16,7 @@ import { PageEmpty, PageLoading, RowsSkeleton } from '../components/PageStates';
 import { openMenu } from '../components/Menu';
 import { VarWords } from '../components/TemplateVar';
 import { PROJECT_ICONS, startsWith } from '../components/NewProjectDialog';
+import { RoomStats, type RoomTone } from '../components/RoomStats';
 import { renderMarkdown } from '../lib/markdownRender';
 import { isDailyTemplate } from '../lib/templateIdentity';
 import * as A from '../state/actions';
@@ -25,6 +27,7 @@ import { newTemplate, startFromTemplate } from '../state/templates';
 import { readTemplateUsed } from '../state/templateUsed';
 import * as W from '../state/workspace';
 import { isEnterKey } from '../lib/enterKey';
+import { hoverProps } from '../components/LinkParts';
 
 const ICONS: Record<string, IconName> = {
   'meeting-notes': 'chat',
@@ -59,6 +62,33 @@ function previewText(t: TemplateInfo, opts: { dateFormat: string; timeFormat: st
     .map((m) => [m[1], m[2].replace(/^"(.*)"$/, '$1').replace(/^\[(.*)\]$/, '$1')] as [string, string])
     .filter(([, v]) => v.trim());
   return { body, props };
+}
+
+const TEMPLATE_TONE: Record<TemplateGroup, RoomTone> = { notes: 'note', projects: 'ok', docs: 'meet', reports: 'wait' };
+
+/** The notes made from a template (3.1 links, #25): each names it in its `made_from`, so the template leads to them. */
+function MadeFrom({ path }: { path: string }) {
+  const notes = useApp((s) => s.notes);
+  const made = useMemo(() => {
+    const want = path.replace(/\.md$/i, '').toLowerCase();
+    const name = want.split('/').pop() ?? want;
+    return notes.filter((n) => {
+      const v = String(n.props?.made_from ?? '').toLowerCase().replace(/^\[\[|\]\]$/g, '').split('|')[0].trim();
+      return !!v && (v === want || v === name);
+    }).toSorted((a, b) => b.mtime - a.mtime);
+  }, [notes, path]);
+  if (!made.length) return null;
+  return (
+    <div className="tp-made" aria-label="Notes made from it">
+      <span className="tp-made-label">Made from it · {made.length}</span>
+      {made.slice(0, 6).map((n) => (
+        <button key={n.path} type="button" className="ln-link tp-made-note" {...hoverProps(n.path)} onClick={(e) => A.openPath(n.path, { where: A.whereOf(e) })}>
+          {n.title}
+        </button>
+      ))}
+      {made.length > 6 && <span className="tp-made-label">and {made.length - 6} more</span>}
+    </div>
+  );
 }
 
 // One template as the mock-up draws it (8.7 wave 2, design C): a tinted glyph tile, its name (a person's own marked
@@ -148,6 +178,8 @@ export function TemplatesPage({ tab }: { tab: W.TabState }) {
   // The list stands alone (8.7 wave 2 round 2, the mock-up): the preview comes in as a sheet over it when a
   // template is chosen, from its name or its menu.
   const [sheet, setSheet] = useState(false);
+  /* wave B: the gallery beside your own templates (views/templates/Gallery.tsx). */
+  const [mode, setMode] = useState<'yours' | 'gallery'>('yours');
   // The preview reads in the pane beside the list when that pane is showing (the frame's own width decides, see
   // styles/panes.css), and as a sheet otherwise. Judged by the pane, not the window: at a 1600 px window the frame
   // can sit just under the split width, and a window-width guess left the pane folded away and the click unanswered.
@@ -238,6 +270,7 @@ export function TemplatesPage({ tab }: { tab: W.TabState }) {
           <Icon name="info" size={13} />
           {current.usedFor}
         </p>
+        <MadeFrom path={current.path} />
         <div className="tp-preview-actions">
           {primary(current)}
           <button className="button" onClick={() => A.openPath(current.path, { where: 'tab' })}>
@@ -265,13 +298,23 @@ export function TemplatesPage({ tab }: { tab: W.TabState }) {
   );
 
   return (
-    <div className="tp-wrap">
+    <div className="tp-wrap tp31">
       <div className="tp-page">
       <div className="tp-inner has-split">
         {/* The one page head (8.7 wave 2 round 3): the title and one line, New template at right. */}
         {/* p14, 4 Nov 2026 at 3456 wide: the lead's first sentence restated the title ("Starting points…"); the brief: no help that
 explains the obvious. The how-to stays. */}
         <PageHead
+          className="rm31-head rm-templates"
+          icon="template"
+          stats={templates.length ? (
+            // A kind's tile shows your templates of that kind (final2, 10 Dec 2026: pressed while the Gallery showed, it
+            // changed a filter the Gallery does not read, so nothing happened).
+            <RoomStats
+              label="Templates by kind"
+              items={GROUPS.filter((g) => counts[g.id] > 0).map((g) => ({ n: counts[g.id], label: g.label, tone: TEMPLATE_TONE[g.id], run: () => (mode === 'yours' ? setFilter(filter === g.id ? 'all' : g.id) : (setMode('yours'), setFilter(g.id))), title: `Show ${g.label.toLowerCase()} templates` }))}
+            />
+          ) : undefined}
           title="Templates"
           lead="Use one with “New note from a template”, or type / then Template inside a note."
           actions={(
@@ -290,7 +333,14 @@ explains the obvious. The how-to stays. */}
           </span>
         )}
 
-        {data === null ? (
+        {/* wave B */}
+        <span className="seg gl-mode" role="radiogroup" aria-label="Your templates or the gallery">
+          <button role="radio" aria-checked={mode === 'yours'} className={mode === 'yours' ? 'on' : ''} onClick={() => setMode('yours')}>Your templates</button>
+          <button role="radio" aria-checked={mode === 'gallery'} className={mode === 'gallery' ? 'on' : ''} onClick={() => setMode('gallery')}>Gallery</button>
+        </span>
+        {mode === 'gallery' ? (
+          <TemplateGallery project={project} />
+        ) : data === null ? (
           <PageLoading label="Reading your templates…">
             <div className="glabel" style={{ margin: '14px 0 2px' }}>Notes</div>
             <div className="card" style={{ padding: '6px 20px' }}>

@@ -50,8 +50,10 @@ export function ReviewCards({ path, onClose }: { path: string; onClose(): void }
   const grade = (g: Grade) => {
     if (!card || !shown || busy) return;
     setBusy(true);
+    // Today's handful (3.1): each card graded in its own note.
+    const from = (card as Card & { from?: string }).from;
     window.nv.notebook
-      .grade(path, card.id, g)
+      .grade(from ?? path, from ? card.id.slice(from.length + 1) : card.id, g)
       .then((state) => {
         setDeck((d) => (d ? { ...d, review: { ...d.review, [card.id]: state } } : d));
         // Again: once more at the end of this sitting (not round and round).
@@ -85,7 +87,7 @@ export function ReviewCards({ path, onClose }: { path: string; onClose(): void }
     if (target === null) return;
     e.preventDefault();
     onClose();
-    void A.openLink(target, path, 'tab');
+    void A.openLink(target, (card as (Card & { from?: string }) | undefined)?.from ?? path, 'tab');
   };
   const previews = useMemo(() => (card && deck ? GRADES.map((g) => ({ ...g, next: schedule(deck.review[card.id], g.grade, today) })) : []), [card?.id, deck, today]);
   const nextDue = deck ? Object.values(deck.review).map((r) => r.due).filter((d) => d > today).sort()[0] : undefined;
@@ -113,9 +115,9 @@ export function ReviewCards({ path, onClose }: { path: string; onClose(): void }
           <div className="nb-review-end">
             <Icon name="check" size={22} />
             <h3>{done ? `All done for today: ${done} ${done === 1 ? 'card' : 'cards'} reviewed.` : 'Nothing is due today.'}</h3>
-            <p>{nextDue ? `The next cards come back on ${new Date(`${nextDue}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}.` : deck.cards.length ? '' : 'This note has no cards yet.'}</p>
+            <p>{nextDue ? `The next cards come back on ${new Date(`${nextDue}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}.` : deck.cards.length || path === '*today' ? '' : 'This note has no cards yet.'}</p>
             <div className="dialog-actions">
-              {deck.cards.length > 0 && (
+              {deck.cards.length > 0 && path !== '*today' && (
                 <button className="button" onClick={() => void start(true)}>
                   Go through them all anyway
                 </button>
@@ -128,9 +130,15 @@ export function ReviewCards({ path, onClose }: { path: string; onClose(): void }
         ) : (
           <>
             <div className="nb-card" onClick={follow}>
-              <div className="nb-card-q markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(card.q, { from: path }) }} />
+              {(card as Card & { from?: string }).from && (
+                <button className="nb-card-from" onClick={() => (onClose(), A.openPath((card as Card & { from: string }).from, { where: 'tab' }))}>
+                  <Icon name="file" size={12} />
+                  {(card as Card & { from: string }).from.split('/').pop()!.replace(/\.md$/i, '')}
+                </button>
+              )}
+              <div className="nb-card-q markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(card.q, { from: (card as Card & { from?: string }).from ?? path }) }} />
               {shown ? (
-                <div className="nb-card-a markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(card.a, { from: path }) }} />
+                <div className="nb-card-a markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(card.a, { from: (card as Card & { from?: string }).from ?? path }) }} />
               ) : (
                 <button className="button primary nb-show" onClick={() => setShown(true)}>
                   Show the answer <kbd>Space</kbd>

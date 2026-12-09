@@ -8,9 +8,12 @@ import { ReviewCards } from './components/ReviewCards';
 import { DashboardStudio } from './components/DashboardStudio';
 import { DashboardActionDialog } from './components/DashboardActionDialog';
 import { StarterPicker } from './components/StarterPicker';
+import { bringFrom } from './components/FirstRun';
 import { PublishDialog } from './components/PublishDialog';
 import { DesignDialog } from './components/DesignDialog';
 import { RecordingPill } from './components/RecordingPill';
+import { FocusTimer } from './components/tasks/FocusTimer';
+import { TaskDialogs } from './components/tasks/TaskDialogs';
 import { LEAF_ACCENT, LEAF_ACCENT_DARK, shows } from '../../shared/prefs';
 import { frontMatterRange } from '../../shared/frontmatter';
 import { setLineBreaks } from './lib/markdownRender';
@@ -44,7 +47,7 @@ import * as A from './state/actions';
 import { bookmarksRenamed, loadBookmarks } from './state/bookmarks';
 import { noteMoved } from './state/noteEvents';
 import { moveProjectMemory } from './views/project/memory';
-import { alsoKeys, available, COMMANDS, commandContext, hotkeyOf } from './state/commands';
+import { alsoKeys, available, COMMANDS, commandContext, hotkeyOf, runCommand } from './state/commands';
 import { chatLibrary } from './state/chat';
 import { setSplitFocus } from './state/splitFocus';
 import { startSuggestions } from './state/suggestions';
@@ -64,14 +67,22 @@ import * as W from './state/workspace';
 import { NewProjectDialog } from './components/NewProjectDialog';
 import { MoveVaultDialog } from './components/VaultPlace';
 import { NamesDialog } from './components/NamesDialog';
+import { FindReplacePanel } from './components/FindReplacePanel';
 import { Workspace, tabTitle } from './views/Workspace';
+import { POPOUT } from './lib/popout';
 import { inVaultView } from './lib/inWindow';
 import { tabSyncEqual, tabSyncGroup, tabSyncReport } from './state/tabSync';
 import './styles/app-shell.css';
+/* wave B2 */ import { installRuleAppend } from './state/ruleAppend';
+/* review 3 */ import { resetComments } from './state/comments';
 import type { VaultInfo } from '../../shared/types';
+import { useSnippets } from './lib/snippets';
+import { setVimSave, useVimMode, vimModeWords } from './editor/vimMode';
 
 
 const api = window.nv;
+// Vim's :w is the Save command itself (3.1, editor/vimMode.ts).
+setVimSave(() => runCommand('save'));
 
 /** A colour as #rrggbb; a see-through one (a band with no colour of its own) is none. */
 function hex(color: string): string | null {
@@ -112,6 +123,7 @@ function StatusBar() {
   const save = useSaveState(tab.type === 'note' || tab.type === 'canvas' || tab.type === 'view' ? tab.path : undefined);
   const prefsNow = usePrefs();
   const [counts, setCounts] = useState<{ words: number; chars: number } | null>(null);
+  const vimMode = useVimMode();
   const [backlinks, setBacklinks] = useState<number | null>(null);
   const revision = useApp((s) => s.revision);
   useEffect(() => {
@@ -180,6 +192,11 @@ function StatusBar() {
           <span className="status-chars"> · {counts.chars === 1 ? '1 character' : `${counts.chars.toLocaleString('en-AU')} characters`}</span>
         </span>
       )}
+      {vimMode && (
+        <span className="status-item vim-mode" data-mode={vimMode} title="Vim mode">
+          {vimModeWords(vimMode)}
+        </span>
+      )}
       {(tab.type === 'note' || tab.type === 'canvas' || tab.type === 'view') && shows(prefsNow, 'status:saved') && <span className={`status-item save-${save}`}>{save === 'saved' ? 'Saved' : save === 'saving' ? 'Saving…' : save === 'conflict' ? 'Two copies' : 'Not saved'}</span>}
     </footer>
   );
@@ -195,6 +212,9 @@ function SaveCorner() {
   const tab = W.activeTab(ws);
   const save = useSaveState(tab.type === 'note' || tab.type === 'canvas' || tab.type === 'view' ? tab.path : undefined);
   const flashed = useSavedFlash();
+  const vimMode = useVimMode();
+  // Vim's mode with the status line off (3.1): in the corner, only while a Vim editor has the keys.
+  if (vimMode && !prefsNow.statusLine) return <div className="save-corner vim-corner" role="status"><span className="vim-mode" data-mode={vimMode}>{vimModeWords(vimMode)}</span>{save === 'error' ? ' · Not saved' : flashed ? ' · Saved' : ''}</div>;
   if (prefsNow.statusLine && shows(prefsNow, 'status:saved')) return null;
   if (save === 'error') return <div className="save-corner is-error" role="alert">Not saved</div>;
   if (save === 'conflict') return <div className="save-corner is-error" role="alert">Two copies</div>;
@@ -223,6 +243,7 @@ function ModalLayer({ modal }: { modal: Modal }) {
       {m.kind === 'publish' && <PublishDialog siteId={m.siteId} source={m.source} onClose={closeModal} />}
       {m.kind === 'move-vault' && <MoveVaultDialog onClose={() => (m.from === 'settings' ? openModal({ kind: 'settings', section: 'files' }) : closeModal())} />}
       {m.kind === 'names' && <NamesDialog onClose={closeModal} />}
+      {m.kind === 'replace' && <FindReplacePanel initial={m.find} onClose={closeModal} />}
       {m.kind === 'design' && <DesignDialog path={m.path} onClose={closeModal} />}
     </div>
   );
@@ -249,6 +270,11 @@ export function App() {
   useEffect(() => {
     try { document.title = `${tabTitle(pageNow)} · Ironleaf`; } catch { /* the window keeps its title */ }
   }, [pageNow.id, pageNow.type, pageNow.path, frameless]);
+  // A pop-out says what it shows as you move about in it (3.1 wave C): it comes back on that page after a restart.
+  useEffect(() => {
+    if (!POPOUT || pageNow.type === 'empty') return;
+    void api.popout.report({ type: pageNow.type, ...(pageNow.path ? { path: pageNow.path } : {}) }, tabTitle(pageNow)).catch(() => undefined);
+  }, [pageNow.id, pageNow.type, pageNow.path]);
   // One strip (one product, 9 Nov 2026): the view reports its tabs for the one above — opening, closing, active.
   // The window reports nothing and keeps its own strip. Only what changed crosses, so the strip never flickers.
   const byPathNow = useApp((s) => s.byPath);
@@ -321,6 +347,8 @@ export function App() {
       // mounted, and a reset under them sent their typing nowhere. Another folder of notes starts clean.
       if (same) await docs.reopened();
       else await docs.reset();
+      // The last vault's comments are forgotten with its notes (3.1 review).
+      if (!same) resetComments();
       setState({ vault: info });
       // The same notes again (the window opened again): their conversation stays; other notes start a new one.
       chatLibrary(info?.path ?? null);
@@ -364,6 +392,7 @@ export function App() {
       if (view) setLock(view);
       setLockQuiet(false);
     });
+    /* wave B2 */ installRuleAppend();
     const offChanged = api.on.vaultChanged(({ paths, moves }) => {
       for (const p of paths) changed.add(p);
       // Moves the window did not start (a repair, a tidy, an agent): open documents, tabs, bookmarks and the
@@ -461,7 +490,12 @@ export function App() {
       void import('./state/recorder').then((m) => m.flushForClose()).catch(() => undefined);
     };
     window.addEventListener('beforeunload', beforeUnload);
+    // Leaving the window saves what it holds (3.1 QA, 10 Dec 2026): a note open here and in a pop-out, typed into in one
+    // and then straight away in the other, has the first window's words on disk before the second starts.
+    const onLeave = () => void docs.flush();
+    window.addEventListener('blur', onLeave);
     return () => {
+      window.removeEventListener('blur', onLeave);
       offOpened();
       offLock();
       offChanged();
@@ -489,6 +523,8 @@ export function App() {
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       // The light look's colours (5.2.0; styles/palettes.css): Bright unless another was chosen.
       document.documentElement.dataset.palette = prefs.palette;
+      // The look from the gallery (3.1; src/shared/looks.ts): its fonts, corners and dark ground.
+      document.documentElement.dataset.look = prefs.look;
       document.documentElement.style.setProperty('--accent-base', prefs.accent);
       // Ironleaf's leaf has its own dark twin (leaf-300, the brand palette); any other colour is lightened in Dark.
       const leaf = prefs.accent.toLowerCase() === LEAF_ACCENT;
@@ -517,7 +553,10 @@ export function App() {
     if (prefs.theme !== 'system') return;
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
-  }, [prefs.theme, prefs.palette, prefs.accent, prefs.zoom, prefs.density, prefs.uiFont, prefs.textFont, prefs.codeFont, prefs.strictBreaks]);
+  }, [prefs.theme, prefs.palette, prefs.look, prefs.accent, prefs.zoom, prefs.density, prefs.uiFont, prefs.textFont, prefs.codeFont, prefs.strictBreaks]);
+
+  // Style snippets switched on (3.1, lib/snippets.ts): loaded as cleaned <style> text, again when the vault changes.
+  useSnippets(prefs.snippets, prefs.snippetsOkHere, vault?.path ?? null);
 
   // Tabs on or off (Settings › Appearance › Interface): how opening a page works follows (state/workspace.ts open()).
   W.showTabs(prefs.showTabs);
@@ -662,6 +701,17 @@ export function App() {
           recent={settings?.recentVaults ?? []}
           onPick={() => void api.vault.pick().then((info) => info && openLibrary(info)).catch((err) => setFailed(errorMessage(err)))}
           onOpenRecent={(p) => void api.vault.open(p).then(openLibrary).catch((err) => setFailed(errorMessage(err)))}
+          onDemo={() => void api.vault.demo().then(openLibrary).catch((err) => setFailed(errorMessage(err)))}
+          onBring={(app) => {
+            // 3.1: a Markdown vault is already a folder of notes, so it opens where it is; every other app comes in
+            // through Import, inside Ironleaf's own vault (made now if it is new).
+            if (app.id === 'vault') return void api.vault.pick().then((info) => info && openLibrary(info)).catch((err) => setFailed(errorMessage(err)));
+            void api.vault
+              .library()
+              .then(openLibrary)
+              .then(() => deferNav(() => bringFrom(app.id)))
+              .catch((err) => setFailed(errorMessage(err)));
+          }}
           error={failed}
         />
         <DialogHost />
@@ -673,9 +723,11 @@ export function App() {
   // how wide the docked left side is, so the windows over the app centre past it; 0 folded away or adrift.
   // Frameless in the former host app's window (one product step 2): the left bar never draws, so the view is tabs
   // and pages only.
-  const leftDocked = fit.left === 'docked' && !frameless;
+  // A pop-out window (3.1 wave C, lib/popout.ts) is one page: no left side, docked or drawn over.
+  const noLeft = frameless || !!POPOUT;
+  const leftDocked = fit.left === 'docked' && !noLeft;
   return (
-    <div className="app" data-platform={api.window.platform} data-left={frameless ? 'hidden' : fit.left} data-right={right} data-frameless={frameless ? 'true' : undefined} style={{ '--left-dock': leftDocked ? `${fit.leftWidth}px` : '0px' } as React.CSSProperties}>
+    <div className="app" data-platform={api.window.platform} data-left={frameless ? 'hidden' : fit.left} data-right={right} data-frameless={frameless ? 'true' : undefined} data-popout={POPOUT ? 'true' : undefined} style={{ '--left-dock': leftDocked ? `${fit.leftWidth}px` : '0px' } as React.CSSProperties}>
       {leftDocked && <LeftSidebar width={fit.leftWidth} />}
       <main className="main">
         {lock.mode === 'read-only' && !lockQuiet && lock.words && (
@@ -695,11 +747,14 @@ export function App() {
         {/* The weekly review is offered on Today and Projects, never as a corner pop-up (8.0, 29 Oct 2026: nothing pops up uninvited). */}
         {/* A meeting still being recorded while its note is out of sight (state/recorder.ts). */}
         <RecordingPill />
+        {/* 3.1: a focus timer on a task (components/tasks/FocusTimer.tsx). */}
+        <FocusTimer />
+        <TaskDialogs />
       </main>
       {right === 'docked' && <RightSidebar width={fit.rightWidth} />}
       {/* A side that can't dock at this window size opens over the middle; a click beside it closes it. */}
-      {((fit.left === 'drawer' && !frameless) || right === 'drawer') && <div className={`side-scrim from-${fit.left === 'drawer' && !frameless ? 'left' : 'right'}`} onMouseDown={closeDrawer} aria-hidden="true" />}
-      {fit.left === 'drawer' && !frameless && <LeftSidebar width={fit.leftWidth} drawer />}
+      {((fit.left === 'drawer' && !noLeft) || right === 'drawer') && <div className={`side-scrim from-${fit.left === 'drawer' && !noLeft ? 'left' : 'right'}`} onMouseDown={closeDrawer} aria-hidden="true" />}
+      {fit.left === 'drawer' && !noLeft && <LeftSidebar width={fit.leftWidth} drawer />}
       {right === 'drawer' && <RightSidebar width={fit.rightWidth} drawer />}
 
       <LifeHost />

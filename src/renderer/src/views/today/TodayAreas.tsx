@@ -9,7 +9,8 @@ import { isQuietPath } from '../../../../shared/fewer-folders';
 import type { DueView } from '../../../../main/hub';
 import type { HubDay } from '../../../../shared/hub';
 import { Icon, type IconName } from '../../components/Icon';
-import { areaPlaces, setPick, useAreaItems, useAreas, usePick } from '../../state/areas';
+import { areaPlaces, openArea, setPick, useAreaItems, useAreas, usePick } from '../../state/areas';
+import { openMenu } from '../../components/Menu';
 import { useApp, usePrefs } from '../../state/store';
 
 /** Whether a note or project is shown on Today with the areas chosen now (never a folder kept out of view). */
@@ -69,7 +70,7 @@ export function TodayAreas() {
         All areas
       </button>
       {shown.map((a) => (
-        <button key={a.id} type="button" className={`nt-${a.color}${on(a.id) ? ' on' : ''}${a.quiet ? ' is-quiet' : ''}`} aria-pressed={on(a.id)} onClick={(e) => toggle(a.id, e.ctrlKey || e.metaKey || e.shiftKey)} title={`${a.name} only (Ctrl+click to add it to those shown)`}>
+        <button key={a.id} type="button" className={`nt-${a.color}${on(a.id) ? ' on' : ''}${a.quiet ? ' is-quiet' : ''}`} aria-pressed={on(a.id)} onClick={(e) => toggle(a.id, e.ctrlKey || e.metaKey || e.shiftKey)} onContextMenu={(e) => { e.preventDefault(); openMenu(e, [{ label: `Open ${a.name}`, icon: 'forward', run: () => openArea(a.id, 'projects') }, { label: 'Open in a new tab', icon: 'newTab', run: () => openArea(a.id, 'projects', 'tab') }]); }} title={`${a.name} only (Ctrl+click to add it to those shown; right-click to open ${a.name})`}>
           <Icon name={a.icon as IconName} size={12} />
           {a.name}
         </button>

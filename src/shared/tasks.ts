@@ -23,6 +23,8 @@ import { dueWords } from './meeting-notes';
 import { AGENDA_HEADING, isMeetingNote, notePeople, sameWhat } from './meetings';
 import { splitLineIdentity } from './one-task';
 import type { TaskSource } from './unified-tasks';
+import { heldBack, readTaskPlan } from './task-plan';
+import { stripDepMarks, taskOwnId, taskTree, waitsOnIds } from './task-deps';
 
 // ── One line ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 const TAG = /(^|[\s(])#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu;
@@ -59,6 +61,20 @@ export interface ParsedTask {
   /** The notes its words link to, as written ("Sam Okafor", "People/Sam.md"). */
   links: string[];
   priority?: Priority;
+  /** 3.1 (9 Dec 2026, src/shared/task-plan.ts): its repeat as written ("every week"), start day (🛫), planned day
+   *  (⏳), Someday (#someday), rough length and time spent in minutes. Only there when written. */
+  repeat?: string;
+  start?: string;
+  scheduled?: string;
+  someday?: true;
+  length?: number;
+  spent?: number;
+  /** 3.1 wave B (#5, src/shared/task-deps.ts): its own id (🆔), the ids it waits on (⛔), its parent task's line
+   *  and how many of its parts (indented tasks under it) are done. Only there when written. */
+  id?: string;
+  waits?: string[];
+  parentLine?: number;
+  parts?: { done: number; total: number };
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -86,10 +102,35 @@ export function parseTaskLine(line: string, ref: Date = new Date()): ParsedTask 
   // HTML comments are machine marks, never words for a person (plain-text.ts's rule; 7 Nov 2026, j1: a
   // meeting action's voice mark must not reach a task's title). The line's own text keeps them.
   words = (words || text.trim()).replace(/<!--[\s\S]*?-->/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/[🆔⛔]/u.test(words)) words = stripDepMarks(words) || words;
+  // A block id at the end is an address, never words (3.1 wave B, #5: "^tiles" names the task to wait on).
+  if (words.includes('^')) words = words.replace(/\s\^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/, '') || words;
   const tags = [...new Set([...text.matchAll(TAG)].map((t) => t[2]))];
   const links = [...new Set([...text.matchAll(LINK)].map((l) => (l[1] ?? decodeLink(l[2])).trim()).filter((l) => l && !isIsoDay(l)))];
   const priority = PRIORITY_MARKS.find(([p]) => text.includes(p))?.[1];
-  return { done: isBoxDone(mark), mark, text, words, due, time, reminder: !!reminder, repeats, tags, links, ...(priority ? { priority } : {}) };
+  const plan = /[🔁🛫⏳⏱]|#someday|\[spent::/iu.test(text) ? readTaskPlan(text) : null;
+  if (plan?.repeat) repeats = true;
+  return {
+    done: isBoxDone(mark),
+    mark,
+    text,
+    words,
+    due,
+    time,
+    reminder: !!reminder,
+    repeats,
+    tags,
+    links,
+    ...(priority ? { priority } : {}),
+    ...(plan?.repeat ? { repeat: plan.repeat.words } : {}),
+    ...(plan?.start ? { start: plan.start } : {}),
+    ...(plan?.scheduled ? { scheduled: plan.scheduled } : {}),
+    ...(plan?.someday ? { someday: true as const } : {}),
+    ...(plan?.length ? { length: plan.length } : {}),
+    ...(plan?.spent ? { spent: plan.spent } : {}),
+    ...(text.includes('🆔') && taskOwnId(text) ? { id: taskOwnId(text)! } : {}),
+    ...(text.includes('⛔') && waitsOnIds(text).length ? { waits: waitsOnIds(text) } : {}),
+  };
 }
 
 function decodeLink(s: string | undefined): string {
@@ -127,6 +168,16 @@ export function findAllTasks(content: string, ref: Date = new Date()): (ParsedTa
     if (inAgenda) continue;
     const t = parseTaskLine(l, ref);
     if (t) out.push({ ...t, line: i });
+  }
+  // Sub-tasks (3.1 wave B, #5): each task's parent and its parts' count, from the note's indents.
+  if (out.length > 1) {
+    const tree = taskTree(content);
+    for (const t of out) {
+      const node = tree.get(t.line);
+      if (!node) continue;
+      if (node.parent !== null) t.parentLine = node.parent;
+      if (node.total) t.parts = { done: node.doneCount, total: node.total };
+    }
   }
   return out;
 }
@@ -295,7 +346,7 @@ export function knownPeople(
 
 export type TaskStatus = 'open' | 'done' | 'all';
 /** When it is due: any time, today, overdue (open and its day passed), this week (Monday to Sunday), or no date. */
-export type TaskWhen = 'any' | 'today' | 'overdue' | 'week' | 'none';
+export type TaskWhen = 'any' | 'today' | 'overdue' | 'week' | 'none' | 'someday' | 'later';
 export type TaskSort = 'due' | 'note' | 'changed';
 
 export interface TaskFilter {
@@ -309,6 +360,8 @@ export interface TaskFilter {
   tag?: string;
   /** Words the task or its note must have. */
   text?: string;
+  /** 3.1: how important (⏫ 🔼 🔽 …); 'none' for tasks with no priority mark. */
+  priority?: Priority | 'none';
   sort: TaskSort;
 }
 
@@ -318,8 +371,12 @@ export const DEFAULT_FILTER: TaskFilter = { status: 'open', when: 'any', sort: '
 export const isOverdue = (t: Pick<VaultTask, 'done' | 'due'>, today: string) => !t.done && !!t.due && t.due < today;
 
 /** Whether a task matches when it is due. */
-export function dueMatches(t: Pick<VaultTask, 'done' | 'due'>, when: TaskWhen, today: string): boolean {
+export function dueMatches(t: Pick<VaultTask, 'done' | 'due'> & { text?: string; someday?: true; start?: string; scheduled?: string }, when: TaskWhen, today: string): boolean {
   if (when === 'any') return true;
+  // 3.1 (9 Dec 2026): Someday is its own place; a task that starts or is planned later waits under Later.
+  if (when === 'someday') return !!t.someday;
+  if (when === 'later') return !t.someday && ((!!t.start && t.start > today) || (!!t.scheduled && t.scheduled > today));
+  if (t.text !== undefined && (when === 'today' || when === 'overdue') && heldBack(t.text, today)) return false;
   if (when === 'none') return !t.due;
   if (!t.due) return false;
   if (when === 'today') return t.due === today;
@@ -338,6 +395,7 @@ export function filterTasks(tasks: VaultTask[], f: TaskFilter, today: string): V
     if (f.status === 'open' && t.done) return false;
     if (f.status === 'done' && !t.done) return false;
     if (!dueMatches(t, f.when, today)) return false;
+    if (f.priority && (f.priority === 'none' ? !!t.priority : t.priority !== f.priority)) return false;
     if (f.project !== undefined && (f.project === '' ? t.project !== null : t.project !== f.project)) return false;
     if (f.person && !t.people.includes(f.person)) return false;
     // A tag and the tags below it: #work keeps #work/clients.
@@ -374,6 +432,8 @@ export interface TaskFacets {
   people: { path: string; name: string; count: number }[];
   tags: { tag: string; count: number }[];
   counts: { open: number; done: number; overdue: number; today: number; week: number; none: number; stale: number };
+  /** 3.1 (9 Dec 2026): open tasks for some day, waiting for a later start, repeating, and by priority. */
+  plan?: { someday: number; later: number; repeating: number; priority: Partial<Record<Priority, number>> };
 }
 
 /** What the filters offer: the projects, people and tags the tasks have (most tasks first), and how many of each kind. */
@@ -383,12 +443,17 @@ export function taskFacets(tasks: VaultTask[], today: string, nameOf: (path: str
   const tags = new Map<string, { tag: string; count: number }>();
   const counts = { open: 0, done: 0, overdue: 0, today: 0, week: 0, none: 0, stale: 0 };
   let noProject = 0;
+  const plan = { someday: 0, later: 0, repeating: 0, priority: {} as Partial<Record<Priority, number>> };
   for (const t of tasks) {
     if (t.done) counts.done++;
     else counts.open++;
     if (t.done) continue;
+    if (t.someday) plan.someday++;
+    else if (dueMatches(t, 'later', today)) plan.later++;
+    if (t.repeat) plan.repeating++;
+    if (t.priority) plan.priority[t.priority] = (plan.priority[t.priority] ?? 0) + 1;
     // Stale folds out of overdue (5 Nov 2026, u3 moving-in): late counts what is lately late; old lines count apart.
-    if (isOverdue(t, today)) {
+    if (isOverdue(t, today) && !heldBack(t.text, today)) {
       if (t.due && isStaleDay(t.due, today)) counts.stale++;
       else counts.overdue++;
     }
@@ -413,7 +478,7 @@ export function taskFacets(tasks: VaultTask[], today: string, nameOf: (path: str
     }
   }
   const order = <T extends { count: number }>(a: T & { name?: string; tag?: string }, b: T & { name?: string; tag?: string }) => b.count - a.count || (a.name ?? a.tag ?? '').localeCompare(b.name ?? b.tag ?? '');
-  return { projects: [...projects.values()].sort(order), noProject, people: [...people.values()].sort(order), tags: [...tags.values()].sort(order), counts };
+  return { projects: [...projects.values()].sort(order), noProject, people: [...people.values()].sort(order), tags: [...tags.values()].sort(order), counts, plan };
 }
 
 /** "Overdue", "Today", "This week", "Later", "From a while back", "No date": the heading a task sorts under by its
@@ -484,6 +549,17 @@ export function setTaskBox(line: string, done: boolean): string {
   if (!m) return line;
   return `${m[1]}${done ? 'x' : ' '}${m[3]}${m[4]}`;
 }
+
+/** A task line's box set to a mark (the Board, 3.1, 9 Dec 2026): " " to do, "/" doing, "x" done. Only the mark between
+ *  the brackets moves; anything without a box is left alone. */
+export function setTaskMark(line: string, mark: ' ' | '/' | 'x'): string {
+  const m = TASK_LINE.exec(line);
+  if (!m) return line;
+  return `${m[1]}${mark}${m[3]}${m[4]}`;
+}
+
+/** Which Board column (by status) a task is in: done, doing ("[/]") or to do. */
+export const boardStatus = (t: { done: boolean; mark: string }): 'todo' | 'doing' | 'done' => (t.done ? 'done' : t.mark === '/' ? 'doing' : 'todo');
 
 /** ): the same tail as the Tasks page splits (components/plan/plan.ts splitTaskOwner), so the words a
  *  field shows and the owner a row shows can never be two readings. */

@@ -14,7 +14,7 @@ export function SaveNoticeBar({ path, tabId }: { path: string; tabId: string }) 
   if (notice.kind === 'conflict') {
     const copy = notice.copy.split('/').pop() ?? notice.copy;
     return (
-      <div className="suggestion-bar" role="alert">
+      <div className="suggestion-bar nv-protected" role="alert">
         <Icon name="warning" size={14} />
         <span className="suggestion-bar-words" title={notice.copy}>
           This note changed elsewhere. Both copies are kept.<span className="suggestion-bar-stale"> Yours is in “{copy}”.</span>
@@ -32,7 +32,7 @@ export function SaveNoticeBar({ path, tabId }: { path: string; tabId: string }) 
     );
   }
   return (
-    <div className="suggestion-bar" role="alert">
+    <div className="suggestion-bar nv-protected" role="alert">
       <Icon name="warning" size={14} />
       <span className="suggestion-bar-words">This note was moved or deleted elsewhere. Your words are still here.</span>
       <button className="suggestion-bar-button primary" title="Write these words back where the note was" onClick={() => void docs.bringBack(path)}>

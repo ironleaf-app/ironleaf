@@ -34,7 +34,7 @@ import { deleteToBin } from '../../../lib/removeWords';
 import { modulesOn, partOn } from '../../../../../shared/life-modules';
 import { openTour } from '../../../state/moduleFills';
 import { openModule, setModule, useModules } from '../../../state/modules';
-import { peek } from '../../../state/peek';
+import { openPersonByName, peek } from '../../../state/peek';
 import { clearJobSpeakerName, jobFor, jobSpeakerUndoable, liveClip, mergeJobVoices, pauseRecording, resumeRecording, setJobSpeakerName, startRecording, stopRecording, undoJobSpeakers, useElapsed, useMics, useRecorder } from '../../../state/recorder';
 import { SpeakerNames, useSpeakerSuggestions } from '../../../components/SpeakerNames';
 import { docs } from '../../../state/docs';
@@ -52,6 +52,7 @@ import { moduleFolder } from '../../../../../shared/module-records';
 import { getAreas } from '../../../state/areas';
 import { PackSection, PackShell, packName, rowContext, rowMenu } from '../pack87';
 import { dayText, inDays, openDetail, placeOf, todayIso, useWorkCtx, WithRecords, WorkViews } from './WorkShell';
+import { takeMeetingsProject } from './meetingsAsk';
 import { visibleWho } from '../../../components/plan/plan';
 import { WeekCalendar } from '../../meetings/WeekCalendar';
 import { MeetingRecorder, MicPicker } from '../../MeetingRecorder';
@@ -59,12 +60,13 @@ import { MeetingMinutesHere } from '../../MeetingMinutes';
 import { ContextPaneProvider, ListDetail, readingBody, RecordConnections, RecordDetail, useSettled, useWidth, useRowPreview } from '../../../components/ListDetail';
 import { usePanesMark } from '../../../lib/panesMark';
 import { ReadingView } from '../../../components/ReadingView';
-import { requestSearch } from '../../../state/modals';
 import { ViewHeader } from '../../ViewHeader';
 import type { RecorderStatus } from '../../../../../main/meeting-recorder';
 import { TranscriptOpen, useMeetingParts, useNoteText } from '../../MeetingPlayback';
 import { clockWords, isBusy, mergeTranscript } from '../../../../../shared/recorder';
 import '../../../styles/w2b.css';
+import { meetingMenu } from '../../../components/rowMenus';
+import { PersonLink, ProjectLink } from '../../../components/LinkParts';
 
 // Who the person is (Today's own reading), so their own name never shows on their own actions here (8.0,
 // 29 Oct 2026; sweep 032: it was a module-level value with no re-render when it landed, so the person's
@@ -115,7 +117,7 @@ function Person({ name, people, onRemove }: { name: string; people: string[]; on
   const known = people.find((p) => p.toLowerCase() === name.toLowerCase());
   return (
     <span className="pill outline w2b-person-pill">
-      <button type="button" className="w2b-link w2b-person-main" onClick={() => (known ? peek({ type: 'person', name: known }, { title: known, type: 'person' }) : toast(`${name} has no People note yet. Typing @${name.split(' ')[0]} in a note makes one.`))} title={known ? `Everything about ${known}` : `${name} (no People note yet)`}>
+      <button type="button" className="w2b-link w2b-person-main" onClick={(e) => void openPersonByName(known ?? name, A.whereOf(e))} title={`Everything about ${known ?? name}`}>
         <span className="miniava slate" aria-hidden="true">{initials(name)}</span>
         <span>{name}</span>
       </button>
@@ -354,8 +356,8 @@ function PrepPackCard({ m }: { m: Meet }) {
       items: [...p.last.open, ...p.last.notReached.map((t): PrepItem => ({ what: t, path: p.last!.path, from: 'not reached last time' }))],
     });
   }
-  for (const x of p.people.filter((x) => x.theirs.length)) groups.push({ head: <>{x.name}{x.lastMet && <span className="w2b-faint"> · last met {dayText(x.lastMet.date)}</span>}</>, items: x.theirs });
-  if (p.project && p.project.items.length > 0) groups.push({ head: <>{p.project.name} needs attention</>, items: p.project.items });
+  for (const x of p.people.filter((x) => x.theirs.length)) groups.push({ head: <><PersonLink name={x.name} />{x.lastMet && <span className="w2b-faint"> · last met {dayText(x.lastMet.date)}</span>}</>, items: x.theirs });
+  if (p.project && p.project.items.length > 0) groups.push({ head: <><ProjectLink path={p.project.path}>{p.project.name}</ProjectLink> needs attention</>, items: p.project.items });
   if (p.earlier.length > 0) groups.push({ head: <>From earlier meetings with the same people</>, items: p.earlier });
   if (p.linked.length > 0) groups.push({ head: <>Linked notes</>, items: p.linked });
   if (p.recent.length > 0) groups.push({ head: <>Recent on the project</>, items: p.recent });
@@ -778,7 +780,7 @@ function AfterMeeting({ m, canEdit }: { m: Meet; canEdit: boolean }) {
           {rest && (
             <section className="mt-rest" aria-label="The rest of the meeting note">
               <div className="glabel w2b-group">From the meeting note</div>
-              <ReadingView className="mt-rest-read" text={rest} path={m.path} interactive={false} onOpenLink={(target, newTab) => void A.openLink(target, m.path, newTab ? 'tab' : 'current')} onOpenTag={(tag) => requestSearch(`tag:#${tag}`)} />
+              <ReadingView className="mt-rest-read" text={rest} path={m.path} interactive={false} onOpenLink={(target, newTab) => void A.openLink(target, m.path, newTab ? 'tab' : 'current')} onOpenTag={(tag) => A.openTag(tag, A.whereNow())} />
             </section>
           )}
           {!side && <MeetingNoteCard m={m} />}
@@ -1027,12 +1029,11 @@ function MeetingRow({ m, today, upcoming, featured, selected }: { m: Meet; today
   const passages = upcoming ? m.agenda : m.decisions;
   return (
     <div className={`meeting-entry${featured ? ' meeting-brief' : ''}`}>
-      <button type="button" className={`trow w2b-row${selected ? ' is-active' : ''}`} data-pick={m.path} onClick={(e) => openMeeting(m.path, e.ctrlKey || e.metaKey ? 'tab' : 'current')} title={`${bareTitle(m.title)} (open the meeting)`}>
+      <button type="button" className={`trow w2b-row${selected ? ' is-active' : ''}`} data-pick={m.path} onClick={(e) => openMeeting(m.path, e.ctrlKey || e.metaKey ? 'tab' : 'current')} {...rowContext(() => meetingMenu(m.path))} title={`${bareTitle(m.title)} (open the meeting)`}>
         <span className="meeting-date-tile" aria-hidden="true">
           {date && Number.isFinite(date.getTime()) ? <><span>{meetingMonth.format(date)}</span><strong>{date.getDate()}</strong></> : <Icon name="calendar" size={16} />}
         </span>
         <span className="w2b-row-main">
-          {featured && m.project && <span className="meeting-project">{m.project}</span>}
           <span className="t w2b-row-words">{bareTitle(m.title)}</span>
           <span className="meta w2b-row-words">{meta}</span>
           {!featured && passages[0] && <span className="meeting-row-excerpt" title={passages[0].text}>{passages[0].text}</span>}
@@ -1041,6 +1042,13 @@ function MeetingRow({ m, today, upcoming, featured, selected }: { m: Meet; today
           ? m.agenda.length ? <span className="tag slate w2b-tag">{m.agenda.length} {m.agenda.length === 1 ? 'agenda item' : 'agenda items'}</span> : <span className="tag slate w2b-tag">No agenda yet</span>
           : counts.open > 0 ? <span className="tag slate w2b-tag"><span className="dot" aria-hidden="true" />{counts.open} still open</span> : <span className="tag slate w2b-tag">{counts.total ? `${counts.total} tasks` : 'No tasks'}</span>}
       </button>
+      {/* The featured meeting's project (audit #31, polish 2): its own link on the brief's top line, never a button inside
+          the row's button. */}
+      {featured && m.project && (
+        <span className="meeting-project meeting-project-link">
+          <ProjectLink path={m.projectPath} name={m.project}>{m.project}</ProjectLink>
+        </span>
+      )}
       {featured && passages.length > 0 && (
         <section className="meeting-passages" aria-label={upcoming ? 'Agenda preview' : 'Decision preview'}>
           <h3>{upcoming ? 'On the agenda' : 'Decisions'}</h3>
@@ -1221,7 +1229,19 @@ function EmptyMeetingDetail({ m, view, canEdit }: { m: Meet; view: MeetingsView;
 
 function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsView; canEdit: boolean; chip: Chip; setChip(c: Chip): void; records: WsRecord[] }) {
   const stats = meetingStats(view.meetings, view.series, view.today, isDone);
-  const [project, setProject] = useState('');
+  // A project's Meetings tile opens the room on that project's meetings (3.1 links).
+  const [project, setProject] = useState(() => takeMeetingsProject() ?? '');
+  useEffect(() => {
+    const hear = () => {
+      const p = takeMeetingsProject();
+      if (p !== null) {
+        setProject(p);
+        if (chip !== 'upcoming' && chip !== 'past') setChip('upcoming');
+      }
+    };
+    window.addEventListener('nv-meetings-project', hear);
+    return () => window.removeEventListener('nv-meetings-project', hear);
+  }, [chip, setChip]);
   // The home's Find (t262): one box above the chips' lists, its words standing across chips, its count
   // for the open chip. The lists filter in state; folds and windows open through the shared Find. The words
   // stand as left (t266: leaving the room or opening a row forgot them; Tasks remembers its filter).

@@ -21,6 +21,9 @@ import * as A from '../../state/actions';
 import { showError, toast, useApp } from '../../state/store';
 import { EditorContext, InlineDate } from '../project/Inline';
 import { typeIcon } from './DayParts';
+import { TaskMarks, planMenuItems } from '../../components/tasks/TaskPlan';
+import { TaskWords } from '../../components/LinkParts';
+import { showRowMenu, taskMenu } from '../../components/rowMenus';
 
 /** Lines shown in a group before "Show all". */
 const SHOWN = 6;
@@ -144,7 +147,8 @@ export function DueRow({ entry, group, now, ticks, me }: { entry: DueEntry; grou
           : dueDayWords(effDay, today);
   // Late and today read coral, the week ahead quiet; a reminder's own day decides, not its group.
   const offset = entry.kind === 'reminder' ? cmpDay(isoOf(entry.item.due), today) : effDay ? cmpDay(effDay, today) : group === 'overdue' ? -1 : group === 'today' ? 0 : 1;
-  const open = () => A.openAtLine(entry.item.path, entry.item.line);
+  // At its line; Ctrl or Cmd in a new tab (3.1 links).
+  const open = (e?: { ctrlKey?: boolean; metaKey?: boolean }) => A.openAtLine(entry.item.path, entry.item.line, A.whereOf(e));
   const icon: IconName = entry.kind === 'task' ? typeIcon(entry.item.type) : 'clock';
   const whenWords = when || null;
   const whenToneValue = isDone ? (when ? 'quiet' : null) : when ? (group === 'stale' ? 'quiet' : whenTone(offset)) : null;
@@ -157,9 +161,11 @@ export function DueRow({ entry, group, now, ticks, me }: { entry: DueEntry; grou
       role="button"
       tabIndex={0}
       aria-label={`${words}${when ? `, ${when}` : ''}, in ${title}`}
-      onClick={(e) => (fromField(e) ? undefined : open())}
+      onClick={(e) => (fromField(e) ? undefined : open(e))}
+      // The task's own menu (3.1 links, #20): its line, a new tab, its day, its project, its people.
+      onContextMenu={(e) => (fromField(e) ? undefined : showRowMenu(e, entry.kind === 'task' ? taskMenu({ ...entry.item, due: effDay }) : taskMenu({ path: entry.item.path, line: entry.item.line })))}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && e.target === e.currentTarget) open();
+        if (e.key === 'Enter' && e.target === e.currentTarget) open(e);
       }}
     >
       <button
@@ -180,7 +186,7 @@ export function DueRow({ entry, group, now, ticks, me }: { entry: DueEntry; grou
       </button>
       <span className="td-row-main">
         <span className="td-row-what">
-          <span className="td-text" title={raw}>{words}</span>
+          <span className="td-text" title={raw}><TaskWords shown={words} written={entry.kind === 'task' ? entry.item.text : raw} from={entry.item.path} /></span>
         </span>
         <span className="td-row-sub">
           {/* The note's name clips without dots and reads whole on hover, as a due line's project name does
@@ -188,8 +194,9 @@ export function DueRow({ entry, group, now, ticks, me }: { entry: DueEntry; grou
               the …; t207 pass 2: no dots). One task, one row (t238): written in two places, both read here. */}
           <span className="th-due-note" title={entry.kind === 'task' && (entry.item.sources ?? []).length > 1 ? entry.item.sources!.map((s) => s.label).join(' · ') : title}>
             <Icon name={icon} size={11} />
-            <span className="td-text" title={entry.kind === 'task' && (entry.item.sources ?? []).length > 1 ? entry.item.sources!.map((s) => s.label).join(' · ') : title}>{entry.kind === 'task' && (entry.item.sources ?? []).length > 1 ? entry.item.sources!.map((s) => s.label).join(' · ') : title}</span>
+            <span className="td-text" title={entry.kind === 'task' && (entry.item.sources ?? []).length > 1 ? entry.item.sources!.map((s) => s.label).join(' · ') : title}>{entry.kind === 'task' && (entry.item.sources ?? []).length > 1 ? <SourceLinks sources={entry.item.sources!} path={entry.item.path} line={entry.item.line} /> : title}</span>
           </span>
+          {entry.kind === 'task' && <TaskMarks text={entry.item.text} today={isoOf(now)} />}
           {entry.kind === 'reminder' && entry.item.repeat && (
             <span className="rm-repeat">
               <Icon name="refresh" size={11} /> {entry.item.repeat.replace(/^every/, 'Every')}
@@ -218,11 +225,33 @@ export function DueRow({ entry, group, now, ticks, me }: { entry: DueEntry; grou
             <Icon name="clock" size={14} />
           </button>
         )}
-        <button className="td-act" title={`Open ${title}`} aria-label={`Open ${title}`} onClick={(e) => (e.stopPropagation(), open())} onKeyDown={(e) => e.stopPropagation()}>
+        {entry.kind === 'task' && !isDone && (
+          // 3.1: plan it, repeat it, size it or focus on it (components/tasks/TaskPlan.tsx).
+          <button className="td-act" title="Plan, repeat or focus" aria-label="Plan, repeat or focus" aria-haspopup="menu" disabled={!ticks.canEdit} onClick={(e) => (e.stopPropagation(), openMenu(e.currentTarget, planMenuItems(entry.item, { today: isoOf(now), canEdit: ticks.canEdit, reload: () => undefined })))} onKeyDown={(e) => e.stopPropagation()}>
+            <Icon name="more" size={14} />
+          </button>
+        )}
+        <button className="td-act" title={`Open ${title}`} aria-label={`Open ${title}`} onClick={(e) => (e.stopPropagation(), open(e))} onKeyDown={(e) => e.stopPropagation()}>
           <Icon name="forward" size={14} />
         </button>
       </span>
     </div>
+  );
+}
+
+/** Each place a task is written, as a link to it (3.1 links): its own note at the task's line, another at its top. */
+function SourceLinks({ sources, path, line }: { sources: { path: string; label: string }[]; path: string; line: number }) {
+  return (
+    <>
+      {sources.map((s, i) => (
+        <span key={`${s.path}:${i}`}>
+          {i > 0 && ' · '}
+          <button type="button" className="ln-link" onClick={(e) => (e.stopPropagation(), s.path === path ? A.openAtLine(path, line, A.whereOf(e)) : A.openPath(s.path, { where: A.whereOf(e) }))} onKeyDown={(e) => e.stopPropagation()} title={`Open ${s.label}`}>
+            {s.label}
+          </button>
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -270,7 +299,7 @@ export function DueCard({ view, me, onChanged }: { view: DueView | null; me: str
         </h2>
         <span className="td-section-hint">Tasks and reminders in your notes</span>
         {/* Every task, done ones too, with filters (views/TasksView.tsx; 21 Oct 2026, gap G24). */}
-        <button className="text-button th-all-tasks" onClick={() => A.openTasks()}>
+        <button className="text-button th-all-tasks" onClick={(e) => A.openTasks(A.whereOf(e))}>
           All tasks
         </button>
       </header>

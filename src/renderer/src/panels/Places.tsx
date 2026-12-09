@@ -39,7 +39,7 @@ import { sidebarTodayCount } from '../../../shared/today';
 /** Ironleaf's mark (20 Nov 2026, the rename): the leaf with its folded corner on the iron tile, as the app icon
  *  (resources/icon.png) and the brand kit (ironleaf-brand (the brand kit, kept outside this repository): mark-tile.svg, and mark-tile-small.svg below 32 px,
  *  where the thin stem would blur). tools/make-icon.py copies the icon from the same kit. */
-function VaultMark({ size }: { size: number }) {
+export function VaultMark({ size }: { size: number }) {
   return size < 32 ? (
     <svg viewBox="0 0 1024 1024" width={size} height={size} aria-hidden="true">
       <defs><linearGradient id="il-mark-s-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2E343C"/><stop offset="1" stopColor="#1C2026"/></linearGradient><linearGradient id="il-mark-s-e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FFFFFF" stopOpacity=".16"/><stop offset=".5" stopColor="#FFFFFF" stopOpacity="0"/></linearGradient></defs><path d="M1011.71 512.00L1011.65 625.42L1011.47 661.64L1011.17 687.95L1010.75 709.35L1010.21 727.70L1009.54 743.91L1008.76 758.54L1007.85 771.90L1006.82 784.26L1005.67 795.76L1004.39 806.54L1002.99 816.68L1001.47 826.28L999.82 835.38L998.04 844.04L996.13 852.30L994.10 860.18L991.94 867.73L989.64 874.96L987.22 881.89L984.66 888.55L981.96 894.95L979.12 901.10L976.15 907.02L973.03 912.71L969.77 918.19L966.37 923.47L962.81 928.55L959.10 933.44L955.24 938.14L951.21 942.67L947.02 947.02L942.67 951.21L938.14 955.24L933.44 959.10L928.55 962.81L923.47 966.37L918.19 969.77L912.71 973.03L907.02 976.15L901.10 979.12L894.95 981.96L888.55 984.66L881.89 987.22L874.96 989.64L867.73 991.94L860.18 994.10L852.30 996.13L844.04 998.04L835.38 999.82L826.28 1001.47L816.68 1002.99L806.54 1004.39L795.76 1005.67L784.26 1006.82L771.90 1007.85L758.54 1008.76L743.91 1009.54L727.70 1010.21L709.35 1010.75L687.95 1011.17L661.64 1011.47L625.42 1011.65L512.00 1011.71L398.58 1011.65L362.36 1011.47L336.05 1011.17L314.65 1010.75L296.30 1010.21L280.09 1009.54L265.46 1008.76L252.10 1007.85L239.74 1006.82L228.24 1005.67L217.46 1004.39L207.32 1002.99L197.72 1001.47L188.62 999.82L179.96 998.04L171.70 996.13L163.82 994.10L156.27 991.94L149.04 989.64L142.11 987.22L135.45 984.66L129.05 981.96L122.90 979.12L116.98 976.15L111.29 973.03L105.81 969.77L100.53 966.37L95.45 962.81L90.56 959.10L85.86 955.24L81.33 951.21L76.98 947.02L72.79 942.67L68.76 938.14L64.90 933.44L61.19 928.55L57.63 923.47L54.23 918.19L50.97 912.71L47.85 907.02L44.88 901.10L42.04 894.95L39.34 888.55L36.78 881.89L34.36 874.96L32.06 867.73L29.90 860.18L27.87 852.30L25.96 844.04L24.18 835.38L22.53 826.28L21.01 816.68L19.61 806.54L18.33 795.76L17.18 784.26L16.15 771.90L15.24 758.54L14.46 743.91L13.79 727.70L13.25 709.35L12.83 687.95L12.53 661.64L12.35 625.42L12.29 512.00L12.35 398.58L12.53 362.36L12.83 336.05L13.25 314.65L13.79 296.30L14.46 280.09L15.24 265.46L16.15 252.10L17.18 239.74L18.33 228.24L19.61 217.46L21.01 207.32L22.53 197.72L24.18 188.62L25.96 179.96L27.87 171.70L29.90 163.82L32.06 156.27L34.36 149.04L36.78 142.11L39.34 135.45L42.04 129.05L44.88 122.90L47.85 116.98L50.97 111.29L54.23 105.81L57.63 100.53L61.19 95.45L64.90 90.56L68.76 85.86L72.79 81.33L76.98 76.98L81.33 72.79L85.86 68.76L90.56 64.90L95.45 61.19L100.53 57.63L105.81 54.23L111.29 50.97L116.98 47.85L122.90 44.88L129.05 42.04L135.45 39.34L142.11 36.78L149.04 34.36L156.27 32.06L163.82 29.90L171.70 27.87L179.96 25.96L188.62 24.18L197.72 22.53L207.32 21.01L217.46 19.61L228.24 18.33L239.74 17.18L252.10 16.15L265.46 15.24L280.09 14.46L296.30 13.79L314.65 13.25L336.05 12.83L362.36 12.53L398.58 12.35L512.00 12.29L625.42 12.35L661.64 12.53L687.95 12.83L709.35 13.25L727.70 13.79L743.91 14.46L758.54 15.24L771.90 16.15L784.26 17.18L795.76 18.33L806.54 19.61L816.68 21.01L826.28 22.53L835.38 24.18L844.04 25.96L852.30 27.87L860.18 29.90L867.73 32.06L874.96 34.36L881.89 36.78L888.55 39.34L894.95 42.04L901.10 44.88L907.02 47.85L912.71 50.97L918.19 54.23L923.47 57.63L928.55 61.19L933.44 64.90L938.14 68.76L942.67 72.79L947.02 76.98L951.21 81.33L955.24 85.86L959.10 90.56L962.81 95.45L966.37 100.53L969.77 105.81L973.03 111.29L976.15 116.98L979.12 122.90L981.96 129.05L984.66 135.45L987.22 142.11L989.64 149.04L991.94 156.27L994.10 163.82L996.13 171.70L998.04 179.96L999.82 188.62L1001.47 197.72L1002.99 207.32L1004.39 217.46L1005.67 228.24L1006.82 239.74L1007.85 252.10L1008.76 265.46L1009.54 280.09L1010.21 296.30L1010.75 314.65L1011.17 336.05L1011.47 362.36L1011.65 398.58Z" fill="url(#il-mark-s-g)"/><path fill="#F5F2EA" d="M279.99 692.72L180.54 792.17L231.83 843.46L331.28 744.01Z"/><path fill="#F5F2EA" d="M268.10 755.90C289.69 509.16 169.98 267.31 430.73 217.98L570.16 191.60L508.97 515.03L832.40 453.84L806.02 593.27C756.69 854.02 514.84 734.31 268.10 755.90Z"/><path fill="#7CC197" d="M641.12 178.18L845.82 382.88L593.36 430.64Z"/>
@@ -79,12 +79,15 @@ function moreItems(prefs: ReturnType<typeof usePrefs>, canEdit: boolean, pinItem
     { label: 'Tags', icon: 'tag', run: () => openLife({ kind: 'tags' }) },
     { label: areas ? 'Areas of life' : 'Organise by area of life…', icon: 'layers', run: () => openLife({ kind: areas ? 'areas' : 'migration' }) },
     ...(areaRows.length ? foldedSection('Open an area', 'layers', areaRows) : []),
+    /* wave D */ { label: 'Highlights', icon: 'highlight', run: () => A.openHighlights() },
+    /* wave D */ { label: 'Reading list', icon: 'newspaper', run: () => A.openReading() },
     { label: 'What Ironleaf can do', icon: 'sparkle', run: () => A.openAbilities() },
   ];
   const makeRows: MenuItem[] = [
     ...(shows(prefs, 'ribbon:daily') ? [{ label: 'Daily note', icon: 'calendar' as const, hint: 'Ctrl+Shift+D', run: () => void A.openDaily() }] : []),
     ...(shows(prefs, 'ribbon:canvas') ? [{ label: 'New canvas', icon: 'canvas' as const, disabled: !canEdit, run: () => void A.newCanvas() }] : []),
     { label: 'New drawing', icon: 'pencil', disabled: !canEdit, run: () => void A.newDrawing() },
+    /* wave D */ { label: 'Scan a page', icon: 'receipt', disabled: !canEdit, run: () => A.openScanner() },
     { label: 'New view', icon: 'views', disabled: !canEdit, run: () => void import('../state/savedViews').then((v) => v.newView()) },
     { label: 'Open a file from this PC…', icon: 'file', hint: 'Ctrl+Shift+O', run: () => void A.pickLooseFiles() },
     { label: 'Import CSV…', icon: 'table', disabled: !canEdit, run: () => void import('../state/importCsv').then((m) => m.importCsv()) },
@@ -216,8 +219,12 @@ function useFold(nav: RefObject<HTMLElement | null>, { today, tasks, meetings }:
       const gap = parseFloat(getComputedStyle(el).rowGap) || 0;
       const rowH = row.offsetHeight + gap;
       const base = { today, tasks, meetings };
-      const fold = foldFor(el.clientHeight, rowH, rowH, base);
-      const packSlots = Math.max(0, Math.floor((el.clientHeight + gap) / rowH) - rowsAt(fold, base).rows);
+      // More stands a little apart (its margin, premium-31-shell.css): that space is not a row's, so it comes off
+      // the room first, or the last rows ran past the list's foot (vault-one-door at 320 px high, 10 Dec 2026).
+      const more = el.querySelector<HTMLElement>('.srow[aria-haspopup="menu"]');
+      const room = el.clientHeight - (more ? parseFloat(getComputedStyle(more).marginTop) || 0 : 0);
+      const fold = foldFor(room, rowH, rowH, base);
+      const packSlots = Math.max(0, Math.floor((room + gap) / rowH) - rowsAt(fold, base).rows);
       setFit({ fold, packSlots });
     };
     measure();

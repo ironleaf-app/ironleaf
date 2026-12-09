@@ -55,6 +55,9 @@ export interface Bill {
   account: string | null;
   /** The project it belongs to, by name (its `project:` link), or null (10.0 v2money: a bill can belong to a project and shows on it). */
   project: string | null;
+  /** The supplier it is paid to, by name (its `supplier:` link to a Suppliers record), or null (3.1 rooms 2, link
+   *  audit #34: the supplier's page lists its bills and what they cost). */
+  supplier?: string | null;
   autopay: boolean;
   status: string;
   /** When it was last paid. */
@@ -388,6 +391,7 @@ function readBill(n: FinanceNote, today: string): Bill {
     category: str(p.category) || 'Other',
     account: linkName(p.account) || null,
     project: linkName(p.project) || null,
+    supplier: linkName(p.supplier) || null,
     autopay,
     status,
     paid,
@@ -747,6 +751,8 @@ export interface BillInput {
   category?: string;
   account?: string;
   project?: string;
+  /** Its supplier (3.1 rooms 2): a note's `supplier:` link. A row in the Bills list becomes a note to carry one. */
+  supplier?: string;
   autopay?: boolean;
   kind?: 'Bill' | 'Subscription';
 }
@@ -764,6 +770,7 @@ export function newBillText(b: BillInput): string {
     `category: ${yamlWords(b.category || 'Other')}`,
     b.account ? `account: "[[${b.account.replace(/"/g, '')}]]"` : 'account:',
     b.project ? `project: "[[${b.project.replace(/"/g, '').slice(0, 120)}]]"` : 'project:',
+    ...(b.supplier ? [`supplier: "[[${b.supplier.replace(/"/g, '').slice(0, 120)}]]"`] : []),
     `autopay: ${b.autopay ? 'Yes' : 'No'}`,
     'status: Active',
   ];
@@ -1305,6 +1312,28 @@ export function billsForProject(bills: readonly Bill[], ref: string): Bill[] {
     const pb = p.split('/').pop()!;
     return p === want || pb === base || pb === want || p === base;
   });
+}
+
+// ── Bills on their supplier (3.1 rooms 2, link audit #34) ──────────────────────────────────────────────────────────
+
+/** The bills paid to one supplier, by its name or path (link, path or plain words, any case), as billsForProject. */
+export function billsForSupplier(bills: readonly Bill[], ref: string): Bill[] {
+  const want = linkName(ref).toLowerCase();
+  if (!want) return [];
+  const base = want.split('/').pop()!.replace(/\.md$/i, '');
+  return bills.filter((b) => {
+    const p = (b.supplier ?? '').toLowerCase();
+    if (!p) return false;
+    const pb = p.split('/').pop()!;
+    return p === want || pb === base || pb === want || p === base;
+  });
+}
+
+/** What a supplier's bills cost: a month on average and a year, counting the active ones (a paused bill has no
+ *  monthly), and how many are still to pay. */
+export function supplierSpend(bills: readonly Bill[]): { monthly: number; yearly: number; due: number; overdue: number } {
+  const monthly = bills.reduce((s, b) => s + (b.monthly ?? 0), 0);
+  return { monthly, yearly: monthly * 12, due: bills.filter((b) => b.next !== null).length, overdue: bills.filter((b) => b.overdue).length };
 }
 
 /** A project's bills as its Money tab heads them: still due first (soonest first, undated last), then the paid and

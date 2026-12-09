@@ -50,7 +50,9 @@ import {
   type SourcesChoice,
   type StudioKind,
 } from '../shared/notebook';
-import { dueCards, parseCards, readReview, schedule, writeCards, writeQuiz, writeReview, type Card, type Grade, type QuizQuestion, type ReviewState } from '../shared/flashcards';
+import { dueCards, hasCards, parseCards, readReview, schedule, stateWords, writeCards, writeQuiz, writeReview, type Card, type Grade, type QuizQuestion, type ReviewState } from '../shared/flashcards';
+import { isSidecarPath, parseSidecar } from '../shared/pdf-highlights';
+import { noteHighlights, pickResurface, type Highlight } from '../shared/resurface';
 
 export interface NotebookSource {
   path: string;
@@ -286,23 +288,105 @@ export function registerNotebook(d: NotebookDeps): { dueDecks(): DueDeck[] } {
     return rel;
   }
 
-  /** Flashcard decks with cards due today, for Today. */
+  // Cards in ordinary notes (3.1, 9 Dec 2026): their schedule is kept in .neuralvault/review.json, so the person's notes
+  // stay as they wrote them; a notebook's flashcards note keeps its own in its properties, as before.
+  const SIDE = '.neuralvault/review.json';
+  let side: Record<string, Record<string, string>> | null = null;
+  const sideFile = (): string | null => {
+    try {
+      // Ironleaf's own folder in the vault (never a note, so the note paths' checks don't apply).
+      return path.join(d.vault().root, ...SIDE.split('/'));
+    } catch {
+      return null;
+    }
+  };
+  let sideAt: string | null = null;
+  async function sideAll(): Promise<Record<string, Record<string, string>>> {
+    const file = sideFile();
+    // Another vault opened: its own schedule.
+    if (side && sideAt === file) return side;
+    sideAt = file;
+    try {
+      const kept = file ? JSON.parse(await fsp.readFile(file, 'utf8')) : {};
+      side = kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
+    } catch {
+      side = {};
+    }
+    return side!;
+  }
+  const sideReview = (rel: string): Record<string, ReviewState> => {
+    const kept = side?.[rel] ?? {};
+    // The same reading as the properties' lines.
+    return readReview(`---\nreview:\n${Object.entries(kept).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`).join('\n')}\n---\n`);
+  };
+  const isDeck = (rel: string) => d.index.get(rel)?.props?.['notebook-kind'] === 'flashcards';
+  /** A note's schedule, wherever it is kept. */
+  const reviewOf = (rel: string, text: string) => (isDeck(rel) ? readReview(text) : sideReview(rel));
+  const dueIn = (rel: string, text: string, today: string): Card[] => {
+    const review = reviewOf(rel, text);
+    return parseCards(text).filter((c) => !review[c.id] || review[c.id].due <= today);
+  };
+
+  /** Flashcard decks with cards due today, for Today: a notebook's flashcards notes, and since 3.1 any note with cards. */
   function dueDecks(): DueDeck[] {
     const today = d.today();
+    // Read in the background the first time (until then, no schedule: every card counts as new).
+    if (!side || sideAt !== sideFile()) void sideAll();
     const out: DueDeck[] = [];
     for (const m of d.index.allMeta()) {
-      if (m.props?.['notebook-kind'] !== 'flashcards' || isPrivatePath(m.path)) continue;
+      if (isPrivatePath(m.path) || !m.path.endsWith('.md')) continue;
+      const deck = m.props?.['notebook-kind'] === 'flashcards';
       const text = d.index.content(m.path) ?? '';
-      const due = dueCards(text, today).length;
+      if (!deck && (d.skip(m.path) || !hasCards(text))) continue;
+      const due = dueIn(m.path, text, today).length;
       if (due) out.push({ path: m.path, title: m.title, due, total: parseCards(text).length });
     }
     return out.sort((a, b) => b.due - a.due || a.title.localeCompare(b.title));
   }
 
+  /** Today's handful: up to HANDFUL due cards across every note, the most overdue first, then new ones. */
+  const HANDFUL = 10;
+  async function handful(): Promise<{ path: string; title: string; cards: (Card & { from: string })[]; due: string[]; review: Record<string, ReviewState> }> {
+    const today = d.today();
+    await sideAll();
+    const decks = dueDecks();
+    const pool: { card: Card & { from: string }; due: string }[] = [];
+    for (const deck of decks) {
+      const text = d.index.content(deck.path) ?? '';
+      const review = reviewOf(deck.path, text);
+      for (const c of dueIn(deck.path, text, today)) pool.push({ card: { ...c, id: `${deck.path}#${c.id}`, from: deck.path }, due: review[c.id]?.due ?? '9999' });
+    }
+    pool.sort((a, b) => a.due.localeCompare(b.due));
+    const cards = pool.slice(0, HANDFUL).map((p) => p.card);
+    return { path: '', title: 'Today’s cards', cards, due: cards.map((c) => c.id), review: {} };
+  }
+
+  /** One to three highlights from notes and PDFs not touched this week, the same all day. */
+  function resurface(): (Highlight & { ago: number })[] {
+    const all: Highlight[] = [];
+    for (const m of d.index.allMeta()) {
+      if (isPrivatePath(m.path) || d.skip(m.path) || !m.path.endsWith('.md')) continue;
+      const text = d.index.content(m.path) ?? '';
+      if (isSidecarPath(m.path)) {
+        try {
+          const doc = parseSidecar(text);
+          for (const h of doc.highlights) if (h.text && h.text.length >= 12) all.push({ text: h.text.replace(/\s+/g, ' ').trim().slice(0, 400), path: m.path, title: m.title.replace(/ \(highlights\)$/i, ''), pdf: m.path.replace(/ \(highlights\)\.md$/i, '.pdf'), page: h.page, id: h.id, mtime: m.mtime });
+        } catch {
+          // A sidecar that can't be read brings nothing back.
+        }
+        continue;
+      }
+      if (!text.includes('==')) continue;
+      for (const t of noteHighlights(text)) all.push({ text: t, path: m.path, title: m.title, mtime: m.mtime });
+    }
+    const now = Date.now();
+    return pickResurface(all, d.today(), now).map((h) => ({ ...h, ago: now - h.mtime }));
+  }
+
   const flashcardsNote = (raw: unknown): string => {
     if (typeof raw !== 'string' || !/\.md$/i.test(raw) || isPrivatePath(raw)) throw new Error('Those flashcards can’t be found.');
     const rel = raw.replace(/\\/g, '/');
-    if (d.index.get(rel)?.props?.['notebook-kind'] !== 'flashcards' && !/^Q:/m.test(d.index.content(rel) ?? '')) throw new Error('That note has no flashcards.');
+    if (d.index.get(rel)?.props?.['notebook-kind'] !== 'flashcards' && !hasCards(d.index.content(rel) ?? '')) throw new Error('That note has no flashcards.');
     return rel;
   };
 
@@ -364,10 +448,12 @@ export function registerNotebook(d: NotebookDeps): { dueDecks(): DueDeck[] } {
     if (!choice.added.includes(rel)) await writeChoice(job.folder, { ...choice, added: [...choice.added, rel] });
     return { status: 'done', path: rel };
   });
-  d.handle('notebook:deck', (raw: unknown): { path: string; title: string; cards: Card[]; due: string[]; review: Record<string, ReviewState> } => {
+  d.handle('notebook:deck', async (raw: unknown): Promise<{ path: string; title: string; cards: Card[]; due: string[]; review: Record<string, ReviewState> }> => {
+    if (raw === '*today') return handful();
     const rel = flashcardsNote(raw);
     const text = d.index.content(rel) ?? '';
-    return { path: rel, title: d.index.get(rel)?.title ?? titleFromPath(rel), cards: parseCards(text), due: dueCards(text, d.today()).map((c) => c.id), review: readReview(text) };
+    await sideAll();
+    return { path: rel, title: d.index.get(rel)?.title ?? titleFromPath(rel), cards: parseCards(text), due: dueIn(rel, text, d.today()).map((c) => c.id), review: reviewOf(rel, text) };
   });
   d.handle('notebook:grade', async (raw: unknown, id: unknown, grade: unknown) => {
     await d.requireCreate();
@@ -376,11 +462,27 @@ export function registerNotebook(d: NotebookDeps): { dueDecks(): DueDeck[] } {
     if (!g || typeof id !== 'string') throw new Error('That grade can’t be kept.');
     const text = d.index.content(rel) ?? (await d.vault().read(rel));
     if (!parseCards(text).some((c) => c.id === id)) throw new Error('That card isn’t in the note any more.');
-    const next = schedule(readReview(text)[id], g as Grade, d.today());
-    await d.writeNote(rel, writeReview(text, id, next));
+    await sideAll();
+    const next = schedule(reviewOf(rel, text)[id], g as Grade, d.today());
+    if (isDeck(rel)) await d.writeNote(rel, writeReview(text, id, next));
+    else {
+      // An ordinary note stays as written: its schedule goes beside the notes.
+      const all = await sideAll();
+      all[rel] = { ...(all[rel] ?? {}), [id]: stateWords(next) };
+      const file = sideFile();
+      if (!file) throw new Error('The review couldn’t be kept.');
+      await fsp.mkdir(path.dirname(file), { recursive: true });
+      const tmp = `${file}.${process.pid}.tmp`;
+      await fsp.writeFile(tmp, JSON.stringify(all));
+      await fsp.rename(tmp, file);
+    }
     return next;
   });
-  d.handle('notebook:due', () => dueDecks());
+  d.handle('notebook:due', async () => {
+    await sideAll();
+    return dueDecks();
+  });
+  d.handle('notebook:resurface', () => resurface());
   d.handle('notebook:script', (raw: unknown) => {
     if (typeof raw !== 'string' || isPrivatePath(raw)) throw new Error('That script can’t be found.');
     const text = d.index.content(raw.replace(/\\/g, '/'));

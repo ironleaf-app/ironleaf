@@ -14,6 +14,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { Icon, type IconName } from '../../components/Icon';
 import { openMenu } from '../../components/Menu';
 import { errorMessage } from '../../lib/errors';
+import { openPersonByName } from '../../state/peek';
 import * as A from '../../state/actions';
 import { docs } from '../../state/docs';
 import { openModal } from '../../state/modals';
@@ -527,7 +528,8 @@ function MemberCard({ m, state, canEdit, onEdit, showDocs }: { m: Member; state:
           {initialsOf(m.name)}
         </button>
         <div className="fy-member-words">
-          <button type="button" className="fy-member-name" onClick={() => A.openPath(m.path)}>
+          {/* Their name reaches everything about them (3.1 links, #1); the avatar opens their family card. */}
+          <button type="button" className="fy-member-name" title={`Everything about ${m.name}`} onClick={(e) => void openPersonByName(m.name, A.whereOf(e))}>
             {m.name}
             <span className="fy-lock" title="Family-private: agents read it only if you allow Family-private for them">
               <Icon name="lock" size={10} /> Family-private

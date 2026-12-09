@@ -111,9 +111,13 @@ export function plainSnippet(text: string, max = 150): string {
     // A table's rows (its headers, its rule and its data alike) are never a preview.
     if (line.startsWith('|')) continue;
     if (/^#{1,6}\s+/.test(line)) continue;
+    // 3.1 (9 Dec 2026): a callout's marker is never words ("[!note] Plan" previews as "Plan"); a callout with no
+    // title of its own passes to its first line of words.
+    const callout = /^(?:>\s*)+\[![\w-]+\][+-]?\s*(.*)$/.exec(line);
+    if (callout && !callout[1].trim()) continue;
     // Plain words the plainText way (29 Oct 2026, sweep 047/055): a comment is never a snippet, and a link
     // to a file keeps its label, never "[[path|label]]" or the path itself.
-    const plain = plainText(line).replace(/^\[( |x|X)\]\s*/, '').trim();
+    const plain = plainText(callout ? callout[1] : line).replace(/^\[( |x|X)\]\s*/, '').trim();
     if (!plain || /^\[.\]$/.test(plain)) continue;
     return cutLine(plain, max);
   }
@@ -144,7 +148,8 @@ export function snippetFor(note: NoteListNote, text?: string): string {
  * named project's own lead goes: another project's words, or "Part of" in the middle of a line, stay as written.
  */
 export function snippetForDisplay(snippet: string, projectName?: string | null): string {
-  const text = String(snippet ?? '').replace(/\s+/g, ' ').trim();
+  // 3.1 (9 Dec 2026): callout markers never show, wherever the snippet came from ("[!note]", "[!tip]-").
+  const text = String(snippet ?? '').replace(/(^|\s)(?:>\s*)*\[![\w-]+\][+-]?(?=\s|$)/g, '$1').replace(/\s+/g, ' ').trim();
   // A snippet with no words (a lone dash from a list mark) shows as nothing (sweep 3, 028).
   if (/^[-–—·•*]+$/.test(text)) return '';
   if (!text || !projectName?.trim()) return text;

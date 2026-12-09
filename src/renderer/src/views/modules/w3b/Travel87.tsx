@@ -17,8 +17,10 @@ import type * as W from '../../../state/workspace';
 import { dayText } from '../work/WorkShell';
 import { newBooking, newExpense, newTrip, openTrip, save, travelOptions, tripMenu, type TravelView } from '../personal/TravelPage';
 import { caller, fileName, Inline, money, plural } from '../personal/PersonalParts';
-import { PackReadState, AskFloat, FillsLine, HomeCard, Meter, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, Tick, trashRecord, useCanEdit, FULL_DETAILS_LABEL , EDIT_DETAILS_LABEL } from './W3b';
+import { PackReadState, AskFloat, HomeCard, Meter, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, Tick, trashRecord, useCanEdit, FULL_DETAILS_LABEL , EDIT_DETAILS_LABEL } from './W3b';
+import { RoomStart } from '../RoomStart';
 import { TAKE_OFF_BUTTON, deleteToBin, takeOffAria } from '../../../lib/removeWords';
+import { TripAlbums } from '../RoomLinks';
 
 const MOD = 'travel';
 const call = caller(MOD);
@@ -68,7 +70,16 @@ export function TravelOverview({ tab }: { tab: W.TabState }) {
         ...(m.trips.length ? [{ k: 'Forecast', v: `${money(m.thisYear, m.currency, false)} spent this year` }] : []),
       ]} />}
       {/* The fills line sits under the head when empty, as House's does (t254). */}
-      {m && !m.trips.length && <FillsLine id="travel" />}
+      {m && !m.trips.length && (
+        <RoomStart id="travel" icon="plane" canEdit={canEdit} title="Every trip, day by day, against its budget"
+          line="Flights, stays and plans on their days, the papers that go with them, and what it costs as you spend."
+          starters={[
+            { icon: 'plane', title: 'Plan a holiday', line: 'Where, when and the budget; days fill as you book.', run: () => newTrip(m) },
+            { icon: 'briefcase', title: 'Plan a work trip', line: 'Tied to its project, its costs kept apart.', run: () => newTrip(m, { purpose: 'Work' }) },
+            { icon: 'people', title: 'Plan a family trip', line: 'Everyone’s papers and bookings together.', run: () => newTrip(m, { purpose: 'Family' }) },
+            { icon: 'history', title: 'Keep a trip you’ve had', line: 'What it cost and where you went, kept.', run: () => newTrip(m, { status: 'Done' }) },
+          ]} />
+      )}
       {error && <p className="vsub">{error}</p>}
       {!m && !error && <p className="vsub">Reading your trips…</p>}
       {m && next && (
@@ -89,7 +100,7 @@ export function TravelOverview({ tab }: { tab: W.TabState }) {
           )}
         </Section>
       )}
-      {m && (
+      {m && m.trips.length > 0 && (
         <Section label="All trips">
           {/* Bare when there is nothing but the line (t254); the rows keep their card. The fills line sits
               under the head when empty, as House's does. */}
@@ -145,6 +156,8 @@ export function TripDetail({ path }: { path: string }) {
         { k: 'Budget', v: x.budget !== null ? `${money(x.forecast, m.currency, false)} of ${money(x.budget, m.currency, false)}${x.left !== null && x.left < 0 ? ', over budget' : ''}` : `${money(x.forecast, m.currency, false)} forecast, no budget set` },
         { k: 'Bookings', v: <><span className="pill green">{done} done</span> <span className="pill amber">{x.bookings.length - done} to go</span></> },
       ]} />
+      {/* Its albums, both ways (3.1 rooms 2, link audit #41). */}
+      <TripAlbums path={x.path} />
       <Section label="Checklist" action={canEdit ? <button type="button" className="btn quiet" onClick={() => newBooking(x)}>Add a booking</button> : undefined}>
         {/* Bare when there is nothing but the line (t258, the shared RowsCard); the rows keep their card. */}
         <RowsCard empty={!x.bookings.length} words="No flights, hotels or plans yet.">

@@ -256,6 +256,9 @@ export function loadCore(work) {
           `export { VaultFiles } from ${JSON.stringify(path.join(root, 'src/main/vault-files.ts'))};`,
           `export { namesAsk, namesTold, namesDecide, namesPending, namesDecision, namesUndoPairs, namesUndoneLatest } from ${JSON.stringify(path.join(root, 'src/main/vault-check.ts'))};`,
           `export { followMoves, listViews, loadWorkspace, removeView, saveView, saveWorkspace } from ${JSON.stringify(path.join(root, 'src/main/workspaces.ts'))};`,
+          `export { JournalService, registerJournal } from ${JSON.stringify(path.join(root, 'src/main/journal.ts'))};`,
+          `export { QueryBlockService, registerQueryBlock } from ${JSON.stringify(path.join(root, 'src/main/query-block.ts'))};`,
+          `export { TemplatePackService, registerTemplatePacks } from ${JSON.stringify(path.join(root, 'src/main/template-pack.ts'))};`,
         ].join('\n'),
       );
       const file = path.join(work, 'core.mjs');
@@ -836,6 +839,38 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     }
     return rel;
   });
+  // The journal (3.1 wave B, 10 Dec 2026): the real service, as app.ts wires it. Without it Settings › Home cards'
+  // journal rows read the view's settings off nothing and the page threw.
+  if (typeof core.registerJournal === 'function') {
+    const dayRel = (day) => `${settings.dailyFolder || 'Daily'}/${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}.md`;
+    const journal = new core.JournalService({
+      root: () => vaultDir,
+      index,
+      dailyPath: dayRel,
+      openDaily: (day) => handlers.get('daily:open')(`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`),
+      write: (rel, text) => writeNote(rel, text).then(() => undefined),
+    });
+    core.registerJournal(on, () => journal);
+  }
+  // Query blocks (3.1 wave B, 10 Dec 2026): the real service, as app.ts wires it; without it a new query block read
+  // its result's sources off nothing and the page threw (t152 more-make).
+  if (typeof core.registerQueryBlock === 'function') {
+    const queries = new core.QueryBlockService({ index, tasks, templatesFolder: () => settings.prefs.templatesFolder || 'Templates' });
+    core.registerQueryBlock(on, () => queries);
+  }
+  // Template gallery and packs (3.1 wave B, 10 Dec 2026): the real service, as app.ts wires it (file pickers answer
+  // cancelled); without it Templates › Gallery read the pack folders off nothing and the page threw (t152 more-pages).
+  if (typeof core.registerTemplatePacks === 'function') {
+    const packs = new core.TemplatePackService({
+      index,
+      templatesFolder: () => settings.prefs.templatesFolder || 'Templates',
+      write: (rel, text) => writeNote(rel, text).then(() => undefined),
+      exists: (rel) => vault.any(rel),
+      showOpen: async () => ({ canceled: true, filePaths: [] }),
+      showSave: async () => ({ canceled: true, filePath: undefined }),
+    });
+    core.registerTemplatePacks(on, () => packs);
+  }
   // Where the days live when they don't live in the day-notes folder (5 Nov 2026, u3 moving-in: same call as app.ts).
   on('daily:folder-hint', () => core.dailyFolderHint(core.dayShapedByFolder([...index.allMeta()].map((m) => m.path)), settings.dailyFolder || 'Daily'));
   on('hub:day', (iso) => hub.day(String(iso ?? '')));
@@ -1066,6 +1101,24 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('models:test', () => ({ ok: false, words: 'No model is set up in the harness.' }));
   on('calendar:list', () => ({ connected: false, reason: 'not-set-up' }));
   on('calendar:today', () => ({ connected: false, reason: 'not-set-up' }));
+  // 3.1 (10 Dec 2026): Today's calendar-link events and the week strip read calendar:range, and the editor's citations
+  // read citations:files; unhandled channels resolve undefined here, which threw in the page. Nothing set up in the harness.
+  on('calendar:range', () => ({ connected: false, reason: 'not-set-up', events: [] }));
+  on('citations:files', () => []);
+  // 3.1 (10 Dec 2026): a person's page lists the comments that name them (comments:mentions, src/main/waveA.ts);
+  // unhandled it resolved undefined and the page fell over reading its length. No comments in the harness.
+  on('comments:mentions', () => []);
+  // 3.1 (10 Dec 2026): Settings › Look lists the style snippets (snippets:list, src/main/css-snippets.ts); undefined
+  // here made the Look page fall over reading its length. No snippets in the harness.
+  // 3.1 (10 Dec 2026): More › Pages › Highlights reads the library (reading:highlights, src/main/reading.ts); unhandled
+  // it resolved undefined and the page fell over reading its length (t260). No highlights in the harness.
+  on('reading:highlights', () => []);
+  // The Reading list (reading:list) likewise: an empty store, not undefined.
+  on('reading:list', () => ({ feeds: [], items: [] }));
+  // More › Make and open › Scan a page lists the pages waiting from the phone (scan:waiting): none in the harness.
+  on('scan:waiting', () => []);
+  on('snippets:list', () => []);
+  on('snippets:read', () => []);
   on('notebook:due', () => []);
   on('change-sets:list', () => []);
   on('home:status', () => ({ home: vaultDir, homePlace: { kind: 'local' }, current: { path: vaultDir, id: null, name: path.basename(vaultDir) }, vaults: [], pcs: null, warning: null, oldFolders: [] }));
@@ -1750,10 +1803,18 @@ export async function startBrowser(origin) {
         pending.delete(d.id);
       }
     };
+    // Every call answers within CDP_WAIT (10 Dec 2026): a page that stops answering fails the test that asked, with
+    // the call named, rather than holding the file open until an outer timeout kills it with no word of why.
+    const CDP_WAIT = Number(process.env.NV_CDP_WAIT_MS) || 180000;
     const send = (method, params = {}) =>
-      new Promise((resolve) => {
+      new Promise((resolve, reject) => {
         const i = id++;
-        pending.set(i, resolve);
+        const timer = setTimeout(() => {
+          pending.delete(i);
+          reject(new Error(`the page did not answer ${method} within ${CDP_WAIT / 1000} s`));
+        }, CDP_WAIT);
+        timer.unref?.();
+        pending.set(i, (d) => (clearTimeout(timer), resolve(d)));
         ws.send(JSON.stringify({ id: i, method, params }));
       });
     const ev = async (expression) => {
@@ -1781,6 +1842,9 @@ export async function startBrowser(origin) {
 
 // ── one call: vault + services + server + browser ───────────────────────────────
 export async function startHarness(opts = {}) {
+  // No browser, no harness (10 Dec 2026): checked before anything opens. It used to be found missing only after the
+  // page server was listening, and that open server kept the test file alive for ever: a hang, not a failure.
+  if (!existsSync(SHELL)) throw new Error(`no headless Chromium at ${SHELL}: set HEADLESS_SHELL to a chrome-headless-shell`);
   const work = mkdtempSync(path.join(tmpdir(), 'nv-controls-'));
   const vaultDir = path.join(work, 'vault');
   mkdirSync(vaultDir, { recursive: true });
@@ -1790,7 +1854,12 @@ export async function startHarness(opts = {}) {
   const box = { current: await openServices(vaultDir, path.join(work, 'data'), core, opts) };
   const distDir = await buildRenderer(work);
   const server = await startServer(distDir, () => box.current);
-  const browser = await startBrowser(server.origin);
+  // A browser that will not start closes what is already open, so the file fails and ends instead of hanging.
+  const browser = await startBrowser(server.origin).catch((e) => {
+    server.close();
+    rmSync(work, { recursive: true, force: true });
+    throw e;
+  });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   return {
     work,

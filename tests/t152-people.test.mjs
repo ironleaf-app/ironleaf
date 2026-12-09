@@ -18,8 +18,20 @@ const PERSON_STAY = `(document.querySelector('main h1')?.innerText ?? '').includ
 async function openPerson() {
   await openSidebar(H, 'People');
   await waitFor(H, PAGENAME('People'));
+  // 3.1 (10 Dec 2026): the find words stand as left (t266), so the sweep's typed "harbour" still filters the list when
+  // the test comes back for Alex Chen. Clear the find box first, as a person would.
+  await H.browser.ev(`(() => { const el = document.querySelector('input[data-people-search]'); if (!el || !el.value) return; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await sleep(300);
+  // The page stays mounted between visits, so the sweep's last People/Organisations and filter choice stand too:
+  // go back to People, All.
+  await H.browser.ev(`(() => { const tabs = [...document.querySelectorAll('.w2b-people button[role="tab"]')]; tabs.find((b) => b.textContent.trim() === 'People' && b.getAttribute('aria-selected') !== 'true')?.click(); })()`);
+  await sleep(300);
+  await H.browser.ev(`(() => { const tabs = [...document.querySelectorAll('.w2b-people button[role="tab"]')]; tabs.find((b) => /^All(\\d|$)/.test(b.textContent.trim()) && b.getAttribute('aria-selected') !== 'true')?.click(); })()`);
+  await sleep(300);
   const row = `document.querySelector('.w2b-people button[title="Everything about Alex Chen"]')`;
-  assert.ok(await waitFor(H, `!!(${row})`), 'the People list has loaded the Alex Chen record');
+  const found = await waitFor(H, `!!(${row})`);
+  if (!found) console.log(`[t152-people] People list shows: ${await H.browser.ev(`JSON.stringify({ find: document.querySelector('input[data-people-search]')?.value, tabs: [...document.querySelectorAll('.w2b-people [aria-selected="true"]')].map((b) => b.textContent.trim()), rows: [...document.querySelectorAll('.w2b-people button[title^="Everything about"]')].length, h1: document.querySelector('main h1')?.innerText })`)}`);
+  assert.ok(found, 'the People list has loaded the Alex Chen record');
   await H.browser.ev(`(${row}).click()`);
   await waitFor(H, PERSON_STAY);
   await sleep(800);

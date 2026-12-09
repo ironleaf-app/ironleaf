@@ -5,7 +5,7 @@
 import { noteFontCss } from '../lib/noteFont';
 import { dictate, editorTarget } from '../lib/dictation';
 import { blockOf, matchesHeading } from '../../../shared/blocks';
-import { dailyPageTitle, dailyTitleWords, firstRepeatLine, hidesFirstLine, noteKindOf, retitleRepeatLine, stripRepeatHeading } from '../../../shared/notes-list';
+import { dailyPageTitle, dailyTitleWords, hidesFirstLine, noteKindOf, retitleRepeatLine, stripRepeatHeading } from '../../../shared/notes-list';
 import { displayTitle } from '../../../shared/markdown';
 import { setNoteProp } from '../../../shared/views';
 import { isProjectProps } from '../../../shared/project-file';
@@ -23,6 +23,8 @@ import { refreshPreview } from '../editor/live-preview';
 import { DOCS_FOLDER, isDocNote } from '../../../shared/doc-file';
 import { setTableLineCell, tableLineCell } from '../../../shared/layouts';
 import { setTaskBox } from '../../../shared/tasks';
+import { tickRepeatingIn, untickRepeatingIn } from '../../../shared/task-plan';
+import { isoDay } from '../../../shared/days';
 import { MeetingActions } from './MeetingActions';
 import { MeetingDecisions } from './MeetingDecisions';
 import { MeetingQuestions } from './MeetingQuestions';
@@ -55,7 +57,6 @@ import { editorFor, onReveal, setWorkspace, takeReveal } from '../state/layout';
 import { useFit } from '../state/fit';
 import { noteMenu } from '../state/menus';
 import { openTypePage } from '../state/noteTypes';
-import { requestSearch } from '../state/modals';
 import { shareMenuItems } from '../state/share';
 import { DesignButton } from '../components/DesignButton';
 import { openModal } from '../state/modals';
@@ -69,6 +70,7 @@ import { DailyHead } from './note/DailyHead';
 import { getNoteTypes } from '../state/noteTypes';
 import { reviewSuggestions } from '../state/suggestions';
 import '../styles/w2b.css';
+/* wave A */ import { WaveANoteParts } from '../components/WaveANoteParts';
 
 /** A dated head without its stamp ("2026-11-05 Supplier call" → "Supplier call"): the file keeps its date,
  *  the head shows the words (5 Nov 2026, the plan: no raw ISO anywhere). Daily notes keep DailyHead. */
@@ -90,23 +92,13 @@ const keepHeadStamp = (title: string, next: string) => {
 // below still runs and puts right anything that moved meanwhile. Typing keeps it live while mounted.
 let keptText: { path: string; revision: number; text: string } | null = null;
 
-/** From the title into the words (3.0.7, from the 3.1 QA fix of 10 Dec 2026): a caret resting in the hidden first
- *  heading that repeats the note's name is moved just past it (with the blank line after it), so the words typed next
- *  go into the note, never into that line (a renamed note's caret otherwise sat at the very top, inside it). */
-function focusBodyStart(tabId: string, path: string): void {
+/** From the title into the words (3.1 QA, 10 Dec 2026): the caret is put down again where it stands, so the editor's
+ *  rule that a caret never rests in the hidden title line moves it past (a renamed note's caret otherwise sat at the
+ *  very top, inside that hidden line, and the words typed next went into it). */
+function focusBodyStart(tabId: string): void {
   const ed = editorFor(tabId);
   const view = ed?.view();
-  if (view) {
-    const { doc, selection } = view.state;
-    const at = firstRepeatLine(doc.sliceString(0, Math.min(doc.length, 50000)), path.split('/').pop()!.replace(/\.md$/i, ''));
-    const head = selection.main.head;
-    if (at !== null && at < doc.lines && selection.ranges.length === 1 && selection.main.empty) {
-      const line = doc.line(at + 1);
-      const next = at + 1 < doc.lines ? doc.line(at + 2) : null;
-      const to = next && !next.text.trim() && next.to < doc.length ? next.to : line.to;
-      if (head >= line.from && head <= to && to < doc.length) view.dispatch({ selection: { anchor: to + 1 } });
-    }
-  }
+  if (view) view.dispatch({ selection: { anchor: view.state.selection.main.head } });
   ed?.focus();
 }
 
@@ -184,7 +176,10 @@ function InlineTitle({ path, full, canEdit, autoFocus, onDone }: { path: string;
       rows={1}
       spellCheck={false}
       readOnly={!canEdit}
-      onChange={(e) => setValue(e.target.value.replace(/\n/g, ''))}
+      onChange={(e) => {
+        cancelled.current = false;
+        setValue(e.target.value.replace(/\n/g, ''));
+      }}
       onBlur={() => {
         if (cancelled.current) {
           cancelled.current = false;
@@ -195,14 +190,19 @@ function InlineTitle({ path, full, canEdit, autoFocus, onDone }: { path: string;
       onKeyDown={(e) => {
         // Into the words at once (3.1 QA, 10 Dec 2026): the move to the editor saves the name (on leaving the box),
         // so words typed straight after Enter go into the note, never into a box about to be reset by the rename.
+        // The box is left here, not by the editor taking focus: in Reading mode there is no editor, so Enter saved
+        // nothing and an Escape's "keep the old name" stayed armed and threw away the next rename (3.1 round 5).
         if (e.key === 'Enter' || e.key === 'ArrowDown') {
           e.preventDefault();
+          e.currentTarget.blur();
           onDone();
         }
         if (e.key === 'Escape') {
           // Escape keeps the old name: leaving the box no longer saves the words typed in it.
           cancelled.current = true;
           setValue(bareHead(full));
+          e.currentTarget.blur();
+          cancelled.current = false;
           onDone();
         }
       }}
@@ -342,9 +342,8 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   );
 
   const openLink = useCallback((target: string, newTab: boolean) => void A.openLink(target, path, newTab ? 'tab' : 'current'), [path]);
-  const openTag = useCallback((tag: string) => {
-    requestSearch(`tag:#${tag}`);
-  }, []);
+  // A tag opens its page (3.1 links, #16): everything carrying it. Ctrl or Cmd opens it in a new tab.
+  const openTag = useCallback((tag: string) => A.openTag(tag, A.whereNow()), []);
 
   // One editor host for every note (10.0 papercuts: the daily note the same everywhere): the tab and the day's
   // note on Today open links, tags, pictures and files the same way.
@@ -357,6 +356,12 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
       const lines = current.split('\n');
       const l = lines[line];
       if (l === undefined) return;
+      // 3.1 (9 Dec 2026): a repeating task (🔁) ticked writes its next one above it (src/shared/task-plan.ts).
+      const rolled = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]/.test(l) && l.includes('🔁') ? tickRepeatingIn(lines, line, isoDay(new Date())) : null;
+      if (rolled) return docs.update(path, rolled.lines.join('\n'), 'reading');
+      // Its tick taken back (3.1 review): the next one written above goes again, as Today's and Tasks' Undo does.
+      const back = l.includes('🔁') ? untickRepeatingIn(lines, line) : null;
+      if (back) return docs.update(path, back.lines.join('\n'), 'reading');
       // Only the box moves; the words, owner and date stay as written (src/shared/tasks.ts setTaskBox).
       const next = setTaskBox(l, /^\s*(?:[-*+]|\d+[.)])\s+\[ \]/.test(l));
       if (next === l) return;
@@ -510,7 +515,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
     <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}${isDaily ? ' w2b-is-daily' : ''}`}>
       {/* The page's top (components/NotePageTop.tsx): cover, icon and type, above the title; Reading shows it too. */}
       {mode !== 'source' && <NotePageTop path={path} text={text} canEdit={canEdit && mode !== 'reading'} onChange={applyText} />}
-      {dailyWords ? <DailyHead title={A.titleOf(path)} /> : prefsNow.inlineTitle && <InlineTitle path={path} full={displayTitle(path, (noteEntry?.props ?? {}) as Record<string, unknown>)} canEdit={canEdit} autoFocus={titleFocus && focused} onDone={() => focusBodyStart(tab.id, path)} />}
+      {dailyWords ? <DailyHead title={A.titleOf(path)} /> : prefsNow.inlineTitle && <InlineTitle path={path} full={displayTitle(path, (noteEntry?.props ?? {}) as Record<string, unknown>)} canEdit={canEdit} autoFocus={titleFocus && focused} onDone={() => focusBodyStart(tab.id)} />}
       {/* A document's facts (components/DocFacts.tsx): version, status and signer, at the top. */}
       {mode !== 'source' && !isProject && <DocFactsLine path={path} text={text} kind={docKindWord} canEdit={canEdit && mode !== 'reading'} showWhenPlain={docKindPlain} onChangeText={applyText} />}
       {/* The fields as quiet rows (components/NoteFields.tsx); Source mode, and "As text", show them as the YAML they are. */}
@@ -673,6 +678,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
             mock-up's On this page / Tags; daily notes stand alone, round 2), and Context opens only when asked,
             from the strip or the View menu. Only while the right side is shut (t22-note-once): open, the side
             carries the outline and tags instead, so each reads once. */}
+        {/* wave A */}{text !== null && !isPrivate && <WaveANoteParts tabId={tab.id} path={path} title={noteEntry?.title ?? A.titleOf(path)} onJump={jumpRail} />}
         {text !== null && !isPrivate && railVisible && <ContextRail path={path} text={text} canEdit={canEdit} onChangeText={applyText} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} onJump={jumpRail} onToggleTask={toggleTask} onTag={openTag} strip={!isDaily} isDoc={isDoc} onOpenChange={setRailOpen} />}
       </div>
       </>

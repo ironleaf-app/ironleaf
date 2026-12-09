@@ -1,3 +1,4 @@
+import * as A from '../../state/actions';
 import { useEffect, useMemo, useState } from 'react';
 import { moneyWords, monthWords } from '../../../../shared/finance';
 import { partOn } from '../../../../shared/life-modules';
@@ -73,8 +74,16 @@ export function DashboardBrief({ cards, onCard }: { cards: CanvasNode[]; onCard(
   const unavailable = projects.sources.filter(({ project }) => !project).length;
   const total = data?.months.find((month) => month.month === data.thisMonth)?.total ?? 0;
   if (!projects.count && !canSeeBudget) return null;
-  const metric = (value: string | number, label: string, hint: string, card?: CanvasNode, attention?: boolean) => (
-    <button type="button" className="dashboard-metric" data-attention={attention || undefined} disabled={!card} onClick={() => card && onCard(card.id)}>
+  // A count opens the list it counts (3.1 links, #4): one project's tasks or risks at their tab, or every project's in
+  // Tasks; Ctrl or Cmd in a new tab. A count with no list of its own goes to its card on the canvas.
+  const one = projects.sources.length === 1 ? projects.sources[0].path : undefined;
+  const openList = (what: 'actions' | 'overdue' | 'risks') => (e: React.MouseEvent) => {
+    const where = A.whereOf(e);
+    if (what === 'risks') return one ? A.openProjectAt(one, 'risks', where) : A.openProjects(where, { filter: 'risk' });
+    A.openTasks(where, { ...(one ? { project: one } : { ownership: 'everyone' as const }), ...(what === 'overdue' ? { when: 'late' as const } : {}) });
+  };
+  const metric = (value: string | number, label: string, hint: string, card?: CanvasNode, attention?: boolean, go?: (e: React.MouseEvent) => void) => (
+    <button type="button" className="dashboard-metric" data-attention={attention || undefined} disabled={!card && !go} onClick={(e) => (go ? go(e) : card && onCard(card.id))} title={go ? 'Open the list it counts' : undefined}>
       <span>{label}</span><strong>{value}</strong><small>{hint}</small>
     </button>
   );
@@ -82,9 +91,9 @@ export function DashboardBrief({ cards, onCard }: { cards: CanvasNode[]; onCard(
     <section className="dashboard-brief" aria-label="Dashboard summary">
       <div className="dashboard-metrics">
         {projects.count > 0 && <>
-          {metric(loading || actionLoading || unavailable === projects.count || actionUnavailable ? '–' : actions.length, 'Open project actions', 'Projects and linked notes', actionCard ?? statusCards[0])}
-          {metric(loading || actionLoading || unavailable === projects.count || actionUnavailable ? '–' : overdue.length, 'Overdue', 'Project actions past their due date', actionCard ?? statusCards[0], overdue.length > 0)}
-          {metric(loading || unavailable === projects.count ? '–' : risks, 'Open risks', 'Recorded on the project plans', riskCard ?? statusCards[0])}
+          {metric(loading || actionLoading || unavailable === projects.count || actionUnavailable ? '–' : actions.length, 'Open project actions', 'Projects and linked notes', actionCard ?? statusCards[0], false, openList('actions'))}
+          {metric(loading || actionLoading || unavailable === projects.count || actionUnavailable ? '–' : overdue.length, 'Overdue', 'Project actions past their due date', actionCard ?? statusCards[0], overdue.length > 0, openList('overdue'))}
+          {metric(loading || unavailable === projects.count ? '–' : risks, 'Open risks', 'Recorded on the project plans', riskCard ?? statusCards[0], false, openList('risks'))}
         </>}
         {canSeeBudget && metric(data ? moneyWords(total, data.currency) : '–', 'Recorded spending', data ? monthWords(data.thisMonth) : finance.error ? 'Money could not be read' : 'Reading Money', budgetCard)}
       </div>

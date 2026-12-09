@@ -138,6 +138,8 @@ export const TRAVEL: RecordModule = {
         { key: 'budget', kind: 'number' },
         { key: 'travellers', kind: 'links', linkType: 'person' },
         { key: 'project', kind: 'link', linkType: 'project' },
+        // Its photo albums (3.1 rooms 2, link audit #41): an album naming the trip counts as well.
+        { key: 'albums', kind: 'links', linkType: 'album' },
       ],
       template: '## Itinerary\n\n| Date | Time | Kind | What | Until | Where | Booking | Cost | Paid | Notes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n\n## Expenses\n\n| Date | What | Category | Amount | Paid by | Notes |\n| --- | --- | --- | --- | --- | --- |\n\n## Notes\n\n',
       sub: 'Trips',

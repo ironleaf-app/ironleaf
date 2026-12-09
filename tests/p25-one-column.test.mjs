@@ -35,7 +35,10 @@ test('the frame caps every room page at the one width', () => {
   assert.ok(/\.vscroll > \.vpage\.wide \{[^}]*max-width: var\(--page-max\)/s.test(frame), 'wide room pages stand in --page-max');
   assert.ok(/\.vscroll > \.vpage\.wide\.full \{[^}]*max-width: none/s.test(frame), 'a full-width page opts out with .full');
   for (const f of ['src/renderer/src/views/HomeView.tsx', 'src/renderer/src/views/SharedSpacesHome.tsx']) {
-    assert.ok(read(f).includes('<div className="vpage wide">'), `${f} stands its page in the frame with no width of its own`);
+    // 3.1 (10 Dec 2026): 3.1 rooms (c7fcfe65) gave Shared spaces' page a styling hook (vpage wide ss-home) for its
+    // room head and card grid; it still stands in the frame with no width of its own.
+    const src = read(f);
+    assert.ok(/<div className="vpage wide(?: [\w-]+)*">/.test(src) && !/className="vpage wide[^"]*"\s+style=\{\{[^}]*maxWidth/.test(src), `${f} stands its page in the frame with no width of its own`);
   }
   // Inbox is a list with its detail beside it (layout round 3): .has-split, still no width of its own.
   assert.ok(read('src/renderer/src/views/InboxPage.tsx').includes('<div className="vpage wide has-split">'), 'Inbox stands its list and detail in the frame with no width of its own');
@@ -188,6 +191,7 @@ const MEASURE_JS = `(() => {
     bodyL: sr?.left ?? null, bodyR: sr?.right ?? null,
     isVsub: sib?.classList?.contains('vsub') ?? false,
     panes: box.hasAttribute('data-has-panes'),
+    shape: h1.closest('.rm31-head') ? 'room-band' : h1.closest('.tk31-head') ? 'tasks-band' : 'plain',
     font: [hs.fontSize, hs.lineHeight, hs.fontWeight, hs.fontFamily].join(' '),
   };
 })()`;
@@ -229,7 +233,7 @@ function check(rows, size) {
   // frame pad --space-5 (24) instead of --space-6 (36), so its title sits 12 px higher on purpose. The one title
   // place is now one place per head shape: every pane room shares one top, every other room shares one top, and
   // the two stand exactly that 12 px apart (23 Nov 2026).
-  const tops = (rs) => `spread ${spread(rs, 'titleTop').toFixed(1)}: ${rs.map((r) => `${r.room}=${r.titleTop.toFixed(1)}`).join(', ')}`;
+  const tops = (rs) => `spread ${spread(rs, 'titleTop').toFixed(1)}: ${rs.map((r) => `${r.room}=${r.titleTop.toFixed(1)}/${r.headTop.toFixed(1)}/${r.shape}`).join(', ')}`;
   // Today opens on a calendar masthead with a larger greeting. Its body
   // still lines up with the rooms and the greeting must fit inside the masthead.
   const today = titled.find((r) => r.room === 'Today');
@@ -237,14 +241,28 @@ function check(rows, size) {
   assert.ok(today.titleTop >= today.headTop && today.titleTop + today.titleH <= today.headBottom,
     `Today greeting fits its calendar masthead ${tag}`);
   assert.ok(today.titleH >= 32, `Today greeting keeps its display scale ${tag}`);
-  const paned = standardTitles.filter((r) => r.panes);
-  const framed = standardTitles.filter((r) => !r.panes);
-  assert.ok(framed.length > 0, `some rooms keep the frame's own head ${tag}`);
-  assert.ok(spread(framed, 'titleTop') <= 1, `title tops stay put ${tag} (${tops(framed)})`);
-  if (paned.length) {
-    assert.ok(spread(paned, 'titleTop') <= 1, `pane rooms' title tops stay put among themselves ${tag} (${tops(paned)})`);
-    const gap = framed[0].titleTop - paned[0].titleTop;
-    assert.ok(Math.abs(gap - 12) <= 1, `a pane room's compact head lifts its title exactly 12 px ${tag} (saw ${gap.toFixed(1)}: ${tops(titled)})`);
+  // 3.1 (10 Dec 2026): 3.1 rooms (c7fcfe65) and 3.1 tasks (ca80d790) set the packs', Shared spaces', Meetings' and
+  // Tasks' titles inside a raised head band, on purpose. A band's top edge is now the room's head place: every band
+  // starts exactly where a bare pane head's title starts (24 px under the bar in both frames), so the one place still
+  // holds across every room. Rooms with the same band share one title top too; Tasks' title is centred against its
+  // pulse numbers, so its band top is what joins. Bare framed heads (none in the walk today) keep the old rule: one
+  // top among themselves, 12 px below the pane rooms'.
+  const place = (r) => (r.shape === 'plain' ? r.titleTop : r.headTop);
+  const placed = standardTitles.map((r) => ({ ...r, place: place(r) }));
+  const places = (rs) => `spread ${spread(rs, 'place').toFixed(1)}: ${rs.map((r) => `${r.room}=${r.place.toFixed(1)}(${r.shape})`).join(', ')}`;
+  const bareFramed = placed.filter((r) => !r.panes && r.shape === 'plain');
+  const joined = placed.filter((r) => r.panes || r.shape !== 'plain');
+  assert.ok(placed.some((r) => !r.panes), `some rooms keep the frame's own head ${tag}`);
+  assert.ok(spread(joined, 'place') <= 1, `head places stay put ${tag} (${places(joined)})`);
+  const roomBands = standardTitles.filter((r) => r.shape === 'room-band');
+  if (roomBands.length) assert.ok(spread(roomBands, 'titleTop') <= 1, `title tops stay put in the room bands ${tag} (${tops(roomBands)})`);
+  if (bareFramed.length) {
+    assert.ok(spread(bareFramed, 'place') <= 1, `bare framed title tops stay put ${tag} (${places(bareFramed)})`);
+    const paneBare = placed.filter((r) => r.panes && r.shape === 'plain');
+    if (paneBare.length) {
+      const gap = bareFramed[0].place - paneBare[0].place;
+      assert.ok(Math.abs(gap - 12) <= 1, `a pane room's compact head lifts its title exactly 12 px ${tag} (saw ${gap.toFixed(1)}: ${tops(titled)})`);
+    }
   }
   assert.ok(spread(standardTitles, 'titleH') <= 1, `title heights stay put ${tag} (spread ${spread(standardTitles, 'titleH').toFixed(1)})`);
   const fonts = new Set(standardTitles.map((r) => r.font));

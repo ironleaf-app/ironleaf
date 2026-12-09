@@ -16,7 +16,7 @@ import { initials } from '../../../lib/projectLook';
 import * as A from '../../../state/actions';
 import { openTour } from '../../../state/moduleFills';
 import { openModule, useModules } from '../../../state/modules';
-import { peek } from '../../../state/peek';
+import { peek, openPersonByName } from '../../../state/peek';
 import { showError, useApp } from '../../../state/store';
 import { useWork, workDid } from '../../../state/workModules';
 import type * as W from '../../../state/workspace';
@@ -24,6 +24,8 @@ import { openRecordForm, valueWords } from '../RecordForm';
 import { AskFloat, PackSection, PackShell, packName, shortDay, weekdayOf, type Tint } from '../pack87';
 import { Card, dayText, inDays, openDetail, Pill, placeOf, useWorkCtx, WithRecords, WorkViews } from '../work/WorkShell';
 import { caller, EditTable, FilesList, Inline, keepFiles, plural } from './PersonalParts';
+import { cardMenu, showRowMenu } from '../../../components/rowMenus';
+import { RoomStart } from '../RoomStart';
 
 type CareerView = CareerModel & { folder: string; people: string[]; documentsOn: boolean };
 
@@ -216,7 +218,7 @@ function BoardCard({ a, canEdit }: { a: Application; canEdit: boolean }) {
   const who = a.company || a.name;
   const tint = AVA_TINTS[[...who].reduce((s, c) => s + c.charCodeAt(0), 0) % AVA_TINTS.length];
   return (
-    <div className="bcard" draggable={canEdit} onDragStart={(e) => e.dataTransfer.setData('text/career-application', a.path)} onClick={() => openApp(a.path)} role="button" tabIndex={0} aria-label={`${a.name}, ${a.stage}`} title={`${a.name} · drag it to another stage to move it on`} onKeyDown={(e) => e.key === 'Enter' && openApp(a.path)}>
+    <div className="bcard" draggable={canEdit} onDragStart={(e) => e.dataTransfer.setData('text/career-application', a.path)} onClick={() => openApp(a.path)} onContextMenu={(e) => showRowMenu(e, cardMenu(a.path, () => openApp(a.path)))} role="button" tabIndex={0} aria-label={`${a.name}, ${a.stage}`} title={`${a.name} · drag it to another stage to move it on`} onKeyDown={(e) => e.key === 'Enter' && openApp(a.path)}>
       <div className="t">{a.role && a.company ? `${a.role} · ${a.company}` : a.name}</div>
       {tag ? (
         <div className="tags">
@@ -494,7 +496,7 @@ function ApplicationPage({ a, m, canEdit }: { a: Application; m: CareerView; can
         <div className="prow">
           <span className="k">Company</span>
           <span className="v">
-            <Inline value={a.company} label="Company" canEdit={canEdit} onSave={prop('company')} />
+            <Inline value={a.company} label="Company" canEdit={canEdit} onSave={prop('company')} open={(e) => peek({ type: 'org', name: a.company }, { where: A.whereOf(e) })} />
           </span>
         </div>
         <div className="prow">
@@ -576,7 +578,7 @@ function ApplicationPage({ a, m, canEdit }: { a: Application; m: CareerView; can
               const c = m.contacts.find((x) => x.name.toLowerCase() === name.toLowerCase());
               return (
                 <li key={name}>
-                  <button type="button" className="pm-person" disabled={!c?.path} onClick={() => c?.path && peekNote(c.path, c.name)}>
+                  <button type="button" className="pm-person" onClick={(e) => (c?.path ? peekNote(c.path, c.name) : void openPersonByName(name, A.whereOf(e)))}>
                     <span className="pm-avatar" aria-hidden="true">
                       {name
                         .split(/\s+/)
@@ -678,7 +680,7 @@ function Contacts({ m }: { m: CareerView }) {
     <ul className="pm-contacts">
       {m.contacts.map((c) => (
         <li key={c.name} className="pm-contact">
-          <button type="button" className="pm-person" disabled={!c.path} onClick={() => c.path && peekNote(c.path, c.name)}>
+          <button type="button" className="pm-person" onClick={(e) => (c.path ? peekNote(c.path, c.name) : void openPersonByName(c.name, A.whereOf(e)))}>
             <span className="pm-avatar" aria-hidden="true">
               {c.name
                 .split(/\s+/)
@@ -751,7 +753,13 @@ export function CareerPage({ tab }: { tab: W.TabState }) {
         )
       ) : !m.applications.length && section !== 'letters' ? (
         <PackShell glyph="◆" tint="blue" title={packName(MOD, 'Career')} sub="Applications from saved to offer, with letters, CVs and interviews." menu={() => careerMenu(m, canEdit)}>
-          <EmptyState icon="career" title="Your job search, from applied to offer" line="Add each job you apply for to follow it through its interviews, with the cover letter and CV version you sent and the people you dealt with." action={{ label: 'Add your first application', icon: 'plus', run: () => newApplication(m), disabled: !canEdit }} also={{ label: 'Add a CV version', icon: 'idcard', run: () => newCv(m), disabled: !canEdit }} />
+          <RoomStart id="career" icon="career" canEdit={canEdit} title="Your job search, from saved to offer"
+            line="Each job you apply for, through its interviews, with the letter and CV version you sent and the people you dealt with."
+            starters={[
+              { icon: 'briefcase', title: 'Add an application', line: 'A job you have applied for, and where it is up to.', run: () => newApplication(m) },
+              { icon: 'bookmark', title: 'Save a job to apply for', line: 'Keep the ad now, apply when you are ready.', run: () => newApplication(m, { stage: 'Saved' }) },
+              { icon: 'idcard', title: 'Add a CV version', line: 'Each version kept, so you know which one went where.', run: () => newCv(m) },
+            ]} />
         </PackShell>
       ) : section === 'overview' ? (
         <Overview m={m} canEdit={canEdit} />

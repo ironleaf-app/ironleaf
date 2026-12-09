@@ -81,11 +81,13 @@ describe('pure: a bar label that cannot clip', () => {
 });
 
 describe('static: the gantt, hero, section line and Read more are wired to the fix', () => {
+  // 3.1 (9 Dec 2026): the pane is the planner (views/project/TimelinePlanner.tsx): a day-true scale at a set zoom that
+  // scrolls, so it never thins; labels still sit inside the bar or beside it by measured room.
   test('TimelinePane draws the proportional scale, measured labels and clickable names', () => {
-    const view = read('src/renderer/src/views/ProjectsHome.tsx');
-    assert.ok(view.includes('ganttSegments('), 'the scale is proportional to days, not one flex share each');
-    assert.ok(view.includes('thinGanttMonths('), 'packed months thin');
-    assert.ok(view.includes('ganttLabelSide('), 'labels sit inside or beside the bar by measured room');
+    const view = read('src/renderer/src/views/project/TimelinePlanner.tsx');
+    assert.ok(view.includes('planTicks('), 'the scale is proportional to days, not one flex share each');
+    assert.ok(view.includes('barW >= textPx(inside)'), 'labels sit inside or beside the bar by measured room');
+    assert.ok(view.includes('className="tl2-nm"'), 'names are buttons that open the project');
     assert.ok(!view.includes('ganttMonths(from, to)'), 'the equal-share scale is gone from the pane');
   });
   test('scoped gantt rules: names wrap, bars let labels out, clash dots sit below', () => {
@@ -179,26 +181,30 @@ describe('live: nothing a person reads is clipped', () => {
       };
       // Projects, then its Timeline pane.
       assert.equal(await clickWords('Projects'), 'CLICKED', 'Projects opens');
-      await sleep(1200);
+      // 3.1 (9 Dec 2026, polish 2): the page reads forty projects first; wait for it rather than a fixed 1.2 s.
+      for (let i = 0; i < 60 && !(await ev(`!!document.querySelector('.vpage')`)); i++) await sleep(250);
+      await sleep(600);
       assert.equal(await clickWords('Timeline', '.vpage'), 'CLICKED', 'the gantt opens');
       await sleep(1200);
       const ganttClipped = () => ev(`(() => {
         const out = [];
-        const rows = [...document.querySelectorAll('.gantt .grow')];
+        // 3.1 (9 Dec 2026): the planner's rows, names and labels (tl2-*), the scale's two lines of ticks.
+        const rows = [...document.querySelectorAll('.tl2-row:not(.tl2-grouphead):not(.tl2-clashlane)')];
         for (const r of rows) {
-          const nm = r.querySelector('.nm');
+          const nm = r.querySelector('.tl2-nm');
           if (nm && nm.scrollWidth > nm.clientWidth + 1) out.push('name clips: ' + nm.textContent.slice(0, 40));
           if (nm && nm.scrollHeight > nm.clientHeight + 1) out.push('name hides a line: ' + nm.textContent.slice(0, 40));
-          const lab = r.querySelector('.gbar-label');
+          const lab = r.querySelector('.tl2-label');
           if (lab && lab.scrollWidth > lab.clientWidth + 1) out.push('bar label clips: ' + lab.textContent.slice(0, 40));
         }
-        const months = [...document.querySelectorAll('.gmonths .gm-seg span')].filter((s) => s.textContent.trim() && s.getBoundingClientRect().width > 2);
+        const months = [...document.querySelectorAll('.tl2-minor .tl2-tick')].filter((s) => s.textContent.trim() && s.getBoundingClientRect().width > 2);
         for (let i = 1; i < months.length; i++) {
           const a = months[i - 1].getBoundingClientRect(), b = months[i].getBoundingClientRect();
           if (a.right > b.left + 1) out.push('month labels overlap: ' + months[i - 1].textContent + ' / ' + months[i].textContent);
         }
-        const labels = [...document.querySelectorAll('.gbar-label')].map((l) => l.getBoundingClientRect());
-        for (const c of document.querySelectorAll('.w2a-clash')) {
+        // 3.1 (9 Dec 2026, polish 2): a label hidden while it slides over a date (visibility hidden) is not read.
+        const labels = [...document.querySelectorAll('.tl2-label')].filter((l) => getComputedStyle(l).visibility !== 'hidden').map((l) => l.getBoundingClientRect());
+        for (const c of document.querySelectorAll('.tl2-diamond')) {
           const r = c.getBoundingClientRect();
           if (labels.some((l) => r.left < l.right && r.right > l.left && r.top < l.bottom && r.bottom > l.top)) out.push('a clash dot sits on a bar label');
         }
@@ -216,7 +222,7 @@ describe('live: nothing a person reads is clipped', () => {
       await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1117, deviceScaleFactor: 1, mobile: false });
       await sleep(700);
       const opened = await ev(`(async () => {
-        const bar = document.querySelector('.gantt .grow .gbar');
+        const bar = document.querySelector('.tl2-row .tl2-bar');
         if (!bar) return 'NOBAR';
         bar.click();
         await new Promise((r) => setTimeout(r, 900));
@@ -259,8 +265,9 @@ describe('live: nothing a person reads is clipped', () => {
       assert.equal(hero.pillCut, false, 'the pill sits inside the hero, never past its edge');
       // Twelve since the Chats tab went with the AI chat (20 Nov 2026).
       assert.equal(hero.tabs, 12, 'twelve tabs stand in the bar');
-      assert.ok((hero.over ?? 0) > 2, 'the bar scrolls sideways past twelve tabs');
-      assert.notEqual(hero.fade, 'none', 'a fade signals the tabs that hide');
+      // 3.1 (9 Dec 2026, polish 2): the 3.1 tab bar fits all twelve at 1219; where it does overflow, the fade still
+      // has to say so, and every tab must still be whole and reachable (below).
+      if ((hero.over ?? 0) > 2) assert.notEqual(hero.fade, 'none', 'a fade signals the tabs that hide');
       assert.deepEqual(hero.uncut, [], `no tab name cut with dots: ${hero.uncut.join(', ')}`);
       assert.deepEqual(await reachWhole(), [], 'every tab scrolls whole into view');
       await shot('n3-project-after-1219x709.png');
@@ -276,7 +283,8 @@ describe('live: nothing a person reads is clipped', () => {
         const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2; };
         const back = [...document.querySelectorAll('button')].filter(vis).find((e) => (e.getAttribute('aria-label') || '').toLowerCase().includes('back'));
         if (back) { back.click(); await new Promise((r) => setTimeout(r, 700)); }
-        const rows = [...document.querySelectorAll('.gantt .grow .nm')].filter(vis);
+        // 3.1 (9 Dec 2026, polish 2): the planner's rows (tl2-*) replaced the old gantt's.
+        const rows = [...document.querySelectorAll('.tl2-row .tl2-nm')].filter(vis);
         const row = rows.find((e) => (e.textContent || '').includes(${JSON.stringify(name)}));
         if (!row) return 'NOROW';
         row.click();

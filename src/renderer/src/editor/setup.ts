@@ -2,6 +2,7 @@
 // pasting and dropping files, clicks on links, tags and tick-boxes, find and replace, folding, and the keys. Settings that
 // change while a note is open (line numbers, spelling, brackets, folding, the mode) are swapped in place.
 
+import { focusWritingExtension } from './focusWriting';
 import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, redo } from '@codemirror/commands';
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -9,8 +10,9 @@ import { yamlFrontmatter } from '@codemirror/lang-yaml';
 import { bracketMatching, foldGutter, foldKeymap, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { vimExtension } from './vimMode';
 import { Compartment, EditorSelection, EditorState, StateField, type Extension } from '@codemirror/state';
-import { crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, keymap, lineNumbers, placeholder, rectangularSelection, WidgetType, type DecorationSet } from '@codemirror/view';
+import { crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, keymap, lineNumbers, placeholder, rectangularSelection, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import type { Prefs } from '../../../shared/prefs';
 import { isMac } from '../lib/hotkeys';
@@ -26,16 +28,20 @@ import { flashField, revealField } from './flash';
 import { indentListItem, tableTab } from './commands';
 import { holdSelectionForDrag } from './dragText';
 import { htmlToMarkdown } from '../lib/htmlPaste';
+import { notePlainPasteKey, pasteTitledLink } from './pasteLink';
 import { formatBar } from './formatBar';
 import { livePreview, sourceDecorations, type PreviewContext } from './live-preview';
 import { reminderPills } from './reminders';
 import { taskChipPills } from './taskChips';
+import { rollRepeatingTask, untickRepeatingIn } from '../../../shared/task-plan';
+import { isoDay } from '../../../shared/days';
 import { SELECTION_ACTIONS } from '../../../shared/note-task';
 import { ironleafMarkdown, nvTags } from './markdown-ext';
 import { calloutCompletions, slashCompletions } from './slash';
 import { propertiesHidden, suggestionsExtension } from './suggestions';
 import { mentionCompletions, typeLinkOptions } from './typeLinks';
 import { rankNotes } from '../lib/rankedNotes';
+/* wave A */ import { citeCompletions, waveAExtensions, waveAFormatBar } from './waveA';
 
 export interface EditorHost {
   path: string;
@@ -283,6 +289,22 @@ function events(host: EditorHost) {
         const pos = view.posAtDOM(box);
         const marker = view.state.sliceDoc(pos, pos + 3);
         if (/^\[.\]$/.test(marker)) {
+          // 3.1 (9 Dec 2026): a repeating task (🔁) ticked writes its next one above it (src/shared/task-plan.ts).
+          const line = view.state.doc.lineAt(pos);
+          const rolled = marker[1] === ' ' && line.text.includes('🔁') ? rollRepeatingTask(line.text, isoDay(new Date())) : null;
+          if (rolled) {
+            view.dispatch({ changes: { from: line.from, to: line.to, insert: `${rolled.next}${view.state.lineBreak}${rolled.done}` }, userEvent: 'input.toggle' });
+            event.preventDefault();
+            return true;
+          }
+          // Its tick taken back (3.1 review): the next one written above goes again, as Today's and Tasks' Undo does.
+          const above = marker[1] !== ' ' && line.number > 1 && line.text.includes('🔁') ? view.state.doc.line(line.number - 1) : null;
+          const back = above ? untickRepeatingIn([above.text, line.text], 1) : null;
+          if (above && back) {
+            view.dispatch({ changes: { from: above.from, to: line.to, insert: back.lines[0] }, userEvent: 'input.toggle' });
+            event.preventDefault();
+            return true;
+          }
           view.dispatch({ changes: { from: pos + 1, to: pos + 2, insert: marker[1] === ' ' ? 'x' : ' ' }, userEvent: 'input.toggle' });
           event.preventDefault();
           return true;
@@ -352,6 +374,10 @@ function events(host: EditorHost) {
       if (link && (mod(event) || link.classList.contains('cm-nv-wikilink'))) host.hover(link.dataset.target ?? '', link, mod(event));
       return false;
     },
+    keydown(event) {
+      notePlainPasteKey(event);
+      return false;
+    },
     paste(event, view) {
       if (view.state.facet(EditorState.readOnly)) return false;
       const files = [...(event.clipboardData?.files ?? [])];
@@ -374,6 +400,11 @@ function events(host: EditorHost) {
           const stick = sel.from === at.from && sel.to === Math.min(at.to, view.state.doc.length);
           view.dispatch({ changes: { from: at.from, to: Math.min(at.to, view.state.doc.length), insert }, ...(stick ? { selection: { anchor: at.from + insert.length } } : {}) });
         })();
+        return true;
+      }
+      // A bare web address becomes a link named by its page (3.1, editor/pasteLink.ts); Ctrl+Shift+V keeps it plain.
+      if (pasteTitledLink(view, event.clipboardData?.getData('text/plain') ?? '', prefs().pasteLinkTitles, (url) => window.nv.webTitle(url))) {
+        event.preventDefault();
         return true;
       }
       // Rich words copied from a page keep their shape as Markdown (fnv3 F22), never flattened or raw.
@@ -436,14 +467,17 @@ export interface Compartments {
   pairs: Compartment;
   spell: Compartment;
   fold: Compartment;
+  focus: Compartment;
   editable: Compartment;
   indent: Compartment;
   /** Undo history, compartmented so a wholesale replacement from disk can reset it (fnv3 F26). */
   hist: Compartment;
+  /** Vim keys (3.1, editor/vimMode.ts): on or off with Settings. */
+  vim: Compartment;
 }
 
 export function newCompartments(): Compartments {
-  return { mode: new Compartment(), gutter: new Compartment(), pairs: new Compartment(), spell: new Compartment(), fold: new Compartment(), editable: new Compartment(), indent: new Compartment(), hist: new Compartment() };
+  return { mode: new Compartment(), gutter: new Compartment(), pairs: new Compartment(), spell: new Compartment(), fold: new Compartment(), focus: new Compartment(), editable: new Compartment(), indent: new Compartment(), hist: new Compartment(), vim: new Compartment() };
 }
 
 /** Tab indents with a tab or spaces, this wide (Settings › Editor). */
@@ -470,6 +504,8 @@ export const editableExtension = (on: boolean) => [EditorView.editable.of(on), E
 export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compartments, mode: 'live' | 'source', prefs: Prefs, canEdit: boolean): Extension[] {
   const ctx = previewContext(host);
   return [
+    // Vim keys first among the keymaps when on (3.1, off by default).
+    c.vim.of(vimExtension(prefs.vimMode)),
     c.hist.of(history()),
     drawSelection(),
     dropCursor(),
@@ -486,8 +522,9 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     bracketMatching(),
     indentOnInput(),
     highlightActiveLine(),
+    caretLineAfterTouch,
     search({ top: true }),
-    autocompletion({ override: [linkCompletions(host), mentionCompletions(() => host.path), calloutCompletions, slashCompletions({ dateFormat: host.dateFormat, timeFormat: host.timeFormat, insertTemplate: host.insertTemplate, linkToNote: host.linkToNote })], icons: false, closeOnBlur: true, maxRenderedOptions: 80 }),
+    autocompletion({ override: [linkCompletions(host), mentionCompletions(() => host.path), calloutCompletions, slashCompletions({ dateFormat: host.dateFormat, timeFormat: host.timeFormat, insertTemplate: host.insertTemplate, linkToNote: host.linkToNote }), /* wave A */ citeCompletions], icons: false, closeOnBlur: true, maxRenderedOptions: 80 }),
     keymap.of([
       // Tab takes the highlighted suggestion first (t136, 9 Nov 2026: it indented instead, leaving the suggestions
       // open), then moves in tables, then indents the list item itself — a plain indent only when none applies.
@@ -512,6 +549,7 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     c.pairs.of(pairsExtension(prefs.autoPair)),
     c.spell.of(spellExtension(prefs.spellcheck)),
     c.fold.of(foldExtension(prefs.foldHeadings)),
+    c.focus.of(focusWritingExtension(prefs.focusWriting)),
     c.editable.of(editableExtension(canEdit)),
     headerField(header),
     // A cited passage lit for a moment (editor/flash.ts).
@@ -523,9 +561,10 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
       if (u.docChanged) host.onChange(u.state.doc.toString());
     }),
     events(host),
-    formatBar({ wikilinks: host.wikilinks, askAbout: askAboutFor(host.path), selectionAction: selectionActionFor(host.path) }),
+    formatBar({ wikilinks: host.wikilinks, askAbout: askAboutFor(host.path), selectionAction: selectionActionFor(host.path), /* wave A */ ...waveAFormatBar(host.path) }),
     // The assistant's suggested changes waiting in this note (state/suggestions.ts).
     suggestionsExtension(host.path),
+    /* wave A */ waveAExtensions(host.path),
     theme,
   ];
 }
@@ -575,3 +614,17 @@ export function previewContext(host: EditorHost): PreviewContext {
     },
   };
 }
+
+/** The caret line's wash waits for the first click or key in this editor (polish 2, 9 Dec 2026): a note that opens
+ *  focused shows no band across its first paragraph before anyone has touched it (the CSS is in premium-31-notes.css). */
+const touchedPlugin = ViewPlugin.define(() => ({ touched: false }), {
+  eventHandlers: {
+    mousedown() {
+      this.touched = true;
+    },
+    keydown() {
+      this.touched = true;
+    },
+  },
+});
+const caretLineAfterTouch = [touchedPlugin, EditorView.editorAttributes.of((view) => (view.plugin(touchedPlugin)?.touched ? { class: 'cm-nv-touched' } : null))];

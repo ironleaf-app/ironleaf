@@ -25,6 +25,8 @@ import { Card, dayText, inDays, openDetail, Pill, placeOf, Tile, useWorkCtx, Wit
 import { goalsNeeds } from '../../../../../shared/module-purpose';
 import { NeedsYou } from '../NeedsYou';
 import { Fact, Inline, plural, Progress, QuickAdd, saved, StatusChip } from './parts';
+import { cardMenu, showRowMenu } from '../../../components/rowMenus';
+import { GoalProjects } from '../RoomLinks';
 
 export type GoalsView = GoalsModel & { folder: string };
 
@@ -167,7 +169,7 @@ function GoalRow({ g, today, canEdit }: { g: Goal; today: string; canEdit: boole
   return (
     <li className="lr-goal">
       <div className="lr-goal-top">
-        <button type="button" className="lr-goal-name" onClick={() => openGoal(g.path)}>
+        <button type="button" className="lr-goal-name" onClick={() => openGoal(g.path)} onContextMenu={(e) => showRowMenu(e, cardMenu(g.path, () => openGoal(g.path)))}>
           {g.name}
         </button>
         <StatusChip status={g.status} next={nextGoalStatus(g.status)} canEdit={canEdit} onSet={(s) => void setGoal(g, 'status', s)} />
@@ -405,6 +407,8 @@ function GoalPage({ g, m, canEdit }: { g: Goal; m: GoalsView; canEdit: boolean }
   return (
     <div className="lr-detail">
       <div className="lr-detail-main">
+        {/* The projects that get it there, both ways (3.1 rooms 2, link audit #35). */}
+        <GoalProjects path={g.path} />
         <Card id="progress" title="Progress">
           <div className="lr-progress-big">
             <div className="lr-big-num">

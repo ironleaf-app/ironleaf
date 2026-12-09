@@ -16,6 +16,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trimOrtCommon, trimOrtDist } from './ort-ship.mjs';
+import { trimTesseract } from './tesseract-ship.mjs';
 import { changelogNotes, historyModule, writeVersions } from './release-versions.mjs';
 import { embeddedUpdateKey, signLatest, signingKeyFromEnv, verifyLatest } from './update-sign.mjs';
 
@@ -202,9 +203,11 @@ function stage() {
     trimOrtDist(ortDist);
     trimOrtCommon(path.join(stageDir, 'node_modules', 'onnxruntime-common'));
   }
+  // The scan reader ships trimmed (tools/tesseract-ship.mjs: three LSTM builds, not twelve; Node sources only).
+  if (existsSync(path.join(stageDir, 'node_modules', 'tesseract.js'))) trimTesseract(path.join(stageDir, 'node_modules'));
   // What must be there, or the release stops here rather than shipping a feature that silently falls back.
-  const must = ['out/main/index.js', 'out/preload/index.js', 'out/renderer/index.html', 'resources/icon.png', 'resources/icon.ico'];
-  for (const worker of ['speaker-worker.cjs', 'meaning-worker.cjs']) if (existsSync(path.join(root, 'tools', `build-${worker.replace('-worker.cjs', '')}-worker.mjs`))) must.push(`out/main/${worker}`);
+  const must = ['out/main/index.js', 'out/preload/index.js', 'out/renderer/index.html', 'resources/icon.png', 'resources/icon.ico', 'resources/models/tesseract/eng.traineddata.gz'];
+  for (const worker of ['speaker-worker.cjs', 'meaning-worker.cjs', 'replace-worker.cjs']) if (existsSync(path.join(root, 'tools', `build-${worker.replace('-worker.cjs', '')}-worker.mjs`))) must.push(`out/main/${worker}`);
   for (const rel of must) if (!existsSync(path.join(stageDir, rel))) fail(`${rel} is missing from the staged app.`);
   return packages.size;
 }

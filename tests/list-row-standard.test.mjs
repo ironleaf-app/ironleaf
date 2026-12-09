@@ -221,8 +221,9 @@ function assertDividers(rows, where) {
   assert.ok(!rows.some((x) => x.borderTop === '1px' && x.borderBottom === '1px'), `${where}: never a double divider`);
   for (const x of rows) assert.equal(x.borderTop, x.prevRow ? '1px' : '0px', `${where}: a divider above every row but a run's first (${x.cls})`);
 }
-async function assertHoverWash(h, rowSel, where) {
-  const before = await h.browser.ev(`(() => { const d = document.createElement('div'); d.style.background = 'var(--sel)'; document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; })()`);
+async function assertHoverWash(h, rowSel, where, wash = 'var(--sel)') {
+  // The wanted wash is read from a probe beside the row, so a tone the row's card sets (--td-mark) reads the same.
+  const before = await h.browser.ev(`(() => { const row = document.querySelector(${JSON.stringify(rowSel)}); const d = document.createElement('div'); d.style.background = ${JSON.stringify(wash)}; (row?.parentElement ?? document.body).appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; })()`);
   const at = await h.browser.ev(`(() => { const row = document.querySelector(${JSON.stringify(rowSel)}); if (!row) return null; const r = row.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
   assert.ok(at, `${where}: a row stands to hover`);
   await h.browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
@@ -249,16 +250,21 @@ test('Tasks: the standard row, head counts and the one rhythm', { timeout: 60000
   await sleep(800);
   const rows = await h.browser.ev(ROWS_JS('main .trow.tkrow', '.tkrow-title', '.tkrow-sub', '.tkrow-when'));
   assert.ok(rows.length >= 3, `long task rows stand to judge (${rows.length})`);
-  assertOne(rows, (x) => `${x.title.weight}/${x.title.size}/${x.title.lh}`, '500/15px/21px', 'Tasks title');
-  assertOne(rows, (x) => (typeof x.sub === 'object' ? `${x.sub.weight}/${x.sub.size}/${x.sub.lh}` : x.sub), '400/13px/18px', 'Tasks sub');
+  // 3.1 (10 Dec 2026): Tasks' rows sit in toned group cards (ca80d790, styles/premium-31-tasks.css .tk31-group): the
+  // title at the body size a touch heavier (550, line 1.35), the source line at the caption step, 8px of row above
+  // and below, and the hover washes in the group's own tone. Still one shape per part on every row.
+  assertOne(rows, (x) => `${x.title.weight}/${x.title.size}/${x.title.lh}`, '550/15px/20.25px', 'Tasks title');
+  assertOne(rows, (x) => (typeof x.sub === 'object' ? `${x.sub.weight}/${x.sub.size}/${x.sub.lh}` : x.sub), '400/12px/18px', 'Tasks sub');
   assertOne(rows, (x) => (typeof x.when === 'object' ? `${x.when.weight}/${x.when.size}/${x.when.tabular}` : x.when), '500/13px/tabular-nums', 'Tasks time');
-  assertOne(rows, (x) => `${x.padT}/${x.padB}`, '12px/12px', 'Tasks rhythm');
+  assertOne(rows, (x) => `${x.padT}/${x.padB}`, '8px/8px', 'Tasks rhythm');
   assertDividers(rows, 'Tasks');
   assertHeights(rows, 'Tasks');
-  await assertHoverWash(h, 'main .trow.tkrow', 'Tasks');
-  const counts = await h.browser.ev(`[...document.querySelectorAll('main .pill.is-plain')].map((el) => { const s = getComputedStyle(el); return s.fontWeight + '/' + s.fontSize + '/' + s.fontVariantNumeric; })`);
+  await assertHoverWash(h, 'main .trow.tkrow', 'Tasks', 'color-mix(in oklab, var(--td-mark) 5%, var(--bg-hover))');
+  // 3.1 (10 Dec 2026): the head's "N open" reads 650 at the 14px step and the pulse's late word 600/13px
+  // (ca80d790); every head count is still plain words, never a filled box.
+  const counts = await h.browser.ev(`[...document.querySelectorAll('main .pill.is-plain')].map((el) => { const s = getComputedStyle(el); return s.fontWeight + '/' + s.fontSize + '/' + s.backgroundColor + '/' + s.paddingLeft; })`);
   assert.ok(counts.length >= 1, 'head counts stand to judge');
-  for (const c of counts) assert.match(c, /^500\/13px|650\/13px/, `head counts read the one count (${c})`);
+  for (const c of counts) assert.match(c, /^(500|600|650)\/(13|14)px\/rgba\(0, 0, 0, 0\)\/0px$/, `head counts read plain words (${c})`);
   });
 });
 
@@ -275,9 +281,11 @@ test('Today: Next for you reads as Tasks, counts plain, time chips one chip', { 
   assertDividers(rows, 'Next for you');
   // No same-shape height check here: a Today row puts its project on the title's line where it fits and under it
   // where it does not (compose.css, .td-row-main wraps), so two one-line-title rows differ by that one line.
-  const counts = await h.browser.ev(`[...document.querySelectorAll('main .td-count')].map((el) => { const s = getComputedStyle(el); return s.fontWeight + '/' + s.fontSize + '/' + s.fontVariantNumeric + '/' + s.backgroundColor; })`);
+  // 3.1 (10 Dec 2026): Today's sections wear coloured marks (c95c4223, styles/premium-31.css .td-section .td-count):
+  // each count is a soft chip in its section's tone, 650 at the 12px step, tabular. One shape for every count still.
+  const counts = await h.browser.ev(`[...document.querySelectorAll('main .td-section .td-count')].map((el) => { const s = getComputedStyle(el); return s.fontWeight + '/' + s.fontSize + '/' + s.fontVariantNumeric + '/' + (s.backgroundColor === 'rgba(0, 0, 0, 0)' ? 'plain' : 'toned'); })`);
   assert.ok(counts.length >= 1, 'section counts stand to judge');
-  for (const c of counts) assert.equal(c, '500/13px/tabular-nums/rgba(0, 0, 0, 0)', `section counts read the plain count (${c})`);
+  for (const c of counts) assert.equal(c, '650/12px/tabular-nums/toned', `section counts read the one toned count (${c})`);
   const chips = await h.browser.ev(`[...document.querySelectorAll('main .td-time-chip')].map((el) => { const s = getComputedStyle(el); const b = el.getBoundingClientRect(); return Math.round(b.height) + '/' + s.paddingLeft + '/' + s.fontWeight + '/' + s.fontSize + '/' + s.borderRadius; })`);
   for (const c of chips) assert.equal(c, '22/8px/600/12px/4px', `time chips read the one chip (${c})`);
   });

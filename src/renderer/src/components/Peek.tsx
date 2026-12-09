@@ -167,7 +167,7 @@ export function ConnectedGroupList({ g, onOpen, below, shownAtFirst = SHOWN, sel
   const shown = all ? g.items : g.items.slice(0, shownAtFirst);
   const counts = g.key === 'actions' && open !== g.items.length ? `${open} open · ${g.items.length}` : String(g.items.length);
   return (
-    <section className="peek-group" aria-label={g.label}>
+    <section className="peek-group" data-group={g.key} aria-label={g.label}>
       <h3 className="peek-group-head">
         <span>{g.label}</span>
         <span className="peek-group-count">{counts}</span>

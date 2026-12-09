@@ -87,5 +87,9 @@ test('a first-run pack page stands in the pack frame, and focus stays put', { ti
   assert.match(m.h1 ?? '', /Publications/, `the page is titled (stood ${JSON.stringify(m.h1)})`);
   assert.equal(m.form, true, 'the start form is still there, inside the frame');
   assert.equal(m.menu, true, 'the pack menu (tour, settings) is on the page');
-  assert.ok(m.focused === 'BODY#' || m.focused === 'BODY#', `focus stays put on open (jumped to ${m.focused})`);
+  // 3.1 (10 Dec 2026): 3.1 polish 3 (98fc2b46, lib/pageLanding.ts) lands the keyboard on a page's main heading when it
+  // opens, on purpose, so Tab carries on in the page. What this guards still holds: opening never jumps focus into a
+  // field (no autoFocus ringing the Name field red) nor onto the tab's header buttons; it rests on the page's h1 or
+  // nowhere.
+  assert.ok(m.focused === 'BODY#' || /^H1#/.test(m.focused ?? ''), `focus stays put on open (jumped to ${m.focused})`);
 });

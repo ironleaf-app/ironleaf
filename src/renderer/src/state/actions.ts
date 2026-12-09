@@ -27,6 +27,8 @@ import { projectSectionForHeading } from '../views/project/memory';
 import { getState, loadFiles, loadNotes, prefs, showError, toast } from './store';
 import * as W from './workspace';
 import { showSide } from './fit';
+import { asksAnything, type TasksAsk } from '../lib/openRules';
+import { revealItem } from '../views/timeline/reveal';
 
 const api = () => window.nv;
 
@@ -51,6 +53,8 @@ export interface OpenOptions {
   mode?: W.TabState['mode'];
   /** Focus a tab that already shows it instead of opening it again. */
   reuse?: boolean;
+  /** A canvas opened with this card picked and in view (3.1 links3, #25). */
+  card?: string;
 }
 
 export function openPath(path: string, options: OpenOptions = {}): void {
@@ -67,8 +71,10 @@ export function openPath(path: string, options: OpenOptions = {}): void {
   }
   const project = isProjectProps(getState().byPath.get(path)?.props);
   let mode = options.mode ?? (project ? 'page' : undefined);
-  let section: string | undefined;
-  if (isBasePath(path) && options.heading) {
+  let section: string | undefined = options.card && /\.canvas$/i.test(path) ? `card:${options.card}` : undefined;
+  if (section) {
+    // A canvas at a card: no line or heading to reveal.
+  } else if (isBasePath(path) && options.heading) {
     section = `name:${options.heading}`;
   } else if (project && mode === 'page') {
     if (options.heading && options.line === undefined) section = projectSectionForHeading(options.heading);
@@ -113,7 +119,9 @@ export function openFolderFile(project: string, rel: string, where: W.Where = 'c
 
 /** A note at a line (a reminder's notification, Today's reminders, the bell): the tab already showing it comes forward
  *  and goes to the line; else the note opens there. */
-export function openAtLine(path: string, line: number): void {
+export function openAtLine(path: string, line: number, where: W.Where = 'current'): void {
+  // In a new tab (3.1 links): the note opens there, at its line.
+  if (where === 'tab') return openPath(path, { line, span: 0, where: 'tab' });
   if (isProjectProps(getState().byPath.get(path)?.props)) {
     openPath(path, { line, reuse: true });
     return;
@@ -180,13 +188,26 @@ export function openToday(where: W.Where = 'current'): void {
   setWorkspace((ws) => W.open(ws, { type: 'today' }, placeWhere(where)));
 }
 
-export function openProjects(where: W.Where = 'current'): void {
+export function openProjects(where: W.Where = 'current', ask?: { filter: 'risk' | 'due' | 'track' | 'done' | 'all' }): void {
+  // A count opens the list it counts (3.1 links, #29): "Projects at risk" opens on Needs attention.
+  if (ask) {
+    projectsAsk = ask.filter;
+    if (where === 'current') window.dispatchEvent(new CustomEvent('nv-projects-ask'));
+  }
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'projects');
   if (existing && where === 'current' && shownNow(existing)) {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
   setWorkspace((ws) => W.open(ws, { type: 'projects' }, placeWhere(where)));
+}
+
+let projectsAsk: string | null = null;
+/** The filter a count left for Projects, taken once. */
+export function takeProjectsAsk(): string | null {
+  const a = projectsAsk;
+  projectsAsk = null;
+  return a;
 }
 
 /** The weekly review (views/WeeklyReview.tsx): the week across every project, to approve and apply in one pass. */
@@ -199,22 +220,105 @@ export function openTimeline(where: W.Where = 'current'): void {
   openSingle('timeline', where);
 }
 
-/** Tasks: every tick-box in the notes, filtered and ticked in place (views/TasksView.tsx; 21 Oct 2026, gap G24). */
-export function openTasks(where: W.Where = 'current', ask?: { when?: 'none' }): void {
-  // Today's "N tasks with no date · Review" (layout round 2) opens Tasks showing just those: the view reads the ask
-  // once when it starts, or hears it when it is already open.
-  if (ask?.when) {
-    tasksAsk = ask;
-    window.dispatchEvent(new CustomEvent('nv-tasks-ask'));
+/** Tasks: every tick-box in the notes, filtered and ticked in place (views/TasksView.tsx; 21 Oct 2026, gap G24).
+ *  The ask (3.1 links) carries what a count counted: a "when" group, whose, a project, person or tag, so the list
+ *  opens on the very items it counted. A person by name is turned into their People note's path. */
+export function openTasks(where: W.Where = 'current', ask?: TasksAsk): void {
+  // The view reads the ask once when it starts, or hears it when it is already open.
+  if (asksAnything(ask)) {
+    let person = ask.person;
+    if (person && !/\.md$/i.test(person)) {
+      const want = person.replace(/^@/, '').trim().toLowerCase();
+      person = getState().notes.find((n) => n.props?.type === 'person' && n.title.toLowerCase() === want)?.path ?? undefined;
+    }
+    tasksAsk = { ...ask, ...(person ? { person } : { person: undefined }) };
+    if (where === 'current') window.dispatchEvent(new CustomEvent('nv-tasks-ask'));
   }
   openSingle('tasks', where);
 }
-let tasksAsk: { when?: 'none' } | null = null;
-/** The ask Today left for Tasks, taken once. */
-export function takeTasksAsk(): { when?: 'none' } | null {
+let tasksAsk: TasksAsk | null = null;
+/** The ask a count left for Tasks, taken once. */
+export function takeTasksAsk(): TasksAsk | null {
   const a = tasksAsk;
   tasksAsk = null;
   return a;
+}
+
+/** One rule for new tab everywhere (3.1 links): Ctrl or Cmd held opens a new tab, a plain click opens here. */
+export { whereOf } from '../lib/openRules';
+/** Where the click being handled now asks to open (for callbacks handed no event): Ctrl or Cmd held means a tab. */
+export function whereNow(): W.Where {
+  try {
+    const e = window.event as (Event & { ctrlKey?: boolean; metaKey?: boolean }) | undefined;
+    return e && (e.ctrlKey || e.metaKey) ? 'tab' : 'current';
+  } catch {
+    return 'current';
+  }
+}
+
+/** Today on a given day (3.1 links): its meetings, its note, what is due and that day in your notes. Today hears the
+ *  ask when it is open, or reads it when it starts. */
+export function openDay(iso: string, where: W.Where = 'current'): void {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return openToday(where);
+  dayAsk = iso;
+  if (where === 'current') window.dispatchEvent(new CustomEvent('nv-today-day'));
+  openToday(where);
+}
+let dayAsk: string | null = null;
+/** The day asked of Today, taken once. */
+export function takeDayAsk(): string | null {
+  const d = dayAsk;
+  dayAsk = null;
+  return d;
+}
+
+/** A day's daily note (made from the template when missing, as today's), here or in a new tab. */
+export async function openDailyFor(iso: string, where: W.Where = 'current'): Promise<void> {
+  try {
+    const path = await api().daily.open(iso);
+    await loadNotes();
+    openPath(path, { reuse: where === 'current', where });
+  } catch (err) {
+    showError(err);
+  }
+}
+
+/** A project's page at one of its tabs (3.1 links): risks, decisions, notes, questions, waiting, people… The page
+ *  already open goes to the tab; a page opening lands on it. */
+export function openProjectAt(path: string, section: string, where: W.Where = 'current'): void {
+  const open = where === 'current' && W.groups(getWorkspace().root).some((g) => g.tabs.some((t) => t.path === path));
+  if (!open) revealItem(path, section);
+  openPath(path, { where, reuse: where === 'current', mode: 'page' });
+  if (open) window.setTimeout(() => window.dispatchEvent(new CustomEvent('pj-goto', { detail: { path, section } })), 60);
+}
+
+/** A project's file by its name (a meeting's "project: Harbour fit-out"), or undefined when none is kept. */
+export function projectPathByName(name: string | undefined | null): string | undefined {
+  const want = String(name ?? '').replace(/^\[\[|\]\]$/g, '').split('|')[0].trim().toLowerCase();
+  if (!want) return undefined;
+  return getState().notes.find((n) => isProjectProps(n.props) && (n.title.toLowerCase() === want || titleOf(n.path).toLowerCase() === want))?.path;
+}
+
+/** A tag's page (3.1 links, #16): everything carrying it, across notes, tasks, projects, meetings, people and records
+ *  (views/TagPage.tsx). A tag page already showing it comes forward; Ctrl or Cmd opens it in a new tab. */
+export function openTag(tag: string, where: W.Where = 'current'): void {
+  const name = String(tag ?? '').trim().replace(/^#+/, '').trim();
+  if (!name) return;
+  const path = `tag:${name}`;
+  const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'tag' && t.path?.toLowerCase() === path.toLowerCase());
+  if (existing && where === 'current' && shownNow(existing)) {
+    setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
+    return;
+  }
+  setWorkspace((ws) => W.open(ws, { type: 'tag', path }, placeWhere(where)));
+}
+
+/** A meeting, from anywhere (3.1 links, one rule): inside the Meetings room it opens its page there; everywhere else
+ *  it opens the meeting's note. Ctrl or Cmd opens the same place in a new tab. */
+export function openMeeting(path: string, where: W.Where = 'current'): void {
+  const inRoom = W.activeTab(getWorkspace()).type === 'meetings';
+  if (inRoom) return openModule('meetings', `meeting:${encodeURIComponent(path)}`, where);
+  openPath(path, { where, reuse: where === 'current' });
 }
 
 /** Changes waiting (10.0, v2changes): proposed change sets reviewed once as a set, with one set opened when given. */
@@ -332,6 +436,20 @@ export function openBookmarks(where: W.Where = 'current'): void {
   }
   setWorkspace((ws) => W.open(ws, { type: 'bookmarks' }, placeWhere(where)));
 }
+/* wave D */
+/** The Highlights library, the Reading list and the Scanner (3.1 wave D): each one tab, focused when already open. */
+function openWaveDPage(type: 'highlights' | 'reading' | 'scan', where: W.Where): void {
+  const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === type);
+  if (existing && where === 'current' && shownNow(existing)) {
+    setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
+    return;
+  }
+  setWorkspace((ws) => W.open(ws, { type }, placeWhere(where)));
+}
+export const openHighlights = (where: W.Where = 'current'): void => openWaveDPage('highlights', where);
+export const openReading = (where: W.Where = 'current'): void => openWaveDPage('reading', where);
+export const openScanner = (where: W.Where = 'current'): void => openWaveDPage('scan', where);
+/* end wave D */
 
 /** The asset store: logos, pictures, icons and documents, and the brand kit (views/AssetsPage.tsx). */
 export function openAssets(where: W.Where = 'current'): void {
@@ -582,6 +700,8 @@ export async function movePath(from: string, to: string): Promise<string | null>
       }
     }
     const result = await api().files.move(from, to, update);
+    // Its comments (3.1 wave A) go with it, kept beside the notes under their path (polish 2).
+    await import('./comments').then((m) => m.commentsMoved(from, result.path)).catch(() => undefined);
     await docs.renamed(from, result.path);
     noteMoved(from, result.path);
     setWorkspace((ws) => W.renamed(ws, from, result.path));
@@ -800,6 +920,17 @@ export async function duplicatePath(path: string): Promise<void> {
 export async function openDaily(): Promise<void> {
   try {
     const path = await api().daily.open();
+    await loadNotes();
+    openPath(path, { reuse: true });
+  } catch (err) {
+    showError(err);
+  }
+}
+
+/** A week, month or year note (3.1, 9 Dec 2026): the one the day is in (today when none is given), made the first time. */
+export async function openPeriod(period: 'week' | 'month' | 'year', iso?: string): Promise<void> {
+  try {
+    const path = await api().daily.period(period, iso);
     await loadNotes();
     openPath(path, { reuse: true });
   } catch (err) {

@@ -1,0 +1,376 @@
+/* 3.1 links (9 Dec 2026): every name, day, count and source that opens something reads as a quiet link where it
+   stands. Behaviour lives in lib/openRules.ts and the openers; these rules only make a plain-text word clickable
+   without changing the row it sits in. */
+
+/* A word that opens something, in the row's own type: no button chrome, an underline on hover or focus. */
+.ln-link {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  border-radius: var(--r-1);
+}
+.ln-link:hover,
+.ln-link:focus-visible {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.ln-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* A person's name as a link: the same words, an avatar-free pill-less button. */
+.ln-person {
+  font-weight: 500;
+}
+
+/* "Everything about {name}" on a person's note, beside "Meetings with". */
+.ln-everything {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Several people in one line (agenda attendees, a meeting's people): comma-joined buttons. */
+.ln-list {
+  display: inline;
+}
+.ln-list > .ln-link + .ln-link::before {
+  content: ', ';
+  color: var(--text-faint);
+  text-decoration: none;
+  display: inline-block;
+  white-space: pre;
+}
+
+/* An avatar that opens its person (a meeting's people): the avatar as drawn, a button underneath. */
+.pm-avatars .ln-avatar {
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+.pm-avatars .ln-avatar:hover,
+.pm-avatars .ln-avatar:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+
+/* A count that opens the list it counts (a project's "4 tasks"): the chip as drawn, a button underneath. */
+button.ln-count {
+  font-family: inherit;
+  cursor: pointer;
+}
+button.ln-count:hover,
+button.ln-count:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* "Open in {room}" beside a record note's type chip. */
+.ln-room {
+  cursor: pointer;
+}
+
+/* A saved view's tag or link pill that opens: the pill as drawn, a button underneath. */
+button.ln-pill {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-color: transparent;
+}
+button.ln-pill:hover,
+button.ln-pill:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* A record's "Links to this record" row as a button: the row as drawn. */
+button.ln-backlink {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* A tag inside a task's words (#17) and a tag chip anywhere: the tag's own quiet tint, a link to its page. */
+.ln-tag {
+  color: var(--notes-link, var(--accent-text));
+}
+
+/* ── A tag's page (#16, views/TagPage.tsx): raised cards per kind, side by side on a wide window ─────────────────── */
+.tg-page {
+  padding: var(--space-5) var(--space-6) var(--space-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.tg-head .nv-page-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.tg-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+.tg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.tg-chips-label {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-faint);
+  margin-right: var(--space-1);
+}
+.tg-chip.ln-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-3);
+  background: var(--notes-row-hover);
+  font-size: var(--fs-small);
+}
+.tg-chip-n {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.tg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.tg-card {
+  --tg-mark: var(--tone-note);
+  padding: var(--space-4) var(--space-3) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  scroll-margin-top: var(--space-4);
+}
+.tg-card[data-kind='project'] { --tg-mark: var(--tone-ok); }
+.tg-card[data-kind='meeting'] { --tg-mark: var(--tone-meet); }
+.tg-card[data-kind='person'] { --tg-mark: var(--tone-wait); }
+.tg-card[data-kind='record'] { --tg-mark: var(--tone-risk); }
+.tg-card[data-kind='task'] { --tg-mark: var(--tone-due); }
+.tg-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+}
+.tg-card-head > h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--fs-reading);
+  font-weight: 650;
+  letter-spacing: -.01em;
+  color: var(--text-strong, var(--text));
+}
+.tg-card-head > h2::before {
+  content: '';
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--tg-mark);
+  outline: 4px solid color-mix(in oklab, var(--tg-mark) 18%, transparent);
+  flex: none;
+}
+.tg-count {
+  padding: 0 var(--space-2);
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--tg-mark) 14%, transparent);
+  color: color-mix(in oklab, var(--tg-mark) 80%, var(--text));
+  font-size: var(--fs-caption);
+  font-weight: 650;
+}
+.tg-card-go {
+  margin-left: auto;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+.tg-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tg-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--r-2);
+}
+.tg-row + .tg-row {
+  border-top: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
+}
+.tg-row:hover {
+  background: var(--notes-row-hover);
+}
+.tg-row-icon {
+  display: inline-flex;
+  padding-top: var(--space-0);
+  color: color-mix(in oklab, var(--tg-mark) 70%, var(--text-faint));
+}
+.tg-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-0);
+}
+.tg-row-name {
+  font-size: var(--fs-md);
+  font-weight: 550;
+  color: var(--text-strong, var(--text));
+  overflow-wrap: anywhere;
+}
+.tg-row.is-done .tg-row-name {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+.tg-row-sub {
+  font-size: var(--fs-caption);
+  color: var(--text-faint);
+}
+.tg-row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  max-width: 14rem;
+}
+.tg-mini.ln-link {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+.tg-more {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-1);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.tg-more:hover {
+  background: var(--notes-row-hover);
+  color: var(--text);
+}
+
+/* A link inside a task's words (#17): a faint dotted line says it opens, without shouting in a list of tasks. */
+.ln-inword,
+.ln-tag:not(.tg-chip):not(.tg-mini) {
+  text-decoration: underline dotted;
+  text-decoration-color: var(--notes-link-line, var(--border-strong, var(--border)));
+  text-underline-offset: 0.2em;
+}
+
+/* A template's notes made from it (#25), under where it is used: a quiet line of links. */
+.tp-made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0;
+  font-size: var(--fs-small);
+}
+.tp-made-label {
+  color: var(--text-faint);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}
+
+/* polish 2 (9 Dec 2026) ─────────────────────────────────────────────────────────────────────────────────────────
+   A tag's page on a wide window: the cards flow into as many columns as fit, and a long card (more than six rows)
+   spans two with its rows laid out in two, so Projects and People don't run down the left while the right stands
+   empty. Short cards pack into the gaps. On a narrow pane every card is one column, as before. */
+.tg-page {
+  container: tg-page / inline-size;
+}
+.tg-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  grid-auto-flow: row dense;
+}
+@container tg-page (min-width: 64rem) {
+  .tg-card[data-size='big'] {
+    grid-column: span 2;
+  }
+  .tg-card[data-size='big'] > .tg-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-5);
+  }
+  /* In two columns the hairline runs under every row but the last pair, not on the top of each. */
+  .tg-card[data-size='big'] > .tg-rows > .tg-row + .tg-row {
+    border-top: 0;
+  }
+  .tg-card[data-size='big'] > .tg-rows > .tg-row:nth-child(n + 3) {
+    border-top: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
+  }
+}
+/* A row gives its name the full width; the quiet line under it and the row's other tags share the second line,
+   so the tags no longer squeeze long names into three lines. */
+.tg-row {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content);
+  grid-template-areas: 'icon name name' 'icon sub tags';
+  row-gap: var(--space-0);
+  align-items: baseline;
+}
+.tg-row-icon {
+  grid-area: icon;
+  align-self: start;
+}
+.tg-row-main {
+  display: contents;
+}
+.tg-row-name {
+  grid-area: name;
+  justify-self: start;
+  text-align: start;
+}
+.tg-row-sub {
+  grid-area: sub;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.tg-row-tags {
+  grid-area: tags;
+  flex-wrap: nowrap;
+  max-width: 16rem;
+  overflow: hidden;
+}
+/* Two rows with one name ("Work Hub" the project and "Work Hub" its status note): the file or folder beside it. */
+.tg-row-twin {
+  display: inline-block;
+  max-width: 24rem;
+  overflow-wrap: break-word;
+  vertical-align: bottom;
+  margin-left: var(--space-2);
+  font-size: var(--fs-caption);
+  font-weight: 450;
+  color: var(--text-faint);
+}

@@ -306,7 +306,7 @@ export class RecordModules {
       const s = String(v ?? '').trim().replace(/^\[\[|\]\]$/g, '');
       return s ? `[[${s.slice(0, 120)}]]` : '';
     };
-    return addBillsRow(w, {
+    const rel = await addBillsRow(w, {
       name,
       cells: {
         kind: input.kind ?? (category === 'Subscriptions' ? 'Subscription' : 'Bill'),
@@ -322,6 +322,9 @@ export class RecordModules {
       },
       note: null,
     });
+    // Named with its supplier (3.1 rooms 2): the row becomes a note carrying `supplier:` (the list has no column for it).
+    if (String(input.supplier ?? '').trim()) await this.setField('bill', rel, 'supplier', input.supplier);
+    return rel;
   }
 
   /** Words typed on a bill: on a row they make it a note of its own (the row keeps pointing at it). */
@@ -622,7 +625,7 @@ export class RecordModules {
       if (value !== '' && value !== null && !d) throw new Error('Give a day.');
       next = setNoteProp(text, key, d);
     } else if (key === 'autopay') next = setNoteProp(text, key, value === true || /^(yes|true)$/i.test(String(value)) ? 'Yes' : 'No');
-    else if (key === 'account' || key === 'project') next = setNoteProp(text, key, String(value ?? '').trim() ? `[[${String(value).trim().replace(/^\[\[|\]\]$/g, '').slice(0, 120)}]]` : null);
+    else if (key === 'account' || key === 'project' || key === 'supplier') next = setNoteProp(text, key, String(value ?? '').trim() ? `[[${String(value).trim().replace(/^\[\[|\]\]$/g, '').slice(0, 120)}]]` : null);
     else next = setNoteProp(text, key, String(value ?? '').trim().slice(0, 120) || null);
     if (next !== text) await this.d.writeNote(rel, next);
     return said;
@@ -659,6 +662,14 @@ export class RecordModules {
       }
       if ((row.cells.amount || '') !== to.toFixed(2)) await this.writeBillCells(row.name, { amount: to.toFixed(2) });
       return null;
+    }
+    // A supplier is a note's own link (3.1 rooms 2): the list has no column for it, so the row becomes a note of its
+    // own (as a price change does) and the note carries `supplier:`. Clearing one on a row there is nothing to clear.
+    if (key === 'supplier') {
+      if (!String(value ?? '').trim()) return null;
+      const made = await promoteToBillNote(w, row.name);
+      await this.setField('bill', made, 'supplier', value);
+      return 'It is a note of its own now, so it can name its supplier.';
     }
     let words: string;
     if (key === 'due') {

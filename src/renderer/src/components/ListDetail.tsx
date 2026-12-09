@@ -8,7 +8,6 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import { createPortal } from 'react-dom';
 import { ReadingView } from './ReadingView';
 import * as A from '../state/actions';
-import { requestSearch } from '../state/modals';
 import type { RecordPeek, RecordRef } from '../../../shared/records';
 import { TYPE_WORDS } from '../../../shared/records';
 import { docs } from '../state/docs';
@@ -187,7 +186,7 @@ export function RecordDetail({ refTo, actions, empty, onOpen, extra }: { refTo: 
       )}
       {!slot && groupList}
       {reading ? (
-        <ReadingView className="nv-detail-read" text={reading} path={leadPath!} interactive={false} onOpenLink={(target, newTab) => void A.openLink(target, leadPath!, newTab ? 'tab' : 'current')} onOpenTag={(tag) => requestSearch(`tag:#${tag}`)} />
+        <ReadingView className="nv-detail-read" text={reading} path={leadPath!} interactive={false} onOpenLink={(target, newTab) => void A.openLink(target, leadPath!, newTab ? 'tab' : 'current')} onOpenTag={(tag) => A.openTag(tag, A.whereNow())} />
       ) : null}
       {extra}
       {!slot && !groupList && !reading && !extra && <p className="nv-detail-quiet">Nothing connected to it yet.</p>}

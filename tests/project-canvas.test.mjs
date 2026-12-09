@@ -352,3 +352,21 @@ test('the portfolio board: the column a card leaves closes up behind it, in the 
   assert.deepEqual(cardOf(closed, 'Delta'), cardOf(moved, 'Delta'));
   assert.equal(cardOf(closed, 'Alpha').y, planning.y + 400, 'the moved card is the other column’s business');
 });
+
+test('tidying a bound board keeps the person’s own cards: plain, file and live task cards, and the lines between them (3.1 review round 4)', () => {
+  const board = {
+    nodes: [
+      { id: 'a', type: 'text', x: 0, y: 0, width: 100, height: 50, text: 'mine' },
+      { id: 't', type: 'text', x: 0, y: 100, width: 200, height: 60, text: '', neuralvault: { part: 'task', path: 'Inbox.md', line: 3, text: 'Call the builder' } },
+      { id: 'f', type: 'file', x: 0, y: 200, width: 200, height: 60, file: 'x.pdf', neuralvault: { part: 'file', rel: 'x.pdf' } },
+      { id: 'h', type: 'text', x: 300, y: 0, width: 200, height: 60, text: '', neuralvault: { part: 'header' } },
+    ],
+    edges: [
+      { id: 'e1', fromNode: 'a', toNode: 't' },
+      { id: 'e2', fromNode: 'h', toNode: 'a', neuralvault: { part: 'link' } },
+    ],
+  };
+  const kept = C.tidyKept(board);
+  assert.deepEqual(kept.nodes.map((n) => n.id), ['a', 't', 'f']);
+  assert.deepEqual(kept.edges.map((e) => e.id), ['e1']);
+});

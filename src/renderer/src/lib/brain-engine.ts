@@ -14,6 +14,7 @@ import {
   type BrainPlaced,
 } from '../../../shared/brain-graph';
 import {
+  LIVING_PALETTE,
   LIVING_ZOOM_MAX,
   fitLivingView,
   hitLivingNode,
@@ -80,25 +81,69 @@ interface Pulse {
   spawned: boolean;
 }
 
-const BG = '#0a0e17';
-const LABEL_INK = 'rgba(236,241,251,0.94)';
-const HALO = 'rgba(5,7,13,0.9)';
-const LINK_INK = 'rgba(148,163,184,0.14)';
-const LINK_RECENT = 'rgba(170,186,210,0.22)';
-const LINK_HOT = 'rgba(240,245,255,0.6)';
-const DIM_TO = 0.28;
+// 3.1 (9 Dec 2026): the canvas follows the theme and the palette. Every colour is read from the
+// palettes.css graph tones (--g31-*) at draw time, resolved to numbers once per theme change; these are
+// only the fallbacks for a window without the app's styles (the old deep-dark look).
+type RGB = readonly [number, number, number];
+interface Tone {
+  dark: boolean;
+  canvas: RGB;
+  canvasEdge: RGB;
+  grid: RGB;
+  ink: RGB;
+  inkSoft: RGB;
+  halo: RGB;
+  ring: RGB;
+  select: RGB;
+  centre: RGB;
+  bead: RGB;
+  loose: RGB;
+  areas: RGB[];
+}
+const FALLBACK_TONE: Tone = {
+  dark: true,
+  canvas: [10, 14, 23],
+  canvasEdge: [5, 7, 13],
+  grid: [30, 38, 54],
+  ink: [236, 241, 251],
+  inkSoft: [154, 165, 184],
+  halo: [10, 14, 23],
+  ring: [10, 14, 23],
+  select: [255, 122, 89],
+  centre: [255, 255, 255],
+  bead: [255, 255, 255],
+  loose: [139, 148, 167],
+  areas: [],
+};
+const TONE_TOKENS: readonly [Exclude<keyof Tone, 'dark' | 'areas'>, string][] = [
+  ['canvas', '--g31-canvas'],
+  ['canvasEdge', '--g31-canvas-edge'],
+  ['grid', '--g31-grid'],
+  ['ink', '--g31-ink'],
+  ['inkSoft', '--g31-ink-soft'],
+  ['halo', '--g31-halo'],
+  ['ring', '--g31-ring'],
+  ['select', '--g31-select'],
+  ['centre', '--g31-centre'],
+  ['bead', '--g31-bead'],
+  ['loose', '--g31-loose'],
+];
+const rgba = (c: RGB, a: number): string => `rgba(${c[0]},${c[1]},${c[2]},${Math.round(clamp(a, 0, 1) * 1000) / 1000})`;
+const hexRgb = (hex: string): RGB => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+/** The palette token an area colour stands for (the layout hands out LIVING_PALETTE colours by area order). */
+export function graphAreaVar(colour: string): string {
+  const at = LIVING_PALETTE.indexOf(colour);
+  return at < 0 ? colour : `var(--g31-area-${at + 1}, ${colour})`;
+}
+const DIM_TO = 0.16;
 const LENS_DIM = 0.13;
 const PULSE_CAP = 48;
 const LABEL_CAP = 380;
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-
-/** A colour lifted toward white (bright cores inside coloured glows). */
-const lift = (hex: string, t: number): string => {
-  const n = parseInt(hex.slice(1), 16);
-  const mix = (c: number) => Math.round(c + (255 - c) * t);
-  return `rgb(${mix((n >> 16) & 255)},${mix((n >> 8) & 255)},${mix(n & 255)})`;
-};
 
 export class BrainEngine {
   private canvas: HTMLCanvasElement;
@@ -172,6 +217,24 @@ export class BrainEngine {
   /** Keeps the graphics side awake while the graph rests (see the constructor). */
   private pilot: CanvasRenderingContext2D | null = null;
   private pilotTick = 0;
+  // 3.1 (9 Dec 2026): the theme's colours, resolved once per theme or palette change.
+  private tone: Tone = FALLBACK_TONE;
+  private toneKey = '';
+  private toneDirty = true;
+  private areaRgb = new Map<string, RGB>();
+  // Unlinked notes rest hidden unless asked for (or their row is focused); a filter (tag, changed since)
+  // lights only its matches. Both re-light without moving a point.
+  private showLoose = false;
+  private filter: ReadonlySet<string> | null = null;
+  private drawn: BrainPlaced[] = [];
+  // The neighbourhood fade: the rest eases back over a few frames, never a jump.
+  private dim = 0;
+  private dimFrom = 0;
+  private dimGoal = 0;
+  private dimAt = 0;
+  private dimNear = new Set<string>();
+  // A double-click's second press lands on the note the first one picked, even while the camera glides.
+  private lastTap = { id: '', at: 0, x: 0, y: 0 };
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -236,6 +299,15 @@ export class BrainEngine {
       this.ro.observe(canvas.parentElement);
     }
     window.addEventListener('resize', () => this.size(), { signal: sig });
+    // The theme or palette changing re-reads the colours on the next frame.
+    if (typeof MutationObserver === 'function') {
+      const mo = new MutationObserver(() => {
+        this.toneDirty = true;
+      });
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'class', 'style'] });
+      sig.addEventListener('abort', () => mo.disconnect());
+    }
+    this.readTone();
     this.size();
     this.buildDecor();
     this.loop();
@@ -290,17 +362,7 @@ export class BrainEngine {
       if (t) t.push(c);
       else this.adj.set(c.target, [c]);
     }
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const n of nodes) {
-      minX = Math.min(minX, n.x - n.r);
-      minY = Math.min(minY, n.y - n.r);
-      maxX = Math.max(maxX, n.x + n.r);
-      maxY = Math.max(maxY, n.y + n.r);
-    }
-    if (nodes.length) this.bounds = { minX, minY, maxX, maxY };
+    this.refreshDrawn();
     if (this.centreId && !this.byId.has(this.centreId)) this.centreId = null;
     if (this.selected && !this.byId.has(this.selected)) {
       this.selected = null;
@@ -313,10 +375,120 @@ export class BrainEngine {
     this.uiBoxesCache = undefined;
     this.stillDirty = true;
     // First sight frames the whole brain at once; later layouts never move the camera under the person.
+    // The note's own small graph is the exception (3.1): a new note or a new depth reframes its panel.
     if (!this.laid && nodes.length > 0) {
       this.laid = true;
       this.frame(true);
+    } else if (this.compact && nodes.length > 0) {
+      this.frame(false);
     }
+  }
+
+  /** What draws: every point, but unlinked notes only when asked for or while their row is focused. The
+   *  bounds (fitting, zoom floor) follow what draws, so a hidden band never holds the camera back. */
+  private refreshDrawn(): void {
+    const loose = this.showLoose || this.focus === 'loose';
+    this.drawn = loose ? this.nodes : this.nodes.filter((n) => !n.loose);
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const n of this.drawn) {
+      minX = Math.min(minX, n.x - n.r);
+      minY = Math.min(minY, n.y - n.r);
+      maxX = Math.max(maxX, n.x + n.r);
+      maxY = Math.max(maxY, n.y + n.r);
+    }
+    // The area names sit at their lobes' edges, outside the points: the frame keeps them in view too.
+    if (this.drawn.length && !this.compact) {
+      for (const l of this.lobes) {
+        minX = Math.min(minX, l.lx - 70);
+        maxX = Math.max(maxX, l.lx + 70);
+        minY = Math.min(minY, l.ly - 16);
+        maxY = Math.max(maxY, l.ly + 16);
+      }
+    }
+    if (this.drawn.length) this.bounds = { minX, minY, maxX, maxY };
+    if (this.hovered && !this.drawn.some((n) => n.id === this.hovered)) this.hovered = null;
+    this.stillDirty = true;
+  }
+
+  /** Show or hide the unlinked notes (the legend's switch). The camera holds. */
+  setShowLoose(show: boolean): void {
+    if (this.showLoose === show) return;
+    this.showLoose = show;
+    this.refreshDrawn();
+  }
+
+  /** Light only these notes (a tag, a changed-since window); null lights all. Alphas only. */
+  setFilter(ids: ReadonlySet<string> | null): void {
+    if (this.filter === ids) return;
+    this.filter = ids;
+    this.stillDirty = true;
+  }
+
+  /** The theme's colours from the palette tokens, as numbers (a 1px canvas resolves any CSS colour,
+   *  color-mix included). Unknown tokens keep the fallback. Rebuilds the layers only when they changed. */
+  private readTone(): void {
+    this.toneDirty = false;
+    const host = this.canvas.parentElement ?? document.body;
+    if (!host || typeof getComputedStyle !== 'function') return;
+    let probe: HTMLSpanElement | null = null;
+    try {
+      probe = document.createElement('span');
+      probe.setAttribute('aria-hidden', 'true');
+      probe.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none';
+      host.appendChild(probe);
+      const pc = document.createElement('canvas');
+      pc.width = 1;
+      pc.height = 1;
+      const pg = pc.getContext('2d', { willReadFrequently: true });
+      if (!pg) return;
+      const read = (name: string, fb: RGB): RGB => {
+        probe!.style.color = `var(${name}, transparent)`;
+        const css = getComputedStyle(probe!).color;
+        if (!css) return fb;
+        pg.clearRect(0, 0, 1, 1);
+        pg.fillStyle = css;
+        pg.fillRect(0, 0, 1, 1);
+        const d = pg.getImageData(0, 0, 1, 1).data;
+        return d[3] < 8 ? fb : [d[0], d[1], d[2]];
+      };
+      const next: Tone = { ...FALLBACK_TONE, dark: document.documentElement.dataset.theme === 'dark', areas: [] };
+      for (const [key, token] of TONE_TOKENS) next[key] = read(token, FALLBACK_TONE[key]);
+      LIVING_PALETTE.forEach((hex, i) => next.areas.push(read(`--g31-area-${i + 1}`, hexRgb(hex))));
+      const key = JSON.stringify(next);
+      if (key === this.toneKey) return;
+      this.toneKey = key;
+      this.tone = next;
+      this.areaRgb = new Map(LIVING_PALETTE.map((hex, i) => [hex, next.areas[i]]));
+      this.sprites.clear();
+      if (this.w > 1) this.buildBg();
+      this.buildDecor();
+      this.stillDirty = true;
+      this.stillCached = false;
+    } catch {
+      // A window without styles keeps the fallback look.
+    } finally {
+      probe?.remove();
+    }
+  }
+
+  /** A point's drawn radius in world units: sized by its links, growing gently (not linearly) as the
+   *  camera closes in, so a hub never fills the screen at 4x and a leaf never vanishes zoomed out. */
+  private rad(n: BrainPlaced): number {
+    const k = this.cam.k;
+    return Math.max(n.r * 0.62 * Math.pow(k, -0.3), 2.1 / k);
+  }
+
+  /** A point's colour in this theme: its area's palette token, else its own colour. */
+  private rgbOf(colour: string): RGB {
+    let c = this.areaRgb.get(colour);
+    if (!c) {
+      c = colour.startsWith('#') && colour.length === 7 ? hexRgb(colour) : this.tone.inkSoft;
+      this.areaRgb.set(colour, c);
+    }
+    return c;
   }
 
   /** Re-light under a lens: alphas only, the layout never moves. */
@@ -331,7 +503,7 @@ export class BrainEngine {
     if (this.focus === focus) return;
     this.focus = focus;
     this.uiBoxesCache = undefined;
-    this.stillDirty = true;
+    this.refreshDrawn();
     if (!focus) {
       this.frame(false);
       return;
@@ -407,13 +579,13 @@ export class BrainEngine {
     const costs = [...this.costs].sort((a, b) => a - b);
     const q = (p: number): number => (costs.length ? Math.round(costs[Math.min(costs.length - 1, Math.floor(costs.length * p))] * 100) / 100 : 0);
     let lit = 0;
-    for (const n of this.nodes) if (this.lit(n)) lit++;
+    for (const n of this.drawn) if (this.lit(n)) lit++;
     return {
       trace: [...this.trace],
       frames: this.frames,
       composed: this.composed,
-      nodes: this.nodes.map((n) => ({ id: n.id, title: n.title, x: this.sx(n.x), y: this.sy(n.y), r: n.r * this.cam.k, ...(n.hop !== undefined ? { hop: n.hop } : {}) })),
-      count: this.nodes.length,
+      nodes: this.drawn.map((n) => ({ id: n.id, title: n.title, x: this.sx(n.x), y: this.sy(n.y), r: n.r * this.cam.k, ...(n.hop !== undefined ? { hop: n.hop } : {}) })),
+      count: this.drawn.length,
       links: this.curves.length,
       centre: this.centreId,
       selected: this.selected,
@@ -423,7 +595,7 @@ export class BrainEngine {
       lens: this.lens,
       focus: this.focus,
       lit,
-      dimmed: this.nodes.length - lit,
+      dimmed: this.drawn.length - lit,
       cam: { ...this.cam },
       taken: this.camTouched,
       framed: this.laid && this.camAnim === null && this.zoomGoal === null,
@@ -446,7 +618,7 @@ export class BrainEngine {
 
   private hit(clientX: number, clientY: number): string | null {
     const p = this.toWorld(clientX, clientY);
-    return hitLivingNode(this.nodes, p.x, p.y);
+    return hitLivingNode(this.drawn, p.x, p.y);
   }
 
   private down(e: PointerEvent): void {
@@ -508,13 +680,19 @@ export class BrainEngine {
     this.canvas.style.cursor = this.hovered ? 'pointer' : 'grab';
     const quick = performance.now() - this.downAt < 450;
     if (!this.moved && quick && this.pointers.size === 0) {
-      const id = this.hit(e.clientX, e.clientY);
-      if (id) {
+      const again = this.tapAgain(e.clientX, e.clientY);
+      const id = again ?? this.hit(e.clientX, e.clientY);
+      if (id && again && id === this.selected) {
+        // The second press of a double-click: the dblclick opens it, nothing re-picks or re-flies.
+      } else if (id) {
         this.mark(`up:select=${id}`);
+        this.lastTap = { id, at: performance.now(), x: e.clientX, y: e.clientY };
         this.select(id, {});
         // The note's own small graph opens on one click (t151): a neighbour is one tap from its note.
         if (this.compact && id !== this.centreId) this.onOpen(id, e.ctrlKey || e.metaKey);
         else if (e.ctrlKey || e.metaKey) this.onOpen(id, true);
+        // 3.1 (9 Dec 2026): a click focuses the note with its neighbours: the camera glides to frame them.
+        else if (!this.compact) this.frameNeighbourhood(id);
       } else if (this.selected) {
         this.select(null);
         this.camTouched = true;
@@ -538,11 +716,48 @@ export class BrainEngine {
     const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
     if (!dy || !Number.isFinite(dy)) return;
     const r = this.canvas.getBoundingClientRect();
+    // The world slides under the pointer: a hover held from before would light the wrong neighbourhood.
+    if (this.hovered) {
+      this.hovered = null;
+      this.stillDirty = true;
+    }
     this.zoomAt(e.clientX - r.left, e.clientY - r.top, livingWheelFactor(dy));
   }
 
+  /** The note a press just picked, when this press lands on the same spot moments later (a double-click
+   *  while the camera glides toward its neighbourhood: the point has moved, the person has not). */
+  private tapAgain(clientX: number, clientY: number): string | null {
+    const t = this.lastTap;
+    if (!t.id || performance.now() - t.at > 600 || Math.hypot(clientX - t.x, clientY - t.y) > 8) return null;
+    return this.byId.has(t.id) ? t.id : null;
+  }
+
+  /** Frame a note with its neighbours, clear of the legend and the card. Never past 2.6x, never below
+   *  the floor; a lone note just comes to the middle at the current zoom or closer. */
+  private frameNeighbourhood(id: string): void {
+    const n = this.byId.get(id);
+    if (!n) return;
+    let minX = n.x - n.r;
+    let minY = n.y - n.r;
+    let maxX = n.x + n.r;
+    let maxY = n.y + n.r;
+    const loose = this.showLoose || this.focus === 'loose';
+    for (const c of this.adj.get(id) ?? []) {
+      const o = this.byId.get(c.source === id ? c.target : c.source);
+      if (!o || (o.loose && !loose)) continue;
+      minX = Math.min(minX, o.x - o.r);
+      minY = Math.min(minY, o.y - o.r);
+      maxX = Math.max(maxX, o.x + o.r);
+      maxY = Math.max(maxY, o.y + o.r);
+    }
+    const reserve = 260;
+    const f = fitLivingView(minX, minY, maxX, maxY, Math.max(200, (this.w || 800) - reserve * 2), this.h || 600, 72);
+    const k = clamp(Math.max(f.k, maxX - minX < 1 ? this.cam.k : 0), this.minK(), 2.6);
+    this.flyTo(f.cx, f.cy, k, false);
+  }
+
   private double(e: MouseEvent): void {
-    const id = this.hit(e.clientX, e.clientY);
+    const id = this.tapAgain(e.clientX, e.clientY) ?? this.hit(e.clientX, e.clientY);
     if (!id) return;
     if (e.ctrlKey || e.metaKey) return;
     if (this.selected !== id) this.select(id, {});
@@ -579,7 +794,7 @@ export class BrainEngine {
     const from = this.selected ?? this.hovered ?? this.centreId;
     let ring: string[] = from ? livingNeighbours(from, this.curves) : [];
     if (!ring.length) {
-      const big = [...this.nodes].sort((a, b) => b.r - a.r || a.title.localeCompare(b.title))[0];
+      const big = [...this.drawn].sort((a, b) => b.r - a.r || a.title.localeCompare(b.title))[0];
       if (!big) return;
       ring = [big.id];
     }
@@ -747,8 +962,9 @@ export class BrainEngine {
     this.frame(false);
   }
 
-  /** The background and its vignette, drawn once per size into the blit layer (the same stops the frame
-   *  used to fill every frame, in device pixels). */
+  /** The background, drawn once per size into the blit layer: the theme's canvas, a soft lift in the
+   *  middle falling to its edge tone, and a faint dot grid fixed to the screen (3.1: paper in light, deep
+   *  ink in dark, both from the palette tokens). */
   private buildBg(): void {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(this.w * this.dsf));
@@ -758,23 +974,37 @@ export class BrainEngine {
       this.bgLayer = null;
       return;
     }
-    g.fillStyle = BG;
+    const T = this.tone;
+    g.fillStyle = rgba(T.canvas, 1);
     g.fillRect(0, 0, c.width, c.height);
     const grad = g.createRadialGradient(
-      c.width / 2, c.height / 2, Math.min(this.w, this.h) * 0.42 * this.dsf,
-      c.width / 2, c.height / 2, Math.max(this.w, this.h) * 0.75 * this.dsf,
+      c.width / 2, c.height * 0.45, Math.min(this.w, this.h) * 0.3 * this.dsf,
+      c.width / 2, c.height / 2, Math.max(this.w, this.h) * 0.78 * this.dsf,
     );
-    grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, 'rgba(2,4,10,0.5)');
+    grad.addColorStop(0, rgba(T.canvasEdge, 0));
+    grad.addColorStop(1, rgba(T.canvasEdge, T.dark ? 0.75 : 0.9));
     g.fillStyle = grad;
     g.fillRect(0, 0, c.width, c.height);
+    if (!this.compact) {
+      const step = 26 * this.dsf;
+      const dot = Math.max(0.7, 0.9 * this.dsf);
+      g.fillStyle = rgba(T.grid, T.dark ? 0.55 : 0.75);
+      g.beginPath();
+      for (let y = step / 2; y < c.height; y += step) {
+        for (let x = step / 2; x < c.width; x += step) {
+          g.moveTo(x + dot, y);
+          g.arc(x, y, dot, 0, Math.PI * 2);
+        }
+      }
+      g.fill();
+    }
     this.bgLayer = c;
   }
 
-  /** Static world decor pre-rendered per layout (silhouette, lobe tints, fold): identical pixels to the
-   *  per-frame drawing, blitted under the world transform per frame instead. Bounds cover the silhouette
-   *  (±560, ±437), every lobe's tint and the fold, recomputed per layout since designs differ. The note's
-   *  own small graph keeps none of it (t151): dark background only, its neighbourhood plain on it. */
+  /** Static world decor pre-rendered per layout: each area's soft wash in its own colour, so the areas
+   *  read as places without a border (3.1: the silhouette and the dark fold stripe retired; they read as a
+   *  smudge across the picture). The note's own small graph keeps none of it (t151): its neighbourhood
+   *  plain on the canvas. */
   private buildDecor(): void {
     if (this.compact) {
       this.decorLayer = null;
@@ -791,10 +1021,10 @@ export class BrainEngine {
       maxX = Math.max(maxX, lobe.cx + m);
       maxY = Math.max(maxY, lobe.cy + m);
     }
-    minX = Math.floor(Math.min(minX, -70));
-    minY = Math.floor(Math.min(minY, -370));
-    maxX = Math.ceil(Math.max(maxX, 70));
-    maxY = Math.ceil(Math.max(maxY, 370));
+    minX = Math.floor(minX);
+    minY = Math.floor(minY);
+    maxX = Math.ceil(maxX);
+    maxY = Math.ceil(maxY);
     const w = Math.max(1, maxX - minX);
     const h = Math.max(1, maxY - minY);
     let c = this.decorLayer;
@@ -811,62 +1041,20 @@ export class BrainEngine {
     }
     this.decorBounds = { x: minX, y: minY, w, h };
     g.setTransform(1, 0, 0, 1, -minX, -minY);
-    g.lineCap = 'round';
-    // One silhouette: the whole brain reads as one rounded, glowing shape with a soft outer edge, like
-    // their reference (10 Nov 2026 polish: it read as two tinted blobs with a dark stripe between). An
-    // elliptical glow scaled like the points, fading to nothing at its rim; the lobe tints sit inside it,
-    // subtle.
-    g.save();
-    g.translate(0, 0);
-    g.scale(1, 0.78);
-    const sg = g.createRadialGradient(0, 0, 40, 0, 0, 560);
-    sg.addColorStop(0, 'rgba(56,130,246,0.11)');
-    sg.addColorStop(0.62, 'rgba(56,130,246,0.06)');
-    sg.addColorStop(0.88, 'rgba(56,130,246,0.028)');
-    sg.addColorStop(1, 'rgba(56,130,246,0)');
-    g.fillStyle = sg;
-    g.beginPath();
-    g.arc(0, 0, 560, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
+    const wash = this.tone.dark ? 0.085 : 0.07;
     for (const lobe of this.lobes) {
-      const lg = g.createRadialGradient(lobe.cx, lobe.cy, 8, lobe.cx, lobe.cy, Math.max(lobe.rx, lobe.ry) * 1.25);
-      lg.addColorStop(0, `${lobe.colour}20`);
-      lg.addColorStop(0.7, `${lobe.colour}0d`);
-      lg.addColorStop(1, `${lobe.colour}00`);
+      // A handful of notes is no place yet: no wash (a lone note's wide wash read as fog).
+      if (lobe.count < 12) continue;
+      const col = this.rgbOf(lobe.colour);
+      const lg = g.createRadialGradient(lobe.cx, lobe.cy, 8, lobe.cx, lobe.cy, Math.max(lobe.rx, lobe.ry) * 1.3);
+      lg.addColorStop(0, rgba(col, wash));
+      lg.addColorStop(0.65, rgba(col, wash * 0.45));
+      lg.addColorStop(1, rgba(col, 0));
       g.fillStyle = lg;
       g.beginPath();
       g.ellipse(lobe.cx, lobe.cy, lobe.rx * 1.32, lobe.ry * 1.4, 0, 0, Math.PI * 2);
       g.fill();
     }
-    // The fold: a soft crease down the middle that follows a gentle S, never a rectangle (10 Nov 2026
-    // polish: a hard-edged dark stripe with straight edges, running past the brain). Stroked soft in two
-    // passes, ending where the points end so it never runs into the empty dark; the whole of it sits inside
-    // the silhouette, so no clip. Points hold clear of it by layout (52 world), the widest pass plus its bow
-    // stays inside that.
-    g.save();
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    const foldPath = () => {
-      g.beginPath();
-      const top = -320;
-      const bottom = 320;
-      for (let i = 0; i <= 24; i++) {
-        const y = top + ((bottom - top) * i) / 24;
-        const x = 20 * Math.sin(((y + 320) / 640) * Math.PI * 2);
-        if (i === 0) g.moveTo(x, y);
-        else g.lineTo(x, y);
-      }
-    };
-    foldPath();
-    g.strokeStyle = 'rgba(0,0,0,0.08)';
-    g.lineWidth = 60;
-    g.stroke();
-    foldPath();
-    g.strokeStyle = 'rgba(0,0,0,0.12)';
-    g.lineWidth = 24;
-    g.stroke();
-    g.restore();
   }
 
   private seen(): void {
@@ -890,6 +1078,7 @@ export class BrainEngine {
         // A window without a scale still draws.
       }
       if (this.w < 2 || this.h < 2 || document.hidden) return;
+      if (this.toneDirty) this.readTone();
       this.frames++;
       const motion = livingMotion(this.reduced);
       // The camera glides on its own clock, even with nothing else moving.
@@ -970,13 +1159,15 @@ export class BrainEngine {
 
   private lit(n: BrainPlaced): boolean {
     if (!brainLensMatch(this.lens, n)) return false;
+    if (this.filter && !this.filter.has(n.id)) return false;
     if (this.focus === 'loose') return n.loose;
     if (this.focus) return n.area === this.focus;
     return true;
   }
 
-  private sprite(colour: string): HTMLCanvasElement {
-    const had = this.sprites.get(colour);
+  private sprite(colour: RGB): HTMLCanvasElement {
+    const key = colour.join(',');
+    const had = this.sprites.get(key);
     if (had) return had;
     const c = document.createElement('canvas');
     // 64px: still 3x oversampled at the 20px draws, under half the 96px pixels to blit per point.
@@ -984,13 +1175,13 @@ export class BrainEngine {
     c.height = 64;
     const g = c.getContext('2d')!;
     const grad = g.createRadialGradient(32, 32, 1, 32, 32, 32);
-    grad.addColorStop(0, colour);
-    grad.addColorStop(0.25, `${colour}cc`);
-    grad.addColorStop(0.55, `${colour}55`);
-    grad.addColorStop(1, `${colour}00`);
+    grad.addColorStop(0, rgba(colour, 1));
+    grad.addColorStop(0.25, rgba(colour, 0.8));
+    grad.addColorStop(0.55, rgba(colour, 0.33));
+    grad.addColorStop(1, rgba(colour, 0));
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);
-    this.sprites.set(colour, g.canvas);
+    this.sprites.set(key, g.canvas);
     return g.canvas;
   }
 
@@ -1008,93 +1199,156 @@ export class BrainEngine {
     return w;
   }
 
-  /** The still world, drawn once per change: washes, curves, points, lobe names and labels. */
+  /** The still world, drawn once per change: washes, curves, points, lobe names and labels. 3.1 (9 Dec
+   *  2026): batched by colour (one stroke per area's threads, one fill per area's points), so a 1,200-note
+   *  vault paints in a few milliseconds; threads take their area's colour, points sit as solid discs sized by
+   *  their links with a ring of the canvas round each, and a hover or pick lights its neighbourhood while
+   *  the rest eases back. */
   private paintStill(g: CanvasRenderingContext2D): void {
     this.stillDirty = false;
     const { w, h, dsf } = this;
     const cam = this.cam;
     const k = cam.k;
+    const T = this.tone;
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (this.bgLayer) g.drawImage(this.bgLayer, 0, 0);
     else {
-      g.fillStyle = BG;
+      g.fillStyle = rgba(T.canvas, 1);
       g.fillRect(0, 0, g.canvas.width, g.canvas.height);
-      g.setTransform(dsf, 0, 0, dsf, 0, 0);
-      const vg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.max(w, h) * 0.75);
-      vg.addColorStop(0, 'rgba(0,0,0,0)');
-      vg.addColorStop(1, 'rgba(2,4,10,0.5)');
-      g.fillStyle = vg;
-      g.fillRect(0, 0, w, h);
     }
     g.setTransform(dsf * k, 0, 0, dsf * k, dsf * (w / 2 - cam.cx * k), dsf * (h / 2 - cam.cy * k));
     g.lineCap = 'round';
+    g.lineJoin = 'round';
     const focus = this.hovered ?? this.selected;
-    const near = new Set<string>();
+    const liveNear = new Set<string>();
     if (focus && this.byId.has(focus)) {
-      near.add(focus);
+      liveNear.add(focus);
       for (const c of this.adj.get(focus) ?? []) {
-        near.add(c.source);
-        near.add(c.target);
+        liveNear.add(c.source);
+        liveNear.add(c.target);
       }
     }
-    const dimmed = (n: BrainPlaced): boolean => (near.size > 0 && !near.has(n.id)) || !this.lit(n);
-    // Static decor (silhouette, lobe tints, fold) blitted from its pre-render under the world transform.
+    // The neighbourhood fade eases in and out over ~170 ms (reduced motion: at once).
+    const now = performance.now();
+    if (liveNear.size) this.dimNear = liveNear;
+    const goal = liveNear.size ? 1 : 0;
+    if (goal !== this.dimGoal) {
+      this.dimGoal = goal;
+      this.dimFrom = this.dim;
+      this.dimAt = now;
+    }
+    if (this.dim !== goal) {
+      const t = this.reduced ? 1 : clamp((now - this.dimAt) / 170, 0, 1);
+      this.dim = t >= 1 ? goal : this.dimFrom + (goal - this.dimFrom) * t * (2 - t);
+      if (this.dim !== goal) this.stillDirty = true;
+    }
+    const near = liveNear.size ? liveNear : this.dim > 0 ? this.dimNear : liveNear;
+    const fade = this.dim;
+    const hotFocus = liveNear.size ? focus : null;
+    // Area washes blitted from their pre-render under the world transform.
     if (this.decorLayer) g.drawImage(this.decorLayer, this.decorBounds.x, this.decorBounds.y, this.decorBounds.w, this.decorBounds.h);
-    g.lineCap = 'round';
-    const litEnd = (c: BrainCurve): boolean => {
+    const looseOn = this.showLoose || this.focus === 'loose';
+    const shows = (n: BrainPlaced): boolean => !n.loose || looseOn;
+    // Threads: one path per (colour, alpha, width), stroked once each.
+    const edgeA = T.dark ? 0.3 : 0.34;
+    type Batch = { col: RGB; a: number; wpx: number; path: Path2D };
+    const threads = new Map<string, Batch>();
+    const hotThreads = new Map<string, Batch>();
+    const put = (into: Map<string, Batch>, col: RGB, a: number, wpx: number): Path2D => {
+      const key = `${col[0]},${col[1]},${col[2]}|${a.toFixed(3)}|${wpx}`;
+      let b = into.get(key);
+      if (!b) {
+        b = { col, a, wpx, path: new Path2D() };
+        into.set(key, b);
+      }
+      return b.path;
+    };
+    for (const c of this.curves) {
       const a = this.byId.get(c.source);
       const b = this.byId.get(c.target);
-      return !!a && !!b && this.lit(a) && this.lit(b);
-    };
-    const hotSet = new Set<BrainCurve>();
-    if (focus) for (const c of this.adj.get(focus) ?? []) hotSet.add(c);
-    const pass = (test: (c: BrainCurve) => boolean, style: string, width: number, alpha: number) => {
-      g.beginPath();
-      for (const c of this.curves) {
-        if (!test(c)) continue;
-        const a = this.byId.get(c.source)!;
-        const b = this.byId.get(c.target)!;
-        g.moveTo(a.x, a.y);
-        g.quadraticCurveTo(c.cx, c.cy, b.x, b.y);
+      if (!a || !b || !shows(a) || !shows(b)) continue;
+      const hot = !!hotFocus && (c.source === hotFocus || c.target === hotFocus);
+      const lit = this.lit(a) && this.lit(b);
+      // The note's own second step sits fainter (t151): its threads at three-fifths unless lit by a touch.
+      const faintHop = (a.hop === 2 || b.hop === 2) && !hot;
+      let alpha = edgeA * (c.recent ? 1.3 : 1) * (faintHop ? 0.6 : 1);
+      if (!lit) alpha = LENS_DIM * 0.4;
+      else if (!hot && near.size) alpha *= 1 - fade * 0.82;
+      const col = this.rgbOf(hot && hotFocus === b.id ? b.colour : a.colour);
+      const path = hot ? put(hotThreads, col, 0.92, 1.8) : put(threads, col, alpha, c.recent ? 1.25 : 1);
+      path.moveTo(a.x, a.y);
+      path.quadraticCurveTo(c.cx, c.cy, b.x, b.y);
+    }
+    const strokeAll = (m: Map<string, Batch>): void => {
+      for (const t of m.values()) {
+        g.globalAlpha = t.a;
+        g.strokeStyle = rgba(t.col, 1);
+        g.lineWidth = t.wpx / k;
+        g.stroke(t.path);
       }
-      g.globalAlpha = alpha;
-      g.strokeStyle = style;
-      g.lineWidth = width / k;
-      g.stroke();
+    };
+    strokeAll(threads);
+    strokeAll(hotThreads);
+    // Points: a soft bloom under the bigger and lately-touched ones, then solid discs batched per colour
+    // and alpha, each ringed in the canvas colour so neighbours never melt together.
+    const discs = new Map<string, { col: RGB; a: number; path: Path2D }>();
+    const hollow = new Path2D();
+    let hollowA = 0;
+    for (const n of this.drawn) {
+      const inNear = near.has(n.id);
+      const on = this.lit(n);
+      let a = on ? 1 : LENS_DIM + 0.06;
+      if (on && near.size && !inNear) a = 1 - fade * (1 - DIM_TO);
+      if (n.hop === 2 && !inNear) a *= 0.7;
+      const rr = this.rad(n);
+      if (n.loose) {
+        hollow.moveTo(n.x + rr, n.y);
+        hollow.arc(n.x, n.y, rr, 0, Math.PI * 2);
+        hollowA = Math.max(hollowA, a);
+        continue;
+      }
+      const col = this.rgbOf(n.colour);
+      if (on && (n.r >= 8 || n.recent)) {
+        const s = rr * (n.recent ? 5.5 : 4.5);
+        g.globalAlpha = a * (T.dark ? (n.recent ? 0.14 : 0.1) : n.recent ? 0.16 : 0.12);
+        g.drawImage(this.sprite(col), n.x - s / 2, n.y - s / 2, s, s);
+      }
+      const key = `${col[0]},${col[1]},${col[2]}|${a.toFixed(3)}`;
+      let d = discs.get(key);
+      if (!d) {
+        d = { col, a, path: new Path2D() };
+        discs.set(key, d);
+      }
+      d.path.moveTo(n.x + rr, n.y);
+      d.path.arc(n.x, n.y, rr, 0, Math.PI * 2);
+    }
+    if (hollowA > 0) {
+      g.globalAlpha = hollowA * 0.75;
+      g.strokeStyle = rgba(T.loose, 1);
+      g.lineWidth = 1.1 / k;
+      g.stroke(hollow);
+    }
+    g.lineWidth = 1.25 / k;
+    g.strokeStyle = rgba(T.ring, 1);
+    for (const d of discs.values()) {
+      g.globalAlpha = d.a;
+      g.fillStyle = rgba(d.col, 1);
+      g.fill(d.path);
+      g.stroke(d.path);
+    }
+    // The touched point lifts: a soft bloom in its own colour.
+    if (focus && this.byId.has(focus)) {
+      const n = this.byId.get(focus)!;
+      const rr = this.rad(n);
+      const s = rr * 7;
+      g.globalAlpha = T.dark ? 0.55 : 0.4;
+      g.drawImage(this.sprite(this.rgbOf(n.colour)), n.x - s / 2, n.y - s / 2, s, s);
       g.globalAlpha = 1;
-    };
-    // Calm at rest, lit only around what you touch (10 Nov 2026 polish): the quiet threads sit faint,
-    // and while a neighbourhood is lit the rest fall back further still. The note's own second step sits
-    // fainter still (t151): its threads and points at three-fifths, unless lit by a touch.
-    const calm = near.size > 0 ? 0.35 : 1;
-    const faintHop = (c: BrainCurve): boolean => (this.byId.get(c.source)?.hop === 2 || this.byId.get(c.target)?.hop === 2) && !hotSet.has(c);
-    pass((c) => !c.recent && !hotSet.has(c) && litEnd(c) && !faintHop(c), LINK_INK, 1, calm);
-    pass((c) => !c.recent && !hotSet.has(c) && litEnd(c) && faintHop(c), LINK_INK, 1, calm * 0.6);
-    pass((c) => c.recent && !hotSet.has(c) && litEnd(c) && !faintHop(c), LINK_RECENT, 1.1, calm);
-    pass((c) => c.recent && !hotSet.has(c) && litEnd(c) && faintHop(c), LINK_RECENT, 1.1, calm * 0.6);
-    pass((c) => !litEnd(c), LINK_INK, 1, LENS_DIM + 0.06);
-    if (hotSet.size) pass((c) => hotSet.has(c), LINK_HOT, 1.6, 1);
-    // Points: pre-rendered glow, then a bright core. Recent notes glow brighter; stale ones dim; loose
-    // thoughts sit faint. The rest dims a little so a neighbourhood reads.
-    for (const n of this.nodes) {
-      const lit = !dimmed(n);
-      const hopFaint = n.hop === 2 && !near.has(n.id) ? 0.7 : 1;
-      const a = (lit ? 1 : near.size > 0 && !near.has(n.id) ? DIM_TO : LENS_DIM + 0.1) * hopFaint;
-      const glow = n.loose ? 0.3 : n.recent ? 0.75 : 0.5;
-      const s = n.r * (n.recent && !n.loose ? 5.4 : 5);
-      g.globalAlpha = a * glow;
-      g.drawImage(this.sprite(n.colour), n.x - s / 2, n.y - s / 2, s, s);
-      g.globalAlpha = a * (n.loose ? 0.5 : n.recent ? 1 : 0.85);
-      g.fillStyle = n.recent && !n.loose ? lift(n.colour, 0.55) : lift(n.colour, 0.35);
+      g.fillStyle = rgba(this.rgbOf(n.colour), 1);
       g.beginPath();
-      g.arc(n.x, n.y, Math.max(1.2, n.r * 0.52), 0, Math.PI * 2);
+      g.arc(n.x, n.y, rr, 0, Math.PI * 2);
       g.fill();
-      if (focus && n.id === focus) {
-        const hoverOnly = n.id === this.hovered && n.id !== this.selected;
-        g.globalAlpha = a * (hoverOnly ? 0.16 : 0.35);
-        const hs = n.r * (hoverOnly ? 5 : 6);
-        g.drawImage(this.sprite('#ffffff'), n.x - hs / 2, n.y - hs / 2, hs, hs);
-      }
+      g.stroke();
     }
     g.globalAlpha = 1;
     this.drawMarks(g);
@@ -1102,37 +1356,40 @@ export class BrainEngine {
   }
 
   private drawMarks(g: CanvasRenderingContext2D): void {
+    const T = this.tone;
+    const k = this.cam.k;
+    const ringAt = (n: BrainPlaced, gap: number): number => this.rad(n) + gap / k;
     const c = this.centreId ? this.byId.get(this.centreId) : undefined;
     if (c && c.id !== this.selected) {
-      g.strokeStyle = 'rgba(255,255,255,0.85)';
-      g.lineWidth = 1.5 / this.cam.k;
+      g.strokeStyle = rgba(T.centre, 0.85);
+      g.lineWidth = 1.6 / k;
       g.beginPath();
-      g.arc(c.x, c.y, c.r + 5, 0, Math.PI * 2);
+      g.arc(c.x, c.y, ringAt(c, 4), 0, Math.PI * 2);
       g.stroke();
-      g.strokeStyle = 'rgba(255,255,255,0.22)';
-      g.lineWidth = 1 / this.cam.k;
+      g.strokeStyle = rgba(T.centre, 0.25);
+      g.lineWidth = 1 / k;
       g.beginPath();
-      g.arc(c.x, c.y, c.r + 10, 0, Math.PI * 2);
+      g.arc(c.x, c.y, ringAt(c, 9), 0, Math.PI * 2);
       g.stroke();
     }
     if (this.selected && this.byId.has(this.selected)) {
       const n = this.byId.get(this.selected)!;
-      g.strokeStyle = '#ff7a59';
-      g.lineWidth = 1.6 / this.cam.k;
+      g.strokeStyle = rgba(T.select, 1);
+      g.lineWidth = 2 / k;
       g.beginPath();
-      g.arc(n.x, n.y, n.r + 3.5, 0, Math.PI * 2);
+      g.arc(n.x, n.y, ringAt(n, 3.5), 0, Math.PI * 2);
       g.stroke();
-      g.strokeStyle = 'rgba(255,122,89,0.3)';
-      g.lineWidth = 1 / this.cam.k;
+      g.strokeStyle = rgba(T.select, 0.3);
+      g.lineWidth = 1 / k;
       g.beginPath();
-      g.arc(n.x, n.y, n.r + 8, 0, Math.PI * 2);
+      g.arc(n.x, n.y, ringAt(n, 8), 0, Math.PI * 2);
       g.stroke();
     } else if (this.hovered && this.byId.has(this.hovered)) {
       const n = this.byId.get(this.hovered)!;
-      g.strokeStyle = 'rgba(255,255,255,0.5)';
-      g.lineWidth = 1.2 / this.cam.k;
+      g.strokeStyle = rgba(T.ink, 0.55);
+      g.lineWidth = 1.3 / k;
       g.beginPath();
-      g.arc(n.x, n.y, n.r + 3.5, 0, Math.PI * 2);
+      g.arc(n.x, n.y, ringAt(n, 3.5), 0, Math.PI * 2);
       g.stroke();
     }
   }
@@ -1180,14 +1437,19 @@ export class BrainEngine {
 
   private paintWords(g: CanvasRenderingContext2D, near: Set<string>): void {
     const { cam } = this;
-    const fsFor = (r: number): number => 11 + r * 0.28;
+    const T = this.tone;
+    const fsFor = (r: number): number => Math.round((11.5 + r * 0.26) * 2) / 2;
+    const weightFor = (r: number): number => (r >= 9 ? 600 : 500);
+    const fontFor = (r: number): string => `${weightFor(r)} ${fsFor(r)}px ${this.fontStack}`;
     const zoomed = cam.k > 2.2;
     const hot = new Set<string>(near);
-    // At rest a few well-spaced names of the biggest notes only (10 Nov 2026 polish: three per lobe
-    // crowded the rest view); the lit ones always show. A focused lobe names itself whole; zoomed in, more
-    // appear as they earn room. Loose thoughts stay unnamed (their caption counts them).
+    const looseOn = this.showLoose || this.focus === 'loose';
+    // 3.1 (9 Dec 2026): names earn their place by size and zoom. At rest the biggest few per area; closer
+    // in, more per area and any point drawn big enough on screen; the lit ones always ask. The label pass
+    // then keeps the highest ranked where two would touch, and one title never shows twice.
+    const perArea = cam.k < 0.9 ? 2 : cam.k < 1.4 ? 3 : cam.k < 2.2 ? 6 : Infinity;
     const perLobe = new Map<string, BrainPlaced[]>();
-    for (const n of this.nodes) {
+    for (const n of this.drawn) {
       if (n.loose || hot.has(n.id)) continue;
       // The note's own second step stays unnamed at rest (t151): its names would crowd the 260px panel
       // and clip at its edge. Lit ones (hovered, selected, neighbours) still show below.
@@ -1200,36 +1462,46 @@ export class BrainEngine {
     for (const [area, list] of perLobe) {
       list.sort((a, b) => b.r - a.r || a.title.localeCompare(b.title));
       const all = this.focus === area || (zoomed && this.lit(list[0]));
-      for (const n of list.slice(0, all ? list.length : 2)) rest.add(n.id);
+      for (const n of list.slice(0, all ? list.length : perArea)) rest.add(n.id);
     }
     const ranked: { id: string; rank: number }[] = [];
-    for (const n of this.nodes) {
-      if (n.loose && !hot.has(n.id)) continue;
+    for (const n of this.drawn) {
+      if (n.loose && !hot.has(n.id) && !(looseOn && this.focus === 'loose' && zoomed)) continue;
       const lit = hot.has(n.id);
       const touch = n.id === this.hovered || n.id === this.selected;
       if (!lit) {
+        if (this.filter && !this.lit(n)) continue;
+        const bigOnScreen = this.rad(n) * cam.k >= 7.5;
         if (zoomed) {
           if (n.r < 7.4 && cam.k < clamp(3.4 - n.r * 0.34, 1.15, 3.4)) continue;
-        } else if (!rest.has(n.id)) continue;
+        } else if (!rest.has(n.id) && !bigOnScreen) continue;
       }
-      ranked.push({ id: n.id, rank: n.r * 100 + (touch ? 100000 : 0) + (lit && !touch ? 10000 : 0) });
+      ranked.push({ id: n.id, rank: n.r * 100 + (touch ? 100000 : 0) + (lit && !touch ? 10000 : 0) + (this.lit(n) ? 0 : -500) });
     }
     ranked.sort((a, b) => b.rank - a.rank);
     const cands: LivingLabel[] = [];
+    const seenTitles = new Set<string>();
     g.textBaseline = 'middle';
-    for (const { id, rank } of ranked.slice(0, LABEL_CAP)) {
+    for (const { id, rank } of ranked) {
+      if (cands.length >= LABEL_CAP) break;
       const n = this.byId.get(id)!;
+      // One name once: a second note of the same title (a monthly update, a home note per area) stays
+      // unnamed unless it is the one touched.
+      const tkey = n.title.trim().toLowerCase();
+      if (seenTitles.has(tkey) && n.id !== this.hovered && n.id !== this.selected) continue;
+      seenTitles.add(tkey);
       const fs = fsFor(n.r);
-      const tw = this.measure(g, `${fs}px ${this.fontStack}`, n.title);
-      cands.push({ id: `n:${id}`, x: this.sx(n.x), y: this.sy(n.y) - n.r * cam.k - fs * 0.7, w: tw + 10, h: fs + 6, rank });
+      const tw = this.measure(g, fontFor(n.r), n.title);
+      const rr = this.rad(n) * cam.k;
+      cands.push({ id: `n:${id}`, x: this.sx(n.x), y: this.sy(n.y) - rr - fs * 0.5 - 5, w: tw + 10, h: fs + 6, rank });
     }
     // Each lobe's name in its colour, where the layout put it: clearly in or at the edge of its own lobe,
     // never over points, never overlapping another name (10 Nov 2026 polish: crowns landed in the wrong lobe).
     // Lobe names yield to nothing; point labels yield to them. A name that would sit under the find box, the
     // legend or the views slides along its own edge to the nearest clear spot, never hidden: every area always
     // shows its name.
-    const tagFont = `600 12px ${this.fontStack}`;
-    const tagById = new Map<string, { name: string; colour: string }>();
+    const tagFont = `700 12px ${this.fontStack}`;
+    const tagById = new Map<string, { name: string; col: RGB }>();
     const ui = this.uiBoxes();
     const taken: { x: number; y: number; w: number; h: number }[] = [...ui];
     for (const lobe of [...this.lobes].sort((a, b) => b.count - a.count || a.area.localeCompare(b.area))) {
@@ -1239,14 +1511,14 @@ export class BrainEngine {
       const p = this.slideLobeClear(lobe, w, h, taken);
       taken.push({ x: p.x, y: p.y, w, h });
       cands.push({ id: `t:${lobe.area}`, x: p.x, y: p.y, w, h, rank: 20000 + lobe.count });
-      tagById.set(`t:${lobe.area}`, lobe);
+      tagById.set(`t:${lobe.area}`, { name: lobe.name, col: this.rgbOf(lobe.colour) });
     }
-    // The loose thoughts' caption at their arc.
-    if (this.nodes.some((n) => n.loose)) {
+    // The loose thoughts' caption at their arc, when they show.
+    if (looseOn && this.nodes.some((n) => n.loose)) {
       const words = 'Loose thoughts';
       const tw = this.measure(g, tagFont, words);
       cands.push({ id: 't:\0loose', x: this.sx(this.looseAt.x), y: this.sy(this.looseAt.y), w: tw + 14, h: 20, rank: 19999 });
-      tagById.set('t:\0loose', { name: words, colour: '#8b94a7' });
+      tagById.set('t:\0loose', { name: words, col: T.loose });
     }
     const uiTaken: LivingLabel[] = ui.map((b, i) => ({ id: `\0ui${i}`, x: b.x, y: b.y, w: b.w, h: b.h, rank: Number.POSITIVE_INFINITY }));
     const shown = resolveLivingLabels([...uiTaken, ...cands], undefined);
@@ -1254,28 +1526,32 @@ export class BrainEngine {
     this.lastLobes = [];
     g.setTransform(this.dsf, 0, 0, this.dsf, 0, 0);
     g.textAlign = 'center';
+    g.lineJoin = 'round';
+    const fade = this.dim;
     for (const c of cands) {
       if (!shown.has(c.id)) continue;
       const isTag = c.id.startsWith('t:');
-      const dimmed = near.size > 0 && !isTag && !near.has(c.id.slice(2));
-      g.globalAlpha = dimmed ? Math.max(0.25, DIM_TO) : 1;
+      const nid = c.id.slice(2);
+      const dimmed = near.size > 0 && !isTag && !near.has(nid);
+      const off = !isTag && this.byId.has(nid) && !this.lit(this.byId.get(nid)!);
+      g.globalAlpha = off ? 0.4 : dimmed ? 1 - fade * 0.78 : 1;
       if (isTag) {
         const t = tagById.get(c.id)!;
         g.font = tagFont;
-        g.lineWidth = 3;
-        g.strokeStyle = HALO;
+        g.lineWidth = 4;
+        g.strokeStyle = rgba(T.halo, 0.9);
         g.strokeText(t.name, c.x, c.y);
-        g.fillStyle = t.colour;
+        g.fillStyle = rgba(t.col, 1);
         g.fillText(t.name, c.x, c.y);
-        if (c.id !== 't:\0loose') this.lastLobes.push({ area: c.id.slice(2), name: t.name, x: c.x, y: c.y, w: c.w, h: c.h });
+        if (c.id !== 't:\0loose') this.lastLobes.push({ area: nid, name: t.name, x: c.x, y: c.y, w: c.w, h: c.h });
       } else {
-        const n = this.byId.get(c.id.slice(2))!;
-        const fs = fsFor(n.r);
-        g.font = `${fs}px ${this.fontStack}`;
-        g.lineWidth = 3;
-        g.strokeStyle = HALO;
+        const n = this.byId.get(nid)!;
+        const touch = n.id === this.hovered || n.id === this.selected;
+        g.font = fontFor(n.r);
+        g.lineWidth = 3.5;
+        g.strokeStyle = rgba(T.halo, 0.92);
         g.strokeText(n.title, c.x, c.y);
-        g.fillStyle = LABEL_INK;
+        g.fillStyle = rgba(touch || n.r >= 9 ? T.ink : T.inkSoft, 1);
         g.fillText(n.title, c.x, c.y);
         this.lastLabels.push({ id: n.id, x: c.x, y: c.y, w: c.w, h: c.h });
       }
@@ -1304,7 +1580,7 @@ export class BrainEngine {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (this.still) ctx.drawImage(this.still, 0, 0);
     else {
-      ctx.fillStyle = BG;
+      ctx.fillStyle = rgba(this.tone.canvas, 1);
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
     if (!this.pulses.length && !this.flashUntil.size) return;
@@ -1319,7 +1595,7 @@ export class BrainEngine {
       const f = (until - now) / 700;
       ctx.globalAlpha = f * 0.9;
       const fs = n.r * 7;
-      ctx.drawImage(this.sprite('#ffffff'), n.x - fs / 2, n.y - fs / 2, fs, fs);
+      ctx.drawImage(this.sprite(this.tone.dark ? this.tone.bead : this.rgbOf(n.colour)), n.x - fs / 2, n.y - fs / 2, fs, fs);
     }
     ctx.globalAlpha = 1;
     // The pulses themselves: bright beads running down the curves.
@@ -1331,9 +1607,9 @@ export class BrainEngine {
       const y = u * u * p.ay + 2 * u * t * p.cy + t * t * p.by;
       const s = (p.faint ? 11 : 13) * (0.7 + 0.3 * Math.sin(t * Math.PI));
       ctx.globalAlpha = p.faint ? 0.65 : 0.95;
-      ctx.drawImage(this.sprite(p.colour), x - s / 2, y - s / 2, s, s);
+      ctx.drawImage(this.sprite(this.rgbOf(p.colour)), x - s / 2, y - s / 2, s, s);
       ctx.globalAlpha = p.faint ? 0.75 : 1;
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = rgba(this.tone.bead, 1);
       ctx.beginPath();
       ctx.arc(x, y, (p.faint ? 1.7 : 2.1) / Math.sqrt(k), 0, Math.PI * 2);
       ctx.fill();

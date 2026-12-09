@@ -1,0 +1,62 @@
+/* 3.1 links3 (10 Dec 2026): CalDAV calendars in Settings, Today's question and risk rows' menus, a note's canvases and
+   template in its context, live task cards on a canvas. Tokens only. */
+
+/* ── CalDAV calendars (Settings › Home cards › Calendars) ─────────────────────────────────────────────────────────── */
+.cd-body { gap: var(--space-3); }
+.cd-accounts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.cd-account {
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--r-3); background: var(--bg-soft);
+}
+.cd-account-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.cd-badge {
+  display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; flex: none;
+  border-radius: var(--r-2); background: var(--tone-meet-soft, var(--bg-hover)); color: var(--tone-meet);
+}
+.cd-where { font-weight: 600; color: var(--text-strong); font-size: var(--fs-md); }
+.cd-cals { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-1) var(--space-3); }
+.cd-cal { display: flex; align-items: center; gap: var(--space-2); min-height: 2rem; padding: 0 var(--space-1); border-radius: var(--r-2); }
+.cd-cal.is-off .cd-name { color: var(--text-faint); }
+.cd-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; flex: none; background: var(--cd-dot, var(--tone-meet)); }
+.cd-name { flex: 1; min-width: 0; overflow-wrap: break-word; color: var(--text-strong); font-size: var(--fs-small); }
+.cd-check { display: flex; align-items: center; gap: var(--space-2); width: 100%; cursor: pointer; }
+.cd-form {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); min-width: 0;
+  padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--r-3); background: var(--bg-soft);
+}
+.cd-form > .cd-field:first-child, .cd-form > .cd-form-go { grid-column: 1 / -1; }
+.cd-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.cd-field > span { font-size: var(--fs-caption); color: var(--text-muted); font-weight: 600; }
+.cd-field .setting-input { width: 100%; }
+.cd-form-go { display: flex; align-items: center; gap: var(--space-2); }
+.cd-pick { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--r-3); background: var(--bg-soft); }
+.cd-pick-head { margin: 0; font-size: var(--fs-small); color: var(--text-muted); }
+
+/* ── A note's context: the canvases it sits on, the template it came from ─────────────────────────────────────── */
+.nv-sits .nv-sits-row { width: 100%; }
+.nv-sits .nv-sits-row > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: break-word; text-align: left; }
+.nv-sits-act { color: var(--accent); font-size: var(--fs-caption); font-weight: 600; flex: none; }
+.nv-sits-row:hover .nv-sits-act { text-decoration: underline; }
+
+/* ── Live task cards on a canvas ──────────────────────────────────────────────────────────────────────────────── */
+.tc-card { display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-2); min-height: 100%; padding: var(--space-1) var(--space-1) 0; }
+/* 3.1 final (10 Dec 2026): the task's whole words show (no clamp, t207); a long task in a small card scrolls in it
+   instead of being cut off. */
+.canvas-card-body.is-bound:has(> .tc-card) { overflow: auto; }
+.tc-top { display: flex; align-items: flex-start; gap: var(--space-2); }
+.tc-check { flex: none; margin-top: var(--space-0); }
+.tc-words { min-width: 0; font-size: var(--fs-body); line-height: 1.35; color: var(--text-strong); font-weight: 600; overflow-wrap: break-word; }
+.tc-card.is-done .tc-words { color: var(--text-faint); text-decoration: line-through; font-weight: 500; }
+.tc-card.is-gone .tc-words { color: var(--text-faint); }
+.tc-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+.tc-note {
+  display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; max-width: 60%; padding: var(--space-0) var(--space-1);
+  border: 0; border-radius: var(--r-1); background: none; color: var(--accent); font: inherit; font-size: var(--fs-caption); cursor: pointer;
+}
+.tc-note > span { min-width: 0; overflow-wrap: break-word; text-align: start; }
+.tc-note:hover { background: var(--bg-hover); text-decoration: underline; }
+.tc-chip { padding: var(--space-0) var(--space-1); border-radius: var(--r-1); background: var(--bg-soft); color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; }
+.tc-chip.is-late { color: var(--tone-late); }
+.tc-chip.is-gone { color: var(--tone-risk); }
+.tc-kind { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-0); color: var(--text-faint); font-size: var(--fs-xs); }
+

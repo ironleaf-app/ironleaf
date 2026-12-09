@@ -171,7 +171,9 @@ const seed = () => {
   });
   write(path.join(vaultDir, '.neuralvault', 'plugins', 'example', 'manifest.json'), '{"id":"example"}');
   // The second PC's marker, still on 10.1.2, opened the vault last night (fresh: the records move waits).
-  write(path.join(vaultDir, '.neuralvault', 'pcs', `${OTHER_PC}.json`), { id: OTHER_PC, name: "Sam's Laptop", at: '2026-11-04T21:30:00.000Z', version: '10.1.2' });
+  // 3.1 (10 Dec 2026): the move judges "fresh" (30 days) against the real clock, so a fixed 4 Nov stamp rotted
+  // into a stale PC that no longer blocks; "last night" is now measured from today.
+  write(path.join(vaultDir, '.neuralvault', 'pcs', `${OTHER_PC}.json`), { id: OTHER_PC, name: "Sam's Laptop", at: new Date(Date.now() - 11 * 3600000).toISOString(), version: '10.1.2' });
   // One brand kit, one colour, no fonts: the 10.1.2 single-brand shape (no brands/brandDefault keys).
   write(path.join(vaultDir, 'Assets', 'assets.json'), {
     version: 1, assets: {}, collections: [],

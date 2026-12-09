@@ -53,3 +53,30 @@ Marks other apps add — done (`✅ 2026-10-20`), scheduled (`⏳`), start (`�
 - A task with a day can become a reminder: its due mark becomes the reminders' own `⏰ 2026-10-24 15:00` (9:00 am when no
   time was written), and Ironleaf reminds you then.
 - Overdue tasks and the ones due today and this week show on Today under Due.
+
+## Planning marks (3.1)
+
+A task line can carry a few more marks, written in the common community task format so a note reads the same in other
+apps (src/shared/task-plan.ts):
+
+| Mark | Meaning |
+| --- | --- |
+| `🔁 every week` | Repeats. Also `every weekday`, `every 2 days`, `every Monday`, `every month on the 1st`, and `… when done` to count from the day it is ticked. Ticking it writes the next one on the line above with its days moved on, and marks this one `✅ <today>`. Undo takes the next one away again. |
+| `🛫 2026-12-20` | Starts that day: kept off Today and Late until then (Tasks shows it under Starts later). |
+| `⏳ 2026-12-09` | Planned for that day. Plan my day writes it; a task planned for today shows under Today even with no due day. |
+| `#someday` | Some day, not now: kept off Today. Tasks has a Someday chip. |
+| `⏱ 45m` | A rough length (`1h`, `1h30m`). Plan my day adds them up and says when the day is too full. |
+| `[spent:: 25m]` | Time spent. The focus timer adds to it when it ends or is stopped. |
+
+Quick capture reads a repeat in plain words: "Water the plants every Monday" becomes `Water the plants 🔁 every Monday`.
+
+A task row's menu (Tasks, and the ⋯ on Today's rows) has Plan for today, Someday, Starts on…, Repeat…, How long… and
+Start focus. Tasks filters by priority (⏫ 🔼 🔽) as well.
+
+**Plan my day** and **Shut down** sit in Today's header (and the command list). Plan my day offers late, due, planned,
+Someday and loose tasks to tick for today, each with a rough length, and lays the day out as time blocks from now.
+Shut down ticks what got done and moves the rest to tomorrow or Someday.
+
+**Find tasks in this note** (command list; on a selection it reads only the selection) and **Find tasks in pasted
+text** list the jobs the words hold, each to keep, change or drop before any is written under a `## Tasks` heading.
+"Ask AI for more" adds what the assistant finds, unticked.

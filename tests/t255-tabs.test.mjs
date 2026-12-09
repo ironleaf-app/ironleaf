@@ -507,7 +507,9 @@ test('a person’s tabs walk: Overview, counts, whole lists, Back and memory', {
   await h.browser.ev(`document.querySelector('.w2b-person [data-tab="overview"]')?.click()`);
   await sleep(800);
   const blocks = await h.browser.ev(`[...document.querySelectorAll('#pp-panel-overview .pj-ov-block')].map((el) => el.getAttribute('aria-label')).join(',')`);
-  assert.equal(blocks, 'You owe,Owes you,Projects,Latest timeline', 'the Overview reads its four blocks');
+  // 3.1 (10 Dec 2026): 3.1 links #15 added the decisions a person made or owns (five, no All link) between Projects and
+  // the timeline; this person owns decisions in the seeded vault, so the Overview reads five blocks.
+  assert.equal(blocks, 'You owe,Owes you,Projects,Decisions,Latest timeline', 'the Overview reads its five blocks');
   const alls = await h.browser.ev(`[...document.querySelectorAll('#pp-panel-overview .pj-ov-all')].map((el) => ({ t: el.innerText.replace(/\\s+/g, ' ').trim(), icon: !!el.querySelector('svg') }))`);
   assert.equal(alls.length, 3, `the three full blocks end in their tabs (${alls.map((a) => a.t).join(' | ')})`);
   for (const a of alls) {
@@ -842,13 +844,20 @@ test('t261 head: as compact as the content, faces never touching', { timeout: 30
     const r = (s) => document.querySelector(s)?.getBoundingClientRect();
     const hero = r('.pj-page .nv-hero'), psub = r('.pj-page .nv-hero .w2a-psub');
     const faces = [...document.querySelectorAll('button.avatars.w2a-ava i')].map((el) => { const b = el.getBoundingClientRect(); return { x: b.x, w: b.width }; });
-    return { heroH: Math.round(hero.height), psubH: Math.round(psub.height), bot: Math.round(hero.bottom - psub.bottom), faces };
+    // 3.1 (10 Dec 2026): the 3.1 hero (data-look='31') carries the next step and the pulse tiles under the summary, so
+    // the card ends with its last piece, not the summary; the pieces stand one under the other with no dead line.
+    const parts = [...document.querySelectorAll('.pj-page .nv-hero > *, .pj-page .nv-hero .pj-hero-words > *')].map((el) => el.getBoundingClientRect()).filter((b) => b.width > 2 && b.height > 2).sort((a, b) => a.top - b.top);
+    let gap = 0;
+    for (let i = 1; i < parts.length; i++) gap = Math.max(gap, parts[i].top - Math.max(...parts.slice(0, i).map((b) => b.bottom)));
+    const last = Math.max(...parts.map((b) => b.bottom)), first = Math.min(...parts.map((b) => b.top));
+    return { heroH: Math.round(hero.height), psubH: Math.round(psub.height), bot: Math.round(hero.bottom - last), top: Math.round(first - hero.top), gap: Math.round(gap), faces };
   })()`);
   // The head stood ~180px with empty space below the summary (the hidden pencil's own line); now the
   // summary reads on one line and the card ends with it.
   assert.ok(head.psubH < 34, `the summary stands on its own line, no dead line under it (${head.psubH}px)`);
-  assert.ok(head.bot <= 20, `the card ends with the summary (${head.bot}px under it)`);
-  assert.ok(head.heroH <= 125, `the head is as compact as the content needs (${head.heroH}px, was ~139)`);
+  assert.ok(head.bot <= 36, `the card ends with its last piece, its padding only (${head.bot}px under it)`);
+  assert.ok(head.gap <= 24, `no dead line between the head's pieces (${head.gap}px at most)`);
+  assert.ok(head.top <= 36, `the card starts with its title, its padding only (${head.top}px above it)`);
   // BM DL PN overlapped so the first read "BN"; now whole faces stand apart (the t208 rule, live here too).
   assert.ok(head.faces.length >= 3, 'faces stand to judge');
   for (let i = 1; i < head.faces.length; i++) {

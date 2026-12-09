@@ -6,11 +6,16 @@
 import type { VaultIndex } from './indexer';
 import { inFolder } from '../shared/paths';
 import { parseReminderLine, rollReminder, setTicked } from '../shared/reminders';
-import { gatherTasks, isPersonNote, knownPeople, locateAnyTask, parseTaskLine, setTaskDue, setTaskRest, taskFacets, taskToReminder, type TaskFacets, type VaultTask } from '../shared/tasks';
+import { gatherTasks, isPersonNote, knownPeople, locateAnyTask, parseTaskLine, setTaskDue, setTaskMark, setTaskRest, taskFacets, taskToReminder, type TaskFacets, type VaultTask } from '../shared/tasks';
 import { isMeetingNote } from '../shared/meetings';
+import { parentNowComplete, scanTaskIds, setTaskIds, type TaskIdInfo } from '../shared/task-deps';
 import { isIsoDay, isoOf } from '../shared/hub';
 import { splitLineIdentity } from '../shared/one-task';
 import { mergeGroups, sourceKindOf, sourceOf, type MergeRow } from '../shared/unified-tasks';
+import { repeatTick } from './task-repeat';
+import { addSpent, minutesWords, readMinutes, setLength, setRepeat, setScheduled, setSomeday, setStart } from '../shared/task-plan';
+
+export type PlanOp = 'scheduled' | 'start' | 'someday' | 'repeat' | 'length' | 'spent';
 import { cascadeForLine, isDormantOwned, keptProjectContents, projectLive } from './one-task';
 
 export interface TasksHost {
@@ -25,6 +30,9 @@ export interface TasksHost {
 export interface TasksView {
   /** Today, YYYY-MM-DD (the window's "today" is the PC's). */
   today: string;
+  /** 3.1 wave B (#5): every task id (🆔 and block ids on task lines) with whether it is done, so the window can say
+   *  what a task waits on. */
+  ids?: [string, TaskIdInfo][];
   tasks: VaultTask[];
   facets: TaskFacets;
   /** People the vault knows (5 Nov 2026, u3 moving-in: the one owner confidence, as DueView.known). */
@@ -34,7 +42,24 @@ export interface TasksView {
 export class TasksService {
   private cache: { generation: number; templates: string; day: string; view: TasksView } | null = null;
 
-  constructor(private host: TasksHost) {}
+  private idCache: { generation: number; map: Map<string, TaskIdInfo> } | null = null;
+
+  constructor(private host: TasksHost) {
+    // Which tasks are still open, by id (3.1 wave B, #5): heldBack reads it so a waiting task stays off Today.
+    setTaskIds(() => this.taskIds());
+  }
+
+  /** Every task id in the notes, kept until a note changes. */
+  taskIds(): Map<string, TaskIdInfo> {
+    const index = this.host.index;
+    const generation = index.generation();
+    if (this.idCache?.generation === generation) return this.idCache.map;
+    // Project texts from the one kept map (read once a generation, shared with Today and the list).
+    const kept = keptProjectContents(index);
+    const map = scanTaskIds(index.allMeta().map((m) => ({ path: m.path, content: kept.get(m.path) ?? index.content(m.path) ?? '' })));
+    this.idCache = { generation, map };
+    return map;
+  }
 
   private now(): number {
     return this.host.now?.() ?? Date.now();
@@ -106,7 +131,7 @@ export class TasksService {
     // Project texts from the one kept map (p18-big-vault: read once a generation, shared with Today); meetings
     // and the rest read as before.
     const kept = keptProjectContents(index);
-    const view: TasksView = { today, tasks, facets: taskFacets(tasks, today, nameOf), known: knownPeople(index.allMeta(), (p) => kept.get(p) ?? index.content(p)) };
+    const view: TasksView = { today, ids: [...this.taskIds()], tasks, facets: taskFacets(tasks, today, nameOf), known: knownPeople(index.allMeta(), (p) => kept.get(p) ?? index.content(p)) };
     this.cache = { generation, templates, day: today, view };
     return view;
   }
@@ -132,7 +157,11 @@ export class TasksService {
   /** A task ticked (or unticked, for Undo) in its note. A repeating reminder ticked moves on to its next time instead.
    *  One task, one row: a plain tick also sets its matching steps and lines in its project (one change: Undo takes
    *  them all back). */
-  async tick(path: string, line: number, text: string, done: boolean): Promise<{ words: string; line: string }> {
+  async tick(path: string, line: number, text: string, done: boolean): Promise<{ words: string; line: string; parent?: { line: number; text: string; words: string } }> {
+    const today = isoOf(this.now());
+    // 3.1 (9 Dec 2026): a repeating task (🔁) ticked writes its next one above it; Undo takes that one away again.
+    const repeat = await repeatTick(this.host, path, line, text, done, today);
+    if (repeat) return repeat;
     const at = this.locate(path, line, text);
     const old = at.lines[at.n];
     let next: string;
@@ -150,7 +179,16 @@ export class TasksService {
       if (cascade.project) await this.host.write(cascade.project.path, cascade.project.after);
       for (const f of cascade.notes) await this.host.write(f.path, f.after);
     }
-    return { words: done ? (reminder?.repeat ? 'Done. It comes back next time.' : 'Done.') : 'Not done.', line: next };
+    // 3.1 wave B (#5): that was the last open part of its parent: say so, so the window can offer to tick it.
+    let parent: { line: number; text: string; words: string } | undefined;
+    if (done) {
+      const after = this.host.index.content(path) ?? at.lines.join(at.eol);
+      const p = parentNowComplete(after, at.n);
+      const pl = p === null ? undefined : after.split(/\r?\n/)[p];
+      const pt = pl ? parseTaskLine(pl, new Date(this.now())) : null;
+      if (p !== null && pt) parent = { line: p, text: pt.text, words: pt.words };
+    }
+    return { words: done ? (reminder?.repeat ? 'Done. It comes back next time.' : 'Done.') : 'Not done.', line: next, ...(parent ? { parent } : {}) };
   }
 
   /** A task's due day set (or taken off) in the one plain way: "📅 2026-10-24", with a time when given. */
@@ -171,6 +209,57 @@ export class TasksService {
     if (next === old) throw new Error('That change keeps nothing to show. Give it some words.');
     await this.replace(path, at, next);
     return { words: 'Changed.', line: next };
+  }
+
+  /** 3.1 (9 Dec 2026, src/shared/task-plan.ts): a task's planning marks changed on its line: planned for a day (⏳),
+   *  a start day (🛫), Someday, a repeat (🔁), a rough length (⏱) or time spent added. */
+  async plan(path: string, line: number, text: string, op: PlanOp, value: string | number | boolean | null): Promise<{ words: string; line: string }> {
+    const at = this.locate(path, line, text);
+    const old = at.lines[at.n];
+    const day = (v: unknown) => (v === null || v === '' ? null : isIsoDay(v) ? v : undefined);
+    let next = old;
+    let words = 'Changed.';
+    if (op === 'scheduled') {
+      const d = day(value);
+      if (d === undefined) throw new Error('That isn’t a real day.');
+      next = setScheduled(old, d);
+      words = d ? (d === isoOf(this.now()) ? 'Planned for today.' : 'Planned.') : 'Taken off the plan.';
+    } else if (op === 'start') {
+      const d = day(value);
+      if (d === undefined) throw new Error('That isn’t a real day.');
+      next = setStart(old, d);
+      words = d ? 'It stays out of Today until then.' : 'Start day taken off.';
+    } else if (op === 'someday') {
+      next = setSomeday(old, !!value);
+      words = value ? 'Moved to Someday.' : 'Back from Someday.';
+    } else if (op === 'repeat') {
+      const w = typeof value === 'string' ? value : null;
+      next = setRepeat(old, w);
+      if (w && next === old && !old.includes(`🔁 ${w}`)) throw new Error('That isn’t a repeat Ironleaf reads. Try “every week” or “every month on the 1st”.');
+      words = w ? `Repeats ${w}.` : 'It no longer repeats.';
+    } else if (op === 'length') {
+      const m = typeof value === 'number' ? value : typeof value === 'string' ? readMinutes(value) : null;
+      if (value !== null && value !== '' && !m) throw new Error('Say a length like 30m, 1h or 1h30m.');
+      next = setLength(old, m);
+      words = m ? `About ${minutesWords(m)}.` : 'Length taken off.';
+    } else if (op === 'spent') {
+      const m = Number(value);
+      if (!(m >= 1)) return { words: 'Nothing to add.', line: old };
+      next = addSpent(old, m);
+      words = `${minutesWords(m)} added to its time.`;
+    } else throw new Error('Which change?');
+    await this.replace(path, at, next);
+    return { words, line: next };
+  }
+
+  /** A task's box set from the Board (3.1): doing ("[/]") or back to do; done goes through tick (its project too). */
+  async mark(path: string, line: number, text: string, mark: ' ' | '/' | 'x'): Promise<{ words: string; line: string }> {
+    if (mark === 'x') return this.tick(path, line, text, true);
+    const at = this.locate(path, line, text);
+    const old = at.lines[at.n];
+    const next = setTaskMark(old, mark);
+    await this.replace(path, at, next);
+    return { words: mark === '/' ? 'Started.' : 'Back to do.', line: next };
   }
 
   /** A task with a day made a reminder at its time (9:00 am when it has none). */

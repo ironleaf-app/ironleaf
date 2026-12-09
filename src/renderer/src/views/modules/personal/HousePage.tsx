@@ -14,6 +14,8 @@ import { Icon, type IconName } from '../../../components/Icon';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { fileUrl } from '../../../lib/resolve';
 import * as A from '../../../state/actions';
+import { peek } from '../../../state/peek';
+import { openPeopleFrom } from '../../../components/LinkParts';
 import { openModule, partOfTab, useModules } from '../../../state/modules';
 import { ApplianceDetail, HouseOverview, HouseRoom, appliancePathOf, housePlace, roomOfTab } from '../w3b/House87';
 import { useApp } from '../../../state/store';
@@ -471,7 +473,7 @@ function HousePart({ m, canEdit }: { m: HouseView; canEdit: boolean }) {
               <Inline value={h.movedIn ?? ''} shown={h.movedIn ? dayText(h.movedIn) : undefined} label="Moved in" kind="date" canEdit={canEdit} onSave={prop('moved_in')} />
             </Fact>
             <Fact label={h.ownership === 'Renting' ? 'Agent' : 'Contact'}>
-              <Inline value={h.contact} label="Landlord or agent" kind="choice" options={['', ...m.people]} placeholder="Choose someone" canEdit={canEdit} onSave={prop('contact')} />
+              <Inline value={h.contact} label="Landlord or agent" kind="choice" options={['', ...m.people]} placeholder="Choose someone" canEdit={canEdit} onSave={prop('contact')} open={(e) => openPeopleFrom(h.contact, e)} />
             </Fact>
           </div>
         </Card>
@@ -606,7 +608,7 @@ function AppliancePage({ a, m, canEdit }: { a: Appliance; m: HouseView; canEdit:
               <Inline value={a.price !== null ? String(a.price) : ''} shown={a.price !== null ? money(a.price, m.currency) : undefined} label="Price" kind="number" canEdit={canEdit} onSave={prop('price')} />
             </Fact>
             <Fact label="Bought from">
-              <Inline value={a.supplier} label="Bought from" canEdit={canEdit} onSave={prop('supplier')} />
+              <Inline value={a.supplier} label="Bought from" canEdit={canEdit} onSave={prop('supplier')} open={(e) => peek({ type: 'org', name: a.supplier }, { where: A.whereOf(e) })} />
             </Fact>
             <Fact label="Warranty">
               <Inline value={a.warranty ?? ''} shown={a.warranty ? <>{dayText(a.warranty)} {a.warrantyState && <Pill tone={warrantyTone(a)}>{a.warrantyState === 'Under warranty' ? 'Under warranty' : a.warrantyState === 'Out of warranty' ? 'Ended' : 'Ends soon'}</Pill>}</> : undefined} label="Warranty ends" kind="date" canEdit={canEdit} onSave={prop('warranty')} />
@@ -672,13 +674,13 @@ function JobPage({ j, m, canEdit }: { j: Job; m: HouseView; canEdit: boolean }) 
               <Inline value={j.lastDone ?? ''} shown={j.lastDone ? dayText(j.lastDone) : undefined} label="Last done" kind="date" canEdit={canEdit} onSave={prop('last_done')} />
             </Fact>
             <Fact label="Appliance">
-              <Inline value={j.appliance} label="Appliance" kind="choice" options={['', ...m.appliances.map((a) => a.name)]} canEdit={canEdit} onSave={prop('appliance')} />
+              <Inline value={j.appliance} label="Appliance" kind="choice" options={['', ...m.appliances.map((a) => a.name)]} canEdit={canEdit} onSave={prop('appliance')} open={() => { const ap = m.appliances.find((a) => a.name.toLowerCase() === j.appliance.toLowerCase()); if (ap) openAppliance(ap.path); }} />
             </Fact>
             <Fact label="Room">
               <Inline value={j.room} label="Room" canEdit={canEdit} onSave={prop('room')} />
             </Fact>
             <Fact label="Who">
-              <Inline value={j.who} label="Who does it" canEdit={canEdit} onSave={prop('who')} />
+              <Inline value={j.who} label="Who does it" canEdit={canEdit} onSave={prop('who')} open={(e) => openPeopleFrom(j.who, e)} />
             </Fact>
             <Fact label="Usual cost">
               <Inline value={j.cost !== null ? String(j.cost) : ''} shown={j.cost !== null ? money(j.cost, m.currency) : undefined} label="Usual cost" kind="number" canEdit={canEdit} onSave={prop('cost')} />

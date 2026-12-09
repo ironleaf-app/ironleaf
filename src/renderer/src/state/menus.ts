@@ -1,5 +1,6 @@
 // The menus for a file or folder (in the file list, on tabs, in a note's ⋯ menu): the same choices everywhere.
 
+import { POPOUT, canPopOut, popOut } from '../lib/popout';
 import { isDocPath } from '../lib/docPath';
 import { addQuietFolder, isQuietFolder, isQuietPath, removeQuietFolder } from '../../../shared/fewer-folders';
 import { INBOX_FOLDER } from '../../../shared/inbox';
@@ -22,6 +23,7 @@ import { openModal } from './modals';
 import { getNoteTypes } from './noteTypes';
 import { getState, prefs, savePrefs, showError, toast } from './store';
 import * as W from './workspace';
+import { dayBeside, dayOfNote } from '../lib/openRules';
 import { newNoteFromTemplate, saveAsTemplate } from './templates';
 
 import { levelMenuEntry } from '../components/LevelPicker';
@@ -182,6 +184,7 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
   const ctxShown = rightShown() !== 'docked';
   const viewSub: MenuItem[] = [
     ...(ctxShown ? [{ label: ctxOpen ? 'Hide the context panel' : 'Show the context panel', icon: 'sidebarRight', run: () => window.dispatchEvent(new CustomEvent('nv-context-toggle')) }] as MenuItem[] : []),
+    { label: 'Focus writing', icon: 'pencil', checked: prefs().focusWriting, run: () => void import('./commands').then((c) => c.runCommand('focus-writing')) },
     { label: 'Present as slides', icon: 'present', run: () => openModal({ kind: 'slides', path }) },
     ...(isDoc
       ? ([
@@ -235,7 +238,7 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
     { separator: true },
     ...sendItems(path),
     { label: 'Publish as a website…', icon: 'globe', run: () => openModal({ kind: 'publish', source: { kind: 'page', path } }) },
-    ...(isDaily ? [{ label: 'Yesterday', icon: 'back' as const, run: () => void A.openDailyOffset(-1) } as MenuItem, { label: 'Tomorrow', icon: 'forward' as const, run: () => void A.openDailyOffset(1) } as MenuItem] : []),
+    ...(isDaily ? dailyWalk(path, entry?.title ?? A.titleOf(path)) : []),
     ...(isProject ? [{ label: 'Project page', icon: 'layers' as const, run: () => setWorkspace((ws) => W.updateTab(ws, tab.id, { mode: 'page' })) } as MenuItem] : []),
     ...(canDictate ? [{ label: 'Dictate', icon: 'mic' as const, disabled: !canEdit || mode === 'reading', run: () => void import('./commands').then((c) => c.runCommand('dictate')) } as MenuItem] : []),
     { label: 'View', icon: 'eye', submenu: viewSub },
@@ -275,6 +278,8 @@ export function tabMenu(tab: W.TabState): MenuItem[] {
     { label: tab.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => setWorkspace((ws) => W.updateTab(ws, tab.id, { pinned: !tab.pinned })) },
     { label: 'Split right', icon: 'splitRight', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'row')) },
     { label: 'Split down', icon: 'splitDown', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'column')) },
+    /* wave C: the page in its own window (lib/popout.ts). */
+    ...(canPopOut(tab) && !POPOUT ? [{ label: 'Open in a new window', icon: 'external', run: () => popOut(tab) } as MenuItem] : []),
     ...(tab.path
       ? [
           { separator: true } as MenuItem,
@@ -282,5 +287,19 @@ export function tabMenu(tab: W.TabState): MenuItem[] {
           { label: 'Copy its path', icon: 'copy', run: () => void A.copyPath(tab.path!) } as MenuItem,
         ]
       : []),
+  ];
+}
+
+/** A daily note's walk (3.1 links): Yesterday and Tomorrow count from the note's own day, never from today (on the
+ *  3 Dec note, Yesterday is 2 Dec), and the day opens in Today with its meetings and what was due. */
+function dailyWalk(path: string, title: string): MenuItem[] {
+  const day = dayOfNote(title, path);
+  if (!day) return [{ label: 'Yesterday', icon: 'back', run: () => void A.openDailyOffset(-1) }, { label: 'Tomorrow', icon: 'forward', run: () => void A.openDailyOffset(1) }];
+  const before = dayBeside(day, -1);
+  const after = dayBeside(day, 1);
+  return [
+    ...(before ? [{ label: 'Yesterday', icon: 'back', run: () => void A.openDailyFor(before) } as MenuItem] : []),
+    ...(after ? [{ label: 'Tomorrow', icon: 'forward', run: () => void A.openDailyFor(after) } as MenuItem] : []),
+    { label: 'Open this day in Today', icon: 'calendar', run: () => A.openDay(day) },
   ];
 }

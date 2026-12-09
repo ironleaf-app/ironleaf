@@ -18,7 +18,7 @@
    primary actions, the coral gem as the one accent (words in it stay readable by the accent-text rule below), and the
    soft Selected fill where something is. The same look in the former host app (native-runtime/plugins/desktop/look.css
    there). */
-:root[data-theme='light'][data-palette='honey'] {
+.look-mini[data-mini-palette='honey'], :root[data-theme='light'][data-palette='honey'] {
   --bg: #ffffff;
   --bg-side: #f2f4f7;
   --bg-soft: #f6f8fa;
@@ -76,7 +76,7 @@
   --overlay: rgba(0, 0, 0, 0.45);
 }
 
-:root[data-theme='light'][data-palette='bright'] {
+.look-mini[data-mini-palette='bright'], :root[data-theme='light'][data-palette='bright'] {
   --bg: #ffffff;
   --bg-side: #f5f7fa;
   --bg-raised: #ffffff;
@@ -99,7 +99,7 @@
   --overlay: rgba(20, 23, 28, 0.24);
 }
 
-:root[data-theme='light'][data-palette='sky'] {
+.look-mini[data-mini-palette='sky'], :root[data-theme='light'][data-palette='sky'] {
   --bg: #fbfdff;
   --bg-side: #eaf3fd;
   --bg-raised: #ffffff;
@@ -122,7 +122,7 @@
   --overlay: rgba(16, 32, 51, 0.24);
 }
 
-:root[data-theme='light'][data-palette='mint'] {
+.look-mini[data-mini-palette='mint'], :root[data-theme='light'][data-palette='mint'] {
   --bg: #fbfefc;
   --bg-side: #e8f6ee;
   --bg-raised: #ffffff;
@@ -145,7 +145,7 @@
   --overlay: rgba(16, 32, 26, 0.24);
 }
 
-:root[data-theme='light'][data-palette='lavender'] {
+.look-mini[data-mini-palette='lavender'], :root[data-theme='light'][data-palette='lavender'] {
   --bg: #fcfbff;
   --bg-side: #efebfd;
   --bg-raised: #ffffff;
@@ -168,7 +168,7 @@
   --overlay: rgba(26, 22, 48, 0.24);
 }
 
-:root[data-theme='light'][data-palette='blush'] {
+.look-mini[data-mini-palette='blush'], :root[data-theme='light'][data-palette='blush'] {
   --bg: #fffbfb;
   --bg-side: #fcecef;
   --bg-raised: #ffffff;
@@ -191,7 +191,7 @@
   --overlay: rgba(37, 21, 26, 0.24);
 }
 
-:root[data-theme='light'][data-palette='sunny'] {
+.look-mini[data-mini-palette='sunny'], :root[data-theme='light'][data-palette='sunny'] {
   --bg: #fffefa;
   --bg-side: #fdf5dc;
   --bg-raised: #ffffff;
@@ -214,7 +214,7 @@
   --overlay: rgba(34, 28, 12, 0.24);
 }
 
-:root[data-theme='light'][data-palette='paper'] {
+.look-mini[data-mini-palette='paper'], :root[data-theme='light'][data-palette='paper'] {
   --bg: #faf9f5;
   --bg-side: #f3f1ea;
   --bg-raised: #ffffff;
@@ -237,7 +237,7 @@
   --overlay: rgba(31,30,29, 0.24);
 }
 
-:root[data-theme='light'][data-palette='ocean'] {
+.look-mini[data-mini-palette='ocean'], :root[data-theme='light'][data-palette='ocean'] {
   --bg: #f6fafd;
   --bg-side: #dfeaf7;
   --bg-raised: #ffffff;
@@ -260,7 +260,7 @@
   --overlay: rgba(13,31,51, 0.24);
 }
 
-:root[data-theme='light'][data-palette='lagoon'] {
+.look-mini[data-mini-palette='lagoon'], :root[data-theme='light'][data-palette='lagoon'] {
   --bg: #f5fbf9;
   --bg-side: #d8ece6;
   --bg-raised: #ffffff;
@@ -283,7 +283,7 @@
   --overlay: rgba(11,35,32, 0.24);
 }
 
-:root[data-theme='light'][data-palette='forest'] {
+.look-mini[data-mini-palette='forest'], :root[data-theme='light'][data-palette='forest'] {
   --bg: #f5faf6;
   --bg-side: #d9e9dc;
   --bg-raised: #ffffff;
@@ -306,7 +306,7 @@
   --overlay: rgba(14,32,24, 0.24);
 }
 
-:root[data-theme='light'][data-palette='rose'] {
+.look-mini[data-mini-palette='rose'], :root[data-theme='light'][data-palette='rose'] {
   --bg: #fef8f9;
   --bg-side: #f5dade;
   --bg-raised: #ffffff;
@@ -329,7 +329,7 @@
   --overlay: rgba(43,17,24, 0.24);
 }
 
-:root[data-theme='light'][data-palette='cocoa'] {
+.look-mini[data-mini-palette='cocoa'], :root[data-theme='light'][data-palette='cocoa'] {
   --bg: #fbf8f4;
   --bg-side: #eadfcf;
   --bg-raised: #ffffff;
@@ -352,7 +352,7 @@
   --overlay: rgba(36,26,18, 0.24);
 }
 
-:root[data-theme='light'][data-palette='dusk'] {
+.look-mini[data-mini-palette='dusk'], :root[data-theme='light'][data-palette='dusk'] {
   --bg: #f7f8fb;
   --bg-side: #e1e5ef;
   --bg-raised: #ffffff;
@@ -465,4 +465,449 @@
   --cover-sky: #2b3442;
   --cover-dusk: #352f41;
   --cover-stone: #35342f;
+}
+
+/* 3.1 role tones (9 Dec 2026, styles/premium-31.css): what kind of attention a number or a card wants.
+   The pulse set is drawn on the dark day banner in both themes; the glass is its tiles. */
+:root {
+  --tone-late: #c4472f;
+  --tone-due: #b07a0e;
+  --tone-risk: #c26a14;
+  --tone-meet: #2b7cb8;
+  --tone-wait: #6f58c9;
+  --tone-ok: #3f9a68;
+  --tone-note: #4a8f6a;
+  --pulse-late: #ffb4a2;
+  --pulse-due: #ffe08a;
+  --pulse-risk: #ffcf8a;
+  --pulse-meet: #a9e5ff;
+  --pulse-wait: #d6ccff;
+  --pulse-glass: rgba(255, 255, 255, .07);
+  --pulse-glass-hover: rgba(255, 255, 255, .13);
+  --pulse-edge: rgba(255, 255, 255, .12);
+  --pulse-edge-hover: rgba(255, 255, 255, .22);
+  --hero-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 18px 40px -24px rgba(9, 30, 20, .55);
+  --card-31-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px -16px rgba(16, 24, 40, .18);
+}
+:root[data-theme='dark'] {
+  --tone-late: #ec8a75;
+  --tone-due: #e0b45a;
+  --tone-risk: #e69a55;
+  --tone-meet: #79bdf0;
+  --tone-wait: #ad9cf2;
+  --tone-ok: #86c99c;
+  --tone-note: #86c99c;
+  --card-31-shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 28px -18px rgba(0, 0, 0, .7);
+}
+
+/* 3.1 project tones (9 Dec 2026, styles/premium-31-project.css): the done ring on the project hero, and the
+   meeting and dashboard tints. */
+:root {
+  --pulse-ok: #a8e6bf;
+  --tone-meet-soft: #e8f1f9;
+  --tone-note-soft: #eaf4ee;
+}
+:root[data-theme='dark'] {
+  --pulse-ok: #a8e6bf;
+  --tone-meet-soft: #1c2a36;
+  --tone-note-soft: #1b2a22;
+}
+
+/* 3.1 notes tones (9 Dec 2026, styles/premium-31-notes.css): the note page, the Notes list and focus writing. Drawn
+   from the palette's own accent and ink, so every palette and the dark theme follow. */
+:root {
+  --notes-edge: color-mix(in oklab, var(--border) 85%, transparent);
+  --notes-row-hover: color-mix(in oklab, var(--accent) 6%, transparent);
+  --notes-row-on: color-mix(in oklab, var(--accent) 11%, transparent);
+  --notes-marker: color-mix(in oklab, var(--accent) 55%, var(--text-faint));
+  --notes-link: color-mix(in oklab, var(--accent) 72%, var(--text-strong));
+  --notes-link-line: color-mix(in oklab, var(--accent) 35%, transparent);
+  --notes-quote-edge: color-mix(in oklab, var(--accent) 60%, transparent);
+  --notes-quote-wash: color-mix(in oklab, var(--accent) 5%, transparent);
+  --notes-code-chip: color-mix(in oklab, var(--text) 7%, transparent);
+  --notes-table-head: color-mix(in oklab, var(--text) 3.5%, var(--bg-raised));
+  --notes-embed-bg: var(--bg-raised);
+  --notes-embed-shade: color-mix(in oklab, var(--text) 14%, transparent);
+  --notes-hit: color-mix(in oklab, var(--tone-due, var(--accent)) 26%, transparent);
+  --notes-focus-dim: .26;
+  /* notes part 2: the outline's track, the tab strip */
+  --notes-track: color-mix(in oklab, var(--text) 9%, transparent);
+  --notes-track-read: color-mix(in oklab, var(--accent) 55%, transparent);
+  --notes-track-stop: color-mix(in oklab, var(--text) 26%, transparent);
+  --notes-tab-hover: color-mix(in oklab, var(--text) 5%, transparent);
+  --notes-tab-lift: 0 -1px 6px -2px color-mix(in oklab, var(--text-strong) 10%, transparent);
+  --notes-tab-shade: color-mix(in oklab, var(--text-strong) 14%, transparent);
+  --notes-tab-more-right: inset -36px 0 16px -16px var(--notes-tab-shade);
+  --notes-tab-more-left: inset 36px 0 16px -16px var(--notes-tab-shade);
+  --notes-tab-more-both: var(--notes-tab-more-left), var(--notes-tab-more-right);
+  --notes-track-stop-ring: inset 0 0 0 1.5px var(--notes-track-stop);
+  --notes-track-on-ring: 0 0 0 3px var(--notes-row-on);
+  /* the graph's glass (its canvas is dark in both themes) */
+  --notes-graph-glass: color-mix(in oklab, var(--graph-overlay) 92%, var(--accent) 8%);
+  --notes-graph-float: 0 12px 32px -16px rgba(0, 0, 0, .8), 0 1px 0 rgba(255, 255, 255, .05) inset;
+  --notes-graph-on: color-mix(in oklab, var(--accent) 26%, transparent);
+  --notes-graph-focus: color-mix(in oklab, var(--accent) 70%, white);
+  --notes-graph-focus-ring: color-mix(in oklab, var(--accent) 30%, transparent);
+  --notes-graph-dot-ring: 0 0 0 2px rgba(255, 255, 255, .08);
+  --notes-graph-frame: var(--card-31-shadow), 0 0 0 1px color-mix(in oklab, var(--text-strong) 8%, transparent);
+  --notes-graph-float-focus: var(--notes-graph-float), 0 0 0 3px var(--notes-graph-focus-ring);
+  --notes-graph-row-on: inset 2px 0 0 var(--accent);
+  --notes-graph-lens-on: inset 0 -2px 0 var(--accent);
+}
+:root[data-theme='dark'] {
+  --notes-row-hover: color-mix(in oklab, var(--accent) 10%, transparent);
+  --notes-row-on: color-mix(in oklab, var(--accent) 18%, transparent);
+  --notes-link: color-mix(in oklab, var(--accent) 60%, var(--text-strong));
+  --notes-quote-wash: color-mix(in oklab, var(--accent) 9%, transparent);
+  --notes-code-chip: color-mix(in oklab, var(--text) 10%, transparent);
+  --notes-table-head: color-mix(in oklab, var(--text) 6%, var(--bg-raised));
+  --notes-embed-shade: color-mix(in oklab, black 55%, transparent);
+  --notes-focus-dim: .3;
+  --notes-track: color-mix(in oklab, var(--text) 12%, transparent);
+  --notes-track-read: color-mix(in oklab, var(--accent) 70%, transparent);
+  --notes-tab-hover: color-mix(in oklab, var(--text) 7%, transparent);
+  --notes-tab-lift: 0 -1px 8px -2px color-mix(in oklab, black 50%, transparent);
+  --notes-tab-shade: color-mix(in oklab, black 55%, transparent);
+}
+
+/* 3.1 featcapture tones */
+/* The phone pairing QR code reads dark on light in either theme (a phone camera needs the contrast). */
+:root {
+  --ci-qr-light: #ffffff;
+  --ci-qr-dark: #14211a;
+}
+:root[data-theme='dark'] {
+  --ci-qr-light: #ffffff;
+  --ci-qr-dark: #14211a;
+}
+
+/* 3.1 graph tones (9 Dec 2026): the graph canvas follows the theme and the palette. lib/brain-engine.ts reads
+   these at draw time (resolved once per theme change). Areas take the note-type colours, so a palette's own
+   hues carry into the picture; in dark they lean toward the old vivid set so the points still glow. The
+   controls floating over the light canvas get light glass (--g31-ctl-*). */
+:root {
+  --g31-canvas: color-mix(in oklab, var(--bg-soft, #f6f8fa) 65%, var(--bg, #ffffff));
+  --g31-canvas-edge: color-mix(in oklab, var(--bg-sunken, #e8edf2) 55%, var(--bg-soft, #f6f8fa));
+  --g31-grid: color-mix(in oklab, var(--text-faint, #7a8191) 22%, var(--bg-soft, #f6f8fa));
+  --g31-ink: var(--text-strong, #141a2e);
+  --g31-ink-soft: color-mix(in oklab, var(--text, #3d4356) 88%, var(--bg, #ffffff));
+  --g31-halo: var(--g31-canvas);
+  --g31-ring: color-mix(in oklab, var(--bg, #ffffff) 85%, var(--g31-canvas));
+  --g31-select: var(--accent, #e8613c);
+  --g31-centre: var(--text-strong, #141a2e);
+  --g31-bead: #ffffff;
+  --g31-loose: var(--text-faint, #7a8191);
+  --g31-area-1: var(--type-clay);
+  --g31-area-2: var(--type-teal);
+  --g31-area-3: var(--type-sky);
+  --g31-area-4: var(--type-plum);
+  --g31-area-5: var(--type-sage);
+  --g31-area-6: var(--type-ochre);
+  --g31-area-7: var(--type-rose);
+  --g31-area-8: var(--type-slate);
+  --g31-area-9: var(--type-stone);
+  --g31-ctl-text: var(--text-strong, #141a2e);
+  --g31-ctl-label: var(--text, #3d4356);
+  --g31-ctl-muted: var(--text-muted, #565e70);
+  --g31-ctl-hover: color-mix(in oklab, var(--text, #3d4356) 7%, transparent);
+  --g31-ctl-border: color-mix(in oklab, var(--text-strong, #141a2e) 10%, transparent);
+  --g31-ctl-glass: color-mix(in oklab, var(--bg-raised, #ffffff) 84%, transparent);
+  --g31-ctl-float: 0 14px 34px -18px rgba(20, 26, 46, 0.32), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  --g31-ctl-dot-ring: 0 0 0 2px color-mix(in oklab, var(--bg, #ffffff) 80%, transparent);
+  --g31-ctl-on: color-mix(in oklab, var(--accent, #e8613c) 14%, transparent);
+}
+:root[data-theme='dark'] {
+  --g31-canvas: color-mix(in oklab, var(--bg, #0f1420) 55%, #070a12);
+  --g31-canvas-edge: color-mix(in oklab, var(--bg, #0f1420) 25%, #03050a);
+  --g31-grid: color-mix(in oklab, var(--text-faint, #7a8191) 20%, #070a12);
+  --g31-ink: var(--text-strong, #eef2fa);
+  --g31-ink-soft: color-mix(in oklab, var(--text-strong, #eef2fa) 72%, #070a12);
+  --g31-ring: var(--g31-canvas);
+  --g31-centre: #ffffff;
+  --g31-bead: #ffffff;
+  --g31-loose: #8b94a7;
+  --g31-area-1: color-mix(in oklab, var(--type-clay) 45%, #ff7a59);
+  --g31-area-2: color-mix(in oklab, var(--type-teal) 45%, #2dd4bf);
+  --g31-area-3: color-mix(in oklab, var(--type-sky) 45%, #38bdf8);
+  --g31-area-4: color-mix(in oklab, var(--type-plum) 45%, #a78bfa);
+  --g31-area-5: color-mix(in oklab, var(--type-sage) 45%, #4ade80);
+  --g31-area-6: color-mix(in oklab, var(--type-ochre) 45%, #facc15);
+  --g31-area-7: color-mix(in oklab, var(--type-rose) 45%, #fb7185);
+  --g31-area-8: color-mix(in oklab, var(--type-slate) 45%, #818cf8);
+  --g31-area-9: color-mix(in oklab, var(--type-stone) 45%, #a3a3a3);
+}
+
+/* 3.1 waveD tones */
+/* The ink of each highlight colour (the Highlights library's colour rail, dot and source icon): the same six colours
+   as the note highlights (--hl-*), deep enough to read as a line on the card. */
+:root {
+  --wd-ink-yellow: #c99a06;
+  --wd-ink-green: #3f8f4a;
+  --wd-ink-blue: #3a78c2;
+  --wd-ink-pink: #c4517e;
+  --wd-ink-purple: #7b5bc4;
+  --wd-ink-orange: #cc7a2a;
+}
+:root[data-theme='dark'] {
+  --wd-ink-yellow: #e8c13c;
+  --wd-ink-green: #6cc47a;
+  --wd-ink-blue: #6ea8ec;
+  --wd-ink-pink: #ec85ad;
+  --wd-ink-purple: #a88cf0;
+  --wd-ink-orange: #f0a35c;
+}
+
+/* 3.1 looks tones */
+/* The looks gallery (3.1, 10 Dec 2026; src/shared/looks.ts, Settings › Look). Each look's light colours are its
+   palette's own (the .look-mini selectors on the palette blocks above draw them in the gallery's cards); here is
+   each look's dark ground, the same token set as Dark's own, every pair reading as Dark does (tests/looks-gallery-31).
+   Ironleaf's dark is Dark itself: its card copies Dark's grounds so the preview is the real thing. */
+.look-mini[data-mini='dark'][data-look='ironleaf'] {
+  --bg: #141a2e;
+  --bg-side: #0f1526;
+  --bg-soft: #171e33;
+  --bg-raised: #1b2235;
+  --bg-hover: #232c47;
+  --bg-sunken: #101524;
+  --bg-active: #2a3350;
+  --bg-code: #1b2235;
+  --border: #2a3350;
+  --border-soft: #232c47;
+  --border-strong: #3d4356;
+  --sel: #2a3350;
+  --text: #c6ccd8;
+  --text-strong: #ffffff;
+  --text-muted: #a9aec2;
+  --text-faint: #8b93a8;
+}
+.look-mini[data-mini='dark'][data-look='paper'],
+:root[data-theme='dark'][data-look='paper'] {
+  --bg: #1c1a17;
+  --bg-side: #161412;
+  --bg-soft: #201e1a;
+  --bg-raised: #25221e;
+  --bg-hover: #2e2a25;
+  --bg-sunken: #13110f;
+  --bg-active: #37322b;
+  --bg-code: #25221e;
+  --border: #34302a;
+  --border-soft: #2a2723;
+  --border-strong: #4a443b;
+  --sel: #37322b;
+  --text: #d6d0c4;
+  --text-strong: #fbf7ef;
+  --text-muted: #b3ab9c;
+  --text-faint: #948c7e;
+  --text-ink: #fbf7ef;
+  --text-caption: #b3ab9c;
+  --rail-ink: #fbf7ef;
+  --rail-muted: #b3ab9c;
+  --rail-faint: #948c7e;
+  --on-ink: #1c1a17;
+  --on-primary: #1c1a17;
+  --hero-1: #25221e;
+  --hero-2: #161412;
+  --glass: rgba(37, 34, 30, 0.72);
+  --graph-link: #4a443b;
+  --canvas-grid: #2e2a25;
+  --canvas-card-border: #4a443b;
+  --scroll: #4a443b;
+}
+.look-mini[data-mini='dark'][data-look='forest'],
+:root[data-theme='dark'][data-look='forest'] {
+  --bg: #111c17;
+  --bg-side: #0c1611;
+  --bg-soft: #14201a;
+  --bg-raised: #18261f;
+  --bg-hover: #203229;
+  --bg-sunken: #0a120e;
+  --bg-active: #283d32;
+  --bg-code: #18261f;
+  --border: #243529;
+  --border-soft: #1c2b22;
+  --border-strong: #36503f;
+  --sel: #283d32;
+  --text: #c8d6cc;
+  --text-strong: #f4fbf6;
+  --text-muted: #a5b6aa;
+  --text-faint: #86998b;
+  --text-ink: #f4fbf6;
+  --text-caption: #a5b6aa;
+  --rail-ink: #f4fbf6;
+  --rail-muted: #a5b6aa;
+  --rail-faint: #86998b;
+  --on-ink: #111c17;
+  --on-primary: #111c17;
+  --hero-1: #18261f;
+  --hero-2: #0c1611;
+  --glass: rgba(24, 38, 31, 0.72);
+  --graph-link: #36503f;
+  --canvas-grid: #203229;
+  --canvas-card-border: #36503f;
+  --scroll: #36503f;
+}
+.look-mini[data-mini='dark'][data-look='harbour'],
+:root[data-theme='dark'][data-look='harbour'] {
+  --bg: #0f1a2b;
+  --bg-side: #0b1422;
+  --bg-soft: #121f33;
+  --bg-raised: #16243b;
+  --bg-hover: #1e2f4a;
+  --bg-sunken: #0a111d;
+  --bg-active: #263a5a;
+  --bg-code: #16243b;
+  --border: #22344f;
+  --border-soft: #1a2a41;
+  --border-strong: #34496a;
+  --sel: #263a5a;
+  --text: #c6d1e0;
+  --text-strong: #f5f8fd;
+  --text-muted: #a3b1c6;
+  --text-faint: #8595ad;
+  --text-ink: #f5f8fd;
+  --text-caption: #a3b1c6;
+  --rail-ink: #f5f8fd;
+  --rail-muted: #a3b1c6;
+  --rail-faint: #8595ad;
+  --on-ink: #0f1a2b;
+  --on-primary: #0f1a2b;
+  --hero-1: #16243b;
+  --hero-2: #0b1422;
+  --glass: rgba(22, 36, 59, 0.72);
+  --graph-link: #34496a;
+  --canvas-grid: #1e2f4a;
+  --canvas-card-border: #34496a;
+  --scroll: #34496a;
+}
+.look-mini[data-mini='dark'][data-look='studio'],
+:root[data-theme='dark'][data-look='studio'] {
+  --bg: #161616;
+  --bg-side: #111111;
+  --bg-soft: #1a1a1a;
+  --bg-raised: #1f1f1f;
+  --bg-hover: #282828;
+  --bg-sunken: #0e0e0e;
+  --bg-active: #303030;
+  --bg-code: #1f1f1f;
+  --border: #2c2c2c;
+  --border-soft: #232323;
+  --border-strong: #424242;
+  --sel: #303030;
+  --text: #d2d2d2;
+  --text-strong: #ffffff;
+  --text-muted: #ababab;
+  --text-faint: #8f8f8f;
+  --text-ink: #ffffff;
+  --text-caption: #ababab;
+  --rail-ink: #ffffff;
+  --rail-muted: #ababab;
+  --rail-faint: #8f8f8f;
+  --on-ink: #161616;
+  --on-primary: #161616;
+  --hero-1: #1f1f1f;
+  --hero-2: #111111;
+  --glass: rgba(31, 31, 31, 0.72);
+  --graph-link: #424242;
+  --canvas-grid: #282828;
+  --canvas-card-border: #424242;
+  --scroll: #424242;
+}
+.look-mini[data-mini='dark'][data-look='dusk'],
+:root[data-theme='dark'][data-look='dusk'] {
+  --bg: #1b1726;
+  --bg-side: #15121f;
+  --bg-soft: #1f1a2c;
+  --bg-raised: #241f33;
+  --bg-hover: #2d2740;
+  --bg-sunken: #110e19;
+  --bg-active: #372f4f;
+  --bg-code: #241f33;
+  --border: #322b45;
+  --border-soft: #29233a;
+  --border-strong: #4a4063;
+  --sel: #372f4f;
+  --text: #d3cce0;
+  --text-strong: #faf8ff;
+  --text-muted: #b0a7c2;
+  --text-faint: #9087a5;
+  --text-ink: #faf8ff;
+  --text-caption: #b0a7c2;
+  --rail-ink: #faf8ff;
+  --rail-muted: #b0a7c2;
+  --rail-faint: #9087a5;
+  --on-ink: #1b1726;
+  --on-primary: #1b1726;
+  --hero-1: #241f33;
+  --hero-2: #15121f;
+  --glass: rgba(36, 31, 51, 0.72);
+  --graph-link: #4a4063;
+  --canvas-grid: #2d2740;
+  --canvas-card-border: #4a4063;
+  --scroll: #4a4063;
+}
+.look-mini[data-mini='dark'][data-look='library'],
+:root[data-theme='dark'][data-look='library'] {
+  --bg: #1d1713;
+  --bg-side: #17120f;
+  --bg-soft: #221b16;
+  --bg-raised: #28201a;
+  --bg-hover: #322820;
+  --bg-sunken: #130f0c;
+  --bg-active: #3c3027;
+  --bg-code: #28201a;
+  --border: #382c23;
+  --border-soft: #2c231c;
+  --border-strong: #50402f;
+  --sel: #3c3027;
+  --text: #d9cdbf;
+  --text-strong: #fdf8f2;
+  --text-muted: #b8a896;
+  --text-faint: #998a79;
+  --text-ink: #fdf8f2;
+  --text-caption: #b8a896;
+  --rail-ink: #fdf8f2;
+  --rail-muted: #b8a896;
+  --rail-faint: #998a79;
+  --on-ink: #1d1713;
+  --on-primary: #1d1713;
+  --hero-1: #28201a;
+  --hero-2: #17120f;
+  --glass: rgba(40, 32, 26, 0.72);
+  --graph-link: #50402f;
+  --canvas-grid: #322820;
+  --canvas-card-border: #50402f;
+  --scroll: #50402f;
+}
+.look-mini[data-mini='dark'][data-look='lagoon'],
+:root[data-theme='dark'][data-look='lagoon'] {
+  --bg: #0f1d1d;
+  --bg-side: #0b1717;
+  --bg-soft: #122222;
+  --bg-raised: #162828;
+  --bg-hover: #1e3434;
+  --bg-sunken: #091212;
+  --bg-active: #264141;
+  --bg-code: #162828;
+  --border: #223737;
+  --border-soft: #1a2d2d;
+  --border-strong: #34504f;
+  --sel: #264141;
+  --text: #c5d8d6;
+  --text-strong: #f3fbfa;
+  --text-muted: #a2b8b5;
+  --text-faint: #849a97;
+  --text-ink: #f3fbfa;
+  --text-caption: #a2b8b5;
+  --rail-ink: #f3fbfa;
+  --rail-muted: #a2b8b5;
+  --rail-faint: #849a97;
+  --on-ink: #0f1d1d;
+  --on-primary: #0f1d1d;
+  --hero-1: #162828;
+  --hero-2: #0b1717;
+  --glass: rgba(22, 40, 40, 0.72);
+  --graph-link: #34504f;
+  --canvas-grid: #1e3434;
+  --canvas-card-border: #34504f;
+  --scroll: #34504f;
 }

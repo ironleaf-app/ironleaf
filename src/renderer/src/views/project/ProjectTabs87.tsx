@@ -31,6 +31,7 @@ import { dateWords, splitTitleOwner, stateReading, visibleWho, whenTone } from '
 import { EmptyState } from '../../components/EmptyState';
 import { PageLoading } from '../../components/PageStates';
 import { RecordScope } from '../../components/RecordScope';
+import { MeetingLink, PersonLink } from '../../components/LinkParts';
 import { openMenu } from '../../components/Menu';
 import { prompt } from '../../components/Dialogs';
 import { activityWords } from '../../lib/assistantWords';
@@ -58,6 +59,7 @@ import { namedFiles, type DeliveredFile } from '../../../../shared/agent-files';
 import { projectWhere, type RemoteProblem } from '../../../../shared/project-folder';
 
 import type { FolioSection } from './memory';
+import { meetingMenu, showRowMenu } from '../../components/rowMenus';
 
 /** One open question asked in the project's meetings (step 1's Questions, step 2 lists them): what was asked,
  *  who asked and who owns the answer, and the meeting it waits in. */
@@ -1138,11 +1140,14 @@ export function QuestionsSection({ ctx }: { ctx: TabsCtx }) {
           <div className="trow compact" key={`${q.path}:${q.line}`}>
             <span className="t clip-2" title={plain(q.what)}>{plain(q.what)}</span>
             <span className="meta" style={{ marginLeft: 'auto' }}>
-              {[q.askedBy ? `asked by ${q.askedBy}` : '', q.owner ? `for ${q.owner}` : '', `in ${q.meeting}`].filter(Boolean).join(' · ')}
+              {/* Who asked, who answers and the meeting, each a way in (3.1 links). */}
+              {q.askedBy && <>asked by <PersonLink name={q.askedBy} /> · </>}
+              {q.owner && <>for <PersonLink name={q.owner} /> · </>}
+              in <MeetingLink path={q.path}>{q.meeting}</MeetingLink>
             </span>
             <span style={{ display: 'flex', gap: 6 }}>
               {canEdit && <button className="btn quiet" style={{ height: 28 }} onClick={() => void answer(q)}>Answer it</button>}
-              <button className="btn quiet" style={{ height: 28 }} onClick={() => A.openPath(q.path)} title={`Open ${q.meeting}`}>Open meeting</button>
+              <button className="btn quiet" style={{ height: 28 }} onClick={(e) => A.openAtLine(q.path, q.line, A.whereOf(e))} title={`Open ${q.meeting}`}>Open meeting</button>
             </span>
           </div>
         ))}
@@ -1252,7 +1257,7 @@ function MeetingRow({ ctx, meeting: m }: { ctx: TabsCtx; meeting: FolioMeeting }
     <div data-meeting={m.path}>
       <div className="trow compact" data-find-skip>
         <span style={{ fontSize: 13, fontWeight: 700, flex: 'none' }}>{isToday ? 'Today' : shortDay(m.day, ctx.today)}</span>
-        <button className="t" style={{ border: 0, background: 'none', fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left', padding: 0, display: 'block', maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'break-word' }} onClick={(e) => A.openPath(m.path, { where: e.ctrlKey || e.metaKey ? 'tab' : 'current' })} onAuxClick={(e) => e.button === 1 && A.openPath(m.path, { where: 'tab' })} title={m.title}>
+        <button className="t" style={{ border: 0, background: 'none', fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left', padding: 0, display: 'block', maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'break-word' }} onClick={(e) => A.openPath(m.path, { where: e.ctrlKey || e.metaKey ? 'tab' : 'current' })} onAuxClick={(e) => e.button === 1 && A.openPath(m.path, { where: 'tab' })} onContextMenu={(e) => showRowMenu(e, meetingMenu(m.path))} title={m.title}>
           {displayTitle}
         </button>
         <span className="meta" style={{ marginLeft: 'auto', flex: 'none' }}>{openCount > 0 ? `${openCount} open` : 'nothing open'}{doneCount > 0 ? ` · ${doneCount} done` : ''}</span>
@@ -1683,8 +1688,8 @@ class t242 bans. */}
 function meetingDecisionRow(d: TabsCtx['meetingDecisions'][number]) {
   return <div className="trow compact" key={d.path + ':' + d.item.line}>
     <div style={{ minWidth: 0 }}>
-      <button type="button" className="t pj-ov-open" onClick={() => void openMeetingPassage(d.path, 'decisions', d.item)}>{d.item.text}</button>
-      <div className="meta">{d.meeting} · {niceDate(d.date)}</div>
+      <button type="button" className="t pj-ov-open" onClick={(e) => void openMeetingPassage(d.path, 'decisions', d.item, A.whereOf(e))}>{d.item.text}</button>
+      <div className="meta"><MeetingLink path={d.path}>{d.meeting}</MeetingLink> · {niceDate(d.date)}</div>
     </div>
   </div>;
 }
@@ -1774,7 +1779,7 @@ export function DecisionsSection({ ctx }: { ctx: TabsCtx }) {
                 </button>
                 {/* Your own name never ends your own rows (t253, 13 Nov 2026, fourth picture: rows ended in their own name):
                     through visibleWho, as the step rows read. */}
-                <span className="meta" style={{ marginLeft: 'auto' }}>from {a.from}{(() => { const who = visibleWho(a.person || a.who, ctx.hub.me); return who ? ` · ${who}` : ''; })()}</span>
+                <span className="meta" style={{ marginLeft: 'auto' }}>from {a.ref.kind === 'record' && a.ref.path ? <button type="button" className="ln-link" onClick={(e) => (a.ref.kind === 'record' ? (a.ref.line ? A.openAtLine(a.ref.path, a.ref.line, A.whereOf(e)) : A.openPath(a.ref.path, { where: A.whereOf(e) })) : undefined)} title={`Open ${a.from}`}>{a.from}</button> : a.from}{(() => { const who = visibleWho(a.person || a.who, ctx.hub.me); return who ? <> · <PersonLink name={who} /></> : null; })()}</span>
               </div>
             ))}
             {!tabbed && flowed.length > FOLD_N && <ShowAll total={flowed.length} expanded={flowedOpen} onToggle={() => setFlowedOpen((v) => !v)} />}

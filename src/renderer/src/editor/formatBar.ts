@@ -26,6 +26,13 @@ export interface FormatBarHost {
   askAbout?(words: string): void;
   /** The other things selecting words offers (8.0 section E): add to a project, or an Ask choice by its id. */
   selectionAction?(action: string, words: string): void;
+  /* wave A */
+  /** Comment on the selected words (3.1 #3; left out where comments can't be kept). */
+  comment?(view: EditorView): void;
+  /** Writing in place (3.1 #10): the assistant rewrites the selection as a suggested change, by its action id. */
+  write?(view: EditorView, action: string): void;
+  /** The writing choices, in order. */
+  writeChoices?: readonly { id: string; label: string }[];
 }
 
 interface BarFlags {
@@ -124,7 +131,7 @@ interface Button {
   /** The command with the same job (state/commands.ts), for its keys in the tip. */
   command?: string;
   /** A small arrow beside it opens these choices. */
-  menu?: 'highlight' | 'heading' | 'font' | 'ask';
+  menu?: 'highlight' | 'heading' | 'font' | 'ask' | 'write';
   /** Words beside its icon (the selection offers are named, not icons alone). */
   text?: string;
   run?(view: EditorView, host: FormatBarHost): void;
@@ -176,6 +183,12 @@ const MAKE_TASK: Button = {
     v.focus();
   },
 };
+/* wave A */
+/** Comment on the selected words (3.1 #3). */
+const COMMENT: Button = { id: 'comment', icon: 'chat', label: 'Comment', text: 'Comment', command: 'comment-add', run: (v, h) => h.comment?.(v) };
+/** Writing in place (3.1 #10): its choices open from the button. */
+const WRITE: Button = { id: 'write', icon: 'pencil', label: 'Rewrite, shorten, fix, translate…', text: 'Write', menu: 'write' };
+
 const HEADINGS = [
   { level: 1, label: 'Heading 1' },
   { level: 2, label: 'Heading 2' },
@@ -204,7 +217,7 @@ function createBar(view: EditorView): TooltipView {
   let menu: HTMLElement | null = null;
   let menuFor: HTMLButtonElement | null = null;
 
-  const buttons = [...BUTTONS, 'sep' as const, MAKE_TASK, ...(host.askAbout ? [ASK] : [])];
+  const buttons = [...BUTTONS, 'sep' as const, MAKE_TASK, /* wave A */ ...(host.comment ? [COMMENT] : []), ...(host.write ? [WRITE] : []), ...(host.askAbout ? [ASK] : [])];
   const tops: HTMLButtonElement[] = [];
   for (const b of buttons) {
     if (b === 'sep') {
@@ -263,7 +276,7 @@ function createBar(view: EditorView): TooltipView {
     menuFor = null;
   }
 
-  function openMenu(kind: 'highlight' | 'heading' | 'font' | 'ask', anchor: HTMLButtonElement, focusFirst: boolean): void {
+  function openMenu(kind: 'highlight' | 'heading' | 'font' | 'ask' | 'write', anchor: HTMLButtonElement, focusFirst: boolean): void {
     closeMenu(false);
     menu = document.createElement('div');
     menu.className = `nv-fb-menu nv-fb-menu-${kind}`;
@@ -285,7 +298,10 @@ function createBar(view: EditorView): TooltipView {
       menu!.appendChild(item);
       items.push(item);
     };
-    if (kind === 'ask') {
+    if (kind === 'write') {
+      /* wave A */
+      for (const c of host.writeChoices ?? []) add(c.label, false, () => host.write?.(view, c.id));
+    } else if (kind === 'ask') {
       const sel = view.state.selection.main;
       const words = view.state.sliceDoc(sel.from, sel.to).trim() || view.state.doc.lineAt(sel.head).text.trim();
       add('Ask about this', false, () => words && host.askAbout?.(words));

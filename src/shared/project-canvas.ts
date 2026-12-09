@@ -35,7 +35,9 @@ export type NodeBinding =
   | { part: 'portfolio-project'; project: string }
   /** A doc's canvas (src/shared/doc-canvas.ts): the doc's own card, and a card per section opening the doc there. */
   | { part: 'doc'; doc: string }
-  | { part: 'section'; doc: string; heading: string };
+  | { part: 'section'; doc: string; heading: string }
+  /** A live task card (3.1 links3): the task written at this line of this note, drawn and ticked live. */
+  | { part: 'task'; path: string; line: number; text: string };
 
 export interface EdgeBinding {
   auto: 'group' | 'ref' | 'related' | 'section';
@@ -901,6 +903,14 @@ export function relations(entries: PortfolioEntry[]): Relation[] {
   return out;
 }
 
+/** What tidying a bound board keeps: the person's own cards (plain ones, files dropped in, live task cards) and the
+ *  lines between them; the board's own are laid out afresh (3.1, 10 Dec 2026: task cards were dropped). */
+export function tidyKept(board: CanvasBoard): CanvasBoard {
+  const own = board.nodes.filter((n) => !n.neuralvault || n.neuralvault.part === 'file' || n.neuralvault.part === 'task');
+  const ids = new Set(own.map((n) => n.id));
+  return { ...board, nodes: own, edges: board.edges.filter((e) => !e.neuralvault && ids.has(e.fromNode) && ids.has(e.toNode)) };
+}
+
 /** The portfolio board laid out: a column for each status (or health), every project a card in its column. */
 export function layoutPortfolio(entries: PortfolioEntry[], groupBy: PortfolioGroupBy, keep: CanvasBoard = { nodes: [], edges: [] }): CanvasBoard {
   const cols = columnsFor(groupBy, entries);
@@ -917,7 +927,8 @@ export function layoutPortfolio(entries: PortfolioEntry[], groupBy: PortfolioGro
     }
   }
   // The person's own cards and lines stay; the board's own are laid out afresh.
-  const own = keep.nodes.filter((n) => !n.neuralvault);
+  // A live task card (3.1 links3) is the person's own too.
+  const own = keep.nodes.filter((n) => !n.neuralvault || n.neuralvault.part === 'task');
   const ownIds = new Set(own.map((n) => n.id));
   const ownEdges = keep.edges.filter((e) => !e.neuralvault && ownIds.has(e.fromNode) && ownIds.has(e.toNode));
   const board: CanvasBoard = { ...keep, nodes: [...columns, ...cards, ...own], edges: ownEdges, neuralvault: { kind: 'portfolio', groupBy } };

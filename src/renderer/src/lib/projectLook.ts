@@ -65,11 +65,16 @@ export function readDate(text?: string): number | null {
   if (!text) return null;
   const t = text.trim();
   const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
-  if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])).getTime();
+  // 3.1 review (9 Dec 2026): an impossible day (2026-13-99, 31 Feb) reads as no date, never a rolled-over one.
+  const real = (y: number, m: number, d: number) => {
+    const at = new Date(y, m, d);
+    return at.getFullYear() === y && at.getMonth() === m && at.getDate() === d ? at.getTime() : null;
+  };
+  if (iso) return real(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
   const dm = /^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s*(\d{4})?/.exec(t);
   if (dm) {
     const m = MONTHS.findIndex((x) => x.toLowerCase() === dm[2].toLowerCase());
-    if (m >= 0) return new Date(dm[3] ? Number(dm[3]) : new Date().getFullYear(), m, Number(dm[1])).getTime();
+    if (m >= 0) return real(dm[3] ? Number(dm[3]) : new Date().getFullYear(), m, Number(dm[1]));
   }
   // Australian day-first numerics (9.2 uplift F25): 03/04/2026 is 3 Apr, never the US 4 Mar. Date.parse
   // reads them month-first, so numerics never reach it: a numeric that is not a real day-first date reads

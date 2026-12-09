@@ -229,7 +229,10 @@ test('owners me, first-name-only and joint read and merge', { timeout: 300000 },
   await sleep(800);
   await h.browser.ev(`(async () => { for (const e of document.querySelectorAll('.tk-row')) { e.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 60)); } })()`);
   await sleep(400);
-  const oven = await h.browser.ev(`[...document.querySelectorAll('.tk-row')].filter((r) => (r.innerText || '').includes('Set up the new oven')).length`);
+  // 3.1 (10 Dec 2026): after the walk down the list the Late row (the first, merged pair) sits outside the list's
+  // scrolled view and content-visibility skips it, so its innerText reads ''; the row is there, so it is counted by
+  // its text content.
+  const oven = await h.browser.ev(`[...document.querySelectorAll('.tk-row')].filter((r) => (r.textContent || '').includes('Set up the new oven')).length`);
   assert.equal(oven, 1, 'the joint pair draws once');
 });
 

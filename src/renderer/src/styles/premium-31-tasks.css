@@ -1,0 +1,325 @@
+/* Ironleaf 3.1 premium layer: tasks (9 Dec 2026). Loaded before kit.css (main.tsx). Tokens only: colours as role tones in
+   palettes.css, sizes from --fs-*, radii --r-1..4 or 50%, spacing --space-*, shadows as var(--…). */
+
+/* ── Tasks ─────────────────────────────────────────────────────────────────────────────────────────────────────
+   The head is a raised band: the title and what is open on the left, the list's pulse on the right (late, today,
+   this week, no date, done) as big numbers in Today's tones, each a way into its group. */
+.vpage.wide > .w2a-head.tk31-head {
+  display: grid;
+  grid-template-columns: minmax(14rem, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  margin-bottom: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background:
+    radial-gradient(80% 160% at 100% 0%, color-mix(in oklab, var(--accent) 9%, transparent) 0%, transparent 60%),
+    var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+@media (max-width: 1100px) {
+  .vpage.wide > .w2a-head.tk31-head { grid-template-columns: minmax(0, 1fr); }
+}
+.tk31-title { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.tk31-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); font-size: var(--fs-md); color: var(--text-muted); }
+.tk31-sub .pill.is-plain { padding: 0; font-size: var(--fs-md); font-weight: 650; color: var(--text); }
+.tk31-pulse {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(7rem, 1fr));
+  gap: var(--space-2);
+  justify-self: stretch;
+}
+@media (max-width: 1100px) { .tk31-pulse { justify-self: stretch; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); } }
+.tk31-stat {
+  --tk-tone: var(--accent);
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: 4.5rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--tk-tone) 22%, var(--border));
+  border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--tk-tone) 7%, var(--bg-raised));
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
+}
+.tk31-stat:hover { background: color-mix(in oklab, var(--tk-tone) 13%, var(--bg-raised)); border-color: color-mix(in oklab, var(--tk-tone) 40%, var(--border)); }
+.tk31-stat:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tk31-stat.on { border-color: var(--tk-tone); outline: 1px solid var(--tk-tone); outline-offset: -2px; background: color-mix(in oklab, var(--tk-tone) 15%, var(--bg-raised)); }
+.tk31-stat-n {
+  font-size: var(--fs-page);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--tk-tone) 88%, var(--text));
+}
+.tk31-stat-words, .tk31-stat .pill.is-plain { font-size: var(--fs-small); font-weight: 600; color: var(--text-muted); white-space: nowrap; padding: 0; }
+.tk31-stat .pill.is-plain.is-attention { color: color-mix(in oklab, var(--tone-late) 80%, var(--text)); }
+.tk31-stat.is-late { --tk-tone: var(--tone-late); }
+.tk31-stat.is-due { --tk-tone: var(--tone-due); }
+.tk31-stat.is-meet { --tk-tone: var(--tone-meet); }
+.tk31-stat.is-note { --tk-tone: var(--tone-note); }
+.tk31-stat.is-ok { --tk-tone: var(--tone-ok); }
+.tk31-stat.is-zero { background: transparent; border-color: color-mix(in oklab, var(--border) 80%, transparent); }
+.tk31-stat.is-zero .tk31-stat-n { color: var(--text-faint, var(--text-muted)); opacity: .6; }
+
+/* The list gets the larger share of the panes: it is the work here, the detail is a look. */
+@container frame (min-width: 1240px) {
+  .nv-split.nv-split.is-panes.tk31-split { grid-template-columns: clamp(30rem, 48%, 82rem) minmax(0, 1fr); }
+}
+.nv-split.nv-split.is-panes.is-three.tk31-split {
+  grid-template-columns: clamp(32rem, 42%, 82rem) minmax(0, 1fr) clamp(20rem, 21%, 36rem);
+}
+
+/* The keys, one quiet line over the list. */
+.tk31-list { margin-top: var(--space-3); }
+.tk31-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-1);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+.tk31-key { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.tk31-key kbd {
+  min-width: 1.35rem;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-strong, var(--border));
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: 600 var(--fs-xs)/1.5 var(--font-ui);
+  text-align: center;
+}
+
+/* Each group is its own raised card with Today's mark: a coloured dot, its name and a tinted count, and a thin rail
+   in the group's tone down its left edge, so Late reads as late before a word is read. */
+.card.tklist.tk31-group {
+  --td-mark: color-mix(in oklab, var(--text-muted) 55%, transparent);
+  position: relative;
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-5);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  overflow: clip;
+}
+.card.tklist.tk31-group::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+  background: var(--td-mark);
+}
+.card.tklist.tk31-group[data-group='late'] { --td-mark: var(--tone-late); }
+.card.tklist.tk31-group[data-group='today'] { --td-mark: var(--tone-due); }
+.card.tklist.tk31-group[data-group='week'] { --td-mark: var(--tone-meet); }
+.card.tklist.tk31-group[data-group='later'] { --td-mark: var(--tone-wait); }
+.card.tklist.tk31-group[data-group='none'] { --td-mark: var(--tone-note); }
+.card.tklist.tk31-group:is([data-group='stale'], [data-group='earlier']) { --td-mark: var(--tone-risk); }
+.glabel.tk31-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-1);
+  font-size: var(--fs-reading);
+  font-weight: 650;
+  letter-spacing: -.01em;
+  text-transform: none;
+  color: var(--text-strong, var(--text));
+}
+.glabel.tk31-group-head::before {
+  content: '';
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--td-mark);
+  outline: 4px solid color-mix(in oklab, var(--td-mark) 18%, transparent);
+  flex: none;
+}
+.tk31-group-n {
+  padding: 0 var(--space-2);
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--td-mark) 14%, transparent);
+  color: color-mix(in oklab, var(--td-mark) 80%, var(--text));
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rows: crisp and scannable — the title at body size and weight, the source a quiet line, the row the keys are on
+   marked with the group's tone. */
+.tk31-group .trow.tkrow { padding-block: var(--space-2); min-height: 3.25rem; border-radius: var(--r-3); }
+.tk31-group .tkrow-title { font-size: var(--fs-body); font-weight: 550; line-height: 1.35; }
+.tk31-group .tkrow-sub { font-size: var(--fs-caption); color: var(--text-muted); }
+.tk31-group .trow.tkrow:hover { background: color-mix(in oklab, var(--td-mark) 5%, var(--bg-hover)); }
+.tk31-group .trow.tkrow:focus-visible {
+  outline: none;
+  background: color-mix(in oklab, var(--td-mark) 10%, var(--bg-raised));
+}
+.tk31-group .trow.tkrow:focus-visible::before {
+  content: '';
+  position: absolute;
+  left: 0; top: var(--space-2); bottom: var(--space-2);
+  width: 3px;
+  border-radius: var(--r-1);
+  background: var(--td-mark);
+}
+.tk31-group .trow.tkrow.is-done .tkrow-title { font-weight: 450; }
+
+/* ── People ────────────────────────────────────────────────────────────────────────────────────────────────────
+   Each row ends in its signals, one column: owes you (wait tone), you owe (due tone) and when you last met. */
+.w2b-people button.trow.w2b-row { align-items: center; padding-block: var(--space-3); gap: var(--space-3); }
+.w2b-people .w2b-row-main .t { font-size: var(--fs-body); font-weight: 600; }
+.w2b-signals {
+  margin-left: auto;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  min-width: 7.5rem;
+}
+.w2b-signals .tag.w2b-tag { margin-left: 0; }
+.w2b-signals .tag.w2b-tag:has(> .dot) {
+  background: color-mix(in oklab, var(--tone-wait) 12%, var(--bg-raised));
+  border-color: color-mix(in oklab, var(--tone-wait) 30%, transparent);
+  color: color-mix(in oklab, var(--tone-wait) 70%, var(--text));
+}
+.w2b-signals .tag.w2b-tag:has(> .dot) .dot { background: var(--tone-wait); }
+.w2b-signals .tag.w2b-tag[data-tone='due'] {
+  background: color-mix(in oklab, var(--tone-due) 12%, var(--bg-raised));
+  border-color: color-mix(in oklab, var(--tone-due) 30%, transparent);
+  color: color-mix(in oklab, var(--tone-due) 70%, var(--text));
+}
+.w2b-met { font-size: var(--fs-caption); color: color-mix(in oklab, var(--tone-meet) 70%, var(--text-muted)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The filters read as the room's pulse: Owes you, You owe and Met recently in their tones. */
+.w2b-people .w2b-chips .chip { gap: var(--space-2); }
+.w2b-people .w2b-chips .chip:nth-child(2) .n { color: color-mix(in oklab, var(--tone-wait) 80%, var(--text)); }
+.w2b-people .w2b-chips .chip:nth-child(3) .n { color: color-mix(in oklab, var(--tone-due) 80%, var(--text)); }
+.w2b-people .w2b-chips .chip:nth-child(4) .n { color: color-mix(in oklab, var(--tone-meet) 80%, var(--text)); }
+/* The list gets the larger share beside the person's detail. */
+@container frame (min-width: 1240px) {
+  .nv-split.nv-split.is-panes.pp31-split { grid-template-columns: clamp(30rem, 44%, 72rem) minmax(0, 1fr); }
+}
+.nv-split.nv-split.is-panes.is-three.pp31-split {
+  grid-template-columns: clamp(32rem, 38%, 72rem) minmax(0, 1fr) clamp(20rem, 22%, 36rem);
+}
+
+/* ── A person ──────────────────────────────────────────────────────────────────────────────────────────────────
+   The face no longer runs into the name (it was 48 px in a 44 px tile, so it sat over the first letter): one
+   56 px face in a 56 px tile, a gap before the name, and a soft ring in the person's own hue. */
+:root .w2b-person .nv-page-head .nv-page-icon:has(> .pc-avatar.w2b-avatar) {
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-right: var(--space-3);
+  background: none;
+  overflow: visible;
+}
+:root .w2b-person .nv-page-head .nv-page-icon > .pc-avatar.w2b-avatar {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: var(--fs-card);
+  outline: 3px solid color-mix(in srgb, hsl(var(--hue) 45% 55%) 22%, transparent);
+  outline-offset: 2px;
+}
+/* What you owe and what they owe, marked as Today marks its sections: the due tone and the wait tone. */
+.pp-ov > section[aria-label='You owe'] { --td-mark: var(--tone-due); }
+.pp-ov > section[aria-label='Owes you'] { --td-mark: var(--tone-wait); }
+.pp-ov > section[aria-label='Projects'] { --td-mark: var(--tone-ok); }
+.pp-ov > section[aria-label='Latest timeline'] { --td-mark: var(--tone-meet); }
+.pp-ov > section > .card {
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.pp-ov > section .glabel:first-child, .pp-ov > section > h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--text-strong, var(--text));
+  text-transform: none;
+  letter-spacing: -.005em;
+}
+.pp-ov > section .glabel:first-child::before, .pp-ov > section > h2::before {
+  content: '';
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--td-mark, var(--accent));
+  outline: 4px solid color-mix(in oklab, var(--td-mark, var(--accent)) 18%, transparent);
+  flex: none;
+}
+
+/* ── Meeting faces ─────────────────────────────────────────────────────────────────────────────────────────────
+   The faces at the top of a meeting no longer overlap (the stack pulled each 8 px over the last, so "BM DL" read
+   "BDL"): a small gap, each face whole, as the project head's faces already are (kit.css .avatars). */
+:root .pm-avatars { gap: var(--space-0); }
+:root .pm-avatars .pm-avatar, :root .pm-avatars .pm-avatar:first-child { margin-left: 0; border: 0; }
+
+/* ── Inbox ─────────────────────────────────────────────────────────────────────────────────────────────────────
+   The head says what the pile holds; the captures sit in one raised card, the one the keys are on marked with an
+   accent rail; the suggestion chips read as places, the first one leading. */
+.ib31-head { align-items: center; }
+.ib31-pulse { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-left: var(--space-3); }
+.ib31-stat {
+  --tk-tone: var(--accent);
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--tk-tone) 25%, var(--border));
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--tk-tone) 8%, var(--bg-raised));
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ib31-stat > b { font-size: var(--fs-card); font-weight: 650; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--tk-tone) 85%, var(--text)); }
+.ib31-stat.is-due { --tk-tone: var(--tone-due); }
+.ib31-stat.is-ok { --tk-tone: var(--tone-ok); }
+.ib31-stat.is-risk { --tk-tone: var(--tone-risk); }
+.ib31-stat.is-zero { background: transparent; border-color: var(--border); }
+.ib31-stat.is-zero > b { color: var(--text-muted); }
+
+.is-inbox > .nv-split-main [aria-label='Waiting to be filed'] {
+  padding: var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.is-inbox .w2a-ib-card { position: relative; padding: var(--space-3) var(--space-4); border-radius: var(--r-3); }
+.is-inbox .w2a-ib-card[aria-current] { background: color-mix(in oklab, var(--accent) 6%, var(--bg-raised)); }
+.is-inbox .w2a-ib-card[aria-current]::before {
+  content: '';
+  position: absolute;
+  left: 0; top: var(--space-3); bottom: var(--space-3);
+  width: 3px;
+  border-radius: var(--r-1);
+  background: var(--accent);
+}
+.is-inbox .w2a-ib-title { font-size: var(--fs-body); font-weight: 600; letter-spacing: -.005em; }
+.is-inbox .w2a-ib-filein .chip:not(.on) { background: transparent; }
+.is-inbox .w2a-ib-filein .chip.on {
+  background: color-mix(in oklab, var(--tone-ok) 12%, var(--bg-raised));
+  border-color: color-mix(in oklab, var(--tone-ok) 35%, var(--border));
+  color: color-mix(in oklab, var(--tone-ok) 70%, var(--text));
+}
+.ib31-keys { margin-left: auto; font-size: var(--fs-caption); color: var(--text-muted); }

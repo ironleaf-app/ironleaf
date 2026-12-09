@@ -20,8 +20,10 @@ import type * as W from '../../../state/workspace';
 import { dayText } from '../work/WorkShell';
 import { addHistory, houseOptions, jobTone, markDone, newAppliance, newHome, newJob, openAppliance, openJob, save, warrantyTone, type HouseView } from '../personal/HousePage';
 import { caller, fileName, Inline, keepFiles, money, plural } from '../personal/PersonalParts';
-import { PackReadState, AskFloat, FillsLine, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL , EDIT_DETAILS_LABEL } from './W3b';
+import { PackReadState, AskFloat, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL , EDIT_DETAILS_LABEL } from './W3b';
+import { RoomStart } from '../RoomStart';
 import { deleteToBin } from '../../../lib/removeWords';
+import { RoomProjects } from '../RoomLinks';
 
 const MOD = 'house';
 const call = caller(MOD);
@@ -74,6 +76,8 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
     }
     return [...counts.values()];
   }, [m]);
+  // First use (3.1 rooms 2): nothing kept yet, so the page opens on its starters instead of empty sections.
+  const first = !!m && !m.appliances.length && !rooms.length && !m.jobs.length;
   const manuals = m?.appliances.reduce((n, a) => n + a.manuals.length, 0) ?? 0;
   // The starter card plans first (packs uplift item 8): the current season's pack, with only the jobs not
   // already there. What it lists is what Add all adds; with nothing missing the card goes away.
@@ -101,10 +105,21 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
           { label: FULL_DETAILS_LABEL, icon: 'history', run: () => openModule(MOD, 'classic') },
         ])} /></>} />
       {m && <PageProps facts={[...(dueJobs.length || soon.length ? [{ k: 'Upkeep due', v: <>{dueJobs.length ? <span className="pill amber">{plural(dueJobs.length, 'job')}</span> : null}{dueJobs.length && soon.length ? ' ' : null}{soon.length ? <span className="pill red">{plural(soon.length, 'warranty', 'warranties')} ends soon</span> : null}</> }] : []), ...(kept ? [{ k: 'Kept', v: kept }] : [])]} />}
-      {m && !m.appliances.length && !rooms.length && !m.jobs.length && <FillsLine id="house" />}
+      {first && m && (
+        <RoomStart id="house" icon="home" canEdit={canEdit} title="Your home, its appliances and the jobs that come round"
+          line="Rooms and utilities, each appliance with its manual and warranty, and upkeep that tells you when it is due."
+          starters={[
+            { icon: 'home', title: 'Add your home', line: 'Its rooms, utilities and network notes.', run: () => newHome() },
+            { icon: 'bolt', title: 'Add an appliance', line: 'Where it is, when you bought it, its warranty.', run: () => newAppliance(m) },
+            ...(maintOn ? [{ icon: 'refresh' as const, title: 'Add a job that comes round', line: 'Gutters, smoke alarms, filters: told when due.', run: () => newJob(m) }] : []),
+            ...(maintOn && plan.jobs.length ? [{ icon: 'sun' as const, title: `Add the ${pack.name.toLowerCase()} jobs`, line: `${plural(plan.jobs.length, 'job')} in one click: ${plan.jobs.map((j) => j.name.toLowerCase()).join(', ')}.`, run: () => void workDid(call<string>('add-seasonal-pack', pack.id)) }] : []),
+          ]} />
+      )}
+      {/* The projects that belong to House, both ways (3.1 rooms 2, link audit #35). */}
+      {m && !first && <RoomProjects room="house" />}
       {error && <p className="vsub">{error}</p>}
       {!m && !error && <p className="vsub">Reading your home…</p>}
-      {m && (
+      {m && !first && (
         <Section label="Rooms" action={rooms.length > 0 ? <button type="button" className="btn quiet" onClick={() => openModule(MOD, 'appliances')}>All appliances</button> : undefined}>
           {rooms.length ? (
             <div className="house-rooms">
@@ -128,7 +143,7 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
           )}
         </Section>
       )}
-      {m && maintOn && (
+      {m && maintOn && !first && (
         <Section label="Upkeep due" action={canEdit ? <button type="button" className="btn quiet" onClick={() => newJob(m)}>New job</button> : undefined}>
           {/* Bare when there is nothing but the line (t254); the rows keep their card. */}
           {!dueJobs.length ? (
@@ -153,7 +168,7 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
           </div>
         </Section>
       )}
-      {m && canEdit && plan.jobs.length > 0 && (
+      {m && !first && canEdit && plan.jobs.length > 0 && (
         <Section label={`${pack.name} starter pack`}>
           <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px' }}>
             <span className="gtile xs amber">☀</span>
@@ -162,7 +177,7 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
           </div>
         </Section>
       )}
-      {m && <HomeCard pack="House jobs due" glyph="⌂" tint="slate" title={dueJobs.length ? `${plural(dueJobs.length, 'job')} due${warr.length && warr[0].warranty ? ` · ${warr[0].name.toLowerCase()} warranty ends ${dayText(warr[0].warranty)}` : ''}` : 'Nothing due'} meta={dueJobs.length ? 'click to mark done' : ''} />}
+      {m && !first && <HomeCard pack="House jobs due" glyph="⌂" tint="slate" title={dueJobs.length ? `${plural(dueJobs.length, 'job')} due${warr.length && warr[0].warranty ? ` · ${warr[0].name.toLowerCase()} warranty ends ${dayText(warr[0].warranty)}` : ''}` : 'Nothing due'} meta={dueJobs.length ? 'click to mark done' : ''} />}
     </PackPage>
   );
 }
@@ -178,11 +193,12 @@ export function HouseRoom({ room }: { room: string }) {
   const applianceJobs = new Set(appliances.flatMap((appliance) => appliance.jobs));
   const jobs = room ? m.jobs.filter((job) => roomKey(job.room) === key || applianceJobs.has(job.path)) : [];
   const add = () => newAppliance(m, { room });
+  const upkeep = !!room && partOn(modules, MOD, 'maintenance');
   return (
     <PackPage label={title}>
       <PackHead glyph="⌂" tint="slate" title={title} lead={room ? plural(appliances.length, 'appliance') : 'Appliances you haven’t placed in a room yet.'}
         actions={<><button type="button" className="btn" onClick={() => openModule(MOD)}>Back to House</button>{canEdit && <button type="button" className="btn pri" onClick={add}>Add an appliance</button>}</>} />
-      <div className="house-room-content">
+      <div className={upkeep ? 'house-room-content' : 'house-room-content solo'}>
         <Section label="Appliances">
           <RowsCard empty={!appliances.length} words="No appliances are kept here yet.">
             {appliances.map((appliance) => (
@@ -198,7 +214,7 @@ export function HouseRoom({ room }: { room: string }) {
             ))}
           </RowsCard>
         </Section>
-        {room && partOn(modules, MOD, 'maintenance') && (
+        {upkeep && (
           <Section label="Maintenance" action={canEdit ? <button type="button" className="btn quiet" onClick={() => newJob(m, { room })}>New job</button> : undefined}>
             <RowsCard empty={!jobs.length} words="No maintenance jobs for this room."><JobRows jobs={jobs} m={m} canEdit={canEdit} /></RowsCard>
           </Section>

@@ -10,6 +10,7 @@ import { Icon } from './Icon';
 import { PortableExportSettings } from './PortableExport';
 import { LearnMore, Row, Toggle } from './Settings';
 import { VaultTidySettings } from './VaultTidy';
+import { keyKeeper } from '../../../shared/key-protection';
 
 const ago = (t: number) => (t ? new Date(t).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 /** A PROTECTS paragraph split for Learn more (9.5 polished): the first sentences lead, the caveats sit behind. */
@@ -137,7 +138,7 @@ export function BackupSettings() {
               </div>
             </Row>
             {https && (
-              <Row title="Signing in" hint={g.prefs.signIn === 'neuralspark' ? 'With the Git accounts already signed in on this PC.' : g.tokenSaved ? 'A token is saved, encrypted by Windows. Type a new one to replace it.' : 'A personal access token that may write to the repository. It’s kept encrypted by Windows and never shown again.'} stacked>
+              <Row title="Signing in" hint={g.prefs.signIn === 'neuralspark' ? 'With the Git accounts already signed in on this PC.' : g.tokenSaved ? `A token is saved, encrypted by ${keyKeeper(window.nv.window.platform)}. Type a new one to replace it.` : `A personal access token that may write to the repository. It’s kept encrypted by ${keyKeeper(window.nv.window.platform)} and never shown again.`} stacked>
                 <div className="backup-signin">
                   {g.hostSignIn && (
                     <div className="segmented small">

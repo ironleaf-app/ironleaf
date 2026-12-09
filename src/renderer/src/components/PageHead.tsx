@@ -17,6 +17,7 @@ export function PageHead({
   className,
   path,
   leadTone,
+  stats,
 }: {
   icon?: IconName | ReactNode;
   title: ReactNode;
@@ -29,6 +30,8 @@ export function PageHead({
   path?: ReactNode;
   /** Colour only when the lead needs attention: late or at risk. */
   leadTone?: 'bad' | 'warn' | 'ok' | 'none';
+  /** 3.1 (9 Dec 2026): a room's signals beside its title, as RoomStats draws them (styles/premium-31-rooms.css). */
+  stats?: ReactNode;
 }) {
   return (
     <header className={`nv-page-head${className ? ` ${className}` : ''}`}>
@@ -41,6 +44,7 @@ export function PageHead({
         </h1>
         {lead ? <div className={`nv-page-lead${leadTone && leadTone !== 'none' ? ` tone-${leadTone}` : ''}`}>{lead}</div> : null}
       </div>
+      {stats ? <div className="rm31-stats-slot">{stats}</div> : null}
       {actions ? <div className="nv-page-actions">{actions}</div> : null}
     </header>
   );

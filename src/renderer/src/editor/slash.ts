@@ -79,6 +79,15 @@ function items(ctx: SlashContext): SlashItem[] {
       previewHtml: '<div class="nv-slash-chart" aria-hidden="true"><i style="height:40%"></i><i style="height:75%"></i><i style="height:55%"></i><i style="height:90%"></i></div>',
       run: (v) => void import('./insertChart').then((m) => m.insertChart(v)),
     },
+    // Live task lists (3.1, src/shared/task-query.ts): the tasks its lines ask for, tickable, never copied in.
+    { label: 'Task list', detail: 'Live tasks from across your notes', about: 'One rule a line: not done, due before tomorrow, path includes Projects, tag #client, sort by due.', keywords: 'tasks query todo live list due open dataview', preview: '```tasks\nnot done\ndue before tomorrow\nsort by due\n```', run: (v) => insertBlock(v, '```tasks\nnot done\nsort by due\n```', 9) },
+    /* wave B */
+    { label: 'Query', detail: 'Live notes, tasks or typed lines', about: 'One rule a line: from notes, tasks or ideas; where status is active; sort by modified desc; show table, list, board or calendar.', keywords: 'query table list board calendar notes ideas decisions fields database view live', preview: '```query\nfrom ideas\nwhere room is Kitchen\nshow table\n```', run: (v) => insertBlock(v, '```query\nfrom notes\nwhere status exists\nsort by modified desc\nshow table\n```', 9) },
+    /* wave B2 */ { label: 'AI field', detail: 'A query column your AI fills when asked', about: 'An “ai summary: summary in 12 words” line makes a column; press Fill on a row or Fill all. Kept in each note.', keywords: 'ai field fill summary category classify column property query', preview: '```query\nfrom notes\nai summary: summary in 12 words\nai area: one of Home/Work/Money\n```', run: (v) => insertBlock(v, '```query\nfrom notes\nwhere status exists\nai summary: summary in 12 words\n```', 9) },
+    /* wave B2 */ { label: 'Typed line', detail: 'An idea, decision or quote with fields', about: 'A line that starts with its type and two colons, fields in brackets. Query blocks list them.', keywords: 'typed line idea decision quote record field inline', preview: '- idea:: A herb shelf by the back door [cost:: 40] [room:: Kitchen]', run: (v) => insertBlock(v, '- idea:: ', 9) },
+    { label: 'Button', detail: 'Runs a command, a template or adds a task', about: 'One setting a line: label, then open, template, task or run.', keywords: 'button action run command template task automation', preview: '```button\nlabel: Plan my week\ntemplate: Weekly review\n```', run: (v) => insertBlock(v, '```button\nlabel: Add a task for today\ntask: \n```', 10) },
+    { label: 'Journal', detail: 'Today’s prompt, your streak and a year of days', about: 'Write a few lines a day; the heatmap fills in.', keywords: 'journal diary prompt streak heatmap habit daily', preview: '```journal\n```', run: (v) => insertBlock(v, '```journal\n```', 11) },
+    /* end wave B */
     { label: 'Divider', detail: 'A line across the page', about: 'A quiet line between two parts.', keywords: 'hr rule separator line', preview: 'Above the line\n\n---\n\nBelow the line', command: 'divider', run: insertRule },
     { label: 'Footnote', detail: 'A note at the end', about: 'A number here, its note at the end.', keywords: 'reference', preview: 'Sold out by ten.[^1]\n\n[^1]: Saturday market, 12 Oct.', command: 'footnote', run: insertFootnote },
     { label: 'Link to a note', picker: true, detail: '[[ ]]', about: 'Choose a note to link to.', keywords: 'wikilink internal', preview: 'See [[Weekly plan]]', run: (v) => ctx.linkToNote(v) },
@@ -135,6 +144,10 @@ function items(ctx: SlashContext): SlashItem[] {
         setTimeout(() => startCompletion(v), 0);
       },
     },
+    // Wave A's writing parts (polish 2, 9 Dec 2026): a citation, the bibliography and a player's time stamp from /.
+    { label: 'Citation', detail: 'Cite a source', about: 'Choose a source from your references; it reads as (Author Year).', keywords: 'cite citation reference source bibtex zotero csl', preview: 'Composting at home (Smith and Lee 2020).', command: 'cite', run: (v) => void import('./citations').then((m) => m.startCitation(v)) },
+    { label: 'Bibliography', detail: 'The sources cited, listed', about: 'A References list at the end of the note, kept up to date with its citations.', keywords: 'references sources works cited bibliography', preview: '## References\n\nSmith, J. and Lee, K. (2020). *Composting at home*.', command: 'bibliography', run: (v) => void import('./citations').then((m) => m.insertBibliography(v)) },
+    { label: 'Time stamp', detail: 'Where the player is', about: 'The time the video or audio above is at, as a link that plays from there.', keywords: 'timestamp time stamp video audio media player youtube', preview: '[12:34] Where the plan changes', command: 'media-timestamp', run: (v) => void import('./mediaEmbed').then((m) => m.insertTimestamp(v)) },
     { label: "Today's date", detail: '', keywords: 'date day', preview: () => formatDate(ctx.dateFormat()), command: 'date', run: (v) => insertDate(v, ctx.dateFormat()) },
     { label: 'The time now', detail: '', keywords: 'time clock', preview: () => formatDate(ctx.timeFormat()), command: 'time', run: (v) => insertDate(v, ctx.timeFormat()) },
   ];

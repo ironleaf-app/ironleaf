@@ -134,7 +134,9 @@ test('one meetings place: the home, the week, and one page in three states on th
 
 test('the week shows full titles, month week and day in words, and peeks before it opens', () => {
   const cal = read('src/renderer/src/views/meetings/WeekCalendar.tsx');
-  for (const bit of ['weekOf', 'weekRangeWords', 'meetingsOn', 'weekDayHead', 'dayColumnHead', "'month', 'week', 'day'", 'Today', 'peek({ path: m.path }', 'onOpen(m.path)', 'Choosing a block opens the meeting in a side peek']) assert.ok(cal.includes(bit), `week ${bit}`);
+  // 3.1 (9 Dec 2026): one click opens the meeting (the room's page), Ctrl in a new tab; the peek-then-double-click
+  // pair fired twice (links audit #5, #42).
+  for (const bit of ['weekOf', 'weekRangeWords', 'meetingsOn', 'weekDayHead', 'dayColumnHead', "'month', 'week', 'day'", 'Today', "A.openMeeting(m.path, 'tab')", 'onOpen(m.path)', 'Choosing a block opens the meeting']) assert.ok(cal.includes(bit), `week ${bit}`);
   assert.ok(/button\.ev\.w2b-ev \{[^}]*white-space: normal/.test(read('src/renderer/src/styles/w2b.css')), 'full titles wrap, never cut');
 });
 
@@ -246,7 +248,8 @@ test('round 4: on any note the first heading that only repeats the page title is
   assert.ok(view.includes('stripRepeatHeading'), 'reading uses the one copy');
   const live = read('src/renderer/src/editor/live-preview.ts');
   assert.ok(!live.includes('/(^|\\/)daily\\/i.test(ctx.path)'), 'live preview hides it on every note, not only daily ones');
-  assert.ok(live.includes('firstRepeatLine'), 'live preview hides the exact line');
+  // 3.1 (9 Dec 2026): the line is found in editor/repeatTitle.ts (split out so it can be tested on its own).
+  assert.ok(live.includes("from './repeatTitle'") && read('src/renderer/src/editor/repeatTitle.ts').includes('firstRepeatLine'), 'live preview hides the exact line');
   const hover = read('src/renderer/src/components/HoverPreview.tsx');
   assert.ok(hover.includes('stripRepeatHeading'), 'a peek leaves it out too');
   assert.ok(read('src/renderer/src/editor/widgets.ts').includes('stripRepeatHeading'), 'an embedded note leaves it out');

@@ -14,7 +14,7 @@ export function SuggestionBar({ path, reading, canEdit, onReview }: { path: stri
   const stale = entry.hunks.filter((h) => h.stale).length;
   const next = keysFor('suggestion-next');
   return (
-    <div className="suggestion-bar" role="region" aria-label="Suggested changes">
+    <div className="suggestion-bar nv-protected" role="region" aria-label="Suggested changes">
       <Icon name="sparkle" size={14} />
       <span className="suggestion-bar-words">
         Ironleaf’s assistant suggests {n === 1 ? 'a change' : `${n} changes`}

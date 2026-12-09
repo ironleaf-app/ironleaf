@@ -55,7 +55,11 @@ async function harness() {
     // 5 Nov 2026, one counting query: the head pills count own late work, and the vault's two late tasks
     // name others — so one own late line is seeded (its note, rescanned, the page rebooted), or the late
     // words this test proves would have nothing to show for. Made-up, like every line in the test vault.
-    await H.services.vault.createText('Daily/2026-11-05.md', `# 5 November 2026\n\n- [ ] Ring the supplier about the late flour delivery 📅 2026-11-04\n`).catch(() => {});
+    // 3.1 (10 Dec 2026): the late line is due yesterday, not on a fixed day. A fixed 4 Nov due day turned 30 days
+    // old on 5 Dec and folded into "From a while back" (STALE_AFTER_DAYS), so the late words had nothing to show.
+    const d = new Date(Date.now() - 86400000);
+    const yesterday = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    await H.services.vault.createText('Daily/2026-11-05.md', `# 5 November 2026\n\n- [ ] Ring the supplier about the late flour delivery 📅 ${yesterday}\n`).catch(() => {});
     await H.services.rescan('Daily/2026-11-05.md');
     await H.services.rescanAll();
     await H.browser.send('Page.navigate', { url: `${H.origin}/harness.html` });

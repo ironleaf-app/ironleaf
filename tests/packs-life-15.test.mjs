@@ -195,10 +195,13 @@ test('empty packs say no zero counts', async () => {
 
 test('empty papers and career lead with their first step', async () => {
   const h = await harness();
+  // 3.1 (10 Dec 2026): 3.1 rooms 2 (db8b89aa) opens every empty room on its first-use band (RoomStart), whose
+  // one-click starters replace the single "Add your first …" button: Papers leads with a passport or licence,
+  // Career with an application. Each still leads with a first step that makes a real record.
   await openPack(h, 'Papers');
-  assert.ok(await waitFor(h, `!![...document.querySelectorAll('main button')].find((b) => (b.innerText || '').includes('Add your first document'))`), 'papers offers its first document');
+  assert.ok(await waitFor(h, `!![...document.querySelectorAll('main .rs31 button')].find((b) => (b.innerText || '').includes('Add a passport or licence'))`), 'papers offers its first document');
   await openPack(h, 'Career');
-  assert.ok(await waitFor(h, `!![...document.querySelectorAll('main button')].find((b) => (b.innerText || '').includes('Add your first application'))`), 'career offers its first application');
+  assert.ok(await waitFor(h, `!![...document.querySelectorAll('main .rs31 button')].find((b) => (b.innerText || '').includes('Add an application'))`), 'career offers its first application');
 });
 
 test('a pack page keeps one left edge', async () => {
@@ -212,12 +215,18 @@ test('a pack page keeps one left edge', async () => {
       const root = document.querySelector(page);
       if (!root) return { none: -1 };
       const q = (sel) => { const el = root.querySelector(sel); return el ? Math.round(el.getBoundingClientRect().x) : -1; };
-      return { head: q('h1'), words: q('.nv-page-name'), lead: q('.nv-page-lead'), facts: q('.page-props'), body: q(':scope > section, :scope > .p87-body, :scope > .w3b-cols, :scope > .chips') };
+      // 3.1 (10 Dec 2026): an empty pack's body is now its first-use band (.rs31, 3.1 rooms 2, db8b89aa); it starts
+      // at the column edge like any other body.
+      // 3.1 (10 Dec 2026): 3.1 rooms (c7fcfe65) set a pack's title, tile and lead inside a raised room band
+      // (.rm31-head) whose own edge is the column edge; the facts and body start at that edge, the lead with the tile.
+      return { edge: q('.nv-page-head'), head: q('h1'), words: q('.nv-page-name'), lead: q('.nv-page-lead'), facts: q('.page-props'), body: q(':scope > section, :scope > .p87-body, :scope > .w3b-cols, :scope > .chips, :scope > .rs31') };
     })()`);
-    assert.ok(xs.head > 0 && xs.body > 0, `${pack}: the head and body render (${JSON.stringify(xs)})`);
-    for (const k of ['lead', 'facts', 'body']) {
+    assert.ok(xs.head > 0 && xs.body > 0 && xs.edge > 0, `${pack}: the head and body render (${JSON.stringify(xs)})`);
+    assert.ok(xs.head >= xs.edge, `${pack}: the tile sits inside the column (${JSON.stringify(xs)})`);
+    if (xs.lead >= 0) assert.equal(xs.lead, xs.head, `${pack}: lead starts with the tile`);
+    for (const k of ['facts', 'body']) {
       if (xs[k] < 0) continue;
-      assert.equal(xs[k], xs.head, `${pack}: ${k} starts at the column edge with the tile`);
+      assert.equal(xs[k], xs.edge, `${pack}: ${k} starts at the column edge`);
     }
     assert.ok(xs.words > xs.head, `${pack}: the title's words start past its tile, inside the column`);
   }
@@ -226,7 +235,10 @@ test('a pack page keeps one left edge', async () => {
 test('a narrow pack header keeps actions below a long record title', async () => {
   const h = await harness();
   await openPack(h, 'Sites');
-  assert.equal(await clickWords(h, 'Add your first site', 'main'), 'CLICKED');
+  // 3.1 (10 Dec 2026): the empty Sites room's first step is now its first-use band's "Add a site" starter (3.1 rooms 2,
+  // db8b89aa; was "Add your first site").
+  assert.ok(await waitFor(h, `!!document.querySelector('main .rs31')`), 'empty Sites opens on its first-use band');
+  assert.equal(await clickWords(h, 'Add a site', 'main .rs31'), 'CLICKED');
   for (const [id, words] of [['rf-name', 'Acacia Assembly Centre'], ['rf-code', 'AC-01']]) {
     await h.browser.ev(`document.getElementById(${JSON.stringify(id)}).focus()`);
     await h.browser.send('Input.insertText', { text: words });
@@ -257,7 +269,9 @@ test('a narrow pack header keeps actions below a long record title', async () =>
       assert.ok(header.lines <= 2, 'the record title fits in two lines');
     }
   } finally {
-    await h.browser.send('Emulation.clearDeviceMetricsOverride');
+    // 3.1 (10 Dec 2026): back to the harness's own 1600x1000, not the bare xvfb window (clearing the override left the
+    // later tests a window too narrow for the top bar's "Ask or find anything"; this test used to stop before here).
+    await h.browser.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
   }
 });
 

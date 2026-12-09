@@ -483,6 +483,14 @@ export function MoveHomeDialog({ status, onClose }: { status: HomeStatus; onClos
         <>
           <p className="dialog-message">{step.done.words}</p>
           <div className="dialog-actions">
+            <span className="fr-import-next">
+              <button className="button" onClick={() => (onClose(), A.openToday())}>
+                See Today
+              </button>
+              <button className="button" onClick={() => (onClose(), A.openProjects())}>
+                Projects
+              </button>
+            </span>
             <button className="button primary" onClick={onClose}>
               Done
             </button>
@@ -688,6 +696,20 @@ export function ImportDialog({ onClose, onPair, initial }: { onClose(): void; on
       )}
       {step.kind === 'done' && (
         <>
+          {/* 3.1 (9 Dec 2026): what came in, at a glance, before the words and the lists. */}
+          <div className="fr-import-stats" role="list" aria-label="What came in">
+            {[
+              { n: step.summary.added, words: 'new files' },
+              { n: step.summary.converted, words: 'pages made notes' },
+              { n: step.summary.merged.length, words: 'combined' },
+              { n: step.summary.identical, words: 'already here' },
+            ].map((x) => (
+              <span key={x.words} role="listitem" className={`fr-import-stat${x.n ? '' : ' is-zero'}`}>
+                <strong>{x.n.toLocaleString('en-AU')}</strong>
+                <span>{x.words}</span>
+              </span>
+            ))}
+          </div>
           <p className="dialog-message">{step.summary.words}</p>
           {(step.summary.merged.length > 0 || step.summary.keptApart.length > 0 || step.summary.skipped.length > 0 || !!step.summary.review?.length) && (
             <div className="vh-summary">

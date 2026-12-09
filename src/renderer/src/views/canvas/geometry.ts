@@ -186,11 +186,18 @@ export function resizeRect(start: Rect, handle: Handle, dx: number, dy: number, 
   return { rect: { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) }, guides };
 }
 
-/** Several cards resized as one: each keeps its place and size within the box. */
-export function scaleInto<T extends Rect>(items: T[], from: Rect, to: Rect): T[] {
+/** The least size of a stroke's box when resized (a card's least size would stretch a thin line out of shape). */
+export const INK_MIN = 4;
+
+/** Several cards resized as one: each keeps its place and size within the box. `small`: items with no card's least
+ *  size (ink strokes), so a thin line keeps its shape. */
+export function scaleInto<T extends Rect>(items: T[], from: Rect, to: Rect, small?: (n: T) => boolean): T[] {
   const sx = to.width / (from.width || 1);
   const sy = to.height / (from.height || 1);
-  return items.map((n) => ({ ...n, x: Math.round(to.x + (n.x - from.x) * sx), y: Math.round(to.y + (n.y - from.y) * sy), width: Math.max(MIN_W, Math.round(n.width * sx)), height: Math.max(MIN_H, Math.round(n.height * sy)) }));
+  return items.map((n) => {
+    const s = small?.(n);
+    return { ...n, x: Math.round(to.x + (n.x - from.x) * sx), y: Math.round(to.y + (n.y - from.y) * sy), width: Math.max(s ? INK_MIN : MIN_W, Math.round(n.width * sx)), height: Math.max(s ? INK_MIN : MIN_H, Math.round(n.height * sy)) };
+  });
 }
 
 export type Alignment = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom';
@@ -233,6 +240,53 @@ export function distribute<T extends Rect & { id: string }>(items: T[], axis: 'x
     at += n[size] + gap;
   }
   return items.map((n) => ({ ...n, [axis]: placed.get(n.id)! }));
+}
+
+export type Layout = 'row' | 'column' | 'grid' | 'tidy';
+
+/**
+ * Cards laid out afresh from the top-left of the box they make, `gap` apart (3.1): in one row (left to right, as they
+ * were), one column (top to bottom), a grid (reading order, as square as the count allows, each cell as big as the
+ * biggest card), or tidied (the rows they were roughly in kept, each lined up along its top and closed up).
+ */
+export function layout<T extends Rect & { id: string }>(items: T[], how: Layout, gap = 40): T[] {
+  if (items.length < 2) return items;
+  const box = bounds(items);
+  const placed = new Map<string, { x: number; y: number }>();
+  const reading = (a: Rect, b: Rect) => a.y - b.y || a.x - b.x;
+  if (how === 'row' || how === 'column') {
+    const sorted = items.toSorted((a, b) => (how === 'row' ? a.x - b.x || a.y - b.y : a.y - b.y || a.x - b.x));
+    let at = how === 'row' ? box.x : box.y;
+    for (const n of sorted) {
+      placed.set(n.id, how === 'row' ? { x: at, y: box.y } : { x: box.x, y: at });
+      at += (how === 'row' ? n.width : n.height) + gap;
+    }
+  } else if (how === 'grid') {
+    const sorted = items.toSorted(reading);
+    const cols = Math.ceil(Math.sqrt(sorted.length));
+    const cw = Math.max(...sorted.map((n) => n.width));
+    const ch = Math.max(...sorted.map((n) => n.height));
+    sorted.forEach((n, i) => placed.set(n.id, { x: box.x + (i % cols) * (cw + gap), y: box.y + Math.floor(i / cols) * (ch + gap) }));
+  } else {
+    // Rows: a card joins the row whose first card's band its middle falls in (so rows don't grow into each other).
+    const rows: T[][] = [];
+    for (const n of items.toSorted(reading)) {
+      const mid = n.y + n.height / 2;
+      const row = rows.find((r) => mid >= r[0].y && mid <= r[0].y + r[0].height);
+      if (row) row.push(n);
+      else rows.push([n]);
+    }
+    let y = box.y;
+    for (const row of rows) {
+      let x = box.x;
+      for (const n of row.sort((a, b) => a.x - b.x)) {
+        placed.set(n.id, { x, y });
+        x += n.width + gap;
+      }
+      y += Math.max(...row.map((n) => n.height)) + gap;
+    }
+  }
+  return items.map((n) => ({ ...n, ...placed.get(n.id)! }));
 }
 
 /** The view (pan and zoom) that shows `r` in a surface of the given size, with room around it. */

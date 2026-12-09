@@ -114,7 +114,7 @@ export function ChangesView({ tab }: { tab: TabState }) {
   if (sets === null) {
     return (
       <div className="cs-page">
-        <PageHead icon="review" title="Changes waiting" />
+        <PageHead className="rm31-head rm-changes" icon="review" title="Changes waiting" />
         {failed ? <EmptyState icon="warning" title="The waiting changes couldn’t be read" action={{ label: 'Try again', run: loadList }} /> : <LoadingRows rows={3} />}
       </div>
     );
@@ -122,7 +122,7 @@ export function ChangesView({ tab }: { tab: TabState }) {
   if (!sets.length) {
     return (
       <div className="cs-page">
-        <PageHead icon="review" title="Changes waiting" lead="Review proposed edits to your notes and projects." />
+        <PageHead className="rm31-head rm-changes" icon="review" title="Changes waiting" lead="Review proposed edits to your notes and projects." />
         <EmptyState icon="review" title="Nothing is waiting for review." line="When another AI app proposes changes, they wait here as one set." />
       </div>
     );
@@ -130,7 +130,7 @@ export function ChangesView({ tab }: { tab: TabState }) {
   const waiting = sets.reduce((n, s) => n + s.waiting, 0);
   return (
     <div className="cs-page">
-      <PageHead icon="review" title="Changes waiting" lead={waiting === 0 ? 'Nothing left to decide.' : `${waiting} ${waiting === 1 ? 'file waits' : 'files wait'} for review${sets.length === 1 ? '' : ` in ${sets.length} sets`}.`} />
+      <PageHead className="rm31-head rm-changes" icon="review" title="Changes waiting" lead={waiting === 0 ? 'Nothing left to decide.' : `${waiting} ${waiting === 1 ? 'file waits' : 'files wait'} for review${sets.length === 1 ? '' : ` in ${sets.length} sets`}.`} />
       <div className="cs-body">
         <nav className="cs-list" aria-label="Change sets">
           {sets.map((s) => (

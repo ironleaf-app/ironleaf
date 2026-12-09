@@ -58,6 +58,10 @@ const ABILITIES_HEAD: Ability[] = [
   // Write
   { id: 'notes', group: 'write', title: 'Notes', words: 'Plain Markdown notes with links, pictures and files.', target: cmd('new-note') },
   { id: 'daily-notes', group: 'write', title: 'Daily notes', words: 'One note per day, today’s a key away.', target: cmd('daily') },
+  // 3.1 (9 Dec 2026): week, month and year notes beside the day's.
+  { id: 'week-notes', group: 'write', title: 'Week notes', words: 'One note per week to plan in, linked to its days.', target: cmd('week-note') },
+  { id: 'month-notes', group: 'write', title: 'Month notes', words: 'One note per month for goals and looking back.', target: cmd('month-note') },
+  { id: 'year-notes', group: 'write', title: 'Year notes', words: 'One note per year for themes and the big picture.', target: cmd('year-note') },
   { id: 'note-templates', group: 'write', title: 'Note templates', words: 'Meetings, updates and today’s note, pre-shaped.', target: cmd('templates') },
   { id: 'note-types', group: 'write', title: 'Note types', words: 'Notes, people, meetings, ideas and docs, each with its fields.', target: cmd('open-note-type') },
   { id: 'docs', group: 'write', title: 'Docs', words: 'How something is set up and run, step by step.', target: cmd('new-doc') },
@@ -72,6 +76,13 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'embeds', group: 'write', title: 'Embeds', words: 'See another note, block or picture inside this one.', target: cmd('insert-asset') },
   { id: 'block-refs', group: 'write', title: 'Block references', words: 'Link to a heading or a block inside any note.', target: cmd('link') },
   { id: 'synced-blocks', group: 'write', title: 'Synced blocks', words: 'One block shown in several notes, changed everywhere at once.', target: cmd('synced-block') },
+  // 3.1 wave A (listed in polish 2, 9 Dec 2026)
+  { id: 'outline-mode', group: 'write', title: 'Outline mode', words: 'Every bullet a block: move it with what is under it, fold it, zoom in to it.', target: cmd('outline-mode') },
+  { id: 'comments', group: 'write', title: 'Comments and mentions', words: 'Comment on words in a note, reply, resolve, and @name a person.', target: cmd('comment-add') },
+  { id: 'write-in-place', group: 'write', title: 'Writing help in place', words: 'Rewrite, shorten, expand, fix or translate the words you select, and keep or undo it.', target: cmd('write-rewrite') },
+  { id: 'mind-map', group: 'write', title: 'Mind map', words: 'See a note’s headings and bullets as a map, and change them there.', target: cmd('mind-map') },
+  { id: 'media-embeds', group: 'write', title: 'Video and audio with time stamps', words: 'Play a video or recording inside a note; time stamps play from their moment.', target: cmd('media-timestamp') },
+  { id: 'citations', group: 'write', title: 'Citations', words: 'Cite your sources as you write, and a bibliography that keeps up.', target: cmd('cite') },
   { id: 'page-columns', group: 'write', title: 'Columns on a page', words: 'Lay blocks side by side, two to four across.', target: cmd('new-note') },
   // Organise
   { id: 'folders', group: 'organise', title: 'Folders and files', words: 'Notes in folders, nested as deep as you like.', target: cmd('files') },
@@ -108,6 +119,9 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'new-project', group: 'projects', title: 'New projects from shapes', words: 'Start from a shape with steps, dates and risks ready.', target: cmd('new-project') },
   { id: 'tasks-page', group: 'projects', title: 'Tasks', words: 'Every tick box in your notes, filtered and ticked here.', target: cmd('tasks') },
   { id: 'today-page', group: 'projects', title: 'Today', words: 'The day’s work across every project.', target: cmd('today') },
+  { id: 'plan-my-day', group: 'projects', title: 'Plan my day', words: 'Pick today’s tasks, give each a rough length, and see if the day fits.', target: cmd('plan-my-day') },
+  { id: 'shut-down', group: 'projects', title: 'Shut down', words: 'Close the day: tick what got done and move the rest to tomorrow.', target: cmd('shut-down') },
+  { id: 'find-tasks', group: 'projects', title: 'Find tasks in any note', words: 'The jobs in a note, a selection or pasted text, checked by you before they are added.', target: cmd('find-tasks-paste') },
   { id: 'project-timeline', group: 'projects', title: 'Project timelines', words: 'Every project’s dates on one line, clashes called out.', target: cmd('timeline') },
   { id: 'week-review', group: 'projects', title: 'Weekly review', words: 'What moved, what slipped and what to chase, weekly.', target: cmd('weekly-review') },
   { id: 'workspace', group: 'projects', title: 'Project workspaces', words: 'A project’s actions, files, people and notes as views.', target: cmd('project-workspace') },
@@ -122,6 +136,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'event-to-note', group: 'meetings', title: 'Turn events into meeting notes', words: 'Any event becomes a meeting note with one click.', target: cmd('meetings') },
   // Find and ask
   { id: 'search-notes', group: 'find', title: 'Search everything', words: 'Inside notes too, with filters for kind and day.', target: cmd('search') },
+  { id: 'replace-all', group: 'find', title: 'Find and replace in all notes', words: 'Every change shown first, ticked one by one, and one Undo.', target: cmd('replace-all') },
   { id: 'picture-words', group: 'find', title: 'Find words in pictures and scans', words: 'Photos of receipts and scanned pages are read and searched, with where each line sits.', target: cmd('ocr-settings') },
   { id: 'jump', group: 'find', title: 'Jump to any note', words: 'Find a note by its name, or start a new one.', target: cmd('switcher') },
   { id: 'graph-page', group: 'find', title: 'Graph', words: 'How your notes link, drawn as one map.', target: cmd('graph') },
@@ -137,9 +152,21 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'capture-to', group: 'capture', title: 'Capture to a project', words: 'Straight into a project’s log, the Inbox or a note.', target: cmd('capture-to') },
   { id: 'inbox-page', group: 'capture', title: 'Inbox', words: 'Captures waiting to be filed, each in one click.', target: cmd('inbox') },
   { id: 'dictate', group: 'capture', title: 'Dictation', words: 'Speak and the words land where the cursor is.', target: cmd('dictate') },
+  /* wave C */
+  { id: 'voice-note', group: 'capture', title: 'Voice notes', words: 'Record while you type; each line marks its moment to play back.', target: cmd('voice-note') },
+  { id: 'pop-out', group: 'write', title: 'Pop-out windows', words: 'Any note or page in its own window, back after a restart.', target: cmd('pop-out') },
+  /* end wave C */
   { id: 'import-apps', group: 'capture', title: 'Import from other apps', words: 'Notion, Evernote, Google Keep, Readwise, Logseq and Roam.', target: cmd('import') },
   { id: 'import-csv', group: 'capture', title: 'Import spreadsheets', words: 'Each row a note, with a table of them.', target: cmd('import-csv') },
   { id: 'open-pc-file', group: 'capture', title: 'Open files from the PC', words: 'Markdown files from anywhere, opened where they sit.', target: cmd('open-file') },
+  /* wave D */
+  { id: 'book-highlights', group: 'capture', title: 'Book highlights', words: 'A Kindle’s or Kobo reader’s highlights and notes, one note per book; again adds only new ones.', target: cmd('book-highlights') },
+  { id: 'highlights-library', group: 'find', title: 'Highlights library', words: 'Every highlight from notes, PDFs, books and clips, by colour, source and tag.', target: cmd('highlights') },
+  { id: 'reading-list', group: 'capture', title: 'Reading list', words: 'Links to read later and new posts from sites you follow, in a clean reader.', target: cmd('reading-list') },
+  { id: 'follow-feeds', group: 'capture', title: 'Follow sites', words: 'A site’s new posts land in your reading list every couple of hours.', target: cmd('follow-feed') },
+  { id: 'sketch-in-notes', group: 'write', title: 'Sketches in notes', words: 'A drawing inside any note, shown in place; draw with a pen’s pressure beside it.', target: cmd('insert-sketch') },
+  { id: 'scanner', group: 'capture', title: 'Scan a page', words: 'Square up a photo of a page and file it as a PDF or picture.', target: cmd('scan-page') },
+  /* end wave D */
   // Private and safe
   { id: 'private-notes', group: 'private', title: 'Private notes', words: 'Encrypted notes only this vault opens.', target: cmd('private') },
   { id: 'lock', group: 'private', title: 'Lock private notes', words: 'One click locks them until you return.', target: cmd('private-lock') },
@@ -162,6 +189,17 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'design-note', group: 'spark', title: 'Design with AI', words: 'A note designed by your AI in your brand kit: a report, one-pager, proposal, handout, poster or slides, checked page by page.', target: cmd('design-note') },
   { id: 'present', group: 'spark', title: 'Present as slides', words: 'A note as slides, straight from the page.', target: cmd('present') },
   { id: 'publish-site', group: 'spark', title: 'Publish as a website', words: 'Chosen pages as a finished site, in a folder or on your own host.', target: cmd('publish') },
+  /* wave B */
+  { id: 'journal', group: 'write', title: 'Journal with a prompt a day', words: 'A rotating prompt for the day note, a writing streak and a year of days as a heatmap. Kept on this PC.', target: cmd('journal') },
+  /* end wave B */
+  /* wave B2 */
+  { id: 'query-blocks', group: 'organise', title: 'Query blocks', words: 'A live table, list, board or calendar of notes, tasks or typed lines inside any note, from a few plain rules.', target: cmd('insert-query') },
+  { id: 'typed-lines', group: 'write', title: 'Typed lines', words: 'Any line can be a small record: “idea:: a herb shelf [cost:: 40]”, listed by query blocks across your notes.', target: cmd('insert-typed-line') },
+  { id: 'ai-fields', group: 'spark', title: 'AI fields', words: 'A query column your AI fills from each note, like a 12-word summary or a category, only when you press Fill. Kept in the note.', target: cmd('insert-ai-field') },
+  { id: 'buttons', group: 'organise', title: 'Buttons in notes', words: 'A button in a note that runs a command, starts a note from a template or adds a task.', target: cmd('insert-button') },
+  { id: 'rules', group: 'organise', title: 'Rules', words: 'When a tagged task is ticked, add a line to a note; when a note is made in a folder, give it a template. Local, with an off switch.', target: cmd('rules') },
+  { id: 'templates-gallery', group: 'write', title: 'Templates gallery', words: 'Ready-made templates to add in one click, and packs of templates to share or bring in.', target: cmd('templates-gallery') },
+  /* end wave B2 */
 ];
 
 /** One line per pack for the Packs group (the registry's own words; the packs' pages say the rest). */
@@ -233,8 +271,9 @@ export const NON_FEATURE_COMMANDS: string[] = [
   // About and updates (components/about): the app's own version and updates, not a feature of your notes.
   'check-updates', 'whats-new', 'about-ironleaf', 'account-sign-in', 'account-plan',
   'new-tab', 'close-tab', 'reopen-tab', 'close-others', 'next-tab', 'prev-tab', 'split-right', 'split-down', 'pin-tab',
+  /* wave C */ 'voice-mark', /* end wave C */
   'back', 'forward', 'toggle-left', 'toggle-right', 'rail-on', 'rail-off', 'toggle-tabs', 'toggle-status-line',
-  'toggle-mode', 'toggle-source', 'save', 'bookmark-search',
+  'toggle-mode', 'toggle-source', 'focus-writing', 'save', 'bookmark-search',
   // Single-keystroke writing (the Notes ability covers writing itself)
   'bold', 'italic', 'strike', 'highlight', 'inline-code', 'comment', 'task', 'format-bar',
   'heading-1', 'heading-2', 'heading-3', 'heading-4', 'heading-5', 'heading-6',
@@ -253,6 +292,8 @@ export const NON_FEATURE_COMMANDS: string[] = [
   'doc-canvas', 'doc-canvas-update', 'project-to-doc', 'doc-to-project',
   'capture-flow-1', 'capture-flow-2', 'capture-flow-3', 'capture-flow-4', 'capture-flow-5',
   'files-move-attachments',
+  // Find tasks on the open note (the Find tasks entry covers it with pasted text)
+  'find-tasks',
   // A helper of an ability above (the Synced blocks entry covers it; the palette still runs it on a selection)
   'make-synced-block',
   // The area move's Undo (the Move an area entry covers it; it rides on the message after the move)
@@ -262,6 +303,9 @@ export const NON_FEATURE_COMMANDS: string[] = [
   'tour-publications', 'tour-career', 'tour-meetings',
   // The packs chooser (8 Nov 2026, the quiet More): Settings › Packs, whose packs the registry lists above.
   'packs',
+  // Wave A's helpers (3.1): each rides on an ability above (outline mode, comments, writing help, citations).
+  'outline-zoom-in', 'outline-zoom-out', 'comments-panel', 'bibliography',
+  'write-shorter', 'write-longer', 'write-spelling', 'write-translate', 'write-continue',
 ];
 
 /** ViewTypes (state/workspace.ts) that are not Vault abilities: each opens through its command, which the registry
@@ -275,6 +319,8 @@ export const NON_FEATURE_PAGES: string[] = [
   'private', 'assets', 'review', 'timeline', 'tasks', 'type', 'notebook', 'records', 'drawing', 'loose', 'area',
   'inbox', 'people', 'secrets', 'module', 'meetings', 'dashboards', 'bookmarks', 'import', 'versions', 'tidy', 'empty',
   'project-file', // a file in a project's folder, opened from its row (t239) — a viewer, never a looked-for page
+  'tag', // a tag's page (3.1 links), opened from any tag: the Tags ability covers it
+  /* wave D */ 'highlights', 'reading', 'scan', // each opened through its command, which the registry covers
   // The registry's own page: it lists abilities, not itself.
   'abilities',
 ];

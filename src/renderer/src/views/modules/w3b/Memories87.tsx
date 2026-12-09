@@ -20,6 +20,7 @@ import { RecordFormHost } from '../RecordForm';
 import { Inline, plural } from '../life/parts';
 import { HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, trashRecord, useCanEdit } from './W3b';
 import { deleteToBin } from '../../../lib/removeWords';
+import { AlbumTrip } from '../RoomLinks';
 
 const photoCount = (a: Album) => a.photos.length - a.videos;
 
@@ -85,6 +86,8 @@ export function AlbumDetail({ path }: { path: string }) {
           { label: deleteToBin('the album'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(a.path).then((ok) => ok && openModule('family', 'albums')) },
         ])} /></>} />
       <PageProps facts={[{ k: 'Who is in', v: inIt.length ? <>{inIt.map((n, i) => <span key={n}>{i > 0 ? ' ' : ''}<span className="pill slate">{n} · {a.photos.filter((p) => p.who.includes(n)).length}</span></span>)}</> : 'No one named yet' }, { k: 'Details', v: [a.kind, span(a), a.place].filter(Boolean).join(' · ') || 'No day or place yet' }]} />
+      {/* Its trip, both ways (3.1 rooms 2, link audit #41). */}
+      <AlbumTrip path={a.path} />
       <Section label="Photo search">
         <div className="searchbox" role="search"><span aria-hidden="true">⌕</span><input value={q} placeholder="A name, a place, a word…" aria-label="Search these photos" onChange={(e) => setQ(e.target.value)} /></div>
         {!!q.trim() && <p className="vsub" style={{ marginTop: 6 }}>{shown.length} of {a.photos.length} photos.</p>}

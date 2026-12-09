@@ -131,6 +131,18 @@ export async function hydrate(root: HTMLElement, depth = 0): Promise<void> {
     el.textContent = 'Working out the chart…';
     jobs.push(import('./charts').then((m) => m.fillChart(el, el.dataset.src ?? '')));
   });
+  /* wave A */ jobs.push(import('../editor/mediaEmbed').then((m) => m.hydrateMedia(root)), import('../editor/citations').then((m) => m.hydrateCitations(root)));
+  // Live task lists (3.1, lib/taskBlock.ts): drawn from the task index, tickable here too.
+  root.querySelectorAll<HTMLElement>('.nv-tasks:not([data-drawn])').forEach((el) => {
+    el.dataset.drawn = '1';
+    el.textContent = 'Finding the tasks…';
+    jobs.push(import('./taskBlock').then((m) => m.fillTaskBlock(el, el.dataset.src ?? '')));
+  });
+  // wave B: ```query, ```journal and ```button blocks (lib/waveBlocks.ts), live here too.
+  root.querySelectorAll<HTMLElement>('.nv-query:not([data-drawn])').forEach((el) => {
+    el.dataset.drawn = '1';
+    jobs.push(import('./waveBlocks').then((m) => m.fillWaveBlock(el, el.dataset.lang ?? 'query', el.dataset.src ?? '')));
+  });
   root.querySelectorAll<HTMLElement>('.nv-mermaid:not([data-drawn])').forEach((el) => {
     el.dataset.drawn = '1';
     jobs.push(

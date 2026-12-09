@@ -274,13 +274,13 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName }: Prop
           </button>
         )}
         <button className="navbtn" title="Back" aria-label="Back" disabled={!tab.back.length} onClick={() => setWorkspace((w) => W.navigate(w, tab.id, -1))}>
-          ←
+          <Icon name="back" size={16} />
         </button>
         <button className="navbtn" title="Forward" aria-label="Forward" disabled={!tab.forward.length} onClick={() => setWorkspace((w) => W.navigate(w, tab.id, 1))}>
-          →
+          <Icon name="forward" size={16} />
         </button>
         <button className="navbtn" title="New" aria-label="New" onClick={(e) => openNewDoor(e.currentTarget)}>
-          +
+          <Icon name="plus" size={16} />
         </button>
       </div>
       <div className="crumb" title={tab.path}>

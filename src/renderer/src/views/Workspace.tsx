@@ -27,6 +27,7 @@ import { setWorkspace, useWorkspace } from '../state/layout';
 import { inVaultView } from '../lib/inWindow';
 import { forgetScroll, noteScroll, placeKey, readScroll, takeRestore } from '../state/pageScroll';
 import { viewMove } from '../lib/viewMove';
+import { landFocus, OWN_FOCUS } from '../lib/pageLanding';
 import { toggleSide, useFit } from '../state/fit';
 import { tabMenu } from '../state/menus';
 import { placeName } from '../state/tabSync';
@@ -47,6 +48,9 @@ const TimelineView = lazy(() => import('./TimelineView').then((m) => ({ default:
 const TasksView = lazy(() => import('./TasksView').then((m) => ({ default: m.TasksView })));
 const SharedSpacesHome = lazy(() => import('./SharedSpacesHome').then((m) => ({ default: m.SharedSpacesHome })));
 const SharedSpacePage = lazy(() => import('./SharedSpacePage').then((m) => ({ default: m.SharedSpacePage })));
+/* wave D */ const HighlightsPage = lazy(() => import('./HighlightsPage').then((m) => ({ default: m.HighlightsPage })));
+/* wave D */ const ReadingList = lazy(() => import('./ReadingList').then((m) => ({ default: m.ReadingList })));
+/* wave D */ const ScanPage = lazy(() => import('./ScanPage').then((m) => ({ default: m.ScanPage })));
 const LockedView = lazy(() => import('./LockedView').then((m) => ({ default: m.LockedView })));
 const ImportView = lazy(() => import('./ImportView').then((m) => ({ default: m.ImportView })));
 const SettingsPage = lazy(() => import('../components/Settings').then((m) => ({ default: m.SettingsPage })));
@@ -76,6 +80,7 @@ const MediaView = lazy(() => import('./MediaView').then((m) => ({ default: m.Med
 const FolderFileView = lazy(() => import('./FolderFileView').then((m) => ({ default: m.FolderFileView })));
 const NoteView = lazy(() => import('./NoteView').then((m) => ({ default: m.NoteView })));
 const WeeklyReview = lazy(() => import('./WeeklyReview').then((m) => ({ default: m.WeeklyReview })));
+const TagPage = lazy(() => import('./TagPage').then((m) => ({ default: m.TagPage })));
 const AbilitiesPage = lazy(() => import('./AbilitiesPage').then((m) => ({ default: m.AbilitiesPage })));
 const ChangesView = lazy(() => import('./ChangesView').then((m) => ({ default: m.ChangesView })));
 
@@ -106,6 +111,7 @@ export function tabTitle(tab: W.TabState): string {
   // A place and nothing else reads its name (state/tabSync.ts placeName, shared with the frameless header row).
   const place = placeName(tab.type);
   if (place !== undefined && tab.type !== 'empty') return place;
+  if (tab.type === 'tag') return `#${(tab.path ?? '').replace(/^tag:/, '')}`;
   if (tab.type === 'shared-space') return tab.path ? `${tab.path.split('/').pop()} · Shared space` : 'Shared space';
   if (tab.type === 'loose' && tab.path) return looseName(tab.path);
   if (tab.type === 'type') return getNoteTypes().find((t) => t.id === typeOfTab(tab))?.plural ?? 'Notes';
@@ -156,6 +162,26 @@ function TabStrip({ group, edges, active }: { group: W.Group; edges: Edges; acti
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // More tabs than fit (3.1 notes, 9 Dec 2026): the strip says which edge hides more, and that edge shades, so a
+  // tab past the edge reads as waiting there rather than cut off.
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const mark = () => {
+      const left = el.scrollLeft > 2;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      if (left) el.dataset.moreLeft = ''; else delete el.dataset.moreLeft;
+      if (right) el.dataset.moreRight = ''; else delete el.dataset.moreRight;
+    };
+    mark();
+    el.addEventListener('scroll', mark, { passive: true });
+    const ro = new ResizeObserver(mark);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('scroll', mark);
+      ro.disconnect();
+    };
+  }, [group.tabs.length]);
   const dropIndex = (e: DragEvent) => {
     const tabs = [...(strip.current?.querySelectorAll<HTMLElement>('.tab-item') ?? [])];
     const at = tabs.findIndex((t) => {
@@ -172,9 +198,45 @@ function TabStrip({ group, edges, active }: { group: W.Group; edges: Edges; acti
     else tabs[tabs.length - 1]?.classList.add('drop-after');
   };
   const clearMarker = () => strip.current?.querySelectorAll('.tab-item').forEach((t) => t.classList.remove('drop-before', 'drop-after'));
+  // One stop for the whole strip (3.1 polish 3, 10 Dec 2026): Tab reaches the tab on show; the arrows, Home and End
+  // move between tabs, Enter or Space opens the one with focus, Delete closes it. Ctrl+Tab still cycles from anywhere.
+  const [roving, setRoving] = useState<string | null>(null);
+  const stop = roving && group.tabs.some((t) => t.id === roving) ? roving : group.active;
+  useEffect(() => setRoving(null), [group.active]);
+  const focusTab = (id: string | undefined) => {
+    if (!id) return;
+    setRoving(id);
+    requestAnimationFrame(() => strip.current?.querySelector<HTMLElement>(`.tab-item[data-tab-id="${CSS.escape(id)}"]`)?.focus());
+  };
+  const closeOne = (tab: W.TabState) => {
+    dropEditorCache(tab.id);
+    dropDocHead(tab.id);
+    dropNoteFoot(tab.id);
+    setWorkspace((ws) => W.closeTab(ws, tab.id));
+  };
+  const onTabKey = (e: React.KeyboardEvent, tab: W.TabState, at: number) => {
+    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
+    const ids = group.tabs.map((t) => t.id);
+    const move = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : null;
+    if (move !== null) {
+      e.preventDefault();
+      focusTab(ids[(move + ids.length) % ids.length]);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setWorkspace((ws) => W.activate(ws, group.id, tab.id));
+      focusTab(tab.id);
+    } else if (e.key === 'Delete' && !tab.pinned) {
+      e.preventDefault();
+      const next = ids[at + 1] ?? ids[at - 1];
+      closeOne(tab);
+      focusTab(next);
+    }
+  };
   return (
     <div
       ref={strip}
+      role="tablist"
+      aria-label="Open tabs"
       className={`tab-strip drag${edges.top && edges.right ? ' controls-gap' : ''}${edges.top && edges.left ? ' controls-gap-left' : ''}${active ? ' is-active' : ''}`}
       onDoubleClick={(e) => {
         if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('tab-strip-space')) setWorkspace((ws) => W.open(W.activate(ws, group.id), { type: 'empty' }, 'tab'));
@@ -214,11 +276,17 @@ function TabStrip({ group, edges, active }: { group: W.Group; edges: Edges; acti
           <Icon name="sidebarLeft" size={16} />
         </button>
       )}
-      {group.tabs.map((tab) => {
+      {group.tabs.map((tab, at) => {
         const isActive = tab.id === group.active;
         return (
           <div
             key={tab.id}
+            role="tab"
+            aria-selected={isActive}
+            tabIndex={tab.id === stop ? 0 : -1}
+            data-tab-id={tab.id}
+            onKeyDown={(e) => onTabKey(e, tab, at)}
+            onFocus={(e) => e.target === e.currentTarget && setRoving(tab.id)}
             className={`tab-item${isActive ? ' active' : ''}${tab.pinned ? ' pinned' : ''}`}
             style={{ viewTransitionName: `tab-${tab.id}` }}
             draggable
@@ -242,25 +310,22 @@ function TabStrip({ group, edges, active }: { group: W.Group; edges: Edges; acti
               openMenu(e, tabMenu(tab));
             }}
           >
-            <Icon name={tab.type === 'dashboards' ? 'grid' : tab.type === 'graph' ? 'graph' : tab.type === 'empty' ? 'newTab' : tab.type === 'today' ? 'sun' : tab.type === 'home' ? 'home' : tab.type === 'review' ? 'review' : tab.type === 'changes' ? 'review' : tab.type === 'tidy' ? 'sparkle' : tab.type === 'projects' ? 'layers' : tab.type === 'templates' ? 'template' : tab.type === 'assets' ? 'assets' : tab.type === 'bookmarks' ? 'bookmark' : tab.type === 'timeline' ? 'timeline' : tab.type === 'tasks' ? 'task' : tab.type === 'loose' ? 'file' : tab.type === 'notebook' ? (projectInFolder(folderOfNotebookTab(tab.path) ?? '') ? 'layers' : 'book') : tab.type === 'records' ? 'views' : tab.type === 'area' ? areaIcon(tab) : tab.type === 'inbox' ? 'inbox' : tab.type === 'people' ? 'people' : tab.type === 'abilities' ? 'sparkle' : tab.type === 'meetings' ? 'calendar' : tab.type === 'module' ? (moduleIcon(tab) as IconName) : tab.type === 'type' ? ((getNoteTypes().find((t) => t.id === typeOfTab(tab))?.icon ?? 'notes') as IconName) : tab.type === 'private' || tab.type === 'secrets' || tab.type === 'locked' || isPrivatePath(tab.path) ? 'lock' : tab.type === 'settings' ? 'settings' : tab.type === 'versions' ? 'history' : tab.type === 'bin' ? 'trash' : tab.type === 'shared-spaces' || tab.type === 'shared-space' ? 'people' : fileIcon(tab.path ?? '')} size={14} className="tab-icon" />
+            <Icon name={tab.type === 'dashboards' ? 'grid' : tab.type === 'graph' ? 'graph' : tab.type === 'empty' ? 'newTab' : tab.type === 'today' ? 'sun' : tab.type === 'home' ? 'home' : tab.type === 'review' ? 'review' : tab.type === 'changes' ? 'review' : tab.type === 'tidy' ? 'sparkle' : tab.type === 'projects' ? 'layers' : tab.type === 'templates' ? 'template' : tab.type === 'assets' ? 'assets' : tab.type === 'bookmarks' ? 'bookmark' : /* wave D */ tab.type === 'highlights' ? 'highlight' : tab.type === 'reading' ? 'newspaper' : tab.type === 'scan' ? 'receipt' : tab.type === 'timeline' ? 'timeline' : tab.type === 'tasks' ? 'task' : tab.type === 'loose' ? 'file' : tab.type === 'notebook' ? (projectInFolder(folderOfNotebookTab(tab.path) ?? '') ? 'layers' : 'book') : tab.type === 'records' ? 'views' : tab.type === 'area' ? areaIcon(tab) : tab.type === 'inbox' ? 'inbox' : tab.type === 'people' ? 'people' : tab.type === 'abilities' ? 'sparkle' : tab.type === 'tag' ? 'hash' : tab.type === 'meetings' ? 'calendar' : tab.type === 'module' ? (moduleIcon(tab) as IconName) : tab.type === 'type' ? ((getNoteTypes().find((t) => t.id === typeOfTab(tab))?.icon ?? 'notes') as IconName) : tab.type === 'private' || tab.type === 'secrets' || tab.type === 'locked' || isPrivatePath(tab.path) ? 'lock' : tab.type === 'settings' ? 'settings' : tab.type === 'versions' ? 'history' : tab.type === 'bin' ? 'trash' : tab.type === 'shared-spaces' || tab.type === 'shared-space' ? 'people' : fileIcon(tab.path ?? '')} size={14} className="tab-icon" />
             <span className="tab-title">
               <TabName tab={tab} />
             </span>
             {tab.pinned ? (
-              <button className="tab-pin" title="Unpin" onMouseDown={(e) => e.stopPropagation()} onClick={() => setWorkspace((ws) => W.updateTab(ws, tab.id, { pinned: false }))}>
+              <button className="tab-pin" title="Unpin" aria-label={`Unpin ${tabTitle(tab) || 'this tab'}`} tabIndex={-1} onMouseDown={(e) => e.stopPropagation()} onClick={() => setWorkspace((ws) => W.updateTab(ws, tab.id, { pinned: false }))}>
                 <Icon name="pin" size={12} />
               </button>
             ) : (
               <button
                 className="tab-close"
                 title="Close"
+                aria-label={`Close ${tabTitle(tab) || 'this tab'}`}
+                tabIndex={-1}
                 onMouseDown={(e) => e.stopPropagation()}
-                onClick={() => {
-                  dropEditorCache(tab.id);
-                  dropDocHead(tab.id);
-                  dropNoteFoot(tab.id);
-                  setWorkspace((ws) => W.closeTab(ws, tab.id));
-                }}
+                onClick={() => closeOne(tab)}
               >
                 <Icon name="close" size={12} />
               </button>
@@ -303,9 +368,18 @@ function pageScroller(root: HTMLElement | null): HTMLElement | null {
  * rule holds everywhere without each view knowing it. A link to a named section still goes there: the views'
  * own reveals run after their data lands, which is after this.
  */
-function PageTop({ tab, children }: { tab: W.TabState; children: React.ReactNode }) {
+function PageTop({ tab, focused, children }: { tab: W.TabState; focused: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const key = placeKey(tab.id, tab.type, tab.path, tab.section);
+  // 3.1 polish 3 (10 Dec 2026): a page opened (or brought forward) in the focused pane takes the keyboard on its main
+  // heading or first control, so Tab carries on in the page rather than starting over in the side bar.
+  const page = key.split('\n', 3).join('\n');
+  useEffect(() => {
+    const root = ref.current;
+    if (!focused || !root || OWN_FOCUS.has(tab.type)) return;
+    return landFocus(root);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, focused]);
   const keyRef = useRef(key);
   keyRef.current = key;
   // The last position this wrapper set itself, and whether the person has scrolled since the place landed.
@@ -499,7 +573,7 @@ function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Ed
         {zone && <div className={`drop-zone zone-${zone}`} aria-hidden="true" />}
         {/* A page that fails shows plain words with Try again, never a blank window (8.7 urgent, 30 Oct 2026); a new
             tab starts with a fresh guard. */}
-        <PageTop tab={tab}>
+        <PageTop tab={tab} focused={focused}>
         <PageGuard key={tab.id} name={tab.type}>
           <Suspense fallback={<PageLoading label="Opening…"><CardsSkeleton cards={3} /></PageLoading>}>
           {tab.type === 'note' && tab.path ? (
@@ -541,6 +615,12 @@ function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Ed
           <DashboardsPage />
         ) : tab.type === 'bookmarks' ? (
           <BookmarksPage key={tab.id} />
+        ) : /* wave D */ tab.type === 'highlights' ? (
+          <HighlightsPage key={tab.id} />
+        ) : tab.type === 'reading' ? (
+          <ReadingList key={tab.id} />
+        ) : tab.type === 'scan' ? (
+          <ScanPage key={tab.id} />
         ) : tab.type === 'assets' ? (
           <AssetsPage key={tab.id} />
         ) : tab.type === 'review' ? (
@@ -575,6 +655,8 @@ function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Ed
           <ModulePage key={tab.id} tab={tab} />
         ) : tab.type === 'abilities' ? (
           <AbilitiesPage key={tab.id} />
+        ) : tab.type === 'tag' && tab.path ? (
+          <TagPage key={`${tab.id}:${tab.path}`} tab={tab} />
         ) : tab.type === 'type' && (typeOfTab(tab) === 'note' || typeOfTab(tab) === 'doc' || typeOfTab(tab) === 'daily') ? (
           // Job C: Notes and Docs places show the Notes page (Docs is a filter there). Polish round 2 (ITEMS 1): Daily too.
           <NotesPage key={`${tab.id}:${tab.path}`} tab={tab} />

@@ -34,12 +34,12 @@ export function openBill(path: string, name: string): void {
   else peek({ type: 'note', path }, { title: name, type: 'note' });
 }
 
-export function addBill(f: FinanceView | null, prefill: { name?: string; project?: string } = {}): void {
+export function addBill(f: FinanceView | null, prefill: { name?: string; project?: string; supplier?: string } = {}): void {
   const accounts = f?.accounts.map((a) => a.name) ?? [];
   openRecordForm({
     title: 'New bill or subscription',
     icon: 'receipt',
-    line: prefill.project ? `When it comes round and what it costs. It belongs to ${prefill.project}, and its due day comes to Today and the bell before it’s due.` : 'When it comes round and what it costs. Its due day comes to Today and the bell before it’s due.',
+    line: prefill.supplier ? `When it comes round and what it costs, paid to ${prefill.supplier}. Its due day comes to Today and the bell before it’s due.` : prefill.project ? `When it comes round and what it costs. It belongs to ${prefill.project}, and its due day comes to Today and the bell before it’s due.` : 'When it comes round and what it costs. Its due day comes to Today and the bell before it’s due.',
     ok: 'Add it',
     fields: [
       { key: 'name', label: 'Who it’s to', kind: 'text', required: true, wide: true, placeholder: 'Harbour Internet', value: prefill.name ?? '' },
@@ -52,7 +52,7 @@ export function addBill(f: FinanceView | null, prefill: { name?: string; project
       { key: 'autopay', label: 'Paid automatically', kind: 'toggle', hint: 'Autopay bills move on by themselves; others wait to be marked paid.' },
     ],
     submit: async (v) => {
-      const rel = await window.nv.recmod.addBill({ name: valueWords(v, 'name'), kind: v.kind === 'Subscription' ? 'Subscription' : 'Bill', amount: valueNumber(v, 'amount'), cycle: valueWords(v, 'cycle'), due: valueWords(v, 'due') || null, category: valueWords(v, 'category'), account: valueWords(v, 'account') || undefined, autopay: v.autopay === true, ...(prefill.project ? { project: prefill.project } : {}) });
+      const rel = await window.nv.recmod.addBill({ name: valueWords(v, 'name'), kind: v.kind === 'Subscription' ? 'Subscription' : 'Bill', amount: valueNumber(v, 'amount'), cycle: valueWords(v, 'cycle'), due: valueWords(v, 'due') || null, category: valueWords(v, 'category'), account: valueWords(v, 'account') || undefined, autopay: v.autopay === true, ...(prefill.project ? { project: prefill.project } : {}), ...(prefill.supplier ? { supplier: prefill.supplier } : {}) });
       moduleChanged();
       toast(`Added ${valueWords(v, 'name')}.`, { label: 'Open', run: () => A.openPath(rel, { where: 'tab' }) });
     },

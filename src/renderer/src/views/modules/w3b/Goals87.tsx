@@ -22,7 +22,8 @@ import type * as W from '../../../state/workspace';
 import { dayText, inDays } from '../work/WorkShell';
 import { goalsOptions, newGoal, newHabit, nextGoalStatus, openGoal, setGoal, setMilestone, tick, type GoalsView } from '../life/GoalsPage';
 import { Inline, plural, saved } from '../life/parts';
-import { FillsLine, HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
+import { RoomStart } from '../RoomStart';
+import { HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
 
 const openReview = () => openModule('goals', 'review');
 const pct = (p: number | null) => (p === null ? '' : `${Math.round(p * 100)}%`);
@@ -75,10 +76,18 @@ export function GoalsOverview({ tab }: { tab: W.TabState }) {
           { label: FULL_DETAILS_LABEL, icon: 'history', run: () => openModule('goals', 'classic') },
         ])} /></>} />
       {m && <PageProps facts={[{ k: 'Habits today', v: habits.length ? `${doneToday} of ${habits.length} done · review day ${m.reviewDay}` : `No habits yet · review day ${m.reviewDay}` }]} />}
-      {m && !active.length && !habits.length && <FillsLine id="goals" />}
+      {m && !active.length && !habits.length && (
+        <RoomStart id="goals" icon="target" canEdit={canEdit} title="Goals you can see moving, habits you can tick"
+          line="A goal with a number to reach or a few milestones, the small habits that get you there, and a weekly look-back."
+          starters={[
+            { icon: 'target', title: 'Set a goal', line: 'A number to reach by a day, or a few milestones.', run: () => newGoal() },
+            ...(habitsOn ? [{ icon: 'check' as const, title: 'Add a daily habit', line: 'Tick it each day, here and on Today.', run: () => newHabit(m.goals) }] : []),
+            ...(reviewOn ? [{ icon: 'review' as const, title: 'Look back on this week', line: `Your review day is ${m.reviewDay}; start one any time.`, run: openReview }] : []),
+          ]} />
+      )}
       {error && <p className="vsub">{error}</p>}
       {!m && !error && <p className="vsub">Reading your goals…</p>}
-      {m && (
+      {m && (active.length > 0 || habits.length > 0) && (
         <Section label="Goals" action={canEdit ? <button type="button" className="btn quiet" onClick={() => newGoal()}>New goal</button> : undefined}>
           {/* Bare when there is nothing but the line (t254, 13 Nov 2026: one short line in a box is the
               empty space); the rows keep their card. */}
@@ -99,7 +108,7 @@ export function GoalsOverview({ tab }: { tab: W.TabState }) {
           )}
         </Section>
       )}
-      {m && habitsOn && (
+      {m && habitsOn && (active.length > 0 || habits.length > 0) && (
         <Section label="Habits · this week" action={canEdit ? <button type="button" className="btn quiet" onClick={() => newHabit(m.goals)}>New habit</button> : undefined}>
           {/* Bare when there is nothing but the line (t254); the rows keep their card. */}
           {!habits.length ? (

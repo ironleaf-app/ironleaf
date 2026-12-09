@@ -8,6 +8,7 @@ import type { Prefs } from '../../../shared/prefs';
 import type { ClipperStatus } from '../../../main/clipper';
 import { comboFromEvent } from '../lib/hotkeys';
 import { CaptureFlowsSettings } from './CaptureFlowsSettings';
+import { MailInSettings, PhoneCaptureSettings } from './CaptureInSettings';
 import { Icon } from './Icon';
 import { Row, Segmented, Toggle } from './Settings';
 
@@ -90,6 +91,9 @@ export function CaptureSettings({ prefs, set }: { prefs: Prefs; set(p: Partial<P
       </Row>
       {/* "Capture to…" a project's log, the Inbox or a note (21 Oct 2026, gap G27). */}
       <CaptureFlowsSettings prefs={prefs} set={set} />
+      {/* Mail to Ironleaf and Capture from your phone (3.1, 9 Dec 2026). */}
+      <MailInSettings />
+      <PhoneCaptureSettings />
       <ClipperSettings prefs={prefs} set={set} />
     </>
   );

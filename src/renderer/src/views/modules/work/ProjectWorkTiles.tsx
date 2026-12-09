@@ -9,6 +9,8 @@ import { WORK_MODULE_IDS } from '../../../../../shared/work-modules';
 import { Icon, type IconName } from '../../../components/Icon';
 import { statusReading } from '../../../lib/projectLook';
 import { openModule, useModules, useModuleTick } from '../../../state/modules';
+import { askMeetingsProject } from './meetingsAsk';
+import * as A from '../../../state/actions';
 import { peek } from '../../../state/peek';
 import { useApp } from '../../../state/store';
 import { workCall } from '../../../state/workModules';
@@ -16,7 +18,7 @@ import { openDetail } from './WorkShell';
 
 export interface ProjectWork {
   module: string;
-  tile: { title: string; rows: { words: string; sub?: string; path?: string; detail?: { kind: string; key: string }; tone?: string }[] } | null;
+  tile: { title: string; rows: { words: string; sub?: string; path?: string; detail?: { kind: string; key: string }; tone?: string }[]; total?: number } | null;
   attention: { words: string; path: string; tone: 'bad' | 'warn' }[];
 }
 
@@ -55,7 +57,7 @@ const toneOf = (t?: string) => {
 };
 
 /** The tiles, in the hub's own look ("ph-tile"). */
-export function ProjectWorkTiles({ work }: { work: ProjectWork[] }) {
+export function ProjectWorkTiles({ work, projectPath }: { work: ProjectWork[]; projectPath?: string }) {
   return (
     <>
       {work.map((w) => {
@@ -67,9 +69,10 @@ export function ProjectWorkTiles({ work }: { work: ProjectWork[] }) {
             <header className="ph-tile-head">
               <Icon name={info.icon as IconName} size={14} />
               <h3>{w.tile?.title ?? info.name}</h3>
-              {rows.length > 0 && <span className="ph-count">{rows.length}</span>}
+              {rows.length > 0 && <span className="ph-count">{w.tile?.total ?? rows.length}</span>}
               <span className="ph-space" />
-              <button className="ph-tile-link" onClick={() => openModule(w.module)}>
+              {/* The room opens on this project's own (3.1 links): Meetings filtered to it. */}
+              <button className="ph-tile-link" onClick={(e) => (w.module === 'meetings' && projectPath ? askMeetingsProject(projectPath) : undefined, openModule(w.module, undefined, e.ctrlKey || e.metaKey ? 'tab' : 'current'))}>
                 {info.name} <Icon name="forward" size={11} />
               </button>
             </header>
@@ -89,7 +92,7 @@ export function ProjectWorkTiles({ work }: { work: ProjectWork[] }) {
               <ul className="ph-list">
                 {rows.map((r, i) => (
                   <li key={`${i}:${r.words}`}>
-                    <button className="ph-row ph-row-top" onClick={() => (r.detail ? (r.detail.kind === 'week' ? openDetail(w.module, 'week', r.detail.key) : openDetail(w.module, r.detail.kind, r.detail.key)) : r.path ? peek({ path: r.path }, { title: r.words, type: 'note' }) : openModule(w.module))}>
+                    <button className="ph-row ph-row-top" onClick={(e) => (r.detail?.kind === 'meeting' ? A.openMeeting(r.detail.key, A.whereOf(e)) : r.detail ? (r.detail.kind === 'week' ? openDetail(w.module, 'week', r.detail.key) : openDetail(w.module, r.detail.kind, r.detail.key)) : r.path ? peek({ path: r.path }, { title: r.words, type: 'note' }) : openModule(w.module))}>
                       {r.tone && <span className={`pw-dot tone-${toneOf(r.tone)}`} aria-hidden="true" />}
                       <span className="ph-row-words">
                         <span className="ph-clamp">{r.words}</span>

@@ -81,10 +81,10 @@ test('the Notes head says one count, and only when it is news', () => {
   assert.ok(!page.includes("lead={rows.length"), 'the old always-a-lead shape is gone');
 });
 
-// Measured: the open rail beside a long note at the three windows, sections full: unboxed
-// (transparent, no shadow, square) with a dividing line between sections, and every row inside the
+// Measured: the open rail beside a long note at the three windows, sections full: each a side card (3.1;
+// unboxed before) set apart from the one above, and every row inside the
 // rail. The scene mirrors views/note/ContextRail.tsx (same classes, same order).
-test('measured: sections unboxed with dividers, rows inside, at three windows', async () => {
+test('measured: sections stand apart as side cards, rows inside, at three windows', async () => {
   assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
   const WebSocket = require('ws');
   const order = [...read('src/renderer/src/main.tsx').matchAll(/import '\.\/(styles\.css|styles\/[^']+\.css)';/g)].map((m) => m[1]);
@@ -164,14 +164,16 @@ test('measured: sections unboxed with dividers, rows inside, at three windows', 
       const where = `${W}x${H}`;
       const boxed = m.sections.filter((s) => s.cls.includes('nv-rail-section'));
       assert.ok(boxed.length === 3, `${where}: three sections drawn`);
+      // 3.1 (10 Dec 2026): 3.1 notes part 2 (428bf2dc, premium-31-notes.css) made each part of the open rail a side
+      // card like the strip's, on purpose: a raised fill, the card shadow token, rounded corners and a one-pixel edge
+      // all round. What stays protected: no empty box shows (three sections, each with something in it), every part
+      // is set apart from the one above, and every row stays inside the rail.
       for (const s of boxed) {
-        assert.equal(s.bg, 'rgba(0, 0, 0, 0)', `${where}: a section has no fill`);
-        assert.equal(s.shadow, 'none', `${where}: a section has no shadow`);
-        assert.ok(s.radius === '0px' || s.radius.startsWith('0px '), `${where}: a section has no corners (${s.radius})`);
+        assert.notEqual(s.bg, 'rgba(0, 0, 0, 0)', `${where}: a section is a card with a fill`);
+        assert.ok(s.radius !== '0px' && !s.radius.startsWith('0px '), `${where}: a section card has rounded corners (${s.radius})`);
       }
-      // A dividing line between sections: every section past the first carries the top line.
+      // Set apart: every section past the first carries the top line.
       for (const s of m.sections.slice(1)) assert.equal(s.topW, '1px', `${where}: ${s.cls} is divided from what is above`);
-      assert.equal(m.sections[0].topW, '0px', `${where}: the first section starts clean`);
       for (const r of m.rows) assert.ok(r.left >= m.rail.left - 1 && r.right <= m.rail.right + 1, `${where}: every row stays in the rail`);
     }
     ws.close();
