@@ -53,31 +53,32 @@ export function closeMenu(returnFocus = false): void {
 
 const isAction = (item: MenuItem): item is Extract<MenuItem, { label: string }> => 'label' in item;
 
-function MenuList({ items, x, y, ay, ab, depth, leaving, onDone, onCloseSub }: { items: MenuItem[]; x: number; y: number; ay: number; ab: number; depth: number; leaving: boolean; onDone(): void; onCloseSub?(): void }) {
+function MenuList({ items, x = 0, y = 0, ay = 0, ab = 0, depth, anchor, leaving, onDone, onCloseSub }: { items: MenuItem[]; x?: number; y?: number; ay?: number; ab?: number; depth: number; anchor?: string; leaving: boolean; onDone(): void; onCloseSub?(): void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   const [selected, setSelected] = useState(-1);
-  const [sub, setSub] = useState<{ index: number; x: number; y: number } | null>(null);
+  const [sub, setSub] = useState<number | null>(null);
+  const submenu = sub === null ? null : items[sub];
+  const submenuAnchor = `--menu-opener-${depth}`;
   const actions = items.map((item, i) => (isAction(item) && !item.disabled ? i : -1)).filter((i) => i >= 0);
 
   const [maxH, setMaxH] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || anchor) return;
     // Below its anchor when it fits, else above it, else the window's full height scrolled within (3 Nov
-    // 2026 sweep D: More and Packs ran off the bottom; the shared menuPlace). The layout size, not the rect
-    // (9 Nov 2026, More cut off: the settle animation scales the rect smaller while it runs, so the rect
-    // sat 10px short and the menu landed too low).
+    // 2026 sweep D: More and Packs ran off the bottom; the shared menuPlace).
+    // Use the menu's layout dimensions to keep placement independent of visual effects.
     const at = menuPlace({ left: x, top: ay, bottom: ab }, { width: el.offsetWidth, height: el.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, minPopupTop());
     if (at.left !== pos.x || at.top !== pos.y) setPos({ x: at.left, y: at.top });
     setMaxH(at.maxHeight);
-  }, [x, y, ay, ab, items]);
+  }, [x, y, ay, ab, items, anchor]);
 
   useEffect(() => {
     // Every depth answers the keys (9 Nov 2026, More's folded groups and Other kinds: arrows walk every row);
     // only the deepest open level acts (an ancestor with a submenu open stays quiet for its child).
     const onKey = (e: KeyboardEvent) => {
-      if (leaving || sub) return;
+      if (leaving || sub !== null) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         if (depth > 0) onCloseSub?.();
@@ -97,7 +98,7 @@ function MenuList({ items, x, y, ay, ab, depth, leaving, onDone, onCloseSub }: {
         choose(selected, true);
       } else if (e.key === 'ArrowRight' && selected >= 0) {
         const item = items[selected];
-        if (isAction(item) && item.submenu) openSub(selected);
+        if (isAction(item) && item.submenu?.length) setSub(selected);
       } else if (e.key === 'ArrowLeft' && depth > 0) {
         e.preventDefault();
         onCloseSub?.();
@@ -107,16 +108,6 @@ function MenuList({ items, x, y, ay, ab, depth, leaving, onDone, onCloseSub }: {
     return () => window.removeEventListener('keydown', onKey, true);
   });
 
-  const openSub = (index: number) => {
-    // By the row's own item, never by row order: past a separator or heading the item index is
-    // not the row index, so submenus anchored at the wrong row and the last one opened nothing
-    // at all (break 10.1.8: 'Packs and kinds' dead by hover, click and Right).
-    const row = ref.current?.querySelector<HTMLElement>(`.menu-row[data-idx="${index}"]`);
-    if (!row) return;
-    const r = row.getBoundingClientRect();
-    setSub({ index, x: r.right - 2, y: r.top - 5 });
-  };
-
   const choose = (index: number, viaKeys = false) => {
     if (leaving) return;
     const item = items[index];
@@ -124,7 +115,7 @@ function MenuList({ items, x, y, ay, ab, depth, leaving, onDone, onCloseSub }: {
     // An empty submenu never opens an empty box (3 Nov 2026, audit f F16): it runs
     // its action when it has one, else it stays shut.
     if (item.submenu && item.submenu.length > 0) {
-      openSub(index);
+      setSub(index);
       return;
     }
     if (item.submenu && item.submenu.length === 0 && !item.run) return;
@@ -134,7 +125,7 @@ function MenuList({ items, x, y, ay, ab, depth, leaving, onDone, onCloseSub }: {
 
   return (
     <>
-      <div ref={ref} className="menu" role="menu" data-nv-leaving={leaving ? 'true' : undefined} inert={leaving} style={{ left: pos.x, top: pos.y, ...(maxH ? { maxHeight: maxH } : {}) }} onMouseDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+      <div ref={ref} className={anchor ? 'menu menu-sub' : 'menu'} role="menu" data-nv-leaving={leaving ? 'true' : undefined} inert={leaving} style={anchor ? { positionAnchor: anchor } : { left: pos.x, top: pos.y, maxHeight: maxH }} onMouseDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
         {items.map((item, i) => {
           if ('separator' in item) return <div key={i} className="menu-separator" />;
           if ('heading' in item) return <div key={i} className="menu-heading">{item.heading}</div>;
@@ -146,10 +137,12 @@ function MenuList({ items, x, y, ay, ab, depth, leaving, onDone, onCloseSub }: {
               className={`menu-row${selected === i ? ' selected' : ''}${item.danger ? ' danger' : ''}`}
               disabled={item.disabled}
               title={item.label}
+              aria-haspopup={item.submenu?.length ? 'menu' : undefined}
+              aria-expanded={item.submenu?.length ? sub === i : undefined}
+              style={sub === i ? { anchorName: submenuAnchor } : undefined}
               onMouseEnter={() => {
                 setSelected(i);
-                if (item.submenu && item.submenu.length > 0) openSub(i);
-                else setSub(null);
+                setSub(item.submenu?.length ? i : null);
               }}
               onClick={() => choose(i)}
             >
@@ -162,8 +155,8 @@ function MenuList({ items, x, y, ay, ab, depth, leaving, onDone, onCloseSub }: {
           );
         })}
       </div>
-      {sub && isAction(items[sub.index]) && (items[sub.index] as { submenu?: MenuItem[] }).submenu && (
-        <MenuList items={(items[sub.index] as { submenu: MenuItem[] }).submenu} x={sub.x} y={sub.y} ay={sub.y} ab={sub.y} depth={depth + 1} leaving={leaving} onDone={onDone} onCloseSub={() => setSub(null)} />
+      {submenu && isAction(submenu) && submenu.submenu && (
+        <MenuList items={submenu.submenu} depth={depth + 1} anchor={submenuAnchor} leaving={leaving} onDone={onDone} onCloseSub={() => setSub(null)} />
       )}
     </>
   );

@@ -223,14 +223,28 @@ textarea.input, textarea.text-input { height: auto; padding: var(--space-2) var(
 
 /* ---------- menus, dialogs, toasts, tooltips ---------- */
 .menu {
-  /* The kit owns the menu's shell (5 Nov 2026 feel-motion): placed by its own left and top (components/Menu.tsx),
-     the same measures as before, in one rule. Its motion (the settle) stays in styles/feel.css. */
+  /* Root menus use the coordinates provided by Menu.tsx. Submenus follow their opener. */
   position: fixed; z-index: 60;
   background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--r-3); padding: var(--space-1);
   box-shadow: var(--e-2); min-width: 218px; max-width: 320px; font-size: var(--fs-small);
   /* A long menu (More's) keeps every row reachable (8.7 wave 1 polish, 30 Oct 2026: the Fold row sat below the
      window, so the rail shot never folded): it stops at the window's edge and scrolls within. */
   max-height: calc(100vh - 12px); overflow-y: auto;
+}
+.menu-sub {
+  position-area: inline-end span-block-end;
+  position-try-fallbacks: flip-inline, --menu-sub-above, --menu-sub-above-left, --menu-sub-below;
+  position-visibility: anchors-visible;
+}
+@position-try --menu-sub-above {
+  position-area: inline-end block-start;
+}
+@position-try --menu-sub-above-left {
+  position-area: inline-start block-start;
+}
+@position-try --menu-sub-below {
+  position-area: block-end span-inline-start;
+  min-inline-size: 0;
 }
 /* The app's menu rows wear the same shape (components/Menu.tsx): 218px wide, 400 14/22. Rows are 32px, a desktop
    menu's density (design language, 23 Nov 2026: the 40px rows read loose and pushed More past the window); the

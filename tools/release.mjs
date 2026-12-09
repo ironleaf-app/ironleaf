@@ -491,6 +491,36 @@ async function publish() {
     rmSync(path.join(releaseDir, versionsFile), { force: true });
     console.log(`release: published ${these.length} files to ${downloadDir} (versions.json, then latest.json last).`);
   }
+  // The free channel (from 3.0.6): the public site gets only the small signed list (download/stable/latest.json),
+  // the version history and the website's download record; the installers themselves are the GitHub release's,
+  // which must already carry them (tools/release-gh: upload before publishing).
+  const publicDir = process.env.NV_PUBLIC_DIR;
+  if (!publicDir) {
+    console.log('release: NV_PUBLIC_DIR not set: the free channel (download/stable) was NOT updated.');
+    return;
+  }
+  if (!existsSync(publicDir)) fail(`publish: NV_PUBLIC_DIR ${publicDir} is not there.`);
+  for (const key of ['linux', 'windows']) {
+    const asset = latest[key];
+    if (!asset) continue;
+    const name = key === 'linux' ? `Ironleaf-${latest.version}.AppImage` : `Ironleaf-Setup-${latest.version}.exe`;
+    const url = `https://github.com/ironleaf-app/ironleaf/releases/download/v${latest.version}/${name}`;
+    const head = spawnSync('curl', ['-sIL', '-o', '/dev/null', '-w', '%{http_code} %{size_download} %header{content-length}', url], { encoding: 'utf8' });
+    const lengths = (head.stdout || '').trim().split(/\s+/);
+    if (head.status !== 0 || lengths[0] !== '200' || Number(lengths.at(-1)) !== asset.size) fail(`publish: ${url} is not on GitHub yet (or not the size latest.json names): upload the release files first.`);
+  }
+  const community = { version: latest.version, date: latest.date };
+  for (const key of ['windows', 'linux']) if (latest[key]) community[key] = { versioned: key === 'linux' ? `Ironleaf-${latest.version}.AppImage` : `Ironleaf-Setup-${latest.version}.exe`, size: latest[key].size };
+  const communityFile = path.join(releaseDir, 'community.json');
+  writeFileSync(communityFile, JSON.stringify(community, null, 2) + '\n');
+  const versionsFile = 'versions-publish-public.json';
+  writeVersions(H, { root, releaseDir, downloadDir: publicDir, latest, file: versionsFile });
+  sudo(['install', '-d', '-m', '0755', path.join(publicDir, 'stable')]);
+  const pub2 = [[path.join(releaseDir, versionsFile), 'versions.json'], [communityFile, 'community.json'], [sigFile, 'stable/latest.json.sig'], [latestFile, 'stable/latest.json']];
+  for (const [src, name] of pub2) sudo(['install', '-m', '0644', src, path.join(publicDir, `${name}${tag}`)]);
+  for (const [, name] of pub2) sudo(['mv', '-f', path.join(publicDir, `${name}${tag}`), path.join(publicDir, name)]);
+  rmSync(path.join(releaseDir, versionsFile), { force: true });
+  console.log(`release: free channel updated in ${publicDir} (stable/latest.json last).`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -622,7 +652,7 @@ const latest = await step('describe', async () => {
   rmSync(noticeFile, { force: true });
   rmSync(noticeFile + '.sig', { force: true });
   if (signingKey && !version.endsWith('-bridge')) {
-    const notice = JSON.stringify({ version, date: out.date, notes: 'Official updates are included with a paid Ironleaf plan. Choose Download to sign up.' }, null, 2) + '\n';
+    const notice = JSON.stringify({ version, date: out.date, notes: `Ironleaf ${version} is free for everyone. Choose Download, then get it from the Ironleaf website or GitHub.` }, null, 2) + '\n';
     writeFileSync(noticeFile, notice);
     writeFileSync(noticeFile + '.sig', (await signLatest(notice, signingKey)) + '\n');
   }

@@ -7,12 +7,11 @@
    transition anywhere); menus arrived in one frame; and the keyboard's focus ring came in two colours (the accent, and
    the accent at 38%) and two shapes (an outline, or a ring drawn as a shadow on nine kinds of row and card). Now every
    control eases its hover and press (zero specificity, so any control's own timing still decides), small buttons give a
-   little when pressed, menus and the notices tray settle in, dialogs rise, and the focus ring is one colour everywhere:
+   little when pressed, menus fade in, the notices tray settles, dialogs rise, and the focus ring is one colour everywhere:
    Focus, the former host app's fixed ring (shell parity, 4 Nov 2026: never the person's accent, which would read a
    different software per person). Menus are placed by their own left and top (components/Menu.tsx), the tray by left and
-   bottom, the toast by a translateX(-50%): the settle moves only the separate `scale` and `translate` properties, so it
-   can never move any of them from its place (the old rise-in animated `transform`, and the toast jumped sideways as it
-   came). */
+   bottom, the toast by a translateX(-50%). The tray and toast animate separate `scale` and `translate` properties so
+   their animations do not override placement. A menu's items keep their hit areas from the first frame. */
 
 /* One timing language, shared with the former host app's theme.css (5 Nov 2026 feel-motion: three easings competed and no
    two working loops shared a period): three durations, two easings, and one period each for pulses, shimmers and spins.
@@ -65,18 +64,6 @@ html :focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 70%, transparent);
 }
 
-@keyframes nv-settle {
-  from {
-    opacity: 0;
-    scale: 0.97;
-    translate: 0 -3px;
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-    translate: 0 0;
-  }
-}
 @keyframes nv-settle-up {
   from {
     opacity: 0;
@@ -99,8 +86,7 @@ html :focus-visible {
 }
 
 .menu {
-  transform-origin: top left;
-  animation: nv-settle var(--nv-motion-base) var(--nv-ease-enter) both;
+  animation: fade-in var(--nv-motion-fast) var(--nv-ease-fade) both;
 }
 .notices {
   transform-origin: bottom left;
@@ -108,7 +94,6 @@ html :focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu,
   .notices {
     animation: fade-in 0.1s ease-out both;
   }

@@ -98,12 +98,11 @@ From an enabled pack, open **Pack settings** for its own controls or **Pack acti
 
 ## Download
 
-Download the free Community build for Windows or Linux from the
-[Community release on GitHub](https://github.com/ironleaf-app/ironleaf/releases/tag/v3.0.2-bridge).
-Official updates are included with a paid plan. Sign in under **Settings › Account and plan** to receive updates
-in the app. Older installations receive a one-time compatibility update automatically.
-Paid users can also get an installer from their [Ironleaf account](https://ironleaf.kaitiaki-it.com/account/billing/#updates).
-[GitHub releases](https://github.com/ironleaf-app/ironleaf/releases) carry the release notes and corresponding source.
+Ironleaf is free, and so is every update. Download the latest Windows installer or Linux AppImage from the
+[latest GitHub release](https://github.com/ironleaf-app/ironleaf/releases/latest) or the
+[Ironleaf website](https://ironleaf.kaitiaki-it.com/download/). Installed copies update themselves inside the app:
+it reads a small signed release list from the website and downloads the files from GitHub, checking each against
+the signed size and SHA-256. Paid plans add encrypted Sync, Teams and Enterprise; they are never needed for updates.
 
 ## Build from source
 

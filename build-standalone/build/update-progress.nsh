@@ -34,6 +34,19 @@
   ${If} ${isUpdated}
     SetAutoClose true
   ${EndIf}
+  ; A low-trust (Low integrity) installer cannot write the program folder and fails late with "Error opening file
+  ; for writing". Windows starts an installer that way when its file carries a Low label, e.g. a Downloads folder that
+  ; a sandboxing tool relabelled (seen 9 Dec 2026 with a coding tool's Windows sandbox). Check early, say what to do.
+  ClearErrors
+  CreateDirectory "$LOCALAPPDATA\Programs"
+  FileOpen $4 "$LOCALAPPDATA\Programs\.ironleaf-install-check" w
+  ${If} ${Errors}
+    MessageBox MB_OK|MB_ICONSTOP "Windows is running this installer with restricted access, so it can't install Ironleaf.$\r$\n$\r$\nThis happens when the installer is in a folder that a sandboxing tool has restricted (often Downloads). Move the installer to your Desktop or Documents folder and run it again." /SD IDOK
+    SetErrorLevel 5
+    Quit
+  ${EndIf}
+  FileClose $4
+  Delete "$LOCALAPPDATA\Programs\.ironleaf-install-check"
   StrCpy $ironleafLegacy "0"
   ReadRegStr $0 HKCU "Software\${APP_GUID}" LegacyExe
   ReadRegStr $1 HKLM "Software\${APP_GUID}" LegacyExe

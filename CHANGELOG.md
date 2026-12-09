@@ -6,6 +6,13 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.0.6 — 2026-12-09
+
+- Updates are free for everyone again. Ironleaf reads a small signed release list from its website and downloads each new version from GitHub, checked against the signed size and SHA-256. No account or plan is needed.
+- The Windows installer checks that it can write its folder before it starts. When Windows runs it with restricted access (an installer in a folder a sandboxing tool has restricted, often Downloads) it says so and what to do, instead of failing with "Error opening file for writing".
+- Hover menus stay still and open beside the button that opened them.
+- Security and maintenance updates: DOMPurify 3.5.1, Electron 45.5.0, CodeMirror, Vite and docx.
+
 ## 3.0.5 — 2026-12-03
 
 - Check for paid updates as soon as sign-in or a plan change is confirmed. The Community build shows the current release and a link to the paid plans.

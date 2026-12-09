@@ -174,18 +174,24 @@ What a person sees is Ironleaf. What an earlier install depends on is kept, on p
   Ironleaf ones made; the uninstall entry is the same key, now named Ironleaf.
 - **Links and the command**: `neuralvault://` and the `neuralvault` command (`neuralvault mcp`) keep working beside
   `ironleaf://` and `ironleaf`. Both schemes are registered; both commands are in the same `bin` folder on the PATH.
-- **Update site**: versions through 3.0.1 used a public feed. The one-time 3.0.2-bridge update moves those installs to the current channel in the app. Paid accounts get later updates inside Ironleaf and can also download the installer on the account page. The pre-rename address still serves the Community download page.
+- **Update site**: updates are free for everyone from 3.0.6 (9 Dec 2026). Versions through 3.0.1 read
+  `/download/latest.json`, which names a small bootstrap that fetches the current release from GitHub. 3.0.2 to
+  3.0.5 read the paid feed (signed-in plan holders) or the public `update-notice.json`. 3.0.6 and later read
+  `/download/stable/latest.json` and download from the GitHub release. The pre-rename address serves the same folder.
 - **Notes folder**: a new install's default is `Documents\Ironleaf`; where `Documents\NeuralVault` is already there
   it stays the default, and a library chosen in settings is never changed. Both names are searched for vaults.
 - **Inside the notes**: the hidden `.neuralvault` folder, front-matter keys and the like are data, not names, and stay.
 
 ## Publishing
 
-`--publish` / `--publish-only` copies the files in `dist/release/` into every folder `NV_DOWNLOAD_DIR` names (split
-by `:` on Linux). Use an update folder outside the public website root, served by the paid update route, with
-a `.ironleaf-paid-updates` marker. A public GitHub release carries release notes and corresponding source for the
-same commit. Link to the Ironleaf account for installers. Keep official installer and updater assets in the paid
-channel. The Community download page links to the public 3.0.2-bridge installers on GitHub.
+Order: build, land the commit on GitHub, create the GitHub release `v<version>` with
+`Ironleaf-Setup-<version>.exe`, its `.blockmap`, `Ironleaf-<version>.AppImage` and `SHA256SUMS` from
+`dist/release/`, then publish. `--publish` / `--publish-only` copies the files in `dist/release/` into every folder
+`NV_DOWNLOAD_DIR` names (split by `:` on Linux): the paid feed folder (marker `.ironleaf-paid-updates`) that 3.0.2 to
+3.0.5 installs read. With `NV_PUBLIC_DIR` (the website's `download` folder) it then checks that the GitHub release
+serves both installers at the sizes `latest.json` names, and writes the free channel: `stable/latest.json` and its
+signature, `versions.json` and `community.json` (the website's download buttons). The site never serves installers:
+`/download/<installer>` redirects to the same file on GitHub.
 
 A folder that is not there is skipped with a line saying so. A missing marker stops the publish. It refuses to publish unless
 `latest.json.sig` is present and verifies against `UPDATE_PUBLIC_KEY_PEM` in `src/main/update-check.ts` (still the
@@ -212,9 +218,11 @@ size `latest.json` says before it starts.
 
 ## How updates reach people (in-app update)
 
-`src/main/update-check.ts` reads `<UPDATE_ORIGIN>/api/v1/updates/latest.json` and its signature with the signed-in account's token. The server requires a paid plan for every official update request, including installer ranges. A managed or test feed uses its own URL without that token. Ironleaf checks 15 seconds after the
-start and then once a day (installed copies only, with a 10-second timeout). The request carries the account token
-and no vault data. When a newer version is available to this account, the work happens in the app:
+`src/main/update-check.ts` reads `<UPDATE_ORIGIN>/download/stable/latest.json` and its signature (no account, no
+token) and downloads the files from `https://github.com/ironleaf-app/ironleaf/releases/download/v<version>/`, following
+GitHub's redirect only for those addresses. A managed or test feed uses its own URL. Ironleaf checks 15 seconds after the
+start and then once a day (installed copies only, with a 10-second timeout). The request carries no account token
+and no vault data. When a newer version is available, the work happens in the app:
 
 1. **Download.** With Settings › About › "Download updates automatically" on (the default) it downloads by itself
    in the background; off, the banner says "Version X is available" with the notes and **Update**. The banner shows
@@ -299,10 +307,10 @@ temporary folder (`/S /D=<folder>`) with their own `--user-data-dir`. Without on
 keeps its settings, keys and notes in `vault-update-test`, beside the real app's data, and never looks for notes elsewhere
 (src/main/test-build.ts).
 
-The one-time `3.0.2-bridge` release uses the old feed to update existing installations in place. Its public
-installers are on GitHub. From the bridge onward, paid accounts receive new builds when the protected
-`latest.json` is published. Other accounts see the version in the signed, installer-free `update-notice.json`
-and go to the plans page when they choose Download.
+Older installs: 2.0.x and earlier read `/download/latest.json` (folder `legacy-update-notice` on the server), which
+names a signed bootstrap (`tools/bootstrap/`) that downloads the current release from GitHub, checks its size and
+SHA-256 and runs it. 3.0.2 to 3.0.5 signed in with a plan read the paid folder; the others see the version in
+`update-notice.json` and are sent to the website, which offers the free download.
 
 ## The version history (versions.json)
 

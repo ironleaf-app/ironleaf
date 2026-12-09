@@ -1,6 +1,8 @@
-// Official updates use the paid feed and the signed-in account's access token. Checks run after startup and once
-// a day, without sending vault data, and can be turned off in Settings › About. Managed feeds and test sites
-// use their own URLs and never receive the account token.
+// Updates are free for everyone (9 Dec 2026). The app reads the signed release list from Ironleaf's site
+// (/download/stable/latest.json, a few hundred bytes) and downloads the release files from the matching GitHub
+// release, so the site never serves installers. Checks run after startup and once a day, without sending vault data
+// or any account token, and can be turned off in Settings › About. Managed feeds and test sites use their own URLs.
+// (The paid feed of 3.0.2 to 3.0.5 stays below for builds told to use it; official builds no longer are.)
 //
 // The update comes into the app (as the earlier build's silent self-update did): when a newer version is there it is
 // downloaded in the background (or when the person clicks Update, if "Download updates automatically" is off), with
@@ -37,6 +39,10 @@ export const UPDATE_ORIGINS = [UPDATE_ORIGIN, LEGACY_UPDATE_ORIGIN] as const;
 export const LATEST_URL = `${UPDATE_ORIGIN}/download/latest.json`;
 export const DOWNLOAD_PAGE = `${UPDATE_ORIGIN}/download/`;
 const PAID_UPDATE_PATH = '/api/v1/updates';
+/** Official release files: the GitHub release of each version (<GITHUB_RELEASES>/v<version>/<file>). */
+export const GITHUB_RELEASES = 'https://github.com/ironleaf-app/ironleaf/releases/download';
+/** Where official builds from 3.0.6 read the free, signed release list (older builds read /download/latest.json). */
+export const STABLE_FEED_PATH = '/download/stable';
 const PAID_DOWNLOAD_PAGE = `${UPDATE_ORIGIN}/account/billing/#updates`;
 const SIGN_UP_FOR_UPDATES = `${UPDATE_ORIGIN}/pricing/#supporter`;
 const PUBLIC_NOTICE_URL = `${UPDATE_ORIGIN}/download/update-notice.json`;
@@ -626,6 +632,11 @@ export interface UpdateCheckDeps {
   latestUrl?: string;
   origin?: string;
   paidFeed?: boolean;
+  /** The folder under each site that holds latest.json (default /download). */
+  feedPath?: string;
+  /** Release files come from <filesFrom>/v<version>/<file> (GitHub releases) instead of the site; redirects are
+   *  followed there only, and every file is still checked against the signed size and SHA-256. */
+  filesFrom?: string;
   /** The sites tried for latest.json, in order (UPDATE_ORIGINS unless the checks give others). */
   origins?: readonly string[];
   timeoutMs?: number;
@@ -668,6 +679,8 @@ export class UpdateChecker {
   private lastTold = 0;
   /** The site whose latest.json was read last (downloads come from the same one). */
   private answeredOrigin: string | null = null;
+  /** The version whose files are being fetched (their GitHub release). */
+  private fileVersion: string | null = null;
 
   constructor(private readonly d: UpdateCheckDeps) {}
 
@@ -677,7 +690,16 @@ export class UpdateChecker {
   }
 
   private releaseUrl(file: string): string {
+    if (this.d.filesFrom && this.fileVersion && versionParts(this.fileVersion)) {
+      assetUrl({ file }); // the same check of the name as a site file
+      return `${this.d.filesFrom}/v${this.fileVersion}/${encodeURIComponent(file)}`;
+    }
     return assetUrl({ file }, this.site, this.d.paidFeed ? PAID_UPDATE_PATH : '/download');
+  }
+
+  /** GitHub answers a release file with a redirect to its storage; the site's own files never redirect. */
+  private redirectFor(url: string): 'error' | 'follow' {
+    return this.d.filesFrom && url.startsWith(this.d.filesFrom + '/') ? 'follow' : 'error';
   }
 
   private async readRelease(url: string, response: ResponseLike, signal: AbortSignal): Promise<LatestInfo> {
@@ -849,7 +871,7 @@ export class UpdateChecker {
       try {
         // Ironleaf's site first, then the one from before the rename (a DNS failure, a timeout, a 404 or a bad answer
         // moves on to the next); a stand-in given for the checks is the only one read.
-        const sites: { origin: string | null; url: string }[] = this.d.latestUrl ? [{ origin: null, url: this.d.latestUrl }] : (this.d.origins ?? UPDATE_ORIGINS).map((origin) => ({ origin, url: `${origin}/download/latest.json` }));
+        const sites: { origin: string | null; url: string }[] = this.d.latestUrl ? [{ origin: null, url: this.d.latestUrl }] : (this.d.origins ?? UPDATE_ORIGINS).map((origin) => ({ origin, url: `${origin}${this.d.feedPath ?? '/download'}/latest.json` }));
         let latest: LatestInfo | null = null;
         let access: UpdateState['access'];
         let answered: string | null = null;
@@ -992,6 +1014,7 @@ export class UpdateChecker {
     const port = this.d.installer!;
     const name = a.versioned ?? a.file;
     const file = port.target?.(l.version, name) ?? path.join(this.dir!, l.version, name);
+    this.fileVersion = l.version;
     this.error = null;
     if (!auto) this.stored.failed = null;
     try {
@@ -1076,7 +1099,8 @@ export class UpdateChecker {
 
   /** A small release file (a block map), checked against its size and SHA-256. */
   private async fetchSmall(ref: BlockmapRef): Promise<Buffer> {
-    const res = await this.d.fetch(this.releaseUrl(ref.file), { redirect: 'error', cache: 'no-store' });
+    const url = this.releaseUrl(ref.file);
+    const res = await this.d.fetch(url, { redirect: this.redirectFor(url), cache: 'no-store' });
     if (!res.ok) throw new Error(`the site answered ${res.status}`);
     const bytes = await readCapped(res, Math.min(ref.size, MAX_BLOCKMAP_BYTES));
     verifyDownload(bytes, ref);
@@ -1139,7 +1163,7 @@ export class UpdateChecker {
   }
 
   private async fetchRange(url: string, start: number, end: number): Promise<Buffer> {
-    const res = await this.d.fetch(url, { redirect: 'error', cache: 'no-store', headers: { range: `bytes=${start}-${end - 1}` } });
+    const res = await this.d.fetch(url, { redirect: this.redirectFor(url), cache: 'no-store', headers: { range: `bytes=${start}-${end - 1}` } });
     if (res.status !== 206) throw new Error(`the site did not answer a range (${res.status})`);
     const bytes = await readCapped(res, end - start);
     if (bytes.length !== end - start) throw new Error('a range came back the wrong size');
@@ -1148,7 +1172,7 @@ export class UpdateChecker {
 
   /** One range of the new file written at `at`; the bytes count towards the progress. */
   private async streamRange(url: string, start: number, end: number, out: FileHandle, at: number): Promise<number> {
-    const res = await this.d.fetch(url, { redirect: 'error', cache: 'no-store', headers: { range: `bytes=${start}-${end - 1}` } });
+    const res = await this.d.fetch(url, { redirect: this.redirectFor(url), cache: 'no-store', headers: { range: `bytes=${start}-${end - 1}` } });
     if (res.status !== 206) throw new Error(`the site did not answer a range (${res.status})`);
     const n = await this.pump(res, end - start, async (chunk, offset) => void (await out.write(chunk, 0, chunk.length, at + offset)));
     if (n !== end - start) throw new Error('a range came back the wrong size');
@@ -1157,7 +1181,7 @@ export class UpdateChecker {
 
   /** The whole file, streamed to disk with its progress. */
   private async fetchToFile(url: string, file: string, size: number): Promise<void> {
-    const res = await this.d.fetch(url, { redirect: 'error', cache: 'no-store' });
+    const res = await this.d.fetch(url, { redirect: this.redirectFor(url), cache: 'no-store' });
     if (res.status === 404 || res.status === 410) throw new MissingRelease();
     if (!res.ok) throw new Error(`The download did not start (the site answered ${res.status}).`);
     const out = await fsp.open(file, 'w');
@@ -1299,7 +1323,10 @@ export function startUpdateCheck(managed?: ManagedUpdates, getAccessToken?: () =
       const stateFile = path.join(app.getPath('userData'), 'update-check.json');
       const updateDir = path.join(app.getPath('userData'), 'updates');
       const dev = updateOrigin({ packaged: app.isPackaged, argv: process.argv, env: process.env });
-      const paidFeed = !!getAccessToken && app.isPackaged && !dev && !managed?.latestUrl;
+      // Free updates for every official build (9 Dec 2026): no account token is sent and no plan is needed.
+      const official = app.isPackaged && !dev && !managed?.latestUrl;
+      const paidFeed: boolean = false;
+      void getAccessToken;
       const log = (words: string) => console.error(words);
 
       // Windows sign-out or shutdown: never start an installer then.
@@ -1383,7 +1410,7 @@ export function startUpdateCheck(managed?: ManagedUpdates, getAccessToken?: () =
           for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(UPDATE_CHANNELS.changed, state);
         },
         ...(dev ? { origin: dev, latestUrl: `${dev}/download/latest.json` } : {}),
-        ...(paidFeed ? { paidFeed, latestUrl: `${UPDATE_ORIGIN}${PAID_UPDATE_PATH}/latest.json` } : {}),
+        ...(official ? { feedPath: STABLE_FEED_PATH, filesFrom: GITHUB_RELEASES } : {}),
         // The organisation's update server or channel wins over everything (managed policy).
         ...(managed?.latestUrl ? { origin: managed.origin ?? UPDATE_ORIGIN, origins: [managed.origin ?? UPDATE_ORIGIN], latestUrl: managed.latestUrl } : {}),
         ...(managed ? { managed: { disabled: managed.disabled, words: managed.words } } : {}),
