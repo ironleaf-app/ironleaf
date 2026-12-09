@@ -64,6 +64,22 @@ const loading = new Map<string, Promise<Doc>>();
 // changed — a disk change evicts, a new revision re-reads, another vault clears. Twelve at most, oldest goes.
 const recent = new Map<string, { doc: Doc; revision: number }>();
 const RECENT_CAP = 12;
+// Where a moved document went (3.1 saves, 9 Dec 2026): an editor still on the old name until it remounts (a rename
+// from the title, a folder moved) types, saves and lets go through here, so no keystroke lands on a name no longer
+// open. Only asked when nothing is open at the old name; a new file opened there takes the name back.
+const movedTo = new Map<string, string>();
+/** The open document for a path, following a move made while something still showed it under the old name. */
+const docOf = (path: string): Doc | undefined => {
+  const doc = open.get(path);
+  if (doc) return doc;
+  let to = movedTo.get(path);
+  for (let hops = 0; to !== undefined && hops < 8; hops++) {
+    const there = open.get(to);
+    if (there) return there;
+    to = movedTo.get(to);
+  }
+  return undefined;
+};
 const saveListeners = new Set<() => void>();
 const textListeners = new Set<TextListener>();
 const textChanged = (path: string, text: string, how: 'edit' | 'disk' | 'load', prev: string) => {
@@ -94,6 +110,7 @@ async function load(path: string): Promise<Doc> {
   const { text, version } = await readDoc(path);
   const doc: Doc = { path, text, disk: text, base: version, refs: 0, listeners: new Set(), attempts: 0 };
   open.set(path, doc);
+  movedTo.delete(path);
   textChanged(path, text, 'load', text);
   return doc;
 }
@@ -140,49 +157,60 @@ export const docs = {
   },
 
   release(path: string): void {
-    const doc = open.get(path);
+    const doc = docOf(path);
     if (!doc) return;
     doc.refs = Math.max(0, doc.refs - 1);
     if (doc.refs === 0) {
-      void this.flush(path).then(() => {
-        if (doc.refs === 0 && doc.text === doc.disk && !doc.conflict && !doc.missing) {
+      void this.flush(doc.path).then(() => {
+        const at = doc.path;
+        if (doc.refs === 0 && open.get(at) === doc && doc.text === doc.disk && !doc.saving && doc.conflict === undefined && !doc.missing) {
           clearTimeout(doc.retry);
           clearTimeout(doc.timer);
           doc.listeners.clear();
           doc.by = undefined;
           doc.quietSyncOnce = undefined;
-          open.delete(path);
+          open.delete(at);
           // Kept warm for a return (t146): clean, so nothing unsaved waits anywhere on it.
-          recent.delete(path);
-          recent.set(path, { doc, revision: getState().revision });
+          recent.delete(at);
+          recent.set(at, { doc, revision: getState().revision });
           while (recent.size > RECENT_CAP) recent.delete(recent.keys().next().value!);
           // An empty write-first note closed leaves nothing behind (5 Nov 2026, one rule; through the leaf
           // writeFirst module, never noteTypes — noteTypes statically imports the window's actions, which no
           // standalone bundle of docs.ts can carry).
-          void import('./writeFirst').then((m) => m.dropEmptyWriteFirst(path, doc.text).catch(() => false));
+          void import('./writeFirst').then((m) => m.dropEmptyWriteFirst(at, doc.text).catch(() => false));
         }
       });
     }
   },
 
   text(path: string): string | undefined {
-    return open.get(path)?.text;
+    return docOf(path)?.text;
+  },
+
+  /** Whether a document is open here (held by something showing or using it). */
+  isOpen(path: string): boolean {
+    return open.has(path);
   },
 
   /** A change made in one tab: saved soon, and shown in the other tabs with the same file. */
   update(path: string, text: string, origin: unknown): void {
-    const doc = open.get(path);
-    if (!doc || doc.text === text) return;
+    const doc = docOf(path);
+    if (!doc) {
+      // Never silent (3.1 saves): words typed into something no longer open here cannot be saved from here.
+      console.warn(`Ironleaf: a change to “${shortName(path)}” arrived after it was closed here.`);
+      return;
+    }
+    if (doc.text === text) return;
     const prev = doc.text;
     doc.text = text;
     for (const fn of doc.listeners) fn(text, origin);
-    textChanged(path, text, 'edit', prev);
+    textChanged(doc.path, text, 'edit', prev);
     clearTimeout(doc.timer);
     // New typing supersedes a failing save's scheduled retry; the attempts start over with this save.
     clearTimeout(doc.retry);
     doc.retry = undefined;
     doc.attempts = 0;
-    doc.timer = setTimeout(() => void this.flush(doc.path), 500);
+    doc.timer = setTimeout(() => void this.flush(doc.path, true), 500);
     emitSave();
   },
 
@@ -199,32 +227,43 @@ export const docs = {
 
   /** The next save of this document is credited to someone other than the person typing (a suggested change kept). */
   credit(path: string, by: SaveBy): void {
-    const doc = open.get(path);
+    const doc = docOf(path);
     if (doc) doc.by = by;
   },
 
   subscribe(path: string, fn: Listener): () => void {
-    const doc = open.get(path);
+    const doc = docOf(path);
     if (!doc) return () => {};
     doc.listeners.add(fn);
     return () => doc.listeners.delete(fn);
   },
 
-  async flush(path?: string): Promise<CheckedWrite | null> {
+  /** Saves now; waited on, it ends once every word typed is on disk (or a save failed). `soon`: the typing's own timer. */
+  async flush(path?: string, soon = false): Promise<CheckedWrite | null> {
     if (path === undefined) {
       await Promise.all([...open.keys()].map((p) => this.flush(p)));
       return null;
     }
-    const doc = open.get(path);
+    const doc = docOf(path);
     if (!doc) return null;
+    clearTimeout(doc.timer);
+    // One save at a time per document (3.1 saves, 9 Dec 2026): wait for the one under way, and look again after it,
+    // since another waiter may have started the next one meanwhile. Before, two waiters both went on after one wait
+    // and wrote the same words twice on the same base: the second came back a conflict (an identical copy beside the
+    // note) and every later save stopped behind the banner. Nothing below awaits before `doc.saving` is set again.
+    while (doc.saving) await doc.saving;
+    // Let go meanwhile (another vault, a delete): nothing to save here any more.
+    if (open.get(doc.path) !== doc) return null;
     // A conflict or a missing file waits for the person's choice (their words are already kept); never auto-saved over.
     if (doc.conflict !== undefined || doc.missing) return null;
-    clearTimeout(doc.timer);
-    if (doc.saving) await doc.saving;
     if (doc.text === doc.disk) {
       doc.by = undefined;
       return null;
     }
+    // A retry waiting is this save now.
+    clearTimeout(doc.retry);
+    doc.retry = undefined;
+    const at = doc.path;
     const text = doc.text;
     const prev = doc.disk;
     const base = doc.base;
@@ -234,47 +273,54 @@ export const docs = {
     doc.quietSyncOnce = undefined;
     const imported = doc.importedOnce;
     doc.importedOnce = undefined;
-    // Boxed: read after the save lands below (a plain let narrows to null, the write hidden in the closure).
-    const box: { outcome: CheckedWrite | null } = { outcome: null };
-    doc.saving = (async () => {
+    // The write runs in a job that always yields first, so `doc.saving` holds it before it can finish: a write that
+    // failed at once could otherwise clear `doc.saving` and then have it set to the finished job for good.
+    const job = (async (): Promise<CheckedWrite | null> => {
+      await Promise.resolve();
       try {
-        const r = await writeDoc(path, text, base, by, imported);
-        box.outcome = r;
+        const r = await writeDoc(at, text, base, by, imported);
         if (!r.ok) {
           if (r.conflict) {
             doc.conflict = r.conflict;
-            toast(`“${shortName(path)}” changed elsewhere. Both copies are kept.`, { label: 'Show both', run: () => void import('./actions').then((m) => m.openPath(r.conflict!, { where: 'right' })) }, 9000);
+            toast(`“${shortName(at)}” changed elsewhere. Both copies are kept.`, { label: 'Show both', run: () => void import('./actions').then((m) => m.openPath(r.conflict!, { where: 'right' })) }, 9000);
           } else {
             doc.missing = true;
-            toast(`“${shortName(path)}” was moved or deleted elsewhere. Your words are still here.`, undefined, 9000);
+            toast(`“${shortName(at)}” was moved or deleted elsewhere. Your words are still here.`, undefined, 9000);
           }
         } else {
           // Landed: based on what is there now (a save racing in after us conflicts next time, never silently).
           doc.disk = text;
-          doc.base = isPrivatePath(path) ? null : textVersion(text);
+          doc.base = isPrivatePath(at) ? null : textVersion(text);
           doc.error = undefined;
           doc.attempts = 0;
         }
+        return r;
       } catch (err) {
         doc.error = errorMessage(err);
         showError(err);
         // Still waiting: try again in the background until it lands or the tab goes (F4).
         clearTimeout(doc.retry);
-        doc.retry = setTimeout(() => void this.flush(doc.path), RETRY_WAIT(doc.attempts++));
+        doc.retry = setTimeout(() => void this.flush(doc.path, true), RETRY_WAIT(doc.attempts++));
+        return null;
       } finally {
         doc.saving = undefined;
         emitSave();
       }
     })();
+    doc.saving = job.then(() => undefined);
     emitSave();
-    await doc.saving;
-    // More typing came in while it saved.
-    if (doc.text !== doc.disk && !doc.error && doc.conflict === undefined && !doc.missing) {
+    const outcome = await job;
+    if (outcome?.ok && !quiet) this.toastSync(at, outcome, prev, text);
+    // More typing came in while it saved. A save someone waits on (closing, another vault, a delete, a tab let go)
+    // writes it now and ends only once every word is on disk or a save failed (3.1, 10 Dec 2026: the wait ended with
+    // the words still only here, and what came next dropped them). The typing's own timer saves soon instead, so a
+    // burst of keys is one save, never two at once.
+    if (doc.text !== doc.disk && !doc.error && doc.conflict === undefined && !doc.missing && open.get(doc.path) === doc) {
       clearTimeout(doc.timer);
-      doc.timer = setTimeout(() => void this.flush(doc.path), 300);
+      if (!soon) return (await this.flush(doc.path)) ?? outcome;
+      doc.timer = setTimeout(() => void this.flush(doc.path, true), 300);
     }
-    if (box.outcome?.ok && !quiet) this.toastSync(path, box.outcome, prev, text);
-    return box.outcome;
+    return outcome;
   },
 
   /** Back-links the seam wrote for an open note's save, said once with Undo (reverting only the relation keys). */
@@ -412,12 +458,16 @@ export const docs = {
       recent.delete(path);
       const doc = open.get(path);
       if (!doc || doc.saving || doc.text !== doc.disk || doc.conflict !== undefined || doc.missing) continue;
+      const was = doc.disk;
       let next: { text: string; version: string | null };
       try {
         next = await readDoc(path);
       } catch {
         continue;
       }
+      // A save that started or landed while this read was under way (3.1 saves): the read may be older than the
+      // save, and taking it would put older words in the editor with an older base. The save's own news comes next.
+      if (doc.saving || doc.disk !== was || open.get(path) !== doc) continue;
       if (next.text === doc.disk || doc.text !== doc.disk) continue;
       const prev = doc.text;
       doc.text = next.text;
@@ -438,6 +488,8 @@ export const docs = {
       if (!next) continue;
       open.delete(path);
       doc.path = next;
+      movedTo.set(path, next);
+      movedTo.delete(next);
       // A conflict copy sitting beside it moved along (a folder moved with both in it).
       if (doc.conflict !== undefined) {
         const copy = moveFile(doc.conflict);
@@ -450,7 +502,7 @@ export const docs = {
       if (doc.missing) doc.missing = undefined;
       if (doc.text !== doc.disk && doc.conflict === undefined) {
         clearTimeout(doc.timer);
-        doc.timer = setTimeout(() => void this.flush(doc.path), 300);
+        doc.timer = setTimeout(() => void this.flush(doc.path, true), 300);
       }
     }
   },
@@ -474,7 +526,7 @@ export const docs = {
    */
   async writeThrough(path: string, text: string, origin: unknown, opts: { quietSync?: boolean } = {}): Promise<CheckedWrite | null> {
     if (this.text(path) !== undefined) {
-      const doc = open.get(path);
+      const doc = docOf(path);
       if (opts.quietSync && doc) doc.quietSyncOnce = true;
       if (origin === 'import' && doc) doc.importedOnce = true;
       this.update(path, text, origin);
@@ -500,6 +552,16 @@ export const docs = {
     await this.flush();
   },
 
+  /**
+   * The same folder of notes announced again (vault:opened once indexing finished, the window shown again): everything
+   * saved, and every document stays open (3.1 saves, 9 Dec 2026). A reset here dropped the documents under the
+   * editors still showing them, so their typing went nowhere while the status said Saved (3.0.x too).
+   */
+  async reopened(): Promise<void> {
+    await this.flush();
+    recent.clear();
+  },
+
   /** Another folder of notes opened: everything saved, then nothing kept from the last one. */
   async reset(): Promise<void> {
     await this.flush();
@@ -509,6 +571,7 @@ export const docs = {
     }
     open.clear();
     recent.clear();
+    movedTo.clear();
     // Write-first marks are this vault's (Nov 2026 break: the same Untitled path in the next vault
     // must never drop for the last one's empty close).
     await import('./writeFirst').then((m) => m.clearAllWriteFirst());
@@ -521,6 +584,7 @@ export const docs = {
       clearTimeout(doc.retry);
     }
     open.delete(path);
+    for (const [from, to] of movedTo) if (to === path || from === path) movedTo.delete(from);
     recent.delete(path);
   },
 

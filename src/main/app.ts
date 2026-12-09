@@ -37,6 +37,7 @@ import { registerTeams } from './teams/service';
 import { ATTACH_LIMITS, cleanAttachments } from '../shared/chat-attach';
 import { NO_CONNECTION } from './providers';
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, session, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions, type OpenDialogReturnValue, type SaveDialogOptions, type SaveDialogReturnValue, type WebContents } from 'electron';
+import { showDesktopNotification } from './desktop-notify';
 import { osProtect } from './os-protect-app';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -2070,10 +2071,9 @@ null. */
       } catch {
         // The window not there just now: the notification still shows.
       }
-      if (!Notification.isSupported()) return;
-      const n = new Notification({ title: note.title, body: note.body, icon: host.icon });
-      n.on('click', open);
-      n.show();
+      // Never holds the app where the desktop has no notification service (src/main/desktop-notify.ts); the bell
+      // keeps the reminder either way.
+      void showDesktopNotification(Notification, { title: note.title, body: note.body, icon: host.icon, onClick: open }, (m) => host.log?.(m));
     },
     changed: () => {
       try {
@@ -6060,10 +6060,11 @@ reminders. */
     },
     notify: (note) => {
       if (host.notify) return host.notify(note);
-      if (!Notification.isSupported()) return;
-      const n = new Notification({ title: note.title, body: note.body, icon: host.icon });
-      if (note.onClick) n.on('click', note.onClick);
-      n.show();
+      // Never holds the app where the desktop has no notification service (src/main/desktop-notify.ts); one that
+      // could not be shown is kept in the bell instead.
+      void showDesktopNotification(Notification, { title: note.title, body: note.body, icon: host.icon, onClick: note.onClick }, (m) => host.log?.(m)).then((shown) => {
+        if (!shown) reminders.keep({ kind: 'appointment', title: note.title, body: note.body, note: '', line: 0 });
+      });
     },
     openHealth: () => void openWindow().then(() => send('modules:open', 'health')),
     changed: (module) => send('modules:changed', module),

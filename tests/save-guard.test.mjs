@@ -403,3 +403,22 @@ test('a case-only rename never replaces another file on a case-sensitive disk; o
   assert.ok(readdirSync(dir).includes('Note.md'));
   v.close();
 });
+
+// 3.1 saves (9 Dec 2026): the same words sent twice on the same old base (a save repeated by a racing window) were
+// made a conflict copy identical to the note, and the editor stopped saving behind the banner.
+test('the very words already on disk are never a conflict, whatever base they came with', async () => {
+  const v = await M.Vault.open(vaultAt('same-words'));
+  await v.create('Diary.md', 'a\n');
+  const { version } = await v.readForEdit('Diary.md');
+  const first = await v.writeChecked('Diary.md', 'a\nb\n', version);
+  const again = await v.writeChecked('Diary.md', 'a\nb\n', version);
+  assert.deepEqual(first, { ok: true });
+  assert.deepEqual(again, { ok: true }, 'the same words land as one');
+  assert.equal(await v.read('Diary.md'), 'a\nb\n');
+  assert.deepEqual(readdirSync(path.join(work, 'same-words')).filter((f) => /conflict/.test(f)), [], 'no copy beside it');
+  // Different words on the old base still conflict: the guard itself is untouched.
+  const stale = await v.writeChecked('Diary.md', 'a\nc\n', version);
+  assert.equal(stale.ok, false);
+  assert.ok(stale.conflict);
+  v.close();
+});

@@ -10,8 +10,11 @@ const PATH_FORMULA = /\bfile\s*\.\s*(?:inFolder|folder|path)\b/i;
 const NOTE = /\.(?:md|markdown)$/i;
 export const workspaceFile = (rel: string) => NOTE.test(rel) || /\.canvas$/i.test(rel) || isBasePath(rel) || rel.toLowerCase().endsWith(VIEW_EXT);
 
-/** A plain folder import adds one level above its files. Rebase known links to the imported copy. */
-export function rehomeWorkspace(into: string, files: string[]) {
+/** A plain folder import adds one level above its files. A link is kept exactly as written while it still reaches its
+ *  imported copy in the vault it lands in (an import brings files in as they are); only a link that would then miss
+ *  it is rebased to the copy: its path now leads nowhere or to a file of this vault, or its name now matches one of
+ *  this vault's own files too. `here` is every file already in the vault (the import's own landing paths left out). */
+export function rehomeWorkspace(into: string, files: string[], here: readonly string[] = []) {
   const paths = new Map<string, string | null>();
   const names = new Map<string, string | null>();
   const folders = new Map<string, string>();
@@ -26,6 +29,35 @@ export function rehomeWorkspace(into: string, files: string[]) {
       folder = folderOfPath(folder);
     }
   }
+  // The vault after the import, read the way the app reads links (src/main/indexer.ts resolve, renderer lib/resolve.ts):
+  // a path from the top, else from the note's folder; a bare name by note name (the same folder winning a tie) or file name.
+  const landed = new Map<string, string>();
+  const noteNames = new Map<string, string[]>();
+  const fileNames = new Map<string, string[]>();
+  for (const rel of [...here, ...files.map((file) => `${into}/${file}`)]) {
+    landed.set(rel.toLowerCase(), rel);
+    const name = rel.toLowerCase().split('/').pop()!;
+    const list = NOTE.test(rel) ? noteNames : fileNames;
+    const key = NOTE.test(rel) ? name.replace(NOTE, '') : name;
+    list.set(key, [...(list.get(key) ?? []), rel]);
+  }
+  const landedAt = (path: string, wiki: boolean) => landed.get(path.toLowerCase()) ?? (wiki ? landed.get(`${path.toLowerCase()}.md`) ?? landed.get(`${path.toLowerCase()}.markdown`) ?? null : null);
+  /** Where a link written in the imported file `from` leads once it lands; null when nowhere or not one file. */
+  const reaches = (target: string, wiki: boolean, from: string, note: boolean): string | null => {
+    const written = target.replace(/\\/g, '/').trim();
+    if (written.includes('/')) {
+      const top = !isRelativeTarget(written) && joinPath('', written);
+      const relative = !written.startsWith('/') && joinPath(folderOfPath(from), written);
+      // A path that no longer leads to its file reaches it only by luck of its name: rebase it.
+      return (top && landedAt(top, wiki)) || (relative && landedAt(relative, wiki)) || null;
+    }
+    const key = written.toLowerCase();
+    const found = note ? noteNames.get(key.replace(NOTE, '')) : fileNames.get(key);
+    if (found?.length === 1) return found[0];
+    if (!note || !found?.length) return null;
+    const dir = folderOfPath(from).toLowerCase();
+    return found.find((rel) => folderOfPath(rel).toLowerCase() === dir) ?? null;
+  };
   const find = (path: string, wiki: boolean) => paths.has(path.toLowerCase()) ? paths.get(path.toLowerCase()) : wiki ? paths.get(`${path.toLowerCase()}.md`) ?? paths.get(`${path.toLowerCase()}.markdown`) : null;
   const moveFolder = (value: string) => {
     const old = value.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
@@ -48,6 +80,8 @@ export function rehomeWorkspace(into: string, files: string[]) {
     const targetFor = (target: string, wiki: boolean) => {
       const file = findFile(target, wiki);
       if (!file) return null;
+      // Still reaching its imported copy as written: left exactly as it came (c05ffba7, an import never rewrites).
+      if (reaches(target, wiki, `${into}/${rel}`, NOTE.test(file))?.toLowerCase() === `${into}/${file}`.toLowerCase()) return null;
       return wiki ? `${into}/${NOTE.test(target) ? file : file.replace(NOTE, '')}` : relativePath(folder, file);
     };
     const linkReview = () => ambiguous.size ? [`More than one imported file matches ${[...ambiguous].map((name) => `“${name}”`).join(', ')}. Specify the folder in these links.`] : [];

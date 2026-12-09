@@ -6,6 +6,13 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.0.7 — 2026-12-10
+
+- Words are no longer lost or doubled while saving. Typing during a save, typing just after Ironleaf starts, and typing just before a window closes or another vault opens are all kept, and a note saved twice in quick succession no longer leaves an identical conflict copy.
+- Renaming a note from its title keeps every word typed straight after pressing Enter, and the old name no longer comes back as a heading.
+- Importing a folder of notes keeps its links exactly as written, unless a link would otherwise reach a different note in this vault.
+- On Linux, a desktop whose notification service never starts no longer freezes Ironleaf for 25 seconds per reminder. Reminders that cannot be shown wait in the bell.
+
 ## 3.0.6 — 2026-12-09
 
 - Updates are free for everyone again. Ironleaf reads a small signed release list from its website and downloads each new version from GitHub, checked against the signed size and SHA-256. No account or plan is needed.

@@ -176,7 +176,10 @@ test('Linux: the notice is shown only where something takes notifications', () =
   assert.equal(T.notificationsListed("(['org.freedesktop.DBus'],)"), false);
   assert.equal(T.notificationsListed(null), false);
   const src = read('src/main/tray.ts');
-  assert.match(src, /process\.platform === 'linux' \? busTakesNotifications\(\)/);
+  // 3.1 (10 Dec 2026): the notification service itself is asked, off the main thread, before any notification (a
+  // service only listed on the bus held the app 25 s a show); src/main/desktop-notify.ts, tests/desktop-notify-31.
+  assert.match(src, /showDesktopNotification\(Notification, /);
+  assert.ok(!/new Notification\(/.test(src), 'the tray never shows a notification without asking first');
 });
 
 test('the picture follows the taskbar: white on dark, dark on light; .ico on Windows, PNG elsewhere', () => {
@@ -247,7 +250,9 @@ test('the tray side: a real quit, a session ending and the icon’s end are all 
   assert.match(src, /app\.on\('second-instance'/);
   // Hidden only through the decision, and the notice kept only once it was really shown.
   assert.match(src, /if \(decision === 'close' \|\| win\.isDestroyed\(\)\) return false;\n\s+win\.hide\(\);/);
-  assert.match(src, /if \(notice\.show && notify\(STILL_RUNNING_WORDS[^\n]*\{\n\s+prefs = notice\.prefs;\n\s+savePrefs\(\);/);
+  // 3.1 (10 Dec 2026): notify answers later (the notification service is asked off the main thread first); the
+  // notice still counts as said only once it was shown.
+  assert.match(src, /void notify\(STILL_RUNNING_WORDS[^\n]*\(shown\) => \{\n\s+if \(!shown\) return log\([^\n]*\n\s+prefs = notice\.prefs;\n\s+savePrefs\(\);/);
 });
 
 test('Settings search finds both switches by their row titles', () => {

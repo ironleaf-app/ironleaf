@@ -544,6 +544,19 @@ export function firstRepeatLine(text: string, title: string): number | null {
   }
 }
 
+/** The first heading renamed with the note (3.1 QA, 10 Dec 2026): a heading that only repeated the old name was
+ *  hidden under the page head, so renaming the note from its title left "# Old name" showing in the body, and the
+ *  caret sat at its start, so the next words typed ran into it. The line now follows the new name (and stays hidden);
+ *  any other first line is left alone. */
+export function retitleRepeatLine(text: string, oldTitle: string, newTitle: string): string {
+  const at = firstRepeatLine(text, oldTitle);
+  if (at === null || !String(newTitle ?? '').trim()) return text;
+  const lines = String(text).split('\n');
+  const cr = lines[at].endsWith('\r') ? '\r' : '';
+  lines[at] = `# ${newTitle.trim()}${cr}`;
+  return lines.join('\n');
+}
+
 /** Whether a note's body starts with a heading that only repeats its title (8.7 w2b round 2 for the daily note,
  *  round 4 for any note): the page head already says it. The file keeps its line; the view hides it. */
 export function hidesFirstLine(text: string, title: string): boolean {

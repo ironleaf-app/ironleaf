@@ -247,6 +247,24 @@ interface TreeFile {
   mtime: number;
 }
 
+/** The files already in a vault, by path (hidden folders and links left out; no sizes read): what an import's
+ *  links could also match once it lands. `landing` is the import's own paths, left out so a second run reads the same. */
+async function filesHere(root: string, landing: ReadonlySet<string>): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (rel: string, depth: number): Promise<void> => {
+    if (depth > 40) return;
+    const entries = await fsp.readdir(rel ? nodePath.join(root, ...rel.split('/')) : root, { withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      if (e.name.startsWith('.') || e.isSymbolicLink() || JUNK.test(e.name) || e.name.endsWith('.nvtmp') || e.name.endsWith('.part')) continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) await walk(r, depth + 1);
+      else if (e.isFile() && !landing.has(r.toLowerCase())) out.push(r);
+    }
+  };
+  await walk('', 0);
+  return out;
+}
+
 /** Every file of a vault for an export or an import: hidden ones too, never a link, a half-written file, a vault of its
  *  own inside it, a `.git` folder, or Windows' own desktop.ini and the like. Skipped vaults and `.git` folders are
  *  named, so the export can say what stayed behind. */
@@ -480,7 +498,8 @@ export async function importInto(root: string, src: ImportSource, o: ImportOptio
   let done = 0;
   const targetPrivate = await exists(nodePath.join(root, 'Private notes'));
   const destRel = (rel: string) => (plan.into ? `${plan.into}/${rel}` : rel);
-  const rehome = plan.kind === 'notes' && plan.into ? rehomeWorkspace(plan.into, files.filter((f) => !f.rel.startsWith(`${ID_DIR}/`)).map((f) => f.rel)) : null;
+  const workspace = files.filter((f) => !f.rel.startsWith(`${ID_DIR}/`)).map((f) => f.rel);
+  const rehome = plan.kind === 'notes' && plan.into ? rehomeWorkspace(plan.into, workspace, await filesHere(root, new Set(workspace.map((rel) => destRel(rel).toLowerCase())))) : null;
   const absOf = (rel: string) => nodePath.join(root, ...rel.split('/'));
   /** One file brought in at `rel` (bytes, text or unpacked media), as the rules above say. */
   const bring = async (rel: string, from: { abs?: string; text?: string; data?: Buffer; size: number }) => {

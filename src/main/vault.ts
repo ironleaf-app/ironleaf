@@ -399,7 +399,9 @@ export class Vault extends EventEmitter {
       await writeFileAtomic(abs, content);
       return { ok: true };
     }
-    if (base !== null && textVersion(current) !== base) {
+    // The very words already there are no conflict, whatever they were based on (3.1 saves, 9 Dec 2026): a save sent
+    // twice, or the same change made on both sides, lands as one with no copy beside it.
+    if (base !== null && textVersion(current) !== base && current !== content) {
       if (conflict === 'reject') return { ok: false };
       const copy = await this.conflictRel(rel);
       await writeFileAtomic(resolve(copy), content);
