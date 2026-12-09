@@ -40,13 +40,14 @@ function nsisPort(seen, blocked = null) {
 }
 
 /** A checker over a made-up world: a site serving `files` (with ranges), the state file in memory. */
-function world({ current = '1.0.3', platform = 'win32', body = JSON.stringify(latest()), files = null, installer = SETUP, status = 200, stored = null, fetchFails = false, port = 'nsis', dir = fresh('w'), ranges = true, blocked = null, gate = null, paidFeed = false } = {}) {
+function world({ current = '1.0.3', platform = 'win32', body = JSON.stringify(latest()), files = null, installer = SETUP, status = 200, stored = null, fetchFails = false, port = 'nsis', dir = fresh('w'), ranges = true, blocked = null, gate = null, paidFeed = false, extra = {} } = {}) {
   const seen = { fetched: [], opened: [], staged: [], restarted: [], changes: [], file: stored };
   const served = files ?? { 'Ironleaf-Setup.exe': installer, 'Ironleaf-Setup-2.0.0.exe': installer };
   const checker = new U.UpdateChecker({ updateKeyPem: '',
     current,
     platform,
     ...(paidFeed ? { paidFeed, latestUrl: `${U.UPDATE_ORIGIN}/api/v1/updates/latest.json` } : {}),
+    ...extra,
     updateDir: dir,
     fetch: async (url, init = {}) => {
       seen.fetched.push({ url, init });
@@ -548,6 +549,21 @@ test('only a development build reads another site (on this PC); an installed cop
   assert.equal(U.updateOrigin({ packaged: true, argv: ['--nv-update-test-origin'], env: { NV_UPDATE_ORIGIN: 'https://evil.example' } }), undefined);
   assert.equal(U.updateOrigin({ packaged: false, argv: [], env: { NV_UPDATE_ORIGIN: 'http://127.0.0.1:8123' } }), 'http://127.0.0.1:8123');
   assert.equal(U.updateOrigin({ packaged: false, argv: [], env: { NV_UPDATE_ORIGIN: 'http://10.0.0.5:18990' } }), undefined, 'only this PC');
+});
+
+test('free updates (official builds from 3.0.6): the signed list from /download/stable, the files from the GitHub release, no account', async () => {
+  const { checker, seen, dir } = world({ extra: { feedPath: U.STABLE_FEED_PATH, filesFrom: U.GITHUB_RELEASES } });
+  await checker.check();
+  const ready = await settle(checker);
+  assert.equal(ready.stage, 'ready');
+  assert.equal(seen.fetched[0].url, 'https://ironleaf.kaitiaki-it.com/download/stable/latest.json', 'the small signed list comes from the site');
+  assert.equal(seen.fetched[0].init.redirect, 'error', 'the list itself is never redirected');
+  const file = seen.fetched.at(-1);
+  assert.equal(file.url, 'https://github.com/ironleaf-app/ironleaf/releases/download/v2.0.0/Ironleaf-Setup-2.0.0.exe', 'the installer comes from its GitHub release');
+  assert.equal(file.init.redirect, 'follow', 'GitHub hands release files over with a redirect');
+  assert.ok(seen.fetched.every((f) => !f.init.headers?.Authorization && !f.init.headers?.authorization), 'no account token is sent anywhere');
+  assert.equal(sha(readFileSync(path.join(dir, '2.0.0', 'Ironleaf-Setup-2.0.0.exe'))), sha(SETUP), 'still checked against the signed SHA-256');
+  assert.ok(!ready.paidFeed && !ready.access, 'nothing asks for a plan');
 });
 
 test('the paid feed distinguishes sign-in and plan access and keeps downloads on the protected path', async () => {
