@@ -72,7 +72,8 @@ import { ProjectChecksBanner } from './project/ProjectChecks';
 import { NextStepLine, ProjectPulse } from './project/ProjectPulse';
 import { PROJECT_TABS, isProjectTabId, moveProjectMemory, sectionForTab, useProjectMemory, useProjectMemoryReady, type FolioSection, type ProjectTabId } from './project/memory';
 import { PageTabs, TabFind, usePageTabs } from '../components/PageTabs';
-import { ActivitySection, DecisionsSection, FolioEmpty, KeyDatesSection, MoneySection, NotesSection, OverviewSection, PeopleSection, QuestionsSection, RisksSection, TabbedOn, UpdatesSection, WaitingSection, WhatsNextSection, attachProjectFiles, canAttachHere, chooseProjectFolder, folioEmptySections, needsFolderChoice, ownOpen, startSection, tabCounts, tabStarter, type TabsCtx } from './project/ProjectTabs87';
+import { ActivitySection, DecisionsSection, FolioEmpty, KeyDatesSection, MoneySection, NotesSection, OverviewSection, PeopleSection, QuestionsSection, RisksSection, TabbedOn, UpdatesSection, WaitingSection, WhatsNextSection, attachProjectFiles, canAttachHere, chooseProjectFolder, folioEmptySections, folioMeetingRows, needsFolderChoice, ownOpen, startSection, tabCounts, tabStarter, type TabsCtx } from './project/ProjectTabs87';
+import { EmptyState } from '../components/EmptyState';
 
 /** Each folio section's body, by id (the page draws the head first, the tail streams after). */
 const FOLIO_BODY: Record<FolioSection, (p: { ctx: TabsCtx }) => ReactNode> = {
@@ -753,13 +754,13 @@ function ProjectShell({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
-  // The standing in two lines, worked out from the dates (step 2: "5 of yours open, 3 late. 11 with others, 2
-  // late. Next milestone Fri 20 Nov."). Your own "I say" line reads as yours when you disagree.
+  // Under the banner only the next milestone reads (the tiles above already count yours, others and
+  // lateness — 3.2: never the same sentence twice). Your own line on it reads beside it (p12-editable).
   const standingCounts = standingLine(hub);
   const said = parseSayOverride(p.health);
   const milestoneIso = standingCounts.nextDay !== null ? isoDay(standingCounts.nextDay) : null;
   const milestoneAt = milestoneIso ? new Date(Number(milestoneIso.slice(0, 4)), Number(milestoneIso.slice(5, 7)) - 1, Number(milestoneIso.slice(8, 10))) : null;
-  const standingWords = `${standingCounts.mineOpen === 0 ? 'Nothing of yours is open' : `${standingCounts.mineOpen} of yours open, ${standingCounts.mineLate ? `${standingCounts.mineLate} late` : 'none late'}`}. ${standingCounts.othersOpen === 0 ? 'Nothing with others' : `${standingCounts.othersOpen} with others, ${standingCounts.othersLate ? `${standingCounts.othersLate} late` : 'none late'}`}.${milestoneAt ? ` Next milestone ${weekdayDate(milestoneAt, new Date())}.` : ''}`;
+  const standingWords = milestoneAt ? `Next milestone ${weekdayDate(milestoneAt, new Date())}.` : '';
   const sayIt = async () => {
     const cur = said ? `${said.claim}${said.reason ? `, because ${said.reason}` : ''}` : '';
     const v = await prompt('I say where this stands', { value: cur, message: 'Your own line, shown as yours. The worked-out standing stays underneath. Leave it empty to go back to the worked-out standing.', placeholder: 'At risk, because ShadeCo may lapse', ok: 'Say it' });
@@ -1073,11 +1074,13 @@ function ProjectShell({
                   onSection={(id) => goSection(id)}
                 />
               </div>
-              {/* The standing, worked out from the dates (step 2): yours open and late, others open and late, the
-                  next milestone. The chip above reads the one standing, as Projects home does; your own "I say"
-                  line reads as yours when you disagree. */}
+              {/* The standing under the banner (3.2): the next milestone only — the tiles above already count
+                  yours, others and lateness, and the chip above reads the one standing as Projects home does.
+                  Your own line on it reads as yours when you disagree. */}
               <div className="w2a-standing">
-                <p>{standingWords}{canEdit && <> <button type="button" className="pj-saybtn" onClick={() => void sayIt()} title="Say where this stands, in your own words">I say…</button></>}</p>
+                {(standingWords || canEdit) && (
+                  <p>{standingWords}{standingWords && canEdit ? ' ' : null}{canEdit && <button type="button" className="pj-saybtn" onClick={() => void sayIt()} title="Say where this stands, in your own words">Say where it stands</button>}</p>
+                )}
                 {said && <p className="pj-say">You say: {said.claim}{said.reason ? `, because ${said.reason}` : ''}.</p>}
               </div>
               <PageTabs tabs={tabs} active={active} onOpen={(id) => openTab(id, { push: true })} label="Project sections" focusSignal={focusSignal} idPrefix="pj" />
@@ -1164,9 +1167,11 @@ function ProjectShell({
 }
 
 /** A tab with nothing in it (t255): quiet words and its own Add, never hidden. Questions and Activity are
- *  derived or automatic, so they read with no Add. */
+ *  derived or automatic, so they read with no Add. Questions are the exception with a next step (3.2): the
+ *  standard empty card, asking in the latest meeting where the ask box lives. */
 function TabEmpty({ id, ctx }: { id: FolioSection; ctx: TabsCtx }) {
   const { canEdit, edit } = useEditor();
+  const byPath = useApp((s) => s.byPath);
   const picker = useRef<HTMLInputElement>(null);
   const title = PROJECT_TABS.find((t) => t.id === id)?.title ?? id;
   const starter = tabStarter(id);
@@ -1183,6 +1188,20 @@ function TabEmpty({ id, ctx }: { id: FolioSection; ctx: TabsCtx }) {
     money: ctx.money.on ? 'No bills for this project yet.' : 'Bills are off.',
     activity: 'Nothing yet.',
   };
+  if (id === 'questions') {
+    const meetings = folioMeetingRows(ctx.view.notes, byPath);
+    const latest = meetings[0];
+    return (
+      <section className="pj-folio-sec" data-section={id} aria-label={title}>
+        <EmptyState
+          icon="help"
+          title="No open questions."
+          line="Questions are asked in meetings, and stay open until answered."
+          action={canEdit && latest ? { label: 'Ask in a meeting', icon: 'plus', run: () => A.openMeeting(latest.path) } : undefined}
+        />
+      </section>
+    );
+  }
   return (
     <section className="pj-folio-sec" data-section={id} aria-label={title}>
       <div className="pj-folio-head">

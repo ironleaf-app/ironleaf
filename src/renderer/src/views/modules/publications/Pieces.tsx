@@ -161,6 +161,14 @@ export function PieceForm({ cur, section, kind: kind0, onDone, onCancel }: { cur
   );
 }
 
+/** A piece's thumbnail, or its kind's mark when it has no picture (3.2 rooms2: a moved or renamed
+ *  picture never shows a broken image, and the missing file is never asked for twice). */
+function PieceThumb({ image, kind }: { image: string; kind: string }) {
+  const [broken, setBroken] = useState(false);
+  if (!image || broken) return <span className="pb-piece-icon" aria-hidden="true"><Icon name={KIND_ICON[kind] ?? 'notes'} size={13} /></span>;
+  return <img className="pb-thumb" src={fileUrl(image)} alt="" loading="lazy" onError={() => setBroken(true)} />;
+}
+
 export function Pieces({ cur }: { cur: Cur }) {
   const canEdit = useApp((s) => s.canEdit);
   const [q, setQ] = useState('');
@@ -209,7 +217,7 @@ export function Pieces({ cur }: { cur: Cur }) {
                 <tr key={i.path} onClick={() => peek({ type: 'note', path: i.path }, { title: i.headline, type: 'note' })} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && peek({ type: 'note', path: i.path }, { title: i.headline, type: 'note' })}>
                   <td>
                     <span className="pb-cell-piece">
-                      {i.image ? <img className="pb-thumb" src={fileUrl(i.image)} alt="" loading="lazy" /> : <span className="pb-piece-icon" aria-hidden="true"><Icon name={KIND_ICON[i.kind] ?? 'notes'} size={13} /></span>}
+                      <PieceThumb image={i.image} kind={i.kind} />
                       <span>
                         <strong>{i.headline}</strong>
                         <em>

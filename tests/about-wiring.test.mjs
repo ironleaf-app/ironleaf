@@ -35,7 +35,8 @@ test('About and updates is its own section, first under Help, and old ids land o
 test('General keeps one line to About and updates instead of the squeezed update rows', () => {
   const settings = read('src/renderer/src/components/Settings.tsx');
   assert.ok(!settings.includes('UpdateCheckSetting'), 'the old rows are gone');
-  assert.match(settings, /<Row title="About and updates"[^>]*oneLine><button type="button" className="link-button" onClick=\{\(\) => openAboutPage\(\)\}>Open<\/button><\/Row>/);
+  // 3.2 (10 Dec 2026): Open is a bordered button like the other row actions.
+  assert.match(settings, /<Row title="About and updates"[^>]*oneLine><button type="button" className="button" style=\{\{ height: 32 \}\} onClick=\{\(\) => openAboutPage\(\)\}>Open<\/button><\/Row>/);
   assert.ok(!read('src/renderer/src/components/UpdateBanner.tsx').includes('export function UpdateCheckSetting'));
 });
 

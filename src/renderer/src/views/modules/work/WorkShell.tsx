@@ -7,10 +7,13 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { moduleFolder, type RecordModule } from '../../../../../shared/module-records';
 import { getAreas } from '../../../state/areas';
 import { addFromFiles } from '../recordActions';
-import { cleanRecordView, fieldsOf, type RecordViewDef } from '../../../../../shared/record-views';
+import { cleanRecordView, fieldsOf, runRecordView, type RecordViewDef } from '../../../../../shared/record-views';
+import { BUSINESS, GOALS, LISTS, MEMORIES, SYSTEMS } from '../../../../../shared/life-records';
+import { CAREER, HOUSE, TRAVEL, VEHICLES } from '../../../../../shared/personal-modules';
+import { MEETINGS, SITES, VENDORS, WEEKLY } from '../../../../../shared/work-modules';
 import type { FieldValue, RecordKind, WsRecord } from '../../../../../shared/workspace-records';
 import { Icon, type IconName } from '../../../components/Icon';
-import { openMenu, type MenuItem } from '../../../components/Menu';
+import { openRoomMenu, type MenuItem } from '../../../components/Menu';
 import { ShareButton } from '../../../components/ShareButton';
 import { DesignButton } from '../../../components/DesignButton';
 import * as A from '../../../state/actions';
@@ -84,7 +87,9 @@ export function WorkShell({ tab: _tab, module, sections, here, actions, more, de
   return (
     <div className={`sv-page rm-page wm-page wm-${module.id}${detail ? ' has-detail' : ''}`}>
       {/* One page header for every module page (8.0 section D): PageHead, no icon-tile header. */}
+      {/* 3.2: the room banner, so a part or record page reads as the same room as its home. */}
       <PageHead
+        className="rm31-head"
         icon={module.icon as IconName}
         title={detail ? <>{detail.title}{detail.badge}</> : module.name}
         lead={<>{detail ? detail.line : info.line}{tour && <ModuleTour module={tour} sep={Boolean(detail ? detail.line : info.line)} />}</>}
@@ -109,7 +114,7 @@ export function WorkShell({ tab: _tab, module, sections, here, actions, more, de
             {sharePath && <DesignButton path={sharePath} className="sv-tool" />}
             {sharePath && <ShareButton path={sharePath} className="sv-tool" />}
             {more && (
-              <button type="button" className="sv-tool sv-tool-icon" aria-label={`More for ${module.name}`} title="More" onClick={(e) => openMenu(e.currentTarget, more())}>
+              <button type="button" className="sv-tool sv-tool-icon" aria-label={`More for ${module.name}`} title="More" onClick={(e) => openRoomMenu(e.currentTarget, more())}>
                 <Icon name="more" size={15} />
               </button>
             )}
@@ -180,7 +185,7 @@ export function Tile({ icon, label, value, sub, tone, onClick }: { icon: IconNam
         <Icon name={icon} size={13} /> {label}
       </span>
       <span className="rm-tile-value">{value}</span>
-      {sub && <span className="rm-tile-sub">{sub}</span>}
+      {sub && <span className="rm-tile-sub" title={sub}>{sub}</span>}
     </>
   );
   return onClick ? (
@@ -252,17 +257,32 @@ export function useWorkCtx(module: string, records: WsRecord[], opts: { editable
   );
 }
 
-/** A page's views: as the module first makes them, with the person's changes kept in the vault. */
-export function WorkViews({ module, section, made, records, onAdd, addKinds, counted }: { module: string; section: string; made: RecordViewDef[]; records: WsRecord[]; onAdd?(kind: RecordKind, words: string): Promise<boolean>; addKinds?: RecordKind[]; counted?(rows: WsRecord[]): number }) {
+/** A view heading that repeats its page's title stays off (3.2 rooms1). */
+export const sameAsPageTitle = (viewTitle: string, page: string): boolean => {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return norm(viewTitle).length > 0 && norm(viewTitle) === norm(page);
+};
+
+/** The label the room shows for one of its parts: a view heading repeating it stays off, with no wiring. */
+const SECTION_OWNERS = [MEMORIES, BUSINESS, SYSTEMS, GOALS, LISTS, CAREER, HOUSE, TRAVEL, VEHICLES, MEETINGS, WEEKLY, SITES, VENDORS];
+const sectionLabel = (module: string, section: string): string =>
+  SECTION_OWNERS.find((m) => m.id === module)?.sections.find((s) => s.id === section)?.label ?? section;
+
+/** A page's views: as the module first makes them, with the person's changes kept in the vault.
+ *  One page says how it fills itself once, on its first empty view. */
+export function WorkViews({ module, section, made, records, onAdd, addKinds, counted, pageTitle, bare }: { module: string; section: string; made: RecordViewDef[]; records: WsRecord[]; onAdd?(kind: RecordKind, words: string): Promise<boolean>; addKinds?: RecordKind[]; counted?(rows: WsRecord[]): number; pageTitle?: string; bare?: boolean }) {
   const { options, save } = useWorkOptions(module);
   const saved = options?.[module]?.views ?? {};
+  const defs = made.map((first, i) => {
+    const key = `${section}:${i}`;
+    return { key, def: (saved[key] ? { ...cleanRecordView(saved[key]), scope: 'vault' } : first) as RecordViewDef };
+  });
+  const firstEmpty = defs.findIndex(({ def }) => runRecordView(records, def).rows.length === 0);
   return (
     <div className="rm-views">
-      {made.map((first, i) => {
-        const key = `${section}:${i}`;
-        const def: RecordViewDef = saved[key] ? { ...cleanRecordView(saved[key]), scope: 'vault' } : first;
+      {defs.map(({ key, def }, i) => {
         const keep = (next: RecordViewDef | null) => void save({ views: { [key]: next } as Record<string, unknown> });
-        return <RecordView key={key} def={def} records={records} titled={made.length > 1} onChange={(d) => keep(d)} onReset={saved[key] ? () => keep(null) : undefined} {...(onAdd ? { onAdd, addKinds } : {})} {...(counted ? { counted } : {})} />;
+        return <RecordView key={key} def={def} records={records} titled={made.length > 1 && !sameAsPageTitle(def.title, pageTitle ?? sectionLabel(module, section))} hideFills={i !== firstEmpty} bare={bare} onChange={(d) => keep(d)} onReset={saved[key] ? () => keep(null) : undefined} {...(onAdd ? { onAdd, addKinds } : {})} {...(counted ? { counted } : {})} />;
       })}
     </div>
   );

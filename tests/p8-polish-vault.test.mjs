@@ -19,7 +19,8 @@ test('F1 the empty inbox joins the No family and captures in one word', () => {
 
 test('F2 the inbox sort is light, labelled in full, with no Sort word', () => {
   const src = read('src/renderer/src/views/InboxPage.tsx');
-  assert.ok(src.includes('className="chip"\n              aria-haspopup="menu"\n              aria-label="How the inbox is ordered"'), 'light chip carrying its purpose');
+  // 3.2 (10 Dec 2026): the head moved into the shared page head, so the chip sits deeper; the same light chip.
+  assert.ok(/className="chip"\s+aria-haspopup="menu"\s+aria-label="How the inbox is ordered"/.test(src), 'light chip carrying its purpose');
   assert.ok(!src.includes(".replace(' first', '')"), 'the full sort name shows');
   assert.ok(!src.includes('>Sort</span>'), 'no visible Sort label beside it');
 });
@@ -85,8 +86,9 @@ test('F8 the projects view switch is the segmented control', () => {
 });
 
 test('F9 every pictured count is plain words by the title', () => {
-  assert.ok(read('src/renderer/src/views/ProjectsHome.tsx').includes('nv-page-count">{openCount} open</span>'), 'projects plain');
-  assert.ok(read('src/renderer/src/views/InboxPage.tsx').includes('nv-page-count">{items.length} waiting</span>'), 'inbox plain');
+  // 3.2 (10 Dec 2026): Projects wears the shared page head; its count is still plain words.
+  assert.ok(read('src/renderer/src/views/ProjectsHome.tsx').includes('`${openCount} open`'), 'projects plain');
+  assert.ok(read('src/renderer/src/views/InboxPage.tsx').includes('`${items.length} waiting`'), 'inbox plain');
   // 3.1 (9 Dec 2026): Shared spaces has the one room head; its count is PageHead's plain count by the title.
   assert.ok(read('src/renderer/src/views/SharedSpacesHome.tsx').includes("count={items && items.length > 0 ? (items.length === 1 ? '1 space' : `${items.length} spaces`) : null}"), 'shared spaces plain');
   const meet = read('src/renderer/src/views/modules/work/MeetingsPage.tsx');
@@ -95,7 +97,8 @@ test('F9 every pictured count is plain words by the title', () => {
   // its plain words stay when there is a count. Packs uplift item 10: meetings moved into the pack shell, so the
   // count is a fact under the title, still plain words, still guarded past zero.)
   // Round 3: one summary line under the title instead of a facts block.
-  assert.ok(meet.includes("stats && stats.thisMonth > 0 ? `${stats.thisMonth} this month`"), 'meetings keeps the This month fact past zero');
+  // 3.2 (10 Dec 2026): the count names its month ("4 in December").
+  assert.ok(meet.includes("stats && stats.thisMonth > 0 ? `${stats.thisMonth} in ${new Date("), 'meetings keeps the This month fact past zero');
   assert.ok(meet.includes("`${view.meetings.length} ${view.meetings.length === 1 ? 'meeting' : 'meetings'} kept`"), 'meetings counts in plain words');
   assert.ok(!meet.includes('pill slate">{stats.thisMonth}'), 'no pill in the actions left');
 });

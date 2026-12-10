@@ -7,6 +7,7 @@ import '../../../styles/w3b-packs.css';
 import { moduleInfo } from '../../../../../shared/life-modules';
 import { EmptyState } from '../../../components/EmptyState';
 import { Icon, type IconName } from '../../../components/Icon';
+import { openRoomMenu, type MenuItem } from '../../../components/Menu';
 import { PageHead, PageProps } from '../../../components/PageHead';
 import { ShareButton } from '../../../components/ShareButton';
 import { DesignButton } from '../../../components/DesignButton';
@@ -48,9 +49,10 @@ export function Glyph({ tint, children, size }: { tint: 'slate' | 'green' | 'amb
 }
 
 /** A pack's head in the one page shape: tinted tile, 32 px title, one sub line, actions right. A record's own screen
- *  passes its note as sharePath (8.8): Share on its top bar shares a clean copy of that note. */
-export function PackHead({ glyph, tint, title, lead, actions, icon, sharePath }: { glyph?: ReactNode; tint: 'slate' | 'green' | 'amber' | 'red' | 'blue'; title: ReactNode; lead?: ReactNode; actions?: ReactNode; icon?: ReactNode; sharePath?: string }) {
-  return <PageHead className={`rm31-head rm-pack tint-${tint}`} icon={icon ?? <Glyph tint={tint}>{glyph}</Glyph>} title={title} lead={lead} actions={<>{actions}{sharePath && <DesignButton path={sharePath} />}{sharePath && <ShareButton path={sharePath} />}</>} />;
+ *  passes its note as sharePath (8.8): Share on its top bar shares a clean copy of that note. The "..." menu goes
+ *  last (3.2 rooms1): main action, Design, Share, then More. */
+export function PackHead({ glyph, tint, title, lead, actions, icon, sharePath, menu }: { glyph?: ReactNode; tint: 'slate' | 'green' | 'amber' | 'red' | 'blue'; title: ReactNode; lead?: ReactNode; actions?: ReactNode; icon?: ReactNode; sharePath?: string; menu?(): MenuItem[] }) {
+  return <PageHead className={`rm31-head rm-pack tint-${tint}`} icon={icon ?? <Glyph tint={tint}>{glyph}</Glyph>} title={title} lead={lead} actions={<>{actions}{sharePath && <DesignButton path={sharePath} />}{sharePath && <ShareButton path={sharePath} />}{menu && <button type="button" className="iconbtn" aria-label={`More for ${typeof title === 'string' ? title : 'this page'}`} title="More" onClick={(e) => openRoomMenu(e.currentTarget, menu())}><Icon name="more" size={16} /></button>}</>} />;
 }
 
 /** A section: its small grey label, then its content. No divider lines inside pages. */
@@ -74,17 +76,32 @@ export function RowsCard({ empty, words, children }: { empty: boolean; words: Re
   return <div className="card" style={{ padding: '6px 20px' }}>{children}</div>;
 }
 
-/** What Home shows for this pack, opening Home. */
-export function HomeCard({ pack, glyph, tint, title, meta }: { pack: string; glyph: ReactNode; tint: 'slate' | 'green' | 'amber' | 'red' | 'blue'; title: string; meta: string }) {
+/** What Home shows for this pack, opening Home. With `span`, it stands as a full-width band below the
+ *  sections instead of a paired section (3.2 rooms1, RM-041): on Health's home the even count paired the
+ *  tall Week beside food and left two short cards standing in the other column. The band is not a section
+ *  element, so the pairing grid and the runtime gate span it the same way, and the Week spans with food
+ *  beside Visits, as the grid intends. */
+export function HomeCard({ pack, glyph, tint, title, meta, span }: { pack: string; glyph: ReactNode; tint: 'slate' | 'green' | 'amber' | 'red' | 'blue'; title: string; meta: string; span?: boolean }) {
+  void pack;
+  const card = (
+    <div className="card" style={{ padding: 0 }}>
+      <button type="button" className="w3b-home" title="Open Home" onClick={() => A.openHome()}>
+        <Glyph tint={tint} size="xs">{glyph}</Glyph>
+        <span className="t clip">{title}</span>
+        <span className="meta">{meta}</span>
+      </button>
+    </div>
+  );
+  if (span) return (
+    <div className="w3b-sec" role="region" aria-label="On Today">
+      <div className="glabel w3b-sec-head"><span>On Today</span></div>
+      {card}
+    </div>
+  );
   return (
-    <Section label={`Home card · ${pack}`}>
-      <div className="card" style={{ padding: 0 }}>
-        <button type="button" className="w3b-home" title="Open Home" onClick={() => A.openHome()}>
-          <Glyph tint={tint} size="xs">{glyph}</Glyph>
-          <span className="t clip">{title}</span>
-          <span className="meta">{meta}</span>
-        </button>
-      </div>
+    // 3.2: "On Today", never "Home card" jargon.
+    <Section label="On Today">
+      {card}
     </Section>
   );
 }

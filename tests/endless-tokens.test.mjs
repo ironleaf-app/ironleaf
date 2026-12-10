@@ -2,6 +2,7 @@
 // (10.0, 2 Nov 2026, look B "Endless Tech"). The values are inputs/design-language-endless-tech.md's, the same
 // the former host app draws: the base :root carries them so every window falls back to them, and the Honey
 // Glow blocks in styles/palettes.css match token for token. Fails without each role.
+// 3.2 (10 Dec 2026): the light faint grey is a step darker (#5b6470) so small grey words reach 4.5:1 on white.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,7 +20,7 @@ test('light carries every colour role at the spec value', () => {
   for (const token of [
     '--bg: #ffffff', '--bg-side: #f2f4f7', '--bg-soft: #f6f8fa', '--bg-raised: #ffffff',
     '--bg-hover: #e8edf2', '--bg-active: #e3eaf3', '--border: #e2e7ee', '--border-strong: #ccd4df',
-    '--text: #3d4356', '--text-strong: #141a2e', '--text-muted: #565e70', '--text-faint: #7a8191',
+    '--text: #3d4356', '--text-strong: #141a2e', '--text-muted: #565e70', '--text-faint: #5b6470',
     '--ink: #141a2e', '--primary: #1b2235', '--on-primary: #ffffff',
     '--danger: #b0422f', '--danger-soft: #eee9ec', '--warn: #9a6713', '--warn-soft: #eaeee6',
     '--ok: #3f7a49', '--ok-soft: #e4efe6', '--focus: #2c6347',
@@ -58,7 +59,7 @@ test('one type scale, one spacing scale, one radius set, one shadow set, one she
 
 test('honey matches the base token for token, light and dark', () => {
   const light = palettes.match(/\[data-theme='light'\]\[data-palette='honey'\] \{([^}]*)\}/s)?.[1] ?? assert.fail('no light honey');
-  for (const token of ['--bg: #ffffff', '--bg-side: #f2f4f7', '--bg-soft: #f6f8fa', '--bg-active: #e3eaf3', '--border: #e2e7ee', '--text: #3d4356', '--text-strong: #141a2e', '--text-muted: #565e70', '--text-faint: #7a8191', '--ink: #141a2e'])
+  for (const token of ['--bg: #ffffff', '--bg-side: #f2f4f7', '--bg-soft: #f6f8fa', '--bg-active: #e3eaf3', '--border: #e2e7ee', '--text: #3d4356', '--text-strong: #141a2e', '--text-muted: #565e70', '--text-faint: #5b6470', '--ink: #141a2e'])
     assert.ok(light.includes(token), `light honey ${token}`);
   const darkHoney = palettes.match(/\[data-theme='dark'\]\[data-palette='honey'\] \{([^}]*)\}/s)?.[1] ?? assert.fail('no dark honey');
   for (const token of ['--bg: #141a2e', '--bg-side: #0f1526', '--bg-soft: #171e33', '--bg-active: #2a3350', '--text: #c6ccd8', '--text-strong: #ffffff', '--text-faint: #8b93a8', '--ink: #ffffff'])

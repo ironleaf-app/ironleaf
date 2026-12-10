@@ -596,7 +596,7 @@
       "id": "import-apps",
       "group": "capture",
       "title": "Import from other apps",
-      "words": "Notion, Evernote, Google Keep, Readwise, Logseq and Roam."
+      "words": "Exports from popular note, outliner and read-later apps, with a repeat import that makes no copies."
     },
     {
       "id": "import-csv",

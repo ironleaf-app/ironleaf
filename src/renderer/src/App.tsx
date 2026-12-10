@@ -695,6 +695,8 @@ export function App() {
     );
 
   if (!vault) {
+    // 3.2: a missing folder says so: with a past vault behind it, this is a lost drive, not a fresh install.
+    const missingFolder = settings?.recentVaults?.[0];
     return (
       <>
         <Welcome
@@ -712,7 +714,7 @@ export function App() {
               .then(() => deferNav(() => bringFrom(app.id)))
               .catch((err) => setFailed(errorMessage(err)));
           }}
-          error={failed}
+          error={failed ?? (missingFolder ? `Your notes folder can't be reached: ${missingFolder}. Plug in the drive or pick another folder.` : null)}
         />
         <DialogHost />
       </>

@@ -61,6 +61,44 @@ export function weekNumber(d: Date): number {
   return Number(formatDate('w', d));
 }
 
+/** A file stub that names a period note itself ('2026-W50', '2026-12', '2026'): the week, month or year it holds. */
+export function periodStubTitle(name: string): Period | null {
+  const n = String(name ?? '').trim();
+  if (/^\d{4}-W\d{1,2}$/.test(n)) return 'week';
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(n)) return 'month';
+  if (/^\d{4}$/.test(n)) return 'year';
+  return null;
+}
+
+// A period note's friendly first heading ('Week 50, 2026' over '2026-W50'), when its body's first line is one:
+// the page then shows that heading once instead of the stub and the heading. Front matter and fences skipped,
+// as the reader's own stripping does. The line number lets Live hide it too.
+export function friendlyPeriodLine(text: string, stub: string): { head: string; line: number } | null {
+  if (!periodStubTitle(stub)) return null;
+  const lines = String(text ?? '').split('\n');
+  let i = 0;
+  if (lines[0]?.trim() === '---') {
+    const end = lines.findIndex((l, n) => n > 0 && /^(---|\.\.\.)\s*$/.test(l));
+    if (end > 0) i = end + 1;
+  }
+  let fence = false;
+  for (; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*(```|~~~)/.test(line)) {
+      fence = !fence;
+      continue;
+    }
+    if (fence || !line.trim()) continue;
+    const head = /^#[ \t]+(.+?)[ \t]*#*[ \t]*\r?$/.exec(line)?.[1]?.trim() ?? '';
+    if (!head) return null;
+    // Stub and heading match when only case and marks differ ('2026-W50' is '# 2026-W50'): then the page's own
+    // title already says it.
+    const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return bare(head) === bare(stub) ? null : { head, line: i };
+  }
+  return null;
+}
+
 /** A period's note name, as its format writes it. The week is named from its Monday, so GGGG and ww agree. */
 export function periodName(period: Period, d: Date, format: string): string {
   const f = format.trim() || PERIOD_DEFAULTS[period].format;

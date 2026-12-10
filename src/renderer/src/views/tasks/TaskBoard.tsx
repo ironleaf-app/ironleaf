@@ -199,7 +199,8 @@ export function TaskBoard({ entries, today, canEdit, onChanged }: { entries: { t
                   <button className="tb-card-main" onClick={(e) => A.openPath(t.path, { line: t.line, where: e.ctrlKey || e.metaKey ? 'tab' : 'current' })} title={`Open ${t.title}`}>
                     <span className="tb-card-words">{info.title || t.words}</span>
                     <span className="tb-card-meta">
-                      {t.due && !t.done && <span className={`tb-card-day ${info.group === 'late' ? 'is-late' : info.group === 'today' ? 'is-due' : ''}`}>{dueDayWords(t.due, today)}</span>}
+                      {/* 3.2: a task from a while back reads late like every other overdue card, never grey. */}
+                      {t.due && !t.done && <span className={`tb-card-day ${info.group === 'late' || info.group === 'stale' ? 'is-late' : info.group === 'today' ? 'is-due' : ''}`}>{dueDayWords(t.due, today)}</span>}
                       {info.owner && <span className="tb-card-who">{info.owner}</span>}
                       <span className="tb-card-note">{by === 'project' ? t.title : t.projectName ?? t.title}</span>
                     </span>

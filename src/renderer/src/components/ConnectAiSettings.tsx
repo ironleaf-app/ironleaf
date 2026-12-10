@@ -106,9 +106,10 @@ export function ConnectAiSettings({ state, children }: { state: AgentsState; chi
       {/* Two columns where the card has the room (2.0.1): the switches at the left, each app's set-up beside them. */}
       <div className={`ai-settings${mcp.on ? ' ai-two' : ''}`}>
       <div className="ai-col-main">
-      <p className="ag-lead">Any AI app that speaks MCP (Claude Desktop, Claude Code, ChatGPT, Cursor, VS Code and others) can use your notes through Ironleaf: search, read, follow links, and (when you allow it) write notes, tasks, projects, canvases and more. Nothing leaves this PC except what those apps send to their own services. Private notes and Secrets are never reachable.</p>
-      <Row title="Connect an AI" hint={mcp.on ? 'On: AI apps you set up can use your notes as far as you allow. Every change shows in What agents did, with Undo.' : 'Off: no AI app can use your notes this way. Switch on, then paste the set-up into each app.'}>
-        <Toggle label="Connect an AI" value={mcp.on} onChange={(on) => void save({ on })} />
+      <p className="ag-lead">Claude Desktop, Claude Code, ChatGPT, Cursor, VS Code and other AI apps can use your notes through Ironleaf: search, read, follow links, and (when you allow it) write notes, tasks, projects, canvases and more. Nothing leaves this PC except what those apps send to their own services. Private notes and Secrets are never reachable.</p>
+      {/* 3.2 settings: the row names the switch, not the page, so the page title reads once. */}
+      <Row title="Let AI apps use your notes" hint={mcp.on ? 'On: AI apps you set up can use your notes as far as you allow. Every change shows in What agents did, with Undo.' : 'Off: no AI app can use your notes this way. Switch on, then paste the set-up into each app.'}>
+        <Toggle label="Let AI apps use your notes" value={mcp.on} onChange={(on) => void save({ on })} />
       </Row>
       {mcp.on && (
         <Row title="What they may do" hint={mcp.level === 'edit' ? 'Read and write: everything Read only does, plus make, change, move and rename notes (deleting goes to the Bin), tasks, projects, templates, canvases, properties and records. Every change can be undone.' : 'Read only: search, read and list. Nothing changes.'}>

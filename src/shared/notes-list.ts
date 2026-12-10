@@ -88,6 +88,11 @@ export function recordKindWords(type: Pick<NoteType, 'name' | 'fields'>, props?:
   return name;
 }
 
+/** Template tokens (`{{date:…}}`) never show in a snippet: the note's own words stand without them. */
+function withoutTemplateWords(text: string): string {
+  return text.replace(/\{\{[^}\n]*\}\}/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 /** Front matter off, so a snippet never starts with "type: project". */
 function withoutFrontMatter(text: string): string {
   const t = String(text ?? '').replace(/^\uFEFF/, '');
@@ -117,7 +122,7 @@ export function plainSnippet(text: string, max = 150): string {
     if (callout && !callout[1].trim()) continue;
     // Plain words the plainText way (29 Oct 2026, sweep 047/055): a comment is never a snippet, and a link
     // to a file keeps its label, never "[[path|label]]" or the path itself.
-    const plain = plainText(callout ? callout[1] : line).replace(/^\[( |x|X)\]\s*/, '').trim();
+    const plain = withoutTemplateWords(plainText(callout ? callout[1] : line).replace(/^\[( |x|X)\]\s*/, ''));
     if (!plain || /^\[.\]$/.test(plain)) continue;
     return cutLine(plain, max);
   }
@@ -134,12 +139,26 @@ function cutLine(text: string, _max: number): string {
 export function snippetFor(note: NoteListNote, text?: string): string {
   if (text !== undefined) return plainSnippet(text);
   const heading = (note.headings ?? []).find((h) => h.trim() && h.trim().toLowerCase() !== note.title.trim().toLowerCase());
-  if (heading) return cutLine(plainText(heading), 150);
+  if (heading) {
+    const words = cutLine(withoutTemplateWords(plainText(heading)), 150);
+    if (words) return words;
+  }
   for (const key of ['summary', 'description', 'about']) {
     const v = note.props?.[key];
-    if (typeof v === 'string' && v.trim()) return cutLine(plainText(v), 150);
+    if (typeof v === 'string' && v.trim()) {
+      const words = cutLine(withoutTemplateWords(plainText(v)), 150);
+      if (words) return words;
+    }
   }
   return '';
+}
+
+/** A daily note's own day as a local midnight, from its ISO name wherever it stands; null when it names no day. */
+export function noteDayStart(row: Pick<NoteListNote, 'title' | 'path'> & { label?: string | null; kind?: string }): number | null {
+  const m = /(^|\D)(\d{4})-(\d{2})-(\d{2})(\D|$)/.exec(`${row.label ?? ''} ${row.title} ${row.path}`);
+  if (!m) return null;
+  const d = new Date(Number(m[2]), Number(m[3]) - 1, Number(m[4]));
+  return d.getFullYear() === Number(m[2]) && d.getMonth() === Number(m[3]) - 1 && d.getDate() === Number(m[4]) ? d.getTime() : null;
 }
 
 /**
@@ -367,8 +386,9 @@ const mondayOf = (d: Date) => { const s = startOfDay(d); return new Date(s.getFu
 
 /**
  * Recent first, in Today / This week / Earlier: today is the same local day, this week is since Monday (and not
- * today), everything older is earlier. Groups with nothing in them are left out. Pinned notes lead in their own
- * group; by name, each group reads by name.
+ * today), everything older is earlier. A daily note groups by its own day, not by when its file last changed, so
+ * October and November notes never pile up under This week. Groups with nothing in them are left out. Pinned
+ * notes lead in their own group; by name, each group reads by name.
  */
 export function groupNoteRows(rows: readonly NoteListRow[], now: Date = new Date(), opts: { sort?: NoteSort; pinned?: readonly string[] } = {}): NoteGroup[] {
   const { pinned: pin, rest } = partitionPinned(rows, opts.pinned ?? []);
@@ -380,7 +400,11 @@ export function groupNoteRows(rows: readonly NoteListRow[], now: Date = new Date
     { id: 'week', label: 'This week', rows: [] },
     { id: 'earlier', label: 'Earlier', rows: [] },
   ];
-  for (const r of sorted) groups[r.mtime >= today ? 0 : r.mtime >= monday ? 1 : 2].rows.push(r);
+  for (const r of sorted) {
+    // 3.2: a daily note's day is its name, whatever the file's change time says.
+    const day = r.kind === 'daily' ? noteDayStart(r) ?? r.mtime : r.mtime;
+    groups[day >= today ? 0 : day >= monday ? 1 : 2].rows.push(r);
+  }
   const out = groups.filter((g) => g.rows.length);
   // Pinned notes lead, sorted the page's way among themselves.
   if (pin.length) out.unshift({ id: 'pinned', label: 'Pinned', rows: sortNoteRows(pin, opts.sort ?? 'changed') });

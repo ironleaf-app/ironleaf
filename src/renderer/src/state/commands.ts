@@ -453,8 +453,9 @@ export const COMMANDS: Command[] = [
   { id: 'close-tab', name: 'Close tab', hotkey: 'Mod+W', icon: 'close', run: (c) => setWorkspace((ws) => W.closeTab(ws, c.tab.id)) },
   { id: 'reopen-tab', name: 'Reopen the tab closed last', hotkey: 'Mod+Shift+T', icon: 'undo', run: () => setWorkspace((ws) => W.reopenClosed(ws)) },
   { id: 'close-others', name: 'Close the other tabs', icon: 'close', run: (c) => setWorkspace((ws) => W.closeOthers(ws, c.tab.id)) },
-  { id: 'next-tab', name: 'Next tab', hotkey: 'Ctrl+Tab', run: () => cycleTabs(1) },
-  { id: 'prev-tab', name: 'Previous tab', hotkey: 'Ctrl+Shift+Tab', run: () => cycleTabs(-1) },
+  // 3.2: every row keeps its icon slot, so the names line up.
+  { id: 'next-tab', name: 'Next tab', icon: 'forward', hotkey: 'Ctrl+Tab', run: () => cycleTabs(1) },
+  { id: 'prev-tab', name: 'Previous tab', icon: 'back', hotkey: 'Ctrl+Shift+Tab', run: () => cycleTabs(-1) },
   { id: 'split-right', name: 'Split right', icon: 'splitRight', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'row')) },
   { id: 'split-down', name: 'Split down', icon: 'splitDown', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'column')) },
   /* wave C */

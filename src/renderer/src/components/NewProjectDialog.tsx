@@ -77,6 +77,9 @@ export function NewProjectDialog({ template, onClose }: { template?: string; onC
   // well structured with no AI. Other templates (the person's own, the older shapes) stay below.
   const kindOfShape = (t?: TemplateInfo) => PROJECT_KINDS.find((k) => KINDS[k].template === t?.builtIn);
   const kindShapes = PROJECT_KINDS.map((k) => ({ kind: k, shape: shapes?.find((t) => t.builtIn === KINDS[k].template) })).filter((x) => x.shape);
+  // 3.2: Plain reads first, across the whole row, so the default never sits alone on a last row.
+  const blankOf = ({ kind }: { kind: ProjectKind }) => KINDS[kind].template === 'project-blank';
+  const kindFirst = kindShapes.toSorted((a, b) => Number(blankOf(b)) - Number(blankOf(a)));
   const otherShapes = (shapes ?? []).filter((t) => !kindOfShape(t));
   const make = async () => {
     const title = fit.name;
@@ -106,6 +109,9 @@ export function NewProjectDialog({ template, onClose }: { template?: string; onC
   return (
     <div className="overlay" onMouseDown={onClose}>
       <div className="dialog np-dialog" role="dialog" aria-modal="true" aria-label="New project" onMouseDown={(e) => e.stopPropagation()}>
+        <button type="button" className="dialog-x" aria-label="Close" onClick={onClose}>
+          <Icon name="close" size={14} />
+        </button>
         <div className="np-head">
           <span className="np-mark">
             <Icon name="layers" size={18} />
@@ -162,7 +168,7 @@ export function NewProjectDialog({ template, onClose }: { template?: string; onC
         <div className="np-label">Starts as</div>
         <div className="np-shapes" role="radiogroup" aria-label="Starts as">
           {!hasBlank && (
-            <button role="radio" aria-checked={chosen === ''} className={`np-shape${chosen === '' ? ' active' : ''}`} onClick={() => setChosen('')}>
+            <button role="radio" aria-checked={chosen === ''} className={`np-shape np-blank${chosen === '' ? ' active' : ''}`} onClick={() => setChosen('')}>
               <span className="np-shape-icon">
                 <Icon name="plus" size={16} />
               </span>
@@ -170,8 +176,8 @@ export function NewProjectDialog({ template, onClose }: { template?: string; onC
               <span className="np-shape-words">Just the name: write in the rest as you go.</span>
             </button>
           )}
-          {kindShapes.map(({ kind, shape }) => (
-            <button key={kind} role="radio" aria-checked={chosen === shape!.path} className={`np-shape np-kind${chosen === shape!.path ? ' active' : ''}`} onClick={() => setChosen(shape!.path)} onDoubleClick={() => void make()} title={KINDS[kind].line}>
+          {kindFirst.map(({ kind, shape }) => (
+            <button key={kind} role="radio" aria-checked={chosen === shape!.path} className={`np-shape np-kind${blankOf({ kind }) ? ' np-blank' : ''}${chosen === shape!.path ? ' active' : ''}`} onClick={() => setChosen(shape!.path)} onDoubleClick={() => void make()} title={KINDS[kind].line}>
               <span className="np-shape-icon">
                 <Icon name={KINDS[kind].icon as IconName} size={16} />
               </span>

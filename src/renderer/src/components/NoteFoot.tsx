@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { matchesQuery, snippetOf, type Snippet } from '../../../shared/note-context';
-import { mergeLinked, reasonWords, type LinkedRow } from '../../../shared/linked-list';
+import { mergeLinked, reasonWords, type LinkedReason, type LinkedRow } from '../../../shared/linked-list';
 import type { RelatedItem } from '../../../shared/related';
 import { isPrivatePath } from '../../../shared/private';
 import { showCount } from '../../../shared/words';
@@ -169,65 +169,84 @@ export function NoteFoot({ path, onOpen }: { path: string; onOpen(path: string, 
     });
 
   // The one Linked list: six notes at first, then one Show-all (5 Nov 2026, v6: everything stays a click
-  // away). Each row says how it is linked; a row's lines open at the line, and a mention's lines each offer
-  // Link it; a related row keeps what it shares. Which sections show, and the Filter, are decided below, once
-  // for the whole foot (rest-quieten).
+  // away). Rows gather under one head per reason (3.2: the reason reads once above its group, never repeated on
+  // every row); a row's lines open at the line, and a mention's lines each offer Link it; a related row keeps
+  // what it shares. Which sections show, and the Filter, are decided below, once for the whole foot (rest-quieten).
+  /** A row's first reason, strongest first: the group it gathers under. */
+  const primaryOf = (r: LinkedRow): LinkedReason => (r.reasons.includes('links') ? 'links' : r.reasons.includes('mentions') ? 'mentions' : 'related');
   const linkedList = (listed: LinkedRow[]) => {
     const shown = shownAll.linked ? listed : listed.slice(0, MAX_GROUPS);
+    // The rows arrive strongest-first, so each reason's rows already stand together.
+    const groups: { key: LinkedReason; rows: LinkedRow[] }[] = [];
+    for (const r of shown) {
+      const key = primaryOf(r);
+      const g = groups[groups.length - 1];
+      if (g && g.key === key) g.rows.push(r);
+      else groups.push({ key, rows: [r] });
+    }
     return (
       <>
         <ul className="foot-list">
-          {shown.map((r) => {
-            const all = more.has(r.path);
-            const lines = [...r.linkedLines.map((l) => ({ line: l, linkable: false })), ...r.mentionLines.map((l) => ({ line: l, linkable: true }))];
-            const snippets = lines.map((l) => ({ line: l.line.line, snippet: snippetOf(l.line.context, names), linkable: l.linkable }));
-            const rows = all ? snippets : snippets.slice(0, MAX_ROWS);
-            const shared = r.related ? sharedLine(r.related) : null;
-            return (
-              <li key={r.path} className="foot-item">
-                <button className="foot-item-head" title="Open (Ctrl+click: in a new tab)" onClick={(e) => onOpen(r.path, undefined, e.ctrlKey || e.metaKey)}>
-                  <span className="foot-item-name">{r.title}</span>
-                  {r.folder && <span className="foot-item-folder">{r.folder}</span>}
-                  <span className="foot-item-why">{r.reasons.map(reasonWords).join(' · ')}</span>
-                </button>
-                {rows.map((s) => (
-                  <div key={`${s.linkable ? 'u' : 'l'}:${s.line}`} className="foot-row">
-                    <button className="foot-snippet" title="Open at this line" onClick={(e) => onOpen(r.path, s.line, e.ctrlKey || e.metaKey)}>
-                      <Marked snippet={s.snippet} />
-                    </button>
-                    {s.linkable && (
-                      <button className="foot-link-it" disabled={busy === `${r.path}:${s.line}`} title={`Make “${names[0]}” a link in ${r.title}`} onClick={() => void linkIt(r.path, s.line)}>
-                        <Icon name="link" size={12} />
-                        <span>Link it</span>
+          {groups.map((g) => (
+            <li key={g.key} className="foot-group">
+              <h4 className="foot-group-head">{reasonWords(g.key)}</h4>
+              <ul className="foot-list">
+                {g.rows.map((r) => {
+                  const all = more.has(r.path);
+                  const lines = [...r.linkedLines.map((l) => ({ line: l, linkable: false })), ...r.mentionLines.map((l) => ({ line: l, linkable: true }))];
+                  const snippets = lines.map((l) => ({ line: l.line.line, snippet: snippetOf(l.line.context, names), linkable: l.linkable }));
+                  const rows = all ? snippets : snippets.slice(0, MAX_ROWS);
+                  const shared = r.related ? sharedLine(r.related) : null;
+                  // The group head above already says the first reason; the row keeps any further ones.
+                  const extra = r.reasons.filter((x) => x !== g.key).map(reasonWords).join(' · ');
+                  return (
+                    <li key={r.path} className="foot-item">
+                      <button className="foot-item-head" title="Open (Ctrl+click: in a new tab)" onClick={(e) => onOpen(r.path, undefined, e.ctrlKey || e.metaKey)}>
+                        <span className="foot-item-name" title={r.title}>{r.title}</span>
+                        {r.folder && <span className="foot-item-folder" title={r.folder}>{r.folder}</span>}
+                        {extra ? <span className="foot-item-why">{extra}</span> : null}
                       </button>
-                    )}
-                  </div>
-                ))}
-                {shared && (
-                  <div className="foot-row">
-                    <button className="foot-snippet is-shared" title="Open (Ctrl+click: in a new tab)" onClick={(e) => onOpen(r.path, undefined, e.ctrlKey || e.metaKey)}>
-                      <Marked snippet={shared} />
-                    </button>
-                  </div>
-                )}
-                {snippets.length > MAX_ROWS && (
-                  <button
-                    className="foot-more"
-                    onClick={() =>
-                      setMore((m) => {
-                        const next = new Set(m);
-                        if (all) next.delete(r.path);
-                        else next.add(r.path);
-                        return next;
-                      })
-                    }
-                  >
-                    {all ? 'Show fewer' : `${snippets.length - MAX_ROWS} more ${snippets.length - MAX_ROWS === 1 ? 'line' : 'lines'}`}
-                  </button>
-                )}
-              </li>
-            );
-          })}
+                      {rows.map((s) => (
+                        <div key={`${s.linkable ? 'u' : 'l'}:${s.line}`} className="foot-row">
+                          <button className="foot-snippet" title="Open at this line" onClick={(e) => onOpen(r.path, s.line, e.ctrlKey || e.metaKey)}>
+                            <Marked snippet={s.snippet} />
+                          </button>
+                          {s.linkable && (
+                            <button className="foot-link-it" disabled={busy === `${r.path}:${s.line}`} title={`Make “${names[0]}” a link in ${r.title}`} onClick={() => void linkIt(r.path, s.line)}>
+                              <Icon name="link" size={12} />
+                              <span>Link it</span>
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      {shared && (
+                        <div className="foot-row">
+                          <button className="foot-snippet is-shared" title="Open (Ctrl+click: in a new tab)" onClick={(e) => onOpen(r.path, undefined, e.ctrlKey || e.metaKey)}>
+                            <Marked snippet={shared} />
+                          </button>
+                        </div>
+                      )}
+                      {snippets.length > MAX_ROWS && (
+                        <button
+                          className="foot-more"
+                          onClick={() =>
+                            setMore((m) => {
+                              const next = new Set(m);
+                              if (all) next.delete(r.path);
+                              else next.add(r.path);
+                              return next;
+                            })
+                          }
+                        >
+                          {all ? 'Show fewer' : `${snippets.length - MAX_ROWS} more ${snippets.length - MAX_ROWS === 1 ? 'line' : 'lines'}`}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
         </ul>
         {listed.length > MAX_GROUPS && (
           <button className="foot-showall" onClick={() => setShownAll((s) => ({ ...s, linked: !s.linked }))}>

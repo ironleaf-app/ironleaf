@@ -607,7 +607,9 @@ export function samePeople(model: RecordModel, notSame: ReadonlySet<string> = ne
                 break;
               }
             }
-            if (!blocks && supports > 0) why = `First name where only ${full.title} fits`;
+            // 3.2: said as the guess it is, with what a merge moves beside it (the row adds that part).
+            // The card's own spelling leads (the compared word is cleaned and lowercased, so it never shows).
+            if (!blocks && supports > 0) why = `${single.title.trim().split(/\s+/)[0] || first} is probably ${full.title}`;
           }
         }
       }

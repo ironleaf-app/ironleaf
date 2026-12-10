@@ -9,7 +9,7 @@ import markUrl from '../../assets/ironleaf-mark-tile.svg?url&no-inline';
 import { Row, Toggle } from '../Settings';
 import { Icon } from '../Icon';
 import { ago, longDate, updateCard, updateDownloadHint, type CardAction } from '../../lib/aboutStatus';
-import { channelOf, entryFor, noteLines, type ReleaseEntry } from '../../../../shared/version-history';
+import { channelOf, compareReleases, entryFor, noteLines, type ReleaseEntry } from '../../../../shared/version-history';
 import { takeAboutRequest, takeState, useAboutRequestTick, useUpdateState, useVersionHistory } from './aboutState';
 import '../../styles/about.css';
 import { SupporterMark } from '../account/SupporterBadge';
@@ -127,7 +127,7 @@ function UpdateCardView({ info, autoCheck }: { info: Info | null; autoCheck: num
       {state && info?.packaged === false && <div className="about-update-foot">A development build: it checks only when it is given a stand-in site.</div>}
       {state && (
         <div className="about-switches">
-          <Row title="Check for updates automatically" hint={state.enabled ? `Once a day${state.checkedAt ? `, last ${ago(state.checkedAt, now)}` : ''}. ${state.access === 'sign-in' ? 'Signed-out checks read the public release notice.' : state.paidFeed ? 'Checks use your signed-in account.' : 'Nothing about you or your notes is sent.'}` : 'Off: Ironleaf only checks when you ask.'}>
+          <Row title="Check for updates automatically" hint={state.enabled ? `Once a day${state.checkedAt ? `, last ${ago(state.checkedAt, now)}` : ''}. Nothing about you or your notes is sent.` : 'Off: Ironleaf only checks when you ask.'}>
             <Toggle value={state.enabled} label="Check for updates automatically" onChange={(on) => void api!.setEnabled(on).then(takeState)} />
           </Row>
           <Row title="Download updates automatically" hint={updateDownloadHint(state)}>
@@ -139,7 +139,7 @@ function UpdateCardView({ info, autoCheck }: { info: Info | null; autoCheck: num
   );
 }
 
-function HistoryRow({ e, current, open, onToggle }: { e: ReleaseEntry; current: string; open: boolean; onToggle(): void }) {
+function HistoryRow({ e, current, coming, open, onToggle }: { e: ReleaseEntry; current: string; coming: boolean; open: boolean; onToggle(): void }) {
   const lines = noteLines(e.notes);
   const first = lines.find((l) => !l.heading)?.text ?? '';
   return (
@@ -147,6 +147,9 @@ function HistoryRow({ e, current, open, onToggle }: { e: ReleaseEntry; current: 
       <button type="button" className="about-hist-head" aria-expanded={open} onClick={onToggle} disabled={!lines.length}>
         <span className="about-hist-ver">{e.version}</span>
         {e.version === current && <span className="about-chip">Installed</span>}
+        {/* 3.2 settings: a version newer than what the update feed knows reads as coming, so the list never
+            contradicts the update card beside it. */}
+        {coming && e.version !== current && <span className="about-chip is-coming">Coming soon</span>}
         <span className="about-hist-date">{longDate(e.date)}</span>
         <span className="about-hist-first" title={open ? undefined : first}>{open ? '' : first}</span>
         {lines.length > 0 && <Icon name={open ? 'chevronDown' : 'chevron'} size={13} />}
@@ -177,6 +180,10 @@ export function AboutPage() {
     if (req.focus === 'whats-new') window.setTimeout(() => whatsNew.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80);
   }, [tick]);
   const shown = showAll ? list : list.slice(0, 6);
+  // 3.2 settings: the newest version the update feed knows (what is installed, or what it offers). Anything in the
+  // history above that reads as coming, so the list never contradicts the update card.
+  const newest = state ? [state.current, state.available?.version].filter((v): v is string => !!v).sort(compareReleases).at(-1) ?? null : null;
+  const isComing = (v: string): boolean => !!newest && compareReleases(v, newest) > 0;
   return (
     <div className="about-page">
       <header className="about-hero">
@@ -212,7 +219,7 @@ export function AboutPage() {
         </div>
         <ul className="about-hist-list">
           {shown.map((e) => (
-            <HistoryRow key={e.version} e={e} current={version} open={!!openRows[e.version]} onToggle={() => setOpenRows((o) => ({ ...o, [e.version]: !o[e.version] }))} />
+            <HistoryRow key={e.version} e={e} current={version} coming={isComing(e.version)} open={!!openRows[e.version]} onToggle={() => setOpenRows((o) => ({ ...o, [e.version]: !o[e.version] }))} />
           ))}
         </ul>
         <div className="about-history-foot">

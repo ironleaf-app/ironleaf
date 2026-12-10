@@ -422,7 +422,7 @@ function ServiceRow({ s }: { s: Service }) {
   const href = hrefOf(s.url);
   return (
     <li className={`lr-svc tone-${statusTone(s.status)}`}>
-      <button type="button" className="lr-svc-main" onClick={() => openService(s.path, s.name)}>
+      <button type="button" className="lr-svc-main" title={s.name} onClick={() => openService(s.path, s.name)}>
         <Dot status={s.status} />
         <Icon name={SERVICE_ICON[s.kind] ?? 'bolt'} size={13} />
         <span className="lr-svc-name">{s.name}</span>
@@ -785,7 +785,8 @@ function Overview({ m, canEdit }: { m: SystemsView; canEdit: boolean }) {
       sub={`Servers, PCs and services as a map, with runbooks and logins${lastChecked ? `. Checked ${checkedWords(lastChecked, m.today).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}` : ''}.`}
       facts={[
         {
-          k: 'Right now',
+          // 3.2: a plain caption for what needs a look.
+          k: 'Needs attention',
           v: (
             <>
               {down ? <span className="pill red">{`${down} down`}</span> : null}
@@ -796,7 +797,8 @@ function Overview({ m, canEdit }: { m: SystemsView; canEdit: boolean }) {
             </>
           ),
         },
-        { k: 'Due', v: [runbooksOn ? `${due.length} ${due.length === 1 ? 'runbook' : 'runbooks'}` : null, `${needLogin} ${needLogin === 1 ? 'login' : 'logins'} not yet kept`, m.plain.length ? `${m.plain.length} ${m.plain.length === 1 ? 'password' : 'passwords'} written in a note` : null].filter(Boolean).join(' · ') || 'Nothing due' },
+        // 3.2: kept counts only, under a caption that matches them.
+        { k: 'To file away', v: [runbooksOn && m.runbooks.length ? `${due.length} ${due.length === 1 ? 'runbook' : 'runbooks'}` : null, needLogin ? `${needLogin} ${needLogin === 1 ? 'login' : 'logins'} not yet kept` : null, m.plain.length ? `${m.plain.length} ${m.plain.length === 1 ? 'password' : 'passwords'} written in a note` : null].filter(Boolean).join(' · ') || 'Nothing to file away' },
       ]}
       actions={
         <button type="button" className="btn pri" disabled={!canEdit} onClick={() => newMachine()}>
@@ -868,7 +870,7 @@ function MachinePage({ x, m, canEdit }: { x: Machine; m: SystemsView; canEdit: b
       {...(isRow(x.path) ? {} : { sharePath: x.path })}
       facts={[
         { k: 'Health', v: <><span className={`pill ${tag.tone}`}>{tag.words}</span><span className="meta">{[disk !== null ? `${disk}% full` : null, x.checked ? `checked ${checkedWords(x.checked, m.today).toLowerCase()}` : 'never checked'].filter(Boolean).join(' · ')}</span></> },
-        { k: 'Address', v: <><Inline value={x.address} label="Address" placeholder="Add" canEdit={canEdit} onSave={set('machine', x.path, 'address')} />{x.os ? ` · ${x.os}` : ''}</> },
+        { k: 'Address', v: <><Inline value={x.address} label="Address" placeholder="Add address" canEdit={canEdit} onSave={set('machine', x.path, 'address')} />{x.address && x.os ? ` · ${x.os}` : ''}</> },
         {
           k: 'Login',
           v: x.credentials.length ? (
@@ -897,7 +899,8 @@ function MachinePage({ x, m, canEdit }: { x: Machine; m: SystemsView; canEdit: b
         <PackSection label="Needs you">
           {needs.map((a) => (
             <div key={a.key} className="trow">
-              <span className="t">{a.title}</span>
+              {/* The alert reads whole, never cut mid-word (3.2 rooms2). */}
+              <span className="t sys-need-t" title={a.title}>{a.title}</span>
               <span className="end">
                 <span className="meta">{a.nextStep}</span>
                 {a.key.startsWith('not-checked:') && st.needsLogin && !st.needsAddress ? (
@@ -919,16 +922,20 @@ function MachinePage({ x, m, canEdit }: { x: Machine; m: SystemsView; canEdit: b
             </div>
           ))}
         </div>
+        <p className="vsub">Green is up, amber strained, red down, grey not checked yet.</p>
       </PackSection>
-      <div className="glabel" style={{ margin: '20px 0 8px' }}>Fix</div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <MachineActions x={x} canEdit={canEdit} />
-        {canEdit && svcs.map((s) => (
-          <button key={s.path} type="button" className="btn" onClick={() => void workDid(call<string>('run-action', x.path, { action: 'restart-service', service: s.name }))}>
-            Restart {s.name}
-          </button>
-        ))}
-      </div>
+      {canEdit && (
+        <PackSection label="Fix">
+          <div className="sys-fixbtns">
+            <MachineActions x={x} canEdit={canEdit} />
+            {svcs.map((s) => (
+              <button key={s.path} type="button" className="btn" onClick={() => void workDid(call<string>('run-action', x.path, { action: 'restart-service', service: s.name }))}>
+                Restart {s.name}
+              </button>
+            ))}
+          </div>
+        </PackSection>
+      )}
       <FoundList found={(m.found ?? []).filter((g) => g.machinePath === x.path)} canEdit={canEdit} />
       <PackSection label="Services on it" bare={!svcs.length}>
         {svcs.length ? (
@@ -1005,8 +1012,8 @@ function MachinePage({ x, m, canEdit }: { x: Machine; m: SystemsView; canEdit: b
 function systemsMenu(m: SystemsView | null, canEdit: boolean): MenuItem[] {
   if (!m) return [];
   const name = packName('systems', 'Systems');
+  // 3.2: no overview item (you are on it): the menu moves between parts.
   return [
-    { label: name, icon: 'computer', run: () => openModule('systems', 'overview') },
     { label: 'Service map', icon: 'graph', run: () => openModule('systems', 'map') },
     { label: 'Machines', icon: 'server', run: () => openModule('systems', 'machines') },
     { label: 'Services', icon: 'bolt', run: () => openModule('systems', 'services') },
@@ -1331,7 +1338,8 @@ export function SystemsPage({ tab }: { tab: W.TabState }) {
           {section === 'map' ? (
             <ServiceMap m={m} canEdit={canEdit} />
           ) : section === 'runbooks' ? (
-            <Card id="runbooks" title="Runbooks" count={m.runbooks.length}>
+            // 3.2: the page is already Runbooks, so the card names what it holds.
+            <Card id="runbooks" title="Every runbook" count={m.runbooks.length}>
               {m.runbooks.length ? (
                 <ul className="rm-rows">
                   {m.runbooks.map((r) => (
@@ -1433,18 +1441,22 @@ function CheckNow({ x }: { x: Machine }) {
   const [busy, setBusy] = useState(false);
   const ready = !!x.address && x.credentials.length > 0;
   return (
-    <button
-      type="button"
-      className="btn"
-      disabled={busy || !ready}
-      title={ready ? `Sign in to ${x.name} and read what runs on it` : 'Needs its address and a linked login'}
-      onClick={() => {
-        setBusy(true);
-        void didMake(call<{ words: string; created: string[] }>('check', x.path)).finally(() => setBusy(false));
-      }}
-    >
-      <Icon name="refresh" size={12} /> {busy ? 'Checking…' : 'Check now'}
-    </button>
+    // A greyed button says why beside it, never by hover alone (3.2 rooms2).
+    <span className="sys-check">
+      <button
+        type="button"
+        className="btn"
+        disabled={busy || !ready}
+        title={ready ? `Sign in to ${x.name} and read what runs on it` : 'Needs its address and a linked login'}
+        onClick={() => {
+          setBusy(true);
+          void didMake(call<{ words: string; created: string[] }>('check', x.path)).finally(() => setBusy(false));
+        }}
+      >
+        <Icon name="refresh" size={12} /> {busy ? 'Checking…' : 'Check now'}
+      </button>
+      {!ready && <span className="meta">Needs its address and a linked login</span>}
+    </span>
   );
 }
 

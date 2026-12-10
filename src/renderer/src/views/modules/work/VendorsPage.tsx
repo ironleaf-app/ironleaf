@@ -24,7 +24,7 @@ import { useWork, useWorkOptions, workCall, workDid } from '../../../state/workM
 import type * as W from '../../../state/workspace';
 import { setRecordCurrency } from '../../workspace/recordParts';
 import { openRecordForm, valueNumber, valueWords } from '../RecordForm';
-import { AskFloat, PackSection, PackShell, monthYear, packName, rowContext, rowMenu, shortDay, weekdayLong, type Tint } from '../pack87';
+import { AskFloat, PackSection, PackShell, RoomTabs, monthYear, packName, rowContext, rowMenu, shortDay, weekdayLong, type Tint } from '../pack87';
 import { Card, dayText, openDetail, Pill, placeOf, sameRecord, Tile, todayIso, useWorkCtx, WithRecords, WorkViews } from './WorkShell';
 import { isEnterKey } from '../../../lib/enterKey';
 import { PersonLink, ProjectLink } from '../../../components/LinkParts';
@@ -433,6 +433,8 @@ function VendorTrow({ v, m }: { v: Vendor; m: View }) {
 
 function Overview({ m, canEdit }: { m: View; canEdit: boolean }) {
   const on = useOn();
+  // The options save, so "Suppliers options…" never sits greyed (3.2 rooms2).
+  const { save } = useWorkOptions('vendors');
   const lapsing = m.quotes.filter(lapsesSoon);
   const lapsed = m.quotes.filter(hasLapsed);
   const openOrders = on.orders ? m.orders.filter((o) => o.open) : [];
@@ -445,6 +447,10 @@ function Overview({ m, canEdit }: { m: View; canEdit: boolean }) {
   const pool = byProject[0]?.[1] ?? [];
   const shown = (pool.filter((q) => q.open || q.state === 'Accepted').length >= 2 ? pool.filter((q) => q.open || q.state === 'Accepted') : pool).slice(0, 3);
   const compared = useMemo(() => (shown.length >= 2 ? compareQuotes(shown) : null), [shown]);
+  // 3.2: the room's parts as tabs under its header, with the counts the button row carried.
+  const vendorTabs = VENDORS.sections
+    .filter((s) => (s.id !== 'orders' || on.orders) && (s.id !== 'contracts' || on.contracts))
+    .map((s) => ({ id: s.id, label: s.label, count: s.id === 'quotes' ? m.quotes.length : s.id === 'orders' ? openOrders.length : s.id === 'contracts' ? m.contracts.length : undefined }));
   return (
     <PackShell
       glyph="◇"
@@ -465,18 +471,18 @@ function Overview({ m, canEdit }: { m: View; canEdit: boolean }) {
         },
       ]}
       actions={
-        <button type="button" className="btn pri" disabled={!canEdit} onClick={() => addQuote(m)}>
-          + Add a quote
-        </button>
+        <>
+          <button type="button" className="btn pri" disabled={!canEdit} onClick={() => addQuote(m)}>
+            + Add a quote
+          </button>
+          <button type="button" className="btn quiet" disabled={!canEdit} onClick={() => addVendor()}>
+            Add supplier
+          </button>
+        </>
       }
-      menu={() => vendorsMenu(m, canEdit)}
+      menu={() => vendorsMenu(m, canEdit, save)}
+      tabs={<RoomTabs module="vendors" items={vendorTabs} current="overview" />}
     >
-      <nav className="pack-workflow-links" aria-label="Supplier records">
-        <button className="btn" onClick={() => openModule('vendors', 'quotes')}>Quotes · {m.quotes.length}</button>
-        {on.orders && <button className="btn" onClick={() => openModule('vendors', 'orders')}>Purchase orders · {openOrders.length} open</button>}
-        {on.contracts && <button className="btn" onClick={() => openModule('vendors', 'contracts')}>Contracts · {m.contracts.length}</button>}
-        <button className="btn" disabled={!canEdit} onClick={() => addVendor()}>Add supplier</button>
-      </nav>
       {(lapsed.length > 0 || lapsing.length > 0) && <PackSection label="Review a quote">
         {[...lapsed, ...lapsing].slice(0, 3).map(q => <button type="button" className="pack-review-row" key={q.path} onClick={() => openDetail('vendors','quote',q.path)}>
           <strong>{q.vendor || q.name}</strong><span>{q.name} · {cash(q.amount, q.currency)}</span>
@@ -1150,9 +1156,9 @@ function ContractDetail({ c, m, canEdit }: { c: Contract; m: View; canEdit: bool
 function vendorsMenu(m: View | null, canEdit: boolean, save?: (p: { remindDays?: number; settings?: Record<string, string | number | boolean> }) => Promise<void>): MenuItem[] {
   if (!m) return [];
   const name = packName('vendors', 'Suppliers');
+  // 3.2: no overview item (you are on it): the menu moves between parts.
   return [
-    { label: name, icon: 'briefcase', run: () => openModule('vendors', 'overview') },
-    { label: 'Vendors', icon: 'briefcase', run: () => openModule('vendors', 'vendors') },
+    { label: 'All vendors', icon: 'briefcase', run: () => openModule('vendors', 'vendors') },
     { label: 'Quotes', icon: 'tag', run: () => openModule('vendors', 'quotes') },
     { label: 'Compare quotes', icon: 'table', run: () => openModule('vendors', 'compare') },
     { label: 'Purchase orders', icon: 'receipt', run: () => openModule('vendors', 'orders') },
@@ -1170,8 +1176,8 @@ function vendorsMenu(m: View | null, canEdit: boolean, save?: (p: { remindDays?:
   ];
 }
 
-/** One of the pack's inner pages around its kept content. */
-function VendorsSection({ m, canEdit, label, line, add, save, children }: { m: View; canEdit: boolean; label: string; line: string; add: { label: string; run(): void }; save: (p: { remindDays?: number; settings?: Record<string, string | number | boolean> }) => Promise<void>; children: ReactNode }) {
+/** One of the pack's inner pages around its kept content. Tabs under the header move between parts. */
+function VendorsSection({ m, canEdit, label, line, add, save, tabs, children }: { m: View; canEdit: boolean; label: string; line: string; add: { label: string; run(): void }; save: (p: { remindDays?: number; settings?: Record<string, string | number | boolean> }) => Promise<void>; tabs?: ReactNode; children: ReactNode }) {
   return (
     <PackShell
       glyph="◇"
@@ -1184,6 +1190,7 @@ function VendorsSection({ m, canEdit, label, line, add, save, children }: { m: V
         </button>
       }
       menu={() => vendorsMenu(m, canEdit, save)}
+      tabs={tabs}
     >
       {children}
     </PackShell>
@@ -1298,16 +1305,17 @@ export function VendorsPage({ tab }: { tab: W.TabState }) {
   else if (section === 'overview') body = <Overview m={m} canEdit={canEdit} />;
   else if (section === 'compare')
     body = (
-      <VendorsSection m={m} canEdit={canEdit} label="Compare quotes" line="Quotes for the same project side by side, item by item." add={{ label: 'New quote', run: () => addQuote(m) }} save={save}>
+      <VendorsSection m={m} canEdit={canEdit} label="Compare quotes" line="Quotes for the same project side by side, item by item." add={{ label: 'New quote', run: () => addQuote(m) }} save={save} tabs={<RoomTabs module="vendors" items={sections.map((s) => ({ id: s.id, label: s.label }))} current={section} />}>
         <Compare m={m} canEdit={canEdit} />
       </VendorsSection>
     );
   else
     body = (
-      <VendorsSection m={m} canEdit={canEdit} label={info.label} line={info.line} add={add} save={save}>
+      <VendorsSection m={m} canEdit={canEdit} label={info.label} line={info.line} add={add} save={save} tabs={<RoomTabs module="vendors" items={sections.map((s) => ({ id: s.id, label: s.label }))} current={section} />}>
         <WorkViews
           module="vendors"
           section={section}
+          pageTitle={info.label}
           made={vendorSectionViews(section)}
           records={records}
           addKinds={section === 'vendors' ? ['vendor'] : section === 'quotes' ? ['quote'] : section === 'orders' ? ['order'] : ['contract']}

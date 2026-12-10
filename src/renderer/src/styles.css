@@ -53,7 +53,8 @@
   --text: #3d4356;
   --text-strong: #141a2e;
   --text-muted: #565e70;
-  --text-faint: #7a8191;
+  /* 3.2: the old faint step read near 3.4:1 on white; the darker step reads at the floor (see palettes.css). */
+  --text-faint: #5b6470;
   --text-ink: #1b2235;
   --text-caption: #5f6779;
   --rail-ink: #1b2235;

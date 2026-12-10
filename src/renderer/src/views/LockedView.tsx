@@ -111,7 +111,8 @@ function SetUp({ status, onOpened }: { status: LockedStatus; onOpened(): void })
             </p>
             {said && <p className="pv-said">{said}</p>}
             <button type="submit" className="button primary pv-go" disabled={!canEdit || !ready || busy}>
-              {busy ? 'Setting up…' : 'Set up Locked'}
+              {/* 3.2: plain words. */}
+              {busy ? 'Turning on…' : 'Turn on Locked'}
             </button>
           </form>
         </div>

@@ -10,7 +10,7 @@ import { REVIEW_SECTIONS, habitTarget, ofTarget, weekDays, weekOf, weekSummary, 
 import { addToDay } from '../../../../../shared/personal-records';
 import { partOn } from '../../../../../shared/life-modules';
 import { Icon } from '../../../components/Icon';
-import { openMenu } from '../../../components/Menu';
+import { openRoomMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
 import { openTour } from '../../../state/moduleFills';
@@ -24,6 +24,8 @@ import { goalsOptions, newGoal, newHabit, nextGoalStatus, openGoal, setGoal, set
 import { Inline, plural, saved } from '../life/parts';
 import { RoomStart } from '../RoomStart';
 import { HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
+import { GOALS } from '../../../../../shared/life-records';
+import { RoomTabs } from '../pack87';
 
 const openReview = () => openModule('goals', 'review');
 const pct = (p: number | null) => (p === null ? '' : `${Math.round(p * 100)}%`);
@@ -66,7 +68,7 @@ export function GoalsOverview({ tab }: { tab: W.TabState }) {
   return (
     <PackPage label="Goals">
       <PackHead glyph="★" tint="amber" title="Goals" lead="Goals with steps, habits with streaks, and a weekly look-back."
-        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => newGoal()}><Icon name="plus" size={14} /> New goal</button>}<MoreButton label="More for Goals" onOpen={(el) => openMenu(el, [
+        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => newGoal()}><Icon name="plus" size={14} /> New goal</button>}<MoreButton label="More for Goals" onOpen={(el) => openRoomMenu(el, [
           { label: 'New habit…', icon: 'check', disabled: !canEdit || !m, run: () => newHabit(m?.goals ?? []) },
           { label: 'Weekly look-back', icon: 'review', disabled: !reviewOn, run: openReview },
           { label: 'Streak calendar', icon: 'calendar', disabled: !habitsOn, run: () => openModule('goals', 'habits') },
@@ -75,6 +77,8 @@ export function GoalsOverview({ tab }: { tab: W.TabState }) {
           { separator: true },
           { label: FULL_DETAILS_LABEL, icon: 'history', run: () => openModule('goals', 'classic') },
         ])} /></>} />
+      {/* 3.2: the room's parts as tabs under its header, the same shared strip every room uses. */}
+      <RoomTabs module="goals" items={GOALS.sections.map((s) => ({ id: s.id, label: s.label }))} current="overview" />
       {m && <PageProps facts={[{ k: 'Habits today', v: habits.length ? `${doneToday} of ${habits.length} done · review day ${m.reviewDay}` : `No habits yet · review day ${m.reviewDay}` }]} />}
       {m && !active.length && !habits.length && (
         <RoomStart id="goals" icon="target" canEdit={canEdit} title="Goals you can see moving, habits you can tick"
@@ -140,7 +144,7 @@ export function GoalsOverview({ tab }: { tab: W.TabState }) {
         </Section>
       )}
       {/* The Home preview shows only once habits exist: with none it would claim all of nothing is done. */}
-      {m && habitsOn && !!habits.length && <HomeCard pack="Habits to tick" glyph="★" tint="amber" title={left.length ? `${left.length} left today: ${left.slice(0, 3).map((h) => h.name.toLowerCase()).join(', ')}${left.length > 3 ? ` and ${left.length - 3} more` : ''}` : 'All habits done today'} meta="click to tick" />}
+      {m && habitsOn && !!habits.length && <HomeCard pack="Habits to tick" glyph="★" tint="amber" title={left.length ? `${left.length} left today: ${left.slice(0, 3).map((h) => h.name).join(', ')}${left.length > 3 ? ` and ${left.length - 3} more` : ''}` : 'All habits done today'} meta="click to tick" />}
     </PackPage>
   );
 }
@@ -148,10 +152,11 @@ export function GoalsOverview({ tab }: { tab: W.TabState }) {
 // ── The weekly look-back ─────────────────────────────────────────────────────────────────────────────────────────
 
 function ReflectionEdit({ label, value, placeholder, canEdit, onSave }: { label: string; value: string; placeholder: string; canEdit: boolean; onSave(v: string): Promise<boolean> }) {
+  // 3.2 rooms1 (RM-014): the label stands above its card, like every other section here, never inside it.
   return (
     <div style={{ marginTop: 12 }}>
-      <h4 style={{ fontSize: 14, fontWeight: 600 }}>{label}</h4>
-      <Inline value={value} label={label} kind="long" placeholder={placeholder} canEdit={canEdit} onSave={onSave} className="lr-reflect-words" />
+      <div className="glabel w3b-sec-head"><span>{label}</span></div>
+      <div className="card"><Inline value={value} label={label} kind="long" placeholder={placeholder} canEdit={canEdit} onSave={onSave} className="lr-reflect-words" /></div>
     </div>
   );
 }
@@ -182,7 +187,7 @@ export function GoalsReview({ tab }: { tab: W.TabState }) {
   return (
     <PackPage label="Goals review">
       <PackHead glyph="★" tint="amber" title={`${weekName}: review`} lead={s.goals.length ? `Started from your goals and habits. ${s.goals.length - slipped} on track, ${slipped} slipped.` : 'Started from your goals and habits.'}
-        actions={<>{back !== -1 && canEdit && <button type="button" className="btn pri" onClick={() => setBack(-1)}>Start next week</button>}{r && <button type="button" className="btn" onClick={() => peek({ type: 'note', path: r.path }, { title: A.titleOf(r.path), type: 'note' })}>Its note</button>}<MoreButton label="More for the review" onOpen={(el) => openMenu(el, [
+        actions={<>{back !== -1 && canEdit && <button type="button" className="btn pri" onClick={() => setBack(-1)}>Start next week</button>}{r && <button type="button" className="btn" onClick={() => peek({ type: 'note', path: r.path }, { title: A.titleOf(r.path), type: 'note' })}>Its note</button>}<MoreButton label="More for the review" onOpen={(el) => openRoomMenu(el, [
           { label: 'The week before', icon: 'back', run: () => setBack(back + 1) },
           { label: 'The week after', icon: 'forward', disabled: back === -1, run: () => setBack(back - 1) },
           ...(r ? [{ label: 'Copy link', icon: 'link' as const, run: copyLink }] : []),
@@ -213,18 +218,16 @@ export function GoalsReview({ tab }: { tab: W.TabState }) {
         </div>
       </Section>
       <Section label="Your review">
-        <div className="card">
-          <div className="chips" role="group" aria-label="How the week felt">
-            <span className="vsub">The week felt</span>
-            {REVIEW_MOODS.map((mood) => (
-              <button key={mood} type="button" className={`chip${r?.mood === mood ? ' on' : ''}`} aria-pressed={r?.mood === mood} disabled={!canEdit} onClick={() => void save('mood')(r?.mood === mood ? '' : mood)}>{mood}</button>
-            ))}
-          </div>
-          {REVIEW_SECTIONS.map((sec) => (
-            <ReflectionEdit key={sec.key} label={sec.name} value={r?.[sec.key] ?? ''} placeholder={sec.key === 'wins' ? 'What went well this week?' : sec.key === 'blockers' ? 'What got in the way?' : 'What matters most next week?'} canEdit={canEdit} onSave={save(sec.key)} />
+        <div className="chips" role="group" aria-label="How the week felt">
+          <span className="vsub">The week felt</span>
+          {REVIEW_MOODS.map((mood) => (
+            <button key={mood} type="button" className={`chip${r?.mood === mood ? ' on' : ''}`} aria-pressed={r?.mood === mood} disabled={!canEdit} onClick={() => void save('mood')(r?.mood === mood ? '' : mood)}>{mood}</button>
           ))}
-          {!r && <p className="vsub" style={{ marginTop: 12 }}>Writing anything here saves the week’s review as a note, with how each goal and habit went.</p>}
         </div>
+        {REVIEW_SECTIONS.map((sec) => (
+          <ReflectionEdit key={sec.key} label={sec.name} value={r?.[sec.key] ?? ''} placeholder={sec.key === 'wins' ? 'What went well this week?' : sec.key === 'blockers' ? 'What got in the way?' : 'What matters most next week?'} canEdit={canEdit} onSave={save(sec.key)} />
+        ))}
+        {!r && <p className="vsub" style={{ marginTop: 12 }}>Writing anything here saves the week’s review as a note, with how each goal and habit went.</p>}
       </Section>
       {!!m.reviews.filter((x) => x.week !== monday).length && (
         <Section label="Earlier weeks">

@@ -17,7 +17,8 @@ test('one Bin: titles, tabs and doors', () => {
   assert.ok(bin.includes('title="Bin"'), 'Bin title');
   assert.ok(bin.includes('<b>Bin</b>'), 'Bin crumb');
   assert.ok(bin.includes('aria-label="Bin"'), 'Bin list name');
-  assert.ok(bin.includes('aria-label="More for the Bin"'), 'Bin overflow name');
+  // 3.2 (10 Dec 2026): Remove all sits by the list it empties, so the Bin's top bar has no overflow menu.
+  assert.ok(!bin.includes('data-overflow="empty-all"'), 'Remove all is not in the top bar');
   assert.ok(!bin.includes('>Recently deleted<'), 'no Recently deleted left where a person reads');
   assert.ok(!read('src/renderer/src/views/Workspace.tsx').includes('Recently deleted'), 'no Recently deleted tab');
   // Tab names live in one place since 9 Nov 2026 (tabSync placeName, read by the tab and the strip alike).

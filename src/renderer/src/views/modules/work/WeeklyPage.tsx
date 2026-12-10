@@ -921,7 +921,7 @@ function WeekEditor({ view, week, canEdit }: { view: WeeklyView; week: string; c
                 <Icon name="chevron" size={10} />
               </button>
               {u.status !== 'Sent' && (
-                <button type="button" className="sv-tool nt-new" disabled={!canEdit} onClick={() => void workDid(call<string>('mark-sent', u.path, {}))} title="It went: today’s date and your name are kept with it">
+                <button type="button" className="sv-tool nt-new" disabled={!canEdit || !u.sections.length} onClick={() => void workDid(call<string>('mark-sent', u.path, {}))} title={u.sections.length ? 'It went: today’s date and your name are kept with it' : 'Add a workstream first'}>
                   <Icon name="send" size={14} /> Mark sent
                 </button>
               )}
@@ -957,7 +957,20 @@ function weeklyRecords(view: WeeklyView): WsRecord[] {
 }
 
 function WorkstreamCards({ view }: { view: WeeklyView }) {
-  if (!view.workstreams.length) return <p className="rm-none">Workstreams show here once an update has them.</p>;
+  const canEdit = useApp((s) => s.canEdit);
+  // A proper empty state with Add (3.2 rooms2): start the week, or open it to add the first stream.
+  if (!view.workstreams.length) {
+    return (
+      <EmptyState
+        icon="chart"
+        title="No workstreams yet"
+        line="Add one per project or area on this week’s update: each gets a status line, a flag, progress, next steps, blockers and metrics."
+        action={view.current
+          ? { label: 'Open this week to add one', icon: 'plus', run: () => openModule('weekly', 'overview') }
+          : { label: 'Start this week’s update', icon: 'plus', run: () => { void workDid(call<string>('create', view.thisWeek, { fromLast: true })).then(() => openModule('weekly', 'overview')); }, disabled: !canEdit }}
+      />
+    );
+  }
   return (
     <ul className="wu-ws-cards">
       {view.workstreams.map((h) => {

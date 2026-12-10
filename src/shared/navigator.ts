@@ -340,7 +340,11 @@ export function buildSections(notes: NavNoteInput[], files: NavFileInput[], fold
 
   // Projects: every project file; one kept as Projects/<Name>/<Name>.md owns that folder.
   const projects: NavProject[] = [];
+  const seenProject = new Set<string>();
   for (const n of notes) {
+    // One row per project: the same path doubled in the index reads once, never twice.
+    if (seenProject.has(n.path)) continue;
+    seenProject.add(n.path);
     if (!n.props || !isProjectProps(n.props) || templates && inside(n.path, templates)) continue;
     const dir = folderOf(n.path);
     const owns = !!dir && lower(baseOf(dir)) === lower(stem(n.path));

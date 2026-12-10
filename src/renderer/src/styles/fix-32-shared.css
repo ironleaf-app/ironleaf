@@ -1,0 +1,217 @@
+/* 3.2 fixes (shared): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+
+/* 13: the Linked rows keep inside the card. The head wraps instead of running past the edge, the folder
+   shortens with dots (its whole path stays on hover), and the why gets its own line. */
+.app .note-foot,
+.app .foot-body,
+.app .foot-list,
+.app .foot-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.app .foot-item-head {
+  flex-wrap: wrap;
+  row-gap: 0;
+  min-width: 0;
+}
+.app .foot-item-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+.app .foot-item-folder {
+  min-width: 3em;
+  flex: 1 1 6em;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+.app .foot-item-why {
+  margin-left: 0;
+  flex: 1 1 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.app .foot-row {
+  min-width: 0;
+}
+.app .foot-snippet {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.app .foot-snippet-text {
+  overflow-wrap: break-word;
+}
+/* 114: the Linked list groups rows by why they are linked; the reason reads once above its group. */
+.app .foot-group-head {
+  margin: var(--space-3) 0 var(--space-0);
+  padding: 0 var(--space-2);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+/* 40: a slug-derived crumb reads back in proper case through the sheet. */
+.app .crumb-proper {
+  text-transform: capitalize;
+}
+
+/* 17: the chat panel. Pack actions sits behind its own closed disclosure below the connect state, never as
+   the first thing; its disclosure wears the app chevron, not a text triangle. */
+.app .chat-log {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.app .chat-bar .segmented button:disabled {
+  opacity: 1;
+  color: var(--text-muted);
+}
+.app .chat-pack-panel > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  font-weight: 600;
+}
+.app .chat-pack-panel > summary::marker {
+  content: '';
+}
+.app .chat-pack-panel > summary::-webkit-details-marker {
+  display: none;
+}
+.app .chat-pack-panel .chat-pack-chev {
+  color: var(--text-muted);
+  transition: transform 0.12s ease;
+}
+.app .chat-pack-panel[open] > summary .chat-pack-chev {
+  transform: rotate(90deg);
+}
+.app .chat-pack-actions details > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.app .chat-pack-actions details > summary::marker {
+  content: '';
+}
+.app .chat-pack-actions details > summary::-webkit-details-marker {
+  display: none;
+}
+.app .chat-pack-actions details > summary .chat-pack-chev {
+  color: var(--text-muted);
+  transition: transform 0.12s ease;
+}
+.app .chat-pack-actions details[open] > summary .chat-pack-chev {
+  transform: rotate(90deg);
+}
+
+/* 21 + 79: room header tiles. The row wraps instead of running its tiles under each other or off the
+   window; one tile style everywhere (a medium number over a caption, wrapping whole words), long facts
+   and placeholders read small and quiet instead of as giant headlines. */
+.app .rm31-stats {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.app .rm31-stat {
+  flex: 1 1 auto;
+  min-width: 8em;
+  max-width: 100%;
+}
+.app .nv-page-head.rm31-head > .nv-page-words,
+.app .rm31-stats-slot {
+  min-width: 0;
+}
+.app .rm31-stat-n:not(:has(> .pill)) {
+  font-size: var(--fs-section);
+}
+.app .rm31-stat-n {
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: normal;
+  overflow-wrap: break-word;
+  min-width: 0;
+  max-width: 100%;
+}
+.app .rm31-stat-label {
+  white-space: normal;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.app .rm31-stat.is-words .rm31-stat-n {
+  font-size: var(--fs-md);
+  font-weight: 550;
+  color: var(--text-muted);
+}
+/* 72 (with the palette tones): zero tiles read faint-on-faint; the count stays readable on every tile. */
+.app .rm31-stat.is-zero .rm31-stat-n {
+  color: var(--text-muted);
+}
+.app .tk31-stat.is-zero .tk31-stat-n {
+  opacity: 1;
+  color: var(--text-muted);
+}
+.app .pj-pulse-tile.is-zero .pj-pulse-n {
+  opacity: 1;
+  color: var(--text-muted);
+}
+.app .td-pulse-tile.is-zero .td-pulse-n {
+  opacity: 0.8;
+}
+.app .fr-import-stat.is-zero strong {
+  color: var(--text-muted);
+}
+.app .mt-yield-tile.is-zero > b {
+  opacity: 1;
+  color: var(--text-muted);
+}
+
+/* 75: the tour never covers content. It sits in the page flow as its own card, wherever it is mounted,
+   instead of fixed over the bottom-right corner. */
+.app .mt-tour {
+  position: static;
+  width: auto;
+  max-width: 100%;
+  margin: var(--space-5) auto 0;
+  z-index: auto;
+}
+
+/* 34: a heading that takes focus on open never shows a box (it is not an input); switches only ever ring
+   for the keyboard. The Earlier versions title gets its top margin back. */
+.app h1[tabindex='-1']:focus,
+.app h2[tabindex='-1']:focus,
+.app [data-page-landing]:focus {
+  outline: none;
+}
+.app :is(.seg, .segmented, .kindtabs, .ws-seg) button:focus:not(:focus-visible) {
+  outline: none;
+}
+.app .flow-title:focus:not(:focus-visible),
+.app .flow-panel-name:focus:not(:focus-visible) {
+  outline: none;
+}
+.app .versions-page > h1.w4a-title {
+  margin-top: var(--space-6);
+}
+
+/* 146: a table with no sums chosen shows no grey band under its last row; the band only stands where a sum does. */
+.app .ws-summary-row:not(:has(.ws-summary.on)) {
+  display: none;
+}
+
+/* 161: tints keep their padding. Hover and mention tints breathe around the letters instead of hugging them,
+   with the same room reserved before hover so nothing moves. */
+.app .pj-ed.has-pencil {
+  padding: 0 var(--space-0);
+  margin: 0 calc(-1 * var(--space-0));
+}
+.app .cmt-mention {
+  padding: var(--space-0) var(--space-1);
+}

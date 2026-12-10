@@ -133,10 +133,16 @@ export function orderLivingAreas(counts: ReadonlyMap<string, number> | readonly 
   return rows.map(([area]) => area).sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || livingAreaName(a).localeCompare(livingAreaName(b)));
 }
 
-/** An area's colour: its place in the ordered areas, round the palette (past nine areas colours repeat). */
+/** Past the palette, one shared grey: every area keeps its own colour only while it can (3.2 studio). */
+export const LIVING_REST_COLOUR = '#8b93a7';
+
+/** An area's colour: its place in the ordered areas. The first eight areas each keep their own colour; every area
+ *  after them shares the one grey, so no two areas ever read as one (3.2 studio: colours used to round the
+ *  palette, and far-apart areas wore the same orange). */
 export function colourForLivingArea(area: string, ordered: readonly string[]): string {
   const at = ordered.indexOf(area);
-  return LIVING_PALETTE[(at < 0 ? ordered.length : at) % LIVING_PALETTE.length];
+  const i = at < 0 ? ordered.length : at;
+  return i < 8 ? LIVING_PALETTE[i % LIVING_PALETTE.length] : LIVING_REST_COLOUR;
 }
 
 /** A point's radius in world units: grows with its links, fast at first then nearly flat, so one hub never eats

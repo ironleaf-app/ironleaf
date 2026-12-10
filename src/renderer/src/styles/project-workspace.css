@@ -1794,9 +1794,11 @@
   color: var(--text-muted);
 }
 
+/* Today reads the one colour in every calendar (3.2: the records month wore the accent badge while the
+   week and day wore coral). */
 .ws-cal-day.is-today .ws-cal-n {
-  color: var(--on-primary);
-  background: var(--accent);
+  color: var(--on-coral);
+  background: var(--coral);
   font-weight: 650;
 }
 

@@ -34,7 +34,7 @@
   --text: #3d4356;
   --text-strong: #141a2e;
   --text-muted: #565e70;
-  --text-faint: #7a8191;
+  --text-faint: #5b6470;
   --ink: #141a2e;
   --on-ink: #ffffff;
   --primary: #1b2235;
@@ -910,4 +910,33 @@
   --canvas-grid: #1e3434;
   --canvas-card-border: #34504f;
   --scroll: #34504f;
+}
+
+/* 3.2 shared tones
+   3.2: the light faint grey read near 3.4:1 on white, too faint for small words. Each light look darkens its
+   faint step to near its muted step, so small grey words reach the readable floor on the page and on soft
+   fills. Dark keeps its own faint steps, which already read on the dark page. */
+:root[data-theme='light'][data-palette='bright'] { --text-faint: #5e646f; }
+:root[data-theme='light'][data-palette='sky'] { --text-faint: #4f6175; }
+:root[data-theme='light'][data-palette='mint'] { --text-faint: #4b665a; }
+:root[data-theme='light'][data-palette='lavender'] { --text-faint: #5b5676; }
+:root[data-theme='light'][data-palette='blush'] { --text-faint: #69515a; }
+:root[data-theme='light'][data-palette='sunny'] { --text-faint: #655c42; }
+:root[data-theme='light'][data-palette='paper'] { --text-faint: #615d54; }
+:root[data-theme='light'][data-palette='ocean'] { --text-faint: #475a6e; }
+:root[data-theme='light'][data-palette='lagoon'] { --text-faint: #435d56; }
+:root[data-theme='light'][data-palette='forest'] { --text-faint: #435b4a; }
+:root[data-theme='light'][data-palette='rose'] { --text-faint: #61414b; }
+:root[data-theme='light'][data-palette='cocoa'] { --text-faint: #5c5241; }
+:root[data-theme='light'][data-palette='dusk'] { --text-faint: #505566; }
+
+/* 3.2 studio tones */
+/* The graph's shared grey: areas past the first eight each wore a repeated palette colour, so far-apart
+   areas read as one. They now share one grey that reads on the canvas in either theme (lib/brain-engine.ts
+   reads it through graphAreaVar, like the eight palette colours). */
+:root {
+  --g31-area-rest: #6f7885;
+}
+:root[data-theme='dark'] {
+  --g31-area-rest: #8b93a7;
 }

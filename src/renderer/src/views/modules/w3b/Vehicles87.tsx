@@ -5,9 +5,10 @@
 // button per screen.
 
 import { distanceByYear, dueWords, type DueItem, type Vehicle } from '../../../../../shared/vehicles';
-import { FUEL_TYPES, VEHICLE_KINDS, VEHICLE_STATUSES } from '../../../../../shared/personal-modules';
+import { FUEL_TYPES, VEHICLE_KINDS, VEHICLE_STATUSES, VEHICLES } from '../../../../../shared/personal-modules';
 import { partOn } from '../../../../../shared/life-modules';
-import { openMenu } from '../../../components/Menu';
+import { Icon } from '../../../components/Icon';
+import { openRoomMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
 import { openTour } from '../../../state/moduleFills';
@@ -19,6 +20,7 @@ import { dayText } from '../work/WorkShell';
 import { logFill, logTrip, newVehicle, openVehicle, recordService, renewed, saveProp, vehicleMenu, vehiclesOptions, type VehiclesView } from '../personal/VehiclesPage';
 import { caller, Inline, money, plural } from '../personal/PersonalParts';
 import { PackReadState, AskFloat, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL , EDIT_DETAILS_LABEL } from './W3b';
+import { RoomTabs } from '../pack87';
 import { RoomStart } from '../RoomStart';
 import { deleteToBin } from '../../../lib/removeWords';
 
@@ -59,7 +61,7 @@ export function VehiclesOverview({ tab }: { tab: W.TabState }) {
   return (
     <PackPage label="Cars">
       <PackHead glyph="◉" tint="slate" title="Cars" lead="Rego, insurance, services, fuel and distance for tax time."
-        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => newVehicle()}>+ Add a vehicle</button>}<MoreButton label="More for Cars" onOpen={(el) => openMenu(el, [
+        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => newVehicle()}>+ Add a vehicle</button>}<MoreButton label="More for Cars" onOpen={(el) => openRoomMenu(el, [
           { label: 'Fuel log', icon: 'fuel', disabled: !fuelOn, run: () => openModule(MOD, 'fuel') },
           { label: 'Distance for tax', icon: 'receipt', run: () => openModule(MOD, 'distance') },
           { label: 'Cars options…', icon: 'settings', disabled: !canEdit || !m, run: () => m && vehiclesOptions(m) },
@@ -68,6 +70,8 @@ export function VehiclesOverview({ tab }: { tab: W.TabState }) {
           { separator: true },
           { label: FULL_DETAILS_LABEL, icon: 'history', run: () => openModule(MOD, 'classic') },
         ])} /></>} />
+      {/* 3.2: the room's parts as tabs under its header, the same shared strip every room uses. */}
+      <RoomTabs module="vehicles" items={VEHICLES.sections.map((s) => ({ id: s.id, label: s.label }))} current="overview" />
       {m && <PageProps facts={[...(m.due.length ? [{ k: 'Due soon', v: <>{m.due.slice(0, 2).map((d, i) => <span key={`${d.vehicle.path}:${d.what}`}><span className={`pill ${d.late ? 'red' : d.soon ? 'amber' : 'green'}`}>{d.what[0].toUpperCase() + d.what.slice(1)} {d.date ? dmy(d.date, m.today) : d.kmLeft !== null ? `${km(d.kmLeft)} km` : 'due'}</span>{i === 0 && m.due.length > 1 ? ' ' : ''}</span>)}</> }] : []), ...(m.vehicles.length ? [{ k: 'Kept', v: `${plural(m.vehicles.length, 'vehicle')}${trending ? ' · fuel use trending down' : ''}` }] : [])]} />}
       {/* The fills line sits under the head when empty, as House's does (t254, 13 Nov 2026: with no facts
           and no fills line the first section paired and ended mid-column, off every other room's edge). */}
@@ -117,7 +121,7 @@ export function VehiclesOverview({ tab }: { tab: W.TabState }) {
           )}
         </Section>
       )}
-      {first && m && <HomeCard pack="Cars" glyph="◉" tint="amber" title={`${first.vehicle.name} ${first.label.toLowerCase()} ${first.date ? `due ${dayText(first.date)}` : 'due'}${first.kmLeft !== null && first.kmLeft > 0 ? ` or ${km(first.kmLeft)} km` : ''}`} meta={first.late ? `overdue${m.due.length > 1 ? ` · ${m.due.length - 1} more due` : ''}` : m.due.length > 1 ? `${m.due.length - 1} more due` : 'rego, insurance current'} />}
+      {first && m && <HomeCard pack="Cars" glyph="◉" tint="amber" title={`${first.vehicle.name} ${first.label} ${first.date ? `due ${dayText(first.date)}` : 'due'}${first.kmLeft !== null && first.kmLeft > 0 ? ` or ${km(first.kmLeft)} km` : ''}`} meta={first.late ? `overdue${m.due.length > 1 ? ` · ${m.due.length - 1} more due` : ''}` : m.due.length > 1 ? `${m.due.length - 1} more due` : 'rego, insurance current'} />}
     </PackPage>
   );
 }
@@ -146,11 +150,11 @@ export function VehicleDetail({ path }: { path: string }) {
   const copyLink = () => { void navigator.clipboard.writeText(writeLink(v.path, undefined)).then(() => toast('A link to the car is on the clipboard.')); };
   return (
     <PackPage label={v.name}>
-      <PackHead glyph="◉" tint="slate" title={title ? `${v.name}, ${title}` : v.name} lead={sub} sharePath={v.path}
-        actions={<>{canEdit && fuelOn && <button type="button" className="btn pri" onClick={() => logFill(m, v)}>Log a fill</button>}<MoreButton label={`More for ${v.name}`} onOpen={(el) => openMenu(el, [...vehicleMenu(v, m, canEdit), { label: 'Copy link', icon: 'link', run: copyLink }, { label: EDIT_DETAILS_LABEL, icon: 'table', run: () => openModule(MOD, `classic:vehicle:${encodeURIComponent(v.path)}`) }, { separator: true }, { label: deleteToBin('the car'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(v.path).then((ok) => ok && openModule(MOD)) }])} /></>} />
+      <PackHead icon={<span className="gtile slate" aria-hidden="true"><Icon name="car" size={18} /></span>} tint="slate" title={title ? `${v.name}, ${title}` : v.name} lead={sub} sharePath={v.path}
+        actions={<>{canEdit && fuelOn && <button type="button" className="btn pri" onClick={() => logFill(m, v)}>Log a fill</button>}</>}
+        menu={() => [...vehicleMenu(v, m, canEdit), { label: 'Copy link', icon: 'link', run: copyLink }, { label: EDIT_DETAILS_LABEL, icon: 'table', run: () => openModule(MOD, `classic:vehicle:${encodeURIComponent(v.path)}`) }, { separator: true }, { label: deleteToBin('the car'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(v.path).then((ok) => ok && openModule(MOD)) }]} />
+      {/* Rego and insurance live in their own section below; the head keeps the service state. */}
       <PageProps facts={[
-        { k: 'Rego', v: `${v.rego || 'No plate yet'}${v.regoDue ? ` · due ${dayText(v.regoDue)}` : ''}` },
-        { k: 'Insurance', v: `${v.insurer || 'No insurer yet'}${v.insuranceDue ? ` · until ${dayText(v.insuranceDue)}` : ''}` },
         ...(svc ? [{ k: 'Service', v: <span className={`pill ${svc.late ? 'red' : svc.soon ? 'amber' : 'green'}`}>{svc.date && svc.kmLeft !== null && svc.kmLeft > 0 ? `Due ${dmy(svc.date, m.today)} or ${km(svc.kmLeft)} km` : dueWords(svc, m.today)}</span> }] : []),
       ]} />
       {fuelOn && (
@@ -194,9 +198,9 @@ export function VehicleDetail({ path }: { path: string }) {
           ))}
           {canEdit && (
             <div className="trow">
-              <span className="t">Next service day</span>
+              <span className="t">Next service</span>
               <span style={{ marginLeft: 'auto' }}><Inline value={v.serviceDue ?? ''} shown={v.serviceDue ? dayText(v.serviceDue) : undefined} label="Service due" kind="date" canEdit={canEdit} onSave={prop('service_due')} /></span>
-              <span className="t">or km</span>
+              <span className="meta">or</span>
               <span><Inline value={v.serviceKm !== null ? String(v.serviceKm) : ''} label="Service km" kind="number" canEdit={canEdit} onSave={prop('service_km')} /></span>
             </div>
           )}
@@ -205,9 +209,9 @@ export function VehicleDetail({ path }: { path: string }) {
       <Section label="Rego and insurance">
         <div className="card" style={{ padding: '6px 20px' }}>
           <div className="trow"><span className="t">Plate</span><span style={{ marginLeft: 'auto' }}><Inline value={v.rego} label="Plate" canEdit={canEdit} onSave={prop('rego')} /></span></div>
-          <div className="trow"><span className="t">Rego due</span><span style={{ marginLeft: 'auto' }}><Inline value={v.regoDue ?? ''} shown={v.regoDue ? dayText(v.regoDue) : undefined} label="Rego due" kind="date" canEdit={canEdit} onSave={prop('rego_due')} /></span>{rego && <span className={`tag ${dueTint(rego)}`}>{rego.late ? 'Overdue' : rego.soon ? 'Soon' : 'Later'}</span>}{canEdit && <button type="button" className="btn quiet" onClick={() => renewed(v, 'rego', m.today)}>Renewed</button>}</div>
+          <div className="trow"><span className="t">Rego due</span><span style={{ marginLeft: 'auto' }}><Inline value={v.regoDue ?? ''} shown={v.regoDue ? dayText(v.regoDue) : undefined} label="Rego due" kind="date" canEdit={canEdit} onSave={prop('rego_due')} /></span>{rego && <span className={`tag ${dueTint(rego)}`}>{rego.late ? 'Overdue' : rego.soon ? 'Soon' : 'Later'}</span>}{canEdit && v.regoDue && <button type="button" className="btn quiet" onClick={() => renewed(v, 'rego', m.today)}>Renewed</button>}</div>
           <div className="trow"><span className="t">Insurer</span><span style={{ marginLeft: 'auto' }}><Inline value={v.insurer} label="Insurer" canEdit={canEdit} onSave={prop('insurer')} /></span></div>
-          <div className="trow"><span className="t">Insurance until</span><span style={{ marginLeft: 'auto' }}><Inline value={v.insuranceDue ?? ''} shown={v.insuranceDue ? dayText(v.insuranceDue) : undefined} label="Insurance until" kind="date" canEdit={canEdit} onSave={prop('insurance_due')} /></span>{ins && <span className={`tag ${dueTint(ins)}`}>{ins.late ? 'Overdue' : ins.soon ? 'Soon' : 'Later'}</span>}{canEdit && <button type="button" className="btn quiet" onClick={() => renewed(v, 'insurance', m.today)}>Renewed</button>}</div>
+          <div className="trow"><span className="t">Insurance until</span><span style={{ marginLeft: 'auto' }}><Inline value={v.insuranceDue ?? ''} shown={v.insuranceDue ? dayText(v.insuranceDue) : undefined} label="Insurance until" kind="date" canEdit={canEdit} onSave={prop('insurance_due')} /></span>{ins && <span className={`tag ${dueTint(ins)}`}>{ins.late ? 'Overdue' : ins.soon ? 'Soon' : 'Later'}</span>}{canEdit && v.insuranceDue && <button type="button" className="btn quiet" onClick={() => renewed(v, 'insurance', m.today)}>Renewed</button>}</div>
         </div>
       </Section>
       <Section label="Details">

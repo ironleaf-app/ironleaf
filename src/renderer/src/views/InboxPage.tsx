@@ -21,6 +21,7 @@ import { modulesOn } from '../../../shared/life-modules';
 import { moduleInfo } from '../../../shared/life-modules';
 import { INBOX_SORTS, sortInbox, type InboxSort } from '../../../shared/projects-87';
 import { EmptyState } from '../components/EmptyState';
+import { PageHead } from '../components/PageHead';
 import { Icon, type IconName } from '../components/Icon';
 import { openMenu } from '../components/Menu';
 import { ListFind, useFindMemory } from '../components/PageTabs';
@@ -164,9 +165,10 @@ function ItemCard({ item, suggestions, busy, active, ticked, onTick, onFile, onD
         {/* No key chips on the rows (5 Nov 2026, rest-quieten I1: F/T/D repeated on every row); the foot
             says the keys once, each button's tooltip says its own, and the keys work as before. */}
         <div className="w2a-ib-actions">
+          {/* 3.2: a short File button; the project's name lives in the chip below, so the title keeps its room. */}
           {lead && (
             <button type="button" className="btn pri" disabled={!canEdit || busy} title={`${fileToWords(lead)}\n${lead.why}\nFile it where suggested, in one click (F)`} onClick={() => onFile(lead.target)}>
-              <span className="w2a-ib-leadwords">{fileToWords(lead)}</span>
+              <span className="w2a-ib-leadwords">File</span>
             </button>
           )}
           {item.kind === 'line' && (
@@ -495,43 +497,57 @@ export function InboxPage({ tab }: { tab: W.TabState }) {
       >
       {/* The frame sets the column (p25 one column; was: 960 here, its own left edge). */}
       <div className="vpage wide has-split">
-        <div className="w2a-head ib31-head">
-          <h1 className="w2a-title">Inbox</h1>
-          {items.length > 0 && <span className="nv-page-count">{items.length} waiting</span>}
-          {/* What the pile holds at a glance (3.1, 9 Dec 2026): tasks, the ones with a home ready (one click files
-              them) and the ones that need a place chosen, in Today's tones. */}
-          {items.length > 0 && (() => {
-            const tasks = items.filter((it) => it.task).length;
-            const homed = items.filter((it) => suggestionsFor(it).length > 0).length;
-            return (
-              <span className="ib31-pulse" aria-label="What is waiting">
-                <span className="ib31-stat is-due"><b>{tasks}</b> {tasks === 1 ? 'task' : 'tasks'}</span>
-                <span className="ib31-stat is-ok"><b>{homed}</b> with a home ready</span>
-                <span className={`ib31-stat is-risk${items.length - homed ? '' : ' is-zero'}`}><b>{items.length - homed}</b> need a place</span>
-              </span>
-            );
-          })()}
-          <span className="w2a-views" style={{ alignItems: 'center' }}>
-            <button
-              className="chip"
-              aria-haspopup="menu"
-              aria-label="How the inbox is ordered"
-              title="How the inbox is ordered"
-              onClick={(e) =>
-                openMenu(
-                  e.currentTarget,
-                  INBOX_SORTS.map((s) => ({ label: s.label, checked: sort === s.id, run: () => changeSort(s.id) })),
+        {/* 3.2: the same icon-tile head as every top-level page; the pile's glance stays below it.
+            ib31-head kept: the empty card's styling keys off it. */}
+        <PageHead
+          className="ib31-head"
+          icon="inbox"
+          title="Inbox"
+          count={items.length > 0 ? `${items.length} waiting` : null}
+          actions={(
+            <span className="w2a-views" style={{ alignItems: 'center' }}>
+              <button
+                className="chip"
+                aria-haspopup="menu"
+                aria-label="How the inbox is ordered"
+                title="How the inbox is ordered"
+                onClick={(e) =>
+                  openMenu(
+                    e.currentTarget,
+                    INBOX_SORTS.map((s) => ({ label: s.label, checked: sort === s.id, run: () => changeSort(s.id) })),
                 )
               }
             >
               {INBOX_SORTS.find((s) => s.id === sort)?.label} <Icon name="chevronDown" size={12} />
             </button>
-          </span>
-        </div>
+            </span>
+          )}
+        />
+        {/* What the pile holds at a glance (3.1, 9 Dec 2026): tasks, the ones with a home ready (one click files
+            them) and the ones that need a place chosen, in Today's tones. */}
+        {items.length > 0 && (() => {
+          const tasks = items.filter((it) => it.task).length;
+          const homed = items.filter((it) => suggestionsFor(it).length > 0).length;
+          return (
+            <span className="ib31-pulse" aria-label="What is waiting">
+              <span className="ib31-stat is-due"><b>{tasks}</b> {tasks === 1 ? 'task' : 'tasks'}</span>
+              <span className="ib31-stat is-ok"><b>{homed}</b> with a home ready</span>
+              <span className={`ib31-stat is-risk${items.length - homed ? '' : ' is-zero'}`}><b>{items.length - homed}</b> need a place</span>
+            </span>
+          );
+        })()}
         {failed ? (
           <EmptyState icon="inbox" title="Couldn't check the inbox" line="What is waiting is still waiting. Try again in a moment." action={{ label: 'Try again', run: load }} />
         ) : !data ? (
-          <div className="view-loading" style={{ marginTop: 24 }} />
+          // 3.2: the list can take a moment on a big vault, so the page says so instead of sitting blank.
+          <div className="view-loading ib32-loading" role="status" aria-label="Reading the inbox">
+            <span className="ib32-loading-words">Reading the inbox…</span>
+            <span className="ib32-skel" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+          </div>
         ) : !items.length ? (
           <EmptyState icon="inbox" title="Nothing waiting" line="Things you capture with nowhere to go land here. Capture from anywhere with Ctrl+Alt+N, send a voice note or a photo, or share from your other apps." action={{ label: 'Capture', icon: 'plus', run: () => void window.nv.capture.show().catch(showError) }} />
         ) : (

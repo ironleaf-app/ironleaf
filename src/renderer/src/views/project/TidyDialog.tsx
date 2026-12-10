@@ -17,19 +17,24 @@ type SaidItem = { kind: string; what: string; when: string };
 function readSaid(s: string): SaidItem {
   const kind = KINDS.find((k) => s.startsWith(`${k}: `)) ?? '';
   const rest = kind ? s.slice(kind.length + 2) : s;
-  const date = kind === 'Dates to confirm' ? /^“([\s\S]*)” was (\S+) and has no status saying it happened\.?$/.exec(rest) : null;
+  // 3.2: days are written with spaces ("16 Oct 2026"), so the day runs to the words that follow it.
+  const date = kind === 'Dates to confirm' ? /^“([\s\S]*)” was (.+?) and has no status saying it happened\.?$/.exec(rest) : null;
   return date ? { kind, what: date[1], when: date[2] } : { kind, what: rest, when: '' };
 }
-type SaidGroup = { name: string; items: SaidItem[] };
-/** Groups in first-seen order: by project for every project at once, by kind for one project. */
-function groupSaid(rows: { group: string; text: string }[]): SaidGroup[] {
-  const out = new Map<string, SaidItem[]>();
+type SaidGroup = { key: string; name: string; items: SaidItem[] };
+/** Groups in first-seen order: by project for every project at once, by kind for one project. A group is keyed by
+ *  its path (3.2: two projects may share a name), and labelled with the name the person reads. */
+function groupSaid(rows: { group: string; label?: string; text: string }[]): SaidGroup[] {
+  const out = new Map<string, SaidGroup>();
   for (const r of rows) {
     const item = readSaid(r.text);
-    const name = r.group || item.kind || 'Other';
-    out.set(name, [...(out.get(name) ?? []), item]);
+    const key = r.group || item.kind || 'Other';
+    const name = r.label ?? (r.group || item.kind || 'Other');
+    const have = out.get(key) ?? { key, name, items: [] };
+    have.items.push(item);
+    out.set(key, have);
   }
-  return [...out].map(([name, items]) => ({ name, items }));
+  return [...out.values()];
 }
 
 /** How many rows show before "Show all": enough to see what kind of thing it is, never a wall. */
@@ -39,9 +44,11 @@ function SaidList({ groups, byKind }: { groups: SaidGroup[]; byKind: boolean }) 
   const [open, setOpen] = useState(false);
   const total = groups.reduce((n, g) => n + g.items.length, 0);
   if (!total) return null;
-  let budget = open ? Infinity : FOLD;
+  // 3.2: the fold only applies past FOLD rows; at or under it every row shows, so none hides without a button.
+  const fold = !open && total > FOLD;
+  let budget = fold ? FOLD : Infinity;
   // Folded, the first rows spread over the groups (one each when there are many), so every group is seen.
-  const each = open ? Infinity : groups.length === 1 ? FOLD : Math.max(1, Math.min(3, Math.floor(FOLD / groups.length)));
+  const each = !fold ? Infinity : groups.length === 1 ? FOLD : Math.max(1, Math.min(3, Math.floor(FOLD / groups.length)));
   return (
     <section className="tidy-said" aria-label="Only you can settle these">
       <h3>
@@ -53,7 +60,7 @@ function SaidList({ groups, byKind }: { groups: SaidGroup[]; byKind: boolean }) 
           const shown = g.items.slice(0, Math.max(0, Math.min(each, budget)));
           budget -= shown.length;
           return (
-            <div className="tidy-said-group" key={g.name} data-folded={shown.length < g.items.length ? '1' : undefined}>
+            <div className="tidy-said-group" key={g.key} data-folded={shown.length < g.items.length ? '1' : undefined}>
               <h4>
                 <span className="tidy-said-name">{g.name}</span> <span className="tidy-count">{g.items.length}</span>
               </h4>
@@ -190,7 +197,8 @@ export function TidyAllDialog({ onClose, onTidied }: { onClose(): void; onTidied
         ) : (
           <p>Every project is tidy just now.</p>
         )}
-        {!!rows?.length && <SaidList groups={groupSaid([...new Map(rows.flatMap((r) => r.said.map((text) => [`${r.name}\n${text}`, { group: r.name, text }] as const))).values()])} byKind={false} />}
+        {/* 3.2: one group per project path (two projects may share a name), labelled with its name. */}
+        {!!rows?.length && <SaidList groups={groupSaid([...new Map(rows.flatMap((r) => r.said.map((text) => [`${r.path}\n${text}`, { group: r.path, label: r.name, text }] as const))).values()])} byKind={false} />}
         <div className="dialog-actions">
           <button type="button" className="button" onClick={onClose}>
             Cancel

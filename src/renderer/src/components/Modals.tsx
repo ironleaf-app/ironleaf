@@ -45,7 +45,8 @@ export function QuickSwitcher({ onClose }: { onClose(): void }) {
       return at < 0 ? Infinity : at;
     };
     const byTime = [...notes].sort((a, b) => rank(a.path) - rank(b.path) || b.mtime - a.mtime);
-    const list: { id: string; label: string; detail?: string; match: string; icon?: 'doc' | 'bookmark'; quiet?: boolean }[] = [];
+    // 3.2: every row carries the same icon slot, and a doc's words stay one clamped line.
+    const list: { id: string; label: string; detail?: string; match: string; icon?: IconName; quiet?: boolean }[] = [];
     for (const n of byTime) {
       // Templates and the Library's things (Wave 4) wait at the end, found only when their name is typed.
       if (quietPath(n.path)) {
@@ -55,12 +56,12 @@ export function QuickSwitcher({ onClose }: { onClose(): void }) {
       const folder = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : undefined;
       // A doc says it is one, with its line on what it is (src/shared/doc-file.ts).
       if (isDocNote(n.path, n.props, DOCS_FOLDER)) {
-        const about = typeof n.props?.about === 'string' ? n.props.about : '';
+        const about = typeof n.props?.about === 'string' ? n.props.about.split('\n')[0].trim() : '';
         list.push({ id: n.path, label: n.title, detail: about ? `Doc · ${about}` : 'Doc', match: `${n.title} doc ${about ? `Doc · ${about}` : 'Doc'}`.toLowerCase(), icon: 'doc' });
-      } else list.push({ id: n.path, label: n.title, detail: folder, match: (folder ? `${n.title} ${folder}` : `${n.title} `).toLowerCase() });
-      for (const alias of n.aliases) list.push({ id: `${n.path}\u0000${alias}`, label: alias, detail: `→ ${n.title}`, match: `${alias} → ${n.title}`.toLowerCase() });
+      } else list.push({ id: n.path, label: n.title, detail: folder, match: (folder ? `${n.title} ${folder}` : `${n.title} `).toLowerCase(), icon: 'doc' });
+      for (const alias of n.aliases) list.push({ id: `${n.path}\u0000${alias}`, label: alias, detail: `→ ${n.title}`, match: `${alias} → ${n.title}`.toLowerCase(), icon: 'doc' });
     }
-    for (const f of files) if (f.kind !== 'note') list.push({ id: f.rel, label: A.nameOf(f.rel), detail: f.rel.includes('/') ? f.rel.slice(0, f.rel.lastIndexOf('/')) : undefined, match: (f.rel.includes('/') ? `${A.nameOf(f.rel)} ${f.rel.slice(0, f.rel.lastIndexOf('/'))}` : `${A.nameOf(f.rel)} `).toLowerCase() });
+    for (const f of files) if (f.kind !== 'note') list.push({ id: f.rel, label: A.nameOf(f.rel), detail: f.rel.includes('/') ? f.rel.slice(0, f.rel.lastIndexOf('/')) : undefined, match: (f.rel.includes('/') ? `${A.nameOf(f.rel)} ${f.rel.slice(0, f.rel.lastIndexOf('/'))}` : `${A.nameOf(f.rel)} `).toLowerCase(), icon: f.kind === 'canvas' ? 'canvas' : 'file' });
     return { open: list.filter((e) => !e.quiet), quiet: list.filter((e) => e.quiet) };
   }, [notes, files]);
   return (
@@ -211,7 +212,9 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
         ...fuzzyFilter(q.trim() ? [...matchable, ...aliasRows] : matchableOrdered, q, (r) => (r.kind === 'command' ? r.cmd.name : r.name), 80).map((r) => {
           if (r.kind !== 'command') return { id: r.id, section: 'Commands', label: r.name, icon: r.icon, detail: r.detail, hint: '↵ open' };
           const keys = hotkeyOf(r.cmd);
-          return { id: r.cmd.id, section: 'Commands', label: r.cmd.name, icon: r.cmd.icon, detail: !q.trim() && recent.includes(r.cmd.id) ? 'used lately' : undefined, hint: keys ? <kbd>{formatHotkey(keys)}</kbd> : undefined };
+          // 3.2: lately used commands stand under their own heading, not tagged one by one on every row.
+          const lately = !q.trim() && recent.includes(r.cmd.id);
+          return { id: r.cmd.id, section: lately ? 'Used lately' : 'Commands', label: r.cmd.name, icon: r.cmd.icon, hint: keys ? <kbd>{formatHotkey(keys)}</kbd> : undefined };
         }),
         ...fuzzyFilter(extra, q, (c) => `${c.title} ${c.pluginName}`, 20).map((c) => ({ id: `plugin:${c.pluginId}:${c.commandId}`, section: 'Commands', label: c.title, icon: 'command' as const, detail: c.pluginName })),
         ...goRows(q),
@@ -349,6 +352,7 @@ export function Welcome({ recent, onPick, onOpenRecent, onDemo, onBring, error }
         </PathCard>
         <PathCard tone="bring" icon="download" step="Move in" title="Bring my notes" words="From the app you use now. Links, folders and tasks come with them, and you see what comes in first.">
           <ImportApps compact onPick={onBring} />
+          <button type="button" className="button" onClick={(e) => onBring({ id: 'vault', name: 'Markdown vault', mark: 'Md', what: 'A notes folder, links and all' }, e.currentTarget)}>Open a notes folder where it is</button>
         </PathCard>
         <PathCard tone="start" icon="folder" step="Start fresh" title="Start with a folder" words="Your notes live in a folder on this PC. Choose one you have, or make a new one in the window that opens.">
           <ul className="fr-path-points">

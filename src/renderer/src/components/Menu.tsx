@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { formatHotkey } from '../lib/hotkeys';
 import { useLeaving } from '../lib/useLeaving';
 import { minPopupTop } from '../lib/windowButtons';
-import { menuPlace } from '../../../shared/menu-place';
+import { menuFlyout, menuPlace } from '../../../shared/menu-place';
 import { Icon, type IconName } from './Icon';
 
 export type MenuItem =
@@ -22,23 +22,37 @@ interface MenuState {
   items: MenuItem[];
   /** Where it came from (a button keeps its pressed look while the menu is open). */
   anchor?: HTMLElement | null;
+  /** Open beside the anchor, over the page, rather than under it (the side bar's More). */
+  flyout?: boolean;
+  /** Window-edge gutter for this menu (3.2 rooms1, RM-012): room "…" menus pass 12 through openRoomMenu. */
+  gutter?: number;
 }
 
 let current: MenuState | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
 
-/** Opens a menu at the pointer (a mouse event) or below an element. */
-export function openMenu(at: { clientX: number; clientY: number } | HTMLElement, items: MenuItem[]): void {
+/** Opens a menu at the pointer (a mouse event) or below an element. With `flyout`, it opens beside the
+ *  element, over the page, rather than under it (the side bar's More: a tall menu would cover the bar's rows).
+ *  With `gutter`, the menu keeps that many px off the window's edge; room "…" menus pass 12 through
+ *  openRoomMenu, every other caller keeps the shared 6. */
+export function openMenu(at: { clientX: number; clientY: number } | HTMLElement, items: MenuItem[], opts?: { flyout?: boolean; gutter?: number }): void {
   const visible = items.filter((item, i, all) => !('separator' in item) || (i > 0 && i < all.length - 1 && !('separator' in all[i - 1])));
   if (at instanceof HTMLElement) {
     const r = at.getBoundingClientRect();
-    current = { x: r.left, y: r.bottom + 4, ay: r.top, ab: r.bottom, items: visible, anchor: at };
+    if (opts?.flyout) current = { x: r.right + 6, y: r.top, ay: r.top, ab: r.bottom, items: visible, anchor: at, flyout: true, gutter: opts?.gutter };
+    else current = { x: r.left, y: r.bottom + 4, ay: r.top, ab: r.bottom, items: visible, anchor: at, gutter: opts?.gutter };
     at.classList.add('menu-open');
   } else {
-    current = { x: at.clientX, y: at.clientY, ay: at.clientY, ab: at.clientY, items: visible };
+    current = { x: at.clientX, y: at.clientY, ay: at.clientY, ab: at.clientY, items: visible, gutter: opts?.gutter };
   }
   emit();
+}
+
+/** A room header's "…" menu: the shared placer with a 12 px window-edge gutter (3.2 rooms1, RM-012), so
+ *  the menu never sits hard against the window's edge. */
+export function openRoomMenu(at: { clientX: number; clientY: number } | HTMLElement, items: MenuItem[]): void {
+  openMenu(at, items, { gutter: 12 });
 }
 
 export function closeMenu(returnFocus = false): void {
@@ -53,7 +67,7 @@ export function closeMenu(returnFocus = false): void {
 
 const isAction = (item: MenuItem): item is Extract<MenuItem, { label: string }> => 'label' in item;
 
-function MenuList({ items, x = 0, y = 0, ay = 0, ab = 0, depth, anchor, leaving, onDone, onCloseSub }: { items: MenuItem[]; x?: number; y?: number; ay?: number; ab?: number; depth: number; anchor?: string; leaving: boolean; onDone(): void; onCloseSub?(): void }) {
+function MenuList({ items, x = 0, y = 0, ay = 0, ab = 0, depth, anchor, leaving, onDone, onCloseSub, flyout, gutter }: { items: MenuItem[]; x?: number; y?: number; ay?: number; ab?: number; depth: number; anchor?: string; leaving: boolean; onDone(): void; onCloseSub?(): void; flyout?: boolean; gutter?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   const [selected, setSelected] = useState(-1);
@@ -67,12 +81,15 @@ function MenuList({ items, x = 0, y = 0, ay = 0, ab = 0, depth, anchor, leaving,
     const el = ref.current;
     if (!el || anchor) return;
     // Below its anchor when it fits, else above it, else the window's full height scrolled within (3 Nov
-    // 2026 sweep D: More and Packs ran off the bottom; the shared menuPlace).
+    // 2026 sweep D: More and Packs ran off the bottom; the shared menuPlace). A flyout opens beside its
+    // anchor instead (the side bar's More), shifting up only as far as the window needs.
     // Use the menu's layout dimensions to keep placement independent of visual effects.
-    const at = menuPlace({ left: x, top: ay, bottom: ab }, { width: el.offsetWidth, height: el.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, minPopupTop());
+    const at = flyout
+      ? menuFlyout({ top: y, right: x }, { width: el.offsetWidth, height: el.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, minPopupTop())
+      : menuPlace({ left: x, top: ay, bottom: ab }, { width: el.offsetWidth, height: el.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, minPopupTop(), gutter ?? 6);
     if (at.left !== pos.x || at.top !== pos.y) setPos({ x: at.left, y: at.top });
     setMaxH(at.maxHeight);
-  }, [x, y, ay, ab, items, anchor]);
+  }, [x, y, ay, ab, items, anchor, gutter]);
 
   useEffect(() => {
     // Every depth answers the keys (9 Nov 2026, More's folded groups and Other kinds: arrows walk every row);
@@ -187,13 +204,21 @@ export function MenuHost() {
     window.addEventListener('blur', close);
     window.addEventListener('resize', close);
     window.addEventListener('wheel', onWheel, { passive: true });
+    // A scroll anywhere outside the menu shuts it too (a tab bar's More menu stayed open, floating
+    // loose over the page while the page moved under it); a scroll inside the menu scrolls the menu.
+    const onScroll = (e: Event) => {
+      if ((e.target as HTMLElement | null)?.closest?.('.menu')) return;
+      closeMenu();
+    };
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     return () => {
       window.removeEventListener('mousedown', close);
       window.removeEventListener('blur', close);
       window.removeEventListener('resize', close);
       window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('scroll', onScroll, { capture: true });
     };
   }, [state]);
   if (!show) return null;
-  return <MenuList key={`${show.x},${show.y}`} items={show.items} x={show.x} y={show.y} ay={show.ay} ab={show.ab} depth={0} leaving={held.leaving} onDone={closeMenu} />;
+  return <MenuList key={`${show.x},${show.y}`} items={show.items} x={show.x} y={show.y} ay={show.ay} ab={show.ab} depth={0} leaving={held.leaving} onDone={closeMenu} flyout={show.flyout} gutter={show.gutter} />;
 }

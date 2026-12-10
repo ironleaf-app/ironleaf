@@ -304,12 +304,16 @@ export function TasksView({ tab }: { tab: W.TabState }) {
   // The Find counts its chip without its words (t262): the same reading with the words off, only while words stand.
   const entriesNoText = useMemo(() => (!data || !today || !filter.text?.trim() ? null : entriesFor(data.tasks, { ...filter, text: '' }, me, today, data.known)), [data, filter, today, me]);
   const ownEntries = useMemo(() => (ownership === 'everyone' ? entries : entries.filter((x) => x.info.ownership === ownership)), [entries, ownership]);
-  // The Board shows open and done together (its Done column), under the same whose and other filters.
+  // The Board reads the same quick filter as the list (3.2: the chips lit up while the columns showed
+  // everything). With no quick filter it shows open and done together (its Done column), under the same whose
+  // and other filters; with one (Late / This week / Done) it shows just that set, so the head and the columns agree.
   const boardEntries = useMemo(() => {
     if (layout !== 'board' || !data || !today) return [];
-    const all = entriesFor(data.tasks, { ...filter, status: 'all' }, me, today, data.known);
-    return ownership === 'everyone' ? all : all.filter((x) => x.info.ownership === ownership);
-  }, [layout, data, filter, today, me, ownership]);
+    const quick = filter.status !== 'open' || whenGroup !== 'any';
+    const all = entriesFor(data.tasks, { ...filter, status: quick ? filter.status : 'all' }, me, today, data.known);
+    const owned = ownership === 'everyone' ? all : all.filter((x) => x.info.ownership === ownership);
+    return whenGroup === 'any' ? owned : owned.filter((x) => x.info.group === whenGroup);
+  }, [layout, data, filter, today, me, ownership, whenGroup]);
   const shownEntries = useMemo(() => (whenGroup === 'any' ? ownEntries : ownEntries.filter((x) => x.info.group === whenGroup)), [ownEntries, whenGroup]);
   const match = !filter.text?.trim() || !entriesNoText ? null : { n: shownEntries.length, m: (ownership === 'everyone' ? entriesNoText : entriesNoText.filter((x) => x.info.ownership === ownership)).filter((x) => whenGroup === 'any' || x.info.group === whenGroup).length };
   // Ticked rows that filtered or cleared away untick themselves, so the bar never acts on what isn't shown.
@@ -338,14 +342,17 @@ export function TasksView({ tab }: { tab: W.TabState }) {
     });
   }, [shownEntries, filter.sort, shownCount]);
   const drawnCount = Math.min(shownEntries.length, shownCount);
-  // Counted once, not once per chip per render (t102, 9 Nov 2026: every keystroke scanned the tasks ten times over).
+  // The head counts the set on show (3.2: it counted the list while the Board showed another, so "Nothing
+  // open" stood over full columns): the Board's set in Board mode, the list's otherwise. Counted once, not once
+  // per chip per render (t102, 9 Nov 2026: every keystroke scanned the tasks ten times over).
+  const countEntries = layout === 'board' ? boardEntries : ownEntries;
   const groupCounts = useMemo(() => {
     const m = new Map<PlanGroup, number>();
-    for (const x of ownEntries) m.set(x.info.group, (m.get(x.info.group) ?? 0) + 1);
+    for (const x of countEntries) m.set(x.info.group, (m.get(x.info.group) ?? 0) + 1);
     return m;
-  }, [ownEntries]);
-  const leadOpen = useMemo(() => ownEntries.filter((x) => !x.t.done).length, [ownEntries]);
-  const doneCount = useMemo(() => ownEntries.filter((x) => x.t.done).length, [ownEntries]);
+  }, [countEntries]);
+  const leadOpen = useMemo(() => countEntries.filter((x) => !x.t.done).length, [countEntries]);
+  const doneCount = useMemo(() => countEntries.filter((x) => x.t.done).length, [countEntries]);
   const set = (patch: Partial<TaskFilter>) => setFilter({ ...filter, ...patch });
 
   const tick = (t: VaultTask, done: boolean) => {
@@ -741,13 +748,13 @@ export function TasksView({ tab }: { tab: W.TabState }) {
   const oneCount = useMemo(() => {
     const [y, m, d] = today.split('-').map(Number);
     const now = new Date(y || 2026, (m || 1) - 1, d || 1);
-    const open = ownEntries.filter((x) => !x.t.done && x.info.offset !== null);
+    const open = countEntries.filter((x) => !x.t.done && x.info.offset !== null);
     return dayShapeCounts(
       open.map((x) => ({ offset: x.info.offset as number })),
       [],
       now,
     );
-  }, [ownEntries, today]);
+  }, [countEntries, today]);
 
   if (!data)
     return (
@@ -868,18 +875,14 @@ export function TasksView({ tab }: { tab: W.TabState }) {
           )}
         </div>
         {showFilters && (
-          <div className="chips" style={{ marginTop: 10 }}>
-            <span className="seg" role="radiogroup" aria-label="Open or done">
-              {(Object.keys(STATUS_WORDS) as TaskStatus[]).map((s) => (
-                <button key={s} role="radio" aria-checked={filter.status === s} className={filter.status === s ? 'on' : ''} onClick={() => set({ status: s })}>
-                  {STATUS_WORDS[s]}
-                  {s !== 'all' && <span className="n"> {s === 'open' ? f.counts.open : f.counts.done}</span>}
-                </button>
-              ))}
-            </span>
+          // One row of compact dropdowns (3.2: four full-width rows, and Done three times over — the chip is the
+          // one Done control now, beside the pulse tiles that count it).
+          <div className="chips tk31-filters" style={{ marginTop: 10 }}>
             <Select label="Project" value={projectValue} options={[{ id: '*', label: 'Any project' }, ...f.projects.map((p) => ({ id: p.path, label: `${p.name} (${p.count})` })), ...(f.noProject ? [{ id: '-', label: `No project (${f.noProject})` }] : [])]} onChange={(v) => set({ project: v === '*' ? undefined : v === '-' ? '' : v })} />
             <Select label="Person" value={filter.person ?? ''} options={[{ id: '', label: 'Anyone' }, ...f.people.map((p) => ({ id: p.path, label: `${p.name} (${p.count})` }))]} onChange={(v) => set({ person: v || undefined })} />
             <Select label="Tag" value={filter.tag ?? ''} options={[{ id: '', label: 'Any tag' }, ...f.tags.map((t) => ({ id: t.tag, label: `#${t.tag} (${t.count})` }))]} onChange={(v) => set({ tag: v || undefined })} />
+            {/* Open and done together stays one pick away here (the chip above is the quick Done). */}
+            <Select label="Show" value={filter.status} options={[{ id: 'open', label: 'Open tasks' }, { id: 'all', label: 'Open and done' }, { id: 'done', label: 'Done tasks' }]} onChange={(v) => set({ status: v as TaskStatus })} />
             <Select label="Order" value={filter.sort} options={(Object.keys(SORT_WORDS) as TaskSort[]).map((s) => ({ id: s, label: SORT_WORDS[s] }))} onChange={(v) => set({ sort: v as TaskSort })} />
             {extraFiltered && (
               <button className="btn quiet" style={{ height: 32 }} onClick={() => setFilter({ ...DEFAULT_FILTER })}>

@@ -539,8 +539,9 @@ function TagManager({ onClose, start }: { onClose(): void; start?: string }) {
   };
   const target = to.trim().replace(/^#/, '');
   const into = tags?.find((t) => t.tag.toLowerCase() === target.toLowerCase() && t.tag !== sel?.tag);
+  // 3.2: one plain line; the merge hints sit in one shut banner below, so the tag list keeps its height.
   return (
-    <Frame title="Tags" line="Rename, merge or take off a tag in every note at once. Colour codes (#CF0A2C) and numbers aren’t tags, so they no longer show here. Templates’ tags are left out." icon="tag" wide onClose={onClose}>
+    <Frame title="Tags" line="Rename, merge or take off a tag in every note at once." icon="tag" wide onClose={onClose}>
       {!tags ? (
         <div className="pc-loading" aria-busy="true" />
       ) : (
@@ -551,18 +552,21 @@ function TagManager({ onClose, start }: { onClose(): void; start?: string }) {
               <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={`Find among ${plural(tags.length, 'tag')}`} aria-label="Find a tag" />
             </label>
             {similar.length > 0 && !find && (
-              <div className="tm-similar">
+              <details className="tm-similar">
+                <summary className="tm-similar-head">
+                  {similar.length === 1 ? 'One pair of tags looks alike' : `${similar.length} pairs of tags look alike`} — open to merge them
+                </summary>
                 {similar.slice(0, 4).map(([a, b]) => (
                   <div key={`${a.tag}|${b.tag}`} className="tm-sim">
                     <span>
-                      <code>#{b.tag}</code> and <code>#{a.tag}</code> look like one tag
+                      <b>#{b.tag}</b> and <b>#{a.tag}</b> look like one tag
                     </span>
                     <button type="button" className="button small" disabled={!canEdit || busy} onClick={() => void run(() => window.nv.life.tags.rename(b.tag, a.tag))}>
                       Merge into #{a.tag}
                     </button>
                   </div>
                 ))}
-              </div>
+              </details>
             )}
             {/* A page's own list is a list, never a listbox (8.6: as a listbox it read as a menu left open). */}
             <ul className="tm-list" role="list" aria-label="Tags">

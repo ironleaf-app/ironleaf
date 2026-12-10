@@ -131,20 +131,19 @@ export function DueRow({ entry, group, now, ticks, me }: { entry: DueEntry; grou
     }
   };
   // A late task says how late ("49 days late"), as the project rows do — the day alone ("Wed 16 Sep") hides
-  // why it answers first (round 4: the one list's top row is a note's line).
-  const lateDays = entry.kind === 'task' && group === 'overdue' && effDay ? daysApart(effDay, today) : 0;
+  // why it answers first (round 4: the one list's top row is a note's line). A late reminder reads the same way
+  // (3.2: its date sat a column past the tasks' labels, in another format).
+  const entryDay = entry.kind === 'reminder' ? isoOf(entry.item.due) : effDay;
+  const lateDays = group === 'overdue' && entryDay ? daysApart(entryDay, today) : 0;
+  const lateWords = lateDays > 1 ? `${lateDays} days late` : lateDays === 1 ? '1 day late' : null;
   const when =
     entry.kind === 'reminder'
       ? group === 'today' || group === 'day'
         ? timeWords(entry.item.due)
-        : pillWords(entry.item.due, now)
+        : (lateWords ?? pillWords(entry.item.due, now))
       : group === 'today' || group === 'day' || !effDay
         ? ''
-        : lateDays > 0
-          ? lateDays === 1
-            ? '1 day late'
-            : `${lateDays} days late`
-          : dueDayWords(effDay, today);
+        : (lateWords ?? dueDayWords(effDay, today));
   // Late and today read coral, the week ahead quiet; a reminder's own day decides, not its group.
   const offset = entry.kind === 'reminder' ? cmpDay(isoOf(entry.item.due), today) : effDay ? cmpDay(effDay, today) : group === 'overdue' ? -1 : group === 'today' ? 0 : 1;
   // At its line; Ctrl or Cmd in a new tab (3.1 links).
@@ -152,7 +151,8 @@ export function DueRow({ entry, group, now, ticks, me }: { entry: DueEntry; grou
   const icon: IconName = entry.kind === 'task' ? typeIcon(entry.item.type) : 'clock';
   const whenWords = when || null;
   const whenToneValue = isDone ? (when ? 'quiet' : null) : when ? (group === 'stale' ? 'quiet' : whenTone(offset)) : null;
-  const whenCell = <WhenCell words={whenWords} tone={whenToneValue} />;
+  // A late reminder keeps its moment on hover.
+  const whenCell = <WhenCell words={whenWords} tone={whenToneValue} title={entry.kind === 'reminder' && group !== 'today' && group !== 'day' ? pillWords(entry.item.due, now) : undefined} />;
   // One task row, whatever the source (t208, 11 Nov 2026, second look at real content: no rm-row — the record-row
   // past drew dividers, gaps and a wash on note rows beside bare step rows in the one list).
   return (

@@ -135,10 +135,11 @@ function ProjectBlock({ r, left, onLeave, onProposal }: { r: ProjectReview; left
         <button className="wr-project-name" onClick={(e) => A.openPath(r.path, { where: e.ctrlKey || e.metaKey ? 'tab' : 'current' })} title="Open the project">
           {r.name}
         </button>
-        <Pill tone={tone}>{r.health ? cap(r.health) : 'No health yet'}</Pill>
-        {r.status && <span className="wr-status">{cap(r.status)}</span>}
+        <Pill tone={tone}>{r.health ? cap(r.health) : r.status ? cap(r.status) : 'No health yet'}</Pill>
+        {/* A status other than active (on hold, done) still reads beside its health. */}
+        {r.health && r.status && r.status.toLowerCase() !== 'active' && <span className="wr-status">{cap(r.status)}</span>}
         <span className="wr-space" />
-        {r.since === 'none' && <span className="wr-since" title="Ironleaf had no copy of this project from the start of the week, so changes are taken from dated lines, notes and files only.">From dated lines and files</span>}
+        {r.since === 'none' && <span className="wr-since" title="There is no copy from the start of the week, so changes come from dated lines, notes and files only.">From notes and files</span>}
       </header>
       <div className="wr-columns">
         <ItemList title="What changed" icon="check" tone="ok" items={r.changed} left={left} onLeave={onLeave} onOpen={open} />
@@ -291,7 +292,7 @@ export function WeeklyReview() {
                   <Icon name="sparkle" size={14} /> {busy === 'look' ? 'Looking it over…' : 'Ask the assistant to look over it'}
                 </button>
             ) : undefined} />
-          <p className="wr-said">This review goes over your projects: what changed, what slipped and what to chase. It is not the Weekly you send out (Weekly Updates), or the weekly review in Goals.</p>
+          <p className="wr-said">Your projects this week: what moved, what slipped, who to chase.</p>
           {said && <p className="wr-said">{said}</p>}
           {tidyRow}
 

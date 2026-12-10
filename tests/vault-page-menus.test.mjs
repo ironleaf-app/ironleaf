@@ -65,7 +65,9 @@ test('the header’s overflow fold still feeds the same ⋯ menu (its contract l
     assert.ok(!note.includes(`data-overflow="${key}"`), `no ${key} button left in the header`);
   }
   assert.ok(note.includes('overflowMenuItems(headerOverflowHidden('), 'a note’s ⋯ menu still carries exactly the hidden buttons');
-  for (const row of ['Publish as a website…', 'Yesterday', 'Tomorrow', 'Project page', 'Dictate']) {
+  // 3.2 (10 Dec 2026): a note's Publish row sits inside its Share menu, beside the clean-copy ways.
+  assert.ok(note.includes('shareMenuItems(path, { publish: pagePublish })'), 'Share carries Publish on a note');
+  for (const row of ['Yesterday', 'Tomorrow', 'Project page', 'Dictate']) {
     assert.ok(menus.includes(row), `the ⋯ menu carries ${row}`);
   }
 });

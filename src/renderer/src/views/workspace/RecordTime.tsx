@@ -41,7 +41,13 @@ export function TimelineLayout({ def, run }: Props) {
   const [zoom, setZoom] = useState<Zoom>('month');
   const rows = dated(run, field);
   const today = todayDay();
-  const days = rows.map((r) => toDay(String(r.fields[field])));
+  // A view with an end field (contracts, trips, albums) draws each record from its start to its end, and the scale
+  // takes the ends in (3.2: a contract running to next April left the timeline ending at December).
+  const endOf = (r: WsRecord): number | null => {
+    const e = def.endField ? r.fields[def.endField] : null;
+    return typeof e === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e) ? toDay(e) : null;
+  };
+  const days = rows.flatMap((r) => [toDay(String(r.fields[field])), ...(endOf(r) !== null ? [endOf(r)!] : [])]);
   const from = Math.min(today, ...days) - (zoom === 'week' ? 4 : zoom === 'month' ? 10 : 24);
   const to = Math.max(today, ...days) + (zoom === 'week' ? 6 : zoom === 'month' ? 18 : 40);
   // The scale fills the width (t272, 13 Nov 2026: a narrow span left the timeline's right side empty):
@@ -158,13 +164,15 @@ export function TimelineLayout({ def, run }: Props) {
                 const late = d < today && !isDoneRecord(r) && (r.kind === 'action' || r.kind === 'milestone');
                 const tone = isDoneRecord(r) ? 'ok' : late ? 'bad' : toneOf(r.fields.status ?? null);
                 const dx = moving?.id === r.id ? moving.dx : 0;
+                const end = endOf(r);
                 return (
                   <div key={r.id} className="ws-tl-row">
+                    {end !== null && end > d && <span className={`ws-tl-span tone-${tone}`} aria-hidden="true" style={{ left: (d - from) * ppd + dx, width: (end - d) * ppd }} />}
                     <button
                       type="button"
                       className={`ws-tl-mark kind-${r.kind} tone-${tone}${dx ? ' is-moving' : ''}`}
                       style={{ left: (d - from) * ppd + dx }}
-                      title={`${r.title} · ${dayWords(String(r.fields[field]))}`}
+                      title={`${r.title} · ${dayWords(String(r.fields[field]))}${end !== null && end > d ? ` to ${dayWords(isoOf(end))}` : ''}`}
                       onPointerDown={(e) => drag(r, e)}
                       onClick={(e) => {
                         if ((e.currentTarget as HTMLElement).dataset.dragged) return;

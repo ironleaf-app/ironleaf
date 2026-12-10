@@ -11,6 +11,7 @@ import { FileHitRow, FileIndexLine } from '../components/FileHits';
 import { Icon } from '../components/Icon';
 import { ListDetail, RecordDetail, useRowPreview } from '../components/ListDetail';
 import { EmptyState, LoadingRows } from '../components/EmptyState';
+import { PageHead } from '../components/PageHead';
 import { openMenu, type MenuItem } from '../components/Menu';
 import { headerOverflowHidden, overflowMenuItems } from '../lib/headerOverflow';
 import { cardLineWords, dueWords, effectiveHealth, hashTint, healthPill, healthTone, initials, isDueSoon, readDate } from '../lib/projectLook';
@@ -468,7 +469,7 @@ export function ProjectsHome({ tab }: { tab: W.TabState }) {
   const [view, setView] = useState<ProjectsView>(() => readProjectsView());
   const [by, setBy] = useState<'health' | 'status'>('health');
   const [query, setQuery] = useState('');
-  const [clashes, setClashes] = useState(0);
+  const [, setClashes] = useState(0);
   const [clashOpen, setClashOpen] = useState(false);
   // The row the pointer or the keys are on: its overview stands beside the list on a wide window.
   const [picked, setPicked] = useState<string | null>(null);
@@ -586,36 +587,38 @@ export function ProjectsHome({ tab }: { tab: W.TabState }) {
       <div className="vscroll">
       {/* The list stands in the frame's column; the board, gallery and timeline run full width (p25 one column). */}
       <div className={`vpage wide${view === 'list' ? ' has-split' : ' full'}`}>
-        <div className="w2a-head">
-          <h1 className="w2a-title">Projects</h1>
-          {(view === 'list' || view === 'gallery') && cards && openCount > 0 && <span className="nv-page-count">{openCount} open</span>}
-          {view === 'board' && (
-            <span className="seg" role="group" aria-label="Group the board by" style={{ marginLeft: 8 }}>
-              <button className={by === 'health' ? 'on' : ''} aria-pressed={by === 'health'} onClick={() => setBy('health')}>By health</button>
-              <button className={by === 'status' ? 'on' : ''} aria-pressed={by === 'status'} onClick={() => setBy('status')}>By status</button>
-            </span>
+        {/* 3.2: the same icon-tile head as every top-level page. */}
+        <PageHead
+          icon="layers"
+          title="Projects"
+          count={(view === 'list' || view === 'gallery') && cards && openCount > 0 ? `${openCount} open` : null}
+          actions={(
+            <>
+              {view === 'board' && (
+                <span className="seg" role="group" aria-label="Group the board by">
+                  <button className={by === 'health' ? 'on' : ''} aria-pressed={by === 'health'} onClick={() => setBy('health')}>By health</button>
+                  <button className={by === 'status' ? 'on' : ''} aria-pressed={by === 'status'} onClick={() => setBy('status')}>By status</button>
+                </span>
+              )}
+              {/* 3.2: one clash control: the timeline toolbar's own "Show N clashes" button does this job. */}
+              <span className="seg" role="tablist" aria-label="How the projects are shown">
+                {VIEWS.map((v) => (
+                  <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} title={`Projects as ${v.label.toLowerCase()}`} onClick={() => switchView(v.id)}>
+                    {v.label}
+                  </button>
+                ))}
+              </span>
+            </>
           )}
-          {view === 'timeline' && clashes > 0 && (
-            <button type="button" className={`pill coral tl2-chip${clashOpen ? ' on' : ''}`} aria-pressed={clashOpen} title={clashOpen ? 'Hide the clashes' : 'Show the clashes: which projects meet on the same day with the same people'} onClick={() => setClashOpen((o) => !o)}>
-              <Icon name="warning" size={12} /> {clashes} clash{clashes === 1 ? '' : 'es'}
-            </button>
-          )}
-          <span className="seg" role="tablist" aria-label="How the projects are shown" style={{ marginLeft: 'auto' }}>
-            {VIEWS.map((v) => (
-              <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} title={`Projects as ${v.label.toLowerCase()}`} onClick={() => switchView(v.id)}>
-                {v.label}
-              </button>
-            ))}
-          </span>
-        </div>
+        />
 
         {/* 3.1: the review asks fold to one line, so the projects lead the page; a click opens them. */}
         {offerCount > 0 && !offersOpen && (
           <button type="button" className="pj-offers-strip" onClick={() => setOffersOpen(true)}>
             <span className="pj-offers-dot" aria-hidden="true" />
             <span className="pj-offers-words">
-              {[(offers ?? []).length ? `${(offers ?? []).length} folder${(offers ?? []).length === 1 ? ' looks' : 's look'} like ${(offers ?? []).length === 1 ? 'a project' : 'projects'}` : '', checks.length ? `${checks.length} project file${checks.length === 1 ? '' : 's'} to keep or take back` : ''].filter(Boolean).join(' · ')}
-              <span className="meta"> · a quick yes or no each</span>
+              {[(offers ?? []).length ? `${(offers ?? []).length} folder${(offers ?? []).length === 1 ? ' looks' : 's look'} like ${(offers ?? []).length === 1 ? 'a project' : 'projects'}` : '', checks.length ? `${checks.length} project file${checks.length === 1 ? '' : 's'} to check` : ''].filter(Boolean).join(' · ')}
+              <span className="meta"> · keep them as projects, or not</span>
             </span>
             <span className="pj-offers-go">Review <Icon name="chevron" size={14} /></span>
           </button>

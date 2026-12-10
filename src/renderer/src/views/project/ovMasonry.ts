@@ -160,23 +160,34 @@ export function useOvMasonry(ref: RefObject<HTMLDivElement | null>, active: bool
     fillRef.current = next;
     setFill(next);
   };
-  useLayoutEffect(settle);
+  // 3.2: only a new width or rows (pass) settles here; every render re-placed the blocks while dragging.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(settle, [pass]);
   // Rows follow every block's height (a row ticked, fonts settling); a new width chooses the columns again.
   useEffect(() => {
     const el = ref.current;
     if (!el || !active) return;
     let width = el.offsetWidth;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const ro = new ResizeObserver(() => {
       if (el.offsetWidth !== width) {
         width = el.offsetWidth;
-        restart();
+        // 3.2: a drag sends a resize per pixel; the columns are chosen again once it settles.
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = null;
+          restart();
+        }, 150);
         return;
       }
       settle();
     });
     ro.observe(el);
     for (const b of blocksOf(el)) ro.observe(b);
-    return () => ro.disconnect();
+    return () => {
+      if (timer) clearTimeout(timer);
+      ro.disconnect();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref, active, pass]);
   return fill;

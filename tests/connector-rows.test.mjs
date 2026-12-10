@@ -47,7 +47,8 @@ test('Connect an AI is its own component, always rendered: the switch, the level
   assert.ok(!/NeuralSpark/.test(local), 'nothing of the old host app in it');
   const firstGate = local.indexOf('{mcp.on &&');
   assert.ok(firstGate > 0, 'the level and set-up wait until switched on');
-  assert.ok(local.indexOf('<Row title="Connect an AI"') > 0 && local.indexOf('<Row title="Connect an AI"') < firstGate, 'the on/off switch shows while off');
+  // 3.2 (10 Dec 2026): the switch row names what it does, not the page title.
+  assert.ok(local.indexOf('<Row title="Let AI apps use your notes"') > 0 && local.indexOf('<Row title="Let AI apps use your notes"') < firstGate, 'the on/off switch shows while off');
   assert.ok(local.includes('title="What they may do"'), 'what they may do shows once on');
   assert.ok(local.includes("allows.mcpWrite ? [{ id: 'read', label: 'Read only' }, { id: 'edit', label: 'Read and write' }] : [{ id: 'read', label: 'Read only' }]"), 'Read only / Read and write, and only Read only when policy allows reading only');
   assert.ok(local.includes('title="Local URL"') && local.includes('Make a new token'), 'the local URL and its token');
@@ -57,7 +58,7 @@ test('Connect an AI is its own component, always rendered: the switch, the level
 
 test('the new rows are indexed for search, in the groups that show them', () => {
   const titles = new Map(S.SETTINGS_INDEX.map((e) => [e.title, e.section]));
-  assert.equal(titles.get('Connect an AI'), 'agents');
+  assert.equal(titles.get('Let AI apps use your notes'), 'agents'); // 3.2 (10 Dec 2026): the row renamed
   assert.equal(titles.get('What they may do'), 'agents');
   assert.equal(titles.get('Add your own'), 'plugins');
 });

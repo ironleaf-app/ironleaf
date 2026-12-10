@@ -8,7 +8,7 @@
 // tag, move, pin or send to Recently deleted from the one bar.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { changedWords, filterNoteRows, folderChoices, groupNoteRows, isPinned, NOTE_KIND_FILTERS, NOTE_SORTS, noteRow, notesPageKeepsPath, notesPageKeepsType, projectChoices, recordKindWords, rowPositions, shortWhen, snippetFor, snippetForDisplay, togglePinned, toggleSelected, type NoteKindFilter, type NoteListRow, type NoteSort } from '../../../shared/notes-list';
+import { changedWords, filterNoteRows, folderChoices, groupNoteRows, isPinned, NOTE_KIND_FILTERS, NOTE_SORTS, noteDayStart, noteRow, notesPageKeepsPath, notesPageKeepsType, projectChoices, recordKindWords, rowPositions, shortWhen, snippetFor, snippetForDisplay, togglePinned, toggleSelected, type NoteKindFilter, type NoteListRow, type NoteSort } from '../../../shared/notes-list';
 import { addTag, cleanTag } from '../../../shared/tags';
 import { isProjectProps } from '../../../shared/project-file';
 import { typeOfNote } from '../../../shared/note-types';
@@ -518,9 +518,9 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
       <PageHead
         icon="notes"
         title="Notes"
-        // The head counts the rows on show (t271, 13 Nov 2026: the number tracks the chip the person
-        // picks (All, Notes, Docs or Daily), as People's head counts its rows).
-        count={shown.length}
+        // The head counts the folder's rows, so the number stands while the kind tabs filter (3.2: the count
+        // tracked the tab's count, "Notes 8" on Daily, as People's head counts its rows).
+        count={inFolder.length}
         // One count (5 Nov 2026): the title count and the All chip already say how many; the lead says only
         // what changed today, and only when it is news (nothing on a fresh or unchanged vault).
         lead={todayCount ? `${plural(todayCount, 'note changed today', 'notes changed today')}.` : undefined}
@@ -677,6 +677,8 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
                       // The snippet and the date title once per row (t102, 9 Nov 2026): eighty rows read them
                       // three and one times over, the date building its formatter on every call.
                       const snip = snippetForDisplay(r.snippet, r.project?.name);
+                      // 3.2: a daily row reads its own day, not the file's change time (every Daily row said "Wed").
+                      const when = r.kind === 'daily' ? noteDayStart(r) ?? r.mtime : r.mtime;
                       return (
                         <div key={r.path} className={`w2b-rowwrap${at === active ? ' is-active' : ''}`}>
                           <input
@@ -694,7 +696,7 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
                               <span className="meta w2b-row-line2 nj-row-line2">
                                 {(r.project || r.area) && <span className="minichip slate nj-chip" title={r.project?.name ?? r.area}>{r.project?.name ?? r.area}</span>}
                                 {/* A record's kind wears its pack's colour (t277); notes, docs and dailies read plain as ever. */}
-                                {r.kindColor ? <span className={`minichip nj-chip nt-${r.kindColor} w2b-kind`} title={r.kindLabel}>{r.kindLabel}</span> : <span>{r.kindLabel}</span>}
+                                {r.kindColor ? <span className={`minichip nj-chip nt-${r.kindColor} w2b-kind`} title={r.kindLabel}>{r.kindLabel}</span> : <span title={r.kindLabel}>{r.kindLabel}</span>}
                                 {showAll && isQuietPath(r.path, machinery) && <span className="minichip slate nj-chip" title="Kept out of view. Bring it back from its folder menu.">Out of view</span>}
                                 {snip && <span className="clip" title={snip}>{snip}</span>}
                               </span>
@@ -712,7 +714,7 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
                           </button>
                           {/* The date ends the row, past the pin, at the divider (p25 one column). It opens the
                               note, as the row does; the row button stays the keyboard control. */}
-                          <span className="meta w2b-when" onClick={(e) => open(r, e.ctrlKey || e.metaKey)} onFocus={() => setActive(at)} title={whenTitle(r.mtime)}>{shortWhen(r.mtime)}</span>
+                          <span className="meta w2b-when" onClick={(e) => open(r, e.ctrlKey || e.metaKey)} onFocus={() => setActive(at)} title={whenTitle(when)}>{shortWhen(when)}</span>
                         </div>
                       );
                     })}

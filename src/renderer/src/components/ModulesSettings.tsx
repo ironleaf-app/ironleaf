@@ -13,12 +13,13 @@ import { openPath } from '../state/actions';
 import { levelLabel } from '../../../shared/sensitivity';
 import { openModule, setModule, useModules } from '../state/modules';
 import { closeModal } from '../state/modals';
+import { plural } from '../../../shared/words';
 import { showError, useApp } from '../state/store';
 import { Icon, type IconName } from './Icon';
 import { Toggle } from './Settings';
 import { keyWordsFor } from '../../../shared/key-protection';
 
-function PackRow({ m, areaName, folder, offer, onNotNow, reveal, revealAt, open, setOpen }: { m: LifeModule; areaName: string; folder: string; offer?: ModuleOffer; onNotNow(): void; reveal?: string; revealAt?: number; open: boolean; setOpen(next: (was: boolean) => boolean): void }) {
+function PackRow({ m, areaName, folder, offer, onNotNow, reveal, revealAt, open, setOpen, lock }: { m: LifeModule; areaName: string; folder: string; offer?: ModuleOffer; onNotNow(): void; reveal?: string; revealAt?: number; open: boolean; setOpen(next: (was: boolean) => boolean): void; lock: boolean }) {
   const switches = useModules();
   const canEdit = useApp((s) => s.canEdit);
   useEffect(() => {
@@ -39,7 +40,8 @@ function PackRow({ m, areaName, folder, offer, onNotNow, reveal, revealAt, open,
         </span>
         <button type="button" className="packrow-words" id={`ms-${m.id}`} aria-expanded={open} onClick={() => setOpen((o) => !o)} title={m.words}>
           <span className="ms-pack-heading"><span className="nm">{m.name}</span>
-            {m.parts.length > 0 && <span className="ms-part-count">{m.parts.length} {m.parts.length === 1 ? 'part' : 'parts'}</span>}
+            {/* 3.2 settings: every pack names its count, even with none, so the row reads the same throughout. */}
+            <span className="ms-part-count">{plural(m.parts.length, 'part')}</span>
             <Icon name={open ? 'chevronDown' : 'chevron'} size={13} />
           </span>
           <span className="ds">{m.words}</span>
@@ -48,17 +50,22 @@ function PackRow({ m, areaName, folder, offer, onNotNow, reveal, revealAt, open,
           <Toggle value={on} label={`${m.name} on`} onChange={(v) => void setModule(m.id, v).catch(showError)} />
         </span>
       </div>
-      {(offered || on) && (
-        <div className="packrow-foot">
-          {offered && <span className="ms-offer"><Icon name="sparkle" size={12} /><span>{offer.why}</span></span>}
-          {on && (
-            <button type="button" className="text-button ms-open" onClick={() => { closeModal(); openModule(m.id); }}>
-              Open {m.name}
-              <Icon name="forward" size={12} />
-            </button>
-          )}
-        </div>
-      )}
+      {/* 3.2 settings: every card keeps its foot row, so a row of cards lines up; off, Open stands disabled
+        with why. */}
+      <div className="packrow-foot">
+        {offered && <span className="ms-offer"><Icon name="sparkle" size={12} /><span>{offer.why}</span></span>}
+        {on ? (
+          <button type="button" className="text-button ms-open" onClick={() => { closeModal(); openModule(m.id); }}>
+            Open {m.name}
+            <Icon name="forward" size={12} />
+          </button>
+        ) : (
+          <button type="button" className="text-button ms-open" disabled title={`Switch on ${m.name} to open it`}>
+            Open {m.name}
+            <Icon name="forward" size={12} />
+          </button>
+        )}
+      </div>
       {open && (
         <div className="packrow-open">
           <p className="ms-where">
@@ -95,7 +102,7 @@ function PackRow({ m, areaName, folder, offer, onNotNow, reveal, revealAt, open,
               {offer.matches.map(path => <p key={path}><button type="button" className="text-button" onClick={() => { closeModal(); openPath(path); }}>{path}</button></p>)}
             </details>}
             {offered && (
-              <button type="button" className="text-button" onClick={onNotNow}>
+              <button type="button" className="text-button" disabled={lock} onClick={onNotNow}>
                 Hide suggestion
               </button>
             )}
@@ -148,6 +155,7 @@ export function ModulesSettings({ reveal, revealAt }: { reveal?: string; revealA
   // notes use that no PC ever switched on stays off until the person says so: the page names them plainly and turns
   // them all on in one go, instead of looking broken.
   const suggested = LIFE_MODULES.map((m) => ({ m, o: offers.find((x) => x.module === m.id) })).filter((x): x is { m: LifeModule; o: ModuleOffer } => !!x.o && !moduleOn(switches, x.m.id)).sort((a, b) => b.o.count - a.o.count);
+  // 3.2: while Turn on all runs, its chips and each row's Hide suggestion wait, so the list it turns on can't change under it.
   const [turning, setTurning] = useState(false);
   // Which cards are open (an open card takes a whole row of the grid for its parts).
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -192,7 +200,7 @@ export function ModulesSettings({ reveal, revealAt }: { reveal?: string; revealA
             <span>Packs you turn on here are on for this vault on every computer. Your notes and files are all still there.</span>
             <span className="ms-suggest-chips">
               {suggested.map(({ m, o }) => (
-                <button key={m.id} type="button" className="ms-suggest-chip" title={o.why} onClick={() => void setModule(o.module, true).catch(showError)}>
+                <button key={m.id} type="button" className="ms-suggest-chip" title={o.why} disabled={turning} onClick={() => void setModule(o.module, true).catch(showError)}>
                   <Icon name={m.icon as IconName} size={13} />
                   Turn on {m.name}
                   <span className="ms-suggest-count">{o.count} {o.count === 1 ? 'note' : 'notes'}</span>
@@ -214,7 +222,7 @@ export function ModulesSettings({ reveal, revealAt }: { reveal?: string; revealA
       </div>
       <div className="ms-list" ref={list}>
         {shown.map((m) => (
-          <PackRow key={m.id} m={m} reveal={reveal} revealAt={revealAt} areaName={areaName(m)} folder={folderOf(m)} offer={offers.find((o) => o.module === m.id)} onNotNow={() => notNow(m.id)} open={openIds.has(m.id)} setOpen={openSetter(m.id)} />
+          <PackRow key={m.id} m={m} reveal={reveal} revealAt={revealAt} areaName={areaName(m)} folder={folderOf(m)} offer={offers.find((o) => o.module === m.id)} onNotNow={() => notNow(m.id)} open={openIds.has(m.id)} setOpen={openSetter(m.id)} lock={turning} />
         ))}
         {filter === 'enabled' && enabled === 0 && <p className="ms-list-empty">No packs are on yet. Choose Available to see them all, or turn on the ones your notes use above.</p>}
         {filter === 'available' && enabled === LIFE_MODULES.length && <p className="ms-list-empty">All packs are on.</p>}

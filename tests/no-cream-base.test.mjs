@@ -4,6 +4,7 @@
 // that forgets it never falls back to cream. The default look and the cool looks hold no warm ground (Sunny, Paper,
 // Blush, Rose and Cocoa are warm by design, as explicit choices), and the main process's own window defaults are
 // the same cool white. Fails without each change.
+// 3.2 (10 Dec 2026): the light faint grey is a step darker (#5b6470) so small grey words reach 4.5:1 on white.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -23,7 +24,7 @@ const baseOf = (css) => css.match(/:root \{([^}]*)\}/s)?.[1] ?? assert.fail('no 
 const HONEY = {
   '--bg': '#ffffff', '--bg-side': '#f2f4f7', '--bg-soft': '#f6f8fa', '--bg-raised': '#ffffff', '--bg-hover': '#e8edf2',
   '--bg-active': '#e3eaf3', '--bg-code': '#f2f4f7', '--border': '#e2e7ee', '--border-strong': '#ccd4df',
-  '--text': '#3d4356', '--text-strong': '#141a2e', '--text-muted': '#565e70', '--text-faint': '#7a8191', '--ink': '#141a2e',
+  '--text': '#3d4356', '--text-strong': '#141a2e', '--text-muted': '#565e70', '--text-faint': '#5b6470', '--ink': '#141a2e',
   '--on-ink': '#ffffff', '--primary': '#1b2235', '--on-primary': '#ffffff', '--graph-link': '#ccd4df',
   '--canvas-grid': '#e2e7ee', '--canvas-card-border': '#ccd4df', '--scroll': '#d3d9e2',
 };

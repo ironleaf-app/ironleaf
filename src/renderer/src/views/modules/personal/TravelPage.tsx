@@ -292,7 +292,7 @@ function Overview({ m, canEdit }: { m: TravelView; canEdit: boolean }) {
           </div>
         </Card>
       ) : (
-        <EmptyState size="panel" icon="plane" title="No trips coming up" line="Add the next one to keep its flights, hotels and documents together." action={{ label: 'New trip', icon: 'plus', run: () => newTrip(m), disabled: !canEdit }} />
+        <EmptyState size="panel" icon="plane" title="No trips coming up" line="Add the next one to keep its flights, hotels and documents together." action={{ label: 'Plan a trip', icon: 'plus', run: () => newTrip(m), disabled: !canEdit }} />
       )}
       <div className="rm-cols">
         <Card id="coming" title="Also coming up" count={others.length} link={{ label: 'Trips', run: () => openModule(MOD, 'trips') }}>
@@ -521,8 +521,9 @@ export function TravelClassic({ tab }: { tab: W.TabState }) {
       </button>
     </>
   ) : (
+    // 3.2: same words as the room banner's button.
     <button type="button" className="sv-tool nt-new" disabled={!canEdit} onClick={() => newTrip(m)}>
-      <Icon name="plus" size={14} /> New trip
+      <Icon name="plus" size={14} /> Plan a trip
     </button>
   );
   const shownDetail = x && m ? { title: x.name, line: [tripDates(x, m.today), x.nights ? plural(x.nights, 'night') : '', tripWhen(x, m.today), x.purpose].filter(Boolean).join(' · '), back: { section: 'trips', label: 'Trips' }, badge: x.status !== 'Planning' ? <Pill tone={x.status === 'Booked' ? 'ok' : 'none'}>{x.status}</Pill> : undefined } : detail && m ? { title: 'Trip not found', back: { section: 'trips', label: 'Trips' } } : null;

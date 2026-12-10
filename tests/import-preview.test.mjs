@@ -76,7 +76,8 @@ test('Markdown shows its preview before asking and leaves identical in both choi
 test('the two Import buttons open the dialog already on the right source', () => {
   const view = read('src/renderer/src/views/ImportView.tsx');
   assert.ok(view.includes(`setDialog('folder')`), 'Copy in opens on folder');
-  assert.ok(view.includes(`setDialog('apps')`), 'Choose opens on apps');
+  // 3.2 (10 Dec 2026): the repeated "From another app" row is gone; each app has its own tile, and the full chooser keeps every source.
+  assert.ok(view.includes(`setDialog('all')`), 'the chooser opens on every source');
   assert.ok(view.includes('initial={dialog}'), 'the section passed in');
   const home = read('src/renderer/src/components/VaultHome.tsx');
   assert.ok(home.includes(`initial?: 'folder' | 'apps' | 'all'`), 'the dialog takes its starting section');

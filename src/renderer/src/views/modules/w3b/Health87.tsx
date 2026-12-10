@@ -7,7 +7,7 @@
 import { useMemo } from 'react';
 import { addDays, checkinState, dayWords, entryOn, foodOn, sessionsInWeek, timeWords, todayIso, upcoming, valueWords, type HealthDb, type Measure } from '../../../../../shared/health';
 import { partOn } from '../../../../../shared/life-modules';
-import { openMenu } from '../../../components/Menu';
+import { openRoomMenu } from '../../../components/Menu';
 import { openTour } from '../../../state/moduleFills';
 import { openModule, partOfTab, useModules } from '../../../state/modules';
 import { showError, toast } from '../../../state/store';
@@ -16,12 +16,28 @@ import { Answer } from '../health/bits';
 import { H, useHealth } from '../health/useHealth';
 import { RoomStart } from '../RoomStart';
 import { HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
+import { RoomTabs } from '../pack87';
+
+// 3.2 rooms1 (RM-017): Health's parts as tabs under its header, the same shared strip every room uses. The
+// overview and check-in are the new pages; the rest are the classic parts the "…" menu already opens.
+const HEALTH_TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'checkin', label: 'Check in' },
+  { id: 'training', label: 'Training' },
+  { id: 'food', label: 'Food and water' },
+  { id: 'sleep', label: 'Sleep' },
+  { id: 'body', label: 'Body' },
+  { id: 'habits', label: 'Habits' },
+  { id: 'appointments', label: 'Appointments' },
+  { id: 'trends', label: 'Trends' },
+  { id: 'settings', label: 'Settings' },
+];
 
 const GROUP_LABEL: Record<string, string> = { sleep: 'Sleep', food: 'Food and water', body: 'Body', training: 'Move', checkin: 'Today', habit: 'Habits' };
 
 function moreMenu(el: HTMLElement, db: HealthDb | null) {
   void db;
-  openMenu(el, [
+  openRoomMenu(el, [
     { label: 'Training', icon: 'bolt', run: () => openModule('health', 'training') },
     { label: 'Food and water', icon: 'receipt', run: () => openModule('health', 'food') },
     { label: 'Sleep', icon: 'clock', run: () => openModule('health', 'sleep') },
@@ -59,6 +75,8 @@ export function HealthOverview({ tab }: { tab: W.TabState }) {
     <PackPage label="Health">
       <PackHead glyph="♥" tint="green" title="Health" lead="Check-ins, training, meals, sleep and visits. Locked on this PC."
         actions={<>{on('checkin') && <button type="button" className="btn pri" onClick={() => openModule('health', 'checkin')}>Check in today</button>}<MoreButton label="More for Health" onOpen={(el) => moreMenu(el, db)} /></>} />
+      {/* 3.2: the room's parts as tabs under its header, the same shared strip every room uses. */}
+      <RoomTabs module="health" items={HEALTH_TABS} current="overview" />
       {db && ci && <PageProps facts={[{ k: 'Streak', v: ci.streak.current ? (ci.streak.current >= ci.streak.best ? <>{ci.streak.current} {ci.streak.current === 1 ? 'day' : 'days'} checked in <span className="pill green">best yet</span></> : `${ci.streak.current} ${ci.streak.current === 1 ? 'day' : 'days'} checked in · best ${ci.streak.best}`) : ci.streak.best ? `Not checked in today · best ${ci.streak.best}` : 'Check in to start a streak' }]} />}
       {db && !db.sessions.length && !db.entries.length && !db.meals.length && !db.appointments.length && (
         <RoomStart id="health" icon="heart" canEdit={canEdit} title="How you sleep, move, eat and feel, day by day"
@@ -119,7 +137,7 @@ export function HealthOverview({ tab }: { tab: W.TabState }) {
           )}
         </Section>
       )}
-      {db && ci && (db.sessions.length > 0 || db.entries.length > 0 || db.meals.length > 0 || db.appointments.length > 0) && <HomeCard pack="Check in" glyph="♥" tint="green" title={ci.done ? `Day ${dayNum} saved, streak kept` : `Day ${dayNum}: a few quick answers`} meta={[sleepE && sleep ? `sleep ${valueWords(sleep, sleepE)}` : '', weightE && weight ? `weight ${valueWords(weight, weightE)}` : ''].filter(Boolean).join(' · ') || 'sleep, water, weight'} />}
+      {db && ci && (db.sessions.length > 0 || db.entries.length > 0 || db.meals.length > 0 || db.appointments.length > 0) && <HomeCard span pack="Check in" glyph="♥" tint="green" title={ci.done ? `Day ${dayNum} saved, streak kept` : `Day ${dayNum}: a few quick answers`} meta={[sleepE && sleep ? `sleep ${valueWords(sleep, sleepE)}` : '', weightE && weight ? `weight ${valueWords(weight, weightE)}` : ''].filter(Boolean).join(' · ') || 'sleep, water, weight'} />}
     </PackPage>
   );
 }

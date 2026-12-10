@@ -5,7 +5,7 @@
 
 import { useRoomy } from '../components/ListDetail';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { ASSET_KINDS, filterAssets, kindInfo, sizeWords, type AssetEntry, type AssetFilter, type AssetKind, type AssetListing, type AssetSort } from '../../../shared/assets';
+import { ASSET_KINDS, docType, filterAssets, kindInfo, sizeWords, type AssetEntry, type AssetFilter, type AssetKind, type AssetListing, type AssetSort } from '../../../shared/assets';
 import { showCount } from '../../../shared/words';
 import { choose, prompt } from '../components/Dialogs';
 import { FilterMenu } from '../components/FilterMenu';
@@ -126,7 +126,8 @@ function AllHighlights({ all, listing, canEdit, onPick, onSelect }: { all: Asset
         {tiles.map((a) => (
           <button key={a.path} className="w4b-tile" onClick={() => onSelect(a)} title={`${a.name}: show its details`}>
             <span className={`art ${TILE_TINT[a.kind]}`} style={{ overflow: 'hidden' }}>
-              {(a.kind === 'image' || a.kind === 'logo') && !a.noThumb ? <Thumb a={a} /> : kindInfo(a.kind).label}
+              {/* 3.2: the tile reads the file's own extension, never a bare kind word. */}
+              {(a.kind === 'image' || a.kind === 'logo') && !a.noThumb ? <Thumb a={a} /> : docType(a.name).word}
             </span>
             <span className="cap" style={{ display: 'block' }}>
               <span className="w4b-file-name"><span className="w">{a.name}</span></span>
@@ -387,13 +388,13 @@ export function AssetsPage() {
             <RoomStats
               label="Files and assets at a glance"
               items={[
-                { n: all.length, label: 'Files', tone: 'wait', run: () => setAssets({ section: { kind: 'all' }, selected: null }) },
+                // 3.2: the head names the file count once, so the tiles skip it.
                 counts.attachments > 0 && { n: counts.attachments, label: 'Kept with notes', tone: 'note', run: () => setAssets({ section: { kind: 'attachments' }, selected: null }) },
                 { n: kinds.filter((k) => (counts.kinds.get(k.id) ?? 0) > 0).length, label: 'Kinds', tone: 'meet' },
               ]}
             />
           ) : undefined}
-          title="Files and assets"
+          title={section.kind === 'brand' ? 'Brand kit' : 'Files and assets'}
           lead={section.kind === 'brand' ? ((listing?.kits?.length ?? 0) > 1 ? 'Your brand kits: colours, fonts and logos, one per area or project.' : 'Your brand kit: colours, fonts and logos.') : `${sectionTitle(section)} · ${items.length.toLocaleString('en-AU')} ${items.length === 1 ? 'file' : 'files'}`}
           actions={section.kind !== 'brand' ? (
             <button className="btn pri" disabled={!canEdit} onClick={() => void pick()} title="Copy files from this PC into your assets (or drag them here)">
@@ -405,11 +406,12 @@ export function AssetsPage() {
         {listing && (
           <div className="w4b-fstrip">
             <div className="w4b-fstrip-chips" role="group" aria-label="Show">
-              <FilterChip s={{ kind: 'all' }} icon="assets" label="All assets" count={all.length} current={section} />
+              {/* 3.2: the head names the count once; the chips stay plain names. */}
+              <FilterChip s={{ kind: 'all' }} icon="assets" label="All assets" current={section} />
               <FilterChip s={{ kind: 'brand' }} icon="palette" label="Brand kit" current={section} />
-              {counts.attachments > 0 && <FilterChip s={{ kind: 'attachments' }} icon="notes" label="Kept with notes" count={counts.attachments} current={section} />}
+              {counts.attachments > 0 && <FilterChip s={{ kind: 'attachments' }} icon="notes" label="Kept with notes" current={section} />}
               {kinds.map((k) => (
-                <FilterChip key={k.id} s={{ kind: 'type', type: k.id }} icon={KIND_ICONS[k.id]} label={k.label} count={counts.kinds.get(k.id) ?? 0} current={section} />
+                <FilterChip key={k.id} s={{ kind: 'type', type: k.id }} icon={KIND_ICONS[k.id]} label={k.label} current={section} />
               ))}
             </div>
             {/* One row of chips at most (layout round 2): the kinds above; areas, collections and tags as one
@@ -436,8 +438,9 @@ export function AssetsPage() {
                 options={tags.map((t) => ({ id: t.tag, label: t.tag, count: t.count, run: () => setAssets({ section: { kind: 'tag', tag: t.tag }, selected: null }) }))}
               />
             </div>
+            {/* 3.2: the head names the count once; the strip keeps only the size. */}
             <span className="w4b-fstrip-sum">
-              {all.length.toLocaleString('en-AU')} {all.length === 1 ? 'file' : 'files'} · {sizeWords(counts.bytes)}
+              {sizeWords(counts.bytes)} in total
             </span>
           </div>
         )}
@@ -510,7 +513,6 @@ export function AssetsPage() {
                 view={view}
                 selected={selected}
                 place={(a) => (a.area ? areas?.areas.find((x) => x.id === a.area)?.name ?? '' : '') || a.collections[0] || (a.attachment ? 'Kept with notes' : kindInfo(a.kind).label)}
-                label={section.kind === 'all' && !query && all.length > 0 ? <div className="glabel" style={{ margin: '14px 0 2px' }}>Files · {items.length.toLocaleString('en-AU')} shown</div> : undefined}
                 bottom={section.kind === 'all' && !query && all.length > 0 ? <AllHighlights all={all} listing={listing} canEdit={canEdit} onPick={() => void pick()} onSelect={(a) => { select(a); page.current?.focus({ preventScroll: true }); }} /> : undefined}
                 empty={empty}
                 onColumns={(n) => (columns.current = n)}

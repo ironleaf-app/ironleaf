@@ -1,0 +1,95 @@
+/* 3.2 fixes (studio): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+
+/* Present as slides (item 6): the pager reads at rest, and the waiting and empty states have their own words. */
+.app .slides-bar {
+  opacity: 1;
+  color: var(--text);
+}
+.app .slides-bar:hover,
+.app .slides-bar:focus-within {
+  opacity: 1;
+}
+.app .slide-status {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--text-muted);
+}
+.app .slide-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  max-width: 34rem;
+  padding: var(--space-5);
+  text-align: center;
+}
+.app .slide-empty-title {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.app .slide-empty-words {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--text-muted);
+}
+
+/* Design with AI (item 106): the close button stays in the header row, and the fields keep their gaps. */
+.app .dialog.ds-dialog .ds-head {
+  flex-wrap: nowrap;
+}
+.app .dialog.ds-dialog .ds-head .ds-close {
+  margin-left: auto;
+}
+.app .dialog.ds-dialog .ds-choose .ds-field + .ds-field {
+  margin-top: var(--space-4);
+}
+
+/* Start from one of these (item 153): Your own is a slim row under the grid, never alone on a row. */
+.app .dash-ready-grid > .dash-offer.is-own {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.app .dash-ready-grid > .dash-offer.is-own .dash-offer-words {
+  flex: 1 1 auto;
+}
+.app .dash-ready-grid > .dash-offer.is-own .dash-offer-go {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+/* Build a dashboard (item 154): the source filters scroll in one row, and the starter chips breathe. */
+.app .dash-studio .dash-source-filters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.app .dash-studio .dash-source-filters .chip {
+  flex: none;
+}
+.app .dash-offer-chip {
+  padding: var(--space-0) var(--space-2);
+}
+
+/* Brand kit (item 155): the zones stop spreading at wide windows. */
+.app .as-main .as-brand {
+  max-width: calc(var(--w-content) + var(--space-7));
+}
+
+/* Weekly tidy and review (item 156): the cards keep the column every other page has. */
+.app .tidy-page .nv-page {
+  max-width: var(--page-max);
+  margin-left: auto;
+  margin-right: auto;
+}
+.app .wr-page .pj-inner {
+  max-width: var(--page-max);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Graph (item 162): the header card and the graph panel share their left and right edges. */
+.app .graph-view.nj-graph .nj-graph-body {
+  padding: 0 var(--page-pad-side) var(--space-4);
+}

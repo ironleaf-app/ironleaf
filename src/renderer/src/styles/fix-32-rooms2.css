@@ -1,0 +1,56 @@
+/* 3.2 fixes (rooms2): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+
+/* RM-005 (a machine's page): the "Needs you" alert reads whole, never cut mid-word. */
+.app .p87 .trow .sys-need-t { white-space: normal; }
+
+/* RM-005: the Fix buttons sit together in their own card. */
+.app .sys-fixbtns { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+
+/* RM-005: a greyed "Check now" says why beside it, never by hover alone. */
+.app .sys-check { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+/* RM-005: a service's name takes the row; its status and links sit right, not scattered. */
+.app .lr-svc-main { flex: 1 1 auto; }
+
+/* RM-007 (Next 90 days): the bars stand on a zero line, negatives under it. */
+.app .p87-bars.is-zero { height: 12rem; }
+.app .p87-bars.is-zero .mid { position: relative; flex: 1 1 auto; width: 100%; min-height: 0; }
+.app .p87-bars.is-zero .fill { position: absolute; left: 0; right: 0; width: 100%; min-height: 2px; }
+.app .p87-bars.is-zero .zero { position: absolute; left: 0; right: 0; height: 1px; background: var(--border-strong); }
+.app .p87-bars.is-zero .b.is-neg .fill { background: var(--red-tx); }
+.app .p87-bars.is-zero .amt { font-size: var(--fs-caption); color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+
+/* RM-007: "Can we afford it" stacks its question above its result line. */
+.app .afford-ask { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+
+/* RM-019 (food and water tiles): three columns that drop to one, never two-plus-one. */
+.app .w3b-sec { container-type: inline-size; }
+.app .w3b-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.app .w3b-stats > .w3b-stat { min-width: 0; }
+@container (max-width: 42rem) {
+  .app .w3b-stats { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* RM-029 (Bills rows): rows without a tick keep its column, so names line up. */
+.app .rm32-tickblank { width: 1.25rem; height: 1.25rem; flex: none; }
+
+/* RM-035 (a customer's Details): the folded fields sit behind a quiet Add details. */
+.app .lr-add-details { margin-top: var(--space-3); }
+.app .lr-add-details > summary { cursor: pointer; color: var(--text-muted); font-size: var(--fs-small); font-weight: 600; border-radius: var(--r-2); width: fit-content; }
+.app .lr-add-details > summary:hover { color: var(--text); }
+.app .lr-add-details > summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* RM-040 (health tiles in the dark): every tile's caption reads the same. */
+.app .w3b-stat > span { color: var(--text-muted); }
+.app .w3b-free { color: var(--text-muted); }
+
+/* RM-033 (item 140): a record with an end draws a quiet bar from its start to its end, under its mark. */
+.app .ws-tl-row .ws-tl-span {
+  position: absolute;
+  top: calc(50% - var(--space-1) / 2);
+  height: var(--space-1);
+  border-radius: var(--r-1);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  pointer-events: none;
+}
+.app .ws-tl-row .ws-tl-span.tone-bad { background: color-mix(in srgb, var(--danger) 28%, transparent); }

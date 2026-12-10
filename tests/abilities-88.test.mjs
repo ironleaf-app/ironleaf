@@ -141,7 +141,8 @@ test('search finds abilities by plain words', () => {
   const ids = (q) => A.searchAbilities(q).map((a) => a.id);
   assert.ok(ids('spreadsheet').includes('import-csv'), 'spreadsheet finds the CSV import');
   assert.ok(ids('latex').includes('maths'), 'latex finds the maths blocks');
-  assert.ok(ids('notion').includes('import-apps'), 'notion finds the app imports');
+  // 3.2: the import entry describes the kinds of app it reads rather than naming them.
+  assert.ok(ids('outliner').includes('import-apps'), 'outliner finds the app imports');
   assert.ok(ids('mermaid').includes('diagrams'), 'mermaid finds diagrams');
   assert.ok(ids('board').includes('boards-view'), 'board finds board views');
   assert.ok(ids('secret').some((id) => ['secrets-page', 'secrets-scan'].includes(id)), 'secret finds the secrets');

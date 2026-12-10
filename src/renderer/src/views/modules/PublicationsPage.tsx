@@ -26,7 +26,7 @@ import { Puzzles } from './publications/Puzzles';
 import { StartPublication } from './publications/StartPublication';
 import { Studio, useEditionDetail } from './publications/Studio';
 import { act, choose, useChosen, usePub, todayIso } from './publications/usePub';
-import { AskFloat, PackSection, PackShell, packName, rowContext, rowMenu, shortDay, type Tint } from './pack87';
+import { AskFloat, PackSection, PackShell, RoomTabs, packName, rowContext, rowMenu, shortDay, type Tint } from './pack87';
 
 type Cur = NonNullable<PubState['current']>;
 type Part = 'editions' | 'studio' | 'items' | 'puzzles' | 'settings';
@@ -184,18 +184,16 @@ function PublicationsMain({ state, cur, canEdit, today, starting, importing }: {
           : []
       }
       actions={
-        <button type="button" className="btn pri" disabled={!canEdit} onClick={() => void startEdition(cur)}>
-          {plannedEdition(cur) ? 'Continue edition' : '+ Start an edition'}
-        </button>
+        <>
+          <button type="button" className="btn pri" disabled={!canEdit} onClick={() => void startEdition(cur)}>
+            {plannedEdition(cur) ? 'Continue edition' : '+ Start an edition'}
+          </button>
+          <button type="button" className="btn quiet" onClick={toggleFind}>{find ? 'Close search' : 'Find an edition'}</button>
+        </>
       }
       menu={() => publicationsMenu(state, cur, canEdit, { finding: toggleFind, found: find, starting, importing })}
+      tabs={<RoomTabs module="publications" items={[{ id: 'editions', label: 'Editions' }, { id: 'studio', label: 'Edition builder' }, { id: 'items', label: 'Pieces' }, ...(state.puzzlesOn !== false ? [{ id: 'puzzles', label: 'Puzzles' }] : []), { id: 'settings', label: 'Settings' }]} current="editions" />}
     >
-      <nav className="pack-workflow-links" aria-label="Publication workspace">
-        <button className="btn" onClick={() => openModule('publications','items')}>Pieces</button>
-        {state.puzzlesOn !== false && <button className="btn" onClick={() => openModule('publications','puzzles')}>Puzzles</button>}
-        <button className="btn" onClick={() => openModule('publications','settings')}>Publication settings</button>
-        <button className="btn" onClick={toggleFind}>{find ? 'Close search' : 'Find an edition'}</button>
-      </nav>
       {next?.edition && <button className="pack-review-row" onClick={() => openEdition(next.edition!)}>
         <strong>{next.edition.label}</strong><span>{next.words}</span><span>{planned > picked ? `${planned - picked} pieces to fill` : 'Review edition'}</span>
       </button>}
@@ -349,7 +347,8 @@ function publicationsMenu(state: PubState | null, cur: Cur | null, canEdit: bool
   const name = packName('publications', 'Publications');
   return [
     ...(state.publications.length > 1 ? [{ heading: name } as MenuItem, ...state.publications.map((p) => ({ label: p.title, icon: 'newspaper' as const, checked: p.path === cur?.pub.path, run: () => choose({ pub: p.path, edition: '' }) })), { separator: true } as MenuItem] : []),
-    { label: name, icon: 'newspaper', run: () => openModule('publications', 'editions') },
+    // 3.2: no overview item (you are on it): the menu moves between parts.
+    { label: 'All editions', icon: 'newspaper', run: () => openModule('publications', 'editions') },
     { label: 'Edition builder', icon: 'layers', run: () => openModule('publications', 'studio') },
     { label: 'Pieces', icon: 'notes', run: () => openModule('publications', 'items') },
     ...(puzzlesOn ? [{ label: 'Puzzles', icon: 'grid' as const, run: () => openModule('publications', 'puzzles') }] : []),
@@ -429,7 +428,7 @@ export function PublicationsPage({ tab }: { tab: W.TabState }) {
       ))}
       {state && cur && pub && !editionMatch && part === 'editions' && <PublicationsMain state={state} cur={cur} canEdit={canEdit} today={today} starting={() => setStarting(true)} importing={setImporting} />}
       {state && cur && pub && !editionMatch && part !== 'editions' && (
-        <PackShell glyph="¶" tint="slate" title={part === 'studio' ? `Edition builder${chosen.edition ? `: ${cur.editions.find((e) => e.path === chosen.edition)?.label ?? ''}` : ''}` : PART_LABEL[part]} sub={LINES[part]} menu={() => publicationsMenu(state, cur, canEdit, { starting: () => setStarting(true), importing: setImporting })}>
+        <PackShell glyph="¶" tint="slate" title={part === 'studio' ? `Edition builder${chosen.edition ? `: ${cur.editions.find((e) => e.path === chosen.edition)?.label ?? ''}` : ''}` : PART_LABEL[part]} sub={LINES[part]} menu={() => publicationsMenu(state, cur, canEdit, { starting: () => setStarting(true), importing: setImporting })} tabs={<RoomTabs module="publications" items={[{ id: 'editions', label: 'Editions' }, { id: 'studio', label: 'Edition builder' }, { id: 'items', label: 'Pieces' }, ...(puzzlesOn ? [{ id: 'puzzles', label: 'Puzzles' }] : []), { id: 'settings', label: 'Settings' }]} current={part} />}>
           <div className={`pb-part pb-part-${part}`} key={`${part}:${pub.path}`}>
             {part === 'studio' && <Studio state={state} cur={cur} edition={chosen.edition} />}
             {part === 'items' && <Pieces cur={cur} />}

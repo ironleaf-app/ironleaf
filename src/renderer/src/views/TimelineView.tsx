@@ -31,9 +31,10 @@ interface Entry {
   project: Project;
 }
 
-const GROUP_WORDS: Record<GroupBy, string> = { status: 'Status', due: 'When due', owner: 'Owner', health: 'Health', none: 'No groups' };
+const GROUP_WORDS: Record<GroupBy, string> = { status: 'Status', due: 'When due', owner: 'Owner', health: 'Health', none: 'None' };
 const SORT_WORDS: Record<SortBy, string> = { due: 'Due date', start: 'Start date', name: 'Name', health: 'Health' };
-const ZOOM_WORDS: Record<Zoom, string> = { weeks: 'Weeks', months: 'Months', quarters: 'Quarters' };
+// 3.2: the two timelines share one set of words (the Projects > Timeline wording).
+const ZOOM_WORDS: Record<Zoom, string> = { weeks: 'Week', months: 'Month', quarters: 'Quarter' };
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function TimelineView({ tab }: { tab: W.TabState }) {
@@ -79,8 +80,9 @@ export function TimelineView({ tab }: { tab: W.TabState }) {
   const groups = useMemo(() => groupRows(filtered, mem?.group ?? 'none', mem?.sort ?? 'due', today), [filtered, mem?.group, mem?.sort, today]);
   // Key dates, next steps, decisions and updates packed onto the line below each bar (crowded days fold into the
   // nearest, never lost); the start and the due date are the bar's own ends. The revealed mark stays pinned open
-  // (fixed): reveal() points at it and its card, which a folded mark could never show.
-  const packs = useMemo(() => new Map(rows.map((r) => [r.path, packMarks(r.marks.filter((m) => m.kind !== 'start' && m.kind !== 'due').map((m) => ({ id: m.id, x: (m.day - from) * ppd + ppd / 2, ...(sel?.path === r.path && sel?.mark === m.id ? { fixed: true } : {}) })), 16, 1)])), [rows, from, ppd, sel]);
+  // (fixed): reveal() points at it and its card, which a folded mark could never show. The gap folds sooner (3.2),
+  // so the "+N" bubbles stop piling on each other and on the line's date markers.
+  const packs = useMemo(() => new Map(rows.map((r) => [r.path, packMarks(r.marks.filter((m) => m.kind !== 'start' && m.kind !== 'due').map((m) => ({ id: m.id, x: (m.day - from) * ppd + ppd / 2, ...(sel?.path === r.path && sel?.mark === m.id ? { fixed: true } : {}) })), 26, 1)])), [rows, from, ppd, sel]);
   const dayAt = useCallback((x: number, lane: Element) => from + Math.floor((x - lane.getBoundingClientRect().left) / ppdNow.current), [from]);
   const order = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const atRiskCount = useMemo(() => filterRows(rows, { risk: true }, { problems, today }).length, [rows, problems, today]);
@@ -339,8 +341,8 @@ export function TimelineView({ tab }: { tab: W.TabState }) {
   // only shows while it carries something (this view rides along marked, so the menu still names all three).
   const switcher = (
     <>
-      <button className="btn quiet" data-overflow="rows" data-overflow-order={1} title="Projects as rows" onClick={() => A.openProjects()}>
-        Rows
+      <button className="btn quiet" data-overflow="rows" data-overflow-order={1} title="Projects as a list" onClick={() => A.openProjects()}>
+        List
       </button>
       <button className="btn quiet" data-overflow="board" data-overflow-order={2} title="Every project on a board, in columns by status or health" onClick={() => void openPortfolioBoard()}>
         Board
@@ -365,7 +367,7 @@ export function TimelineView({ tab }: { tab: W.TabState }) {
           {switcher}
         </ViewHeader>
         <div className="tl-page">
-          <PageHead className="tl-head" title="Timeline" lead="Reading every project’s dates." />
+          <PageHead className="tl-head" icon="timeline" title="Timeline" lead="Reading every project’s dates." />
           <PageLoading label="Reading every project’s dates…">
             <div className="card" style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
               {[['34%', '2%', '44%'], ['30%', '12%', '22%'], ['26%', '20%', '24%'], ['30%', '8%', '14%']].map(([name, at, wide], i) => (
@@ -397,7 +399,7 @@ export function TimelineView({ tab }: { tab: W.TabState }) {
       <div className="tl-page">
       {/* The one page head (8.7 wave 2 round 3), then the bar: the zoom words, the group dropdown, the
           filters, Today, and the hint at right. */}
-      <PageHead className="tl-head" title="Timeline" lead={lead} />
+      <PageHead className="tl-head" icon="timeline" title="Timeline" lead={lead} />
       {rows.length > 0 && (
         <div className="w4b-tl-bar">
           <div className="seg" role="radiogroup" aria-label="Zoom">
@@ -524,7 +526,8 @@ export function TimelineView({ tab }: { tab: W.TabState }) {
                         }
                       }
                       return (
-                        <span key={t.day} style={{ ['--d' as string]: t.day - from, ...(shift ? { marginLeft: shift } : {}) }}>
+                        // 3.2: a month head cut at the edge still reads whole on hover.
+                        <span key={t.day} title={zoom === 'months' ? monthName(t.day) : t.label} style={{ ['--d' as string]: t.day - from, ...(shift ? { marginLeft: shift } : {}) }}>
                           {/* A day's tick opens that day in Today (3.1 links, #6); a month's head stays a heading. */}
                           {zoom === 'months' ? monthName(t.day) : <DayLink iso={isoDay(t.day)} title={`Open ${longDay(t.day)} in Today`}>{t.label}</DayLink>}
                         </span>

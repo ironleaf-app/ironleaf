@@ -23,7 +23,7 @@ import { showError, useApp } from '../../../state/store';
 import { useWork, workCall, workDid } from '../../../state/workModules';
 import type * as W from '../../../state/workspace';
 import { openRecordForm, valueWords } from '../RecordForm';
-import { AskFloat, PackSection, PackShell, Tick, packName, rowContext, rowMenu, shortDay, weekdayOf, type Tint } from '../pack87';
+import { AskFloat, PackSection, PackShell, RoomTabs, Tick, packName, rowContext, rowMenu, shortDay, weekdayOf, type Tint } from '../pack87';
 import { dayText, openDetail, Pill, placeOf, useWorkCtx, WithRecords, WorkViews } from './WorkShell';
 import { isEnterKey } from '../../../lib/enterKey';
 import { RoomStart } from '../RoomStart';
@@ -657,7 +657,8 @@ function SitePage({ s, m, canEdit }: { s: Site; m: SitesView; canEdit: boolean }
       sharePath={s.path}
       menu={() => [
         { label: packName('sites', 'Sites'), icon: 'server', run: () => openModule('sites', 'overview') },
-        { label: SITES.sections.find((x) => x.id === 'sites')?.label ?? 'Sites', icon: 'pin', run: () => openModule('sites', 'sites') },
+        // 3.2: the second item names the list, so the room is not in the menu twice.
+        { label: 'All sites', icon: 'pin', run: () => openModule('sites', 'sites') },
         { separator: true },
         { label: 'Add a room', icon: 'grid', disabled: !canEdit, run: () => newRoom(s) },
         { label: 'Add a patch point', icon: 'branch', disabled: !canEdit || !patchOn, run: () => newPatch(s, m) },
@@ -772,10 +773,9 @@ function SitePage({ s, m, canEdit }: { s: Site; m: SitesView; canEdit: boolean }
 function sitesMenu(m: SitesView | null, canEdit: boolean): MenuItem[] {
   if (!m) return [];
   const name = packName('sites', 'Sites');
-  const sitesLabel = SITES.sections.find((s) => s.id === 'sites')?.label ?? 'Sites';
   return [
-    { label: name, icon: 'server', run: () => openModule('sites', 'overview') },
-    { label: sitesLabel, icon: 'pin', run: () => openModule('sites', 'sites') },
+    // 3.2: no overview item (you are on it): the menu moves between parts.
+    { label: 'All sites', icon: 'pin', run: () => openModule('sites', 'sites') },
     { label: 'Inventory', icon: 'computer', run: () => openModule('sites', 'inventory') },
     { label: 'Patch schedule', icon: 'branch', run: () => openModule('sites', 'patch') },
     { label: 'Warranty and end of life', icon: 'clock', run: () => openModule('sites', 'lifecycle') },
@@ -875,6 +875,7 @@ export function SitesPage({ tab }: { tab: W.TabState }) {
             </button>
           }
           menu={() => sitesMenu(m, canEdit)}
+          tabs={<RoomTabs module="sites" items={sections.map((s) => ({ id: s.id, label: s.label }))} current={section} />}
         >
           {section === 'sites' ? (
             <div className="rm-overview">
@@ -905,7 +906,7 @@ export function SitesPage({ tab }: { tab: W.TabState }) {
               <WorkViews module="sites" section="inventory" made={siteSectionViews('inventory')} records={inventory} />
             </div>
           ) : (
-            <WorkViews module="sites" section={section} made={siteSectionViews(section)} records={records} />
+            <WorkViews module="sites" section={section} made={siteSectionViews(section)} records={records} pageTitle={info.label} />
           )}
         </PackShell>
       )}

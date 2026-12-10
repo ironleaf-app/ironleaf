@@ -5,14 +5,14 @@
 // family:state) and changed where it is shown: a calendar row, a card's details, a tracker's day.
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { MEMBER_COLOURS, daysFrom, forPerson, ageOn, nextBirthday, readDays, type Activity, type CalendarSection, type FamilyEvent, type Happening, type Member, type Milestone, type Reward } from '../../../../shared/family';
+import { MEMBER_COLOURS, calendarText, daysFrom, forPerson, ageOn, nextBirthday, readDays, type Activity, type CalendarSection, type FamilyEvent, type Happening, type Member, type Milestone, type Reward } from '../../../../shared/family';
 import { MEMORY_EDITABLE, memoryRecords, memorySectionViews } from '../../../../shared/memories';
 import { addDays, dayWords, timeWords, todayIso, weekStart, whenWords } from '../../../../shared/health';
 import { changeProps } from '../../../../shared/frontmatter';
 import type { FamilyState } from '../../../../main/modules';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon, type IconName } from '../../components/Icon';
-import { openMenu } from '../../components/Menu';
+import { openMenu, openRoomMenu } from '../../components/Menu';
 import { errorMessage } from '../../lib/errors';
 import { openPersonByName } from '../../state/peek';
 import * as A from '../../state/actions';
@@ -110,6 +110,23 @@ async function act<T>(run: () => Promise<T>, said?: string | ((v: T) => string))
     showError(err);
     return undefined;
   }
+}
+
+/** The family calendar note opened, made from its template first when it is not there yet (3.2 rooms2: a
+ *  fresh vault's first open never lands on the missing-file page). */
+export async function openCalendarNote(calendarPath: string): Promise<void> {
+  try {
+    await docs.readThrough(calendarPath);
+  } catch {
+    try {
+      await docs.writeThrough(calendarPath, calendarText(), 'family');
+    } catch (err) {
+      showError(err);
+      return;
+    }
+    moduleChanged();
+  }
+  A.openPath(calendarPath);
 }
 
 // ── Small parts ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -330,7 +347,7 @@ function CalendarPart({ state, canEdit }: { state: FamilyState; canEdit: boolean
   const done = () => setEditing(null);
   return (
     <div className="fy-part">
-      <NeedsYou cards={familyNeeds(state.calendar.events.map((e) => ({ what: e.what, who: e.who.join(', '), date: e.date })), state.members.flatMap((mb) => { const b = nextBirthday(mb.born, today); return b ? [{ name: mb.name, day: b.day }] : []; }), today)} today={today} canEdit={canEdit} onAction={() => void A.openPath(state.calendarPath)} />
+      <NeedsYou cards={familyNeeds(state.calendar.events.map((e) => ({ what: e.what, who: e.who.join(', '), date: e.date })), state.members.flatMap((mb) => { const b = nextBirthday(mb.born, today); return b ? [{ name: mb.name, day: b.day }] : []; }), today)} today={today} canEdit={canEdit} onAction={() => void openCalendarNote(state.calendarPath)} />
       <div className="fy-toolbar">
         <div className="fy-weeknav">
           <button type="button" className="icon-button" aria-label="The week before" title="The week before" onClick={() => setFrom(addDays(from, -7))}>
@@ -415,7 +432,7 @@ function CalendarPart({ state, canEdit }: { state: FamilyState; canEdit: boolean
       )}
       <p className="fy-source">
         Kept in{' '}
-        <button type="button" className="link-button" onClick={() => A.openPath(state.calendarPath)}>
+        <button type="button" className="link-button" onClick={() => void openCalendarNote(state.calendarPath)}>
           {state.calendarPath}
         </button>{' '}
         as three plain tables: change it there or here.
@@ -1062,7 +1079,9 @@ export function FamilyClassic({ tab }: { tab: W.TabState }) {
       <div className="pv-page list fy-page">
         <div className="pv-inner fy-inner">
           {/* One page header for every module page (8.0 section D): PageHead, no icon-tile header. */}
+          {/* 3.2: the room banner, so every Family page shares one design. */}
           <PageHead
+            className="rm31-head rm-pack tint-green"
             icon="people"
             title="Family"
             lead={<>Family-private · kept as notes in {state?.folder ?? 'Family'} · agents read it only if you allow{moduleInfo('family') && <ModuleTour module={moduleInfo('family')!} />}</>}
@@ -1073,8 +1092,8 @@ export function FamilyClassic({ tab }: { tab: W.TabState }) {
                 title="More"
                 aria-label="More for Family"
                 onClick={(e) =>
-                  openMenu(e.currentTarget, [
-                    { label: 'Open the family calendar note', icon: 'calendar', disabled: !state, run: () => state && A.openPath(state.calendarPath) },
+                  openRoomMenu(e.currentTarget, [
+                    { label: 'Open the family calendar note', icon: 'calendar', disabled: !state, run: () => { if (state) void openCalendarNote(state.calendarPath); } },
                     { label: 'Who reads Family-private…', icon: 'lock', run: () => openModal({ kind: 'settings', section: 'privacy' }) },
                     { label: 'Family’s parts (Settings › Packs)…', icon: 'settings', run: () => A.openSettings('packs', 'current', 'Family') },
                   ])

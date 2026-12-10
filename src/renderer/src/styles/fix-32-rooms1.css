@@ -1,0 +1,181 @@
+/* 3.2 fixes (rooms1): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+/* Every rule starts with .app so it wins over the earlier sheets; later sheets (kit, t300-no-holes,
+   room-frames, compose, panes) win ties, so shared one-line clips below repeat the property. */
+
+/* RM-006 (item 23): record Details values cut at the right edge. The inline-edit button carried a -6px
+   inline margin past its cell, and clipped without an ellipsis. Inside a Details value it sits flush,
+   keeps one line, and clips for genuinely long text (the full value is already the
+   button's title and aria-label). */
+.app .lr-fact-value { min-width: 0; }
+.app .lr-fact-value .lr-inline { margin: calc(-1 * var(--space-0)) 0; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: clip; }
+.app .lr-fact-value .lr-link-cell { min-width: 0; }
+
+/* RM-008 (item 25): room table columns squeezed one word wide. Text cells keep one line clipped
+   (the full words are already each cell's title), so a squeezed column scrolls sideways instead of
+   stacking nine lines tall; the wrap shows a thin scrollbar as the scroll cue. */
+.app .ws-table-wrap, .app .lr-table-wrap { max-width: 100%; scrollbar-width: thin; }
+.app .ws-table td > .ws-cell > span[title] { display: block; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.app .ws-table td .ws-person { max-width: 100%; }
+.app .ws-table td .ws-person > span:last-child { white-space: nowrap; text-overflow: clip; }
+
+/* RM-012 (item 76): the room "..." menu opened hard against the window edge with wrapped items. It may
+   grow to fit one-line items (long names still wrap whole words, never dots), and the placer keeps it
+   inside the window. Room "…" menus stand 12 px off the edge through openRoomMenu (Menu.tsx passes the
+   gutter into the shared placer); every other caller keeps the shared 6 px default its test pins. */
+.app .menu { max-width: min(26rem, calc(100vw - var(--space-6))); }
+
+/* RM-024 (item 87): "Take out" / "Delete" sat on every row. They show on hover or keyboard focus, and
+   always where hover is unavailable. Tab order never changes, so they stay keyboard reachable. */
+@media (hover: hover) {
+  .app .trow > .btn.quiet[aria-label^='Take '], .app .trow > .btn.quiet[aria-label^='Delete '] { opacity: 0; transition: opacity 120ms ease; }
+  .app .trow:hover > .btn.quiet[aria-label^='Take '], .app .trow:focus-within > .btn.quiet[aria-label^='Take '],
+  .app .trow:hover > .btn.quiet[aria-label^='Delete '], .app .trow:focus-within > .btn.quiet[aria-label^='Delete '] { opacity: 1; }
+}
+
+/* RM-027 (item 90): card corner links read smaller than the card title, and cut-off tile and footer
+   words end clipped or wrap instead of stopping mid-word. */
+.app .rm-card-head .text-button, .app .wm-card-tools .text-button { font-size: var(--fs-caption); font-weight: 600; }
+.app .rm-tile-sub { overflow: hidden; text-overflow: clip; }
+.app .pm .pm-card-foot { white-space: normal; overflow-wrap: break-word; }
+
+/* RM-023 (item 86): a lone section takes the row instead of leaving half the page empty. */
+.app .rm-cols > :only-child { grid-column: 1 / -1; }
+.app .p87-body > section.p87-sec:only-of-type { grid-column: 1 / -1; }
+
+/* RM-038 (item 145): the welcome card held boxes in boxes. The example and the fills line read as plain
+   bands of the welcome card now, not bordered boxes; three starters already sit three across. */
+.app .rs31-example { border: 0; background: none; box-shadow: none; }
+.app .rs31 .rs31-fills { margin: 0; background: none; padding: 0; }
+
+/* RM-041 (item 148): stranded cards at wide windows. Card grids spread to fill their row instead of
+   leaving a lone card beside a hole; exactly four machines read two by two, four editions four across.
+   Narrow windows keep their single column. */
+@media (min-width: 761px) {
+  .app .lr-map { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .app .lr-lists { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .app .lr-goal-list.is-grid { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .app .lr-habit-cards { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .app .lr-releases { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .app .lr-sites { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .app .lr-albums { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .app .pb-cards { grid-template-columns: repeat(auto-fit, minmax(214px, 1fr)); }
+  .app .pm .pm-cards:not(.is-list) { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+}
+@media (min-width: 1000px) {
+  .app .lr-map:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app .pb-cards:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* RM-044 (item 150): two-column forms left one field alone on the last row, and a single-field options
+   dialog read half empty. The last odd field takes the row; narrow windows already stack. */
+@media (min-width: 641px) {
+  .app .rf-grid > .rf-field:last-child:nth-child(odd):not(.is-wide) { grid-column: 1 / -1; }
+}
+
+/* RM-009/RM-017 (items 26, 80): part pages share the room banner and its tabs. The room tabs reuse the
+   rm-tabs strip, with the accent standing in where a page has no module tint, and the work shells tint
+   their banner from their module colour. */
+.app .p87 .rm-tabs { --mod: var(--accent); }
+.app .w3b-page .rm-tabs { --mod: var(--accent); }
+.app .wm-page .nv-page-head.rm31-head { --rm-tone: var(--mod, var(--accent)); }
+
+/* 3.2 task names read at full strength, whoever owns them. The owner word wore the meeting
+   tone, which falls below the floor on raised cards and on done rows; the row already carries
+   meaning through its day words and its note, so the name sits quiet but readable. */
+.app .tb-board .tb-card .tb-card-main .tb-card-meta .tb-card-who { color: var(--text-muted); }
+.app .tb-board .tb-card.is-done .tb-card-main .tb-card-meta .tb-card-who { color: var(--text-muted); }
+
+/* 3.2 board counts read as words, not as their column's tint. Every tone's count fell below
+   the floor on its own wash; the dot keeps the meaning, so the number sits in plain text. */
+.app .tb-board .tb-col .tb-col-head .tb-col-n { color: var(--text); }
+
+/* 3.2 search and mention tints breathe. The foot snippet's mark hugged its word top and
+   bottom, and the editor's mention and comment wash sat flush; each keeps room before hover so
+   nothing moves when the tint lands. */
+.app .note-foot .foot-list .foot-item .foot-snippet-text mark,
+.app .foot-row .foot-snippet .foot-snippet-text mark { padding: var(--space-0) var(--space-1); }
+/* The editor's own mention already breathes sideways; its lines stay put, so no vertical room is
+   added here. The comment wash gains side room only, for the same reason. */
+.app .cm-editor .cm-content .cm-line .cm-nv-cmt { padding: 0 var(--space-0); }
+
+/* 3.2 the project lead reads two lines where it sits, even while it waits for its pencil.
+   Inside the inline editor the one-line clip won over the hero's two-line lead, so the lead
+   shortens mid-word; the hero's Read more still announces the rest. */
+.app .nv-hero .pj-hero-words .w2a-psub .pj-ed.has-pencil .w2a-clip {
+  display: block;
+  white-space: normal;
+  overflow-wrap: break-word;
+  overflow: hidden;
+  max-height: calc(2 * 1lh);
+}
+
+/* 3.2 small counts read plain. Tag, project-tab and side-tab counts wore faint text on
+   their wash; each sits in muted text now, with its pill keeping the grouping meaning. */
+.app .tg-grid .tg-card .tg-card-head .tg-count,
+.app .pj-stickhead .pt-bar[role='tablist'] .pt-tab[role='tab'] > .pt-count,
+.app .jb-top .jb-prompt .jb-prompt-label { color: var(--text-muted); }
+
+/* 3.2 the quiet side tab and the comment initials read plain too. The unpicked Chat/Note tab
+   and the avatar initials sat faint on their wash; muted and plain text keep them readable while
+   the picked tab keeps the strong voice. */
+.app .sidebar.right .rside-tabs[role='tablist'] > button.rside-tab[role='tab'] { color: var(--text-muted); }
+.app .sidebar.right .rside-tabs[role='tablist'] > button.rside-tab[role='tab'].is-on { color: var(--text-strong); }
+.app .cmt-thread .cmt-msg .cmt-msg-head .cmt-avatar { color: var(--text); }
+
+/* 3.2 dashboard starters: the source chips hugged their words top and bottom. They breathe now, in
+   every tone. */
+.app .dash-ready-grid .dash-offer-sources .dash-offer-chip { padding: var(--space-1) var(--space-2); }
+
+/* 3.2 linked snippets and settings tables: highlighted words and header cells touched their edges.
+   Marks keep padding around the letters, and header cells and inline code keep their own room. */
+.app .settings-page table thead th { padding: var(--space-2) var(--space-3); }
+.app .markdown.reading-body li > code { padding: var(--space-0) var(--space-1); border-radius: var(--r-1); }
+
+/* 3.2 projects rows: the trailing counts clipped instead of wrapping whole words. They wrap where
+   they sit, so nothing is lost. */
+.app .trow.w2a-rowbtn > .meta.w2a-clip { white-space: normal; overflow: visible; overflow-wrap: break-word; }
+
+/* 3.2 sheet 069 money-part-due-dates: the calendar's day-of-week band washed edge to edge with the
+   letters nearly touching its borders. One token step of air all round; the grid keeps its size. */
+.app .ws-cal-dow { padding: var(--space-2); }
+
+/* 3.2 money-part-spending, sites-part-inventory, systems-part-machines: the empty-cell mark shows on
+   hover in the faint step, too quiet to find. The hovered mark reads in the muted step instead; it stays
+   hidden until hovered, as before. */
+.app .ws-tr:hover .ws-empty-val,
+.app .ws-row:hover .ws-empty-val,
+.app .ws-card:hover .ws-empty-val,
+.app .ws-tile:hover .ws-empty-val { color: var(--text-muted); }
+
+/* 3.2 every room home tab: the peek counts ("2 open · 3") sat in the faint step. They count things,
+   so they read in the muted step like other counts. */
+.app .peek-group-count { color: var(--text-muted); }
+
+/* 3.2 sites/systems room stats: the stat pills washed with 2 px of air top and bottom, hugging the
+   letters. One token step more, still a pill. */
+.app .rm31-stat-n .pill { padding: var(--space-1) var(--space-2); }
+
+/* 3.2 empty-meetings series/new: the editable series title washes on hover with no air around its
+   words. The wash keeps padding from the start, and the margins give it back, so the hero never moves. */
+.app .w2a-ptitle { padding: var(--space-0) var(--space-1); margin: calc(-1 * var(--space-0)) calc(-1 * var(--space-1)); border-radius: var(--r-1); }
+
+/* 3.2 publications edition builder, continue edition: the stage cards washed with one token step. They
+   read calmer with a second step of air top and bottom; the grid is untouched. */
+.app .dash-stage-grid > section { padding-block: var(--space-3); }
+
+/* 3.2 publications pieces: the switched-on filter chip read strong but its count stayed faint on the
+   selected fill. The count takes the chip's own ink when on. */
+.app .pb-chip.is-on em { color: inherit; }
+
+/* 3.2 papers, weekly: the chosen folder's count stayed faint while its name read strong. It follows
+   the name into the muted step when its folder is on. */
+.app .w2b-folders .frow.on .n { color: var(--text-muted); }
+
+/* 3.2 who-may-read cards: the pale level counts ("Health 0", "Personal 0") mixed four parts level
+   colour to one part text and fell below the reading floor. They keep their hue, mixed half with the text,
+   in both palettes. */
+.app .ps-count.lv-health, .app .ps-count.lv-personal { --lv-ink: color-mix(in srgb, var(--lv) 45%, var(--text)); }
+
+/* 3.2 room menus, home tabs, rails: buttons kept their ring after a mouse click. The ring stays for
+   the keyboard only; a mouse click leaves no outline behind. */
+.app button:focus:not(:focus-visible) { outline: none; }

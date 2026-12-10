@@ -17,8 +17,8 @@ import { hideSide, setRail } from '../state/fit';
 import { useWorkspace } from '../state/layout';
 import { openModal, requestSearch } from '../state/modals';
 import { setPerson } from '../state/person';
-import { shows } from '../../../shared/prefs';
-import { useApp, usePrefs } from '../state/store';
+import { shows, type Hideable } from '../../../shared/prefs';
+import { savePrefs, toast, useApp, usePrefs } from '../state/store';
 import { activeTab } from '../state/workspace';
 import { currentProject, openTemplates } from '../state/templates';
 import { useInboxCount } from './AreasPlaces';
@@ -135,6 +135,9 @@ export interface FrameRow {
   current: boolean;
   count?: number;
   open(): void;
+  /** The row's right-click menu, like the Meetings rows': this place in a new tab, and hiding it where it hides. */
+  openTab?(): void;
+  hideAs?: Hideable;
 }
 
 function useFrame(): { today: FrameRow; inbox: FrameRow; projects: FrameRow; tasks: FrameRow; meetings: FrameRow; meetingsOn: boolean; notes: FrameRow; people: FrameRow } {
@@ -175,14 +178,14 @@ function useFrame(): { today: FrameRow; inbox: FrameRow; projects: FrameRow; tas
   const meetingsOn = moduleOn(switches, 'meetings');
   // Home folded into Today (5 Nov 2026, one morning place): a home tab is Today now, current here.
   return {
-    today: { id: 'today', label: 'Today', icon: 'sun', title: 'Today', current: tab.type === 'today' || tab.type === 'home', count: due || undefined, open: () => A.openToday() },
-    inbox: { id: 'inbox', label: 'Inbox', icon: 'inbox', title: 'Everything captured without a place, waiting to be filed', current: tab.type === 'inbox', count: inbox ?? undefined, open: () => openInbox() },
-    projects: { id: 'projects', label: 'Projects', icon: 'layers', title: 'Projects', current: tab.type === 'projects', open: () => A.openProjects() },
-    tasks: { id: 'tasks', label: 'Tasks', icon: 'task', title: 'Tasks', current: tab.type === 'tasks', open: () => A.openTasks() },
-    meetings: { id: 'meetings', label: 'Meetings', icon: 'calendar', title: 'Meetings', current: tab.type === 'meetings', open: () => openMeetings() },
+    today: { id: 'today', label: 'Today', icon: 'sun', title: 'Today', current: tab.type === 'today' || tab.type === 'home', count: due || undefined, open: () => A.openToday(), openTab: () => A.openToday('tab'), hideAs: 'ribbon:today' },
+    inbox: { id: 'inbox', label: 'Inbox', icon: 'inbox', title: 'Everything captured without a place, waiting to be filed', current: tab.type === 'inbox', count: inbox ?? undefined, open: () => openInbox(), openTab: () => openInbox('tab') },
+    projects: { id: 'projects', label: 'Projects', icon: 'layers', title: 'Projects', current: tab.type === 'projects', open: () => A.openProjects(), openTab: () => A.openProjects('tab'), hideAs: 'ribbon:projects' },
+    tasks: { id: 'tasks', label: 'Tasks', icon: 'task', title: 'Tasks', current: tab.type === 'tasks', open: () => A.openTasks(), openTab: () => A.openTasks('tab'), hideAs: 'ribbon:tasks' },
+    meetings: { id: 'meetings', label: 'Meetings', icon: 'calendar', title: 'Meetings', current: tab.type === 'meetings', open: () => openMeetings(), openTab: () => openMeetings('tab') },
     meetingsOn,
-    notes: { id: 'notes', label: 'Notes', icon: 'notes', title: 'Notes', current: typeOfTab(tab) === 'note', open: () => openTypePage('note') },
-    people: { id: 'people', label: 'People', icon: 'people', title: 'People', current: tab.type === 'people', open: () => openPeople() },
+    notes: { id: 'notes', label: 'Notes', icon: 'notes', title: 'Notes', current: typeOfTab(tab) === 'note', open: () => openTypePage('note'), openTab: () => openTypePage('note', 'tab') },
+    people: { id: 'people', label: 'People', icon: 'people', title: 'People', current: tab.type === 'people', open: () => openPeople(), openTab: () => openPeople('tab') },
   };
 }
 
@@ -236,8 +239,24 @@ function useFold(nav: RefObject<HTMLElement | null>, { today, tasks, meetings }:
 }
 
 function Row({ row }: { row: FrameRow }) {
+  const prefs = usePrefs();
+  // 3.2: a right-click opens the row's own small menu, like the Meetings rows': this place in a new tab,
+  // and hiding it where the bar lets it hide. Rows with neither stay quiet.
+  const onMenu = (e: { clientX: number; clientY: number; preventDefault(): void }): void => {
+    const items: MenuItem[] = [
+      ...(row.openTab ? [{ label: 'Open in a new tab', icon: 'newTab' as const, run: () => row.openTab!() }] : []),
+      ...(row.hideAs ? [{ label: `Hide ${row.label}`, icon: 'eye' as const, run: () => {
+        const id = row.hideAs!;
+        void savePrefs({ hidden: [...prefs.hidden, id] });
+        toast(`${row.label} is hidden.`, { label: 'Show again', run: () => void savePrefs({ hidden: prefs.hidden.filter((h) => h !== id) }) });
+      } }] : []),
+    ];
+    if (!items.length) return;
+    e.preventDefault();
+    openMenu(e, items);
+  };
   return (
-    <button className={`srow${row.current ? ' on' : ''}`} aria-current={row.current ? 'page' : undefined} title={row.title} onClick={row.open}>
+    <button className={`srow${row.current ? ' on' : ''}`} aria-current={row.current ? 'page' : undefined} title={row.title} onClick={row.open} onContextMenu={onMenu}>
       <Icon name={row.icon} size={16} />
       <span className="clip">{row.label}</span>
       {row.count !== undefined && row.count > 0 ? <span className="n">{row.count}</span> : null}
@@ -302,13 +321,14 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
       const next = nextMoreFold(moreGroups, foldedIds);
       if (!next) return;
       const ids = [...foldedIds, next];
-      openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, ids));
+      openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, ids), { flyout: true });
       fitMore(anchor, ids);
     }));
   };
   const openMore = (anchor: HTMLElement): void => {
     const foldedIds = moreFoldToFit({ available: Math.min(560, window.innerHeight - 8 - minPopupTop()), pinned: pinned.length, folded: folded.length, eight: eightShown, groups: moreGroups });
-    openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, foldedIds));
+    // 3.2: More flies out to the right of the bar, over the page, never over the bar's rows.
+    openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, foldedIds), { flyout: true });
     fitMore(anchor, foldedIds);
   };
   return (
@@ -334,7 +354,7 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
         {f.meetingsOn && fold < 2 && <Row row={f.meetings} />}
         {fold < 1 && <Row row={f.notes} />}
         {fold < 1 && <Row row={f.people} />}
-        <Row row={{ id: 'dashboards', label: 'Dashboards', icon: 'grid', title: 'Open saved dashboards', current: hereTab.type === 'dashboards', open: () => A.openDashboards() }} />
+        <Row row={{ id: 'dashboards', label: 'Dashboards', icon: 'grid', title: 'Open saved dashboards', current: hereTab.type === 'dashboards', open: () => A.openDashboards(), openTab: () => A.openDashboards('tab') }} />
         {packRows.slice(0, packSlots).map((row) => <Row key={row.id} row={row} />)}
         {/* More is a plain row (9 Nov 2026, the rows back): the eight on top, the quiet groups behind them. */}
         <button className={`srow${foldedHere ? ' on' : ''}`} aria-haspopup="menu" title="Graph, Templates, Files and assets, Bookmarks, Locked, Bin, Import, Commands and more" onClick={(e) => openMore(e.currentTarget)}>

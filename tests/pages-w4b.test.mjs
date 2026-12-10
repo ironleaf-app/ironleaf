@@ -140,7 +140,8 @@ test('files and assets: the table first, then the tiles, then the brand kit', ()
   const grid = read('src/renderer/src/views/assets/AssetGrid.tsx');
   assert.ok(page.includes('<Icon name="plus" size={14} /> Add files') && page.includes('className="btn pri"'), 'Add files is the primary, icon + label like the other pages');
   for (const bit of ['<span>Name</span>', '<span>In</span>', '>Size</span>', '<span>Changed</span>', 'place?.(a)']) assert.ok(grid.includes(bit), `table ${bit}`);
-  assert.ok(page.includes('Files ·'), 'the table leads');
+  // 3.2 (10 Dec 2026): the table no longer repeats the count; it still leads.
+  assert.ok(page.includes('<AssetGrid'), 'the table leads');
   assert.ok(page.includes('bottom={section.kind') && grid.includes('bottom?: ReactNode'), 'tiles and brand kit below the table');
   // Several kits are real now (one per area or project, 5 Nov 2026): the highlights label counts past one kit,
   // else it names the one kit — still below the table, still opening the brand section.

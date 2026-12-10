@@ -3,11 +3,14 @@
 
 import type { Text } from '@codemirror/state';
 import { firstRepeatLine } from '../../../shared/notes-list';
+import { friendlyPeriodLine } from '../../../shared/periodic';
 
 /** Where a note's repeated title line sits (with the blank line after it), when Live hides it. */
 export function repeatTitleRange(doc: Text, path: string): { from: number; to: number } | null {
   const title = path.split('/').pop()!.replace(/\.md$/i, '');
-  const at = firstRepeatLine(doc.sliceString(0, Math.min(doc.length, 50000)), title);
+  const text = doc.sliceString(0, Math.min(doc.length, 50000));
+  // 3.2: a period note's friendly first heading hides too, under its friendly title (the page head says it once).
+  const at = firstRepeatLine(text, title) ?? friendlyPeriodLine(text, title)?.line ?? null;
   if (at === null || at >= doc.lines) return null;
   const line = doc.line(at + 1);
   const next = at + 1 < doc.lines ? doc.line(at + 2) : null;

@@ -267,13 +267,15 @@ export async function emailShare(path: string): Promise<void> {
   }
 }
 
-/** The Share menu's four ways, in plain words. Nothing here for a private note (the button hides itself). */
-export function shareMenuItems(path: string): MenuItem[] {
+/** The Share menu's clean-copy ways, in plain words, with the page's publish row when it offers one (3.2: Design
+ *  with AI stands beside Share as its own button, never inside it). Nothing here for a private note (the button
+ *  hides itself). */
+export function shareMenuItems(path: string, opts?: { publish?: MenuItem }): MenuItem[] {
   return [
     { label: 'Save as PDF', icon: 'pdf', run: () => void saveSharePdf(path) },
-    { label: 'Design with AI…', icon: 'palette', run: () => void import('./modals').then((m) => m.openModal({ kind: 'design', path })) },
     { label: 'Copy as formatted text', icon: 'copy', run: () => void copyShareFormatted(path) },
     { label: 'Save as Markdown', icon: 'notes', run: () => void saveShareMarkdown(path) },
     { label: 'Email it', icon: 'mail', run: () => void emailShare(path) },
+    ...(opts?.publish ? [opts.publish] : []),
   ];
 }

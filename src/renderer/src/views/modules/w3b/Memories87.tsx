@@ -6,7 +6,6 @@
 import { useMemo, useState } from 'react';
 import { ALBUM_KINDS } from '../../../../../shared/life-records';
 import { type Album, type Photo } from '../../../../../shared/memories';
-import { openMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import { fileUrl } from '../../../lib/resolve';
 import * as A from '../../../state/actions';
@@ -18,7 +17,7 @@ import { dayText } from '../work/WorkShell';
 import { addPhotos, peekPhoto, photoForm, set, span, type MemoriesView } from '../life/MemoriesPage';
 import { RecordFormHost } from '../RecordForm';
 import { Inline, plural } from '../life/parts';
-import { HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, trashRecord, useCanEdit } from './W3b';
+import { HomeCard, PackHead, PackPage, PageProps, Section, trashRecord, useCanEdit } from './W3b';
 import { deleteToBin } from '../../../lib/removeWords';
 import { AlbumTrip } from '../RoomLinks';
 
@@ -78,13 +77,14 @@ export function AlbumDetail({ path }: { path: string }) {
     <div className="wm-memories">
     <PackPage label={a.name}>
       <PackHead glyph="◍" tint="amber" title={a.name} sharePath={a.path} lead={`${kept}. Who is in them: ${inIt.join(', ') || 'no one named yet'}.`}
-        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => void addPhotos(a.path, a.name)}>Add photos</button>}<MoreButton label={`More for ${a.name}`} onOpen={(el) => openMenu(el, [
+        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => void addPhotos(a.path, a.name)}>Add photos</button>}</>}
+        menu={() => [
           { label: 'Open its note', icon: 'notes', run: () => A.openPath(a.path, { where: 'tab' }) },
           { label: 'Copy link', icon: 'link', run: copyLink },
           { label: 'Show in its folder', icon: 'folder', run: () => A.revealInExplorer(a.path) },
           { separator: true },
           { label: deleteToBin('the album'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(a.path).then((ok) => ok && openModule('family', 'albums')) },
-        ])} /></>} />
+        ]} />
       <PageProps facts={[{ k: 'Who is in', v: inIt.length ? <>{inIt.map((n, i) => <span key={n}>{i > 0 ? ' ' : ''}<span className="pill slate">{n} · {a.photos.filter((p) => p.who.includes(n)).length}</span></span>)}</> : 'No one named yet' }, { k: 'Details', v: [a.kind, span(a), a.place].filter(Boolean).join(' · ') || 'No day or place yet' }]} />
       {/* Its trip, both ways (3.1 rooms 2, link audit #41). */}
       <AlbumTrip path={a.path} />
@@ -106,7 +106,7 @@ export function AlbumDetail({ path }: { path: string }) {
           <div className="trow"><span className="t">Who was there</span><span style={{ marginLeft: 'auto' }}><Inline value={a.people.join(', ')} shown={a.people.length ? <span>{a.people.map((n) => <span key={n} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 8 }}><Avatar name={n} size={20} /> {n}</span>)}</span> : undefined} label="Who was there" placeholder="Add names" canEdit={canEdit} onSave={set('album', a.path, 'people')} /></span></div>
         </div>
       </Section>
-      {m.onThisDay[0] && <HomeCard pack="On this day" glyph="◍" tint="amber" title={`This day ${m.onThisDay[0].years} ${m.onThisDay[0].years === 1 ? 'year' : 'years'} ago: ${m.onThisDay[0].album.name.toLowerCase()}`} meta={plural(m.onThisDay[0].album.photos.length, 'photo')} />}
+      {m.onThisDay[0] && <HomeCard pack="On this day" glyph="◍" tint="amber" title={`This day ${m.onThisDay[0].years} ${m.onThisDay[0].years === 1 ? 'year' : 'years'} ago: ${m.onThisDay[0].album.name}`} meta={plural(m.onThisDay[0].album.photos.length, 'photo')} />}
       <RecordFormHost />
     </PackPage>
     </div>

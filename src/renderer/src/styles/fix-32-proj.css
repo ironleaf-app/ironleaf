@@ -1,0 +1,65 @@
+/* 3.2 fixes (proj): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+
+/* The page and the hero size themselves, so narrow rooms (the side panel takes about 400 px) get their own rules. */
+.app .pj-page { container-type: inline-size; container-name: pj pj32; }
+.app .nv-hero[data-look='31'] { container-type: inline-size; container-name: pjhero; }
+
+/* The banner tiles (74, 93): six across while they fit, two even rows of three when the hero narrows, and labels
+   stay on one line with "…" and read whole on hover instead of wrapping and stranding one tile below. */
+@container pjhero (max-width: 800px) {
+  .app .nv-hero .pj-pulse { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.app .nv-hero .pj-pulse-tile { min-width: 0; }
+.app .nv-hero .pj-pulse-label { max-width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+
+/* The Overview lists (74): below about 700 px of content the columns go single, so decisions and risks read whole
+   lines instead of wrapping every few words into tall rows. The masonry lays itself out again on the new grid. */
+@container pj32 (max-width: 700px) {
+  .app .pj-page .pj-ov { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The Risks rows (94): title, severity, owner and the row menu each in their own column, so the chips line up. */
+.app [data-item-card='risks'] .trow.compact { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; column-gap: var(--space-3); }
+.app [data-item-card='risks'] .trow.compact > * { min-width: 0; }
+.app [data-item-card='risks'] .trow.compact > form { grid-column: 1 / -1; }
+
+/* The Updates rows (95): the day in a fixed column so every update starts at the same edge, the words at regular
+   weight and never wider than a comfortable read, however wide the window. */
+.app [data-item-card='updates'] .trow.compact > .meta:first-child { flex: none; width: 20ch; }
+.app [data-item-card='updates'] .trow.compact > .t { max-width: 75ch; font-weight: 400; }
+
+/* Past key dates (96): the top line asks once, so each row keeps only its "Past" chip and two small answers, and
+   the answers stay quiet until the row is hovered or has the keys (touch always shows them). */
+.app .pj-ask .pj-ask-btn { opacity: 0; }
+.app .trow:hover .pj-ask .pj-ask-btn,
+.app .trow:focus-within .pj-ask .pj-ask-btn,
+.app .pj-ask .pj-ask-btn:focus-visible { opacity: 1; }
+@media (pointer: coarse) {
+  .app .pj-ask .pj-ask-btn { opacity: 1; }
+}
+
+/* The portfolio board (28): its automatic tag links stay hidden until hovered or picked, so their labels never sit
+   on cards or spill past the board; the card names and next steps clip with "…" and read whole on hover. */
+.app .canvas-view:has(.cv-board-title) .canvas-edge.auto-related { opacity: 0; }
+.app .canvas-view:has(.cv-board-title) .canvas-edge.auto-related:hover,
+.app .canvas-view:has(.cv-board-title) .canvas-edge.auto-related.selected { opacity: 1; }
+.app .canvas-card .cv-project.compact .cv-project-name { overflow: hidden; text-overflow: clip; white-space: nowrap; }
+.app .canvas-card .cv-project-next { display: flex; align-items: center; min-width: 0; }
+.app .canvas-card .cv-project-next > span:last-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+
+/* The Timeline page (29): a bar starting before the range keeps its label pinned at the visible edge instead of
+   chopped mid-word, and the foot note wraps instead of running off. */
+.app .tl-board .tl-bbar { display: flex; align-items: center; }
+.app .tl-board .tl-bbar-words { position: sticky; left: var(--space-2); top: auto; transform: none; margin-left: var(--space-2); flex: none; max-width: calc(100% - var(--space-4)); overflow: hidden; text-overflow: clip; white-space: nowrap; }
+.app .tl-page .tl-clash-note { overflow-wrap: anywhere; }
+
+/* The Timeline plan's foot list (29): long clash words wrap where they sit. */
+.app .tl2 .tl2-clashwords { overflow-wrap: anywhere; }
+
+/* The "folder is on another PC" bar (92): the path clips with "…" and reads whole on hover. */
+.app .pjfh-card .pjfh-path bdi { text-overflow: clip; }
+
+/* The workstream cards (163): the status chip pins to the card's right edge, and the grid keeps its column count
+   so the last row keeps its columns instead of stretching its cards to different widths. */
+.app ul.ly-streams[data-cols] { grid-template-columns: repeat(var(--ly-stream-cols), minmax(0, 1fr)); }
+.app .ly-stream-top .ly-stream-acts { margin-left: auto; }

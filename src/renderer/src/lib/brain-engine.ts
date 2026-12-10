@@ -15,6 +15,7 @@ import {
 } from '../../../shared/brain-graph';
 import {
   LIVING_PALETTE,
+  LIVING_REST_COLOUR,
   LIVING_ZOOM_MAX,
   fitLivingView,
   hitLivingNode,
@@ -135,6 +136,8 @@ const hexRgb = (hex: string): RGB => {
 };
 /** The palette token an area colour stands for (the layout hands out LIVING_PALETTE colours by area order). */
 export function graphAreaVar(colour: string): string {
+  // Areas past the first eight share the one grey, through its own token (3.2 studio).
+  if (colour === LIVING_REST_COLOUR) return `var(--g31-area-rest, ${LIVING_REST_COLOUR})`;
   const at = LIVING_PALETTE.indexOf(colour);
   return at < 0 ? colour : `var(--g31-area-${at + 1}, ${colour})`;
 }
@@ -462,6 +465,8 @@ export class BrainEngine {
       this.toneKey = key;
       this.tone = next;
       this.areaRgb = new Map(LIVING_PALETTE.map((hex, i) => [hex, next.areas[i]]));
+      // The shared grey for areas past the first eight, from its own token (3.2 studio).
+      this.areaRgb.set(LIVING_REST_COLOUR, read('--g31-area-rest', hexRgb(LIVING_REST_COLOUR)));
       this.sprites.clear();
       if (this.w > 1) this.buildBg();
       this.buildDecor();

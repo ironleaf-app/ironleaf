@@ -18,7 +18,7 @@ export type SettingsSectionId = 'account' | 'teams' | 'about' | 'general' | 'loo
 export const SETTINGS_GROUPS: { id: SettingsSectionId; label: string; words: string }[] = [
   { id: 'general', label: 'General', words: 'Your notes, how writing works, and note types.' },
   { id: 'look', label: 'Look', words: 'Theme, colours, sizes and fonts.' },
-  { id: 'home', label: 'Home cards', words: 'Pick what shows on Home, and put them in order with the move buttons.' },
+  { id: 'home', label: 'Today and journal', words: 'Pick what shows on Home, and the Today page, day and journal notes, rules, calendars and the weekly review.' },
   { id: 'packs', label: 'Packs', words: 'Switch on what your life needs. Off means fully gone from view. Your files are kept.' },
   { id: 'quick-add', label: 'Capture', words: 'The small box over whatever you are doing: capture it without leaving it.' },
   { id: 'backups', label: 'Backups and sync', words: 'Copies of your notes, on this PC and where you say.' },
@@ -92,7 +92,7 @@ export const SETTINGS_REVEAL: Record<string, { section: SettingsSectionId; row: 
   recovery: { section: 'backups', row: 'Earlier versions' },
   backup: { section: 'backups', row: 'Git backup' },
   keys: { section: 'keys', row: 'Every command' },
-  agents: { section: 'agents', row: 'Connect an AI' },
+  agents: { section: 'agents', row: 'Let AI apps use your notes' },
 };
 
 export interface SettingEntry {
@@ -218,7 +218,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'look', title: 'The window', hint: 'The font for menus, lists and buttons.', words: 'font typeface interface ui' },
   { section: 'look', title: 'Notes', hint: 'The font for the words in your notes.', words: 'font typeface text' },
   { section: 'look', title: 'Code', hint: 'The font for code blocks and Source view.', words: 'font monospace typeface' },
-  // Home cards (was Today and reviews, plus the Home arrangement)
+  // Today and journal (was Home cards, plus Today and reviews, and the Home arrangement)
   { section: 'home', title: 'Home cards', hint: 'Which cards show on Home, and in what order.', words: 'home cards change arrange reorder show hide' },
   { section: 'home', title: 'On Today', hint: 'What Today shows.', words: 'today home cards sections brief morning week month calendar daily note tasks due activity quick actions' },
   { section: 'home', title: 'Day notes go', hint: 'Where each day’s note goes.', words: 'daily note today journal folder day' },
@@ -294,7 +294,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'models', title: 'Transcription', hint: 'The connection and model that write recordings and dictation down.', words: 'speech to text transcribe transcription whisper dictation recording meeting voice' },
   { section: 'models', title: 'Ask before the assistant changes a note', hint: 'Whether its changes to a note wait in the note, each to keep or discard, or go in straight away with Undo.', words: 'approve suggestions proposals keep discard review edits assistant ai changes' },
   // Other AI apps on this PC (Ironleaf's own local MCP server).
-  { section: 'agents', title: 'Connect an AI', hint: 'Claude Desktop, Claude Code, ChatGPT, Cursor, VS Code and other AI apps use your notes through MCP, as far as you allow.', words: 'mcp claude chatgpt cursor vscode other apps ai local server url http token setup connector notion' },
+  // 3.2 settings: the row names the switch, not the page, so search lands on the same words the page shows.
+  { section: 'agents', title: 'Let AI apps use your notes', hint: 'Other AI apps use your notes through Ironleaf, as far as you allow.', words: 'mcp claude chatgpt cursor vscode other apps ai local server url http token setup connector notion connect' },
   { section: 'agents', title: 'Local URL', fallbackTitle: 'Connect an AI', hint: 'A Streamable HTTP address on this PC, with a token, for apps that connect by URL.', words: 'mcp http url token streamable' },
   { section: 'agents', title: 'Port', fallbackTitle: 'Local URL', hint: 'The local URL’s port: 47731 unless another program needs it.', words: 'mcp http url port 47731' },
   { section: 'agents', title: 'What they may do', fallbackTitle: 'Connect an AI', hint: 'Read only, or Read and write.', words: 'mcp permission read write level other apps' },

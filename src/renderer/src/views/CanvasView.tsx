@@ -474,6 +474,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
             setSelected(new Set([selectedCard.id]));
             fitTo([selectedCard]);
           } else if (docCard && surface.current) setView(docOpeningView(docCards, docCard, { width: surface.current.clientWidth, height: surface.current.clientHeight }));
+          else if (b.neuralvault?.kind === 'portfolio' && surface.current) setView(portfolioOpening(b.nodes, { width: surface.current.clientWidth, height: surface.current.clientHeight }));
           else openTo(b.nodes);
           // The keys work straight away (arrows, + and −), unless the person is typing somewhere.
           const a = document.activeElement as HTMLElement | null;
@@ -638,6 +639,15 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     const fit = Math.min((s.width - pad * 2) / box.width, (s.height - top - pad) / box.height, 1);
     const k = fit >= 0.78 ? fit : 0.78;
     return { k, x: s.width / 2 - (doc.x + doc.width / 2) * k, y: top - box.y * k };
+  }
+
+  // The portfolio board opens where the work is: the Active column at full size, so its card words can be
+  // read straight away (3.2: opening on the whole board shrank them to half size). Any other column when no
+  // Active column is laid out.
+  function portfolioOpening(nodes: CNode[], s: { width: number; height: number }): View {
+    const active = nodes.find((n) => n.neuralvault?.part === 'column' && n.neuralvault.key === 'active');
+    const box = bounds(active ? [active] : nodes);
+    return { k: 1, x: s.width / 2 - (box.x + box.width / 2), y: 96 - box.y };
   }
 
   // The first look at a board: all of it when its words can still be read, else readable from its top-left corner.

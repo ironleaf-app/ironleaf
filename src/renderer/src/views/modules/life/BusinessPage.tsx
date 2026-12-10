@@ -23,7 +23,7 @@ import { openRecordForm, valueWords } from '../RecordForm';
 import { moneyText, setRecordCurrency } from '../../workspace/recordParts';
 import { moneyWords } from '../../../../../shared/personal-records';
 import { Card, dayText, inDays, openDetail, Pill, placeOf, Tile, useWorkCtx, WithRecords, WorkViews } from '../work/WorkShell';
-import { AskFloat, PackSection, PackShell, Tick, checkedWords, packName, rowContext, rowMenu, shortDay, weekdayOf, type Tint } from '../pack87';
+import { AskFloat, PackSection, PackShell, RoomTabs, Tick, checkedWords, packName, rowContext, rowMenu, shortDay, weekdayOf, type Tint } from '../pack87';
 import { Fact, hostOf, hrefOf, Inline, QuickAdd, saved, StatusChip } from './parts';
 import { RoomStart } from '../RoomStart';
 import { RoomProjects } from '../RoomLinks';
@@ -173,7 +173,7 @@ function checkForm(w: Website): void {
 
 // ── Pieces ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function SupportRow({ s, canEdit, today }: { s: SupportItem; canEdit: boolean; today: string }) {
+function SupportRow({ s, canEdit, today, hideCustomer }: { s: SupportItem; canEdit: boolean; today: string; hideCustomer?: string }) {
   return (
     <li className={`rm-row${s.priority === 'Urgent' ? ' is-late' : ''}`}>
       <button type="button" className="rm-row-main" onClick={() => open('ticket', s.path)}>
@@ -186,8 +186,8 @@ function SupportRow({ s, canEdit, today }: { s: SupportItem; canEdit: boolean; t
         </span>
       </button>
       <span className="rm-row-end">
-        {/* Its customer, a link of its own beside the row's button (3.1 rooms 2, link audit #37). */}
-        {s.customer && s.customerPath && <button type="button" className="rs31-link" title={`Open ${s.customer}`} onClick={() => open('customer', s.customerPath!)}>{s.customer}</button>}
+        {/* Its customer, a link of its own beside the row's button (3.1 rooms 2, link audit #37); never a link back to the page already open (3.2 rooms2). */}
+        {s.customer && s.customerPath && s.customerPath !== hideCustomer && <button type="button" className="rs31-link" title={`Open ${s.customer}`} onClick={() => open('customer', s.customerPath!)}>{s.customer}</button>}
         {s.priority !== 'Normal' && <Pill tone={tone(s.priority)}>{s.priority}</Pill>}
         <StatusChip status={s.status} next={SUPPORT_NEXT[s.status]} canEdit={canEdit} onSet={(v) => void saved(call('set-field', { kind: 'ticket', path: s.path, field: 'status', value: v }))} />
       </span>
@@ -287,7 +287,7 @@ function ReleaseRow({ r }: { r: Release }) {
         {name} · {words}
       </button>
       <span className="end">
-        <span className="meta">{r.date ? (shipped ? `shipped ${weekdayOf(r.date)}` : `due ${shortDay(r.date)}`) : shipped ? 'shipped' : 'no day'} ·</span>
+        <span className="meta">{r.date ? (shipped ? `shipped ${weekdayOf(r.date)}` : `due ${shortDay(r.date)}`) : shipped ? 'shipped' : 'no day'}</span>
         <span className={`tag ${shipped ? 'green' : 'amber'}`}>{shipped ? 'Live' : r.status}</span>
       </span>
     </div>
@@ -414,6 +414,7 @@ function Overview({ m, canEdit }: { m: BusinessView; canEdit: boolean }) {
         </button>
       }
       menu={() => businessMenu(m, canEdit)}
+      tabs={<RoomTabs module="business" items={BUSINESS.sections.filter((s) => (s.id !== 'support' || supportOn) && (s.id !== 'sites' || sitesOn)).map((s) => ({ id: s.id, label: s.label }))} current="overview" />}
     >
       {/* The projects that belong to Business, both ways (3.1 rooms 2, link audit #35). */}
       <RoomProjects room="business" />
@@ -509,9 +510,23 @@ function ReleasePage({ r, canEdit }: { r: Release; canEdit: boolean }) {
 
 function CustomerPage({ c, m, canEdit }: { c: Customer; m: BusinessView; canEdit: boolean }) {
   const support = m.support.filter((s) => s.customerPath === c.path);
-  const f = (label: string, field: string, value: string, extra: Partial<Parameters<typeof Inline>[0]> = {}) => (
-    <Fact label={label}>
-      <Inline value={value} label={label} placeholder="Add" canEdit={canEdit} onSave={set('customer', c.path, field)} {...extra} />
+  // Empty fields fold behind Add details (3.2 rooms2): a customer with little written shows what it has.
+  const rows: { label: string; field: string; value: string; extra?: Partial<Parameters<typeof Inline>[0]> }[] = [
+    { label: 'Status', field: 'status', value: c.status, extra: { kind: 'choice', options: [...CUSTOMER_STATUSES], shown: <Pill tone={tone(c.status)}>{c.status}</Pill> } },
+    { label: 'Plan', field: 'plan', value: c.plan },
+    { label: 'What they pay', field: 'pays', value: c.value !== null ? String(c.value) : '', extra: { kind: 'number', shown: c.value !== null ? moneyText(c.value) : undefined } },
+    { label: 'How often', field: 'period', value: c.period, extra: { kind: 'choice', options: [...CUSTOMER_PERIODS] } },
+    { label: 'Customer since', field: 'since', value: c.since ?? '', extra: { kind: 'date', shown: c.since ? dayText(c.since) : undefined } },
+    { label: 'Renews', field: 'renews', value: c.renews ?? '', extra: { kind: 'date', shown: c.renews ? `${dayText(c.renews)} · ${inDays(c.renews, m.today)}` : undefined } },
+    { label: 'Contact', field: 'contact', value: c.contact },
+    { label: 'Email', field: 'email', value: c.email },
+    { label: 'Came from', field: 'source', value: c.source },
+  ];
+  const have = rows.filter((r) => r.value.trim() !== '');
+  const missing = rows.filter((r) => r.value.trim() === '');
+  const row = (r: (typeof rows)[number]) => (
+    <Fact key={r.label} label={r.label}>
+      <Inline value={r.value} label={r.label} placeholder="Add" canEdit={canEdit} onSave={set('customer', c.path, r.field)} {...r.extra} />
     </Fact>
   );
   return (
@@ -521,7 +536,7 @@ function CustomerPage({ c, m, canEdit }: { c: Customer; m: BusinessView; canEdit
           {support.length ? (
             <ul className="rm-rows">
               {support.map((s) => (
-                <SupportRow key={s.path} s={s} canEdit={canEdit} today={m.today} />
+                <SupportRow key={s.path} s={s} canEdit={canEdit} today={m.today} hideCustomer={c.path} />
               ))}
             </ul>
           ) : (
@@ -532,15 +547,13 @@ function CustomerPage({ c, m, canEdit }: { c: Customer; m: BusinessView; canEdit
       <aside className="lr-detail-side">
         <Card id="details" title="Details">
           <div className="lr-facts">
-            {f('Status', 'status', c.status, { kind: 'choice', options: [...CUSTOMER_STATUSES], shown: <Pill tone={tone(c.status)}>{c.status}</Pill> })}
-            {f('Plan', 'plan', c.plan)}
-            {f('What they pay', 'pays', c.value !== null ? String(c.value) : '', { kind: 'number', shown: c.value !== null ? moneyText(c.value) : undefined })}
-            {f('How often', 'period', c.period, { kind: 'choice', options: [...CUSTOMER_PERIODS] })}
-            {f('Customer since', 'since', c.since ?? '', { kind: 'date', shown: c.since ? dayText(c.since) : undefined })}
-            {f('Renews', 'renews', c.renews ?? '', { kind: 'date', shown: c.renews ? `${dayText(c.renews)} · ${inDays(c.renews, m.today)}` : undefined })}
-            {f('Contact', 'contact', c.contact)}
-            {f('Email', 'email', c.email)}
-            {f('Came from', 'source', c.source)}
+            {have.map(row)}
+            {canEdit && missing.length > 0 && (
+              <details className="lr-add-details">
+                <summary>Add details</summary>
+                {missing.map(row)}
+              </details>
+            )}
           </div>
           {c.monthly > 0 && <p className="lr-hint">Brings in about {moneyText(Math.round(c.monthly * 100) / 100)} a month.</p>}
         </Card>
@@ -735,8 +748,8 @@ function SupportPage({ s, m, canEdit }: { s: SupportItem; m: BusinessView; canEd
 function businessMenu(m: BusinessView | null, canEdit: boolean): MenuItem[] {
   if (!m) return [];
   const name = packName('business', 'Business');
+  // 3.2: no overview item (you are on it): the menu moves between parts.
   return [
-    { label: name, icon: 'chart', run: () => openModule('business', 'overview') },
     { label: 'Release log', icon: 'flag', run: () => openModule('business', 'releases') },
     { label: 'Customers', icon: 'people', run: () => openModule('business', 'customers') },
     { label: 'Campaigns', icon: 'bolt', run: () => openModule('business', 'campaigns') },
@@ -818,8 +831,8 @@ function WebsitePage({ w, m, canEdit }: { w: Website; m: BusinessView; canEdit: 
 
 // ── The page ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** One of the pack's inner pages around its kept content. */
-function BusinessSection({ m, canEdit, label, line, add, children }: { m: BusinessView; canEdit: boolean; label: string; line: string; add: { label: string; run(): void }; children: React.ReactNode }) {
+/** One of the pack's inner pages around its kept content. Tabs under the header move between parts. */
+function BusinessSection({ m, canEdit, label, line, add, tabs, children }: { m: BusinessView; canEdit: boolean; label: string; line: string; add: { label: string; run(): void }; tabs?: React.ReactNode; children: React.ReactNode }) {
   return (
     <PackShell
       glyph="◧"
@@ -832,6 +845,7 @@ function BusinessSection({ m, canEdit, label, line, add, children }: { m: Busine
         </button>
       }
       menu={() => businessMenu(m, canEdit)}
+      tabs={tabs}
     >
       {children}
     </PackShell>
@@ -953,7 +967,7 @@ export function BusinessPage({ tab }: { tab: W.TabState }) {
       ) : section === 'overview' ? (
         <Overview m={m} canEdit={canEdit} />
       ) : (
-        <BusinessSection m={m} canEdit={canEdit} label={info.label} line={info.line} add={add}>
+        <BusinessSection m={m} canEdit={canEdit} label={info.label} line={info.line} add={add} tabs={<RoomTabs module="business" items={sections.map((s) => ({ id: s.id, label: s.label }))} current={section} />}>
           {section === 'releases' ? (
             <div className="rm-overview">
               {m.releases.length ? (
@@ -972,7 +986,7 @@ export function BusinessPage({ tab }: { tab: W.TabState }) {
               ) : (
                 <EmptyState size="panel" icon="flag" title="No releases yet" line="Log each version with its day and what changed." action={{ label: 'Log a release', icon: 'plus', run: () => newRelease(m), disabled: !canEdit }} />
               )}
-              {m.releases.length > 1 && <WorkViews module="business" section="releases" made={businessSectionViews('releases')} records={records} />}
+              {m.releases.length > 1 && <WorkViews module="business" section="releases" pageTitle={info.label} made={businessSectionViews('releases')} records={records} />}
             </div>
           ) : section === 'customers' ? (
             <div className="rm-overview">
@@ -981,7 +995,7 @@ export function BusinessPage({ tab }: { tab: W.TabState }) {
                   <Tile key={st} icon="people" label={st} value={String(m.customers.filter((c) => c.status === st).length)} sub={st === 'Active' && m.monthly ? `${moneyWords(Math.round(m.monthly), m.currency)} a month` : st === 'Trial' ? 'trying it' : st === 'Churned' ? 'left' : ' '} />
                 ))}
               </div>
-              <WorkViews module="business" section="customers" made={businessSectionViews('customers')} records={records} />
+              <WorkViews module="business" section="customers" pageTitle={info.label} made={businessSectionViews('customers')} records={records} />
             </div>
           ) : section === 'campaigns' ? (
             <div className="rm-overview">
@@ -1009,7 +1023,7 @@ export function BusinessPage({ tab }: { tab: W.TabState }) {
                   </ul>
                 </Card>
               )}
-              <WorkViews module="business" section="campaigns" made={businessSectionViews('campaigns')} records={records} />
+              <WorkViews module="business" section="campaigns" pageTitle={info.label} made={businessSectionViews('campaigns')} records={records} />
             </div>
           ) : section === 'support' ? (
             <div className="rm-overview">

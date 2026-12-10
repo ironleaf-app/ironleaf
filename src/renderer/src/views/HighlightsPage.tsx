@@ -202,15 +202,18 @@ export function HighlightsPage() {
           stats={stats}
           lead={all?.length ? 'Everything you marked, in one place. Colours keep one meaning everywhere.' : 'Everything you mark in notes, PDFs, books and web clips gathers here.'}
           actions={
-            <button type="button" className="btn" onClick={() => void pick()} disabled={!canEdit}>
-              <Icon name="book" size={14} /> Bring in book highlights…
-            </button>
+            // 3.2: one way in — the empty card below carries it while there is nothing here.
+            all?.length ? (
+              <button type="button" className="btn" onClick={() => void pick()} disabled={!canEdit}>
+                <Icon name="book" size={14} /> Bring in book highlights…
+              </button>
+            ) : undefined
           }
         />
         {preview ? <BookImport preview={preview} onCancel={() => setPreview(null)} onDone={() => { setPreview(null); setTimeout(load, 400); }} /> : null}
         {all === null ? null : !all.length ? (
           <div className="card">
-            <PageEmpty icon="highlight" title="No highlights yet" line={<>Mark words in a note with ==two equals signs==, highlight a PDF, or bring in a Kindle or Kobo reader’s highlights.</>} action={canEdit ? { label: 'Bring in book highlights…', run: () => void pick() } : undefined} />
+            <PageEmpty icon="highlight" title="No highlights yet" line={<>Highlight words in a note, highlight a PDF, or bring in highlights from a Kindle or Kobo reader.</>} action={canEdit ? { label: 'Bring in book highlights…', run: () => void pick() } : undefined} />
           </div>
         ) : (
           <div className="wd-hl-body">

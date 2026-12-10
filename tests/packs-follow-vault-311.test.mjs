@@ -115,7 +115,8 @@ test('two PCs switching different packs at once both keep theirs (merged pack by
 
 test('PC A opens the vault: its packs go into the vault; a fresh PC B on the same vault has them on', async () => {
   const vault = dir('vault');
-  const a = await start(oldPc('office', { money: { on: true }, meetings: { on: true, off: ['minutes'] } }), 'office-id');
+  // 3.2: packs come in only for a vault this PC had opened before 3.1.1 (it has the vault's moved stamp).
+  const a = await start(oldPc('office', { money: { on: true }, meetings: { on: true, off: ['minutes'] } }, { vaults: { [LS.libraryKey(vault)]: new Date().toISOString() } }), 'office-id');
   await a.useVault(vault);
   assert.deepEqual(on(a.raw.prefs.modules), ['meetings', 'money']);
   assert.deepEqual(on(vaultPacks(vault)), ['meetings', 'money'], 'written into the vault');
@@ -134,12 +135,31 @@ test('a PC that already opened the vault before 3.1.1 still brings its packs in'
   assert.deepEqual(on(vaultPacks(vault)), ['money']);
 });
 
+// 3.2: a PC's frozen pre-3.1.1 list is brought in once, and only into vaults that PC had opened before; a vault made
+// later starts with no packs on, and a pack switched off in the vault stays off when the PC opens it again.
+test('a new vault takes no frozen pack list, and the list comes in only once', async () => {
+  const fresh = dir('vault-new');
+  const a = await start(oldPc('office', { money: { on: true } }), 'office-id');
+  await a.useVault(fresh);
+  assert.deepEqual(on(a.raw.prefs.modules), [], 'a vault made after the move gets nothing from the old list');
+  const old = dir('vault-old');
+  const data = oldPc('desk', { health: { on: true } }, { vaults: { [LS.libraryKey(old)]: new Date().toISOString() } });
+  const b = await start(data, 'desk-id');
+  await b.useVault(old);
+  assert.deepEqual(on(vaultPacks(old)), ['health'], 'brought into the vault it had opened before');
+  await b.update({ prefs: { modules: { ...b.raw.prefs.modules, health: { on: false } } } });
+  const b2 = await start(data, 'desk-id');
+  await b2.useVault(old);
+  assert.deepEqual(on(b2.raw.prefs.modules), [], 'switched off in the vault, it stays off');
+});
+
 test('a second PC’s different list adds to the vault’s; then the vault wins, and personal.json is left as it was', async () => {
   const vault = dir('vault');
-  const aData = oldPc('office', { money: { on: true }, meetings: { on: true } });
+  const known = { vaults: { [LS.libraryKey(vault)]: new Date().toISOString() } };
+  const aData = oldPc('office', { money: { on: true }, meetings: { on: true } }, known);
   const a = await start(aData, 'office-id');
   await a.useVault(vault);
-  const cData = oldPc('laptop', { systems: { on: true }, money: { on: true } });
+  const cData = oldPc('laptop', { systems: { on: true }, money: { on: true } }, known);
   const personalBefore = readFileSync(path.join(cData, 'personal.json'), 'utf8');
   const c = await start(cData, 'laptop-id');
   await c.useVault(vault);
@@ -196,7 +216,7 @@ test('a vault with no packs on shows none, never the last vault’s', async () =
 test('the old pack name comes in as its new one, and survives the next switch and a restart', async () => {
   const data = dir('old-name');
   const vault = dir('old-name-vault');
-  put(path.join(data, 'settings.json'), JSON.stringify({ recentVaults: [], model: null, dailyFolder: 'Daily', dailyFormat: 'YYYY-MM-DD', dailyTemplate: '', prefs: { modules: { family: { on: true } } }, moved: { personal: '2026-10-30T00:00:00Z' } }));
+  put(path.join(data, 'settings.json'), JSON.stringify({ recentVaults: [], model: null, dailyFolder: 'Daily', dailyFormat: 'YYYY-MM-DD', dailyTemplate: '', prefs: { modules: { family: { on: true } } }, moved: { personal: '2026-10-30T00:00:00Z', vaults: { [LS.libraryKey(vault)]: '2026-10-30T00:00:00Z' } } }));
   put(path.join(data, 'personal.json'), JSON.stringify({ neuralvault: 'personal', format: 1, keys: { modules: { value: { memories: { on: true } }, at: 500, by: 'office-id' } } }));
   let s = await start(data, 'office-id');
   await s.useVault(vault);

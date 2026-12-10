@@ -4,9 +4,9 @@
 // expenses added and taken out; papers kept; passports checked. The timeline and record views keep the previous
 // layout. One primary button per screen.
 
-import { BOOKING_KINDS, TRIP_PURPOSES, TRIP_STATUSES } from '../../../../../shared/personal-modules';
+import { BOOKING_KINDS, TRAVEL, TRIP_PURPOSES, TRIP_STATUSES } from '../../../../../shared/personal-modules';
 import { bookingWords, tripRangeShort, tripRangeWords, untilWords, type Booking, type Trip } from '../../../../../shared/travel';
-import { openMenu } from '../../../components/Menu';
+import { openMenu, openRoomMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
 import { openTour } from '../../../state/moduleFills';
@@ -18,6 +18,7 @@ import { dayText } from '../work/WorkShell';
 import { newBooking, newExpense, newTrip, openTrip, save, travelOptions, tripMenu, type TravelView } from '../personal/TravelPage';
 import { caller, fileName, Inline, money, plural } from '../personal/PersonalParts';
 import { PackReadState, AskFloat, HomeCard, Meter, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, Tick, trashRecord, useCanEdit, FULL_DETAILS_LABEL , EDIT_DETAILS_LABEL } from './W3b';
+import { RoomTabs } from '../pack87';
 import { RoomStart } from '../RoomStart';
 import { TAKE_OFF_BUTTON, deleteToBin, takeOffAria } from '../../../lib/removeWords';
 import { TripAlbums } from '../RoomLinks';
@@ -53,7 +54,7 @@ export function TravelOverview({ tab }: { tab: W.TabState }) {
   return (
     <PackPage label="Trips">
       <PackHead glyph="✈" tint="green" title="Trips" lead="Flights, stays, day plans, papers and spend against each budget."
-        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => newTrip(m)}>+ Plan a trip</button>}<MoreButton label="More for Trips" onOpen={(el) => openMenu(el, [
+        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => newTrip(m)}>+ Plan a trip</button>}<MoreButton label="More for Trips" onOpen={(el) => openRoomMenu(el, [
           { label: 'Timeline', icon: 'chart', run: () => openModule(MOD, 'timeline') },
           { label: 'Every booking', icon: 'receipt', run: () => openModule(MOD, 'itinerary') },
           { label: 'Every expense', icon: 'receipt', run: () => openModule(MOD, 'expenses') },
@@ -63,11 +64,14 @@ export function TravelOverview({ tab }: { tab: W.TabState }) {
           { separator: true },
           { label: FULL_DETAILS_LABEL, icon: 'history', run: () => openModule(MOD, 'classic') },
         ])} /></>} />
+      {/* 3.2: the room's parts as tabs under its header, the same shared strip every room uses. */}
+      <RoomTabs module="travel" items={TRAVEL.sections.map((s) => ({ id: s.id, label: s.label }))} current="overview" />
       {m && <PageProps facts={[
         ...(next ? [{ k: 'Next trip', v: `${next.name} · ${tripRangeShort(next) || next.phase}${next.daysTo !== null && next.daysTo > 0 ? ` · ${plural(next.daysTo, 'day')} to go` : ''}` }] : []),
         // No trips, no forecast (p15 packs-life, 4 Nov 2026, "empty states that say nothing go"): "$0 spent this
         // year" goes away with the trips it would count.
-        ...(m.trips.length ? [{ k: 'Forecast', v: `${money(m.thisYear, m.currency, false)} spent this year` }] : []),
+        // 3.2: the caption names what the number is.
+        ...(m.trips.length ? [{ k: 'Spent this year', v: money(m.thisYear, m.currency, false) }] : []),
       ]} />}
       {/* The fills line sits under the head when empty, as House's does (t254). */}
       {m && !m.trips.length && (
@@ -124,7 +128,8 @@ export function TravelOverview({ tab }: { tab: W.TabState }) {
         const pay = unpaid.filter((b) => b.booking);
         const book = unpaid.filter((b) => !b.booking);
         const left = !next.bookings.length ? '' : !unpaid.length ? ' · everything paid' : pay.length && book.length ? ` · ${pay.length} to pay, ${book.length} to book` : pay.length ? ` · ${plural(pay.length, 'booking')} to pay` : ` · ${plural(book.length, 'booking')} to book`;
-        const meta = !next.bookings.length ? 'No bookings yet' : unpaid.length ? unpaid.slice(0, 2).map((b) => (b.what || b.kind).toLowerCase()).join(' + ') : '';
+        // 3.2: booking names keep their case in the preview.
+        const meta = !next.bookings.length ? 'No bookings yet' : unpaid.length ? unpaid.slice(0, 2).map((b) => b.what || b.kind).join(' + ') : '';
         return <HomeCard pack="Trips" glyph="✈" tint="green" title={`${next.destination || next.name}${next.daysTo !== null && next.daysTo > 0 ? ` in ${plural(next.daysTo, 'day')}` : ''}${left}`} meta={meta} />;
       })()}
     </PackPage>
@@ -151,7 +156,8 @@ export function TripDetail({ path }: { path: string }) {
   return (
     <PackPage label={x.name}>
       <PackHead glyph="✈" tint="green" title={dates ? `${x.name} – ${dates}` : x.name} sharePath={x.path} lead={[x.destination, x.notes.split('\n')[0]].filter(Boolean).join('. ') || 'Its flights, hotels and plans, its documents and what it costs.'}
-        actions={<>{canEdit && <button type="button" className="btn pri" onClick={(e) => openMenu(e.currentTarget, BOOKING_KINDS.slice(0, 8).map((k) => ({ label: k, run: () => newBooking(x, k) })))}>Add a booking</button>}<MoreButton label={`More for ${x.name}`} onOpen={(el) => openMenu(el, [...tripMenu(x, m, canEdit), { label: 'Copy link', icon: 'link', run: copyLink }, { label: 'Add an expense…', icon: 'receipt', disabled: !canEdit, run: () => newExpense(x, m.today) }, { label: EDIT_DETAILS_LABEL, icon: 'table', run: () => openModule(MOD, `classic:trip:${encodeURIComponent(x.path)}`) }, { separator: true }, { label: deleteToBin('the trip'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(x.path).then((ok) => ok && openModule(MOD)) }])} /></>} />
+        actions={<>{canEdit && <button type="button" className="btn pri" onClick={(e) => openMenu(e.currentTarget, BOOKING_KINDS.slice(0, 8).map((k) => ({ label: k, run: () => newBooking(x, k) })))}>Add a booking</button>}</>}
+        menu={() => [...tripMenu(x, m, canEdit), { label: 'Copy link', icon: 'link', run: copyLink }, { label: 'Add an expense…', icon: 'receipt', disabled: !canEdit, run: () => newExpense(x, m.today) }, { label: EDIT_DETAILS_LABEL, icon: 'table', run: () => openModule(MOD, `classic:trip:${encodeURIComponent(x.path)}`) }, { separator: true }, { label: deleteToBin('the trip'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(x.path).then((ok) => ok && openModule(MOD)) }]} />
       <PageProps facts={[
         { k: 'Budget', v: x.budget !== null ? `${money(x.forecast, m.currency, false)} of ${money(x.budget, m.currency, false)}${x.left !== null && x.left < 0 ? ', over budget' : ''}` : `${money(x.forecast, m.currency, false)} forecast, no budget set` },
         { k: 'Bookings', v: <><span className="pill green">{done} done</span> <span className="pill amber">{x.bookings.length - done} to go</span></> },

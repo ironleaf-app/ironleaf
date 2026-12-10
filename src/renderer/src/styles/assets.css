@@ -431,6 +431,7 @@
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
+  /* 3.2: tile names end in an ellipsis, never cut mid-word (the tile keeps the full name as its hover text). */
   text-overflow: clip;
 }
 

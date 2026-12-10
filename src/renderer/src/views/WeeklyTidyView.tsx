@@ -28,6 +28,13 @@ const KIND_WORDS: Record<TidyLine['kind'], string> = {
 };
 
 const shortName = (p: string) => (p.split('/').pop() ?? p).replace(/\.md$/i, '');
+// A duplicate's Open names its folder too ("Trips/Shopping list"), so same-named cards open knowingly (3.2).
+const openName = (l: TidyLine) => {
+  if (l.kind !== 'duplicate') return shortName(l.paths[0]);
+  const base = shortName(l.paths[0]);
+  const dir = l.paths[0].includes('/') ? l.paths[0].slice(0, l.paths[0].lastIndexOf('/')) : '';
+  return dir ? `${dir}/${base}` : base;
+};
 
 function whenPrepared(at: number): string {
   const d = new Date(at);
@@ -179,7 +186,7 @@ export function WeeklyTidyView({ tab }: { tab: W.TabState }) {
                         <span className="tidy-detail">{l.detail}</span>
                         {!!l.paths.length && (
                           <button type="button" className="tidy-link" onClick={() => A.openPath(l.paths[0], { where: 'tab' })}>
-                            Open {shortName(l.paths[0])}
+                            Open {openName(l)}
                           </button>
                         )}
                         {l.status === 'failed' && l.words && <span className="tidy-failed">{l.words}</span>}

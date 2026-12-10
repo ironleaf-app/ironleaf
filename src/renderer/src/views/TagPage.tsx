@@ -106,8 +106,13 @@ export function TagPage({ tab }: { tab: W.TabState }) {
             total ? (
               <RoomStats
                 label={`What carries #${tag}`}
+                // 3.2: one tile says "1 note", never "1 Notes".
                 items={[
-                  ...page.groups.map((g) => ({ n: g.notes.length, label: g.label, tone: KIND_TONE[g.kind], run: () => goto(g.kind), title: `Go to the ${g.label.toLowerCase()}` })),
+                  ...page.groups.map((g) => {
+                    const one = TAG_KINDS.find((k) => k.id === g.kind)?.one ?? g.label;
+                    const words = g.notes.length === 1 ? one : g.label;
+                    return { n: g.notes.length, label: words, tone: KIND_TONE[g.kind], run: () => goto(g.kind), title: `Go to the ${words.toLowerCase()}` };
+                  }),
                   tagged.length ? { n: openTasks, label: openTasks === 1 ? 'Open task' : 'Open tasks', tone: KIND_TONE.task, run: () => goto('task'), title: 'Go to the tasks' } : null,
                 ]}
               />

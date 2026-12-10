@@ -305,7 +305,7 @@ function Overview({ m, canEdit }: { m: VehiclesView; canEdit: boolean }) {
         <Tile icon="car" label="Cars" value={String(live.length)} sub={[...new Set(live.map((v) => v.kind))].join(', ') || 'None yet'} onClick={() => openModule(MOD, 'vehicles')} />
         {reminders && <Tile icon="bell" label="Due soon" value={String(m.due.length)} sub={late ? `${late} overdue` : m.due.length ? `In the next ${plural(m.remindDays, 'day')}` : 'Nothing due'} tone={late ? 'bad' : m.due.length ? 'warn' : 'ok'} onClick={() => openModule(MOD, 'reminders')} />}
         {fuelOn && <Tile icon="fuel" label="Fuel this month" value={money(thisMonth, m.currency, false)} sub={`${money(spend, m.currency, false)} over 12 months`} onClick={() => openModule(MOD, 'fuel')} />}
-        {fuelOn && live.length === 1 && <Tile icon="chart" label="Fuel use" value={live[0].per100 !== null ? `${live[0].per100}` : ''} sub={live[0].per100 !== null ? `${live[0].unit}/100 km${live[0].trend && live[0].trend !== 'steady' ? `, ${live[0].trend === 'better' ? 'using less' : 'using more'}` : ''}` : 'After two full tanks'} onClick={() => openVehicle(live[0].path)} />}
+        {fuelOn && live.length === 1 && <Tile icon="chart" label="Fuel use" value={live[0].per100 !== null ? `${live[0].per100}` : '–'} sub={live[0].per100 !== null ? `${live[0].unit}/100 km${live[0].trend && live[0].trend !== 'steady' ? `, ${live[0].trend === 'better' ? 'using less' : 'using more'}` : ''}` : 'After two full tanks'} onClick={() => openVehicle(live[0].path)} />}
       </div>
       {(reminders || fuelOn) && (
         <div className="rm-cols">
@@ -632,8 +632,9 @@ export function VehiclesClassic({ tab }: { tab: W.TabState }) {
           <Icon name="fuel" size={14} /> Log a fill-up
         </button>
       )}
+      {/* 3.2: same words as the room banner's button. */}
       <button type="button" className="sv-tool nt-new" disabled={!canEdit} onClick={() => newVehicle()}>
-        <Icon name="plus" size={14} /> New vehicle
+        <Icon name="plus" size={14} /> Add a vehicle
       </button>
     </>
   );

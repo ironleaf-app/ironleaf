@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useLeaving } from '../lib/useLeaving';
 import { closeTours } from '../state/moduleFills';
 import { isEnterKey } from '../lib/enterKey';
+import { Icon } from './Icon';
 
 type Ask =
   | { kind: 'prompt'; title: string; message?: string; value: string; placeholder?: string; ok: string; select?: [number, number]; password?: boolean; resolve(v: string | null): void }
@@ -98,6 +99,9 @@ function FormBody({ ask }: { ask: Extract<Ask, { kind: 'form' }> }) {
       }}
     >
       <h2>{ask.title}</h2>
+      <button type="button" className="dialog-x" aria-label="Close" onClick={() => done(null)}>
+        <Icon name="close" size={14} />
+      </button>
       {ask.message && <div className="dialog-message">{ask.message}</div>}
       {ask.fields.map((f, i) => (
         <label key={f.id} className="dialog-field">
@@ -137,6 +141,9 @@ function MultilineBody({ ask }: { ask: Extract<Ask, { kind: 'multiline' }> }) {
   return (
     <>
       <h2>{ask.title}</h2>
+      <button type="button" className="dialog-x" aria-label="Close" onClick={() => done(null)}>
+        <Icon name="close" size={14} />
+      </button>
       {ask.message && <div className="dialog-message">{ask.message}</div>}
       <textarea ref={area} value={value} rows={8} placeholder={ask.placeholder} spellCheck onChange={(e) => setValue(e.target.value)} style={{ width: '100%', resize: 'vertical' }} />
       <div className="dialog-actions">
@@ -171,6 +178,9 @@ function ArrivalBody({ ask }: { ask: Extract<Ask, { kind: 'arrival' }> }) {
   return (
     <>
       <h2>Which project, and what is the next step?</h2>
+      <button type="button" className="dialog-x" aria-label="Close" onClick={() => done(null)}>
+        <Icon name="close" size={14} />
+      </button>
       <div className="dialog-message">
         {ask.title}
         {ask.from && <> · from {ask.from}</>}
@@ -231,6 +241,9 @@ function PromptBody({ ask }: { ask: Extract<Ask, { kind: 'prompt' }> }) {
   return (
     <>
       <h2>{ask.title}</h2>
+      <button type="button" className="dialog-x" aria-label="Close" onClick={() => done(null)}>
+        <Icon name="close" size={14} />
+      </button>
       {ask.message && <div className="dialog-message">{ask.message}</div>}
       <input
         ref={input}
@@ -268,8 +281,12 @@ export function DialogHost() {
   const held = useLeaving(ask);
   const show = held.value;
   const okRef = useRef<HTMLButtonElement>(null);
+  const dlgRef = useRef<HTMLDivElement>(null);
+  // 3.2: focus lands on the first useful control: the primary answer, else the first one.
   useEffect(() => {
-    if (ask && ask.kind !== 'prompt' && ask.kind !== 'form') okRef.current?.focus();
+    if (!ask || (ask.kind !== 'confirm' && ask.kind !== 'choose')) return;
+    if (okRef.current) okRef.current.focus();
+    else dlgRef.current?.querySelector<HTMLButtonElement>('.dialog-actions button')?.focus();
   }, [ask]);
   if (!show) return null;
   const cancel = () => {
@@ -286,6 +303,7 @@ export function DialogHost() {
   return (
     <div className="overlay nv-protected" data-nv-leaving={held.leaving ? 'true' : undefined} inert={held.leaving} onMouseDown={cancel}>
       <div
+        ref={dlgRef}
         className="dialog small"
         role="dialog"
         aria-modal="true"
@@ -308,6 +326,9 @@ export function DialogHost() {
         ) : show.kind === 'confirm' ? (
           <>
             <h2>{show.title}</h2>
+            <button type="button" className="dialog-x" aria-label="Close" onClick={cancel}>
+              <Icon name="close" size={14} />
+            </button>
             {show.message && <div className="dialog-message">{show.message}</div>}
             <div className="dialog-actions">
               <button className="button" onClick={cancel}>
@@ -325,6 +346,9 @@ export function DialogHost() {
         ) : (
           <>
             <h2>{show.title}</h2>
+            <button type="button" className="dialog-x" aria-label="Close" onClick={cancel}>
+              <Icon name="close" size={14} />
+            </button>
             {show.message && <div className="dialog-message">{show.message}</div>}
             <div className="dialog-actions">
               <button className="button" onClick={cancel}>

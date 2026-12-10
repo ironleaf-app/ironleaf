@@ -1,0 +1,58 @@
+/* 3.2 fixes (places): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+
+/* Item 2: the inbox names its loading, with skeleton rows, instead of sitting blank. */
+.app .ib32-loading { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-5); }
+.app .ib32-loading-words { font-size: var(--fs-small); color: var(--text-muted); }
+.app .ib32-skel { display: flex; flex-direction: column; gap: var(--space-2); }
+.app .ib32-skel > span { display: block; height: 2.75rem; border-radius: var(--r-3); background: var(--bg-soft); }
+
+/* Item 11: when the row is narrow the actions take their own line under the title, never squeezing it. */
+@container inbox-list (max-width: 960px) {
+  .app .w2a-ib { grid-template-columns: auto auto minmax(0, 1fr); }
+  .app .w2a-ib > .w2a-ib-actions { grid-column: 1 / -1; grid-row: auto; justify-content: flex-start; margin-left: 0; }
+}
+
+/* Item 118: one chip style in the inbox head; the row's bin icon only on hover or keyboard focus. */
+.app .ib31-head .nv-page-count {
+  height: auto;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: color-mix(in oklab, var(--accent) 80%, var(--text));
+  font-size: var(--fs-caption);
+  font-weight: 650;
+}
+.app .w2a-ib-card .w2a-ib-actions .btn.danger-text { opacity: 0; }
+.app .w2a-ib-card:hover .w2a-ib-actions .btn.danger-text,
+.app .w2a-ib-card:focus-within .w2a-ib-actions .btn.danger-text { opacity: 1; }
+
+/* Item 43: air between a result's title and its kind tag. */
+.app .sas-rowhead .sas-meaning { margin-left: var(--space-2); }
+
+/* Item 44: the palette list scrolls only when it must; every row keeps its icon slot. */
+.app .picker .picker-list { max-height: min(60vh, 30rem); overflow-y: auto; overscroll-behavior: contain; }
+.app .picker-row .picker-icon { flex: none; width: 1.25rem; text-align: center; }
+.app .picker-row:not(:has(.picker-icon)):not(:has(.picker-lead)) { padding-left: calc(var(--space-3) + 1.25rem + var(--space-3)); }
+
+/* Item 51: merge hints fold into one banner; the tag list takes the full height, so the page scrolls once. */
+.app .tm-list { max-height: none; overflow-y: visible; }
+.app .tm-similar-head { padding: var(--space-2) var(--space-3); border-radius: var(--r-3); background: var(--bg-soft); font-size: var(--fs-small); color: var(--text-muted); cursor: pointer; }
+
+/* Items 52 and 112: an empty properties line reads quiet and narrow, never a full-width tinted bar. */
+.app .note-fields.is-empty { display: block; }
+.app .note-fields.is-empty .note-fields-fold { background: none; border: 0; color: var(--text-faint); }
+
+/* Item 53: the Files head sits inset with the page, like other room heads. */
+.app .as-main > .nv-page-head.rm31-head { margin-left: var(--space-5); margin-right: var(--space-5); }
+
+/* Item 54: one compact empty state. */
+.app .w4b-bm-empty { max-width: 38rem; margin-inline: auto; padding: var(--space-4); }
+
+/* Item 121: Remove all sits with the list it empties, above it. */
+.app .bin-tools { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0; }
+
+/* Item 122: a lighter hand for the disabled Locked button. */
+.app .pv-gate .pv-go:disabled { background: var(--bg-soft); border-color: var(--border); color: var(--text-muted); box-shadow: none; opacity: 1; }
+
+/* 112: an empty bullet (a planning place not filled yet) reads as nothing in Reading, not as a lone dot. */
+.app .reading .markdown li:empty { display: none; }

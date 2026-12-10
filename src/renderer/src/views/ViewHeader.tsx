@@ -19,7 +19,7 @@ import { pathParts } from '../../../shared/paths';
 import { splitRowPath } from '../../../shared/system-tables';
 import { splitBillRow } from '../../../shared/bills-table';
 import { isPrivatePath } from '../../../shared/private';
-import { openPrivate, openSettings, revealInExplorer, titleOf } from '../state/actions';
+import { openPrivate, revealInExplorer, titleOf } from '../state/actions';
 import { rightShown, showSide, toggleSide, useFit } from '../state/fit';
 import { placeName } from '../state/tabSync';
 import { setWorkspace, useWorkspace } from '../state/layout';
@@ -180,15 +180,17 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName }: Prop
   const mod = moduleOfTab(tab);
   const info = mod ? moduleInfo(mod) : null;
   const part = tab.path && tab.path.includes('#') ? tab.path.slice(tab.path.indexOf('#') + 1) : '';
-  const packDetail = (() => {
+  // A pack's place (Room / Part / Record title), with whether the title came from a slug (3.2): a slug
+  // reads lower-case with dashes, and its crumb reads back in proper case through the sheet, never toUpperCase.
+  const packDetail = ((): { words: string; slug: boolean } | null => {
     if (!info) return null;
     if (!part || part === 'overview' || part === 'classic' || part.startsWith('classic:')) return null;
-    if (part === 'checkin') return "Today's check-in";
-    if (part === 'draft') return 'Review draft';
-    if (part === 'review') return 'Weekly look-back';
+    if (part === 'checkin') return { words: "Today's check-in", slug: false };
+    if (part === 'draft') return { words: 'Review draft', slug: false };
+    if (part === 'review') return { words: 'Weekly look-back', slug: false };
     const section = moduleById(info.id)?.sections.find(({ id }) => id === part);
-    if (section) return section.label;
-    if (part === 'settings') return 'Options';
+    if (section) return { words: section.label, slug: false };
+    if (part === 'settings') return { words: 'Options', slug: false };
     const m = /^([a-z]+):(.+)$/.exec(part);
     if (!m) return null;
     try {
@@ -196,25 +198,25 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName }: Prop
       const at = m[2].indexOf(':');
       if (at >= 0) {
         const label = decodeURIComponent(m[2].slice(at + 1));
-        if (label) return label;
+        if (label) return { words: label, slug: false };
       }
       const key = at < 0 ? m[2] : m[2].slice(0, at);
       const row = splitRowPath(decodeURIComponent(key));
-      if (row) return row.slug.split('-').join(' ');
+      if (row) return { words: row.slug.split('-').join(' '), slug: true };
       const bill = splitBillRow(decodeURIComponent(key));
-      if (bill) return bill.slug.split('-').join(' ');
-      return titleOf(decodeURIComponent(key)) || null;
+      if (bill) return { words: bill.slug.split('-').join(' '), slug: true };
+      const name = titleOf(decodeURIComponent(key));
+      return name ? { words: name, slug: false } : null;
     } catch {
       return null;
     }
   })();
+  // A pack's crumb names where the page sits (Room / Part / Record), never the settings group it was
+  // switched on in (3.2): Meetings reads "Meetings", its calendar "Meetings / Calendar".
   const crumbNode = crumb ?? (info ? (
     <Crumbs
-      trail={[
-        { key: 'packs', label: 'Pack settings', onClick: () => openSettings('packs', 'current', info.name) },
-        ...(packDetail ? [{ key: 'pack', label: info.name, onClick: () => openModule(mod!) }] : []),
-      ]}
-      here={<b>{packDetail ?? info.name}</b>}
+      trail={packDetail ? [{ key: 'pack', label: info.name, onClick: () => openModule(mod!) }] : []}
+      here={<b className={packDetail?.slug ? 'crumb-proper' : undefined}>{packDetail?.words ?? info.name}</b>}
     />
   ) : (
     <Crumbs

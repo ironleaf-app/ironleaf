@@ -6,6 +6,22 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.2.0 — 2026-12-10
+
+- A finish pass over every page: about 170 faults fixed, found by going through the whole app in light and dark, on small and very wide windows.
+- Tasks: Late, This week and Done now filter the Board, and the counts agree with each other.
+- With a side panel open, Today, Tasks, Notes and projects keep their tiles, filters and columns inside the page.
+- Notes: wide tables scroll inside the text, dates and status words stay whole, the hover preview is one card, and linked mentions stay inside their list.
+- Calendar: Month matches Week and Day, and meeting names wrap instead of being cut mid-word.
+- Projects: the Portfolio board is easier to follow, timeline labels stay readable, and weekly tidy lists each duplicate once.
+- Meetings: each action shows once.
+- Rooms: one design throughout, with the same tabs, headings and menus in every room. Record values and table columns are no longer cut off, and the numbers fit their tiles.
+- Job applications and contacts are laid out properly, and an empty vault's Family calendar note opens.
+- Settings search lists only what matches, and version history lines wrap in full.
+- Present as slides no longer opens to a blank page, and a note in its own window uses the window's width.
+- Small text is easier to read, search marks and badges have room around their words, and a mouse click leaves no outline behind.
+- A pack list kept on a computer comes into a vault once, and never into vaults made later.
+
 ## 3.1.3 — 2026-12-10
 
 - A project's Overview keeps even columns when a side panel opens or the window narrows. Before, one column could take the whole width and squeeze the others to a letter a line.

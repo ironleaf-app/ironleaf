@@ -137,7 +137,8 @@ test('F-B15 primary page buttons are icon + label, never a text +', () => {
 
 test('F-B16 clipped names carry their full words on title=', () => {
   const picker = read('src/renderer/src/components/Picker.tsx');
-  assert.ok(picker.includes('title={typeof item.label === \'string\' ? item.label : undefined}'), 'picker rows');
+  // 3.2 (10 Dec 2026): the row's hover carries its words too, after the name.
+  assert.ok(picker.includes("title={typeof item.label === 'string' ? (item.detail ? `${item.label} — ${item.detail}` : item.label) : undefined}"), 'picker rows');
   const search = read('src/renderer/src/components/SearchView.tsx');
   assert.ok(search.includes('title={on ? `${title}: ${label}` : title}'), 'search filters name their value');
   assert.ok(search.includes('title={`${plainLine(s.text, s.ranges).text} (line ${s.line + 1})`}'), 'snippets tooltip their line');

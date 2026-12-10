@@ -40,7 +40,6 @@ export function AbilitiesPage() {
         <PageHead className="rm31-head rm-abilities"
           icon="sparkle"
           title="What Ironleaf can do"
-          count={ABILITIES.length}
           stats={!query ? (
             <RoomStats
               label="What Ironleaf can do at a glance"

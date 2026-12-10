@@ -990,13 +990,12 @@ function ElsewhereRow({ ctx, action: a }: { ctx: TabsCtx; action: HubAction }) {
   );
 }
 
-/** A date gone by asks on its own row, answered in one click (13 Nov 2026, the picture: the nudge had no row to
- *  answer it, only "Past 2"). */
+/** A date gone by answers on its own row, in one click (the top line asks once, so the row keeps only the
+ *  two small answers; 3.2: they stay quiet until the row is hovered or has the keys). */
 function WentByAsk({ index, today, detail }: { index: number; today: number; detail: string }) {
   const line = useLine('dates');
   return (
     <span className="pj-ask" title={detail}>
-      <span className="pj-ask-q">Did it happen?</span>
       <button type="button" className="btn quiet pj-ask-btn" onClick={(e) => (e.stopPropagation(), void line.change(index, { status: 'Happened' }))}>It happened</button>
       <button type="button" className="btn quiet pj-ask-btn" onClick={(e) => (e.stopPropagation(), void line.change(index, { when: isoDay(today) }))}>Not yet</button>
     </span>
@@ -1024,7 +1023,7 @@ function KeyDateRow({ ctx, m, wentBy }: { ctx: TabsCtx; m: HubMilestone; wentBy?
           <Words text={m.what} from={ctx.path} />
         </Inline>
       </span>
-      {wentBy !== undefined && <span className="tag is-plain is-attention" title={`${wentBy}. Open it to confirm.`}>Went by</span>}
+      {wentBy !== undefined && <span className="tag is-plain is-attention" title={`${wentBy}. Open it to confirm.`}>Past</span>}
       {wentBy !== undefined && canEdit && <WentByAsk index={index} today={today} detail={wentBy} />}
       <RowActions>
         <RowAction icon="trash" title="Remove this date" danger onClick={() => void line.remove(index)} />
@@ -1877,12 +1876,12 @@ function OvNextRow({ ctx, action: a }: { ctx: TabsCtx; action: HubAction }) {
 function OvDateRow({ ctx, m, wentBy }: { ctx: TabsCtx; m: HubMilestone; wentBy?: string }) {
   const { canEdit } = useEditor();
   const index = m.ref.kind === 'date' ? (m.ref as { index: number }).index : -1;
-  // 3.1.1 (10 Dec 2026, the screenshot: some rows put day, words and "Went by" on one line, others stacked, and
-  // the question floated at a different offset each time): one anatomy. The day in its fixed column with "Went by"
+  // 3.1.1 (10 Dec 2026, the screenshot: some rows put day, words and "Past" on one line, others stacked, and
+  // the question floated at a different offset each time): one anatomy. The day in its fixed column with "Past"
   // under it; the words; a gone-by date's question and answers always on the line under the words.
   const ask = wentBy !== undefined;
   return (
-    <OvDated day={m.day === undefined ? '' : m.day === ctx.today ? 'Today' : shortDay(m.day, ctx.today)} mark={ask ? <span className="tag is-plain is-attention" title={`${wentBy}. Open it to confirm.`}>Went by</span> : undefined} sub={ask && canEdit && index >= 0 ? <WentByAsk index={index} today={ctx.today} detail={wentBy!} /> : undefined}>
+    <OvDated day={m.day === undefined ? '' : m.day === ctx.today ? 'Today' : shortDay(m.day, ctx.today)} mark={ask ? <span className="tag is-plain is-attention" title={`${wentBy}. Open it to confirm.`}>Past</span> : undefined} sub={ask && canEdit && index >= 0 ? <WentByAsk index={index} today={ctx.today} detail={wentBy!} /> : undefined}>
       <button type="button" className="t pj-ov-open" onClick={ctx.go(m.ref, m.what)} title={plain(m.what)}>
         {plain(m.what)}
       </button>

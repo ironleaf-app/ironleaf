@@ -290,6 +290,17 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
           </EditorContext.Provider>
           {/* Each a way in (3.1 links): the last meeting itself, the next one, and an organisation's people. */}
           {card.lastContact ? (card.lastContact.id ? <button type="button" className="pill slate" title="Open it (Ctrl+click: in a new tab)" onClick={(e) => peek({ id: card.lastContact!.id! }, { where: A.whereOf(e) })}>Last met {dayWords(card.lastContact.date)}</button> : <span className="pill slate" title="From your meetings with them.">Last met {dayWords(card.lastContact.date)}</span>) : null}
+          {/* 3.2: what is open either way rides in the head too, as the People list's signals do, opening Promises. */}
+          {card.youOwe > 0 && (
+            <button type="button" className="pill slate" title="What you owe them" onClick={() => openTab('promises', { push: true })}>
+              You owe {card.youOwe}
+            </button>
+          )}
+          {card.owesYou > 0 && (
+            <button type="button" className="pill slate" title="What they owe you" onClick={() => openTab('promises', { push: true })}>
+              Owes you {card.owesYou}
+            </button>
+          )}
           {/* 3.1 wave C: how often to keep in touch (views/today/KeepInTouch.tsx); Today nudges past it. */}
           {card.type === 'person' && card.path ? <KeepInTouchPill path={card.path} name={card.name} /> : null}
           {card.nextMeeting?.date ? (card.nextMeeting.path ? <button type="button" className="pill blue" title="Open the meeting (Ctrl+click: in a new tab)" onClick={(e) => A.openMeeting(card.nextMeeting!.path!, A.whereOf(e))}>{nextMeetingWords(card.nextMeeting.date, today)}</button> : <span className="pill blue" title="Your next meeting with them.">{nextMeetingWords(card.nextMeeting.date, today)}</span>) : null}

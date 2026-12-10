@@ -176,8 +176,9 @@ export function BookmarksPage() {
       <div className="w4b-bm-page has-split">
         {/* The one page head (8.7 wave 2 round 3). */}
         <PageHead className="rm31-head rm-bookmarks" icon="bookmark" stats={items.length ? <RoomStats label="Bookmarks at a glance" items={[{ n: kept.filter((b) => b.type !== 'group').length, label: 'Kept', tone: 'due' }, { n: items.filter((b) => b.type === 'group').length, label: 'Groups', tone: 'meet' }, { n: kept.filter((b) => b.type === 'search').length, label: 'Searches', tone: 'wait' }]} /> : undefined} title="Bookmarks" lead={items.length ? 'Notes, files and searches kept to hand. Drag to put them in order.' : 'Notes, files and searches kept to hand.'} />
+        {/* 3.2: one compact empty state; the "Bookmark anything" card below said it twice. */}
         {items.length === 0 ? (
-          <div className="card" style={{ marginTop: 14 }}>
+          <div className="card w4b-bm-empty">
             <PageEmpty icon="bookmark" title="No bookmarks yet" line="Bookmark a page from its ⋯ menu, or drag notes here." action={canEdit ? { label: 'Bookmark the open note', run: () => { const p = A.activePath(); if (p) addBookmark({ type: 'file', path: p }); else toast('Open a note first, then bookmark it.'); } } : undefined} />
           </div>
         ) : (
@@ -231,15 +232,6 @@ export function BookmarksPage() {
               return path ? <RecordDetail refTo={{ path }} /> : null;
             })()}
           />
-        )}
-        {items.length === 0 && (
-          <div className="card w4b-bm-foot">
-            <span className="gtile sm slate" aria-hidden="true"><Icon name="star" size={15} /></span>
-            <div>
-              <div className="t">Bookmark anything</div>
-              <div className="s">Bookmark a page from its ⋯ menu and it waits for you here.</div>
-            </div>
-          </div>
         )}
       </div>
     </div>

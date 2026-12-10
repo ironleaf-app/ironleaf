@@ -174,7 +174,8 @@ export function HoverHost({ onOpen }: { onOpen(target: string, from: string | un
       }}
     >
       <div className="hover-head">
-        <button className="hover-title" title="Open (Ctrl+click: in a new tab)" onClick={(e) => open(e.ctrlKey || e.metaKey)}>
+        {/* 3.2: the name clips whole with the full name on hover, never cut mid-word with nothing to read. */}
+        <button className="hover-title" title={`${title}: open (Ctrl+click: in a new tab)`} aria-label={`Open ${title} (Ctrl+click: in a new tab)`} onClick={(e) => open(e.ctrlKey || e.metaKey)}>
           {title}
         </button>
         {found && (

@@ -1,0 +1,84 @@
+/* 3.2 fixes (day): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+
+/* ── Tasks head and board answer the main area's own width (chat open narrows it while the window stays wide) ── */
+
+/* 3.2: the head tiles wrap under the title instead of running past the right edge with the side panel open. */
+@container frame (max-width: 1100px) {
+  .app .vpage.wide > .w2a-head.tk31-head { grid-template-columns: minmax(0, 1fr); }
+  .app .tk31-pulse { grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+}
+
+/* 3.2: board columns stay readable — capped on ultrawide, stacked when the main area is narrow. */
+.app .tb-board { grid-template-columns: repeat(var(--tb-cols, 3), minmax(min(15rem, 100%), 26rem)); }
+@container frame (max-width: 700px) {
+  .app .tb-board { grid-template-columns: minmax(0, 1fr); overflow-x: visible; }
+}
+
+/* 3.2: the Filters panel is one row of compact dropdowns, never full-width rows down the page. */
+.app .tk31-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.app .tk31-filters .select { width: auto; max-width: 100%; }
+
+/* ── Today hero: greeting, tiles and calendar start at the top at every width ── */
+
+/* 3.2: a tall open month leaves no empty band between the buttons and the tiles, and the calendar sits at the
+   top right instead of dropping to the bottom right. */
+.app .td-view .td-inner.tklist > .td-head.nv-today-head { align-items: start; }
+.app .td-view .td-inner.tklist > .td-head.nv-today-head > .td-pulse { align-content: start; }
+.app .td-view .td-head.nv-today-head .td-brief-week { align-self: start; }
+/* 3.2: with the side panel open the pulse wraps under the greeting in fewer tiles per row, and the labels
+   never break mid-word. */
+@container today (max-width: 1180px) {
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+  .app .td-view .td-inner.tklist > .td-head.nv-today-head > .td-pulse { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+}
+.app .td-pulse-label { white-space: nowrap; }
+
+/* ── Task rows use the full width up to the date ── */
+
+/* 3.2: a row with no owner or no day gives the empty track back, so the title stops wrapping early while the
+   date's column stands empty. */
+.app :is(.trow.tkrow, .td-row.tkrow, .mt-row.tkrow):has(> .tkrow-who.is-empty) { --who-w: 0; }
+.app :is(.trow.tkrow, .td-row.tkrow, .mt-row.tkrow):has(> .tkrow-when.is-empty) { --when-w: 0; }
+
+/* ── A picked day fills the width, and carries one highlight ── */
+
+/* 3.2: Due that day and That day in your notes run full width, or two across when there is room. */
+.app .th-other-day { max-width: none; }
+@container today (min-width: 900px) {
+  .app .th-other-day { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+}
+/* 3.2: the picked day carries one highlight — its number, never a box inside a box. */
+.app .th-strip .th-day.is-selected { background: transparent; }
+
+/* ── More for today and the foot ── */
+
+/* 3.2: the foot lines up with the card edges, so its chevron sits under the cards' chevrons. */
+.app .td-foot { padding-inline: var(--space-3); }
+
+/* ── Ultrawide caps ── */
+
+/* 3.2: on ultrawide the empty Inbox caps its width instead of stretching across the screen. */
+@container frame (min-width: 2200px) {
+  .app .vpage.wide.has-split > .nv-empty.is-page { max-width: 48rem; }
+}
+
+/* ── Meetings calendar Month: one plain switcher row over the month's own bar ── */
+
+/* 3.2: in Month the mode switcher is a plain row, never a second header band over the month's own date bar. */
+.app .w2b-calmain > .cal > .monthbar.is-month { border-bottom: 0; padding-inline: 0; }
+
+/* 3.2: an empty day's line and its New meeting button stack with room, as empty states do. */
+.app .w2b-dayempty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+
+/* DAY-022 / RM-020 (item 41): month chips cut mid-word. A chip's words wrap to a second line at a space and stop
+   at whole lines, so a name is never cut inside a word in a normal cell; the full title stays on hover. */
+.app .ws-cal-item { align-items: flex-start; }
+.app .ws-cal-item .ws-cal-icon { margin-block-start: var(--space-0); }
+.app .ws-cal-item .ws-cal-words {
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.3;
+  max-height: calc(2lh);
+  overflow: hidden;
+  text-overflow: clip;
+}

@@ -13,10 +13,12 @@ const KIND_ICON: Record<StoryKind, IconName> = { wrote: 'pencil', met: 'people',
 
 const where = (e: { ctrlKey?: boolean; metaKey?: boolean }) => (e.ctrlKey || e.metaKey ? 'tab' : 'current');
 
+// 3.2: the same time words as the rest of the app ("10:39 am", never "10:39am").
 const timeOf = (item: StoryItem): string => {
   if (item.at !== undefined) {
     const d = new Date(item.at);
-    return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '').toLowerCase();
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
   }
   return item.time ?? '';
 };
@@ -93,9 +95,9 @@ export function DayStory({ iso, inNote }: { iso: string; inNote?: boolean }) {
                 type="button"
                 className="ds-open"
                 title={`Open ${item.title}`}
+                aria-label={`${STORY_WORDS[item.kind].label}: ${item.kind === 'ticked' && item.words ? `${item.words} in ${item.title}` : item.title}`}
                 onClick={(e) => A.openPath(item.path, { where: where(e), ...(item.line !== undefined ? { line: item.line } : {}) })}
               >
-                <span className="ds-verb">{STORY_WORDS[item.kind].label}</span>
                 {item.kind === 'ticked' ? (
                   <>
                     <span className="ds-what is-task">{item.words}</span>

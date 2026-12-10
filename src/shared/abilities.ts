@@ -156,7 +156,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'voice-note', group: 'capture', title: 'Voice notes', words: 'Record while you type; each line marks its moment to play back.', target: cmd('voice-note') },
   { id: 'pop-out', group: 'write', title: 'Pop-out windows', words: 'Any note or page in its own window, back after a restart.', target: cmd('pop-out') },
   /* end wave C */
-  { id: 'import-apps', group: 'capture', title: 'Import from other apps', words: 'Notion, Evernote, Google Keep, Readwise, Logseq and Roam.', target: cmd('import') },
+  { id: 'import-apps', group: 'capture', title: 'Import from other apps', words: 'Exports from popular note, outliner and read-later apps, with a repeat import that makes no copies.', target: cmd('import') },
   { id: 'import-csv', group: 'capture', title: 'Import spreadsheets', words: 'Each row a note, with a table of them.', target: cmd('import-csv') },
   { id: 'open-pc-file', group: 'capture', title: 'Open files from the PC', words: 'Markdown files from anywhere, opened where they sit.', target: cmd('open-file') },
   /* wave D */

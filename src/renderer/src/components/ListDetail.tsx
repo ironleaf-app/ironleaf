@@ -149,6 +149,8 @@ export function RecordDetail({ refTo, actions, empty, onOpen, extra }: { refTo: 
   const facts = record.facts.filter((f) => f.value && f.key !== 'title').slice(0, 8);
   const groups = (shown?.groups ?? []).filter((g) => g.items.length);
   const reading = leadPath ? readingBody(body, record.title) : '';
+  // 3.2: connections with nothing in them fold under the detail instead of standing as their own tall pane.
+  const showContext = !!slot && groups.length > 0;
   const groupList =
     groups.length > 0 ? (
       <div className="nv-detail-groups">
@@ -184,17 +186,17 @@ export function RecordDetail({ refTo, actions, empty, onOpen, extra }: { refTo: 
           ))}
         </dl>
       )}
-      {!slot && groupList}
+      {!showContext && groupList}
       {reading ? (
         <ReadingView className="nv-detail-read" text={reading} path={leadPath!} interactive={false} onOpenLink={(target, newTab) => void A.openLink(target, leadPath!, newTab ? 'tab' : 'current')} onOpenTag={(tag) => A.openTag(tag, A.whereNow())} />
       ) : null}
       {extra}
-      {!slot && !groupList && !reading && !extra && <p className="nv-detail-quiet">Nothing connected to it yet.</p>}
-      {slot &&
+      {!groupList && !reading && !extra && <p className="nv-detail-quiet">Nothing connected to it yet.</p>}
+      {showContext && slot &&
         createPortal(
           <div className="nv-context">
             <h3 className="nv-context-head">What it connects to</h3>
-            {groupList ?? <p className="nv-detail-quiet">Nothing connected to it yet.</p>}
+            {groupList}
           </div>,
           slot,
         )}
@@ -207,7 +209,12 @@ export function RecordDetail({ refTo, actions, empty, onOpen, extra }: { refTo: 
 export function readingBody(text: string, title: string): string {
   let body = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
   const h = /^\s*#\s+(.+?)\s*(?:\r?\n|$)/.exec(body);
-  if (h && h[1].trim().toLowerCase() === title.trim().toLowerCase()) body = body.slice(h[0].length);
+  // 3.2: a file stub for a title ('the-long-email-from-the-bank-about-…'): when the first heading says the same
+  // words and runs on, the heading reads once, under the head, never twice. Deaf to case and marks, and only for
+  // a long stub, so a short shared word never hides a heading.
+  const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const stubCovers = (t: string, w: string): boolean => bare(t).length >= 20 && bare(w).length > bare(t).length && bare(w).startsWith(bare(t));
+  if (h && (h[1].trim().toLowerCase() === title.trim().toLowerCase() || stubCovers(title, h[1]))) body = body.slice(h[0].length);
   return body.trim() ? body : '';
 }
 

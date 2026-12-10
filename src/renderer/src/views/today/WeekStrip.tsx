@@ -69,10 +69,15 @@ export function WeekStrip({ selected, today, marks, open, onOpen, onSelect }: We
             Today
           </button>
         )}
-        <button className="th-pill-btn quiet" aria-expanded={open} onClick={() => onOpen(!open)} title={open ? 'Just this week' : 'The whole month'}>
-          {open ? 'Week' : 'Month'}
-          <Icon name={open ? 'collapse' : 'expand'} size={12} />
-        </button>
+        {/* Week or Month as two options (3.2: one button naming the other read as the state it was in). */}
+        <span className="seg" role="radiogroup" aria-label="Week or month">
+          <button type="button" role="radio" aria-checked={!open} className={!open ? 'on' : ''} onClick={() => onOpen(false)} title="Just this week">
+            Week
+          </button>
+          <button type="button" role="radio" aria-checked={open} className={open ? 'on' : ''} onClick={() => onOpen(true)} title="The whole month">
+            Month
+          </button>
+        </span>
       </header>
       {open && (
         <div className="th-dow-row" aria-hidden="true">

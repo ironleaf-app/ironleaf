@@ -381,7 +381,8 @@ export function newMeetingText(m: MeetingInput & { fileBase?: string }): string 
     ...(m.where ? [`where: ${yamlWords(m.where)}`] : []),
   ];
   const agenda = [...(m.agenda ?? []), ...(m.carried ?? [])].map((a) => a.trim()).filter(Boolean);
-  return `---\n${front.join('\n')}\n---\n## Agenda\n\n${agenda.length ? agenda.map((a) => `- [ ] ${a}`).join('\n') : '- [ ] '}\n\n## Notes\n\n\n## Decisions\n\n\n## Questions\n\n\n## Actions\n\n`;
+  // 3.2: an empty agenda starts empty, never with a lone tick box under its heading.
+  return `---\n${front.join('\n')}\n---\n## Agenda\n\n${agenda.length ? `${agenda.map((a) => `- [ ] ${a}`).join('\n')}\n\n` : '\n'}## Notes\n\n\n## Decisions\n\n\n## Questions\n\n\n## Actions\n\n`;
 }
 
 /** The note with a line added at the end of a section (made, before Actions or at the end, when it isn't there). */

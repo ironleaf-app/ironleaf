@@ -49,6 +49,8 @@ function measurer(): (label: string, depth: number) => number {
 export function MindMapView({ path, title, text, onJump }: Props) {
   const [folded, setFolded] = useState<Set<number>>(() => new Set());
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
+  // 3.2: set once the person moves the map themselves, so a later resize never drags it from under them.
+  const touched = useRef(false);
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
   const tree = useMemo(() => mindTree(text, title), [text, title]);
@@ -69,16 +71,32 @@ export function MindMapView({ path, title, text, onJump }: Props) {
   }, [placed]);
 
   const fit = () => {
+    touched.current = false;
     const el = box.current;
     if (!el) return;
     const w = el.clientWidth;
     const h = el.clientHeight;
+    if (!w || !h) return;
     const k = Math.min(1.6, Math.max(0.3, Math.min((w - 80) / (bounds.x1 - bounds.x0 + 48), (h - 120) / (bounds.y1 - bounds.y0 + 48))));
     setView({ k, x: w / 2 - ((bounds.x0 + bounds.x1) / 2) * k, y: h / 2 + 20 - ((bounds.y0 + bounds.y1) / 2) * k });
   };
-  // Fitted when it opens and when the note's shape changes.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(fit, [tree]);
+  // Fitted when it opens and when the note's shape changes, after paint so the canvas holds its size.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => fit());
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tree]);
+  // 3.2: a resize refits a map nobody moved yet, so the map always fills its canvas, however it opened.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (!touched.current) fit();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeMindMap();
@@ -101,7 +119,9 @@ export function MindMapView({ path, title, text, onJump }: Props) {
     };
   }, []);
 
-  const zoomBy = (f: number, cx?: number, cy?: number) =>
+  const zoomBy = (f: number, cx?: number, cy?: number) => {
+    // 3.2: the person's own zoom and pan stand; a later resize leaves them alone.
+    touched.current = true;
     setView((v) => {
       const el = box.current;
       const px = cx ?? (el ? el.clientWidth / 2 : 0);
@@ -109,6 +129,7 @@ export function MindMapView({ path, title, text, onJump }: Props) {
       const k = Math.min(2.5, Math.max(0.2, v.k * f));
       return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k };
     });
+  };
   const wheel = (e: RWheelEvent) => {
     const r = box.current!.getBoundingClientRect();
     zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
@@ -122,6 +143,7 @@ export function MindMapView({ path, title, text, onJump }: Props) {
     const d = drag.current;
     if (!d) return;
     d.moved = true;
+    touched.current = true;
     setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
   };
   const up = () => {

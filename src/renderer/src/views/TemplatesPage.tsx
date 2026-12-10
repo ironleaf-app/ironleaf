@@ -16,7 +16,6 @@ import { PageEmpty, PageLoading, RowsSkeleton } from '../components/PageStates';
 import { openMenu } from '../components/Menu';
 import { VarWords } from '../components/TemplateVar';
 import { PROJECT_ICONS, startsWith } from '../components/NewProjectDialog';
-import { RoomStats, type RoomTone } from '../components/RoomStats';
 import { renderMarkdown } from '../lib/markdownRender';
 import { isDailyTemplate } from '../lib/templateIdentity';
 import * as A from '../state/actions';
@@ -64,7 +63,8 @@ function previewText(t: TemplateInfo, opts: { dateFormat: string; timeFormat: st
   return { body, props };
 }
 
-const TEMPLATE_TONE: Record<TemplateGroup, RoomTone> = { notes: 'note', projects: 'ok', docs: 'meet', reports: 'wait' };
+/* 3.2: one set of filters only (the chips below). The header keeps no tiles: the same counts lit in
+   two colours read as two filters disagreeing. */
 
 /** The notes made from a template (3.1 links, #25): each names it in its `made_from`, so the template leads to them. */
 function MadeFrom({ path }: { path: string }) {
@@ -129,7 +129,7 @@ function Row({ t, reportable, onUse, onPreview, onEdit, onReport }: { t: Templat
         </span>
       </span>
       <span className="w4b-tp-ctl">
-        {usable && (
+        {usable ? (
           <button
             className="btn"
             style={{ height: 32 }}
@@ -140,6 +140,12 @@ function Row({ t, reportable, onUse, onPreview, onEdit, onReport }: { t: Templat
             }}
           >
             Use
+          </button>
+        ) : (
+          // 3.2: a report is a layout a report follows, made nowhere here: the slot keeps a quiet word for it,
+          // so its row lines up with the rest and the ⋯ sits in the same place.
+          <button className="btn" style={{ height: 32 }} tabIndex={-1} disabled title="A report follows this layout when it is made. Edit the template to change it.">
+            Used by reports
           </button>
         )}
         <button
@@ -307,15 +313,6 @@ explains the obvious. The how-to stays. */}
         <PageHead
           className="rm31-head rm-templates"
           icon="template"
-          stats={templates.length ? (
-            // A kind's tile shows your templates of that kind (final2, 10 Dec 2026: pressed while the Gallery showed, it
-            // changed a filter the Gallery does not read, so nothing happened). It shows when its filter is on (3.1.1, 10 Dec
-            // 2026): with every template one kind, pressing it changed no row and the tile gave no sign it had taken.
-            <RoomStats
-              label="Templates by kind"
-              items={GROUPS.filter((g) => counts[g.id] > 0).map((g) => ({ n: counts[g.id], label: g.label, tone: TEMPLATE_TONE[g.id], pressed: mode === 'yours' && filter === g.id, run: () => (mode === 'yours' ? setFilter(filter === g.id ? 'all' : g.id) : (setMode('yours'), setFilter(g.id))), title: `Show ${g.label.toLowerCase()} templates` }))}
-            />
-          ) : undefined}
           title="Templates"
           lead="Use one with “New note from a template”, or type / then Template inside a note."
           actions={(

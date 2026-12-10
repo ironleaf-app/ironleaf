@@ -104,13 +104,13 @@ test('people filters keep the caller card shape, so the list keeps its area and 
 
 test('the notes list wears the kit and the rail, and keeps every way in and out', () => {
   const page = read('src/renderer/src/views/NotesPage.tsx');
-  for (const bit of ['w2b-folders', 'className={`frow', 'frow sub', 'className="chips"', '<ListFind id="notes"', 'gtile xs', 'folderChoices(rows)', 'shortWhen(r.mtime)', 'Show as a table', 'Open today’s note', 'New {kind'] ) assert.ok(page.includes(bit), `notes ${bit}`);
+  for (const bit of ['w2b-folders', 'className={`frow', 'frow sub', 'className="chips"', '<ListFind id="notes"', 'gtile xs', 'folderChoices(rows)', 'shortWhen(when)', 'Show as a table', 'Open today’s note', 'New {kind'] ) assert.ok(page.includes(bit), `notes ${bit}`);
   assert.ok(page.includes("openTypePage('note', 'tab', { asTable: true })"), 'the table stays one menu row away');
 });
 
 test('a daily note reads its day in words, says where filings land, and reaches yesterday', () => {
   const head = read('src/renderer/src/views/note/DailyHead.tsx');
-  for (const bit of ['Daily note', 'dailyPageTitle', 'captureNoProject', "section: 'capture'", 'Your choice, kept', 'w2b-keep']) assert.ok(head.includes(bit), `daily head ${bit}`);
+  for (const bit of ['Daily note', 'dailyPageTitle', 'captureNoProject', "section: 'capture'", 'Captures with no project', 'w2b-keep']) assert.ok(head.includes(bit), `daily head ${bit}`);
   const view = read('src/renderer/src/views/NoteView.tsx');
   assert.ok(view.includes('DailyHead') && view.includes('dailyWords'), 'the note shows it for daily notes');
   // 5 Nov 2026, the clean header: yesterday and tomorrow run from the note's ⋯ menu, not the bar.
