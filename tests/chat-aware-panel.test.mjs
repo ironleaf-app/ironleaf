@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 const require = createRequire(import.meta.url);
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(', ');
@@ -17,7 +18,6 @@ process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1,localhost'].filter(Bool
 const root = path.join(import.meta.dirname, '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 const stylesheets = () => {
   const order = [...read('src/renderer/src/main.tsx').matchAll(/import '\.\/(styles\.css|styles\/[^']+\.css)';/g)].map((m) => m[1]);
   assert.ok(order.length > 10 && order[0] === 'styles.css', `${order.length} stylesheets in the window's order`);
@@ -166,7 +166,7 @@ test('the assistant answers through the models seam, with its tools, on the mode
 });
 
 test('measured: the chat fills the whole column under the tabs, at every panel width', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const WebSocket = require('ws');
   const css = stylesheets();
   const svg = (s) => `<svg width="${s}" height="${s}"></svg>`;

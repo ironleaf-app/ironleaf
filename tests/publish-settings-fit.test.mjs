@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 const require = createRequire(import.meta.url);
 // The debugger lives on this machine: past any proxy the shell sets.
@@ -30,7 +31,6 @@ test('Your sites keeps the stacked Settings row, with quiet actions', () => {
   assert.doesNotMatch(src, /button danger/, 'no solid red blocks in Settings (danger lives on hover and confirm)');
 });
 
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 
 // The window's stylesheets in the order it loads them (main.tsx), so the cascade is the window's.
 function stylesheets() {
@@ -85,7 +85,7 @@ async function freePort() {
 }
 
 test('Settings › Publish drawn at 900px and 1440px: no text under 120px, nothing cut off', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const WebSocket = require('ws');
   const dir = mkdtempSync(path.join(tmpdir(), 'nv-publish-fit-'));
   const file = path.join(dir, 'publish.html');

@@ -17,6 +17,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cssPxFor } from './css-px.mjs';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 const require = createRequire(import.meta.url);
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(',');
@@ -25,7 +26,6 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => cssPxFor(f, readFileSync(path.join(root, f), 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 
 // Every page with header buttons, and the overflow keys its buttons carry (least used first).
 const PAGES = {
@@ -178,7 +178,7 @@ ${bars}
 }
 
 test('always-equal sides centre the bar; a crowded side yields, then falls back: measured rectangles at 1219, 1440, 1600 and 3456 wide', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const WebSocket = require('ws');
   const css = stylesheets();
   // The real layout, built from the repo's own module (never a copy of it).
@@ -359,7 +359,7 @@ test('always-equal sides centre the bar; a crowded side yields, then falls back:
 // 40px button, everything yieldable in the ⋯, the ⋯ itself whole and clickable, never overlapping, never
 // covering the way back.
 test('a live band gap falls back by the least move, and a narrow window squeezes last', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const WebSocket = require('ws');
   const css = stylesheets();
   const dir = mkdtempSync(path.join(tmpdir(), 'nv-header-balloon-'));

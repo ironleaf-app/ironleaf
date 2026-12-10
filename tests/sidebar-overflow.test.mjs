@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 const require = createRequire(import.meta.url);
 // The debugger lives on this machine: past any proxy the shell sets.
@@ -23,7 +24,6 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(path.join(root, f), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 
 // The window's stylesheets in the order it loads them (main.tsx), so the cascade is the window's.
 function stylesheets() {
@@ -94,7 +94,7 @@ async function freePort() {
 }
 
 test('the left bar drawn at 1280px and 1440px: never wider than its room', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const WebSocket = require('ws');
   const css = stylesheets();
   const dir = mkdtempSync(path.join(tmpdir(), 'nv-sidebar-overflow-'));

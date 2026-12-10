@@ -2,7 +2,7 @@
 // draws their cards, and their toasts (a write's with Undo) show in the corner. Read from the main side and read again
 // whenever it says something changed.
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import type { PluginCardView, PluginCommandView, PluginView } from '../../../shared/plugins';
 import { showError, toast } from './store';
 
@@ -53,7 +53,6 @@ function start(): void {
     else toast(t.words);
   });
   void refreshPlugins();
-  void refreshPluginCards();
 }
 
 /** The plugins as last read (Settings › Plugins). */
@@ -68,9 +67,10 @@ export function usePlugins(): PluginView[] | null {
   );
 }
 
-/** The switched-on plugins' Home cards as last drawn. */
+/** The switched-on plugins' Home cards, drawn afresh each time Home opens. */
 export function usePluginCards(): PluginCardView[] | null {
   start();
+  useEffect(() => void refreshPluginCards(), []);
   return useSyncExternalStore(
     (fn) => {
       listeners.add(fn);

@@ -18,6 +18,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { cssPxFor } from './css-px.mjs';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 const require = createRequire(import.meta.url);
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(',');
@@ -25,7 +26,6 @@ process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1,localhost'].filter(Bool
 const root = path.join(import.meta.dirname, '..');
 const read = (p) => cssPxFor(p, readFileSync(path.join(root, p), 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 // The window's stylesheets in the order it loads them (main.tsx), so the cascade is the window's.
 const stylesheets = () => {
   const order = [...read('src/renderer/src/main.tsx').matchAll(/import '\.\/(styles\.css|styles\/[^']+\.css)';/g)].map((m) => m[1]);
@@ -93,7 +93,7 @@ test('the fit rules are in their sheets and rows', () => {
 // Measured: an Inbox row with a long lead at the 1219 middles (470 with the chat open, 853 without), the
 // timeline head at a narrow and a wide page, a note's facts at a narrowed column, a flowed meeting row.
 test('measured: inbox wraps whole, legend stacks, pills stay inside, flowed rows two lines', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const WebSocket = require('ws');
   const css = stylesheets();
   const svg = (s) => `<svg width="${s}" height="${s}"></svg>`;

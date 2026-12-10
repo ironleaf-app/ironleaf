@@ -52,6 +52,26 @@ npm test           # everything, including UI walks (Linux: xvfb-run -a npm test
 A pull request needs typecheck, build and `test:fast` green on Linux and Windows, and the CLA check passed. Add or update tests for what you change: most checks
 bundle the TypeScript they test with rolldown (see any `tests/*.test.mjs`) and need no window.
 
+### The interface tests
+
+`npm run test:fast` needs nothing else. Some of the tests in `npm test` also open the app's pages in a **headless
+Chromium**, a browser with no window, so they need one installed:
+
+```bash
+npx playwright install --only-shell chromium
+```
+
+The tests find the newest one by themselves. To use another, put its path in `HEADLESS_SHELL`.
+
+Run one test file, or just the tests in it whose names match some words:
+
+```bash
+node --test tests/sidebar-overflow.test.mjs
+node --test --test-name-pattern="left bar" tests/sidebar-overflow.test.mjs
+```
+
+A few open the built app itself, so run `npm run build` first. On Linux without a screen, put `xvfb-run -a` in front.
+
 ## Pull requests
 
 What happens to a pull request: CI and the CLA check run (for a first-time contributor, CI starts once a maintainer

@@ -326,6 +326,13 @@
   color: var(--text-faint);
 }
 
+.td-plugin-line {
+  margin: var(--space-0) var(--space-2) var(--space-2);
+  font-size: var(--fs-small);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
 .td-more {
   display: inline-flex;
   align-items: center;

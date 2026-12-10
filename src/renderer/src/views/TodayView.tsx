@@ -62,6 +62,7 @@ import { useWork, workCall, workDid } from '../state/workModules';
 import type { MeetingsView } from './modules/work/MeetingsPage';
 import { CardGuard } from '../components/ErrorBoundary';
 import { extrasOf, type HomeCardId } from '../../../shared/home-cards';
+import type { PluginCardView } from '../../../shared/plugins';
 import { closeTab, type TabState } from '../state/workspace';
 import { usePartOn } from '../state/modules';
 import { useFinance } from '../state/recordModules';
@@ -70,6 +71,7 @@ import { useNotices, refreshNotices } from '../panels/NoticeBell';
 import { useInboxCount } from '../panels/AreasPlaces';
 import { ViewHeader } from './ViewHeader';
 import { LookRow } from '../components/LookRow';
+import { usePluginCards } from '../state/plugins';
 import { Balance, type BalanceItem } from '../components/Balance';
 import { useRoomy } from '../components/ListDetail';
 import { DemoBanner, useGuideMemory } from '../components/FirstRun';
@@ -296,6 +298,26 @@ function LookCards({ layoutOn, inboxCount, recent }: { layoutOn: HomeCardId[]; i
   );
 }
 
+/** A switched-on plugin's card (docs/PLUGINS.md), standing beside Today's own: its title and its few plain lines. */
+function PluginCard({ card }: { card: PluginCardView }) {
+  return (
+    <CardGuard name={`plugin:${card.pluginId}`}>
+      <section className="td-section" data-section="plugin" aria-label={card.title}>
+        <header className="td-section-head">
+          <h2>{card.title}</h2>
+        </header>
+        {card.failed ? (
+          <p className="td-none">{card.pluginName}’s card couldn’t load.</p>
+        ) : card.lines.length > 0 ? (
+          card.lines.map((line, i) => <p className="td-plugin-line" key={i}>{line}</p>)
+        ) : (
+          <p className="td-none">Nothing to show.</p>
+        )}
+      </section>
+    </CardGuard>
+  );
+}
+
 export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState; closable: boolean } }) {
   const revision = useApp((s) => s.revision);
   const canEdit = useApp((s) => s.canEdit);
@@ -376,6 +398,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
   const [dueEl, setDueEl] = useState<HTMLDivElement | null>(null);
   const [waitEl, setWaitEl] = useState<HTMLDivElement | null>(null);
   const [cardsEl, setCardsEl] = useState<HTMLDivElement | null>(null);
+  const pluginCards = usePluginCards();
   const ownLook = useLookCount(lookEl) + useLookCount(liveEl, true);
   const lookCount = ownLook + useLookCount(dueEl) + useLookCount(waitEl) + useLookCount(cardsEl);
   const recent = useMemo(() => getWorkspace().recent.filter((p) => !p.includes(':')), []);
@@ -1811,6 +1834,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
               },
               // On this day stands as its own card (3.2: it nested inside the Needs you card). Recently viewed
               // stays where it was: one fixed place, in the cards above.
+              ...(isToday ? (pluginCards ?? []).map((card) => ({ key: `plugin:${card.pluginId}:${card.cardId}`, node: <PluginCard card={card} /> })) : []),
               ...(isToday ? [{ key: 'onthisday', node: <OnThisDay iso={todayIso} inToday /> }] : []),
               ...(elseParts.length > 0 ? [{ key: 'more', node: (
                   <section className={`td-section td-rest td-else${elseOpen ? '' : ' is-shut'}`} data-section="also" aria-labelledby="td-h-also">

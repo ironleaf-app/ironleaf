@@ -302,6 +302,44 @@ test('a foreign folder opened in place gets nothing written into it', async () =
   assert.deepEqual(await t.manager.list(), []);
 });
 
+test('Today, the page people open, draws the plugins’ cards', () => {
+  // They were once drawn only by a page nothing opened, so no plugin's card was ever seen.
+  const today = readFileSync(path.join(root, 'src/renderer/src/views/TodayView.tsx'), 'utf8');
+  assert.match(today, /const pluginCards = usePluginCards\(\);/);
+  assert.match(today, /\(pluginCards \?\? \[\]\)\.map\(\(card\) => \(\{[^\n]*<PluginCard card=\{card\} \/>/);
+});
+
+test('the guide’s unfinished-tasks plugin works as it is written there', async () => {
+  const guide = readFileSync(path.join(root, 'docs', 'PLUGINS.md'), 'utf8').replace(/\r\n/g, '\n');
+  const file = (name, kind) => new RegExp('`' + name + '`:\\n\\n```' + kind + '\\n([\\s\\S]*?)```').exec(guide)?.[1];
+  const script = file('plugin\\.js', 'js');
+  const manifest = JSON.parse(file('plugin\\.json', 'json'));
+  assert.deepEqual(manifest.permissions, ['read-notes']);
+  const run = async (notes) => {
+    const t = setup(notes);
+    t.writePlugin('unfinished-tasks', manifest, script);
+    await t.manager.list();
+    await t.manager.allow('unfinished-tasks');
+    await t.manager.setOn('unfinished-tasks', true);
+    const [card] = await t.manager.cards();
+    assert.equal(card.title, 'Unfinished tasks');
+    assert.equal(card.failed, false);
+    return card.lines;
+  };
+  assert.deepEqual(await run({}), ['Nothing left to do.']);
+  assert.deepEqual(await run({ 'Notes/One.md': '- [ ] Buy bread\n' }), ['1 task in 1 note']);
+  assert.deepEqual(
+    await run({
+      'Notes/One.md': '# Jobs\r\n\r\n- [ ] Buy bread\r\n- [x] Post the letter\r\n  - [ ] Water the plants\r\n',
+      'Notes/Two.md': 'Tick a box by writing - [ ] at the start.\n\n- [ ] Ring the baker\n',
+      'Private notes/Diary.md': '- [ ] A secret job\n',
+      'Templates/Notes/Meeting notes.md': '- [ ] First action\n',
+    }),
+    ['3 tasks in 2 notes'],
+    'ticked boxes, words in a sentence, templates and Private notes are not counted',
+  );
+});
+
 test('the example present the first time Plugins opens in any vault, never read-only', async () => {
   const t = setup();
   await t.manager.useVault(t.vault, true);
