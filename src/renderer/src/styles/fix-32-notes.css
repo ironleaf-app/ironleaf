@@ -80,7 +80,7 @@
 .app .reading .markdown .callout { margin-inline: 0; max-width: 100%; }
 /* In the editor each line carries the column's side room as padding; a callout line pads its own words instead, so it
    takes that room as margin or its box runs out past the text. */
-.app .note-editor .cm-content > .cm-line.cm-nv-callout { margin-inline: 56px; box-sizing: border-box; }
+.app .note-editor .cm-content > .cm-line.cm-nv-callout { margin-inline: calc(var(--space-7) - var(--space-2)); box-sizing: border-box; }
 
 /* 48: one scroller for the page. The note's own box grows with it; the page's scroller is the room. Fixed panes
    (the detail, the meeting rest) already read this way. */
