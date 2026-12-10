@@ -9,7 +9,7 @@
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BILL_CATEGORIES, MODULES, type RecordModule } from '../../../../shared/module-records';
-import { cleanRecordView, fieldsOf, type FieldInfo, type RecordViewDef } from '../../../../shared/record-views';
+import { cleanRecordView, fieldsOf, runRecordView, type FieldInfo, type RecordViewDef } from '../../../../shared/record-views';
 import { billDays, documentRecords, EDITABLE, financeRecords, sectionViews } from '../../../../shared/record-modules';
 import { affordCheck, biggestOut, billsMonthlyTotal, dueWords, forecastHeadline, forecastWeekRange, linkName, moneyWords, spendCategoryKey, type Bill } from '../../../../shared/finance';
 import { attentionOrder } from '../../../../shared/module-purpose';
@@ -20,7 +20,7 @@ import type { WsRecord } from '../../../../shared/workspace-records';
 import { moduleOn, partOn } from '../../../../shared/life-modules';
 import type { Vendor } from '../../../../shared/work-vendors';
 import { useWork } from '../../state/workModules';
-import { openDetail } from './work/WorkShell';
+import { openDetail, sameAsPageTitle } from './work/WorkShell';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
 import * as A from '../../state/actions';
@@ -37,7 +37,7 @@ import { RecordContext, type RecordCtx } from '../workspace/recordParts';
 import { EditorContext, Inline, InlineDate } from '../project/Inline';
 import { addAccount, addBill, addBudget, addDocument, addFromFiles, addPayment, BankImportHost, billPayMenu, documentNumber, documentOptions, financeOptions, importBankCsv, keepFileWith, markPaid, openBill, openDocument, renewDocument } from './recordActions';
 import { RecordFormHost } from './RecordForm';
-import { AskFloat, PackSection, PackShell, Tick, longDay, packName, rowContext, rowMenu, type Tint } from './pack87';
+import { AskFloat, PackSection, PackShell, RoomTabs, Tick, longDay, packName, rowContext, rowMenu, type Tint } from './pack87';
 import { billRowTag, payableByHand } from './billRow';
 import { billNameKey, splitBillRow } from '../../../../shared/bills-table';
 import type { MenuItem } from '../../components/Menu';
@@ -57,11 +57,6 @@ function spendingCategory(section: string): string {
     return '';
   }
 }
-
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -125,18 +120,29 @@ function useModuleCtx(records: WsRecord[]): RecordCtx {
   );
 }
 
-/** A page's views: as first made, with the person's changes kept in the vault (module-options.json). */
-function SectionViews({ module, section, records, today = todayIso(), scoped = false }: { module: RecordModule; section: string; records: WsRecord[]; today?: string; scoped?: boolean }) {
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** A page's views: as first made, with the person's changes kept in the vault (module-options.json).
+ *  3.2: one page says how it fills itself once, and a view heading repeating the page title stays off. */
+function SectionViews({ module, section, records, today = todayIso(), scoped = false, pageTitle }: { module: RecordModule; section: string; records: WsRecord[]; today?: string; scoped?: boolean; pageTitle?: string }) {
   const { options } = useModuleOptions();
   const [scopedView, setScopedView] = useState<RecordViewDef>();
   const made = useMemo(() => sectionViews(module.id, section === 'bills-table' ? 'bills' : section, today), [module.id, section, today]);
   const saved = options?.[module.id]?.views ?? {};
+  const page = pageTitle ?? (module.id === 'finance' ? FINANCE.sections : DOCUMENTS.sections).find((s) => s.id === (section === 'bills-table' ? 'bills' : section))?.label ?? section;
+  const shown = made.map((first, i) => {
+    if (scoped && first.layout !== 'table') return null;
+    const key = `${section}:${i}`;
+    return { key, def: (scoped ? scopedView ?? first : saved[key] ? { ...cleanRecordView(saved[key]), scope: 'vault' } : first) as RecordViewDef };
+  });
+  const firstEmpty = shown.findIndex((s) => s !== null && runRecordView(records, s.def).rows.length === 0);
   return (
     <div className="rm-views">
-      {made.map((first, i) => {
-        if (scoped && first.layout !== 'table') return null;
-        const key = `${section}:${i}`;
-        const def: RecordViewDef = scoped ? scopedView ?? first : saved[key] ? { ...cleanRecordView(saved[key]), scope: 'vault' } : first;
+      {shown.map((s, i) => {
+        if (!s) return null;
+        const { key, def } = s;
         const save = (next: RecordViewDef | null) =>
           void window.nv.recmod
             .setOptions(module.id, { views: { [key]: next } as Record<string, unknown> })
@@ -144,7 +150,7 @@ function SectionViews({ module, section, records, today = todayIso(), scoped = f
             .catch(showError);
         // A bill on each day it falls is still one bill.
         const reset = scoped ? scopedView && (() => setScopedView(undefined)) : saved[key] ? () => save(null) : undefined;
-        return <RecordView key={key} def={def} records={records} titled={!scoped && made.length > 1} onChange={scoped ? setScopedView : (d) => save(d)} onReset={reset} counted={(rows) => new Set(rows.map((r) => (r.kind === 'bill' ? r.path : r.id))).size} />;
+        return <RecordView key={key} def={def} records={records} titled={!scoped && made.length > 1 && !sameAsPageTitle(def.title, page)} hideFills={i !== firstEmpty} onChange={scoped ? setScopedView : (d) => save(d)} onReset={reset} counted={(rows) => new Set(rows.map((r) => (r.kind === 'bill' ? r.path : r.id))).size} />;
       })}
     </div>
   );
@@ -212,7 +218,8 @@ export function BillRow({ b, currency, today, tile, brief, accounts, onOpen }: {
   const rest = brief ? [] : [b.cycle ? b.cycle.toLowerCase() : null, b.account].filter((x): x is string => !!x);
   return (
     <div className="trow" {...rowContext(() => [...(payableByHand(b, today) ? billPayMenu(b, accounts ?? [], currency) : []), ...(splitBillRow(b.path) ? billRowMenu(b.path, b.name, open) : rowMenu(b.path, b.name, open))])}>
-      {!brief && payableByHand(b, today) ? <Tick label={`Mark ${b.name} paid`} onTick={() => markPaid(b)} /> : null}
+      {/* Every row keeps the tick column, blank when there is nothing to tick (3.2 rooms2): names line up. */}
+      {!brief && (payableByHand(b, today) ? <Tick label={`Mark ${b.name} paid`} onTick={() => markPaid(b)} /> : <span className="rm32-tickblank" aria-hidden="true" />)}
       {!brief && b.autopay ? <span className="tag green">Autopay</span> : null}
       {tile ? (
         <span className={`gtile xs ${tag.tone}`} aria-hidden="true">
@@ -227,13 +234,13 @@ export function BillRow({ b, currency, today, tile, brief, accounts, onOpen }: {
           {amountText || rest.length ? (
             <span className="meta">
               {amountText ? (canEdit ? <Inline value={String(b.amount)} label="Amount" compact onSave={(v) => saveBillCell(b, 'amount', v)}>{amountText}</Inline> : amountText) : null}
+              {amountText && rest.length ? ' · ' : null}
               {rest.map((r, i) => (
                 <Fragment key={`${r}-${i}`}>
-                  {amountText || i > 0 ? ' · ' : null}
+                  {i > 0 ? ' · ' : null}
                   {r}
                 </Fragment>
               ))}
-              {' ·'}
             </span>
           ) : null}
           {canEdit ? (
@@ -249,7 +256,7 @@ export function BillRow({ b, currency, today, tile, brief, accounts, onOpen }: {
   );
 }
 
-function FinanceMain({ f, canEdit }: { f: FinanceView; canEdit: boolean }) {
+function FinanceMain({ f, canEdit, tabs }: { f: FinanceView; canEdit: boolean; tabs?: ReactNode }) {
   const modules = useModules();
   const cur = f.currency;
   const bills = partOn(modules, 'finance', 'bills');
@@ -284,7 +291,7 @@ function FinanceMain({ f, canEdit }: { f: FinanceView; canEdit: boolean }) {
       v: <span title="Counted from your budgets.">{over.length ? <span className="pill red">{`${over.length} over`}</span> : <span className="pill green">{`${onTrack} on track`}</span>}</span>,
     });
   return (
-    <PackShell glyph="$" tint="green" title={packName('finance', 'Money')} sub="Bills and subscriptions, spending and budgets." facts={facts} menu={() => financeMenu(f, canEdit)}>
+    <PackShell glyph="$" tint="green" title={packName('finance', 'Money')} sub="Bills and subscriptions, spending and budgets." facts={facts} menu={() => financeMenu(f, canEdit)} tabs={tabs} actions={canEdit ? <button type="button" className="btn pri" onClick={() => addBill(f)}>+ New bill</button> : undefined}>
       <BillsMoveCard f={f} canEdit={canEdit} />
       {(f.billsMove?.missingLists?.length ?? 0) > 0 && (
         <PackSection label="The list is missing">
@@ -343,7 +350,7 @@ function FinanceMain({ f, canEdit }: { f: FinanceView; canEdit: boolean }) {
   );
 }
 
-function BillsPage({ f, canEdit }: { f: FinanceView; canEdit: boolean }) {
+function BillsPage({ f, canEdit, tabs }: { f: FinanceView; canEdit: boolean; tabs?: ReactNode }) {
   const cur = f.currency;
   const live = (list: Bill[]) => attentionOrder(list.map((b) => ({ title: b.name, due: b.next, bill: b })), f.today).map(({ bill }) => bill);
   const kindBills = live(f.bills.filter((b) => b.kind === 'Bill'));
@@ -368,6 +375,7 @@ function BillsPage({ f, canEdit }: { f: FinanceView; canEdit: boolean }) {
         </button>
       }
       menu={() => financeMenu(f, canEdit)}
+      tabs={tabs}
     >
       {/* Every bill, soonest first, beside SUBSCRIPTIONS (9.5 fvault F5: "DUE NOW" sat over bills months out and paid ones). */}
       <PackSection label="Bills">
@@ -414,7 +422,7 @@ function BillsPage({ f, canEdit }: { f: FinanceView; canEdit: boolean }) {
 }
 
 /** The next 90 days in one page: what goes out, what is expected in, the tightest week, and whether a cost fits. */
-function LookaheadPage({ f, canEdit }: { f: FinanceView; canEdit: boolean }) {
+function LookaheadPage({ f, canEdit, tabs }: { f: FinanceView; canEdit: boolean; tabs?: ReactNode }) {
   const [cost, setCost] = useState('');
   const fc = f.forecast;
   const amount = Number(cost.replace(/[^0-9.]/g, ''));
@@ -425,7 +433,7 @@ function LookaheadPage({ f, canEdit }: { f: FinanceView; canEdit: boolean }) {
   const span = Math.max(1, max - min);
   if (!fc.events.length && !fc.startingBalance)
     return (
-      <PackShell glyph="$" tint="green" title="Next 90 days" sub="What goes out, what is expected in, and whether a cost fits." menu={() => financeMenu(f, canEdit)}>
+      <PackShell glyph="$" tint="green" title="Next 90 days" sub="What goes out, what is expected in, and whether a cost fits." menu={() => financeMenu(f, canEdit)} tabs={tabs}>
         <EmptyState icon="calendar" title="Nothing to look ahead at yet" line="Add your bills to see the next 90 days here." action={{ label: 'Add your first bill', icon: 'plus', run: () => addBill(f), disabled: !canEdit }} />
       </PackShell>
     );
@@ -450,25 +458,36 @@ function LookaheadPage({ f, canEdit }: { f: FinanceView; canEdit: boolean }) {
         </button>
       }
       menu={() => financeMenu(f, canEdit)}
+      tabs={tabs}
     >
       <PackSection label="Balance by week" pad>
-        <div className="p87-bars" role="img" aria-label="Balance by week for the next 90 days">
+        {/* Bars from a zero line, negatives under it (3.2 rooms2): the axis keeps one label a month. */}
+        <div className="p87-bars is-zero" role="img" aria-label="Balance by week for the next 90 days">
           {fc.weeks.map((w, i) => {
             const v = w.balance !== null ? w.balance : w.net;
             const tight = fc.tightest !== null && w.start === fc.tightest.start;
             const prev = i > 0 ? fc.weeks[i - 1].start : null;
-            const label = !prev || w.start.slice(0, 7) !== prev.slice(0, 7) ? `${SHORT_MONTHS[Number(w.start.slice(5, 7)) - 1]} ${Number(w.start.slice(8, 10))}` : `${Number(w.start.slice(8, 10))}`;
+            const monthly = !prev || w.start.slice(0, 7) !== prev.slice(0, 7);
+            const showLabel = monthly || i === 0 || i === fc.weeks.length - 1;
+            const label = monthly ? `${SHORT_MONTHS[Number(w.start.slice(5, 7)) - 1]} ${Number(w.start.slice(8, 10))}` : `${Number(w.start.slice(8, 10))}`;
+            const zeroTop = (max / span) * 100;
+            const top = v >= 0 ? ((max - v) / span) * 100 : zeroTop;
+            const height = Math.max(1.5, (Math.abs(v) / span) * 100);
             return (
-              <div key={w.start} className={`b${tight ? ' tight' : ''}`} title={`${dueWords(w.start, f.today)} to ${dueWords(w.end, f.today)}: ${moneyWords(w.out, f.currency)} out${w.in ? `, ${moneyWords(w.in, f.currency)} in` : ''}${w.balance !== null ? `, ends at ${moneyWords(w.balance, f.currency)}` : ''}`}>
-                <div className="fill" style={{ height: `${Math.max(6, Math.round(((v - min) / span) * 100))}%` }} />
-                <span>{label}</span>
+              <div key={w.start} className={`b${tight ? ' tight' : ''}${v < 0 ? ' is-neg' : ''}`} title={`${dueWords(w.start, f.today)} to ${dueWords(w.end, f.today)}: ${moneyWords(w.out, f.currency)} out${w.in ? `, ${moneyWords(w.in, f.currency)} in` : ''}${w.balance !== null ? `, ends at ${moneyWords(w.balance, f.currency)}` : ''}${tight ? ' · the tightest week' : ''}`}>
+                <span className="amt">{shortMoney(v, f.currency)}</span>
+                <span className="mid" aria-hidden="true">
+                  <span className="fill" style={{ top: `${top}%`, height: `${height}%` }} />
+                  <span className="zero" style={{ top: `${zeroTop}%` }} />
+                </span>
+                <span>{showLabel ? label : ''}</span>
               </div>
             );
           })}
         </div>
       </PackSection>
       <PackSection label="Can we afford it" pad>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div className="afford-ask">
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
             A cost to test
             <input className="input" inputMode="decimal" placeholder="900" value={cost} onChange={(e) => setCost(e.target.value)} aria-label="A cost to test, in dollars" style={{ width: 120 }} />
@@ -864,8 +883,8 @@ function BillPage({ b, f, canEdit }: { b: Bill; f: FinanceView; canEdit: boolean
 function financeMenu(f: FinanceView | null, canEdit: boolean): import('../../components/Menu').MenuItem[] {
   if (!f) return [];
   const name = packName('finance', 'Money');
+  // 3.2: no overview item (you are on it): the menu moves between parts.
   return [
-    { label: name, icon: 'wallet', run: () => openModule('finance', 'overview') },
     { label: 'Bills', icon: 'receipt', run: () => openModule('finance', 'bills') },
     { label: 'Next 90 days', icon: 'calendar', run: () => openModule('finance', 'lookahead') },
     { label: 'Due dates', icon: 'calendar', run: () => openModule('finance', 'calendar') },
@@ -906,6 +925,8 @@ export function FinancePage({ tab }: { tab: W.TabState }) {
   const ctx = useModuleCtx(here === 'calendar' ? calendarRecords : records);
   const empty = f && !f.bills.length && !f.accounts.length && !f.budgets.length && !f.spending.length;
   const info = sections.find((s) => s.id === here) ?? sections[0];
+  // 3.2: the room's parts as tabs under its header, on every part page.
+  const tabItems = sections.map((s) => ({ id: s.id, label: s.label }));
   return (
     <RecordContext.Provider value={ctx}>
       {error ? (
@@ -940,13 +961,13 @@ export function FinancePage({ tab }: { tab: W.TabState }) {
             ]} />
         </PackShell>
       ) : here === 'overview' ? (
-        <FinanceMain f={f} canEdit={canEdit} />
+        <FinanceMain f={f} canEdit={canEdit} tabs={<RoomTabs module="finance" items={tabItems} current="overview" />} />
       ) : here === 'bills' ? (
-        <BillsPage f={f} canEdit={canEdit} />
+        <BillsPage f={f} canEdit={canEdit} tabs={<RoomTabs module="finance" items={tabItems} current="bills" />} />
       ) : here === 'lookahead' ? (
-        <LookaheadPage f={f} canEdit={canEdit} />
+        <LookaheadPage f={f} canEdit={canEdit} tabs={<RoomTabs module="finance" items={tabItems} current="lookahead" />} />
       ) : categoryScope ? (
-        <PackShell glyph="$" tint="green" title={categoryScope} sub="Payments in this category this month" menu={() => financeMenu(f, canEdit)}>
+        <PackShell glyph="$" tint="green" title={categoryScope} sub="Payments in this category this month" menu={() => financeMenu(f, canEdit)} tabs={<RoomTabs module="finance" items={tabItems} current="spending" />}>
           <div className="nv-page-actions">
             <button type="button" className="btn" onClick={() => openModule('finance', 'spending')}>All spending</button>
             <button type="button" className="btn" onClick={() => openModule('finance', 'budgets')}>Budgets</button>
@@ -954,8 +975,8 @@ export function FinancePage({ tab }: { tab: W.TabState }) {
           <SectionViews key={categoryScope} module={FINANCE} section="spending" records={categoryPayments} today={f.today} scoped />
         </PackShell>
       ) : (
-        <PackShell glyph="$" tint="green" title={info.label} sub={info.line} menu={() => financeMenu(f, canEdit)}>
-          <SectionViews module={FINANCE} section={here} records={here === 'calendar' ? calendarRecords : records} today={f.today} />
+        <PackShell glyph="$" tint="green" title={info.label} sub={info.line} menu={() => financeMenu(f, canEdit)} tabs={<RoomTabs module="finance" items={tabItems} current={here} />}>
+          <SectionViews module={FINANCE} section={here} records={here === 'calendar' ? calendarRecords : records} today={f.today} pageTitle={info.label} />
         </PackShell>
       )}
       <BankImportHost />
@@ -1022,7 +1043,7 @@ function DocRow({ d, today, canEdit, fresh }: { d: IdDocument; today: string; ca
   );
 }
 
-function DocumentsMain({ m, canEdit }: { m: DocumentsView; canEdit: boolean }) {
+function DocumentsMain({ m, canEdit, tabs }: { m: DocumentsView; canEdit: boolean; tabs?: ReactNode }) {
   // Just renewed (a fresh issue day): shown green with how long it runs, below what needs renewing.
   const fresh = m.documents.filter((d) => d.status === 'Valid' && d.issued && d.expires && d.issued >= daysAgo(m.today, 30));
   const expired = m.documents.filter((d) => d.status === 'Expired');
@@ -1054,6 +1075,7 @@ function DocumentsMain({ m, canEdit }: { m: DocumentsView; canEdit: boolean }) {
         </button>
       }
       menu={() => documentsMenu(m, canEdit)}
+      tabs={tabs}
     >
       <PackSection label="Expiring soon">
         {m.expiring.length || fresh.length ? (
@@ -1208,8 +1230,8 @@ function DocumentPage({ d, m, canEdit }: { d: IdDocument; m: DocumentsView; canE
 function documentsMenu(m: DocumentsView | null, canEdit: boolean): import('../../components/Menu').MenuItem[] {
   if (!m) return [];
   const name = packName('documents', 'Papers');
+  // 3.2: no overview item (you are on it): the menu moves between parts.
   return [
-    { label: name, icon: 'idcard', run: () => openModule('documents', 'overview') },
     { label: 'All documents', icon: 'table', run: () => openModule('documents', 'all') },
     { label: 'Expiry', icon: 'calendar', run: () => openModule('documents', 'expiry') },
     { label: 'CV versions', icon: 'history', run: () => openModule('documents', 'cv') },
@@ -1271,10 +1293,10 @@ export function DocumentsPage({ tab }: { tab: W.TabState }) {
             ]} />
         </PackShell>
       ) : here === 'overview' ? (
-        <DocumentsMain m={m} canEdit={canEdit} />
+        <DocumentsMain m={m} canEdit={canEdit} tabs={<RoomTabs module="documents" items={DOCUMENTS.sections.map((s) => ({ id: s.id, label: s.label }))} current="overview" />} />
       ) : (
-        <PackShell glyph="▤" tint="slate" title={info.label} sub={info.line} menu={() => documentsMenu(m, canEdit)}>
-          <SectionViews module={DOCUMENTS} section={here} records={records} />
+        <PackShell glyph="▤" tint="slate" title={info.label} sub={info.line} menu={() => documentsMenu(m, canEdit)} tabs={<RoomTabs module="documents" items={DOCUMENTS.sections.map((s) => ({ id: s.id, label: s.label }))} current={here} />}>
+          <SectionViews module={DOCUMENTS} section={here} records={records} pageTitle={info.label} />
         </PackShell>
       )}
       <RecordFormHost />

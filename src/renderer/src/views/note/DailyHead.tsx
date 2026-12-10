@@ -20,9 +20,8 @@ export function DailyHead({ title }: { title: string }) {
       <div className="eyebrow w2b-eyebrow">Daily note</div>
       <h1 className="vtitle">{words}</h1>
       <p className="vsub">
-        {toInbox ? 'Anything filed here without a project lands in your Inbox instead.' : 'Anything with no project lands here.'}{' '}
+        {toInbox ? 'Captures with no project go to the Inbox.' : 'Captures with no project land in this note.'}{' '}
         <span className="w2b-keep">
-          Your choice, kept.{' '}
           <button type="button" className="btn quiet w2b-inline" onClick={() => openModal({ kind: 'settings', section: 'capture' })}>
             Change
           </button>

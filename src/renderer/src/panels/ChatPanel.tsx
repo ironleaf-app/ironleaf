@@ -413,6 +413,7 @@ export function ChatPanel({ tab }: { tab: TabState }) {
     setPackActionsOpen(true);
     panel.scrollIntoView({ block: 'nearest' });
   }, [chat.packActionsRequest]);
+
   const vaultPath = useApp(s => s.vault?.path);
   // Files dragged over the chat: it shows where they go.
   const [dragging, setDragging] = useState(false);
@@ -530,6 +531,15 @@ export function ChatPanel({ tab }: { tab: TabState }) {
   const saveAsNote = (message: ChatMessage, question: string) => void saveAnswerAsNote(message.content, question, notes, splitSaveFolder(told, note) ?? undefined);
 
   const notReady = settings && !settings.ai.ready;
+  // A request that landed before a connection was added (the panel hides Pack actions until one is) opens
+  // once the panel can show it.
+  useEffect(() => {
+    const panel = packPanel.current;
+    if (!notReady && chat.packActionsRequest && panel && !packActionsOpen) {
+      panel.open = true;
+      setPackActionsOpen(true);
+    }
+  }, [notReady, chat.packActionsRequest, packActionsOpen]);
   // What to ask depends on where the person is: a project's page, the projects they keep, or a vault with none yet.
   const noteType = note ? notes.find((n) => n.path === note)?.props?.type : undefined;
   const hasProjects = notes.some((n) => isProjectProps(n.props));
@@ -620,10 +630,6 @@ export function ChatPanel({ tab }: { tab: TabState }) {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
         }}
       >
-        {vaultPath && chat.scope !== 'chat' && told.chat == null && <details ref={packPanel} className="chat-pack-panel" onToggle={e => { if (e.currentTarget.open) setPackActionsOpen(true); }}>
-          <summary>Pack actions</summary>
-          {packActionsOpen && <Suspense fallback={<p>Loading actions…</p>}><PackActions key={vaultPath} root={vaultPath} request={chat.packActionsRequest} /></Suspense>}
-        </details>}
         {notReady && <AiSetup why={settings.ai.note} />}
         {!chat.messages.length && !notReady && (
           <div className="chat-empty">
@@ -671,6 +677,21 @@ export function ChatPanel({ tab }: { tab: TabState }) {
               ))}
             </div>
           </div>
+        )}
+        {/* Pack actions live behind their own closed disclosure, below the connect state and the empty state
+            (3.2): never the first thing in the panel, and hidden until a model is connected. */}
+        {vaultPath && !notReady && chat.scope !== 'chat' && told.chat == null && (
+          <details ref={packPanel} className="chat-pack-panel" onToggle={(e) => { if (e.currentTarget.open) setPackActionsOpen(true); }}>
+            <summary>
+              <Icon name="chevron" size={12} className="chat-pack-chev" />
+              Pack actions
+            </summary>
+            {packActionsOpen && (
+              <Suspense fallback={<p>Loading actions…</p>}>
+                <PackActions key={vaultPath} root={vaultPath} request={chat.packActionsRequest} />
+              </Suspense>
+            )}
+          </details>
         )}
         {chat.messages.map((m, i) =>
           m.role === 'user' ? (

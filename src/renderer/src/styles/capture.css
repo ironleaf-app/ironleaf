@@ -312,6 +312,31 @@ html.qc-box-page #root {
   opacity: 0.75;
 }
 
+/* 3.2 dialogs, item 63: two projects sharing a name tell apart by their folder, small beside the name. */
+.qc-for .chips .chip .qc-chip-where {
+  flex: none;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-faint);
+}
+.chip.on .qc-chip-where {
+  color: inherit;
+  opacity: 0.75;
+}
+.qc-picker-row .qc-picker-where {
+  flex: none;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
 .qc-more {
   border-style: dashed;
   color: var(--text-faint);

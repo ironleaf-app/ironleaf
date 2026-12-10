@@ -4,7 +4,7 @@
 
 import { usePickerHover } from '../lib/usePickerHover';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { chosenSuggestion, parseDue, planCapture, suggestProjects, type CaptureContext, type CaptureKind, type CaptureSaved, type ProjectSuggestion } from '../../../shared/capture';
+import { chosenSuggestion, parseDue, planCapture, projectNotesFolder, suggestProjects, type CaptureContext, type CaptureKind, type CaptureSaved, type ProjectSuggestion } from '../../../shared/capture';
 import { isFinished } from '../../../shared/finished';
 import { Icon } from '../components/Icon';
 import { captureApi, dictate, fieldTarget } from '../lib/dictation';
@@ -303,9 +303,18 @@ export function CaptureBox() {
   };
 
   // The chips: the suggestions (the one chosen first), No project, and Another…
-  const chips: { path: string; name: string; reason?: string }[] = [];
-  if (chosen && !suggestions.some((s) => s.path === chosen.path)) chips.push({ path: chosen.path, name: chosen.name, reason: 'Chosen' });
-  for (const s of suggestions) chips.push({ path: s.path, name: s.name, reason: s.reason });
+  // 3.2: two projects sharing a name tell apart by their folder, small on the chip.
+  const nameCount = new Map<string, number>();
+  for (const p of ctx?.projects ?? []) nameCount.set(p.name, (nameCount.get(p.name) ?? 0) + 1);
+  const whereOf = (path: string, name: string): string => {
+    if ((nameCount.get(name) ?? 0) < 2) return '';
+    const p = ctx?.projects.find((x) => x.path === path);
+    return p?.folderName ?? projectNotesFolder(path);
+  };
+  const chipTitle = (c: { name: string; where?: string; reason?: string }) => [c.name, c.where, c.reason].filter(Boolean).join(' · ');
+  const chips: { path: string; name: string; reason?: string; where?: string }[] = [];
+  if (chosen && !suggestions.some((s) => s.path === chosen.path)) chips.push({ path: chosen.path, name: chosen.name, reason: 'Chosen', where: whereOf(chosen.path, chosen.name) || undefined });
+  for (const s of suggestions) chips.push({ path: s.path, name: s.name, reason: s.reason, where: whereOf(s.path, s.name) || undefined });
   const noProjectWords = ctx?.noProject === 'inbox' ? 'Inbox' : 'Today’s note';
   // The words point at more than one project equally (a person on two of them): say so, rather than chips that look random.
   const top = suggestions[0];
@@ -412,8 +421,9 @@ export function CaptureBox() {
               <div className="qc-for-main">
               <div className="chips">
                 {chips.map((c) => (
-                  <Chip key={c.path} on={chosenPath === c.path} title={c.reason ? `${c.name} · ${c.reason}` : c.name} onClick={() => pick(chosenPath === c.path ? '' : c.path)}>
+                  <Chip key={c.path} on={chosenPath === c.path} title={chipTitle(c)} onClick={() => pick(chosenPath === c.path ? '' : c.path)}>
                     <span className="qc-chip-name">{c.name}</span>
+                    {c.where ? <span className="qc-chip-where">{c.where}</span> : null}
                     {chosenPath === c.path && c.reason && <span className="qc-chip-why">{c.reason}</span>}
                   </Chip>
                 ))}
@@ -503,6 +513,16 @@ function Picker({ projects, current, onPick, onClose }: { projects: CaptureConte
     // Finished projects sort last, by the one finished rule (9.2 uplift F149): "Not done" is live, never finished.
     return [...projects].filter((p) => !q || wordsMatch(q, p.name)).sort((a, b) => Number(isFinished(a.status)) - Number(isFinished(b.status)) || a.name.localeCompare(b.name));
   }, [projects, find]);
+  // 3.2: two projects sharing a name tell apart by their folder, small on the row.
+  const nameCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of projects) m.set(p.name, (m.get(p.name) ?? 0) + 1);
+    return m;
+  }, [projects]);
+  const whereOf = (path: string, name: string): string => {
+    if ((nameCount.get(name) ?? 0) < 2) return '';
+    return projects.find((x) => x.path === path)?.folderName ?? projectNotesFolder(path);
+  };
   useEffect(() => setAt(0), [find]);
   // The arrowed row stays in sight in a long list (the picker's own rule, components/Picker.tsx).
   const hoverRow = usePickerHover(rows, '.qc-picker-row.at', at, setAt);
@@ -535,9 +555,10 @@ function Picker({ projects, current, onPick, onClose }: { projects: CaptureConte
       />
       <div className="qc-picker-list" role="listbox" ref={rows}>
         {list.map((p, i) => (
-          <button key={p.path} role="option" aria-selected={i === at} title={p.name} className={`qc-picker-row${i === at ? ' at' : ''}${p.path === current ? ' current' : ''}`} onMouseEnter={() => hoverRow(i)} onClick={() => onPick(p.path)}>
+          <button key={p.path} role="option" aria-selected={i === at} title={[p.name, whereOf(p.path, p.name)].filter(Boolean).join(' · ')} className={`qc-picker-row${i === at ? ' at' : ''}${p.path === current ? ' current' : ''}`} onMouseEnter={() => hoverRow(i)} onClick={() => onPick(p.path)}>
             <span className={`qc-dot status-${(p.status ?? 'none').replace(/\s+/g, '-')}`} />
             <span className="qc-picker-name">{p.name}</span>
+            {whereOf(p.path, p.name) ? <span className="qc-picker-where">{whereOf(p.path, p.name)}</span> : null}
             {p.status && <span className="qc-picker-status">{p.status}</span>}
             {p.path === current && <Icon name="check" size={13} />}
           </button>

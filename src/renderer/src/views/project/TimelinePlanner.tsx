@@ -454,6 +454,8 @@ export function TimelinePlanner({
           if (!hit) break;
           outLeft = hit.x - 9 - w - 3;
         }
+        // 3.2: a pushed label stops at the plan's own left edge instead of running off it.
+        outLeft = Math.max(0, outLeft);
       } else {
         outLeft = x(b.d2 + 1) + (base && base.overrun > 0 && !dragging ? base.overrun * ppd : 0) + 8;
         for (let i = 0; i < 12; i++) {
@@ -461,6 +463,8 @@ export function TimelinePlanner({
           if (!hit) break;
           outLeft = hit.x + reach(hit) + 3;
         }
+        // 3.2: a pushed label stops at the plan's own right edge (narrow rooms cut it mid-word).
+        outLeft = Math.min(outLeft, Math.max(0, width - w - 4));
       }
     }
     const keyMove = (e: React.KeyboardEvent) => {
@@ -516,7 +520,7 @@ export function TimelinePlanner({
               onPointerLeave={() => setTip(null)}
             >
               {share !== undefined && share > 0 && <span className="tl2-fill" aria-hidden="true" />}
-              {labelIn && <span className="tl2-label">{inside}</span>}
+              {labelIn && <span className="tl2-label" title={inside}>{inside}</span>}
             </button>
           )}
           {b && canEdit && (
@@ -527,7 +531,7 @@ export function TimelinePlanner({
               <span aria-hidden="true" title="Drag to change the due date" className={`tl2-grip is-end${dragging ? ' is-on' : ''}`} style={{ left: x(b.d1) + Math.max(10, barW) - (Math.max(10, barW) >= 30 ? 5 : 0) }} onPointerDown={(e) => begin(e, r, 'end')} onPointerMove={moveTo} onPointerUp={(e) => end(e, r)} />
             </>
           )}
-          {b && !labelIn && <span className={`tl2-label is-out${nearEnd ? ' is-left' : ''}`} data-x={Math.round(outLeft)} style={{ left: outLeft }}>{inside}</span>}
+          {b && !labelIn && <span className={`tl2-label is-out${nearEnd ? ' is-left' : ''}`} data-x={Math.round(outLeft)} style={{ left: outLeft }} title={inside}>{inside}</span>}
           {dragging && b && <span className="tl2-dragword" style={{ left: x(b.d1) + Math.max(10, barW) / 2 }}>{rangeWords(b.d1, b.d2, today)}</span>}
           {diamonds.map((d) => (
             <button

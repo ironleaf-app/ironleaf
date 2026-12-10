@@ -3,6 +3,7 @@
 // cards arranged here too; Secrets locked/unlocked/added/a login's page; Private notes; Recently deleted with
 // Restore; Earlier versions compared against current and put back; Import keeping its real paths. Fails without each
 // change.
+// 3.2 (10 Dec 2026): Home cards is now Today and journal (it holds Today, day notes, rules and reviews too).
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,10 +29,10 @@ const settings = () => read('src/renderer/src/components/Settings.tsx');
 test('groups in the rail’s order, each with plain words (8.9: Calendar and Plugins join the ten)', () => {
   assert.deepEqual(
     S.SETTINGS_GROUPS.map((g) => [g.id, g.label]),
-    [['general', 'General'], ['look', 'Look'], ['home', 'Home cards'], ['packs', 'Packs'], ['quick-add', 'Capture'], ['backups', 'Backups and sync'], ['keys', 'Keyboard shortcuts'], ['models', 'AI'], ['privacy', 'Privacy and secrets'], ['agents', 'Connect an AI'], ['plugins', 'Plugins'], ['publish', 'Publish'], ['about', 'About and updates'], ['account', 'Account and plan'], ['teams', 'Teams']],
+    [['general', 'General'], ['look', 'Look'], ['home', 'Today and journal'], ['packs', 'Packs'], ['quick-add', 'Capture'], ['backups', 'Backups and sync'], ['keys', 'Keyboard shortcuts'], ['models', 'AI'], ['privacy', 'Privacy and secrets'], ['agents', 'Connect an AI'], ['plugins', 'Plugins'], ['publish', 'Publish'], ['about', 'About and updates'], ['account', 'Account and plan'], ['teams', 'Teams']],
   );
   for (const g of S.SETTINGS_GROUPS) assert.ok(g.words && g.words.length > 10, `${g.id} says what it holds`);
-  const order = ['General', 'Look', 'Home cards', 'Packs', 'Capture', 'Backups and sync', 'Keyboard shortcuts', 'AI', 'Privacy and secrets', 'Connect an AI', 'Plugins', 'Publish', 'About and updates'];
+  const order = ['General', 'Look', 'Today and journal', 'Packs', 'Capture', 'Backups and sync', 'Keyboard shortcuts', 'AI', 'Privacy and secrets', 'Connect an AI', 'Plugins', 'Publish', 'About and updates'];
   const src = settings();
   let at = -1;
   for (const label of order) {

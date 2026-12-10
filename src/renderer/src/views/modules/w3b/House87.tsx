@@ -9,7 +9,7 @@ import { APPLIANCE_KINDS, APPLIANCE_STATUSES, HOUSE } from '../../../../../share
 import { SEASONAL_PACKS, currentSeasonalPack, jobWords, planSeasonalPack, warrantyChecklist, type Appliance, type Job } from '../../../../../shared/house';
 import { partOn } from '../../../../../shared/life-modules';
 import { Icon } from '../../../components/Icon';
-import { openMenu } from '../../../components/Menu';
+import { openRoomMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
 import { openTour } from '../../../state/moduleFills';
@@ -21,6 +21,7 @@ import { dayText } from '../work/WorkShell';
 import { addHistory, houseOptions, jobTone, markDone, newAppliance, newHome, newJob, openAppliance, openJob, save, warrantyTone, type HouseView } from '../personal/HousePage';
 import { caller, fileName, Inline, keepFiles, money, plural } from '../personal/PersonalParts';
 import { PackReadState, AskFloat, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL , EDIT_DETAILS_LABEL } from './W3b';
+import { RoomTabs } from '../pack87';
 import { RoomStart } from '../RoomStart';
 import { deleteToBin } from '../../../lib/removeWords';
 import { RoomProjects } from '../RoomLinks';
@@ -93,7 +94,7 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
   return (
     <PackPage label="House">
       <PackHead glyph="⌂" tint="slate" title="House" lead="Rooms, appliances, upkeep jobs and warranties for home."
-        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => newAppliance(m)}>+ Add an appliance</button>}<MoreButton label="More for House" onOpen={(el) => openMenu(el, [
+        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => newAppliance(m)}>+ Add an appliance</button>}<MoreButton label="More for House" onOpen={(el) => openRoomMenu(el, [
           { label: 'New maintenance job…', icon: 'task', disabled: !canEdit, run: () => newJob(m) },
           ...SEASONAL_PACKS.map((p) => ({ label: `Starter pack: ${p.name}`, icon: 'calendar' as const, disabled: !canEdit, run: () => void workDid(call<string>('add-seasonal-pack', p.id)) })),
           { label: m?.homes.length ? 'Add another home' : 'Add your home', icon: 'home', disabled: !canEdit, run: () => newHome() },
@@ -104,6 +105,8 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
           { separator: true },
           { label: FULL_DETAILS_LABEL, icon: 'history', run: () => openModule(MOD, 'classic') },
         ])} /></>} />
+      {/* 3.2: the room's parts as tabs under its header, the same shared strip every room uses. */}
+      <RoomTabs module="house" items={HOUSE.sections.map((s) => ({ id: s.id, label: s.label }))} current="overview" />
       {m && <PageProps facts={[...(dueJobs.length || soon.length ? [{ k: 'Upkeep due', v: <>{dueJobs.length ? <span className="pill amber">{plural(dueJobs.length, 'job')}</span> : null}{dueJobs.length && soon.length ? ' ' : null}{soon.length ? <span className="pill red">{plural(soon.length, 'warranty', 'warranties')} ends soon</span> : null}</> }] : []), ...(kept ? [{ k: 'Kept', v: kept }] : [])]} />}
       {first && m && (
         <RoomStart id="house" icon="home" canEdit={canEdit} title="Your home, its appliances and the jobs that come round"
@@ -112,7 +115,7 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
             { icon: 'home', title: 'Add your home', line: 'Its rooms, utilities and network notes.', run: () => newHome() },
             { icon: 'bolt', title: 'Add an appliance', line: 'Where it is, when you bought it, its warranty.', run: () => newAppliance(m) },
             ...(maintOn ? [{ icon: 'refresh' as const, title: 'Add a job that comes round', line: 'Gutters, smoke alarms, filters: told when due.', run: () => newJob(m) }] : []),
-            ...(maintOn && plan.jobs.length ? [{ icon: 'sun' as const, title: `Add the ${pack.name.toLowerCase()} jobs`, line: `${plural(plan.jobs.length, 'job')} in one click: ${plan.jobs.map((j) => j.name.toLowerCase()).join(', ')}.`, run: () => void workDid(call<string>('add-seasonal-pack', pack.id)) }] : []),
+            ...(maintOn && plan.jobs.length ? [{ icon: 'sun' as const, title: `Add the ${pack.name.toLowerCase()} jobs`, line: `${plural(plan.jobs.length, 'job')} in one click: ${plan.jobs.map((j) => j.name).join(', ')}.`, run: () => void workDid(call<string>('add-seasonal-pack', pack.id)) }] : []),
           ]} />
       )}
       {/* The projects that belong to House, both ways (3.1 rooms 2, link audit #35). */}
@@ -172,12 +175,12 @@ export function HouseOverview({ tab }: { tab: W.TabState }) {
         <Section label={`${pack.name} starter pack`}>
           <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px' }}>
             <span className="gtile xs amber">☀</span>
-            <div style={{ minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 600 }}>{plural(plan.jobs.length, 'job')} ready</div><div className="meta">{plan.jobs.map((j) => j.name.toLowerCase()).join(', ')}</div></div>
+            <div style={{ minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 600 }}>{plural(plan.jobs.length, 'job')} ready</div><div className="meta">{plan.jobs.map((j) => j.name).join(', ')}</div></div>
             <button type="button" className="btn" style={{ marginLeft: 'auto', flex: 'none' }} onClick={() => void workDid(call<string>('add-seasonal-pack', pack.id))}>Add all</button>
           </div>
         </Section>
       )}
-      {m && !first && <HomeCard pack="House jobs due" glyph="⌂" tint="slate" title={dueJobs.length ? `${plural(dueJobs.length, 'job')} due${warr.length && warr[0].warranty ? ` · ${warr[0].name.toLowerCase()} warranty ends ${dayText(warr[0].warranty)}` : ''}` : 'Nothing due'} meta={dueJobs.length ? 'click to mark done' : ''} />}
+      {m && !first && <HomeCard pack="House jobs due" glyph="⌂" tint="slate" title={dueJobs.length ? `${plural(dueJobs.length, 'job')} due${warr.length && warr[0].warranty ? ` · ${warr[0].name} warranty ends ${dayText(warr[0].warranty)}` : ''}` : 'Nothing due'} meta={dueJobs.length ? 'click to mark done' : ''} />}
     </PackPage>
   );
 }
@@ -244,7 +247,8 @@ export function ApplianceDetail({ path }: { path: string }) {
   return (
     <PackPage label={a.name}>
       <PackHead glyph="⌂" tint="slate" title={title ? `${a.name}, ${title}` : a.name} lead={[a.room, bought ? `Bought ${bought}` : ''].filter(Boolean).join('. ')} sharePath={a.path}
-        actions={<>{canEdit && <button type="button" className="btn" onClick={() => void keepFiles(MOD, a.path, a.name, 'documents')}>Add a manual</button>}<MoreButton label={`More for ${a.name}`} onOpen={(el) => openMenu(el, [
+        actions={<>{canEdit && <button type="button" className="btn" onClick={() => void keepFiles(MOD, a.path, a.name, 'documents')}>Add a manual</button>}</>}
+        menu={() => [
           { label: 'Add a service or repair…', icon: 'settings', disabled: !canEdit, run: () => addHistory(a, m.today) },
           { label: 'Add a job for it…', icon: 'task', disabled: !canEdit, run: () => newJob(m, { appliance: a.name, room: a.room }) },
           { label: 'Copy link', icon: 'link', run: copyLink },
@@ -252,10 +256,10 @@ export function ApplianceDetail({ path }: { path: string }) {
           { label: EDIT_DETAILS_LABEL, icon: 'table', run: () => openModule(MOD, `classic:appliance:${encodeURIComponent(a.path)}`) },
           { separator: true },
           { label: deleteToBin('the appliance'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(a.path).then((ok) => ok && openModule(MOD)) },
-        ])} /></>} />
+        ]} />
       <PageProps facts={[
         ...(a.warranty ? [{ k: 'Warranty', v: <span className={`pill ${warrTint(a)}`}>{a.warrantyState === 'Out of warranty' ? `Ended ${nodow(a.warranty)}` : `Until ${nodow(a.warranty)}`}</span> }] : []),
-        ...((a.serial || a.model) ? [{ k: 'Serial', v: [a.serial, a.model ? `model ${a.model}` : ''].filter(Boolean).join(' · ') }] : []),
+        ...(a.serial ? [{ k: 'Serial', v: a.serial }] : []),
         ...((lastDone || nextDue) ? [{ k: 'Upkeep', v: [lastDone ? `last done ${dayText(lastDone)}` : '', nextDue ? `next due ${dayText(nextDue)}` : ''].filter(Boolean).join(' · ') }] : []),
       ]} />
       <Section label="Manual and receipt" action={canEdit ? <button type="button" className="btn quiet" onClick={() => void keepFiles(MOD, a.path, a.name, 'documents')}>Add</button> : undefined}>
@@ -290,7 +294,7 @@ export function ApplianceDetail({ path }: { path: string }) {
       )}
       <Section label="If it breaks down">
         <div className="card">
-          <ol style={{ margin: '0 0 0 20px', fontSize: 15 }}>
+          <ol style={{ margin: 0, padding: '0 0 0 1.25rem', fontSize: 'var(--fs-body)' }}>
             {(steps.length ? steps : [`Ring ${a.supplier || 'where you bought it'} with the serial above.`, a.warranty ? `Say it is under warranty until ${dayText(a.warranty)}.` : 'Say when you bought it and what is wrong.', 'Keep the job number with this page.']).map((step, i) => (
               <li key={i} style={{ margin: '5px 0' }}>{step}</li>
             ))}

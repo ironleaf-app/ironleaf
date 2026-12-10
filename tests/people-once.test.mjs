@@ -204,7 +204,8 @@ test('duplicates are found, each with its reason and what a merge moves', async 
   assert.equal(spelling.why, 'Same name, different spelling');
   const first = same.find((s) => pairHas(s, 'Priya', 'Priya Nair'));
   assert.ok(first, 'a first name where only one person fits is found');
-  assert.match(first.why, /First name where only Priya Nair fits/, `first-name reason (got ${JSON.stringify(first.why)})`);
+  // 3.2 (10 Dec 2026): plainer words for the same reason.
+  assert.match(first.why, /Priya is probably Priya Nair/, `first-name reason (got ${JSON.stringify(first.why)})`);
   const known = same.find((s) => pairHas(s, 'Bettina Maddox', 'Barb'));
   assert.ok(known, 'a name on the known as list is found');
   assert.equal(known.why, 'On the known as list');

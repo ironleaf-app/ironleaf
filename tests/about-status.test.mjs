@@ -2,7 +2,7 @@
 // aboutStatus.ts, 20 Nov 2026): for every place an update can be at, the words, the one primary button and what it
 // does, the second button, and the progress; plus "checked 2 min ago" and the sidebar's nudge.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -79,10 +79,11 @@ test('manual checks still give an action without an automatic update notificatio
 });
 
 test('the automatic download setting describes access and manual checking', () => {
-  assert.match(S.updateDownloadHint(base({ paidFeed: true, access: 'sign-in' })), /Sign in with a paid plan/);
-  assert.match(S.updateDownloadHint(base({ paidFeed: true, access: 'paid-plan' })), /A paid plan includes/);
+  // 3.2: updates are free for everyone, so no state asks for a plan.
+  assert.match(S.updateDownloadHint(base({ paidFeed: true, access: 'sign-in' })), /Updates are free/);
+  assert.match(S.updateDownloadHint(base({ paidFeed: true, access: 'paid-plan' })), /Updates are free/);
   assert.match(S.updateDownloadHint(base({ enabled: false })), /Use Check for updates/);
-  assert.match(S.updateDownloadHint(base({ paidFeed: true })), /With a paid plan/);
+  assert.match(S.updateDownloadHint(base({ paidFeed: true })), /downloads in the background/);
 });
 
 test('downloading: a progress bar in percent and the MB words; then checking the download at 100', () => {
@@ -173,4 +174,18 @@ test('announced but not on the site yet: a quiet "not ready to download yet", Ch
   assert.match(c.title, /not ready to download yet/);
   assert.equal(c.primary.action, 'check');
   assert.equal(c.secondary, null);
+});
+
+// 3.2: updates are free for everyone (official builds read the public release files); no screen says they need a plan.
+test('no update words ask for a paid plan', () => {
+  const PLAN = /(paid|a) plan|see paid plans|included with a/i;
+  for (const access of [undefined, 'sign-in', 'paid-plan']) {
+    for (const extra of [{}, { paidFeed: true }, { autoDownload: true, paidFeed: true }, { enabled: false }]) {
+      const st = base({ access, ...extra });
+      const c = card(st);
+      for (const words of [c.title, c.detail, c.primary?.label, c.secondary?.label, S.updateDownloadHint(st)]) assert.doesNotMatch(String(words ?? ''), PLAN, String(words));
+    }
+  }
+  const src = ['src/renderer/src/lib/aboutStatus.ts', 'src/renderer/src/components/about/AboutPage.tsx'].map((p) => readFileSync(path.join(import.meta.dirname, '..', p), 'utf8')).join('\n');
+  assert.doesNotMatch(src, /Updates are included with a paid plan|paid plan/i, 'the About words never mention a plan for updates');
 });

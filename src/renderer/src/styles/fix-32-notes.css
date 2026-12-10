@@ -1,0 +1,92 @@
+/* 3.2 fixes (notes): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+
+/* 10: the filter row wraps with the chat panel open instead of cutting tabs and selects. Below about 1000 px
+   of frame the kinds take their own row and the two drop-downs share the row under them; the polish sheet's
+   sideways scroll strip keeps working on wider frames. */
+@container frame (max-width: 62rem) {
+  .app .w2b-notes .w2b-main > .chips[role='tablist'] { flex-wrap: wrap; row-gap: var(--space-2); }
+  .app .w2b-notes .w2b-main > .chips > .nt-kinds[role='presentation'] { flex: 1 1 100%; min-width: 0; overflow: visible; }
+  .app .w2b-notes .w2b-main > .chips > .chip-group.w2b-selects { flex: 1 1 100%; min-width: 0; margin-left: 0; }
+  .app .w2b-notes .w2b-main > .chips > .chip-group.w2b-selects > .select { flex: 1 1 12rem; min-width: 0; max-width: 100%; }
+}
+/* 10: the list card ends where the search box ends. Below the width the panes show their detail, the list pane
+   keeps no gutter or pad of its own, so its card lines up with the find row above it. */
+@container frame (max-width: 77.5rem) {
+  .app .w2b-notes .nv-split.is-panes > .nv-split-main { padding-right: 0; scrollbar-gutter: auto; }
+}
+
+/* 12: the hover preview is one card with one scroller: blocks inside it never open their own scrollbars or
+   cards inside the card. */
+.app .hover-card .hover-body :is(.callout, .table-wrap, .md-table-wrap, div) { max-height: none; overflow-y: visible; }
+.app .hover-card .hover-body :is(.callout, blockquote) { box-shadow: none; }
+/* 12: the kit's side-by-side callout row would squeeze a preview's label to a word a line; previews stack. */
+.app .hover-card .hover-body .callout { display: block; }
+
+/* 14: a wide table scrolls sideways inside the text column with a cue at the cut edge, never cut silent. Both
+   Reading and Live Preview tables; the covers ride on the table card's own ground, the edge shadows wait. */
+.app .reading .markdown table {
+  display: block;
+  width: max-content;
+  min-width: 50%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.app .reading .markdown table,
+.app .cm-nv-table {
+  background:
+    linear-gradient(to right, var(--bg-raised) 30%, transparent) left center / var(--space-6) 100% no-repeat local,
+    linear-gradient(to left, var(--bg-raised) 30%, transparent) right center / var(--space-6) 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--text) 22%, transparent), transparent) left center / var(--space-3) 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--text) 22%, transparent), transparent) right center / var(--space-3) 100% no-repeat scroll;
+}
+
+/* 32: dates and short columns never break mid-date; the long first column wraps instead. */
+.app .markdown td,
+.app .markdown th,
+.app .cm-nv-table td,
+.app .cm-nv-table th { overflow-wrap: break-word; }
+.app .markdown :is(td, th):not(:first-child),
+.app .cm-nv-table :is(td, th):not(:first-child) { white-space: nowrap; }
+.app .markdown :is(td, th):first-child,
+.app .cm-nv-table :is(td, th):first-child { white-space: normal; }
+/* 32: a preview's table takes the pane's width, with one rule under its head. */
+.app .nv-split-side .markdown table,
+.app .nv-split-context .markdown table,
+.app .peek .markdown table { width: 100%; min-width: 100%; }
+.app .markdown :is(h1, h2, h3, h4, h5, h6) + table { border-top: 0; }
+
+/* 33: comments open beside the note, not squeezed between it and the outline. While they stand, the slim
+   outline rail stands aside; an opened Context rail stays the person's choice. */
+.app .nv-note-layout:has(> .cmt-panel) > .nv-rail.is-strip { display: none; }
+/* 33: at a narrow middle the comments ride over the note instead of crushing it, as an opened rail does. */
+@container nvnote (max-width: 37.5rem) {
+  .app .nv-note-layout > .cmt-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    max-width: min(22rem, 92%);
+    margin: 0;
+    box-shadow: var(--e-2);
+  }
+}
+
+/* 46: an empty connections pane folds away instead of standing as its own tall card. */
+.app .nv-split.is-panes.is-three > .nv-split-context:empty { display: none; }
+.app .nv-split.nv-split.is-panes.is-three:has(> .nv-split-context:empty) { grid-template-columns: clamp(27.5rem, 56%, 87.5rem) minmax(0, 1fr); }
+
+/* 47: callouts share the text column's edges with paragraphs and tables, in Reading and Live Preview alike. */
+.app .reading .markdown .callout { margin-inline: 0; max-width: 100%; }
+.app .note-view .cm-nv-callout { margin-inline: 0; max-width: 100%; box-sizing: border-box; }
+
+/* 48: one scroller for the page. The note's own box grows with it; the page's scroller is the room. Fixed panes
+   (the detail, the meeting rest) already read this way. */
+.app :is(.nv-page-scroll, .vscroll) .reading { overflow: visible; }
+
+/* 116: a long folder name shortens with dots, its whole path staying on hover. */
+.app .w2b-notes .w2b-folders .frow .clip { min-width: 0; overflow: hidden; text-overflow: clip; }
+
+/* 117: the map's root never rings for the pointer; the keyboard keeps its ring. */
+.app .mm-layer .mm-label:focus:not(:focus-visible) { outline: none; }
+.app .mm-layer .mm-label:focus-visible { outline: var(--space-0) solid var(--focus-ring); outline-offset: var(--space-0); }

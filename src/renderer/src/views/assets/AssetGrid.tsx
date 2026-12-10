@@ -27,7 +27,8 @@ function tileOf(a: AssetEntry): { words: string; tint: string } {
   if (ext === 'PDF') return { words: 'PDF', tint: 'red' };
   if (['XLS', 'XLSX', 'CSV', 'ODS'].includes(ext)) return { words: 'XLS', tint: 'green' };
   if (['DOC', 'DOCX', 'ODT', 'RTF', 'TXT', 'MD'].includes(ext)) return { words: ext === 'DOCX' ? 'DOC' : ext, tint: 'slate' };
-  if (a.kind === 'media' || ['MP3', 'M4A', 'WAV', 'OGG', 'MP4', 'MOV', 'WEBM'].includes(ext)) return { words: ['MP4', 'MOV', 'WEBM'].includes(ext) ? 'VID' : 'MP3', tint: 'slate' };
+  // 3.2: the badge reads the file's own extension ('M4A', never 'MP3').
+  if (a.kind === 'media' || ['MP3', 'M4A', 'WAV', 'OGG', 'MP4', 'MOV', 'WEBM'].includes(ext)) return { words: ext || 'AUD', tint: 'slate' };
   if (a.kind === 'logo' || a.kind === 'icon') return { words: ext || 'IMG', tint: 'amber' };
   return { words: ext || 'FILE', tint: 'slate' };
 }

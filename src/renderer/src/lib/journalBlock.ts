@@ -25,9 +25,11 @@ function button(cls: string, words: string, run: () => void): HTMLButtonElement 
   return b;
 }
 
-function stat(n: string, words: string, tone = ''): HTMLElement {
+function stat(n: string, words: string, tone = '', hint = ''): HTMLElement {
   const s = el('div', `jb-stat${tone ? ` is-${tone}` : ''}`);
-  s.append(el('span', 'jb-stat-n', n), el('span', 'jb-stat-words', words));
+  const w = el('span', 'jb-stat-words', words);
+  if (hint) w.title = hint;
+  s.append(el('span', 'jb-stat-n', n), w);
   return s;
 }
 
@@ -79,11 +81,12 @@ export async function fillJournalBlock(box: HTMLElement, _source: string, skip =
   head.append(button('btn quiet small jb-settings', 'Prompts…', () => openSettings('home', 'current', 'Journal prompts')));
 
   const stats = el('div', 'jb-stats');
+  // 3.2: one-line labels, so all four tiles line up at narrow widths; the full words stay in the hover text.
   stats.append(
-    stat(String(v.streak), v.streak === 1 ? 'day in a row' : 'days in a row', v.streak ? 'ok' : ''),
-    stat(String(v.longest), 'longest run'),
-    stat(String(v.days), 'days in the last year'),
-    stat(v.totalWords >= 10000 ? `${Math.round(v.totalWords / 1000)}k` : String(v.totalWords), 'words written'),
+    stat(String(v.streak), 'day streak', v.streak ? 'ok' : '', plural(v.streak, 'day') + ' in a row'),
+    stat(String(v.longest), 'best run', '', `longest run: ${plural(v.longest, 'day')}`),
+    stat(String(v.days), 'active days', '', plural(v.days, 'day') + ' written in the last year'),
+    stat(v.totalWords >= 10000 ? `${Math.round(v.totalWords / 1000)}k` : String(v.totalWords), 'words', '', plural(v.totalWords, 'word') + ' written'),
   );
 
   const prompt = el('div', 'jb-prompt');

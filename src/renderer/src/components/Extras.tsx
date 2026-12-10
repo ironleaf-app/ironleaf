@@ -14,6 +14,7 @@ import { openTypePage } from '../state/noteTypes';
 import * as W from '../state/workspace';
 import { getState, loadFiles, loadNotes, showError, toast, useApp, usePrefs } from '../state/store';
 import { Crumbs, ViewHeader } from '../views/ViewHeader';
+import { PageHead } from './PageHead';
 import { confirm } from './Dialogs';
 import { Icon } from './Icon';
 import { EmptyState, LoadingRows } from './EmptyState';
@@ -188,10 +189,7 @@ export function VersionsPage({ tab }: { tab: W.TabState }) {
       <div className="nv-page-scroll">
         {/* versions-dialog kept as an alias: the smoke check finds the note picker through it. */}
         <div className="nv-page full versions-page versions-dialog">
-          <h1 className="w4a-title">Earlier versions</h1>
-          <p className="vsub versions-lead">
-            {prefs.recoveryMinutes ? `A copy is kept every ${prefs.recoveryMinutes} minutes, for ${prefs.recoveryDays} days, on this PC.` : `Copies are kept for ${prefs.recoveryDays} days, on this PC.`} Pick one to read it. Put it back only if you say so.
-          </p>
+          <PageHead icon="history" title="Earlier versions" lead={`${prefs.recoveryMinutes ? `A copy is kept every ${prefs.recoveryMinutes} minutes, for ${prefs.recoveryDays} days, on this PC.` : `Copies are kept for ${prefs.recoveryDays} days, on this PC.`} Pick one to read it. Put it back only if you say so.`} />
           {!fromNote && (
             <div className="field versions-pick">
               <label htmlFor="versions-note">Note</label>
@@ -331,25 +329,37 @@ function VersionCompare({ before, after }: { before: string; after: string }) {
 
 /** Present as slides: the note split at each --- line (or each top heading), one slide at a time, full screen. */
 export function SlidesModal({ path, onClose }: { path: string; onClose(): void }) {
-  const [slides, setSlides] = useState<string[]>([]);
+  // No deck until the note's text is in hand: the first paint used to show an empty page reading 0 / 0 (3.2).
+  const [slides, setSlides] = useState<string[] | null>(null);
   const [at, setAt] = useState(0);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    let live = true;
     void (async () => {
-      const text = (docs.text(path) ?? (await window.nv.notes.read(path))).replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*\r?\n/, '');
+      const text = (docs.text(path) ?? (await window.nv.notes.read(path).catch(() => ''))).replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*\r?\n/, '');
       let parts = text.split(/\r?\n-{3,}\s*\r?\n/);
       if (parts.length < 2) parts = text.split(/\r?\n(?=#{1,2}\s)/);
-      setSlides(parts.map((p) => p.trim()).filter(Boolean));
+      if (live) {
+        setSlides(parts.map((p) => p.trim()).filter(Boolean));
+        setAt(0);
+      }
     })();
+    return () => {
+      live = false;
+    };
   }, [path]);
-  const html = useMemo(() => renderMarkdown(slides[at] ?? '', { from: path }), [slides, at, path]);
+  const html = useMemo(() => renderMarkdown(slides?.[at] ?? '', { from: path }), [slides, at, path]);
   useEffect(() => {
     if (body.current) void hydrate(body.current, 1);
   }, [html]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) setAt((i) => Math.min(slides.length - 1, i + 1));
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (!slides?.length) return;
+      if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) setAt((i) => Math.min(slides.length - 1, i + 1));
       else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) setAt((i) => Math.max(0, i - 1));
       else if (e.key === 'Home') setAt(0);
       else if (e.key === 'End') setAt(slides.length - 1);
@@ -359,22 +369,44 @@ export function SlidesModal({ path, onClose }: { path: string; onClose(): void }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [slides.length, onClose]);
+  }, [slides, onClose]);
+  if (slides === null) {
+    return (
+      <div className="slides">
+        <p className="slide-status" role="status">
+          Getting the slides…
+        </p>
+      </div>
+    );
+  }
+  if (!slides.length) {
+    return (
+      <div className="slides">
+        <div className="slide-empty">
+          <p className="slide-empty-title">Nothing to present yet</p>
+          <p className="slide-empty-words">Split the note with --- lines, or start sections with headings: each one becomes a slide.</p>
+          <button type="button" className="button primary" autoFocus onClick={onClose}>
+            Back to the note
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="slides" onClick={(e) => (e.clientX > window.innerWidth / 3 ? setAt((i) => Math.min(slides.length - 1, i + 1)) : setAt((i) => Math.max(0, i - 1)))}>
       {/* Rendered with raw HTML switched off (markdownRender.ts). */}
       <div ref={body} className="slide markdown" dangerouslySetInnerHTML={{ __html: html }} />
       <div className="slides-bar" onClick={(e) => e.stopPropagation()}>
-        <button className="icon-button" onClick={() => setAt((i) => Math.max(0, i - 1))} disabled={at === 0}>
+        <button className="icon-button" aria-label="Previous slide" onClick={() => setAt((i) => Math.max(0, i - 1))} disabled={at === 0}>
           <Icon name="back" size={16} />
         </button>
         <span>
-          {slides.length ? at + 1 : 0} / {slides.length}
+          {at + 1} / {slides.length}
         </span>
-        <button className="icon-button" onClick={() => setAt((i) => Math.min(slides.length - 1, i + 1))} disabled={at >= slides.length - 1}>
+        <button className="icon-button" aria-label="Next slide" onClick={() => setAt((i) => Math.min(slides.length - 1, i + 1))} disabled={at >= slides.length - 1}>
           <Icon name="forward" size={16} />
         </button>
-        <button className="icon-button" title="End (Esc)" onClick={onClose}>
+        <button className="icon-button" title="End (Esc)" aria-label="End presenting" onClick={onClose}>
           <Icon name="close" size={16} />
         </button>
       </div>

@@ -68,14 +68,18 @@ function useReadingPlace(railRef: React.RefObject<HTMLElement | null>, heads: { 
     let frame = 0;
     const measure = () => {
       frame = 0;
-      const scroller = layout.querySelector<HTMLElement>('.nv-note-main .cm-scroller') ?? layout.querySelector<HTMLElement>('.nv-note-main .reading');
-      if (!scroller) return;
+      const inner = layout.querySelector<HTMLElement>('.nv-note-main .cm-scroller') ?? layout.querySelector<HTMLElement>('.nv-note-main .reading');
+      if (!inner) return;
+      // 3.2: the page scrolls as one, so a note's own box may hold no room of its own; the room is the page's.
+      const scroller = inner.scrollHeight - inner.clientHeight > 4 ? inner : (inner.closest('.nv-page-scroll') as HTMLElement | null) ?? inner;
       const room = scroller.scrollHeight - scroller.clientHeight;
       const progress = room > 4 ? Math.min(1, Math.max(0, scroller.scrollTop / room)) : 1;
       const box = scroller.getBoundingClientRect();
       const mark = box.top + Math.min(160, scroller.clientHeight * 0.25);
       let line: number | null = null;
-      const cm = scroller.closest('.cm-editor') as HTMLElement | null;
+      // 3.2: the editor is found through its own box, not the scroller, so Live Preview keeps tracking its section
+      // while the page scrolls; Reading reads its lines within this note's layout, never another tab's.
+      const cm = inner.closest('.cm-editor') as HTMLElement | null;
       const view = cm ? EditorView.findFromDOM(cm) : null;
       if (view) {
         const block = view.lineBlockAtHeight(mark - view.documentTop);
@@ -83,7 +87,7 @@ function useReadingPlace(railRef: React.RefObject<HTMLElement | null>, heads: { 
         for (const h of heads) if (h.line <= top) line = h.line;
       } else {
         for (const h of heads) {
-          const el = scroller.querySelector(`[data-line="${h.line}"]`);
+          const el = layout.querySelector(`[data-line="${h.line}"]`);
           if (el && el.getBoundingClientRect().top <= mark) line = h.line;
         }
       }
@@ -107,7 +111,7 @@ function useReadingPlace(railRef: React.RefObject<HTMLElement | null>, heads: { 
 }
 
 /** The outline: the note's sections nested by depth, the one being read lit, a rail beside them filling as
- *  the note is read, and how long is left (3.1, 9 Dec 2026). */
+ *  the note is read, and how much reading is left (3.1, 9 Dec 2026). */
 function Outline({ heads, words, place, onJump }: { heads: { line: number; text: string; level: number }[]; words: number; place: { line: number | null; progress: number }; onJump(line: number): void }) {
   const top = Math.min(...heads.map((h) => h.level));
   const left = Math.max(0, Math.round((words * (1 - place.progress)) / 230));
@@ -117,7 +121,7 @@ function Outline({ heads, words, place, onJump }: { heads: { line: number; text:
     <section className="nv-strip-section nv-outline" style={{ ['--read' as string]: `${pct}%` }}>
       <h3>
         <span>On this page</span>
-        <span className="nv-outline-left" title={`${pct}% read`}>{pct >= 99 ? 'Read' : left < 1 ? 'Under a minute left' : `${left} min left`}</span>
+        <span className="nv-outline-left" title={pct >= 99 ? 'Read it all' : `${pct}% read, about ${left} ${left === 1 ? 'minute' : 'minutes'} of reading left`}>{pct >= 99 ? 'Read' : left < 1 ? 'Under a minute of reading' : `${left} min read`}</span>
       </h3>
       <div className="nv-outline-meter" role="progressbar" aria-label="How far down the note" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
         <span />
@@ -235,9 +239,11 @@ interface Props {
   isDoc?: boolean;
   /** Told whenever the rail opens or shuts (the doc's head hides its row while open). */
   onOpenChange?(open: boolean): void;
+  /** The top bar already carries the one panel toggle, so the shut rail's own toggle stands down. */
+  hideShut?: boolean;
 }
 
-export function ContextRail({ path, text, canEdit, onChangeText, onOpen, onJump, onToggleTask, onTag, strip = true, defaultOpen = false, isDoc = false, onOpenChange }: Props) {
+export function ContextRail({ path, text, canEdit, onChangeText, onOpen, onJump, onToggleTask, onTag, strip = true, defaultOpen = false, isDoc = false, onOpenChange, hideShut = false }: Props) {
   const notes = useApp((s) => s.notes);
   const revision = useApp((s) => s.revision);
   const [open, setOpen] = useState(() => recall(defaultOpen));
@@ -359,6 +365,10 @@ export function ContextRail({ path, text, canEdit, onChangeText, onOpen, onJump,
         </button>
       </aside>
     );
+
+  // 3.2: with the side shut the top bar holds the one panel toggle; the daily rail's own toggle stands down
+  // (the View menu still opens it), so two panel buttons never stack.
+  if (!open && !strip && hideShut) return null;
 
   if (!open)
     return (

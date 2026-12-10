@@ -19,7 +19,8 @@ test('one name for assets: Files and assets everywhere, Brand kit singular', () 
   const abilities = read('src/shared/abilities.ts');
   assert.ok(abilities.includes("title: 'Files and assets'"), 'search says Files and assets');
   assert.ok(!abilities.includes('Assets and brand kits'), 'search drops the old name');
-  assert.ok(view('AssetsPage.tsx').includes('title="Files and assets"'), 'page keeps its title');
+  // 3.2 (10 Dec 2026): the page is Files and assets, and Brand kit while its brand section is open.
+  assert.ok(view('AssetsPage.tsx').includes("title={section.kind === 'brand' ? 'Brand kit' : 'Files and assets'}"), 'page keeps its title');
   for (const [name, src] of [['Places', places], ['abilities', abilities]]) {
     assert.ok(!/brand kits/i.test(src.replace(/brandKits/g, '')), `${name} has no brand-kits plural in product words`);
   }

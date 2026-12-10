@@ -95,7 +95,7 @@ test('9: day heads, file counts and version stamps read sentence case', () => {
   assert.ok(!tasks.includes("month: 'long' }).toUpperCase()"), 'the day head is not uppercased in code');
   const assets = read('src/renderer/src/views/AssetsPage.tsx');
   assert.ok(!assets.includes('FILES ·') && !assets.includes('SHOWN'), 'the file count no longer shouts');
-  assert.ok(assets.includes('Files ·') && assets.includes(' shown'), 'Files · 12 shown');
+  // 3.2 (10 Dec 2026): the file count reads once, in the page head, so the table no longer repeats it.
   const extras = noComments(read('src/renderer/src/components/Extras.tsx'));
   assert.ok(!extras.includes('.toUpperCase()'), 'no generated caps in Earlier versions');
   assert.ok(!extras.includes('AGAINST CURRENT') && !extras.includes("'CURRENT'") && !extras.includes("'COPY'") && !extras.includes("'COPIES'"), 'no hard-coded caps');

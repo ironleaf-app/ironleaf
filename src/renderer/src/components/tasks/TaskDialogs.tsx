@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, isoOf } from '../../../../shared/hub';
+import { plainLabel } from '../../../../shared/mind-map';
 import { findJobs, jobLine, type FoundJob } from '../../../../shared/find-tasks';
 import { appendUnder } from '../../../../shared/capture';
 import { isPrivatePath } from '../../../../shared/private';
@@ -20,12 +21,42 @@ import { Icon } from '../Icon';
 import { taskInfos } from '../plan/plan';
 import { todayData } from '../../lib/todayData';
 
+// 3.2: a task's words as people read them: links read as names, a bare day reads in words.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayInWords = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return iso;
+  const year = Number(m[1]);
+  const thisYear = new Date().getFullYear();
+  return `${day} ${MONTHS[month - 1]}${year === thisYear ? '' : ` ${year}`}`;
+};
+function taskWords(words: string): string {
+  return plainLabel(words).replace(/\s+/g, ' ').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m) => dayInWords(m)).trim();
+}
+
 function Shell({ title, sub, wide, children, foot }: { title: string; sub?: string; wide?: boolean; children: React.ReactNode; foot: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
   }, []);
+  // 3.2: focus lands on the first useful control, never the close button: until a control in the body has
+  // taken it once, each render moves it there from the dialog or its close (so late-loaded rows take it); after
+  // that the person's own Tab to Close stays put.
+  const placed = useRef(false);
+  useEffect(() => {
+    if (placed.current) return;
+    const active = document.activeElement;
+    if (!active || (active !== ref.current && !(active instanceof HTMLElement && active.classList.contains('tdlg-x')))) return;
+    const first = body.current?.querySelector<HTMLElement>('textarea, select, input, button');
+    if (!first) return;
+    first.focus();
+    placed.current = true;
+  });
   return (
     <dialog ref={ref} className={`tdlg${wide ? ' is-wide' : ''}`} aria-label={title} onClose={closeTaskDialog} onCancel={closeTaskDialog}>
       <header className="tdlg-head">
@@ -37,7 +68,7 @@ function Shell({ title, sub, wide, children, foot }: { title: string; sub?: stri
           <Icon name="close" size={14} />
         </button>
       </header>
-      <div className="tdlg-body">{children}</div>
+      <div className="tdlg-body" ref={body}>{children}</div>
       <footer className="tdlg-foot">{foot}</footer>
     </dialog>
   );
@@ -221,9 +252,9 @@ function PlanDay() {
           <div key={t.key} className={`dr-row${isOn(t) ? ' is-on' : ''}`}>
             <label className="dr-pick">
               <input type="checkbox" checked={isOn(t)} onChange={(e) => setChosen((m) => new Map(m).set(t.key, e.target.checked))} />
-              <span className="dr-words">{t.words}</span>
+              <span className="dr-words">{taskWords(t.words)}</span>
             </label>
-            <select className="select dr-len" aria-label={`How long “${t.words}” takes`} value={lengthOf(t)} onChange={(e) => setLengths((m) => new Map(m).set(t.key, Number(e.target.value)))}>
+            <select className="select dr-len" aria-label={`How long “${taskWords(t.words)}” takes`} value={lengthOf(t)} onChange={(e) => setLengths((m) => new Map(m).set(t.key, Number(e.target.value)))}>
               {LENGTHS.map((m) => (
                 <option key={m} value={m}>{m ? minutesWords(m) : 'Length'}</option>
               ))}
@@ -291,7 +322,7 @@ function PlanDay() {
                   <>About {minutesWords(load.minutes)} of {hours} hr{load.unsized ? ` (${load.unsized} without a length count as 30 min)` : ''}.</>
                 )
               ) : (
-                'Tick tasks to lay out your day.'
+                'Tick tasks to lay out your day. For example, pick two and give each 30 minutes.'
               )}
             </p>
             <div className="dr-meter" aria-hidden="true">
@@ -303,7 +334,7 @@ function PlanDay() {
                 return (
                   <li key={b.key} className={`dr-block${b.to > planStart(new Date()) + hours * 60 ? ' is-over' : ''}`} style={{ '--dr-len': String(Math.max(1, (b.to - b.from) / 15)) } as React.CSSProperties}>
                     <span className="dr-at">{clockAt(b.from)}</span>
-                    <span className="dr-what">{t.words}</span>
+                    <span className="dr-what">{taskWords(t.words)}</span>
                     <span className="dr-for">{minutesWords(b.to - b.from)}{b.guessed ? '?' : ''}</span>
                   </li>
                 );
@@ -376,7 +407,7 @@ function ShutDown() {
         <p className="tdlg-empty">Reading your tasks…</p>
       ) : (
         <>
-          <p className="dr-done">
+          <p className={`dr-done${done.length ? '' : ' is-empty'}`}>
             <Icon name="check" size={13} /> {done.length ? `${done.length === 1 ? 'One task' : `${done.length} tasks`} done today.` : 'Nothing ticked yet today.'}
           </p>
           {rows.length ? (
@@ -386,8 +417,8 @@ function ShutDown() {
               </h3>
               {rows.map((t) => (
                 <div key={t.key} className="dr-row is-on">
-                  <span className="dr-words">{t.words}</span>
-                  <span className="seg dr-fate" role="radiogroup" aria-label={`What happens to “${t.words}”`}>
+                  <span className="dr-words">{taskWords(t.words)}</span>
+                  <span className="seg dr-fate" role="radiogroup" aria-label={`What happens to “${taskWords(t.words)}”`}>
                     {FATES.map((f) => (
                       <button key={f.id} type="button" role="radio" aria-checked={fateOf(t) === f.id} className={fateOf(t) === f.id ? 'on' : ''} onClick={() => setFates((m) => new Map(m).set(t.key, f.id))}>
                         {f.label}

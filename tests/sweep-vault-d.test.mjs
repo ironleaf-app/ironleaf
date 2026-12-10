@@ -67,13 +67,16 @@ test('2: the search is one bar centred by the grid; crowded page buttons hide in
   // yielding pages instead of the bare ones).
   // 5 Nov 2026, Home folded into Today: the button changes the cards it sits beside, so it says Change
   // cards (the dialog too) — same yielding contract, same one click away.
-  for (const [f, words, item] of [['src/renderer/src/views/InboxPage.tsx', 'Inbox note', "label: 'Inbox note'"], ['src/renderer/src/views/TodayView.tsx', 'Start from a template', "label: 'Start from a template…'"], ['src/renderer/src/views/HomeView.tsx', 'Change cards', "label: 'Change cards…'"]]) {
+  for (const [f, words, item] of [['src/renderer/src/views/InboxPage.tsx', 'Inbox note', "label: 'Inbox note'"], ['src/renderer/src/views/HomeView.tsx', 'Change cards', "label: 'Change cards…'"]]) {
     const src = read(f);
     assert.ok(src.includes('data-overflow=') && src.includes(words), `${f} yields its action`);
     assert.ok(src.includes('navbtn topbar-tight-only') && src.includes('data-overflow-fallback') && src.includes(item), `${f} keeps it one click away`);
   }
+  // 3.2 (10 Dec 2026): Today's one action stays a button at every width; a ⋯ holding a single row was noise.
+  assert.ok(!read('src/renderer/src/views/TodayView.tsx').includes('data-overflow="start-template"'), 'Today keeps Start from a template as a button');
   // The listed pages without header buttons draw a bare bar, so the search matches everywhere.
-  assert.ok(read('src/renderer/src/views/modules/work/MeetingsPage.tsx').includes('<ViewHeader tab={tab} />'), 'Meetings bare');
+  // 3.2 (10 Dec 2026): Meetings passes only its calendar crumb, still no header buttons.
+  assert.ok(read('src/renderer/src/views/modules/work/MeetingsPage.tsx').includes('<ViewHeader tab={tab} crumb={crumb} />'), 'Meetings bare');
   for (const f of ['src/renderer/src/views/NotesPage.tsx', 'src/renderer/src/views/PeoplePage.tsx']) assert.ok(!read(f).includes('<ViewHeader'), `${f} keeps its actions in the page, out of the bar`);
 });
 

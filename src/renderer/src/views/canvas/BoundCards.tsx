@@ -113,7 +113,8 @@ function ProjectFace({ path, p, h, compact }: { path: string; p: Project | undef
   return (
     <div className={`cv-project tone-${tone}${compact ? ' compact' : ''}`}>
       {!compact && <div className="cv-eyebrow">Project</div>}
-      <div className="cv-project-name">{p.name}</div>
+      {/* 3.2: the name clips with "…" on a small card (see fix-32-proj.css) and reads whole on hover. */}
+      <div className="cv-project-name" title={p.name}>{p.name}</div>
       <div className="cv-project-facts">
         {!(compact && h.groupBy === 'health') && (
           <Pill tone={tone} title="Health" onClick={h.canEdit ? (e) => h.choose(path, 'health', e) : undefined}>
@@ -142,7 +143,7 @@ function ProjectFace({ path, p, h, compact }: { path: string; p: Project | undef
           {open[0] ? (
             <>
               <Icon name="forward" size={11} />
-              <span>{open[0].what}</span>
+              <span title={open[0].what}>{open[0].what}</span>
             </>
           ) : (
             <span className="cv-faint">Nothing next written down</span>

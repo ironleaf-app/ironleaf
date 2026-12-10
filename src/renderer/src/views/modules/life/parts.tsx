@@ -38,8 +38,9 @@ export function Inline({ value, shown, label, kind = 'text', options, canEdit, p
     if (ok) setEditing(false);
   };
   if (!editing)
+    // 3.2: a value that only reads still tooltips its full words, so a clipped Details value reads on hover.
     return (
-      <button type="button" className={`lr-inline${value ? '' : ' is-empty'}${kind === 'long' ? ' is-long' : ''}${className ? ` ${className}` : ''}`} disabled={!canEdit && !link.on} title={link.on ? link.title(label) : canEdit ? `Change ${label.toLowerCase()}` : undefined} aria-label={`${label}: ${value || 'not set'}${link.on ? ', open it' : canEdit ? ', change it' : ''}`} onClick={link.click} onDoubleClick={link.double} onKeyDown={link.key}>
+      <button type="button" className={`lr-inline${value ? '' : ' is-empty'}${kind === 'long' ? ' is-long' : ''}${className ? ` ${className}` : ''}`} disabled={!canEdit && !link.on} title={link.on ? link.title(label) : canEdit ? `Change ${label.toLowerCase()}` : value || undefined} aria-label={`${label}: ${value || 'not set'}${link.on ? ', open it' : canEdit ? ', change it' : ''}`} onClick={link.click} onDoubleClick={link.double} onKeyDown={link.key}>
         {value ? (shown ?? value) : <span className="lr-inline-none">{canEdit ? placeholder ?? 'Add' : ''}</span>}
       </button>
     );

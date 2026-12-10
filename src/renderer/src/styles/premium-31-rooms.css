@@ -184,7 +184,8 @@
 }
 .p87-body > :not(.p87-sec) { grid-column: 1 / -1; }
 .p87-body > .p87-sec { min-width: 0; margin: 0; }
-.p87-body > .p87-sec > .glabel { margin: 0 0 var(--space-2); }
+/* A section's label keeps its own top margin, so a heading never sits right on the card above it (3.2 rooms2). */
+.p87-body > .p87-sec > .glabel { margin: var(--space-4) 0 var(--space-2); }
 .p87-body .p87-sec:nth-of-type(4n + 1) { --sec-mark: var(--tone-ok); }
 .p87-body .p87-sec:nth-of-type(4n + 2) { --sec-mark: var(--tone-meet); }
 .p87-body .p87-sec:nth-of-type(4n + 3) { --sec-mark: var(--tone-due); }

@@ -474,6 +474,11 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
   // files and pictures in the order drawn, wrapping past either end; Enter opens the arrowed row.
   const [arrow, setArrow] = useState(-1);
   const [shown, setShown] = useState(SEARCH_SHOW);
+  // 3.2: the kind tag reads only on the shown meaning rows, and only when word rows stand beside them.
+  const shownMix = useMemo(() => {
+    const drawn = sorted.slice(0, shown);
+    return anyMeaning && anyWords && drawn.some((h) => h.meaning) && drawn.some((h) => !h.meaning);
+  }, [sorted, shown, anyMeaning, anyWords]);
   const resultsRef = useRef<HTMLDivElement>(null);
   // New words, a new order or new notes start nowhere again, with the first chunk. Files and pictures
   // landing late for the same words never reset the keys: they join past the note rows, where the arrows are not.
@@ -716,15 +721,7 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
       <div className="sres sas-results" ref={resultsRef}>
         {query.trim() ? (
           <>
-            {/* No heading when there is nothing to list (9.0 w123ocr round 2: BEST MATCHES · 0 sat above the picture results); nothing at all says so once below. */}
-            {(sorted.length > 0 || (busy && !hits.length && !fileHits.length)) && (
-              <div className="glabel rlabel">
-                {busy && !hits.length && !fileHits.length ? 'Searching…' : `Best matches · ${sorted.length}`}
-              </div>
-            )}
-            {anyMeaning && anyWords && sorted.length > 0 && (
-              <p className="vsub sas-mix">Matching words holds the words you typed; Similar meaning matches the idea, not the words.</p>
-            )}
+            {/* 3.2: commands keep their own heading above the note matches, so each group names itself. */}
             {commandHits.length > 0 && (
               <section aria-label="Commands">
                 <div className="glabel rlabel">Commands · {commandHits.length}</div>
@@ -748,6 +745,15 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
                 ))}
               </section>
             )}
+            {/* No heading when there is nothing to list (9.0 w123ocr round 2: BEST MATCHES · 0 sat above the picture results); nothing at all says so once below. */}
+            {(sorted.length > 0 || (busy && !hits.length && !fileHits.length)) && (
+              <div className="glabel rlabel">
+                {busy && !hits.length && !fileHits.length ? 'Searching…' : `Best matches · ${sorted.length}`}
+              </div>
+            )}
+            {anyMeaning && anyWords && sorted.length > 0 && (
+              <p className="vsub sas-mix">Matching words holds the words you typed; Similar meaning matches the idea, not the words.</p>
+            )}
             {sorted.slice(0, shown).map((hit, i) => (
               <div key={hit.path} data-nav={commandHits.length + i} className={`srow2${arrow === commandHits.length + i ? ' hot' : ''}`}>
                 <span className="gtile xs slate">
@@ -757,7 +763,7 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
                   <button className="sas-rowhead" {...hoverProps(hit.path)} onContextMenu={(e) => (e.preventDefault(), openMenu(e, fileMenu(hit.path)))} onClick={(e) => openHit(hit.path, undefined, e.ctrlKey || e.metaKey)} title={hit.title === hit.path ? hit.path : `${hit.title} · ${hit.path}`}>
                     <span className="t clip">
                       {hit.title}
-                      {hit.meaning ? <span className="tag slate sas-meaning">Similar meaning</span> : anyMeaning ? <span className="tag slate sas-meaning">Matching words</span> : null}
+                      {shownMix && hit.meaning ? <span className="tag slate sas-meaning">Similar meaning</span> : null}
                     </span>
                     <span className="p clip">
                       {isDocPath(hit.path) ? 'Doc · ' : ''}

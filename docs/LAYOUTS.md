@@ -5,7 +5,7 @@ Updates, Documents, Notes). A project now picks a **layout** that shows its info
 
 Rules: files stay plain Markdown that reads well in any editor; nothing is hidden in code blocks; one front-matter key picks
 the layout; everything the dashboard shows comes from front matter, Markdown tables, tick-box lines, and **log notes**.
-A project with no `layout:` keeps today's page exactly. Clean room (no Obsidian/Capacities/Notion code or visuals).
+A project with no `layout:` keeps today's page exactly. Clean room (no other app's code or visuals; see CLEAN-ROOM.md).
 
 ## Front matter (project file, `type: project` stays)
 

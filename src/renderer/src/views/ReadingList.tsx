@@ -112,9 +112,12 @@ export function ReadingList() {
           stats={stats}
           lead="Links to read later, pages you clipped and new posts from the sites you follow."
           actions={
-            <button type="button" className="btn" onClick={() => void refresh()} disabled={busy === 'refresh' || !store?.feeds.length}>
-              <Icon name="refresh" size={14} /> {busy === 'refresh' ? 'Checking…' : 'Check feeds'}
-            </button>
+            // 3.2: nothing to check until a feed is followed.
+            store?.feeds.length ? (
+              <button type="button" className="btn" onClick={() => void refresh()} disabled={busy === 'refresh'}>
+                <Icon name="refresh" size={14} /> {busy === 'refresh' ? 'Checking…' : 'Check feeds'}
+              </button>
+            ) : undefined
           }
         />
         <form

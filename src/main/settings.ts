@@ -58,7 +58,7 @@ interface StoredSettings {
   prefs: Prefs;
   /** When this PC's settings were first moved to their homes: the person's (personal.json), and each vault's (by
    *  library-state.ts libraryKey). settings.before-shared.json keeps the settings as they were before. */
-  moved?: { personal?: string; vaults?: Record<string, string> };
+  moved?: { personal?: string; vaults?: Record<string, string>; packs?: Record<string, string> };
 }
 
 const DEFAULTS: StoredSettings = {
@@ -190,7 +190,9 @@ export class SettingsStore {
       log: (m) => this.log(m),
     });
     await this.vaultFile.load().catch(() => false);
-    if (!o.inPlace && !this.data.moved?.vaults?.[key]) {
+    // 3.2: whether this PC had opened this vault before packs followed it (before 3.1.1), read before this open stamps it.
+    const known = !!this.data.moved?.vaults?.[key];
+    if (!o.inPlace && !known) {
       await this.keepBefore();
       const mine: Record<string, unknown> = { ...splitPrefs(this.pcPrefs).vault };
       const defaults: Record<string, unknown> = { ...splitPrefs(DEFAULT_PREFS).vault };
@@ -205,7 +207,7 @@ export class SettingsStore {
       await this.vaultFile.adopt(doc).catch(() => false);
       this.data.moved = { ...this.data.moved, vaults: { ...(this.data.moved?.vaults ?? {}), [key]: new Date().toISOString() } };
     }
-    await this.bringPacks();
+    await this.bringPacks(key, !!o.inPlace, known);
     this.combine();
     await this.save().catch(() => undefined);
     return JSON.stringify([this.data.prefs, this.data.dailyFolder, this.data.dailyFormat, this.data.dailyTemplate]) !== before;
@@ -213,16 +215,30 @@ export class SettingsStore {
 
   /** The packs this PC had on before they followed the vault (3.1.1, 10 Dec 2026; kept in personal.json, which nothing
    *  carries between PCs in standalone Ironleaf) brought into the open vault: switched on there unless someone switched
-   *  that pack on or off in the vault since, never switched off; a second PC's list adds to the first's. Each time a
-   *  vault opens (nothing changes once they are in): a vault whose settings were reset gets them back. personal.json's
-   *  copy is left as it is and no longer read. */
-  private async bringPacks(): Promise<void> {
+   *  that pack on or off in the vault since, never switched off; a second PC's list adds to the first's. Once per vault,
+   *  and only into vaults this PC had opened before 3.1.1 (3.2): a frozen list must not keep being applied to vaults made
+   *  later, and a foreign folder opened in place keeps its settings in this PC's mirror only. personal.json's copy is
+   *  left as it is and no longer read. */
+  private async bringPacks(key: string, inPlace: boolean, known: boolean): Promise<void> {
+    if (inPlace || this.data.moved?.packs?.[key]) return;
+    const stamp = () => {
+      this.data.moved = { ...this.data.moved, packs: { ...(this.data.moved?.packs ?? {}), [key]: new Date().toISOString() } };
+    };
+    if (!known) {
+      stamp();
+      return;
+    }
     const entry = this.personal?.doc.keys.modules;
-    if (!this.vaultFile || !entry) return;
+    if (!this.vaultFile || !entry) {
+      stamp();
+      return;
+    }
     const { doc, taken } = movePacksIn(this.vaultFile.doc, 'settings', entry.value, entry.at, this.device());
-    if (!taken.length) return;
-    await this.vaultFile.adopt(doc).catch(() => false);
-    this.log(`Ironleaf switched on ${taken.length === 1 ? 'a pack' : `${taken.length} packs`} this PC had on (${taken.join(', ')}): packs now follow the vault.`);
+    if (taken.length) {
+      await this.vaultFile.adopt(doc).catch(() => false);
+      this.log(`Ironleaf switched on ${taken.length === 1 ? 'a pack' : `${taken.length} packs`} this PC had on (${taken.join(', ')}): packs now follow the vault.`);
+    }
+    stamp();
   }
 
   /** Read again what may have changed elsewhere: the vault's settings (another PC, through OneDrive) and the person's (the

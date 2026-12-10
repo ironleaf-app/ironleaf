@@ -237,7 +237,7 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
     { label: 'Source', icon: 'code', checked: mode === 'source', run: () => setMode('source') },
     { separator: true },
     ...sendItems(path),
-    { label: 'Publish as a website…', icon: 'globe', run: () => openModal({ kind: 'publish', source: { kind: 'page', path } }) },
+    // 3.2: Publish lives in Share now, beside the clean-copy ways, never as its own top row.
     ...(isDaily ? dailyWalk(path, entry?.title ?? A.titleOf(path)) : []),
     ...(isProject ? [{ label: 'Project page', icon: 'layers' as const, run: () => setWorkspace((ws) => W.updateTab(ws, tab.id, { mode: 'page' })) } as MenuItem] : []),
     ...(canDictate ? [{ label: 'Dictate', icon: 'mic' as const, disabled: !canEdit || mode === 'reading', run: () => void import('./commands').then((c) => c.runCommand('dictate')) } as MenuItem] : []),

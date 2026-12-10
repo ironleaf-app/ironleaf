@@ -373,7 +373,44 @@ function Overview({ m, canEdit }: { m: HouseView; canEdit: boolean }) {
 function HousePart({ m, canEdit }: { m: HouseView; canEdit: boolean }) {
   const [pick, setPick] = useState(0);
   const h = m.homes[Math.min(pick, m.homes.length - 1)];
-  if (!h) return <EmptyState size="panel" icon="home" title="No home yet" line="Add your home to keep its rooms, utilities and network notes together." action={{ label: 'Add your home', icon: 'plus', run: () => newHome(), disabled: !canEdit }} />;
+  // No home note yet, but appliances already name rooms (3.2 rooms2): show the rooms found, and offer
+  // the home details beside them, instead of claiming there is no home.
+  if (!h) {
+    const rooms = [...m.appliances.reduce((map, a) => {
+      const room = a.room.trim();
+      if (!room) return map;
+      const at = map.get(room.toLowerCase()) ?? { name: room, n: 0 };
+      at.n += 1;
+      map.set(room.toLowerCase(), at);
+      return map;
+    }, new Map<string, { name: string; n: number }>()).values()];
+    if (!rooms.length) return <EmptyState size="panel" icon="home" title="No home yet" line="Add your home to keep its rooms, utilities and network notes together." action={{ label: 'Add your home', icon: 'plus', run: () => newHome(), disabled: !canEdit }} />;
+    return (
+      <div className="pm-reg">
+        <div className="pm-reg-main">
+          <Card id="rooms" title="Rooms" count={rooms.length}>
+            <ul className="rm-rows">
+              {rooms.map((r) => (
+                <li key={r.name} className="rm-row">
+                  <button type="button" className="rm-row-main" onClick={() => openModule(MOD, 'appliances')}>
+                    <span className="rm-row-words">
+                      <span className="rm-row-name">{r.name}</span>
+                      <span className="rm-row-sub">{plural(r.n, 'appliance')}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+        <aside className="pm-reg-side">
+          <Card id="home" title="Your home" actions={canEdit ? <button type="button" className="text-button" onClick={() => newHome()}><Icon name="plus" size={12} /> Add your home details</button> : undefined}>
+            <p className="rm-none">These rooms come from your appliances. Add your home details to keep utilities and network notes with them.</p>
+          </Card>
+        </aside>
+      </div>
+    );
+  }
   const cell = (kind: string) => (row: number, title: string, field: string, value: string) => save(kind, h.path, field, value, { row, title });
   const remove = (table: string) => (row: number, title: string) => void workDid(call<string>('remove-row', h.path, table, row, title));
   const prop = (field: string) => (v: string) => save('house', h.path, field, v);
@@ -790,16 +827,17 @@ export function HouseClassic({ tab }: { tab: W.TabState }) {
     ? { label: 'Add a manual', icon: 'file' as IconName, run: () => void keepFiles(MOD, a.path, a.name, 'documents') }
     : j
       ? { label: 'Mark it done', icon: 'check' as IconName, run: () => markDone(j, m) }
+      // 3.2: same words as the room banner's buttons.
       : here === 'maintenance'
-        ? { label: 'New job', icon: 'plus' as IconName, run: () => newJob(m) }
+        ? { label: 'Plan a job', icon: 'plus' as IconName, run: () => newJob(m) }
         : here === 'house' && !m?.homes.length
           ? { label: 'Add your home', icon: 'plus' as IconName, run: () => newHome() }
-          : { label: 'New appliance', icon: 'plus' as IconName, run: () => newAppliance(m) };
+          : { label: 'Add an appliance', icon: 'plus' as IconName, run: () => newAppliance(m) };
   const actions = (
     <>
       {!detail && here !== 'maintenance' && (
         <button type="button" className="sv-tool" disabled={!canEdit} onClick={() => newJob(m)}>
-          <Icon name="task" size={14} /> New job
+          <Icon name="task" size={14} /> Plan a job
         </button>
       )}
       <button type="button" className="sv-tool nt-new" disabled={!canEdit} onClick={primary.run}>
@@ -840,7 +878,7 @@ export function HouseClassic({ tab }: { tab: W.TabState }) {
                   ))}
                 </ul>
               ) : (
-                <EmptyState size="panel" icon="bolt" title="No appliances yet" line="Add the fridge, the washing machine and the rest with their warranties and manuals." action={{ label: 'New appliance', icon: 'plus', run: () => newAppliance(m), disabled: !canEdit }} />
+                <EmptyState size="panel" icon="bolt" title="No appliances yet" line="Add the fridge, the washing machine and the rest with their warranties and manuals." action={{ label: 'Add an appliance', icon: 'plus', run: () => newAppliance(m), disabled: !canEdit }} />
               )}
               {m.appliances.length > 0 && <WorkViews module={MOD} section="appliances" made={houseSectionViews('appliances')} records={records} />}
             </div>
@@ -861,7 +899,7 @@ export function HouseClassic({ tab }: { tab: W.TabState }) {
                   );
                 })
               ) : (
-                <EmptyState size="panel" icon="task" title="No maintenance jobs yet" line="Add the jobs that come round to be told when each is due." action={{ label: 'New job', icon: 'plus', run: () => newJob(m), disabled: !canEdit }} />
+                <EmptyState size="panel" icon="task" title="No maintenance jobs yet" line="Add the jobs that come round to be told when each is due." action={{ label: 'Plan a job', icon: 'plus', run: () => newJob(m), disabled: !canEdit }} />
               )}
               {m.jobs.length > 0 && <WorkViews module={MOD} section="maintenance" made={houseSectionViews('maintenance')} records={records} />}
             </div>

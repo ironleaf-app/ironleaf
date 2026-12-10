@@ -10,9 +10,7 @@ import { EmptyState } from '../components/EmptyState';
 import { PageHead } from '../components/PageHead';
 import { RoomStats } from '../components/RoomStats';
 import { Icon, type IconName } from '../components/Icon';
-import { openMenu } from '../components/Menu';
 import { errorMessage } from '../lib/errors';
-import { headerOverflowHidden, overflowMenuItems } from '../lib/headerOverflow';
 import * as A from '../state/actions';
 import type * as W from '../state/workspace';
 import { showError, toast } from '../state/store';
@@ -147,22 +145,9 @@ export function BinView({ tab }: { tab: W.TabState }) {
   const shown = all.filter((g) => activeGroup === 'all' || groupOf(g) === activeGroup);
   return (
     <>
-      <ViewHeader
-        tab={tab}
-        crumb={<Crumbs trail={[{ key: 'settings', label: 'Settings', onClick: () => A.openSettings('backups') }]} here={<b>Bin</b>} />}
-      >
-        {/* The header contract (Round 2, 4 Nov 2026, the reviewer: nothing may ever overlap the centred
-            search): Empty all yields into the ⋯ beside it when measured within 12px of the bar. */}
-        {all.length > 0 && (
-          <button type="button" className="btn" data-overflow="empty-all" data-overflow-order={1} disabled={!!busy} onClick={() => setAsking({ kind: 'all', entries: all })}>
-            Remove all
-          </button>
-        )}
-        <button type="button" className="navbtn topbar-tight-only" data-overflow-fallback="" aria-label="More for the Bin" title="More" onClick={(e) => openMenu(e.currentTarget, overflowMenuItems(headerOverflowHidden(tab.id), {
-          'empty-all': () => ({ label: 'Remove all', icon: 'trash', disabled: !!busy, run: () => setAsking({ kind: 'all', entries: all }) }),
-        }))}>
-          <Icon name="more" size={16} />
-        </button>
+      {/* The Bin opens from More, not from Settings (3.2): the crumb names the place alone. Remove all sits by the
+          list it empties. */}
+      <ViewHeader tab={tab} crumb={<Crumbs trail={[]} here={<b>Bin</b>} />}>
       </ViewHeader>
       <div className="nv-page-scroll bin-page">
         <div className="nv-page">
@@ -224,7 +209,14 @@ export function BinView({ tab }: { tab: W.TabState }) {
           <EmptyState icon="trash" title="The Bin is empty" line="What you delete stays here for 30 days, so it can come back. Older copies of every note are kept in Backups." action={{ label: 'Open Backups', icon: 'history', run: () => A.openSettings('backups') }} />
         ) : (
           <>
-            <div className="glabel bin-count">{plural(all.length, 'item')} · Newest first</div>
+            {/* 3.2: Remove all sits with the list it empties, above it, not up in the top bar. */}
+            <div className="bin-tools">
+              <span className="glabel bin-count">{plural(all.length, 'item')} · Newest first</span>
+              <span className="push" />
+              <button type="button" className="btn danger-text" disabled={!!busy} onClick={() => setAsking({ kind: 'all', entries: all })}>
+                Remove all
+              </button>
+            </div>
             <ul className="bin-list-87" aria-label="Bin">
               {shown.map((g) => {
                 const key = binKey(g);
@@ -264,7 +256,6 @@ export function BinView({ tab }: { tab: W.TabState }) {
               })}
               {!shown.length && <li className="bin-none">{BIN_EMPTY[activeGroup]}</li>}
             </ul>
-            <p className="bin-foot">Delete now and Remove all ask first, here on the page, never in a pop-up.</p>
           </>
         )}
         </div>

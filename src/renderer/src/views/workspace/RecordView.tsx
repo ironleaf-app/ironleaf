@@ -35,11 +35,15 @@ export interface RecordViewProps {
   timeline?: ReactNode;
   /** The view's title shows as a heading (a section with several views). */
   titled?: boolean;
+  /** The layout without its card or toolbar, for a shell that brings its own (the Meetings calendar's Month). */
+  bare?: boolean;
+  /** The "Fills itself" line stays off (a page with several views says it once, on the first empty one). */
+  hideFills?: boolean;
   /** How many things the rows are, when several rows are one thing (a bill on each day it falls: one bill). */
   counted?(rows: WsRecord[]): number;
 }
 
-export function RecordView({ def, records, onChange, onSaveAs, onReset, onRemove, onAdd, addKinds = [], timeline, titled, counted }: RecordViewProps) {
+export function RecordView({ def, records, onChange, onSaveAs, onReset, onRemove, onAdd, addKinds = [], timeline, titled, hideFills, counted, bare }: RecordViewProps) {
   const ctx = useRecords();
   // Inside a module's page, an empty view leads with how the module fills itself (8.0 R6), then its own next step.
   const fills = useContext(ModuleFills)?.fills ?? '';
@@ -107,9 +111,18 @@ export function RecordView({ def, records, onChange, onSaveAs, onReset, onRemove
   const filterCount = def.filters.length;
   const count = counted ? counted(run.rows) : run.rows.length;
   const kindsWord = def.kinds.length === 1 ? KIND_WORDS[def.kinds[0]][count === 1 ? 'one' : 'many'].toLowerCase() : count === 1 ? 'record' : 'records';
+  // 3.2: nothing to show and nothing hidden means nothing to switch, group, sort or filter: the empty
+  // body below says what to do next, so the toolbars stand down (the ⋯ keeps its reset).
+  const still = count === 0 && run.hidden === 0;
+  // A bare Month (below) and an empty view both stand their toolbars down.
+  const plain = bare || still;
 
+  // Bare Month (3.2: the Meetings calendar brings its own shell — one date bar, one mode switch — so the
+  // records' card and toolbar never nest inside it). The same body either way; nothing about it is lost.
+  const Wrap = (bare ? 'div' : 'section') as 'section';
   return (
-    <section className={`ws-view layout-${def.layout}`} aria-label={def.title}>
+    <Wrap className={bare ? 'ws-view-bare' : `ws-view layout-${def.layout}`} role={bare ? 'region' : undefined} aria-label={def.title}>
+      {!plain && (
       <div className="ws-view-bar">
         {titled && <h3 className="ws-view-title">{def.title}</h3>}
         <span className="ws-view-count" title={run.hidden ? `${run.hidden} not shown (done, or filtered out)` : undefined}>
@@ -117,6 +130,7 @@ export function RecordView({ def, records, onChange, onSaveAs, onReset, onRemove
           {run.hidden > 0 && <span className="ws-faint"> · {run.hidden} hidden</span>}
         </span>
         <span className="ws-bar-space" />
+        {!plain && (
         <div className="ws-seg ws-layouts" role="radiogroup" aria-label="Layout">
           {RECORD_LAYOUTS.map((l) => (
             <button key={l} type="button" role="radio" aria-checked={def.layout === l} className={def.layout === l ? 'is-on' : ''} title={RECORD_LAYOUT_WORDS[l]} aria-label={RECORD_LAYOUT_WORDS[l]} onClick={() => setLayout(l)}>
@@ -125,61 +139,69 @@ export function RecordView({ def, records, onChange, onSaveAs, onReset, onRemove
             </button>
           ))}
         </div>
+        )}
         <div className="ws-tools">
-          {def.layout === 'chart' ? (
+          {!plain && (
             <>
-              <div className="ws-seg" role="radiogroup" aria-label="Chart">
-                {CHART_TYPES.map((t) => (
-                  <button key={t} type="button" role="radio" aria-checked={chart.type === t} className={chart.type === t ? 'is-on' : ''} onClick={() => change({ chart: { ...chart, type: t } })}>
-                    {CHART_WORDS[t]}
-                  </button>
-                ))}
-              </div>
-              <ToolButton icon="layers" words={`By ${recordColumnLabel(chart.by).toLowerCase()}`} onClick={chartBy} />
-              <ToolButton icon="chart" words={chart.measure === 'count' ? 'Count' : `${recordColumnLabel(chart.measure)}${chart.agg === 'avg' ? ' (avg)' : ''}`} onClick={chartMeasure} />
+              {def.layout === 'chart' ? (
+                <>
+                  <div className="ws-seg" role="radiogroup" aria-label="Chart">
+                    {CHART_TYPES.map((t) => (
+                      <button key={t} type="button" role="radio" aria-checked={chart.type === t} className={chart.type === t ? 'is-on' : ''} onClick={() => change({ chart: { ...chart, type: t } })}>
+                        {CHART_WORDS[t]}
+                      </button>
+                    ))}
+                  </div>
+                  <ToolButton icon="layers" words={`By ${recordColumnLabel(chart.by).toLowerCase()}`} onClick={chartBy} />
+                  <ToolButton icon="chart" words={chart.measure === 'count' ? 'Count' : `${recordColumnLabel(chart.measure)}${chart.agg === 'avg' ? ' (avg)' : ''}`} onClick={chartMeasure} />
+                </>
+              ) : (
+                <>
+                  {(def.layout === 'timeline' || def.layout === 'calendar') && !timeline && <ToolButton icon="calendar" words={recordColumnLabel(def.dateField ?? 'date')} onClick={dateMenu} />}
+                  {!(def.layout === 'calendar' || (def.layout === 'timeline' && timeline)) && <ToolButton icon="layers" words={def.groupBy ? recordColumnLabel(def.groupBy) : 'Group'} on={!!def.groupBy} onClick={groupMenu} />}
+                  {!(def.layout === 'timeline' && timeline) && <ToolButton icon="sort" words={def.sort ? recordColumnLabel(def.sort.field) : 'Sort'} on={!!def.sort} onClick={sortMenu} />}
+                  {def.layout !== 'calendar' && def.layout !== 'timeline' && <ToolButton icon="eye" words="Fields" on={panel === 'fields'} onClick={() => setPanel(panel === 'fields' ? null : 'fields')} />}
+                </>
+              )}
+              {!(def.layout === 'timeline' && timeline) && <ToolButton icon="filter" words={filterCount ? `Filter · ${filterCount}` : 'Filter'} on={panel === 'filter' || filterCount > 0} onClick={() => setPanel(panel === 'filter' ? null : 'filter')} />}
+              {ctx.canEdit && onAdd && addKinds.length > 0 && (
+                <button
+                  type="button"
+                  className="ws-new"
+                  onClick={(e) =>
+                    addKinds.length === 1
+                      ? setAdding(addKinds[0])
+                      : openMenu(
+                          e.currentTarget,
+                          addKinds.map((k) => ({ label: `New ${KIND_WORDS[k].one.toLowerCase()}`, run: () => setAdding(k) })),
+                        )
+                  }
+                >
+                  <Icon name="plus" size={13} /> New
+                </button>
+              )}
             </>
-          ) : (
-            <>
-              {(def.layout === 'timeline' || def.layout === 'calendar') && !timeline && <ToolButton icon="calendar" words={recordColumnLabel(def.dateField ?? 'date')} onClick={dateMenu} />}
-              {!(def.layout === 'calendar' || (def.layout === 'timeline' && timeline)) && <ToolButton icon="layers" words={def.groupBy ? recordColumnLabel(def.groupBy) : 'Group'} on={!!def.groupBy} onClick={groupMenu} />}
-              {!(def.layout === 'timeline' && timeline) && <ToolButton icon="sort" words={def.sort ? recordColumnLabel(def.sort.field) : 'Sort'} on={!!def.sort} onClick={sortMenu} />}
-              {def.layout !== 'calendar' && def.layout !== 'timeline' && <ToolButton icon="eye" words="Fields" on={panel === 'fields'} onClick={() => setPanel(panel === 'fields' ? null : 'fields')} />}
-            </>
-          )}
-          {!(def.layout === 'timeline' && timeline) && <ToolButton icon="filter" words={filterCount ? `Filter · ${filterCount}` : 'Filter'} on={panel === 'filter' || filterCount > 0} onClick={() => setPanel(panel === 'filter' ? null : 'filter')} />}
-          {ctx.canEdit && onAdd && addKinds.length > 0 && (
-            <button
-              type="button"
-              className="ws-new"
-              onClick={(e) =>
-                addKinds.length === 1
-                  ? setAdding(addKinds[0])
-                  : openMenu(
-                      e.currentTarget,
-                      addKinds.map((k) => ({ label: `New ${KIND_WORDS[k].one.toLowerCase()}`, run: () => setAdding(k) })),
-                    )
-              }
-            >
-              <Icon name="plus" size={13} /> New
-            </button>
           )}
           <button type="button" className="icon-button ws-view-more" title="More for this view" aria-label="More for this view" onClick={moreMenu}>
             <Icon name="more" size={15} />
           </button>
         </div>
       </div>
-      {panel === 'filter' && <FilterPanel def={def} fields={fields} change={change} close={() => setPanel(null)} />}
-      {panel === 'fields' && <FieldsPanel def={def} fields={fields} records={records} change={change} close={() => setPanel(null)} />}
-      {adding && onAdd && <AddLine kind={adding} onAdd={(w) => onAdd(adding, w)} close={() => setAdding(null)} />}
+      )}
+      {!plain && panel === 'filter' && <FilterPanel def={def} fields={fields} change={change} close={() => setPanel(null)} />}
+      {!plain && panel === 'fields' && <FieldsPanel def={def} fields={fields} records={records} change={change} close={() => setPanel(null)} />}
+      {!plain && adding && onAdd && <AddLine kind={adding} onAdd={(w) => onAdd(adding, w)} close={() => setAdding(null)} />}
       <div className="ws-view-body">
+        {/* 3.2: a made view whose own filter holds nothing yet (no receipts, no CV) says so by its name, not as
+            hundreds of records "filtered out". */}
         {count === 0 && def.layout !== 'chart' && !(def.layout === 'timeline' && timeline) ? (
           <div className="ws-empty">
-            {fills && !run.hidden && (
+            {fills && !hideFills && !run.hidden && (
               <p>
                 <b>Fills itself.</b> {fills}
               </p>
             )}
-            <p>{run.hidden ? `Nothing to show: ${run.hidden} ${run.hidden === 1 ? 'is' : 'are'} done or filtered out.` : `No ${def.kinds.map((k) => KIND_WORDS[k].many.toLowerCase()).join(' or ')} yet.`}</p>
+            <p>{run.hidden && def.showDone && def.filters.length ? `Nothing in ${def.title} yet.` : run.hidden ? `Nothing to show: ${run.hidden} ${run.hidden === 1 ? 'is' : 'are'} done or filtered out.` : `No ${def.kinds.map((k) => KIND_WORDS[k].many.toLowerCase()).join(' or ')} yet.`}</p>
             {run.hidden > 0 && !def.showDone && (
               <button type="button" className="ws-quiet" onClick={() => change({ showDone: true })}>
                 Show what’s done
@@ -207,7 +229,7 @@ export function RecordView({ def, records, onChange, onSaveAs, onReset, onRemove
           <ChartLayout def={def} records={records} />
         )}
       </div>
-    </section>
+    </Wrap>
   );
 }
 

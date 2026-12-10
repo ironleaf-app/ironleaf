@@ -7,7 +7,7 @@
 import { useMemo, useState } from 'react';
 import { weekTitle, type Flag, type WeeklyUpdate, type Workstream } from '../../../../../shared/weekly-updates';
 import { Icon } from '../../../components/Icon';
-import { openMenu } from '../../../components/Menu';
+import { openMenu, openRoomMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
 import { docs } from '../../../state/docs';
@@ -20,6 +20,8 @@ import { dayText } from '../work/WorkShell';
 import { TextHost, call, canGatherWeek, edit, exportMenu, flagTone, gatherWeek, type Proj, type WeeklyView } from '../work/WeeklyPage';
 import { plural } from '../life/parts';
 import { HomeCard, MoreButton, PackHead, PackPage, PageProps, Section, trashRecord, useCanEdit, EDIT_DETAILS_LABEL, FULL_DETAILS_LABEL } from './W3b';
+import { WEEKLY } from '../../../../../shared/work-modules';
+import { RoomTabs } from '../pack87';
 import { RoomStart } from '../RoomStart';
 import { TAKE_OUT_BUTTON, takeOutAria } from '../../../lib/removeWords';
 import { isEnterKey } from '../../../lib/enterKey';
@@ -87,7 +89,7 @@ export function WeeklyOverview({ tab }: { tab: W.TabState }) {
     <div className="wm-weekly">
     <PackPage label="Weekly">
       <PackHead glyph="◔" tint="blue" title={`Weekly, ${view ? weekTitle(view.thisWeek).replace('Week of ', 'week of ') : ''}`} lead={`One section per workstream.${hasPrev ? ' Started from last week.' : ''}${lastSent ? ` Last sent ${dayText(lastSent.sent || lastSent.week)}.` : ''}`}
-        actions={<>{u && u.status !== 'Sent' && <button type="button" className="btn pri" disabled={!canEdit} onClick={() => void workDid(call<string>('mark-sent', u.path, {}))}>Mark as sent</button>}<MoreButton label="More for Weekly" onOpen={(el) => openMenu(el, [
+        actions={<>{u && u.status !== 'Sent' && <button type="button" className="btn pri" disabled={!canEdit || !u.sections.length} title={u.sections.length ? 'Mark this week’s update sent' : 'Add a workstream first'} onClick={() => void workDid(call<string>('mark-sent', u.path, {}))}>Mark as sent</button>}<MoreButton label="More for Weekly" onOpen={(el) => openRoomMenu(el, [
           { label: 'Gather a first draft from your projects', icon: 'sparkle', disabled: !canEdit || !canGatherWeek(u), run: () => canGatherWeek(u) && void gatherWeek(u).then(() => openModule(MOD, 'draft')) },
           { label: 'Review draft', icon: 'notes', disabled: !u, run: () => openModule(MOD, 'draft') },
           ...(u ? exportMenu(u, view?.projects ?? []) : []),
@@ -96,6 +98,8 @@ export function WeeklyOverview({ tab }: { tab: W.TabState }) {
           { separator: true },
           { label: FULL_DETAILS_LABEL, icon: 'history', run: () => openModule(MOD, 'classic') },
         ])} /></>} />
+      {/* 3.2: the room's parts as tabs under its header, the same shared strip every room uses. */}
+      <RoomTabs module="weekly" items={WEEKLY.sections.map((s) => ({ id: s.id, label: s.label }))} current="overview" />
       {u && <PageProps facts={[{ k: 'Status', v: <span className={`pill ${u.status === 'Sent' ? 'green' : atRisk ? 'amber' : 'slate'}`}>{u.status}{atRisk ? ` · ${atRisk} at risk` : ''}</span> }]} />}
       {u && <nav className="pack-workflow-links" aria-label="Weekly update">
         <button className="btn" onClick={() => openModule(MOD, 'draft')}>Review draft</button>
@@ -194,7 +198,7 @@ export function WeeklyDraft({ tab }: { tab: W.TabState }) {
     <div className="wm-weekly">
     <PackPage label="Review draft">
       <PackHead glyph="◔" tint="blue" title="Review draft" lead={sources.length ? `Open the numbered references to check material matched to ${plural(sources.length, 'project note')}.` : 'Review each workstream before sending.'}
-        actions={<><button type="button" className="btn pri" onClick={(e) => openMenu(e.currentTarget, exportMenu(u, view.projects))}>Send as…</button><MoreButton label="More for the draft" onOpen={(el) => openMenu(el, [
+        actions={<><button type="button" className="btn pri" onClick={(e) => openMenu(e.currentTarget, exportMenu(u, view.projects))}>Send as…</button><MoreButton label="More for the draft" onOpen={(el) => openRoomMenu(el, [
           { label: 'Gather again', icon: 'sparkle', disabled: !canEdit, run: () => void gather() },
           ...(undoText !== null ? [{ label: 'Undo this draft', icon: 'history' as const, disabled: !canEdit, run: () => void undo() }] : []),
           { label: 'Mark sent', icon: 'check', disabled: !canEdit || u.status === 'Sent', run: () => void workDid(call<string>('mark-sent', u.path, {})) },

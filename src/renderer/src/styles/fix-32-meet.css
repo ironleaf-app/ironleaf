@@ -1,0 +1,96 @@
+/* 3.2 fixes (meet): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+
+/* 99: two-line summaries stop at a whole line instead of halfway through one. The words wrap at spaces
+   and the box keeps exactly two lines (no dots: one-line and two-line slots clip, with the full text in
+   the title attribute already). */
+.app .w2b-people button.trow.w2b-row .meta.clip,
+.app .w2b-meetings .meeting-row-excerpt {
+  display: block;
+  white-space: normal;
+  overflow-wrap: break-word;
+  max-block-size: calc(2lh);
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+/* 100: wide list pages read as one page, not boxes fighting for the wheel. Each pane keeps its
+   scroll, but the bars stay out of the way until hovered. */
+.app .nv-split.is-panes > .nv-pane {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  scrollbar-gutter: stable;
+}
+.app .nv-split.is-panes > .nv-pane:hover {
+  scrollbar-color: var(--border-strong) transparent;
+}
+.app .nv-split.is-panes > .nv-pane::-webkit-scrollbar {
+  width: var(--space-2);
+  height: var(--space-2);
+}
+.app .nv-split.is-panes > .nv-pane::-webkit-scrollbar-track {
+  background: transparent;
+}
+.app .nv-split.is-panes > .nv-pane::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 50%;
+}
+.app .nv-split.is-panes > .nv-pane:hover::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+}
+
+/* 105: Changes waiting fills its tall page, centred, instead of a small note at the top-left. */
+.app .cs-page.cs-page > section.nv-empty.is-page {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  max-width: none;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+.app .cs-page.cs-page > section.nv-empty.is-page .nv-empty-words {
+  align-items: center;
+  max-width: var(--w-reading);
+  padding-top: 0;
+  text-align: center;
+}
+.app .cs-page.cs-page > section.nv-empty.is-page .nv-empty-actions {
+  justify-content: center;
+}
+
+/* 107: with the detail open beside it, the Past hero keeps its date and title; the Decisions preview
+   underneath would repeat the detail's own Decisions word for word. */
+.app .w2b-meetings .nv-split[data-panes='2'] .meeting-entry.meeting-brief .meeting-passages,
+.app .w2b-meetings .nv-split[data-panes='3'] .meeting-entry.meeting-brief .meeting-passages {
+  display: none;
+}
+
+/* 157: the drop zone rides beside the ways list instead of leaving a hole under it. */
+.app .fr-import-side {
+  position: sticky;
+  top: var(--space-4);
+}
+
+/* 158: the date and time read as one line. The edit pencil floats just past the date instead of
+   opening its reserved room before the dot (the room's own pattern for one-liners). */
+.app .mt-top-when .pj-ed.has-pencil {
+  padding-inline-end: 0;
+}
+.app .mt-top-when .pj-ed.has-pencil > .rec-pencil {
+  inset-inline-end: -1.375rem;
+}
+
+/* 158: Also mentioned starts where the fields start, its chips where the field values start; the
+   properties fold sits inside the text column instead of sticking out past its left edge. */
+.app .page-people {
+  margin-left: calc(-1 * var(--space-5));
+}
+.app .page-people-label {
+  padding-left: 0;
+}
+.app .note-fields .note-fields-fold {
+  margin-left: var(--space-5);
+}

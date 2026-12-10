@@ -100,7 +100,11 @@ export function NoticeBell() {
     const r = button.current?.getBoundingClientRect();
     if (!r) return;
     refresh();
-    setPlace(bellPanelPlace(r, { width: window.innerWidth, height: window.innerHeight }));
+    const at = bellPanelPlace(r, { width: window.innerWidth, height: window.innerHeight });
+    // 3.2: above the foot bell the panel rises from the bell itself: its right edge, not its left, stands
+    // near the bell, so it never lies across the side bar's edge. (The panel is 360 wide, styles.css.)
+    if (at.bottom !== undefined) at.left = Math.max(8, Math.min(at.left, r.right - 360));
+    setPlace(at);
   };
   // One click opens the one thing the caption names (9.2 uplift F103): the conversation when one is named,
   // else the note. A notice naming both offers the note as a second action on its row, never a second window.

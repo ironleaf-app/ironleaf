@@ -8,7 +8,7 @@ import { checkinState, remindersDue, todayIso } from '../../../../shared/health'
 import { moduleInfo, partOn } from '../../../../shared/life-modules';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
-import { openMenu } from '../../components/Menu';
+import { openRoomMenu } from '../../components/Menu';
 import { openModal } from '../../state/modals';
 import { moduleChanged, openModule, partOfTab, useModules } from '../../state/modules';
 import { showError, toast } from '../../state/store';
@@ -51,7 +51,9 @@ export function HealthClassic({ tab }: { tab: W.TabState }) {
       <div className="pv-page list hl-page">
         <div className="pv-inner hl-inner">
           {/* One page header for every module page (8.0 section D): PageHead, no icon-tile header. */}
+          {/* 3.2: the room banner, so every Health page shares one design. */}
           <PageHead
+            className="rm31-head rm-pack tint-green"
             icon="heart"
             title="Health"
             lead={<><Icon name="lock" size={11} /> On this PC only · encrypted · never sent to an assistant unless you ask{status?.words && status.words !== 'Nothing kept yet' ? ` · ${status.words.toLowerCase()}` : ''}{moduleInfo('health') && <ModuleTour module={moduleInfo('health')!} />}</>}
@@ -62,7 +64,7 @@ export function HealthClassic({ tab }: { tab: W.TabState }) {
                 title="More"
                 aria-label="More for Health"
                 onClick={(e) =>
-                  openMenu(e.currentTarget, [
+                  openRoomMenu(e.currentTarget, [
                     { label: 'Export a copy…', icon: 'download', run: () => void H().exportFile().then((f) => f && toast(`Exported to ${f}. That file isn’t encrypted: keep it somewhere safe.`), showError) },
                     { label: 'Export my data (CSV)…', icon: 'table', run: () => void H().exportCsv().then((f) => f && toast(`Exported to ${f}. That file isn’t encrypted: keep it somewhere safe.`), showError) },
                     { label: 'Bring back an export…', icon: 'history', run: () => void H().importFile().then((w) => { if (w) { toast(w); moduleChanged(); } }, showError) },

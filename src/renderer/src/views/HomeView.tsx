@@ -431,7 +431,7 @@ export function SetupSteps({ vaultName, ownCount, guide }: { vaultName: string; 
             <ImportApps compact apps={IMPORT_APPS.slice(0, 6)} onPick={(app) => bringFrom(app.id)} />
             <button type="button" className="text-button fr-more-apps" onClick={() => A.openImport()}>Every way to import</button>
           </PathCard>
-          <PathCard tone="start" icon="pencil" step="Start fresh" title="Write your first note" words="Type as you would in a document. Link notes with [[ and they find each other.">
+          <PathCard tone="start" icon="pencil" step="Start fresh" title="Write your first note" words="Type as you would in a document. Type two square brackets and notes link to each other.">
             <ul className="fr-path-points">
               <li><Icon name="check" size={13} /> Plain files in a folder on this PC</li>
               <li><Icon name="check" size={13} /> Ctrl+O finds any note, Ctrl+K every command</li>
@@ -453,7 +453,7 @@ export function SetupSteps({ vaultName, ownCount, guide }: { vaultName: string; 
           <span style={{ inlineSize: `${(done / steps.length) * 100}%` }} />
         </div>
         <div className="card home-setup-card">
-          <div className="trow is-done"><span className="check done"><Icon name="check" size={12} /></span><span className="t">Vault created: {vaultName}</span><span className="meta push">done</span></div>
+          <div className="trow is-done"><span className="check done"><Icon name="check" size={12} /></span><span className="t">Notes folder ready: {vaultName}</span><span className="meta push">done</span></div>
           {steps.map((s) => (
             <div key={s.key} className={`trow${s.done ? ' is-done' : ''}`} data-step={s.key}>
               <span className={`check${s.done ? ' done' : ''}`}>{s.done && <Icon name="check" size={12} />}</span>

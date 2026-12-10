@@ -40,6 +40,8 @@ function releaseLeavingFocus(prev: Workspace, next: Workspace): void {
   if (!(active instanceof HTMLElement) || active === document.body || !active.closest('.page-top')) return;
   // Words being written keep their caret while the same kind of page stays (a rename moves the tab's path with the
   // caret in the note); they let go only when another kind of page takes the place, as a note going back to a list.
+  // 3.2: a title box being typed in also lets go when the note itself changes (keyboard Back), so its rename saves
+  // before the page goes; the editor keeps its caret, as its path moves with the rename.
   const typing = active.isContentEditable || active.matches('input, textarea, select');
   const id = active.closest<HTMLElement>('section.group[data-group]')?.dataset.group;
   if (!id) return;
@@ -51,7 +53,7 @@ function releaseLeavingFocus(prev: Workspace, next: Workspace): void {
   const after = shown(next);
   if (!before) return;
   if (!after || after.id !== before.id || after.type !== before.type) active.blur();
-  else if (!typing && after.path !== before.path) active.blur();
+  else if (after.path !== before.path && (!typing || !active.closest('.cm-editor'))) active.blur();
 }
 
 export function setWorkspace(next: Workspace | ((w: Workspace) => Workspace)): void {

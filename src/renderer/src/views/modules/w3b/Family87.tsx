@@ -9,7 +9,7 @@ import type { FamilyState } from '../../../../../main/modules';
 import { ageOn, daysFrom, forPerson, nextBirthday, type Activity, type FamilyEvent, type Happening, type Member, type Milestone, type Reward } from '../../../../../shared/family';
 import { dayWords, timeWords, todayIso } from '../../../../../shared/health';
 import { plural } from '../../../../../shared/words';
-import { openMenu } from '../../../components/Menu';
+import { openMenu, openRoomMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
 import { openPersonByName } from '../../../state/peek';
@@ -20,11 +20,13 @@ import { openModule, partOfTab, usePartOn } from '../../../state/modules';
 import { toast } from '../../../state/store';
 import { useWork } from '../../../state/workModules';
 import type * as W from '../../../state/workspace';
-import { ActivityForm, colourOf, EventForm, MemberForm, MilestoneForm, RewardCard, RewardForm, useFamily } from '../FamilyPage';
+import { ActivityForm, colourOf, EventForm, MemberForm, MilestoneForm, openCalendarNote, RewardCard, RewardForm, useFamily } from '../FamilyPage';
 import { CreativePage, PersonPage, newAlbum, openAlbum, span, type MemoriesView } from '../life/MemoriesPage';
 import { Cover } from './Memories87';
 import { RoomStart } from '../RoomStart';
 import { AskFloat, EmptyState, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
+import { MEMORIES } from '../../../../../shared/life-records';
+import { RoomTabs } from '../pack87';
 import { deleteToBin } from '../../../lib/removeWords';
 import { PersonLink } from '../../../components/LinkParts';
 
@@ -73,13 +75,13 @@ function AddMenu({ onPick, onAlbum }: { onPick(f: Exclude<FormKind, null>): void
 }
 
 function moreMenu(el: HTMLElement, state: FamilyState | null, mem: MemoriesView | null) {
-  openMenu(el, [
+  openRoomMenu(el, [
     { label: 'Every album', icon: 'image', run: () => openModule('family', 'albums') },
     { label: 'By person', icon: 'people', run: () => openModule('family', 'people') },
     { label: 'Creative projects', icon: 'canvas', run: () => openModule('family', 'creative') },
-    { label: 'Show the albums folder', icon: 'folder', disabled: !mem, run: () => mem && A.revealInExplorer(mem.folder) },
+    { label: 'Show the albums folder', icon: 'folder', disabled: !mem?.albums.length, ...(mem?.albums.length ? {} : { hint: 'No albums yet' }), run: () => { if (mem?.albums.length) A.revealInExplorer(mem.folder); } },
     { separator: true },
-    { label: 'Open the family calendar note', icon: 'calendar', disabled: !state, run: () => state && A.openPath(state.calendarPath) },
+    { label: 'Open the family calendar note', icon: 'calendar', disabled: !state, run: () => { if (state) void openCalendarNote(state.calendarPath); } },
     { label: 'Who reads Family-private…', icon: 'lock', run: () => openModal({ kind: 'settings', section: 'privacy' }) },
     { label: 'Family’s parts (Settings › Packs)…', icon: 'settings', run: () => A.openSettings('packs', 'current', 'Family') },
     { label: 'Show me around Family', icon: 'sparkle', run: () => openTour('family') },
@@ -160,6 +162,8 @@ export function FamilyOverview({ tab }: { tab: W.TabState }) {
     <PackPage label="Family">
       <PackHead glyph="●" tint="green" title="Family" lead="Who is where, milestones, rewards, papers and albums."
         actions={<><AddMenu onPick={setForm} onAlbum={() => newAlbum(mem ?? null)} /><MoreButton label="More for Family" onOpen={(el) => moreMenu(el, state, mem ?? null)} /></>} />
+      {/* 3.2: the room's parts as tabs under its header, the same shared strip every room uses. */}
+      <RoomTabs module="family" items={MEMORIES.sections.map((s) => ({ id: s.id, label: s.label }))} current="overview" />
       {state && <PageProps facts={facts} />}
       {first && (
         <RoomStart id="family" icon="people" canEdit={canEdit} title="Your family’s week, people, milestones and albums"
@@ -337,7 +341,8 @@ export function MemberDetail({ path }: { path: string }) {
   return (
     <PackPage label={m.name}>
       <PackHead tint={tintOf(m.colour)} icon={<span className={`w3b-ava ${tintOf(m.colour)}`} aria-hidden="true">{m.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('')}</span>} title={m.name} sharePath={m.path} lead={<>{sub}{age !== null ? ` · ${age}` : ''}{bday ? (bday.in === 0 ? ` · Birthday today (${bday.age})` : ` · Turns ${bday.age} ${dayWords(bday.day, today)}`) : ''}</>}
-        actions={<><button type="button" className="btn" onClick={() => A.openPath(m.path)}>Open their card</button><MoreButton label={`More for ${m.name}`} onOpen={(el) => openMenu(el, [
+        actions={<><button type="button" className="btn" onClick={() => A.openPath(m.path)}>Open their card</button></>}
+        menu={() => [
           { label: 'Change their details…', icon: 'pencil', disabled: !canEdit, run: () => setForm({ kind: 'member', m }) },
           // Their other pages (3.1 links, #36): everything about them, and their photos across albums.
           { label: `Everything about ${m.name}`, icon: 'person', run: () => void openPersonByName(m.name) },
@@ -346,7 +351,7 @@ export function MemberDetail({ path }: { path: string }) {
           { label: 'Copy link', icon: 'link', run: copyLink },
           { separator: true },
           { label: deleteToBin('their card'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(m.path).then((ok) => ok && openModule('family')) },
-        ])} /></>} />
+        ]} />
       <PageProps facts={[{ k: 'This week', v: weekLine }, { k: 'Reward', v: trackers.length ? <>{rewardLine} <span className="pill green">{trackers.some((r) => r.earned) ? 'reward earned' : 'on track'}</span></> : rewardLine }]} />
       {/* No wrapper box (p15 packs-life): the page settles its own sections to the title's edge. */}
       <>

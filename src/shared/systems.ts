@@ -379,12 +379,20 @@ export function newRunbookText(i: { for?: string[]; every?: string; steps?: stri
 
 // ── Records for the views ────────────────────────────────────────────────────────────────────────────────────────────
 
+/** A health row's one-line name (3.2 rooms2): the full check output stays in the note, the list
+ *  shows the short verdict, so rows scan. */
+function healthTitle(h: { date: string | null; status: string; note: string; recordName: string }): string {
+  const v = checkedValues(h.note);
+  const bits = [h.status || null, v.disk !== null ? `disk ${v.disk}%` : null, v.updates !== null ? (v.updates ? `${v.updates} updates` : 'up to date') : null, v.memoryPct !== null && v.memoryPct >= 90 ? `memory ${v.memoryPct}%` : null].filter(Boolean);
+  return [`${h.recordName}`, bits.length ? bits.join(' · ') : h.note.split('\n')[0].trim().slice(0, 80) || 'Health note'].filter(Boolean).join(' · ');
+}
+
 export function systemRecords(m: SystemsModel): WsRecord[] {
   const out: WsRecord[] = [];
   for (const x of m.machines) out.push({ id: `${x.path}::machine`, kind: 'machine', title: x.name, path: x.path, fields: { machine_kind: x.kind, role: x.role || null, os: x.os || null, address: x.address || null, location: x.location || null, status: machineState(x).words, checked: x.checked, services: x.services.length, logins: x.credentials.length || null }, links: [], ref: { at: 'note', path: x.path } });
   for (const s of m.services) out.push({ id: `${s.path}::service`, kind: 'service', title: s.name, path: s.path, fields: { service_kind: s.kind, runs_on: s.runsOn || null, port: s.port || null, url: s.url || null, status: s.status, checked: s.checked, depends_on: s.dependsOn.map((d) => d.name).join(', ') || null, logins: s.credentials.length || null }, links: s.machinePath ? [`${s.machinePath}::machine`] : [], ref: { at: 'note', path: s.path } });
   for (const r of m.runbooks) out.push({ id: `${r.path}::runbook`, kind: 'runbook', title: r.name, path: r.path, fields: { for_what: r.for.map((f) => f.name).join(', ') || null, every: r.every, last_run: r.lastRun, next_due: r.nextDue, steps: r.steps.length }, links: [], ref: { at: 'note', path: r.path } });
-  for (const h of m.health) out.push({ id: `${h.record}::health:${h.row}`, kind: 'healthnote', title: h.note || h.status || 'Health note', path: h.record, fields: { date: h.date, status: h.status || null, about: h.recordName, record_kind: h.recordKind === 'machine' ? 'Machine' : 'Service' }, links: [], ref: { at: 'table', heading: 'Health log', row: h.row, cols: {} } });
+  for (const h of m.health) out.push({ id: `${h.record}::health:${h.row}`, kind: 'healthnote', title: healthTitle(h), path: h.record, fields: { date: h.date, status: h.status || null, about: h.recordName, record_kind: h.recordKind === 'machine' ? 'Machine' : 'Service' }, links: [], ref: { at: 'table', heading: 'Health log', row: h.row, cols: {} } });
   return out;
 }
 

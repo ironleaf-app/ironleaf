@@ -8,6 +8,7 @@ import { getWorkspace, setWorkspace } from './layout';
 import { getState, savePrefs, showError, toast, usePrefs } from './store';
 import * as W from './workspace';
 import { moduleOfTab, withModuleOpen } from './module-tabs';
+import { closeTours } from './moduleFills';
 import { roomOf, roomPart, type RoomPlace } from '../lib/openRules';
 export { moduleOfTab, moduleTabPath, partOfTab } from './module-tabs';
 
@@ -33,6 +34,9 @@ export function offerPack(id: string, open: () => void): void {
  *  while its pack is on; switched off, it offers to switch on instead of opening nothing, like every other pack. */
 export function openModule(id: string, part?: string, where: W.Where = 'current'): void {
   if (!moduleOn(modulesNow(), id)) return offerPack(id, () => openModule(id, part, where));
+  // Moving through a pack puts any open tour away (3.2): it belongs to the page it was asked on, never to
+  // the sub-pages and records reached after. Asking again reopens it (openTour runs after this).
+  closeTours();
   if (id === 'meetings') {
     const path = part ? `meetings:#${part}` : 'meetings:';
     const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'meetings');

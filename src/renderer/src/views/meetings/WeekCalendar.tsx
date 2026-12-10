@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { CalendarEvent } from '../../../../shared/calendar';
 import { eventTime } from '../../../../shared/calendar';
-import { monthGrid, monthWords } from '../../../../shared/hub';
+import { meetingTitle, monthGrid, monthWords } from '../../../../shared/hub';
 import type { VaultTask } from '../../../../shared/tasks';
 import type { MeetingRec } from '../../../../shared/work-meetings';
 import { dayColumnHead, meetingsOn, meetingTimeWords, weekDayHead, weekOf, weekRangeWords } from '../../../../shared/work-meetings';
@@ -30,7 +30,9 @@ import { openMeetingNoteFor } from '../../state/noteTypes';
 
 type Meet = Pick<MeetingRec, 'path' | 'title' | 'date' | 'dated' | 'time' | 'where' | 'people' | 'project'>;
 
-const bareTitle = (t: string) => t.replace(/^\d{4}-\d{2}-\d{2}\s*/, '') || t;
+// A meeting reads as Today names it (3.2: the calendar kept the date the day already shows, "Meeting 10 Dec 2026"
+// beside Today's "Meeting"): the day's own date goes, as under its own day.
+const shortTitle = (m: Meet, day: string) => meetingTitle(m.title, m.date || day);
 const taskTint = (due: string, today: string) => (due < today ? 'red' : due === today ? 'amber' : 'slate');
 
 /** An event made into a meeting note, or the note already made from it opened (never a second note for one event). */
@@ -38,24 +40,30 @@ function useMakeNote() {
   return (e: CalendarEvent, day: string) => void openMeetingNoteFor(e, day);
 }
 
-function DayColumn({ day, meetings, events, tasks, today, onOpen }: { day: string; meetings: readonly Meet[]; events: readonly CalendarEvent[]; tasks: readonly VaultTask[]; today: string; onOpen(path: string): void }) {
+function DayColumn({ day, meetings, events, tasks, today, onOpen, onNewMeeting }: { day: string; meetings: readonly Meet[]; events: readonly CalendarEvent[]; tasks: readonly VaultTask[]; today: string; onOpen(path: string): void; onNewMeeting?(): void }) {
   const rows = useMemo(() => meetingsOn(meetings, day), [meetings, day]);
   const evs = useMemo(() => events.filter((e) => eventDay(e) === day), [events, day]);
   const due = useMemo(() => tasks.filter((t) => !t.done && t.due === day), [tasks, day]);
   const makeNote = useMakeNote();
   const empty = !rows.length && !evs.length && !due.length;
+  const hint = 'Choosing a block opens the meeting (Ctrl+click: in a new tab). Choosing a day opens its column here.';
   return (
     <div className="w2b-daycol">
       <div className="glabel w2b-group">{dayColumnHead(day)}</div>
       <div className="card w2b-daycard">
         {empty ? (
-          <p className="vsub">Nothing in the diary{day === today ? ' today' : ` on ${dayColumnHead(day)}`}.</p>
+          // An empty day says so and offers the next step (3.2: a lone line plus the how-it-works hint); the hint
+          // stays on hover for whoever wants it.
+          <div className="w2b-dayempty">
+            <p className="vsub" title={hint}>Nothing in the diary{day === today ? ' today' : ` on ${dayColumnHead(day)}`}.</p>
+            {onNewMeeting && <button type="button" className="button small" onClick={onNewMeeting}>New meeting</button>}
+          </div>
         ) : (
           <>
             {rows.map((m) => (
-              <button key={m.path} type="button" className="w2b-dayrow" onClick={(e) => (A.whereOf(e) === 'tab' ? A.openMeeting(m.path, 'tab') : onOpen(m.path))} title={`${bareTitle(m.title)} (open the meeting)`}>
-                <span className="w2b-daytime">{meetingTimeWords(m.time) || 'Any time'}</span>
-                <span className="ev green w2b-dayev">{bareTitle(m.title)}</span>
+              <button key={m.path} type="button" className="w2b-dayrow" onClick={(e) => (A.whereOf(e) === 'tab' ? A.openMeeting(m.path, 'tab') : onOpen(m.path))} title={`${shortTitle(m, day)} (open the meeting)`}>
+                <span className="w2b-daytime">{meetingTimeWords(m.time) || 'All day'}</span>
+                <span className="ev green w2b-dayev">{shortTitle(m, day)}</span>
               </button>
             ))}
             {evs.map((e) => (
@@ -76,7 +84,7 @@ function DayColumn({ day, meetings, events, tasks, today, onOpen }: { day: strin
           </>
         )}
       </div>
-      <p className="vsub w2b-keys">Choosing a block opens the meeting (Ctrl+click: in a new tab). Choosing a day opens its column here.</p>
+      {!empty && <p className="vsub w2b-keys">Choosing a block opens the meeting (Ctrl+click: in a new tab). Choosing a day opens its column here.</p>}
     </div>
   );
 }
@@ -115,8 +123,8 @@ function SyncMonth({ meetings, events, tasks, today, onOpen }: { meetings: reado
                   <td key={d} className={inMonth ? '' : 'outside'}>
                     <div className={`d${d === today ? ' today' : ''}`}><span>{Number(d.slice(8, 10))}</span></div>
                     {ms.slice(0, 3).map((m) => (
-                      <button key={m.path} type="button" className="ev amber w2b-ev" onClick={(e) => (A.whereOf(e) === 'tab' ? A.openMeeting(m.path, 'tab') : onOpen(m.path))} title={`${bareTitle(m.title)} (open the meeting)`}>
-                        {bareTitle(m.title)}
+                      <button key={m.path} type="button" className="ev amber w2b-ev" onClick={(e) => (A.whereOf(e) === 'tab' ? A.openMeeting(m.path, 'tab') : onOpen(m.path))} title={`${shortTitle(m, d)} (open the meeting)`}>
+                        {shortTitle(m, d)}
                       </button>
                     ))}
                     {es.slice(0, 3).map((e) => (
@@ -141,7 +149,7 @@ function SyncMonth({ meetings, events, tasks, today, onOpen }: { meetings: reado
   );
 }
 
-export function WeekCalendar({ meetings, today, onOpen, monthView, syncOn }: { meetings: readonly Meet[]; today: string; onOpen(path: string): void; monthView: ReactNode; syncOn?: boolean }) {
+export function WeekCalendar({ meetings, today, onOpen, monthView, syncOn, onNewMeeting }: { meetings: readonly Meet[]; today: string; onOpen(path: string): void; monthView: ReactNode; syncOn?: boolean; onNewMeeting?(): void }) {
   const [mode, setMode] = useState<'month' | 'week' | 'day'>('week');
   const [anchor, setAnchor] = useState(today);
   const [selected, setSelected] = useState(today);
@@ -185,7 +193,7 @@ export function WeekCalendar({ meetings, today, onOpen, monthView, syncOn }: { m
         <div className="cal">
           {/* The week/day chrome hides in month mode (p14, 4 Nov 2026: it stacked a dead "2 to 8 Nov" bar over the
               month's own; the month brings its own bar either way). */}
-          <div className="monthbar">
+          <div className={`monthbar${mode === 'month' ? ' is-month' : ''}`}>
             {mode !== 'month' && (
               <>
                 <button type="button" className="navbtn" aria-label={mode === 'day' ? 'Earlier day' : 'Earlier week'} onClick={() => step(-1)}><Icon name="back" size={15} /></button>
@@ -208,7 +216,7 @@ export function WeekCalendar({ meetings, today, onOpen, monthView, syncOn }: { m
             )
           ) : mode === 'day' ? (
             <div className="w2b-dayonly">
-              <DayColumn day={selected} meetings={meetings} events={syncOn ? events : []} tasks={syncOn ? tasks : []} today={today} onOpen={onOpen} />
+              <DayColumn day={selected} meetings={meetings} events={syncOn ? events : []} tasks={syncOn ? tasks : []} today={today} onOpen={onOpen} onNewMeeting={onNewMeeting} />
             </div>
           ) : (
             <table aria-label="This week's meetings">
@@ -222,8 +230,8 @@ export function WeekCalendar({ meetings, today, onOpen, monthView, syncOn }: { m
                       {d === today && <div className="d today"><span>{Number(d.slice(8, 10))}</span></div>}
                       {meetingsOn(meetings, d).map((m) => (
                         <div key={m.path}>
-                          <button type="button" className="ev amber w2b-ev" onClick={(e) => { e.stopPropagation(); if (A.whereOf(e) === 'tab') A.openMeeting(m.path, 'tab'); else onOpen(m.path); }} title={`${bareTitle(m.title)}${m.time ? `, ${meetingTimeWords(m.time)}` : ''} (open the meeting)`}>
-                            {bareTitle(m.title)}
+                          <button type="button" className="ev amber w2b-ev" onClick={(e) => { e.stopPropagation(); if (A.whereOf(e) === 'tab') A.openMeeting(m.path, 'tab'); else onOpen(m.path); }} title={`${shortTitle(m, d)}${m.time ? `, ${meetingTimeWords(m.time)}` : ''} (open the meeting)`}>
+                            {shortTitle(m, d)}
                           </button>
                           {m.time ? <div className="w2b-evtime">{meetingTimeWords(m.time)}</div> : null}
                         </div>
@@ -252,7 +260,7 @@ export function WeekCalendar({ meetings, today, onOpen, monthView, syncOn }: { m
         </div>
       </div>
       {mode === 'week' && (
-        <DayColumn day={selected} meetings={meetings} events={syncOn ? events : []} tasks={syncOn ? tasks : []} today={today} onOpen={onOpen} />
+        <DayColumn day={selected} meetings={meetings} events={syncOn ? events : []} tasks={syncOn ? tasks : []} today={today} onOpen={onOpen} onNewMeeting={onNewMeeting} />
       )}
     </div>
   );

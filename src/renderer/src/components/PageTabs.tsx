@@ -140,6 +140,8 @@ export function PageTabs({ tabs, active, onOpen, label, focusSignal, idPrefix }:
   const shown = tabs.filter((t) => !overSet.has(t.id));
   const MORE = '__more';
   const order = [...shown.map((t) => t.id), ...(over.length > 0 ? [MORE] : [])];
+  // 3.2: the keyboard stop always names a tab on the row: the focused one when it still shows, else the open one.
+  const tabStop: string = order.includes(focusId) ? focusId : order.includes(active) ? active : (order[0] ?? active);
   const tabsKey = tabs.map((t) => `${t.id}:${t.title}:${t.count ?? ''}`).join('|');
   useLayoutEffect(() => {
     const el = barRef.current;
@@ -176,8 +178,11 @@ export function PageTabs({ tabs, active, onOpen, label, focusSignal, idPrefix }:
   }, [tabsKey, active]);
   useEffect(() => {
     if (!focusSignal) return;
-    barRef.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(focusSignal.id)}"]`)?.focus();
-    setFocusId(focusSignal.id);
+    // 3.2: a folded target is unseen, so the stop lands on More, which lists it, until the row refits.
+    const id = overSet.has(focusSignal.id) && over.length > 0 ? MORE : focusSignal.id;
+    barRef.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(id)}"]`)?.focus();
+    setFocusId(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSignal]);
   const openMore = (at: HTMLElement) =>
     openMenu(
@@ -197,7 +202,7 @@ export function PageTabs({ tabs, active, onOpen, label, focusSignal, idPrefix }:
       }
       return;
     }
-    const at = order.indexOf(focusId);
+    const at = order.indexOf(tabStop);
     const j = e.key === 'ArrowRight' ? (at + 1) % order.length : e.key === 'ArrowLeft' ? (at - 1 + order.length) % order.length : e.key === 'Home' ? 0 : e.key === 'End' ? order.length - 1 : null;
     if (j === null || j < 0 || j >= order.length) return;
     e.preventDefault();
@@ -241,7 +246,7 @@ export function PageTabs({ tabs, active, onOpen, label, focusSignal, idPrefix }:
             aria-selected={on}
             aria-controls={`${idPrefix}-panel-${t.id}`}
             aria-hidden={out || undefined}
-            tabIndex={!out && focusId === t.id ? 0 : -1}
+            tabIndex={!out && tabStop === t.id ? 0 : -1}
             className={`pt-tab${on ? ' is-on' : ''}${quiet && !on ? ' is-quiet' : ''}${out ? ' is-over' : ''}`}
             onClick={() => onOpen(t.id)}
             onFocus={() => setFocusId(t.id)}
@@ -259,7 +264,7 @@ export function PageTabs({ tabs, active, onOpen, label, focusSignal, idPrefix }:
         aria-selected={false}
         aria-haspopup="menu"
         aria-hidden={!folded || undefined}
-        tabIndex={folded && focusId === MORE ? 0 : -1}
+        tabIndex={folded && tabStop === MORE ? 0 : -1}
         className={`pt-tab pt-more${folded ? '' : ' is-over'}`}
         title={folded ? tabs.filter((t) => overSet.has(t.id)).map((t) => t.title).join(', ') : undefined}
         onClick={(e) => openMore(e.currentTarget)}

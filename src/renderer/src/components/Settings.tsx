@@ -2,7 +2,7 @@
 // the groups are a quiet column at the left with the search above them, the chosen group fills the rest; 10.0 Endless
 // Tech: the rail groups them around jobs, SETTINGS_JOB_GROUPS in lib/settingsSearch.ts; 3 Nov 2026 polish: the former
 // host app's five parents You, AI, Connections, Your work and Help, title + one-line subtitle + cards): General (the
-// licence, where the notes are, writing, types and templates), Look, Home cards, Calendar (8.9), Packs, Quick add,
+// licence, where the notes are, writing, types and templates), Look, Today and journal, Calendar (8.9), Packs, Quick add,
 // Backups and sync, Keys, Models, Privacy and secrets, Agents, Plugins, Publish. The old sixteen sections fold into
 // these (lib/settingsSearch.ts maps every old id); nothing the person could do is lost. Every change applies at once.
 
@@ -72,7 +72,7 @@ type Section = SettingsSectionId;
 const SECTIONS: { id: Section; label: string; icon: IconName }[] = [
   { id: 'general', label: 'General', icon: 'settings' },
   { id: 'look', label: 'Look', icon: 'palette' },
-  { id: 'home', label: 'Home cards', icon: 'home' },
+  { id: 'home', label: 'Today and journal', icon: 'home' },
   { id: 'account', label: 'Account and plan', icon: 'person' },
   { id: 'teams', label: 'Teams', icon: 'people' },
   { id: 'packs', label: 'Packs', icon: 'layers' },
@@ -122,10 +122,11 @@ export function LearnMore({ children }: { children: ReactNode }) {
   );
 }
 
-/** The one Details button (9.5 polished): every row's details open from the same quiet link at the row's edge. */
+/** The one Details button (9.5 polished; 3.2 settings: a bordered button like every other row action, so the
+ *  control edge reads the same on rows that pair it with Open or Manage). */
 export function DetailsButton({ open, onToggle }: { open: boolean; onToggle(): void }) {
   return (
-    <button type="button" className="link-button" aria-expanded={open} onClick={onToggle}>
+    <button type="button" className="button" style={{ height: 32 }} aria-expanded={open} onClick={onToggle}>
       Details
     </button>
   );
@@ -242,7 +243,7 @@ function General({ onShow, reveal }: { onShow(title: string): void; reveal: stri
   return (
     <>
       <h3>About</h3>
-      <Row title="About and updates" hint={`Ironleaf ${settings.about.version}: updates and the version history.`} oneLine><button type="button" className="link-button" onClick={() => openAboutPage()}>Open</button></Row>
+      <Row title="About and updates" hint={`Ironleaf ${settings.about.version}: updates and the version history.`} oneLine><button type="button" className="button" style={{ height: 32 }} onClick={() => openAboutPage()}>Open</button></Row>
       <VaultRow details={!!open.vault} onToggle={() => toggle('vault')} library={settings.library ?? ''} />
       {/* What the Vault can do (8.8): every ability in one place, from About where people look for it. */}
       <Row title="What Ironleaf can do" hint="Every ability, grouped, each with its Open." oneLine>
@@ -411,7 +412,9 @@ function Look({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void }) {
         <Row title="Colours" hint={prefs.theme === 'dark' ? 'For the Light theme: Dark uses the look’s own dark colours.' : 'The page and side bar.'} stacked>
           <div className="palette-row" role="radiogroup" aria-label="Colours">
             {PALETTES.map((p) => (
-              <button key={p.id} role="radio" aria-checked={prefs.palette === p.id} className={`palette-swatch${prefs.palette === p.id ? ' active' : ''}`} title={p.name} onClick={() => set({ palette: p.id })}>
+              // 3.2 settings: the swatches draw the Light theme, so in Dark they stand disabled rather than
+              // changing something the person cannot see.
+              <button key={p.id} role="radio" aria-checked={prefs.palette === p.id} className={`palette-swatch${prefs.palette === p.id ? ' active' : ''}`} title={prefs.theme === 'dark' ? `${p.name} (Light theme)` : p.name} disabled={prefs.theme === 'dark'} onClick={() => set({ palette: p.id })}>
                 <span className="palette-chip" style={{ background: `linear-gradient(90deg, ${p.side} 0 38%, ${p.page} 38%)` }}>
                   <i style={{ background: prefs.accent }} />
                 </span>
@@ -652,7 +655,7 @@ function FilesGoRows({ prefs, set, details, onToggle }: { prefs: Prefs; set(p: P
   return (
     <>
       <Row title="Files you add to a note go" hint="Kept with what they belong to, in its Files folder." oneLine>
-        <select className="setting-input" style={{ minWidth: 180 }} value={prefs.filesWithRecord === false ? 'folder' : 'record'} onChange={(e) => set({ filesWithRecord: e.target.value === 'record' })}>
+        <select className="setting-input" value={prefs.filesWithRecord === false ? 'folder' : 'record'} onChange={(e) => set({ filesWithRecord: e.target.value === 'record' })}>
           <option value="record">Beside the note</option>
           <option value="folder">All in one folder</option>
         </select>
@@ -1271,17 +1274,28 @@ function Keys({ prefs, set, find }: { prefs: Prefs; set(p: Partial<Prefs>): void
   useEffect(() => {
     if (find !== undefined) setFilter(find);
   }, [find]);
+  // 3.2 settings: most rows have no keys, which makes the list hard to scan; one switch shows only the ones that do.
+  const [keyedOnly, setKeyedOnly] = useState(false);
   const [recording, setRecording] = useState<string | null>(null);
   // An alias's keys show under its survivor (t28 follow-up, 8 Nov 2026: an alias's keys "show
   // under the survivor in Settings › Keys, so they can be changed there"): the survivors list once, as before,
   // each followed by its aliases with keys now (lib/commandAliases.ts) — a key that fires is always
   // changeable. The filter matches an alias's own name or keys too, so the old name finds its row.
+  // 3.2 settings: a "Capture to flow N" command only shows while that flow exists, so a removed flow leaves no
+  // dead shortcut in the list.
+  const flowTotal = prefs.captureFlows.length;
   const rows = useMemo(() => {
     const hits = (c: Command) => !filter || c.name.toLowerCase().includes(filter.toLowerCase()) || (hotkeyOf(c) ?? '').toLowerCase().includes(filter.toLowerCase());
+    const kept = (c: Command) => {
+      const flow = /^capture-flow-(\d+)$/.exec(c.id);
+      return !flow || Number(flow[1]) <= flowTotal;
+    };
     return listedCommands()
+      .filter(kept)
       .filter((c) => hits(c) || keyedAliases(COMMANDS, prefs.hotkeys, c.id).some(hits))
       .flatMap((c) => [{ cmd: c, sub: false }, ...keyedAliases(COMMANDS, prefs.hotkeys, c.id).map((a) => ({ cmd: a, sub: true }))]);
-  }, [filter, prefs.hotkeys]);
+  }, [filter, prefs.hotkeys, flowTotal]);
+  const shown = keyedOnly ? rows.filter((r) => hotkeyOf(r.cmd)) : rows;
   useEffect(() => {
     if (!recording) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1313,13 +1327,18 @@ function Keys({ prefs, set, find }: { prefs: Prefs; set(p: Partial<Prefs>): void
     <>
       <h3>Every command</h3>
       <input className="setting-input keys-filter" value={filter} placeholder="Find a command or keys…" onChange={(e) => setFilter(e.target.value)} />
+      <label className="keys-keyed">
+        <Toggle label="Show only ones with keys" value={keyedOnly} onChange={setKeyedOnly} />
+        Show only ones with keys
+      </label>
       {changed > 0 && (
         <p className="setting-said">
           {changed} changed from the default. <button type="button" className="link-button" onClick={() => set({ hotkeys: {} })}>Back to the defaults</button>
         </p>
       )}
+      {keyedOnly && shown.length === 0 && <p className="setting-said">Nothing here has keys. Clear the search, or switch the filter off.</p>}
       <div className="keys-list">
-        {rows.map((r) => {
+        {shown.map((r) => {
           const c = r.cmd;
           const combo = hotkeyOf(c);
           const isChanged = prefs.hotkeys[c.id] !== undefined;
@@ -1625,36 +1644,40 @@ export function SettingsPage({ tab }: { tab: W.TabState }) {
             ))}
           </nav>
           <div className={`settings-body${query.trim() ? ' is-searching' : ''}`}>
-            {query.trim() && (
+            {query.trim() ? (
+              // 3.2 settings: a search replaces the page body, so no lone group heading sits under the last match.
               <div className="set-results-page">
                 <h2>Settings found</h2>
                 <SettingsResults query={query} hits={hits} at={at} onAt={setAt} onGo={go} />
               </div>
+            ) : (
+              <>
+                <header className="workspace-settings-head">
+                  {/* 3.1 (9 Dec 2026): the group's own icon in a tile beside its name, as every room's page head. */}
+                  {(() => { const s = SECTIONS.find((x) => x.id === current); return s ? <span className="set-head-icon" aria-hidden="true"><Icon name={s.icon} size={18} /></span> : null; })()}
+                  <h1>{SECTIONS.find((s) => s.id === current)?.label}</h1>
+                  <p className="setting-words">{SECTION_WORDS[current]}</p>
+                </header>
+                <ManagedNotice section={current} />
+                <div className="card settings-card" data-section={current}>
+                  {current === 'general' && <General onShow={showTitle} reveal={found && !found.command ? found.title : null} />}
+                  {current === 'look' && <Look prefs={prefs} set={set} />}
+                  {current === 'home' && <HomeGroup prefs={prefs} set={set} />}
+                  {current === 'packs' && <ModulesSettings reveal={found?.title} revealAt={found?.n} />}
+                  {current === 'quick-add' && <QuickAddGroup prefs={prefs} set={set} />}
+                  {current === 'backups' && <BackupsGroup prefs={prefs} set={set} />}
+                  {current === 'keys' && <Keys prefs={prefs} set={set} find={keysFind} />}
+                  {current === 'models' && <AiSettings prefs={prefs} set={set} />}
+                  {current === 'agents' && <AgentsSettings />}
+                  {current === 'privacy' && <PrivacySettings />}
+                  {current === 'plugins' && <PluginsGroup />}
+                  {current === 'publish' && <PublishSettings />}
+                  {current === 'about' && <AboutPage />}
+                  {current === 'account' && <AccountSettings />}
+                  {current === 'teams' && <TeamsSettings onAccount={() => showGroup('account')} />}
+                </div>
+              </>
             )}
-            <header className="workspace-settings-head">
-              {/* 3.1 (9 Dec 2026): the group's own icon in a tile beside its name, as every room's page head. */}
-              {(() => { const s = SECTIONS.find((x) => x.id === current); return s ? <span className="set-head-icon" aria-hidden="true"><Icon name={s.icon} size={18} /></span> : null; })()}
-              <h1>{SECTIONS.find((s) => s.id === current)?.label}</h1>
-              <p className="setting-words">{SECTION_WORDS[current]}</p>
-            </header>
-            <ManagedNotice section={current} />
-            <div className="card settings-card" data-section={current}>
-              {current === 'general' && <General onShow={showTitle} reveal={found && !found.command ? found.title : null} />}
-              {current === 'look' && <Look prefs={prefs} set={set} />}
-              {current === 'home' && <HomeGroup prefs={prefs} set={set} />}
-              {current === 'packs' && <ModulesSettings reveal={found?.title} revealAt={found?.n} />}
-              {current === 'quick-add' && <QuickAddGroup prefs={prefs} set={set} />}
-              {current === 'backups' && <BackupsGroup prefs={prefs} set={set} />}
-              {current === 'keys' && <Keys prefs={prefs} set={set} find={keysFind} />}
-              {current === 'models' && <AiSettings prefs={prefs} set={set} />}
-              {current === 'agents' && <AgentsSettings />}
-              {current === 'privacy' && <PrivacySettings />}
-              {current === 'plugins' && <PluginsGroup />}
-              {current === 'publish' && <PublishSettings />}
-              {current === 'about' && <AboutPage />}
-              {current === 'account' && <AccountSettings />}
-              {current === 'teams' && <TeamsSettings onAccount={() => showGroup('account')} />}
-            </div>
           </div>
         </div>
       </div>

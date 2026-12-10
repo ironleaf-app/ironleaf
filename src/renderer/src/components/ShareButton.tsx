@@ -3,10 +3,10 @@
 // (state/share.ts). A private note has no Share: it stays in the encrypted store.
 
 import { isShareablePath } from '../../../shared/share';
-import { openMenu } from './Menu';
+import { openMenu, type MenuItem } from './Menu';
 import { shareMenuItems } from '../state/share';
 
-export function ShareButton({ path, className, overflow, overflowOrder }: { path: string; className?: string; overflow?: string; overflowOrder?: number }) {
+export function ShareButton({ path, className, overflow, overflowOrder, publish }: { path: string; className?: string; overflow?: string; overflowOrder?: number; publish?: MenuItem }) {
   if (!isShareablePath(path)) return null;
   return (
     <button
@@ -15,7 +15,7 @@ export function ShareButton({ path, className, overflow, overflowOrder }: { path
       data-overflow={overflow}
       data-overflow-order={overflowOrder}
       title="Share this page: a clean copy as a PDF, formatted text, Markdown or email"
-      onClick={(e) => openMenu(e.currentTarget, shareMenuItems(path))}
+      onClick={(e) => openMenu(e.currentTarget, shareMenuItems(path, publish ? { publish } : undefined))}
     >
       Share
     </button>

@@ -47,19 +47,20 @@ export function ProjectPulse({
 }) {
   const d = dueTile(daysToDue(due), finished);
   const pct = typeof progress === 'number' ? Math.max(0, Math.min(100, Math.round(progress))) : undefined;
+  // 3.2: the label never wraps to a second row of tiles — it reads whole on hover instead.
   const tile = (key: string, n: number, label: string, tone: string, id: Parameters<typeof onSection>[0], title: string) => (
     <button key={key} type="button" className={`pj-pulse-tile is-${n === 0 ? 'zero' : tone}`} onClick={() => onSection(id)} title={title}>
       <span className="pj-pulse-n">{n}</span>
-      <span className="pj-pulse-label">{label}</span>
+      <span className="pj-pulse-label" title={label}>{label}</span>
     </button>
   );
   return (
     <div className="pj-pulse" role="group" aria-label="How it stands">
       <button type="button" className={`pj-pulse-tile pj-pulse-progress${pct === undefined ? ' is-zero' : ''}`} onClick={(e) => onProgress(e.currentTarget)} title="Change how far through it is">
         <span className="pj-pulse-ring" style={{ ['--p' as string]: pct ?? 0 }} aria-hidden="true">
-          <span>{pct === undefined ? '–' : `${pct}%`}</span>
+          <span>{pct === undefined ? '' : `${pct}%`}</span>
         </span>
-        <span className="pj-pulse-label">{pct === undefined ? 'Set progress' : 'done'}</span>
+        <span className="pj-pulse-label" title={pct === undefined ? 'No progress set' : 'done'}>{pct === undefined ? 'No progress set' : 'done'}</span>
       </button>
       <button type="button" className={`pj-pulse-tile is-${d.tone}`} onClick={() => onSection('key-dates')} title="Open Key dates">
         <span className="pj-pulse-n">{d.n}</span>

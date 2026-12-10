@@ -118,7 +118,7 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
             <Fragment key={item.id}>
               {item.section && (i === 0 || results[i - 1].section !== item.section) && <div className="picker-heading">{item.section}</div>}
               {more && i === own.length && <div className="picker-heading">{more.title}</div>}
-              <button role="option" tabIndex={-1} id={`${listId}-${i}`} aria-selected={i === selected} className={`picker-row${i === selected ? ' selected' : ''}${item.sub ? ' has-sub' : ''}`} title={typeof item.label === 'string' ? item.label : undefined} onMouseMove={() => hoverRow(i)} onClick={(e) => choose(i, e.shiftKey, e.ctrlKey || e.metaKey)}>
+              <button role="option" tabIndex={-1} id={`${listId}-${i}`} aria-selected={i === selected} className={`picker-row${i === selected ? ' selected' : ''}${item.sub ? ' has-sub' : ''}`} title={typeof item.label === 'string' ? (item.detail ? `${item.label} — ${item.detail}` : item.label) : undefined} onMouseMove={() => hoverRow(i)} onClick={(e) => choose(i, e.shiftKey, e.ctrlKey || e.metaKey)}>
                 {item.lead ?? (item.icon && <Icon name={item.icon} size={15} className="picker-icon" />)}
                 {item.sub ? (
                   <span className="picker-two">
@@ -126,7 +126,7 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
                       <span className="picker-label">{item.label}</span>
                       {item.detail && <span className="picker-detail">{item.detail}</span>}
                     </span>
-                    <span className="picker-sub">{item.sub}</span>
+                    <span className="picker-sub" title={typeof item.sub === 'string' ? item.sub : undefined}>{item.sub}</span>
                   </span>
                 ) : (
                   <>

@@ -11,7 +11,6 @@ import { openMenu } from '../components/Menu';
 import { ImportDialog } from '../components/VaultHome';
 import { PairDialog } from '../components/PairedSources';
 import { ImportApps, isFileKind, vaultMenu, takeImportHint, type ImportApp } from '../components/FirstRun';
-import * as A from '../state/actions';
 import type * as W from '../state/workspace';
 import { showError, toast, useApp } from '../state/store';
 import { Crumbs, ViewHeader } from './ViewHeader';
@@ -105,7 +104,8 @@ export function ImportView({ tab }: { tab: W.TabState }) {
   };
   return (
     <>
-      <ViewHeader tab={tab} crumb={<Crumbs trail={[{ key: 'settings', label: 'Settings', onClick: () => A.openSettings('backups') }]} here={<b>Import</b>} />} />
+      {/* Import opens from More, not from Settings (3.2): the crumb names the place alone. */}
+      <ViewHeader tab={tab} crumb={<Crumbs trail={[]} here={<b>Import</b>} />} />
       <div className="nv-page-scroll">
         <div className="nv-page im-page">
           <h1 className="w4a-title">Import</h1>
@@ -184,11 +184,6 @@ export function ImportView({ tab }: { tab: W.TabState }) {
             <button className="btn" style={{ height: 32 }} onClick={() => void window.nv.vault.pick().catch(showError)}>Read where it is</button>
             <button className="btn" style={{ height: 32 }} disabled={!canEdit} onClick={() => setDialog('folder')}>Copy in…</button>
           </span>
-        </div>
-        <div className="irow" style={{ borderBottom: 0 }}>
-          <span className="gtile sm slate" aria-hidden="true"><Icon name="download" size={15} /></span>
-          <div><div className="nm">From another app</div><div className="ds">Evernote, Notion, Google Keep, Readwise, Logseq or Roam, each keeping where it came from.</div></div>
-          <span className="ctl"><button className="btn" style={{ height: 32 }} disabled={!canEdit} onClick={() => setDialog('apps')}>Choose…</button></span>
         </div>
         </div>
         </div>

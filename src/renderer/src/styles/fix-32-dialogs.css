@@ -1,0 +1,200 @@
+/* 3.2 fixes (dialogs): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+
+/* 59: one scrim for every dialog. Native <dialog> backdrops use the same darken-and-blur the .overlay
+   sheets use, so Plan my day, Find tasks and every other dialog sit on the same ground. */
+.app dialog::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(3px) saturate(1.1);
+}
+
+/* 61: one dialog header. Every dialog title reads at the card size, with room for the close button. */
+.app .dialog.small h2,
+.app .dlg h2,
+.app .tdlg .tdlg-title,
+.app .fr-head h2,
+.app .dialog.np-dialog .np-head h2 {
+  font-size: var(--fs-card);
+}
+.app .dialog.small h2,
+.app .dlg.st-picker > h2,
+.app .dialog.np-dialog .np-head h2,
+.app .tdlg .tdlg-title {
+  padding-right: var(--space-5);
+}
+/* 61: the same close button on every dialog: one 30px quiet box, top right of the dialog. */
+.app :is(.dlg, .dialog) {
+  position: relative;
+}
+.app :is(.dlg, .dialog) .dialog-x,
+.app .tdlg .tdlg-x,
+.app .fr-head .icon-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.875rem;
+  height: 1.875rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.app :is(.dlg, .dialog) .dialog-x:hover,
+.app .tdlg .tdlg-x:hover,
+.app .fr-head .icon-button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.app :is(.dlg, .dialog) .dialog-x:focus-visible,
+.app .tdlg .tdlg-x:focus-visible,
+.app .fr-head .icon-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.app :is(.dlg, .dialog) .dialog-x {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+}
+/* 58: Plan my day rows breathe: one row gap between two- and three-line tasks. */
+.app .tdlg .dr-group > .dr-row + .dr-row {
+  margin-top: var(--space-2);
+}
+.app .tdlg .dr-words {
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+/* 58: Your day stays a quiet panel, but never an empty grey bar: its words carry the empty state. */
+.app .tdlg .dr-day {
+  padding: var(--space-4);
+}
+.app .tdlg .dr-day .tdlg-empty {
+  margin: var(--space-2) 0 0;
+}
+/* 132: the shut-down count reads plain grey until something is ticked. */
+.app .tdlg .dr-done.is-empty {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* 60: Open-a-note rows stand even: every row the same icon slot, one line of folder, the rest on hover. */
+.app .picker .picker-row .picker-icon {
+  width: 1.25rem;
+  justify-content: center;
+}
+.app .picker .picker-row .picker-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+.app .picker .picker-row .picker-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+/* 131: the template picker reads name over words: the words under the title, one line, the rest on hover. */
+.app .picker .picker-row .picker-sub {
+  text-overflow: clip;
+}
+.app .picker .picker-list {
+  scrollbar-gutter: stable;
+}
+
+/* 62: New project in two columns, Plain first across the whole row, so the default never sits alone. */
+.app .dialog.np-dialog .np-shapes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.app .dialog.np-dialog .np-shape.np-blank {
+  grid-column: 1 / -1;
+}
+/* 62: hover is a quiet edge, never a second selection. */
+.app .dialog.np-dialog .np-shape:hover:not(.active) {
+  background: none;
+  border-color: var(--border-strong);
+}
+/* 62: the Sections line takes its own row; the buttons sit together on the next. */
+.app .dialog.np-dialog .np-foot {
+  display: flex;
+  flex-wrap: wrap;
+}
+.app .dialog.np-dialog .np-starts {
+  flex: 1 1 100%;
+}
+.app .dialog.np-dialog .np-space {
+  display: none;
+}
+.app .dialog.np-dialog .np-foot > .button:first-of-type {
+  margin-left: auto;
+}
+
+/* 68: the count sits on the bell's top-right corner, never over it. */
+.app .side .places-bell .places-bell-count,
+.app .rail .places-bell .places-bell-count {
+  top: 0;
+  right: 0;
+  transform: translate(30%, -30%);
+  padding: 0 var(--space-0);
+  pointer-events: none;
+}
+/* 133: the list breathes at its foot: the last notice is never cut in half, and the bar only scrolls past it. */
+.app .notices .notices-list {
+  padding-bottom: var(--space-2);
+  overscroll-behavior: contain;
+}
+
+/* 18: a popped-out note under about 900px stands alone: no right rail, the words take the window. */
+@media (max-width: 56.25rem) {
+  .app[data-popout='true'] .nv-note-layout > .nv-rail {
+    display: none;
+  }
+  .app[data-popout='true'] .note-view .nv-note-main {
+    flex-basis: 100%;
+  }
+}
+
+/* 19: the picker box shows its words whole: room to read, never half a line. */
+.app .versions-page .versions-pick {
+  max-width: 28rem;
+}
+.app .versions-page .versions-pick .setting-input {
+  min-height: 2.5rem;
+  line-height: 1.5;
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+/* 69: nine tiles land three by three, so none sits alone on a last row. */
+.app .fr-paths.is-welcome .fr-apps.is-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* 124: each way in pins its action to its own foot, so the three buttons line up. */
+.app .fr-path > .fr-path-do {
+  flex: 1 1 auto;
+}
+.app .fr-path > .fr-path-do > :is(.button, .text-button, .fr-path-buttons):last-child {
+  margin-top: auto;
+}
+/* 124: the steps stand on their own: they never stretch to match the cards. */
+.app .fr-guide {
+  align-items: start;
+}
+
+/* 70: the Inbox glance sits under the shared head now, not beside a title in a row. */
+.app .vpage > .ib31-pulse {
+  margin-left: 0;
+  margin-top: var(--space-2);
+}
+
+/* 132 + 19: a title that takes focus by script never draws a box. */
+.app .dialog.small h2:focus:not(:focus-visible),
+.app .dlg h2:focus:not(:focus-visible),
+.app .tdlg .tdlg-title:focus:not(:focus-visible),
+.app .versions-page .nv-page-title:focus:not(:focus-visible),
+.app .fr-welcome-head h1:focus:not(:focus-visible) {
+  outline: none;
+}

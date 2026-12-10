@@ -1,0 +1,166 @@
+/* 3.2 fixes (settings): rules scoped under .app, tokens only. Loads after the 3.1.2 polish sheet, before kit.css. */
+
+/* Item 3: a search replaces the page body, so no lone group heading sits under the last match; the results keep
+   room under them. */
+.app .settings-body.is-searching .set-results-page {
+  padding-bottom: var(--space-4);
+}
+
+/* Item 56: a history line wraps whole instead of cutting mid-word; there is room for it at every width. */
+.app .about-hist-first {
+  white-space: normal;
+  overflow: visible;
+}
+
+/* Item 57: a version newer than the feed reads as coming, quieter than Installed. */
+.app .about-chip.is-coming {
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}
+
+/* Item 125: the update card is not a card inside the About card; both columns start at the top. */
+.app .settings-card[data-section='about'] .about-update {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0 0 var(--space-4);
+}
+.app .settings-card[data-section='about'] .about-col > :first-child,
+.app .settings-card[data-section='about'] .about-history > :first-child {
+  margin-top: 0;
+}
+
+/* Item 65: the folding rows read like every other row title. */
+.app .settings-page .settings-card .set-more {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+/* Item 66: Connect an AI reads as plain rows: no tinted wash on the single-row card, no side grid that strands
+   the switch far from its words, and no divider under the only row. */
+.app .settings-page .settings-card.card[data-section='agents'][data-section] {
+  background: var(--bg-raised);
+  padding: var(--space-4) var(--space-3);
+}
+.app .settings-page .settings-card.card[data-section='agents'][data-section] .setting-title {
+  font-size: var(--fs-body);
+}
+.app .settings-page .settings-card[data-section='agents'] .ai-settings:not(.ai-two) .ai-col-main {
+  display: block;
+}
+.app .settings-page .settings-card[data-section='agents'] .setting-row:last-child {
+  border-bottom-color: transparent;
+}
+
+/* Item 67: the Light-theme swatches stand quiet in Dark, where they change nothing. */
+.app .settings-card[data-section='look'] .palette-swatch:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* Item 126: one heading style on Look: the dotted mark rests everywhere else, not here. */
+.app .settings-page .settings-card[data-section='look'] h3::before {
+  content: none;
+}
+/* Item 126: all fourteen swatches read as two even rows of seven where the card has room. */
+@container settings (min-width: 48rem) {
+  .app .settings-card[data-section='look'] .palette-row {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    width: 100%;
+    max-width: none;
+    justify-content: stretch;
+  }
+}
+/* Item 126: the look words keep two lines everywhere, so the chips pin to the cards' bottom edge in one line. */
+.app .settings-page .look-card .look-words {
+  min-height: 2.8em;
+}
+
+/* Item 127: the Open row stands on every pack card; off, it reads quiet and does nothing. */
+.app .settings-page .settings-card[data-section='packs'] .packrow-foot .ms-open:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+/* Item 128: five tiles leave no hole: two over three, or five across where the card has room. Content starts
+   at the top of every tile. */
+.app .settings-page .ai-presets {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.app .settings-page .ai-preset {
+  align-content: start;
+  grid-column: span 2;
+}
+.app .settings-page .ai-preset:nth-child(-n+2) {
+  grid-column: span 3;
+}
+@container settings (min-width: 72rem) {
+  .app .settings-page .ai-presets {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .app .settings-page .ai-preset,
+  .app .settings-page .ai-preset:nth-child(-n+2) {
+    grid-column: auto;
+  }
+}
+
+/* Item 129: rows divided by lines, not boxes inside the card. */
+.app .settings-card[data-section='privacy'] .ps-access,
+.app .settings-card[data-section='privacy'] .ps-folders,
+.app .settings-card[data-section='privacy'] .ps-migrate,
+.app .settings-card[data-section='privacy'] .ps-suggest {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+.app .settings-card[data-section='privacy'] .ps-select {
+  font-size: var(--fs-small);
+}
+.app .settings-card[data-section='quick-add'] .ci-mail,
+.app .settings-card[data-section='quick-add'] .ci-phone,
+.app .settings-card[data-section='quick-add'] .cf-flow {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+.app .settings-card[data-section='quick-add'] .cf-flow + .cf-flow {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+.app .settings-card[data-section='general'] .fs-projects {
+  border: 0;
+  background: none;
+}
+/* Item 129: the Keys row keeps its words; the lone dot beside them goes. */
+.app .settings-card[data-section='quick-add'] .capture-status::before {
+  content: none;
+}
+/* Item 129: the flow fields share one set of widths, so both lines of a flow line up. */
+.app .settings-card[data-section='quick-add'] .cf-line > select,
+.app .settings-card[data-section='quick-add'] .cf-heading.setting-input {
+  width: 11rem;
+  max-width: 100%;
+}
+.app .settings-card[data-section='quick-add'] .cf-name.setting-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 9rem;
+}
+
+/* Item 130: the keyed-only switch sits under the find box. */
+.app .settings-card[data-section='keys'] .keys-keyed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+  cursor: pointer;
+}

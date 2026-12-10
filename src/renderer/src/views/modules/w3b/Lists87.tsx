@@ -7,7 +7,7 @@
 import { useMemo, useState } from 'react';
 import { LIST_FLOW, doneStatus, nextStatus, type ListItem, type ListKind, type ListRecord } from '../../../../../shared/lists';
 import { Icon, type IconName } from '../../../components/Icon';
-import { openMenu } from '../../../components/Menu';
+import { openMenu, openRoomMenu } from '../../../components/Menu';
 import { writeLink } from '../../../lib/links';
 import * as A from '../../../state/actions';
 import { openTour } from '../../../state/moduleFills';
@@ -23,6 +23,8 @@ import { RoomStart } from '../RoomStart';
 import { PersonLink } from '../../../components/LinkParts';
 import { Inline, Stars } from '../life/parts';
 import { PackReadState, HomeCard, MoreButton, PackHead, PackPage, PageProps, RowsCard, Section, trashRecord, useCanEdit, FULL_DETAILS_LABEL } from './W3b';
+import { LISTS } from '../../../../../shared/life-records';
+import { RoomTabs } from '../pack87';
 import { deleteToBin } from '../../../lib/removeWords';
 
 /** The lists one click starts (3.1 rooms 2): on the empty room, and beside a room with only a few lists. */
@@ -64,13 +66,15 @@ export function ListsOverview({ tab }: { tab: W.TabState }) {
   return (
     <PackPage label="Lists">
       <PackHead glyph="☰" tint="slate" title="Lists" lead="Watch, read, shop, wish and places: each item with a state."
-        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => newList()}>+ New list</button>}<MoreButton label="More for Lists" onOpen={(el) => openMenu(el, [
+        actions={<>{canEdit && <button type="button" className="btn pri" onClick={() => newList()}>+ New list</button>}<MoreButton label="More for Lists" onOpen={(el) => openRoomMenu(el, [
           { label: 'Under way now', icon: 'play', run: () => openModule('lists', 'next') },
           { label: 'Show the folder', icon: 'folder', disabled: !m, run: () => m && A.revealInExplorer(m.folder) },
           { label: 'Show me around Lists', icon: 'sparkle', run: () => openTour('lists') },
           { separator: true },
           { label: FULL_DETAILS_LABEL, icon: 'history', run: () => openModule('lists', 'classic') },
         ])} /></>} />
+      {/* 3.2: the room's parts as tabs under its header, the same shared strip every room uses. */}
+      <RoomTabs module="lists" items={LISTS.sections.map((s) => ({ id: s.id, label: s.label }))} current="overview" />
       {/* The counts show only once something is under way: zeroes say nothing. */}
       {m && !!kinds.length && <PageProps facts={[{ k: 'In progress', v: `${doing} now watching or reading · ${toBuy} still to buy` }]} />}
       {error && <p className="vsub">{error}</p>}
@@ -125,7 +129,7 @@ export function ListsOverview({ tab }: { tab: W.TabState }) {
         );
       })}
       {/* The Home preview shows only what Home shows: shopping with something still needed. */}
-      {shopping && need.length > 0 && <HomeCard pack="Shopping" glyph="☰" tint="amber" title={`${need.length} still needed on ${shopping.name.toLowerCase()}`} meta={need.slice(0, 3).map((i) => i.title.toLowerCase()).join(', ') || 'click to tick'} />}
+      {shopping && need.length > 0 && <HomeCard pack="Shopping" glyph="☰" tint="amber" title={`${need.length} still needed on ${shopping.name}`} meta={need.slice(0, 3).map((i) => i.title).join(', ') || 'click to tick'} />}
     </PackPage>
   );
 }
@@ -162,18 +166,25 @@ export function ListDetail({ path }: { path: string }) {
   );
   return (
     <PackPage label={l.name}>
-      <PackHead glyph="☰" tint={KIND_TINT[l.kind]} title={l.name} sharePath={l.path} lead={[l.kind === 'Other' ? 'List' : `${l.kind} list`, l.for && `Shared with ${l.for}`, 'What is still needed shows on Home.'].filter(Boolean).join('. ')}
-        actions={<><MoreButton label={`More for ${l.name}`} onOpen={(el) => openMenu(el, [...listMenu(l, canEdit, true), { label: 'Copy link', icon: 'link', run: copyLink }, { separator: true }, { label: deleteToBin('the list'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(l.path).then((ok) => ok && openModule('lists')) }])} /></>} />
+      <PackHead glyph="☰" tint={KIND_TINT[l.kind]} title={l.name} sharePath={l.path} lead={[l.kind === 'Other' ? 'List' : `${l.kind} list`, l.for && `Shared with ${l.for}`, 'What is still needed shows on Today.'].filter(Boolean).join('. ')}
+        menu={() => [...listMenu(l, canEdit, true), { label: 'Copy link', icon: 'link', run: copyLink }, { separator: true }, { label: deleteToBin('the list'), icon: 'trash', danger: true, disabled: !canEdit, run: () => void trashRecord(l.path).then((ok) => ok && openModule('lists')) }]} />
       <PageProps facts={[{ k: l.kind === 'Shopping' ? 'Needed' : 'Still to go', v: `${needCount} of ${totalCount}${l.wanted ? ` · wanted things add up to ${moneyText(l.wanted)}` : ''}` }]} />
       <div className="chips" role="group" aria-label="Show items" style={{ marginTop: 12 }}>
         {chips.map((c) => <button key={c.id} type="button" className={`chip${show === c.id ? ' on' : ''}`} aria-pressed={show === c.id} onClick={() => setShow(c.id)}>{c.label} <span className="n">{c.n}</span></button>)}
       </div>
-      <Section label={show === 'todo' ? 'Still needed' : show === 'done' ? f.done.join(' or ') : show === 'dropped' ? 'Dropped' : 'Everything'}>
-        {/* Bare when there is nothing but the line (t258, the shared RowsCard); the rows keep their card. */}
-        <RowsCard empty={!items.length} words={show === 'todo' ? (l.items.length ? `Nothing left to ${f.verb}.` : `Nothing on ${l.name} yet. Add the first ${f.one} below.`) : show === 'done' ? `Nothing is ${f.done[0].toLowerCase()} yet.` : 'Nothing here.'}>
-          {items.map((i) => row(i, show === 'all'))}
+      {/* No repeated heading: the Still needed chip above already says it (3.2 rooms2). */}
+      {show === 'todo' ? (
+        <RowsCard empty={!items.length} words={l.items.length ? `Nothing left to ${f.verb}.` : `Nothing on ${l.name} yet. Add the first ${f.one} below.`}>
+          {items.map((i) => row(i, false))}
         </RowsCard>
-      </Section>
+      ) : (
+        <Section label={show === 'done' ? f.done.join(' or ') : show === 'dropped' ? 'Dropped' : 'Everything'}>
+          {/* Bare when there is nothing but the line (t258, the shared RowsCard); the rows keep their card. */}
+          <RowsCard empty={!items.length} words={show === 'done' ? `Nothing is ${f.done[0].toLowerCase()} yet.` : 'Nothing here.'}>
+            {items.map((i) => row(i, show === 'all'))}
+          </RowsCard>
+        </Section>
+      )}
       {show === 'todo' && !!done.length && (
         <Section label={f.done.join(' or ')}>
           <div className="card" style={{ padding: '6px 20px' }}>{done.slice(0, 5).map((i) => row(i, false))}</div>

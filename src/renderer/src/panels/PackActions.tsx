@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../components/Icon';
 import { errorMessage } from '../lib/errors';
 import { LIFE_MODULES, moduleOn, partOn, resolveModule } from '../../../shared/life-modules';
 import { MODULE_TOOLS, partForTool } from '../../../shared/module-tools';
-import { levelLabel } from '../../../shared/sensitivity';
 import type { ChatResult, PackActionDraft } from '../../../shared/types';
 import { moduleChanged, setModule, useModules } from '../state/modules';
 import type { PackActionsRequest } from '../state/chat';
@@ -123,11 +123,11 @@ export default function PackActions({
         {!formOnly && <>
         <label>Pack<select ref={packPicker} disabled={!!draft} value={pack} onChange={e => { setPack(e.target.value); reset(''); }}>{LIFE_MODULES.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Action<select disabled={!!draft} value={tool?.name ?? ''} onChange={e => reset(e.target.value)}>{actions.map(t => <option key={t.name} value={t.name}>{t.title}</option>)}</select></label>
-        {tool && <details key={`about-${tool.name}`} className="chat-pack-about"><summary>About this action</summary><p>{tool.description}</p></details>}
+        {tool && <details key={`about-${tool.name}`} className="chat-pack-about"><summary><Icon name="chevron" size={12} className="chat-pack-chev" />About this action</summary><p>{tool.description}</p></details>}
         </>}
         {primary.map(renderField)}
         {optional.length > 0 && <details key={tool.name} className="chat-pack-fields">
-          <summary>{tool.readOnly ? 'Filters' : 'More fields'}</summary>
+          <summary><Icon name="chevron" size={12} className="chat-pack-chev" />{tool.readOnly ? 'Filters' : 'More fields'}</summary>
           {optional.map(renderField)}
         </details>}
         {[...new Set(Object.values(values).filter(v => /^[^\r\n]+\.md$/i.test(v)))].map(path => <button key={path} type="button" className="text-button" title={path} onClick={() => void previewSource(path)}>Preview {formOnly ? path.split('/').at(-1)?.replace(/\.md$/i, '') : path}</button>)}
@@ -135,8 +135,8 @@ export default function PackActions({
           {preview.page > 1 && <button type="button" className="text-button" onClick={() => void previewSource(preview.path, preview.page - 1)}>Previous passage</button>}
           {preview.nextPage && <button type="button" className="text-button" onClick={() => void previewSource(preview.path, preview.nextPage!)}>Next passage</button>}
         </div>}
-        <small>Runs directly in Ironleaf with the side chat’s access to {levelLabel(info.level)} records.</small>
-        {enabled && partEnabled ? <button className={formOnly ? (tool?.readOnly ? 'btn' : 'btn pri') : 'button small'} type="submit" disabled={!tool || (!tool.readOnly && !canEdit)}>{busy && formOnly ? 'Working…' : tool?.title || 'Run action'}</button>
+        <small>Runs here in Ironleaf, with the same access as the side chat.</small>
+        {enabled && partEnabled ? <button className={formOnly ? (tool?.readOnly ? 'btn' : 'btn pri') : 'button small'} type="submit" disabled={!tool || (!tool.readOnly && !canEdit)}>{busy ? 'Working…' : tool?.title || 'Run action'}</button>
         : <button className="button small" type="button" disabled={!canEdit} onClick={() => void setModule(pack, true, enabled ? part : undefined).catch(e => setError(errorMessage(e)))}>Enable {enabled ? info.parts.find(p => p.id === part)?.name ?? info.name : info.name}</button>}
       </fieldset>}
     </form>

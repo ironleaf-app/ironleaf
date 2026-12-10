@@ -148,7 +148,7 @@ test('what changed: from the file as the week began, dated lines, notes and the 
     'Risk closed: 5 speaker cables frayed',
     'New risk: 11 old microphone stands can’t be found',
     'Task: Reconcile the gear list',
-    'Note: Desk meeting',
+    'Desk meeting', // 3.2 (10 Dec 2026): a note reads as its title, no "Note:" prefix
     '4 files changed in the folder',
   ]);
   const files = studio.changed.at(-1);

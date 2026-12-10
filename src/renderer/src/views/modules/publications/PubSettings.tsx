@@ -129,6 +129,14 @@ function SectionsEditor({ cur }: { cur: Cur }) {
   );
 }
 
+/** The kept file's mark, or the kind's mark when the file is not there (3.2 rooms2: a moved or
+ *  renamed file never shows a broken image). */
+function FileMark({ value, kind }: { value: string; kind: 'picture' | 'font' }) {
+  const [broken, setBroken] = useState(false);
+  if (kind !== 'picture' || !value || broken) return <span className={`pb-file-kind is-${kind}`}>{kind === 'font' ? 'Aa' : <Icon name="image" size={16} />}</span>;
+  return <img src={fileUrl(value)} alt="" onError={() => setBroken(true)} />;
+}
+
 function FileSetting({ cur, label, value, kind, prop, hint }: { cur: Cur; label: string; value: string; kind: 'picture' | 'font'; prop: string; hint: string }) {
   const canEdit = useApp((s) => s.canEdit);
   const set = (v: string) => act(() => window.nv.pub.set(cur.pub.path, { [prop]: v }), v ? `${label} set.` : `${label} taken off.`);
@@ -136,7 +144,7 @@ function FileSetting({ cur, label, value, kind, prop, hint }: { cur: Cur; label:
     <div className="pb-field">
       <span>{label}</span>
       <div className="pb-file-set">
-        {kind === 'picture' && value ? <img src={fileUrl(value)} alt="" /> : <span className={`pb-file-kind is-${kind}`}>{kind === 'font' ? 'Aa' : <Icon name="image" size={16} />}</span>}
+        <FileMark value={value} kind={kind} />
         <span className="pb-file-name" title={value}>
           {value ? value.split('/').pop() : 'Ironleaf’s own'}
         </span>

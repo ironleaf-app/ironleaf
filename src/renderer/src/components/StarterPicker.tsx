@@ -6,6 +6,7 @@ import { STARTER_TEMPLATES, starterById, starterFiles } from '../../../shared/st
 import { useEscape } from '../lib/useEscape';
 import { showError } from '../state/store';
 import { startStarter, todayIso } from '../state/starterTemplates';
+import { Icon } from './Icon';
 
 export function StarterPicker({ template, onClose }: { template?: string; onClose(): void }) {
   const first = starterById(template ?? '') ?? STARTER_TEMPLATES[0];
@@ -44,6 +45,9 @@ export function StarterPicker({ template, onClose }: { template?: string; onClos
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="dlg st-picker" role="dialog" aria-label="Start from a template" style={{ width: 680 }}>
+        <button type="button" className="dialog-x" aria-label="Close" disabled={busy} onClick={onClose}>
+          <Icon name="close" size={14} />
+        </button>
         <h2>Start from a template</h2>
         <p className="vsub">Each makes real notes, records and saved views in a folder you name, then opens it.</p>
         <div

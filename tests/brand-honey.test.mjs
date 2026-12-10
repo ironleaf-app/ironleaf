@@ -56,10 +56,11 @@ test('someone who never chose a look gets Bright; a chosen look is kept', () => 
   assert.equal(P.loadPrefs({ palette: 'blush' }).palette, 'blush', 'a stored blush stays blush');
 });
 
+// 3.2 (10 Dec 2026): the light faint grey is a step darker (#5b6470) so small grey words reach 4.5:1.
 test('the White tokens are bright in Light and on the brand navy in Dark', () => {
   const css = read('src/renderer/src/styles/palettes.css');
   const light = css.match(/\[data-palette='honey'\] \{([^}]*)\}/s)?.[1] ?? '';
-  for (const token of ['--bg: #ffffff', '--bg-side: #f2f4f7', '--bg-soft: #f6f8fa', '--bg-raised: #ffffff', '--bg-hover: #e8edf2', '--bg-active: #e3eaf3', '--border: #e2e7ee', '--border-strong: #ccd4df', '--sel: #e3eaf3', '--text: #3d4356', '--text-strong: #141a2e', '--text-muted: #565e70', '--text-faint: #7a8191', '--ink: #141a2e', '--primary: #1b2235', '--on-primary: #ffffff'])
+  for (const token of ['--bg: #ffffff', '--bg-side: #f2f4f7', '--bg-soft: #f6f8fa', '--bg-raised: #ffffff', '--bg-hover: #e8edf2', '--bg-active: #e3eaf3', '--border: #e2e7ee', '--border-strong: #ccd4df', '--sel: #e3eaf3', '--text: #3d4356', '--text-strong: #141a2e', '--text-muted: #565e70', '--text-faint: #5b6470', '--ink: #141a2e', '--primary: #1b2235', '--on-primary: #ffffff'])
     assert.ok(light.includes(token), `light White ${token}`);
   assert.ok(!light.includes('#fff7e2'), 'never the dull cream page');
   // No warm off-white comes back in the default light palette (30 Oct 2026): a light colour whose red is

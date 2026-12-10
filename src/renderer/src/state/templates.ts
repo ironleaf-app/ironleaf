@@ -126,7 +126,8 @@ export async function newNoteFromTemplate(opts: { project?: string; folder?: str
     }
     const id = await pick({
       placeholder: 'New note from which template?',
-      items: (q) => fuzzyFilter(all, q, (t) => `${t.name} ${t.description}`).map((t) => ({ id: t.path, label: t.name, detail: t.description, icon: 'template' as const })),
+      // 3.2: the words sit under the name, one clamped line, so every row stands even.
+      items: (q) => fuzzyFilter(all, q, (t) => `${t.name} ${t.description}`).map((t) => ({ id: t.path, label: t.name, sub: t.description || undefined, icon: 'template' as const })),
       extraRow: () => ({ label: 'See every template…', run: () => openTemplates(opts.project ?? currentProject()) }),
       footer: '↑↓ to move · Enter to choose · Esc to cancel',
     });

@@ -796,7 +796,8 @@ export async function trashPath(path: string, opts: { quiet?: boolean } = {}): P
     await Promise.all([loadNotes(), loadFiles()]);
     const title = isFolder ? nameOf(path) : titleOf(path);
     // Quiet (Nov 2026 break): an empty write-first note closed says nothing — there is nothing to undo.
-    if (!opts.quiet) toast(isFolder ? `Deleted the folder “${title}”. It stays in Recently deleted for 30 days.` : `Deleted “${title}”. It stays in Recently deleted for 30 days.`, { label: 'Undo', run: () => void bringBack(path, kept, title, binId) }, 9000);
+    // 3.2: the message names where it went, beside its Undo, and stays long enough to use it.
+    if (!opts.quiet) toast(isFolder ? `Moved the folder “${title}” to Recently deleted.` : `Moved “${title}” to Recently deleted.`, { label: 'Undo', run: () => void bringBack(path, kept, title, binId) }, 9000);
     return true;
   } catch (err) {
     showError(err);
@@ -831,7 +832,7 @@ export async function trashPaths(paths: string[]): Promise<number> {
   await Promise.all([loadNotes(), loadFiles()]);
   for (const p of paths.filter((x) => !plain.includes(x))) await trashPath(p);
   if (trashed.length || failed.length) {
-    const said = trashed.length ? (trashed.length === 1 ? `Deleted “${titleOf(trashed[0])}”. It stays in Recently deleted for 30 days.` : `Deleted ${trashed.length} things. They stay in Recently deleted for 30 days.`) : '';
+    const said = trashed.length ? (trashed.length === 1 ? `Moved “${titleOf(trashed[0])}” to Recently deleted.` : `Moved ${trashed.length} things to Recently deleted.`) : '';
     const sorry = failed.length ? ` ${failed.length === 1 ? `“${titleOf(failed[0])}”` : `${failed.length} things`} couldn't be deleted.` : '';
     const undo = !kept.length
       ? undefined

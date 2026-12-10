@@ -44,7 +44,6 @@ import { SetupLine } from './today/SetupLine';
 import { fileIcon, Icon, type IconName } from '../components/Icon';
 import { openMenu, type MenuItem } from '../components/Menu';
 import { errorMessage } from '../lib/errors';
-import { headerOverflowHidden, overflowMenuItems } from '../lib/headerOverflow';
 import { todayData, todayDataSync } from '../lib/todayData';
 import { CardsSkeleton, PageError, PageLoading, RowsSkeleton } from '../components/PageStates';
 import { activityWords } from '../lib/assistantWords';
@@ -1483,16 +1482,8 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
           and the header's plus, so the page keeps only Start from a template). today:actions gates it. */}
       <ViewHeader tab={tab}>
         {on('today:actions') && (
-          <>
-            <button type="button" className="btn quiet" data-overflow="start-template" data-overflow-order={1} disabled={!canEdit} onClick={() => openStarterPicker()} title="Start from a template">Start from a template</button>
-            {/* The header contract (Round 2, 4 Nov 2026, the reviewer: nothing may ever overlap the centred search):
-                the action yields into this ⋯ when measured within 12px of the bar; it only shows while carrying it. */}
-            <button type="button" className="navbtn topbar-tight-only" data-overflow-fallback="" aria-label="More for today" title="More" onClick={(e) => openMenu(e.currentTarget, overflowMenuItems(headerOverflowHidden(tab.id), {
-              'start-template': () => ({ label: 'Start from a template…', icon: 'template', disabled: !canEdit, run: () => openStarterPicker() }),
-            }))}>
-              <Icon name="more" size={16} />
-            </button>
-          </>
+          // 3.2: the one action stays a button at every width, never a ⋯ menu with one row in it.
+          <button type="button" className="btn quiet" disabled={!canEdit} onClick={() => openStarterPicker()} title="Start from a template">Start from a template</button>
         )}
       </ViewHeader>
       <div className={`td-view th-hub${home ? ' is-home' : ''}`} ref={page}>
@@ -1565,10 +1556,11 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
           )}
         </header>
 
-        {/* The day: its meetings at the top, then its note (the inbox), open for writing. */}
+        {/* The day: its meetings at the top, then its note (the inbox), open for writing. A past day with no
+            meetings shows no agenda strip (3.2: the strip held only New meeting); the Meetings pack makes those. */}
         {!isToday && hubDay && hubDay.date === selected && (on('today:day') || on('today:note')) && (
           <section className="th-daybox" aria-label={isToday ? 'Today' : dayLong}>
-            {on('today:day') && <DayAgenda day={hubDay} today={todayIso} canEdit={canEdit} />}
+            {on('today:day') && hubDay.meetings.length > 0 && <DayAgenda day={hubDay} today={todayIso} canEdit={canEdit} />}
             {on('today:note') && (
               <div className="th-day-note">
                 <h2 className="th-day-note-title">{noteTitle}</h2>
@@ -1790,8 +1782,6 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                     {/* 3.1 wave C: who is due a contact, and birthdays near (views/today/KeepInTouch.tsx). */}
                     {isToday && <KeepInTouch />}
                     {isToday && <Resurface />}
-                    {/* 3.1 wave C: On this day (views/today/DayStory.tsx), a month and years back. */}
-                    {isToday && <OnThisDay iso={todayIso} inToday />}
                   </div>
                 </section>
                 ),
@@ -1819,15 +1809,20 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                   </section>
                 ),
               },
+              // On this day stands as its own card (3.2: it nested inside the Needs you card). Recently viewed
+              // stays where it was: one fixed place, in the cards above.
+              ...(isToday ? [{ key: 'onthisday', node: <OnThisDay iso={todayIso} inToday /> }] : []),
               ...(elseParts.length > 0 ? [{ key: 'more', node: (
                   <section className={`td-section td-rest td-else${elseOpen ? '' : ' is-shut'}`} data-section="also" aria-labelledby="td-h-also">
                     <header className="td-section-head">
                       <h2 id="td-h-also">More for today</h2>
-                      {!elseOpen && <span className="td-else-words">{elseParts.join(' · ')}</span>}
+                      {/* Shut, the count stands on the button and the names ride its tooltip (3.2: the run-on
+                          dotted line wrapped mid-name). */}
                       <button
                         type="button"
                         className="td-more"
                         aria-expanded={elseOpen}
+                        title={elseOpen ? undefined : elseParts.join(' · ')}
                         onClick={() => {
                           const open = !elseOpen;
                           // Three columns stand it open in its own column; shutting it there holds for this visit.
@@ -1838,7 +1833,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                           }
                         }}
                       >
-                        {elseOpen ? 'Show fewer' : 'Show'}
+                        {elseOpen ? 'Show fewer' : `Show ${elseParts.length} more`}
                         <Icon name={elseOpen ? 'chevronDown' : 'chevron'} size={12} />
                       </button>
                     </header>

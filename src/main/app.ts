@@ -6061,9 +6061,11 @@ reminders. */
     if (w.isDestroyed() || w.isMaximized() || w.isFullScreen() || w.isMinimized()) return;
     const b = w.getBounds();
     const f = fitToWorkArea(b, screen.getAllDisplays().map((d) => d.workArea));
-    if (sameRect(b, f)) return;
+    // 3.2: the least size is the design's own again on every check, so a small screen only narrows it while it is small.
     const min = w.getMinimumSize();
-    if (min[0] > f.width || min[1] > f.height) w.setMinimumSize(Math.min(min[0], f.width), Math.min(min[1], f.height));
+    const wantMin: [number, number] = [Math.min(900, f.width), Math.min(600, f.height)];
+    if (min[0] !== wantMin[0] || min[1] !== wantMin[1]) w.setMinimumSize(wantMin[0], wantMin[1]);
+    if (sameRect(b, f)) return;
     w.setBounds({ x: f.x, y: f.y, width: f.width, height: f.height });
   }
   let windowSaveTimer: NodeJS.Timeout | undefined;

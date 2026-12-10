@@ -21,7 +21,7 @@ import { showError, useApp } from '../../../state/store';
 import { useWork, workDid } from '../../../state/workModules';
 import type * as W from '../../../state/workspace';
 import { openRecordForm, valueWords } from '../RecordForm';
-import { AskFloat, PackSection, PackShell, packName, shortDay, weekdayOf, type Tint } from '../pack87';
+import { AskFloat, PackSection, PackShell, packName, RoomTabs, shortDay, weekdayOf, type Tint } from '../pack87';
 import { Card, dayText, inDays, openDetail, Pill, placeOf, useWorkCtx, WithRecords, WorkViews } from '../work/WorkShell';
 import { caller, EditTable, FilesList, Inline, keepFiles, plural } from './PersonalParts';
 import { cardMenu, showRowMenu } from '../../../components/rowMenus';
@@ -236,6 +236,8 @@ function BoardCard({ a, canEdit }: { a: Application; canEdit: boolean }) {
 }
 
 function Overview({ m, canEdit }: { m: CareerView; canEdit: boolean }) {
+  // 3.2: the room's parts as tabs under its header: one way between parts, on every part page.
+  const tabs = <RoomTabs module={MOD} items={CAREER.sections.map((s) => ({ id: s.id, label: s.label }))} current="overview" />;
   const open = m.applications.filter((a) => a.open);
   const closed = m.applications.filter((a) => !a.open);
   const colTone = (s: string): Tint => (s === 'Interview' ? 'amber' : s === 'Offer' ? 'green' : 'slate');
@@ -252,6 +254,7 @@ function Overview({ m, canEdit }: { m: CareerView; canEdit: boolean }) {
         </button>
       }
       menu={() => careerMenu(m, canEdit)}
+      tabs={tabs}
     >
       <div className="glabel" style={{ margin: '18px 0 8px' }}>
         Applications board
@@ -731,6 +734,9 @@ export function CareerPage({ tab }: { tab: W.TabState }) {
   const add = section === 'letters' ? { label: 'New CV version', run: () => newCv(m) } : { label: 'Save an application', run: () => newApplication(m) };
   return (
     <WithRecords ctx={ctx}>
+      {/* The personal modules' scope (3.2 rooms2): every pm-* rule hangs under .pm, so without it the
+          record and contacts pages read as raw lists. */}
+      <div className="pm pm-career">
       {error ? (
         <div className="nv-page full p87">
           <p className="rm-failed">{error}</p>
@@ -751,7 +757,9 @@ export function CareerPage({ tab }: { tab: W.TabState }) {
             </p>
           </PackShell>
         )
-      ) : !m.applications.length && section !== 'letters' ? (
+      // 3.2: the welcome card is the overview's when the room is empty; a part page keeps its own
+      // title and its own empty state, so choosing it always moves somewhere.
+      ) : !m.applications.length && section === 'overview' ? (
         <PackShell glyph="◆" tint="blue" title={packName(MOD, 'Career')} sub="Applications from saved to offer, with letters, CVs and interviews." menu={() => careerMenu(m, canEdit)}>
           <RoomStart id="career" icon="career" canEdit={canEdit} title="Your job search, from saved to offer"
             line="Each job you apply for, through its interviews, with the letter and CV version you sent and the people you dealt with."
@@ -775,10 +783,12 @@ export function CareerPage({ tab }: { tab: W.TabState }) {
             </button>
           }
           menu={() => careerMenu(m, canEdit)}
+          tabs={<RoomTabs module={MOD} items={sections.map((s) => ({ id: s.id, label: s.label }))} current={section} />}
         >
-          {section === 'letters' ? <Letters m={m} canEdit={canEdit} /> : section === 'contacts' ? <Contacts m={m} /> : <WorkViews module={MOD} section={section} made={careerSectionViews(section)} records={records} />}
+          {section === 'letters' ? <Letters m={m} canEdit={canEdit} /> : section === 'contacts' ? <Contacts m={m} /> : <WorkViews module={MOD} section={section} made={careerSectionViews(section)} records={records} pageTitle={info.label} />}
         </PackShell>
       )}
+      </div>
     </WithRecords>
   );
 }
@@ -787,8 +797,8 @@ export function CareerPage({ tab }: { tab: W.TabState }) {
 function careerMenu(m: CareerView | null, canEdit: boolean): MenuItem[] {
   if (!m) return [];
   const name = packName(MOD, 'Career');
+  // 3.2: no overview item (you are on it): the menu moves between parts.
   return [
-    { label: name, icon: 'career', run: () => openModule(MOD, 'overview') },
     { label: 'Pipeline', icon: 'board', run: () => openModule(MOD, 'pipeline') },
     { label: 'Applications', icon: 'table', run: () => openModule(MOD, 'applications') },
     { label: 'Interviews', icon: 'calendar', run: () => openModule(MOD, 'interviews') },

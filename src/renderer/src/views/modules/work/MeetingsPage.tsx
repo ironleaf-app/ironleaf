@@ -22,7 +22,7 @@ import type { WsRecord } from '../../../../../shared/workspace-records';
 import { afterflowFoldWords, meetingsNeedingAfterflow } from '../../../../../shared/meeting-after';
 import { EmptyState } from '../../../components/EmptyState';
 import { Icon, type IconName } from '../../../components/Icon';
-import { openMenu, type MenuItem } from '../../../components/Menu';
+import { openMenu, openRoomMenu, type MenuItem } from '../../../components/Menu';
 import { ListFind, restoreFindFolds, useFindMemory } from '../../../components/PageTabs';
 import { pickFile } from '../../../components/Pickers';
 import { ShareButton } from '../../../components/ShareButton';
@@ -50,7 +50,7 @@ import { openRecordForm, RecordFormHost, valueWords, type RecordFormField } from
 import { addFromFiles } from '../recordActions';
 import { moduleFolder } from '../../../../../shared/module-records';
 import { getAreas } from '../../../state/areas';
-import { PackSection, PackShell, packName, rowContext, rowMenu } from '../pack87';
+import { PackSection, PackShell, packName, RoomTabs, rowContext, rowMenu } from '../pack87';
 import { dayText, inDays, openDetail, placeOf, todayIso, useWorkCtx, WithRecords, WorkViews } from './WorkShell';
 import { takeMeetingsProject } from './meetingsAsk';
 import { visibleWho } from '../../../components/plan/plan';
@@ -60,7 +60,7 @@ import { MeetingMinutesHere } from '../../MeetingMinutes';
 import { ContextPaneProvider, ListDetail, readingBody, RecordConnections, RecordDetail, useSettled, useWidth, useRowPreview } from '../../../components/ListDetail';
 import { usePanesMark } from '../../../lib/panesMark';
 import { ReadingView } from '../../../components/ReadingView';
-import { ViewHeader } from '../../ViewHeader';
+import { Crumbs, ViewHeader } from '../../ViewHeader';
 import type { RecorderStatus } from '../../../../../main/meeting-recorder';
 import { TranscriptOpen, useMeetingParts, useNoteText } from '../../MeetingPlayback';
 import { clockWords, isBusy, mergeTranscript } from '../../../../../shared/recorder';
@@ -1288,13 +1288,16 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
     setChip(c);
   };
   // The counts ride on the chips (layout round 3, 20 Nov 2026: a band of five big tiles above the chips said the
-  // same five numbers again and pushed the panes down the window).
+  // same five numbers again and pushed the panes down the window). Every chip with items carries its count
+  // (3.2: Past and Every decision stood uncounted beside counted ones).
+  const pastCount = past.length;
+  const decisionCount = view.meetings.reduce((n, m) => n + m.decisions.length, 0);
   const chips: { id: Chip; label: string; n?: number; title?: string }[] = [
     { id: 'upcoming', label: 'Upcoming', n: stats.comingUp || undefined, title: 'coming up' },
-    { id: 'past', label: 'Past' },
+    { id: 'past', label: 'Past', n: pastCount || undefined, title: 'in the past' },
     { id: 'series', label: 'Series', n: stats.series || undefined },
     { id: 'actions', label: 'Every action', n: stats.openActions || undefined, title: stats.openActions === 1 ? 'action still open' : 'actions still open' },
-    { id: 'decisions', label: 'Every decision', n: stats.decisionsWeek || undefined, title: 'decisions this week' },
+    { id: 'decisions', label: 'Every decision', n: decisionCount || undefined, title: 'decisions' },
     { id: 'questions', label: 'Every question', n: stats.openQuestions || undefined, title: stats.openQuestions === 1 ? 'question still open' : 'questions still open' },
   ];
   // The meeting the detail shows: the one the pointer or keys are on, else the first with something in it (its
@@ -1440,8 +1443,9 @@ function meetingRecords(view: MeetingsView): WsRecord[] {
 const VIEWS: Record<string, ReturnType<typeof defaultRecordView>[]> = {
   all: [{ ...defaultRecordView(['meeting'], 'table', 'All meetings'), scope: 'vault', fields: ['date', 'time', 'people', 'project', 'series', 'decisions', 'open_actions', 'transcript'], sort: { field: 'date', dir: 'desc' }, showDone: true }],
   calendar: [{ ...defaultRecordView(['meeting'], 'calendar', 'Meetings'), scope: 'vault', dateField: 'date', fields: ['time'], showDone: true }],
+  // 3.2: Every action shows one view (the table, grouped by project and switchable to a board through its own
+  // layout switch), not a board and the table stacked with the same actions twice.
   actions: [
-    { ...defaultRecordView(['action'], 'board', 'Open actions by project'), scope: 'vault', groupBy: 'project', fields: ['owner', 'due', 'meeting'], sort: { field: 'due', dir: 'asc' }, showDone: false },
     { ...defaultRecordView(['action'], 'table', 'Every action'), scope: 'vault', fields: ['done', 'owner', 'due', 'meeting', 'project'], groupBy: 'project', sort: { field: 'due', dir: 'asc' }, showDone: true },
   ],
   decisions: [{ ...defaultRecordView(['decision'], 'list', 'Decisions'), scope: 'vault', fields: ['date', 'meeting', 'project'], sort: { field: 'date', dir: 'desc' }, showDone: true }],
@@ -1540,9 +1544,11 @@ export function MeetingsPage({ tab }: { tab: W.TabState }) {
       : []),
     ...(s ? [{ label: 'Open its note', icon: 'notes' as IconName, run: () => A.openPath(s.path, { where: 'tab' }) }, { label: deleteToBin('the series'), icon: 'trash' as IconName, danger: true, disabled: !canEdit, run: removeSeries }] : []),
   ];
+  // The calendar reads "Meetings / Calendar" (3.2); the list reads "Meetings" through the shared crumb.
+  const crumb = section === 'calendar' ? <Crumbs trail={[{ key: 'meetings', label: name, onClick: () => openModule('meetings', 'overview') }]} here={<b>Calendar</b>} /> : undefined;
   return (
     <WithRecords ctx={ctx}>
-      <ViewHeader tab={tab} />
+      <ViewHeader tab={tab} crumb={crumb} />
       {/* The page scrolls in the frame's scroller, as BinView's does (p25 one column: the column's gutters match
           the vscroll rooms' at every window, and a long list scrolls instead of running past the window's edge). */}
       <div className="nv-page-scroll">
@@ -1559,7 +1565,7 @@ export function MeetingsPage({ tab }: { tab: W.TabState }) {
           {m || s ? (
             // Round 2, the mock beside the app: nothing floats above the title. The way back is the top bar (Back,
             // the tab history); Open the note and Bring in a transcript live under the title row menu.
-            m ? <MeetingPage key={m.path} m={m} view={view} canEdit={canEdit} onMore={(el) => openMenu(el, detailMore())} /> : <SeriesPage key={s!.path} s={s!} view={view} canEdit={canEdit} onMore={(el) => openMenu(el, detailMore())} />
+            m ? <MeetingPage key={m.path} m={m} view={view} canEdit={canEdit} onMore={(el) => openRoomMenu(el, detailMore())} /> : <SeriesPage key={s!.path} s={s!} view={view} canEdit={canEdit} onMore={(el) => openRoomMenu(el, detailMore())} />
           ) : (
             <EmptyState icon="calendar" title="That meeting is not here any more" line="It may have been moved or removed." action={{ label: name, icon: 'back', run: () => openModule('meetings', 'overview') }} />
           )}
@@ -1575,7 +1581,9 @@ export function MeetingsPage({ tab }: { tab: W.TabState }) {
             tint="blue"
             title={name}
             // One summary line under the title (round 3): what is kept and this month's count, never a facts block.
-            sub={`${[`${view.meetings.length} ${view.meetings.length === 1 ? 'meeting' : 'meetings'} kept`, view.series.length ? `${view.series.length} series` : '', stats && stats.thisMonth > 0 ? `${stats.thisMonth} this month` : ''].filter(Boolean).join(' · ')}. Notes, decisions and actions for every meeting, with prep packs.`}
+            // The count names its month (3.2): the calendar grid below can be turned to another month, and a bare
+            // "this month" beside it read as its count.
+            sub={`${[`${view.meetings.length} ${view.meetings.length === 1 ? 'meeting' : 'meetings'} kept`, view.series.length ? `${view.series.length} series` : '', stats && stats.thisMonth > 0 ? `${stats.thisMonth} in ${new Date(`${view.today}T12:00:00`).toLocaleDateString('en-AU', { month: 'long' })}` : ''].filter(Boolean).join(' · ')}. Notes, decisions and actions for every meeting, with prep packs.`}
             actions={
               <>
                 <div className="seg" role="tablist" aria-label="List or calendar">
@@ -1588,9 +1596,14 @@ export function MeetingsPage({ tab }: { tab: W.TabState }) {
               </>
             }
             menu={listMore}
+            // 3.2: the room's parts as tabs under its header, the same shared strip every room uses. The
+            // list/calendar switch stays beside them; tabs never replace a view switch.
+            tabs={<RoomTabs module="meetings" items={sections.map((s) => ({ id: s.id, label: s.label }))} current={section === 'calendar' ? 'calendar' : ['all', 'actions', 'decisions', 'questions', 'series'].includes(section) ? section : 'overview'} />}
           >
             {section === 'calendar' ? (
-              <WeekCalendar meetings={view.meetings} today={view.today} onOpen={(path) => openMeeting(path)} monthView={<WorkViews module="meetings" section="calendar" records={records} made={VIEWS.calendar} />} syncOn={prefs.calendarSync} />
+              // The Month draws bare in the calendar's own shell (3.2: the records' card and toolbar nested
+              // inside the meetings shell, with their own switchers and date bar). Same meetings, no second chrome.
+              <WeekCalendar meetings={view.meetings} today={view.today} onOpen={(path) => openMeeting(path)} monthView={<WorkViews module="meetings" section="calendar" records={records} made={VIEWS.calendar} bare />} syncOn={prefs.calendarSync} onNewMeeting={canEdit ? () => newMeeting(view) : undefined} />
             ) : (
               <ListHome view={view} canEdit={canEdit} chip={chip} setChip={pickChip} records={records} />
             )}

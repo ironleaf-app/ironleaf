@@ -11,6 +11,7 @@ import { setNoteProp } from '../../../shared/views';
 import { isProjectProps } from '../../../shared/project-file';
 import { typeOfNote } from '../../../shared/note-types';
 import { stripTitleHeading } from '../../../shared/note-page';
+import { friendlyPeriodLine } from '../../../shared/periodic';
 import { withSpeakerNames } from '../../../shared/meeting-speakers';
 import { isPrivatePath } from '../../../shared/private';
 import { ProjectPage } from './ProjectPage';
@@ -238,12 +239,17 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
     () => keptText && keptText.path === path && keptText.revision === getState().revision ? keptText : null,
   );
   const text = loadedNote?.path === path ? loadedNote.text : null;
+  // 3.2: a week, month or year note shows its friendly first heading ('Week 50, 2026') as its title, once, instead
+  // of the file stub with the heading repeated below it.
+  const periodHead = text !== null ? friendlyPeriodLine(text, A.titleOf(path))?.head ?? null : null;
+  const pageTitle = periodHead ?? noteEntry?.title ?? A.titleOf(path);
   // Whether the context rail is open (5 Nov 2026): a doc's head shows On this page and tags only while shut.
   const [railOpen, setRailOpen] = useState<boolean>(() => contextOpenNow());
   // The rail stands beside the note only while the right side is not docked (t22-note-once, 8 Nov 2026, the :
   // the side carries the outline and tags when open, the rail when shut, never both; on a window too narrow
   // to dock the side, the rail is what is there).
-  const railVisible = useFit().right !== 'docked';
+  const fitRight = useFit().right;
+  const railVisible = fitRight !== 'docked';
   // The shared loading and error states (8.7 wave 2 round 3; the note-loading and note-error mock-ups): a failed
   // open says what happened with a way back, instead of a toast over a note that never arrives.
   const [failed, setFailed] = useState<string | null>(null);
@@ -542,7 +548,8 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const readingText = useMemo(
     () => {
       if (mode !== 'reading' || text === null) return '';
-      const title = A.titleOf(path);
+      // 3.2: the friendly title strips the body's friendly heading, so Reading shows it once.
+      const title = periodHead ?? A.titleOf(path);
       // Keep the source line anchors used by links, checkboxes and editable table cells.
       const body = isDoc
         ? text.replace(/^((?:---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n)?\s*)#[ \t]+[^\r\n]*/, '$1')
@@ -552,7 +559,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
       return withSpeakerNames(body, me ?? undefined);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mode, text, isDoc, isDaily, dailyWords, path, headShown, me],
+    [mode, text, isDoc, isDaily, dailyWords, path, headShown, me, periodHead],
   );
   // The header contract (Round 2, 4 Nov 2026, the reviewer: nothing may ever overlap the centred search): the
   // ⋯ menu carries exactly the page buttons the bar hid, in their own order. The header holds Share, Read and
@@ -560,9 +567,11 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   // pair, Send and Dictate live in the ⋯ menu itself now). Rows the menu already reaches in its own words stay
   // null (never two rows for one job): the read toggle (Reading, Live Preview and Source switch modes).
   // Round 3: Share yields last (the page's most used action).
+  // 3.2: Publish lives in Share now, beside the clean-copy ways, never as its own top row.
+  const pagePublish: MenuItem = { label: 'Publish as a website…', icon: 'globe', run: () => openModal({ kind: 'publish', source: { kind: 'page', path } }) };
   const noteOverflowMenu = (): MenuItem[] => {
     const over = overflowMenuItems(headerOverflowHidden(tab.id), {
-      'share': () => ({ label: 'Share', submenu: shareMenuItems(path) }),
+      'share': () => ({ label: 'Share', submenu: shareMenuItems(path, { publish: pagePublish }) }),
       'design': () => ({ label: 'Design with AI…', icon: 'palette', run: () => openModal({ kind: 'design', path }) }),
       'private': () => ({ label: 'Private note: encrypted, opened only here', icon: 'lock', disabled: true }),
       'read': null,
@@ -579,7 +588,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
       <>
       {/* The bar keeps the folders; the title below keeps the name (t7-note-window, 8 Nov 2026: never the
           name twice). Source mode shows no title below, so the bar keeps the name there. */}
-      <ViewHeader tab={tab} menu={noteOverflowMenu} title={noteEntry?.title ?? A.titleOf(path)} hideName={mode !== 'source' && (!!dailyWords || prefsNow.inlineTitle)}>
+      <ViewHeader tab={tab} menu={noteOverflowMenu} title={pageTitle} hideName={mode !== 'source' && (!!dailyWords || prefsNow.inlineTitle)}>
         {isPrivate && (
           <span className="view-private" data-overflow="private" data-overflow-order={5} title="A private note: encrypted, and opened only here (not by search, the graph, the assistant or any other app)">
             <Icon name="lock" size={13} />
@@ -610,7 +619,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
           </>
         )}
         {!isPrivate && <DesignButton path={path} overflow="design" overflowOrder={12} />}
-        {!isPrivate && <ShareButton path={path} overflow="share" overflowOrder={11} />}
+        {!isPrivate && <ShareButton path={path} overflow="share" overflowOrder={11} publish={pagePublish} />}
         <button
           className="icon-button"
           data-overflow="read"
@@ -678,8 +687,10 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
             mock-up's On this page / Tags; daily notes stand alone, round 2), and Context opens only when asked,
             from the strip or the View menu. Only while the right side is shut (t22-note-once): open, the side
             carries the outline and tags instead, so each reads once. */}
-        {/* wave A */}{text !== null && !isPrivate && <WaveANoteParts tabId={tab.id} path={path} title={noteEntry?.title ?? A.titleOf(path)} onJump={jumpRail} />}
-        {text !== null && !isPrivate && railVisible && <ContextRail path={path} text={text} canEdit={canEdit} onChangeText={applyText} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} onJump={jumpRail} onToggleTask={toggleTask} onTag={openTag} strip={!isDaily} isDoc={isDoc} onOpenChange={setRailOpen} />}
+        {/* wave A */}{text !== null && !isPrivate && <WaveANoteParts tabId={tab.id} path={path} title={pageTitle} onJump={jumpRail} />}
+        {/* 3.2: while the right side is shut the top bar already carries the one panel toggle, so the daily rail's
+            own toggle stands down (the View menu still opens it). */}
+        {text !== null && !isPrivate && railVisible && <ContextRail path={path} text={text} canEdit={canEdit} onChangeText={applyText} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} onJump={jumpRail} onToggleTask={toggleTask} onTag={openTag} strip={!isDaily} isDoc={isDoc} onOpenChange={setRailOpen} hideShut={fitRight === 'hidden'} />}
       </div>
       </>
       )}

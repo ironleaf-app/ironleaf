@@ -96,8 +96,8 @@ export function HealthTraining({ db, act }: { db: HealthDb; act: Act }) {
         <>
           <div className="hl-tiles">
             <Tile label="This week" value={`${week.length}${db.targets.sessionsPerWeek ? ` of ${db.targets.sessionsPerWeek}` : ''}`} sub={`from ${dayWords(weekStart(today))}`} tone={db.targets.sessionsPerWeek && week.length >= db.targets.sessionsPerWeek ? 'ok' : 'none'} />
-            <Tile label="Minutes this week" value={week.reduce((a, s) => a + (s.minutes ?? 0), 0) || ''} />
-            <Tile label="Sets this week" value={week.reduce((a, s) => a + s.exercises.reduce((b, e) => b + e.sets.filter((x) => x.kind !== 'warm-up').length, 0), 0) || ''} sub={volume.length ? volume.slice(0, 3).map((v) => `${v.muscle} ${v.sets}`).join(' · ') : undefined} />
+            <Tile label="Minutes this week" value={week.reduce((a, s) => a + (s.minutes ?? 0), 0)} />
+            <Tile label="Sets this week" value={week.reduce((a, s) => a + s.exercises.reduce((b, e) => b + e.sets.filter((x) => x.kind !== 'warm-up').length, 0), 0)} sub={volume.length ? volume.slice(0, 3).map((v) => `${v.muscle} ${v.sets}`).join(' · ') : undefined} />
           </div>
           {plans.map((p) => {
             const d = planDayFor(db, p, today);

@@ -119,7 +119,8 @@ test('Your next 3, then All N of yours — mine only, one flat list', () => {
 test('the project chip reads the one standing with your late steps, as Projects home does', () => {
   const p = page();
   assert.ok(p.includes('lateMine') && p.includes('projectStanding({'), 'the chip weighs your late steps');
-  assert.ok(p.includes('of yours open') && p.includes('with others'), 'the standing lines work themselves out from the dates');
+  // 3.2 (10 Dec 2026): the banner tiles count yours, others and lateness; the line under them no longer repeats them.
+  assert.ok(!p.includes('of yours open') && p.includes('const standingWords = milestoneAt'), 'the line under the banner names the next milestone only');
   assert.ok(p.includes('Next milestone') && p.includes('You say'), 'the next milestone reads, and your override reads as yours');
 });
 

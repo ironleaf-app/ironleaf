@@ -10,11 +10,19 @@ const PAIRS = ['**', '__', '~~', '==', '[[', ']]'];
 const MARK_TAG = /^(?:<mark(?: class="nv-[a-z]+")?>|<\/mark>)/;
 
 export function plainLine(raw: string, rawRanges: [number, number][]): { text: string; ranges: [number, number][] } {
-  const lead = /^(?:\s*(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?|\s*>\s?|#{1,6}\s+)/.exec(raw)?.[0].length ?? 0;
+  const lead = /^(?:\s*(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?|\s*>\s?|#{1,6}\s+|\s*`{3,}[\w-]*\s?)/.exec(raw)?.[0].length ?? 0;
   // where[i]: the place in the new text of the old text's character i (and of its end, at raw.length).
   const where = new Array<number>(raw.length + 1);
   let out = '';
   for (let i = 0; i < lead; i++) where[i] = 0;
+  // A diagram's own words still read (B -- yes --> C reads "B · yes · C"; C[Plan] reads "Plan"): only a line
+  // with an edge, an arrow or a node id is diagrammed, so prose keeps its own marks.
+  const diagram = /-->|==>|⟶|→|←|^\s*[A-Za-z0-9_]{1,4}\[[^\]\n]+\]|(^|\s)(?:graph|flowchart)\b/.test(raw);
+  if (/^\s*(?:graph|flowchart)\s+\w+\s*$/.test(raw)) {
+    for (let k = 0; k < raw.length; k++) where[k] = 0;
+    where[raw.length] = 0;
+    return { text: '', ranges: [] };
+  }
   let i = lead;
   // A table row ("| 19 Oct | Tessaly pricing ends | planned |") reads as "19 Oct · Tessaly pricing ends · planned".
   const table = /^\s*\|.*\|\s*$/.test(raw);
@@ -30,6 +38,31 @@ export function plainLine(raw: string, rawRanges: [number, number][]): { text: s
       if (inner) out += ' · ';
       i++;
       continue;
+    }
+    // A diagram's edge run ("-->", "---", "==", "⟶") reads as one dot between spaces; a node id ("C[Plan]")
+    // reads as its label. Only diagram lines, as above.
+    if (diagram) {
+      const edge = /^(?:-{2,}>?|={2,}>?|⟶|→|←)/.exec(raw.slice(i));
+      if (edge) {
+        for (let k = 0; k < edge[0].length; k++) where[i + k] = out.length;
+        if (out.length > 0 && !/\s/.test(out[out.length - 1])) out += ' ';
+        out += '·';
+        if (!/\s/.test(raw[i + edge[0].length] ?? ' ')) out += ' ';
+        i += edge[0].length;
+        continue;
+      }
+      const node = /^([A-Za-z0-9_]{1,4})\[([^\]\n]+)\]/.exec(raw.slice(i));
+      if (node) {
+        const idEnd = i + node[1].length + 1;
+        for (let k = i; k < idEnd; k++) where[k] = out.length;
+        for (let k = 0; k < node[2].length; k++) {
+          where[idEnd + k] = out.length;
+          out += node[2][k];
+        }
+        where[idEnd + node[2].length] = out.length;
+        i = idEnd + node[2].length + 1;
+        continue;
+      }
     }
     // An image's bang goes; its brackets read as a link's below.
     if (c === '!' && raw[i + 1] === '[') {

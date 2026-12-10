@@ -4,7 +4,7 @@
 // and line comes from those; nothing is guessed. The person approves, edits or rejects each change and applies them in
 // one pass; a "Weekly review — 17 Oct 2026" note keeps what was decided.
 
-import { addDays, dayWords, daysBetween, fridayOf, isoDay, readDay, startOfDay, WEEKDAYS } from './days';
+import { addDays, dayLabel, dayWords, daysBetween, fridayOf, isDayShaped, isoDay, readDay, startOfDay, WEEKDAYS } from './days';
 import { HEALTHS, parseProject, type Project, type ProjectEdit, type ProjectNext } from './project-file';
 import { sameWhat } from './meetings';
 import { isFinished } from './finished';
@@ -135,7 +135,11 @@ export function draftReview(sources: ReviewSource[], { now = new Date(), days = 
       else if (was && !r.closed && !oldRisks.has(sameWhat(r.what))) add(changed, 'risk-new', { words: `New risk: ${r.what}`, ...(r.level ? { detail: cap(r.level) } : {}), open: { item: 'risks' } });
     }
     for (const a of (src.activity ?? []).filter((x) => x.modified >= fromMs).sort((a, b) => b.modified - a.modified)) add(changed, 'activity', { words: `Task: ${a.title}`, ...(a.status ? { detail: cap(a.status) } : {}), open: { note: a.path } });
-    for (const n of (src.notes ?? []).filter((x) => x.modified >= fromMs).sort((a, b) => b.modified - a.modified)) add(changed, 'note', { words: `Note: ${n.title}`, open: { note: n.path } });
+    for (const n of (src.notes ?? []).filter((x) => x.modified >= fromMs).sort((a, b) => b.modified - a.modified)) {
+      // The note's own title, never "Note: <date>": a day-shaped note reads as its day, like everywhere else.
+      const day = isDayShaped(n.path) ? readDay(n.title) : null;
+      add(changed, 'note', { words: day ? dayLabel(day) : n.title, open: { note: n.path } });
+    }
     const files = (src.files ?? []).filter((f) => f.modified >= fromMs).sort((a, b) => b.modified - a.modified);
     if (files.length) add(changed, 'files', { words: `${files.length} ${files.length === 1 ? 'file' : 'files'} changed in the folder`, detail: files.slice(0, 3).map((f) => f.name).join(', ') + (files.length > 3 ? ` and ${files.length - 3} more` : ''), open: { file: files[0].rel } });
 

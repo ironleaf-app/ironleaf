@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { BrainGraphView } from '../components/BrainGraphView';
+import { EmptyState } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
 import { PageHead } from '../components/PageHead';
 import * as A from '../state/actions';
@@ -45,6 +46,9 @@ export function GraphTab({ tab }: { tab: W.TabState }) {
     : A.openPath(p, { where: newTab ? 'tab' : 'current', line, span: 1, mode: 'live' });
 
   const whole = !centre;
+  const canEdit = useApp((s) => s.canEdit);
+  // 3.2: a new vault's graph is a blank canvas with one floating label: under three notes it says so instead.
+  const empty = !!data && data.nodes.length < 3;
   if (proto === 'brain-compare') return <BrainCompareView />;
   if (proto === 'living') {
     return (
@@ -84,7 +88,11 @@ export function GraphTab({ tab }: { tab: W.TabState }) {
         />
       </div>
       <div className="nj-graph-body">
-        <BrainGraphView revision={revision} onOpen={open} designInit="rings" onSummary={setBrainSummary} centre={centre} onCentre={recentre} />
+        {empty ? (
+          <EmptyState icon="graph" title="Your graph grows as notes link to each other" line="Three or more notes draw points here. Write a note to begin." action={canEdit ? { label: 'Write a note', icon: 'plus', run: () => void A.newNote() } : undefined} />
+        ) : (
+          <BrainGraphView revision={revision} onOpen={open} designInit="rings" onSummary={setBrainSummary} centre={centre} onCentre={recentre} />
+        )}
       </div>
     </div>
   );

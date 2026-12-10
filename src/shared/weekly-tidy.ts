@@ -102,6 +102,13 @@ export interface TidyPlanContext {
 }
 
 const shortName = (p: string) => titleFromPath(p);
+// A note as its folder names it ("Trips/Shopping list"): same-named notes in different folders read the same
+// without it, so a duplicate's cards could never be told apart (3.2 studio).
+const dirName = (p: string) => {
+  const base = shortName(p);
+  const dir = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+  return dir ? `${dir}/${base}` : base;
+};
 const typeOf = (n: TidyNote) => (typeof n.props?.type === 'string' ? n.props.type.toLowerCase() : '');
 const cleanTitle = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -159,12 +166,18 @@ function findDuplicates(notes: TidyNote[], vectors?: (path: string) => readonly 
     const pair = [keep.path, drop.path].sort().join('\n');
     if (paired.has(pair)) return;
     paired.add(pair);
+    // One line per pair of paths: the name, body and meaning passes share their pairs, so the same two notes
+    // never propose twice. When the two names read as one ("Shopping list", "shopping  list", 3.2 studio),
+    // each is named by its folder, so same-named cards tell apart which note is kept and which moves to the Bin.
+    const same = cleanTitle(shortName(keep.path)) === cleanTitle(shortName(drop.path));
+    const keepName = same ? dirName(keep.path) : shortName(keep.path);
+    const dropName = same ? dirName(drop.path) : shortName(drop.path);
     out.push({
       id: '',
       key: `duplicate\n${pair}`,
       kind: 'duplicate',
       title: `Two notes called ${keep.title || shortName(keep.path)}`,
-      detail: `Merge ${shortName(drop.path)} into ${shortName(keep.path)}. ${why ? `${why} ` : ''}${shortName(drop.path)} moves to the Bin, and the kept note holds every line of both.`,
+      detail: `Merge ${dropName} into ${keepName}. ${why ? `${why} ` : ''}${dropName} moves to the Bin, and the kept note holds every line of both.`,
       paths: [keep.path, drop.path],
       action: { op: 'merge', keep: keep.path, drop: drop.path },
     });

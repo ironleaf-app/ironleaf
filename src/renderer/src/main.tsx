@@ -143,6 +143,18 @@ import './styles/premium-31-waveC.css';
 /* premium */ import './styles/premium-31-premium.css';
 /* premium2 */ import './styles/premium-31-premium2.css';
 /* polish 3.1.2 */ import './styles/premium-31-polish312.css';
+/* 3.2 shared */ import './styles/fix-32-shared.css';
+/* 3.2 code */ import './styles/fix-32-code.css';
+/* 3.2 day */ import './styles/fix-32-day.css';
+/* 3.2 notes */ import './styles/fix-32-notes.css';
+/* 3.2 places */ import './styles/fix-32-places.css';
+/* 3.2 proj */ import './styles/fix-32-proj.css';
+/* 3.2 meet */ import './styles/fix-32-meet.css';
+/* 3.2 studio */ import './styles/fix-32-studio.css';
+/* 3.2 rooms1 */ import './styles/fix-32-rooms1.css';
+/* 3.2 rooms2 */ import './styles/fix-32-rooms2.css';
+/* 3.2 settings */ import './styles/fix-32-settings.css';
+/* 3.2 dialogs */ import './styles/fix-32-dialogs.css';
 import './styles/kit.css';
 // No holes from pairing (t300): the gate's stack and minutes layouts, last so they settle the grids.
 import './styles/t300-no-holes.css';

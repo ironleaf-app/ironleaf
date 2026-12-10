@@ -174,8 +174,10 @@ test('every tab opens and its count equals its rows', { timeout: 300000 }, async
   const h = await harness();
   await size(h, 1920, 1117);
   await openProject(h);
-  const order = await h.browser.ev(`[...document.querySelectorAll('[role="tab"]')].map((el) => el.getAttribute('data-tab')).join(',')`);
+  // 3.2: the bar always draws its More tab (to measure the row), which lists the tabs that do not fit.
+  const order = await h.browser.ev(`[...document.querySelectorAll('[role="tab"]')].map((el) => el.getAttribute('data-tab')).filter((id) => id !== '__more').join(',')`);
   assert.equal(order, 'overview,whats-next,waiting,questions,key-dates,notes,people,decisions,risks,updates,money,activity', 'twelve tabs in order');
+  assert.equal(await h.browser.ev(`document.querySelector('[data-tab="__more"]') ? 'FOUND' : 'MISSING'`), 'FOUND', 'More stands to list the folded tabs');
   // Each tab's rows, as its count counts them (t249): open steps, waiting items, questions, every date,
   // the All list, people, decisions with flowed rows, open risks, updates with deliveries, bills, activity.
   const rows = {
@@ -359,15 +361,18 @@ test('keyboard: arrows move on the bar, Enter opens; roles read right', { timeou
   const h = await harness();
   await openProject(h);
   await openTab(h, 'overview');
+  // 3.2: the bar always draws More (to measure the row); the count leaves it out, and it is checked below.
   const roles = await h.browser.ev(`(() => ({
     list: document.querySelector('[role="tablist"]')?.getAttribute('aria-label') ?? null,
-    tabs: document.querySelectorAll('[role="tab"]').length,
+    tabs: document.querySelectorAll('[role="tab"]:not([data-tab="__more"])').length,
+    more: document.querySelector('[data-tab="__more"]') ? 'FOUND' : 'MISSING',
     panels: document.querySelectorAll('[role="tabpanel"]').length,
     controls: document.querySelector('[data-tab="people"]')?.getAttribute('aria-controls'),
     panelled: document.querySelector('#pj-panel-people')?.getAttribute('aria-labelledby'),
   }))()`);
   assert.equal(roles.list, 'Project sections', 'the bar labels itself');
   assert.equal(roles.tabs, 12, 'twelve tabs');
+  assert.equal(roles.more, 'FOUND', 'More stands to list the folded tabs');
   assert.equal(roles.panels, 12, 'twelve panels');
   assert.equal(roles.controls, 'pj-panel-people', 'each tab controls its panel');
   assert.equal(roles.panelled, 'pj-tab-people', 'each panel names its tab');
@@ -493,8 +498,10 @@ test('a person’s tabs walk: Overview, counts, whole lists, Back and memory', {
   const h = await harness();
   await size(h, 1920, 1117);
   await openPerson(h, 'Alex Chen');
-  const order = await h.browser.ev(`[...document.querySelectorAll('.w2b-person [role="tab"]')].map((el) => el.getAttribute('data-tab')).join(',')`);
+  // 3.2: the bar always draws More (to measure the row); four tabs fit, so no More shows.
+  const order = await h.browser.ev(`[...document.querySelectorAll('.w2b-person [role="tab"]')].map((el) => el.getAttribute('data-tab')).filter((id) => id !== '__more').join(',')`);
   assert.equal(order, 'overview,promises,projects,timeline', 'four tabs in order');
+  assert.equal(await h.browser.ev(`document.querySelector('.w2b-person [data-tab="__more"]')?.getAttribute('aria-hidden')`), 'true', 'More stays hidden when every tab fits');
   const counts = await h.browser.ev(`(() => {
     const badge = (id) => document.querySelector('.w2b-person [data-tab="' + id + '"] .pt-count')?.innerText ?? null;
     return { promises: badge('promises'), projects: badge('projects'), timeline: badge('timeline') };
