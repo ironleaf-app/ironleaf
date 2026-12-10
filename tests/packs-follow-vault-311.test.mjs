@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-packs-vault-'));
-let VS, ST, LS;
+let VS, ST, LS, LM;
 before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const electron = { name: 'electron-stand-in', resolveId: (id) => (id === 'electron' ? '\0electron' : null), load: (id) => (id === '\0electron' ? 'export const shell = { trashItem: async () => {} }; export const app = { getPath: () => "", isPackaged: false };' : null) };
@@ -24,6 +24,7 @@ before(async () => {
   VS = await one('src/shared/vault-settings.ts', 'vs.mjs');
   ST = await one('src/main/settings.ts', 'settings.mjs');
   LS = await one('src/main/library-state.ts', 'ls.mjs');
+  LM = await one('src/shared/life-modules.ts', 'lm.mjs');
 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -188,4 +189,29 @@ test('a vault with no packs on shows none, never the last vault’s', async () =
   assert.deepEqual(on(s.raw.prefs.modules), [], 'the second vault has none on');
   await s.useVault(one);
   assert.deepEqual(on(s.raw.prefs.modules), ['money']);
+});
+
+// 3.1.3: a PC whose personal list still used the pack's old name (memories, now family) brought it into the vault
+// under that name, and the next switch of any other pack wrote family off beside it: Family went off on every PC.
+test('the old pack name comes in as its new one, and survives the next switch and a restart', async () => {
+  const data = dir('old-name');
+  const vault = dir('old-name-vault');
+  put(path.join(data, 'settings.json'), JSON.stringify({ recentVaults: [], model: null, dailyFolder: 'Daily', dailyFormat: 'YYYY-MM-DD', dailyTemplate: '', prefs: { modules: { family: { on: true } } }, moved: { personal: '2026-10-30T00:00:00Z' } }));
+  put(path.join(data, 'personal.json'), JSON.stringify({ neuralvault: 'personal', format: 1, keys: { modules: { value: { memories: { on: true } }, at: 500, by: 'office-id' } } }));
+  let s = await start(data, 'office-id');
+  await s.useVault(vault);
+  assert.ok(!('memories' in (vaultPacks(vault) ?? {})), 'the vault never keeps the old name');
+  await s.update({ prefs: { modules: LM.withSwitch(s.raw.prefs.modules, 'health', true) } });
+  s = await start(data, 'office-id');
+  await s.useVault(vault);
+  assert.deepEqual(on(s.raw.prefs.modules), ['family', 'health'], 'Family stays on after Health is switched on and the app restarts');
+  const other = await start(dir('old-name-laptop'), 'laptop-id');
+  await other.useVault(vault);
+  assert.deepEqual(on(other.raw.prefs.modules), ['family', 'health'], 'and on the other PC');
+  // A vault that 3.1.1 or 3.1.2 already wrote the old name into reads it as the new one.
+  const doc = { neuralvault: 'settings', format: 1, keys: { modules: { value: { memories: { on: true, at: 10, by: 'a' } }, at: 10, by: 'a' } } };
+  assert.deepEqual(on(VS.docValues(doc).modules), ['family']);
+  // A newer choice under the new name beats an older one under the old name.
+  const both = { neuralvault: 'settings', format: 1, keys: { modules: { value: { memories: { on: true, at: 10, by: 'a' }, family: { on: false, at: 20, by: 'b' } }, at: 20, by: 'b' } } };
+  assert.deepEqual(on(VS.docValues(both).modules), [], 'Family switched off later stays off');
 });
