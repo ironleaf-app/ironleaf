@@ -1,278 +1,231 @@
 <p align="center">
-  <a href="https://ironleaf.kaitiaki-it.com/"><img src="resources/icon.png" width="96" height="96" alt="Ironleaf"></a>
+  <img src="resources/icon.png" width="88" height="88" alt="Ironleaf leaf logo">
 </p>
 
 <h1 align="center">Ironleaf</h1>
 
 <p align="center">
-  <b>Meetings that turn into finished work.</b><br>
-  Private notes, decisions and project updates in plain Markdown,<br>
-  with your own AI or a local model. Windows and Linux, open source.
+  <b>Write it once. Find it everywhere it matters.</b><br>
+  Free notes, tasks, projects and meetings for Windows and Linux. Version 3.2.0, open source, every update free.
 </p>
 
 <p align="center">
-  <a href="https://github.com/ironleaf-app/ironleaf/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ironleaf-app/ironleaf?label=release&color=357553"></a>
+  <a href="https://github.com/ironleaf-app/ironleaf/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ironleaf-app/ironleaf?label=release&color=8b4ee6"></a>
   <a href="LICENSE"><img alt="Licence: AGPL-3.0-or-later" src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-252A31"></a>
   <img alt="Windows and Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-5D6570">
   <a href="https://github.com/ironleaf-app/ironleaf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ironleaf-app/ironleaf/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 <p align="center">
-  <a href="https://ironleaf.kaitiaki-it.com/download/"><b>Download</b></a> ·
+  <a href="#download"><b>Download</b></a> ·
   <a href="https://ironleaf.kaitiaki-it.com/">Website</a> ·
-  <a href="#how-a-meeting-becomes-work">How it works</a> ·
-  <a href="#privacy-and-what-leaves-your-pc">Privacy</a> ·
-  <a href="#build-from-source">Build from source</a> ·
-  <a href="#contributing">Contributing</a>
+  <a href="#whats-new-in-32-and-31">What's new</a>
 </p>
-
-<br>
 
 <p align="center">
-  <img src="docs/images/meeting-workspace.webp" width="920" alt="A Quarterly planning meeting in Ironleaf: the minutes, three decisions and four actions with owners, beside the timed transcript">
+  <a href="https://ironleaf.kaitiaki-it.com/"><img src="docs/images/v32/looks.webp" width="100%" alt="The Ironleaf Today page for the made-up Saltbush Roasters coffee roastery, moving through all eight looks in light and dark"></a><br>
+  <sub>Eight looks, light and dark. Every picture is from a made-up coffee roastery.</sub>
 </p>
 
-<p align="center"><sub>A meeting in Ironleaf: minutes, decisions and actions with owners, beside the transcript. Every screenshot uses a fictional sample vault.</sub></p>
+## One line, four places
 
-<br>
+Write a task once in any note and it shows up where you need it:
 
-## Why Ironleaf
-
-- **Meetings turn into work.** Decisions and actions written in a meeting note appear on the project page, on Today and in the weekly update, each linked back to where it was said.
-- **Plain Markdown files.** Your notes are ordinary `.md` files in a folder you choose. Open them in any editor, back them up like any other files, and leave whenever you like.
-- **Your own AI, or none.** Use Anthropic, OpenAI, Google Gemini, Ollama or any OpenAI-compatible endpoint with your own key. Ironleaf works without a model too.
-- **Built in, not bolted on.** Today, tasks, projects, people, meetings, dashboards, graph, canvas and 17 packs come with the app.
-- **Private by default.** No account and no usage data. AI requests go straight to the provider you set up, and the MCP server is off until you turn it on.
-- **Open source and free.** AGPL-3.0, free for personal use, and every update is free.
-
-## How a meeting becomes work
-
-| Step | What happens |
-| --- | --- |
-| **1. Prepare** | Schedule from the project or a meeting series. The prep view shows the agenda, recent decisions and open actions. |
-| **2. Capture** | Record or import a transcript. Correct a timed line during playback and export timestamped text or WebVTT captions. Draft minutes with your configured model. |
-| **3. Decide and assign** | Decisions and actions sit in the meeting note with owners and due dates. Tick one on Today and its line in the note is ticked too. |
-| **4. It lands in the project** | Actions join the project's next steps and your Today. Decisions appear on the project page with the meeting they came from. |
-| **5. Report back** | Review the Weekly update, save email drafts for each recipient, or turn the notes into a one-page brief, a handout or slides. Sending needs a connected mail host. |
+```markdown
+- [ ] Sign off the tile sample — due Fri
+```
 
 <table>
   <tr>
-    <td width="50%"><img alt="A kick-off meeting with three tasks, their owners and a due date, and two recorded decisions" src="docs/images/meeting-minutes.webp"></td>
-    <td width="50%"><img alt="The Website rebuild project with your next tasks, who you are waiting on and the latest decisions from a meeting" src="docs/images/projects.webp"></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/line-meeting-dark.webp"><img alt="The tile sample task in a Saltbush Roasters meeting note, beside the other jobs" src="docs/images/v32/line-meeting-light.webp" width="100%"></picture><br><sub>In the meeting note</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/line-project-dark.webp"><img alt="The tile sample task on the Harbour Street cafe project page" src="docs/images/v32/line-project-light.webp" width="100%"></picture><br><sub>On the project page</sub></td>
   </tr>
   <tr>
-    <td align="center"><sub>Tasks with owners, and the decisions, in the meeting note</sub></td>
-    <td align="center"><sub>The same work on the project page</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img alt="Correcting a speaker's words at 0:06 in a meeting transcript" src="docs/images/transcript-correction-3-0.webp"></td>
-    <td width="50%"><img alt="A one-page workshop decision brief open in Ironleaf's PDF reader" src="docs/images/document-reader.webp"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Correct a timed transcript line</sub></td>
-    <td align="center"><sub>A decision brief made from the notes</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/line-today-dark.webp"><img alt="The tile sample task on Today, due Friday with the day plan" src="docs/images/v32/line-today-light.webp" width="100%"></picture><br><sub>On Today, ready to do</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/line-tasks-dark.webp"><img alt="The tile sample card on the task board" src="docs/images/v32/line-tasks-light.webp" width="100%"></picture><br><sub>On the task board</sub></td>
   </tr>
 </table>
 
-## A tour
+Tick it in one place and the note ticks too, with Undo. That is the whole idea.
 
-### Today and tasks
+## Take the tour
 
-![Today with a late task, the next task, the day's meeting and a weekly update that is due](docs/images/today.webp)
+### Today knows the day
 
-Today shows the week, the day's meetings, what is due across your notes and what changed. Every tick-box line is
-gathered into Late, Today, This week, Later and No date. Tick a task on Today and the line in its note is ticked too,
-with Undo. Quick capture sends a thought to today's note or the Inbox.
-Open the quick switcher (Ctrl+O) or find every command (Ctrl+K).
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/today-dark.webp"><img alt="Today in Ironleaf for Saltbush Roasters with day numbers, meetings and due tasks" src="docs/images/v32/today-light.webp" width="100%"></picture>
 
-### Projects and people
+Today shows the day's numbers, meetings and due work. Plan my day sets the list, Shut down closes it.
 
-Keep next steps, people, risks, dates and decisions together on the project page. Open the source note from a linked
-task or meeting decision. People cards are built from the names already in your projects and meetings: Owes you,
-You owe and Met recently.
+### Tasks that stay honest
 
-### Dashboards, graph and canvas
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/tasks-dark.webp"><img alt="Task board for the made-up Saltbush Roasters, with to do, doing and done columns" src="docs/images/v32/tasks-light.webp" width="100%"></picture>
 
-![A workshop dashboard highlights an overdue project action and a budget that needs attention](docs/images/dashboard-live.png)
+Board, repeating tasks, start dates, sub-tasks and a focus timer. Late, This week and Done filter the board and the counts agree.
 
-Open **Dashboards › Build a dashboard** to combine projects, notes, folders, tags and enabled packs. Choose a briefing,
-comparison or sequence, and preview the reading layout and the Canvas arrangement before saving. Open the exact overdue
-action or the payments behind an over-budget category; **View dashboard** takes you back to the same panel.
-[See the builder](docs/images/dashboard-builder.png) · [The same panel on Canvas](docs/images/dashboard-live-canvas.png) ·
-[Dashboard guide](docs/DASHBOARDS.md)
+### Projects with room to think
 
-Follow a graph connection to the exact passage that created it
-([screenshot](docs/images/graph-connections-3-0.webp)), arrange notes on JSON Canvas boards, and drag dated notes on the
-timeline to move their date.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/project-dark.webp"><img alt="The Harbour Street cafe project with next steps, dates, risks and decisions" src="docs/images/v32/project-light.webp" width="100%"></picture>
 
-### Documents
+List, Gallery, Board and Timeline views, a timeline planner and dashboards. Next steps, people, dates and decisions stay together.
 
-Open a note and choose **Design with AI**. Choose a report, proposal, one-pager, handout, poster or slide deck. The
-studio offers 84 visual references adapted from [Awesome Design MD](https://github.com/VoltAgent/awesome-design-md), and
-your brand kit supplies its colours and fonts first. Review each page at actual size and ask for a change with that page
-in context. Reports and proposals keep headings with their evidence and repeat table headings across continuation pages.
-Ironleaf checks for cut-off content before saving the PDF. Word exports keep headings and tables editable, and PowerPoint
-exports keep the slide layout.
+### Meetings that land
 
-Open the examples: [one-page PDF](https://ironleaf.kaitiaki-it.com/examples/workshop-brief.pdf) ·
-[facilitator handout](https://ironleaf.kaitiaki-it.com/examples/workshop-handout.pdf) ·
-[editable slides](https://ironleaf.kaitiaki-it.com/examples/workshop-slides.pptx). The native reader fits PDFs to the
-whole page, displays Word content and workbook sheets, and offers a text view of each PowerPoint slide.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/meeting-dark.webp"><img alt="Harbour Street planning meeting with its tasks, decisions and people" src="docs/images/v32/meeting-light.webp" width="100%"></picture>
 
-### Packs
+Record, read the transcript, draft minutes and keep decisions and actions with owners. Each action shows once, linked back to the meeting.
 
-Choose packs under **Settings › Packs**. Enabled packs appear in the sidebar; turning one off hides its workspace and
-keeps its files. From an enabled pack, open **Pack settings** for its own controls or **Pack actions** for the assistant.
-[See all 17 packs in action](docs/PACK-WORKFLOWS.md), each with a worked example and a screenshot from the running app.
+### Writing that keeps proof
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/note-dark.webp"><img alt="The winter blend recipe note, with a callout, a table and a flow chart" src="docs/images/v32/note-light.webp" width="100%"></picture>
+
+Comments with @mentions, outline mode, mind maps, live query blocks, citations and sketches. Plain Markdown files in a folder you choose.
+
+### Graph of how it links
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/graph-dark.webp"><img alt="Graph of every Saltbush Roasters note and how they link" src="docs/images/v32/graph-light.webp" width="100%"></picture>
+
+How notes link, drawn as one map with a local view. Follow a link to the exact passage that made it.
+
+### Canvas for loose ideas
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/canvas-dark.webp"><img alt="Canvas with the coffee, the cafe and the launch laid out as linked cards" src="docs/images/v32/canvas-light.webp" width="100%"></picture>
+
+Lay notes and ideas out by hand. Ink, tidy layouts and live task cards that stay in step.
+
+### People and journal
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/people-dark.webp"><img alt="Person card for Mia Tran and a journal page with a prompt and streak" src="docs/images/v32/people-light.webp" width="100%"></picture>
+
+People cards built from names already in your notes, with birthdays and contacts. A journal with daily prompts and streaks.
+
+## Packs for home and work
+
+Switch on only what you need under Settings › Packs. Each keeps its own workspace and files.
+
+<table>
+  <tr>
+    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/papers-dark.webp"><img alt="Papers pack with licences and what expires next" src="docs/images/v32/papers-light.webp" width="100%"></picture></td>
+    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/money-dark.webp"><img alt="Money pack for Saltbush Roasters with bills and budgets" src="docs/images/v32/money-light.webp" width="100%"></picture></td>
+    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/house-dark.webp"><img alt="House pack for the Saltbush Roasters roastery rooms" src="docs/images/v32/house-light.webp" width="100%"></picture></td>
+    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/trips-dark.webp"><img alt="Trips pack with a Saltbush Roasters origin visit" src="docs/images/v32/trips-light.webp" width="100%"></picture></td>
+  </tr>
+  <tr>
+    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/family-dark.webp"><img alt="Family pack calendar for Priya Shah and family" src="docs/images/v32/family-light.webp" width="100%"></picture></td>
+    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/goals-dark.webp"><img alt="Goals pack with Saltbush Roasters milestones" src="docs/images/v32/goals-light.webp" width="100%"></picture></td>
+    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/suppliers-dark.webp"><img alt="Suppliers pack with green bean quotes and orders" src="docs/images/v32/suppliers-light.webp" width="100%"></picture></td>
+    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/weekly-dark.webp"><img alt="Weekly pack with one section per workstream" src="docs/images/v32/weekly-light.webp" width="100%"></picture></td>
+  </tr>
+</table>
+
+All 17: Health, Family, Money, Papers, House, Cars, Trips, Goals, Lists, Career, Meetings, Weekly, Sites, Suppliers, Business, Systems, Publications. See [all 17 packs in action](docs/PACK-WORKFLOWS.md).
 
 | For | Packs |
 | --- | --- |
 | Daily life | Health, Family, Money, Papers, House, Cars, Trips, Goals, Lists |
 | Work | Career, Meetings, Weekly, Sites, Suppliers, Business, Systems, Publications |
 
-### Bring your notes
-
-Open any folder of Markdown as a vault, or import an export from Notion, Evernote, Google Keep, Readwise, Logseq or
-Roam. A repeat import does not make copies.
-
 ## AI, your way
 
-The built-in assistant answers questions with sources, looks up decisions and works across enabled packs. With approval
-on, it shows the proposed fields so you can edit them before an action is applied. Built-in Pack actions run locally,
-even without a model.
-
-Choose a provider in **Settings › AI**: Anthropic, OpenAI, Google Gemini, Ollama or any OpenAI-compatible endpoint. Note
-privacy controls and chat scope limit the context sent to that provider.
-
-For external assistants, use **Settings › Connect an AI**. The MCP server starts disabled and defaults to read-only when
-enabled. Clients connect with the `ironleaf mcp` command or a token-protected loopback URL. Read-and-write access is
-optional. Private notes and secrets are excluded. See the [MCP setup and tool reference](docs/MCP.md) for supported
-clients (including Claude Desktop, Claude Code, Cursor and VS Code), permissions and activity history.
-
-## How it compares
-
-Good tools, different jobs. This is where Ironleaf fits.
-
-| | Ironleaf | Obsidian | Notion | Logseq |
-| --- | --- | --- | --- | --- |
-| Where your notes live | Markdown files in a folder you choose | Markdown files on your device | Notion's servers | On your device |
-| Source code | Open source, AGPL-3.0 | Closed source | Closed source | Open source, AGPL-3.0 |
-| Meetings into tasks, decisions and project updates | Built in | Community plugins | Templates and Notion AI | By hand or plugins |
-| AI | Your key or a local model, built in | Community plugins | Notion AI (Notion's service) | Community plugins |
-| Account needed | No | No | Yes | No |
-| Runs on | Windows, Linux | Windows, macOS, Linux, iOS, Android | Web, desktop, mobile | Windows, macOS, Linux, iOS, Android |
-
-<sub>From each product's public information, December 2026. Obsidian, Notion and Logseq are trademarks of their owners.
-Ironleaf is not affiliated with or endorsed by the makers of other notes apps.</sub>
-
-Ironleaf has no Mac or phone app. Your notes are plain files, so another Markdown app on your phone can read them.
+- The assistant answers with sources and works across enabled packs. With approval on, you edit the fields before anything is applied.
+- Bring your own key: Anthropic, OpenAI, Google Gemini, Ollama or any OpenAI-compatible endpoint. A local model keeps everything on your PC. Ironleaf works with no model too.
+- Pack actions run locally, even with no model set up.
+- Other AI apps can read and, if you allow, change notes over MCP. It starts off and read-only when on, and private notes and secrets stay out. See the [MCP setup and tool reference](docs/MCP.md).
 
 ## Privacy and what leaves your PC
 
+Private by default. No account and no usage data.
+
 | What | Where it goes |
 | --- | --- |
-| **Your notes** | Nowhere, unless you send them. They are Markdown files in a folder you choose. |
-| **Usage data** | None. The app does not send your notes, file names or what you do in your vault. |
-| **Update checks** | A small signed release list from the website. New versions download from GitHub and are checked against the signed size and SHA-256 before they install. |
-| **AI requests** | Directly to the provider you configure, limited by note privacy and chat scope. A local model keeps them on your PC. |
-| **MCP** | Off until you enable it, read-only by default, private notes and secrets excluded. A connected client may send what it reads to its own service. |
-| **Sync (optional)** | End-to-end encrypted; the server never sees note names or contents. |
+| Your notes | Nowhere, unless you send them. Plain files in your folder. |
+| Usage data | None. No notes, file names or activity leave the app. |
+| Update checks | A small signed release list from the website. Downloads come from GitHub and are checked against signed size and SHA-256. |
+| AI requests | Straight to the provider you set, limited by note privacy and chat scope. |
+| MCP and sync | MCP is off until you enable it. Sync is end-to-end encrypted and the server never sees names or contents. |
 
-Security in the app: the window runs sandboxed with context isolation and no Node; every request is checked to come
-from Ironleaf's own window; paths cannot leave the notes folder (symlinks included); deleting goes to the Recycle Bin;
-raw HTML in notes and answers is never run; the packaged window has a strict Content Security Policy; web links open in
-the browser. See the [privacy policy](https://ironleaf.kaitiaki-it.com/privacy/).
+<details>
+<summary>Hardening in the app</summary>
+
+The window runs sandboxed with context isolation and no Node. Requests must come from Ironleaf's own window. Paths cannot leave the notes folder, deletes go to the Recycle Bin, and raw HTML in notes and answers never runs. See the [privacy policy](https://ironleaf.kaitiaki-it.com/privacy/).
+
+</details>
+
+## What's new in 3.2 and 3.1
+
+- 3.2 is a finish pass: about 170 faults fixed across every page in light and dark, on small and very wide windows.
+- 3.2 tasks: Late, This week and Done filter the board, and the counts agree.
+- 3.2 layout: pages keep tiles, filters and columns with a side panel open, and wide tables scroll inside the note.
+- 3.1 brings a new look on every page: raised cards, role colours and eight looks in light and dark.
+- 3.1 Today: day numbers as ways in, plus Plan my day, Shut down, the story of the day and resurfaced highlights.
+- 3.1 writing and planning: comments, outline mode, mind maps, citations, sketches, repeating tasks, sub-tasks, a focus timer, timelines and dashboards.
+
+Full list in [CHANGELOG.md](CHANGELOG.md).
+
+## Where it fits
+
+Good tools, different jobs. Ironleaf is for notes that turn into work.
+
+| | Ironleaf | A local Markdown editor | A cloud workspace |
+| --- | --- | --- | --- |
+| Where notes live | Markdown files in your folder | Files on your device | The provider's servers |
+| Meetings to tasks and decisions | Built in | Usually with plugins | Usually with templates |
+| AI | Your key or a local model, built in | Usually with plugins | The provider's own service |
+| Account needed | No | Usually not | Yes |
+| Runs on | Windows, Linux | Varies | Web, desktop, mobile |
+
+No Mac or phone app. Your notes are plain files, so another Markdown app on your phone can read them.
+
+## Bring your notes
+
+Open any folder of Markdown as a vault, or import an export: Markdown folders, HTML and Markdown archives, XML notebook exports, JSON exports from note and outliner apps, and CSV highlight exports. A repeat import makes no copies.
 
 ## Download
 
-Ironleaf is free, and so is every update. Get the Windows installer or the Linux AppImage from the
-[latest GitHub release](https://github.com/ironleaf-app/ironleaf/releases/latest) or the
-[Ironleaf website](https://ironleaf.kaitiaki-it.com/download/). Installed copies update themselves inside the app:
-they read a small signed release list from the website and download the files from GitHub, checking each against the
-signed size and SHA-256.
+Ironleaf is free, and so is every update.
 
-- **Windows**: Windows 10 and 11, 64-bit. If SmartScreen shows "Windows protected your PC", check the file came from the
-  official release before choosing More info and Run anyway.
-- **Linux**: an AppImage for 64-bit distributions. Make it executable, then open it.
+| Get it | What to do |
+| --- | --- |
+| Windows | Windows 10 and 11, 64-bit installer from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | AppImage for 64-bit distributions. Make it executable, then open it. |
 
-On first start, pick an empty folder for a new vault or open a folder of Markdown you already have.
-
-## Plans
-
-Everything one person needs on their own computer is free. Signing in is optional and only needed for these; your
-notes never need an account. Prices are in Australian dollars, GST included.
-
-| Plan | Price | What it adds |
-| --- | --- | --- |
-| Community | Free | Every personal feature and every update |
-| Supporter | A$49 once | Says thank you and shows a Supporter mark in the app |
-| Ironleaf Sync | A$6 a month or A$60 a year | End-to-end encrypted sync across your PCs |
-| Ironleaf Teams | A$14 per person a month, from 3 | Shared team vaults, members and roles, a team policy on every member's PC |
-| Enterprise | [Talk to us](https://ironleaf.kaitiaki-it.com/enterprise/) | Commercial licence (no AGPL obligations), managed deployment, governance and support |
-
-See [pricing](https://ironleaf.kaitiaki-it.com/pricing/) and [docs/EDITIONS.md](docs/EDITIONS.md). Paid plans pay for
-development; they are never needed for updates.
+On first start, pick an empty folder for a new vault or open Markdown you already have. Installed copies update themselves inside the app.
 
 ## Build from source
 
-Needs Node.js 22 or later and git. On Linux the app needs the usual Electron libraries; the UI walks need `xvfb-run`.
+Needs Node.js 22 or later and git.
 
 ```bash
 git clone https://github.com/ironleaf-app/ironleaf.git
 cd ironleaf
-npm ci                 # also applies the small patch in tools/pi-ai-patches (postinstall)
-npm run dev            # the app, with hot reload
-npm run typecheck
-npm run build          # main, preload and window into out/
-npm start              # the built app
+npm ci
+npm run dev
 ```
 
-Installers (AppImage, Windows NSIS) are made by `tools/release.mjs`; see [docs/RELEASING.md](docs/RELEASING.md).
-Official builds are signed by Kaitiaki IT; a build you make yourself only updates from where you point it.
-
-### Run the tests
+<details>
+<summary>Checks, tests and layout</summary>
 
 ```bash
-npm run test:fast      # the unit checks that need no window: what CI runs on Linux and Windows
-npm test               # everything, including the UI walks that start the built app (Linux: under xvfb-run)
+npm run typecheck
+npm run build && npm start
+npm run test:fast
 ```
 
-### How it is put together
+Installers are made by `tools/release.mjs`; see [docs/RELEASING.md](docs/RELEASING.md). Official builds are signed; a build you make only updates from where you point it.
 
-```
-src/
-  main/       the window, the notes folder (vault.ts: every path kept inside it; atomic writes; watching), the index
-              (links, backlinks, graph, search, retrieval), file recovery, settings, AI providers, the local MCP
-              server, the tray, signed updates, the optional account, Sync and Teams clients
-  preload/    the only calls the window can make
-  renderer/   the window: workspace (tabs, splits, sidebars), the editor (CodeMirror 6 with Live Preview), pages
-              (Today, Projects, People, Meetings, Tasks), canvas, graph, settings
-  shared/     types, preferences, Markdown helpers, search, properties and dates used by both sides
-```
+</details>
 
 ## Contributing
 
-Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Contributors sign the
-[Contributor Licence Agreement](CLA.md) once, on their first pull request (a bot asks). Please follow the
-[Code of Conduct](CODE_OF_CONDUCT.md).
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Contributors sign the [Contributor Licence Agreement](CLA.md) once, on the first pull request. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-**Built with AI assistance.** The Ironleaf team builds Ironleaf with AI coding assistants, under human review: every
-change is read, tested and merged by a maintainer, and the same checks (typecheck, build and the test suite in CI) apply
-to all code, whoever or whatever wrote it.
+**Built with AI assistance.** The Ironleaf team builds with AI coding assistants under human review: every change is read, tested and merged by a maintainer with the same checks for all code.
 
 ## Security
 
-Please report vulnerabilities privately to **security@kaitiaki-it.com** or through
-[GitHub private vulnerability reporting](https://github.com/ironleaf-app/ironleaf/security/advisories/new),
-never in a public issue. See [SECURITY.md](SECURITY.md).
+Report problems privately to **security@kaitiaki-it.com** or [private vulnerability reporting](https://github.com/ironleaf-app/ironleaf/security/advisories/new), never in a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Licence and trademarks
 
-The code is licensed under **AGPL-3.0-or-later** ([LICENSE](LICENSE)); bundled third-party software keeps its own
-licences ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [ASSETS.md](ASSETS.md)). If you run a modified Ironleaf
-for others over a network, the AGPL asks you to offer them its source. Organisations that cannot accept the AGPL can
-get a commercial licence ([docs/EDITIONS.md](docs/EDITIONS.md)).
+Code is **AGPL-3.0-or-later** ([LICENSE](LICENSE)). Bundled software keeps its own licences ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [ASSETS.md](ASSETS.md)). If you run a modified Ironleaf for others over a network, offer them its source.
 
-"Ironleaf" and the leaf logo are trademarks of Kaitiaki IT Pty Ltd, the publisher of Ironleaf (Melbourne, Australia).
-The licence covers the code, not the name or logo: a fork you distribute must use another name and icon. See
-[TRADEMARKS.md](TRADEMARKS.md).
+"Ironleaf" and the leaf logo are trademarks of Kaitiaki IT Pty Ltd, the publisher of Ironleaf (Melbourne, Australia). A fork you distribute must use another name and icon. See [TRADEMARKS.md](TRADEMARKS.md).
