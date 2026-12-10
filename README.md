@@ -56,6 +56,8 @@ Tick it in one place and the note ticks too, with Undo. That is the whole idea.
 
 Today shows the day's numbers, meetings and due work. Plan my day sets the list, Shut down closes it.
 
+Open the quick switcher (Ctrl+O) or find every command (Ctrl+K).
+
 ### Tasks that stay honest
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/tasks-dark.webp"><img alt="Task board for the made-up Saltbush Roasters, with to do, doing and done columns" src="docs/images/v32/tasks-light.webp" width="100%"></picture>
