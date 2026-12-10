@@ -2,9 +2,22 @@
 
 Thank you for helping. Ironleaf is open source (AGPL-3.0-or-later) and maintained by Kaitiaki IT Pty Ltd.
 
+## Ways to help
+
+You don't need to write code.
+
+| You have | You could |
+| --- | --- |
+| Five minutes | Vote in [Ideas](https://github.com/ironleaf-app/ironleaf/discussions/categories/ideas), or answer a question in [Q&A](https://github.com/ironleaf-app/ironleaf/discussions/categories/q-a) |
+| Half an hour | Try Ironleaf and tell us [where you got stuck](https://github.com/ironleaf-app/ironleaf/issues/new?template=bug_report.yml) |
+| Something you made | Post your Home page, template or plugin in [Show and tell](https://github.com/ironleaf-app/ironleaf/discussions/categories/show-and-tell) |
+| A way with words | Fix or add to the guides in [docs](docs) |
+| Some JavaScript | Write a [plugin](docs/PLUGINS.md): two files, no build step |
+| Some TypeScript | Pick a [good first issue](https://github.com/ironleaf-app/ironleaf/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and comment so nobody doubles up |
+
 ## Before you start
 
-- For anything bigger than a small fix, open an issue first so we can agree on the approach.
+- For anything bigger than a small fix, open an issue or start a discussion first so we can agree on the approach.
 - Security problems: do not open an issue; see [SECURITY.md](SECURITY.md).
 - Be kind: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 

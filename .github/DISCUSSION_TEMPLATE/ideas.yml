@@ -1,0 +1,23 @@
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for sharing an idea. Everything here is public: please use made-up examples, never real notes, names or keys. Have a quick search first. If your idea is already here, vote for it."
+  - type: textarea
+    id: job
+    attributes:
+      label: What are you trying to do?
+      description: The job, not the solution. What gets in your way today?
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: Rough is fine.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to help?
+      options:
+        - label: I could test it
+        - label: I could write the words or a guide
+        - label: I could write the code

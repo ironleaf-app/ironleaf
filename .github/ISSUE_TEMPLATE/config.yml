@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Ask a question
+    url: https://github.com/ironleaf-app/ironleaf/discussions/categories/q-a
+    about: How something works, or how to set it up.
+  - name: Share an idea
+    url: https://github.com/ironleaf-app/ironleaf/discussions/categories/ideas
+    about: Suggest something, or vote for what others suggested.
   - name: Security vulnerability
     url: https://github.com/ironleaf-app/ironleaf/security/advisories/new
     about: Report privately (or see SECURITY.md), never in a public issue.
