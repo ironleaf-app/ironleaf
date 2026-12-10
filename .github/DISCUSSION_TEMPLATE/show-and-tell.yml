@@ -1,0 +1,14 @@
+body:
+  - type: markdown
+    attributes:
+      value: "Show us your Home page, a template, a theme, a plugin or how you use Ironleaf. Everything here is public: check your picture for real names, notes and keys before you post it."
+  - type: textarea
+    id: show
+    attributes:
+      label: What did you make?
+      description: Drag a picture in here.
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes:
+      label: How can someone else do the same?

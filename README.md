@@ -19,7 +19,8 @@
 <p align="center">
   <a href="#download"><b>Download</b></a> ·
   <a href="https://ironleaf.kaitiaki-it.com/">Website</a> ·
-  <a href="#whats-new-in-32-and-31">What's new</a>
+  <a href="#whats-new-in-32-and-31">What's new</a> ·
+  <a href="https://github.com/ironleaf-app/ironleaf/discussions">Community</a>
 </p>
 
 <p align="center">
@@ -215,6 +216,15 @@ npm run test:fast
 Installers are made by `tools/release.mjs`; see [docs/RELEASING.md](docs/RELEASING.md). Official builds are signed; a build you make only updates from where you point it.
 
 </details>
+
+## Get involved
+
+Ironleaf is better with more people in it, and you don't need to write code.
+
+- **[Ask a question](https://github.com/ironleaf-app/ironleaf/discussions/categories/q-a)** when something isn't clear.
+- **[Share or vote for an idea](https://github.com/ironleaf-app/ironleaf/discussions/categories/ideas)** for what comes next.
+- **[Show what you made](https://github.com/ironleaf-app/ironleaf/discussions/categories/show-and-tell)**: a Home page, a template, a plugin.
+- **[Pick a good first issue](https://github.com/ironleaf-app/ironleaf/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)** if you'd like to write code.
 
 ## Contributing
 
