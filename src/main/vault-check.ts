@@ -794,7 +794,8 @@ export async function checkVault(host: CheckHost, o: { repair: boolean; template
         }
       }
       if (next !== null && next !== line) {
-        lines[i] = next;
+        // A note kept with Windows line endings keeps them.
+        lines[i] = line.endsWith('\r') ? `${next}\r` : next;
         changed = true;
       }
     }

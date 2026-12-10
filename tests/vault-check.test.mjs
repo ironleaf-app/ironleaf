@@ -240,3 +240,16 @@ test('the vault itself still opens, lists and renames around dotted names (r2 re
   assert.equal(v.toRel(v.absolute('Meetings/Note.md')), 'Meetings/Note.md', 'absolute and back');
   assert.equal(await v.read('Meetings/Note.md'), '# Note\n', 'notes still read');
 });
+
+test('a Documents line put right keeps its note’s Windows line endings', async () => {
+  const base = mkdtempSync(path.join(work, 'case-'));
+  const vault = path.join(base, 'Vault');
+  const pc = path.join(base, 'PC', 'Harbour fit-out');
+  write(pc, 'Designs/Plan.pdf', '%PDF plan');
+  const project = 'Work/Projects/Harbour fit-out/Harbour fit-out.md';
+  write(vault, project, ['---', 'type: project', `folder: ${pc}`, '---', '# Harbour fit-out', '', '## Documents', '', '- `Plan.pdf` — the plan', ''].join('\r\n'));
+  await new M.VaultFiles(makeHost(vault)).check({ repair: true });
+  const note = readFileSync(path.join(vault, project), 'utf8');
+  assert.match(note, /- `Designs\/Plan\.pdf` — the plan\r\n/, 'the line is put right, its ending kept');
+  assert.doesNotMatch(note, /[^\r]\n/, 'no line lost its ending');
+});
