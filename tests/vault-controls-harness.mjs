@@ -15,6 +15,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(',');
 process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1,localhost'].filter(Boolean).join(',');
@@ -1785,11 +1786,11 @@ export async function startServer(distDir, services) {
   return { origin: `http://127.0.0.1:${port}`, close: () => server.close() };
 }
 
-export const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
+export { SHELL };
 
 // ── the browser, over CDP (the sweep tests' pattern, no extra packages) ─────────
 export async function startBrowser(origin) {
-  if (!existsSync(SHELL)) throw new Error(`no headless Chromium: ${SHELL}`);
+  if (!existsSync(SHELL)) throw new Error(NO_SHELL);
   const port = await new Promise((resolve) => {
     const s = net.createServer(() => {});
     s.listen(0, '127.0.0.1', () => {
@@ -1865,7 +1866,7 @@ export async function startBrowser(origin) {
 export async function startHarness(opts = {}) {
   // No browser, no harness (10 Dec 2026): checked before anything opens. It used to be found missing only after the
   // page server was listening, and that open server kept the test file alive for ever: a hang, not a failure.
-  if (!existsSync(SHELL)) throw new Error(`no headless Chromium at ${SHELL}: set HEADLESS_SHELL to a chrome-headless-shell`);
+  if (!existsSync(SHELL)) throw new Error(NO_SHELL);
   const work = mkdtempSync(path.join(tmpdir(), 'nv-controls-'));
   const vaultDir = path.join(work, 'vault');
   mkdirSync(vaultDir, { recursive: true });

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { SHELL } from './test-browser.mjs';
 
 const require = createRequire(import.meta.url);
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(',');
@@ -20,7 +21,6 @@ process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1,localhost'].filter(Bool
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-brand-leaks-'));
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pdfinfoOk = (() => {
   try {

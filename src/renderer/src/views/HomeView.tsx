@@ -39,7 +39,6 @@ import { useFinance } from '../state/recordModules';
 import { useFamily } from './modules/FamilyPage';
 import { H, useHealth } from './modules/health/useHealth';
 import { openModule, useModules, useModuleOn, usePartOn } from '../state/modules';
-import { usePluginCards } from '../state/plugins';
 import { openInbox, openLife, openPeople } from '../state/life';
 import { useWork } from '../state/workModules';
 import { runBriefAction } from './today/BriefCard';
@@ -468,30 +467,6 @@ export function SetupSteps({ vaultName, ownCount, guide }: { vaultName: string; 
   );
 }
 
-/** The switched-on plugins' cards, under Home's own (8.9): each its title and a few plain lines, in Home's card shape. */
-export function PluginCards() {
-  const cards = usePluginCards();
-  if (!cards || !cards.length) return null;
-  return (
-    <>
-      {cards.map((c) => (
-        <CardGuard key={`plugin:${c.pluginId}:${c.cardId}`} name={`plugin:${c.pluginId}`}>
-          <div className="glabel home-label">{c.title}</div>
-          <div className="card home-card">
-            {c.failed ? (
-              <div className="trow"><span className="t clip muted">{c.pluginName}’s card couldn’t load.</span></div>
-            ) : c.lines.length ? (
-              c.lines.map((l, i) => <div className="trow" key={i}><span className="t clip">{l}</span></div>)
-            ) : (
-              <div className="trow"><span className="t clip muted">Nothing to show.</span></div>
-            )}
-          </div>
-        </CardGuard>
-      ))}
-    </>
-  );
-}
-
 /** An area's row: its name, and what is useful — its open tasks and its next date when it holds live projects,
  *  else what it holds (its notes, people, files), else what it is for (4 Nov 2026, p15-today-rest: the rows said
  *  nothing but Open). A past date reads coral, as late dates do on Today. */
@@ -751,7 +726,6 @@ export function HomeView({ tab }: { tab: TabState }) {
             ))}
           </div>
           {changing && <ChangeHome layout={layout} onSave={saveLayout} onClose={() => setChanging(false)} />}
-          <PluginCards />
         </div>
       </div>
     </>

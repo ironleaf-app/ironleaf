@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 const require = createRequire(import.meta.url);
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(',');
@@ -23,7 +24,6 @@ process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1,localhost'].filter(Bool
 const root = path.join(import.meta.dirname, '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 // The window's stylesheets in the order it loads them (main.tsx), plus the chat panel's own sheet (imported by
 // panels/ChatPanel.tsx, where the fit rules live), so the cascade is the window's.
 const stylesheets = () => {
@@ -61,7 +61,7 @@ test('the trim is in the panel: no scope head, quiet steps, hydrated answers', (
 // Measured: panel widths 300 (least), 380 (usual) and 640 (most) at both windows, with a long question, long
 // folded steps, a long answer carrying a list with number chips, and long From rows.
 test('measured: buttons inside, names whole, steps one line, composer proper', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const WebSocket = require('ws');
   const css = stylesheets();
   // The scene mirrors panels/ChatPanel.tsx (same classes, same order, icon sizes as rendered there).

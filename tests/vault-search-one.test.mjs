@@ -14,6 +14,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cssPxFor } from './css-px.mjs';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 const require = createRequire(import.meta.url);
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(',');
@@ -23,7 +24,6 @@ const read = (f) => cssPxFor(f, readFileSync(path.join(root, f), 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rule = (css, sel) => css.match(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 's'))?.[1] ?? assert.fail(`no ${sel}`);
 
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 
 // ── 1. the header search is centred over the page column ─────────────────────────────────────────
 
@@ -174,7 +174,7 @@ ${column(filler)}
 const ava = '';
 
 test('always-equal sides centre the bar exactly over the column, at 1219, 1440, 1600 and a wide window', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const WebSocket = require('ws');
   const css = stylesheets();
   const dir = mkdtempSync(path.join(tmpdir(), 'nv-search-one-'));

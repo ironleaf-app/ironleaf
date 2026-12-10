@@ -10,13 +10,13 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cssPxFor } from './css-px.mjs';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(',');
 process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1,localhost'].filter(Boolean).join(',');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => cssPxFor(f, readFileSync(path.join(root, f), 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 
 function stylesheets() {
   const order = [...read('src/renderer/src/main.tsx').matchAll(/import '\.\/(styles\.css|styles\/[^']+\.css)';/g)].map((m) => m[1]);
@@ -71,7 +71,7 @@ test('the sections read two lines with the whole on hover, Risks whole like Upda
 });
 
 test('measured: one frame and two-line rows with no clipped words', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium: ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const css = stylesheets();
   const longTask = 'Chase the two carts that failed on Friday afternoon during the peak sale period with the international payment gateway provider about the retry behaviour';
   const longRisk = 'Repeat failures on old Safari browsers used by customers in the northern suburbs during peak hours with international cards on Friday evenings';

@@ -11,13 +11,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(',');
 process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1,localhost'].filter(Boolean).join(',');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(path.join(root, f), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 
 // The window's stylesheets in the order it loads them, plus the views' own CSS imports
 // (MeetingsPage imports w2b.css itself; main.tsx alone would miss it).
@@ -89,7 +89,7 @@ test('clipped rows expose their full words', () => {
 
 // F-A2/A3/A4/A5/A7/A8: the measured layout.
 test('area heads, gallery, rows, gantt, section heads and filters keep their room', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium: ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const css = stylesheets();
   const longName = 'The Complete Rebuild of the Company Website Including the Shop and the Blog';
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>

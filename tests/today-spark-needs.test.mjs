@@ -13,10 +13,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(path.join(root, f), 'utf8');
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 
 // The shaping bundled from the real shared sources, lazily so the source checks below fail on their own
 // words first (a missing module fails its own checks, never the whole file's setup).
@@ -206,7 +206,7 @@ test('flag off leaves the page as today: no host, no line, cards as they were', 
 // ── Live: flag off unchanged ─────────────────────────────────────────────────
 
 test('live, flag off: Today holds no host rows and no Inbox line', { timeout: 240000 }, async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const { startHarness } = await import('./vault-controls-harness.mjs');
   const h = await startHarness({ realChecks: true });
   try {

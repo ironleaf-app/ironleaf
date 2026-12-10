@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 const require = createRequire(import.meta.url);
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(',');
@@ -19,7 +20,6 @@ process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1,localhost'].filter(Bool
 const root = path.join(import.meta.dirname, '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SHELL = process.env.HEADLESS_SHELL || (process.env.HOME || '') + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
 // The window's stylesheets in the order it loads them (main.tsx), plus the chat panel's own sheet (imported by
 // panels/ChatPanel.tsx, where the scope line's rules live), so the cascade is the window's.
 const stylesheets = () => {
@@ -112,7 +112,7 @@ test('the scope line sits in the one top row, in theme tokens, light first', () 
 // Measured: the scope line reads whole at the panel widths (300 least, 380 usual, 640 most), beside New chat,
 // above the one chat box — with a long note title, nothing cut off and nothing running past the panel.
 test('measured: the scope line fits at every panel width, with the one chat box beneath', async () => {
-  assert.ok(existsSync(SHELL), `no headless Chromium (HEADLESS_SHELL): ${SHELL}`);
+  assert.ok(existsSync(SHELL), NO_SHELL);
   const WebSocket = require('ws');
   const css = stylesheets();
   const svg = (s) => `<svg width="${s}" height="${s}"></svg>`;
