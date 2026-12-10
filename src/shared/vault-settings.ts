@@ -15,6 +15,7 @@
 // library-state.ts).
 
 import { INBOX_FOLDER } from './inbox';
+import { resolveModule } from './life-modules';
 import type { Prefs } from './prefs';
 
 export type SettingHome = 'vault' | 'personal' | 'pc';
@@ -360,7 +361,12 @@ function packDictFromValue(value: unknown, outer?: KeyedEntry): PackDict {
     const stamped = typeof x.at === 'number' && Number.isFinite(x.at) && typeof x.by === 'string';
     const moved = stamped ? x.moved === true : outer?.moved === true;
     const off = packParts(x.off);
-    out[id] = { on: x.on === true, ...(off.length ? { off } : {}), at: stamped ? (x.at as number) : outer?.at ?? 0, by: stamped ? (x.by as string).slice(0, 80) : outer?.by ?? '', ...(moved ? { moved: true as const } : {}) };
+    const entry: PackEntry = { on: x.on === true, ...(off.length ? { off } : {}), at: stamped ? (x.at as number) : outer?.at ?? 0, by: stamped ? (x.by as string).slice(0, 80) : outer?.by ?? '', ...(moved ? { moved: true as const } : {}) };
+    // A pack's old name (memories, now family) is read, merged and written as its new one (3.1.3): kept under the old
+    // name, the next switch of any other pack wrote family off beside it, and Family went off on every PC.
+    const to = resolveModule(id);
+    const have = out[to];
+    if (!have || wins(entry, have)) out[to] = entry;
   }
   return out;
 }

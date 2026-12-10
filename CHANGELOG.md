@@ -6,6 +6,11 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.1.3 — 2026-12-10
+
+- A project's Overview keeps even columns when a side panel opens or the window narrows. Before, one column could take the whole width and squeeze the others to a letter a line.
+- Family stays on. On a computer whose packs were last set before November, switching on another pack could turn Family off in the vault, on every computer. The pack's old name is now read as Family everywhere, including in vaults 3.1.1 and 3.1.2 already wrote it into.
+
 ## 3.1.2 — 2026-12-10
 
 - Meetings and every record list line their fields up in shared columns, and a row with many people shows two and "+N" instead of running past the card.

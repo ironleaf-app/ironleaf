@@ -136,6 +136,13 @@ export function useOvMasonry(ref: RefObject<HTMLDivElement | null>, active: bool
     if (!el || !active || el.offsetWidth === 0) return null;
     // The pairing gate's stack (lib/pairing.ts) answers holes this flow never leaves: measure the grid itself.
     el.removeAttribute('data-pair');
+    // Count the columns the page defines, not the ones the last placement made: a block still standing in a third
+    // column after the window narrowed to two (a side panel opening) adds an implicit column that the count would
+    // keep, and that column took the whole width while the two real ones fell to 0 px, a letter a line.
+    for (const b of blocksOf(el)) {
+      b.style.gridColumn = '';
+      b.style.gridRow = '';
+    }
     const cols = columnsOf(el);
     if (cols < 2 || blocksOf(el).length < 2) {
       unplace(el);

@@ -270,3 +270,29 @@ test('Notes: the kinds on one row, every folder count on one edge', { timeout: 3
     if (m.ends.length) assert.ok(Math.max(...m.ends) - Math.min(...m.ends) <= 2, `${s.w}: every folder count ends on one edge (${m.ends.join(', ')})`);
   }
 });
+
+// 3.1.3: a project's Overview after the window narrows (a side panel opening). The columns were counted from the grid
+// as drawn, which still held the column the last placement made, so a block stayed in a third column the narrower
+// grid no longer had: that implicit column took the whole width and the two real ones fell to 0 px, a letter a line.
+test('a project Overview keeps real columns when the window narrows', { timeout: 300000 }, async () => {
+  const h = await harness();
+  await size(h, SIZES[1]);
+  await openRoom(h, 'Projects');
+  assert.equal(await clickWords(h, 'Harbour Festival Build', 'main'), 'CLICKED', 'the project row');
+  if (!(await waitFor(h, `!!document.querySelector('.pj-page')`, 6000))) await clickWords(h, 'Open', 'main');
+  assert.ok(await waitFor(h, `!!document.querySelector('.pj-ov')`, 15000), 'the Overview lands');
+  await sleep(1500);
+  for (const w of [2940, 1600, 1300, 1100, 900, 1855, 1300]) {
+    await size(h, { w, h: 1000 });
+    await sleep(400);
+    const m = await h.browser.ev(`(() => {
+      const ov = document.querySelector('.pj-ov');
+      const tracks = getComputedStyle(ov).gridTemplateColumns.split(/\\s+/).map(parseFloat);
+      const bs = [...ov.children].filter((b) => b.classList.contains('pj-ov-block') && b.getBoundingClientRect().height > 2);
+      return { width: ov.offsetWidth, tracks, narrow: bs.filter((b) => b.offsetWidth < 160).map((b) => (b.dataset.ov || 'people') + ' ' + b.offsetWidth) };
+    })()`);
+    assert.deepEqual(m.narrow, [], `${w}: no Overview block squeezed narrow (Overview ${m.width} px, columns ${m.tracks.join(' ')})`);
+    const widest = Math.max(...m.tracks), thinnest = Math.min(...m.tracks);
+    assert.ok(thinnest > widest * 0.8, `${w}: the Overview's columns share the width (${m.tracks.join(' ')})`);
+  }
+});
