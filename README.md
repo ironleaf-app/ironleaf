@@ -18,9 +18,15 @@
 
 <p align="center">
   <a href="#download"><b>Download</b></a> ·
+  <a href="https://ironleaf.kaitiaki-it.com/#film">Watch the film</a> ·
   <a href="https://ironleaf.kaitiaki-it.com/">Website</a> ·
   <a href="#whats-new-in-32-and-31">What's new</a> ·
   <a href="https://github.com/ironleaf-app/ironleaf/discussions">Community</a>
+</p>
+
+<p align="center">
+  <a href="https://ironleaf.kaitiaki-it.com/#film"><img src="docs/images/film/ironleaf-film.jpg" width="100%" alt="Play the 42-second Ironleaf film"></a><br>
+  <sub><b>Ironleaf in 42 seconds.</b> Write it once, tick it once, done everywhere. <a href="https://ironleaf.kaitiaki-it.com/#film">Watch on the website</a> or <a href="https://github.com/ironleaf-app/ironleaf/releases/download/v3.3.0/Ironleaf-film-1080p.mp4">download the MP4</a>.</sub>
 </p>
 
 <p align="center">
