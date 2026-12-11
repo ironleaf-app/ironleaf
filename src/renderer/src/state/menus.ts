@@ -17,7 +17,7 @@ import * as A from './actions';
 import { isBookmarked, toggleBookmark } from './bookmarks';
 import { docs } from './docs';
 import { exportPdf } from './commands';
-import { setWorkspace } from './layout';
+import { editorFor, setWorkspace } from './layout';
 import { rightShown } from './fit';
 import { openModal } from './modals';
 import { getNoteTypes } from './noteTypes';
@@ -186,6 +186,9 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
     ...(ctxShown ? [{ label: ctxOpen ? 'Hide the context panel' : 'Show the context panel', icon: 'sidebarRight', run: () => window.dispatchEvent(new CustomEvent('nv-context-toggle')) }] as MenuItem[] : []),
     { label: 'Focus writing', icon: 'pencil', checked: prefs().focusWriting, run: () => void import('./commands').then((c) => c.runCommand('focus-writing')) },
     { label: 'Present as slides', icon: 'present', run: () => openModal({ kind: 'slides', path }) },
+    // Read aloud (the AI plans, 10 Dec 2026): the selection or the whole note, in Ironleaf AI's voice with a plan and
+    // this PC's own voice otherwise.
+    { label: 'Read aloud', icon: 'audio', run: () => void import('../lib/ironleafAi').then((r) => r.readAloudHere(path, editorFor(tab.id)?.view() ?? null, docs.text(path))) },
     ...(isDoc
       ? ([
           { label: 'Show as canvas', icon: 'canvas', run: () => void import('./docKind').then((d) => d.showDocCanvas(path)) },

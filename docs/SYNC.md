@@ -151,11 +151,21 @@ AES-256-GCM` over `VK`, bound to `ironleaf-sync/vault-key/v1|member|<vault>|<epo
 `{v:1, kind:'team', epoch, name, history:[{epoch, key}]}`: the name sealed with the current meta key, every earlier `VK`
 sealed under the current one.
 
-In Settings › Teams the recipient gives their PC code directly to a member who already holds the vault. That member verifies the PC code and returns the vault code through the same trusted channel. Device codes bind the team, account, device and public key. Vault codes bind the team, vault, epoch and current key. Ironleaf stores approvals locally with the protected device key. A PC with an existing synced vault checks its previously held keys against the incoming history before accepting a later epoch.
+An inviter's PC makes a one-time join code. It keeps the code in the protected device store and puts it in the
+fragment of the invite link. The joiner signs in with the invited email and sends a proof bound to this account,
+team, device and public key. The inviter checks that proof before wrapping the key. The joiner checks a second proof
+before trusting the space key. The short code does not cross the API. A PC that already has the key can approve
+another device on the same account with a separate pairing link. **Check by hand** still works with older invites.
+
+Space folders live under `Team/<space name>` in the open library. Each has its own runner and state. Personal cloud
+sync and encrypted folder backups skip the space folders in both directions. The website publisher leaves out
+shared notes and assets. The local space marker stays on disk and preserves the exclusion if the folder is moved
+with the library. An existing whole-library team sync keeps its binding. A viewer can read the files. Ironleaf
+opens their notes in reading mode, and the Cloud rejects space content writes.
 
 Removing a member means a new `VK` (they may have kept the old one): the server drops their wraps and marks the vault;
 an admin's Ironleaf makes the next epoch's key, wraps it to verified remaining devices and posts it. New changes are sealed
 with the newest key; the engine opens older ones with the earlier keys (`TeamKeyRing`, newest first). Slots stay keyed
 by the first key so the change log and its compare-and-swap carry on; a former member could only test whether a path
 they guess exists. The change log, blobs and the engine's loop are unchanged. Settings › Teams (`src/main/teams/`)
-makes a team vault from the open notes or syncs the open notes with one, through this same service.
+makes a team space or connects the open library to one, through this same service.

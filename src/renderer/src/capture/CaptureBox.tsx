@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { chosenSuggestion, parseDue, planCapture, projectNotesFolder, suggestProjects, type CaptureContext, type CaptureKind, type CaptureSaved, type ProjectSuggestion } from '../../../shared/capture';
 import { isFinished } from '../../../shared/finished';
 import { Icon } from '../components/Icon';
+import { DictationBar } from '../components/DictationBar';
 import { captureApi, dictate, fieldTarget } from '../lib/dictation';
 import { errorMessage } from '../lib/errors';
 import { wordsMatch } from '../lib/fuzzy';
@@ -482,6 +483,7 @@ export function CaptureBox() {
                 </button>
               </div>
             </div>
+            <DictationBar compact />
           </>
         )}
         {dragging && !saved && (

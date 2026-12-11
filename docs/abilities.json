@@ -245,6 +245,12 @@
       "words": "Lay notes and ideas out on a free canvas."
     },
     {
+      "id": "whiteboards",
+      "group": "organise",
+      "title": "Whiteboards",
+      "words": "Sketch with sticky notes, shapes, tables, frames, dot voting and a timer, then present or save as PNG, SVG or PDF."
+    },
+    {
       "id": "relations",
       "group": "organise",
       "title": "Relations between notes",
@@ -281,6 +287,24 @@
       "words": "A CRM, habits, reading and seven more, each in one click."
     },
     {
+      "id": "business-setups",
+      "group": "organise",
+      "title": "Set up for a business",
+      "words": "Start with ready-made folders, templates, boards and checklists for nine kinds of business, with one Undo after."
+    },
+    {
+      "id": "start-team",
+      "group": "organise",
+      "title": "Work as a team",
+      "words": "Invite people by email, share encrypted spaces next to your own notes, and edit the same note together."
+    },
+    {
+      "id": "join-team",
+      "group": "organise",
+      "title": "Join a team",
+      "words": "Paste the invite link a colleague sent you and the spaces they share appear beside your notes."
+    },
+    {
       "id": "weekly-tidy",
       "group": "organise",
       "title": "Weekly tidy",
@@ -296,7 +320,7 @@
       "id": "dashboard-builder",
       "group": "views",
       "title": "Build a dashboard",
-      "words": "Compose a briefing, comparison or sequence from projects, notes, pack summaries, budgets, folders and tags. Open the same board as a dashboard or editable canvas."
+      "words": "Compose live widget dashboards for tasks, projects, budgets and notes, with filters, drill-downs and full-screen show mode."
     },
     {
       "id": "tables-view",
@@ -309,6 +333,12 @@
       "group": "views",
       "title": "Board views",
       "words": "Drag notes between columns; the note keeps the move."
+    },
+    {
+      "id": "kanban-boards",
+      "group": "views",
+      "title": "Kanban boards",
+      "words": "Move notes across columns and swimlanes, set column limits, filter cards and save presets."
     },
     {
       "id": "calendars-view",
@@ -579,6 +609,12 @@
       "group": "capture",
       "title": "Dictation",
       "words": "Speak and the words land where the cursor is."
+    },
+    {
+      "id": "read-aloud",
+      "group": "capture",
+      "title": "Read aloud",
+      "words": "A note, or the words you select, read out in a natural voice (or this PC’s own)."
     },
     {
       "id": "voice-note",

@@ -1,6 +1,7 @@
 // Wave A's window requests (3.1): comments kept beside notes (#3) and writing in place (#10). Registered from app.ts in
 // one line, through its trusted-page handler.
 
+import { mergeCommentSidecar } from '../shared/biz-live-comments';
 import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
@@ -10,6 +11,10 @@ import { isPrivatePath } from '../shared/private';
 import { cleanAnswer, isWriteAction, placeAnswer, WRITE_SYSTEM, writeAsk } from '../shared/write-in-place';
 
 interface WaveADeps {
+  commentsChanged?(rel: string, before: NoteComments, after: NoteComments): void;
+  spaceFor?(rel: string): { folder: string; rel: string } | null;
+  spaces?(): { folder: string }[];
+  canEdit?(rel: string): boolean;
   root: () => string | null;
   /** One question for a written answer on the person's chosen model (AiService.askText). */
   askText: (system: string, user: string, timeoutMs?: number, maxTokens?: number) => Promise<{ text: string; error?: string }>;
@@ -31,11 +36,13 @@ const CITE_FILES = 20;
 const CITE_FILE_BYTES = 8_000_000;
 const CITE_TOTAL_BYTES = 16_000_000;
 
-function sidecar(root: string, rel: string): string | null {
-  const file = commentsFileFor(rel);
+function sidecar(root: string, rel: string, spaceFor?: WaveADeps['spaceFor']): string | null {
+  const space = spaceFor?.(rel);
+  const home = space ? path.resolve(root, ...space.folder.split('/')) : root;
+  const file = commentsFileFor(space ? space.rel : rel);
   if (!file) return null;
-  const full = path.resolve(root, file);
-  const base = path.resolve(root, '.neuralvault', 'comments');
+  const full = path.resolve(home, file);
+  const base = path.resolve(home, '.neuralvault', 'comments');
   return full.startsWith(base + path.sep) ? full : null;
 }
 
@@ -75,25 +82,31 @@ export function registerWaveA(handle: Handle, deps: WaveADeps): void {
   handle('comments:read', async (rel: unknown) => {
     const r = notePath(rel);
     if (isPrivatePath(r)) return { version: 1, threads: [] };
-    const file = sidecar(need(), r);
+    const file = sidecar(need(), r, deps.spaceFor);
     return file ? readComments(await readFileJson(file)) : { version: 1, threads: [] };
   });
-  handle('comments:write', async (rel: unknown, data: unknown) => {
+  handle('comments:write', async (rel: unknown, data: unknown, source?: { before?: NoteComments; live?: boolean }) => {
     const r = notePath(rel);
     if (isPrivatePath(r)) throw new Error('Private notes don’t keep comments.');
-    const file = sidecar(need(), r);
+    if (!source?.live && deps.canEdit && !deps.canEdit(r)) throw new Error('This shared space is read-only on this PC.');
+    const file = sidecar(need(), r, deps.spaceFor);
     if (!file) throw new Error('This note’s comments can’t be kept.');
     const clean: NoteComments = readComments(data);
     await queue.run(file, async () => {
-      if (!clean.threads.length) {
+      const previous = await readFileJson(file);
+      const before = source?.before ? readComments(source.before) : readComments(previous);
+      const merged = mergeCommentSidecar(readComments(before), clean, previous);
+      if (!readComments(merged).threads.length && Object.keys(merged).length === 2) {
         await fsp.rm(file, { force: true });
+        if (!source?.live) deps.commentsChanged?.(r, before, clean);
         return;
       }
       await fsp.mkdir(path.dirname(file), { recursive: true });
       const temp = `${file}.${process.pid}.${randomUUID()}.tmp`;
       try {
-        await fsp.writeFile(temp, JSON.stringify(clean, null, 2), 'utf8');
+        await fsp.writeFile(temp, JSON.stringify(merged, null, 2), 'utf8');
         await fsp.rename(temp, file);
+        if (!source?.live) deps.commentsChanged?.(r, before, clean);
       } finally {
         await fsp.rm(temp, { force: true }).catch(() => undefined);
       }
@@ -102,7 +115,7 @@ export function registerWaveA(handle: Handle, deps: WaveADeps): void {
   // A note moved or renamed: its comments go with it. Into private notes they don't go: they are let go.
   handle('comments:move', async (from: unknown, to: unknown) => {
     const root = need();
-    const a = sidecar(root, notePath(from));
+    const a = sidecar(root, notePath(from), deps.spaceFor);
     if (!a) return;
     const dirA = a.slice(0, -'.json'.length);
     if (isPrivatePath(notePath(to))) {
@@ -112,7 +125,7 @@ export function registerWaveA(handle: Handle, deps: WaveADeps): void {
       });
       return;
     }
-    const b = sidecar(root, notePath(to));
+    const b = sidecar(root, notePath(to), deps.spaceFor);
     if (!b || a === b) return;
     // Both places held, always in the same order, the queue's own (its keys are lower case), so two moves the other
     // way round never wait on each other (3.1, 10 Dec 2026: B.md→a.md beside a.md→b.md waited for ever); a rename in
@@ -142,16 +155,19 @@ export function registerWaveA(handle: Handle, deps: WaveADeps): void {
   handle('comments:mentions', async (name: unknown) => {
     const who = str(name);
     const root = need();
-    const dir = path.join(root, '.neuralvault', 'comments');
     const out: CommentMention[] = [];
     if (!who.trim()) return out;
-    for await (const file of sidecars(dir)) {
-      const note = path.relative(dir, file).split(path.sep).join('/').replace(/\.json$/, '');
-      if (isPrivatePath(note)) continue;
-      const data = readComments(await readFileJson(file));
-      for (const t of data.threads) {
-        for (const m of t.messages) {
-          if (mentionsPerson(m.text, who)) out.push({ note, thread: t.id, quote: t.anchor.quote, text: m.text, author: m.author, at: m.at, resolved: t.resolved });
+    const roots = [{ folder: '', dir: path.join(root, '.neuralvault', 'comments') }, ...(deps.spaces?.() ?? []).map((s) => ({ folder: s.folder, dir: path.join(root, ...s.folder.split('/'), '.neuralvault', 'comments') }))];
+    for (const { folder, dir } of roots) {
+      for await (const file of sidecars(dir)) {
+        const rel = path.relative(dir, file).split(path.sep).join('/').replace(/\.json$/, '');
+        const note = folder ? `${folder}/${rel}` : rel;
+        if (isPrivatePath(rel) || isPrivatePath(note)) continue;
+        const data = readComments(await readFileJson(file));
+        for (const t of data.threads) {
+          for (const m of t.messages) {
+            if (mentionsPerson(m.text, who)) out.push({ note, thread: t.id, quote: t.anchor.quote, text: m.text, author: m.author, at: m.at, resolved: t.resolved });
+          }
         }
       }
     }

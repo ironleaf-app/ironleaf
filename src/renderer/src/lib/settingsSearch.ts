@@ -126,6 +126,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'teams', title: 'Members', hint: 'Your team’s members and roles; owners and admins invite and remove.', words: 'team members invite roles admin owner remove seats colleagues' },
   { section: 'teams', title: 'Shared vaults', hint: 'Notes shared by the team, end-to-end encrypted.', words: 'shared vault team vault share notes with team collaborate' },
   { section: 'teams', title: 'Team policy', hint: 'What your team sets for everyone’s Ironleaf.', words: 'team policy managed by your team audit trail' },
+  { section: 'account', title: 'AI usage', fallbackTitle: 'Your account', hint: 'Ironleaf AI’s monthly allowance: credits used, when it resets, recent use, Top up and Change plan.', words: 'ai usage credits allowance meter quota top up topup after-hours lane standard plus pro reset' },
   { section: 'account', title: 'Devices', fallbackTitle: 'Your account', hint: 'The PCs and phones on your account: rename or remove them.', words: 'devices computers phones remove rename' },
   // About and updates (components/about/AboutPage.tsx)
   { section: 'about', title: 'Check for updates automatically', hint: 'Once a day from ironleaf.kaitiaki-it.com. Nothing about you or your notes is sent.', words: 'about version update upgrade new release check now latest' },
@@ -194,6 +195,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // (No second types entry since 8 Nov 2026, the quiet More: "Note types" named the same list as
   // "Your note types" above, so the one entry names it once.)
   { section: 'general', title: 'Templates', hint: 'Starting points for notes, the shape of a new project, and how reports are laid out.', words: 'templates page meeting notes report' },
+  // Setting up for a business (setups, 11 Dec 2026): folders, templates, views and checklists in one go.
+  { section: 'general', title: 'Set up for a business', hint: 'Nine ready-made starts: clients, jobs, views and checklists.', words: 'business setup setups starter small business clients jobs views checklist firm shop clinic agency' },
   { section: 'general', title: 'Templates folder', hint: 'Every note in it is a template.', words: 'templates folder' },
   { section: 'general', title: 'Date', hint: 'How {{date}} is written in a template.', words: 'date format template' },
   { section: 'general', title: 'Time', hint: 'How {{time}} is written in a template.', words: 'time format template' },
@@ -261,6 +264,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'quick-add', title: 'Pairing code', hint: 'The code the browser extension asks for once.', words: 'clipper pair code extension connect browser' },
   { section: 'quick-add', title: 'Get the extension', hint: 'Load the clipper folder in Chrome or Edge.', words: 'clipper extension install chrome edge load unpacked folder' },
   { section: 'quick-add', title: 'Dictation microphone', hint: 'Speak instead of typing, in a note, the chat or quick capture.', words: 'voice typing speech microphone dictate clean' },
+  { section: 'quick-add', title: 'Clean up fillers as you dictate', fallbackTitle: 'Dictation microphone', hint: 'Drops um, ah and repeated words, and applies spoken punctuation and lists.', words: 'dictation clean fillers speech punctuation' },
+  { section: 'quick-add', title: 'Push-to-talk key', fallbackTitle: 'Dictation microphone', hint: 'Hold a key to dictate into whichever note or text box you are in.', words: 'dictation push to talk shortcut hotkey key' },
   { section: 'quick-add', title: 'Meeting microphone', hint: 'The microphone meetings are recorded with.', words: 'meeting recording microphone mic headset input device record' },
   { section: 'quick-add', title: 'After notes are made', hint: 'Keep a meeting’s recording, or send it to Recently deleted, once its notes are made.', words: 'meeting recording record audio delete keep recycle bin transcript' },
   { section: 'quick-add', title: 'Record the PC’s sound too', fallbackTitle: 'Meeting microphone', hint: 'A meeting recorded on Windows takes the other people on a call too, not only your microphone.', words: 'meeting recording system audio speakers call loopback microphone' },
@@ -291,6 +296,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'models', title: 'Model for chat', fallbackTitle: 'Connections', hint: 'Which model the chat, Ask and suggestions use.', words: 'ai model default choose chat claude gpt gemini llm' },
   /* wave B2 */ { section: 'models', title: 'AI fields', fallbackTitle: 'Model for chat', hint: 'A query block’s “ai summary: …” line fills a column with this model, only when you press Fill.', words: 'ai fields field fill summary category classify column property query auto' },
   { section: 'models', title: 'Thinking', fallbackTitle: 'Model for chat', hint: 'How much the chosen model thinks before it answers.', words: 'reasoning effort thinking level' },
+  { section: 'models', title: 'Read aloud', fallbackTitle: 'Transcription', hint: 'Read a note or a selection aloud in Ironleaf AI’s voice (with a plan) or this PC’s own voice.', words: 'read aloud speak voice tts text to speech listen narrate' },
   { section: 'models', title: 'Transcription', hint: 'The connection and model that write recordings and dictation down.', words: 'speech to text transcribe transcription whisper dictation recording meeting voice' },
   { section: 'models', title: 'Ask before the assistant changes a note', hint: 'Whether its changes to a note wait in the note, each to keep or discard, or go in straight away with Undo.', words: 'approve suggestions proposals keep discard review edits assistant ai changes' },
   // Other AI apps on this PC (Ironleaf's own local MCP server).

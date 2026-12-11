@@ -191,7 +191,8 @@ export class RulesService {
     const w = words.replace(/[\r\n]+/g, ' ').trim().slice(0, 300);
     if (!w) throw new Error('The button has no task words.');
     const target = to ? this.resolve(to) : await this.host.openDaily();
-    await this.appendLine(target, `- [ ] ${w}`);
+    const line = /^-\s+\[[^\]]\]\s+/.test(w) ? w : `- [ ] ${w}`;
+    await this.appendLine(target, line);
     return target;
   }
 }

@@ -9,6 +9,7 @@
 // the one count. Folded, the same places as an icon rail (frame-collapsed.png). Nothing the person could reach is lost:
 // every place opens from here, its More, or the palette (tests/frame-87.test.mjs guards each one).
 
+import { TeamPlace, useTeamName } from '../components/teams/TeamEntry';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { closeMenu, openMenu, type MenuItem } from '../components/Menu';
@@ -86,6 +87,7 @@ function moreItems(prefs: ReturnType<typeof usePrefs>, canEdit: boolean, pinItem
   const makeRows: MenuItem[] = [
     ...(shows(prefs, 'ribbon:daily') ? [{ label: 'Daily note', icon: 'calendar' as const, hint: 'Ctrl+Shift+D', run: () => void A.openDaily() }] : []),
     ...(shows(prefs, 'ribbon:canvas') ? [{ label: 'New canvas', icon: 'canvas' as const, disabled: !canEdit, run: () => void A.newCanvas() }] : []),
+    { label: 'New board', icon: 'board' as const, disabled: !canEdit, run: () => void import('../state/bizBoards').then((m) => m.newBoard()) },
     { label: 'New drawing', icon: 'pencil', disabled: !canEdit, run: () => void A.newDrawing() },
     /* wave D */ { label: 'Scan a page', icon: 'receipt', disabled: !canEdit, run: () => A.openScanner() },
     { label: 'New view', icon: 'views', disabled: !canEdit, run: () => void import('../state/savedViews').then((v) => v.newView()) },
@@ -150,6 +152,7 @@ function useFrame(): { today: FrameRow; inbox: FrameRow; projects: FrameRow; tas
   // the person for the foot and the headers (state/person.ts). Counts sit on Today and Inbox only
   // (5 Nov 2026, the quiet rail); the Tasks page reads its own late count itself.
   const revision = useApp((s) => s.revision);
+  const teamName = useTeamName();
   const [due, setDue] = useState(0);
   useEffect(() => {
     let live = true;
@@ -170,7 +173,7 @@ function useFrame(): { today: FrameRow; inbox: FrameRow; projects: FrameRow; tas
       400,
     );
     return () => { live = false; clearTimeout(t); };
-  }, [revision]);
+  }, [revision, teamName]);
   // One Meetings place (8.7 final polish, 30 Oct 2026, the reviewer: "Meetings shows twice in the side bar"):
   // the bar keeps its Meetings row (its settings live in Settings › Packs and the Meetings page's ⋯).
   // Off hides it (3 Nov 2026, audit f F2): the row shows only while the Meetings pack is on.
@@ -264,6 +267,27 @@ function Row({ row }: { row: FrameRow }) {
   );
 }
 
+/** Boards in the side bar (business release): hidden until the first board exists, then one row with each board behind it. */
+function BoardsRow({ herePath }: { herePath?: string }) {
+  const files = useApp((s) => s.files);
+  const boards = files.filter((f) => f.rel.toLowerCase().startsWith('views/boards/') && f.rel.toLowerCase().endsWith('.view.json'));
+  if (!boards.length) return null;
+  const openBoard = (rel: string, where: 'current' | 'tab') => A.openPath(rel, { where });
+  return (
+    <button className={`srow${boards.some((b) => b.rel === herePath) ? ' on' : ''}`} title="Boards" aria-haspopup="menu"
+      onClick={(e) => openMenu(e.currentTarget, [
+        { heading: 'Boards' },
+        ...boards.map((b) => ({ label: A.titleOf(b.rel), icon: 'board' as const, checked: b.rel === herePath || undefined, run: () => openBoard(b.rel, 'current') })),
+        { separator: true },
+        { label: 'New board', icon: 'plus' as const, run: () => void import('../state/bizBoards').then((m) => m.newBoard()) },
+      ])}>
+      <Icon name="board" size={16} />
+      <span className="clip">Boards</span>
+      <span className="n">{boards.length}</span>
+    </button>
+  );
+}
+
 export function Places({ drawer = false }: { drawer?: boolean } = {}) {
   const f = useFrame();
   const prefs = usePrefs();
@@ -298,7 +322,7 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
   // What More shows (visible rows only): the eight, then the four quiet groups for the fold math to count.
   const eightShown = 3 + (shows(prefs, 'ribbon:graph') ? 1 : 0) + (shows(prefs, 'ribbon:template') ? 1 : 0) + (shows(prefs, 'ribbon:assets') ? 1 : 0) + (shows(prefs, 'ribbon:private') ? 1 : 0) + (shows(prefs, 'ribbon:commands') ? 1 : 0);
   const pagesShown = 5 + (shows(prefs, 'ribbon:timeline') ? 1 : 0) + Number(getAreas()?.areas.some((area) => !area.hidden) ?? false);
-  const makeShown = 4 + (shows(prefs, 'ribbon:daily') ? 1 : 0) + (shows(prefs, 'ribbon:canvas') ? 1 : 0);
+  const makeShown = 5 + (shows(prefs, 'ribbon:daily') ? 1 : 0) + (shows(prefs, 'ribbon:canvas') ? 1 : 0);
   const findShown = 1 + (shows(prefs, 'ribbon:recovery') ? 1 : 0);
   const packsShown = packItems.length + (kindSubmenu.length ? 1 : 0) + 1;
   const moreGroups = [{ id: 'pages', rows: pagesShown }, { id: 'make', rows: makeShown }, { id: 'find', rows: findShown }, { id: 'packs', rows: packsShown }];
@@ -349,12 +373,14 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
       <nav className="places-list" aria-label="Places" ref={navRef} data-fold={fold}>
         {showToday && <Row row={f.today} />}
         <Row row={f.inbox} />
+        <TeamPlace />
         {fold < 3 && <Row row={f.projects} />}
         {showTasks && fold < 2 && <Row row={f.tasks} />}
         {f.meetingsOn && fold < 2 && <Row row={f.meetings} />}
         {fold < 1 && <Row row={f.notes} />}
         {fold < 1 && <Row row={f.people} />}
         <Row row={{ id: 'dashboards', label: 'Dashboards', icon: 'grid', title: 'Open saved dashboards', current: hereTab.type === 'dashboards', open: () => A.openDashboards(), openTab: () => A.openDashboards('tab') }} />
+        <BoardsRow herePath={hereTab.path} />
         {packRows.slice(0, packSlots).map((row) => <Row key={row.id} row={row} />)}
         {/* More is a plain row (9 Nov 2026, the rows back): the eight on top, the quiet groups behind them. */}
         <button className={`srow${foldedHere ? ' on' : ''}`} aria-haspopup="menu" title="Graph, Templates, Files and assets, Bookmarks, Locked, Bin, Import, Commands and more" onClick={(e) => openMore(e.currentTarget)}>
@@ -390,6 +416,7 @@ export function Rail() {
           <span className="tip" aria-hidden="true">{tipOf(row)}</span>
         </button>
       ))}
+      <TeamPlace rail />
       {packs.length > 0 && (
         <button className={packs.some((m) => m.id === hereModule) ? 'rrow on' : 'rrow'} aria-label="Packs" aria-haspopup="menu"
           onClick={(e) => openMenu(e.currentTarget, packs.map((m) => ({

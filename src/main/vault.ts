@@ -134,6 +134,16 @@ export class Vault extends EventEmitter {
     return new Vault(root);
   }
 
+  private writeGuard?: (rel: string) => void;
+
+  setWriteGuard(guard: (rel: string) => void): void {
+    this.writeGuard = guard;
+  }
+
+  private requireWritable(rel: unknown): void {
+    if (this.writeGuard) this.writeGuard(this.toRel(this.resolve(rel)));
+  }
+
   get name(): string {
     return path.basename(this.root);
   }
@@ -361,6 +371,7 @@ export class Vault extends EventEmitter {
   }
 
   async writeText(rel: unknown, content: unknown): Promise<void> {
+    this.requireWritable(rel);
     if (typeof content !== 'string') throw new Error('The file’s content must be text.');
     const abs = this.resolveText(rel);
     await this.writes.run(abs, async () => {
@@ -378,6 +389,7 @@ export class Vault extends EventEmitter {
    * run inside the file's queue, so two saves can never interleave.
    */
   async writeTextChecked(rel: unknown, content: unknown, base: string | null, conflict: 'keep' | 'reject' = 'keep'): Promise<CheckedWrite> {
+    this.requireWritable(rel);
     if (typeof content !== 'string') throw new Error('The file’s content must be text.');
     const abs = this.resolveText(rel);
     return this.writes.run(abs, () => this.guarded(abs, this.toRel(abs), content, base, (r) => this.resolveText(r), conflict));
@@ -429,6 +441,7 @@ export class Vault extends EventEmitter {
   // Whole or not at all (9.5 O1: a crash mid-import never leaves half a note): through the file's queue and the
   // atomic write every save uses, never over a file that is there (the wx rule, checked in the queue).
   async createText(rel: unknown, content = ''): Promise<void> {
+    this.requireWritable(rel);
     const abs = this.resolveText(rel);
     await this.writes.run(abs, async () => {
       await this.ensureParent(abs);
@@ -439,6 +452,7 @@ export class Vault extends EventEmitter {
 
   /** An attachment (a pasted or dropped picture, a PDF…): never over a file that is there. */
   async writeBinary(rel: unknown, data: Uint8Array): Promise<void> {
+    this.requireWritable(rel);
     const abs = this.resolve(rel);
     const kind = kindOf(abs);
     if (kind === 'note' || kind === 'canvas' || kind === 'view' || kind === 'other') throw new Error('Only pictures, PDFs, audio and video can be added as attachments.');
@@ -452,6 +466,7 @@ export class Vault extends EventEmitter {
   }
 
   async makeFolder(rel: unknown): Promise<void> {
+    this.requireWritable(rel);
     const abs = this.resolve(rel);
     await this.ensureParent(path.join(abs, 'x'));
   }
@@ -487,6 +502,8 @@ export class Vault extends EventEmitter {
 
   /** Moves or renames a file or folder, never over one that is there. */
   async move(from: unknown, to: unknown): Promise<void> {
+    this.requireWritable(from);
+    this.requireWritable(to);
     const src = this.resolve(from);
     const dest = this.resolve(to);
     await this.ensureInside(src);
@@ -501,6 +518,7 @@ export class Vault extends EventEmitter {
 
   /** A file or folder to Recently deleted inside the former host app, else the operating system's trash; never a hard delete. */
   async trashPath(rel: unknown): Promise<void> {
+    this.requireWritable(rel);
     const abs = this.resolve(rel);
     await toBinOrTrash(abs, this.toRel(abs), this.root);
   }
@@ -539,6 +557,7 @@ export class Vault extends EventEmitter {
 
   /** Writes through a temporary file and a rename, so a crash never leaves half a note. */
   async write(rel: unknown, content: unknown): Promise<void> {
+    this.requireWritable(rel);
     if (typeof content !== 'string') throw new Error('Note content must be text.');
     const abs = this.resolveNote(rel);
     await this.writes.run(abs, async () => {
@@ -549,12 +568,14 @@ export class Vault extends EventEmitter {
 
   /** A note's guarded save: the check in `writeTextChecked`, for `.md` notes. */
   async writeChecked(rel: unknown, content: unknown, base: string | null, conflict: 'keep' | 'reject' = 'keep'): Promise<CheckedWrite> {
+    this.requireWritable(rel);
     if (typeof content !== 'string') throw new Error('Note content must be text.');
     const abs = this.resolveNote(rel);
     return this.writes.run(abs, () => this.guarded(abs, this.toRel(abs), content, base, (r) => this.resolveNote(r), conflict));
   }
 
   async create(rel: unknown, content = ''): Promise<void> {
+    this.requireWritable(rel);
     const abs = this.resolveNote(rel);
     await this.ensureParent(abs);
     // "wx" fails if the file already exists, so nothing gets overwritten.
@@ -574,6 +595,7 @@ export class Vault extends EventEmitter {
 
   /** Moves a note to Recently deleted inside the former host app, else the operating system's trash; never a hard delete. */
   async trash(rel: unknown): Promise<void> {
+    this.requireWritable(rel);
     const abs = this.resolveNote(rel);
     await toBinOrTrash(abs, this.toRel(abs), this.root);
   }

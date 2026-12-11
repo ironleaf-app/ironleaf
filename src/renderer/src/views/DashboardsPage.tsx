@@ -1,191 +1,408 @@
+// Dashboards library: saved dashboards first and large with crisp live previews drawn from
+// your own notes, followed by templates. Templates needing extra data show one concise line
+// and an example look instead of repeating "Choose data".
+
 import { useEffect, useMemo, useState } from 'react';
 import { dashboardSections, layouts, type DashboardLayout } from '../../../shared/dashboard';
-import { formatDate } from '../../../shared/dates';
+import { friendlyDate, type DashQueryCache, type DashSnapshot } from '../../../shared/dash-query';
+import { buildTemplateDashboard, DASH_TEMPLATES, templateNeedsSummary, type DashTemplateId } from '../../../shared/dash-templates';
+import { createWidgetBoard, readDashboardV2, type DashboardV2 } from '../../../shared/dash-widgets';
 import { readBoardText } from '../../../shared/project-canvas';
 import type { ListedFile } from '../../../shared/types';
 import { plural } from '../../../shared/words';
 import { DashboardMap } from '../components/DashboardMap';
-import { PageHead } from '../components/PageHead';
+import { prompt } from '../components/Dialogs';
 import { Icon } from '../components/Icon';
+import { PageHead } from '../components/PageHead';
 import { showRowMenu } from '../components/rowMenus';
-import { fileMenu } from '../state/menus';
-import { openPath, titleOf, whereOf } from '../state/actions';
-import { buildDashboard, dashboardSources, type Source } from '../state/dashboardBuilder';
-import { isFinished } from '../../../shared/finished';
-import { isoOf } from '../../../shared/finance';
+import { openPath, renamePath, titleOf, trashPath, whereOf } from '../state/actions';
+import { buildDashboard } from '../state/dashboardBuilder';
+import { dashPrefsRemoved, dashPrefsRenamed, isDashboardPinned, setStartDashboard, togglePinDashboard, useDashPrefs, useDashSnapshot } from '../state/dashState';
 import { docs } from '../state/docs';
-import { loadFiles, showError, useApp, usePrefs } from '../state/store';
+import { fileMenu } from '../state/menus';
+import { getState, loadFiles, showError, toast, useApp } from '../state/store';
+import { DashMiniPreview } from './dash/DashMiniPreview';
 
-function RecentDashboard({ file }: { file: ListedFile }) {
+function DashboardCardItem({
+  file,
+  pinned,
+  isStart,
+  canEdit,
+  snapshot,
+  cache,
+}: {
+  file: ListedFile;
+  pinned: boolean;
+  isStart: boolean;
+  canEdit: boolean;
+  snapshot: DashSnapshot;
+  cache: DashQueryCache;
+}) {
   const [preview, setPreview] = useState<ReturnType<typeof readBoardText> | null>();
-  const { dateFormat } = usePrefs();
   const path = file.rel;
+  const name = titleOf(path);
+
   useEffect(() => {
     let active = true;
     let close = () => {};
-    void docs.acquire(path).then((text) => {
-      if (!active) {
-        docs.release(path);
-        return;
-      }
-      setPreview(readBoardText(text));
-      const stop = docs.subscribe(path, (next) => setPreview(readBoardText(next)));
-      close = () => { stop(); docs.release(path); };
-    }).catch(() => {
-      if (active) setPreview(null);
-    });
-    return () => { active = false; close(); };
+    void docs
+      .acquire(path)
+      .then((text) => {
+        if (!active) {
+          docs.release(path);
+          return;
+        }
+        setPreview(readBoardText(text));
+        const stop = docs.subscribe(path, (next) => setPreview(readBoardText(next)));
+        close = () => {
+          stop();
+          docs.release(path);
+        };
+      })
+      .catch(() => {
+        if (active) setPreview(null);
+      });
+    return () => {
+      active = false;
+      close();
+    };
   }, [path]);
+
   const board = preview && !preview.damaged ? preview.board : undefined;
-  const sections = board ? dashboardSections(board) : [];
+  const v2 = readDashboardV2(board);
+  const sections = board && !v2 ? dashboardSections(board) : [];
   const layout = board?.dashboardLayout as DashboardLayout | undefined;
-  const modified = new Date(file.mtime);
+  const metaParts = v2
+    ? [plural(v2.widgets.length, 'widget'), friendlyDate(file.mtime)]
+    : [
+        layout && Object.hasOwn(layouts, layout) ? layouts[layout] : undefined,
+        sections.length > 0 ? plural(sections.length, 'source') : undefined,
+        friendlyDate(file.mtime),
+      ].filter(Boolean);
+
+  async function handleRename() {
+    if (!canEdit) return;
+    const answer = await prompt('Rename dashboard', { value: name, ok: 'Rename' });
+    if (!answer?.trim() || answer.trim() === name) return;
+    const moved = await renamePath(path, answer.trim());
+    if (moved) {
+      dashPrefsRenamed(path, moved);
+      toast(`Renamed to “${titleOf(moved)}”.`);
+    }
+  }
+
+  async function handleDuplicate() {
+    if (!canEdit) return;
+    try {
+      const copy = await window.nv.files.duplicate(path);
+      await loadFiles();
+      toast(`Duplicated “${name}”.`, { label: 'Open', run: () => openPath(copy, { where: 'tab', reuse: true }) });
+    } catch (err) {
+      showError(err);
+    }
+  }
+
+  async function handleDelete() {
+    if (!canEdit) return;
+    const ok = await trashPath(path);
+    if (ok) dashPrefsRemoved(path);
+  }
+
   return (
-    <article className="dashboard-recent" onContextMenu={(e) => showRowMenu(e, fileMenu(path))}>
-      <div className="dashboard-recent-content">
-        <p className="dashboard-recent-label">Recently updated</p>
-        <h2>{titleOf(path)}</h2>
-        <p>{[layout && Object.hasOwn(layouts, layout) ? layouts[layout] : undefined, sections.length > 0 ? plural(sections.length, 'source') : undefined, formatDate(dateFormat, modified)].filter(Boolean).join(' · ')}</p>
-        {sections.length > 0 && (
-          <ul aria-label="Sources">
-            {sections.map(({ id, cards: [card] }) => {
-              const words = String(card.dashboardGroupTitle || card.dashboardTitle || card.label || (card.file && titleOf(card.file)) || 'Canvas card');
-              // A source that is a note opens it (audit #32, polish 2); Ctrl or Cmd opens it in a new tab.
-              return (
-                <li key={id}>
-                  {card.file ? (
-                    <button type="button" className="ln-link" title={`Open ${titleOf(card.file)}`} onClick={(e) => openPath(card.file!, { where: whereOf(e) })} onContextMenu={(e) => (e.stopPropagation(), showRowMenu(e, fileMenu(card.file!)))}>
-                      {words}
-                    </button>
-                  ) : (
-                    words
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+    <article
+      className={`biz-dash-card${pinned ? ' is-pinned' : ''}${isStart ? ' is-start' : ''}`}
+      onContextMenu={(e) => showRowMenu(e, fileMenu(path))}
+    >
+      <button
+        type="button"
+        className="biz-dash-card-preview"
+        aria-label={`Open ${name}`}
+        onClick={(e) => openPath(path, { where: whereOf(e), reuse: true })}
+      >
+        {v2 ? (
+          <DashMiniPreview v2={v2} snapshot={snapshot} cache={cache} />
+        ) : board?.nodes.length ? (
+          <DashboardMap board={board} />
+        ) : (
+          <span className="biz-dash-mini-empty" role="status">
+            {preview === undefined ? 'Loading preview…' : 'No cards yet.'}
+          </span>
         )}
-        <button type="button" className="btn" onClick={(e) => openPath(path, { where: whereOf(e), reuse: true })}>Open dashboard <Icon name="forward" size={16} /></button>
-      </div>
-      <div className="dashboard-recent-preview">
-        {board?.nodes.length ? <DashboardMap board={board} /> : (
-          <p role="status">{preview === undefined ? 'Loading layout…' : board ? 'This dashboard has no cards yet.' : 'Layout preview unavailable.'}</p>
-        )}
+      </button>
+
+      <div className="biz-dash-card-body">
+        <div className="biz-dash-card-head">
+          <h2>{name}</h2>
+          <div className="biz-dash-card-badges">
+            {pinned && <span className="biz-dash-badge">Pinned</span>}
+            {isStart && <span className="biz-dash-badge is-accent">Start page</span>}
+          </div>
+        </div>
+        <p className="biz-dash-card-meta">{metaParts.join(' · ')}</p>
+
+        <div className="biz-dash-card-actions">
+          <button
+            type="button"
+            className="btn pri"
+            onClick={(e) => openPath(path, { where: whereOf(e), reuse: true })}
+          >
+            Open dashboard
+          </button>
+
+          <div className="biz-dash-card-tools" role="group" aria-label={`Actions for ${name}`}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={pinned ? `Unpin ${name}` : `Pin ${name}`}
+              title={pinned ? 'Unpin' : 'Pin to top'}
+              aria-pressed={pinned}
+              onClick={() => {
+                const now = togglePinDashboard(path);
+                toast(now ? `Pinned “${name}”.` : `Unpinned “${name}”.`);
+              }}
+            >
+              <Icon name="pin" size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={isStart ? `Remove ${name} as start page` : `Set ${name} as start page`}
+              title={isStart ? 'Remove as start page' : 'Set as start page'}
+              aria-pressed={isStart}
+              onClick={() => {
+                setStartDashboard(isStart ? null : path);
+                toast(isStart ? 'Start page reset to Today.' : `“${name}” is now your start page.`);
+              }}
+            >
+              <Icon name="home" size={14} />
+            </button>
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Rename ${name}`}
+                  title="Rename"
+                  onClick={() => void handleRename()}
+                >
+                  <Icon name="edit" size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Duplicate ${name}`}
+                  title="Duplicate"
+                  onClick={() => void handleDuplicate()}
+                >
+                  <Icon name="copy" size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Delete ${name}`}
+                  title="Delete"
+                  onClick={() => void handleDelete()}
+                >
+                  <Icon name="trash" size={14} />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </article>
   );
 }
 
-/** Ready-made dashboards (3.1, 9 Dec 2026): the empty page offers a few built from this vault's own projects, packs,
- *  folders and tags, each one click from the studio with its sources already chosen. */
-interface Offer { id: string; title: string; words: string; icon: 'warning' | 'briefcase' | 'calendar' | 'folder' | 'tag' | 'views'; tone: string; sources: Source[] }
-
-function readyMade(byPath: Map<string, { props?: Record<string, unknown> }>): Offer[] {
-  const all = dashboardSources();
-  const projects = all.filter((s) => s.kind === 'project');
-  const props = (s: Source) => byPath.get(s.value)?.props ?? {};
-  const open = projects.filter((s) => !isFinished(String(props(s).status ?? '')));
-  const shaky = open.filter((s) => /risk|off/i.test(String(props(s).health ?? '')) || (typeof props(s).due === 'string' && String(props(s).due) < isoOf(new Date())));
-  const packs = all.filter((s) => s.kind === 'pack');
-  const budget = all.find((s) => s.kind === 'budget');
-  const folders = all.filter((s) => s.kind === 'folder' && !s.value.includes('/') && !/templates|archive|assets/i.test(s.value));
-  const tags = all.filter((s) => s.kind === 'tag');
-  const offers: Offer[] = [];
-  if (shaky.length) offers.push({ id: 'attention', title: 'Projects that need you', words: 'The late and at-risk projects side by side: status, next steps, dates and risks.', icon: 'warning', tone: 'late', sources: shaky.slice(0, 4) });
-  const lead = shaky[0] ?? open[0];
-  if (lead) offers.push({ id: 'project', title: `${lead.label}, whole`, words: 'One project on one page: where it stands, what is next, the dates and the risks.', icon: 'briefcase', tone: 'due', sources: [lead] });
-  if (packs.length) offers.push({ id: 'packs', title: 'Your week at a glance', words: `Each pack you use, as an overview: ${packs.slice(0, 3).map((x) => x.label).join(', ')}.`, icon: 'calendar', tone: 'meet', sources: packs.slice(0, 4) });
-  if (budget) offers.push({ id: 'money', title: 'Money this month', words: 'Spending against each budget, beside the projects that cost something.', icon: 'views', tone: 'ok', sources: [budget, ...open.slice(0, 2)] });
-  if (folders.length) offers.push({ id: 'folders', title: 'What changed lately', words: `The newest notes in ${folders.slice(0, 3).map((x) => x.label).join(', ')}.`, icon: 'folder', tone: 'note', sources: folders.slice(0, 3) });
-  if (tags.length) offers.push({ id: 'tags', title: 'Tag watch', words: `Recently changed notes tagged ${tags.slice(0, 3).map((x) => x.label).join(', ')}.`, icon: 'tag', tone: 'wait', sources: tags.slice(0, 3) });
-  return offers.slice(0, 6);
-}
-
-function ReadyMade() {
-  const byPath = useApp((s) => s.byPath);
-  const revision = useApp((s) => s.revision);
+function TemplatesGallery({
+  compact = false,
+  snapshot,
+  cache,
+}: {
+  compact?: boolean;
+  snapshot: DashSnapshot;
+  cache: DashQueryCache;
+}) {
+  const notes = useApp((s) => s.notes);
+  const folders = useApp((s) => s.folders);
   const canEdit = useApp((s) => s.canEdit);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const offers = useMemo(() => readyMade(byPath as Map<string, { props?: Record<string, unknown> }>), [byPath, revision]);
+  const [creating, setCreating] = useState<string | null>(null);
+
+  const tags = useMemo(() => [...new Set(notes.flatMap((n) => n.tags))], [notes]);
+
+  const templatePreviews = useMemo(() => {
+    const map = new Map<DashTemplateId, DashboardV2>();
+    for (const tpl of DASH_TEMPLATES) {
+      map.set(tpl.id, buildTemplateDashboard(tpl.id, { notes, folders, tags }));
+    }
+    return map;
+  }, [notes, folders, tags]);
+
+  async function createFromTemplate(id: DashTemplateId, label: string) {
+    if (!canEdit || creating) return;
+    const root = getState().vault?.path;
+    if (!root) return;
+    setCreating(id);
+    try {
+      const v2 = buildTemplateDashboard(id, { notes, folders, tags });
+      const board = createWidgetBoard(v2);
+      const created = await window.nv.files.create('Dashboards', label, '.canvas', JSON.stringify(board, null, 2));
+      await loadFiles();
+      if (getState().vault?.path === root) openPath(created, { where: 'current', reuse: true });
+    } catch (err) {
+      showError(err);
+    } finally {
+      setCreating(null);
+    }
+  }
+
   return (
-    <section className="dash-ready" aria-labelledby="dash-ready-h">
-      <div className="dash-ready-head">
-        <h2 id="dash-ready-h">Start from one of these</h2>
-        <p>Made from your own projects, packs and notes. Choose one, change what it shows, then save it.</p>
+    <section className={`biz-dash-templates${compact ? ' is-compact' : ''}`} aria-labelledby="dash-tpl-heading">
+      <div className="biz-dash-section-head">
+        <div>
+          <h2 id="dash-tpl-heading">{compact ? 'Start from a template' : 'Pick a dashboard to start with'}</h2>
+          <p>Filled from your own notes, projects and tasks. Open any template and edit it to suit.</p>
+        </div>
       </div>
-      <div className="dash-ready-grid">
-        {offers.map((o) => (
-          <button key={o.id} type="button" className={`dash-offer tone-${o.tone}`} disabled={!canEdit} onClick={() => buildDashboard(o.sources.map((x) => `${x.kind}:${x.value}`).join('\n'))}>
-            <span className="dash-offer-icon" aria-hidden="true"><Icon name={o.icon} size={20} /></span>
-            <span className="dash-offer-title">{o.title}</span>
-            <span className="dash-offer-words">{o.words}</span>
-            <span className="dash-offer-sources">
-              {o.sources.map((x) => {
-                // Two sources with one name (a project and its status note): what the file's own name adds tells them apart,
-                // else its folder (polish 2).
-                const twin = o.sources.filter((y) => y.label === x.label).length > 1;
-                const base = (x.value.split('/').pop() ?? '').replace(/\.md$/i, '');
-                const extra = base.startsWith(x.label) ? base.slice(x.label.length).replace(/^[\s—–:·-]+/, '') : base;
-                const where = !twin ? '' : extra || (o.sources.some((y) => y !== x && y.label === x.label && y.value.split('/').slice(0, -1).join('/') === x.value.split('/').slice(0, -1).join('/')) ? '' : x.value.split('/').slice(-2, -1)[0]);
-                return <span key={x.kind + x.value} className="dash-offer-chip" title={x.value}>{x.label}{where && <span className="dash-offer-chip-where"> · {where}</span>}</span>;
-              })}
+
+      <div className="biz-dash-tpl-grid">
+        {DASH_TEMPLATES.map((tpl) => {
+          const previewV2 = templatePreviews.get(tpl.id)!;
+          const needs = templateNeedsSummary(tpl.id, previewV2);
+          return (
+            <button
+              key={tpl.id}
+              type="button"
+              className={`biz-dash-tpl-card${needs ? ' is-example' : ''}`}
+              disabled={!canEdit || !!creating}
+              aria-busy={creating === tpl.id}
+              onClick={() => void createFromTemplate(tpl.id, tpl.name)}
+            >
+              <span className="biz-dash-tpl-preview">
+                <DashMiniPreview v2={previewV2} snapshot={snapshot} cache={cache} />
+              </span>
+              <span className="biz-dash-tpl-copy">
+                <span className="biz-dash-tpl-head">
+                  <span className="biz-dash-tpl-title">{tpl.name}</span>
+                  {needs && <span className="biz-dash-tpl-tag">Example</span>}
+                </span>
+                <span className="biz-dash-tpl-words">
+                  {creating === tpl.id ? 'Creating dashboard…' : tpl.description}
+                </span>
+                {needs && <span className="biz-dash-tpl-needs">{needs}</span>}
+              </span>
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          className="biz-dash-tpl-card is-own"
+          disabled={!canEdit}
+          onClick={() => buildDashboard()}
+        >
+          <span className="biz-dash-tpl-preview is-blank" aria-hidden="true">
+            <span className="biz-dash-tpl-blank-plus">
+              <Icon name="plus" size={20} />
             </span>
-            <span className="dash-offer-go">Make this dashboard <Icon name="forward" size={14} /></span>
-          </button>
-        ))}
-        <button type="button" className="dash-offer is-own" disabled={!canEdit} onClick={() => buildDashboard()}>
-          <span className="dash-offer-icon" aria-hidden="true"><Icon name="plus" size={20} /></span>
-          <span className="dash-offer-title">Your own</span>
-          <span className="dash-offer-words">Pick any project, budget, pack, folder or tag and lay them out your way.</span>
-          <span className="dash-offer-go">Build a dashboard <Icon name="forward" size={14} /></span>
+          </span>
+          <span className="biz-dash-tpl-copy">
+            <span className="biz-dash-tpl-title">Build your own</span>
+            <span className="biz-dash-tpl-words">Choose what you want to see and arrange widgets your way.</span>
+          </span>
         </button>
       </div>
     </section>
   );
 }
 
+const EMPTY_VIEW_PATHS: string[] = [];
+
 export default function DashboardsPage() {
   const files = useApp((s) => s.files);
   const root = useApp((s) => s.vault?.path);
   const canEdit = useApp((s) => s.canEdit);
-  const { dateFormat } = usePrefs();
+  const dashPrefs = useDashPrefs();
   const [query, setQuery] = useState('');
-  useEffect(() => { if (root) void loadFiles().catch(showError); }, [root]);
-  const saved = files.filter((file) => /^Dashboards\/.*\.canvas$/i.test(file.rel)).sort((a, b) => b.mtime - a.mtime || a.rel.localeCompare(b.rel));
-  const search = query.trim().toLowerCase();
-  const recent = !search ? saved[0] : undefined;
-  const matches = saved.filter((file) => file !== recent && titleOf(file.rel).toLowerCase().includes(search));
+  const { snapshot, cache } = useDashSnapshot(EMPTY_VIEW_PATHS);
+
+  useEffect(() => {
+    if (root) void loadFiles().catch(showError);
+  }, [root]);
+
+  const saved = useMemo(() => {
+    return files
+      // The Dashboards folder, and a business setup's own (kept in its Views folder).
+      .filter((file) => /^Dashboards\/.*\.canvas$/i.test(file.rel) || /\/Views\/[^/]*dashboard\.canvas$/i.test(file.rel))
+      .sort((a, b) => {
+        const ap = isDashboardPinned(a.rel) ? 1 : 0;
+        const bp = isDashboardPinned(b.rel) ? 1 : 0;
+        if (ap !== bp) return bp - ap;
+        return b.mtime - a.mtime || a.rel.localeCompare(b.rel);
+      });
+  }, [files, dashPrefs.pinned]);
+
+  const showSearch = saved.length >= 7;
+  const search = showSearch ? query.trim().toLowerCase() : '';
+  const matches = useMemo(
+    () => (search ? saved.filter((f) => titleOf(f.rel).toLowerCase().includes(search)) : saved),
+    [saved, search],
+  );
+
   return (
-    <div className="nv-page-scroll dashboard-reader">
+    <div className="nv-page-scroll dashboard-reader biz-dash-library">
       <div className="nv-page full dashboard-workspace dashboard-library-page">
-        <PageHead icon="views" title="Dashboards" count={saved.length} className="dashboard-heading" lead="Bring live projects, budgets and notes together."
-          actions={canEdit && <button type="button" className="btn pri" onClick={() => buildDashboard()}><Icon name="plus" size={16} /> Build a dashboard</button>} />
+        <PageHead
+          icon="views"
+          title="Dashboards"
+          count={saved.length}
+          className="dashboard-heading"
+          lead="Live charts, numbers, task lists and boards built from your own notes."
+          actions={
+            canEdit && (
+              <button type="button" className="btn pri" onClick={() => buildDashboard()}>
+                <Icon name="plus" size={16} /> Build a dashboard
+              </button>
+            )
+          }
+        />
+
         {saved.length === 0 ? (
-          <>
-            <section className="dashboard-blank">
-              <Icon name="canvas" size={32} />
-              <h2>No saved dashboards yet</h2>
-              <p>A dashboard puts live projects, budgets and notes on one page, and keeps them up to date as they change.</p>
-            </section>
-            <ReadyMade />
-          </>
+          <TemplatesGallery snapshot={snapshot} cache={cache} />
         ) : (
           <>
-            <input type="search" className="input dashboard-library-search" aria-label="Find a dashboard" placeholder="Find a dashboard" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
-            {recent && <RecentDashboard key={recent.rel} file={recent} />}
-            {matches.length > 0 && (
-              <section className="dashboard-library-collection">
-                <h2>{recent ? 'Other dashboards' : 'Search results'}</h2>
-                <ul className="dashboard-library">
-                  {matches.map((file) => <li key={file.rel}>
-                    <button type="button" className="dashboard-entry" onClick={(e) => openPath(file.rel, { where: whereOf(e), reuse: true })}>
-                      <Icon name="views" size={20} /><span><strong>{titleOf(file.rel)}</strong><small>{formatDate(dateFormat, new Date(file.mtime))}</small></span><Icon name="forward" size={16} />
-                    </button>
-                  </li>)}
-                </ul>
-              </section>
+            {showSearch && (
+              <div className="biz-dash-lib-controls">
+                <input
+                  type="search"
+                  className="input dashboard-library-search"
+                  aria-label="Find a dashboard"
+                  placeholder="Find a dashboard"
+                  value={query}
+                  onChange={(e) => setQuery(e.currentTarget.value)}
+                />
+              </div>
             )}
-            {!recent && matches.length === 0 && <p role="status">No dashboard matches your search.</p>}
+
+            {matches.length > 0 ? (
+              <section className={`biz-dash-gallery${matches.length === 1 ? ' is-single' : ''}`} aria-label="Your dashboards">
+                {matches.map((file) => (
+                  <DashboardCardItem
+                    key={file.rel}
+                    file={file}
+                    pinned={isDashboardPinned(file.rel)}
+                    isStart={dashPrefs.startPage === file.rel}
+                    canEdit={canEdit}
+                    snapshot={snapshot}
+                    cache={cache}
+                  />
+                ))}
+              </section>
+            ) : (
+              <p role="status" className="biz-dash-empty">No dashboard matches your search.</p>
+            )}
+
+            <TemplatesGallery compact snapshot={snapshot} cache={cache} />
           </>
         )}
       </div>

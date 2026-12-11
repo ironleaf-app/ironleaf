@@ -239,8 +239,9 @@ export class QuickCapture {
     {
       const heard = dictationHandlers(this.host.dictate);
       handle('capture:dictate-status', () => heard.status());
-      handle('capture:dictate-hear', (audio: unknown, mime: unknown) => heard.hear(audio, mime));
+      handle('capture:dictate-hear', (audio: unknown, mime: unknown, words?: unknown) => heard.hear(audio, mime, words));
       handle('capture:dictate-chunk', (request: unknown) => heard.chunk(request));
+      handle('capture:dictate-tidy', (text: unknown, mode: unknown) => heard.tidy(text, mode));
       handle('capture:dictate-prepare', () => {
         if (this.box && !this.box.isDestroyed()) allowDictationMic([{ id: this.box.webContents.id, session: this.box.webContents.session } as never], this.host.kind !== 'embedded');
         return { prepared: true };

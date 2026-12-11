@@ -4,6 +4,7 @@
 /* wave B */ import { RulesService, registerRules } from './rules';
 /* wave B2 */ import { AiFieldsService, registerAiFields } from './ai-fields';
 /* wave B2 */ import { levelLabel as aiLevelLabel } from '../shared/sensitivity';
+import { registerIronleafAi } from './ironleaf-ai';
 import { resolveChatAsk, MAX_CHAT_CHARS } from '../shared/chat-context';
 import { notePage } from '../shared/note-passage';
 // Ironleaf's main side: its window, the notes it keeps (its library), the index and the AI. The same code runs on its
@@ -41,7 +42,11 @@ import { allowRecording, registerRecorder, type RecorderDeps } from './meeting-r
 import { registerSpeakerEngine } from './meeting-speakers';
 import { registerBackup } from './backup';
 import { registerSync, type SyncService } from './sync/service';
+import { personalPublication } from './teams/space-publication';
+import { teamActivity } from './teams/activity';
 import { registerTeams } from './teams/service';
+import { inSpace, readSpaceStyle, readTeamNoticePath, spaceMounts, writeSpaceStyle, writeTeamNoticePath } from './teams/space-paths';
+import { parseJoinLink } from './teams/join-proof';
 import { ATTACH_LIMITS, cleanAttachments } from '../shared/chat-attach';
 import { NO_CONNECTION } from './providers';
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, session, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions, type OpenDialogReturnValue, type SaveDialogOptions, type SaveDialogReturnValue, type WebContents } from 'electron';
@@ -95,7 +100,7 @@ import { FolderProblem, ProjectFolders, RemoteFolders, type RemoteFolderAsk } fr
 import { parseRemoteKey, projectWhere, recordedFolder, type RemoteWhere } from '../shared/project-folder';
 import { hereProject, ProjectPlaces, setProjectPlaces } from './project-places';
 import { ownFilesFolder } from '../shared/agent-files';
-import { changedFiles, todayData } from './today';
+import { changedFiles, todayData as readToday } from './today';
 import { sidebarTodayCount } from '../shared/today';
 import { Reviews } from './reviews';
 import { previewVault, tidyCopyTo } from './vault-tidy';
@@ -520,6 +525,8 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
   // Ironleaf Sync (src/main/sync/, docs/SYNC.md): made with the window's handlers too.
   let syncService: SyncService | null = null;
   // Settings › Teams (src/main/teams/): the team, its shared vaults (through Sync) and its policy.
+  const mayEditTeamPath = (rel: string) => syncService?.team.canEdit?.(rel) !== false;
+  let teamActivityTimer: ReturnType<typeof setTimeout> | undefined;
   let teamsService: ReturnType<typeof registerTeams> | null = null;
   // Who is writing now, for the earlier versions' credit (19 Oct 2026, 5.0.0): an agent's call runs inside its name
   // (the side chat's catalogue below), so every note it writes, by whichever step, says so. Outside one, a write is the person's.
@@ -981,7 +988,8 @@ null. */
     const picked = models.effectiveChoice(choice);
     if (!picked) return { ready: false, note: view.connections.length ? 'Choose a model for your AI connection in Settings › AI.' : NO_CONNECTION, modelName: null };
     const conn = view.connections.find((c) => c.id === picked.provider);
-    const name = conn ? `${conn.models.find((m) => m.id === picked.model)?.name ?? picked.model} (${conn.name})` : picked.model;
+    // Ironleaf AI's models carry its name already ("Ironleaf AI Deep"), so it isn't said twice.
+    const name = conn ? (conn.kind === 'ironleaf' ? (conn.models.find((m) => m.id === picked.model)?.name ?? conn.name) : `${conn.models.find((m) => m.id === picked.model)?.name ?? picked.model} (${conn.name})`) : picked.model;
     if (conn?.key === 'missing') return { ready: false, note: `${conn.name} needs its key: add it in Settings › AI.`, modelName: name };
     return { ready: true, note: null, modelName: name };
   }
@@ -1123,6 +1131,12 @@ null. */
       const moved = [...pendingMoves];
       pendingMoves = new Map();
       send('vault:changed', { paths: batch, ...(moved.length ? { moves: moved } : {}) });
+      if (teamsService?.core.view().team && (syncService?.team.current()?.teamId || batch.some((rel) => /^team(?:\/|$)/i.test(rel)))) {
+        clearTimeout(teamActivityTimer);
+        teamActivityTimer = setTimeout(() => {
+          if (teamsService) send('iteams:changed', decorateTeamView(teamsService.core.view(), teamsService.core));
+        }, 500);
+      }
       if (batch.some((p) => knownProjects.has(p) || isProjectProps(index.get(p)?.props))) syncFileIndex();
     }, 120);
   }
@@ -1347,7 +1361,24 @@ null. */
     }
   }
 
-  async function openVault(folder: string): Promise<VaultInfo> {
+  /** What this person is called in their team (never an email address), for the pages that say what is theirs. */
+  function teamPersonName(): string | undefined {
+    const name = teamsService?.core.view().members.find((m) => m.me)?.name?.trim();
+    return name && !name.includes('@') ? name : undefined;
+  }
+
+  const todayData = (from: Parameters<typeof readToday>[0], daily: Parameters<typeof readToday>[1], now?: Date, templatesFolder?: string) => readToday(from, daily, now, templatesFolder, teamPersonName());
+
+  // One opening at a time (11 Dec 2026): two at once (the start and the window asking for the library) crossed over
+  // each other's awaits, and the notes on screen could be left belonging to neither, refusing every save.
+  let openingVault: Promise<unknown> = Promise.resolve();
+  function openVault(folder: string): Promise<VaultInfo> {
+    const run = openingVault.then(() => openVaultNow(folder));
+    openingVault = run.catch(() => {});
+    return run;
+  }
+
+  async function openVaultNow(folder: string): Promise<VaultInfo> {
     const next = await Vault.open(folder);
     // Another folder of notes opened in place (V12, 28 Oct 2026): a Markdown folder that is neither the person's vault nor
     // ever an Ironleaf vault (another app's, a Git repository of notes) is read and written only where the person
@@ -2049,6 +2080,8 @@ null. */
    *  it. A failed move destroys nothing: it stays where it was and says so in plain words. */
   async function binRel(p: string, opts?: { why?: string; by?: string }): Promise<BinItem> {
     const v = requireVault();
+    if (!mayEditTeamPath(p)) throw new Error('This shared space is read-only on this PC.');
+    if (spaceMounts(host.dataDir, v.root).some((space) => inSpace(space.folder, p))) throw new Error('Remove notes from a shared space without deleting the space folder itself.');
     if (!(await v.any(p))) throw new Error(`“${titleFromPath(p)}” is no longer in the vault.`);
     const pairs = await movePairs(v, p, p);
     const unlinks = await planRemoval(pairs);
@@ -2431,6 +2464,56 @@ null. */
   /* wave B */ const journal = new JournalService({ root: () => vault?.root ?? null, index, dailyPath: (d) => dailyPath(d), openDaily: (d) => openDailyNote(d), write: (rel, text) => writeNote(rel, text) });
   // Shared spaces (10.0 item 26, src/main/shared-spaces.ts): the household's spaces and one space's home.
   const spaces = new SharedSpacesService({ root: () => vault?.root ?? null, index });
+  function decorateTeamView(view: import('./teams/view').TeamsView, core: import('./teams/core').TeamsCore) {
+    if (!vault || !view.team) return view;
+    const mounts = spaceMounts(host.dataDir, vault.root);
+    const legacy = syncService?.team.current();
+    if (legacy?.on && legacy.teamId && legacy.vaultId) mounts.push({ id: legacy.vaultId, team: legacy.teamId, teamName: view.team.name, folder: '' });
+    const people = core.people();
+    const sharedNotes = index.allMeta().filter((note) => mounts.some((mount) => inSpace(note.path, mount.folder)));
+    const activity = teamActivity(vault.root, mounts, people, sharedNotes.map((note) => ({ path: note.path, text: index.content(note.path) ?? '' })));
+    reminders.post(activity.notices, { quiet: true });
+
+    const vaults = view.vaults.map((space) => {
+      if (!space.folder) return space;
+      const style = readSpaceStyle(vault!.root, space.folder);
+      return style.icon || style.colour ? { ...space, ...style } : space;
+    });
+
+    const noticePath = readTeamNoticePath(host.dataDir, vault.root, view.team.id);
+    let pinnedNotice: import('./teams/view').PinnedTeamNotice | null = null;
+    if (noticePath) {
+      const meta = sharedNotes.find((note) => note.path === noticePath);
+      if (meta) {
+        const raw = index.content(meta.path) ?? '';
+        const body = raw
+          .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter((line) => line && !/^#{1,6}\s+/.test(line) && !/^[-*+]\s+\[[ xX-]\]/.test(line))
+          .map((line) => line.replace(/<!--[\s\S]*?-->/g, '').replace(/[*_`[\]]+/g, '').trim())
+          .find(Boolean) ?? '';
+        pinnedNotice = {
+          path: meta.path,
+          title: meta.label || meta.title,
+          excerpt: body.slice(0, 180),
+          mtime: meta.mtime,
+        };
+      }
+    }
+
+    const onlinePeers = syncService?.team.onlinePeers?.(view.team.id) ?? [];
+
+    return {
+      ...view,
+      vaults,
+      pinnedNotice,
+      onlinePeers,
+      assignedTask: activity.assigned.has(view.team.id),
+      peopleBySpace: mounts.map((mount) => ({ folder: mount.folder, people: people.get(mount.team) ?? [] })),
+    };
+  }
+
   /** The bell's list: The former host app's notices (inside the former host app) with Ironleaf's own
 reminders. */
   function noticesView(): NoticesView {
@@ -2657,6 +2740,7 @@ reminders. */
     // Ask before the assistant changes a note (Settings › Models): its edits wait in the note for the person.
     suggest: {
       on: () => askBeforeChangesUnderPolicy(settings.raw.prefs.askBeforeChanges),
+      always: () => askBeforeChangesUnderPolicy(false),
       pending: (rel: string, current: string) => suggestions.pending(rel, current),
       offer: (rel: string, current: string, after: string) => suggestions.offer(rel, current, after),
       waiting: () => suggestions.list().map((e) => e.path),
@@ -3300,6 +3384,21 @@ reminders. */
     // A note renamed without its extension keeps it.
     if (!folder && kindOf(src) === 'note' && !/\.[a-z0-9]{1,8}$/i.test(dest.split('/').pop() ?? '')) dest += '.md';
     if (src === dest) return { path: src, linksUpdated: 0, notesUpdated: 0 };
+    const spaces = spaceMounts(host.dataDir, v.root);
+    if (spaces.some((space) => inSpace(space.folder, src) || inSpace(space.folder, dest))) throw new Error('Move notes inside a shared space without moving the space folder itself.');
+    const origin = spaces.find((space) => inSpace(src, space.folder));
+    const target = spaces.find((space) => inSpace(dest, space.folder));
+    if (origin?.id !== target?.id) {
+      if (!mayEditTeamPath(src) || !mayEditTeamPath(dest)) throw new Error('This shared space is read-only on this PC.');
+      const keep = target ? `People in ${target.teamName} will be able to see these files.` : 'These files will be moved to your personal notes.';
+      const lose = origin ? ` People in ${origin.teamName} will lose access to the shared copy.` : '';
+      const owner = promptOwner();
+      const options = { type: 'question', title: 'Move between spaces?', message: 'Move between spaces?', detail: keep + lose, buttons: ['Cancel', 'Move files'], defaultId: 0, cancelId: 0 } as const;
+      const prompt = { ...options, buttons: [...options.buttons] };
+      const answer = await (owner ? dialog.showMessageBox(owner, prompt) : dialog.showMessageBox(prompt));
+      if (answer.response !== 1) throw new Error('The files stayed where they were.');
+      updateLinks = false;
+    }
     const pairs = await movePairs(v, src, dest);
     const moved = new Map(pairs);
     // Before moving: in each note, which written links reach a moved note or file, and where that is going.
@@ -3679,14 +3778,16 @@ reminders. */
     // keeps Windows voice typing above; the status says which hears.
     {
       const dictate: DictationDeps = {
-        ...(models.transcribe ? { transcribe: (audio, mime, opts) => models.transcribe!(audio, mime, undefined, opts) } : {}),
+        ...(models.transcribe ? { transcribe: (audio, mime, opts) => models.transcribe!(audio, mime, opts?.words, { signal: opts?.signal, purpose: 'dictation' }) } : {}),
         ...(models.transcribeStatus ? { transcribeStatus: async () => models.transcribeStatus!() } : {}),
+        tidy: (system, user) => ai.askText(system, user, 45_000, 2000),
         requireCreate,
       };
       const heard = dictationHandlers(dictate);
       handle('dictation:status', () => heard.status());
-      handle('dictation:hear', (audio: unknown, mime: unknown) => heard.hear(audio, mime));
+      handle('dictation:hear', (audio: unknown, mime: unknown, words?: unknown) => heard.hear(audio, mime, words));
       handle('dictation:chunk', (request: unknown) => heard.chunk(request));
+      handle('dictation:tidy', (text: unknown, mode: unknown) => heard.tidy(text, mode));
       handle('dictation:prepare', () => {
         const page = pageContents();
         if (page) allowDictationMic([{ id: page.id, session: page.session } as never], true);
@@ -3734,6 +3835,7 @@ reminders. */
       return { exists: ps.exists, unlocked: ps.unlocked, hello: ps.hello, thisPc: ps.thisPc, notes: ps.count, secrets: ps.unlocked ? await secrets.count() : 0, ...(ps.rememberedUntil !== undefined ? { rememberedUntil: ps.rememberedUntil } : {}) };
     });
 
+    handle('iteams:can-edit', (rel: unknown) => typeof rel === 'string' && mayEditTeamPath(rel));
     handle('note:read', (rel: string) => requireVault().read(rel));
     // A note opened in the editor: its words with the fingerprint its saves pass back (guarded, never clobbering).
     handle('note:open', (rel: string) => requireVault().readForEdit(rel));
@@ -3908,6 +4010,7 @@ reminders. */
       await requireCreate();
       const v = requireVault();
       const p = cleanRel(rel);
+      if (!mayEditTeamPath(p) || (spaceMounts(host.dataDir, v.root).some((space) => inSpace(space.folder, p)))) throw new Error('Choose an editable note or folder inside the space.');
       const folder = await v.isFolder(p);
       const { base, ext } = folder ? { base: p.split('/').pop()!, ext: '' } : splitName(p.split('/').pop()!);
       const dest = await uniqueRel(v, folderOf(p), base, ext);
@@ -4577,7 +4680,7 @@ reminders. */
       hostPublish: host.sitePublish ? ((req: HostPublishRequest) => host.sitePublish!(req as { op: string; [key: string]: unknown })) : null,
       log: (m) => host.log?.(m),
     };
-    registerSitePublish(siteDeps);
+    registerSitePublish(personalPublication(host.dataDir, siteDeps));
     pairing.register(handle);
     handle('sync:status', (fresh: unknown) => vaultSync.status(fresh === true));
     handle('sync:fix', (id: unknown, arg: unknown) => vaultSync.fix(id, arg));
@@ -4603,7 +4706,12 @@ reminders. */
       if (typeof id !== 'string' || !models.view().connections.some((c) => c.id === id)) throw new Error('That connection is no longer here.');
       return id;
     };
-    handle('models:view', () => modelsView());
+    // Ironleaf AI (the plans' built-in AI and voice; src/main/ironleaf-ai): the meter, read aloud, live voice.
+    registerIronleafAi(handle);
+    handle('models:view', () => {
+      models.refreshLocalWindows?.();
+      return modelsView();
+    });
     handle('models:add-connection', async (input: unknown) => {
       if (!models.addConnection || !input || typeof input !== 'object') throw new Error('That connection couldn’t be added.');
       const v = input as ModelConnectionInput & { key?: unknown };
@@ -5752,7 +5860,7 @@ reminders. */
       handle,
       requireCreate,
       askJson: (system, user, timeoutMs, maxTokens, opts) => ai.askJson(system, user, timeoutMs, maxTokens, opts),
-      ...(models.transcribe && !testTranscript ? { transcribe: (audio: Uint8Array, mime: string, hints?: string[], opts?: { signal?: AbortSignal; language?: string }) => models.transcribe!(audio, mime, hints, opts) } : {}),
+      ...(models.transcribe && !testTranscript ? { transcribe: (audio: Uint8Array, mime: string, hints?: string[], opts?: { signal?: AbortSignal; language?: string; purpose?: 'dictation' | 'meeting' }) => models.transcribe!(audio, mime, hints, opts) } : {}),
       ...(models.transcribeStatus && !testTranscript ? { transcribeStatus: async () => models.transcribeStatus!() } : {}),
       ...(testTranscript ? { testLines: async () => JSON.parse(await fsp.readFile(testTranscript, 'utf8')) as unknown[] } : {}),
       prepare: () => {
@@ -5865,11 +5973,45 @@ reminders. */
       osTrash: (abs) => shell.trashItem(abs),
       applied: (rels, moves) => (vault && void rescan(vault).catch(() => {}), notifyChanged(rels, moves), filesChanged()),
       mayWrite: () => requireCreate().then(() => true, () => false),
+      needsKey: (team) => {
+        if (teamsService?.core.view().team?.id === team) void teamsService.refresh().catch(() => {});
+      },
+      authorFallback: () => teamsService?.core.view().members.find((m) => m.me)?.name || undefined,
+      keepVersions: async (rel, mine, theirs) => {
+        await recovery.keep(rel, mine, { force: true, by: 'you' });
+        await recovery.keep(rel, theirs, { force: true, by: 'sync:Another PC' });
+      },
       ...(!app.isPackaged && process.env.IRONLEAF_CLOUD_API ? { apiBase: process.env.IRONLEAF_CLOUD_API } : {}),
       ...(!app.isPackaged && process.env.IRONLEAF_SYNC_DEV_TOKEN ? { devToken: process.env.IRONLEAF_SYNC_DEV_TOKEN } : {}),
       log: (m) => host.log?.(m),
     });
-    teamsService = registerTeams({ handle, send, dataDir: host.dataDir, protect: sealWith, sync: syncService.team, ...(!app.isPackaged && process.env.IRONLEAF_CLOUD_API ? { apiBase: process.env.IRONLEAF_CLOUD_API } : {}), log: (m) => host.log?.(m) });
+    teamsService = registerTeams({
+      handle,
+      send,
+      dataDir: host.dataDir,
+      protect: sealWith,
+      sync: syncService.team,
+      decorate: decorateTeamView,
+      setSpaceStyle: async (vaultId, style) => {
+        if (!vault) throw new Error('Open your notes first.');
+        const folder = syncService?.team.folder?.(vaultId);
+        if (!folder) throw new Error('Add this space to your library first.');
+        await writeSpaceStyle(vault.root, folder, style);
+      },
+      setNotice: async (teamId, notePath) => {
+        if (!vault) throw new Error('Open your notes first.');
+        if (notePath) {
+          const mounts = spaceMounts(host.dataDir, vault.root).filter((m) => m.team === teamId);
+          if (!mounts.some((m) => inSpace(notePath, m.folder))) {
+            throw new Error('Choose a note inside one of this team’s shared spaces.');
+          }
+        }
+        await writeTeamNoticePath(host.dataDir, vault.root, teamId, notePath);
+      },
+      inviteWebPage: process.env.IRONLEAF_TEAM_INVITE_WEB_PAGE,
+      ...(!app.isPackaged && process.env.IRONLEAF_CLOUD_API ? { apiBase: process.env.IRONLEAF_CLOUD_API } : {}),
+      log: (m) => host.log?.(m),
+    });
 
     // Settings › Connect an AI and What agents did (src/main/agent-access.ts).
     handle('agents:state', () => agentAccess.state());
@@ -6349,8 +6491,9 @@ reminders. */
     // Quick capture dictates through the former host app too (its own dictate channels, below in
     // capture.ts).
     dictate: {
-      ...(models.transcribe ? { transcribe: (audio: Uint8Array, mime: string, opts?: { signal?: AbortSignal }) => models.transcribe!(audio, mime, undefined, opts) } : {}),
+      ...(models.transcribe ? { transcribe: (audio: Uint8Array, mime: string, opts?: { signal?: AbortSignal; words?: string[] }) => models.transcribe!(audio, mime, opts?.words, { signal: opts?.signal, purpose: 'dictation' }) } : {}),
       ...(models.transcribeStatus ? { transcribeStatus: async () => models.transcribeStatus!() } : {}),
+      tidy: (system, user) => ai.askText(system, user, 45_000, 2000),
       requireCreate,
     },
   };
@@ -6858,7 +7001,23 @@ reminders. */
   }
   registerIpc();
   registerSensitive(handle, sensitive, sensitivity);
-  /* wave A */ registerWaveA(handle, { root: () => vault?.root ?? null, askText: (sys, user, t, m) => ai.askText(sys, user, t, m), sees: (rel) => ai.gate?.()?.sees(rel) ?? true, offer: (rel, cur, after) => suggestions.offer(rel, cur, after) });
+  /* wave A */ registerWaveA(handle, {
+    commentsChanged: (rel, before, after) => syncService?.liveComments(rel, before, after),
+    spaceFor: (rel) => {
+      if (!vault) return null;
+      const mount = spaceMounts(host.dataDir, vault.root).find((item) => inSpace(rel, item.folder));
+      if (!mount) return null;
+      const prefix = mount.folder.split('/').length;
+      const parts = rel.split('/');
+      return parts.length > prefix ? { folder: mount.folder, rel: parts.slice(prefix).join('/') } : null;
+    },
+    spaces: () => (vault ? spaceMounts(host.dataDir, vault.root) : []),
+    canEdit: mayEditTeamPath,
+    root: () => vault?.root ?? null,
+    askText: (sys, user, t, m) => ai.askText(sys, user, t, m),
+    sees: (rel) => ai.gate?.()?.sees(rel) ?? true,
+    offer: (rel, cur, after) => suggestions.offer(rel, cur, after),
+  });
   // Where the vault is, looked up once soon after start (never in its way): Today and Settings ask for it later.
   setTimeout(() => void places(), 2500).unref?.();
   quickCapture.register(handle);
@@ -7103,8 +7262,34 @@ reminders. */
   /* end wave D */
 
   // What this start of the program was for (a link or a file it was opened with), and what each later start is for.
-  setTimeout(() => void external.launch(process.argv), 0);
-  app.on('second-instance', (_event, argv) => void external.launch(argv));
+  const launch = async (argv: readonly string[]) => {
+    const links = argv.filter((value) => parseJoinLink(value) && value.startsWith('ironleaf:'));
+    for (const link of links) {
+      await openWindow();
+      if (!teamsService) continue;
+      // Any web page can open a link like this one, so a link never joins by itself: the person says yes first.
+      const pair = !!parseJoinLink(link)?.pair;
+      const { response } = await dialog.showMessageBox({
+        type: 'question',
+        title: 'Ironleaf',
+        message: pair ? 'Add this PC to your team?' : 'Join this team?',
+        detail: pair
+          ? 'You opened a link that gives this PC your team’s shared spaces. Say yes only if you made the link yourself, on your other PC.'
+          : 'You opened a team invitation. Say yes only if you were expecting it: the team’s rules will apply to Ironleaf on this PC. Your own notes stay yours.',
+        buttons: [pair ? 'Add this PC' : 'Join', 'Not now'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      });
+      if (response !== 0) continue;
+      await teamsService.core.join(link).catch(() => {}); // what went wrong is on the team page
+      send('agents:show', { section: 'teams', row: 'Join a team' });
+    }
+    await external.launch(argv.filter((value) => !links.includes(value)));
+  };
+  if (app.isPackaged) app.setAsDefaultProtocolClient('ironleaf');
+  setTimeout(() => void launch(process.argv).catch(() => {}), 0);
+  app.on('second-instance', (_event, argv) => void launch(argv).catch(() => {}));
 
   /** A deep link's place, kept to the pages the former host app's side bar names (one product step 2): anything else is no
 place. */
@@ -7547,7 +7732,7 @@ place. */
     async start() {
       if (!vault) await openAtStart().catch((err) => host.log?.('Ironleaf could not open its notes: ' + (err instanceof Error ? err.message : String(err))));
     },
-    launch: (argv) => external.launch(argv),
+    launch,
     tray: { mcpOn: () => agentAccess.localMcpSettings().on, setMcp: async (on) => void (await agentAccess.setLocalMcp({ on })), onMcpChange: (fn) => agentAccess.onLocalMcpChange(() => fn()), search: async () => (await openWindow(), external.push({ kind: 'search', query: '' })), handle },
     stop() {
       void external.stop();
@@ -7562,6 +7747,7 @@ place. */
       quickCapture.stop();
       backup?.stop();
       void syncService?.stop();
+      clearTimeout(teamActivityTimer);
       teamsService?.stop();
       secrets.clearClipboardNow();
       privateNotes.close();

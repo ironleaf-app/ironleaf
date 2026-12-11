@@ -189,7 +189,7 @@ export function sizeWords(bytes: number): string {
 /** Two letters for a person ("Wesley Stavely" → "WS"), and a steady colour from their name. */
 export function initials(name: string): string {
   const parts = name.replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : (parts[0]?.[1] ?? ''))).toUpperCase() || '?';
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
 }
 
 /** A face's hue, steady per name, from the cool green-to-blue range only (9.5 polished, 1 Nov 2026: cool, never

@@ -11,6 +11,7 @@ import { Icon } from '../Icon';
 import { ago, longDate, updateCard, updateDownloadHint, type CardAction } from '../../lib/aboutStatus';
 import { channelOf, compareReleases, entryFor, noteLines, type ReleaseEntry } from '../../../../shared/version-history';
 import { takeAboutRequest, takeState, useAboutRequestTick, useUpdateState, useVersionHistory } from './aboutState';
+import { openAbilities } from '../../state/actions';
 import '../../styles/about.css';
 import { SupporterMark } from '../account/SupporterBadge';
 
@@ -205,6 +206,12 @@ export function AboutPage() {
       </header>
       <div className="about-col">
         <UpdateCardView info={info} autoCheck={autoCheck} />
+        {/* What Ironleaf can do (8.8): every ability in one place, opened from About. */}
+        <section className="about-section" data-setting="What Ironleaf can do">
+          <h3>What Ironleaf can do</h3>
+          <p className="about-quiet">Every ability, grouped, each with its Open.</p>
+          <button type="button" className="button" onClick={() => openAbilities()}>Open what Ironleaf can do</button>
+        </section>
         <section className="about-section" ref={whatsNew} data-setting="What’s new in this version">
           <h3>What’s new in {version || 'this version'}</h3>
           {mine?.notes ? <Notes notes={mine.notes} /> : <p className="about-quiet">No notes were written for this version.</p>}

@@ -1,6 +1,7 @@
 {
   "appId": "com.kaitiaki.neuralvault",
   "productName": "Ironleaf",
+  "protocols": [{ "name": "Ironleaf invite", "schemes": ["ironleaf"] }],
   "copyright": "Copyright 2026 Kaitiaki IT Pty Ltd",
   "npmRebuild": false,
   "nodeGypRebuild": false,
@@ -66,6 +67,7 @@
       }
     ],
     "category": "Office",
+    "mimeTypes": ["x-scheme-handler/ironleaf"],
     "icon": "../resources/icon.png",
     "executableName": "ironleaf",
     "synopsis": "Plain Markdown notes with links, a graph and canvases",

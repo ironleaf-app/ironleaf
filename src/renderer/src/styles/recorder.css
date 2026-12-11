@@ -118,16 +118,17 @@
   accent-color: var(--accent);
 }
 
-/* Recording */
+/* Recording: calm elevated surface, never a pink wash */
 .mr.is-live {
   flex-direction: column;
-  /* One column (a wrapping column would size each line to its longest content and spill past the card). */
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: var(--space-1);
-  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
-  background: color-mix(in srgb, var(--danger) 4%, var(--bg-raised));
-  box-shadow: var(--shadow-card);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-color: var(--border-strong);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--e-1);
 }
 
 .mr.is-live.is-paused {
@@ -518,7 +519,7 @@
 }
 
 .mr-live-transcript .mr-line {
-  padding-left: 0 !important;
+  padding-left: 0;
 }
 
 /* Writing it up: how far along */
@@ -1035,14 +1036,16 @@
 .mr-idle-body {
   display: flex;
   flex: 1 1 auto;
-  flex-direction: column;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
   min-width: 0;
 }
 
 .mr-idle-body .mr-hint {
   flex: none;
-  padding-top: var(--space-1);
+  padding-top: 0;
   line-height: 1.45;
 }
 

@@ -1,11 +1,13 @@
 // The quick switcher (Ctrl+O), the command list (Ctrl+K), and the screen shown when no folder of notes is open.
 
+import { FirstRunTeams } from './teams/TeamEntry';
 import { useEffect, useMemo, useState } from 'react';
 import type { PluginCommandView } from '../../../shared/plugins';
 import { fileHitsSection } from './FileHits';
 import { Icon, type IconName } from './Icon';
 import { openMenu } from './Menu';
 import { fuzzyFilter, fuzzyFilterLower, pagesFirst, strongerFirst } from '../lib/fuzzy';
+import { matchFindCommands } from '../../../shared/find-words';
 import { formatHotkey } from '../lib/hotkeys';
 import * as A from '../state/actions';
 import { draftInChat, sendChat } from '../state/chat';
@@ -104,6 +106,9 @@ type AskMode = 'ask' | 'find' | 'do';
 // each keystroke two thirds of its time.
 const dayFmt = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short' });
 const dayWords = new Map<number, string>();
+
+/** Every command id, for the find-words synonyms (setups): ids from other workers wait quietly. */
+const ALL_COMMAND_IDS: string[] = COMMANDS.map((c) => c.id);
 
 export function CommandPalette({ onClose }: { onClose(): void }) {
   const ctx = commandContext();
@@ -208,8 +213,24 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
     <Picker
       placeholder="Ask or find anything…"
       items={(q) => {
+        // What people call things (setups, shared/find-words.ts): a synonym names its command even when
+        // the name match misses it ("kanban" never matches "New board of notes…" by letters), and the
+        // same command is never named twice. Ids no command has yet are skipped.
+        const matched = fuzzyFilter(q.trim() ? [...matchable, ...aliasRows] : matchableOrdered, q, (r) => (r.kind === 'command' ? (r.cmd.keywords ? `${r.cmd.name} ${r.cmd.keywords}` : r.cmd.name) : r.name), 80);
+        const matchedIds = new Set(matched.filter((r): r is { kind: 'command'; cmd: Command } => r.kind === 'command').map((r) => r.cmd.id));
+        const synonymRows: PickerItem[] = q.trim()
+          ? matchFindCommands(q, ALL_COMMAND_IDS).flatMap((id) => {
+            if (matchedIds.has(id)) return [];
+            const cmd = COMMANDS.find((c) => c.id === id);
+            if (!cmd || !available(cmd, ctx)) return [];
+            const keys = hotkeyOf(cmd);
+            return [{ id: cmd.id, section: 'Commands', label: cmd.name, icon: cmd.icon, hint: keys ? <kbd>{formatHotkey(keys)}</kbd> : undefined }];
+          })
+          : [];
         const commandRows: PickerItem[] = [
-        ...fuzzyFilter(q.trim() ? [...matchable, ...aliasRows] : matchableOrdered, q, (r) => (r.kind === 'command' ? r.cmd.name : r.name), 80).map((r) => {
+        // The table's matches read first, in the same list: what the words name outranks letter matches.
+        ...synonymRows,
+        ...matched.map((r) => {
           if (r.kind !== 'command') return { id: r.id, section: 'Commands', label: r.name, icon: r.icon, detail: r.detail, hint: '↵ open' };
           const keys = hotkeyOf(r.cmd);
           // 3.2: lately used commands stand under their own heading, not tagged one by one on every row.
@@ -230,7 +251,9 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
           };
         }) : [], (row) => String(row.label));
         const label = (row: PickerItem) => (typeof row.label === 'string' ? row.label : '');
-        return [...modeRows(q), ...(pagesFirst(q, commandRows.map(label), pageRows.map(label)) ? [...pageRows, ...commandRows] : [...commandRows, ...pageRows])];
+        // The table's matches stand above Pages; an exactly-named page still outranks letter matches.
+        const commandsFirst = synonymRows.length > 0 || !pagesFirst(q, commandRows.map(label), pageRows.map(label));
+        return [...modeRows(q), ...(commandsFirst ? [...commandRows, ...pageRows] : [...pageRows, ...commandRows])];
       }}
       extraRow={(q) => {
         // Joined to the search (8.7 w2c): the typed words jump into full search.
@@ -328,7 +351,7 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
   );
 }
 
-export function Welcome({ recent, onPick, onOpenRecent, onDemo, onBring, error }: { recent: string[]; onPick(): void; onOpenRecent(path: string): void; onDemo(): void; onBring(app: ImportApp, at: HTMLElement): void; error: string | null }) {
+export function Welcome({ recent, onPick, onOpenRecent, onDemo, onBring, onTeams, error }: { onTeams(): void; recent: string[]; onPick(): void; onOpenRecent(path: string): void; onDemo(): void; onBring(app: ImportApp, at: HTMLElement): void; error: string | null }) {
   // Choosing, not failing (t156, 9 Nov 2026): with no reason known there is no failure to claim — the person
   // picks their folder, or makes a new one in the window (its picker allows it). 3.1 (9 Dec 2026, the first five
   // minutes): three ways in, side by side — see the demo, bring notes from the app used now, or start with a folder.
@@ -363,6 +386,7 @@ export function Welcome({ recent, onPick, onOpenRecent, onDemo, onBring, error }
           <button type="button" className="button primary large" onClick={onPick}>Choose a folder of notes</button>
         </PathCard>
       </div>
+      <FirstRunTeams openLibrary={onTeams} />
       {recent.length > 0 && (
         <div className="recent">
           <h3>Opened before</h3>

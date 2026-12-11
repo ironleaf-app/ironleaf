@@ -16,6 +16,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { notesOfType } from '../../../shared/note-types';
 import { applyMeetingNotes, dropTranscriptPart, fillVoiceOwners, notesWords, readTranscript, type MeetingNotes } from '../../../shared/meeting-notes';
+import { deriveMeetingTitle, isGenericMeetingTitle, stripEmptyTemplateHeadings } from '../../../shared/meeting-result';
 import { notePeople } from '../../../shared/meetings';
 import {
   behindWords,
@@ -65,7 +66,6 @@ import {
   toPcm16,
   toPcm16Stereo,
   transcribeErrorKind,
-  transcribeHints,
   transcriptText,
   unheardCall,
   unheardCallWords,
@@ -106,6 +106,7 @@ import {
 } from '../../../shared/meeting-speakers';
 import { errorMessage } from '../lib/errors';
 import { writeLink } from '../lib/links';
+import { vaultSpeechNames } from '../lib/speechNames';
 import tapUrl from '../lib/tap-worklet.js?url&no-inline';
 import * as A from './actions';
 import { docs } from './docs';
@@ -113,9 +114,14 @@ import { getPerson } from './person';
 import { getNoteTypes } from './noteTypes';
 import { onNoteMoved, onNoteRemoved } from './noteEvents';
 import { getState, loadFiles, loadNotes, prefs, savePrefs, toast } from './store';
-import { fixHintWords, fixText, fixesFor, loadWordFixes } from './wordFixes';
+import { fixText, fixesFor, loadWordFixes } from './wordFixes';
 
 // ── What the screens see ─────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface LiveBookmark {
+  at: number;
+  label: string;
+}
 
 export interface LiveView extends RecState {
   /** What is being recorded: the microphone, the microphone and the PC's sound, or (no microphone) the PC's sound. */
@@ -129,6 +135,10 @@ export interface LiveView extends RecState {
   /** Pieces can be written down (the former host app is there). */
   canTranscribe: boolean;
   transcriber?: Transcriber;
+  /** Bookmarks dropped during this recording (key B or button). */
+  bookmarks: LiveBookmark[];
+  /** Who is speaking right now (name or voice label, empty when quiet). */
+  speakingNow: string;
 }
 
 /** A recording's job as a page shows it. */
@@ -154,7 +164,93 @@ export interface RecorderView {
   jobs: JobView[];
 }
 
-const LIVE_EXTRA: Omit<LiveView, keyof RecState> = { sources: 'mic', micName: '', notice: '', warning: '', canTranscribe: false };
+const LIVE_EXTRA: Omit<LiveView, keyof RecState> = { sources: 'mic', micName: '', notice: '', warning: '', canTranscribe: false, bookmarks: [], speakingNow: '' };
+
+/** Rolling 60-second waveform history (120 slots @ 0.5 s each), read on animation frames. */
+export interface WaveSample {
+  at: number;
+  level: number;
+}
+const WAVE_SLOTS = 120;
+let liveWave: WaveSample[] = [];
+let lastWaveAt = 0;
+
+/** Auto-renamed meeting titles kept per path so the meeting page offers one-click Undo back to the original title. */
+export interface AutoTitleUndo {
+  path: string;
+  previousName: string;
+  newName: string;
+}
+const autoTitles = new Map<string, AutoTitleUndo>();
+const autoTitleListeners = new Set<() => void>();
+const emitAutoTitles = () => {
+  for (const fn of autoTitleListeners) fn();
+};
+export function useAutoTitleUndo(path: string): AutoTitleUndo | null {
+  return useSyncExternalStore(
+    (fn) => {
+      autoTitleListeners.add(fn);
+      return () => autoTitleListeners.delete(fn);
+    },
+    () => autoTitles.get(path) ?? null,
+  );
+}
+export async function undoAutoTitle(path: string): Promise<void> {
+  const entry = autoTitles.get(path);
+  if (!entry) return;
+  autoTitles.delete(path);
+  emitAutoTitles();
+  const back = await A.renamePath(path, entry.previousName);
+  if (back) toast(`Title restored to “${entry.previousName}”.`);
+}
+export function dismissAutoTitle(path: string): void {
+  if (!autoTitles.has(path)) return;
+  autoTitles.delete(path);
+  emitAutoTitles();
+}
+
+export function waveHistoryNow(): readonly WaveSample[] {
+  return liveWave;
+}
+
+/** Inserts a timestamped note or bookmark directly into the meeting note's Notes section. */
+export async function addTimedNote(note: string, text: string, elapsedSec?: number): Promise<boolean> {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return false;
+  const sec = elapsedSec !== undefined ? Math.max(0, Math.floor(elapsedSec)) : Math.floor(recElapsed(live, Date.now()) / 1000);
+  const label = stamp(sec);
+  const line = `- **${label}** ${clean}`;
+  try {
+    await changeNote(note, (cur) => {
+      const m = /(^|\n)(##[ \t]+Notes[ \t]*\r?\n)/i.exec(cur);
+      if (m) {
+        const at = m.index + m[0].length;
+        const rest = cur.slice(at);
+        const nextHead = rest.search(/\n##[ \t]+/);
+        const end = nextHead >= 0 ? at + nextHead : cur.length;
+        const before = cur.slice(0, end).replace(/\s+$/, '');
+        return `${before}\n${line}\n${cur.slice(end).replace(/^\n*/, '\n')}`;
+      }
+      const trimmed = cur.replace(/\s+$/, '');
+      return `${trimmed}\n\n## Notes\n${line}\n`;
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Bookmarks the current moment during a live recording (key B or button) and writes it into the meeting note. */
+export async function bookmarkMoment(label = 'Bookmark'): Promise<number | null> {
+  if (!session || !live.note || (live.phase !== 'recording' && live.phase !== 'paused')) return null;
+  const sec = Math.floor(recElapsed(live, Date.now()) / 1000);
+  const clean = label.trim() || 'Bookmark';
+  const next = [...liveExtra.bookmarks, { at: sec, label: clean }];
+  setLive({ bookmarks: next });
+  await addTimedNote(live.note, clean, sec);
+  toast(`Bookmarked at ${stamp(sec)}`);
+  return sec;
+}
 
 let live: RecState = IDLE;
 let liveExtra = { ...LIVE_EXTRA };
@@ -314,6 +410,10 @@ interface Session {
   pcLevel: number;
   /** Seconds the microphone has been silent. */
   micQuiet: number;
+  /** Whether the microphone has picked up real speech at least once during this session. */
+  micEverHeard: boolean;
+  /** Timestamp (ms) when a transcribed piece last arrived on this job. */
+  lastHeardAt: number;
   /** A microphone that hears hiss but never a voice, while the call talks. */
   micWatch: MicWatch;
   /** Seconds the PC's sound has been silent. */
@@ -426,7 +526,9 @@ export async function startRecording(note: string): Promise<void> {
     return;
   }
   const id = newId();
-  liveExtra = { ...LIVE_EXTRA };
+  liveExtra = { ...LIVE_EXTRA, bookmarks: [] };
+  liveWave = [];
+  lastWaveAt = 0;
   void loadWordFixes().catch(() => undefined);
   step({ type: 'start', id, note });
   let mic: MediaStream | null = null;
@@ -501,7 +603,7 @@ export async function startRecording(note: string): Promise<void> {
     namesPast.set(id, []);
     liveClips.set(id, new Map());
     void window.nv.speakers.liveBegin(id, expectedVoices(note, about.title) ?? undefined).catch(() => undefined);
-    const s: Session = { id, note, began, mic, micSource, mix, pc, ctx, node, media, capture: new MeetingCapture({ seconds: status.pieceSeconds }), stereo: !!pc, speech: [], speechBytes: 0, writes: Promise.resolve(), canTranscribe: status.transcribe, micLevel: 0, pcLevel: 0, micQuiet: 0, micWatch: new MicWatch(), pcQuiet: 0, routeWords, extra: null, savedAt: Date.now(), diskTrouble: false, pendingWrites: [], retryTimer: null };
+    const s: Session = { id, note, began, mic, micSource, mix, pc, ctx, node, media, capture: new MeetingCapture({ seconds: status.pieceSeconds }), stereo: !!pc, speech: [], speechBytes: 0, writes: Promise.resolve(), canTranscribe: status.transcribe, micLevel: 0, pcLevel: 0, micQuiet: 0, micEverHeard: false, lastHeardAt: 0, micWatch: new MicWatch(), pcQuiet: 0, routeWords, extra: null, savedAt: Date.now(), diskTrouble: false, pendingWrites: [], retryTimer: null };
     media.ondataavailable = (e) => {
       if (!e.data.size) return;
       const blob = e.data;
@@ -617,6 +719,30 @@ function hear(s: Session, mic: Float32Array, pc: Float32Array | null, rate: numb
   const ease = (was: number, now: number) => Math.max(Math.min(1, now * 4), was * 0.82);
   s.micLevel = ease(s.micLevel, micR);
   s.pcLevel = ease(s.pcLevel, pcR);
+  // Push real amplitude into the 60-second waveform history every 500 ms.
+  const nowMs = Date.now();
+  if (nowMs - lastWaveAt >= 480) {
+    lastWaveAt = nowMs;
+    const peak = Math.max(micR, pcR);
+    const level = peak <= 0 ? 0 : Math.min(1, Math.max(0, (20 * Math.log10(peak) + 52) / 44));
+    const sec = recElapsed(live, nowMs) / 1000;
+    liveWave.push({ at: sec, level });
+    if (liveWave.length > WAVE_SLOTS) liveWave.shift();
+    // Update live "who is speaking now" indicator.
+    if (live.id === s.id) {
+      let speaking = '';
+      if (s.stereo && micR >= 0.008 && micR >= pcR * 1.1) {
+        speaking = getPerson() || 'You';
+      } else if (peak >= 0.008) {
+        const j = jobs.get(s.id);
+        const lines = j ? mergeTranscript(j.pieces) : [];
+        const lastWho = lines.at(-1)?.who ?? '';
+        const names = liveNames.get(s.id) ?? {};
+        speaking = lastWho ? (names[lastWho] ?? lastWho) : s.stereo ? 'Others' : getPerson() || 'Speaking';
+      }
+      if (speaking !== liveExtra.speakingNow) setLive({ speakingNow: speaking });
+    }
+  }
   // Each side apart at speech rate: cut into pieces together, kept and written down apart (r2, Nov 2026), so labels
   // follow the side that talked. The PC's sound gone mid-meeting: silence on its side.
   const dm = downsample(mic, rate, PIECE_RATE);
@@ -644,19 +770,21 @@ function hear(s: Session, mic: Float32Array, pc: Float32Array | null, rate: numb
   // out after a meeting) — the sentence stands in the notice a person will see. A room, with nothing amiss,
   // keeps the meter only.
   if (s.pc && s.routeWords && s.pcQuiet >= PC_SILENT_SECONDS && live.id === s.id && !liveExtra.notice.includes(s.routeWords)) setLive({ notice: joinNotice(liveExtra.notice, s.routeWords) });
-  // A silent microphone (muted, or the wrong one) said after a few seconds; cleared once it hears again. A
-  // microphone that hears hiss but never a voice, while the call talks, says the same after a couple of minutes
-  // (r3: the silent rule never fired for it, so the meeting stayed quietly empty).
+  // Warn that the microphone is silent ONLY after it truly is: at least 12 seconds of continuous silence before any
+  // speech has arrived (or 25 seconds after speech was already heard), and never while speech is actively transcribing.
   if (!s.mic) {
     // No microphone: nothing to warn about (said once at the start).
   } else {
+    if (micR >= 0.006) s.micEverHeard = true;
+    const recentlyTranscribed = s.lastHeardAt > 0 && Date.now() - s.lastHeardAt < 18_000;
     const noVoice = s.micWatch.feed(s.capture.lastVoiced.mic, s.capture.lastVoiced.pc, seconds);
-    if (micR < MIC_DEAD) {
+    const silentLimit = s.micEverHeard ? 25 : Math.max(12, MIC_SILENT_SECONDS);
+    if (micR < MIC_DEAD && !recentlyTranscribed) {
       s.micQuiet += seconds;
-      if (s.micQuiet >= MIC_SILENT_SECONDS && !liveExtra.warning) setLive({ warning: 'mic-silent' });
+      if (s.micQuiet >= silentLimit && !liveExtra.warning) setLive({ warning: 'mic-silent' });
     } else {
       s.micQuiet = 0;
-      if (noVoice) {
+      if (noVoice && !recentlyTranscribed) {
         if (!liveExtra.warning) setLive({ warning: 'mic-silent' });
       } else if (liveExtra.warning === 'mic-silent') setLive({ warning: '' });
     }
@@ -896,12 +1024,11 @@ function projectKeyOf(note: string): string | null {
   return typeof p === 'string' && p.trim() ? p.trim() : null;
 }
 
-/** The meeting's own names as hints for the hearing service (r2): the note's people and project, with its title —
- *  and the word check's remembered corrections, so next time they hear right (5 Nov 2026, minutes). */
+/** The meeting's own names and vault vocabulary as hints for the hearing service (up to 100 names, max 60 chars each):
+ *  invite, named speakers, project, remembered fixes, vault people and companies. Never sends note body text. */
 function hintsFor(j: RecJob): string[] {
-  const props = getState().byPath.get(j.note)?.props ?? {};
-  const strs = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string').map((x) => x.replace(/^\[\[/, '').replace(/\]\]$/, '').split('|')[0].trim()).filter(Boolean);
-  return transcribeHints({ title: j.title, people: [...strs(props.people), ...strs(props.attendees), ...fixHintWords(projectKeyOf(j.note))], project: typeof props.project === 'string' ? props.project : '' });
+  const speakers = Object.values(liveNames.get(j.id) ?? j.speakers?.names ?? {});
+  return vaultSpeechNames({ note: j.note, speakers, title: j.title });
 }
 
 /** Offline until (ms): while the network is known down, pieces fail fast instead of queueing behind long time-outs. */
@@ -953,6 +1080,12 @@ function send(id: string, piece: RecPiece, wav: Uint8Array): Promise<void> {
       return;
     }
     putPiece(id, { ...piece, status: 'done', text: r.text, ...(r.segments ? { segments: r.segments } : {}), error: undefined });
+    if (session && session.id === id) {
+      session.micEverHeard = true;
+      session.lastHeardAt = Date.now();
+      session.micQuiet = 0;
+      if (liveExtra.warning === 'mic-silent') setLive({ warning: '' });
+    }
     if (live.id === id && liveExtra.notice.startsWith('Writing down has paused')) {
       // The pause lifts: a standing sentence (an unheard call) stands again.
       setLive({ notice: session?.routeWords ?? '' });
@@ -1526,10 +1659,11 @@ async function writeUp(id: string, canTranscribe: boolean): Promise<void> {
     // Stretches that failed join the transcript as lines saying they need another pass (5 Nov 2026,
     // s2-recorder-survives; short answers kept, never gaps, second round): each with its moment to play from.
     const noteLines = [...lines, ...gapLines(j.pieces)].sort((a, b) => a.at - b.at);
+    const noteDate = j.date;
     await changeNote(j.note, (text) => {
       const start = rel ? dropTranscriptPart(text, rel) : text;
       const empty = !canTranscribe ? 'Not written down: writing a recording down needs speech set up (Settings › Capture › Voice and meetings).' : missed ? 'Not written down yet: Try again in the meeting’s card above.' : undefined;
-      const r = applyMeetingNotes(start, notes, { transcript: noteLines, length, people, date: j.date, recording: recordingLine, timeLink, ...(me ? { me } : {}), ...(part ? { part } : {}), ...(empty ? { empty } : {}) });
+      const r = applyMeetingNotes(start, notes, { transcript: noteLines, length, people, date: noteDate, recording: recordingLine, timeLink, ...(me ? { me } : {}), ...(part ? { part } : {}), ...(empty ? { empty } : {}) });
       added = r.added;
       // This recording's names into the note's properties (an older version ignores them; a re-recorded part's old
       // names go with it).
@@ -1540,8 +1674,23 @@ async function writeUp(id: string, canTranscribe: boolean): Promise<void> {
       const kept = tryWriteSpeakerNames(pruned, key, myNames);
       if (!kept.saved && Object.keys(myNames).length) namesUnsaved = kept.words;
       // Names set during the meeting fill the owners those voices took on (7 Nov 2026, j1).
-      return fillVoiceOwners(kept.text);
+      const filled = fillVoiceOwners(kept.text);
+      // Remove empty template headings (## Agenda / ## Notes) above the summary when notes landed.
+      return notes ? stripEmptyTemplateHeadings(filled) : filled;
     });
+    // Auto-title generic meeting notes ("Meeting 11 Dec 2026") from what was said, with Undo.
+    if (notes && isGenericMeetingTitle(j.title)) {
+      const derived = deriveMeetingTitle(notes.summary, notes.decisions, notes.title);
+      if (derived) {
+        const previousName = j.title;
+        const renamed = await A.renamePath(j.note, derived).catch(() => null);
+        if (renamed) {
+          j = setJob(id, { note: renamed, title: derived }) ?? j;
+          autoTitles.set(renamed, { path: renamed, previousName, newName: derived });
+          emitAutoTitles();
+        }
+      }
+    }
   } catch (err) {
     setJob(id, { phase: 'error', words: `The meeting note couldn’t be written (${plainError(err)}).${rel ? ` The recording is safe: ${A.nameOf(rel)}.` : ''}`, canRetry: true });
     await window.nv.recorder.update(id, { phase: 'error' }).catch(() => undefined);

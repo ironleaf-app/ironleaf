@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PropValue } from '../../../shared/frontmatter';
 import { isBasePath, readViewFile, writeViewFile } from '../../../shared/base-file';
-import { columnLabel, filterWords, knownViewProps, LAYOUT_PHRASE, LAYOUT_WORDS, propWords, runView, sourceWords, suggestDisplay, viewName, viewPropertyKind, viewRelation, withViewProperty, VIEW_PROPERTY_KINDS, type ViewDef, type ViewPropertyKind } from '../../../shared/views';
+import { columnLabel, filterWords, knownViewProps, LAYOUT_PHRASE, LAYOUT_WORDS, propWords, runView, sourceWords, suggestDisplay, viewName, viewPropertyKind, viewRelation, withViewProperty, VIEW_PROPERTY_KINDS, type ViewDef, type ViewPropertyKind, isKanban } from '../../../shared/views';
 import { Icon } from '../components/Icon';
 import { errorMessage } from '../lib/errors';
 import { linkTarget } from '../lib/links';
@@ -162,9 +162,12 @@ export function SavedView({ tab }: { tab: W.TabState }) {
   const needsDate = (def.layout === 'calendar' || def.layout === 'timeline') && !def.dateProp;
   const needsPlace = def.layout === 'map' && !def.placeProp;
   const source = foreign && where.length ? 'Filtered by this Base' : sourceWords(def.source);
-  const subtitle = [source, `${count} ${count === 1 ? 'note' : 'notes'}${def.filters.length ? ` of ${sourceRows.length}` : ''}`, def.layout === 'board' && def.groupBy ? `columns by ${columnLabel(def, def.groupBy).toLowerCase()}` : null].filter(Boolean).join(' · ');
+  /** A kanban: its own columns show from the start, empty or not, and its page keeps its height for them. */
+  const kanban = isKanban(def);
+  const subtitle = kanban ? `${count} ${count === 1 ? 'card' : 'cards'}` : [source, `${count} ${count === 1 ? 'note' : 'notes'}${def.filters.length ? ` of ${sourceRows.length}` : ''}`, def.layout === 'board' && def.groupBy ? `columns by ${columnLabel(def, def.groupBy).toLowerCase()}` : null].filter(Boolean).join(' · ');
   /** The view's ⋯: its notes out as a spreadsheet, or a spreadsheet in as notes; its form to fill in or link to. */
   const viewMenu = (): MenuItem[] => [
+    ...(kanban ? [{ label: 'Copy live embed', icon: 'link' as const, disabled: text === null || !!problem, run: copyEmbed }] : []),
     { label: 'Export as CSV…', icon: 'download', disabled: !rows.length, run: () => void exportViewCsv(name, def, rows) },
     { label: 'Import CSV…', icon: 'table', disabled: !canEdit, run: () => void import('../state/importCsv').then((m) => m.importCsv()) },
     { separator: true },
@@ -192,10 +195,10 @@ export function SavedView({ tab }: { tab: W.TabState }) {
   return (
     <div className="sv-page nv-page">
       {/* Job C: this page's header is the one PageHead, as every page (SPEC: no screen left on the old header). */}
-      <PageHead className="rm31-head rm-view"
+      <PageHead className={kanban ? 'sv-kanban-head' : 'rm31-head rm-view'}
         icon="views"
         title={name}
-        count={count}
+        count={kanban ? undefined : count}
         lead={<>{views.length > 1 && (
               <select className="sv-part" aria-label="Which view of this file" value={part} onChange={(e) => {
                 const index = e.currentTarget.value;
@@ -209,16 +212,18 @@ export function SavedView({ tab }: { tab: W.TabState }) {
               </select>
             )} {text === null ? 'Opening…' : subtitle}</>}
         actions={<div className="sv-tools">
-          {canEdit && (
+          {canEdit && !kanban && (
             <button type="button" className="sv-tool" onClick={() => newNote({})} title="A new note in this view">
               <Icon name="filePlus" size={14} />
               New note
             </button>
           )}
-          <button type="button" className="sv-tool" disabled={text === null || !!problem} onClick={copyEmbed}>
-            <Icon name="link" size={14} />
-            Copy live embed
-          </button>
+          {!kanban && (
+            <button type="button" className="sv-tool" disabled={text === null || !!problem} onClick={copyEmbed}>
+              <Icon name="link" size={14} />
+              Copy live embed
+            </button>
+          )}
           <button type="button" className="sv-tool sv-tool-icon" aria-label="File menu for this view" title="File" onClick={(e) => openMenu(e.currentTarget, fileMenu(path))}>
             <Icon name="file" size={15} />
           </button>
@@ -266,7 +271,7 @@ export function SavedView({ tab }: { tab: W.TabState }) {
       )}
 
       <div className="sv-body">
-        {text === null ? null : sourceRows.length === 0 ? (
+        {text === null ? null : sourceRows.length === 0 && !kanban ? (
           <div className="sv-empty">
             <Icon name={LAYOUT_ICON[def.layout]} size={28} />
             <h2>{def.source.kind === 'folder' ? `No notes in ${def.source.value} yet` : def.source.kind === 'tag' ? `No notes tagged #${def.source.value} yet` : 'No notes yet'}</h2>
@@ -304,7 +309,7 @@ export function SavedView({ tab }: { tab: W.TabState }) {
               </button>
             </div>
           </div>
-        ) : count === 0 && def.layout !== 'calendar' ? (
+        ) : count === 0 && def.layout !== 'calendar' && !(kanban && !sourceRows.length) ? (
           <div className="sv-empty">
             <Icon name="filter" size={28} />
             <h2>No notes match the filters</h2>
@@ -321,7 +326,7 @@ export function SavedView({ tab }: { tab: W.TabState }) {
             </div>
           </div>
         ) : (
-          <ViewLayoutBody def={def} rows={rows} known={known} props={props} canEdit={canEdit} change={change} write={write} newNote={newNote} editProperty={(key) => setProperty({ key })} />
+          <ViewLayoutBody def={def} rows={rows} known={known} props={props} canEdit={canEdit} change={change} write={write} newNote={newNote} editProperty={(key) => setProperty({ key })} viewPath={path} />
         )}
       </div>
       {property && canEdit && (

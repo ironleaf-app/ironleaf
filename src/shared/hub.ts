@@ -34,6 +34,9 @@ export const isoOf = (d: Date | number): string => {
   return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
 };
 
+/** Full UTC timestamp for stored data (comments, replies, resolvedAt), never shown raw. */
+export const nowIso = (): string => new Date().toISOString();
+
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** Whether a string is a real day written YYYY-MM-DD. */

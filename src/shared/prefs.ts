@@ -128,6 +128,8 @@ export interface Prefs {
   dictation: boolean;
   /** Dictation heard by the former host app takes out um, ah and you know; off keeps every word as said. */
   dictationClean: boolean;
+  /** Optional push-to-talk key for dictation (e.g. 'AltRight', 'F8', 'Alt+Space', or '' for off). */
+  dictationPushToTalk: string;
   /** A meeting's recording once its notes are made (21 Oct 2026, gap G18): kept in the note as its attachment (the
    *  default since 22 Oct 2026: the meeting's player and its transcript play from it) or sent to the Bin. */
   meetingAudio: 'delete' | 'keep';
@@ -310,6 +312,7 @@ export const DEFAULT_PREFS: Prefs = {
   secretsLockOnWindowsLock: false,
   dictation: true,
   dictationClean: true,
+  dictationPushToTalk: 'AltRight',
   meetingAudio: 'keep',
   meetingAudioChosen: false,
   meetingMic: '',
@@ -500,6 +503,7 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
   if (has('secretsLockOnWindowsLock')) next.secretsLockOnWindowsLock = p.secretsLockOnWindowsLock === true;
   if (has('dictation')) next.dictation = p.dictation === true;
   if (has('dictationClean')) next.dictationClean = p.dictationClean !== false;
+  if (has('dictationPushToTalk')) next.dictationPushToTalk = typeof p.dictationPushToTalk === 'string' && p.dictationPushToTalk.length <= 40 ? p.dictationPushToTalk.trim() : current.dictationPushToTalk;
   if (has('meetingAudio')) next.meetingAudio = pick(p.meetingAudio, ['delete', 'keep'] as const, current.meetingAudio);
   if (has('meetingAudioChosen')) next.meetingAudioChosen = p.meetingAudioChosen === true;
   if (has('meetingMic')) next.meetingMic = typeof p.meetingMic === 'string' && p.meetingMic.length <= 300 ? p.meetingMic : current.meetingMic;

@@ -66,12 +66,31 @@ const out = (s: Side, d: number): [number, number] => (s === 'top' ? [0, -d] : s
 export function edgePath(a: Point, as: Side, b: Point, bs: Side, style: LineStyle = 'curved'): { d: string; mid: Point } {
   if (style === 'straight') return { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
   if (style === 'elbow') {
+    const aHoriz = as === 'left' || as === 'right';
+    const bHoriz = bs === 'left' || bs === 'right';
+    // Perpendicular sides (e.g. top -> left in a flowchart): route a single clean 90-degree corner when facing cleanly.
+    if (aHoriz !== bHoriz) {
+      const aDir = as === 'right' || as === 'bottom' ? 1 : -1;
+      const bDir = bs === 'right' || bs === 'bottom' ? 1 : -1;
+      const corner = aHoriz ? { x: b.x, y: a.y } : { x: a.x, y: b.y };
+      const aClear = aHoriz ? (corner.x - a.x) * aDir >= 16 : (corner.y - a.y) * aDir >= 16;
+      const bClear = bHoriz ? (corner.x - b.x) * bDir >= 16 : (corner.y - b.y) * bDir >= 16;
+      if (aClear && bClear) {
+        const leg1 = Math.hypot(corner.x - a.x, corner.y - a.y);
+        const leg2 = Math.hypot(b.x - corner.x, b.y - corner.y);
+        const mid =
+          leg2 >= leg1
+            ? { x: (corner.x + b.x) / 2, y: (corner.y + b.y) / 2 }
+            : { x: (a.x + corner.x) / 2, y: (a.y + corner.y) / 2 };
+        return { d: `M ${a.x} ${a.y} L ${corner.x} ${corner.y} L ${b.x} ${b.y}`, mid };
+      }
+    }
     const [ax, ay] = out(as, 24);
     const [bx, by] = out(bs, 24);
     const a1 = { x: a.x + ax, y: a.y + ay };
     const b1 = { x: b.x + bx, y: b.y + by };
     const pts: Point[] = [a, a1];
-    if (as === 'left' || as === 'right') {
+    if (aHoriz) {
       const mx = (a1.x + b1.x) / 2;
       pts.push({ x: mx, y: a1.y }, { x: mx, y: b1.y });
     } else {

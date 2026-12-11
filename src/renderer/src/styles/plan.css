@@ -112,6 +112,9 @@ button.plan-chip.is-small:hover { color: var(--text); background: var(--border);
 .tkrow-person { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
 .tkrow-name { overflow: hidden; text-overflow: clip; white-space: nowrap; }
 .tkrow-when { font-size: var(--fs-small); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The Tasks page has the room for a whole date ("Sun 20 Dec · in 9 days") on one line. */
+.tk31-list .trow.tkrow { --when-w: 11.5rem; }
+.tk31-list .tkrow-moment { white-space: nowrap; }
 .tkrow-when.is-action { cursor: pointer; }
 .tkrow-moment.is-coral { color: var(--ns-attention-strong, var(--accent-strong, var(--accent-text))); font-weight: 650; }
 .tkrow-moment.is-quiet { color: var(--text-muted); font-weight: 500; }

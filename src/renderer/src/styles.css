@@ -30,6 +30,8 @@
      light, leaf-300 in Dark (--accent-dark, set with it). The person's own accent replaces both. */
   --accent-base: #357553;
   --accent: var(--accent-base);
+  /* Tick boxes, radios and sliders in the person's accent everywhere, not the browser's blue. */
+  accent-color: var(--accent);
   --accent-strong: color-mix(in srgb, var(--accent) 82%, black);
   --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
   --accent-softer: color-mix(in srgb, var(--accent) 7%, transparent);
@@ -393,10 +395,35 @@ select:focus {
   outline: 2px solid var(--focus); outline-offset: 2px;
 }
 
-input[type='checkbox'],
 input[type='range'],
 input[type='color'] {
   width: auto;
+}
+
+/* A text box's width and padding never stretch a tick box or a radio out of square. */
+input[type='radio'] { width: auto; }
+input[type='checkbox'],
+input[type='radio'] { padding: 0; }
+
+/* Every tick box is Ironleaf's own, in both palettes (the browser's is a grey block in the dark one). The same box and
+   the same drawn tick as a note's (.cm-nv-checkbox, below, says how the tick is drawn). Low weight on purpose: a
+   switch, or a box with a look of its own, still wins. */
+input:where([type='checkbox']:not(.switch, [role='switch'])) {
+  appearance: none;
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 0;
+  border: 1.6px solid var(--border-strong);
+  border-radius: var(--r-1);
+  background: var(--bg-raised);
+  vertical-align: -2px;
+  cursor: pointer;
+}
+input:where([type='checkbox']:not(.switch, [role='switch'])):where(:hover:not(:disabled)) { border-color: var(--accent); }
+input:where([type='checkbox']:not(.switch, [role='switch'])):where(:indeterminate) {
+  border-color: var(--accent);
+  background: linear-gradient(var(--accent), var(--accent)) center / 8px 2px no-repeat var(--bg-raised);
 }
 
 input[type='range'] {
@@ -2488,7 +2515,7 @@ textarea.prop-text {
   vertical-align: super;
 }
 
-.cm-nv-checkbox {
+input[type='checkbox'].cm-nv-checkbox {
   appearance: none;
   width: 16px;
   height: 16px;
@@ -2501,7 +2528,7 @@ textarea.prop-text {
   transition: background 0.12s, border-color 0.12s;
 }
 
-.cm-nv-checkbox:hover {
+input[type='checkbox'].cm-nv-checkbox:hover {
   border-color: var(--accent);
 }
 
@@ -2512,7 +2539,8 @@ textarea.prop-text {
    7.5 at 12px), in var(--on-accent). Each layer sits center-relative, as the glyph's `center / 12px` did, so the
    tick stays put whatever the box metrics are; each arm's box runs 0.8px past its ends so the caps swallow the
    corners. Both themes read the same token, so there is no dark twin. */
-.cm-nv-checkbox:checked {
+input:where([type='checkbox']:not(.switch, [role='switch'])):where(:checked),
+input[type='checkbox'].cm-nv-checkbox:checked {
   background-color: var(--accent);
   background-image:
     radial-gradient(circle, var(--on-accent) 0.8px, transparent 0.8px),

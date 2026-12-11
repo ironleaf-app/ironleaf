@@ -1,3 +1,4 @@
+import { liveWindow } from './biz-live';
 // The only API the renderer gets. It runs in a sandbox with context isolation,
 // so the interface never touches Node or the file system directly.
 
@@ -24,6 +25,7 @@ import type { MeetingAction } from '../shared/meetings';
 import type { TidyReport } from '../shared/vault-tidy';
 import type { ReviewDraft, ReviewOutcome } from '../shared/weekly-review';
 import type { MeetingContext } from '../main/reviews';
+import type { IronleafAiView, WarnLevel } from '../shared/ironleaf-ai';
 import type { CaptureContext, CaptureSaved, CaptureStatus, SnipResult } from '../shared/capture';
 import type { ClipperStatus } from '../main/clipper';
 import type { MailInConfig, MailInView } from '../main/mail-in';
@@ -210,8 +212,8 @@ const api = {
     remove: (name: string) => invoke<void>('views:remove', name),
   },
   state: {
-    load: <T>(name: 'workspace' | 'bookmarks' | 'graph' | 'explorer' | 'search' | 'projects' | 'timeline' | 'dismissed' | 'home-cards' | 'notes-pinned' | 'moving-in' | 'project-keeps' | 'word-fixes' | 'people') => invoke<T | null>('state:load', name),
-    save: (name: 'workspace' | 'bookmarks' | 'graph' | 'explorer' | 'search' | 'projects' | 'timeline' | 'dismissed' | 'home-cards' | 'notes-pinned' | 'moving-in' | 'project-keeps' | 'word-fixes' | 'people', value: unknown) => invoke<void>('state:save', name, value),
+    load: <T>(name: 'workspace' | 'bookmarks' | 'graph' | 'explorer' | 'search' | 'projects' | 'timeline' | 'dismissed' | 'home-cards' | 'notes-pinned' | 'moving-in' | 'project-keeps' | 'word-fixes' | 'people' | 'dashboards') => invoke<T | null>('state:load', name),
+    save: (name: 'workspace' | 'bookmarks' | 'graph' | 'explorer' | 'search' | 'projects' | 'timeline' | 'dismissed' | 'home-cards' | 'notes-pinned' | 'moving-in' | 'project-keeps' | 'word-fixes' | 'people' | 'dashboards', value: unknown) => invoke<void>('state:save', name, value),
   },
   /** What the page guard caught, kept in the guard's own log (8.7.1, never silent). */
   errors: {
@@ -223,7 +225,7 @@ const api = {
   /** Comments kept beside notes (3.1 #3; src/main/waveA.ts) and writing in place (#10). */
   comments: {
     read: (path: string) => invoke<NoteComments>('comments:read', path),
-    write: (path: string, data: NoteComments) => invoke<void>('comments:write', path, data),
+    write: (path: string, data: NoteComments, source?: { before?: NoteComments; live?: boolean }) => invoke<void>('comments:write', path, data, source),
     move: (from: string, to: string) => invoke<void>('comments:move', from, to),
     mentions: (name: string) => invoke<CommentMention[]>('comments:mentions', name),
   },
@@ -415,6 +417,23 @@ const api = {
     setTranscription: (choice: { connection: string; model: string } | null) => invoke<ModelsView>('models:set-transcription', choice),
     test: (connectionId: string, modelId: string) => invoke<{ ok: boolean; words: string }>('models:test', connectionId, modelId),
   },
+  /** Ironleaf AI (the plans' built-in AI and voice; src/main/ironleaf-ai): the meter, warnings once, read aloud,
+   *  talking with Ironleaf, a top-up and the plans' pages in the browser. No token or key ever reaches the window. */
+  ironleafAi: {
+    view: () => invoke<IronleafAiView>('ironleafai:view'),
+    refresh: () => invoke<IronleafAiView>('ironleafai:refresh'),
+    ackWarning: (level: WarnLevel) => invoke<IronleafAiView>('ironleafai:ack-warning', level),
+    told: (place: string) => invoke<IronleafAiView>('ironleafai:told', place),
+    setReadAloud: (mode: 'ironleaf' | 'pc') => invoke<IronleafAiView>('ironleafai:read-aloud', mode),
+    speak: (text: string, voice?: string) => invoke<{ audio: Uint8Array; mime: string } | { error: string; next: string | null }>('ironleafai:speak', text, voice),
+    topup: () => invoke<void>('ironleafai:topup'),
+    site: (page: 'pricing' | 'billing') => invoke<void>('ironleafai:site', page),
+    liveStart: () => invoke<{ id: string } | { error: string; next: string | null }>('ironleafai:live-start'),
+    liveTurn: (id: string, state: 'start' | 'end') => invoke<void>('ironleafai:live-turn', id, state),
+    liveEnd: (id: string) => invoke<void>('ironleafai:live-end', id),
+    /** A piece of the microphone for a live session (16 kHz, 16-bit), sent without waiting. */
+    liveAudio: (id: string, audio: Uint8Array) => void invoke<void>('ironleafai:live-audio', id, audio).catch(() => undefined),
+  },
   /** One strip (one product, 9 Nov 2026): the view reports its tabs; the one above holds them. Each tab
    *  carries what it is (a place, a Notes folder, a note) so one place opens one tab above. */
   tabs: {
@@ -460,10 +479,11 @@ const api = {
     start: () => invoke<{ started: boolean; words?: string }>('dictation:start'),
     status: () => invoke<{ hearing: 'service' | 'windows'; ready: boolean; route: string; live: string; words?: string }>('dictation:status'),
     prepare: () => invoke<{ prepared: boolean }>('dictation:prepare'),
-    hear: (audio: Uint8Array, mime: string) => invoke<{ text: string } | { error: string }>('dictation:hear', audio, mime),
+    hear: (audio: Uint8Array, mime: string, words?: string[]) => invoke<{ text: string } | { error: string }>('dictation:hear', audio, mime, words),
     chunk: (request: { op: 'begin' | 'chunk' | 'end'; id?: string; route?: string; hear?: string; accent?: string; words?: string[]; audio?: string; last?: boolean }) =>
       invoke<{ partial?: string; final?: string; id?: string; rate?: number; provider?: string } | { error: string }>('dictation:chunk', request),
-    available: process.platform === 'win32',
+    tidy: (text: string, mode: 'note' | 'letter' | 'list') => invoke<{ text: string } | { error: string }>('dictation:tidy', text, mode),
+    available: true,
   },
   /** Quick capture (src/main/capture.ts): the box itself (its own window) and, from the main window, opening it. */
   capture: {
@@ -482,9 +502,10 @@ const api = {
     /** The box dictated through the former host app (src/main/capture.ts): which hears, one turn, one live piece, the microphone. */
     dictateStatus: () => invoke<{ hearing: 'service' | 'windows'; ready: boolean; route: string; live: string; words?: string }>('capture:dictate-status'),
     dictatePrepare: () => invoke<{ prepared: boolean }>('capture:dictate-prepare'),
-    dictateHear: (audio: Uint8Array, mime: string) => invoke<{ text: string } | { error: string }>('capture:dictate-hear', audio, mime),
+    dictateHear: (audio: Uint8Array, mime: string, words?: string[]) => invoke<{ text: string } | { error: string }>('capture:dictate-hear', audio, mime, words),
     dictateChunk: (request: { op: 'begin' | 'chunk' | 'end'; id?: string; route?: string; hear?: string; accent?: string; words?: string[]; audio?: string; last?: boolean }) =>
       invoke<{ partial?: string; final?: string; id?: string; rate?: number; provider?: string } | { error: string }>('capture:dictate-chunk', request),
+    dictateTidy: (text: string, mode: 'note' | 'letter' | 'list') => invoke<{ text: string } | { error: string }>('capture:dictate-tidy', text, mode),
     remember: (patch: { toAssets?: boolean }) => invoke<void>('capture:remember', patch),
     snipImage: () => invoke<{ url: string; width: number; height: number } | null>('capture:snip-image'),
     snipDone: (rect: { x: number; y: number; width: number; height: number } | null) => invoke<void>('capture:snip-done', rect),
@@ -693,6 +714,7 @@ const api = {
   },
   /** Settings › Ironleaf Sync (src/main/sync/service.ts, docs/SYNC.md). */
   cloudSync: syncApi(invoke, subscribe),
+  liveNotes: liveWindow(invoke, subscribe),
   /** Settings › Teams (src/main/teams/service.ts; Ironleaf Cloud's docs/TEAMS.md). */
   teams: teamsApi(invoke, subscribe),
   /** The meeting recorder (src/main/meeting-recorder.ts): what this PC can do, the window allowed to record, a piece of the
@@ -1094,6 +1116,10 @@ row when one was named. */
     /** A change set was offered, accepted or rejected: how many files wait across every set now. */
     changeSets: (cb: (event: { waiting: number }) => void) => subscribe('change-sets:changed', cb),
     modelsChanged: (cb: (view: ModelsView) => void) => subscribe('models:changed', cb),
+    /** Ironleaf AI's standing or meter changed. */
+    ironleafAiChanged: (cb: (view: IronleafAiView) => void) => subscribe('ironleafai:changed', cb),
+    /** A live voice session's audio and messages. */
+    ironleafAiLive: (cb: (event: { id: string; type?: string; kind?: string; audio?: Uint8Array; [k: string]: unknown }) => void) => subscribe('ironleafai:live', cb),
     /** The settings changed outside Settings (Ctrl + plus or minus stepped the interface size). */
     settingsChanged: (cb: (settings: AppSettings) => void) => subscribe('settings:changed', cb),
     /** What Ironleaf remembers about the vault changed in the vault (another PC's change arrived): the names. */

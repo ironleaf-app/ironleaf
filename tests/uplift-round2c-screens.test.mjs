@@ -163,7 +163,8 @@ test('screens read status exactly and label honestly (W5-24 to W5-35)', () => {
   // row's who taken off, through the shared writer.
   const tasks = read('src/renderer/src/views/TasksView.tsx');
   assert.ok(tasks.includes('const saveWho = async (t: VaultTask, who: string)'), 'the row owns the who write (W5-31)');
-  assert.ok(tasks.includes('setTaskWho(`- [ ] ${t.text}`, name)'), 'it writes through the shared function (W5-31)');
+  // A teammate is written with their team mark, anyone else by name: both through the one writer (ownerRest).
+  assert.ok(tasks.includes('const next = ownerRest(t, name);') && tasks.includes("setTaskWho(`- [ ] ${task.text}`, person ? teamMark(person, 'owner') : name)"), 'it writes through the shared function (W5-31)');
   assert.ok(tasks.includes("'Took the owner off.'"), 'empty takes it off (W5-31)');
   const career = read('src/renderer/src/views/modules/personal/CareerPage.tsx');
   assert.ok(career.includes('x.trim().toLowerCase() === name.trim().toLowerCase()'), 'career finds the person any case');

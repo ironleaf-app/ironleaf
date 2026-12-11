@@ -7,6 +7,7 @@ import { DEFAULT_PREFS, type Prefs } from '../../../shared/prefs';
 import type { TodayData } from '../../../shared/today';
 import { getState } from '../state/store';
 
+let asked = 0; // goes up when what was being read no longer counts
 let kept: { revision: number; day: string; prefs: Prefs; data: TodayData } | null = null;
 
 const keyNow = () => {
@@ -27,11 +28,18 @@ export function todayData(): Promise<TodayData> {
   const sync = todayDataSync();
   if (sync) return Promise.resolve(sync);
   const key = keyNow();
+  const mine = asked;
   return window.nv.today.data().then((d) => {
     // Kept only when nothing moved while reading (a change landing mid-read leaves no stale entry;
     // the revision's own effects read again where they listen).
     const now = keyNow();
-    if (now.revision === key.revision && now.day === key.day && now.prefs === key.prefs) kept = { ...key, data: d };
+    if (mine === asked && now.revision === key.revision && now.day === key.day && now.prefs === key.prefs) kept = { ...key, data: d };
     return d;
   });
+}
+
+/** The answer also says who "me" is, which a team joining or loading changes without touching a note: read it again. */
+export function forgetTodayData(): void {
+  asked += 1;
+  kept = null;
 }

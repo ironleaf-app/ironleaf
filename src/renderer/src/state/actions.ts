@@ -362,6 +362,15 @@ export function openAbilities(where: W.Where = 'current'): void {
   setWorkspace((ws) => W.open(ws, { type: 'abilities' }, placeWhere(where)));
 }
 
+export function openTeam(focus?: 'join' | 'start', where: W.Where = 'current'): void {
+  const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'team');
+  if (existing && where === 'current' && shownNow(existing)) {
+    setWorkspace((ws) => W.activate(focus ? W.updateTab(ws, existing.t.id, { path: focus }) : ws, existing.g.id, existing.t.id));
+    return;
+  }
+  setWorkspace((ws) => W.open(ws, { type: 'team', ...(focus ? { path: focus } : {}) }, placeWhere(where)));
+}
+
 /** A tab there is only one of: brought forward when it is open already, else opened where asked. */
 function openSingle(type: 'review' | 'timeline' | 'tasks' | 'home' | 'changes' | 'tidy' | 'shared-spaces', where: W.Where): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === type);
@@ -499,6 +508,7 @@ export function openPlace(place: string, folder = '', where: W.Where = 'current'
   if (p === 'today') return openToday(where);
   if (p === 'projects') return openProjects(where);
   if (p === 'tasks') return openTasks(where);
+  if (p === 'team') return openTeam(undefined, where);
   if (p === 'graph') { void openGraph(where); return; }
   if (p === 'notes') { void import('./noteTypes').then((m) => m.openNotesFolder(folder, where)); return; }
   if (p === 'inbox') { void import('./life').then((m) => m.openInbox(where)); return; }
@@ -542,7 +552,7 @@ export async function newNote(folder?: string, where: W.Where = 'current', conte
 
 export async function newCanvas(folder?: string, where: W.Where = 'tab'): Promise<string | null> {
   try {
-    const path = await api().files.create(newNoteFolder(folder), 'Untitled canvas', '.canvas', '{"nodes":[],"edges":[]}');
+    const path = await api().files.create(newNoteFolder(folder), 'Whiteboard', '.canvas', '{"nodes":[],"edges":[]}');
     openPath(path, { where: W.activeTab(getWorkspace()).type === 'empty' ? 'current' : where });
     return path;
   } catch (err) {

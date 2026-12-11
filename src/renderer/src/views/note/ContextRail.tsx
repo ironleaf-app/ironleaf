@@ -121,7 +121,7 @@ function Outline({ heads, words, place, onJump }: { heads: { line: number; text:
     <section className="nv-strip-section nv-outline" style={{ ['--read' as string]: `${pct}%` }}>
       <h3>
         <span>On this page</span>
-        <span className="nv-outline-left" title={pct >= 99 ? 'Read it all' : `${pct}% read, about ${left} ${left === 1 ? 'minute' : 'minutes'} of reading left`}>{pct >= 99 ? 'Read' : left < 1 ? 'Under a minute of reading' : `${left} min read`}</span>
+        <span className="nv-outline-left" title={pct >= 99 ? 'Read it all' : `${pct}% read, about ${left} ${left === 1 ? 'minute' : 'minutes'} of reading left`}>{pct >= 99 ? 'Read' : left < 1 ? 'Under a minute' : `${left} min read`}</span>
       </h3>
       <div className="nv-outline-meter" role="progressbar" aria-label="How far down the note" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
         <span />

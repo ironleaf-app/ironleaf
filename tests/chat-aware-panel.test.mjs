@@ -263,3 +263,67 @@ test('measured: the chat fills the whole column under the tabs, at every panel w
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Ironleaf AI: the short tool list; with the allowance used, a question is answered from the notes without tools', async () => {
+  const { ai, sent } = standAnswer();
+  const own = ai.providers.stream;
+  ai.providers.effectiveChoice = () => ({ provider: 'ironleaf', model: 'ironleaf-lite' });
+  await ai.chat([{ role: 'user', content: 'Remind me to order flour' }], () => {}, new AbortController().signal, { scope: 'all' });
+  assert.ok(!sent[0].opts.tools.some((t) => t.name === 'save_project'), 'only what most questions need');
+  assert.ok(sent[0].system.indexOf('Today is Monday') > sent[0].system.indexOf('How to work:'), 'what changes goes last');
+  sent.length = 0;
+  let asked = 0;
+  ai.providers.stream = async (choice, system, messages, opts) => {
+    asked++;
+    if (opts.tools?.length) return { text: '', stopReason: 'error', error: 'You’ve used this month’s allowance.', plain: true };
+    return own(choice, system, messages, opts);
+  };
+  const r = await ai.chat([{ role: 'user', content: 'What do my notes say?' }], () => {}, new AbortController().signal, { scope: 'all' });
+  assert.equal(r.text, 'An answer from your notes.');
+  assert.equal(r.error, undefined, 'no red line under a good answer');
+  assert.equal(asked, 2, 'asked once more, once');
+});
+
+test('Ironleaf AI: a question is answered in one request; what needs more is handed to the tools, with nothing said', async () => {
+  const run = async (question, first, rest = 'Looked up properly.') => {
+    const { ai } = standAnswer();
+    ai.providers.effectiveChoice = () => ({ provider: 'ironleaf', model: 'ironleaf-lite' });
+    ai.index.retrieve = () => [{ path: 'Home/Kitchen.md', title: 'Kitchen', section: '', text: 'The fridge warranty runs to May 2027.', score: 1 }];
+    const asked = [];
+    ai.providers.stream = async (choice, system, messages, opts) => {
+      asked.push({ system, messages, tools: opts.tools.map((t) => t.name) });
+      const r = asked.length === 1 ? first : { text: rest, stopReason: 'stop' };
+      if (r.text) opts.onText?.(r.text);
+      return r;
+    };
+    let shown = '';
+    const r = await ai.chat([{ role: 'user', content: question }], (t) => (shown += t), new AbortController().signal, { scope: 'all' }, (step, clear) => clear && (shown = ''));
+    return { ...r, asked, shown };
+  };
+  const one = await run('When does the fridge warranty run out?', { text: 'May 2027, from [[Kitchen]].', stopReason: 'stop' });
+  assert.equal(one.asked.length, 1);
+  assert.deepEqual(one.asked[0].tools, ['look_further'], 'one small tool');
+  assert.match(one.asked[0].messages.at(-1).text, /fridge warranty runs to May 2027[\s\S]*When does the fridge/);
+  assert.equal(one.text, 'May 2027, from [[Kitchen]].');
+  assert.deepEqual(one.sources.map((x) => x.path), ['Home/Kitchen.md'], 'the note it used, only');
+  // Handed over, or an answer one glance can't give: the tools take it, and nothing of the first try is left on screen.
+  for (const first of [
+    { text: '', stopReason: 'stop', toolCalls: [{ id: '1', name: 'look_further', arguments: '{}' }] },
+    { text: 'I don’t have that in your notes.', stopReason: 'stop' },
+    { text: 'I’ve set a reminder for Friday.', stopReason: 'stop' },
+    { text: 'I’ll look through your notes.', stopReason: 'stop' },
+  ]) {
+    const r = await run('What did we agree with the builder?', first);
+    assert.equal(r.asked.length, 2, first.text || 'handed over');
+    assert.ok(r.asked[1].tools.includes('search_notes'));
+    assert.equal(r.text, 'Looked up properly.');
+    assert.equal(r.shown, 'Looked up properly.');
+  }
+  // Asked to do something: straight to the tools.
+  const job = await run('Can you make a note about the fridge?', { text: 'Looked up properly.', stopReason: 'stop' });
+  assert.ok(job.asked[0].tools.includes('create_note'));
+  // It didn't work: said once, not tried again at more cost.
+  const bad = await run('When does it run out?', { text: '', stopReason: 'error', error: 'Ironleaf AI couldn’t answer just now.' });
+  assert.equal(bad.asked.length, 1);
+  assert.match(bad.error, /couldn’t answer/);
+});

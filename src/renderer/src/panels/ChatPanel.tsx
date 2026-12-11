@@ -6,7 +6,7 @@ import { openMeetingPassage } from '../views/meeting/openMeetingPassage';
 
 import { isPrivatePath } from '../../../shared/private';
 import { isProjectProps } from '../../../shared/project-file';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import type { ChatStep, ModelsView } from '../../../shared/types';
 import { foldSteps, stepWords } from '../../../shared/chat-steps';
 import { hydrate } from '../lib/hydrate';
@@ -17,6 +17,7 @@ import { formatDate } from '../../../shared/dates';
 import { answerHtml } from '../lib/citedAnswer';
 import { openMenu, type MenuItem } from '../components/Menu';
 import { renderMarkdown, wikilinkFromClick } from '../lib/markdownRender';
+import { plainWords } from '../lib/plainWords';
 import { useSmoothText } from '../lib/smoothText';
 import { openProjectFileLink } from '../state/fileSearch';
 import { FolderCards } from './ChatFolders';
@@ -24,7 +25,7 @@ import ReviewChange from './CatalogueReview';
 import * as A from '../state/actions';
 import { openInRoom } from '../state/modules';
 import { hoverProps } from '../components/LinkParts';
-import { acceptAllProposals, acceptProposal, addChatFolder, attachFiles, clearChat, dismissProposal, onChatDraft, removeAttachment, removeChatFolder, retryChat, sendChat, setChatScope, setUpProjectsFromFolder, showChanges, stopChat, undoAnswer, undoProposal, useChat, type ChatMessage } from '../state/chat';
+import { acceptAllProposals, acceptProposal, addChatFolder, askChosen, attachFiles, clearChat, dismissProposal, forgetPastChats, markAnswer, onChatDraft, openPastChat, pastChats, pastWhen, removeAnswer, removeAttachment, removeChatFolder, retryChat, sendChat, setChatScope, setUpProjectsFromFolder, showChanges, stopChat, undoAnswer, undoProposal, useChat, type ChatMessage } from '../state/chat';
 import { splitAskScope, splitScopeFor, splitScopeWords } from '../../../shared/split-focus';
 import { chatWithheldWords, splitSaveFolder } from '../../../shared/chat-context';
 import { useSplitFocus } from '../state/splitFocus';
@@ -32,8 +33,14 @@ import type { ChatAttachment } from '../../../shared/types';
 import { sizeWords } from '../lib/attach';
 import { editorFor, getWorkspace } from '../state/layout';
 import { findTab } from '../state/workspace';
-import { reviewSuggestions, useSuggestions } from '../state/suggestions';
+import { discardAllSuggestions, keepAllFromChat, onSuggestions, reviewSuggestions, suggestionsOf, useSuggestions } from '../state/suggestions';
+import { confirm } from '../components/Dialogs';
+import { docs } from '../state/docs';
 import { chatModelWords } from '../lib/assistantWords';
+import { aiCan, aiReady } from '../../../shared/ironleaf-ai';
+import { useIronleafAi } from '../lib/ironleafAi';
+import { PlansNote, SlimMeter } from '../components/ironleaf-ai/AiMeter';
+import { TalkPanel } from '../components/ironleaf-ai/TalkPanel';
 import { dictate, fieldTarget } from '../lib/dictation';
 import { openModal } from '../state/modals';
 import { getState, loadNotes, loadSettings, setState, showError, toast, useApp, usePrefs } from '../state/store';
@@ -42,6 +49,9 @@ import type { TabState } from '../state/workspace';
 import { priorUserText } from '../components/plan/plan';
 import { isEnterKey } from '../lib/enterKey';
 import '../styles/search-ask-87.css';
+
+/** The note on show beside the chat: wherever the chat names it, it reads as the one chosen. */
+const OnShow = createContext<string | undefined>(undefined);
 
 const PackActions = lazy(() => import('./PackActions'));
 
@@ -210,43 +220,124 @@ export function Proposals({ message, onOpen }: { message: ChatMessage; onOpen(pa
   );
 }
 
-/** One note the answer suggested changes in: how many, and Review (the note opens at its first change). Once the person
- *  has kept or discarded them all, the card says so quietly. */
-function SuggestedNote({ path, count }: { path: string; count: number }) {
+/** One note the answer suggested changes in: keep them, discard them, or look first. Once decided, here or in the note,
+ *  the card folds to one line that says what was chosen. */
+function SuggestedNote({ message, path, count }: { message: ChatMessage; path: string; count: number }) {
   const entry = useSuggestions(path);
-  // Unknown until the suggestion events land (9.2 uplift F159): the answer only just arrived, so waiting —
-  // never the done state with the snapshot count.
-  const waiting = entry ? entry.hunks.length : count;
-  const done = entry !== undefined && waiting === 0;
+  const onShow = useContext(OnShow) === path;
+  // The changes can land a moment after the answer (9.2 uplift F159): a card with none yet waits briefly before it
+  // reads as decided. Once they have been here and gone, they were decided in the note.
+  const [late, setLate] = useState(false);
+  const seen = useRef(false);
+  if (entry) seen.current = true;
+  useEffect(() => {
+    const t = setTimeout(() => setLate(true), 3000);
+    return () => clearTimeout(t);
+  }, []);
+  const [busy, setBusy] = useState(false);
+  const chose = message.chose?.[path];
+  const waiting = entry?.hunks.length ?? 0;
+  const decided = !waiting && (!!chose || late || seen.current);
   const n = waiting || count;
+  const changes = n === 1 ? '1 change' : `${n} changes`;
+  const keep = async () => {
+    setBusy(true);
+    try {
+      const left = await keepAllFromChat(path);
+      markAnswer(message.id, { chose: { [path]: 'kept' } });
+      if (left) toast(left === 1 ? '1 change is out of date, so it’s still waiting in the note.' : `${left} changes are out of date, so they’re still waiting in the note.`);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const name = (
+    <button className="chat-suggested-note" title={path} onClick={() => void reviewSuggestions(path)}>
+      {A.titleOf(path)}
+    </button>
+  );
+  if (decided) {
+    return (
+      <div className="chat-changes chat-suggested is-settled">
+        <div className="chat-changes-head">
+          <Icon name={chose === 'discarded' ? 'close' : 'check'} size={13} />
+          <span>
+            {chose === 'kept' ? 'Kept' : chose === 'discarded' ? 'Discarded' : 'Reviewed'} {changes} in {name}
+          </span>
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className={`chat-changes chat-suggested${done ? ' is-done' : ''}`}>
+    <div className={`chat-changes chat-suggested${onShow ? ' is-onshow' : ''}`}>
       <div className="chat-changes-head">
-        <Icon name={done ? 'check' : 'pencil'} size={13} />
+        <Icon name="pencil" size={13} />
         <span>
-          Suggested {n === 1 ? '1 change' : `${n} changes`} in{' '}
-          <button className="chat-suggested-note" title={path} onClick={() => void reviewSuggestions(path)}>
-            {A.titleOf(path)}
-          </button>
-          {done && <span className="chat-suggested-done"> · nothing waiting now</span>}
+          Suggested {changes} in {name}
         </span>
-        {waiting > 0 && (
-          <button className="chat-action chat-suggested-review" title="Open the note at the first change, to keep or discard each one" onClick={() => void reviewSuggestions(path)}>
-            Review <Icon name="forward" size={12} />
-          </button>
-        )}
+      </div>
+      <div className="chat-changes-foot">
+        <button className="chat-action btn" disabled={busy || !waiting} title="Put every suggested change into the note" onClick={() => void keep()}>
+          <Icon name="check" size={12} /> Keep
+        </button>
+        <button
+          className="chat-action btn"
+          disabled={busy || !waiting}
+          title="Leave the note as it is"
+          onClick={() => {
+            discardAllSuggestions(path);
+            markAnswer(message.id, { chose: { [path]: 'discarded' } });
+          }}
+        >
+          Discard
+        </button>
+        <button className="chat-action btn quiet chat-suggested-review" title="Open the note at the first change, to keep or discard each one" onClick={() => void reviewSuggestions(path)}>
+          Review <Icon name="forward" size={12} />
+        </button>
       </div>
     </div>
   );
 }
 
 export function Suggested({ message }: { message: ChatMessage }) {
-  if (!message.suggested?.length) return null;
+  const list = message.suggested ?? [];
+  const open = useSyncExternalStore(onSuggestions, () => list.filter((s) => suggestionsOf(s.path)?.hunks.length).length);
+  if (!list.length) return null;
+  const waiting = () => list.filter((s) => suggestionsOf(s.path)?.hunks.length).map((s) => s.path);
   return (
     <>
-      {message.suggested.map((s) => (
-        <SuggestedNote key={s.path} path={s.path} count={s.count} />
+      {list.map((s) => (
+        <SuggestedNote key={s.path} message={message} path={s.path} count={s.count} />
       ))}
+      {open > 1 && (
+        <div className="chat-changes-foot is-all">
+          <button
+            className="chat-action btn"
+            onClick={() =>
+              void (async () => {
+                for (const path of waiting()) {
+                  await keepAllFromChat(path);
+                  markAnswer(message.id, { chose: { [path]: 'kept' } });
+                }
+              })().catch(showError)
+            }
+          >
+            <Icon name="check" size={12} /> Keep all
+          </button>
+          <button
+            className="chat-action btn"
+            onClick={() => {
+              for (const path of waiting()) {
+                discardAllSuggestions(path);
+                markAnswer(message.id, { chose: { [path]: 'discarded' } });
+              }
+            }}
+          >
+            Discard all
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -315,38 +406,192 @@ export async function saveAnswerAsNote(answer: string, question: string, notes: 
 
 /** What an answer changed in the notes: the notes to open, and Undo for all of it (the toast says the same words). */
 export function Changes({ message, onOpen, showMe }: { message: ChatMessage; onOpen(path: string, newTab: boolean): void; showMe?: boolean }) {
+  const onShow = useContext(OnShow);
   const c = message.changes;
   if (!showChanges(c)) return null;
   // Each note once (a project's file is named after the project, so it reads as the project).
   const items = [...new Set(c.paths)].map((path) => ({ path, label: A.titleOf(path) }));
   const words = changeWords(c);
+  const settled = !!message.undone || !!message.kept;
   return (
-    <div className={`chat-changes${message.undone ? ' is-undone' : ''}`}>
+    <div className={`chat-changes${message.undone ? ' is-undone' : ''}${settled ? ' is-settled' : ''}`}>
       <div className="chat-changes-head">
         <Icon name={message.undone ? 'undo' : 'check'} size={13} />
-        <span>{message.undone ?? words}</span>
-        {!message.undone && (
-          <button className="chat-action btn" title="Put back everything this answer changed" onClick={() => void undoAnswer(message.id)}>
+        <span>{message.undone ?? (message.kept ? `Kept. ${words}` : words)}</span>
+        {message.kept && !message.undone && (
+          <button className="chat-action" title="Put back everything this answer changed" onClick={() => void undoAnswer(message.id)}>
             <Icon name="undo" size={12} /> Undo
           </button>
         )}
-        {!message.undone && showMe && items[0] && (
-          <button className="chat-action btn quiet" title={`Open ${items[0].label} to see it`} onClick={() => onOpen(items[0].path, false)}>
-            Open
-          </button>
-        )}
       </div>
-      {!message.undone && items.length > 0 && (
+      {!settled && items.length > 0 && (
         <div className="chat-changes-notes">
           {items.slice(0, 8).map((item) => (
-            <button key={item.path} className="chat-source" title={item.path} onClick={(e) => onOpen(item.path, e.ctrlKey || e.metaKey)}>
+            <button key={item.path} className="chat-source chat-chip" aria-current={item.path === onShow || undefined} title={item.path} onClick={(e) => onOpen(item.path, e.ctrlKey || e.metaKey)}>
               {item.label}
             </button>
           ))}
           {items.length > 8 && <span className="chat-changes-more">and {items.length - 8} more of {items.length}</span>}
         </div>
       )}
+      {!settled && (
+        <div className="chat-changes-foot">
+          <button className="chat-action btn" title="Happy with it: fold this away" onClick={() => markAnswer(message.id, { kept: true })}>
+            <Icon name="check" size={12} /> Keep
+          </button>
+          <button className="chat-action btn" title="Put back everything this answer changed" onClick={() => void undoAnswer(message.id)}>
+            <Icon name="undo" size={12} /> Undo
+          </button>
+          {showMe && items.length === 1 && (
+            <button className="chat-action btn quiet" title={`Open ${items[0].label} to see it`} onClick={() => onOpen(items[0].path, false)}>
+              Open
+            </button>
+          )}
+        </div>
+      )}
     </div>
+  );
+}
+
+/** The notes an answer came from: the first few, the rest on a press. The one open beside the chat reads as chosen. */
+const SOURCES_SHOWN = 4;
+function Sources({ message: m }: { message: ChatMessage }) {
+  const onShow = useContext(OnShow);
+  const [all, setAll] = useState(false);
+  if (!m.sources?.length) return null;
+  const shown = all || m.sources.length <= SOURCES_SHOWN + 1 ? m.sources : m.sources.slice(0, SOURCES_SHOWN);
+  return (
+    <div className="chat-sources">
+      <div className="glabel">
+        From · {m.sources.length}
+      </div>
+      {shown.map((s) => (
+        <button key={JSON.stringify([s.path, s.meetingDecision?.line])} className="srcrow chat-source-row" aria-current={s.path === onShow || undefined} {...hoverProps(s.path)} onClick={(e) => s.meetingDecision ? void openMeetingPassage(s.path, 'decisions', s.meetingDecision, e.ctrlKey || e.metaKey ? 'tab' : 'current') : openInRoom(s.path, A.whereOf(e)) || A.openPath(s.path, { where: A.whereOf(e) })} title={s.path}>
+          <span className="gtile xs slate">
+            <Icon name={fileIcon(s.path)} size={13} />
+          </span>
+          {/* Two lines (5 Nov 2026, v8-vault-assistant: the title clipped mid-word beside its path):
+              the title whole on the first, the folder and section smaller on the second. */}
+          <span className="chat-source-text">
+            <span className="clip chat-source-title">{s.title}</span>
+            <span className="n clip">{[s.path.includes('/') ? s.path.slice(0, s.path.lastIndexOf('/')) : '', s.section].filter(Boolean).join(' · ')}</span>
+          </span>
+        </button>
+      ))}
+      {shown.length < m.sources.length && (
+        <button className="chat-action chat-sources-more" aria-expanded={false} onClick={() => setAll(true)}>
+          Show all {m.sources.length} <Icon name="chevronDown" size={12} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** A button that shows it worked: its own words turn to what was done, then back. */
+function useDone(): [string | null, (what: string) => void] {
+  const [done, setDone] = useState<string | null>(null);
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => setDone(null), 2500);
+    return () => clearTimeout(t);
+  }, [done]);
+  return [done, setDone];
+}
+
+/** Ways to have the last answer again, each asked as a question of its own. */
+const AGAIN: { label: string; ask: string }[] = [
+  { label: 'Shorter', ask: 'Say that again, shorter.' },
+  { label: 'More detail', ask: 'Say that again with more detail.' },
+  { label: 'As a list', ask: 'Say that again as a short list.' },
+  { label: 'In plainer words', ask: 'Say that again in plainer words.' },
+];
+
+/** What to do with an answer. Each press shows what it did. */
+function AnswerActions({ message, question, last, busy, tab, note, canEdit, notes, saveFolder, onAsk, onEdit, onNew }: { message: ChatMessage; question: string; last: boolean; busy: boolean; tab: TabState; note?: string; canEdit: boolean; notes: { path: string; title: string }[]; saveFolder?: string; onAsk(q: string): void; onEdit(): void; onNew(): void }) {
+  const [copied, setCopied] = useDone();
+  const [added, setAdded] = useDone();
+  const saved = message.savedAs && notes.some((n) => n.path === message.savedAs) ? message.savedAs : undefined;
+  const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => setCopied('Copied'), () => toast('Couldn’t copy that.'));
+  const addTo = async (find: () => Promise<string | null>) => {
+    try {
+      const path = await find();
+      if (!path) return;
+      const was = await docs.readThrough(path);
+      const r = await docs.writeThrough(path, `${was.trimEnd()}\n\n${message.content.trim()}\n`, 'assistant');
+      if (r && !r.ok) return toast(`“${A.titleOf(path)}” changed while adding, so nothing was added. Try again.`);
+      setAdded('Added');
+      toast(`Added to the end of “${A.titleOf(path)}”.`, { label: 'Open', run: () => A.openPath(path, { where: 'tab' }) });
+    } catch (err) {
+      showError(err);
+    }
+  };
+  const addMenu = (at: HTMLElement) =>
+    openMenu(at, [
+      { label: note ? `Into the note “${A.titleOf(note)}”` : 'Into the note you have open', icon: 'download', hint: 'At the cursor', disabled: !note, run: () => insertAnswerIntoNote(tab.id, message.content) },
+      { label: 'Today’s note', icon: 'sun', run: () => void addTo(() => window.nv.daily.open()) },
+      { label: 'Choose a note', icon: 'file', run: () => void addTo(async () => (await import('../components/FilesMove')).chooseNote('', 'Which note should this go in?')) },
+    ]);
+  const againMenu = (at: HTMLElement) =>
+    openMenu(at, [
+      { label: 'Ask again', icon: 'refresh', run: () => void retryChat(note) },
+      { label: 'Change my question', icon: 'pencil', run: onEdit },
+      { separator: true },
+      ...AGAIN.map((a): MenuItem => ({ label: a.label, run: () => onAsk(a.ask) })),
+    ]);
+  const moreMenu = (at: HTMLElement) =>
+    openMenu(at, [
+      { label: 'Copy without formatting', icon: 'copy', run: () => copy(plainWords(message.content)) },
+      { separator: true },
+      { label: 'New chat', icon: 'plus', run: onNew },
+      { label: 'Remove from this chat', icon: 'trash', danger: true, run: () => removeAnswer(message.id) },
+    ]);
+  return (
+    <>
+      <div className="chat-actions-row">
+        <button className={`chat-action btn${copied ? ' is-done' : ''}`} title="Copy" onClick={() => copy(message.content)}>
+          <Icon name={copied ? 'check' : 'copy'} size={13} /> {copied ?? 'Copy'}
+        </button>
+        <button
+          className={`chat-action btn${saved ? ' is-done' : ''}`}
+          title={saved ? `Saved as “${A.titleOf(saved)}”: open it` : 'Keep as a note of its own'}
+          disabled={!canEdit}
+          onClick={() => {
+            if (saved) return A.openPath(saved, { where: 'tab' });
+            void saveAnswerAsNote(message.content, question, notes, saveFolder).then((path) => path && markAnswer(message.id, { savedAs: path }));
+          }}
+        >
+          <Icon name={saved ? 'check' : 'filePlus'} size={13} /> {saved ? 'Saved' : 'Save as note'}
+        </button>
+        <button className={`chat-action btn${added ? ' is-done' : ''}`} title="Add it to a note you already have" aria-haspopup="menu" disabled={!canEdit} onClick={(e) => addMenu(e.currentTarget)}>
+          <Icon name={added ? 'check' : 'plus'} size={13} /> {added ?? 'Add to a note'}
+        </button>
+        {last && !busy && (
+          <button className="chat-action btn" title="Ask again, or another way" aria-haspopup="menu" onClick={(e) => againMenu(e.currentTarget)}>
+            <Icon name="refresh" size={13} /> Ask again
+          </button>
+        )}
+        <button className="chat-action btn chat-more" title="More" aria-label="More" aria-haspopup="menu" onClick={(e) => moreMenu(e.currentTarget)}>
+          <Icon name="more" size={14} />
+        </button>
+      </div>
+      {last && !busy && (
+        <div className="chat-next">
+          {AGAIN.slice(0, 2).map((a) => (
+            <button key={a.label} className="chat-chip" onClick={() => onAsk(a.ask)}>
+              {a.label}
+            </button>
+          ))}
+          {canEdit && (
+            <button className="chat-chip" onClick={() => onAsk('Turn your last answer into tasks. Show me the list first, before you add any.')}>
+              Make tasks
+            </button>
+          )}
+          <button className="chat-chip" onClick={onNew}>
+            <Icon name="plus" size={12} /> New chat
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -498,6 +743,33 @@ export function ChatPanel({ tab }: { tab: TabState }) {
     setPinnedTell(null);
     void sendChat(question, note, undefined, false, askedIn);
   };
+  // A follow-up pressed under an answer: asked at once, leaving alone whatever is half-typed or attached below.
+  const followUp = (q: string) => {
+    const from = chat.messages.findLast((m) => m.role === 'user');
+    stick.current = true;
+    if (from?.chosenFolder !== undefined) void askChosen(q, from.chosenFolder);
+    else void sendChat(q, note, [], false, splitAskScope(told, !!note) ?? undefined);
+  };
+  const newChat = () => {
+    clearChat();
+    setDraft('');
+    stick.current = true;
+    requestAnimationFrame(() => input.current?.focus());
+  };
+  const pastMenu = (at: HTMLElement) => {
+    const list = pastChats();
+    openMenu(at, [
+      { heading: 'Past chats' },
+      ...list.slice(0, 15).map((c): MenuItem => ({ label: c.title, icon: 'chat', hint: pastWhen(c.at), run: () => { openPastChat(c.id); setDraft(''); stick.current = true; } })),
+      { separator: true },
+      {
+        label: 'Clear past chats',
+        icon: 'trash',
+        danger: true,
+        run: () => void confirm('Clear past chats?', { message: 'The chats are deleted. Your notes stay as they are.', ok: 'Clear', danger: true }).then((yes) => yes && forgetPastChats()),
+      },
+    ]);
+  };
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
 
   const pickModel = (anchor: HTMLElement) => {
@@ -525,11 +797,6 @@ export function ChatPanel({ tab }: { tab: TabState }) {
     }
   };
 
-  const insertIntoNote = (text: string) => insertAnswerIntoNote(tab.id, text);
-  // Save as note from a chat answer lands in the folder in view (one product step 5 part 4); anywhere else new
-  // notes go where set. Nothing is ever kept without the person's press — the button is the only door.
-  const saveAsNote = (message: ChatMessage, question: string) => void saveAnswerAsNote(message.content, question, notes, splitSaveFolder(told, note) ?? undefined);
-
   const notReady = settings && !settings.ai.ready;
   // A request that landed before a connection was added (the panel hides Pack actions until one is) opens
   // once the panel can show it.
@@ -540,6 +807,10 @@ export function ChatPanel({ tab }: { tab: TabState }) {
       setPackActionsOpen(true);
     }
   }, [notReady, chat.packActionsRequest, packActionsOpen]);
+  // Ironleaf AI (the plans' built-in AI): its slim meter from 75%, Talk with Ironleaf, and once, without a plan, what
+  // the plans add.
+  const aiView = useIronleafAi();
+  const [talking, setTalking] = useState(false);
   // What to ask depends on where the person is: a project's page, the projects they keep, or a vault with none yet.
   const noteType = note ? notes.find((n) => n.path === note)?.props?.type : undefined;
   const hasProjects = notes.some((n) => isProjectProps(n.props));
@@ -615,9 +886,14 @@ export function ChatPanel({ tab }: { tab: TabState }) {
             </button>
           </div>
         )}
-        <button className="icon-button small" title="New chat" onClick={clearChat} disabled={!chat.messages.length}>
-          <Icon name="plus" size={14} />
-        </button>
+        <div className="chat-bar-tools">
+          <button className="icon-button small" title="Past chats" aria-label="Past chats" aria-haspopup="menu" onClick={(e) => pastMenu(e.currentTarget)} disabled={!pastChats().length}>
+            <Icon name="history" size={14} />
+          </button>
+          <button className="btn small chat-new" title="New chat" onClick={newChat} disabled={!chat.messages.length && !draft}>
+            <Icon name="plus" size={13} /> New chat
+          </button>
+        </div>
       </div>
       {/* A chat the panel cannot read (one product step 5 part 4): one plain line under the scope, always in
           view while it holds. The transcript never crossed, so asking is answered in the same words. */}
@@ -693,6 +969,7 @@ export function ChatPanel({ tab }: { tab: TabState }) {
             )}
           </details>
         )}
+        <OnShow.Provider value={tab.path}>
         {chat.messages.map((m, i) =>
           m.role === 'user' ? (
             <div key={m.id} className="chat-turn user">
@@ -731,47 +1008,30 @@ export function ChatPanel({ tab }: { tab: TabState }) {
               )}
               {!m.pending && m.content && (
                 <>
-                  {m.sources && m.sources.length > 0 && (
-                    <div className="chat-sources">
-                      <div className="glabel">
-                        From · {m.sources.length}
-                      </div>
-                      {m.sources.map((s) => (
-                        <button key={JSON.stringify([s.path, s.meetingDecision?.line])} className="srcrow chat-source-row" {...hoverProps(s.path)} onClick={(e) => s.meetingDecision ? void openMeetingPassage(s.path, 'decisions', s.meetingDecision, e.ctrlKey || e.metaKey ? 'tab' : 'current') : openInRoom(s.path, A.whereOf(e)) || A.openPath(s.path, { where: A.whereOf(e) })} title={s.path}>
-                          <span className="gtile xs slate">
-                            <Icon name={fileIcon(s.path)} size={13} />
-                          </span>
-                          {/* Two lines (5 Nov 2026, v8-vault-assistant: the title clipped mid-word beside its path):
-                              the title whole on the first, the folder and section smaller on the second. */}
-                          <span className="chat-source-text">
-                            <span className="clip chat-source-title">{s.title}</span>
-                            <span className="n clip">{[s.path.includes('/') ? s.path.slice(0, s.path.lastIndexOf('/')) : '', s.section].filter(Boolean).join(' · ')}</span>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="chat-actions-row">
-                    <button className="chat-action btn" title="Copy" onClick={() => void navigator.clipboard.writeText(m.content).then(() => toast('Copied.'), () => toast('Couldn’t copy that.'))}>
-                      <Icon name="copy" size={13} /> Copy
-                    </button>
-                    <button className="chat-action btn" title="Put into the open note at the cursor" disabled={!canEdit || !note} onClick={() => insertIntoNote(m.content)}>
-                      <Icon name="download" size={13} /> Into the note
-                    </button>
-                    <button className="chat-action btn" title="Keep as a note of its own" disabled={!canEdit} onClick={() => void saveAsNote(m, priorUserText(chat.messages, i) || 'Answer')}>
-                      <Icon name="filePlus" size={13} /> Save as note
-                    </button>
-                    {i === chat.messages.length - 1 && !busy && (
-                      <button className="chat-action" title="Ask again" onClick={() => void retryChat(note)}>
-                        <Icon name="refresh" size={13} />
-                      </button>
-                    )}
-                  </div>
+                  <Sources message={m} />
+                  <AnswerActions
+                    message={m}
+                    question={priorUserText(chat.messages, i) || 'Answer'}
+                    last={i === chat.messages.length - 1}
+                    busy={busy}
+                    tab={tab}
+                    note={note}
+                    canEdit={canEdit}
+                    notes={notes}
+                    saveFolder={splitSaveFolder(told, note) ?? undefined}
+                    onAsk={followUp}
+                    onEdit={() => {
+                      setDraft(priorUserText(chat.messages, i) || '');
+                      input.current?.focus();
+                    }}
+                    onNew={newChat}
+                  />
                 </>
               )}
             </div>
           ),
         )}
+        </OnShow.Provider>
       </div>
       {chat.folders.length > 0 && (
         <div className="chat-folders">
@@ -800,6 +1060,8 @@ export function ChatPanel({ tab }: { tab: TabState }) {
           ))}
         </div>
       )}
+      {talking && aiCan(aiView, 'live') ? <TalkPanel onClose={() => setTalking(false)} /> : <SlimMeter view={aiView} where="assistant" />}
+      {!aiReady(aiView) && <PlansNote place="assistant" compact />}
       {picturesUnseen && <div className="chat-attach-note">This model can’t see pictures, only their names. Choose one that can from the model button below.</div>}
       <div className="chat-input">
         <input
@@ -892,6 +1154,12 @@ export function ChatPanel({ tab }: { tab: TabState }) {
           <span>{chatModelWords(view)}</span>
           <Icon name="chevronDown" size={12} />
         </button>
+        {aiCan(aiView, 'live') && (
+          <button className={`chat-model chat-talk${talking ? ' is-on' : ''}`} title="Talk with Ironleaf, out loud" aria-pressed={talking} onClick={() => setTalking((v) => !v)}>
+            <Icon name="mic" size={14} />
+            <span>Talk</span>
+          </button>
+        )}
       </div>
     </div>
   );

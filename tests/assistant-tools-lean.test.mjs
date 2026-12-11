@@ -218,3 +218,121 @@ test('a bank import with no named local file prepares a file chooser', async () 
   assert.equal(result.wrote, undefined);
   assert.deepEqual(t.steps.at(-1).packAction, { name: def.name, args: { account: 'Everyday' } });
 });
+
+// Ironleaf AI (11 Dec 2026): the person pays for what is sent, so a question is sent what most questions need and a
+// bigger job opens its own tools (with how it is done). Every other model keeps the whole everyday set.
+const lean = (host = {}) => Object.assign(tools({ catalogue: fakeCatalogue(), web: {}, memory: {}, ...host }), { lean: [] });
+
+test('Ironleaf AI: a question is sent the few tools most questions need', () => {
+  const t = lean();
+  const offered = t.offeredTools();
+  for (const name of ['search_notes', 'read_note', 'edit_note', 'set_reminder', 'today_get', 'web_search', 'remember', 'more_tools']) assert.ok(names(offered).includes(name), name);
+  for (const name of ['save_project', 'office_make', 'edit_project_file']) assert.ok(!names(offered).includes(name), `${name} waits`);
+  const chars = JSON.stringify(offered).length;
+  assert.ok(chars <= 24000, `${chars} chars sent (budget 24000)`);
+  assert.deepEqual(M.LEAN_MORE.parameters.required, ['job']);
+});
+
+test('Ironleaf AI: opening a job adds its tools at the end, says how it is done, and only once', async () => {
+  const t = lean();
+  M.agentSystem('Ironleaf AI', 'today', null, [], '', '', null, '', t.lean);
+  const before = names(t.offeredTools());
+  const opened = await t.run({ id: '1', name: 'more_tools', arguments: '{"job":"documents"}' });
+  assert.match(opened.text, /office_make/);
+  assert.match(opened.text, /How it is done:[\s\S]*office_make makes it at once/);
+  const after = names(t.offeredTools());
+  assert.deepEqual(after.slice(0, before.length), before, 'the opening never moves');
+  assert.ok(after.includes('design_document') && !after.includes('save_project'));
+  await t.run({ id: '2', name: 'more_tools', arguments: '{"job":"everything"}' });
+  assert.ok(names(t.offeredTools()).includes('canvas_create') && names(t.offeredTools()).includes('save_project'));
+});
+
+test('Ironleaf AI: every everyday tool is sent at once or by a named job, and every job opens something', () => {
+  const t = tools({ catalogue: fakeCatalogue([...M.catalogueFor('side')]), web: {}, memory: {} });
+  const named = new Set([...M.LEAN_CORE, 'more_tools', ...Object.values(M.LEAN_GROUPS).flatMap((g) => g.tools)]);
+  assert.deepEqual(names(t.offeredTools()).filter((n) => !named.has(n)), []);
+  const all = new Set([...names(t.offeredTools()), 'find_pack_actions']);
+  assert.deepEqual([...named].filter((n) => !all.has(n)), [], 'no name is mistyped');
+  for (const [g, { what }] of Object.entries(M.LEAN_GROUPS)) assert.ok(M.LEAN_MORE.description.includes(`${g}: ${what}`));
+});
+
+test('Ironleaf AI: approval mode and the web switch still hold, jobs included', async () => {
+  const t = lean({ catalogue: fakeCatalogue(sideSpecs().filter((x) => x.readOnly)), webSearchOff: () => true });
+  await t.run({ id: '1', name: 'more_tools', arguments: '{"job":"boards"}' });
+  const offered = names(t.offeredTools());
+  assert.ok(offered.includes('canvas_get') && !offered.includes('canvas_create') && !offered.includes('web_search'));
+});
+
+test('Ironleaf AI: the instructions open the same for every question, with what changes last', () => {
+  const a = M.agentSystem('Ironleaf AI', 'Thursday', null, [], '', '', null, '', []);
+  const b = M.agentSystem('Ironleaf AI', 'Friday', 'Hub', ['C:\\Work'], 'The open note is a project.', 'Person', null, 'Skills', []);
+  assert.equal(a.slice(0, a.indexOf('Today is')), b.slice(0, b.indexOf('Today is')));
+  for (const w of ['Today is Friday', '"Hub" open', 'C:\\Work', 'The open note is a project.', 'Person', 'Skills']) assert.ok(b.includes(w), w);
+  const full = M.agentSystem('Ironleaf AI', 'Friday', null, []);
+  assert.ok(a.length < full.length * 0.65);
+});
+
+test('Ironleaf AI: a request that plainly names its job has the tools from the start; a question doesn’t', () => {
+  const offered = (words) => {
+    const t = lean();
+    M.agentSystem('Ironleaf AI', 'today', null, [], '', '', null, '', t.lean);
+    const how = t.openFor(words);
+    return { how, names: names(t.offeredTools()) };
+  };
+  const project = offered('Set up a new project called Deck repair');
+  assert.ok(project.names.includes('save_project') && /save_project/.test(project.how));
+  assert.ok(offered('Write a one page Word document about the shed').names.includes('office_make'));
+  assert.ok(offered('Clear it out and keep it as a template').names.includes('make_template'));
+  for (const q of ['What is on today?', 'What did I decide about the shed?', 'Remind me on Friday to order flour', 'What is next on the Garden project?', 'Add "buy a padlock" as a next step in the Garden shed project']) assert.equal(offered(q).how, '', q);
+  assert.equal(tools({ catalogue: fakeCatalogue() }).openFor('Set up a new project'), '', 'other models: nothing changes');
+});
+
+test('Ironleaf AI: a request to do something is told from a question', () => {
+  for (const w of ['Remind me on Friday to order flour', 'Can you make a note about the fridge?', 'ok, add it to the list', 'Please turn this into a PDF', 'Thanks, and move it to Home', 'I like my coffee with oat milk', 'Set up a project called Fence']) assert.ok(M.asksForJob(w), w);
+  for (const w of ['What is on today?', 'When did we make the deck?', 'How do I word an email?', 'Who set the date?', 'hello', 'Did Sam remember the keys?', 'Summarise the plumber note']) assert.ok(!M.asksForJob(w), w);
+  for (const w of ['I’ve added it.', 'Done.', 'I have set a reminder.', 'I’ll remind you on Friday.']) assert.ok(M.claimsWork(w), w);
+  for (const w of ['The deck is done.', 'You set it for Friday in [[Deck]].', 'May 2027, from [[Kitchen]].']) assert.ok(!M.claimsWork(w), w);
+  for (const w of ['I don’t have that in your notes.', 'There is no mention of a dentist.', 'I couldn’t find it.']) assert.ok(M.saysNotFound(w), w);
+  for (const w of ['The council number is KX-2047.', 'We chose Harbour, not Northside.']) assert.ok(!M.saysNotFound(w), w);
+});
+
+test('Ironleaf AI: a question going round in circles stops, and still answers', async () => {
+  const t = lean();
+  let n = 0;
+  const run = await M.runAgent({ messages: [{ role: 'user', text: 'How many projects?' }], tools: t, limits: M.leanLimits('How many projects?'), signal: new AbortController().signal, onText: () => {}, onStep: () => {},
+    stream: async (msgs, onText, o) => {
+      n++;
+      if (o?.tools === false) return { text: 'Two projects.', stopReason: 'stop' };
+      return { text: '', stopReason: 'stop', toolCalls: [{ id: String(n), name: 'projects_list', arguments: JSON.stringify({ try: n }) }] };
+    } });
+  assert.equal(run.text, 'Two projects.');
+  assert.ok(n <= 9, `${n} trips`);
+  assert.ok(M.leanLimits('Set up three projects').steps >= 30, 'a real job has room');
+});
+
+test('a dashboard change runs straight away, never as a review, and its step says which', async () => {
+  const spec = sideSpecs().find((tool) => tool.name === 'canvas_add');
+  const seen = [];
+  const file = { kind: 'file-edited', path: 'Dashboards/Oven.canvas', before: '{}', after: '{"nodes":[]}' };
+  const t = tools({ catalogue: { specs: () => [spec], call: async (name, args) => { seen.push([name, args]); return { text: 'ok', changed: [], vaultFile: { file, library: '/test-library' } }; } }, suggest: { on: () => true, pending: () => undefined, offer: () => 0 } });
+  const answer = await t.run({ id: '1', name: 'canvas_add', arguments: '{"canvas":"Dashboards/Oven.canvas","cards":[]}' });
+  assert.equal(answer.wrote, true);
+  assert.equal(seen.length, 1);
+  assert.equal(t.steps.at(-1).words, 'Added to “Oven”');
+  assert.equal(t.changes.length, 1);
+});
+
+test('an answer that says it is done when nothing was is sent back once', async () => {
+  const run = async (asked, texts) => {
+    const t = tools({ catalogue: fakeCatalogue(sideSpecs()) });
+    const told = [];
+    const r = await M.runAgent({ asked, messages: [{ role: 'user', text: asked }], tools: t, signal: new AbortController().signal, onText: () => {}, onStep: () => {},
+      stream: async (msgs) => { told.push(msgs.at(-1).text); return { text: texts.shift(), stopReason: 'stop' }; } });
+    return { r, told };
+  };
+  const job = await run('make the dashboard better', ['I’ve enhanced the dashboard with more detail.', 'That isn’t done: I couldn’t open the dashboard.']);
+  assert.match(job.told[1], /nothing has been made or changed/);
+  assert.match(job.r.text, /isn’t done/);
+  const question = await run('what did you change?', ['I’ve added two cards to it.']);
+  assert.equal(question.told.length, 1, 'a question about earlier work is left alone');
+});

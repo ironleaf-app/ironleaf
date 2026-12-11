@@ -282,6 +282,12 @@ export { changeWords, describeChangedList } from './search-ask-87';
 const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
 const shortName = (v: string): string => (v.split('/').pop() ?? v).replace(/\.md$/i, '');
 
+/** What a dashboard or canvas tool did, in a word. */
+const BOARD_STEP: Record<string, string> = {
+  dashboard_create: 'Made', canvas_create: 'Made', dashboard_add_sources: 'Added to', canvas_add: 'Added to',
+  canvas_change: 'Changed', canvas_remove: 'Took cards off', dashboard_configure_actions: 'Changed', canvas_get: 'Looked at',
+};
+
 /** A served view, chart or dashboard call's thing, by the tool's name (seams O6). */
 const SERVED_THING: Record<string, { one: string; many: string }> = {
   neuralvault_view: { one: 'view', many: 'views' },
@@ -309,6 +315,12 @@ const ACTION_VERB: Record<string, 'made' | 'changed' | 'removed' | 'looked'> = {
  *  steps them; reads lead with "Looked at"; writes keep their verb. No "in Ironleaf" tail: each side's own steps
  *  never stamp where they ran. Unknown tools and actions keep the title words. */
 export function servedStepWords(served: Pick<ServedTool, 'title' | 'readOnly'> & { name?: string }, args: Record<string, unknown>): string {
+  if (served.name === 'skill_use') return `Read up on ${text(args.name, 60).trim().replace(/[-_]+/g, ' ') || 'how to do it'}`;
+  const board = served.name ? BOARD_STEP[served.name] : undefined;
+  if (board) {
+    const called = shortName(text(args.name ?? args.canvas ?? args.path, 160).trim()).replace(/\.canvas$/i, '');
+    return called ? `${board} “${called}”` : `${board} a ${served.name!.startsWith('dash') ? 'dashboard' : 'canvas'}`;
+  }
   const title = text(served.title, 80).trim() || 'the vault';
   const lower = title.charAt(0).toLowerCase() + title.slice(1);
   const project = text(args.project, 80).trim();

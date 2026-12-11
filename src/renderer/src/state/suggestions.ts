@@ -182,6 +182,18 @@ export function keepAllSuggestions(path: string): void {
   settle(path);
 }
 
+/** Every change kept from the chat's card, whether or not the note is open: its words are loaded first, since a change
+ *  can only go into a note that is loaded. Answers how many are left (out of date, so only to discard). */
+export async function keepAllFromChat(path: string): Promise<number> {
+  await docs.acquire(path);
+  try {
+    keepAllSuggestions(path);
+    return waiting.get(path)?.hunks.length ?? 0;
+  } finally {
+    docs.release(path);
+  }
+}
+
 /** Every change discarded: the note stays exactly as it is. */
 export function discardAllSuggestions(path: string): void {
   if (!waiting.has(path)) return;

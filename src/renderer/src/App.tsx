@@ -3,15 +3,18 @@
 // status line when it's switched on, and the windows that open over it. Keys run the commands in state/commands.ts; the look follows Settings › Appearance.
 
 import { PeekHost } from './components/Peek';
+import { startIronleafAi } from './lib/ironleafAi';
 import { ImportsStrip } from './components/ImportsStrip';
 import { ReviewCards } from './components/ReviewCards';
 import { DashboardStudio } from './components/DashboardStudio';
 import { DashboardActionDialog } from './components/DashboardActionDialog';
 import { StarterPicker } from './components/StarterPicker';
+import { BizSetupPicker } from './components/BizSetupPicker';
 import { bringFrom } from './components/FirstRun';
 import { PublishDialog } from './components/PublishDialog';
 import { DesignDialog } from './components/DesignDialog';
 import { RecordingPill } from './components/RecordingPill';
+import { DictationBar, PushToTalkListener } from './components/DictationBar';
 import { FocusTimer } from './components/tasks/FocusTimer';
 import { TaskDialogs } from './components/tasks/TaskDialogs';
 import { LEAF_ACCENT, LEAF_ACCENT_DARK, shows } from '../../shared/prefs';
@@ -20,6 +23,7 @@ import { setLineBreaks } from './lib/markdownRender';
 import { SETTINGS_REVEAL } from './lib/settingsSearch';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DialogHost } from './components/Dialogs';
+import { WhiteboardDialogHost } from './views/canvas/whiteboard/newWhiteboard';
 import { FormulaEditorHost } from './views/saved/FormulaEditor';
 import { RollupEditorHost } from './views/saved/RollupEditor';
 import { RecordFormulaEditorHost } from './views/workspace/RecordFormulaEditor';
@@ -240,6 +244,7 @@ function ModalLayer({ modal }: { modal: Modal }) {
       {m.kind === 'dashboard' && <DashboardStudio initialFile={m.initialFile} target={m.target} onClose={closeModal} />}
       {modal?.kind === 'dashboard-action' && <DashboardActionDialog request={modal.request} onClose={closeModal} />}
       {m.kind === 'starter-picker' && <StarterPicker template={m.template} onClose={closeModal} />}
+      {m.kind === 'biz-setup' && <BizSetupPicker setup={m.setup} onClose={closeModal} />}
       {m.kind === 'publish' && <PublishDialog siteId={m.siteId} source={m.source} onClose={closeModal} />}
       {m.kind === 'move-vault' && <MoveVaultDialog onClose={() => (m.from === 'settings' ? openModal({ kind: 'settings', section: 'files' }) : closeModal())} />}
       {m.kind === 'names' && <NamesDialog onClose={closeModal} />}
@@ -459,11 +464,17 @@ export function App() {
       setWorkspace((ws) => W.closeTab(ws, id));
     });
     const offModels = api.on.modelsChanged(() => void loadSettings());
+    // Ironleaf AI's view, followed from the start so its warnings (75, 90, 100 per cent) show once wherever you are.
+    startIronleafAi();
     // Ctrl + plus or minus stepped the interface size (the main side took the keys): Settings shows the new size.
     const offSettings = api.on.settingsChanged((next) => setState({ settings: next }));
     // A Windows notice from an AI agent's request was clicked, or the former host app opened Settings › AI
     // agents.
     const offAgents = api.on.agentsShow((section, row) => {
+      if (section === 'teams') {
+        A.openTeam(row === 'Join a team' ? 'join' : row === 'Start a team' ? 'start' : undefined);
+        return;
+      }
       // A door from the former host app names its row from the id (4 Nov 2026, the 14 doors); an explicitly named
       // row wins.
       const door = section && !row ? SETTINGS_REVEAL[section] : undefined;
@@ -703,6 +714,7 @@ export function App() {
           recent={settings?.recentVaults ?? []}
           onPick={() => void api.vault.pick().then((info) => info && openLibrary(info)).catch((err) => setFailed(errorMessage(err)))}
           onOpenRecent={(p) => void api.vault.open(p).then(openLibrary).catch((err) => setFailed(errorMessage(err)))}
+          onTeams={() => void api.vault.library().then(openLibrary).then(() => deferNav(() => A.openTeam())).catch((err) => setFailed(errorMessage(err)))}
           onDemo={() => void api.vault.demo().then(openLibrary).catch((err) => setFailed(errorMessage(err)))}
           onBring={(app) => {
             // 3.1: a Markdown vault is already a folder of notes, so it opens where it is; every other app comes in
@@ -749,6 +761,9 @@ export function App() {
         {/* The weekly review is offered on Today and Projects, never as a corner pop-up (8.0, 29 Oct 2026: nothing pops up uninvited). */}
         {/* A meeting still being recorded while its note is out of sight (state/recorder.ts). */}
         <RecordingPill />
+        {/* Live dictation floating bar and optional Tidy step (components/DictationBar.tsx). */}
+        <DictationBar />
+        <PushToTalkListener />
         {/* 3.1: a focus timer on a task (components/tasks/FocusTimer.tsx). */}
         <FocusTimer />
         <TaskDialogs />
@@ -765,6 +780,7 @@ export function App() {
       <MenuHost />
       <EditMenuHost />
       <DialogHost />
+      <WhiteboardDialogHost />
       <FormulaEditorHost />
       <RollupEditorHost />
       <RecordFormulaEditorHost />

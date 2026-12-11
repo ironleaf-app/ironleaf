@@ -16,6 +16,7 @@ import { DAY_PHRASE, readDay } from './days';
 import { isBoxDone } from './finished';
 import { isIsoDay, isoOf, isStaleDay, readTaskDue, splitDueMarks, stripDueMarks, taskKey, weekOf } from './hub';
 import { TASK_LINE, trackFence, type Fence } from './markdown';
+import { extractAtMentions } from './today-count';
 import { isProjectProps, parseProject } from './project-file';
 import { readClockTime } from './clock';
 import { formatMark, parseReminderLine } from './reminders';
@@ -640,7 +641,8 @@ const TAIL_KEEP = /#[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*|🔺|⏫|🔼|�
 export function setTaskWho(line: string, who: string, ref: Date = new Date()): string {
   const rest = taskEditableRest(line, ref);
   if (rest === null) return line;
-  const { title, tail } = splitTaskRest(rest);
+  const { title: rawTitle, tail } = splitTaskRest(rest);
+  const title = extractAtMentions(rawTitle).title;
   const parts = tail
     .replace(/^\s+[—–]\s+/, '')
     .split(/\s+·\s+/)
@@ -656,6 +658,16 @@ export function setTaskWho(line: string, who: string, ref: Date = new Date()): s
     return setTaskRest(line, `${title} — ${segments}`, ref);
   }
   return setTaskRest(line, kept.length ? `${title} ${kept.join(' ')}` : title, ref);
+}
+
+/** Set or clear a task's priority mark on its line (highest/high/medium/low/lowest, or null to clear). */
+export function setTaskPriority(line: string, priority: Priority | null, ref: Date = new Date()): string {
+  const rest = taskEditableRest(line, ref);
+  if (rest === null) return line;
+  const stripped = rest.replace(/\s*(?:🔺|⏫|🔼|🔽|⏬)\uFE0F?/gu, '').replace(/\s{2,}/g, ' ').trim();
+  if (!stripped) return line;
+  const mark = priority ? PRIORITY_MARKS.find(([, p]) => p === priority)?.[0] : '';
+  return setTaskRest(line, mark ? `${stripped} ${mark}` : stripped, ref);
 }
 
 /** A meeting action as a task line in its note (10.0 item 19: one tap into Tasks): "- [ ] Send the quote — Sam

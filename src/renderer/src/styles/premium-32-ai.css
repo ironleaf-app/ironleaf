@@ -1,0 +1,416 @@
+/* Ironleaf AI (the plans' built-in AI and voice, 10 Dec 2026): the meter in Settings › Account and plan, its slim line
+   in the assistant and voice panels, the plans' quiet note, the Ironleaf AI connection in Settings › AI and Talk with
+   Ironleaf. Loaded before kit.css (main.tsx); every rule under .app, on the tokens: role tones from palettes.css,
+   type, radii and spacing from the scale. */
+
+/* ── The meter ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+.app .ila-meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border-soft, var(--border));
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+  container-type: inline-size;
+}
+.app .ila-meter h3,
+.app .settings-body .ila-meter h3 {
+  margin: 0;
+  font-size: var(--fs-card);
+  line-height: 1.2;
+}
+.app .settings-body .ila-meter h3::before {
+  display: none;
+}
+.app .ila-meter h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.app .ila-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app .ila-title > svg { color: var(--accent); }
+.app .ila-plan-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-2);
+  background: var(--accent-soft);
+  color: var(--accent-ink, var(--accent));
+  font-size: var(--fs-caption);
+  font-weight: 650;
+}
+.app .ila-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app .ila-pct {
+  margin-left: auto;
+  font-size: var(--fs-small);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.app .ila-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.app .ila-plain {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.app .ila-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-1) 0;
+}
+@container (max-width: 30rem) {
+  .app .ila-summary-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.app .ila-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-soft, var(--border));
+  border-radius: var(--r-3);
+  background: var(--bg-soft);
+}
+.app .ila-stat strong {
+  font-size: var(--fs-section);
+  font-weight: 650;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.app .ila-stat span {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+.app .ila-lane {
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-2);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--tone-late);
+  background: color-mix(in oklab, var(--tone-late) 12%, transparent);
+}
+
+.app .ila-bar {
+  position: relative;
+  height: 0.625rem;
+  border-radius: var(--r-2);
+  background: var(--bg-sunken, var(--bg-soft));
+  overflow: hidden;
+}
+.app .ila-bar.is-slim {
+  height: 0.3125rem;
+  flex: 0 0 5rem;
+}
+.app .ila-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--ila-used, 0%);
+  border-radius: inherit;
+  background: var(--tone-ok);
+  transition: width .4s ease;
+}
+.app .ila-bar[data-tone='due'] .ila-fill { background: var(--tone-due); }
+.app .ila-bar[data-tone='late'] .ila-fill { background: var(--tone-late); }
+
+.app .ila-words {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.app .ila-note {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.app .ila-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: var(--space-5);
+  margin-top: var(--space-2);
+}
+@container (max-width: 38rem) {
+  .app .ila-cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+}
+.app .ila-eq table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+.app .ila-eq th,
+.app .ila-eq td {
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  text-align: left;
+  border-bottom: 1px solid var(--border-soft, var(--border));
+}
+.app .ila-eq thead th {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-faint);
+}
+.app .ila-eq tbody th {
+  font-weight: 450;
+  color: var(--text);
+}
+.app .ila-eq thead th:last-child,
+.app .ila-eq td:last-child { text-align: right; padding-right: 0; }
+.app .ila-eq td { color: var(--text-muted); white-space: nowrap; }
+.app .ila-eq td:last-child { color: var(--text-strong); font-weight: 600; }
+.app .ila-eq tbody tr:last-child > * { border-bottom: 0; }
+
+.app .ila-recent ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+}
+.app .ila-recent li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 3.5rem;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border-soft, var(--border));
+}
+.app .ila-recent li:last-child { border-bottom: 0; }
+.app .ila-r-when { color: var(--text-faint); }
+.app .ila-r-cost {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.app .ila-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-soft, var(--border));
+}
+.app .ila-actions .acct-quiet { flex: 1 1 18rem; }
+
+/* ── The slim line (assistant, voice) ──────────────────────────────────────────────────────────────────────────── */
+.app .ila-slim {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-3) var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--r-3);
+  background: var(--bg-soft);
+  font-size: var(--fs-caption);
+}
+.app .ila-slim-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-wrap: pretty;
+}
+.app .ila-slim-words:hover { color: var(--text-strong); }
+.app .ila-talk .ila-slim { margin: 0; }
+/* In the narrow Talk card the bar sits above the words, so the words are never cut short. */
+.app .ila-talk .ila-slim { flex-wrap: wrap; }
+.app .ila-talk .ila-slim .ila-bar.is-slim { flex: 1 0 100%; }
+
+/* ── What the plans add (without a plan, once) ─────────────────────────────────────────────────────────────────── */
+.app .ila-plans {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--r-3);
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+.app .ila-plans > svg { flex: none; margin-top: var(--space-0); color: var(--accent); }
+.app .ila-plans-body { flex: 1 1 auto; min-width: 0; }
+.app .ila-plans p { margin: 0; }
+.app .ila-plans-link { display: inline-flex; align-items: center; gap: var(--space-1); margin-top: var(--space-1); white-space: nowrap; }
+.app .ila-plans.is-compact { margin: 0 var(--space-3) var(--space-2); padding: var(--space-2) var(--space-3); font-size: var(--fs-caption); }
+.app .ila-plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.app .ila-plan-row .ila-plans-link { margin-top: 0; }
+.app .ila-plan-row.is-compact { gap: var(--space-1) var(--space-2); }
+/* Settings › Account: the plans take the offers' whole first row, so the choice reads as one line. */
+.app .acct-offer.is-plans { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-2) var(--space-4); }
+.app .acct-offer.is-plans p { flex: 1 1 16rem; }
+.app .acct-offer.is-plans .ila-plan-row { margin-top: 0; }
+.app .ila-plan-price { color: var(--text-faint); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+
+/* ── Ironleaf AI among the connections ─────────────────────────────────────────────────────────────────────────── */
+.app .ila-conn {
+  border-color: color-mix(in oklab, var(--accent) 35%, var(--border));
+  background: color-mix(in oklab, var(--accent) 5%, var(--bg-raised));
+}
+.app .ila-conn .ai-conn-name { display: inline-flex; align-items: center; gap: var(--space-1); }
+.app .ila-conn .ai-conn-name > svg { color: var(--accent); }
+.app .ai-conn-body.ila-conn-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app .ai-readaloud-select {
+  width: auto;
+  min-width: 17rem;
+}
+.app .ila-conn-body > .hint { margin: 0; }
+.app .ila-conn-usage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-soft, var(--border));
+}
+.app .ila-conn-meter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--fs-small);
+}
+.app .ila-conn-plain {
+  color: var(--text-strong);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.app .ila-conn-meter { margin: 0; font-size: var(--fs-small); }
+.app .key-state.key-account { color: var(--tone-ok); }
+
+/* ── Talk with Ironleaf ────────────────────────────────────────────────────────────────────────────────────────── */
+.app .chat-talk.is-on { color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.app .ila-talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0 var(--space-3) var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--accent) 30%, var(--border));
+  border-radius: var(--r-4);
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, var(--accent) 10%, transparent) 0%, transparent 70%),
+    var(--bg-raised);
+  box-shadow: var(--card-31-shadow);
+}
+.app .ila-talk:focus { outline: none; }
+.app .ila-talk-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app .ila-talk-head > svg { color: var(--accent); }
+.app .ila-talk-head h3 { margin: 0; font-size: var(--fs-md); font-weight: 650; }
+.app .ila-talk-head .icon-button { margin-left: auto; }
+.app .ila-talk-clock {
+  margin-left: auto;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+.app .ila-talk-clock + .icon-button { margin-left: 0; }
+.app .ila-talk-of { font-weight: 400; color: var(--text-faint); }
+.app .ila-talk-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+.app .ila-orb {
+  --ila-level: 0;
+  display: grid;
+  place-items: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  border: 0;
+  border-radius: 50%;
+  color: var(--on-primary);
+  background: radial-gradient(circle at 35% 30%, color-mix(in oklab, var(--accent) 70%, var(--on-primary)) 0%, var(--accent) 60%);
+  box-shadow: var(--card-31-shadow);
+  cursor: pointer;
+  transition: transform .15s ease;
+  touch-action: none;
+  position: relative;
+  isolation: isolate;
+}
+/* The ring grows with the voice heard. */
+.app .ila-orb::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--ila-level) * -1.25rem);
+  z-index: -1;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+  transition: inset .12s linear;
+}
+.app .ila-orb:hover { transform: scale(1.03); }
+.app .ila-orb:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.app .ila-orb[data-held] { transform: scale(.96); }
+.app .ila-talk[data-phase='speaking'] .ila-orb { animation: ila-speak var(--nv-pulse) ease-in-out infinite; }
+.app .ila-talk[data-phase='connecting'] .ila-orb { opacity: .7; cursor: progress; }
+@keyframes ila-speak {
+  50% { transform: scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .ila-talk[data-phase='speaking'] .ila-orb { animation: none; }
+}
+.app .ila-talk-status {
+  margin: 0;
+  max-width: 26rem;
+  text-align: center;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+.app .ila-talk-modes { align-self: center; }
+.app .ila-talk-notice,
+.app .ila-talk-problem {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-3);
+  font-size: var(--fs-small);
+}
+.app .ila-talk-notice { color: var(--text); background: color-mix(in oklab, var(--tone-due) 14%, transparent); }
+.app .ila-talk-problem { color: var(--text); background: color-mix(in oklab, var(--tone-late) 12%, transparent); }
+.app .ila-talk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.app .ila-talk-foot .button { display: inline-flex; align-items: center; gap: var(--space-1); }
+.app .ila-talk-quiet { font-size: var(--fs-caption); color: var(--text-faint); }

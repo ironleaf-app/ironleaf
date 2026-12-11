@@ -91,18 +91,23 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'fold-area', group: 'organise', title: 'Move an area into another', words: 'Fold one area into another, every file and link moved, with one Undo after.', target: cmd('fold-area') },
   { id: 'people-page', group: 'organise', title: 'People and organisations', words: 'Everyone you know, with what connects to them.', target: cmd('people') },
   { id: 'canvases', group: 'organise', title: 'Canvases', words: 'Lay notes and ideas out on a free canvas.', target: cmd('new-canvas') },
+  { id: 'whiteboards', group: 'organise', title: 'Whiteboards', words: 'Sketch with sticky notes, shapes, tables, frames, dot voting and a timer, then present or save as PNG, SVG or PDF.', target: cmd('new-whiteboard') },
   { id: 'relations', group: 'organise', title: 'Relations between notes', words: 'See how the open note connects to everything else.', target: cmd('local-graph') },
   { id: 'backlinks', group: 'organise', title: 'Backlinks', words: 'Every note that links here, listed beside it.', target: cmd('backlinks') },
   { id: 'outgoing', group: 'organise', title: 'Outgoing links', words: 'Everything this note points to, in one list.', target: cmd('outgoing') },
   { id: 'bookmarks-page', group: 'organise', title: 'Bookmarks', words: 'Pin notes, folders and searches where you can reach them.', target: cmd('bookmarks') },
   { id: 'assets-page', group: 'organise', title: 'Files and assets', words: 'Logos, pictures and files, kept once and reused.', target: cmd('assets') },
   { id: 'starters', group: 'organise', title: 'Starter templates', words: 'A CRM, habits, reading and seven more, each in one click.', target: cmd('starter-template') },
+  { id: 'business-setups', group: 'organise', title: 'Set up for a business', words: 'Start with ready-made folders, templates, boards and checklists for nine kinds of business, with one Undo after.', target: cmd('business-setup') },
+  { id: 'start-team', group: 'organise', title: 'Work as a team', words: 'Invite people by email, share encrypted spaces next to your own notes, and edit the same note together.', target: cmd('start-team') },
+  { id: 'join-team', group: 'organise', title: 'Join a team', words: 'Paste the invite link a colleague sent you and the spaces they share appear beside your notes.', target: cmd('join-team') },
   { id: 'weekly-tidy', group: 'organise', title: 'Weekly tidy', words: 'One tidy list a week. Duplicates merged, broken links fixed, empty notes binned, each with Undo.', target: cmd('weekly-tidy') },
   // Views and databases
   { id: 'dashboard-library', group: 'views', title: 'Dashboards', words: 'Find a saved dashboard and reopen its canvas.', target: cmd('dashboards') },
-  { id: 'dashboard-builder', group: 'views', title: 'Build a dashboard', words: 'Compose a briefing, comparison or sequence from projects, notes, pack summaries, budgets, folders and tags. Open the same board as a dashboard or editable canvas.', target: cmd('build-dashboard') },
+  { id: 'dashboard-builder', group: 'views', title: 'Build a dashboard', words: 'Compose live widget dashboards for tasks, projects, budgets and notes, with filters, drill-downs and full-screen show mode.', target: cmd('build-dashboard') },
   { id: 'tables-view', group: 'views', title: 'Table views', words: 'Notes as a table by their properties, with sums.', target: cmd('new-view') },
   { id: 'boards-view', group: 'views', title: 'Board views', words: 'Drag notes between columns; the note keeps the move.', target: cmd('new-view-board') },
+  { id: 'kanban-boards', group: 'views', title: 'Kanban boards', words: 'Move notes across columns and swimlanes, set column limits, filter cards and save presets.', target: cmd('new-board') },
   { id: 'calendars-view', group: 'views', title: 'Calendar views', words: 'Notes on a month grid by the day they hold.', target: cmd('new-view-calendar') },
   { id: 'cards-view', group: 'views', title: 'Cards and lists', words: 'The same notes as cards or a plain list.', target: cmd('new-view-cards') },
   { id: 'formulas', group: 'views', title: 'Formulas in views', words: 'New columns worked out from other properties.', target: cmd('new-view') },
@@ -152,6 +157,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'capture-to', group: 'capture', title: 'Capture to a project', words: 'Straight into a project’s log, the Inbox or a note.', target: cmd('capture-to') },
   { id: 'inbox-page', group: 'capture', title: 'Inbox', words: 'Captures waiting to be filed, each in one click.', target: cmd('inbox') },
   { id: 'dictate', group: 'capture', title: 'Dictation', words: 'Speak and the words land where the cursor is.', target: cmd('dictate') },
+  { id: 'read-aloud', group: 'capture', title: 'Read aloud', words: 'A note, or the words you select, read out in a natural voice (or this PC’s own).', target: cmd('read-aloud') },
   /* wave C */
   { id: 'voice-note', group: 'capture', title: 'Voice notes', words: 'Record while you type; each line marks its moment to play back.', target: cmd('voice-note') },
   { id: 'pop-out', group: 'write', title: 'Pop-out windows', words: 'Any note or page in its own window, back after a restart.', target: cmd('pop-out') },
@@ -266,13 +272,15 @@ export function searchAbilities(query: string): Ability[] {
 export const NON_FEATURE_COMMANDS: string[] = [
   // The registry's own opener (More, the palette, Settings, Home): the page lists abilities, not itself.
   'abilities',
+  // The word table's alias of the business setups picker (setups, shared/find-words.ts): the same dialog by another id.
+  'biz-setup',
   // Window chrome
   'palette', 'home', 'settings', 'hotkeys', 'theme', 'zoom-in', 'zoom-out', 'zoom-reset', 'reveal-library', 'open-folder',
   // About and updates (components/about): the app's own version and updates, not a feature of your notes.
   'check-updates', 'whats-new', 'about-ironleaf', 'account-sign-in', 'account-plan',
   'new-tab', 'close-tab', 'reopen-tab', 'close-others', 'next-tab', 'prev-tab', 'split-right', 'split-down', 'pin-tab',
   /* wave C */ 'voice-mark', /* end wave C */
-  'back', 'forward', 'toggle-left', 'toggle-right', 'rail-on', 'rail-off', 'toggle-tabs', 'toggle-status-line',
+  'back', 'forward', 'toggle-left', 'toggle-right', 'rail-on', 'rail-off', 'toggle-tabs', 'toggle-status-line', 'new-chat',
   'toggle-mode', 'toggle-source', 'focus-writing', 'save', 'bookmark-search',
   // Single-keystroke writing (the Notes ability covers writing itself)
   'bold', 'italic', 'strike', 'highlight', 'inline-code', 'comment', 'task', 'format-bar',
@@ -287,7 +295,7 @@ export const NON_FEATURE_COMMANDS: string[] = [
   'rename', 'move', 'duplicate', 'delete', 'bookmark', 'reveal-explorer', 'reveal-system', 'open-default', 'copy-path',
   'merge', 'extract', 'add-property', 'history', 'insert-template', 'save-as-template',
   // Shortcuts to abilities listed above (the palette still runs each one)
-  'new-note-tab', 'new-plain-note', 'new-person', 'new-resource', 'new-idea', 'new-note-from-template',
+  'open-team', 'new-note-tab', 'new-plain-note', 'new-person', 'new-resource', 'new-idea', 'new-note-from-template',
   'new-folder', 'random', 'unique-note', 'notes', 'brand-kit',
   'doc-canvas', 'doc-canvas-update', 'project-to-doc', 'doc-to-project',
   'capture-flow-1', 'capture-flow-2', 'capture-flow-3', 'capture-flow-4', 'capture-flow-5',
@@ -317,7 +325,7 @@ export const NON_FEATURE_PAGES: string[] = [
   'shared-spaces', // opened through its command (8 Nov 2026, the quiet More), which the registry covers
   'note', 'canvas', 'view', 'media', 'graph', 'today', 'home', 'projects', 'templates', 'bin',
   'private', 'assets', 'review', 'timeline', 'tasks', 'type', 'notebook', 'records', 'drawing', 'loose', 'area',
-  'inbox', 'people', 'secrets', 'module', 'meetings', 'dashboards', 'bookmarks', 'import', 'versions', 'tidy', 'empty',
+  'inbox', 'people', 'secrets', 'module', 'meetings', 'dashboards', 'bookmarks', 'import', 'versions', 'tidy', 'empty', 'team',
   'project-file', // a file in a project's folder, opened from its row (t239) — a viewer, never a looked-for page
   'tag', // a tag's page (3.1 links), opened from any tag: the Tags ability covers it
   /* wave D */ 'highlights', 'reading', 'scan', // each opened through its command, which the registry covers

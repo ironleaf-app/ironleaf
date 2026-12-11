@@ -26,10 +26,19 @@ export interface VoiceLive {
 let live: VoiceLive | null = null;
 let rec: MediaRecorder | null = null;
 let stream: MediaStream | null = null;
+let audioCtx: AudioContext | null = null;
+let analyser: AnalyserNode | null = null;
+let voiceWave: number[] = new Array(32).fill(0);
+let waveTimer: number | null = null;
 let chunks: Blob[] = [];
 let kind = { mime: 'audio/webm', ext: 'weba' };
 let offText: (() => void) | null = null;
 const listeners = new Set<() => void>();
+
+/** Live amplitude history for the voice note waveform (32 bars, newest at end). */
+export function voiceLevelsNow(): readonly number[] {
+  return voiceWave;
+}
 
 const emit = () => {
   live = live ? { ...live } : null;
@@ -101,6 +110,28 @@ export async function startVoice(path: string): Promise<void> {
     if (e.data.size) chunks.push(e.data);
   };
   rec.start(1000);
+  // Real audio analyser so the voice-note bar draws a live waveform from the microphone.
+  try {
+    audioCtx = new AudioContext();
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    src.connect(analyser);
+    const buf = new Float32Array(analyser.fftSize);
+    voiceWave = new Array(32).fill(0);
+    waveTimer = window.setInterval(() => {
+      if (!analyser || !live || live.pausedAt !== null) return;
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      const norm = rms <= 0 ? 0 : Math.min(1, Math.max(0, (20 * Math.log10(rms) + 52) / 44));
+      voiceWave = [...voiceWave.slice(1), norm];
+    }, 55);
+  } catch {
+    audioCtx = null;
+    analyser = null;
+  }
   live = { path, startedAt: Date.now(), pausedMs: 0, pausedAt: null, autoMark: true, saving: false };
   offText = docs.onText(onText);
   emit();
@@ -137,6 +168,16 @@ export function setAutoMark(on: boolean): void {
 const release = () => {
   offText?.();
   offText = null;
+  if (waveTimer !== null) {
+    window.clearInterval(waveTimer);
+    waveTimer = null;
+  }
+  try {
+    void audioCtx?.close();
+  } catch {}
+  audioCtx = null;
+  analyser = null;
+  voiceWave = new Array(32).fill(0);
   for (const t of stream?.getTracks() ?? []) t.stop();
   stream = null;
   rec = null;

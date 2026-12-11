@@ -21,6 +21,7 @@ import path from 'node:path';
 import { entryKey, type FileEntry, type FilesSidecar } from '../shared/file-records';
 import { INBOX_NOTE } from '../shared/inbox';
 import { encodeLinkPath, normalizeTarget, replaceMarkdownLinks, replaceWikilinks } from '../shared/markdown';
+import { makeProjectOwner } from '../shared/one-task';
 import { cleanFileName, isRelativeTarget, needsWindowsRepair, win32Abs } from '../shared/paths';
 import { isPrivatePath } from '../shared/private';
 import { bodyWords, isThinNote, SETTLED_MS } from '../shared/weekly-tidy';
@@ -741,7 +742,9 @@ export async function checkVault(host: CheckHost, o: { repair: boolean; template
   // ── A project's Documents list ──
   // Each line names a file in the project's folder on the PC ("`Designs/Report.pdf` — what it is"). One naming a file that
   // isn't there (its name alone, or the words written inside the quotes) is pointed at the one file of that name in the
-  // folder; one kept in the vault becomes a link to it.
+  // folder; one kept in the project's own folder in the vault becomes a link to it. Never another project's file: names
+  // like STATUS.md are in many projects, so a name alone says nothing about whose it is.
+  const ownerOf = makeProjectOwner(notes.filter((n) => folderOfNote.get(n.path) || String(n.props?.type ?? '').toLowerCase() === 'project').map((n) => ({ path: n.path, names: [] })));
   for (const n of notes) {
     const folder = folderOfNote.get(n.path);
     if (!folder) continue;
@@ -786,15 +789,18 @@ export async function checkVault(host: CheckHost, o: { repair: boolean; template
           fixed.push(`${n.path}: its Documents line for ${baseOf(name)} now names where it is in the project’s folder (${rel}).`);
         } else {
           const inVault = byName.get(lower(baseOf(name))) ?? [];
-          const one = onPc.length ? null : pick(inVault, undefined, n.path);
+          const own = inVault.filter((f) => f.at !== n.path && ownerOf(f.at, undefined) === n.path);
+          const written = lower(path.posix.join(path.posix.dirname(n.path), name));
+          const one = onPc.length ? null : (own.find((f) => lower(f.at) === written) ?? (own.length === 1 ? own[0] : null));
           if (one) {
             next = `${lead}[[${one.at}]]${what ? ` — ${what}` : ''}`;
             fixed.push(`${n.path}: its Documents line for ${baseOf(name)} now links to it in the vault (${one.at}).`);
-          } else left.push(`${n.path}: its Documents list names ${name}, ${onPc.length > 1 ? `and ${onPc.length} files of that name are in the project’s folder` : 'which isn’t in the project’s folder or the vault'}.`);
+          } else left.push(`${n.path}: its Documents list names ${name}, ${onPc.length > 1 ? `and ${onPc.length} files of that name are in the project’s folder` : own.length ? `and ${own.length} files of that name are in the project’s notes` : inVault.length ? `which isn’t in the project’s folder (a file of that name elsewhere, ${inVault[0].at}, was left out)` : 'which isn’t in the project’s folder or the vault'}.`);
         }
       }
       if (next !== null && next !== line) {
-        lines[i] = next;
+        // A note kept with Windows line endings keeps them.
+        lines[i] = line.endsWith('\r') ? `${next}\r` : next;
         changed = true;
       }
     }

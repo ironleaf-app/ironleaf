@@ -14,6 +14,8 @@ import { linkTarget, writeLink } from '../lib/links';
 import { chooseType, getNoteTypes, madeWords, newNoteOfType } from '../state/noteTypes';
 import { getState, showError } from '../state/store';
 import { errorMessage } from '../lib/errors';
+import { personLabel, teamMark } from '../../../shared/team-people';
+import { peopleInSpace } from '../components/teams/TeamEntry';
 import { rankNotes } from '../lib/rankedNotes';
 
 /** A name a note can be given as it is (no folders, nothing Windows refuses in a file name). */
@@ -108,6 +110,16 @@ export function mentionCompletions(from: () => string) {
         type: 'nv-note',
         apply: (view: EditorView, _c: Completion, f: number, to: number) => replace(view, f, to, writeLink(n.path, host, hit !== n.title ? { alias: hit } : {})),
       }));
+    for (const person of peopleInSpace(host)) {
+      const name = personLabel(person);
+      if (!name || !`${name} ${person.email}`.toLowerCase().includes(query)) continue;
+      options.unshift({
+        label: name,
+        detail: person.email && person.email !== name ? person.email : 'Team member',
+        type: 'nv-note',
+        apply: (view, _completion, f, to) => replace(view, f, to, teamMark(person, 'mention')),
+      });
+    }
     // A space after a name that matches nothing: the person is writing on, not naming a note.
     if (!options.length && /\s$/.test(typed)) return null;
     const sorted = options;

@@ -9,11 +9,16 @@ import { openModal } from '../state/modals';
 import { useApp, usePrefs } from '../state/store';
 import { closeTab } from '../state/workspace';
 import type { TabState } from '../state/workspace';
+import { useDashPrefs } from '../state/dashState';
+import { StartDashboard } from './dash/StartDashboard';
 import { TodayView } from './TodayView';
 
 export function EmptyView({ tab, closable }: { tab: TabState; closable: boolean }) {
   const prefsNow = usePrefs();
   const canEdit = useApp((s) => s.canEdit);
+  const files = useApp((s) => s.files);
+  const startPage = useDashPrefs().startPage;
+  if (startPage && files.some((f) => f.rel === startPage)) return <StartDashboard path={startPage} />;
   if (prefsNow.home) return <TodayView tab={tab} />;
   return (
     <div className="home-view quiet rm31-room">

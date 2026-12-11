@@ -6,7 +6,7 @@
 // every screen. Pure: the screens pass what they already have and draw what comes back.
 
 import { isPerson, ownerOf, pickNextFew, pickNextForYou, readDay, type DueItem, type Tone, type WaitingItem } from '../../../../shared/today';
-import { isKnownOwner, isOwnText, isStaleOffset } from '../../../../shared/today-count';
+import { extractAtMentions, isKnownOwner, isOwnText, isStaleOffset } from '../../../../shared/today-count';
 import type { DueEntry, DueGroups } from '../../../../shared/hub';
 import { formatDue } from '../../../../shared/due-words';
 import { ymd } from '../../../../shared/timeline';
@@ -318,8 +318,14 @@ export function planGroup(t: { done: boolean; due: string | null; words?: string
  *  "from [[a note]] — Mia" is Mia's and a day written there ("— Fri 23 Oct") is its day, not a person. */
 export function splitTaskOwner(words: string, now: Date): { title: string; owner?: string; when?: string } {
   const tail = /\s+[—–]\s+(.+)$/.exec(words);
-  if (!tail) return { title: words.trim() };
-  const title = words.slice(0, tail.index).trim();
+  if (!tail) {
+    const at = extractAtMentions(words);
+    return {
+      title: at.title,
+      ...(at.mentions[0] ? { owner: at.mentions[0] } : {}),
+    };
+  }
+  const head = extractAtMentions(words.slice(0, tail.index).trim());
   let who: string | undefined;
   let when: string | undefined;
   const others: string[] = [];
@@ -330,7 +336,12 @@ export function splitTaskOwner(words: string, now: Date): { title: string; owner
   }
   if (others.length) who = others.join(' · ');
   const split = ownerOf(who, when, now);
-  return { title, ...(split.who ? { owner: split.who } : {}), ...(split.when ? { when: split.when } : {}) };
+  const owner = split.who ?? head.mentions[0];
+  return {
+    title: head.title,
+    ...(owner ? { owner } : {}),
+    ...(split.when ? { when: split.when } : {}),
+  };
 }
 
 export interface TaskInfo { title: string; owner?: string; owners: string[]; ownership: 'mine' | 'others'; offset: number | null; group: PlanGroup }
@@ -375,8 +386,9 @@ export function lateForYouCount(tasks: readonly { words: string; due: string | n
  *  late (dates that went by are not late work, as on Today). */
 export function taskInfo(t: { words: string; due: string | null; done: boolean; people?: string[] }, me: string | null, now: Date, known?: readonly string[] | null, memo?: Map<string, boolean>): TaskInfo {
   const split = splitTaskOwner(t.words, now);
-  const tailOwner = split.owner && (!known || isPerson(split.owner, me ?? undefined) || isKnownOwner(split.owner, known, memo)) ? split.owner : undefined;
-  const owners = [...new Set([tailOwner, ...(t.people ?? [])].filter((x): x is string => !!x?.trim()).map((x) => x.trim()))];
+  const atMentions = extractAtMentions(t.words).mentions;
+  const tailOwner = split.owner && (atMentions.includes(split.owner) || !known || isPerson(split.owner, me ?? undefined) || isKnownOwner(split.owner, known, memo)) ? split.owner : undefined;
+  const owners = [...new Set([tailOwner, ...atMentions, ...(t.people ?? [])].filter((x): x is string => !!x?.trim()).map((x) => x.trim()))];
   const linkedKnown = !!known && owners.some((n) => !isPerson(n, me ?? undefined) && isKnownOwner(n, known, memo));
   const ownership: 'mine' | 'others' = !isOwnText(t.words, me, now, known, memo) || linkedKnown ? 'others' : 'mine';
   const offset = (t.due ? readDay(t.due, now)?.offset : undefined) ?? (split.when ? readDay(split.when, now)?.offset : undefined) ?? null;

@@ -28,7 +28,10 @@ export interface HostGit {
   env: Record<string, string>;
 }
 
+import { inSpace } from './teams/space-paths';
+
 export interface GitBackupDeps {
+  excluded?(): readonly string[];
   /** The open notes folder, or null. */
   root(): string | null;
   prefs(): GitBackupPrefs;
@@ -216,13 +219,20 @@ export class GitBackup {
     this.d.changed?.();
     try {
       await this.ensureRepo();
-      let changes = await this.changes();
+      const exclusions = this.d.excluded?.() ?? [];
+      if (exclusions.includes('')) throw new GitProblem('Open the library that contains this shared space.');
+      const shared = (rel: string) => this.d.excluded?.().some((folder) => inSpace(rel, folder)) === true;
+      if (exclusions.length) {
+        const staged = await this.git(['diff', '--cached', '--name-only', '-z']);
+        if (staged.stdout.split('\0').some(shared)) throw new GitProblem('Shared space files are staged in Git. Unstage them before backing up.');
+      }
+      let changes = (await this.changes()).filter((change) => !shared(change.path));
       const big = await this.leaveOutBig(changes);
-      if (big) changes = await this.changes();
+      if (big) changes = (await this.changes()).filter((change) => !shared(change.path));
       let committed = false;
       if (changes.length) {
         const first = (await this.git(['rev-parse', '--verify', '-q', 'HEAD'], { ok: false })).code !== 0;
-        await this.git(['add', '-A']);
+        await this.git(['add', '-A', '--', '.', ...(this.d.excluded?.() ?? []).map((folder) => `:(exclude,icase,literal)${folder || '.'}`)]);
         const message = first ? `First backup of your notes, ${whenWords(this.now())}: ${changes.length} ${changes.length === 1 ? 'file' : 'files'}\n` : commitMessage(changes, this.now(), this.d.isPrivate);
         // The message goes in on git's input, so nothing in it is ever read as an option.
         await this.git([...(await this.identity()), 'commit', '-q', '--no-verify', '-F', '-'], { timeoutMs: 300_000, input: message });

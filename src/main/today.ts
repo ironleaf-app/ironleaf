@@ -3,6 +3,7 @@
 // src/main/projects.ts folderFiles, junk left out).
 
 import { isProjectProps, parseProject, textVersion } from '../shared/project-file';
+import { whoIsMe } from '../shared/today-count';
 import { buildToday, isLive, type DueItem, type TodayData, type TodayFileInput, type UnscheduledItem, type WaitingItem } from '../shared/today';
 import type { VaultIndex } from './indexer';
 import { keptStepSources } from './one-task';
@@ -15,7 +16,7 @@ const isProject = (props: Record<string, unknown> | undefined) => isProjectProps
 
 /** Today from the notes as they are now; `daily` is today's note by Settings › Daily notes. `templatesFolder`
  *  is Settings › General › Templates folder (its lines are templates, never a step's sources). */
-export function todayData(index: VaultIndex, daily: { path: string; exists: boolean } | undefined, now = new Date(), templatesFolder = ''): TodayData {
+export function todayData(index: VaultIndex, daily: { path: string; exists: boolean } | undefined, now = new Date(), templatesFolder = '', teamName?: string): TodayData {
   const metas = index.allMeta();
   const projects = metas
     .filter((m) => isProject(m.props))
@@ -32,7 +33,9 @@ export function todayData(index: VaultIndex, daily: { path: string; exists: bool
       const c = d.changes[0];
       return { path: m.path, name: d.name || m.title, mtime: m.mtime, ...(d.about ? { about: d.about } : {}), ...(c ? { change: c.date ? `${c.date} — ${c.what}` : c.what } : {}) };
     });
-  const data = buildToday({ projects, notes, docs, ...(daily ? { daily } : {}) }, now);
+  // Who "mine" is: the owner the projects name, else the name this person goes by in their team.
+  const me = whoIsMe(projects.map((x) => x.project)) ?? teamName;
+  const data = buildToday({ projects, notes, docs, ...(daily ? { daily } : {}), ...(me ? { me } : {}) }, now);
   // One job, one row (t249): a step the hub folds note lines into carries every source — the project's own
   // first, then where else it was written — so Today reads them under the row, as Tasks does.
   const folded = keptStepSources(index, templatesFolder, now);

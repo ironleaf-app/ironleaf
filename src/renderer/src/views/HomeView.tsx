@@ -31,6 +31,7 @@ import { CardGuard } from '../components/ErrorBoundary';
 import * as A from '../state/actions';
 import { openModal } from '../state/modals';
 import { openStarterPicker } from '../state/abilities';
+import { openBizSetup } from '../state/bizSetups';
 import { bringFrom, DemoInside, ImportApps, IMPORT_APPS, openDemo, PathCard, useGuideMemory } from '../components/FirstRun';
 import { showError, toast, useApp, usePrefs } from '../state/store';
 import { billRowTag, justPaid, payableByHand } from './modules/billRow';
@@ -439,6 +440,7 @@ export function SetupSteps({ vaultName, ownCount, guide }: { vaultName: string; 
             <span className="fr-path-buttons">
               <button type="button" className="button primary" disabled={!canEdit} onClick={() => void A.newNote()}>New note</button>
               <button type="button" className="button" disabled={!canEdit} onClick={() => (guide.tried('template'), openStarterPicker())}>From a template</button>
+              <button type="button" className="button" disabled={!canEdit} onClick={() => (guide.tried('setup'), openBizSetup())}>Set up for a business</button>
             </span>
           </PathCard>
         </div>

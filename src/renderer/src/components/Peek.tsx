@@ -11,6 +11,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { ConnectedGroup, ConnectedItem, RecordPeek, RecordType, VaultRecord } from '../../../shared/records';
 import { TYPE_WORDS, canEditNoteFact } from '../../../shared/records';
 import { noteLead } from '../../../shared/note-lead';
+import { stripDueMarks } from '../../../shared/hub';
+import { extractAtMentions } from '../../../shared/today-count';
+import { cleanTaskWords } from './plan/plan';
 import { docs } from '../state/docs';
 import type { Project, ProjectEdit } from '../../../shared/project-file';
 import { HEALTHS, STATUSES, isProjectProps } from '../../../shared/project-file';
@@ -128,9 +131,21 @@ function rowMeta(item: ConnectedItem, self?: VaultRecord): { bits: { text: strin
   return { bits, why };
 }
 
+/** An action's words as people read them: its day and its @Name are facts about it, so they leave the title and
+ *  say themselves underneath when the record does not already. */
+export function actionWords(r: VaultRecord): { title: string; who?: string; day?: string } {
+  if (r.type !== 'action') return { title: r.title };
+  const said = extractAtMentions(stripDueMarks(r.title));
+  const day = r.due ? undefined : /\b(\d{4}-\d{2}-\d{2})\b/.exec(r.title)?.[1];
+  return { title: cleanTaskWords(said.title) || r.title, ...(r.owner || !said.mentions[0] ? {} : { who: said.mentions[0] }), ...(day && !said.title.includes(day) ? { day } : {}) };
+}
+
 export function ConnectedRow({ item, onOpen, below, self }: { item: ConnectedItem; onOpen(r: VaultRecord, page: boolean): void; below?: ReactNode; self?: VaultRecord }) {
   const r = item.record;
   const { bits, why } = rowMeta(item, self);
+  const said = actionWords(r);
+  if (said.who) bits.unshift({ text: said.who, tone: 'none' });
+  if (said.day && r.status !== 'done') bits.unshift({ text: shortDate(Date.parse(`${said.day}T12:00:00`)), tone: 'none' });
   return (
     <li>
       <button
@@ -142,7 +157,7 @@ export function ConnectedRow({ item, onOpen, below, self }: { item: ConnectedIte
           <Icon name={TYPE_ICONS[r.type]} size={13} />
         </span>
         <span className="peek-row-main">
-          <span className="peek-row-title">{r.title}</span>
+          <span className="peek-row-title">{said.title}</span>
           {bits.length > 0 && (
             <span className="peek-row-meta">
               {bits.map((b, i) => (

@@ -1,14 +1,29 @@
-// The meeting's voices, named once each (6 Nov 2026, speakers): each voice found so far with a short clip of its
-// sound and a name set in one step — the meeting's people first, then the vault's People, free typing always. Used
-// while it records (the live card, clips from the pieces) and after (the meeting's page, clips from the recording),
-// the same control both doors. Naming never rewrites a line (names live apart), and every step undoes.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The meeting's voices, named once each: crisp speaker chips with distinct colour and avatar face per speaker,
+// play voice clip button, one-tap naming with suggestions from the invite and People notes, and merge/unname
+// inside a quiet overflow menu (never loose "Set a name" or repeated "Same person as..." text).
 import { useEffect, useMemo, useState } from 'react';
 import { notePeople } from '../../../shared/meetings';
-import { speakerDisplay, speakerSuggestions, type SpeakerMark, type SpeakerNames } from '../../../shared/meeting-speakers';
+import { speakerDisplay, speakerNum, speakerSuggestions, type SpeakerMark, type SpeakerNames } from '../../../shared/meeting-speakers';
+import { initials, personHue } from '../lib/projectLook';
 import { useApp } from '../state/store';
 import { Icon } from './Icon';
 import { openMenu } from './Menu';
 import { isEnterKey } from '../lib/enterKey';
+
+/** Deterministic speaker colour slot (0..5) and hue for consistent colour+avatar per speaker across the transcript. */
+export function speakerHue(label: string, id?: string): number {
+  const n = id ? speakerNum(id) : speakerNum(label);
+  const PALETTE_HUES = [150, 210, 28, 268, 340, 185];
+  if (n !== null && n >= 1) return PALETTE_HUES[(n - 1) % PALETTE_HUES.length];
+  return personHue(label);
+}
+
+export function speakerAvatarText(label: string): string {
+  const m = /^Speaker\s+(\d+)$/i.exec(label.trim());
+  if (m) return `S${m[1]}`;
+  return initials(label);
+}
 
 /** Who each voice might be: the meeting's own people first, then the vault's People, each once. */
 export function useSpeakerSuggestions(note: string | null, text: string): string[] {
@@ -43,39 +58,43 @@ export function SpeakerNames({
   onUndo,
   notice,
   said,
+  editingId,
+  onEditingChange,
 }: {
-  /** The voices found so far, first heard first. */
   marks: SpeakerMark[];
-  /** The names set on them. */
   names: SpeakerNames;
-  /** Who each voice might be: the meeting's people first, then the vault's People. */
   suggestions: string[];
   canEdit: boolean;
-  /** The voice whose clip is playing now (null: none). */
   playingId: string | null;
-  /** A voice's clip played (its first seconds). */
   onPlay(id: string): void;
-  /** A name set on a voice ('' set, else why not, in plain words). */
   onName(id: string, name: string): string;
-  /** A voice unnamed. */
   onClear(id: string): void;
-  /** Two voices joined by hand (every line moves; said in plain words). Null: joining not offered here. */
   onMerge: ((from: string, to: string) => string) | null;
-  /** A naming step back, when there is one. */
   undoable: boolean;
   onUndo(): void;
-  /** Said once under the voices (they couldn't be told apart; the final listen split one). */
   notice?: string;
-  /** Said after a naming step (a join, a refusal). */
   said?: string;
+  /** Controlled externally when the person taps a speaker name directly in the transcript. */
+  editingId?: string | null;
+  onEditingChange?: (id: string | null) => void;
 }) {
-  // One row open at a time (its name box and suggestions); the rest stay one line each.
-  const [open, setOpen] = useState<string | null>(null);
+  const [internalOpen, setInternalOpen] = useState<string | null>(null);
+  const open = editingId !== undefined ? editingId : internalOpen;
+  const setOpen = (id: string | null) => {
+    setInternalOpen(id);
+    onEditingChange?.(id);
+  };
   const [draft, setDraft] = useState('');
+
+  useEffect(() => {
+    if (open) setDraft(names[open] ?? '');
+  }, [open, names]);
+
   if (!marks.length && !notice) return null;
+
   const start = (id: string) => {
-    setOpen(id);
     setDraft(names[id] ?? '');
+    setOpen(id);
   };
   const save = (id: string) => {
     if (!draft.trim()) {
@@ -85,13 +104,17 @@ export function SpeakerNames({
     }
     if (!onName(id, draft)) setOpen(null);
   };
+
   return (
     <div className="spk" aria-label="Speakers">
       <div className="spk-head">
         <span className="spk-title">
           <Icon name="people" size={13} />
-          {marks.length === 1 ? '1 voice so far' : `${marks.length} voices so far`}
+          {marks.length === 1 ? '1 speaker' : `${marks.length} speakers`}
         </span>
+        {canEdit && marks.some((m) => !names[m.id]) && (
+          <span className="spk-hint">Click a speaker to name them everywhere</span>
+        )}
         {undoable && canEdit && (
           <button type="button" className="text-button spk-undo" onClick={onUndo} title="Undo the last naming step">
             <Icon name="undo" size={12} />
@@ -99,80 +122,107 @@ export function SpeakerNames({
           </button>
         )}
       </div>
-      <ol className="spk-rows">
+      <ol className="spk-chips">
         {marks.map((m) => {
           const name = names[m.id];
+          const display = name || speakerDisplay(m.id);
           const isOpen = open === m.id;
+          const hue = speakerHue(display, m.id);
+          const sameSideOthers = marks.filter((o) => o.id !== m.id && o.side === m.side);
           return (
-            <li key={m.id} className="spk-row">
-              <button type="button" className="icon-button spk-play" title={`Hear ${name || speakerDisplay(m.id)}’s voice`} aria-label={`Hear ${name || speakerDisplay(m.id)}’s voice`} onClick={() => onPlay(m.id)}>
-                <Icon name={playingId === m.id ? 'pause' : 'play'} size={12} />
-              </button>
-              {isOpen && canEdit ? (
-                <span className="spk-edit">
-                  <input
-                    type="text"
-                    className="spk-input"
-                    autoFocus
-                    value={draft}
-                    placeholder={`Who is ${speakerDisplay(m.id)}?`}
-                    aria-label={`Name for ${speakerDisplay(m.id)}`}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (isEnterKey(e)) save(m.id);
-                      else if (e.key === 'Escape') setOpen(null);
-                    }}
-                  />
-                  <button type="button" className="button small primary" onClick={() => save(m.id)}>
-                    Save
+            <li key={m.id} className={`spk-chip${isOpen ? ' is-editing' : ''}${name ? ' is-named' : ''}`} style={{ '--spk-hue': String(hue) } as React.CSSProperties}>
+              <div className="spk-chip-main">
+                <button
+                  type="button"
+                  className="spk-chip-play"
+                  title={`Hear ${display}’s voice`}
+                  aria-label={`Hear ${display}’s voice`}
+                  onClick={() => onPlay(m.id)}
+                >
+                  <span className="spk-avatar" aria-hidden="true">
+                    {playingId === m.id ? <Icon name="pause" size={11} /> : speakerAvatarText(display)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="spk-chip-name"
+                  disabled={!canEdit}
+                  title={canEdit ? (name ? `Rename ${display}` : `Name ${display}`) : undefined}
+                  onClick={() => start(m.id)}
+                >
+                  <span className="spk-chip-label">{display}</span>
+                  {canEdit && !name && <Icon name="pencil" size={11} className="spk-chip-pen" />}
+                </button>
+                {canEdit && (name || (onMerge && sameSideOthers.length > 0)) && (
+                  <button
+                    type="button"
+                    className="icon-button spk-chip-more"
+                    aria-label={`More options for ${display}`}
+                    aria-haspopup="menu"
+                    title="Speaker options"
+                    onClick={(e) =>
+                      openMenu(e.currentTarget, [
+                        { label: name ? 'Change name' : 'Set name', icon: 'pencil', run: () => start(m.id) },
+                        ...(name ? [{ label: 'Clear name', icon: 'close' as const, run: () => onClear(m.id) }] : []),
+                        ...(onMerge && sameSideOthers.length > 0
+                          ? [
+                              { separator: true as const },
+                              { heading: `Merge ${display} into` },
+                              ...sameSideOthers.map((o) => ({
+                                label: names[o.id] || speakerDisplay(o.id),
+                                run: () => onMerge(m.id, o.id),
+                              })),
+                            ]
+                          : []),
+                      ])
+                    }
+                  >
+                    <Icon name="more" size={12} />
                   </button>
-                  <button type="button" className="button small" onClick={() => setOpen(null)}>
-                    Cancel
-                  </button>
+                )}
+              </div>
+              {isOpen && canEdit && (
+                <div className="spk-popover" role="group" aria-label={`Name ${speakerDisplay(m.id)}`}>
+                  <div className="spk-edit-row">
+                    <input
+                      type="text"
+                      className="spk-input"
+                      autoFocus
+                      value={draft}
+                      placeholder={`Who is ${speakerDisplay(m.id)}?`}
+                      aria-label={`Name for ${speakerDisplay(m.id)}`}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (isEnterKey(e)) save(m.id);
+                        else if (e.key === 'Escape') setOpen(null);
+                      }}
+                    />
+                    <button type="button" className="button small primary" onClick={() => save(m.id)}>
+                      Save
+                    </button>
+                    <button type="button" className="button small" onClick={() => setOpen(null)}>
+                      Cancel
+                    </button>
+                  </div>
                   {suggestions.length > 0 && (
-                    <span className="spk-suggest" role="group" aria-label="Suggestions">
+                    <div className="spk-suggest" role="group" aria-label="Suggested people">
                       {suggestions.slice(0, 6).map((s) => (
-                        // Picking a person sets the name there and then (6 Nov 2026, the naming-card trap: a pick
-                        // only filled the box, so it looked done when nothing was saved, and a same-looking
-                        // person chip elsewhere took the person to that person's page instead).
-                        <button key={s} type="button" className="text-button spk-pick" title={`Set ${speakerDisplay(m.id)}’s name to ${s}`} onClick={() => !onName(m.id, s) && setOpen(null)}>
+                        <button
+                          key={s}
+                          type="button"
+                          className="spk-pick-chip"
+                          title={`Set ${speakerDisplay(m.id)}’s name to ${s}`}
+                          onClick={() => !onName(m.id, s) && setOpen(null)}
+                        >
+                          <span className="spk-pick-ava" style={{ '--spk-hue': String(personHue(s)) } as React.CSSProperties} aria-hidden="true">
+                            {initials(s)}
+                          </span>
                           {s}
                         </button>
                       ))}
-                    </span>
+                    </div>
                   )}
-                </span>
-              ) : (
-                <button type="button" className="text-button spk-name" title={canEdit ? (name ? `Change ${speakerDisplay(m.id)}’s name` : `Set ${speakerDisplay(m.id)}’s name`) : undefined} disabled={!canEdit} onClick={() => start(m.id)}>
-                  <span className="mp-who is-speaker">{name || speakerDisplay(m.id)}</span>
-                  {name && <span className="spk-was">{speakerDisplay(m.id)}</span>}
-                  {!name && canEdit && <span className="spk-set">Set a name</span>}
-                </button>
-              )}
-              {!isOpen && name && canEdit && (
-                <button type="button" className="icon-button spk-clear" title={`Unname ${speakerDisplay(m.id)}`} aria-label={`Unname ${speakerDisplay(m.id)}`} onClick={() => onClear(m.id)}>
-                  <Icon name="close" size={11} />
-                </button>
-              )}
-              {!isOpen && onMerge && canEdit && marks.length > 1 && (
-                // The app's own drop-down, as everywhere else, never a plain browser select (6 Nov 2026, break-it 10).
-                <button
-                  type="button"
-                  className="text-button spk-join"
-                  title="Say this voice is the same person as another"
-                  aria-label={`Say ${name || speakerDisplay(m.id)} is the same person as another voice`}
-                  aria-haspopup="menu"
-                  onClick={(e) =>
-                    openMenu(e.currentTarget, [
-                      { heading: `${name || speakerDisplay(m.id)} is the same person as` },
-                      ...marks
-                        .filter((o) => o.id !== m.id && o.side === m.side)
-                        .map((o) => ({ label: names[o.id] || speakerDisplay(o.id), run: () => onMerge(m.id, o.id) })),
-                    ])
-                  }
-                >
-                  Same person as…
-                </button>
+                </div>
               )}
             </li>
           );

@@ -63,7 +63,7 @@ export class Recovery {
 
   private async keepNow(rel: string, text: string, force: boolean, by: VersionAuthor | undefined): Promise<void> {
     const { minutes } = this.prefs();
-    if (!this.dir || !text.trim()) return;
+    if (!this.dir || (!force && !text.trim())) return;
     const key = rel.toLowerCase();
     const prev = this.lastWrite.get(key);
     // The same words again (the folder watcher hearing Ironleaf's own write): nothing new, and nobody new to credit.

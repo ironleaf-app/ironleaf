@@ -289,7 +289,13 @@ export function TagsPanel() {
           <div
             key={key}
             className="tree-row tag-row"
-            onClick={() => {
+            role="button"
+            tabIndex={0}
+            title={`Find notes with ${key}`}
+            onClick={() => requestSearch(`[${key}]`)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return;
+              e.preventDefault();
               requestSearch(`[${key}]`);
             }}
           >

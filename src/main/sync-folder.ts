@@ -23,6 +23,8 @@ import { runDue, whenWords, type SyncFolderPrefs } from '../shared/backup';
 
 export const SYNC_DIR = 'Ironleaf sync';
 const KEY_FILE = 'key.nvsync';
+import { inSpace, physicalPath } from './teams/space-paths';
+
 const MANIFEST = 'manifest.nvsync';
 const LOCK = 'lock.nvsync';
 const BLOBS = 'files';
@@ -84,6 +86,7 @@ interface Keys {
 }
 
 export interface SyncDeps {
+  excluded?(): readonly string[];
   root(): string | null;
   prefs(): SyncFolderPrefs;
   passphrase(): Promise<string | null>;
@@ -340,6 +343,7 @@ export class SyncFolder {
     try {
       const root = this.d.root();
       if (!root) throw new SyncProblem('Open your notes first.');
+      if (this.d.excluded?.().includes('')) throw new SyncProblem('Open the library that contains this shared space.');
       const folder = this.d.prefs().folder;
       const syncDir = this.dir(folder);
       if (isInside(root, syncDir) || isInside(syncDir, root)) throw new SyncProblem('Choose a folder outside your notes for the encrypted copy.');
@@ -368,7 +372,9 @@ export class SyncFolder {
   private async merge(root: string, keys: Keys, vault: string): Promise<SyncResult> {
     const base = await this.loadBase(vault);
     const remote = await this.readManifest(keys);
-    const local = await localFiles(root);
+    const excluded = (rel: string) => this.d.excluded?.().some((folder) => inSpace(rel, folder)) === true;
+    const folders = this.d.excluded?.() ?? [];
+    const local = await localFiles(root, (abs) => folders.some((folder) => inSpace(path.relative(root, abs), folder)));
     const now = this.now();
     // This PC's fingerprints: read again only when a file's size or time changed.
     const L = new Map<string, string>();
@@ -386,6 +392,7 @@ export class SyncFolder {
     const wrote: string[] = [];
 
     const send = async (rel: string, sha: string) => {
+      if (excluded(rel) || (this.d.excluded && !await physicalPath(root, rel))) return false;
       const f = local.get(rel)!;
       const bytes = await fsp.readFile(f.abs);
       // Changed since it was fingerprinted: sent next time.
@@ -410,6 +417,7 @@ export class SyncFolder {
       return bytes;
     };
     const receive = async (rel: string, entry: ManifestEntry, as = rel) => {
+      if (excluded(rel) || excluded(as)) return false;
       const bytes = await fetch(rel, entry);
       if (!bytes) return false;
       const abs = path.join(root, ...as.split('/'));
@@ -425,7 +433,7 @@ export class SyncFolder {
 
     const paths = new Set([...L.keys(), ...Object.keys(R), ...Object.keys(base.agreed)]);
     for (const rel of [...paths].sort()) {
-      if (!safeRel(rel)) continue;
+      if (!safeRel(rel) || folders.some((folder) => inSpace(rel, folder)) || (this.d.excluded && !await physicalPath(root, rel))) continue;
       const l = L.get(rel);
       const r = R[rel]?.sha;
       const b = base.agreed[rel];

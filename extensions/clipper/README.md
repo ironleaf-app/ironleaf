@@ -17,6 +17,7 @@ Clip the open page into your Vault notes: the whole page as a clean article, the
 - `background.js`: the worker (reads the tab, fetches its pictures, sends, keeps what waits).
 - `content.js`: reads the open page, only while clipping.
 - `api.js`: talks to the Vault on this PC (ports, pairing token, plain words on failure).
+- `icons/`: the clipper's icon, made from Ironleaf's own (`resources/icon.png`).
 - `queue.js`: clips waiting for the Vault.
 
 The publishing step (the Chrome Web Store and Edge Add-ons) is still to come. These files are the whole extension.

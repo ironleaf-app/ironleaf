@@ -166,6 +166,7 @@ button.w4b-tile { font: inherit; color: inherit; cursor: pointer; text-align: le
    name stood 15 px left of every other page's title), and the count and saved words sit at the title row's right,
    not on a band of their own under it. */
 .w4b-cv-bar { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--page-pad-side); margin-top: calc(-1 * var(--space-5)); min-height: var(--space-5); flex-wrap: wrap; }
+.w4b-cv-title:has(.btn) + .w4b-cv-bar { margin-top: var(--space-1); padding-bottom: var(--space-2); }
 .w4b-cv-title { padding: 0 var(--page-pad-side); }
 /* The add bar sits tight under the shared head, as drawn (round 3: the head's own 24 px would double the gap). */
 .w4b-cv-title > .nv-page-head.nv-page-head { margin-bottom: 0; }

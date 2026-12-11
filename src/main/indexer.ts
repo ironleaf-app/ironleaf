@@ -2,7 +2,7 @@
 // BM25 retrieval for chat. Rebuilt on vault open, then kept current by the file watcher.
 
 import { folderOfPath, inFolder, isRelativeTarget, joinPath } from '../shared/paths';
-import { isProjectProps } from '../shared/project-file';
+import { isProjectProps, projectOwnsFolder } from '../shared/project-file';
 import { asStrings, isMachineProp, readProps } from '../shared/frontmatter';
 import { withFields } from '../shared/inline-fields';
 import {
@@ -145,11 +145,16 @@ const baseName = (p: string) => (p.split('/').pop() ?? p).toLowerCase();
  * a note named like a folder's page (README, Index, Notes) goes by its folder too: "Windows 11 Upgrade · README".
  */
 const SECTION_NAMES = /^(readme|index|notes)$/i;
+const PROJECTS_DIR = /^(?:\d+[\s._-]*)?projects$/i;
 export function labelFor(path: string, title: string, props: Record<string, unknown>): string {
   const parts = path.split('/');
   const folder = parts.length > 1 ? parts[parts.length - 2] : '';
   if (!folder) return title;
-  if (isProjectProps(props)) return folder;
+  if (isProjectProps(props)) {
+    if (projectOwnsFolder(path)) return folder;
+    if ((SECTION_NAMES.test(title) || /^project$/i.test(title)) && !PROJECTS_DIR.test(folder)) return folder;
+    return title;
+  }
   if (SECTION_NAMES.test(title)) return `${folder} · ${title}`;
   return title;
 }

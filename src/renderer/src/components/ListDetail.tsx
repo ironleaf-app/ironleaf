@@ -15,7 +15,7 @@ import { openRecordPage, peek } from '../state/peek';
 import { useApp } from '../state/store';
 import { Icon } from './Icon';
 import { usePanesMark } from '../lib/panesMark';
-import { ConnectedGroupList, TYPE_ICONS } from './Peek';
+import { actionWords, ConnectedGroupList, TYPE_ICONS } from './Peek';
 
 /** The note's opening words: its first plain paragraph (no properties, headings, lists, tasks or quotes), cut at a
  *  sentence near 280 characters, so the detail reads a line or two of prose, never the note's markup run together. */
@@ -61,7 +61,9 @@ export function useRowPreview(attribute: 'data-pick' | 'data-key', select: (valu
  *  (styles/panes.css). From THREE_PANES of frame width the detail's connections (people, files, projects,
  *  timeline) stand in a third pane instead of tiny columns inside the detail. Narrow, the detail folds away and
  *  the list stands alone in its pane. */
-export function ListDetail({ list, detail, label, className, context = true, single = false }: { list: ReactNode; detail: ReactNode; label: string; className?: string; /** Whether the detail has connections for a third pane (a template's preview has none). */ context?: boolean; /** Whether this view uses only the scrolling main pane. */ single?: boolean; /** How many rows the list shows (kept for the pages that pass it). */ rows?: number }) {
+export function ListDetail({ list, detail, label, className, context = true, single: asked = false }: { list: ReactNode; detail: ReactNode; label: string; className?: string; /** Whether the detail has connections for a third pane (a template's preview has none). */ context?: boolean; /** Whether this view uses only the scrolling main pane. */ single?: boolean; /** How many rows the list shows (kept for the pages that pass it). */ rows?: number }) {
+  // Nothing chosen, nothing to show beside the list: no empty pane takes half the window.
+  const single = asked || detail == null;
   const box = useRef<HTMLDivElement>(null);
   const [three, setThree] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -167,7 +169,7 @@ export function RecordDetail({ refTo, actions, empty, onOpen, extra }: { refTo: 
         </span>
         <div className="nv-detail-words">
           <span className="nv-detail-kind">{record.kind ?? TYPE_WORDS[record.type]}{shown?.projectTitle ? ` · ${shown.projectTitle}` : ''}</span>
-          <h2 className="nv-detail-title">{record.title}</h2>
+          <h2 className="nv-detail-title">{actionWords(record).title}</h2>
         </div>
         <div className="nv-detail-actions">
           <button type="button" className="button primary small" onClick={(e) => (onOpen ? onOpen(e.ctrlKey || e.metaKey) : openRecordPage(record, e.ctrlKey || e.metaKey ? 'tab' : 'current'))}>

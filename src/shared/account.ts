@@ -29,7 +29,9 @@ export interface CloudMe {
 }
 
 /** POST /checkout's body (contract v1): Supporter; Sync monthly or yearly; Teams with its seats (3 or more) and name. */
-export type CheckoutProduct = { product: 'supporter' } | { product: 'sync'; interval: 'month' | 'year' } | { product: 'teams'; seats: number; teamName: string };
+// Cloud contract v2 (10 Dec 2026): Sync is no longer sold on its own; it comes with Standard, Plus and Pro (a `sync`
+// request is sent as Standard, which the cloud would otherwise refuse with 409 product_retired).
+export type CheckoutProduct = { product: 'supporter' } | { product: 'standard' | 'plus' | 'pro'; interval: 'month' | 'year' } | { product: 'sync'; interval: 'month' | 'year' } | { product: 'teams'; seats: number; teamName: string } | { product: 'topup' };
 export const TEAMS_MIN_SEATS = 3;
 
 export type AccountStatus = 'off' | 'unconfigured' | 'signed-out' | 'signing-in' | 'signed-in';
@@ -101,7 +103,7 @@ export function cloudPlatform(p: string): 'windows' | 'macos' | 'linux' | 'other
   return p === 'win32' ? 'windows' : p === 'darwin' ? 'macos' : p === 'linux' ? 'linux' : 'other';
 }
 
-const PLAN_NAMES: Record<string, string> = { community: 'Community', free: 'Community', supporter: 'Supporter', sync: 'Sync', 'personal-sync': 'Sync', teams: 'Teams', enterprise: 'Enterprise' };
+const PLAN_NAMES: Record<string, string> = { community: 'Community', free: 'Community', supporter: 'Supporter', sync: 'Sync', 'personal-sync': 'Sync', standard: 'Standard', plus: 'Plus', pro: 'Pro', teams: 'Teams', enterprise: 'Enterprise' };
 export const planName = (id: string): string => PLAN_NAMES[id] ?? (id ? id[0].toUpperCase() + id.slice(1) : 'Community');
 
 /** Each entitlement in words, for the plan's list. */
@@ -114,7 +116,7 @@ export const ENTITLEMENT_WORDS: Record<string, string> = {
   audit: 'Audit export',
   enterprise: 'Enterprise support',
   'commercial-licence': 'A commercial licence',
-  ai: 'Ironleaf AI',
+  ai: 'Ironleaf AI: built-in AI and voice, with a monthly allowance',
   publish: 'Publish',
 };
 
@@ -128,7 +130,7 @@ export const NEVER_NEEDED = 'Everything Ironleaf does on this PC works without a
 
 /** Upgrades offered: each product the account does not have yet. Prices are shown at Checkout, never guessed here. */
 export const PRODUCTS: { id: CheckoutProduct['product']; label: string; words: string; has: string }[] = [
-  { id: 'sync', label: 'Get Sync', words: 'Notes on every device, end-to-end encrypted. Monthly or yearly.', has: 'sync' },
+  { id: 'sync', label: 'Choose a plan', words: 'Standard, Plus or Pro: notes on every device, end-to-end encrypted, with built-in AI and voice.', has: 'sync' },
   { id: 'teams', label: 'Get Teams', words: 'Shared vaults and single sign-on for 3 or more.', has: 'teams' },
   { id: 'supporter', label: 'Become a Supporter', words: 'A one-off thank you that keeps Ironleaf open.', has: 'supporter' },
 ];

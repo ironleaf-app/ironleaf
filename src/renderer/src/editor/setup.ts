@@ -1,3 +1,4 @@
+import { Transaction } from '@codemirror/state';
 // The note editor's parts: Markdown (with Ironleaf's extensions), Live Preview or Source, link and slash suggestions,
 // pasting and dropping files, clicks on links, tags and tick-boxes, find and replace, folding, and the keys. Settings that
 // change while a note is open (line numbers, spelling, brackets, folding, the mode) are swapped in place.
@@ -558,7 +559,7 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     footField(host),
     placeholder('Start writing…  Type [[ to link a note, / for more.'),
     EditorView.updateListener.of((u) => {
-      if (u.docChanged) host.onChange(u.state.doc.toString());
+      if (u.docChanged && u.transactions.some((tr) => !tr.annotation(Transaction.remote))) host.onChange(u.state.doc.toString());
     }),
     events(host),
     formatBar({ wikilinks: host.wikilinks, askAbout: askAboutFor(host.path), selectionAction: selectionActionFor(host.path), /* wave A */ ...waveAFormatBar(host.path) }),

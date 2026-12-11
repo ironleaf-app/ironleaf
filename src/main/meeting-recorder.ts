@@ -57,7 +57,7 @@ export interface Transcriber {
   /** Where the writing-down happens, said the one plain way for every provider (the note page once named
    *  the engine that did it, an engine's name to a person): on this PC, or by
    *  the speech service the person connected. Never a provider's or engine's name. */
-  where?: 'pc' | 'service';
+  where?: 'pc' | 'service' | 'ironleaf';
   /** Why not, in plain words (what to set up, and where). */
   words?: string;
   /** No transcription connection is chosen yet (Settings › AI): the card offers "Add a transcription connection". */
@@ -96,7 +96,7 @@ export function cleanTranscriber(raw: unknown): Transcriber | null {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
   if (!r || typeof r.ready !== 'boolean') return null;
   const route = typeof r.route === 'string' ? r.route : '';
-  const where = route === 'local' ? 'pc' : r.ready && (route || (typeof r.provider === 'string' && r.provider)) ? 'service' : undefined;
+  const where = route === 'local' ? 'pc' : route === 'ironleaf' ? 'ironleaf' : r.ready && (route || (typeof r.provider === 'string' && r.provider)) ? 'service' : undefined;
   return { ready: r.ready, ...(where ? { where } : {}), ...(typeof r.error === 'string' && r.error ? { words: r.error.slice(0, 400) } : {}), ...(!r.ready && r.setUp === false ? { needsSetup: true } : {}) };
 }
 
@@ -109,7 +109,7 @@ export interface RecorderDeps {
    *  hints. The wait's own signal rides too: a piece given up as late aborts the server call with it, so nothing
    *  keeps transcribing and billing after the Vault moved on (13 Nov 2026, t259: the race never aborted). The
    *  language rides when given (meetings send 'en': the product transcribes English, 18 Nov 2026, t301). */
-  transcribe?(audio: Uint8Array, mime: string, hints?: string[], opts?: { signal?: AbortSignal; language?: string }): Promise<unknown>;
+  transcribe?(audio: Uint8Array, mime: string, hints?: string[], opts?: { signal?: AbortSignal; language?: string; purpose?: 'dictation' | 'meeting' }): Promise<unknown>;
   /** Inside the former host app: where pieces would be written down, asked before a meeting starts. */
   transcribeStatus?(): Promise<unknown>;
   /** A development build's screen tests: what each piece "says", in turn (NV_TEST_TRANSCRIPT; never in the product). */
@@ -199,8 +199,8 @@ export function registerRecorder(d: RecorderDeps) {
       if (kind === 'offline') return { error: 'The speech service couldn’t be reached to write it down. The recording is kept; try again in a moment.', kind };
       return { error: scrubTranscribeError(raw).slice(0, 300) || 'The speech service couldn’t write that part down.', kind: 'other' };
     };
-    // The meeting's own names ride as hints for the hearing service (r2: the note's people and project, with its title).
-    const hintWords = Array.isArray(hints) ? [...new Set(hints.filter((h): h is string => typeof h === 'string' && !!h.trim()).map((h) => h.trim().slice(0, 60)))].slice(0, 40) : [];
+    // The meeting's own names and vault vocabulary ride as hints for the hearing service (up to 100 names, max 60 chars each).
+    const hintWords = Array.isArray(hints) ? [...new Set(hints.filter((h): h is string => typeof h === 'string' && !!h.trim()).map((h) => h.trim().slice(0, 60)))].slice(0, 100) : [];
     // Whatever comes back with the hint's echo in it has the echo taken out (12 Nov 2026: the hint read back as
     // speech on quiet audio) — every piece's text and segments, so the hint never reaches a transcript, live or final.
     // Whatever comes back in another script is English-only first (18 Nov 2026, t301): a stray fragment dropped, a
@@ -231,11 +231,13 @@ export function registerRecorder(d: RecorderDeps) {
         timer = setTimeout(() => resolve('late'), d.pieceTimeoutMs ?? PIECE_TIMEOUT_MS);
       });
       // Meetings are transcribed in English (18 Nov 2026, t301: the product transcribes English only).
-      const raw = await Promise.race([d.transcribe(audio, type, hintWords, { signal: stop.signal, language: 'en' }), late]);
+      const raw = await Promise.race([d.transcribe(audio, type, hintWords, { signal: stop.signal, language: 'en', purpose: 'meeting' }), late]);
       if (raw === 'late') {
         stop.abort();
         return { error: 'The speech service took too long to answer. Check the internet connection, then try again.', kind: 'offline' };
       }
+      // Ironleaf AI's refusals are already plain words of its own (the allowance, the plan's limits): shown as they are.
+      if (raw && typeof raw === 'object' && (raw as { plain?: unknown }).plain === true && typeof (raw as { error?: unknown }).error === 'string') return { error: String((raw as { error: string }).error).slice(0, 300), kind: 'other' };
       if (raw && typeof raw === 'object' && typeof (raw as { error?: unknown }).error === 'string') return refused(String((raw as { error: string }).error));
       const heard = cleanTranscribed(raw);
       return heard ? kept(heard) : { error: 'The speech service’s answer couldn’t be read.', kind: 'other' };

@@ -13,6 +13,7 @@ import { ListDetail, RecordDetail, useRowPreview } from '../components/ListDetai
 import { EmptyState, LoadingRows } from '../components/EmptyState';
 import { PageHead } from '../components/PageHead';
 import { openMenu, type MenuItem } from '../components/Menu';
+import { prompt } from '../components/Dialogs';
 import { headerOverflowHidden, overflowMenuItems } from '../lib/headerOverflow';
 import { cardLineWords, dueWords, effectiveHealth, hashTint, healthPill, healthTone, initials, isDueSoon, readDate } from '../lib/projectLook';
 import type * as W from '../state/workspace';
@@ -309,9 +310,26 @@ function statusColumn(c: ProjectCard): string {
 /** One project as a board card (dragged between columns to move it): title, due and steps tags, owner's avatar.
  *  The title, due and owner change here (double-click, E or the pencil); the count is counted, so it says so
  *  (Nov 2026, "everything is editable where shown"). How it is going still moves by dragging. */
-function BoardCard({ c, requestDone }: { c: ProjectCard; requestDone: (path: string) => void }) {
+/** One project as a board card (dragged between columns to move it): title, progress ring, next task, due, tasks,
+ *  owner avatar and quiet hover actions. Click inspects beside the board; double-click or Open opens the project. */
+function BoardCard({
+  c,
+  requestDone,
+  picked,
+  dragging,
+  onPick,
+  onDragState,
+  onKeyMove,
+}: {
+  c: ProjectCard;
+  requestDone: (path: string) => void;
+  picked: boolean;
+  dragging: boolean;
+  onPick(): void;
+  onDragState(active: boolean): void;
+  onKeyMove(delta: -1 | 1): void;
+}) {
   const canEdit = useApp((s) => s.canEdit);
-  // Finished cards sit in Done, which says it: no tags and no counts on them (sweep 3, 012).
   const finished = isFinished(c.status);
   const due = finished ? null : dueWords(c.due, c.status);
   const first = c.owner?.trim().split(/\s+/)[0] ?? '';
@@ -321,128 +339,347 @@ function BoardCard({ c, requestDone }: { c: ProjectCard; requestDone: (path: str
   const nextForYou = finished ? undefined : (c.nextMine ?? c.next);
   return (
     <div
-      className={`bcard w2a-drag pj-b31 tone-${finished ? 'done' : tone}`}
+      className={`bcard w2a-drag pj-b31 tone-${finished ? 'done' : tone}${picked ? ' is-picked' : ''}${dragging ? ' is-dragging' : ''}`}
       role="button"
       tabIndex={0}
       aria-label={c.name}
-      draggable
+      aria-current={picked ? 'true' : undefined}
+      draggable={canEdit}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/plain', c.path);
+        onDragState(true);
       }}
-      onClick={(e) => openCard(c, e)}
-      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openPath(c.path); }}
+      onDragEnd={() => onDragState(false)}
+      onClick={(e) => {
+        const hit = (e.target as Element | null)?.closest?.('button, a, input, select');
+        if (hit && hit !== e.currentTarget) return;
+        if (e.ctrlKey || e.metaKey) A.openPath(c.path, { where: 'tab' });
+        else onPick();
+      }}
+      onDoubleClick={(e) => {
+        const hit = (e.target as Element | null)?.closest?.('button, a, input, select');
+        if (hit && hit !== e.currentTarget) return;
+        A.openPath(c.path);
+      }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && canEdit) {
+          e.preventDefault();
+          onKeyMove(e.key === 'ArrowLeft' ? -1 : 1);
+          return;
+        }
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          A.openPath(c.path);
+        }
+      }}
       onContextMenu={(e) => cardMenu(c, e, requestDone)}
     >
-      {/* A value's clicks belong to it (as a task row's title keeps its own): a double-click edits instead of opening. */}
       <div className="t" onClick={canEdit ? (e) => e.stopPropagation() : undefined}>
-        {canEdit ? (
-          <EditorContext.Provider value={editor}>
-            <Inline value={c.name} required label="Project’s name" onSave={(v) => saveCard(c, 'name', v)}>
-              {c.name}
-            </Inline>
-          </EditorContext.Provider>
-        ) : (
-          c.name
-        )}
-        {pct !== undefined && (
-          <span className="pj-ring" aria-label={`${pct}% done`} title={`${pct}% done`} style={{ ['--p' as string]: `${pct}` }}>
-            <span>{pct}</span>
-          </span>
-        )}
-      </div>
-      {nextForYou && <div className="pj-b31-next" title={plainText(nextForYou)}>{plainText(nextForYou)}</div>}
-      {!finished && (due || c.openNext > 0) && (
-        <div className="tags">
-          <EditorContext.Provider value={editor}>
-            {due &&
-              (canEdit ? (
-                <span onClick={(e) => e.stopPropagation()}>
-                  <InlineDate value={c.due ?? ''} iso label="Due date" onSave={(v) => saveCard(c, 'due', v)}>
-                    <span className={`tag is-plain ${due.tone === 'bad' ? 'is-attention' : 'is-muted'}`}>{due.words}</span>
-                  </InlineDate>
-                </span>
-              ) : (
-                <span className={`tag is-plain ${due.tone === 'bad' ? 'is-attention' : 'is-muted'}`}>{due.words}</span>
-              ))}
-            {c.openNext > 0 && <button type="button" className="tag is-plain is-muted ln-count" title="Open these tasks (Ctrl+click: in a new tab)" onClick={(e) => (e.stopPropagation(), A.openTasks(A.whereOf(e), { project: c.path }))} onKeyDown={(e) => e.stopPropagation()}>{c.openNext} task{c.openNext === 1 ? '' : 's'}</button>}
-          </EditorContext.Provider>
-        </div>
-      )}
-      {c.owner && (
-        <div className="who" onClick={canEdit ? (e) => e.stopPropagation() : undefined}>
-          <i className={`miniava ${hashTint(c.owner)}`} aria-hidden="true">{initials(c.owner)}</i>
+        <span className="pj-b31-name">
           {canEdit ? (
             <EditorContext.Provider value={editor}>
-              <RecordScope at={{ type: 'person', name: c.owner }}>
-                <Inline value={c.owner} label="Owner" compact onSave={(v) => saveCard(c, 'owner', v)}>
-                  {first}
-                </Inline>
-              </RecordScope>
+              <Inline value={c.name} required label="Project’s name" onSave={(v) => saveCard(c, 'name', v)}>
+                {c.name}
+              </Inline>
             </EditorContext.Provider>
           ) : (
-            <PersonLink name={c.owner}>{first}</PersonLink>
+            c.name
+          )}
+        </span>
+        <span className="pj-b31-top-end">
+          {pct !== undefined && (
+            <span className="pj-ring" aria-label={`${pct}% done`} title={`${pct}% done`} style={{ ['--p' as string]: `${pct}` }}>
+              <span>{pct}</span>
+            </span>
+          )}
+          <span className="pj-b31-hover">
+            <button
+              type="button"
+              className="icon-button small"
+              aria-label={`Open ${c.name}`}
+              title="Open project"
+              onClick={(e) => {
+                e.stopPropagation();
+                A.openPath(c.path, { where: A.whereOf(e) });
+              }}
+            >
+              <Icon name="external" size={13} />
+            </button>
+            <button
+              type="button"
+              className="icon-button small"
+              aria-label={`More actions for ${c.name}`}
+              title="More"
+              onClick={(e) => {
+                e.stopPropagation();
+                openMenu(e.currentTarget, projectMenu(c, requestDone));
+              }}
+            >
+              <Icon name="more" size={13} />
+            </button>
+          </span>
+        </span>
+      </div>
+      {nextForYou && <div className="pj-b31-next" title={plainText(nextForYou)}>{plainText(nextForYou)}</div>}
+      <div className="pj-b31-foot">
+        <div className="tags">
+          {!finished && (due || c.openNext > 0) && (
+            <EditorContext.Provider value={editor}>
+              {due &&
+                (canEdit ? (
+                  <span onClick={(e) => e.stopPropagation()}>
+                    <InlineDate value={c.due ?? ''} iso label="Due date" onSave={(v) => saveCard(c, 'due', v)}>
+                      <span className={`tag is-plain ${due.tone === 'bad' ? 'is-attention' : 'is-muted'}`}>{due.words}</span>
+                    </InlineDate>
+                  </span>
+                ) : (
+                  <span className={`tag is-plain ${due.tone === 'bad' ? 'is-attention' : 'is-muted'}`}>{due.words}</span>
+                ))}
+              {c.openNext > 0 && (
+                <button
+                  type="button"
+                  className="tag is-plain is-muted ln-count"
+                  title="Open these tasks (Ctrl+click: in a new tab)"
+                  onClick={(e) => (e.stopPropagation(), A.openTasks(A.whereOf(e), { project: c.path }))}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  {c.openNext} task{c.openNext === 1 ? '' : 's'}
+                </button>
+              )}
+            </EditorContext.Provider>
           )}
         </div>
-      )}
+        {c.owner && (
+          <div className="who" onClick={canEdit ? (e) => e.stopPropagation() : undefined}>
+            <i className={`miniava ${hashTint(c.owner)}`} aria-hidden="true" title={c.owner}>{initials(c.owner)}</i>
+            {canEdit ? (
+              <EditorContext.Provider value={editor}>
+                <RecordScope at={{ type: 'person', name: c.owner }}>
+                  <Inline value={c.owner} label="Owner" compact onSave={(v) => saveCard(c, 'owner', v)}>
+                    {first}
+                  </Inline>
+                </RecordScope>
+              </EditorContext.Provider>
+            ) : (
+              <PersonLink name={c.owner}>{first}</PersonLink>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-/** The board: the same projects in columns by health or status (the By switch sits beside the title). */
-function BoardView({ cards, by, requestDone }: { cards: ProjectCard[]; by: 'health' | 'status'; requestDone: (path: string) => void }) {
+type ProjectBoardBy = 'health' | 'status' | 'owner';
+
+/** The board: the same projects in columns by health, status or owner, with fold, WIP limits, keyboard moves and side detail. */
+function BoardView({ cards, by, requestDone }: { cards: ProjectCard[]; by: ProjectBoardBy; requestDone: (path: string) => void }) {
+  const canEdit = useApp((s) => s.canEdit);
   const [over, setOver] = useState<string | null>(null);
+  const [draggingPath, setDraggingPath] = useState<string | null>(null);
+  const [pickedPath, setPickedPath] = useState<string | null>(null);
+  const [folded, setFolded] = useState<string[]>([]);
+  const [limits, setLimits] = useState<Record<string, number>>({});
   const find = (e: React.DragEvent) => cards.find((c) => c.path === e.dataTransfer.getData('text/plain'));
-  const dropHealth = (e: React.DragEvent, col: (typeof PROJECT_BOARD_COLUMNS)[number]) => {
-    e.preventDefault();
-    setOver(null);
-    const c = find(e);
-    if (c && projectBoardColumn({ status: c.status, health: effectiveHealth(c) }) !== col.id) moveProject(c, projectBoardDrop(col.id, c), requestDone);
+
+  const cols = useMemo(() => {
+    if (by === 'health') {
+      return PROJECT_BOARD_COLUMNS.map((col) => ({
+        id: col.id,
+        label: col.label,
+        items: cards.filter((c) => projectBoardColumn({ status: c.status, health: effectiveHealth(c) }) === col.id),
+      }));
+    }
+    if (by === 'owner') {
+      const map = new Map<string, ProjectCard[]>();
+      for (const c of cards) {
+        const key = c.owner?.trim() || 'Unassigned';
+        map.set(key, [...(map.get(key) ?? []), c]);
+      }
+      return [...map.entries()]
+        .sort(([a, la], [b, lb]) => (a === 'Unassigned' ? 1 : b === 'Unassigned' ? -1 : lb.length - la.length || a.localeCompare(b)))
+        .map(([label, items]) => ({ id: label.toLowerCase(), label, items }));
+    }
+    return STATUS_COLUMNS.map((id) => ({
+      id,
+      label: id === 'done' ? 'Done' : cap(id),
+      items: cards.filter((c) => statusColumn(c) === id),
+    }));
+  }, [by, cards]);
+
+  const moveCardToCol = (c: ProjectCard, colId: string) => {
+    if (by === 'health') {
+      const col = PROJECT_BOARD_COLUMNS.find((x) => x.id === colId);
+      if (col && projectBoardColumn({ status: c.status, health: effectiveHealth(c) }) !== col.id) {
+        moveProject(c, projectBoardDrop(col.id, c), requestDone);
+      }
+    } else if (by === 'status') {
+      if (statusColumn(c) !== colId) {
+        moveProject(c, [{ field: 'status', value: colId === 'done' ? 'done' : colId }], requestDone);
+      }
+    } else if (by === 'owner') {
+      const col = cols.find((x) => x.id === colId);
+      if (!col) return;
+      const nextOwner = col.label === 'Unassigned' ? '' : col.label;
+      if ((c.owner ?? '') !== nextOwner) void saveCard(c, 'owner', nextOwner);
+    }
   };
-  const dropStatus = (e: React.DragEvent, col: string) => {
-    e.preventDefault();
-    setOver(null);
-    const c = find(e);
-    if (c && statusColumn(c) !== col) moveProject(c, [{ field: 'status', value: col === 'done' ? 'done' : col }], requestDone);
+
+  const toggleFold = (id: string) => setFolded((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
+
+  const askLimit = async (col: { id: string; label: string }) => {
+    const cur = limits[col.id];
+    const raw = await prompt(`Projects allowed in “${col.label}”`, { value: cur ? String(cur) : '', placeholder: 'For example: 4', ok: 'Set limit' });
+    if (raw === null || raw === undefined) return;
+    if (!raw.trim()) {
+      setLimits((m) => {
+        const next = { ...m };
+        delete next[col.id];
+        return next;
+      });
+      return;
+    }
+    const n = Number(raw.trim());
+    if (!Number.isInteger(n) || n < 1) {
+      showError(new Error('Enter a whole number of 1 or more.'));
+      return;
+    }
+    setLimits((m) => ({ ...m, [col.id]: n }));
   };
-  const cols =
-    by === 'health'
-      ? PROJECT_BOARD_COLUMNS.map((col) => ({ id: col.id, label: col.label, tint: col.tint, items: cards.filter((c) => projectBoardColumn({ status: c.status, health: effectiveHealth(c) }) === col.id) }))
-      : STATUS_COLUMNS.map((id) => ({ id, label: id === 'done' ? 'Done' : cap(id), tint: 'slate' as const, items: cards.filter((c) => statusColumn(c) === id) }));
+
+  const picked = pickedPath ? cards.find((c) => c.path === pickedPath) ?? null : null;
+
   return (
-    <>
+    <div className={`pj-board-stage${picked ? ' has-detail' : ''}`}>
       <div className="boardwrap">
-        <div className="board">
-          {cols.map((col) => (
-            <div
-              key={col.id}
-              className={`bcol${over === col.id ? ' is-over' : ''}`}
-              data-col={col.id}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setOver(col.id);
-              }}
-              onDragLeave={() => setOver((o) => (o === col.id ? null : o))}
-              onDrop={(e) => (by === 'health' ? dropHealth(e, PROJECT_BOARD_COLUMNS.find((x) => x.id === col.id)!) : dropStatus(e, col.id))}
-            >
-              <div className="bhead">
-                <span className={`tag is-plain ${col.id === 'off-track' ? 'is-attention is-strong' : col.id === 'at-risk' ? 'is-attention' : 'is-muted'}`}>{col.label}</span>
-                {col.items.length > 0 && <span className="c">{col.items.length}</span>}
-              </div>
-              <button className="badd" onClick={() => void openModal({ kind: 'new-project' })}>+ Add a card</button>
-              <div style={{ height: 10 }} />
-              {col.items.length === 0 ? (
-                <div className="card" style={{ padding: '14px 16px', background: 'none', borderStyle: 'dashed' }}>
-                  <div style={{ fontSize: 13, color: 'var(--text-faint)' }}>Nothing here. Good.</div>
+        <div className="board" role="list" aria-label={`Projects by ${by}`}>
+          {cols.map((col) => {
+            const isFolded = folded.includes(col.id);
+            const limit = limits[col.id];
+            const overLimit = typeof limit === 'number' && col.items.length > limit;
+            if (isFolded) {
+              return (
+                <div
+                  key={col.id}
+                  role="listitem"
+                  className={`bcol is-folded${over === col.id ? ' is-over' : ''}`}
+                  data-col={col.id}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setOver(col.id);
+                  }}
+                  onDragLeave={() => setOver((o) => (o === col.id ? null : o))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setOver(null);
+                    const c = find(e);
+                    if (c) moveCardToCol(c, col.id);
+                  }}
+                >
+                  <button type="button" className="tb-fold-strip" aria-expanded={false} title={`Unfold ${col.label}`} onClick={() => toggleFold(col.id)}>
+                    <Icon name="chevron" size={12} />
+                    <span className="tb-fold-name">{col.label}</span>
+                    <span className="c">{col.items.length}</span>
+                  </button>
                 </div>
-              ) : (
-                col.items.map((c) => <BoardCard key={c.path} c={c} requestDone={requestDone} />)
-              )}
-            </div>
-          ))}
+              );
+            }
+            return (
+              <div
+                key={col.id}
+                role="listitem"
+                aria-label={`${col.label}, ${col.items.length}`}
+                className={`bcol${over === col.id ? ' is-over' : ''}${overLimit ? ' is-over-limit' : ''}`}
+                data-col={col.id}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setOver(col.id);
+                }}
+                onDragLeave={() => setOver((o) => (o === col.id ? null : o))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOver(null);
+                  const c = find(e);
+                  if (c) moveCardToCol(c, col.id);
+                }}
+              >
+                <div className="bhead">
+                  <button type="button" className="icon-button small pj-bcol-fold" aria-label={`Fold ${col.label}`} aria-expanded onClick={() => toggleFold(col.id)}>
+                    <Icon name="chevronDown" size={12} />
+                  </button>
+                  <span className={`tag is-plain ${col.id === 'off-track' ? 'is-attention is-strong' : col.id === 'at-risk' ? 'is-attention' : 'is-muted'}`}>{col.label}</span>
+                  <span className={`c${overLimit ? ' is-warn' : ''}`}>{limit ? `${col.items.length}/${limit}` : col.items.length}</span>
+                  <button
+                    type="button"
+                    className="icon-button small pj-bcol-menu"
+                    aria-label={`${col.label} column options`}
+                    onClick={(e) =>
+                      openMenu(e.currentTarget, [
+                        { label: 'Fold column', icon: 'collapse', run: () => toggleFold(col.id) },
+                        { label: limit ? `Limit: ${limit} (change)…` : 'Set card limit…', icon: 'task', run: () => void askLimit(col) },
+                        ...(canEdit ? [{ label: 'New project…', icon: 'plus' as const, run: () => void openModal({ kind: 'new-project' }) }] : []),
+                      ])
+                    }
+                  >
+                    <Icon name="more" size={13} />
+                  </button>
+                </div>
+                {overLimit && (
+                  <div className="tb-wip-warn" role="status">
+                    Over limit: {col.items.length} projects (limit {limit})
+                  </div>
+                )}
+                <div className="pj-bcol-cards">
+                  {col.items.length === 0 ? (
+                    <div className="pj-bcol-empty">{over === col.id ? 'Drop project here' : 'No projects'}</div>
+                  ) : (
+                    col.items.map((c) => (
+                      <BoardCard
+                        key={c.path}
+                        c={c}
+                        requestDone={requestDone}
+                        picked={pickedPath === c.path}
+                        dragging={draggingPath === c.path}
+                        onPick={() => setPickedPath((cur) => (cur === c.path ? null : c.path))}
+                        onDragState={(active) => setDraggingPath(active ? c.path : null)}
+                        onKeyMove={(delta) => {
+                          const vis = cols.filter((x) => !folded.includes(x.id));
+                          const idx = vis.findIndex((x) => x.id === col.id);
+                          const target = vis[idx + delta];
+                          if (target) moveCardToCol(c, target.id);
+                        }}
+                      />
+                    ))
+                  )}
+                </div>
+                {canEdit && (
+                  <button type="button" className="tb-col-add-btn pj-bcol-add" onClick={() => void openModal({ kind: 'new-project' })}>
+                    <Icon name="plus" size={13} /> Add project
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
-    </>
+
+      {picked && (
+        <aside className="tb-detail pj-board-detail" aria-label="Selected project">
+          <header className="tb-detail-head">
+            <strong className="pj-board-detail-title">{picked.name}</strong>
+            <button type="button" className="btn small pri" onClick={() => A.openPath(picked.path)}>Open</button>
+            <button type="button" className="icon-button small" aria-label="Close project panel" onClick={() => setPickedPath(null)}>
+              <Icon name="close" size={14} />
+            </button>
+          </header>
+          <div className="tb-detail-record">
+            <RecordDetail refTo={{ path: picked.path, type: 'project' }} />
+          </div>
+        </aside>
+      )}
+    </div>
   );
 }
 
@@ -467,7 +704,7 @@ export function ProjectsHome({ tab }: { tab: W.TabState }) {
     return () => window.removeEventListener('nv-projects-ask', hear);
   }, []);
   const [view, setView] = useState<ProjectsView>(() => readProjectsView());
-  const [by, setBy] = useState<'health' | 'status'>('health');
+  const [by, setBy] = useState<ProjectBoardBy>('health');
   const [query, setQuery] = useState('');
   const [, setClashes] = useState(0);
   const [clashOpen, setClashOpen] = useState(false);
@@ -591,26 +828,43 @@ export function ProjectsHome({ tab }: { tab: W.TabState }) {
         <PageHead
           icon="layers"
           title="Projects"
-          count={(view === 'list' || view === 'gallery') && cards && openCount > 0 ? `${openCount} open` : null}
+          count={view === 'board' ? (boardCards.length > 0 ? boardCards.length : null) : cards && openCount > 0 ? `${openCount} open` : null}
           actions={(
-            <>
-              {view === 'board' && (
-                <span className="seg" role="group" aria-label="Group the board by">
-                  <button className={by === 'health' ? 'on' : ''} aria-pressed={by === 'health'} onClick={() => setBy('health')}>By health</button>
-                  <button className={by === 'status' ? 'on' : ''} aria-pressed={by === 'status'} onClick={() => setBy('status')}>By status</button>
-                </span>
-              )}
-              {/* 3.2: one clash control: the timeline toolbar's own "Show N clashes" button does this job. */}
-              <span className="seg" role="tablist" aria-label="How the projects are shown">
-                {VIEWS.map((v) => (
-                  <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} title={`Projects as ${v.label.toLowerCase()}`} onClick={() => switchView(v.id)}>
-                    {v.label}
-                  </button>
-                ))}
-              </span>
-            </>
+            <span className="seg" role="tablist" aria-label="How the projects are shown">
+              {VIEWS.map((v) => (
+                <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} title={`Projects as ${v.label.toLowerCase()}`} onClick={() => switchView(v.id)}>
+                  {v.label}
+                </button>
+              ))}
+            </span>
           )}
         />
+
+        {view === 'board' && cards && cards.length > 0 && (
+          <div className="pj-board-bar" role="toolbar" aria-label="Project board controls">
+            <span className="seg" role="group" aria-label="Group the board by">
+              <button type="button" className={by === 'health' ? 'on' : ''} aria-pressed={by === 'health'} onClick={() => setBy('health')}>By health</button>
+              <button type="button" className={by === 'status' ? 'on' : ''} aria-pressed={by === 'status'} onClick={() => setBy('status')}>By status</button>
+              <button type="button" className={by === 'owner' ? 'on' : ''} aria-pressed={by === 'owner'} onClick={() => setBy('owner')}>By owner</button>
+            </span>
+            <span className="searchbox pj-board-find">
+              <Icon name="search" size={14} />
+              <input
+                type="search"
+                value={query}
+                placeholder="Find a project"
+                aria-label="Find a project"
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && query) {
+                    e.stopPropagation();
+                    setQuery('');
+                  }
+                }}
+              />
+            </span>
+          </div>
+        )}
 
         {/* 3.1: the review asks fold to one line, so the projects lead the page; a click opens them. */}
         {offerCount > 0 && !offersOpen && (

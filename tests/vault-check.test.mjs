@@ -240,3 +240,60 @@ test('the vault itself still opens, lists and renames around dotted names (r2 re
   assert.equal(v.toRel(v.absolute('Meetings/Note.md')), 'Meetings/Note.md', 'absolute and back');
   assert.equal(await v.read('Meetings/Note.md'), '# Note\n', 'notes still read');
 });
+
+test('a project’s Documents line is never pointed at a file of the same name outside that project', async () => {
+  const base = mkdtempSync(path.join(work, 'case-'));
+  const vault = path.join(base, 'Vault');
+  const at = (name) => `Work/Projects/${name}/${name}.md`;
+  const page = (name, lines) => {
+    const pc = path.join(base, 'PC', name);
+    mkdirSync(pc, { recursive: true });
+    write(vault, at(name), `---\ntype: project\nfolder: ${pc}\n---\n# ${name}\n\n## Documents\n\n${lines.join('\n')}\n`);
+  };
+  const read = (name) => readFileSync(path.join(vault, at(name)), 'utf8');
+  const words = '- `Project files/STATUS.md` — where it is up to';
+  page('Harbour fit-out', [words]);
+  page('Lakeside move', [words, '- `Project files/Plan.pdf` — the plan']);
+  // Kept in the project's own notes folder: the one case a line becomes a link. A project inside it is not it.
+  page('Tram stop', ['- `Project files/Layout.pdf` — the layout', '- `Sketch.pdf` — the sketch', '- `Project files/Two.pdf` — the second']);
+  write(vault, 'Work/Projects/Tram stop/Files/Layout.pdf', '%PDF layout');
+  write(vault, 'Work/Projects/Tram stop/Project files/Two.pdf', '%PDF two');
+  write(vault, 'Work/Projects/Tram stop/Old/Two.pdf', '%PDF old two');
+  write(vault, 'Work/Projects/Tram stop/Shelter/Shelter.md', `---\ntype: project\nfolder: ${path.join(base, 'PC', 'Shelter')}\n---\n# Shelter\n`);
+  write(vault, 'Work/Projects/Tram stop/Shelter/Sketch.pdf', '%PDF shelter');
+  // A project page loose among others owns none of the files beside it.
+  mkdirSync(path.join(base, 'PC', 'Loose'), { recursive: true });
+  write(vault, 'Work/Projects/Loose.md', `---\ntype: project\nfolder: ${path.join(base, 'PC', 'Loose')}\n---\n# Loose\n\n## Documents\n\n${words}\n`);
+  // The only files of those names, in another project: one in other capitals.
+  write(vault, 'Play/Cartoon/Status.md', '# Cartoon status\n');
+  write(vault, 'Play/Cartoon/Plan.pdf', '%PDF cartoon');
+
+  const before = { harbour: read('Harbour fit-out'), lakeside: read('Lakeside move') };
+  const loose = readFileSync(path.join(vault, 'Work/Projects/Loose.md'), 'utf8');
+  const host = makeHost(vault);
+  const plain = host.notes;
+  host.notes = () => plain().map((n) => ({ ...n, props: n.props.folder ? { ...n.props, type: 'project' } : n.props }));
+  const vf = new M.VaultFiles(host);
+  const r = await vf.check({ repair: true });
+  assert.equal(read('Harbour fit-out'), before.harbour, 'another project’s Status.md is not this one’s STATUS.md');
+  assert.equal(read('Lakeside move'), before.lakeside, 'nor is its Plan.pdf');
+  assert.equal(readFileSync(path.join(vault, 'Work/Projects/Loose.md'), 'utf8'), loose);
+  const tram = read('Tram stop');
+  assert.match(tram, /- \[\[Work\/Projects\/Tram stop\/Files\/Layout\.pdf\]\] — the layout/, 'one in the project’s own folder is linked');
+  assert.match(tram, /- \[\[Work\/Projects\/Tram stop\/Project files\/Two\.pdf\]\] — the second/, 'of two, the one at the path written');
+  assert.match(tram, /- `Sketch\.pdf` — the sketch/, 'a project kept inside it keeps its own files');
+  assert.match(r.words, /Harbour fit-out\.md: its Documents list names Project files\/STATUS\.md, which isn’t in the project’s folder \(a file of that name elsewhere, Play\/Cartoon\/Status\.md, was left out\)/, r.words);
+});
+
+test('a Documents line put right keeps its note’s Windows line endings', async () => {
+  const base = mkdtempSync(path.join(work, 'case-'));
+  const vault = path.join(base, 'Vault');
+  const pc = path.join(base, 'PC', 'Harbour fit-out');
+  write(pc, 'Designs/Plan.pdf', '%PDF plan');
+  const project = 'Work/Projects/Harbour fit-out/Harbour fit-out.md';
+  write(vault, project, ['---', 'type: project', `folder: ${pc}`, '---', '# Harbour fit-out', '', '## Documents', '', '- `Plan.pdf` — the plan', ''].join('\r\n'));
+  await new M.VaultFiles(makeHost(vault)).check({ repair: true });
+  const note = readFileSync(path.join(vault, project), 'utf8');
+  assert.match(note, /- `Designs\/Plan\.pdf` — the plan\r\n/, 'the line is put right, its ending kept');
+  assert.doesNotMatch(note, /[^\r]\n/, 'no line lost its ending');
+});

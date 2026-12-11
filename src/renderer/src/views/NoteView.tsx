@@ -1,7 +1,10 @@
+import { LiveNotePeople } from '../components/BizLiveNotes';
+import { readLiveNote, useLiveAccessRemoved, useLiveActivity, useLiveReadOnly } from '../state/biz-live';
 // A note in a tab: its cover, icon and type, its title (type to rename; links follow), its fields, then the note itself
 // in Live Preview, Source or Reading, with hover previews, links that open, tags that search, and Send to the former
 // host app at the top.
 
+import { useTeamEditor } from '../components/teams/TeamEntry';
 import { noteFontCss } from '../lib/noteFont';
 import { dictate, editorTarget } from '../lib/dictation';
 import { blockOf, matchesHeading } from '../../../shared/blocks';
@@ -29,6 +32,10 @@ import { isoDay } from '../../../shared/days';
 import { MeetingActions } from './MeetingActions';
 import { MeetingDecisions } from './MeetingDecisions';
 import { MeetingQuestions } from './MeetingQuestions';
+import { stripEmptyTemplateHeadings } from '../../../shared/meeting-result';
+import { isMeetingNote } from '../../../shared/meetings';
+import { isBusy } from '../../../shared/recorder';
+import { useRecorder } from '../state/recorder';
 import { MeetingMinutes } from './MeetingMinutes';
 import { MeetingRecorder } from './MeetingRecorder';
 import { MeetingTop } from './meeting/MeetingTop';
@@ -233,12 +240,18 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, noteEntry, prefsNow.templatesFolder]);
   const dailyWords = isDaily ? dailyPageTitle(A.titleOf(path)) || dailyTitleWords(A.titleOf(path)) : '';
-  const mode = tab.mode === 'page' && !isProject ? prefsNow.defaultMode : (tab.mode ?? prefsNow.defaultMode);
-  const canEdit = useApp((s) => s.canEdit);
+  const writable = useTeamEditor(path);
+  const liveReadOnly = useLiveReadOnly(path);
+  const accessRemoved = useLiveAccessRemoved(path);
+  const canEdit = useApp((s) => s.canEdit) && writable && !liveReadOnly && !accessRemoved;
+  const mode = !writable || liveReadOnly || accessRemoved ? 'reading' : tab.mode === 'page' && !isProject ? prefsNow.defaultMode : (tab.mode ?? prefsNow.defaultMode);
   const [loadedNote, setLoadedNote] = useState<{ path: string; text: string } | null>(
     () => keptText && keptText.path === path && keptText.revision === getState().revision ? keptText : null,
   );
   const text = loadedNote?.path === path ? loadedNote.text : null;
+  const noteOpened = text !== null;
+  const hasUnreadChange = useLiveActivity().unread.includes(path);
+  useEffect(() => { if (focused && noteOpened && hasUnreadChange) readLiveNote(path); }, [focused, noteOpened, hasUnreadChange, path]);
   // 3.2: a week, month or year note shows its friendly first heading ('Week 50, 2026') as its title, once, instead
   // of the file stub with the heading repeated below it.
   const periodHead = text !== null ? friendlyPeriodLine(text, A.titleOf(path))?.head ?? null : null;
@@ -257,6 +270,10 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const [addKey, setAddKey] = useState(0);
   useEffect(() => setAddKey(0), [path]);
   const [dictateSaid, setDictateSaid] = useState<string | null>(null);
+  const recState = useRecorder();
+  const isRecordingHere = recState.live.note === path && isBusy(recState.live);
+  // Nothing recorded yet: Record is the first thing on a meeting's page. Afterwards what came of it leads.
+  const recorderLeads = isRecordingHere || !/^#{1,6}\s+(?:Summary|Minutes|Transcript)\b/im.test(text ?? '');
   const header = useMemo(() => headerFor(tab.id, path), [tab.id, path]);
   // One mounting of this note's page (t146): the kept editor state is shared across mountings, and a return
   // starts fresh (top of the note, cursor, undo) as before — the token tells a return from a mode switch.
@@ -517,11 +534,12 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const fields = text !== null && mode !== 'source' && (addKey > 0 || (!isDoc && prefsNow.propertiesShow === 'shown')) && (
     <NoteFields path={path} text={text} readOnly={!canEdit || mode === 'reading'} onChange={applyText} onOpenTag={openTag} onOpenLink={openLink} addKey={addKey} />
   );
-  const head = text !== null && isDoc ? (mode === 'source' ? null : <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}`}>{docHead}{fields}</div>) : text !== null && (
+  const head = text !== null && isDoc ? (mode === 'source' ? <LiveNotePeople path={path} /> : <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}`}>{docHead}<LiveNotePeople path={path} />{fields}</div>) : text !== null && (
     <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}${isDaily ? ' w2b-is-daily' : ''}`}>
       {/* The page's top (components/NotePageTop.tsx): cover, icon and type, above the title; Reading shows it too. */}
       {mode !== 'source' && <NotePageTop path={path} text={text} canEdit={canEdit && mode !== 'reading'} onChange={applyText} />}
       {dailyWords ? <DailyHead title={A.titleOf(path)} /> : prefsNow.inlineTitle && <InlineTitle path={path} full={displayTitle(path, (noteEntry?.props ?? {}) as Record<string, unknown>)} canEdit={canEdit} autoFocus={titleFocus && focused} onDone={() => focusBodyStart(tab.id)} />}
+      <LiveNotePeople path={path} />
       {/* A document's facts (components/DocFacts.tsx): version, status and signer, at the top. */}
       {mode !== 'source' && !isProject && <DocFactsLine path={path} text={text} kind={docKindWord} canEdit={canEdit && mode !== 'reading'} showWhenPlain={docKindPlain} onChangeText={applyText} />}
       {/* The fields as quiet rows (components/NoteFields.tsx); Source mode, and "As text", show them as the YAML they are. */}
@@ -529,14 +547,19 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
       {/* A person's meetings and projects, a meeting's people (components/PageConnections.tsx). */}
       {mode !== 'source' && <PageConnections path={path} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} onOpenLink={openLink} />}
       {mode !== 'source' && !isProject && !isPrivate && <MeetingTop path={path} canEdit={canEdit} />}
-      {/* Record meeting, in a meeting note (views/MeetingRecorder.tsx): the recording, then its notes. */}
-      {mode !== 'source' && !isProject && !isPrivate && <MeetingRecorder path={path} canEdit={canEdit} />}
-      {/* Minutes ready to send (views/MeetingMinutes.tsx): made from the transcript, checked, then the PDF. */}
+      {/* Before and during a recording, the recorder leads at the top; once finished, the designed summary, tasks,
+          decisions and questions lead immediately above the waveform playback. */}
+      {mode !== 'source' && !isProject && !isPrivate && recorderLeads && <MeetingRecorder path={path} canEdit={canEdit} />}
       {mode !== 'source' && !isProject && !isPrivate && <MeetingMinutes path={path} text={text} canEdit={canEdit} onChangeText={applyText} />}
       {/* A meeting's Tasks, Decisions and Questions (t248, 12 Nov 2026: the note is the meeting). */}
       {mode !== 'source' && !isProject && <MeetingActions path={path} text={text} canEdit={canEdit} />}
-      {mode !== 'source' && !isProject && <MeetingDecisions key={path} path={path} text={text} canEdit={canEdit} />}
-      {mode !== 'source' && !isProject && <MeetingQuestions key={path} path={path} text={text} canEdit={canEdit} />}
+      {mode !== 'source' && !isProject && (
+        <div className="mt-dec-q-grid">
+          <MeetingDecisions key={path} path={path} text={text} canEdit={canEdit} />
+          <MeetingQuestions key={path} path={path} text={text} canEdit={canEdit} />
+        </div>
+      )}
+      {mode !== 'source' && !isProject && !isPrivate && !recorderLeads && <MeetingRecorder path={path} canEdit={canEdit} />}
     </div>
   );
 
@@ -556,7 +579,8 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
         : isDaily && dailyWords
           ? stripRepeatHeading(text, title, true)
           : stripTitleHeading(stripTitleHeading(text, title, true), headShown, true);
-      return withSpeakerNames(body, me ?? undefined);
+      const cleaned = isMeetingNote(path, noteEntry?.props ?? {}) ? stripEmptyTemplateHeadings(body) : body;
+      return withSpeakerNames(cleaned, me ?? undefined);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode, text, isDoc, isDaily, dailyWords, path, headShown, me, periodHead],
@@ -581,6 +605,9 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   };
   return (
     <div className={`note-view w2b-note mode-${mode}${prefsNow.readableWidth ? ' readable' : ''}${isDoc ? ' is-doc' : ''}${hideFirst ? ' w2b-hide-first' : ''}`} style={{ ['--note-size' as string]: `${typeof noteSize === 'number' && noteSize >= 10 && noteSize <= 40 ? noteSize : prefsNow.fontSize}px`, ...(noteFontCss(noteFont) ? { ['--font-text' as string]: noteFontCss(noteFont)!, ['--font-serif' as string]: noteFontCss(noteFont)! } : {}) }}>
+      {accessRemoved
+        ? <p className="setting-said" role="status">Your access to this shared space was removed. Live editing has closed.</p>
+        : !writable && <p className="setting-said" role="status">This shared space is read-only on this PC. Ask a team admin for edit access.</p>}
       {mode === 'page' ? (
         // The project draws its own top bar (its tab's primary action and ⋯): NoteView only hosts it.
         <ProjectPage path={path} tab={tab} />
@@ -674,7 +701,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
               )}
             </div>
           ) : mode === 'reading' ? (
-            <ReadingView text={readingText} path={path} header={head} footer={foot} onOpenLink={openLink} onOpenTag={openTag} onToggleTask={toggleTask} onEditTableCell={readTableCell} onSaveTableCell={saveTableCell} scrollRef={readingScroll} className={prefsNow.readableWidth ? 'readable' : ''} />
+            <ReadingView text={readingText} path={path} header={head} footer={foot} onOpenLink={openLink} onOpenTag={openTag} onToggleTask={canEdit ? toggleTask : undefined} onEditTableCell={canEdit ? readTableCell : undefined} onSaveTableCell={canEdit ? saveTableCell : undefined} scrollRef={readingScroll} className={prefsNow.readableWidth ? 'readable' : ''} />
           ) : (
             <>
               <NoteEditor key={path} tabId={tab.id} path={path} mode={mode === 'source' ? 'source' : 'live'} header={header} mount={mount} canEdit={canEdit} focusOnOpen={focused && !titleFocus} callbacks={callbacks} />

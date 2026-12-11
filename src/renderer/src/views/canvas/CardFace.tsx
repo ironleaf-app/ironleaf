@@ -1,5 +1,6 @@
-import { isProjectText, parseProject } from '../../../../shared/project-file';
-import { projectPanels } from '../../../../shared/dashboard';
+import { isProjectText, parseProject, type Project } from '../../../../shared/project-file';
+import { dedupeActionRecords, friendlyDate } from '../../../../shared/dash-query';
+import { allPanels } from '../../../../shared/dashboard';
 // What an ordinary canvas card shows, fitted to its size: a text card's words (wrapping to its width, scrolling inside
 // when they run past it); a note card as a preview (its title and first lines) when small and the whole note when
 // large; pictures, PDFs, video and sound fitted to the frame; a web link as a designed card. At far zoom a card shows
@@ -95,9 +96,34 @@ function Markdown({ text, from, onOpen }: { text: string; from: string; onOpen(t
 
 const stripFront = (t: string) => t.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, '');
 
+/** What was said last, what was decided or who is on it: the newest few, each opening where it is in the project. */
+function MorePanel({ project, panel, onOpen }: { project: Project; panel: string; onOpen(item: string): void }) {
+  const rows = panel === 'People'
+    ? project.people.map((p, index) => ({ what: p.name, small: p.role, item: 'people:' + index }))
+    : panel === 'Decisions'
+      ? newest(project.decisions.map((d, index) => ({ what: d.what, small: [d.date, d.why].filter(Boolean).join(' · '), date: d.date, item: 'decisions:' + index })))
+      : newest(project.updates.map((u, index) => ({ what: u.what, small: [u.date, u.from].filter(Boolean).join(' · '), date: u.date, item: 'updates:' + index })));
+  if (!rows.length) return <p>{panel === 'People' ? 'Nobody is listed on this project yet.' : panel === 'Decisions' ? 'No decisions recorded.' : 'No updates yet.'}</p>;
+  return (
+    <ul className="dash-project-items">
+      {rows.slice(0, panel === 'People' ? 6 : 4).map((row) => (
+        <li key={row.item}>
+          <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => onOpen(row.item)}>
+            <Icon name={panel === 'People' ? 'person' : panel === 'Decisions' ? 'check' : 'clock'} size={15} />
+            <span>{plainWords(row.what)}{row.small && <small>{plainWords(row.small)}</small>}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+const newest = <T extends { date?: string }>(rows: T[]): T[] => rows.toSorted((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+const plainWords = (s: string): string => s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, to: string, as?: string) => as || to).replace(/[*_`]/g, '');
+
 function ProjectPanel({ path, panel, inDashboard }: { path: string; panel: string; inDashboard?: boolean }) {
   const text = useNoteText(path);
-  const actions = useProjectActionRows(panel === 'Next actions' || (panel === 'Status' && !inDashboard) ? [path] : []).get(path);
+  const rawActions = useProjectActionRows(panel === 'Next actions' || (panel === 'Status' && !inDashboard) ? [path] : []).get(path);
+  const actions = rawActions ? dedupeActionRecords(rawActions) : rawActions;
   if (text === null) return <p>Reading project…</p>;
   if (!text.trim()) return <p>Project source unavailable.</p>;
   const project = parseProject(text, path);
@@ -139,12 +165,14 @@ function ProjectPanel({ path, panel, inDashboard }: { path: string; panel: strin
               <li key={action.id}>
                 <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => openDashboardAction(action)}>
                   <Icon name="task" size={15} />
-                  <span>{action.title}<small>{[action.owner, action.when || action.due, action.path !== path && A.titleOf(action.path)].filter(Boolean).join(' · ')}</small></span>
+                  <span>{action.title}<small>{[action.owner, friendlyDate(action.when || action.due), action.path !== path && A.titleOf(action.path)].filter(Boolean).join(' · ')}</small></span>
                 </button>
               </li>
             ))}
           </ul>
         ) : <p>{actions === undefined ? 'Reading actions…' : actions === null ? 'The actions couldn’t be read.' : 'No open actions.'}</p>
+      ) : panel === 'Latest updates' || panel === 'Decisions' || panel === 'People' ? (
+        <MorePanel project={project} panel={panel} onOpen={target} />
       ) : (
         <>
           <ul className="dash-project-items">
@@ -160,7 +188,7 @@ function ProjectPanel({ path, panel, inDashboard }: { path: string; panel: strin
               <li key={date.item}>
                 <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => target(date.item)}>
                   <Icon name="calendar" size={15} />
-                  <span>{date.what}<small>{date.when}</small></span>
+                  <span>{date.what}<small>{friendlyDate(date.when)}</small></span>
                 </button>
               </li>
             ))}
@@ -368,7 +396,7 @@ export const CardFace = memo(function CardFace({ node, board, onOpen, inDashboar
   }
   if (node.type === 'link') return <LinkFace url={node.url ?? ''} />;
   if (node.type === 'file') {
-    if (isNote(file) && projectPanels.some(p => p === node.dashboardPanel)) return <ProjectPanel path={file} panel={String(node.dashboardPanel)} inDashboard={inDashboard} />;
+    if (isNote(file) && allPanels.some(p => p === node.dashboardPanel)) return <ProjectPanel path={file} panel={String(node.dashboardPanel)} inDashboard={inDashboard} />;
     if (isNote(file) && /^Dashboards\//i.test(board) && !node.subpath) return <NoteOutline path={file}/>;
     if (isViewPath(file)) return <ViewEmbed path={file} part={node.subpath?.replace(/^#/, '')} />;
     if (isNote(file)) return <NoteCard path={file} node={node} onOpen={onOpen} />;

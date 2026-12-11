@@ -51,6 +51,8 @@ import { openMenu, type MenuItem } from '../components/Menu';
 import { PageHead } from '../components/PageHead';
 import { pickFile } from '../components/Pickers';
 import { isDrawingPath } from '../../../shared/drawing';
+import { nowIso } from '../../../shared/hub';
+import { plural } from '../../../shared/words';
 import { openProjectTasks, wantsDone } from '../../../shared/project-close';
 import { useProjectCloser } from './project/useProjectCloser';
 import { pastedPictureName } from '../lib/attach';
@@ -58,14 +60,14 @@ import { isImage, resolveAny } from '../lib/resolve';
 import * as A from '../state/actions';
 import { fileMenu } from '../state/menus';
 import { docs, useSaveState } from '../state/docs';
-import { getState, loadFiles, showError, toast, useApp } from '../state/store';
+import { getState, loadFiles, loadNotes, showError, toast, useApp } from '../state/store';
 import { workCall } from '../state/workModules';
 import type { TabState } from '../state/workspace';
 import { ADD_HINT, ADDABLE, BoundFace, editableWords, isBoundCard, type BoundHandlers } from './canvas/BoundCards';
 import { CardEditor } from './canvas/CardEditor';
 import { CardFace, cardWords } from './canvas/CardFace';
 import { updateDocCanvas } from '../state/docKind';
-import { align, anchor, bounds, distribute, driftedAway, edgePath, facing, freeNear, GRID, HANDLES, INK_MIN, intersects, layout, MIN_H, MIN_W, openingView, resizeRect, scaleInto, snapGrid, snapMove, viewFor, type Alignment, type Guide, type Handle, type Layout, type LineStyle, type Rect, type Side } from './canvas/geometry';
+import { align, bounds, distribute, driftedAway, edgePath, facing, freeNear, GRID, HANDLES, INK_MIN, intersects, layout, MIN_H, MIN_W, openingView, resizeRect, scaleInto, snapGrid, snapMove, viewFor, type Alignment, type Guide, type Handle, type Layout, type LineStyle, type Rect, type Side } from './canvas/geometry';
 import { HIGHLIGHT_COLOUR, HIGHLIGHT_SIZES, inkData, inkHitsAlong, inkShape, isInk, PEN_SIZES, rescaleInk, smoothPoint, strokeNode, type InkPoint } from './canvas/ink';
 import { InkLayer, type InkHandlers } from './canvas/InkLayer';
 import { DRAG_MIME as VIEW_ROW_MIME } from './saved/common';
@@ -76,14 +78,69 @@ import { arrowPan, between, clampZoom, easeOut, fitGroupLabels, levels, LABEL_PX
 import { Overview } from './canvas/Overview';
 import { loadPortfolio } from './canvas/projectBoards';
 import { isEnterKey } from '../lib/enterKey';
+import { useAccount } from '../components/account/accountState';
+import { fitTypedName } from '../../../shared/paths';
+import { BottomToolbar, type WhiteboardTool } from './canvas/whiteboard/BottomToolbar';
+import { ExportDialog } from './canvas/whiteboard/ExportDialog';
+import type { ExportScope } from './canvas/whiteboard/export';
+import {
+  boardMeta,
+  commentsInsideFrame,
+  createFrameNode,
+  createFreeTextNode,
+  createShapeNode,
+  createTableNode,
+  edgeEndOf,
+  edgeIsDashed,
+  edgeLineStyle,
+  expandWithFrameChildren,
+  framesInOrder,
+  isDashboardBoard,
+  isFrame,
+  isFreeText,
+  isShape,
+  isSticky,
+  isTable,
+  nodeMeta,
+  nodeRotation,
+  nodesInsideFrame,
+  parsePastedList,
+  pastedStickies,
+  type ShapeKind,
+  type VotingState,
+} from './canvas/whiteboard/model';
+import { applyChange, sortStickiesByColourOp, sortStickiesByVotesOp, tidyIntoGridOp, type BoardOp } from './canvas/whiteboard/ops';
+import { KeyboardHelpDialog } from './canvas/whiteboard/KeyboardHelpDialog';
+import { LayersPanel } from './canvas/whiteboard/LayersPanel';
+import { PresentOverlay } from './canvas/whiteboard/PresentOverlay';
+import { EdgeSelectionBar, WhiteboardSelectionBar } from './canvas/whiteboard/SelectionBar';
+import { ShapeCard } from './canvas/whiteboard/ShapeCard';
+import { SHAPE_BY_KIND, shapeAnchor } from './canvas/whiteboard/shapes';
+import {
+  buildThemePrompt,
+  clusterStickiesOp,
+  extractNodeStyle,
+  isDiagramNode,
+  mindMapChildOp,
+  mindMapSiblingOp,
+  nextFlowShapeOp,
+  nextStickyNode,
+  parseThemeClusters,
+  pasteNodeStyleOp,
+  type CopiedStyle,
+} from './canvas/whiteboard/smartOps';
+import { StickyFit } from './canvas/whiteboard/StickyFit';
+import { TableCard } from './canvas/whiteboard/TableCard';
+import { TemplateDialog } from './canvas/whiteboard/TemplateDialog';
+import { visibleBoard } from './canvas/whiteboard/viewport';
+import { CommentsPinsLayer, CommentThreadPopover, NodeVoteBadge, VotingBar, WorkshopTimer } from './canvas/whiteboard/WorkshopOverlay';
 
 type CNode = CanvasNode;
 type CEdge = CanvasEdge;
 type Board = CanvasBoard;
 type View = { x: number; y: number; k: number };
-/** What the pointer does on the board: pick and move (the usual), or ink (3.1). */
-type Tool = 'select' | 'pen' | 'highlighter' | 'eraser';
-const TOOL_WORDS: Record<Tool, string> = { select: 'Select and move (V)', pen: 'Pen (P)', highlighter: 'Highlighter (H)', eraser: 'Eraser (E): drag across strokes to rub them out' };
+/** What the pointer does on the board: select, hand, sticky, shape, text, line, ink, frame, or comment. */
+type Tool = WhiteboardTool;
 
 const PRESETS: Record<string, { name: string; var: string }> = {
   '1': { name: 'Red', var: '--canvas-1' },
@@ -101,7 +158,7 @@ const isNotePath = (p?: string) => /\.md$/i.test(p ?? '');
 const inkColour = (c?: string) => colorOf(c) ?? 'var(--draw-ink)';
 const inkColourOf = (n: CanvasNode) => inkColour(n.color);
 const locked = (n?: CNode) => n?.nvLocked === true;
-const lineOf = (e: CEdge): LineStyle => (e.nvLine === 'straight' || e.nvLine === 'elbow' ? e.nvLine : 'curved');
+const lineOf = (e: CEdge): LineStyle => edgeLineStyle(e);
 const stored = (key: string, fallback: boolean) => {
   try {
     const v = localStorage.getItem(key);
@@ -129,7 +186,9 @@ function labelWidth(text: string): number {
     const ui = getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim() || 'sans-serif';
     if (measurer) measurer.font = `650 ${LABEL_PX}px ${ui}`;
   }
-  const w = Math.ceil(measurer?.measureText(text).width ?? text.length * 8.5);
+  const raw = measurer?.measureText(text).width ?? text.length * 8.8;
+  // Cushion slightly for semibold metrics and webfont rendering so the last letter never clips.
+  const w = Math.ceil(raw * 1.08) + 6;
   labelWidths.set(text, w);
   return w;
 }
@@ -143,7 +202,12 @@ function edgeEnds(e: CEdge, byId: Map<string, CNode>) {
   const to = byId.get(e.toNode)!;
   const fs = e.fromSide ?? facing(from, { x: to.x + to.width / 2, y: to.y + to.height / 2 });
   const ts = e.toSide ?? facing(to, { x: from.x + from.width / 2, y: from.y + from.height / 2 });
-  return { a: anchor(from, fs), as: fs, b: anchor(to, ts), bs: ts };
+  return {
+    a: shapeAnchor(from, fs, nodeRotation(from), nodeMeta(from)?.shape),
+    as: fs,
+    b: shapeAnchor(to, ts, nodeRotation(to), nodeMeta(to)?.shape),
+    bs: ts,
+  };
 }
 
 /** Cards copied (Ctrl+C) for pasting on this canvas or another; `plain` is what other apps get. */
@@ -154,6 +218,7 @@ let clip: { nodes: CNode[]; edges: CEdge[]; plain: string } | null = null;
 interface CardApi {
   startDrag(e: ReactPointerEvent, node: CNode): void;
   startResize(e: ReactPointerEvent, node: CNode | null, handle: Handle): void;
+  startRotate(e: ReactPointerEvent, node: CNode): void;
   startLink(e: ReactPointerEvent, node: CNode, side: Side): void;
   doubleClick(e: React.MouseEvent, node: CNode): void;
   contextMenu(e: React.MouseEvent, node?: CNode, edge?: CEdge): void;
@@ -169,6 +234,9 @@ interface CardApi {
   choose(path: string, field: 'status' | 'health' | 'progress', e: React.MouseEvent<HTMLElement>): void;
   openDoc(rel: string): void;
   openProject(path: string, newTab: boolean): void;
+  dispatchOp(op: BoardOp): void;
+  selectNode(id: string): void;
+  syncNodeHeight(id: string, height: number): void;
 }
 
 interface BoundData {
@@ -179,13 +247,18 @@ interface BoundData {
   groupBy: PortfolioGroupBy;
 }
 
-const Card = memo(function Card({ node, selected, handles, editing, labelEditing, match, detail, labelFit, board, api, bound }: { node: CNode; selected: boolean; handles: boolean; editing: 'text' | 'note' | 'bound' | null; labelEditing: boolean; match: 0 | 1 | 2; detail: boolean; labelFit?: LabelFit; board: string; api: CardApi; bound: BoundData }) {
+const Card = memo(function Card({ node, selected, handles, editing, labelEditing, match, detail, labelFit, board, api, bound, voting, voter }: { node: CNode; selected: boolean; handles: boolean; editing: 'text' | 'note' | 'bound' | null; labelEditing: boolean; match: 0 | 1 | 2; detail: boolean; labelFit?: LabelFit; board: string; api: CardApi; bound: BoundData; voting?: VotingState; voter: string }) {
   const color = colorOf(node.color);
   const b = node.neuralvault;
   const isBound = isBoundCard(node);
   const isLocked = locked(node);
   const handlers: BoundHandlers = { ...bound, toggle: api.toggle, level: api.level, choose: api.choose, openDoc: api.openDoc, openProject: api.openProject };
-  const sticky = node.nvSticky === true;
+  const shapeNode = isShape(node);
+  const freeTextNode = isFreeText(node);
+  const tableNode = isTable(node);
+  const frameNode = isFrame(node);
+  const sticky = isSticky(node);
+  const rot = nodeRotation(node);
   const note = node.type === 'file' && isNotePath(node.file);
   const classes = [
     'canvas-card',
@@ -194,16 +267,21 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
     editing ? 'editing' : '',
     node.color ? 'has-color' : '',
     sticky ? 'is-sticky' : '',
+    shapeNode ? 'wb-is-shape' : '',
+    freeTextNode ? 'wb-is-freetext' : '',
+    tableNode ? 'wb-is-table' : '',
+    frameNode ? 'wb-is-frame' : '',
     b ? `is-bound part-${b.part}${'section' in b ? ` sec-${b.section}` : ''}` : '',
     isLocked ? 'is-locked' : '',
     match === 1 ? 'is-match' : match === 2 ? 'is-match is-current' : '',
     note ? 'is-note' : '',
     b?.part === 'doc' ? 'is-doc-card is-doc-centre' : b?.part === 'section' ? 'is-doc-card' : '',
-    !detail && !editing ? 'is-overview' : '',
+    !detail && !editing && !shapeNode && !freeTextNode && !tableNode ? 'is-overview' : '',
   ].join(' ');
-  // Being written in, a card shows itself whole at any zoom.
-  const whole = detail || !!editing;
+  // Being written in, or a vector shape/free text/table, shows itself whole at any zoom.
+  const whole = detail || !!editing || shapeNode || freeTextNode || tableNode;
   const place = labelEditing ? 'above' : labelFit?.place ?? 'above';
+  const rotatable = !isBound && node.type !== 'group' && !tableNode;
 
   let groupCount: number | null = null;
   if (node.type === 'group' && b?.part === 'group' && b.section !== 'notes' && bound.project) groupCount = bound.project[b.section].length;
@@ -214,13 +292,23 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
     <div
       className={classes}
       data-id={node.id}
-      style={{ left: node.x, top: node.y, width: node.width, height: node.height, ['--card-color' as string]: color ?? 'var(--canvas-card-border)', ['--cw' as string]: node.width - 3, ['--ch' as string]: node.height - 3, ...(labelFit ? { ['--ls' as string]: labelFit.scale, ...(place !== 'none' ? { ['--lmax' as string]: labelEditing ? 100000 : labelFit.max } : {}) } : {}) }}
+      style={{
+        left: node.x,
+        top: node.y,
+        width: node.width,
+        ...(tableNode ? {} : { height: node.height }),
+        ...(rot ? { transform: `rotate(${rot}deg)` } : {}),
+        ['--card-color' as string]: color ?? 'var(--canvas-card-border)',
+        ['--cw' as string]: node.width - 3,
+        ['--ch' as string]: node.height - 3,
+        ...(labelFit ? { ['--ls' as string]: labelFit.scale, ...(place !== 'none' ? { ['--lmax' as string]: labelEditing ? 100000 : labelFit.max } : {}) } : {}),
+      }}
       onPointerDown={(e) => api.startDrag(e, node)}
       onDoubleClick={(e) => api.doubleClick(e, node)}
       onContextMenu={(e) => api.contextMenu(e, node)}
     >
       {node.type === 'group' ? (
-        <div className={`canvas-group-label cv-group-label lbl-${place}`} style={{ color: color ?? undefined }} onDoubleClick={(e) => { e.stopPropagation(); if (bound.canEdit && !isLocked) api.renameGroup(node, null); }}>
+        <div className={`canvas-group-label cv-group-label lbl-${place}${frameNode ? ' wb-frame-label' : ''}`} style={{ color: color ?? undefined }} onDoubleClick={(e) => { e.stopPropagation(); if (bound.canEdit && !isLocked) api.renameGroup(node, null); }}>
           {labelEditing ? (
             <input
               className="cv-label-input"
@@ -234,15 +322,31 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
               }}
             />
           ) : (
-            <span className="cv-group-name">{node.label || 'Group'}</span>
+            <span className="cv-group-name">{node.label || (frameNode ? 'Frame' : 'Group')}</span>
           )}
           {groupCount !== null && <span className="cv-count">{groupCount}</span>}
           {addable && (
-            <button className="cv-group-add" title={ADDABLE[addable]} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); api.addToSection(addable); }}>
+            <button type="button" className="cv-group-add" title={ADDABLE[addable]} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); api.addToSection(addable); }}>
               <Icon name="plus" size={12} />
             </button>
           )}
         </div>
+      ) : shapeNode || freeTextNode ? (
+        <ShapeCard
+          node={node}
+          editing={editing === 'text'}
+          onChangeText={(t, h) => api.editText(node, t, h)}
+          onFinishEdit={(t) => api.finishEdit(node, t)}
+        />
+      ) : tableNode ? (
+        <TableCard
+          node={node}
+          canEdit={bound.canEdit && !isLocked}
+          selected={selected}
+          onOp={api.dispatchOp}
+          onSelect={() => api.selectNode(node.id)}
+          onSyncHeight={(h) => api.syncNodeHeight(node.id, h)}
+        />
       ) : (
         <>
           {!whole && <Overview node={node} h={bound} />}
@@ -256,11 +360,11 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
                   {note && !editing && (
                     <span className="cv-title-actions">
                       {bound.canEdit && !node.subpath && (
-                        <button title="Write in the note here (Enter)" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); api.startEdit(node); }}>
+                        <button type="button" title="Write in the note here (Enter)" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); api.startEdit(node); }}>
                           <Icon name="edit" size={12} />
                         </button>
                       )}
-                      <button title={node.subpath ? `Open ${A.titleOf(node.file)} at ${node.subpath.replace(/^#/, '')}` : 'Open the note in a tab'} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); api.openCard(node, e.ctrlKey || e.metaKey); }}>
+                      <button type="button" title={node.subpath ? `Open ${A.titleOf(node.file)} at ${node.subpath.replace(/^#/, '')}` : 'Open the note in a tab'} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); api.openCard(node, e.ctrlKey || e.metaKey); }}>
                         <Icon name="external" size={12} />
                       </button>
                     </span>
@@ -279,6 +383,10 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
                   <TaskCardFace binding={b} fallback={node.text ?? ''} canEdit={bound.canEdit} />
                 ) : isBound ? (
                   <BoundFace node={node} h={handlers} />
+                ) : sticky ? (
+                  <StickyFit text={node.text ?? ''} width={node.width} height={node.height}>
+                    <CardFace node={node} board={board} onOpen={api.openLink} />
+                  </StickyFit>
                 ) : (
                   <CardFace node={node} board={board} onOpen={api.openLink} />
                 )}
@@ -286,6 +394,9 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
             </>
           )}
         </>
+      )}
+      {voting && node.type !== 'group' && (
+        <NodeVoteBadge nodeId={node.id} voting={voting} voter={voter} canEdit={bound.canEdit} onOp={api.dispatchOp} />
       )}
       {isLocked && (
         <span className="cv-lock" title="Locked: unlock it to move or change it">
@@ -295,27 +406,27 @@ const Card = memo(function Card({ node, selected, handles, editing, labelEditing
       {handles && bound.canEdit && !isLocked && !editing && (
         <>
           {(['top', 'right', 'bottom', 'left'] as Side[]).map((side) => (
-            <div key={side} className={`canvas-port port-${side}`} onPointerDown={(e) => api.startLink(e, node, side)} title="Drag to join to another card, or to empty space for a new one" />
+            <div key={side} className={`canvas-port port-${side}`} onPointerDown={(e) => api.startLink(e, node, side)} title={shapeNode ? 'Drag to join or create the next connected shape' : 'Drag to join to another card, or to empty space for a new one'} />
           ))}
           {HANDLES.map((h) => (
             <div key={h} className={`cv-handle h-${h}`} onPointerDown={(e) => api.startResize(e, node, h)} />
           ))}
+          {rotatable && (
+            <button
+              type="button"
+              className="wb-rotate-handle"
+              title="Drag to rotate (hold Shift for 15° steps)"
+              aria-label="Rotate item"
+              onPointerDown={(e) => api.startRotate(e, node)}
+            >
+              <Icon name="refresh" size={11} />
+            </button>
+          )}
         </>
       )}
     </div>
   );
 });
-
-/** The pointer tools' small pictures (drawn here: the app's icon set has no arrow or eraser). */
-function ToolIcon({ tool }: { tool: Tool }) {
-  if (tool === 'pen') return <Icon name="pencil" size={17} />;
-  if (tool === 'highlighter') return <Icon name="highlight" size={17} />;
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {tool === 'select' ? <path d="M5 3.5 L18.5 12 L12.2 13.4 L9.2 19.5 Z" /> : <><path d="M8.5 19.5 L3.8 14.8 a1.6 1.6 0 0 1 0-2.3 L12.6 3.7 a1.6 1.6 0 0 1 2.3 0 L20.3 9.1 a1.6 1.6 0 0 1 0 2.3 L12.3 19.5 Z" /><path d="M8.2 8.2 L15.8 15.8" /><path d="M8.5 19.5 H20" /></>}
-    </svg>
-  );
-}
 
 // ── The canvas ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -340,11 +451,34 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   const [guides, setGuides] = useState<Guide[]>([]);
   const [snapOn, setSnapOn] = useState(() => stored('nv.canvas.snap', true));
   const [minimapOn, setMinimapOn] = useState(() => stored('nv.canvas.minimap', true));
-  const [swatches, setSwatches] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [search, setSearch] = useState<{ query: string; at: number } | null>(null);
-  // Ink (3.1): the tool in hand, and each ink tool's colour (a canvas preset, or none for the ink colour) and width.
+  // Whiteboard tools & overlays
+  const account = useAccount();
+  const currentAuthor = useMemo(() => {
+    const a = account as { name?: string; email?: string } | null;
+    if (a?.name?.trim()) return a.name.trim();
+    if (a?.email?.trim()) return a.email.split('@')[0];
+    return 'You';
+  }, [account]);
   const [tool, setToolState] = useState<Tool>('select');
+  const [activeShape, setActiveShape] = useState<ShapeKind>('rounded');
+  const [stickyColour, setStickyColour] = useState<string>('3');
+  const [shapeFlyoutOpen, setShapeFlyoutOpen] = useState(false);
+  const [draftBox, setDraftBox] = useState<{ kind: 'shape' | 'frame'; x: number; y: number; width: number; height: number } | null>(null);
+  const [timerOpen, setTimerOpen] = useState(false);
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const [showResolvedComments, setShowResolvedComments] = useState(false);
+  const [presenting, setPresenting] = useState<number | null>(null);
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [keysHelpOpen, setKeysHelpOpen] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [copiedStyle, setCopiedStyle] = useState<CopiedStyle | null>(null);
+  const [groupingThemes, setGroupingThemes] = useState(false);
+  const [exportDialog, setExportDialog] = useState<{ scope?: ExportScope; frameId?: string } | null>(null);
+  const [renamingBoard, setRenamingBoard] = useState(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const [penColour, setPenColour] = useState<string | undefined>(undefined);
   const [hlColour, setHlColour] = useState<string | undefined>(HIGHLIGHT_COLOUR);
   const [penSize, setPenSize] = useState<number>(PEN_SIZES[1]);
@@ -372,25 +506,28 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   boardRef.current = board;
   viewRef.current = view;
 
-  // The first time a canvas opens: a quiet line on how to move around. It goes a moment after the person has moved
-  // the view, or after a while, or when closed; then it's not shown again (the zoom button's tip keeps the same words).
-  const [hint, setHint] = useState(() => !stored('nv.canvas.navHint', false));
+  // Show the navigation hint once ever, then keep all keys in More > Keyboard help.
+  const [hint, setHint] = useState(() => !stored('nv.canvas.navHint', false) && !stored('nv.wb.navHintSeen', false));
   const hintOn = useRef(hint);
   hintOn.current = hint;
   const hintTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const closeHint = useCallback(() => {
     setHint(false);
     store('nv.canvas.navHint', true);
+    store('nv.wb.navHintSeen', true);
   }, []);
   const noteMoved = () => {
-    if (hintOn.current && !hintTimer.current) hintTimer.current = setTimeout(closeHint, 2600);
+    if (hintOn.current && !hintTimer.current) hintTimer.current = setTimeout(closeHint, 1800);
   };
   const noteMovedRef = useRef(noteMoved);
   noteMovedRef.current = noteMoved;
   const hasCards = !!board?.nodes.length;
   useEffect(() => {
     if (!hint || !hasCards) return;
-    const t = setTimeout(closeHint, 15000);
+    // Mark as seen immediately so it is never shown a second time on future board opens.
+    store('nv.canvas.navHint', true);
+    store('nv.wb.navHintSeen', true);
+    const t = setTimeout(closeHint, 6000);
     return () => clearTimeout(t);
   }, [hint, hasCards, closeHint]);
   useEffect(() => () => clearTimeout(hintTimer.current), []);
@@ -513,7 +650,6 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     const before = from ?? boardRef.current;
     if (record && before) {
       history.current.undo.push(JSON.stringify(before));
-      if (history.current.undo.length > 200) history.current.undo.shift();
       history.current.redo = [];
       setHistoryTick((t) => t + 1);
     }
@@ -522,6 +658,23 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     const text = JSON.stringify(next, null, '\t');
     lastSaved.current = text;
     if (canEdit) docs.update(path, text, 'canvas:' + tab.id);
+  };
+
+  /** Every whiteboard and canvas change runs through `applyChange(board, op)` so live collaboration can join later. */
+  const dispatch = (op: BoardOp, record = true, from?: Board | null) => {
+    const base = from ?? boardRef.current;
+    if (!base) return;
+    commit(applyChange(base, op), record, from);
+  };
+
+  /** Saves and records any in-progress inline text edit before switching tools, presenting, or unmounting the editor. */
+  const flushPendingEdit = () => {
+    const base = editBase.current;
+    const now = boardRef.current;
+    editBase.current = null;
+    if (base && now && JSON.stringify(now) !== JSON.stringify(base)) {
+      commit(now, true, base);
+    }
   };
 
   const undo = () => {
@@ -776,13 +929,294 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     const b = boardRef.current;
     if (!b || !canEdit) return;
     const n = { ...node, id: newId() } as CNode;
-    commit({ ...b, nodes: node.type === 'group' ? [n, ...b.nodes] : [...b.nodes, n] });
+    dispatch({ type: 'add-nodes', nodes: [n], prepend: node.type === 'group' });
     setSelected(new Set([n.id]));
     if (edit) {
       editBase.current = boardRef.current;
       setEditing({ id: n.id, kind: edit });
     }
     return n;
+  };
+
+  const addShape = (shape: ShapeKind = activeShape, at = here(), size?: { width: number; height: number }) => {
+    const spec = SHAPE_BY_KIND[shape];
+    const w = size?.width ?? spec.defaultSize.width;
+    const h = size?.height ?? spec.defaultSize.height;
+    const node = createShapeNode(newId(), shape, {
+      x: snapGrid(at.x - w / 2, snapOn),
+      y: snapGrid(at.y - h / 2, snapOn),
+      width: w,
+      height: h,
+    });
+    dispatch({ type: 'add-nodes', nodes: [node] });
+    setSelected(new Set([node.id]));
+    editBase.current = boardRef.current;
+    setEditing({ id: node.id, kind: 'text' });
+    return node;
+  };
+
+  const addFreeText = (at = here()) => {
+    const node = createFreeTextNode(newId(), { x: snapGrid(at.x - 120, snapOn), y: snapGrid(at.y - 24, snapOn) });
+    dispatch({ type: 'add-nodes', nodes: [node] });
+    setSelected(new Set([node.id]));
+    editBase.current = boardRef.current;
+    setEditing({ id: node.id, kind: 'text' });
+    return node;
+  };
+
+  const addTable = (at = here()) => {
+    const node = createTableNode(newId(), { x: snapGrid(at.x - 225, snapOn), y: snapGrid(at.y - 90, snapOn) });
+    dispatch({ type: 'add-nodes', nodes: [node] });
+    setSelected(new Set([node.id]));
+    return node;
+  };
+
+  const addFrame = (rect?: Rect) => {
+    const b = boardRef.current;
+    if (!b || !canEdit) return;
+    const nextOrder = framesInOrder(b).length + 1;
+    let box = rect;
+    if (!box) {
+      const sel = b.nodes.filter((n) => selected.has(n.id));
+      if (sel.length) {
+        const r = bounds(sel);
+        box = { x: r.x - 40, y: r.y - 48, width: r.width + 80, height: r.height + 88 };
+      } else {
+        const c = centre();
+        box = { x: snapGrid(c.x - 320, snapOn), y: snapGrid(c.y - 210, snapOn), width: 640, height: 420 };
+      }
+    }
+    const frame = createFrameNode(newId(), `Frame ${nextOrder}`, box, { order: nextOrder });
+    dispatch({ type: 'add-nodes', nodes: [frame], prepend: true });
+    setSelected(new Set([frame.id]));
+    setLabelEditing(frame.id);
+    return frame;
+  };
+
+  const addCommentAt = async (opts: { nodeId?: string; x: number; y: number }) => {
+    if (!canEdit) return;
+    const text = await prompt('Add a comment', { placeholder: 'Write a note or @name…', ok: 'Add comment' });
+    if (!text?.trim()) return;
+    const id = newId();
+    dispatch({
+      type: 'comment',
+      action: 'add',
+      comment: {
+        id,
+        ...(opts.nodeId ? { nodeId: opts.nodeId } : {}),
+        x: Math.round(opts.x),
+        y: Math.round(opts.y),
+        author: currentAuthor,
+        createdAt: nowIso(),
+        text: text.trim(),
+        replies: [],
+      },
+    });
+    setActiveCommentId(id);
+  };
+
+  const sortStickies = (by: 'colour' | 'votes' | 'grid') => {
+    const b = boardRef.current;
+    if (!b || !canEdit) return;
+    const op =
+      by === 'colour'
+        ? sortStickiesByColourOp(b, selected)
+        : by === 'votes'
+          ? sortStickiesByVotesOp(b, selected)
+          : tidyIntoGridOp(b, selected);
+    if (!op) {
+      toast('Add at least two stickies to organise them.');
+      return;
+    }
+    dispatch(op);
+  };
+
+  const convertStickies = async (kind: 'tasks' | 'notes') => {
+    const b = boardRef.current;
+    if (!b || !canEdit) return;
+    const picked = b.nodes.filter((n) => selected.has(n.id) && isSticky(n));
+    const stickies = picked.length ? picked : b.nodes.filter(isSticky);
+    const usable = stickies.filter((n) => (n.text ?? '').trim());
+    if (!usable.length) {
+      toast('Select stickies with text first.');
+      return;
+    }
+    if (kind === 'tasks') {
+      let made = 0;
+      let openTarget: string | undefined;
+      for (const n of usable) {
+        try {
+          const clean = (n.text ?? '').trim().replace(/\r?\n+/g, ' ');
+          const target = await window.nv.waveB.addTask(clean, null);
+          made++;
+          if (target) openTarget = target;
+        } catch (err) {
+          showError(err);
+        }
+      }
+      if (made) {
+        void loadNotes();
+        toast(
+          made === 1 ? 'Turned 1 sticky into a task.' : `Turned ${made} stickies into tasks.`,
+          openTarget ? { label: 'Open', run: () => A.openPath(openTarget!) } : undefined,
+        );
+      }
+      return;
+    }
+    // Turn chosen stickies into real Markdown notes in this board's folder and link them on the board.
+    const folder = A.folderOf(path);
+    const patches: { id: string; patch: Partial<CNode> }[] = [];
+    let firstNote: string | null = null;
+    for (const n of usable) {
+      const lines = (n.text ?? '').trim().split(/\r?\n/);
+      const titleRaw = lines[0].replace(/^#+\s*/, '').trim() || 'Sticky note';
+      const fit = fitTypedName(titleRaw.slice(0, 60));
+      const body = `# ${titleRaw}\n\n${lines.length > 1 ? lines.slice(1).join('\n') : (n.text ?? '').trim()}\n`;
+      try {
+        const rel = await window.nv.files.create(folder, fit.name, '.md', body);
+        if (!firstNote) firstNote = rel;
+        patches.push({
+          id: n.id,
+          patch: {
+            type: 'file',
+            file: rel,
+            text: undefined,
+            nvSticky: undefined,
+            width: Math.max(n.width, 320),
+            height: Math.max(n.height, 220),
+          },
+        });
+      } catch (err) {
+        showError(err);
+      }
+    }
+    if (patches.length) {
+      void loadFiles();
+      dispatch({ type: 'update-nodes', patches });
+      toast(
+        patches.length === 1 ? 'Turned 1 sticky into a note.' : `Turned ${patches.length} stickies into notes.`,
+        firstNote ? { label: 'Open', run: () => A.openPath(firstNote!) } : undefined,
+      );
+    }
+  };
+
+  /** Copies visual style from the selected item so it can be pasted onto other items. */
+  const copyStyle = () => {
+    const b = boardRef.current;
+    if (!b || selected.size !== 1) return;
+    const node = b.nodes.find((n) => selected.has(n.id));
+    if (!node) return;
+    setCopiedStyle(extractNodeStyle(node));
+    toast('Style copied. Pick items and press Ctrl+Alt+V to paste it.');
+  };
+
+  /** Applies the copied style to all selected unlocked items. */
+  const pasteStyle = () => {
+    const b = boardRef.current;
+    if (!b || !copiedStyle || !selected.size || !canEdit) return;
+    const targets = b.nodes.filter((n) => selected.has(n.id));
+    const op = pasteNodeStyleOp(targets, copiedStyle);
+    if (!op) {
+      toast('Unlock the selected items first to paste style.');
+      return;
+    }
+    dispatch(op);
+    toast(targets.length === 1 ? 'Pasted style.' : `Pasted style onto ${plural(targets.length, 'item', 'items')}.`);
+  };
+
+  /** Saves a clean copy of this whiteboard under Templates/Whiteboards/ so it appears in My templates. */
+  const saveBoardAsTemplate = async () => {
+    const b = boardRef.current;
+    if (!b || !canEdit || damaged) return;
+    const chosen = await prompt('Save whiteboard as template', {
+      value: boardName,
+      placeholder: 'Template name',
+      ok: 'Save template',
+    });
+    const trimmed = chosen?.trim();
+    if (!trimmed) return;
+    try {
+      const fit = fitTypedName(trimmed);
+      const cleanBoard: Board = {
+        nodes: structuredClone(b.nodes),
+        edges: structuredClone(b.edges),
+        ironleaf: { ...(boardMeta(b) ?? {}), isTemplate: true, voting: undefined },
+      };
+      await window.nv.files.create('Templates/Whiteboards', fit.name, '.canvas', JSON.stringify(cleanBoard, null, '\t'));
+      void loadFiles();
+      toast(`Saved “${fit.name}” to My templates.`);
+    } catch (err) {
+      showError(err);
+    }
+  };
+
+  /** Groups stickies by theme through the person's AI connection — strictly on explicit user press. */
+  const groupStickiesByTheme = async () => {
+    const b = boardRef.current;
+    if (!b || !canEdit || damaged || groupingThemes) return;
+    const picked = b.nodes.filter((n) => selected.has(n.id) && isSticky(n) && !locked(n));
+    const targets = picked.length >= 2 ? picked : b.nodes.filter((n) => isSticky(n) && !locked(n));
+    if (targets.length < 2) {
+      toast('Add or select at least 2 sticky notes to group by theme.');
+      return;
+    }
+    const ai = getState().settings?.ai;
+    if (!ai?.ready) {
+      toast('Connect an AI model in Settings to group stickies by theme.');
+      return;
+    }
+    setGroupingThemes(true);
+    toast(`Grouping ${plural(targets.length, 'sticky', 'stickies')} by theme…`, undefined, 30_000);
+    try {
+      const reqId = `wb-theme-${newId()}`;
+      const res = await window.nv.ai.chat(
+        reqId,
+        [{ role: 'user', content: buildThemePrompt(targets) }],
+        { scope: 'chat' },
+      );
+      const reply = (res as { text?: string; reply?: string } | null)?.text ?? (res as { reply?: string } | null)?.reply ?? '';
+      const clusters = parseThemeClusters(reply, targets.map((n) => n.id));
+      const latest = boardRef.current;
+      if (!latest || !clusters.length) {
+        toast('Could not group those stickies into clear themes. Try again or sort by colour.');
+        return;
+      }
+      const op = clusterStickiesOp(latest, clusters, newId);
+      if (!op) {
+        toast('Could not group those stickies into clear themes.');
+        return;
+      }
+      dispatch(op);
+      toast(`Grouped into ${plural(clusters.length, 'theme', 'themes')}.`, { label: 'Undo', run: undo });
+      requestAnimationFrame(() => {
+        if (boardRef.current) fitTo(boardRef.current.nodes, true);
+      });
+    } catch (err) {
+      showError(err);
+    } finally {
+      setGroupingThemes(false);
+    }
+  };
+
+  const startPresent = (startIndex = 0) => {
+    const b = boardRef.current;
+    if (!b) return;
+    flushPendingEdit();
+    const list = framesInOrder(b);
+    const idx = Math.max(0, Math.min(Math.max(0, list.length - 1), startIndex));
+    setSelected(new Set());
+    setEditing(null);
+    setLabelEditing(null);
+    setEdgeEditing(null);
+    setActiveCommentId(null);
+    setShapeFlyoutOpen(false);
+    setToolState('select');
+    setPresenting(idx);
+    requestAnimationFrame(() => {
+      const target = list[idx];
+      if (target) fitTo([target], true, 4);
+      else if (b.nodes.length) fitTo(b.nodes, true, 2);
+    });
   };
 
   const addText = (at = here(), color?: string) => {
@@ -850,18 +1284,23 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   };
 
   const addMenu = (at?: { x: number; y: number }): MenuItem[] => [
-    { label: 'Add dashboard source…', icon: 'grid', disabled: !canEdit, run: () => void import('../state/dashboardBuilder').then(async m => {
-      const addition = await m.pickDashboardSource();
-      const current = boardRef.current;
-      if (addition && current && canEdit) commit(appendDashboard(current,addition,newId()+'-',at ?? here()));
-    }).catch(showError) },
-    { label: 'Text card', icon: 'text', hotkey: 'T', disabled: !canEdit, run: () => addText(at) },
-    { label: 'Sticky note', icon: 'notes', disabled: !canEdit, submenu: Object.entries(PRESETS).map(([k, v]) => ({ label: v.name, run: () => addText(at, k) })) },
+    { label: 'Sticky note', icon: 'notes', hotkey: 'S', disabled: !canEdit, submenu: Object.entries(PRESETS).map(([k, v]) => ({ label: v.name, run: () => addText(at, k) })) },
+    { label: 'Shape', icon: 'diagram', hotkey: 'R', disabled: !canEdit, run: () => addShape(activeShape, at) },
+    { label: 'Free text', icon: 'text', hotkey: 'T', disabled: !canEdit, run: () => addFreeText(at) },
+    { label: 'Table', icon: 'table', disabled: !canEdit, run: () => addTable(at) },
+    { label: 'Frame', icon: 'frame', hotkey: 'F', disabled: !canEdit, run: () => addFrame(at ? { x: snapGrid(at.x - 320, snapOn), y: snapGrid(at.y - 210, snapOn), width: 640, height: 420 } : undefined) },
+    { separator: true },
+    { label: 'Text card', icon: 'text', disabled: !canEdit, run: () => addText(at) },
     { label: 'Note', icon: 'filePlus', disabled: !canEdit, submenu: [{ label: 'A new note', run: () => void addNewNote(at) }, { label: 'A note already here…', run: () => void addExisting('note', at) }] },
     { label: 'Picture or file…', icon: 'image', disabled: !canEdit, run: () => void addExisting('media', at) },
     { label: 'Drawing', icon: 'pencil', disabled: !canEdit, submenu: [{ label: 'A new drawing', run: () => void addDrawing(true, at) }, { label: 'A drawing already here…', run: () => void addDrawing(false, at) }] },
     { label: 'Web link…', icon: 'link', disabled: !canEdit, run: () => void addLink(at) },
-    { label: 'Group', icon: 'frame', hotkey: 'G', disabled: !canEdit, run: () => addGroup(at) },
+    { label: 'Group', icon: 'layers', hotkey: 'G', disabled: !canEdit, run: () => addGroup(at) },
+    { label: 'Add dashboard source…', icon: 'grid', disabled: !canEdit, run: () => void import('../state/dashboardBuilder').then(async m => {
+      const addition = await m.pickDashboardSource();
+      const current = boardRef.current;
+      if (addition && current && canEdit) dispatch({ type: 'replace-board', board: appendDashboard(current, addition, newId() + '-', at ?? here()) });
+    }).catch(showError) },
   ];
 
   // ── Changing ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -869,38 +1308,26 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   const update = (ids: Set<string>, change: (n: CNode) => CNode) => {
     const b = boardRef.current;
     if (!b) return;
-    commit({ ...b, nodes: b.nodes.map((n) => (ids.has(n.id) ? change(n) : n)) });
+    const patches = b.nodes.filter((n) => ids.has(n.id)).map((n) => ({ id: n.id, patch: change(n) }));
+    dispatch({ type: 'update-nodes', patches });
   };
 
   const removeSelected = () => {
     const b = boardRef.current;
     if (!b || !selected.size || !canEdit) return;
     const keep = (n: CNode) => n.neuralvault?.part === 'project' || n.neuralvault?.part === 'column' || n.neuralvault?.part === 'doc' || locked(n);
-    const going = new Set(b.nodes.filter((n) => selected.has(n.id) && !keep(n)).map((n) => n.id));
-    const edgesGoing = new Set(b.edges.filter((e) => selected.has(e.id) || going.has(e.fromNode) || going.has(e.toNode)).map((e) => e.id));
-    if (!going.size && !edgesGoing.size) {
+    const going = b.nodes.filter((n) => selected.has(n.id) && !keep(n)).map((n) => n.id);
+    const explicitEdges = b.edges.filter((e) => selected.has(e.id)).map((e) => e.id);
+    const goingSet = new Set(going);
+    const edgesGoing = b.edges.filter((e) => selected.has(e.id) || goingSet.has(e.fromNode) || goingSet.has(e.toNode));
+    if (!going.length && !edgesGoing.length) {
       if ([...selected].some((id) => locked(byId.get(id)))) toast('It’s locked: unlock it to take it off.');
       else if ([...selected].some((id) => byId.get(id)?.neuralvault?.part === 'doc')) toast('The doc’s own card stays on its canvas.');
       else if ([...selected].some((id) => byId.get(id)?.neuralvault)) toast('The project’s own card stays on its canvas.');
       return;
     }
-    // Cards and lines drawn from the projects are remembered as taken off, so they don't come back.
-    const hidden = new Set(b.neuralvault?.hidden ?? []);
-    let boundGone = 0;
-    for (const n of b.nodes) if (going.has(n.id) && n.neuralvault) {
-      const k = hiddenKey(n.neuralvault);
-      if (k) {
-        hidden.add(k);
-        boundGone++;
-      }
-    }
-    for (const e of b.edges) if (selected.has(e.id) && e.neuralvault) {
-      const k = hiddenKey(e.neuralvault);
-      if (k) hidden.add(k);
-    }
-    const next: Board = { ...b, nodes: b.nodes.filter((n) => !going.has(n.id)), edges: b.edges.filter((e) => !edgesGoing.has(e.id)) };
-    if (b.neuralvault) next.neuralvault = { ...b.neuralvault, hidden: [...hidden] };
-    commit(next);
+    const boundGone = b.nodes.filter((n) => goingSet.has(n.id) && n.neuralvault && hiddenKey(n.neuralvault)).length;
+    dispatch({ type: 'remove-nodes', ids: going, edgeIds: explicitEdges, hideBound: true });
     setSelected(new Set());
     const where = b.neuralvault?.kind === 'doc' ? 'doc' : 'project';
     if (boundGone) toast(boundGone === 1 ? `Taken off the canvas. It’s still in the ${where}.` : `${boundGone} cards taken off the canvas. They’re still in the ${where}.`, { label: 'Undo', run: undo });
@@ -916,23 +1343,24 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   const setColor = (color: string | undefined) => {
     const b = boardRef.current;
     if (!b) return;
-    commit({ ...b, nodes: b.nodes.map((n) => (selected.has(n.id) ? { ...n, color } : n)), edges: b.edges.map((e) => (selected.has(e.id) ? { ...e, color } : e)) });
+    dispatch({ type: 'set-colour', ids: [...selected], color });
   };
 
   const setEdge = (id: string, change: Partial<CEdge>) => {
-    const b = boardRef.current;
-    if (b) commit({ ...b, edges: b.edges.map((e) => (e.id === id ? { ...e, ...change } : e)) });
+    if (boardRef.current) dispatch({ type: 'update-edge', id, patch: change });
   };
 
   const duplicate = () => {
     const b = boardRef.current;
     if (!b || !selected.size || !canEdit) return;
-    const pasted = cloneCards(b.nodes.filter((n) => selected.has(n.id)), b.edges, 40);
-    commit({ ...b, nodes: [...b.nodes, ...pasted.nodes], edges: [...b.edges, ...pasted.edges] });
+    const expanded = expandWithFrameChildren(b.nodes, selected, false);
+    if (!expanded.size) return;
+    const pasted = cloneCards(b.nodes.filter((n) => expanded.has(n.id)), b.edges, 40);
+    dispatch({ type: 'batch', ops: [{ type: 'add-nodes', nodes: pasted.nodes }, { type: 'add-edges', edges: pasted.edges }] });
     setSelected(new Set(pasted.nodes.map((n) => n.id)));
   };
 
-  /** Copies of cards (and the lines between them), free of any project and not locked, moved by `offset`. */
+  /** Deep copies of cards (and the lines between them), free of any project and not locked, moved by `offset`. */
   function cloneCards(nodes: CNode[], edges: CEdge[], offset: number, at?: { x: number; y: number }) {
     const map = new Map<string, string>();
     const box = bounds(nodes);
@@ -941,7 +1369,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     const copies = nodes.map((n) => {
       const id = newId();
       map.set(n.id, id);
-      const { neuralvault: _b, nvLocked: _l, ...rest } = n;
+      const { neuralvault: _b, nvLocked: _l, ...rest } = structuredClone(n);
       void _b;
       void _l;
       return { ...rest, id, x: n.x + dx, y: n.y + dy } as CNode;
@@ -949,7 +1377,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     const lines = edges
       .filter((e) => map.has(e.fromNode) && map.has(e.toNode))
       .map((e) => {
-        const { neuralvault: _b, ...rest } = e;
+        const { neuralvault: _b, ...rest } = structuredClone(e);
         void _b;
         return { ...rest, id: newId(), fromNode: map.get(e.fromNode)!, toNode: map.get(e.toNode)! } as CEdge;
       });
@@ -1079,15 +1507,24 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     if (isTyping(e.target)) return;
     const b = boardRef.current;
     if (!b || !selected.size) return;
-    const nodes = b.nodes.filter((n) => selected.has(n.id));
+    const expanded = expandWithFrameChildren(b.nodes, selected, true);
+    const nodes = b.nodes.filter((n) => expanded.has(n.id));
     if (!nodes.length) return;
     const ids = new Set(nodes.map((n) => n.id));
+    const edges = b.edges.filter((x) => ids.has(x.fromNode) && ids.has(x.toNode));
     const plain = nodes.map((n) => (n.type === 'text' ? n.text ?? '' : n.type === 'file' ? `[[${n.file}]]` : n.type === 'link' ? n.url ?? '' : n.label ?? '')).filter(Boolean).join('\n\n') || ' ';
-    clip = { nodes: structuredClone(nodes), edges: structuredClone(b.edges.filter((x) => ids.has(x.fromNode) && ids.has(x.toNode))), plain };
+    const payload = JSON.stringify({ nodes, edges });
+    clip = { nodes: structuredClone(nodes), edges: structuredClone(edges), plain };
     e.clipboardData.setData('text/plain', plain);
+    try {
+      e.clipboardData.setData('application/x-ironleaf-board', payload);
+      e.clipboardData.setData('text/html', `<div data-ironleaf-board="${encodeURIComponent(payload)}"></div>`);
+    } catch {
+      // Custom clipboard type optional.
+    }
     e.preventDefault();
     if (cut && canEdit) removeSelected();
-    else toast(nodes.length === 1 ? 'Copied. Paste it here or on another canvas.' : `${nodes.length} cards copied. Paste them here or on another canvas.`);
+    else toast(nodes.length === 1 ? 'Copied. Paste it here or on another whiteboard.' : `${nodes.length} items copied. Paste them here or on another whiteboard.`);
   };
 
   const onPaste = async (e: React.ClipboardEvent) => {
@@ -1096,11 +1533,37 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     if (!b) return;
     e.preventDefault();
     const text = e.clipboardData.getData('text/plain');
+    const customRaw = e.clipboardData.getData('application/x-ironleaf-board');
+    const htmlRaw = e.clipboardData.getData('text/html');
     const files = [...e.clipboardData.files];
     const at = here();
-    if (clip && text === clip.plain) {
+    const boardJson =
+      customRaw ||
+      (() => {
+        const m = /data-ironleaf-board="([^"]+)"/.exec(htmlRaw);
+        if (!m) return '';
+        try {
+          return decodeURIComponent(m[1]);
+        } catch {
+          return '';
+        }
+      })();
+    if (boardJson) {
+      try {
+        const parsed = JSON.parse(boardJson) as { nodes?: CNode[]; edges?: CEdge[] };
+        if (Array.isArray(parsed.nodes) && parsed.nodes.length) {
+          const pasted = cloneCards(parsed.nodes, Array.isArray(parsed.edges) ? parsed.edges : [], 0, at);
+          dispatch({ type: 'batch', ops: [{ type: 'add-nodes', nodes: pasted.nodes }, { type: 'add-edges', edges: pasted.edges }] });
+          setSelected(new Set(pasted.nodes.map((n) => n.id)));
+          return;
+        }
+      } catch {
+        // Fall through to memory clipboard or plain text.
+      }
+    }
+    if (clip && (text === clip.plain || text.trim() === clip.plain.trim())) {
       const pasted = cloneCards(clip.nodes, clip.edges, 0, at);
-      commit({ ...b, nodes: [...b.nodes, ...pasted.nodes], edges: [...b.edges, ...pasted.edges] });
+      dispatch({ type: 'batch', ops: [{ type: 'add-nodes', nodes: pasted.nodes }, { type: 'add-edges', edges: pasted.edges }] });
       setSelected(new Set(pasted.nodes.map((n) => n.id)));
       return;
     }
@@ -1117,15 +1580,26 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
         }
       }
       await loadFiles();
-      const now = boardRef.current!;
-      commit({ ...now, nodes: [...now.nodes, ...added] });
+      dispatch({ type: 'add-nodes', nodes: added });
       setSelected(new Set(added.map((n) => n.id)));
       return;
     }
     const t = text.trim();
     if (!t) return;
-    if (/^https?:\/\/\S+$/i.test(t)) addNode({ type: 'link', url: t, x: snapGrid(at.x - 170, snapOn), y: snapGrid(at.y - 45, snapOn), width: 340, height: 92 });
-    else addNode({ type: 'text', text: t, x: snapGrid(at.x - 150, snapOn), y: snapGrid(at.y - 50, snapOn), width: 300, height: Math.min(600, 60 + Math.ceil(t.length / 36) * 24) });
+    if (/^https?:\/\/\S+$/i.test(t)) {
+      addNode({ type: 'link', url: t, x: snapGrid(at.x - 170, snapOn), y: snapGrid(at.y - 45, snapOn), width: 340, height: 92 });
+      return;
+    }
+    // Pasting a multi-line list turns each line into a sticky note.
+    const listItems = parsePastedList(t);
+    if (listItems) {
+      const stickies = pastedStickies(listItems, at, newId, stickyColour, (v) => snapGrid(v, snapOn));
+      dispatch({ type: 'add-nodes', nodes: stickies });
+      setSelected(new Set(stickies.map((n) => n.id)));
+      toast(`Created ${plural(stickies.length, 'sticky', 'stickies')} from pasted list.`);
+      return;
+    }
+    addNode({ type: 'text', text: t, x: snapGrid(at.x - 150, snapOn), y: snapGrid(at.y - 50, snapOn), width: 300, height: Math.min(600, 60 + Math.ceil(t.length / 36) * 24) });
   };
 
   // ── Keys ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1183,6 +1657,55 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     } else if (e.shiftKey && (e.key === '@' || e.code === 'Digit2') && b && selected.size) {
       e.preventDefault();
       fitTo(b.nodes.filter((n) => selected.has(n.id)), true, 2);
+    } else if (mod && e.altKey && key === 'c' && selected.size === 1) {
+      e.preventDefault();
+      copyStyle();
+    } else if (mod && e.altKey && key === 'v' && copiedStyle && selected.size && canEdit) {
+      e.preventDefault();
+      pasteStyle();
+    } else if (e.key === 'Tab' && selected.size === 1 && b && canEdit) {
+      const n = byId.get([...selected][0]);
+      if (n && !isBoundCard(n) && n.type !== 'group') {
+        e.preventDefault();
+        if (isSticky(n)) {
+          const next = nextStickyNode(n, b.nodes, newId, e.shiftKey ? 'left' : 'right');
+          dispatch({ type: 'add-nodes', nodes: [next] });
+          setSelected(new Set([next.id]));
+          beginEdit(next, 'text');
+        } else if (isDiagramNode(n, b)) {
+          const created = mindMapChildOp(n, b, newId);
+          dispatch(created.op);
+          setSelected(new Set([created.node.id]));
+          beginEdit(created.node, 'text');
+        }
+      }
+    } else if (e.key === 'Enter' && e.shiftKey && selected.size === 1 && b && canEdit) {
+      const n = byId.get([...selected][0]);
+      if (n && !isBoundCard(n) && n.type !== 'group') {
+        e.preventDefault();
+        if (isSticky(n)) {
+          const next = nextStickyNode(n, b.nodes, newId, 'down');
+          dispatch({ type: 'add-nodes', nodes: [next] });
+          setSelected(new Set([next.id]));
+          beginEdit(next, 'text');
+        } else if (isDiagramNode(n, b)) {
+          const created = mindMapSiblingOp(n, b, newId);
+          dispatch(created.op);
+          setSelected(new Set([created.node.id]));
+          beginEdit(created.node, 'text');
+        }
+      }
+    } else if (e.altKey && !mod && e.key.startsWith('Arrow') && selected.size === 1 && b && canEdit) {
+      const n = byId.get([...selected][0]);
+      if (n && !isBoundCard(n) && n.type !== 'group' && !isTable(n)) {
+        e.preventDefault();
+        const dir: Side =
+          e.key === 'ArrowRight' ? 'right' : e.key === 'ArrowLeft' ? 'left' : e.key === 'ArrowUp' ? 'top' : 'bottom';
+        const created = nextFlowShapeOp(n, b.nodes, dir, newId);
+        dispatch(created.op);
+        setSelected(new Set([created.node.id]));
+        beginEdit(created.node, 'text');
+      }
     } else if (e.key === 'Enter' && selected.size === 1) {
       const n = byId.get([...selected][0]);
       if (n) {
@@ -1191,15 +1714,21 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
         else startEdit(n);
       }
     } else if (e.key === 'Escape') {
+      if (presenting !== null) {
+        setPresenting(null);
+        return;
+      }
       setSelected(new Set());
-      setSwatches(false);
+      setShapeFlyoutOpen(false);
+      setActiveCommentId(null);
       if (tool !== 'select') setTool('select');
     } else if (e.key.startsWith('Arrow') && selected.size && b) {
       e.preventDefault();
       const step = e.shiftKey ? GRID * 2 : snapOn ? GRID : 1;
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-      commit({ ...b, nodes: b.nodes.map((n) => (selected.has(n.id) && !locked(n) ? { ...n, x: n.x + dx, y: n.y + dy } : n)) });
+      const shifts = b.nodes.filter((n) => selected.has(n.id) && !locked(n)).map((n) => ({ id: n.id, dx, dy }));
+      if (shifts.length) dispatch({ type: 'move-nodes', shifts });
     } else if (e.key.startsWith('Arrow') && !mod) {
       // Nothing picked: the arrows move the view (Shift: most of a screen).
       const p = arrowPan(e.key, e.shiftKey, size);
@@ -1208,21 +1737,51 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
         panBy(p.dx, p.dy, true);
         noteMoved();
       }
-    } else if (!mod && !e.altKey && canEdit) {
-      if (key === 't') {
+    } else if (!mod && !e.altKey) {
+      if (e.key === '?') {
         e.preventDefault();
-        addText(pointer.current ?? free(280, 100));
-      } else if (key === 's' && !e.shiftKey) {
+        setKeysHelpOpen(true);
+      } else if (key === 'v') {
         e.preventDefault();
-        addText(pointer.current ?? free(220, 170), '3');
-      } else if (key === 'g') {
+        setTool('select');
+      } else if (key === 'h' && !e.shiftKey) {
         e.preventDefault();
-        addGroup();
-      } else if (key === 'p' || key === 'h' || key === 'e' || key === 'v') {
-        // Ink (3.1): P pen, H highlighter, E eraser, V back to selecting (the key again puts the tool down).
-        e.preventDefault();
-        const want: Tool = key === 'p' ? 'pen' : key === 'h' ? 'highlighter' : key === 'e' ? 'eraser' : 'select';
-        setTool(tool === want ? 'select' : want);
+        setTool(tool === 'hand' ? 'select' : 'hand');
+      } else if (canEdit) {
+        if (key === 's' && !e.shiftKey) {
+          e.preventDefault();
+          setTool(tool === 'sticky' ? 'select' : 'sticky');
+        } else if (key === 'r' && !e.shiftKey) {
+          e.preventDefault();
+          setTool(tool === 'shape' ? 'select' : 'shape');
+        } else if (key === 't' && !e.shiftKey) {
+          e.preventDefault();
+          setTool(tool === 'text' ? 'select' : 'text');
+        } else if (key === 'l' && e.shiftKey) {
+          e.preventDefault();
+          setLayersOpen((o) => !o);
+        } else if (key === 'l' && !e.shiftKey) {
+          e.preventDefault();
+          setTool(tool === 'line' ? 'select' : 'line');
+        } else if (key === 'p' && !e.shiftKey) {
+          e.preventDefault();
+          setTool(tool === 'pen' ? 'select' : 'pen');
+        } else if (key === 'f' && !e.shiftKey) {
+          e.preventDefault();
+          setTool(tool === 'frame' ? 'select' : 'frame');
+        } else if (key === 'c' && !e.shiftKey) {
+          e.preventDefault();
+          setTool(tool === 'comment' ? 'select' : 'comment');
+        } else if (key === 'h' && e.shiftKey) {
+          e.preventDefault();
+          setTool(tool === 'highlighter' ? 'select' : 'highlighter');
+        } else if (key === 'e' && !e.shiftKey) {
+          e.preventDefault();
+          setTool(tool === 'eraser' ? 'select' : 'eraser');
+        } else if (key === 'g' && !e.shiftKey) {
+          e.preventDefault();
+          addGroup();
+        }
       }
     }
   };
@@ -1239,37 +1798,99 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   const startDrag = (e: ReactPointerEvent, node: CNode) => {
     const b = boardRef.current;
     if (e.button !== 0 || editing?.id === node.id || !b) return;
+    if (tool === 'hand') {
+      e.stopPropagation();
+      startPan(e);
+      return;
+    }
+    if (tool === 'comment' && canEdit) {
+      e.stopPropagation();
+      setTool('select');
+      void addCommentAt({ nodeId: node.id, x: node.x + node.width, y: node.y });
+      return;
+    }
+    if (tool === 'line' && canEdit) {
+      e.stopPropagation();
+      const pt = toWorld(e.clientX, e.clientY);
+      startLink(e, node, facing(node, pt));
+      return;
+    }
+    if (canEdit && (tool === 'sticky' || tool === 'shape' || tool === 'text' || tool === 'frame')) {
+      e.stopPropagation();
+      startEmpty(e, null);
+      return;
+    }
     e.stopPropagation();
     surface.current?.focus({ preventScroll: true });
-    setSwatches(false);
-    // A group's empty inside is canvas: dragging there moves the view (a click picks the group). A group moves by its
+    setShapeFlyoutOpen(false);
+    // A group's empty inside is canvas: dragging there moves the view (a click picks the group). A group/frame moves by its
     // name, or once it's picked.
     if (node.type === 'group' && !selected.has(node.id) && !(e.target as HTMLElement).closest('.cv-group-label')) {
-      if (editing) setEditing(null);
+      if (editing) {
+      flushPendingEdit();
+      setEditing(null);
+    }
       setEdgeEditing(null);
       startEmpty(e, node);
       return;
     }
     const additive = e.shiftKey || e.ctrlKey || e.metaKey;
-    const picked = selected.has(node.id) && !additive ? new Set(selected) : additive ? new Set(selected.has(node.id) ? [...selected].filter((id) => id !== node.id) : [...selected, node.id]) : new Set([node.id]);
+    let picked = selected.has(node.id) && !additive ? new Set(selected) : additive ? new Set(selected.has(node.id) ? [...selected].filter((id) => id !== node.id) : [...selected, node.id]) : new Set([node.id]);
     const pickedBefore = selected;
     setSelected(picked);
     // A second finger arriving (a pinch) gives back what was picked before.
     gesture.current = { cancel: () => setSelected(pickedBefore) };
-    if (editing) setEditing(null);
+    if (editing) {
+      flushPendingEdit();
+      setEditing(null);
+    }
     if (!canEdit) return;
-    // A group carries the cards inside it (they move with it; only the group is selected). Locked cards stay put.
-    const ids = new Set([...picked].filter((id) => !locked(byId.get(id))));
+    // Alt-drag duplicates selected nodes in place and drags the copies.
+    const base = b;
+    let activeBoard = b;
+    if (e.altKey && !isBoundCard(node)) {
+      const sourceIds = new Set([...picked].filter((id) => !locked(byId.get(id))));
+      for (const id of [...sourceIds]) {
+        const g = byId.get(id);
+        if (g?.type === 'group') for (const child of nodesInsideFrame(b.nodes, g)) if (!locked(child)) sourceIds.add(child.id);
+      }
+      const cloned = cloneCards(b.nodes.filter((n) => sourceIds.has(n.id)), b.edges, 0);
+      if (cloned.nodes.length) {
+        activeBoard = applyChange(b, {
+          type: 'batch',
+          ops: [
+            { type: 'add-nodes', nodes: cloned.nodes },
+            { type: 'add-edges', edges: cloned.edges },
+          ],
+        });
+        picked = new Set(cloned.nodes.map((n) => n.id));
+        setSelected(picked);
+        boardRef.current = activeBoard;
+        setBoard(activeBoard);
+      }
+    }
+    const activeById = new Map(activeBoard.nodes.map((n) => [n.id, n]));
+    // A frame or group carries everything whose centre is inside it (cards, shapes, stickies, ink, spot comments). Locked items stay put.
+    const ids = new Set([...picked].filter((id) => !locked(activeById.get(id))));
+    const spotCommentIds = new Set<string>();
+    const allComments = boardMeta(activeBoard).comments ?? [];
     for (const id of [...ids]) {
-      const g = byId.get(id);
-      if (g?.type === 'group') for (const n of b.nodes) if (n.id !== g.id && !locked(n) && n.x >= g.x && n.y >= g.y && n.x + n.width <= g.x + g.width && n.y + n.height <= g.y + g.height) ids.add(n.id);
+      const g = activeById.get(id);
+      if (g?.type === 'group') {
+        for (const child of nodesInsideFrame(activeBoard.nodes, g)) {
+          if (!locked(child)) ids.add(child.id);
+        }
+        for (const c of commentsInsideFrame(allComments, g)) spotCommentIds.add(c.id);
+      }
     }
     if (!ids.size) return;
     const start = toWorld(e.clientX, e.clientY);
-    const origin = new Map(b.nodes.filter((n) => ids.has(n.id)).map((n) => [n.id, { x: n.x, y: n.y }]));
-    const box = bounds(b.nodes.filter((n) => ids.has(n.id)));
+    const origin = new Map(activeBoard.nodes.filter((n) => ids.has(n.id)).map((n) => [n.id, { x: n.x, y: n.y }]));
+    const commentOrigin = new Map(allComments.filter((c) => spotCommentIds.has(c.id)).map((c) => [c.id, { x: c.x, y: c.y }]));
+    const box = bounds(activeBoard.nodes.filter((n) => ids.has(n.id)));
     const targets = snapTargets(ids);
-    const base = b;
+    const dragBase = activeBoard;
+    const isAltDup = activeBoard !== base;
     let moved = false;
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
@@ -1291,9 +1912,11 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
       const rdy = p.y - start.y;
       if (!moved && Math.hypot(rdx, rdy) * viewRef.current.k < 3) return;
       moved = true;
-      const s = ev.altKey ? { dx: Math.round(rdx), dy: Math.round(rdy), guides: [] } : snapMove(box, rdx, rdy, targets, 6 / viewRef.current.k, snapOn);
+      const s = ev.altKey && !isAltDup ? { dx: Math.round(rdx), dy: Math.round(rdy), guides: [] } : snapMove(box, rdx, rdy, targets, 6 / viewRef.current.k, snapOn);
       setGuides(s.guides);
-      const next = { ...base, nodes: base.nodes.map((n) => (origin.has(n.id) ? { ...n, x: origin.get(n.id)!.x + s.dx, y: origin.get(n.id)!.y + s.dy } : n)) };
+      const shifts = [...origin.keys()].map((id) => ({ id, dx: s.dx, dy: s.dy }));
+      const commentShifts = [...commentOrigin.keys()].map((id) => ({ id, dx: s.dx, dy: s.dy }));
+      const next = applyChange(dragBase, { type: 'move-nodes', shifts, commentShifts });
       boardRef.current = next;
       setBoard(next);
     };
@@ -1303,7 +1926,15 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
       target.removeEventListener('pointercancel', up);
       gesture.current = null;
       setGuides([]);
-      if (!moved || !boardRef.current) return;
+      if (!moved) {
+        if (isAltDup) {
+          boardRef.current = base;
+          setBoard(base);
+          setSelected(pickedBefore);
+        }
+        return;
+      }
+      if (!boardRef.current) return;
       const final = boardRef.current;
       // The portfolio board: a project's card in another column changes its status (or health).
       const pending: Promise<boolean>[] = [];
@@ -1313,7 +1944,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
         for (const n of final.nodes) {
           const pb = n.neuralvault;
           if (pb?.part !== 'portfolio-project' || !origin.has(n.id)) continue;
-          const was = columnAt(base, base.nodes.find((x) => x.id === n.id)!);
+          const was = columnAt(dragBase, dragBase.nodes.find((x) => x.id === n.id)!);
           const now = columnAt(final, n);
           if (!now || now === was) continue;
           const p = bound.current.entries?.find((x) => x.path === pb.project)?.project;
@@ -1326,7 +1957,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
             const proj = p ?? (await window.nv.projects.view(pb.project).then((v) => v.project).catch(() => null));
             if (proj && openProjectTasks(proj).length) {
               requestDone(pb.project);
-              const orig = base.nodes.find((x) => x.id === n.id)!;
+              const orig = dragBase.nodes.find((x) => x.id === n.id)!;
               final.nodes = final.nodes.map((x) => (x.id === n.id ? { ...x, x: orig.x, y: orig.y } : x));
               continue;
             }
@@ -1359,6 +1990,52 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
     target.addEventListener('pointercancel', up);
+  };
+
+  /** Drag the rotate handle above a selected item to rotate it (Shift snaps to 15° steps). */
+  const startRotate = (e: ReactPointerEvent, node: CNode) => {
+    const b = boardRef.current;
+    if (!b || !canEdit || locked(node)) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const base = b;
+    const cx = node.x + node.width / 2;
+    const cy = node.y + node.height / 2;
+    const target = e.currentTarget as HTMLElement;
+    target.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const p = toWorld(ev.clientX, ev.clientY);
+      let deg = (Math.atan2(p.y - cy, p.x - cx) * 180) / Math.PI + 90;
+      deg = ((deg % 360) + 360) % 360;
+      if (ev.shiftKey) deg = Math.round(deg / 15) * 15;
+      else deg = Math.round(deg);
+      const next = applyChange(base, {
+        type: 'update-nodes',
+        patches: [{ id: node.id, ironleaf: { rotation: deg === 0 || deg === 360 ? undefined : deg } }],
+      });
+      boardRef.current = next;
+      setBoard(next);
+    };
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', cancel);
+      if (gesture.current === handle) gesture.current = null;
+      if (boardRef.current && boardRef.current !== base) commit(boardRef.current, true, base);
+    };
+    const cancel = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', cancel);
+      if (gesture.current === handle) gesture.current = null;
+      boardRef.current = base;
+      setBoard(base);
+    };
+    const handle = { cancel };
+    gesture.current = handle;
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', cancel);
   };
 
   const startResize = (e: ReactPointerEvent, node: CNode | null, handle: Handle) => {
@@ -1402,31 +2079,73 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     const up = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
-      target.removeEventListener('pointercancel', up);
+      target.removeEventListener('pointercancel', cancel);
+      if (gesture.current === resizeGesture) gesture.current = null;
       setGuides([]);
       if (boardRef.current && boardRef.current !== base) commit(boardRef.current, true, base);
     };
+    const cancel = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', cancel);
+      if (gesture.current === resizeGesture) gesture.current = null;
+      setGuides([]);
+      boardRef.current = base;
+      setBoard(base);
+    };
+    const resizeGesture = { cancel };
+    gesture.current = resizeGesture;
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
-    target.addEventListener('pointercancel', up);
+    target.addEventListener('pointercancel', cancel);
   };
 
-  const connectNew = (fromId: string, side: Side, at: { x: number; y: number }, kind: 'text' | 'note' | 'media' | 'link') => {
+  const connectNew = (fromId: string, side: Side, at: { x: number; y: number }, kind: 'text' | 'note' | 'media' | 'link' | 'shape' | 'sticky', shapeKind?: ShapeKind) => {
     const b = boardRef.current;
     if (!b) return;
     const join = (card: CNode, edit: 'text' | 'note' | null) => {
       const now = boardRef.current!;
       const from = now.nodes.find((n) => n.id === fromId);
       if (!from) return;
-      const edge: CEdge = { id: newId(), fromNode: fromId, fromSide: side, toNode: card.id, toSide: facing(card, anchor(from, side)) };
-      commit({ ...now, nodes: [...now.nodes, card], edges: [...now.edges, edge] });
+      const edge: CEdge = {
+        id: newId(),
+        fromNode: fromId,
+        fromSide: side,
+        toNode: card.id,
+        toSide: facing(card, shapeAnchor(from, side, nodeRotation(from), nodeMeta(from)?.shape)),
+        ironleaf: { toEnd: 'arrow', fromEnd: 'none' },
+      };
+      dispatch({ type: 'batch', ops: [{ type: 'add-nodes', nodes: [card] }, { type: 'add-edges', edges: [edge] }] });
       setSelected(new Set([card.id]));
       if (edit) {
         editBase.current = boardRef.current;
         setEditing({ id: card.id, kind: edit });
       }
     };
-    if (kind === 'text') join({ id: newId(), type: 'text', text: '', x: snapGrid(at.x - 140, snapOn), y: snapGrid(at.y - 50, snapOn), width: 280, height: 100 }, 'text');
+    if (kind === 'shape') {
+      const from = b.nodes.find((n) => n.id === fromId);
+      const fromMeta = nodeMeta(from);
+      const s = shapeKind ?? fromMeta?.shape ?? activeShape;
+      const spec = SHAPE_BY_KIND[s];
+      const w = from && isShape(from) ? from.width : spec.defaultSize.width;
+      const h = from && isShape(from) ? from.height : spec.defaultSize.height;
+      const card = createShapeNode(
+        newId(),
+        s,
+        { x: snapGrid(at.x - w / 2, snapOn), y: snapGrid(at.y - h / 2, snapOn), width: w, height: h },
+        {
+          fill: fromMeta?.fill ?? 'surface',
+          fillMode: fromMeta?.fillMode ?? 'soft',
+          stroke: fromMeta?.stroke ?? 'default',
+          strokeStyle: fromMeta?.strokeStyle ?? 'solid',
+          textSize: fromMeta?.textSize ?? 'm',
+          textAlign: fromMeta?.textAlign ?? 'centre',
+        },
+      );
+      join(card, 'text');
+    } else if (kind === 'sticky') {
+      join({ id: newId(), type: 'text', text: '', x: snapGrid(at.x - 110, snapOn), y: snapGrid(at.y - 85, snapOn), width: 220, height: 170, color: stickyColour, nvSticky: true }, 'text');
+    } else if (kind === 'text') join({ id: newId(), type: 'text', text: '', x: snapGrid(at.x - 140, snapOn), y: snapGrid(at.y - 50, snapOn), width: 280, height: 100 }, 'text');
     else if (kind === 'link')
       void prompt('Add a web link', { placeholder: 'https://…', ok: 'Add' }).then((url) => url?.trim() && join({ id: newId(), type: 'link', url: /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`, x: snapGrid(at.x - 170, snapOn), y: snapGrid(at.y - 45, snapOn), width: 340, height: 92 }, null));
     else {
@@ -1446,28 +2165,55 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     e.preventDefault();
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
-    const p0 = anchor(node, side);
+    const p0 = shapeAnchor(node, side, nodeRotation(node), nodeMeta(node)?.shape);
     setLinking({ from: node.id, side, x: p0.x, y: p0.y });
     const move = (ev: PointerEvent) => {
       const p = toWorld(ev.clientX, ev.clientY);
       setLinking({ from: node.id, side, x: p.x, y: p.y });
     };
+    const cancelLink = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', cancelLink);
+      setLinking(null);
+    };
     const up = (ev: PointerEvent) => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', cancelLink);
       setLinking(null);
       const p = toWorld(ev.clientX, ev.clientY);
       const b = boardRef.current;
       if (!b) return;
       const hit = [...b.nodes].reverse().find((n) => n.id !== node.id && n.type !== 'group' && !isInk(n) && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height) ?? [...b.nodes].reverse().find((n) => n.id !== node.id && !isInk(n) && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height);
+      const dist = Math.hypot(p.x - p0.x, p.y - p0.y);
       if (hit) {
-        const edge: CEdge = { id: newId(), fromNode: node.id, fromSide: side, toNode: hit.id, toSide: facing(hit, p0) };
-        commit({ ...b, edges: [...b.edges, edge] });
+        const edge: CEdge = { id: newId(), fromNode: node.id, fromSide: side, toNode: hit.id, toSide: facing(hit, p0), ironleaf: { toEnd: 'arrow', fromEnd: 'none' } };
+        dispatch({ type: 'add-edges', edges: [edge] });
         setSelected(new Set([edge.id]));
-      } else if (Math.hypot(p.x - p0.x, p.y - p0.y) > 40) {
-        // Let go on empty space: what to make there, joined.
+        if (tool === 'line') setTool('select');
+      } else if (isShape(node) && dist > 30) {
+        // Dragging from a shape's edge dot onto empty space immediately makes the next connected shape.
+        connectNew(node.id, side, p, 'shape', nodeMeta(node)?.shape ?? activeShape);
+        if (tool === 'line') setTool('select');
+      } else if (isShape(node) && dist <= 12) {
+        // Clicking a shape's edge dot places the next connected shape 80 px out in that direction.
+        const gap = 80;
+        const nextAt =
+          side === 'right'
+            ? { x: node.x + node.width + gap + node.width / 2, y: node.y + node.height / 2 }
+            : side === 'left'
+              ? { x: node.x - gap - node.width / 2, y: node.y + node.height / 2 }
+              : side === 'bottom'
+                ? { x: node.x + node.width / 2, y: node.y + node.height + gap + node.height / 2 }
+                : { x: node.x + node.width / 2, y: node.y - gap - node.height / 2 };
+        connectNew(node.id, side, nextAt, 'shape', nodeMeta(node)?.shape ?? activeShape);
+      } else if (dist > 40) {
+        // Let go on empty space: choose what to make there, joined.
         openMenu({ clientX: ev.clientX, clientY: ev.clientY }, [
-          { heading: 'A new card, joined' },
+          { heading: 'New connected item' },
+          { label: 'Shape', icon: 'diagram', run: () => connectNew(node.id, side, p, 'shape') },
+          { label: 'Sticky note', icon: 'notes', run: () => connectNew(node.id, side, p, 'sticky') },
           { label: 'Text card', icon: 'text', run: () => connectNew(node.id, side, p, 'text') },
           { label: 'Note…', icon: 'filePlus', run: () => connectNew(node.id, side, p, 'note') },
           { label: 'Picture or file…', icon: 'image', run: () => connectNew(node.id, side, p, 'media') },
@@ -1477,23 +2223,25 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     };
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', cancelLink);
   };
 
   // ── Ink (3.1) ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-  const setTool = (t: Tool) => {
+  const setTool = (t: Tool, focusSurface = true) => {
     // A stroke or a rub still under way ends with the tool (3.1, 10 Dec 2026): the drawing layer goes, and with it the
     // pointer's let-go, so an erase was neither saved nor undoable and a half line stayed on screen.
     gesture.current?.cancel();
     gesture.current = null;
+    if (t !== 'select') flushPendingEdit();
     setToolState(t);
+    if (t !== 'shape') setShapeFlyoutOpen(false);
     if (t !== 'select') {
       setSelected(new Set());
       setEditing(null);
       setEdgeEditing(null);
-      setSwatches(false);
     }
-    surface.current?.focus({ preventScroll: true });
+    if (focusSurface) surface.current?.focus({ preventScroll: true });
   };
 
   /** Pen or highlighter down on the board: the line follows the pointer (smoothed, with a pen's pressure), drawn
@@ -1569,7 +2317,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
       const tail = pts[pts.length - 1];
       if (end && tail && (end[0] !== tail[0] || end[1] !== tail[1])) pts.push(end);
       const node = strokeNode(newId(), kind, size, pts, colour);
-      if (node) commit({ ...b, nodes: [...b.nodes, node] });
+      if (node) dispatch({ type: 'add-nodes', nodes: [node] });
     };
     const up = (ev: PointerEvent) => ev.pointerId === id && finish(true);
     const cancel = (ev: PointerEvent) => ev.pointerId === id && finish(false);
@@ -1594,7 +2342,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
       last = p;
       if (!hits.length) return;
       for (const h of hits) gone.add(h);
-      const next = { ...now, nodes: now.nodes.filter((n) => !gone.has(n.id)), edges: now.edges.filter((x) => !gone.has(x.fromNode) && !gone.has(x.toNode)) };
+      const next = applyChange(now, { type: 'remove-nodes', ids: [...gone] });
       boardRef.current = next;
       setBoard(next);
     };
@@ -1715,30 +2463,127 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     el.addEventListener('pointercancel', up);
   };
 
-  /** A press on empty canvas (or a group's empty inside): drag moves the view, Shift+drag selects, a click clears the
-   * selection (or picks the group). */
+  /** Dragging with the Shape or Frame tool: draw a box (hold Shift to keep proportions); a click places the default size. */
+  const startDrawBox = (e: ReactPointerEvent, kind: 'shape' | 'frame') => {
+    const el = surface.current;
+    if (!el || !canEdit) return;
+    el.setPointerCapture(e.pointerId);
+    const p0 = toWorld(e.clientX, e.clientY);
+    let box: Rect = { x: p0.x, y: p0.y, width: 0, height: 0 };
+    setDraftBox({ kind, ...box });
+    const move = (ev: PointerEvent) => {
+      const p1 = toWorld(ev.clientX, ev.clientY);
+      let dx = p1.x - p0.x;
+      let dy = p1.y - p0.y;
+      if (ev.shiftKey) {
+        const side = Math.max(Math.abs(dx), Math.abs(dy));
+        dx = Math.sign(dx || 1) * side;
+        dy = Math.sign(dy || 1) * side;
+      }
+      box = {
+        x: Math.min(p0.x, p0.x + dx),
+        y: Math.min(p0.y, p0.y + dy),
+        width: Math.abs(dx),
+        height: Math.abs(dy),
+      };
+      setDraftBox({ kind, ...box });
+    };
+    const finish = (keep: boolean) => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', cancel);
+      if (gesture.current === handle) gesture.current = null;
+      setDraftBox(null);
+      if (!keep) return;
+      if (kind === 'shape') {
+        const spec = SHAPE_BY_KIND[activeShape];
+        if (box.width >= 24 && box.height >= 24) {
+          addShape(activeShape, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, { width: Math.round(box.width), height: Math.round(box.height) });
+        } else {
+          addShape(activeShape, p0, spec.defaultSize);
+        }
+        setTool('select', false);
+      } else {
+        if (box.width >= 80 && box.height >= 60) {
+          addFrame({ x: snapGrid(box.x, snapOn), y: snapGrid(box.y, snapOn), width: Math.round(box.width), height: Math.round(box.height) });
+        } else {
+          addFrame({ x: snapGrid(p0.x - 320, snapOn), y: snapGrid(p0.y - 210, snapOn), width: 640, height: 420 });
+        }
+        setTool('select', false);
+      }
+    };
+    const up = () => finish(true);
+    const cancel = () => finish(false);
+    const handle = { cancel };
+    gesture.current = handle;
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', cancel);
+  };
+
+  /** A press on empty canvas (or a group's empty inside): obeys the active whiteboard tool, or pans / Shift+drag selects. */
   const startEmpty = (e: ReactPointerEvent, group: CNode | null) => {
     if (e.button !== 0) return;
+    if (tool === 'hand') {
+      startPan(e);
+      return;
+    }
+    if (canEdit && tool === 'sticky') {
+      e.preventDefault();
+      const at = toWorld(e.clientX, e.clientY);
+      addText(at, stickyColour);
+      setTool('select', false);
+      return;
+    }
+    if (canEdit && tool === 'text') {
+      e.preventDefault();
+      const at = toWorld(e.clientX, e.clientY);
+      addFreeText(at);
+      setTool('select', false);
+      return;
+    }
+    if (canEdit && tool === 'shape') {
+      e.preventDefault();
+      setShapeFlyoutOpen(false);
+      startDrawBox(e, 'shape');
+      return;
+    }
+    if (canEdit && tool === 'frame') {
+      e.preventDefault();
+      startDrawBox(e, 'frame');
+      return;
+    }
+    if (canEdit && tool === 'comment') {
+      e.preventDefault();
+      const at = toWorld(e.clientX, e.clientY);
+      setTool('select');
+      void addCommentAt({ x: at.x, y: at.y });
+      return;
+    }
     if (e.shiftKey || e.ctrlKey || e.metaKey) {
       startMarquee(e);
       return;
     }
-    startPan(e, () => setSelected(group ? new Set([group.id]) : new Set()));
+    startPan(e, () => {
+      setActiveCommentId(null);
+      setSelected(group ? new Set([group.id]) : new Set());
+    });
   };
 
   const onSurfaceDown = (e: ReactPointerEvent) => {
     surface.current?.focus({ preventScroll: true });
     if (e.target !== e.currentTarget && !(e.target as HTMLElement).classList.contains('canvas-world')) return;
+    flushPendingEdit();
     setEditing(null);
     setEdgeEditing(null);
-    setSwatches(false);
+    setShapeFlyoutOpen(false);
     startEmpty(e, null);
   };
 
-  /** Space held, or the middle button: the view moves from anywhere, over cards too (not over the bars). */
+  /** Space held, Hand tool, or the middle button: the view moves from anywhere, over cards too (not over the bars). */
   const onSurfaceDownCapture = (e: ReactPointerEvent) => {
-    const onBar = (e.target as HTMLElement).closest('.cv-toolbar, .cv-zoom, .cv-bar, .cv-search, .cv-board-bar, .cv-nav-hint');
-    if (onBar || !(e.button === 1 || (e.button === 0 && space.current))) return;
+    const onBar = (e.target as HTMLElement).closest('.cv-toolbar, .cv-zoom, .cv-bar, .cv-search, .cv-board-bar, .cv-nav-hint, .wb-bottom-dock, .wb-voting-bar, .wb-timer, .wb-comment-popover, .wb-present-bar, .cv-empty-card');
+    if (onBar || !(e.button === 1 || (e.button === 0 && (space.current || tool === 'hand')))) return;
     e.preventDefault();
     e.stopPropagation();
     surface.current?.focus({ preventScroll: true });
@@ -1909,16 +2754,30 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
 
   const colourItems = (): MenuItem[] => [{ label: 'No colour', run: () => setColor(undefined) }, ...Object.entries(PRESETS).map(([k, v]) => ({ label: v.name, run: () => setColor(k) }))];
 
-  const edgeItems = (edge: CEdge): MenuItem[] => [
-    { label: 'Label', icon: 'edit', disabled: !canEdit, run: () => setEdgeEditing(edge.id) },
-    { label: 'Line', icon: 'diagram', disabled: !canEdit, submenu: (['curved', 'straight', 'elbow'] as LineStyle[]).map((s) => ({ label: s === 'curved' ? 'Curved' : s === 'straight' ? 'Straight' : 'Elbow', checked: lineOf(edge) === s, run: () => setEdge(edge.id, { nvLine: s === 'curved' ? undefined : s }) })) },
-    { label: 'Dashed', checked: edge.nvDash === true, disabled: !canEdit, run: () => setEdge(edge.id, { nvDash: edge.nvDash === true ? undefined : true }) },
-    { label: 'Arrow at the end', checked: (edge.toEnd ?? 'arrow') === 'arrow', disabled: !canEdit, run: () => setEdge(edge.id, { toEnd: (edge.toEnd ?? 'arrow') === 'arrow' ? 'none' : 'arrow' }) },
-    { label: 'Arrow at the start', checked: edge.fromEnd === 'arrow', disabled: !canEdit, run: () => setEdge(edge.id, { fromEnd: edge.fromEnd === 'arrow' ? 'none' : 'arrow' }) },
-    { label: 'Colour', icon: 'palette', disabled: !canEdit, submenu: colourItems() },
-    { separator: true },
-    { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: removeSelected },
-  ];
+  const edgeItems = (edge: CEdge): MenuItem[] => {
+    const dashed = edgeIsDashed(edge);
+    const fromEnd = edgeEndOf(edge, 'from');
+    const toEnd = edgeEndOf(edge, 'to');
+    const setEnd = (which: 'from' | 'to', end: 'none' | 'arrow' | 'dot') => {
+      const stdEnd: 'none' | 'arrow' = end === 'arrow' ? 'arrow' : 'none';
+      dispatch({
+        type: 'update-edge',
+        id: edge.id,
+        patch: which === 'from' ? { fromEnd: stdEnd } : { toEnd: stdEnd },
+        ironleaf: which === 'from' ? { fromEnd: end } : { toEnd: end },
+      });
+    };
+    return [
+      { label: 'Label', icon: 'edit', disabled: !canEdit, run: () => setEdgeEditing(edge.id) },
+      { label: 'Line', icon: 'diagram', disabled: !canEdit, submenu: (['curved', 'straight', 'elbow'] as LineStyle[]).map((s) => ({ label: s === 'curved' ? 'Curved' : s === 'straight' ? 'Straight' : 'Elbow', checked: lineOf(edge) === s, run: () => dispatch({ type: 'update-edge', id: edge.id, patch: { nvLine: s === 'curved' ? undefined : s }, ironleaf: { line: s } }) })) },
+      { label: 'Dashed', checked: dashed, disabled: !canEdit, run: () => dispatch({ type: 'update-edge', id: edge.id, patch: { nvDash: dashed ? undefined : true }, ironleaf: { dashed: !dashed } }) },
+      { label: 'Start end', disabled: !canEdit, submenu: (['none', 'arrow', 'dot'] as const).map((end) => ({ label: end === 'none' ? 'None' : end === 'arrow' ? 'Arrow' : 'Dot', checked: fromEnd === end, run: () => setEnd('from', end) })) },
+      { label: 'Finish end', disabled: !canEdit, submenu: (['none', 'arrow', 'dot'] as const).map((end) => ({ label: end === 'none' ? 'None' : end === 'arrow' ? 'Arrow' : 'Dot', checked: toEnd === end, run: () => setEnd('to', end) })) },
+      { label: 'Colour', icon: 'palette', disabled: !canEdit, submenu: colourItems() },
+      { separator: true },
+      { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: removeSelected },
+    ];
+  };
 
   const contextMenu = (e: React.MouseEvent, node?: CNode, edge?: CEdge) => {
     e.preventDefault();
@@ -1942,9 +2801,14 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
         ...(b?.part === 'project' || b?.part === 'portfolio-project' ? [{ label: 'Open the project’s page', icon: 'external', run: () => openCard(node, false) } as MenuItem] : []),
         ...(b?.part === 'doc' || b?.part === 'section' ? [{ label: b.part === 'section' ? `Open the doc at ${b.heading}` : 'Open the doc', icon: 'external', run: () => openCard(node, false) } as MenuItem] : []),
         ...(b?.part === 'file' || (b?.part === 'item' && b.section === 'documents') ? [{ label: 'Open the file', icon: 'external', run: () => openCard(node, false) } as MenuItem] : []),
-        ...(node.type === 'group' ? [{ label: 'Rename the group', icon: 'edit', disabled: !canEdit || isLocked, run: () => setLabelEditing(node.id) } as MenuItem] : []),
+        ...(node.type === 'group' ? [{ label: isFrame(node) ? 'Rename frame' : 'Rename the group', icon: 'edit', disabled: !canEdit || isLocked, run: () => setLabelEditing(node.id) } as MenuItem] : []),
+        ...(isFrame(node) ? [{ label: 'Present from this frame', icon: 'present', run: () => { const list = framesInOrder(boardRef.current!); const idx = list.findIndex((f) => f.id === node.id); startPresent(idx >= 0 ? idx : 0); } } as MenuItem, { label: 'Save frame as PNG, SVG or PDF…', icon: 'download', run: () => setExportDialog({ scope: 'frame', frameId: node.id }) } as MenuItem] : []),
+        ...(isTable(node) ? [{ label: 'Add row', icon: 'plus', disabled: !canEdit || isLocked, run: () => dispatch({ type: 'table-edit', id: node.id, action: 'add-row' }) } as MenuItem, { label: 'Add column', icon: 'plus', disabled: !canEdit || isLocked, run: () => dispatch({ type: 'table-edit', id: node.id, action: 'add-col' }) } as MenuItem] : []),
+        { label: 'Add comment…', icon: 'chat', disabled: !canEdit, run: () => void addCommentAt({ nodeId: node.id, x: node.x + node.width, y: node.y }) },
+        ...(nodeRotation(node) !== 0 ? [{ label: 'Reset rotation', icon: 'refresh', disabled: !canEdit || isLocked, run: () => dispatch({ type: 'update-nodes', patches: [{ id: node.id, ironleaf: { rotation: undefined } }] }) } as MenuItem] : []),
         { separator: true },
-        ...(node.type === 'text' || (node.type === 'file' && isNotePath(node.file)) ? [{ label: 'Fit the card to what’s in it', icon: 'expand', disabled: !canEdit || isLocked, run: () => fitToContent(many ? new Set(selected) : new Set([node.id])) } as MenuItem] : []),
+        ...(isSticky(node) ? [{ label: 'Turn into a task', icon: 'task', disabled: !canEdit, run: () => void convertStickies('tasks') } as MenuItem, { label: 'Turn into a note', icon: 'filePlus', disabled: !canEdit, run: () => void convertStickies('notes') } as MenuItem] : []),
+        ...((node.type === 'text' && !isShape(node) && !isTable(node) && !isFreeText(node)) || (node.type === 'file' && isNotePath(node.file)) ? [{ label: 'Fit the card to what’s in it', icon: 'expand', disabled: !canEdit || isLocked, run: () => fitToContent(many ? new Set(selected) : new Set([node.id])) } as MenuItem] : []),
         { label: 'Colour', icon: 'palette', disabled: !canEdit, submenu: colourItems() },
         ...(many
           ? [
@@ -1954,13 +2818,17 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
                 disabled: !canEdit,
                 submenu: arrangeItems(selected.size),
               } as MenuItem,
-              { label: 'Put in a group', icon: 'frame', hotkey: 'G', disabled: !canEdit, run: () => addGroup() } as MenuItem,
+              { label: 'Put in a frame', icon: 'frame', hotkey: 'F', disabled: !canEdit, run: () => addFrame() } as MenuItem,
+              { label: 'Put in a group', icon: 'layers', hotkey: 'G', disabled: !canEdit, run: () => addGroup() } as MenuItem,
+              { label: 'Save selection as PNG, SVG or PDF…', icon: 'download', run: () => setExportDialog({ scope: 'selection' }) } as MenuItem,
             ]
           : []),
         { label: isLocked ? 'Unlock' : 'Lock in place', icon: 'lock', disabled: !canEdit, run: () => update(many ? new Set(selected) : new Set([node.id]), (n) => ({ ...n, nvLocked: isLocked ? undefined : true })) },
+        { label: 'Copy style', icon: 'palette', hotkey: 'Mod+Alt+C', run: copyStyle },
+        ...(copiedStyle ? [{ label: 'Paste style', icon: 'palette', hotkey: 'Mod+Alt+V', disabled: !canEdit, run: pasteStyle } as MenuItem] : []),
         { label: 'Duplicate', icon: 'copy', hotkey: 'Mod+D', disabled: !canEdit, run: duplicate },
-        { label: 'Bring to the front', disabled: !canEdit, run: () => { const b0 = boardRef.current; if (b0) commit({ ...b0, nodes: [...b0.nodes.filter((n) => !selected.has(n.id) && n.id !== node.id), ...b0.nodes.filter((n) => selected.has(n.id) || n.id === node.id)] }); } },
-        { label: 'Send to the back', disabled: !canEdit, run: () => { const b0 = boardRef.current; if (b0) commit({ ...b0, nodes: [...b0.nodes.filter((n) => selected.has(n.id) || n.id === node.id), ...b0.nodes.filter((n) => !selected.has(n.id) && n.id !== node.id)] }); } },
+        { label: 'Bring to the front', disabled: !canEdit, run: () => dispatch({ type: 'reorder-nodes', ids: [...new Set([...selected, node.id])], to: 'front' }) },
+        { label: 'Send to the back', disabled: !canEdit, run: () => dispatch({ type: 'reorder-nodes', ids: [...new Set([...selected, node.id])], to: 'back' }) },
         { label: 'Zoom to it', icon: 'fit', hotkey: 'Shift+2', run: () => fitTo(many ? (boardRef.current?.nodes ?? []).filter((n) => selected.has(n.id)) : [node], true, 2) },
         { separator: true },
         ...(b?.part === 'item' ? [{ label: 'Take it out of the project…', icon: 'trash', danger: true, disabled: !canEdit, run: () => void removeFromProject(node) } as MenuItem] : []),
@@ -1971,8 +2839,13 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     openMenu(e, [
       { heading: 'Add' },
       ...addMenu(at),
+      { label: 'Add comment here…', icon: 'chat', disabled: !canEdit, run: () => void addCommentAt({ x: at.x, y: at.y }) },
       { separator: true },
-      ...(clip ? [{ label: 'Paste', icon: 'copy', hotkey: 'Mod+V', disabled: !canEdit, run: () => { const b = boardRef.current; if (!b || !clip) return; const p = cloneCards(clip.nodes, clip.edges, 0, at); commit({ ...b, nodes: [...b.nodes, ...p.nodes], edges: [...b.edges, ...p.edges] }); setSelected(new Set(p.nodes.map((n) => n.id))); } } as MenuItem] : []),
+      ...(clip ? [{ label: 'Paste', icon: 'copy', hotkey: 'Mod+V', disabled: !canEdit, run: () => { const b = boardRef.current; if (!b || !clip) return; const p = cloneCards(clip.nodes, clip.edges, 0, at); dispatch({ type: 'batch', ops: [{ type: 'add-nodes', nodes: p.nodes }, { type: 'add-edges', edges: p.edges }] }); setSelected(new Set(p.nodes.map((n) => n.id))); } } as MenuItem] : []),
+      { label: 'Templates…', icon: 'template', disabled: !canEdit, run: () => setTemplateDialogOpen(true) },
+      { label: 'Present frames', icon: 'present', run: () => startPresent(0) },
+      { label: 'Save as PNG, SVG or PDF…', icon: 'download', run: () => setExportDialog({ scope: 'all' }) },
+      { separator: true },
       { label: 'Select everything', hotkey: 'Mod+A', run: () => board && setSelected(new Set(board.nodes.map((n) => n.id))) },
       { label: 'Find on the canvas', icon: 'search', hotkey: 'Mod+F', run: () => setSearch({ query: '', at: 0 }) },
       { label: 'Show everything', icon: 'fit', hotkey: 'Shift+1', run: () => board && fitTo(board.nodes, true) },
@@ -1989,10 +2862,12 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   apiRef.current = {
     startDrag,
     startResize,
+    startRotate,
     startLink,
     doubleClick: (e, node) => {
       e.stopPropagation();
       const b = node.neuralvault;
+      if (isTable(node)) return;
       if (node.type === 'group') {
         if (canEdit && !locked(node)) setLabelEditing(node.id);
       } else if (b?.part === 'task') A.openPath(b.path, { line: b.line, span: 0, where: e.ctrlKey || e.metaKey ? 'tab' : 'current' });
@@ -2005,8 +2880,9 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     editText: (node, text, contentHeight) => {
       const b = boardRef.current;
       if (!b) return;
-      const want = Math.ceil(contentHeight + 24);
-      const next = { ...b, nodes: b.nodes.map((n) => (n.id === node.id ? { ...n, text, height: Math.max(n.height, Math.min(1600, want)) } : n)) };
+      const keepSize = isShape(node);
+      const want = keepSize ? node.height : Math.max(node.height, Math.min(1600, Math.ceil(contentHeight + 24)));
+      const next = applyChange(b, { type: 'update-nodes', patches: [{ id: node.id, patch: { text, height: want } }] });
       boardRef.current = next;
       setBoard(next);
     },
@@ -2021,7 +2897,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
         return;
       }
       if (node.type === 'text') {
-        const next = { ...b, nodes: b.nodes.map((n) => (n.id === node.id ? { ...n, text } : n)) };
+        const next = applyChange(b, { type: 'update-nodes', patches: [{ id: node.id, patch: { text } }] });
         if (JSON.stringify(next) !== JSON.stringify(base)) commit(next, true, base);
       }
       surface.current?.focus({ preventScroll: true });
@@ -2032,7 +2908,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
         return;
       }
       setLabelEditing(null);
-      if (label !== (node.label ?? '')) update(new Set([node.id]), (n) => ({ ...n, label }));
+      if (label !== (node.label ?? '')) dispatch({ type: 'update-nodes', patches: [{ id: node.id, patch: { label } }] });
       surface.current?.focus({ preventScroll: true });
     },
     addToSection: (s) => void addToSection(s),
@@ -2061,6 +2937,17 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     },
     openDoc: (rel) => boardProject && A.openFolderFile(boardProject, rel),
     openProject: (projectPath, newTab) => A.openPath(projectPath, { where: newTab ? 'tab' : 'current', mode: 'page' }),
+    dispatchOp: (op) => dispatch(op),
+    selectNode: (id) => setSelected(new Set([id])),
+    syncNodeHeight: (id, height) => {
+      const b = boardRef.current;
+      if (!b) return;
+      const cur = b.nodes.find((n) => n.id === id);
+      if (!cur || Math.abs(cur.height - height) <= 2) return;
+      const next = applyChange(b, { type: 'update-nodes', patches: [{ id, patch: { height } }] });
+      boardRef.current = next;
+      setBoard(next);
+    },
   };
   const api = useMemo<CardApi>(() => new Proxy({} as CardApi, { get: (_t, key: string) => (...args: unknown[]) => (apiRef.current[key as keyof CardApi] as (...a: unknown[]) => unknown)(...args) }), []);
   const boundData = useMemo<BoundData>(() => ({ canEdit, project: projectView?.project, projectPath: boardProject, entries: entryMap, groupBy }), [canEdit, projectView, boardProject, entryMap, groupBy]);
@@ -2091,51 +2978,295 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
   }, [current?.id]);
   const matchIds = useMemo(() => new Set(matches.map((m) => m.id)), [matches]);
 
-  const selectedNodes = board?.nodes.filter((n) => selected.has(n.id)) ?? [];
+  const selectedNodes = useMemo(() => board?.nodes.filter((n) => selected.has(n.id)) ?? [], [board, selected]);
   const selBox = selectedNodes.length ? bounds(selectedNodes) : null;
-  const toolbarAt = selBox ? { x: selBox.x * view.k + view.x, y: selBox.y * view.k + view.y - 52 } : null;
+  const single = selectedNodes.length === 1 ? selectedNodes[0] : null;
+  const singleRotatable = !!single && !isBoundCard(single) && single.type !== 'group' && !isTable(single);
+  const toolbarAt = selBox ? { x: selBox.x * view.k + view.x, y: selBox.y * view.k + view.y - (singleRotatable ? 92 : 56) } : null;
   const oneEdge = selected.size === 1 && !selectedNodes.length ? board?.edges.find((e) => selected.has(e.id)) : undefined;
   const oneEdgeMid = oneEdge && byId.has(oneEdge.fromNode) && byId.has(oneEdge.toNode) ? (() => { const { a, as, b, bs } = edgeEnds(oneEdge, byId); return edgePath(a, as, b, bs, lineOf(oneEdge)).mid; })() : null;
-  const ordered = useMemo(() => (board ? [...board.nodes.filter((n) => n.type === 'group'), ...board.nodes.filter((n) => n.type !== 'group' && !isInk(n))] : []), [board]);
-  const inkNodes = useMemo(() => (board ? board.nodes.filter((n) => isInk(n) && inkData(n)) : []), [board]);
-  const cardCount = board ? board.nodes.length - inkNodes.length : 0;
-  const inkOn = useMemo<InkHandlers>(() => ({ press: (e, n) => apiRef.current.startDrag(e, n), menu: (e, n) => apiRef.current.contextMenu(e, n) }), []);
-  const inking = tool !== 'select' && canEdit && !damaged;
-  const single = selectedNodes.length === 1 ? selectedNodes[0] : null;
 
-  // Where each group's name goes at this zoom (above it, inside its corner, or not at all far out), so names stay
-  // readable and never sit on each other.
+  // Viewport culling so boards with 1,500+ items only render what is on screen.
+  const culled = useMemo(
+    () =>
+      board
+        ? visibleBoard(board, byId, seen, selected, editing?.id ?? edgeEditing, activeCommentId)
+        : { cards: [], groups: [], edges: [], ink: [], comments: [] },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [board, byId, Math.round(seen.x / 60), Math.round(seen.y / 60), Math.round(seen.width / 60), Math.round(seen.height / 60), selected, editing?.id, edgeEditing, activeCommentId],
+  );
+  const inkCount = useMemo(() => (board ? board.nodes.filter((n) => isInk(n) && inkData(n)).length : 0), [board]);
+  const cardCount = board ? board.nodes.length - inkCount : 0;
+  const inkOn = useMemo<InkHandlers>(() => ({ press: (e, n) => apiRef.current.startDrag(e, n), menu: (e, n) => apiRef.current.contextMenu(e, n) }), []);
+  const inking = (tool === 'pen' || tool === 'highlighter' || tool === 'eraser') && canEdit && !damaged;
+  const bMeta = boardMeta(board);
+  const voting = bMeta.voting;
+  const allComments = bMeta.comments ?? [];
+  const activeComment = activeCommentId ? allComments.find((c) => c.id === activeCommentId) ?? null : null;
+  const framesList = useMemo(() => (board ? framesInOrder(board) : []), [board]);
+  const boardName = path.split('/').pop()?.replace(/\.canvas$/, '') ?? 'Whiteboard';
+  const mentionPeople = useMemo(() => {
+    const names = new Set<string>();
+    if (currentAuthor && currentAuthor !== 'You') names.add(currentAuthor);
+    for (const c of allComments) {
+      if (c.author) names.add(c.author);
+      for (const r of c.replies ?? []) if (r.author) names.add(r.author);
+    }
+    for (const n of getState().notes ?? []) {
+      const t = (n.props as { type?: unknown } | undefined)?.type;
+      if (t === 'person' && n.title) names.add(n.title);
+    }
+    return [...names].sort();
+  }, [allComments, currentAuthor]);
+
+  // Where each visible group/frame's name goes at this zoom (above it, inside its corner, or hidden far out).
   const labelFits = useMemo(() => {
-    const groups = (board?.nodes ?? []).filter((n) => n.type === 'group');
-    if (!groups.length) return new Map<string, LabelFit>();
+    if (!culled.groups.length) return new Map<string, LabelFit>();
     const withAdd = canEdit && levels(view.k).detail;
     return fitGroupLabels(
-      groups.map((g) => {
+      culled.groups.map((g) => {
         const b = g.neuralvault;
         const counted = (b?.part === 'group' && b.section !== 'notes') || b?.part === 'column';
         const adds = withAdd && b?.part === 'group' && !!ADDABLE[b.section];
-        const name = labelWidth(g.label || 'Group');
-        const extras = 10 + (counted ? 30 : 0) + (adds ? 30 : 0);
+        const name = labelWidth(g.label || (isFrame(g) ? 'Frame' : 'Group'));
+        const extras = (isFrame(g) ? 32 : 14) + (counted ? 30 : 0) + (adds ? 30 : 0);
         return { id: g.id, x: g.x, y: g.y, width: g.width, height: g.height, natural: name + extras, least: Math.min(name, 72) + extras };
       }),
-      board!.nodes,
+      [...culled.groups, ...culled.cards],
       view.k,
     );
-  }, [board, view.k, canEdit]);
+  }, [culled.groups, culled.cards, view.k, canEdit]);
+
+  const moreMenuItems = (): MenuItem[] => [
+    { heading: 'Add to board' },
+    { label: 'Table', icon: 'table', disabled: !canEdit || !!damaged, run: () => addTable(free(450, 180)) },
+    { label: 'Text card', icon: 'text', disabled: !canEdit || !!damaged, run: () => addText(free(280, 100)) },
+    { label: 'Note', icon: 'filePlus', disabled: !canEdit || !!damaged, submenu: [{ label: 'A new note', run: () => void addNewNote(free(400, 340)) }, { label: 'A note already here…', run: () => void addExisting('note', free(400, 340)) }] },
+    { label: 'Picture or file…', icon: 'image', disabled: !canEdit || !!damaged, run: () => void addExisting('media', free(360, 260)) },
+    { label: 'Drawing (.nvdraw)', icon: 'pencil', disabled: !canEdit || !!damaged, submenu: [{ label: 'A new drawing', run: () => void addDrawing(true, free(420, 300)) }, { label: 'A drawing already here…', run: () => void addDrawing(false, free(420, 300)) }] },
+    { label: 'Web link…', icon: 'link', disabled: !canEdit || !!damaged, run: () => void addLink(free(340, 92)) },
+    { label: 'Group', icon: 'layers', hotkey: 'G', disabled: !canEdit || !!damaged, run: () => addGroup(centre()) },
+    { label: 'Comment pin', icon: 'chat', hotkey: 'C', disabled: !canEdit || !!damaged, run: () => setTool('comment') },
+    { separator: true },
+    { label: 'Templates…', icon: 'template', disabled: !canEdit || !!damaged, run: () => setTemplateDialogOpen(true) },
+    {
+      label: 'Workshop tools',
+      icon: 'spark',
+      submenu: [
+        {
+          label: voting?.active ? 'Stop dot voting' : 'Start dot voting',
+          icon: 'dice',
+          disabled: !canEdit || !!damaged,
+          run: () => dispatch({ type: 'voting', action: voting?.active ? 'end' : 'start', limit: voting?.votesPerPerson ?? 3, hidden: true }),
+        },
+        { label: timerOpen ? 'Hide timer' : 'Workshop timer', icon: 'clock', run: () => setTimerOpen((o) => !o) },
+        { separator: true },
+        { label: 'Sort stickies by colour', icon: 'palette', disabled: !canEdit || !!damaged, run: () => sortStickies('colour') },
+        { label: 'Sort stickies by votes', icon: 'sort', disabled: !canEdit || !!damaged, run: () => sortStickies('votes') },
+        { label: 'Tidy into grid', icon: 'grid', disabled: !canEdit || !!damaged, run: () => sortStickies('grid') },
+        { label: groupingThemes ? 'Grouping by theme…' : 'Group stickies by theme (AI)', icon: 'sparkle', disabled: !canEdit || !!damaged || groupingThemes, run: () => void groupStickiesByTheme() },
+        { separator: true },
+        { label: 'Turn stickies into tasks', icon: 'task', disabled: !canEdit || !!damaged, run: () => void convertStickies('tasks') },
+        { label: 'Turn stickies into notes', icon: 'filePlus', disabled: !canEdit || !!damaged, run: () => void convertStickies('notes') },
+        { separator: true },
+        { label: 'Show resolved comments', checked: showResolvedComments, run: () => setShowResolvedComments((s) => !s) },
+      ],
+    },
+    { separator: true },
+    { label: 'Present frames', icon: 'present', disabled: !board?.nodes.length, run: () => startPresent(0) },
+    { label: 'Save as PNG, SVG or PDF…', icon: 'download', disabled: !board?.nodes.length, run: () => setExportDialog({ scope: selected.size ? 'selection' : 'all' }) },
+    { separator: true },
+    { label: 'Keyboard help', icon: 'keyboard', hotkey: '?', run: () => setKeysHelpOpen(true) },
+  ];
+
+  const isDashboard = useMemo(() => isDashboardBoard(path, board), [path, board]);
+
+  const headerMenuItems = (): MenuItem[] => [
+    { label: 'Templates…', icon: 'template', disabled: !canEdit || !!damaged, run: () => setTemplateDialogOpen(true) },
+    { label: 'Save as template…', icon: 'filePlus', disabled: !canEdit || !!damaged || !board?.nodes.length, run: () => void saveBoardAsTemplate() },
+    { separator: true },
+    { label: layersOpen ? 'Hide layers' : 'Layers', icon: 'layers', hotkey: 'Shift+L', checked: layersOpen, run: () => setLayersOpen((o) => !o) },
+    { label: timerOpen ? 'Hide timer' : 'Timer', icon: 'clock', checked: timerOpen, run: () => setTimerOpen((o) => !o) },
+    {
+      label: voting?.active ? 'Stop voting' : 'Vote',
+      icon: 'dice',
+      checked: !!voting?.active,
+      disabled: !canEdit || !!damaged,
+      run: () => dispatch({ type: 'voting', action: voting?.active ? 'end' : 'start', limit: voting?.votesPerPerson ?? 3, hidden: true }),
+    },
+    { label: groupingThemes ? 'Grouping by theme…' : 'Group stickies by theme (AI)', icon: 'sparkle', disabled: !canEdit || !!damaged || groupingThemes, run: () => void groupStickiesByTheme() },
+    ...(onRead && isDashboard
+      ? [
+          { separator: true } as MenuItem,
+          { label: 'Dashboard view', icon: 'views', run: () => onRead(selectedNodes.length === 1 ? selectedNodes[0].id : initialCard) } as MenuItem,
+        ]
+      : []),
+    { separator: true },
+    { label: 'Keyboard help', icon: 'keyboard', hotkey: '?', run: () => setKeysHelpOpen(true) },
+  ];
+
+  const beginBoardRename = () => {
+    if (!canEdit || damaged) return;
+    setDraftTitle(boardName);
+    setRenamingBoard(true);
+    requestAnimationFrame(() => {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    });
+  };
+
+  const commitBoardRename = async () => {
+    setRenamingBoard(false);
+    const trimmed = draftTitle.trim();
+    if (!trimmed || trimmed === boardName) return;
+    await A.renamePath(path, trimmed);
+  };
+
+  const activeCommentScreenPos = (() => {
+    if (!activeComment) return null;
+    const anchorNode = activeComment.nodeId ? byId.get(activeComment.nodeId) : undefined;
+    const wx = anchorNode ? anchorNode.x + anchorNode.width : activeComment.x;
+    const wy = anchorNode ? anchorNode.y : activeComment.y;
+    return { x: wx * view.k + view.x, y: wy * view.k + view.y };
+  })();
 
   const saveState = useSaveState(path);
   const saveWords = saveState === 'saved' ? 'saved' : saveState === 'saving' ? 'saving…' : 'couldn’t save';
+  const boardSummary = board
+    ? `${cardCount} ${cardCount === 1 ? 'item' : 'items'}${inkCount ? ` · ${inkCount} ${inkCount === 1 ? 'stroke' : 'strokes'}` : ''}${allComments.filter((c) => !c.resolved).length ? ` · ${allComments.filter((c) => !c.resolved).length} ${allComments.filter((c) => !c.resolved).length === 1 ? 'comment' : 'comments'}` : ''}`
+    : '';
+  const isPresenting = presenting !== null;
+
   return (
-    <div className="canvas-view">
-      {/* The one page head (8.7 wave 2 round 3): the canvas's own name above its add bar. */}
-      <div className="w4b-cv-title">
-        <PageHead title={path.split('/').pop()?.replace(/\.canvas$/, '') ?? 'Canvas'} actions={onRead && <button type="button" className="btn" onClick={() => onRead(selectedNodes.length === 1 ? selectedNodes[0].id : initialCard)}><Icon name="views" size={16} /> View dashboard</button>} />
-      </div>
-      {/* The count and saved words under the title (8.7 wave 2, design C). Adds live in the toolbar below
-          alone (5 Nov 2026, rest-quieten M5: the top repeated every add the toolbar already had). */}
-      <div className="w4b-cv-bar">
-        <span className="w4b-cv-status">{damaged ? 'damaged · read-only' : board ? `${cardCount} ${cardCount === 1 ? 'card' : 'cards'}${inkNodes.length ? ` · ${inkNodes.length} ${inkNodes.length === 1 ? 'stroke' : 'strokes'}` : ''} · ${saveWords}` : ''}</span>
-      </div>
+    <div className={`canvas-view${isPresenting ? ' wb-is-presenting' : ''}`}>
+      {/* One slim 48 px board bar: click name to rename, saved status, Present, Save as, and ⋯ menu. */}
+      {!isPresenting && (
+        <PageHead
+          className="wb-head-bar"
+          title={
+            renamingBoard ? (
+              <input
+                ref={renameInputRef}
+                type="text"
+                className="wb-board-title-input"
+                aria-label="Board name"
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                onBlur={() => void commitBoardRename()}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (isEnterKey(e)) {
+                    e.preventDefault();
+                    void commitBoardRename();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setRenamingBoard(false);
+                  }
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="wb-board-title"
+                disabled={!canEdit || !!damaged}
+                title={canEdit && !damaged ? 'Click to rename board' : boardName}
+                onClick={beginBoardRename}
+              >
+                {boardName}
+              </button>
+            )
+          }
+          lead={
+            <span className="wb-head-status" title={boardSummary || undefined}>
+              {damaged ? 'damaged · read-only' : saveWords}
+            </span>
+          }
+          actions={
+            <div className="wb-head-actions">
+              <div className="wb-head-tools">
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={!canEdit || !!damaged}
+                  title="Drop a ready-made or saved template onto the board"
+                  onClick={() => setTemplateDialogOpen(true)}
+                >
+                  <Icon name="template" size={14} />
+                  <span>Templates</span>
+                </button>
+                <button
+                  type="button"
+                  className={`btn small${timerOpen ? ' active' : ''}`}
+                  aria-pressed={timerOpen}
+                  title="Toggle workshop timer"
+                  onClick={() => setTimerOpen((o) => !o)}
+                >
+                  <Icon name="clock" size={14} />
+                  <span>Timer</span>
+                </button>
+                <button
+                  type="button"
+                  className={`btn small${voting?.active ? ' active' : ''}`}
+                  aria-pressed={!!voting?.active}
+                  disabled={!canEdit || !!damaged}
+                  title={voting?.active ? 'Stop dot voting' : 'Start dot voting'}
+                  onClick={() =>
+                    dispatch({
+                      type: 'voting',
+                      action: voting?.active ? 'end' : 'start',
+                      limit: voting?.votesPerPerson ?? 3,
+                      hidden: true,
+                    })
+                  }
+                >
+                  <Icon name="dice" size={14} />
+                  <span>Vote</span>
+                </button>
+                <button
+                  type="button"
+                  className={`btn small${layersOpen ? ' active' : ''}`}
+                  aria-pressed={layersOpen}
+                  title="Show or hide board layers (Shift+L)"
+                  onClick={() => setLayersOpen((o) => !o)}
+                >
+                  <Icon name="layers" size={14} />
+                  <span>Layers</span>
+                </button>
+              </div>
+              <span className="wb-head-sep" aria-hidden="true" />
+              <button
+                type="button"
+                className="btn small"
+                disabled={!board?.nodes.length}
+                title="Step through frames full screen"
+                onClick={() => startPresent(0)}
+              >
+                <Icon name="present" size={14} />
+                <span>Present</span>
+              </button>
+              <button
+                type="button"
+                className="btn small"
+                disabled={!board?.nodes.length}
+                title="Save as PNG, SVG or PDF"
+                onClick={() => setExportDialog({ scope: selected.size ? 'selection' : 'all' })}
+              >
+                <Icon name="download" size={14} />
+                <span>Save as</span>
+              </button>
+              <button
+                type="button"
+                className="btn small wb-head-more"
+                title="Save as template, AI theme grouping, keyboard help and more"
+                aria-label="Board menu"
+                onClick={(e) => openMenu(e.currentTarget, headerMenuItems())}
+              >
+                <Icon name="more" size={15} />
+              </button>
+            </div>
+          }
+        />
+      )}
       {damaged && (
         <div className="cv-damaged" role="alert">
           <Icon name="warning" size={16} />
@@ -2143,10 +3274,10 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
             <strong>This board file is damaged, so it opened read-only.</strong>
             <span> Nothing is lost yet. The file is exactly as it was ({damaged.reason}).</span>
           </div>
-          <button className="btn small" onClick={() => setShowBytes((s) => !s)}>
+          <button type="button" className="btn small" onClick={() => setShowBytes((s) => !s)}>
             {showBytes ? 'Hide' : 'Show'} the file as it is
           </button>
-          <button className="btn small pri" disabled={!canEdit} title="Keeps a copy of the damaged file in File recovery, then opens an empty board" onClick={() => void startOver()}>
+          <button type="button" className="btn small pri" disabled={!canEdit} title="Keeps a copy of the damaged file in File recovery, then opens an empty board" onClick={() => void startOver()}>
             Start over from empty
           </button>
         </div>
@@ -2159,7 +3290,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
       )}
       <div
         ref={surface}
-        className={`canvas-surface${dropping ? ' is-dropping' : ''}${lv.detail ? '' : ' is-far'}`}
+        className={`canvas-surface${dropping ? ' is-dropping' : ''}${lv.detail ? '' : ' is-far'} wb-tool-${tool}`}
         tabIndex={0}
         data-own-zoom
         style={{ backgroundSize: `${gridPx}px ${gridPx}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
@@ -2187,9 +3318,10 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
         onCut={(e) => onCopy(e, true)}
         onPaste={(e) => void onPaste(e)}
         onDoubleClick={(e) => {
+          if (isPresenting) return;
           if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('canvas-world')) addText(toWorld(e.clientX, e.clientY));
         }}
-        onContextMenu={(e) => contextMenu(e)}
+        onContextMenu={(e) => !isPresenting && contextMenu(e)}
         onDragOver={(e) => {
           const types = e.dataTransfer.types;
           if ((e.target as HTMLElement).closest?.('.cm-editor, input, textarea')) return;
@@ -2213,21 +3345,26 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
                 <marker id={`nv-arrow-${tab.id}`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                   <path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke" />
                 </marker>
+                <marker id={`wb-dot-${tab.id}`} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6">
+                  <circle cx="5" cy="5" r="3.5" fill="context-stroke" />
+                </marker>
               </defs>
-              {board.edges.map((edge) => {
+              {culled.edges.map((edge) => {
                 if (!byId.has(edge.fromNode) || !byId.has(edge.toNode)) return null;
-                // A doc's canvas draws no lines from the doc to its sections: the cards sit grouped under the doc, which
-                // lists them (the lines stay in the file, as the former host app writes them; the person's own lines are
-                // drawn).
                 if (meta?.kind === 'doc' && edge.neuralvault?.auto === 'section') return null;
                 const { a, as, b, bs } = edgeEnds(edge, byId);
                 const { d, mid } = edgePath(a, as, b, bs, lineOf(edge));
                 const color = colorOf(edge.color);
                 const auto = edge.neuralvault?.auto;
+                const dashed = edgeIsDashed(edge);
+                const fe = edgeEndOf(edge, 'from');
+                const te = edgeEndOf(edge, 'to');
+                const markerStart = fe === 'arrow' ? `url(#nv-arrow-${tab.id})` : fe === 'dot' ? `url(#wb-dot-${tab.id})` : undefined;
+                const markerEnd = te === 'arrow' ? `url(#nv-arrow-${tab.id})` : te === 'dot' ? `url(#wb-dot-${tab.id})` : undefined;
                 return (
                   <g key={edge.id} className={`canvas-edge${selected.has(edge.id) ? ' selected' : ''}${auto ? ` is-auto auto-${auto}` : ''}`}>
                     <path d={d} className="canvas-edge-hit" onPointerDown={(e) => { e.stopPropagation(); setSelected(new Set([edge.id])); surface.current?.focus({ preventScroll: true }); }} onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) setEdgeEditing(edge.id); }} onContextMenu={(e) => contextMenu(e, undefined, edge)} />
-                    <path d={d} className={`canvas-edge-line${edge.nvDash === true ? ' is-dashed' : ''}`} style={color ? { stroke: color } : undefined} markerEnd={(edge.toEnd ?? 'arrow') === 'arrow' ? `url(#nv-arrow-${tab.id})` : undefined} markerStart={edge.fromEnd === 'arrow' ? `url(#nv-arrow-${tab.id})` : undefined} />
+                    <path d={d} className={`canvas-edge-line${dashed ? ' is-dashed' : ''}`} style={color ? { stroke: color } : undefined} markerEnd={markerEnd} markerStart={markerStart} />
                     {edgeEditing === edge.id ? (
                       <foreignObject x={mid.x - 110} y={mid.y - 16} width="220" height="32" className="canvas-edge-label-wrap is-editing">
                         <input
@@ -2259,32 +3396,56 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
                 );
               })}
               {linking && byId.has(linking.from) && (
-                <path d={edgePath(anchor(byId.get(linking.from)!, linking.side), linking.side, { x: linking.x, y: linking.y }, facing(byId.get(linking.from)!, { x: linking.x, y: linking.y }) === linking.side ? linking.side : 'left').d} className="canvas-edge-line is-drawing" markerEnd={`url(#nv-arrow-${tab.id})`} />
+                <path
+                  d={edgePath(
+                    shapeAnchor(byId.get(linking.from)!, linking.side, nodeRotation(byId.get(linking.from)!), nodeMeta(byId.get(linking.from)!)?.shape),
+                    linking.side,
+                    { x: linking.x, y: linking.y },
+                    facing(byId.get(linking.from)!, { x: linking.x, y: linking.y }) === linking.side ? linking.side : 'left',
+                  ).d}
+                  className="canvas-edge-line is-drawing"
+                  markerEnd={`url(#nv-arrow-${tab.id})`}
+                />
               )}
               {guides.map((g, i) => (
                 <line key={i} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} className="cv-guide" />
               ))}
             </svg>
-            {ordered.map((node) =>
-              intersects(node, seen) || selected.has(node.id) || editing?.id === node.id ? (
-                <Card
-                  key={node.id}
-                  node={node}
-                  selected={selected.has(node.id)}
-                  handles={single?.id === node.id}
-                  editing={editing?.id === node.id ? editing.kind : null}
-                  labelEditing={labelEditing === node.id}
-                  match={current?.id === node.id ? 2 : matchIds.has(node.id) ? 1 : 0}
-                  detail={lv.detail}
-                  labelFit={labelFits.get(node.id)}
-                  board={path}
-                  api={api}
-                  bound={boundData}
-                />
-              ) : null,
+            {[...culled.groups, ...culled.cards].map((node) => (
+              <Card
+                key={node.id}
+                node={node}
+                selected={!isPresenting && selected.has(node.id)}
+                handles={!isPresenting && single?.id === node.id}
+                editing={!isPresenting && editing && editing.id === node.id ? editing.kind : null}
+                labelEditing={!isPresenting && labelEditing === node.id}
+                match={current?.id === node.id ? 2 : matchIds.has(node.id) ? 1 : 0}
+                detail={lv.detail || isPresenting}
+                labelFit={labelFits.get(node.id)}
+                board={path}
+                api={api}
+                bound={boundData}
+                voting={voting}
+                voter={currentAuthor}
+              />
+            ))}
+            <InkLayer nodes={culled.ink} selected={selected} colourOf={inkColourOf} on={inkOn} live={livePath} drawing={inking} />
+            {!isPresenting && (
+              <CommentsPinsLayer
+                comments={culled.comments}
+                byId={byId}
+                activeId={activeCommentId}
+                showResolved={showResolvedComments}
+                onSelect={setActiveCommentId}
+              />
             )}
-            <InkLayer nodes={inkNodes} selected={selected} colourOf={inkColourOf} on={inkOn} live={livePath} drawing={inking} />
-            {selBox && (selectedNodes.length > 1 || (single && isInk(single))) && canEdit && (
+            {draftBox && (
+              <div
+                className={`wb-draft-box is-${draftBox.kind}`}
+                style={{ left: draftBox.x, top: draftBox.y, width: draftBox.width, height: draftBox.height }}
+              />
+            )}
+            {!isPresenting && selBox && (selectedNodes.length > 1 || (single && isInk(single))) && canEdit && (
               <div className="cv-selection-box" style={{ left: selBox.x, top: selBox.y, width: selBox.width, height: selBox.height }}>
                 {HANDLES.map((h) => (
                   <div key={h} className={`cv-handle h-${h}`} onPointerDown={(e) => startResize(e, null, h)} />
@@ -2295,8 +3456,8 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
           </div>
         )}
 
-        {/* Ink in hand (3.1): the board takes the pointer for drawing; Space or the middle button still move it. */}
-        {inking && (
+        {/* Ink in hand: the board takes the pointer for drawing; Space or the middle button still move it. */}
+        {inking && !isPresenting && (
           <div
             className={`cv-ink-capture is-${tool}`}
             onPointerDown={startInk}
@@ -2308,120 +3469,123 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
             }}
           />
         )}
-        {inking && tool === 'eraser' && <div ref={eraserRing} className="cv-eraser-ring" hidden />}
+        {inking && tool === 'eraser' && !isPresenting && <div ref={eraserRing} className="cv-eraser-ring" hidden />}
 
-        {toolbarAt && canEdit && !editing && !labelEditing && (
-          <div className="canvas-selection-bar cv-bar" style={{ left: Math.max(8, Math.min(size.width - 340, toolbarAt.x)), top: Math.max(8, toolbarAt.y) }} onPointerDown={(e) => e.stopPropagation()}>
-            <button title="Colour" className={swatches ? 'active' : ''} onClick={() => setSwatches((s) => !s)}>
-              <span className="cv-swatch-now" style={{ background: colorOf(single?.color) ?? 'var(--bg-raised)' }} />
-            </button>
-            {single && (single.type === 'text' || editableWords(single) !== null || (single.type === 'file' && isNotePath(single.file) && !single.neuralvault)) && !locked(single) && (
-              <button title={single.type === 'file' ? 'Write in the note here (Enter)' : 'Edit (Enter)'} onClick={() => startEdit(single)}>
-                <Icon name="edit" size={15} />
-              </button>
-            )}
-            {single && (single.type === 'file' || single.type === 'link' || single.neuralvault?.part === 'project' || single.neuralvault?.part === 'portfolio-project') && (
-              <button title="Open" onClick={() => openCard(single, false)}>
-                <Icon name="external" size={15} />
-              </button>
-            )}
-            {selectedNodes.some((n) => n.type === 'text' || (n.type === 'file' && isNotePath(n.file))) && (
-              <button title="Fit the card to what’s in it" onClick={() => fitToContent(new Set(selectedNodes.filter((n) => n.type === 'text' || (n.type === 'file' && isNotePath(n.file))).map((n) => n.id)))}>
-                <Icon name="expand" size={15} />
-              </button>
-            )}
-            {selectedNodes.length > 1 && (
-              <>
-                <button title="Put in a group (G)" onClick={() => addGroup()}>
-                  <Icon name="frame" size={15} />
-                </button>
-                <button title="Arrange: tidy up, a row, a column, a grid, line up" onClick={(e) => openMenu(e.currentTarget, arrangeItems(selectedNodes.length))}>
-                  <Icon name="layers" size={15} />
-                  <span className="cv-bar-word">Arrange</span>
-                </button>
-              </>
-            )}
-            <button title={selectedNodes.every(locked) ? 'Unlock' : 'Lock in place'} className={selectedNodes.every(locked) ? 'active' : ''} onClick={() => update(new Set(selected), (n) => ({ ...n, nvLocked: selectedNodes.every(locked) ? undefined : true }))}>
-              <Icon name="lock" size={15} />
-            </button>
-            <button title="Zoom to it (Shift+2)" onClick={() => fitTo(selectedNodes, true, 2)}>
-              <Icon name="fit" size={15} />
-            </button>
-            <button title={single?.neuralvault && single.neuralvault.part !== 'file' ? 'Take off the canvas (Delete)' : 'Delete (Delete)'} className="danger" onClick={removeSelected}>
-              <Icon name="trash" size={15} />
-            </button>
-            {swatches && (
-              <div className="cv-swatches">
-                <button title="No colour" className="cv-swatch none" onClick={() => setColor(undefined)} />
-                {Object.entries(PRESETS).map(([k, v]) => (
-                  <button key={k} title={v.name} className={`cv-swatch${single?.color === k ? ' on' : ''}`} style={{ background: `var(${v.var})` }} onClick={() => setColor(k)} />
-                ))}
-              </div>
-            )}
+        {!isPresenting && toolbarAt && canEdit && !editing && !labelEditing && (
+          <WhiteboardSelectionBar
+            nodes={selectedNodes}
+            pos={toolbarAt}
+            surfaceWidth={size.width}
+            canEdit={canEdit}
+            onOp={dispatch}
+            onEdit={startEdit}
+            onOpen={(n) => openCard(n, false)}
+            onFitContent={fitToContent}
+            onGroup={() => addGroup()}
+            onArrange={(anchorEl) => openMenu(anchorEl, arrangeItems(selectedNodes.length))}
+            onComment={(n) => void addCommentAt({ nodeId: n.id, x: n.x + n.width, y: n.y })}
+            onPresentFrame={(frame) => {
+              const idx = framesList.findIndex((f) => f.id === frame.id);
+              startPresent(idx >= 0 ? idx : 0);
+            }}
+            onExportFrame={(frame) => setExportDialog({ scope: 'frame', frameId: frame.id })}
+            onConvertStickies={(kind) => void convertStickies(kind)}
+            onSortStickies={sortStickies}
+            onGroupStickiesByTheme={() => void groupStickiesByTheme()}
+            groupingThemes={groupingThemes}
+            hasCopiedStyle={!!copiedStyle}
+            onCopyStyle={copyStyle}
+            onPasteStyle={pasteStyle}
+            onZoomTo={() => fitTo(selectedNodes, true, 2)}
+            onDelete={removeSelected}
+            canEditCard={(n) => !locked(n) && (n.type === 'text' || editableWords(n) !== null || (n.type === 'file' && isNotePath(n.file) && !n.neuralvault))}
+            canOpenCard={(n) => n.type === 'file' || n.type === 'link' || n.neuralvault?.part === 'project' || n.neuralvault?.part === 'portfolio-project'}
+            canFitCard={(n) => (n.type === 'text' && !isShape(n) && !isTable(n) && !isFreeText(n)) || (n.type === 'file' && isNotePath(n.file))}
+          />
+        )}
+
+        {!isPresenting && oneEdge && oneEdgeMid && canEdit && !edgeEditing && (
+          <EdgeSelectionBar
+            edge={oneEdge}
+            pos={{ x: oneEdgeMid.x * view.k + view.x, y: oneEdgeMid.y * view.k + view.y }}
+            surfaceWidth={size.width}
+            onEditLabel={() => setEdgeEditing(oneEdge.id)}
+            onOp={dispatch}
+            onDelete={removeSelected}
+          />
+        )}
+
+        {!isPresenting && activeComment && activeCommentScreenPos && (
+          <CommentThreadPopover
+            comment={activeComment}
+            screenPos={activeCommentScreenPos}
+            surfaceSize={size}
+            author={currentAuthor}
+            people={mentionPeople}
+            canEdit={canEdit}
+            makeId={newId}
+            onOp={dispatch}
+            onClose={() => setActiveCommentId(null)}
+          />
+        )}
+
+        {!isPresenting && layersOpen && board && (
+          <LayersPanel
+            nodes={board.nodes}
+            selected={selected}
+            canEdit={canEdit && !damaged}
+            onSelect={(id, additive) => {
+              setSelected((prev) => {
+                if (!additive) return new Set([id]);
+                const next = new Set(prev);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              });
+            }}
+            onFocusNode={(node) => fitTo([node], true, 1.5)}
+            onOp={dispatch}
+            onClose={() => setLayersOpen(false)}
+          />
+        )}
+
+        {!isPresenting && (voting?.active || timerOpen) && (
+          <div className="wb-top-widgets">
+            {voting?.active && <VotingBar voting={voting} voter={currentAuthor} canEdit={canEdit} onOp={dispatch} />}
+            {timerOpen && <WorkshopTimer onClose={() => setTimerOpen(false)} />}
           </div>
         )}
 
-        {oneEdge && oneEdgeMid && canEdit && !edgeEditing && (
-          <div className="canvas-selection-bar cv-bar" style={{ left: Math.max(8, oneEdgeMid.x * view.k + view.x - 120), top: Math.max(8, oneEdgeMid.y * view.k + view.y - 56) }} onPointerDown={(e) => e.stopPropagation()}>
-            <button title="Label" onClick={() => setEdgeEditing(oneEdge.id)}>
-              <Icon name="text" size={15} />
-            </button>
-            {(['curved', 'straight', 'elbow'] as LineStyle[]).map((s) => (
-              <button key={s} title={s === 'curved' ? 'Curved' : s === 'straight' ? 'Straight' : 'Elbow'} className={lineOf(oneEdge) === s ? 'active' : ''} onClick={() => setEdge(oneEdge.id, { nvLine: s === 'curved' ? undefined : s })}>
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-                  {s === 'curved' ? <path d="M2 13 C 8 13, 8 3, 14 3" /> : s === 'straight' ? <path d="M2 13 L 14 3" /> : <path d="M2 13 H 8 V 3 H 14" />}
-                </svg>
-              </button>
-            ))}
-            <button title="Dashed" className={oneEdge.nvDash === true ? 'active' : ''} onClick={() => setEdge(oneEdge.id, { nvDash: oneEdge.nvDash === true ? undefined : true })}>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeDasharray="2.5 3">
-                <path d="M2 8 H 14" />
-              </svg>
-            </button>
-            <button title="Arrows" onClick={(e) => openMenu(e.currentTarget, edgeItems(oneEdge).filter((i) => 'label' in i && i.label.startsWith('Arrow')))}>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M2 8 H 13 M 9.5 4.5 L 13 8 L 9.5 11.5" />
-              </svg>
-            </button>
-            <button title="Colour" onClick={(e) => openMenu(e.currentTarget, colourItems())}>
-              <span className="cv-swatch-now" style={{ background: colorOf(oneEdge.color) ?? 'var(--canvas-edge)' }} />
-            </button>
-            <button title="Delete" className="danger" onClick={removeSelected}>
-              <Icon name="trash" size={15} />
-            </button>
-          </div>
-        )}
-
-        {meta?.kind === 'project' && (
+        {!isPresenting && meta?.kind === 'project' && (
           <div className="cv-board-bar" onPointerDown={(e) => e.stopPropagation()}>
             <span className="cv-live" title="Cards drawn from the project follow its file: change them here or on its page" />
-            <button className="cv-board-name" onClick={() => A.openPath(meta.project, { where: 'current', mode: 'page' })} title="Open the project’s page">
+            <button type="button" className="cv-board-name" onClick={() => A.openPath(meta.project, { where: 'current', mode: 'page' })} title="Open the project’s page">
               {projectView?.project.name ?? A.titleOf(meta.project)}
             </button>
             <span className="cv-board-hint">{projectFolder ? 'Kept in step with the project · drop files here to copy them into its folder' : 'Kept in step with the project'}</span>
           </div>
         )}
-        {meta?.kind === 'doc' && (
+        {!isPresenting && meta?.kind === 'doc' && (
           <div className="cv-board-bar" onPointerDown={(e) => e.stopPropagation()}>
             <Icon name="doc" size={14} className="cv-title-doc" />
-            <button className="cv-board-name" onClick={() => A.openPath(meta.doc, { where: 'current' })} title="Open the doc">
+            <button type="button" className="cv-board-name" onClick={() => A.openPath(meta.doc, { where: 'current' })} title="Open the doc">
               {A.titleOf(meta.doc)}
             </button>
             <span className="cv-board-hint">A card for each section · double-click one to open the doc there</span>
             {canEdit && (
-              <button className="cv-board-action" title="Update canvas from doc: sections added, renamed or taken out; your own cards stay where they are" onClick={() => void updateDocCanvas(meta.doc)}>
+              <button type="button" className="cv-board-action" title="Update canvas from doc: sections added, renamed or taken out; your own cards stay where they are" onClick={() => void updateDocCanvas(meta.doc)}>
                 <Icon name="refresh" size={13} />
                 Update from doc
               </button>
             )}
           </div>
         )}
-        {meta?.kind === 'portfolio' && (
+        {!isPresenting && meta?.kind === 'portfolio' && (
           <div className="cv-board-bar" onPointerDown={(e) => e.stopPropagation()}>
             <span className="cv-board-title">Portfolio</span>
             <div className="cv-switch" role="tablist">
               {(['status', 'health'] as PortfolioGroupBy[]).map((by) => (
-                <button key={by} role="tab" aria-selected={groupBy === by} className={groupBy === by ? 'on' : ''} disabled={!canEdit} onClick={() => regroup(by)}>
+                <button key={by} type="button" role="tab" aria-selected={groupBy === by} className={groupBy === by ? 'on' : ''} disabled={!canEdit} onClick={() => regroup(by)}>
                   By {by}
                 </button>
               ))}
@@ -2430,13 +3594,13 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
           </div>
         )}
 
-        {search && (
+        {!isPresenting && search && (
           <div className="cv-search" onPointerDown={(e) => e.stopPropagation()}>
             <Icon name="search" size={14} />
             <input
               autoFocus
               value={search.query}
-              placeholder="Find on this canvas"
+              placeholder="Find on this whiteboard"
               onChange={(e) => setSearch({ query: e.target.value, at: 0 })}
               onKeyDown={(e) => {
                 e.stopPropagation();
@@ -2448,24 +3612,43 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
               }}
             />
             <span className="cv-search-count">{query ? (matches.length ? `${matches.indexOf(current!) + 1} of ${matches.length}` : 'None') : ''}</span>
-            <button title="Previous (Shift+Enter)" disabled={!matches.length} onClick={() => setSearch((s) => s && { ...s, at: s.at - 1 })}>
+            <button type="button" title="Previous (Shift+Enter)" disabled={!matches.length} onClick={() => setSearch((s) => s && { ...s, at: s.at - 1 })}>
               <Icon name="chevronDown" size={14} className="flip" />
             </button>
-            <button title="Next (Enter)" disabled={!matches.length} onClick={() => setSearch((s) => s && { ...s, at: s.at + 1 })}>
+            <button type="button" title="Next (Enter)" disabled={!matches.length} onClick={() => setSearch((s) => s && { ...s, at: s.at + 1 })}>
               <Icon name="chevronDown" size={14} />
             </button>
-            <button title="Close (Esc)" onClick={() => setSearch(null)}>
+            <button type="button" title="Close (Esc)" onClick={() => setSearch(null)}>
               <Icon name="close" size={14} />
             </button>
           </div>
         )}
 
-        {board && !board.nodes.length && !damaged && (
+        {!isPresenting && board && !board.nodes.length && !damaged && (
           <div className="canvas-empty">
-            <div className="cv-empty-card">
+            <div className="cv-empty-card wb-empty-card" onPointerDown={(e) => e.stopPropagation()}>
               <Icon name="canvas" size={26} />
-              <p className="cv-empty-title">An empty canvas</p>
-              <p className="hint">Double-click anywhere to write a card. Drag in notes, pictures and files, or add them from the bar below.</p>
+              <p className="cv-empty-title">An empty whiteboard</p>
+              <p className="hint">Double-click anywhere to add a card, paste a list to make stickies, or start from a template.</p>
+              {canEdit && (
+                <>
+                  <div className="wb-empty-actions">
+                    <button type="button" className="btn small pri" onClick={() => setTemplateDialogOpen(true)}>
+                      Choose a template…
+                    </button>
+                    <button type="button" className="btn small" onClick={() => addText(centre(), stickyColour)}>
+                      Add a sticky
+                    </button>
+                    <button type="button" className="btn small" onClick={() => addShape('rounded', centre())}>
+                      Add a shape
+                    </button>
+                    <button type="button" className="btn small" onClick={() => setTool('pen')}>
+                      Draw with pen
+                    </button>
+                  </div>
+                  <p className="wb-empty-keys">Press S for sticky, R for shape, P for pen, or ? for all shortcuts.</p>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -2480,11 +3663,11 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
           </div>
         )}
 
-        {hint && hasCards && !inking && (
+        {!isPresenting && hint && hasCards && !inking && (
           <div className="cv-nav-hint" role="note" onPointerDown={(e) => e.stopPropagation()}>
             <span className="cv-nav-words">
               <span>
-                <b>Drag</b> to move around
+                <b>Drag</b> or hold <b>Space</b> to move around
               </span>
               <span className="cv-nav-dot" />
               <span>
@@ -2495,142 +3678,166 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
                 <b>Shift+drag</b> to select
               </span>
             </span>
-            <button title="Got it" onClick={closeHint}>
+            <button type="button" title="Got it" onClick={closeHint}>
               <Icon name="close" size={13} />
             </button>
           </div>
         )}
 
-        {inking && (tool === 'pen' || tool === 'highlighter') && (
-          <div className="cv-ink-bar" role="toolbar" aria-label={tool === 'pen' ? 'Pen colour and width' : 'Highlighter colour and width'} onPointerDown={(e) => e.stopPropagation()}>
-            {[undefined, ...Object.keys(PRESETS)].map((k) => {
-              const now = tool === 'pen' ? penColour : hlColour;
-              return (
-                <button key={k ?? 'ink'} className={`cv-ink-swatch${now === k ? ' on' : ''}`} title={k ? PRESETS[k].name : 'Ink'} aria-pressed={now === k} style={{ ['--ink' as string]: inkColour(k) }} onClick={() => (tool === 'pen' ? setPenColour(k) : setHlColour(k))} />
-              );
-            })}
-            <span className="canvas-toolbar-sep" />
-            {(tool === 'pen' ? PEN_SIZES : HIGHLIGHT_SIZES).map((w, i) => {
-              const now = tool === 'pen' ? penSize : hlSize;
-              return (
-                <button key={w} className={`cv-ink-size${now === w ? ' on' : ''}`} title={['Fine', 'Medium', 'Bold'][tool === 'pen' ? i : i + 1]} aria-pressed={now === w} onClick={() => (tool === 'pen' ? setPenSize(w) : setHlSize(w))}>
-                  <span className={`cv-ink-dot is-${tool}`} style={{ ['--dot' as string]: `${Math.min(18, tool === 'pen' ? w * 1.6 + 2 : w * 0.6)}px`, ['--ink' as string]: inkColour(tool === 'pen' ? penColour : hlColour) }} />
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {inking && tool === 'eraser' && (
-          <div className="cv-ink-bar is-hint" role="note" onPointerDown={(e) => e.stopPropagation()}>
-            Drag across strokes to rub them out · Ctrl+Z brings them back
-          </div>
+        {!isPresenting && (
+          <BottomToolbar
+            tool={tool}
+            activeShape={activeShape}
+            stickyColour={stickyColour}
+            shapeFlyoutOpen={shapeFlyoutOpen}
+            canEdit={canEdit}
+            damaged={!!damaged}
+            canUndo={history.current.undo.length > 0}
+            canRedo={history.current.redo.length > 0}
+            penColour={penColour}
+            hlColour={hlColour}
+            penSize={penSize}
+            hlSize={hlSize}
+            inkColour={inkColour}
+            onTool={setTool}
+            onToggleShapeFlyout={(open) => setShapeFlyoutOpen((prev) => (open === undefined ? !prev : open))}
+            onPickShape={(s) => {
+              setActiveShape(s);
+              setTool('shape');
+            }}
+            onPickStickyColour={setStickyColour}
+            onAddStickyQuick={(c) => {
+              addText(free(220, 170), c);
+              setTool('select');
+            }}
+            onPenColour={setPenColour}
+            onHlColour={setHlColour}
+            onPenSize={setPenSize}
+            onHlSize={setHlSize}
+            onUndo={undo}
+            onRedo={redo}
+            moreItems={moreMenuItems}
+          />
         )}
 
-        {/* A damaged board is read-only (5 Nov 2026, u3 moving-in): its adds stay disabled until the person starts over. */}
-        <div className="canvas-toolbar cv-toolbar" onPointerDown={(e) => e.stopPropagation()}>
-          <button title="Text card (T)" disabled={!canEdit || !!damaged} onClick={() => addText(free(280, 100))}>
-            <Icon name="text" size={17} />
-            <span>Text</span>
-          </button>
-          <button title="Sticky note (S)" disabled={!canEdit || !!damaged} onClick={(e) => openMenu(e.currentTarget, Object.entries(PRESETS).map(([k, v]) => ({ label: v.name, run: () => addText(free(220, 170), k) })))}>
-            <span className="cv-sticky-icon" />
-            <span>Sticky</span>
-          </button>
-          <button title="A note: new, or one already here" disabled={!canEdit || !!damaged} onClick={(e) => openMenu(e.currentTarget, [{ label: 'A new note', icon: 'filePlus', run: () => void addNewNote(free(400, 340)) }, { label: 'A note already here…', icon: 'notes', run: () => void addExisting('note', free(400, 340)) }])}>
-            <Icon name="filePlus" size={17} />
-            <span>Note</span>
-          </button>
-          <button title="A picture or file" disabled={!canEdit || !!damaged} onClick={() => void addExisting('media', free(360, 260))}>
-            <Icon name="image" size={17} />
-            <span>File</span>
-          </button>
-          <button title="A drawing: new, or one already here" disabled={!canEdit || !!damaged} onClick={(e) => openMenu(e.currentTarget, [{ label: 'A new drawing', icon: 'pencil', run: () => void addDrawing(true, free(420, 300)) }, { label: 'A drawing already here…', icon: 'canvas', run: () => void addDrawing(false, free(420, 300)) }])}>
-            <Icon name="pencil" size={17} />
-            <span>Drawing</span>
-          </button>
-          <button title="A web link" disabled={!canEdit || !!damaged} onClick={() => void addLink(free(340, 92))}>
-            <Icon name="link" size={17} />
-            <span>Link</span>
-          </button>
-          <button title="A group (G)" disabled={!canEdit || !!damaged} onClick={() => addGroup(centre())}>
-            <Icon name="frame" size={17} />
-            <span>Group</span>
-          </button>
-          <span className="canvas-toolbar-sep" />
-          <div className="cv-ink-tools" role="radiogroup" aria-label="Pointer tool">
-            {(['select', 'pen', 'highlighter', 'eraser'] as Tool[]).map((t) => (
-              <button key={t} role="radio" aria-checked={tool === t} className={tool === t ? 'active' : ''} title={TOOL_WORDS[t]} disabled={t !== 'select' && (!canEdit || !!damaged)} onClick={() => setTool(t)}>
-                <ToolIcon tool={t} />
-                <span>{t === 'select' ? 'Select' : t === 'pen' ? 'Pen' : t === 'highlighter' ? 'Highlight' : 'Eraser'}</span>
-              </button>
-            ))}
-          </div>
-          <span className="canvas-toolbar-sep" />
-          <button title="Undo (Ctrl+Z)" disabled={!history.current.undo.length} onClick={undo}>
-            <Icon name="undo" size={17} />
-          </button>
-          <button title="Redo (Ctrl+Shift+Z)" disabled={!history.current.redo.length} onClick={redo}>
-            <Icon name="undo" size={17} className="flip-x" />
-          </button>
-        </div>
+        {isPresenting && (
+          <PresentOverlay
+            frames={framesList}
+            index={presenting}
+            boardTitle={boardName}
+            onIndex={(idx) => {
+              setPresenting(idx);
+              const target = framesList[idx];
+              if (target) fitTo([target], true, 4);
+            }}
+            onExit={() => {
+              setPresenting(null);
+              surface.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
 
-        {/* Panned off into empty space: one click brings every card back into view (geometry.ts, driftedAway). */}
-        {board && driftedAway(board.nodes, view, size) && (
-          <button className="cv-back-to-content" onPointerDown={(e) => e.stopPropagation()} onClick={() => fitTo(board.nodes, true)}>
+        {/* Panned off into empty space: one click brings every card back into view. */}
+        {!isPresenting && board && driftedAway(board.nodes, view, size) && (
+          <button type="button" className="cv-back-to-content" onPointerDown={(e) => e.stopPropagation()} onClick={() => fitTo(board.nodes, true)}>
             <Icon name="fit" size={14} />
             <span>Back to content</span>
           </button>
         )}
 
-        {/* One hint at a time (5 Nov 2026, rest-quieten M5): this line waits until the move/zoom hint above is gone. */}
-        {board && board.nodes.length > 0 && !hint && (
-          <div className="w4b-cv-hint" aria-hidden="true">
-            Double-click anywhere to write a card · drag a card’s edge dot to join it to another
+        {!isPresenting && (
+          <div className="cv-zoom wb-zoom-panel" onPointerDown={(e) => e.stopPropagation()}>
+            {minimapOn && roomForMap && board && board.nodes.length > 0 && (
+              <div className="wb-minimap-slot">
+                <Minimap nodes={board.nodes} view={view} surface={size} colorOf={colorOf} onMove={(c) => setView((v) => ({ ...v, x: size.width / 2 - c.x * v.k, y: size.height / 2 - c.y * v.k }))} />
+              </div>
+            )}
+            <div className="cv-zoom-row">
+              <button type="button" title="Find on the whiteboard (Ctrl+F)" aria-label="Find on whiteboard" onClick={() => setSearch((s) => (s ? null : { query: '', at: 0 }))}>
+                <Icon name="search" size={15} />
+              </button>
+              {roomForMap && (
+                <button
+                  type="button"
+                  title={minimapOn ? 'Fold minimap' : 'Show minimap'}
+                  aria-label={minimapOn ? 'Fold minimap' : 'Show minimap'}
+                  aria-expanded={minimapOn}
+                  className={minimapOn ? 'active' : ''}
+                  onClick={() => setMinimapOn((s) => (store('nv.canvas.minimap', !s), !s))}
+                >
+                  <Icon name="localGraph" size={15} />
+                </button>
+              )}
+              <span className="canvas-toolbar-sep" />
+              <button type="button" title="Zoom out (−)" onClick={() => zoomAt(1 / 1.25, undefined, undefined, true)}>
+                <Icon name="zoomOut" size={15} />
+              </button>
+              <button
+                type="button"
+                className="canvas-zoom"
+                title={`Zoom · ${NAV_WORDS}`}
+                onClick={(e) =>
+                  openMenu(e.currentTarget, [
+                    { label: 'Show everything', hotkey: 'Shift+1', run: () => board && fitTo(board.nodes, true) },
+                    { label: 'Zoom to the selection', hotkey: 'Shift+2', disabled: !selectedNodes.length, run: () => fitTo(selectedNodes, true, 2) },
+                    { separator: true },
+                    { label: '50%', run: () => zoomTo(0.5) },
+                    { label: '100%', hotkey: 'Shift+0', run: () => zoomTo(1) },
+                    { label: '200%', run: () => zoomTo(2) },
+                    { separator: true },
+                    { label: 'Snap to the grid and other cards', checked: snapOn, run: () => setSnapOn((s) => (store('nv.canvas.snap', !s), !s)) },
+                  ])
+                }
+              >
+                {Math.round(view.k * 100)}%
+              </button>
+              <button type="button" title="Zoom in (+)" onClick={() => zoomAt(1.25, undefined, undefined, true)}>
+                <Icon name="zoomIn" size={15} />
+              </button>
+              <button type="button" title="Show everything (Shift+1)" onClick={() => board && fitTo(board.nodes, true)}>
+                <Icon name="fit" size={15} />
+              </button>
+            </div>
           </div>
         )}
-
-        <div className="cv-zoom" onPointerDown={(e) => e.stopPropagation()}>
-          {minimapOn && roomForMap && board && board.nodes.length > 0 && <Minimap nodes={board.nodes} view={view} surface={size} colorOf={colorOf} onMove={(c) => setView((v) => ({ ...v, x: size.width / 2 - c.x * v.k, y: size.height / 2 - c.y * v.k }))} />}
-          <div className="cv-zoom-row">
-            <button title="Find on the canvas (Ctrl+F)" onClick={() => setSearch((s) => (s ? null : { query: '', at: 0 }))}>
-              <Icon name="search" size={15} />
-            </button>
-            {roomForMap && (
-              <button title={minimapOn ? 'Hide the map' : 'Show the map'} className={minimapOn ? 'active' : ''} onClick={() => setMinimapOn((s) => (store('nv.canvas.minimap', !s), !s))}>
-                <Icon name="localGraph" size={15} />
-              </button>
-            )}
-            <span className="canvas-toolbar-sep" />
-            <button title="Zoom out (−)" onClick={() => zoomAt(1 / 1.25, undefined, undefined, true)}>
-              <Icon name="zoomOut" size={15} />
-            </button>
-            <button
-              className="canvas-zoom"
-              title={`Zoom · ${NAV_WORDS}`}
-              onClick={(e) =>
-                openMenu(e.currentTarget, [
-                  { label: 'Show everything', hotkey: 'Shift+1', run: () => board && fitTo(board.nodes, true) },
-                  { label: 'Zoom to the selection', hotkey: 'Shift+2', disabled: !selectedNodes.length, run: () => fitTo(selectedNodes, true, 2) },
-                  { separator: true },
-                  { label: '50%', run: () => zoomTo(0.5) },
-                  { label: '100%', hotkey: 'Shift+0', run: () => zoomTo(1) },
-                  { label: '200%', run: () => zoomTo(2) },
-                  { separator: true },
-                  { label: 'Snap to the grid and other cards', checked: snapOn, run: () => setSnapOn((s) => (store('nv.canvas.snap', !s), !s)) },
-                ])
-              }
-            >
-              {Math.round(view.k * 100)}%
-            </button>
-            <button title="Zoom in (+)" onClick={() => zoomAt(1.25, undefined, undefined, true)}>
-              <Icon name="zoomIn" size={15} />
-            </button>
-            <button title="Show everything (Shift+1)" onClick={() => board && fitTo(board.nodes, true)}>
-              <Icon name="fit" size={15} />
-            </button>
-          </div>
-        </div>
       </div>
+
+      {templateDialogOpen && (
+        <TemplateDialog
+          mode="insert"
+          hasExistingContent={!!board?.nodes.length}
+          onClose={() => setTemplateDialogOpen(false)}
+          onSelect={({ template, replace }) => {
+            setTemplateDialogOpen(false);
+            if (!template) return;
+            const built = template.build(newId);
+            dispatch({
+              type: 'apply-template',
+              nodes: built.nodes,
+              edges: built.edges,
+              replace,
+              templateId: template.id,
+            });
+            requestAnimationFrame(() => {
+              if (boardRef.current) fitTo(boardRef.current.nodes, true);
+            });
+          }}
+        />
+      )}
+
+      {exportDialog && board && (
+        <ExportDialog
+          board={board}
+          boardName={boardName}
+          selectedIds={selected}
+          initialScope={exportDialog.scope}
+          initialFrameId={exportDialog.frameId}
+          onClose={() => setExportDialog(null)}
+        />
+      )}
+
+      {keysHelpOpen && <KeyboardHelpDialog onClose={() => setKeysHelpOpen(false)} />}
+
       {closer}
     </div>
   );

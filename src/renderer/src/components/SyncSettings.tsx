@@ -10,6 +10,7 @@ import { errorMessage } from '../lib/errors';
 import { confirm } from './Dialogs';
 import { Icon } from './Icon';
 import { Row, Toggle } from './Settings';
+import { PlanRow } from './ironleaf-ai/AiMeter';
 
 const when = (t: number) => (t ? new Date(t).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(0, Math.round(b / 1e3))} KB`);
@@ -139,12 +140,8 @@ export function SyncSettings() {
             </Row>
           )}
           {setup && v.signedIn && !v.entitled && (
-            <Row title="Sync isn’t on your plan" hint="Add Sync to your Ironleaf account; this page updates when you come back.">
-              {v.canUpgrade ? (
-                <button className="button primary" disabled={busy} onClick={() => void act(() => window.nv.cloudSync.upgrade())}>
-                  Upgrade…
-                </button>
-              ) : null}
+            <Row title="Sync isn’t on your plan" hint="Sync comes with Standard, Plus and Pro. Checkout opens in your browser; this page updates when you come back." stacked>
+              {v.canUpgrade ? <PlanRow /> : null}
             </Row>
           )}
           {setup && v.signedIn && v.entitled && !v.existing && (

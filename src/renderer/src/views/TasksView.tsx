@@ -11,6 +11,9 @@
 // rest fold, where the day lives. Keys (3.1): j/k or ↑/↓ move, Enter opens, x or Space ticks, s tomorrow, m next Monday, t
 // today, D the day's menu (src/shared/task-keys.ts).
 
+import { personLabel, teamMark, teamPerson } from '../../../shared/team-people';
+import { ensureTaskId } from '../../../shared/task-deps';
+import { peopleInSpace, useTeamName, useTeams } from '../components/teams/TeamEntry';
 import { setTaskDrag } from '../lib/taskCards';
 import { openPersonByName, peek } from '../state/peek';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -199,6 +202,7 @@ const keptTasksNow = (): TasksData | null => {
 
 export function TasksView({ tab }: { tab: W.TabState }) {
   const revision = useApp((s) => s.revision);
+  const teamName = useTeamName(); // it loads after the window does, and says who "me" is
   const canEdit = useApp((s) => s.canEdit);
   const [data, setData] = useState<TasksData | null>(() => keptTasksNow());
   // 3.1 wave B (#5): which task ids are open, so a row can say what it waits on (and Today's rules agree).
@@ -286,7 +290,7 @@ export function TasksView({ tab }: { tab: W.TabState }) {
     let live = true;
     void todayData().then((d) => live && (setMe(d.me), setDayNote(d.daily?.path ?? null)), () => undefined);
     return () => void (live = false);
-  }, []);
+  }, [teamName]);
   useEffect(() => {
     const kept = keptTasksNow();
     if (kept) {
@@ -348,11 +352,19 @@ export function TasksView({ tab }: { tab: W.TabState }) {
   const countEntries = layout === 'board' ? boardEntries : ownEntries;
   const groupCounts = useMemo(() => {
     const m = new Map<PlanGroup, number>();
-    for (const x of countEntries) m.set(x.info.group, (m.get(x.info.group) ?? 0) + 1);
+    for (const x of countEntries) {
+      if (x.t.done) continue;
+      m.set(x.info.group, (m.get(x.info.group) ?? 0) + 1);
+    }
     return m;
   }, [countEntries]);
   const leadOpen = useMemo(() => countEntries.filter((x) => !x.t.done).length, [countEntries]);
-  const doneCount = useMemo(() => countEntries.filter((x) => x.t.done).length, [countEntries]);
+  // Done reads the same beside the list (which shows open tasks) as beside the board.
+  const doneCount = useMemo(() => {
+    if (layout === 'board' || filter.status !== 'open' || !data || !today) return countEntries.filter((x) => x.t.done).length;
+    const done = entriesFor(data.tasks, { ...filter, status: 'done' }, me, today, data.known);
+    return ownership === 'everyone' ? done.length : done.filter((x) => x.info.ownership === ownership).length;
+  }, [layout, countEntries, data, filter, today, me, ownership]);
   const set = (patch: Partial<TaskFilter>) => setFilter({ ...filter, ...patch });
 
   const tick = (t: VaultTask, done: boolean) => {
@@ -543,6 +555,12 @@ export function TasksView({ tab }: { tab: W.TabState }) {
     ];
   };
 
+  const ownerRest = (task: VaultTask, name: string) => {
+    const person = teamPerson(peopleInSpace(task.path), name);
+    const line = setTaskWho(`- [ ] ${task.text}`, person ? teamMark(person, 'owner') : name);
+    return taskEditableRest(person ? ensureTaskId(line).line : line);
+  };
+
   const bulkWho = async () => {
     const targets = tickedTasks;
     if (!targets.length) return;
@@ -562,7 +580,7 @@ export function TasksView({ tab }: { tab: W.TabState }) {
         skipped++;
         continue;
       }
-      const next = taskEditableRest(setTaskWho(`- [ ] ${t.text}`, name));
+      const next = ownerRest(t, name);
       if (next === null || next === rest) {
         skipped++;
         continue;
@@ -624,21 +642,27 @@ export function TasksView({ tab }: { tab: W.TabState }) {
     const rest = taskEditableRest(`- [ ] ${t.text}`);
     if (rest === null) return false;
     const name = who.replace(/\s+/g, ' ').trim();
-    const next = taskEditableRest(setTaskWho(`- [ ] ${t.text}`, name));
+    const next = ownerRest(t, name);
     if (next === null || next === rest) return true;
     return editRest(t, next, rest, name ? `Gave it to ${name}.` : 'Took the owner off.');
   };
 
+  const team = useTeams();
   /** Everyone the tasks name, so a row's who suggests them. */
   const people: Suggestion[] = useMemo(() => {
     const names = new Set<string>();
+    for (const person of team?.peopleBySpace?.flatMap((space) => space.people) ?? []) {
+      const label = personLabel(person);
+      const matches = team?.peopleBySpace?.flatMap((space) => space.people).filter((other) => other.accountId !== person.accountId && personLabel(other).toLowerCase() === label.toLowerCase());
+      names.add(matches?.length ? person.email : label);
+    }
     for (const t of data?.tasks ?? []) {
       for (const p of t.people ?? []) names.add(A.titleOf(p));
       const o = infoOf.get(t.key)?.owner;
       if (o) names.add(o);
     }
     return [...names].filter(Boolean).sort().map((value) => ({ value }));
-  }, [data, infoOf]);
+  }, [data, infoOf, team]);
 
   const dayMenu = (t: VaultTask): MenuItem[] => {
     const monday = addDays(weekOf(today)[0], 7);
@@ -799,9 +823,8 @@ export function TasksView({ tab }: { tab: W.TabState }) {
           }
         }}
       >
-      {/* The frame sets the column (p25 one column, 5 Nov 2026: Tasks' own 980 px sat its box narrower than
-          every room and its title 12 px high): the list stands in it. */}
-      <div className="vpage wide has-split">
+      {/* The frame sets the column (p25 one column): the list stands in its split; the board fills the full width. */}
+      <div className={`vpage wide${layout === 'board' ? ' full' : ' has-split'}`}>
         {/* The head (3.1, 9 Dec 2026): the title and what is open, then the list's pulse — late, today, this week,
             no date and done as big numbers in Today's tones, each a way into its group (the same filter as the
             chips below; pressed again, every task). */}
@@ -835,78 +858,106 @@ export function TasksView({ tab }: { tab: W.TabState }) {
           </div>
         </div>
 
-        {/* One row (29 Oct 2026, ITEMS 3; t249: whose, the day's two whens and done, and one Filters
-            button for the rest (every other group still heads the list below); t262: the Find stands on its
-            own row below, through the one list Find). */}
-        <div className="chips" style={{ marginTop: 14 }} role="group" aria-label="Filter tasks">
-          {whoseSwitch()}
-          {WHEN_CHIPS.map((w) => {
-            const n = groupCount(w.id);
-            const on = whenGroup === w.id;
-            return (
-              <button key={w.id} aria-pressed={on} className={`chip${on ? ' on' : ''}`} title={on ? `Showing ${w.label.toLowerCase()}. Press again for every task.` : `Only ${w.label.toLowerCase()}`} onClick={() => (on ? setWhenGroup('any') : (set({ status: 'open' }), setWhenGroup(w.id)))}>
-                {w.label}
-                {n > 0 && <span className="n">{n}</span>}
+        {layout !== 'board' && (
+          <>
+            {/* One row (29 Oct 2026, ITEMS 3; t249: whose, the day's two whens and done, and one Filters
+                button for the rest (every other group still heads the list below); t262: the Find stands on its
+                own row below, through the one list Find). */}
+            <div className="chips" style={{ marginTop: 14 }} role="group" aria-label="Filter tasks">
+              {whoseSwitch()}
+              {WHEN_CHIPS.map((w) => {
+                const n = groupCount(w.id);
+                const on = whenGroup === w.id;
+                return (
+                  <button key={w.id} aria-pressed={on} className={`chip${on ? ' on' : ''}`} title={on ? `Showing ${w.label.toLowerCase()}. Press again for every task.` : `Only ${w.label.toLowerCase()}`} onClick={() => (on ? setWhenGroup('any') : (set({ status: 'open' }), setWhenGroup(w.id)))}>
+                    {w.label}
+                    {n > 0 && <span className="n">{n}</span>}
+                  </button>
+                );
+              })}
+              <button aria-pressed={filter.status === 'done'} className={`chip${filter.status === 'done' ? ' on' : ''}`} title={filter.status === 'done' ? 'Showing done. Press again for open tasks.' : 'Only done'} onClick={() => (filter.status === 'done' ? set({ status: 'open' }) : (setWhenGroup('any'), set({ status: 'done' })))}>
+                Done
+                {doneCount > 0 && <span className="n">{doneCount}</span>}
               </button>
-            );
-          })}
-          <button aria-pressed={filter.status === 'done'} className={`chip${filter.status === 'done' ? ' on' : ''}`} title={filter.status === 'done' ? 'Showing done. Press again for open tasks.' : 'Only done'} onClick={() => (filter.status === 'done' ? set({ status: 'open' }) : (setWhenGroup('any'), set({ status: 'done' })))}>
-            Done
-            {doneCount > 0 && <span className="n">{doneCount}</span>}
-          </button>
-          <span className="seg tb-layout" role="radiogroup" aria-label="List or board">
-            <button role="radio" aria-checked={layout === 'list'} className={layout === 'list' ? 'on' : ''} onClick={() => setLayout('list')}>
-              <Icon name="list" size={13} /> List
-            </button>
-            <button role="radio" aria-checked={layout === 'board'} className={layout === 'board' ? 'on' : ''} onClick={() => setLayout('board')}>
-              <Icon name="board" size={13} /> Board
-            </button>
-          </span>
-          <button type="button" className={`chip${extraFiltered ? ' on' : ''}`} aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
-            Filters{extraFiltered ? ' · on' : ''} <Icon name="chevronDown" size={12} />
-          </button>
-          <PlanChips filter={filter} facets={f} set={set} />
-        </div>
-        {/* The find and Tick all on one row (one toolbar over the list, never two bands). */}
-        <div className="list-tools">
-          <ListFind id="tasks" open always value={filter.text ?? ''} onChange={(text) => set({ text })} match={match} inputRef={findRef} hint="Press / to jump to the find" />
-          {shown.length > 0 && (
-            <button type="button" className="btn quiet list-tools-end" title="Tick every task shown, to change them together" onClick={() => setSelected((s) => (s.length === shown.length ? [] : shown.map((t) => t.key)))}>{selected.length === shown.length ? 'Untick all' : 'Tick all'}</button>
-          )}
-        </div>
-        {showFilters && (
-          // One row of compact dropdowns (3.2: four full-width rows, and Done three times over — the chip is the
-          // one Done control now, beside the pulse tiles that count it).
-          <div className="chips tk31-filters" style={{ marginTop: 10 }}>
-            <Select label="Project" value={projectValue} options={[{ id: '*', label: 'Any project' }, ...f.projects.map((p) => ({ id: p.path, label: `${p.name} (${p.count})` })), ...(f.noProject ? [{ id: '-', label: `No project (${f.noProject})` }] : [])]} onChange={(v) => set({ project: v === '*' ? undefined : v === '-' ? '' : v })} />
-            <Select label="Person" value={filter.person ?? ''} options={[{ id: '', label: 'Anyone' }, ...f.people.map((p) => ({ id: p.path, label: `${p.name} (${p.count})` }))]} onChange={(v) => set({ person: v || undefined })} />
-            <Select label="Tag" value={filter.tag ?? ''} options={[{ id: '', label: 'Any tag' }, ...f.tags.map((t) => ({ id: t.tag, label: `#${t.tag} (${t.count})` }))]} onChange={(v) => set({ tag: v || undefined })} />
-            {/* Open and done together stays one pick away here (the chip above is the quick Done). */}
-            <Select label="Show" value={filter.status} options={[{ id: 'open', label: 'Open tasks' }, { id: 'all', label: 'Open and done' }, { id: 'done', label: 'Done tasks' }]} onChange={(v) => set({ status: v as TaskStatus })} />
-            <Select label="Order" value={filter.sort} options={(Object.keys(SORT_WORDS) as TaskSort[]).map((s) => ({ id: s, label: SORT_WORDS[s] }))} onChange={(v) => set({ sort: v as TaskSort })} />
-            {extraFiltered && (
-              <button className="btn quiet" style={{ height: 32 }} onClick={() => setFilter({ ...DEFAULT_FILTER })}>
-                Clear
+              <span className="seg tb-layout" role="radiogroup" aria-label="List or board">
+                <button role="radio" aria-checked={true} className="on" onClick={() => setLayout('list')}>
+                  <Icon name="list" size={13} /> List
+                </button>
+                <button role="radio" aria-checked={false} onClick={() => setLayout('board')}>
+                  <Icon name="board" size={13} /> Board
+                </button>
+              </span>
+              <button type="button" className={`chip${extraFiltered ? ' on' : ''}`} aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+                Filters{extraFiltered ? ' · on' : ''} <Icon name="chevronDown" size={12} />
               </button>
+              <PlanChips filter={filter} facets={f} set={set} />
+            </div>
+            {/* The find and Tick all on one row (one toolbar over the list, never two bands). */}
+            <div className="list-tools">
+              <ListFind id="tasks" open always value={filter.text ?? ''} onChange={(text) => set({ text })} match={match} inputRef={findRef} hint="Press / to jump to the find" />
+              {shown.length > 0 && (
+                <button type="button" className="btn quiet list-tools-end" title="Tick every task shown, to change them together" onClick={() => setSelected((s) => (s.length === shown.length ? [] : shown.map((t) => t.key)))}>{selected.length === shown.length ? 'Untick all' : 'Tick all'}</button>
+              )}
+            </div>
+            {showFilters && (
+              // One row of compact dropdowns (3.2: four full-width rows, and Done three times over — the chip is the
+              // one Done control now, beside the pulse tiles that count it).
+              <div className="chips tk31-filters" style={{ marginTop: 10 }}>
+                <Select label="Project" value={projectValue} options={[{ id: '*', label: 'Any project' }, ...f.projects.map((p) => ({ id: p.path, label: `${p.name} (${p.count})` })), ...(f.noProject ? [{ id: '-', label: `No project (${f.noProject})` }] : [])]} onChange={(v) => set({ project: v === '*' ? undefined : v === '-' ? '' : v })} />
+                <Select label="Person" value={filter.person ?? ''} options={[{ id: '', label: 'Anyone' }, ...f.people.map((p) => ({ id: p.path, label: `${p.name} (${p.count})` }))]} onChange={(v) => set({ person: v || undefined })} />
+                <Select label="Tag" value={filter.tag ?? ''} options={[{ id: '', label: 'Any tag' }, ...f.tags.map((t) => ({ id: t.tag, label: `#${t.tag} (${t.count})` }))]} onChange={(v) => set({ tag: v || undefined })} />
+                {/* Open and done together stays one pick away here (the chip above is the quick Done). */}
+                <Select label="Show" value={filter.status} options={[{ id: 'open', label: 'Open tasks' }, { id: 'all', label: 'Open and done' }, { id: 'done', label: 'Done tasks' }]} onChange={(v) => set({ status: v as TaskStatus })} />
+                <Select label="Order" value={filter.sort} options={(Object.keys(SORT_WORDS) as TaskSort[]).map((s) => ({ id: s, label: SORT_WORDS[s] }))} onChange={(v) => set({ sort: v as TaskSort })} />
+                {extraFiltered && (
+                  <button className="btn quiet" style={{ height: 32 }} onClick={() => setFilter({ ...DEFAULT_FILTER })}>
+                    Clear
+                  </button>
+                )}
+              </div>
             )}
-          </div>
-        )}
-        {/* The ticked rows' bar (5 Nov 2026, the Inbox's bulk, reused: the same words, the same bar, a day and an
-            owner beside done). Tick all stands on the find's row above. */}
-        {selected.length > 0 && (
-          <div className="w2a-ib-bulk" role="toolbar" aria-label={`${plural(selected.length, 'task')} ticked`}>
-            <span className="w2a-ib-bulk-count">{plural(selected.length, 'task')} ticked</span>
-            <button type="button" className="btn pri" disabled={!canEdit} title="Set the day on every ticked task" onClick={(e) => openMenu(e.currentTarget, bulkDayItems())}>Day…</button>
-            <button type="button" className="btn" disabled={!canEdit} title="Set who does every ticked task" onClick={() => void bulkWho()}>Who…</button>
-            <button type="button" className="btn" disabled={!canEdit} title="Tick every ticked task done" onClick={() => void bulkDone()}>Done</button>
-            <button type="button" className="btn quiet" onClick={() => setSelected([])}>Clear</button>
-          </div>
+            {/* The ticked rows' bar (5 Nov 2026, the Inbox's bulk, reused: the same words, the same bar, a day and an
+                owner beside done). Tick all stands on the find's row above. */}
+            {selected.length > 0 && (
+              <div className="w2a-ib-bulk" role="toolbar" aria-label={`${plural(selected.length, 'task')} ticked`}>
+                <span className="w2a-ib-bulk-count">{plural(selected.length, 'task')} ticked</span>
+                <button type="button" className="btn pri" disabled={!canEdit} title="Set the day on every ticked task" onClick={(e) => openMenu(e.currentTarget, bulkDayItems())}>Day…</button>
+                <button type="button" className="btn" disabled={!canEdit} title="Set who does every ticked task" onClick={() => void bulkWho()}>Who…</button>
+                <button type="button" className="btn" disabled={!canEdit} title="Tick every ticked task done" onClick={() => void bulkDone()}>Done</button>
+                <button type="button" className="btn quiet" onClick={() => setSelected([])}>Clear</button>
+              </div>
+            )}
+          </>
         )}
 
         {/* The task the pointer or the keys are on: its detail (its note, its project, its people) stands beside
             the list on a wide window (components/ListDetail.tsx), so three short groups never leave a cavern. */}
         {layout === 'board' ? (
-          <TaskBoard entries={boardEntries} today={today} canEdit={canEdit} onChanged={load} />
+          <TaskBoard
+            entries={boardEntries}
+            today={today}
+            canEdit={canEdit}
+            onChanged={load}
+            toolbar={{
+              ownership,
+              onOwnership: setOwnership,
+              layout,
+              onLayout: setLayout,
+              filter,
+              facets: f,
+              whenGroup,
+              onFilter: set,
+              onWhenGroup: (g) => {
+                if (g !== 'any') set({ status: 'open' });
+                setWhenGroup(g);
+              },
+              onResetFilters: () => {
+                setFilter({ ...DEFAULT_FILTER });
+                setWhenGroup('any');
+              },
+              findRef,
+            }}
+          />
         ) : (
         <ListDetail
           rows={shown.length}

@@ -1,0 +1,17 @@
+/* Private / local AI quiet notice in Settings › AI (components/AiSettings.tsx). */
+
+.biz-local-ai-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.biz-local-ai-line svg {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}

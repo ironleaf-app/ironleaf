@@ -5,6 +5,7 @@
 // which hears it where the person connected.
 
 import { execFile } from 'node:child_process';
+import { dictationTidyPrompt, type TidyMode } from '../shared/dictate';
 import { cleanTranscribed } from './meeting-recorder';
 
 const SCRIPT = [
@@ -54,7 +55,7 @@ error?}). */
 export function cleanDictationStatus(raw: unknown): { ready: boolean; route: string; live: string; words?: string } {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
   if (!r || typeof r.ready !== 'boolean') return { ready: false, route: '', live: '' };
-  const route = typeof r.route === 'string' && ['local', 'openai', 'gemini'].includes(r.route) ? r.route : '';
+  const route = typeof r.route === 'string' && ['local', 'openai', 'gemini', 'ironleaf'].includes(r.route) ? r.route : '';
   const live = typeof r.live === 'string' && ['openai', 'gemini'].includes(r.live) ? r.live : '';
   return { ready: r.ready && !!route, route: r.ready ? route : '', live: r.ready ? live : '', ...(typeof r.error === 'string' && r.error ? { words: r.error.slice(0, 400) } : {}) };
 }
@@ -63,11 +64,13 @@ export interface DictationDeps {
   /** Inside the former host app: a turn written down (the host's transcribeAudio). The wait's own signal rides too: a
    *  turn given up as late aborts the server call with it, so nothing keeps transcribing and billing after the
    *  Vault moved on (t260: the race never aborted, the same shape t259 fixed for meetings). */
-  transcribe?(audio: Uint8Array, mime: string, opts?: { signal?: AbortSignal }): Promise<unknown>;
+  transcribe?(audio: Uint8Array, mime: string, opts?: { signal?: AbortSignal; words?: string[] }): Promise<unknown>;
   /** Inside the former host app: where turns would be heard, asked before the microphone opens. */
   transcribeStatus?(): Promise<unknown>;
   /** Inside the former host app: a live session's pieces (the host's dictate): begin, chunk, end. */
   dictate?(request: Record<string, unknown>): Promise<unknown>;
+  /** Optional text tidying through the connected AI model (Ironleaf AI when on a plan, else the person's own connection). */
+  tidy?(system: string, user: string): Promise<{ text: string; error?: string }>;
   /** Changing notes needs the licence once it is enforced. */
   requireCreate(): Promise<void>;
   /** How long one turn may take to be written down (tests shorten it; the product leaves the 60 s rule). */
@@ -96,12 +99,13 @@ export function dictationHandlers(d: DictationDeps) {
     }
   }
 
-  async function hear(audio: unknown, mime: unknown): Promise<{ text: string } | { error: string }> {
+  async function hear(audio: unknown, mime: unknown, words?: unknown): Promise<{ text: string } | { error: string }> {
     if (!(audio instanceof Uint8Array) || audio.byteLength < 44) return { error: 'What was said didn’t arrive whole.' };
     if (audio.byteLength > MAX_DICTATION_BYTES) return { error: 'That was too long to hear in one go. Say it in shorter parts.' };
     if (!d.transcribe) return { error: 'Add a transcription connection in Settings › AI to dictate this way. Nothing was lost: try again.' };
     await d.requireCreate();
     const type = typeof mime === 'string' && /^audio\/[a-z0-9.+-]+$/i.test(mime) ? mime : 'audio/wav';
+    const cleanWords = Array.isArray(words) ? [...new Set(words.filter((w): w is string => typeof w === 'string' && !!w.trim()).map((w) => w.trim().slice(0, 60)))].slice(0, 100) : [];
     let timer: NodeJS.Timeout | undefined;
     // A turn given up as late aborts the server call with it (t260: the race moved on but the slow turn kept
     // transcribing and billing, the same shape t259 fixed for meetings). The retry is a new call, billed once.
@@ -110,7 +114,7 @@ export function dictationHandlers(d: DictationDeps) {
       const late = new Promise<'late'>((resolve) => {
         timer = setTimeout(() => resolve('late'), d.hearTimeoutMs ?? HEAR_TIMEOUT_MS);
       });
-      const raw = await Promise.race([d.transcribe(audio, type, { signal: stop.signal }), late]);
+      const raw = await Promise.race([d.transcribe(audio, type, { signal: stop.signal, ...(cleanWords.length ? { words: cleanWords } : {}) }), late]);
       if (raw === 'late') {
         stop.abort();
         return { error: 'The speech service took too long to answer. Check the internet connection, then try again.' };
@@ -140,7 +144,7 @@ export function dictationHandlers(d: DictationDeps) {
       if (typeof r.route === 'string') clean.route = r.route.slice(0, 20);
       if (typeof r.hear === 'string') clean.hear = r.hear.slice(0, 20);
       if (typeof r.accent === 'string') clean.accent = r.accent.slice(0, 20);
-      if (Array.isArray(r.words)) clean.words = r.words.filter((w): w is string => typeof w === 'string').map((w) => w.slice(0, 60)).slice(0, 40);
+      if (Array.isArray(r.words)) clean.words = r.words.filter((w): w is string => typeof w === 'string').map((w) => w.slice(0, 60)).slice(0, 100);
     }
     if (op === 'chunk') {
       if (typeof r.audio !== 'string' || r.audio.length > 90_000) return { error: 'That piece of speech was too long.' };
@@ -167,7 +171,25 @@ export function dictationHandlers(d: DictationDeps) {
     }
   }
 
-  return { status, hear, chunk };
+  async function tidy(text: unknown, mode: unknown): Promise<{ text: string } | { error: string }> {
+    const raw = typeof text === 'string' ? text.trim() : '';
+    if (!raw) return { error: 'Nothing to tidy yet.' };
+    const m: TidyMode = mode === 'letter' || mode === 'list' ? mode : 'note';
+    if (!d.tidy) return { error: 'Connect an AI model in Settings › AI to tidy dictation.' };
+    await d.requireCreate();
+    try {
+      const prompt = dictationTidyPrompt(raw, m);
+      const out = await d.tidy(prompt.system, prompt.user);
+      if (out.error) return { error: out.error.slice(0, 300) };
+      const cleaned = (out.text || '').trim().replace(/^```[a-z]*\n?|\n?```$/g, '').trim();
+      return cleaned ? { text: cleaned } : { error: 'Nothing came back to tidy with. Try again.' };
+    } catch (err) {
+      const words = (err instanceof Error ? err.message : String(err)).replace(/^Error:\s*/, '').slice(0, 300);
+      return { error: words || 'Couldn’t tidy that just now. Try again.' };
+    }
+  }
+
+  return { status, hear, chunk, tidy };
 }
 
 // ── The microphone for dictation ─────────────────────────────────────────────────────────────────────────────────────

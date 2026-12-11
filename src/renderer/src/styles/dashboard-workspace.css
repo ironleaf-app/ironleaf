@@ -5,7 +5,7 @@
 }
 .dashboard-reader .dashboard-workspace {
   max-inline-size: 165rem;
-  padding-inline: clamp(var(--space-3), 2.4cqi, var(--space-7));
+  padding-inline: var(--page-pad-side, var(--space-6));
   padding-block-end: var(--space-6);
   margin-inline: auto;
 }
@@ -394,6 +394,9 @@
 @container (min-width: 55rem) {
   .dashboard-section-grid:has([data-project-panel]) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dashboard-section-grid:not(:has([data-project-panel])):has(> :nth-child(2)) {
+    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
   }
 }
 

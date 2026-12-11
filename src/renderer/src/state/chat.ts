@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import type { ChatAttachment, ChatChanges, ChatFolderCard, ChatJob, ChatProposal, ChatSource, ChatStep, ChatSuggested } from '../../../shared/types';
+import { formatDate } from '../../../shared/dates';
 import { addStep } from '../../../shared/chat-steps';
 import { ATTACH_LIMITS } from '../../../shared/chat-attach';
 import { changeWords } from '../../../shared/search-ask-87';
@@ -47,6 +48,21 @@ export interface ChatMessage {
   jobs?: ChatJob[];
   /** Changes it suggested to notes, waiting in each note for the person (Ask before the assistant changes a note). */
   suggested?: ChatSuggested[];
+  /** What the person chose for each note's suggested changes, from this card. */
+  chose?: Record<string, 'kept' | 'discarded'>;
+  /** The person is happy with what the answer changed: its card folds to one line. */
+  kept?: boolean;
+  /** The note this answer was saved as. */
+  savedAs?: string;
+}
+
+/** A chat put away when a new one started: listed under Past chats, to open again. */
+export interface PastChat {
+  id: string;
+  title: string;
+  at: number;
+  library: string;
+  messages: ChatMessage[];
 }
 
 export interface ProposalCard extends ChatProposal {
@@ -59,6 +75,8 @@ export interface ProposalCard extends ChatProposal {
 export interface PackActionsRequest { pack: string }
 
 interface ChatStore {
+  /** The chat on show, so one opened again from Past chats is kept as itself. */
+  id: string;
   packActionsRequest?: PackActionsRequest;
   messages: ChatMessage[];
   requestId: string | null;
@@ -95,12 +113,92 @@ export interface DraftAttachment {
 const KEPT = 'nv.chat.v1';
 /** The notes the kept conversation is about (another library starts a new chat). */
 let keptLibrary = '';
-function keptChat(): Pick<ChatStore, 'messages' | 'scope'> | null {
+// Chats put away by New chat: the newest first, for this vault, while they fit.
+const PAST = 'nv.chats.v1';
+const PAST_MOST = 30;
+let past: PastChat[] = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(PAST) ?? '[]');
+    return Array.isArray(v) ? v.filter((c) => c && typeof c.id === 'string' && Array.isArray(c.messages)) : [];
+  } catch {
+    return [];
+  }
+})();
+
+function writePast(list: PastChat[]): void {
+  past = list.slice(0, PAST_MOST);
+  // The oldest go first when they no longer fit.
+  for (let keep = past.length; keep >= 0; keep--) {
+    try {
+      localStorage.setItem(PAST, JSON.stringify(past.slice(0, keep)));
+      past = past.slice(0, keep);
+      return;
+    } catch {
+      // One fewer.
+    }
+  }
+}
+
+/** A chat's messages as they are kept: no half-written answer, and files by name rather than their bytes. */
+const keepable = (messages: ChatMessage[]): ChatMessage[] =>
+  messages.filter((m) => !m.pending).slice(-40).map((m) => ({ ...m, steps: m.steps?.filter((s) => !s.packAction && !s.catalogueReview), attachments: m.attachments?.map((a) => ({ id: a.id, name: a.name, kind: a.kind, size: a.size, cut: a.cut })) }));
+
+/** A chat's name: the first words of its first question. */
+function chatTitle(messages: ChatMessage[]): string {
+  const first = messages.find((m) => m.role === 'user' && m.content.trim())?.content ?? '';
+  const words = first.replace(/\s+/g, ' ').trim().split(' ');
+  let title = '';
+  for (const w of words) {
+    if (title && `${title} ${w}`.length > 48) break;
+    title = title ? `${title} ${w}` : w.slice(0, 48);
+  }
+  return title || 'Chat';
+}
+
+function putAway(id: string, messages: ChatMessage[], library: string, at = Date.now()): void {
+  const kept = keepable(messages);
+  if (!kept.some((m) => m.role === 'user')) return;
+  writePast([{ id, title: chatTitle(kept), at, library, messages: kept }, ...past.filter((c) => c.id !== id)]);
+}
+
+/** The chats put away in this vault, newest first (the one on show left out). */
+export function pastChats(): PastChat[] {
+  return past.filter((c) => c.library === keptLibrary && c.id !== store.id);
+}
+
+/** When a past chat was put away: the time today, else the day. */
+export function pastWhen(at: number): string {
+  const d = new Date(at);
+  return formatDate(d.toDateString() === new Date().toDateString() ? 'h:mm A' : 'D MMM', d);
+}
+
+/** A past chat back on show, to read or carry on; the one on show is put away. */
+export function openPastChat(id: string): void {
+  const chat = past.find((c) => c.id === id);
+  if (!chat || chat.id === store.id) return;
+  clearChat();
+  set({ id: chat.id, messages: chat.messages });
+}
+
+/** Every past chat in this vault forgotten (the one on show stays). */
+export function forgetPastChats(): void {
+  writePast(past.filter((c) => c.library !== keptLibrary));
+  set({});
+}
+
+function keptChat(): Pick<ChatStore, 'messages' | 'scope'> & { id?: string } | null {
   try {
     const v = JSON.parse(localStorage.getItem(KEPT) ?? 'null');
     keptLibrary = typeof v?.library === 'string' ? v.library : '';
     // A conversation from earlier today comes back; an older one (Ironleaf started again since) does not.
-    return v && Array.isArray(v.messages) && Date.now() - Number(v.at || 0) < 12 * 3600_000 ? { messages: v.messages.map((m: ChatMessage) => ({ ...m, pending: false })), scope: v.scope === 'note' ? 'note' : 'all' } : null;
+    if (!v || !Array.isArray(v.messages)) return null;
+    const id = typeof v.id === 'string' ? { id: v.id } : {};
+    if (Date.now() - Number(v.at || 0) >= 12 * 3600_000) {
+      // Not lost: an older one waits under Past chats.
+      putAway(id.id ?? `kept-${Number(v.at || 0)}`, v.messages, keptLibrary, Number(v.at || 0));
+      return null;
+    }
+    return { ...id, messages: v.messages.map((m: ChatMessage) => ({ ...m, pending: false })), scope: v.scope === 'note' ? 'note' : 'all' };
   } catch {
     return null;
   }
@@ -110,15 +208,19 @@ function keepChat(): void {
   clearTimeout(keepTimer);
   keepTimer = setTimeout(() => {
     try {
-      const messages = store.messages.filter((m) => !m.pending).slice(-40).map((m) => ({ ...m, steps: m.steps?.filter(s => !s.packAction && !s.catalogueReview), attachments: m.attachments?.map((a) => ({ id: a.id, name: a.name, kind: a.kind, size: a.size, cut: a.cut })) }));
-      localStorage.setItem(KEPT, JSON.stringify({ messages, scope: store.scope, library: keptLibrary, at: Date.now() }));
+      const messages = keepable(store.messages);
+      localStorage.setItem(KEPT, JSON.stringify({ id: store.id, messages, scope: store.scope, library: keptLibrary, at: Date.now() }));
     } catch {
       // Kept only while it fits; the chat works the same without it.
     }
   }, 400);
 }
 
-let store: ChatStore = { messages: [], requestId: null, scope: 'all', folders: [], attachments: [], queued: [], ...(keptChat() ?? {}) };
+function newId(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+let store: ChatStore = { id: newId(), messages: [], requestId: null, scope: 'all', folders: [], attachments: [], queued: [], ...(keptChat() ?? {}) };
 const listeners = new Set<() => void>();
 let listening = false;
 
@@ -266,6 +368,20 @@ export async function undoProposal(messageId: string, id: string): Promise<void>
   try { const words = await window.nv.ai.undo(p.turnId); setProposal(messageId, id, { state: 'undone', words }); } catch (err) { showError(err); }
 }
 
+/** What the person chose on an answer's card, kept with it so the card shows it. */
+export function markAnswer(messageId: string, change: Pick<Partial<ChatMessage>, 'kept' | 'savedAs'> & { chose?: Record<string, 'kept' | 'discarded'> }): void {
+  set({ messages: store.messages.map((m) => (m.id === messageId ? { ...m, ...change, ...(change.chose ? { chose: { ...m.chose, ...change.chose } } : {}) } : m)) });
+}
+
+/** One answer taken out of the chat, with its question when no other answer is left under it. What it changed in the
+ *  notes stays as it is. */
+export function removeAnswer(messageId: string): void {
+  const at = store.messages.findIndex((m) => m.id === messageId);
+  if (at < 0 || store.messages[at].pending) return;
+  const alone = store.messages[at - 1]?.role === 'user' && store.messages[at + 1]?.role !== 'assistant';
+  set({ messages: store.messages.filter((_, i) => i !== at && !(alone && i === at - 1)) });
+}
+
 export async function undoAnswer(messageId: string): Promise<void> {
   const message = store.messages.find((m) => m.id === messageId);
   if (!message?.changes || message.undone) return;
@@ -298,7 +414,6 @@ function askScope(note: string | undefined): { scope: 'all' | 'note' | 'chat'; c
   return { scope: 'all' };
 }
 
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 /** Whether an answer's changes show as a card and a toast (9.2 uplift F156): presence. The one predicate both the
  *  card and the toast call, so they can never disagree again; even an answer that errored keeps its card and Undo
@@ -314,6 +429,9 @@ let stoppedChosen: string | null = null;
 
 /** The next waiting question, if any, sent now its turn has come. */
 function sendQueued(): void {
+  // An answer stopped by New chat can land after the next question is already being answered.
+  const answering = store.requestId !== null;
+  if (answering) return;
   if (heldAfterStop) {
     heldAfterStop = false;
     const n = store.queued.length;
@@ -370,12 +488,19 @@ async function runAnswer(answerId: string, requestId: string, turns: { role: 'us
     .chat(requestId, turns, { scope: opts.scope, note: opts.note, noteText: opts.note ? docs.text(opts.note) : undefined, ...(opts.chat ? { chat: opts.chat } : {}), folders: store.folders })
     .catch((err: unknown): ChatResultLike => ({ text: '', sources: [], error: errorMessage(err) }));
   set({
-    requestId: null,
+    // A chat started since has its own answer coming: this one landing late never ends that.
+    requestId: store.requestId === requestId ? null : store.requestId,
     messages: store.messages.map((m) => (m.id === answerId ? { ...m, pending: false, content: result.text || m.content, sources: result.sources, error: result.error ? errorMessage(result.error) : undefined, steps: result.steps ?? m.steps, changes: result.changes, proposals: result.proposals, changeSetId: result.changeSetId, folders: result.folders, jobs: result.jobs, suggested: result.suggested } : m)),
   });
   if (showChanges(result.changes)) {
-    toast(`${changeWords(result.changes)}.`, { label: 'Undo', run: () => void undoAnswer(answerId) });
+    toast(`${changeWords(result.changes)}.`, { label: 'Undo', run: () => void undoFrom(answerId, result.changes!.turnId) });
   }
+}
+
+/** Undo from the toast: works after New chat has put the answer away too. */
+async function undoFrom(answerId: string, turnId: string): Promise<void> {
+  if (store.messages.some((m) => m.id === answerId)) return undoAnswer(answerId);
+  try { toast(await window.nv.ai.undo(turnId)); } catch (err) { showError(err); }
 }
 
 /**
@@ -444,14 +569,17 @@ export function stopChat(): void {
 export function chatLibrary(library: string | null): void {
   const now = library ?? '';
   if (now && now === keptLibrary) return;
-  keptLibrary = now;
+  // Put away under the notes it was about, before the new ones take over.
   clearChat();
+  keptLibrary = now;
 }
 
+/** A new chat: the one on show is put away under Past chats, and the box starts empty. */
 export function clearChat(): void {
+  putAway(store.id, store.messages, keptLibrary);
   stopChat();
   heldAfterStop = false;
-  set({ messages: [], requestId: null, folders: [], attachments: [], queued: [] });
+  set({ id: newId(), messages: [], requestId: null, folders: [], attachments: [], queued: [] });
   try {
     localStorage.removeItem(KEPT);
   } catch {

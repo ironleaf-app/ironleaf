@@ -1,6 +1,9 @@
 // A note's editor in a tab. Its undo history, cursor and scroll survive switching tabs; changes made in another tab with
 // the same note (or on disk) arrive without disturbing the cursor; settings apply as they change.
 
+import { keepLineEnds, liveEditor } from './biz-live';
+import { liveOrigin } from '../state/biz-live';
+import { liveEdits } from '../../../shared/biz-live-edits';
 import { vimExtension } from './vimMode';
 import { writeLink } from '../lib/links';
 import { resolveNote } from '../lib/resolve';
@@ -127,6 +130,7 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
       }
       setFailed(false);
       if (!parent.current) { docs.release(path); return; }
+      const editorText = text.replace(/\r\n/g, '\n');
       let entry = readKept<Cached>(tabId);
       // Kept only for the same page showing the same note: a note deleted and made again under the same name in the
       // same tab (22 Oct 2026: a deleted meeting's new note drew no title, fields or recorder) gets a new editor, since
@@ -155,7 +159,7 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
           foot: () => noteFootFor(tabId),
         };
         const compartments = newCompartments();
-        const state = EditorState.create({ doc: text, extensions: buildExtensions(host, header, compartments, mode, prefsNow, canEdit) });
+        const state = EditorState.create({ doc: editorText, extensions: [...buildExtensions(host, header, compartments, mode, prefsNow, canEdit), liveEditor(path)] });
         entry = { path, header, prefs: prefsNow, mount, state, scroll: 0, compartments, host, impl };
       } else {
         if (entry.mount !== mount) {
@@ -166,8 +170,8 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
           entry.placed = false;
           entry.state = entry.state.update({ effects: entry.compartments.hist.reconfigure(history()) }).state;
         }
-        if (entry.state.doc.toString() !== text) {
-          const change = diff(entry.state.doc.toString(), text);
+        if (entry.state.doc.toString() !== editorText) {
+          const change = diff(entry.state.doc.toString(), editorText);
           if (change) entry.state = entry.state.update({ changes: change, annotations: Transaction.addToHistory.of(false), effects: entry.compartments.hist.reconfigure(history()) }).state;
         }
       }
@@ -178,12 +182,17 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
       unquiet = quietScroll(view.scrollDOM);
       entry.impl.current = {
         ...callbacksRef.current,
-        onChange: (t: string) => docs.update(path, t, view),
+        onChange: (t: string) => docs.update(path, keepLineEnds(t, docs.text(path)), view),
       };
       view.dispatch({ effects: [entry.compartments.mode.reconfigure(modeExtension(mode, previewContext(entry.host))), entry.compartments.editable.reconfigure(editableExtension(canEdit))] });
       unsubscribe = docs.subscribe(path, (next, origin) => {
         if (origin === view) return;
-        const change = diff(view.state.doc.toString(), next);
+        if (origin === liveOrigin) {
+          const changes = liveEdits(view.state.doc.toString(), next.replace(/\r\n/g, '\n'));
+          if (changes.length) view.dispatch({ changes, annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)] });
+          return;
+        }
+        const change = diff(view.state.doc.toString(), next.replace(/\r\n/g, '\n'));
         if (!change) return;
         // Words taken wholesale from disk (a conflict settled as theirs, a reload) reset undo (fnv3 F26):
         // the old history must never invert old edits against the new text and autosave the result.
@@ -290,7 +299,7 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
     const view = viewRef.current;
     const entry = entryRef.current;
     if (!view || !entry) return;
-    entry.impl.current = { ...callbacks, onChange: (t: string) => docs.update(path, t, view) };
+    entry.impl.current = { ...callbacks, onChange: (t: string) => docs.update(path, keepLineEnds(t, docs.text(path)), view) };
   }, [callbacks, path]);
 
   useEffect(() => {

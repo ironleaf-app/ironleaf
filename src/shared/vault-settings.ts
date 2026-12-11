@@ -65,6 +65,7 @@ export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   statusLine: 'personal',
   dictation: 'personal',
   dictationClean: 'personal',
+  dictationPushToTalk: 'personal',
   privateLockMinutes: 'personal',
   secretsKeepUnlocked: 'pc',
   secretsKeepUnlockedChosen: 'pc',

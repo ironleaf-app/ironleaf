@@ -266,3 +266,37 @@ button.sas-src:hover { background: var(--bg-side); }
   border-radius: var(--r-2);
   background: var(--bg);
 }
+
+/* The chat's choices show (11 Dec 2026). Nothing scrolls sideways but a wide table or a long line of code, each inside
+   its own box; a card once decided folds to one quiet line; the note on show reads as the one chosen; and a press says
+   what it did. */
+.app .chat-log { overflow-x: hidden; }
+.chat .chat-turn { min-width: 0; }
+.chat .chat-answer { min-width: 0; overflow-wrap: anywhere; }
+.chat .chat-answer table { display: block; width: fit-content; min-width: 0; max-width: 100%; overflow-x: auto; }
+.chat .chat-answer pre { max-width: 100%; overflow-x: auto; }
+.chat .chat-bar { flex-wrap: wrap; }
+.chat .chat-bar .segmented, .chat .chat-bar .chat-scope-line { flex: 1 1 12rem; }
+.chat .chat-bar-tools { display: flex; align-items: center; gap: var(--space-1); flex: none; margin-left: auto; }
+.chat .chat-new { white-space: nowrap; }
+.chat .chat-changes-head > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.chat .chat-changes-head > svg { align-self: flex-start; margin-top: var(--space-0); }
+.chat .chat-changes-foot { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.chat .chat-changes-foot.is-all { margin-top: var(--space-2); }
+.chat .chat-changes-notes { gap: var(--space-1); margin-top: var(--space-2); padding-left: 0; }
+.chat .chat-changes.is-settled { background: none; border-color: transparent; padding: var(--space-1) 0; }
+.chat .chat-changes.is-settled .chat-changes-head { color: var(--text-muted); }
+.chat .chat-suggested.is-onshow { border-color: var(--accent); }
+.chat .chat-chip {
+  display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; min-height: 26px; padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--border); border-radius: var(--r-2); background: none;
+  font-size: var(--fs-caption); color: var(--text); text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.chat .chat-chip:hover { background: var(--bg-hover); text-decoration: none; }
+.chat .chat-chip[aria-current], .chat .chat-source-row[aria-current] { background: var(--bg-active); color: var(--text-strong); }
+.chat .chat-chip[aria-current] { border-color: var(--border-strong); }
+.chat .chat-sources-more { margin-top: var(--space-1); }
+.chat .chat-action.is-done { color: var(--text-strong); border-color: var(--border-strong); background: var(--bg-active); }
+.chat .chat-actions-row { opacity: 1; }
+.chat .chat-more { padding: 0 var(--space-2); }
+.chat .chat-next { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
