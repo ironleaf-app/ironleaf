@@ -237,7 +237,7 @@ export class Reminders {
    * record's note. `key` names the one occasion ("bill:Me/Finance/Bills/Internet.md:2026-11-03"), so a restart or
    * another check never says it again. `kind` is the module's id (the bell's icon).
    */
-  post(items: { key: string; kind: string; title: string; body: string; path: string }[], opts: { quiet?: boolean } = {}): number {
+  post(items: { key: string; kind: string; title: string; body: string; path: string; line?: number }[], opts: { quiet?: boolean } = {}): number {
     const s = this.load();
     const now = this.now();
     const posted = (s.posted ??= {});
@@ -245,7 +245,7 @@ export class Reminders {
     if (!fresh.length) return 0;
     for (const i of fresh) {
       posted[i.key] = now;
-      s.notices.unshift({ id: randomUUID(), at: now, kind: i.kind, title: clip(i.title, 120), body: clip(i.body, 300), sessionId: '', read: false, note: i.path, line: 0 });
+      s.notices.unshift({ id: randomUUID(), at: now, kind: i.kind, title: clip(i.title, 120), body: clip(i.body, 300), sessionId: '', read: false, note: i.path, line: i.line ?? 0 });
       // The modules' notices go to the former host app's bell too (3 Nov 2026): the two bells count
       // as one.
       if (i.kind === 'finance' || i.kind === 'documents' || i.kind === 'tidy') {
@@ -257,7 +257,7 @@ export class Reminders {
       }
     }
     // What was said more than a year ago can't come again (its day has gone): the list stays small.
-    for (const [k, at] of Object.entries(posted)) if (now - at > 400 * 86_400_000) delete posted[k];
+    for (const [k, at] of Object.entries(posted)) if (!k.startsWith('team:') && now - at > 400 * 86_400_000) delete posted[k];
     s.notices = trimNotices(s.notices, now);
     this.save();
     this.host.changed();

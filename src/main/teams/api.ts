@@ -12,6 +12,9 @@
 //   POST /audit                                  the opt-in audit upload
 // Every call carries the account's bearer token. Answers are read leniently; nothing here logs a body.
 
+import type { CompanySignIn, InviteRole } from './view';
+import type { JoinAuth, JoinProof } from './join-proof';
+
 export class TeamsError extends Error {
   constructor(
     message: string,
@@ -22,7 +25,7 @@ export class TeamsError extends Error {
   }
 }
 
-export type TeamRole = 'owner' | 'admin' | 'member';
+export type TeamRole = 'owner' | 'admin' | 'member' | 'viewer';
 
 export interface TeamSummary {
   id: string;
@@ -36,7 +39,7 @@ export interface TeamDetail extends TeamSummary {
   features: string[];
   zitadelOrgId: string | null;
   members: { accountId: string; email: string | null; name: string | null; role: TeamRole; joinedAt?: string }[];
-  invites?: { id: string; email: string; role: 'admin' | 'member'; expiresAt: string }[];
+  invites?: { id: string; email: string; role: 'admin' | 'member' | 'viewer'; expiresAt: string }[];
 }
 
 export interface TeamVaultRow {
@@ -48,6 +51,7 @@ export interface TeamVaultRow {
   rotationNeeded: boolean;
   /** This PC's wrap of the current key, or null until someone holding the key gives it. */
   wrap: string | null;
+  joinAuth?: JoinAuth | null;
 }
 
 export interface VaultMembers {
@@ -60,6 +64,7 @@ export interface WrapOut {
   device: string;
   publicKey: string;
   wrap: string;
+  joinAuth?: JoinAuth;
 }
 
 export interface AuditOut {
@@ -71,11 +76,23 @@ export interface AuditOut {
 export interface TeamsApi {
   teams(): Promise<TeamSummary[]>;
   team(id: string): Promise<TeamDetail>;
-  invite(teamId: string, email: string, role: 'admin' | 'member'): Promise<{ id: string; expiresAt: string }>;
+  invite(teamId: string, email: string, role: InviteRole): Promise<{ id: string; expiresAt: string; joinUrl?: string }>;
+  acceptInvite?(invite: string): Promise<{ teamId: string; expiresAt: string }>;
+  offerPair?(team: string, device: string): Promise<{ id: string; expiresAt: string }>;
+  acceptPair?(id: string): Promise<{ teamId: string; expiresAt: string }>;
+  pairProofs?(team: string, device: string): Promise<JoinProof[]>;
+  submitPairProof?(proof: JoinProof): Promise<void>;
+  joinProofs?(team: string): Promise<JoinProof[]>;
+  submitJoinProof?(proof: JoinProof): Promise<void>;
   revokeInvite(teamId: string, inviteId: string): Promise<void>;
   setRole(teamId: string, accountId: string, role: TeamRole): Promise<void>;
   removeMember(teamId: string, accountId: string): Promise<void>;
   policy(teamId: string): Promise<{ teamId: string | null; teamName: string | null; policy: unknown; updatedAt: string | null }>;
+  companySignIn?(team: string, action?: string, data?: unknown): Promise<CompanySignIn>;
+  changeSeats?(team: string, seats: number): Promise<void>;
+  teamDevices?(team: string): Promise<{ accountId: string; id: string; name: string; lastSeen: string | null }[]>;
+  teamAudit?(team: string): Promise<string>;
+  putPolicy?(team: string, value: unknown): Promise<void>;
   setDeviceKey(deviceId: string, publicKey: string): Promise<void>;
   teamVaults(teamId: string, deviceId: string | null): Promise<TeamVaultRow[]>;
   createTeamVault(body: { id: string; teamId: string; envelope: string; wraps: WrapOut[] }): Promise<void>;
@@ -131,7 +148,11 @@ export class HttpTeamsApi implements TeamsApi {
     if (!res.ok) {
       const e = (parsed && typeof parsed === 'object' ? parsed : {}) as { error?: unknown; message?: unknown };
       const code = typeof e.error === 'string' ? e.error.slice(0, 60) : '';
-      throw new TeamsError(WORDS[code] ?? (typeof e.message === 'string' && e.message ? e.message.slice(0, 200) : `Ironleaf Cloud answered ${res.status}.`), res.status, code);
+      const rawMessage = typeof e.message === 'string' ? e.message.slice(0, 200) : '';
+      if (res.status === 401 || code === 'expired' || code === 'invalid_token' || /access token is not valid|token.*expired|wrong issuer/i.test(rawMessage)) {
+        throw new TeamsError('Your sign-in has run out.', 401, 'expired');
+      }
+      throw new TeamsError(WORDS[code] ?? (rawMessage || `Ironleaf Cloud answered ${res.status}.`), res.status, code);
     }
     return parsed as T;
   }
@@ -142,8 +163,29 @@ export class HttpTeamsApi implements TeamsApi {
   team(id: string) {
     return this.call<TeamDetail>('GET', `/teams/${enc(id)}`);
   }
-  invite(teamId: string, email: string, role: 'admin' | 'member') {
-    return this.call<{ id: string; expiresAt: string }>('POST', `/teams/${enc(teamId)}/invites`, { email, role });
+  invite(teamId: string, email: string, role: InviteRole) {
+    return this.call<{ id: string; expiresAt: string; joinUrl?: string }>('POST', `/teams/${enc(teamId)}/invites`, { email, role });
+  }
+  acceptInvite(invite: string) {
+    return this.call<{ teamId: string; expiresAt: string }>('POST', '/invites/accept', { invite });
+  }
+  async joinProofs(team: string) {
+    return (await this.call<{ proofs: JoinProof[] }>('GET', `/teams/${enc(team)}/join-proofs`)).proofs;
+  }
+  async submitJoinProof({ invite, account: _account, ...proof }: JoinProof) {
+    await this.call('PUT', `/invites/${enc(invite)}/proof`, proof);
+  }
+  offerPair(team: string, device: string) {
+    return this.call<{ id: string; expiresAt: string }>('POST', `/teams/${enc(team)}/device-pairs`, { device });
+  }
+  acceptPair(id: string) {
+    return this.call<{ teamId: string; expiresAt: string }>('POST', `/device-pairs/${enc(id)}/accept`);
+  }
+  async pairProofs(team: string, device: string) {
+    return (await this.call<{ proofs: JoinProof[] }>('GET', `/teams/${enc(team)}/device-pairs?device=${enc(device)}`)).proofs;
+  }
+  async submitPairProof({ invite, account: _account, ...proof }: JoinProof) {
+    await this.call('PUT', `/device-pairs/${enc(invite)}/proof`, proof);
   }
   async revokeInvite(teamId: string, inviteId: string) {
     await this.call('DELETE', `/teams/${enc(teamId)}/invites/${enc(inviteId)}`);
@@ -156,6 +198,31 @@ export class HttpTeamsApi implements TeamsApi {
   }
   policy(teamId: string) {
     return this.call<{ teamId: string | null; teamName: string | null; policy: unknown; updatedAt: string | null }>('GET', `/policy?team=${enc(teamId)}`);
+  }
+  companySignIn(team: string, action?: string, data?: unknown) {
+    const base = `/teams/${enc(team)}/company-signin`;
+    return this.call<CompanySignIn>(action ? (action === 'domain' || action === 'require' ? 'PUT' : 'POST') : 'GET', action ? `${base}/${action}` : base, data);
+  }
+  async teamDevices(team: string) {
+    return (await this.call<{ devices: { accountId: string; id: string; name: string; lastSeen: string | null }[] }>('GET', `/teams/${enc(team)}/devices`)).devices;
+  }
+  async changeSeats(team: string, seats: number): Promise<void> {
+    await this.call('POST', `/teams/${enc(team)}/seats`, { seats });
+  }
+  async teamAudit(team: string): Promise<string> {
+    const events: unknown[] = [];
+    let after = 0;
+    for (;;) {
+      const page = await this.call<{ events: unknown[]; next: string | number | null }>('GET', `/teams/${enc(team)}/audit?format=json&limit=1000&after=${after}`);
+      events.push(...page.events);
+      if (page.next === null) return JSON.stringify({ events }, null, 2);
+      const cursor = Number(page.next);
+      if (!Number.isSafeInteger(cursor) || cursor <= after) throw new Error('The audit list could not be read completely.');
+      after = cursor;
+    }
+  }
+  async putPolicy(team: string, value: unknown) {
+    await this.call('PUT', `/teams/${enc(team)}/policy`, value);
   }
   async setDeviceKey(deviceId: string, publicKey: string) {
     await this.call('PUT', `/devices/${enc(deviceId)}/key`, { publicKey });

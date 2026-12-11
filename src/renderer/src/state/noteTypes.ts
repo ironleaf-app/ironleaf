@@ -41,6 +41,7 @@ import { modulesOn } from '../../../shared/life-modules';
 import { moduleTypeInputs } from '../../../shared/module-records';
 import { getWorkspace, setWorkspace } from './layout';
 import { getState, loadNotes, prefs, showError, toast, useApp, usePrefs } from './store';
+import { openBizSetup } from './bizSetups';
 import * as W from './workspace';
 
 export type NoteTypeCount = NoteType & { count: number };
@@ -327,8 +328,12 @@ export function openNewDoor(anchor: HTMLElement): void {
   openMenu(anchor, [
     { label: 'New note…', icon: 'filePlus', run: () => void newNoteDoor() },
     { label: 'Build a dashboard…', icon: 'grid', run: () => void import('./dashboardBuilder').then(m => m.buildDashboard()) },
+    { label: 'New whiteboard…', icon: 'canvas', run: () => void import('../views/canvas/whiteboard/newWhiteboard').then((m) => m.openNewWhiteboard()) },
     { label: 'New canvas', icon: 'canvas', run: () => void A.newCanvas() },
     { label: 'New view', icon: 'views', run: () => void import('./savedViews').then((v) => v.newView()) },
+    { label: 'New kanban board…', icon: 'board', run: () => void import('./bizBoards').then((m) => m.newBoard()) },
+    // Setting up for a business (setups, 11 Dec 2026): folders, templates, views and checklists in one go.
+    { label: 'Set up for a business…', icon: 'briefcase', disabled: !getState().canEdit, run: () => openBizSetup() },
   ]);
 }
 

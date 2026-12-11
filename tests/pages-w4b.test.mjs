@@ -18,7 +18,7 @@ const css = read('src/renderer/src/styles/page-states-87.css');
 test('every w4b page wears the one page shape: the shared head, kit labels, tiles and tags', () => {
   const pages = {
     'BookmarksPage.tsx': 'Bookmarks',
-    'CanvasView.tsx': 'w4b-cv-status',
+    'CanvasView.tsx': 'wb-head-status',
     'AssetsPage.tsx': 'Files and assets',
     // 9.2 uplift F112: one name ("Graph") on the tab, the head and the palette.
     'GraphTab.tsx': 'Graph',
@@ -40,7 +40,7 @@ test('every w4b page wears the one page shape: the shared head, kit labels, tile
     ['GraphTab.tsx', ['Whole vault', '<GraphView', 'local={false}', 'onCentre']],
     ['TemplatesPage.tsx', ['glabel', 'gtile sm', 'iconbtn', 'w4b-tp-name']],
     ['TimelineView.tsx', ['seg', 'w4b-tl-bar', 'w4b-tl-hint', 'BarRow', 'tl-clash-note']],
-    ['CanvasView.tsx', ['w4b-cv-bar', 'w4b-cv-status', 'w4b-cv-hint']],
+    ['CanvasView.tsx', ['wb-head-bar', 'wb-head-status', 'cv-nav-hint', '<BottomToolbar']],
   ]) {
     for (const bit of bits) assert.ok(view(file).includes(bit), `${file} keeps ${bit}`);
   }
@@ -173,14 +173,16 @@ test('templates: the list, and the preview of the chosen template (or the first)
   assert.ok(read('src/renderer/src/components/TemplateLegend.tsx').includes('In a template'), 'the legend says what a template can say');
 });
 
-test('canvas: one add toolbar, the count and saved words, the hint, the grey ground', () => {
+test('canvas: one add toolbar, the slim header and saved words, the hint, the grey ground', () => {
   const page = view('CanvasView.tsx');
-  // One toolbar (5 Nov 2026, rest-quieten M5): the top keeps the count and saved words, the toolbar below keeps
-  // every add. The top bar's own add buttons are gone.
-  for (const bit of ['w4b-cv-bar', 'w4b-cv-title', 'w4b-cv-status', 'useSaveState(path)', 'saved', 'cards', 'edge dot to join it']) assert.ok(page.includes(bit), `canvas ${bit}`);
-  const bar = page.slice(page.indexOf('w4b-cv-bar'), page.indexOf('canvas-surface'));
-  assert.ok(!bar.includes('+ Card') && !bar.includes('Web link'), 'the top bar adds nothing');
-  for (const bit of ['Text card (T)', 'Sticky note (S)', 'A note: new, or one already here', 'A picture or file', 'A drawing: new, or one already here', 'A web link', 'A group (G)', 'Undo (Ctrl+Z)']) assert.ok(page.includes(bit), `canvas keeps ${bit}`);
+  const barSrc = read('src/renderer/src/views/canvas/whiteboard/BottomToolbar.tsx');
+  // One slim 48 px header (name, saved, Present, Save as, more) and one bottom toolbar: the top bar adds nothing.
+  for (const bit of ['wb-head-bar', 'wb-board-title', 'wb-head-status', 'useSaveState(path)', 'saved', 'Present', 'Save as', 'Board menu', 'cv-nav-hint', '<BottomToolbar']) assert.ok(page.includes(bit), `canvas ${bit}`);
+  const bar = page.slice(page.indexOf('wb-head-bar'), page.indexOf('canvas-surface'));
+  assert.ok(!bar.includes('+ Card') && !bar.includes('Web link') && !bar.includes('Sticky note'), 'the top bar adds nothing');
+  for (const bit of ['Select and move (V)', 'Sticky note (S)', 'Free text (T)', 'Line and arrow (L)', 'Pen, highlighter and eraser (P)', 'Frame section (F)', 'Undo (Ctrl+Z)']) assert.ok(barSrc.includes(bit), `canvas keeps ${bit}`);
+  // The rest of the adds live in the toolbar's More menu (and right-click): none of them may go missing.
+  for (const bit of ['Drawing (.nvdraw)', 'Web link…', "label: 'Group'", 'Picture or file…', 'A new note']) assert.ok(page.includes(bit) || barSrc.includes(bit), `canvas keeps ${bit}`);
   assert.ok(read('src/renderer/src/styles/canvas.css').includes('.canvas-surface') && read('src/renderer/src/styles/canvas.css').includes('background: var(--bg-side)'), 'grey board ground');
 });
 

@@ -36,5 +36,9 @@ export interface ModelsService {
   /** Speech-to-text through a connection the person chose: which, whether it is ready, and one piece written down. */
   setTranscription?(choice: TranscriptionChoice | null): Promise<void>;
   transcribeStatus?(): { ready: boolean; route: string; provider?: string; error?: string; setUp?: boolean };
-  transcribe?(audio: Uint8Array, mime: string, hints?: string[], opts?: { signal?: AbortSignal; language?: string }): Promise<unknown>;
+  transcribe?(audio: Uint8Array, mime: string, hints?: string[], opts?: { signal?: AbortSignal; language?: string; purpose?: 'dictation' | 'meeting' }): Promise<unknown>;
+  /** Real context window (in tokens) for a chosen model; probes Ollama with a 2 s timeout when applicable. */
+  contextWindowFor?(choice: ModelChoice | null | undefined): Promise<{ tokens: number; known: boolean } | null>;
+  /** Refreshes cached Ollama context windows in the background for Settings › AI. */
+  refreshLocalWindows?(): void;
 }

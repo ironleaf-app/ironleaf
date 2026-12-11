@@ -106,6 +106,8 @@ export interface ViewDef {
   labels: Record<string, string>;
   /** At most this many notes show (a .base view's limit); none when not set. */
   limit?: number;
+  /** Board extras (business release): colours, limits, card order, totals and card fields, kept with the view. */
+  board?: { colors?: Record<string, string>; limits?: Record<string, number>; order?: Record<string, string[]>; totalProp?: string; cardFields?: string[]; lanesBy?: string; doneTick?: boolean };
 }
 
 /** Fields every note has besides its properties. */
@@ -347,6 +349,45 @@ function readForm(v: unknown): FormDef | null {
   return Object.keys(form).length ? form : null;
 }
 
+/** A board's extras read back, healed: colours, limits, card order and card choices; null when nothing chosen. */
+function readBoard(v: unknown): ViewDef['board'] | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const r = v as Record<string, unknown>;
+  const out: NonNullable<ViewDef['board']> = {};
+  if (r.colors && typeof r.colors === 'object' && !Array.isArray(r.colors)) {
+    const colors: Record<string, string> = {};
+    for (const [k, x] of Object.entries(r.colors as Record<string, unknown>).slice(0, 60)) {
+      const key = String(k).trim().toLowerCase().slice(0, 60);
+      if (key && typeof x === 'string' && x.trim()) colors[key] = x.trim().slice(0, 24);
+    }
+    if (Object.keys(colors).length) out.colors = colors;
+  }
+  if (r.limits && typeof r.limits === 'object' && !Array.isArray(r.limits)) {
+    const limits: Record<string, number> = {};
+    for (const [k, x] of Object.entries(r.limits as Record<string, unknown>).slice(0, 60)) {
+      const key = String(k).trim().toLowerCase().slice(0, 60);
+      const n = typeof x === 'number' ? Math.floor(x) : Number(String(x ?? ''));
+      if (key && Number.isFinite(n) && n >= 1) limits[key] = Math.min(999, n);
+    }
+    if (Object.keys(limits).length) out.limits = limits;
+  }
+  if (r.order && typeof r.order === 'object' && !Array.isArray(r.order)) {
+    const order: Record<string, string[]> = {};
+    for (const [k, x] of Object.entries(r.order as Record<string, unknown>).slice(0, 60)) {
+      if (Array.isArray(x)) order[String(k).trim().toLowerCase().slice(0, 60)] = x.filter((p) => typeof p === 'string').slice(0, 500);
+    }
+    if (Object.keys(order).length) out.order = order;
+  }
+  if (typeof r.totalProp === 'string' && r.totalProp.trim()) out.totalProp = r.totalProp.trim().slice(0, 120);
+  if (Array.isArray(r.cardFields)) {
+    const fields = r.cardFields.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 12);
+    if (fields.length) out.cardFields = fields;
+  }
+  if (typeof r.lanesBy === 'string' && r.lanesBy.trim()) out.lanesBy = r.lanesBy.trim().slice(0, 24);
+  if (typeof r.doneTick === 'boolean') out.doneTick = r.doneTick;
+  return Object.keys(out).length ? out : null;
+}
+
 /** A view file's rollups: named, with a relation, a field and a way to add up; anything else left out. */
 function readRollups(v: unknown): Record<string, RollupDef> {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
@@ -385,6 +426,7 @@ export function readView(text: string): { def: ViewDef; problem: string | null }
   const chart: ChartSpec | undefined = chartBy
     ? { type: (CHART_TYPES as readonly string[]).includes(chartRaw!.type as string) ? (chartRaw!.type as ChartType) : 'bar', by: chartBy, measure: str(chartRaw!.measure) ?? 'count', ...(chartRaw!.agg === 'avg' ? { agg: 'avg' as const } : {}), ...(str(chartRaw!.target) ? { target: str(chartRaw!.target) } : {}) }
     : undefined;
+  const board = readBoard(r.board);
   const sort = readSort(r.sort);
   const sorts = readSorts(r.sorts);
   const first = sorts[0] ?? sort;
@@ -425,6 +467,7 @@ export function readView(text: string): { def: ViewDef; problem: string | null }
       summaries: Object.fromEntries(Object.entries(readMap(r.summaries, 20, 100)).filter(([, v]) => SUMMARY_KINDS.includes(v as SummaryKind))) as Record<string, SummaryKind>,
       labels: readMap(r.labels, 120, 100),
       ...(typeof r.limit === 'number' && r.limit >= 1 ? { limit: Math.min(Math.floor(r.limit), 100000) } : {}),
+      ...(board ? { board } : {}),
     },
     problem: null,
   };
@@ -455,8 +498,13 @@ export function writeView(def: ViewDef): string {
   if (Object.keys(def.summaries ?? {}).length) out.summaries = def.summaries;
   if (Object.keys(def.labels ?? {}).length) out.labels = def.labels;
   if (def.limit) out.limit = def.limit;
+  if (def.board && Object.keys(def.board).length) out.board = def.board;
   return `${JSON.stringify(out, null, '\t')}\n`;
 }
+
+/** A kanban: a board of one folder's notes that keeps its own columns, empty or not. A plain board view isn't one. */
+export const isKanban = (def: ViewDef): boolean =>
+  def.layout === 'board' && !!def.groupBy && def.source.kind === 'folder' && (!!def.board || /^Boards(\/|$)/.test(def.source.value ?? ''));
 
 /** A view's file: Ironleaf's own .view.json, or a .base file from another notes app (src/shared/base-file.ts). */
 export const isViewPath = (path: string | undefined): boolean => !!path && (path.toLowerCase().endsWith(VIEW_EXT) || /\.base$/i.test(path));

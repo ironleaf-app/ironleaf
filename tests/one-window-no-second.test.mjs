@@ -63,7 +63,13 @@ test('every way in lands through the gate: links, files, reminders, health, agen
   assert.ok(src.includes('const open = () => void openWindow({ note: note.path, line: note.line })'), 'a reminder’s notice');
   assert.ok(src.includes('openHealth: () => void openWindow()'), 'a health notice');
   assert.ok(src.includes('void openWindow().then(() => send('), 'an agent notice');
-  assert.ok(src.includes("app.on('second-instance', (_event, argv) => void external.launch(argv))"), 'a second launch');
+  // A second start goes through `launch`, which takes a team's join link out first (asked about, never joined unasked).
+  assert.ok(src.includes("app.on('second-instance', (_event, argv) => void launch(argv)"), 'a second launch');
+  assert.ok(src.includes('await external.launch(argv.filter((value) => !links.includes(value)))'), 'everything else goes the one way in');
+  const at = src.indexOf('const launch = async (argv');
+  const body = src.slice(at, src.indexOf('await external.launch(', at));
+  assert.ok(body.indexOf('await openWindow()') > 0 && body.indexOf('dialog.showMessageBox') > 0, 'a join link opens the window and asks');
+  assert.ok(body.indexOf('if (response !== 0) continue') < body.indexOf('core.join(link)') && body.indexOf('if (response !== 0) continue') > 0, 'and joins only on a yes');
   const cli = readFileSync(path.join(root, 'src/main/external.ts'), 'utf8');
   assert.ok(cli.includes('open: (rel) => h.openWindow({ note: rel })'), 'the command opening a note');
 });

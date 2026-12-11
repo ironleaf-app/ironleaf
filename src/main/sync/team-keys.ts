@@ -21,6 +21,7 @@ const X25519_SPKI = Buffer.from('302a300506032b656e032100', 'hex');
 const WRAP_VERSION = 0x01;
 
 export interface DeviceKeyPair {
+  joins?: import('../teams/join-proof').JoinSecret[];
   verified?: string[];
   /** Raw 32-byte public key, base64 (what the cloud keeps beside the device). */
   publicKey: string;
@@ -70,6 +71,7 @@ export function unwrapVaultKey(wrap: string, me: { device: string; keys: DeviceK
 
 /** What a PC keeps for a team vault (sealed by the OS): every epoch's key it knows. */
 export interface Ring {
+  team?: string;
   v: 1;
   epoch: number;
   /** epoch → VK, base64. */

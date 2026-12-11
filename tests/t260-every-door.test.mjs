@@ -62,6 +62,8 @@ function commandEntries() {
 const SKIP = [
   [/editor:\s*true/, 'editor-only'],
   [/openModal\(\{\s*kind:\s*'(switcher|palette|publish|recovery|starter-picker|send|slides|design|new-project)'/, 'dialog'],
+  // Setups (11 Dec 2026): the business setup picker opens first; files are written after Start.
+  [/openBizSetup\(/, 'dialog'],
   [/requestSearch\(/, 'search panel'],
   [/openLife\(\{/, 'life modal'],
   [/setPanel\(/, 'side panel'],

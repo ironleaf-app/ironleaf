@@ -1,0 +1,381 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Shared-note live presence bar, named cursors, sync mark, What changed dialog, and Comments person colours. */
+
+[data-tone='1'] { --biz-live-tone: var(--type-teal); }
+[data-tone='2'] { --biz-live-tone: var(--type-plum); }
+[data-tone='3'] { --biz-live-tone: var(--type-sky); }
+[data-tone='4'] { --biz-live-tone: var(--type-ochre); }
+[data-tone='5'] { --biz-live-tone: var(--type-sage); }
+[data-tone='6'] { --biz-live-tone: var(--type-rose); }
+
+.biz-live-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-1) 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: var(--r-3);
+  background: var(--bg-soft);
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.biz-live-people {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.biz-live-people li {
+  display: flex;
+  align-items: center;
+}
+
+.biz-live-peer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-0) var(--space-2) var(--space-0) var(--space-0);
+  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.biz-live-peer-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.biz-live-peer-btn:active {
+  background: var(--bg-active);
+}
+
+.biz-live-peer-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.biz-live-avatar {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklab, var(--biz-live-tone) 38%, transparent);
+  background: color-mix(in oklab, var(--biz-live-tone) 18%, var(--bg-raised));
+  color: color-mix(in oklab, var(--biz-live-tone) 78%, var(--text-strong));
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.biz-live-avatar.is-xs {
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+}
+
+.biz-live-avatar-dot {
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline-end: -1px;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  border-radius: 50%;
+  background: var(--tone-ok);
+  border: 1.5px solid var(--bg-raised);
+}
+
+.biz-live-space-tag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.biz-live-space-name {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.biz-live-space-faces {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.biz-live-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-inline-start: auto;
+}
+
+.biz-live-last {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-live-sync-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-2);
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  background: var(--bg-raised);
+  font-size: var(--fs-caption);
+  font-weight: 550;
+  color: var(--text);
+}
+
+.biz-live-sync-dot {
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex: none;
+}
+
+.biz-live-sync-mark.is-ok {
+  border-color: color-mix(in oklab, var(--tone-ok) 35%, transparent);
+  background: color-mix(in oklab, var(--tone-ok) 10%, var(--bg-raised));
+  color: color-mix(in oklab, var(--tone-ok) 82%, var(--text-strong));
+}
+
+.biz-live-sync-mark.is-ok .biz-live-sync-dot {
+  background: var(--tone-ok);
+}
+
+.biz-live-sync-mark.is-warn {
+  border-color: color-mix(in oklab, var(--tone-due) 40%, transparent);
+  background: color-mix(in oklab, var(--tone-due) 10%, var(--bg-raised));
+  color: color-mix(in oklab, var(--tone-due) 82%, var(--text-strong));
+}
+
+.biz-live-sync-mark.is-warn .biz-live-sync-dot {
+  background: var(--tone-due);
+}
+
+.biz-live-sync-mark.is-bad {
+  border-color: color-mix(in oklab, var(--tone-late) 45%, transparent);
+  background: color-mix(in oklab, var(--tone-late) 10%, var(--bg-raised));
+  color: var(--tone-late);
+}
+
+.biz-live-sync-mark.is-bad .biz-live-sync-dot {
+  background: var(--tone-late);
+}
+
+/* ── Named cursors & selections in the shared editor ────────────────────────────────────────────────── */
+
+.biz-live-selection {
+  background: color-mix(in oklab, var(--biz-live-tone) 24%, transparent);
+  border-radius: var(--r-1);
+}
+
+.biz-live-caret {
+  position: relative;
+  border-inline-start: 2px solid var(--biz-live-tone);
+  margin-inline: -1px;
+  pointer-events: none;
+}
+
+.biz-live-caret > span {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: -1px;
+  z-index: 2;
+  padding: var(--space-0) var(--space-1);
+  border: 1px solid color-mix(in oklab, var(--biz-live-tone) 45%, transparent);
+  border-radius: var(--r-1) var(--r-1) var(--r-1) 0;
+  color: var(--text-strong);
+  background: color-mix(in oklab, var(--biz-live-tone) 20%, var(--bg-raised));
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  line-height: 1.25;
+  max-inline-size: 18ch;
+  white-space: nowrap;
+  box-shadow: var(--e-1);
+}
+
+.biz-live-caret.is-highlighted > span {
+  background: var(--biz-live-tone);
+  color: var(--on-ink);
+  border-color: var(--biz-live-tone);
+  box-shadow: var(--e-2);
+}
+
+/* ── Comments & @mentions using the exact same person colours ───────────────────────────────────────── */
+
+.cmt-avatar[data-tone] {
+  background: color-mix(in oklab, var(--biz-live-tone) 18%, var(--bg-raised));
+  border: 1px solid color-mix(in oklab, var(--biz-live-tone) 38%, transparent);
+  color: color-mix(in oklab, var(--biz-live-tone) 78%, var(--text-strong));
+  text-transform: uppercase;
+}
+
+.cmt-mention[data-tone] {
+  background: color-mix(in oklab, var(--biz-live-tone) 14%, var(--bg-raised));
+  border: 1px solid color-mix(in oklab, var(--biz-live-tone) 32%, transparent);
+  color: color-mix(in oklab, var(--biz-live-tone) 78%, var(--text-strong));
+  border-radius: var(--r-1);
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+
+.cmt-mention[data-tone]:hover {
+  background: color-mix(in oklab, var(--biz-live-tone) 22%, var(--bg-raised));
+}
+
+.biz-live-unread {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  background: var(--sel);
+  color: var(--accent-text);
+  font-size: var(--fs-caption);
+  font-weight: 650;
+}
+
+/* ── What changed native <dialog> ───────────────────────────────────────────────────────────────────── */
+
+.biz-live-changes {
+  inline-size: min(54rem, 90vi);
+  max-block-size: 78vb;
+  color: var(--text);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  box-shadow: var(--e-3);
+  padding: var(--space-5);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.biz-live-changes::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(3px);
+}
+
+.biz-live-changes header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block-end: var(--space-3);
+  border-block-end: 1px solid var(--border-soft);
+  margin-block-end: var(--space-2);
+}
+
+.biz-live-changes h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.biz-live-changes ol,
+.biz-team-activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(10ch, auto) minmax(12ch, auto);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.biz-live-changes li,
+.biz-team-activity li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: var(--space-3);
+  border-block-start: 1px solid var(--border-soft);
+  padding-block: var(--space-2);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+
+.biz-live-changes li:first-child,
+.biz-team-activity li:first-child {
+  border-block-start: 0;
+}
+
+.biz-live-changes li > button,
+.biz-team-activity li > button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.biz-live-changes li > button:hover,
+.biz-team-activity li > button:hover {
+  background: var(--bg-hover);
+}
+
+.biz-live-changes li > button:focus-visible,
+.biz-team-activity li > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.biz-live-changes li > button:active,
+.biz-team-activity li > button:active {
+  background: var(--bg-soft);
+}
+
+.biz-live-who-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+}
+
+.biz-live-deleted {
+  padding-inline: var(--space-2);
+  color: var(--text-muted);
+}
+
+.biz-live-when {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .biz-live-peer-btn {
+    transition: none;
+  }
+}

@@ -129,11 +129,15 @@ export function startAccount(onUpdateAccessChange?: () => void): void {
           apiBase: () => config.apiBase,
           deviceId: () => s.signedIn?.deviceId,
           accountId: () => s.accountId,
+          displayName: () => {
+            const profile = s.signedIn?.profile;
+            return profile && profile.name !== profile.email ? profile.name : undefined;
+          },
           ...(!config.disabled && config.configured
             ? {
                 signIn: async () => void (await s.signIn()),
                 upgrade: async () => {
-                  const v = await s.checkout({ product: 'sync', interval: 'month' });
+                  const v = await s.checkout({ product: 'standard', interval: 'month' });
                   if (v.error) throw new Error(v.error);
                 },
               }

@@ -91,7 +91,7 @@ test('one predicate shows the change card and its toast (F92, F94, F156, F158, F
   assert.ok(panel.includes('<Changes message={m} onOpen={openNote} showMe />'), 'the side chat card offers Show me (F92)');
   assert.ok(panel.includes('proposalHead(list)'), 'proposal heads count distinct projects (F94)');
   assert.ok(panel.includes('more of {items.length}'), 'the chip row reconciles against its total (F158)');
-  assert.ok(panel.includes('entry !== undefined && waiting === 0'), 'suggestions wait until their events land (F159)');
+  assert.ok(panel.includes('const decided = !waiting && (!!chose || late || seen.current);'), 'suggestions wait until their events land, then read as decided (F159)');
 });
 
 test('answers keep, enter notes, and scope through the shared helpers (F14, F32, F96, F97)', () => {

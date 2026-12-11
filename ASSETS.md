@@ -10,6 +10,7 @@ Every file Ironleaf ships that isn't our own code, and every asset of our own, w
 | `resources/icon.png`, `resources/icon.ico`, `build-standalone/build/icon.ico` | Ironleaf's app icon (the leaf with its folded corner on the iron tile) | Drawn for Ironleaf by its brand kit (`ironleaf-brand (the brand kit, kept outside this repository)`), copied by `tools/make-icon.py` |
 | `build-standalone/build/installerSidebar.bmp`, `uninstallerSidebar.bmp` | The Windows installer's side picture | Drawn by `tools/make-icon.py` from the icon and Geist |
 | `resources/tray/ironleaf-tray-white.ico`, `ironleaf-tray-dark.ico`, `ironleaf-tray-white.png`, `ironleaf-tray-dark.png`, `ironleaf-tray-white@2x.png`, `ironleaf-tray-dark@2x.png` | The tray icon (the leaf alone, one colour) | Drawn for Ironleaf by its brand kit, copied by `tools/make-tray-icons.py` |
+| `extensions/clipper/icons/icon-16.png`, `icon-32.png`, `icon-48.png`, `icon-128.png` | The web clipper's icon in the browser's toolbar | `resources/icon.png`, made smaller |
 | `src/renderer/src/components/Icon.tsx` | Every interface icon | Drawn for Ironleaf (24 × 24 line paths) |
 | `src/renderer/src/assets/ironleaf-mark-tile.svg` | Ironleaf's mark on its tile, at the top of Settings › About and updates | The brand kit's `mark-tile.svg` (kept outside this repository) |
 | `src/renderer/src/assets/sub-vault-flat.svg` | Ironleaf's mark in the F2 Honey Glow family (8.1) | Drawn for Ironleaf (the F2 brand pack) |

@@ -674,3 +674,22 @@ test('dashboard pins can be authored, changed and undone and only refer to regis
   assert.equal((await call('dashboard_configure_actions', { canvas, card: vendor.id, actions: ['quote_accept'] })).isError, true);
   assert.ok(JSON.parse(ok(await call('canvas_get', { canvas }))).cards[0].dashboardActionChoices.includes('quote_accept'));
 });
+
+test('one project fills a dashboard, and asking for more adds only the panels it is missing', async () => {
+  const t = await setup();
+  await t.access.setLocalMcp({ on: true, level: 'edit' });
+  const call = (name, args) => t.access.asLocalMcp(name, args);
+  const { made: canvas } = JSON.parse(ok(await call('dashboard_create', { name: 'Studio', sources: [{ kind: 'project', value: 'Studio Upgrade' }] })));
+  const first = JSON.parse(t.files.get(canvas)).nodes;
+  assert.deepEqual(first.slice(0, 3).map((n) => n.dashboardPanel), ['Status', 'Next actions', 'Dates and risks']);
+  assert.ok(new Set(first.slice(0, 3).map((n) => n.y)).size === 1 && first[2].x > first[1].x, 'the panels stand side by side');
+  assert.match((await call('dashboard_add_sources', { canvas, sources: [{ kind: 'project', value: 'Studio Upgrade' }] })).content[0].text, /already/);
+  const board = { ...JSON.parse(t.files.get(canvas)), nodes: first.slice(0, 2), edges: [] };
+  t.files.set(canvas, JSON.stringify(board));
+  ok(await call('dashboard_add_sources', { canvas, sources: [{ kind: 'project', value: 'Studio Upgrade' }] }));
+  const now = JSON.parse(t.files.get(canvas)).nodes;
+  assert.equal(now.length, first.length);
+  assert.equal(new Set(now.map((n) => n.dashboardGroup)).size, 1, 'one section, not two');
+  const hit = now.some((a, i) => now.some((b, j) => i < j && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height));
+  assert.equal(hit, false, 'no card lies on another');
+});

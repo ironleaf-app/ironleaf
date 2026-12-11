@@ -207,7 +207,7 @@ test('keys: Enter opens with the first row focused, arrows move, Esc closes back
   }
 });
 
-test('Teams recovers from a failed load, links to the account, and validates invitations with the keyboard', { timeout: 120000, skip: !existsSync(SHELL) && 'no headless Chromium' }, async () => {
+test('Teams settings opens the Team place, recovers from a failed load, and validates invitations', { timeout: 120000, skip: !existsSync(SHELL) && 'no headless Chromium' }, async () => {
   const { startHarness } = await import('./vault-controls-harness.mjs');
   const H = await startHarness();
   try {
@@ -225,7 +225,7 @@ test('Teams recovers from a failed load, links to the account, and validates inv
         here: { notesOpen: true, syncOn: false, teamVault: null },
         policy: { applied: false, words: [], updatedAt: null }, audit: { on: false, waiting: 0, sent: 0 }, keyProtected: true };
       const team = { id: 'team', name: 'Woodwork Club', role: 'owner', seats: 3, seatsUsed: 1, sso: false, canAdmin: true, isOwner: true };
-      const owner = { ...empty, status: 'ready', team, teams: [{ id: team.id, name: team.name }] };
+      const owner = { ...empty, status: 'ready', team, teams: [{ id: team.id, name: team.name }], members: [{ accountId: 'a1', name: 'Owner', email: 'owner@example.invalid', role: 'owner', me: true }] };
       window.teamSettingsFixture = { state: 'error', invitations: [] };
       const teams = {
         view: async () => {
@@ -235,9 +235,11 @@ test('Teams recovers from a failed load, links to the account, and validates inv
           return { ...empty, status: state };
         },
         onChange: () => () => {},
-        invite: async (email, role) => {
-          window.teamSettingsFixture.invitations.push({ email, role });
-          return { ...owner, invites: [{ id: 'invite', email, role, expires: Date.now() + 86400000 }] };
+        inviteAll: async (emails, role) => {
+          const list = String(emails).split(/\\s+/).filter(Boolean);
+          for (const email of list) window.teamSettingsFixture.invitations.push({ email, role });
+          const next = { ...owner, invites: list.map((email, i) => ({ id: 'invite-' + i, email, role, expires: Date.now() + 86400000, code: '4K7M-9P2Q-W8XY', link: 'ironleaf://join?invite=11111111-1111-1111-1111-111111111111#4K7M-9P2Q-W8XY' })) };
+          return { view: next, results: list.map((address) => ({ address, success: true })) };
         },
       };
       window.nv = new Proxy(window.nv, { get: (target, key) => key === 'teams' ? teams : Reflect.get(target, key) });
@@ -247,41 +249,33 @@ test('Teams recovers from a failed load, links to the account, and validates inv
       await waitFor(`!!(${button})`, label);
       await ev(`(${button}).click()`);
     };
-    const body = ".settings-card[data-section='teams']";
-    const shows = (words) => `document.querySelector(${JSON.stringify(body)})?.innerText.includes(${JSON.stringify(words)})`;
+    const settingsBody = ".settings-card[data-section='teams']";
+    const page = '.biz-team-page';
+    const showsIn = (scope, words) => `document.querySelector(${JSON.stringify(scope)})?.innerText.includes(${JSON.stringify(words)})`;
     await ev("document.querySelector('.places-foot .acct-chip').click()");
     await waitFor("!!document.querySelector('.acct-menu [data-id=settings]')", 'account menu opened');
     await ev("document.querySelector('.acct-menu [data-id=settings]').click()");
     await click('.settings-nav', 'Teams');
-    await waitFor(shows('The connection was interrupted.'), 'the failed load has a visible error');
+    await click(settingsBody, 'Open Team');
+    await waitFor(showsIn(page, 'The connection was interrupted.'), 'the failed load has a visible error');
     await ev("window.teamSettingsFixture.state = 'signed-out'");
-    await click(body, 'Try again');
-    await waitFor(shows('Sign in to see your team'), 'retry reached the signed-out state');
-    await click(body, 'Open Account and plan');
-    await waitFor("!!document.querySelector('.settings-card[data-section=account]')", 'account link opens the account page');
-    await ev("window.teamSettingsFixture.state = 'no-team'");
-    await click('.settings-nav', 'Teams');
-    await waitFor(shows('Join your team'), 'an invited account can check membership');
+    await click(page, 'Try again');
+    await waitFor(showsIn(page, 'You are not signed in.'), 'retry reached the signed-out state');
     await ev("window.teamSettingsFixture.state = 'owner'");
-    await click(body, 'Check membership');
-    await waitFor(shows('Woodwork Club'), 'membership refresh shows the team');
-    assert.deepEqual(await ev("[...document.querySelectorAll('.team-invite label')].map(label => [label.control.name, label.querySelector('span').textContent])"), [['email', 'Email address'], ['role', 'Role']]);
-    const enter = async () => {
-      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-      await send('Input.dispatchKeyEvent', { type: 'char', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
-      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    };
-    await ev("document.querySelector('.team-invite input').focus()");
+    await ev("window.nv.teams.view().then(() => {})");
+    await click('.places-list', 'Team');
+    await waitFor(showsIn(page, 'Woodwork Club'), 'opening Team shows the team');
+    await click(page, 'Invite people');
+    await waitFor("!!document.querySelector('dialog.biz-team-invite-dialog[open]')", 'invite dialog opened');
+    await ev("document.querySelector('dialog.biz-team-invite-dialog textarea').focus()");
     await send('Input.insertText', { text: 'bad-address' });
-    await enter();
-    assert.equal(await ev("document.querySelector('.team-invite input').validity.typeMismatch"), true);
+    await waitFor("document.querySelector('dialog.biz-team-invite-dialog')?.innerText.includes('Missing an @')", 'bad address is marked with why');
     assert.deepEqual(await ev('window.teamSettingsFixture.invitations'), []);
-    await ev("document.querySelector('.team-invite input').select()");
+    await ev("document.querySelector('dialog.biz-team-invite-dialog textarea').select()");
     await send('Input.insertText', { text: 'new-member@example.invalid' });
-    await enter();
-    await waitFor(shows('Invited new-member@example.invalid'), 'valid Enter submission announces the invitation');
+    await click('dialog.biz-team-invite-dialog', 'Send invite');
+    await waitFor("document.querySelector('dialog.biz-team-invite-dialog')?.innerText.includes('Copy message')", 'sent dialog shows Copy message');
     assert.deepEqual(await ev('window.teamSettingsFixture.invitations'), [{ email: 'new-member@example.invalid', role: 'member' }]);
-    assert.equal(await ev("document.querySelector('[aria-label=\"Withdraw invitation for new-member@example.invalid\"]')?.textContent"), 'Withdraw');
   } finally {
     await H.close();
   }

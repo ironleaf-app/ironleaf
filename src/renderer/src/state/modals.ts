@@ -23,6 +23,8 @@ export type Modal =
   | { kind: 'review-cards'; path: string }
   /** Starting from a template (8.8, components/StarterPicker.tsx): the ten starters, in a folder the person names. */
   | { kind: 'starter-picker'; template?: string }
+  /** Setting up for a business (setups, components/BizSetupPicker.tsx): the nine ready-made starts. */
+  | { kind: 'biz-setup'; setup?: string }
   /** Publish as a website (9.0 w122publish, components/PublishDialog.tsx): a kept site, or a new one from a source. */
   | { kind: 'publish'; siteId?: string; source?: SiteSource }
   /** Names Windows cannot keep (components/NamesDialog.tsx): the plan, asked once, with one Undo. */

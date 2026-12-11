@@ -1,5 +1,6 @@
 import * as A from '../../state/actions';
 import { useEffect, useMemo, useState } from 'react';
+import { dedupeActionRecords, friendlyDate } from '../../../../shared/dash-query';
 import { moneyWords, monthWords } from '../../../../shared/finance';
 import { partOn } from '../../../../shared/life-modules';
 import { isPrivatePath } from '../../../../shared/private';
@@ -60,7 +61,7 @@ export function DashboardBrief({ cards, onCard }: { cards: CanvasNode[]; onCard(
   const finance = useFinance(canSeeBudget);
   const today = isoDay(todayDay());
   const projectActions = useProjectActionRows(projects.sources.filter(({ project }) => project).map(({ path }) => path));
-  const actions = [...new Map(projects.sources.flatMap(({ path }) => projectActions.get(path) ?? []).map((row) => [row.id, row])).values()];
+  const actions = dedupeActionRecords(projects.sources.flatMap(({ path }) => projectActions.get(path) ?? []));
   const actionLoading = projects.sources.some(({ path, project }) => project && !projectActions.has(path));
   const actionUnavailable = projects.sources.some(({ path, project }) => project && projectActions.get(path) === null);
   const overdue = actions.filter(({ due }) => due && due < today).sort((a, b) => a.due!.localeCompare(b.due!));
@@ -107,7 +108,7 @@ export function DashboardBrief({ cards, onCard }: { cards: CanvasNode[]; onCard(
               <li key={action.id}>
                 <button type="button" onClick={() => openDashboardAction(action)}>
                   <Icon name="task" size={16} />
-                  <span><strong>{action.title}</strong><small>{[titleOf(action.path), action.owner, action.when || action.due].filter(Boolean).join(' · ')}</small></span>
+                  <span><strong>{action.title}</strong><small>{[titleOf(action.path), action.owner, friendlyDate(action.when || action.due)].filter(Boolean).join(' · ')}</small></span>
                   <Icon name="forward" size={16} />
                 </button>
               </li>

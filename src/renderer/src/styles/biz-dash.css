@@ -1,0 +1,2995 @@
+/* Business Dashboards (biz-dash): 12-column widget grid, live gallery, gentle builder,
+   filter bar, drill-down drawer, show mode, and print styles.
+   Uses only design tokens from styles.css and palettes.css. */
+
+/* ── Page frame and wide-screen density (fills 2560px with no dead bands) ─────────────────── */
+
+.biz-dash-page {
+  container: dashboard / inline-size;
+  background: var(--bg);
+}
+
+.biz-dash-shell {
+  max-inline-size: none;
+  inline-size: 100%;
+  padding-inline: var(--page-pad-side, var(--space-6));
+  padding-block-end: var(--space-6);
+  margin-inline: auto;
+}
+
+.biz-dash-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.biz-dash-more-trigger[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.biz-dash-more-menu {
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  inset: auto;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  min-inline-size: 13rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: var(--e-2);
+}
+
+.biz-dash-menu-list {
+  display: grid;
+  gap: var(--space-0);
+}
+
+.biz-dash-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text-strong);
+  font-size: var(--fs-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.biz-dash-menu-item:hover:not(:disabled),
+.biz-dash-menu-item:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+
+.biz-dash-menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.biz-dash-edit-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--accent-softer);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-2);
+  color: var(--text);
+  font-size: var(--fs-small);
+}
+
+/* ── Whole-dashboard filter bar (slim ~40px row, no enclosing box) ────────────────────────── */
+
+.biz-dash-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
+  margin-block-end: var(--space-3);
+}
+
+.biz-dash-filter-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0);
+  min-block-size: 2rem;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  color: var(--text);
+}
+
+.biz-dash-filter-ctl:hover {
+  border-color: var(--border-strong);
+}
+
+.biz-dash-filter-ctl:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.biz-dash-filter-ctl.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--text-strong);
+}
+
+.biz-dash-filter-select {
+  field-sizing: content;
+  max-inline-size: 15rem;
+  min-inline-size: 0;
+  padding-block: var(--space-1);
+  padding-inline: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.biz-dash-filter-ctl:first-child .biz-dash-filter-select {
+  max-inline-size: 19rem;
+}
+
+.biz-dash-filter-select:focus {
+  outline: none;
+}
+
+.biz-dash-filter-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.biz-dash-filter-x:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.biz-dash-filter-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.biz-dash-filter-date {
+  min-block-size: 2rem;
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: var(--fs-small);
+}
+
+.biz-dash-filter-sep {
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.biz-dash-filter-reset {
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+/* ── Stage & side-by-side live inspector ──────────────────────────────────────────────────── */
+
+.biz-dash-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.biz-dash-stage.has-inspector {
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+}
+
+.biz-dash-stage-main {
+  min-inline-size: 0;
+}
+
+.biz-dash-inspector {
+  position: sticky;
+  inset-block-start: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  max-block-size: calc(100dvh - 7rem);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  box-shadow: var(--e-2);
+  overflow: hidden;
+}
+
+.biz-dash-inspector-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--border);
+}
+
+.biz-dash-inspector-head h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-inspector-sub {
+  margin: var(--space-0) 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-dash-inspector-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: var(--space-4);
+}
+
+.biz-dash-inspector-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4);
+  border-block-start: 1px solid var(--border);
+}
+
+/* ── 12-column widget grid ────────────────────────────────────────────────────────────────── */
+
+.biz-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 3.6rem;
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.biz-dash-page.is-editing .biz-dash-grid {
+  padding: var(--space-2);
+  border-radius: var(--r-3);
+  background-image: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--border) 45%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: calc(100% / 12) 100%;
+}
+
+.biz-dash-page.is-editing .biz-dash-w-head {
+  padding: var(--space-1) var(--space-3);
+}
+
+.biz-dash-page.is-editing .biz-dash-w-body {
+  padding: var(--space-2) var(--space-3);
+}
+
+.biz-dash-drop-ghost {
+  grid-column: var(--w-col);
+  grid-row: var(--w-row);
+  z-index: 1;
+  border: 2px dashed var(--accent);
+  border-radius: var(--r-3);
+  background: var(--accent-softer);
+  pointer-events: none;
+}
+
+.biz-dash-widget {
+  grid-column: var(--w-col);
+  grid-row: var(--w-row);
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  box-shadow: none;
+  overflow: hidden;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.biz-dash-page:not(.is-editing) .biz-dash-widget:is(.kind-capture, .kind-buttons, .kind-countdown, .kind-goal) {
+  min-block-size: fit-content;
+}
+
+.biz-dash-widget.is-integrated:is(.kind-heading, .kind-divider) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.biz-dash-widget.is-integrated.kind-heading .biz-dash-w-body,
+.biz-dash-widget.is-integrated.kind-divider .biz-dash-w-body {
+  padding: var(--space-1) 0;
+  justify-content: center;
+}
+
+.biz-dash-widget.is-content-fit {
+  align-self: stretch;
+  block-size: 100%;
+}
+
+.biz-dash-page.is-editing .biz-dash-widget {
+  align-self: stretch;
+  block-size: 100%;
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+
+.biz-dash-widget.is-selected,
+.biz-dash-widget:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.biz-dash-widget.is-dragging {
+  z-index: 4;
+  box-shadow: var(--e-2);
+  border-color: var(--accent);
+}
+
+.biz-dash-w-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border-block-end: 1px solid var(--border);
+  flex: none;
+}
+
+.biz-dash-page.is-editing .biz-dash-w-head {
+  cursor: grab;
+  background: var(--bg-soft);
+}
+
+.biz-dash-page.is-editing .biz-dash-w-head:active {
+  cursor: grabbing;
+}
+
+.biz-dash-w-head h3 {
+  margin: 0;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-grip {
+  display: inline-flex;
+  color: var(--text-muted);
+  flex: none;
+}
+
+.biz-dash-own-badge {
+  flex: none;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.biz-dash-w-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.biz-dash-w-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.biz-dash-w-resize {
+  position: absolute;
+  inset-inline-end: var(--space-0);
+  inset-block-end: var(--space-0);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: nwse-resize;
+}
+
+.biz-dash-w-resize:hover,
+.biz-dash-w-resize:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.biz-dash-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+
+/* A widget with nothing in it yet says so in the middle, on a quiet dashed ground, not in the corner of a void. */
+.biz-dash-w-body:has(> .biz-dash-empty) {
+  display: grid;
+}
+
+.biz-dash-w-body > .biz-dash-empty {
+  display: grid;
+  place-content: center;
+  padding: var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--r-2);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.biz-dash-w-body > .biz-dash-empty > p {
+  margin: 0;
+}
+
+.biz-dash-setup {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+}
+
+.biz-dash-setup.is-compact {
+  gap: var(--space-1);
+}
+
+.biz-dash-setup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.biz-dash-setup-msg {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.biz-dash-setup-hint {
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ── 1. Number widget ─────────────────────────────────────────────────────────────────────── */
+
+.biz-dash-widget.kind-number .biz-dash-w-body {
+  padding: var(--space-2) var(--space-3);
+}
+
+.biz-dash-widget.kind-number .biz-dash-w-head {
+  border-block-end: 0;
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+.biz-dash-number-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-1);
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text-strong);
+  text-align: start;
+  cursor: pointer;
+}
+
+.biz-dash-number-btn:hover {
+  background: var(--bg-soft);
+}
+
+.biz-dash-number-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  inline-size: 100%;
+}
+
+.biz-dash-number-title {
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-number-main {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  inline-size: 100%;
+}
+
+.biz-dash-number-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.biz-dash-number-lead {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.biz-dash-number-val {
+  font-size: var(--fs-page);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-number-val.is-late {
+  color: var(--danger);
+}
+
+.biz-dash-spark {
+  flex: none;
+  inline-size: 5.25rem;
+  block-size: 1.9rem;
+  overflow: visible;
+}
+
+.biz-dash-spark-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.biz-dash-spark-area {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.biz-dash-spark.is-bad .biz-dash-spark-line {
+  stroke: var(--danger);
+}
+
+.biz-dash-spark.is-bad .biz-dash-spark-area {
+  fill: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.biz-dash-delta {
+  font-size: var(--fs-caption);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+  color: var(--text-muted);
+}
+
+.biz-dash-delta.is-good {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.biz-dash-delta.is-bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.biz-dash-delta.is-flat {
+  background: var(--bg-soft);
+  color: var(--text-muted);
+}
+
+.biz-dash-target {
+  display: grid;
+  gap: var(--space-1);
+  inline-size: 100%;
+}
+
+.biz-dash-target-label,
+.biz-dash-number-sub {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-dash-bar-track {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.45rem;
+  border-radius: var(--r-1);
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.biz-dash-bar-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--r-1);
+  background: var(--accent);
+}
+
+/* ── 2. Chart widget ──────────────────────────────────────────────────────────────────────── */
+
+.biz-dash-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.biz-dash-chart-canvas {
+  flex: 1 1 auto;
+  inline-size: 100%;
+  min-block-size: 6rem;
+}
+
+.biz-dash-undated-note {
+  align-self: flex-start;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-dash-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── 3. Table widget ──────────────────────────────────────────────────────────────────────── */
+
+.biz-dash-table-wrap {
+  overflow: auto;
+  inline-size: 100%;
+}
+
+.biz-dash-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+}
+
+.biz-dash-table th,
+.biz-dash-table td {
+  padding: var(--space-2);
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-table thead th {
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: var(--fs-caption);
+}
+
+.biz-dash-th-btn,
+.biz-dash-row-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-row-link {
+  color: var(--text-strong);
+  font-weight: 500;
+}
+
+.biz-dash-row-link:hover,
+.biz-dash-th-btn:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.biz-dash-more-note {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+}
+
+.biz-dash-more-btn {
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--accent-text, var(--text-muted));
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.biz-dash-more-btn:hover {
+  background: var(--bg-soft);
+  text-decoration: underline;
+}
+
+/* ── 4. Task list widget ──────────────────────────────────────────────────────────────────── */
+
+.biz-dash-list-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.biz-dash-task-list,
+.biz-dash-progress-list,
+.biz-dash-workload-list,
+.biz-dash-upcoming-list,
+.biz-dash-recent-list,
+.biz-dash-drill-list,
+.biz-dash-timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.biz-dash-task-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.biz-dash-task-row:hover {
+  background: var(--bg-hover);
+}
+
+.biz-dash-check {
+  margin-block-start: var(--space-0);
+  accent-color: var(--accent);
+}
+
+.biz-dash-check-btn {
+  flex: none;
+}
+
+.biz-dash-owner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.biz-dash-face {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  background: var(--bg-hover);
+  color: var(--text-strong);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  flex: none;
+}
+
+.biz-dash-face.green,
+.biz-dash-avatar.green {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.biz-dash-face.blue,
+.biz-dash-avatar.blue {
+  background: color-mix(in srgb, var(--tone-meet) 16%, transparent);
+  color: var(--tone-meet);
+}
+
+.biz-dash-face.slate,
+.biz-dash-avatar.slate {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.biz-dash-task-open {
+  display: grid;
+  gap: var(--space-0);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-task-title {
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+.biz-dash-task-row.is-done .biz-dash-task-title,
+.biz-dash-drill-title.is-done {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.biz-dash-task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-dash-late-tag,
+.biz-dash-late-pill {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.biz-dash-late-pill {
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  background: var(--danger-soft);
+  font-size: var(--fs-xs);
+}
+
+/* ── 5. Board widget ──────────────────────────────────────────────────────────────────────── */
+
+.biz-dash-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.biz-dash-board-col {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+}
+
+.biz-dash-board-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.biz-dash-count-badge {
+  padding: var(--space-0) var(--space-1);
+  border-radius: var(--r-1);
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.biz-dash-board-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.biz-dash-board-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+}
+
+.biz-dash-board-card-open {
+  display: grid;
+  gap: var(--space-0);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  text-align: start;
+  font-size: var(--fs-small);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-board-card-open small {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.biz-dash-board-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.biz-dash-mini-btn {
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.biz-dash-mini-btn:hover {
+  background: var(--bg-hover);
+}
+
+.biz-dash-board-select {
+  inline-size: 100%;
+  font-size: var(--fs-xs);
+  padding: var(--space-0) var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+  color: var(--text);
+}
+
+/* ── 6. Calendar widget ───────────────────────────────────────────────────────────────────── */
+
+.biz-dash-cal {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.biz-dash-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.biz-dash-cal-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.biz-dash-cal-grid {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.biz-dash-cal-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.biz-dash-cal-row.is-head span {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.biz-dash-cal-cell {
+  min-block-size: 3.5rem;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+}
+
+.biz-dash-cal-cell.is-out {
+  opacity: 0.55;
+}
+
+.biz-dash-cal-cell.is-today {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+}
+
+.biz-dash-cal-cell[data-busy='1']:not(.is-today) {
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-soft));
+}
+
+.biz-dash-cal-cell[data-busy='2']:not(.is-today) {
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-soft));
+}
+
+.biz-dash-cal-cell[data-busy='3']:not(.is-today) {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-soft));
+  border-color: var(--accent-line);
+}
+
+.biz-dash-cal-cell-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.biz-dash-cal-num {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.biz-dash-cal-count {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+}
+
+.biz-dash-cal-item,
+.biz-dash-cal-more {
+  padding: var(--space-0) var(--space-1);
+  border: 0;
+  border-radius: var(--r-1);
+  background: var(--bg-raised);
+  color: var(--text-strong);
+  font-size: var(--fs-xs);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-cal-more {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+/* ── 7. Timeline widget ───────────────────────────────────────────────────────────────────── */
+
+.biz-dash-timeline {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.biz-dash-timeline-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  border-block-end: 1px solid var(--border);
+  padding-block-end: var(--space-1);
+}
+
+.biz-dash-timeline-row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.biz-dash-timeline-label {
+  display: grid;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font-size: var(--fs-small);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-timeline-label small {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.biz-dash-timeline-track {
+  position: relative;
+  block-size: 1.25rem;
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+}
+
+.biz-dash-timeline-today {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 2px;
+  background: var(--danger);
+}
+
+.biz-dash-timeline-bar {
+  position: absolute;
+  inset-block: var(--space-0);
+  border: 0;
+  border-radius: var(--r-1);
+  background: var(--accent);
+  cursor: pointer;
+}
+
+.biz-dash-timeline-bar:hover {
+  background: var(--accent-strong);
+}
+
+/* ── 8 & 9. Progress and People workload widgets ──────────────────────────────────────────── */
+
+.biz-dash-progress-row {
+  display: grid;
+  gap: var(--space-1);
+  inline-size: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text-strong);
+  text-align: start;
+  cursor: pointer;
+}
+
+.biz-dash-rings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.biz-dash-rings.is-single {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+}
+
+.biz-dash-ring-card {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  color: var(--text-strong);
+  text-align: center;
+  cursor: pointer;
+}
+
+.biz-dash-rings.is-single .biz-dash-ring-card {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  inline-size: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: transparent;
+  text-align: start;
+}
+
+.biz-dash-ring-card:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.biz-dash-rings.is-single .biz-dash-ring-card:hover {
+  background: var(--bg-soft);
+}
+
+.biz-dash-ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 4rem;
+  block-size: 4rem;
+  flex: none;
+}
+
+.biz-dash-ring svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.biz-dash-ring-track {
+  fill: none;
+  stroke: var(--bg-hover);
+  stroke-width: 5.5;
+}
+
+.biz-dash-ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 5.5;
+  stroke-linecap: round;
+}
+
+.biz-dash-ring-val,
+.biz-dash-ring-pct {
+  position: absolute;
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.biz-dash-ring-info {
+  display: grid;
+  gap: var(--space-0);
+  min-inline-size: 0;
+}
+
+.biz-dash-ring-info strong {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.biz-dash-ring-info small {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.biz-dash-ring-label {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-ring-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Countdown, Goal, Heading and Divider widgets ─────────────────────────────────────────── */
+
+.biz-dash-countdown {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+}
+
+.biz-dash-countdown-main {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.biz-dash-countdown-num,
+.biz-dash-countdown-val {
+  font-size: var(--fs-page);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  color: var(--text-strong);
+}
+
+.biz-dash-countdown.is-past .biz-dash-countdown-num,
+.biz-dash-countdown.is-past .biz-dash-countdown-val,
+.biz-dash-countdown.is-late .biz-dash-countdown-val {
+  color: var(--danger);
+}
+
+.biz-dash-countdown.is-today .biz-dash-countdown-num,
+.biz-dash-countdown.is-today .biz-dash-countdown-val {
+  color: var(--accent-text);
+}
+
+.biz-dash-countdown-unit {
+  font-size: var(--fs-small);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.biz-dash-countdown-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-dash-countdown-label {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.biz-dash-goal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text-strong);
+  cursor: pointer;
+}
+
+.biz-dash-goal:hover {
+  background: var(--bg-soft);
+}
+
+.biz-dash-goal-arc {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  inline-size: 9.5rem;
+  block-size: 5.25rem;
+}
+
+.biz-dash-goal-arc svg {
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.biz-dash-goal-track {
+  fill: none;
+  stroke: var(--bg-hover);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.biz-dash-goal-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.biz-dash-goal-pct {
+  position: absolute;
+  inset-block-end: var(--space-1);
+  font-size: var(--fs-section);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.biz-dash-goal-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.biz-dash-goal-val {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.biz-dash-heading-body {
+  display: grid;
+  gap: var(--space-0);
+}
+
+.biz-dash-heading-title {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 650;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-heading-sub {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-divider-line {
+  inline-size: 100%;
+  margin: 0;
+  border: 0;
+  border-block-start: 1px solid var(--border);
+}
+
+.biz-dash-workload-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.biz-dash-wl-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.biz-dash-wl-dot {
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  border-radius: var(--r-1);
+}
+
+.biz-dash-wl-dot.is-late {
+  background: var(--danger);
+}
+
+.biz-dash-wl-dot.is-week {
+  background: var(--accent);
+}
+
+.biz-dash-wl-dot.is-later {
+  background: var(--border-strong);
+}
+
+.biz-dash-workload-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text-strong);
+  text-align: start;
+  cursor: pointer;
+}
+
+.biz-dash-avatar {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text, var(--text-strong));
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  text-transform: uppercase;
+  flex: none;
+}
+
+.biz-dash-avatar.is-unassigned {
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}
+
+.biz-dash-workload-main {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.biz-dash-progress-row:hover,
+.biz-dash-workload-row:hover {
+  background: var(--bg-hover);
+}
+
+.biz-dash-progress-head,
+.biz-dash-workload-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--fs-small);
+}
+
+.biz-dash-workload-counts {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.biz-dash-workload-total {
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.biz-dash-workload-bar {
+  display: flex;
+  inline-size: 100%;
+  block-size: 0.5rem;
+  border-radius: var(--r-1);
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.biz-dash-workload-late {
+  background: var(--danger);
+}
+
+.biz-dash-workload-week {
+  background: var(--accent);
+}
+
+.biz-dash-workload-later {
+  background: var(--border-strong);
+}
+
+/* ── 10 & 11. Upcoming dates and Recent changes ───────────────────────────────────────────── */
+
+.biz-dash-upcoming-row,
+.biz-dash-recent-row {
+  display: grid;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text-strong);
+  text-align: start;
+  cursor: pointer;
+}
+
+.biz-dash-upcoming-row {
+  grid-template-columns: minmax(5rem, auto) minmax(0, 1fr) auto;
+}
+
+.biz-dash-recent-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.biz-dash-upcoming-row:hover,
+.biz-dash-recent-row:hover {
+  background: var(--bg-hover);
+}
+
+.biz-dash-date-badge {
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.biz-dash-date-badge.is-late {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.biz-dash-upcoming-info,
+.biz-dash-recent-main {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-upcoming-info strong,
+.biz-dash-recent-main strong {
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+.biz-dash-date-badge { justify-self: start; }
+
+/* Rows in a card part with one hairline, never a box each. */
+:is(.biz-dash-task-list, .biz-dash-progress-list, .biz-dash-workload-list, .biz-dash-upcoming-list, .biz-dash-recent-list) { gap: 0; }
+:is(.biz-dash-task-list, .biz-dash-progress-list, .biz-dash-workload-list, .biz-dash-upcoming-list, .biz-dash-recent-list) > li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.biz-dash-seg .chip[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-strong);
+}
+
+.biz-dash-upcoming-info small,
+.biz-dash-recent-main small,
+.biz-dash-recent-date {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+/* ── 12–16. Text, Note, Picture, Buttons, Quick capture ───────────────────────────────────── */
+
+.biz-dash-md {
+  font-size: var(--fs-small);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-md-edit {
+  inline-size: 100%;
+  min-block-size: 8rem;
+  flex: 1 1 auto;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  resize: vertical;
+}
+
+.biz-dash-note-wrap {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.biz-dash-note-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-dash-picture {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.biz-dash-picture img {
+  inline-size: 100%;
+  max-block-size: 18rem;
+  flex: 1 1 auto;
+  border-radius: var(--r-2);
+}
+
+.biz-dash-picture img.is-contain {
+  object-fit: contain;
+}
+
+.biz-dash-picture img.is-cover {
+  object-fit: cover;
+}
+
+.biz-dash-picture figcaption {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-dash-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.biz-dash-capture {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.biz-dash-capture-top {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.biz-dash-capture-top .select {
+  inline-size: auto;
+  min-inline-size: 7rem;
+  max-inline-size: 15rem;
+  flex: 0 1 auto;
+}
+
+.biz-dash-capture-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.biz-dash-capture-row .input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.biz-dash-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* ── Drill-down drawer (native <dialog>) ──────────────────────────────────────────────────── */
+
+.biz-dash-drawer {
+  margin: 0 0 0 auto;
+  padding: 0;
+  inline-size: min(32rem, 94vw);
+  max-inline-size: 94vw;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: var(--e-3);
+}
+
+.biz-dash-drawer::backdrop {
+  background: var(--overlay);
+}
+
+.biz-dash-drawer-inner {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+}
+
+.biz-dash-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-block-end: 1px solid var(--border);
+}
+
+.biz-dash-drawer-head h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-drawer-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.biz-dash-drawer-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: var(--space-4);
+}
+
+.biz-dash-drill-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+}
+
+.biz-dash-drill-row:not(:has(.biz-dash-check, .biz-dash-check-btn)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.biz-dash-drill-open {
+  display: grid;
+  gap: var(--space-0);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-drill-title {
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+.biz-dash-drill-sub,
+.biz-dash-drill-sources {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+/* ── Widget editor dialog ─────────────────────────────────────────────────────────────────── */
+
+.biz-dash-editor {
+  padding: 0;
+  inline-size: min(68rem, 94vw);
+  max-inline-size: 94vw;
+  max-block-size: 88dvh;
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: var(--e-3);
+}
+
+.biz-dash-editor::backdrop {
+  background: var(--overlay);
+}
+
+.biz-dash-editor-shell {
+  display: flex;
+  flex-direction: column;
+  max-block-size: 88dvh;
+}
+
+.biz-dash-editor-head,
+.biz-dash-editor-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-block-end: 1px solid var(--border);
+}
+
+.biz-dash-editor-foot {
+  justify-content: flex-end;
+  border-block-end: 0;
+  border-block-start: 1px solid var(--border);
+}
+
+.biz-dash-editor-head h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+  color: var(--text-strong);
+}
+
+.biz-dash-editor-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(18rem, 0.95fr);
+  gap: var(--space-4);
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+.biz-dash-editor-form {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.biz-dash-ed-section {
+  display: grid;
+  gap: var(--space-2);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.biz-dash-ed-section h3,
+.biz-dash-ed-section legend {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.biz-dash-ed-rowhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.biz-dash-kind-groups {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.biz-dash-kind-group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.biz-dash-kind-group-title {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.biz-dash-kind-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  gap: var(--space-2);
+}
+
+.biz-dash-kind-btn {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  color: var(--text-strong);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.biz-dash-kind-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.biz-dash-kind-thumb {
+  flex: none;
+  inline-size: 3.5rem;
+  block-size: 1.9rem;
+  padding: var(--space-0);
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+}
+
+.biz-dash-kind-copy {
+  display: grid;
+  gap: var(--space-0);
+  min-inline-size: 0;
+}
+
+.biz-dash-kind-btn strong {
+  font-size: var(--fs-small);
+}
+
+.biz-dash-kind-btn small {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.biz-dash-kind-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+}
+
+.biz-dash-kind-btn.is-active .biz-dash-kind-thumb {
+  border-color: var(--accent-line);
+}
+
+.biz-dash-field {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-dash-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.biz-dash-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.biz-dash-filter-edit,
+.biz-dash-btn-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.biz-dash-col-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.biz-dash-toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-small);
+  color: var(--text);
+}
+
+.biz-dash-editor-preview {
+  position: sticky;
+  inset-block-start: 0;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.biz-dash-preview-label {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.biz-dash-preview-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg);
+  min-block-size: 16rem;
+}
+
+/* ── Dashboards gallery page & miniature previews ─────────────────────────────────────────── */
+
+.biz-dash-lib-controls {
+  margin-block-end: var(--space-4);
+}
+
+.biz-dash-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  gap: var(--space-4);
+  margin-block-end: var(--space-6);
+}
+
+.biz-dash-gallery.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container dashboard (min-width: 52rem) {
+  .biz-dash-gallery.is-single .biz-dash-card {
+    display: grid;
+    grid-template-columns: minmax(22rem, 1.45fr) minmax(18rem, 1fr);
+    align-items: stretch;
+  }
+
+  .biz-dash-gallery.is-single .biz-dash-card-preview {
+    block-size: auto;
+    min-block-size: 13rem;
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--border);
+  }
+
+  .biz-dash-gallery.is-single .biz-dash-card-body {
+    align-content: center;
+    padding: var(--space-5);
+  }
+}
+
+.biz-dash-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  box-shadow: none;
+  overflow: hidden;
+  transition: border-color 140ms ease;
+}
+
+.biz-dash-card:hover {
+  border-color: var(--border-strong);
+}
+
+.biz-dash-card.is-pinned {
+  border-color: var(--accent-line);
+}
+
+.biz-dash-card-preview,
+.biz-dash-card-preview-btn {
+  display: block;
+  inline-size: 100%;
+  block-size: 11.5rem;
+  padding: var(--space-3);
+  border: 0;
+  border-block-end: 1px solid var(--border);
+  background: var(--bg-soft);
+  text-align: start;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.biz-dash-card-preview:hover,
+.biz-dash-card-preview-btn:hover {
+  background: var(--bg-hover);
+}
+
+.biz-dash-mini-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.biz-dash-mini-band {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-block-size: 0;
+}
+
+.biz-dash-mini-band.is-top,
+.biz-dash-mini-band-num {
+  flex: none;
+}
+
+.biz-dash-mini-band.is-body,
+.biz-dash-mini-band-main {
+  flex: 1 1 auto;
+  align-items: stretch;
+}
+
+.biz-dash-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--mini-rows, 6), minmax(0, 1fr));
+  gap: var(--space-1);
+  block-size: 100%;
+}
+
+.biz-dash-mini-tile {
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  overflow: hidden;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.biz-dash-mini-tile:is(.kind-number, .kind-goal, .kind-countdown) {
+  justify-content: space-between;
+}
+
+/* A row that does not fit whole wraps out of sight, so no line is ever cut through the middle. */
+.biz-dash-mini-items {
+  display: flex;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  flex: 1 1 0;
+  min-block-size: 0;
+  gap: var(--space-1);
+  margin-block-start: var(--space-0);
+  overflow: hidden;
+}
+
+.biz-dash-mini-items > * {
+  inline-size: 100%;
+}
+
+.biz-dash-mini-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  line-height: 1.25;
+  min-inline-size: 0;
+}
+
+.biz-dash-mini-dot {
+  inline-size: 0.35rem;
+  block-size: 0.35rem;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.65;
+  flex: none;
+}
+
+.biz-dash-mini-item-text {
+  min-inline-size: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.biz-dash-mini-num-tile {
+  padding: var(--space-1) var(--space-2);
+  gap: var(--space-0);
+}
+
+.biz-dash-mini-tile.is-example {
+  border-style: dashed;
+  background: var(--bg-raised);
+}
+
+.biz-dash-mini-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.biz-dash-mini-title {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+.biz-dash-mini-val {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  line-height: 1.15;
+}
+
+.biz-dash-mini-val.is-example {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.biz-dash-mini-count {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  flex: none;
+}
+
+.biz-dash-mini-svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 2.4rem;
+  color: var(--accent);
+}
+
+.biz-dash-mini-svg.is-muted {
+  color: var(--border-strong);
+}
+
+.biz-dash-mini-area {
+  fill: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.biz-dash-mini-ring-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+}
+
+.biz-dash-mini-ring-wrap svg {
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  transform: rotate(-90deg);
+}
+
+.biz-dash-mini-ring-track {
+  fill: none;
+  stroke: var(--bg-hover);
+  stroke-width: 4;
+}
+
+.biz-dash-mini-ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.biz-dash-mini-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+  flex: 1 1 auto;
+}
+
+.biz-dash-mini-col,
+.biz-dash-mini-col-b {
+  display: grid;
+  align-content: start;
+  gap: var(--space-0);
+  padding: var(--space-1);
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+}
+
+.biz-dash-mini-card {
+  display: block;
+  block-size: 0.35rem;
+  border-radius: var(--r-1);
+  background: var(--border-strong);
+}
+
+.biz-dash-mini-cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-0);
+  flex: 1 1 auto;
+}
+
+.biz-dash-mini-cal-dot {
+  block-size: 0.45rem;
+  border-radius: var(--r-1);
+  background: var(--bg-hover);
+}
+
+.biz-dash-mini-cal-dot.is-busy {
+  background: var(--accent);
+  opacity: 0.7;
+}
+
+.biz-dash-mini-timeline {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  align-content: center;
+}
+
+.biz-dash-mini-tbar {
+  display: block;
+  block-size: 0.35rem;
+  border-radius: var(--r-1);
+  background: var(--accent);
+  opacity: 0.75;
+}
+
+.biz-dash-mini-setup,
+.biz-dash-mini-kind {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.biz-dash-mini-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-0);
+  flex: 1 1 auto;
+  min-block-size: 1.25rem;
+}
+
+.biz-dash-mini-bar {
+  flex: 1 1 0;
+  border-radius: var(--r-1);
+  background: var(--accent);
+  opacity: 0.85;
+}
+
+.biz-dash-mini-bar.is-empty {
+  background: var(--border-strong);
+  opacity: 0.55;
+}
+
+.biz-dash-mini-lines {
+  display: grid;
+  gap: var(--space-0);
+}
+
+.biz-dash-mini-track {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.3rem;
+  border-radius: var(--r-1);
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.biz-dash-mini-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--r-1);
+  background: var(--accent);
+}
+
+.biz-dash-mini-fill.is-empty {
+  background: var(--border-strong);
+}
+
+.biz-dash-mini-line {
+  display: block;
+  block-size: 0.25rem;
+  border-radius: var(--r-1);
+  background: var(--border);
+}
+
+.biz-dash-mini-line.is-w1 {
+  inline-size: 82%;
+}
+
+.biz-dash-mini-line.is-w2 {
+  inline-size: 58%;
+}
+
+.biz-dash-mini-pills {
+  display: flex;
+  gap: var(--space-0);
+}
+
+.biz-dash-mini-pill {
+  inline-size: 1.5rem;
+  block-size: 0.45rem;
+  border-radius: var(--r-1);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+
+.biz-dash-mini-input {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+}
+
+.biz-dash-mini-empty {
+  display: grid;
+  place-items: center;
+  block-size: 100%;
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-dash-card-body {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.biz-dash-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.biz-dash-card-head h2 {
+  margin: 0;
+  font-size: var(--fs-card);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-card-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.biz-dash-badge {
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.biz-dash-badge.is-accent {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.biz-dash-card-meta {
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.biz-dash-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+}
+
+.biz-dash-card-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* ── Templates gallery (flat hairline cards with live DashMiniPreview, one accent only) ──── */
+
+.biz-dash-templates {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.biz-dash-section-head h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+  color: var(--text-strong);
+}
+
+.biz-dash-section-head p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.biz-dash-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(22rem, 18%)), 1fr));
+  gap: var(--space-4);
+}
+
+.biz-dash-tpl-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: none;
+  text-align: start;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.biz-dash-tpl-card:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  background: var(--bg-soft);
+}
+
+.biz-dash-tpl-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.biz-dash-tpl-card:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.biz-dash-tpl-card.is-own {
+  border-style: dashed;
+}
+
+.biz-dash-tpl-preview {
+  display: block;
+  inline-size: 100%;
+  block-size: 11rem;
+  padding: var(--space-3);
+  background: var(--bg-soft);
+  border-block-end: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.biz-dash-tpl-preview.is-blank {
+  display: grid;
+  place-items: center;
+}
+
+.biz-dash-tpl-blank-plus {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-2);
+  color: var(--text-muted);
+}
+
+.biz-dash-tpl-copy {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+}
+
+.biz-dash-tpl-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.biz-dash-tpl-title {
+  font-size: var(--fs-card);
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-tpl-tag {
+  flex: none;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.biz-dash-tpl-words {
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.biz-dash-tpl-needs {
+  margin-block-start: var(--space-1);
+  font-size: var(--fs-caption);
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+/* ── Gentle dashboard studio builder ──────────────────────────────────────────────────────── */
+
+.biz-dash-studio {
+  padding: 0;
+  inline-size: min(72rem, 94vw);
+  max-inline-size: 94vw;
+  max-block-size: 88dvh;
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: var(--e-3);
+}
+
+.biz-dash-studio::backdrop {
+  background: var(--overlay);
+}
+
+.biz-dash-studio-head,
+.biz-dash-studio-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-block-end: 1px solid var(--border);
+}
+
+.biz-dash-studio-foot {
+  justify-content: flex-end;
+  border-block-end: 0;
+  border-block-start: 1px solid var(--border);
+}
+
+.biz-dash-studio-head h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+  color: var(--text-strong);
+}
+
+.biz-dash-studio-sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.biz-dash-studio-body {
+  display: grid;
+  grid-template-columns: minmax(14rem, 18rem) minmax(0, 1.3fr) minmax(15rem, 20rem);
+  gap: var(--space-4);
+  padding: var(--space-4);
+  overflow: auto;
+  max-block-size: 65dvh;
+}
+
+.biz-dash-studio-goals {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+}
+
+.biz-dash-goal-btn,
+.biz-dash-pick-card {
+  display: grid;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  color: var(--text-strong);
+  text-align: start;
+  cursor: pointer;
+}
+
+.biz-dash-goal-btn {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.biz-dash-pick-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.biz-dash-goal-btn small,
+.biz-dash-pick-card small {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  margin-block-start: var(--space-0);
+}
+
+.biz-dash-goal-btn.is-active,
+.biz-dash-pick-card.is-active {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+}
+
+.biz-dash-studio-tpls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--space-2);
+}
+
+.biz-dash-studio-list,
+.biz-dash-studio-side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.biz-dash-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.biz-dash-check-list label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  cursor: pointer;
+}
+
+.biz-dash-studio-mini {
+  block-size: 13rem;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-soft);
+}
+
+/* ── Full-screen show mode ────────────────────────────────────────────────────────────────── */
+
+.biz-dash-page.is-show-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--bg);
+  overflow: auto;
+}
+
+.nv-page-head.nv-page-head.biz-dash-show-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4) 0;
+  border-block-end: 1px solid var(--border);
+}
+
+.nv-page-head.biz-dash-show-bar > .nv-page-actions {
+  padding-top: 0;
+}
+
+.nv-page-head.biz-dash-show-bar .nv-page-count {
+  font-size: var(--fs-small);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.biz-dash-live-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.biz-dash-live-dot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.biz-dash-show-stamp {
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.biz-dash-show-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.biz-dash-show-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+/* ── Responsive stacking for narrow panes ─────────────────────────────────────────────────── */
+
+@container dashboard (max-width: 64rem) {
+  .biz-dash-stage.has-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .biz-dash-inspector {
+    position: static;
+    max-block-size: none;
+  }
+}
+
+@container dashboard (max-width: 54rem) {
+  .biz-dash-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: auto;
+  }
+
+  .biz-dash-widget {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .biz-dash-widget:is(.kind-number, .kind-goal, .kind-countdown) {
+    grid-column: span 1;
+  }
+
+  .biz-dash-timeline-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 58rem) {
+  .biz-dash-editor-body,
+  .biz-dash-studio-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Popover menu motion & reduced motion ─────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: no-preference) {
+  .biz-dash-more-menu {
+    opacity: 0;
+    translate: 0 -0.25rem;
+    transition: opacity, translate, display, overlay;
+    transition-duration: 0.14s;
+    transition-behavior: allow-discrete;
+  }
+
+  .biz-dash-more-menu:popover-open {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: 0.1s;
+    @starting-style {
+      opacity: 0;
+      translate: 0 -0.25rem;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .biz-dash-widget,
+  .biz-dash-tpl-card {
+    transition: none;
+  }
+}
+
+/* ── Print and PDF export (designed clean A4/landscape report) ────────────────────────────── */
+
+@page {
+  margin: 14mm;
+}
+
+@media print {
+  .biz-dash-filters,
+  .biz-dash-toolbar,
+  .biz-dash-edit-hint,
+  .biz-dash-w-actions,
+  .biz-dash-w-resize,
+  .biz-dash-show-controls,
+  .biz-dash-inspector {
+    display: none;
+  }
+
+  .biz-dash-page {
+    background: var(--bg);
+  }
+
+  .biz-dash-shell {
+    padding: 0;
+  }
+
+  .biz-dash-grid {
+    gap: var(--space-3);
+    grid-auto-rows: auto;
+  }
+
+  .biz-dash-widget {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none;
+    border-color: var(--border-strong);
+  }
+}

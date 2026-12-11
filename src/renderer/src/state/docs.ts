@@ -8,6 +8,7 @@
 // go into a conflict copy beside it, and the editor says so with both on hand. A file gone since it was read is never
 // recreated behind the person's back. A save that fails (disk full, a lock) keeps the words here and tries again.
 
+import { liveDocs, liveOrigin } from './biz-live';
 import { useSyncExternalStore } from 'react';
 import { readProps } from '../../../shared/frontmatter';
 import { isPrivatePath } from '../../../shared/private';
@@ -150,7 +151,7 @@ async function mergeOnDisk(doc: Doc, at: string, text: string, prev: string, by?
   } catch {
     return null;
   }
-  const merged = mergeEdits(prev, text, fresh.text);
+  const merged = await liveDocs.recognises(at, text, fresh.text) ? text : mergeEdits(prev, text, fresh.text);
   if (merged === null) return null;
   // The retry is the same save: the same credit, and an import still syncs nothing back (3.1 round 5).
   const r = await writeDoc(at, merged, fresh.version, by, imported, true);
@@ -194,6 +195,7 @@ export const docs = {
         doc = await pending;
       }
     }
+    if (!doc.refs) holdLive(doc);
     doc.refs++;
     return doc.text;
   },
@@ -205,7 +207,8 @@ export const docs = {
     if (doc.refs === 0) {
       void this.flush(doc.path).then(() => {
         const at = doc.path;
-        if (doc.refs === 0 && open.get(at) === doc && doc.text === doc.disk && !doc.saving && doc.conflict === undefined && !doc.missing) {
+        if (!doc.refs) liveDocs.close(at);
+        if (doc.refs === 0 && open.get(at) === doc && (doc.text === doc.disk || liveDocs.readonly(at)) && !doc.saving && doc.conflict === undefined && !doc.missing) {
           clearTimeout(doc.retry);
           clearTimeout(doc.timer);
           doc.listeners.clear();
@@ -242,12 +245,15 @@ export const docs = {
       console.warn(`Ironleaf: a change to “${shortName(path)}” arrived after it was closed here.`);
       return;
     }
-    if (doc.text === text) return;
+    if (doc.text === text || (origin !== liveOrigin && liveDocs.readonly(doc.path))) return;
     const prev = doc.text;
     doc.text = text;
+    const liveViewOnly = origin === liveOrigin && liveDocs.readonly(doc.path);
+    if (origin !== liveOrigin) liveDocs.edit(doc.path, prev, text);
     for (const fn of doc.listeners) fn(text, origin);
     textChanged(doc.path, text, 'edit', prev);
     clearTimeout(doc.timer);
+    if (liveViewOnly) return;
     // New typing supersedes a failing save's scheduled retry; the attempts start over with this save.
     clearTimeout(doc.retry);
     doc.retry = undefined;
@@ -289,6 +295,7 @@ export const docs = {
     const doc = docOf(path);
     if (!doc) return null;
     clearTimeout(doc.timer);
+    await liveDocs.settle(doc.path);
     // One save at a time per document (3.1 saves, 9 Dec 2026): wait for the one under way, and look again after it,
     // since another waiter may have started the next one meanwhile. Before, two waiters both went on after one wait
     // and wrote the same words twice on the same base: the second came back a conflict (an identical copy beside the
@@ -297,7 +304,7 @@ export const docs = {
     // Let go meanwhile (another vault, a delete): nothing to save here any more.
     if (open.get(doc.path) !== doc) return null;
     // A conflict or a missing file waits for the person's choice (their words are already kept); never auto-saved over.
-    if (doc.conflict !== undefined || doc.missing) return null;
+    if (doc.conflict !== undefined || doc.missing || liveDocs.readonly(doc.path)) return null;
     if (doc.text === doc.disk) {
       doc.by = undefined;
       return null;
@@ -498,6 +505,7 @@ export const docs = {
     if (!doc) return 'saved';
     if (doc.conflict !== undefined) return 'conflict';
     if (doc.error || doc.missing) return 'error';
+    if (liveDocs.readonly(path)) return 'saved';
     return doc.saving || doc.text !== doc.disk ? 'saving' : 'saved';
   },
 
@@ -527,6 +535,7 @@ export const docs = {
       doc.text = next.text;
       doc.disk = next.text;
       doc.base = next.version;
+      liveDocs.edit(path, prev, next.text);
       for (const fn of doc.listeners) fn(next.text, 'disk');
       textChanged(path, next.text, 'disk', prev);
     }
@@ -541,6 +550,7 @@ export const docs = {
       const next = path === from || path.startsWith(`${from}/`) ? moveFile(path) : null;
       if (!next) continue;
       open.delete(path);
+      liveDocs.close(path);
       doc.path = next;
       movedTo.set(path, next);
       movedTo.delete(next);
@@ -550,6 +560,7 @@ export const docs = {
         if (copy !== doc.conflict) doc.conflict = copy;
       }
       open.set(next, doc);
+      if (doc.refs) holdLive(doc);
       // Typing that arrived while the move was under way (20 Nov 2026 audit): its save was due at the old path, where
       // the file no longer is (a "moved elsewhere" that was this very move). It goes to the new path now; the words
       // were never lost, only not saved until the next keystroke.
@@ -620,6 +631,7 @@ export const docs = {
   async reset(): Promise<void> {
     await this.flush();
     for (const doc of open.values()) {
+      liveDocs.close(doc.path);
       clearTimeout(doc.timer);
       clearTimeout(doc.retry);
     }
@@ -632,6 +644,7 @@ export const docs = {
   },
 
   forget(path: string): void {
+    liveDocs.close(path);
     const doc = open.get(path);
     if (doc) {
       clearTimeout(doc.timer);
@@ -667,4 +680,11 @@ export function useDocNotice(path: string | undefined): DocNotice | null {
     (fn) => docs.onSaveState(fn),
     () => (path ? docs.notice(path) : null),
   );
+}
+
+function holdLive(doc: Doc): void {
+  const path = doc.path;
+  liveDocs.hold(path, () => doc.text, (text) => {
+    if (open.get(path) === doc && !doc.missing && doc.conflict === undefined) docs.update(path, text, liveOrigin);
+  });
 }

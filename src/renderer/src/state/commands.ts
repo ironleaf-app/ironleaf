@@ -2,6 +2,7 @@
 // Keys), and the menus all run the same commands.
 
 import { popOut } from '../lib/popout';
+import { clearChat, draftInChat } from './chat';
 import { markNow, startVoice, voiceLive } from './voiceNote'; // wave C
 import { isDocPath } from '../lib/docPath';
 import { resolveNote } from '../lib/resolve';
@@ -43,6 +44,7 @@ import { docs } from './docs';
 import { openTaskDialog } from './taskDialogs';
 import { editorFor, getWorkspace, setWorkspace } from './layout';
 import { openModal, requestSearch } from './modals';
+import { openBizSetup } from './bizSetups';
 import { openModule } from './modules';
 import { getState, loadNotes, prefs, savePrefs, showError, toast } from './store';
 import * as W from './workspace';
@@ -64,6 +66,8 @@ export interface CommandContext {
 export interface Command {
   id: string;
   name: string;
+  /** Extra search words matched in Ctrl+K without cluttering the command's label. */
+  keywords?: string;
   /** An alias of another command (8 Nov 2026, the quiet More): it still runs by its id and its keys still fire,
    *  but the browsing lists (search, Settings › Keys, Settings search, Ctrl+K with nothing typed) show the
    *  named command once instead. Ctrl+K with words typed matches it by its own name (t21: search finding the
@@ -313,6 +317,11 @@ export const COMMANDS: Command[] = [
   { id: 'templates', name: 'Open the Templates page', icon: 'template', run: () => openTemplates(currentProject()) },
   // Starter templates (8.8, src/shared/starter-templates.ts): ten one-click starts, each in a folder the person names.
   { id: 'starter-template', name: 'Start from a template…', icon: 'template', when: () => getState().canEdit, run: () => openModal({ kind: 'starter-picker' }) },
+  // Business setups (setups, src/shared/biz-setups.ts): nine ready-made starts for a business, previewed first.
+  { id: 'business-setup', name: 'Set up for a business…', icon: 'briefcase', when: () => getState().canEdit, run: () => openBizSetup() },
+  // The word table's id for the same picker (setups, shared/find-words.ts): an alias of the command
+  // above, so Ctrl+K's "setup" names the picker even when the name match misses it.
+  { id: 'biz-setup', name: 'Set up for a business…', aliasOf: 'business-setup', icon: 'briefcase', when: () => getState().canEdit, run: () => openBizSetup() },
   // A project and a doc are kinds the New door offers (8 Nov 2026, the quiet More): the window and the
   // steps are the same ones, reached inline, so these are aliases of New note. Projects home and the Files
   // panel's Docs keep their own New buttons too.
@@ -329,6 +338,7 @@ export const COMMANDS: Command[] = [
     if (c.tab.path) await (await import('./docKind')).turnIntoProject(c.tab.path);
   } },
   { id: 'new-canvas', name: 'New canvas', icon: 'canvas', run: () => void A.newCanvas() },
+  { id: 'new-whiteboard', name: 'New whiteboard', keywords: 'whiteboard canvas board draw brainstorm diagram flowchart sticky', icon: 'canvas', when: () => getState().canEdit, run: () => void import('../views/canvas/whiteboard/newWhiteboard').then((m) => m.openNewWhiteboard()) },
   // Drawings (src/shared/drawing.ts; 21 Oct 2026, gap G23): freehand, shapes, arrows and labels.
   { id: 'new-drawing', name: 'New drawing', icon: 'pencil', when: () => getState().canEdit, run: () => void A.newDrawing() },
   // A Markdown file from anywhere on this PC, opened where it is (21 Oct 2026, gap G26).
@@ -341,7 +351,8 @@ export const COMMANDS: Command[] = [
   { id: 'new-view', name: 'New view of notes (table, cards, list, board or calendar)…', icon: 'views', when: () => getState().canEdit, run: () => void import('./savedViews').then((v) => v.newView()) },
   // One view command (8 Nov 2026, the quiet More): a view's layout is switched where it is shown, so the
   // layout's own commands are aliases of New view. Each still makes its layout straight away by its id.
-  { id: 'new-view-board', name: 'New board of notes…', aliasOf: 'new-view', icon: 'board', when: () => getState().canEdit, run: () => void import('./savedViews').then((v) => v.newView({ layout: 'board' })) },
+  { id: 'new-view-board', name: 'New board view of notes…', aliasOf: 'new-view', icon: 'board', when: () => getState().canEdit, run: () => void import('./savedViews').then((v) => v.newView({ layout: 'board' })) },
+  { id: 'new-board', name: 'New kanban board', icon: 'board', when: () => getState().canEdit, run: () => void import('./bizBoards').then((m) => m.newBoard()) },
   { id: 'new-view-calendar', name: 'New calendar of notes…', aliasOf: 'new-view', icon: 'calendar', when: () => getState().canEdit, run: () => void import('./savedViews').then((v) => v.newView({ layout: 'calendar' })) },
   { id: 'import-csv', name: 'Import CSV… (each row a note, with a table of them)', aliasOf: 'import', icon: 'table', when: () => getState().canEdit, run: () => void import('./importCsv').then((m) => m.importCsv()) },
   { id: 'new-view-cards', name: 'New cards of notes…', aliasOf: 'new-view', icon: 'grid', when: () => getState().canEdit, run: () => void import('./savedViews').then((v) => v.newView({ layout: 'cards' })) },
@@ -437,14 +448,26 @@ export const COMMANDS: Command[] = [
   { id: 'assets', name: 'Open your assets', icon: 'assets', run: () => A.openAssets() },
   { id: 'brand-kit', name: 'Open your brand kit', icon: 'palette', run: () => void import('../views/assets/insert').then((m) => m.openBrandKit()) },
   { id: 'insert-asset', name: 'Insert a picture or file from your assets', icon: 'assets', editor: true, run: (c) => c.view && c.path && void import('../views/assets/insert').then((m) => m.insertFromAssets(c.view!, c.path!)) },
-  { id: 'dictate', name: 'Dictate', icon: 'mic', editor: true, when: () => getState().canEdit && !!window.nv.dictation?.available && prefs().dictation, run: (c) => {
-    const editor = editorFor(c.tab.id);
-    if (!editor) return;
-    // Said by kind, never by matching words (9.2 uplift F8): phases stay quiet while notes and errors speak.
+  { id: 'dictate', name: 'Dictate', hotkey: 'Alt+Shift+D', icon: 'mic', when: () => getState().canEdit && !!window.nv.dictation?.available && prefs().dictation, run: (c) => {
     const onEvent = (e: DictateEvent) => {
       if (e.words && e.kind !== 'phase') toast(e.words);
     };
-    void import('../lib/dictation').then((d) => d.dictate(d.editorTarget(() => editor.view(), () => editor.focus()), undefined, undefined, { ...(c.tab.path && isPrivatePath(c.tab.path) ? { windowsOnly: true } : {}), onEvent }));
+    void import('../lib/dictation').then((d) => {
+      if (d.isDictating()) {
+        d.finishDictation();
+        return;
+      }
+      const editor = editorFor(c.tab.id);
+      const activeEl = document.activeElement as HTMLElement | null;
+      const inField = activeEl && (activeEl instanceof HTMLTextAreaElement || (activeEl instanceof HTMLInputElement && /^(text|search|email|url|tel|)$/i.test(activeEl.type)));
+      const found = inField ? d.activeDictationTarget() : editor ? { target: d.editorTarget(() => editor.view(), () => editor.focus(), c.tab.path ?? null), notePath: c.tab.path ?? null } : d.activeDictationTarget();
+      if (!found) {
+        toast('Click inside a note, task or text box to dictate there.');
+        return;
+      }
+      const priv = !!found.notePath && isPrivatePath(found.notePath);
+      void d.dictate(found.target, undefined, undefined, { ...(priv ? { windowsOnly: true } : {}), onEvent });
+    });
   } },
   { id: 'private-lock', name: 'Lock private notes', icon: 'lock', run: () => void import('./private').then((m) => m.lockPrivate()) },
   { id: 'local-graph', name: 'Show how this note connects', icon: 'localGraph', run: () => setPanel('right', 'local-graph') },
@@ -492,6 +515,7 @@ export const COMMANDS: Command[] = [
   // from the side panel itself, and 'tags' always means Manage tags. (A replacement id would need a shared
   // abilities-registry entry, outside this uplift's slice.)
   { id: 'chat', name: 'Chat with your notes', hotkey: 'Mod+Shift+L', icon: 'chat', run: () => setPanel('right', 'chat') },
+  { id: 'new-chat', name: 'New chat', icon: 'plus', run: () => { clearChat(); draftInChat(''); } },
   // Ironleaf Calm (20 Oct 2026): the chat starts closed; Ask on a page's header and these keys open or close it.
   { id: 'ask', name: 'Ask', hotkey: 'Mod+J', icon: 'chat', run: () => toggleChat() },
   { id: 'toggle-tabs', name: 'Show or hide tabs', icon: 'newTab', run: () => void savePrefs({ showTabs: !prefs().showTabs, tabsChosen: true }) },
@@ -502,6 +526,7 @@ export const COMMANDS: Command[] = [
   { id: 'related-notes', name: 'Show related notes', icon: 'link', note: true, run: () => goToNoteFoot() },
   // This note
   { id: 'toggle-mode', name: 'Switch between reading and editing', hotkey: 'Mod+E', icon: 'book', note: true, run: (c) => setMode(c.tab.id, (c.tab.mode ?? prefs().defaultMode) === 'reading' ? (prefs().defaultMode === 'reading' ? 'live' : prefs().defaultMode) : 'reading') },
+  { id: 'read-aloud', name: 'Read aloud (the selection, or the whole note)', icon: 'audio', note: true, run: (c) => void import('../lib/ironleafAi').then((r) => r.readAloudHere(c.path, c.view ?? null, c.path ? docs.text(c.path) : undefined)) },
   { id: 'focus-writing', name: 'Focus writing on or off', hotkey: 'Mod+Shift+Enter', icon: 'pencil', run: () => { const on = !prefs().focusWriting; void savePrefs({ focusWriting: on }); toast(on ? 'Focus writing on: the paragraph you write stays bright.' : 'Focus writing off.'); } },
   { id: 'toggle-source', name: 'Switch between Live Preview and Source', icon: 'code', note: true, run: (c) => setMode(c.tab.id, (c.tab.mode ?? prefs().defaultMode) === 'source' ? 'live' : 'source') },
   // Notes save themselves as you type; Ctrl+S saves straight away and says so (the status line is off by default).
@@ -595,6 +620,9 @@ export const COMMANDS: Command[] = [
   { id: 'table-align-right', name: 'Table: align the column right', icon: 'table', editor: true, run: ed((v) => tableCommand(v, 'align-right')) },
   { id: 'table-format', name: 'Table: line up the columns', icon: 'table', editor: true, run: ed((v) => tableCommand(v, 'format')) },
   // Ironleaf
+  { id: 'open-team', name: 'Open Team', keywords: 'team teams invite spaces members colleagues', icon: 'people', run: () => A.openTeam() },
+  { id: 'start-team', name: 'Start a team', keywords: 'team invite join share colleagues', icon: 'people', run: () => A.openTeam('start') },
+  { id: 'join-team', name: 'Join a team', keywords: 'team invite join share colleagues', icon: 'people', run: () => A.openTeam('join') },
   { id: 'settings', name: 'Open Settings', hotkey: 'Mod+,', icon: 'settings', run: () => openModal({ kind: 'settings' }) },
   { id: 'check-updates', name: 'Check for updates…', icon: 'download', run: () => openAboutPage({ check: true }) },
   { id: 'whats-new', name: 'What’s new in Ironleaf', icon: 'sparkle', run: () => openAboutPage({ focus: 'whats-new' }) },

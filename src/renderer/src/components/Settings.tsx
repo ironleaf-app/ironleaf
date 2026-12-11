@@ -32,6 +32,7 @@ import { closeModal, openModal, takeSettingsDoor, useSettingsDoor } from '../sta
 import { useModules } from '../state/modules';
 import { useAllNoteTypes } from '../state/noteTypes';
 import { openTemplates } from '../state/templates';
+import { openBizSetup } from '../state/bizSetups';
 import * as W from '../state/workspace';
 import { savePrefs, setState, showError, toast, useApp, usePrefs } from '../state/store';
 import { ensurePlugins, refreshPlugins, usePlugins } from '../state/plugins';
@@ -294,6 +295,12 @@ function General({ onShow, reveal }: { onShow(title: string): void; reveal: stri
           Open
         </button>
         <DetailsButton open={!!open.templatesfolder} onToggle={() => toggle('templatesfolder')} />
+      </Row>
+      {/* Setting up for a business (setups, 11 Dec 2026): folders, templates, views and checklists in one go. */}
+      <Row title="Set up for a business" hint="Nine ready-made starts: clients, jobs, views and checklists." oneLine>
+        <button className="button" style={{ height: 32 }} onClick={() => openBizSetup()}>
+          Open
+        </button>
       </Row>
       {open.templatesfolder && <div className="set-details"><TemplatesFolderRows prefs={prefs} set={set} /></div>}
       {open.datetime && <div className="set-details"><DateTimeRows prefs={prefs} set={set} /></div>}
@@ -1084,15 +1091,38 @@ function MeetingRecordingRows({ prefs, set }: { prefs: Prefs; set(p: Partial<Pre
   );
 }
 
-/** Dictation: speak instead of typing, in a note or quick capture. */
+/** Dictation: speak instead of typing, in a note, task, chat, quick capture or any text box. */
 function DictationRow({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): void }) {
   return (
-    <Row
-      title="Dictation microphone"
-      hint={<>Windows voice typing writes where the cursor is: press the microphone in a note, or Windows key + H anywhere. <LearnMore>It listens in your Windows keyboard language, through Microsoft’s online speech recognition; the gear on its bar switches on automatic punctuation.</LearnMore></>}
-    >
-      <Toggle label="Dictation" value={prefs.dictation} onChange={(dictation) => set({ dictation })} />
-    </Row>
+    <>
+      <Row
+        title="Dictation microphone"
+        hint="Speak into any note, task, chat box or quick capture. Press Alt+Shift+D to start or finish."
+      >
+        <Toggle label="Dictation" value={prefs.dictation} onChange={(dictation) => set({ dictation })} />
+      </Row>
+      {prefs.dictation && (
+        <>
+          <Row title="Clean up fillers as you dictate" hint="Drops um, ah and repeated words, and applies spoken punctuation and lists.">
+            <Toggle label="Clean up fillers" value={prefs.dictationClean} onChange={(dictationClean) => set({ dictationClean })} />
+          </Row>
+          <Row title="Push-to-talk key" hint="Hold this key to dictate into whichever note or text box you’re in, then let go to finish.">
+            <select
+              className="setting-input"
+              aria-label="Push-to-talk key"
+              value={prefs.dictationPushToTalk}
+              onChange={(e) => set({ dictationPushToTalk: e.target.value })}
+            >
+              <option value="">Off</option>
+              <option value="AltRight">Right Alt</option>
+              <option value="ControlRight">Right Ctrl</option>
+              <option value="F8">F8</option>
+              <option value="Alt+Space">Alt + Space</option>
+            </select>
+          </Row>
+        </>
+      )}
+    </>
   );
 }
 

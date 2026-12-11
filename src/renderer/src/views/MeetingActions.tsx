@@ -8,6 +8,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { dayLabel } from '../../../shared/days';
+import { dueWords, readTranscript } from '../../../shared/meeting-notes';
+import { findMomentForText, firmDateOptions } from '../../../shared/meeting-result';
+import { clockWords } from '../../../shared/recorder';
 import { whenTone } from '../components/plan/plan';
 import { WhenInner, WhoCell } from '../components/plan/TaskCells';
 import type { MeetingAction } from '../../../shared/meetings';
@@ -16,11 +19,15 @@ import { setTicked } from '../../../shared/reminders';
 import { meetingProjectLink } from '../../../shared/work-meetings';
 import { errorMessage } from '../lib/errors';
 import { saveNoteFact } from '../lib/noteFacts';
+import { resolveFile } from '../lib/resolve';
 import { Icon } from '../components/Icon';
+import { openMenu } from '../components/Menu';
 import * as A from '../state/actions';
 import { pickFile } from '../components/Pickers';
 import { docs } from '../state/docs';
 import { peek } from '../state/peek';
+import { playAt } from '../state/playback';
+import { toast } from '../state/store';
 import { workCall, workDid } from '../state/workModules';
 import { useMeetingModel } from './meeting/useMeetingModel';
 
@@ -99,6 +106,13 @@ export function MeetingActions({ path, text, canEdit }: { path: string; text: st
     }
     return out.sort((a, b) => a.line - b.line);
   }, [model, extra, lines]);
+  const parts = useMemo(() => (text.includes('Transcript') ? readTranscript(text) : []), [text]);
+  const transcriptLines = useMemo(() => parts.flatMap((p) => p.lines), [parts]);
+  const recRel = useMemo(() => (parts[0]?.recording ? resolveFile(parts[0].recording, path) : null), [parts, path]);
+  const meetingDate = useMemo(() => {
+    const d = model?.date;
+    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00`) : new Date();
+  }, [model?.date]);
   if (!ctx) return null;
   if (!ctx.meeting) return null;
   if (!model) return null;
@@ -157,6 +171,23 @@ export function MeetingActions({ path, text, canEdit }: { path: string; text: st
     }
   };
 
+  const firmActionDate = (r: Row, iso: string) => {
+    const cur = docs.text(path) ?? text;
+    const all = cur.split('\n');
+    const idx = all[r.line] === r.raw ? r.line : all.findIndex((l) => l === r.raw);
+    if (idx < 0) return;
+    const target = dueWords(iso);
+    const updatedLine = all[idx].replace(/\bby\s+[^·—\n]+$/i, `by ${target}`);
+    if (updatedLine === all[idx]) return;
+    all[idx] = updatedLine;
+    const next = all.join('\n');
+    docs.update(path, next, 'actions');
+    toast(`Set due date to ${target}.`, {
+      label: 'Undo',
+      run: () => docs.update(path, cur, 'actions'),
+    });
+  };
+
   const shown = all ? rows : rows.slice(0, SHOWN);
   return (
     <section className={`mt-panel${expanded ? ' open' : ''}${rows.length ? '' : ' settled'}`} aria-label="Tasks in this note">
@@ -179,23 +210,42 @@ export function MeetingActions({ path, text, canEdit }: { path: string; text: st
       {expanded && (
         <div className="mt-body">
           {!project && rows.length > 0 && (
-            <p className="vsub">
-              <button type="button" className="text-button" onClick={() => void pickProject()} title="Pick the project these become tasks of">Pick a project</button> to make these its tasks.
-            </p>
+            <div className="mt-project-prompt">
+              <Icon name="layers" size={13} />
+              <span>Link a project so these tasks appear there too.</span>
+              <button type="button" className="button small" onClick={() => void pickProject()} title="Pick the project these become tasks of">
+                Pick a project
+              </button>
+            </div>
           )}
           {rows.length > 0 ? (
             <ul className="mt-list tklist">
               {shown.map((r) => {
                 const due = r.due ? new Date(`${r.due}T12:00:00`) : null;
                 const whenWords = due ? `by ${dayLabel(due)}` : r.whenWords ? `by ${r.whenWords}` : null;
+                const firmOpts = !due && r.whenWords && canEdit ? firmDateOptions(r.whenWords, meetingDate) : [];
+                const moment = recRel ? findMomentForText(r.what, transcriptLines) : null;
+                const cleanWhat = r.what.replace(/\s*📅\s*\d{4}-\d{2}-\d{2}/g, '').replace(/\s*📅/g, '').trim();
                 return (
                   <li key={r.key} className={`mt-row tkrow${r.done ? ' is-done' : ''}${r.ai ? ' by-ai' : ''}`}>
-                    <button type="button" className={`check${r.done ? ' done' : ''}`} role="checkbox" aria-checked={r.done} aria-label={`${r.done ? 'Reopen' : 'Complete'} ${r.what}`} disabled={!canEdit} title={r.done ? 'Done (tick to put it back)' : 'Tick it done'} onClick={() => tick(r)}>
+                    <button type="button" className={`check${r.done ? ' done' : ''}`} role="checkbox" aria-checked={r.done} aria-label={`${r.done ? 'Reopen' : 'Complete'} ${cleanWhat}`} disabled={!canEdit} title={r.done ? 'Done (tick to put it back)' : 'Tick it done'} onClick={() => tick(r)}>
                       {r.done ? <Icon name="check" size={12} /> : null}
                     </button>
                     <span className={`tkrow-title${r.done ? ' is-done' : ''}`}>
-                      <span className="mt-words" title={r.what}>
-                        <button type="button" className="clip-2 ln-link" title="Go to it in the note" onClick={(e) => A.openAtLine(path, r.line, A.whereOf(e))}>{r.what}</button>
+                      <span className="mt-words" title={cleanWhat}>
+                        <button type="button" className="clip-2 ln-link" title="Go to it in the note" onClick={(e) => A.openAtLine(path, r.line, A.whereOf(e))}>{cleanWhat}</button>
+                        {moment !== null && recRel && (
+                          <button
+                            type="button"
+                            className="mm-moment-inline"
+                            title={`Play from ${clockWords(moment * 1000)}`}
+                            onClick={() => {
+                              if (!playAt(recRel, moment)) A.openPath(recRel, { where: 'tab' });
+                            }}
+                          >
+                            {clockWords(moment * 1000)}
+                          </button>
+                        )}
                         {r.ai && (
                           <span className="mt-ai" title="Found by the assistant: kept only if you tick it">
                             <Icon name="sparkle" size={11} /> Assistant
@@ -203,10 +253,26 @@ export function MeetingActions({ path, text, canEdit }: { path: string; text: st
                         )}
                       </span>
                     </span>
-                    {/* Who opens the person (p17-connected): the one who cell every read-only task grid uses. */}
                     <WhoCell name={r.who} />
                     <span className="tkrow-when">
-                      <WhenInner words={whenWords} tone={due ? whenTone(dayDiff(due)) : whenWords ? 'quiet' : null} title={whenWords ?? undefined} />
+                      {firmOpts.length > 0 ? (
+                        <button
+                          type="button"
+                          className="mt-firm-date"
+                          aria-haspopup="menu"
+                          title="Choose the exact date for this task"
+                          onClick={(e) =>
+                            openMenu(e.currentTarget, [
+                              { heading: 'Set exact due date' },
+                              ...firmOpts.map((o) => ({ label: o.label, icon: 'calendar' as const, run: () => firmActionDate(r, o.iso) })),
+                            ])
+                          }
+                        >
+                          {whenWords}
+                        </button>
+                      ) : (
+                        <WhenInner words={whenWords} tone={due ? whenTone(dayDiff(due)) : whenWords ? 'quiet' : null} title={whenWords ?? undefined} />
+                      )}
                     </span>
                   </li>
                 );

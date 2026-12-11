@@ -41,6 +41,13 @@
   .ai-conn-body > .ai-said {
     grid-column: 1 / -1;
   }
+  .ai-conn-body.ila-conn-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    grid-template-columns: none;
+    gap: var(--space-3);
+  }
 }
 
 .ai-field {

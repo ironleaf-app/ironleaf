@@ -6,6 +6,7 @@ import { promises as fsp } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type { ApiFormat, ConnectionKind, ThinkingKey } from './types';
+import { IRONLEAF_AI_ID } from '../../shared/ironleaf-ai';
 import { KeyedQueue, writeFileAtomic } from '../save-guard';
 import { assertCanAddConnection, assertCanChangeConnection, connectionsUnderPolicy, MANAGED_PREFIX, type ManagedConnection } from '../policy';
 
@@ -83,6 +84,8 @@ const KIND_DEFAULTS: Record<ConnectionKind, { contextWindow: number; maxTokens: 
   google: { contextWindow: 1_000_000, maxTokens: 8192, images: true },
   ollama: { contextWindow: 32_768, maxTokens: 4096, images: false },
   custom: { contextWindow: 32_768, maxTokens: 4096, images: false },
+  // Ironleaf AI is never a saved connection (src/main/ironleaf-ai); listed so every kind has its defaults.
+  ironleaf: { contextWindow: 64_000, maxTokens: 8192, images: false },
 };
 
 export function toConnection(record: ConnectionRecord): Connection {
@@ -222,7 +225,8 @@ export class ConnectionStore {
   private cleanSpeech(value: unknown): TranscriptionChoice | null {
     const v = value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
     const model = typeof v?.model === 'string' ? v.model.trim().slice(0, 200) : '';
-    if (!v || typeof v.connection !== 'string' || !model || !this.list().some((r) => r.id === v.connection)) return null;
+    // Ironleaf AI is never saved as a connection, but may be chosen to write things down (src/main/ironleaf-ai).
+    if (!v || typeof v.connection !== 'string' || !model || !(v.connection === IRONLEAF_AI_ID || this.list().some((r) => r.id === v.connection))) return null;
     return { connection: v.connection, model };
   }
 

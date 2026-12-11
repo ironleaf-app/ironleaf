@@ -63,7 +63,7 @@ export const refreshNotices = () => refresh();
 
 // finance and documents: the modules' notices (src/main/record-modules.ts): a bill due, a price change, a document expiring.
 // tidy: the weekly tidy is ready (src/main/weekly-tidy.ts): one opens the review list.
-const ICONS: Record<string, IconName> = { finance: 'wallet', documents: 'idcard', reminder: 'clock', tidy: 'sparkle', names: 'pencil', done: 'check', failed: 'warning', approval: 'lock', 'automation-approval': 'lock', question: 'help', plan: 'list', automation: 'bolt', 'automation-result': 'bolt' };
+const ICONS: Record<string, IconName> = { 'team-task': 'check', 'team-mention': 'people', finance: 'wallet', documents: 'idcard', reminder: 'clock', tidy: 'sparkle', names: 'pencil', done: 'check', failed: 'warning', approval: 'lock', 'automation-approval': 'lock', question: 'help', plan: 'list', automation: 'bolt', 'automation-result': 'bolt' };
 const tone = (kind: string) => (kind === 'reminder' || kind === 'finance' || kind === 'documents' ? 'reminder' : kind === 'failed' ? 'failed' : ['approval', 'automation-approval', 'question', 'plan', 'tidy', 'names'].includes(kind) ? 'waiting' : 'done');
 
 /** "just now", "12 min ago", "3 h ago", else "19 Oct, 9:40 am". */

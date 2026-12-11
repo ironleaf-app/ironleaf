@@ -18,7 +18,7 @@ import { joinState, moveIn, splitState, STATE_PLAN } from '../shared/vault-setti
 // arrangement of its cards (8.7 wave 1).
 // Pinned notes and a meeting's word fixes (polish 2, 9 Dec 2026): the window saved both, but they were missing here,
 // so each save failed with "Unknown state" and neither was kept.
-const NAMES = new Set(['workspace', 'bookmarks', 'graph', 'explorer', 'search', 'projects', 'templates', 'reviews', 'timeline', 'brief', 'backup', 'dismissed', 'home-cards', 'moving-in', 'project-keeps', 'people', 'notes-pinned', 'word-fixes']);
+const NAMES = new Set(['workspace', 'bookmarks', 'graph', 'explorer', 'search', 'projects', 'templates', 'reviews', 'timeline', 'brief', 'backup', 'dismissed', 'home-cards', 'moving-in', 'project-keeps', 'people', 'notes-pinned', 'word-fixes', 'dashboards']);
 const MAX_BYTES = 2 * 1024 * 1024;
 
 export function libraryKey(root: string): string {

@@ -26,25 +26,25 @@ test('inbox: the F/T/D keys are said once in the foot, not on every row', () => 
   assert.ok(src.includes("e.key === 'f'") && src.includes("e.key === 't'") && src.includes("e.key === 'd'"), 'the keys still work');
 });
 
-test('canvas: one add toolbar (the bottom one) and the count with the title', () => {
+test('canvas: one add toolbar (the bottom one) and the slim header on top', () => {
   const src = view('CanvasView.tsx');
-  // The top keeps the title, the count and the saved words — no add buttons repeating the toolbar.
-  const bar = src.slice(src.indexOf('w4b-cv-bar'), src.indexOf('canvas-surface'));
-  assert.ok(!bar.includes('+ Card') && !bar.includes('Web link'), 'the top bar adds nothing');
-  assert.ok(bar.includes('w4b-cv-status') && bar.includes('cards'), 'the count and saved words stay on top');
-  // The bottom toolbar keeps every add, each once.
-  for (const add of ['Text card (T)', 'Sticky note (S)', 'A note: new', 'A picture or file', 'A drawing', 'A web link', 'A group (G)']) {
-    assert.ok(src.includes(add), `the toolbar keeps ${add}`);
+  const barSrc = read('src/renderer/src/views/canvas/whiteboard/BottomToolbar.tsx');
+  // The slim 48 px header keeps name, saved status, Present, Save as and more — no add buttons repeating the toolbar.
+  const bar = src.slice(src.indexOf('wb-head-bar'), src.indexOf('canvas-surface'));
+  assert.ok(!bar.includes('+ Card') && !bar.includes('Web link') && !bar.includes('Sticky note'), 'the top bar adds nothing');
+  assert.ok(bar.includes('wb-head-status') && bar.includes('Present') && bar.includes('Save as') && bar.includes('Board menu'), 'the slim header keeps name, saved, Present, Save as and more');
+  // One bottom toolbar keeps the add tools, each once.
+  assert.ok(src.includes('<BottomToolbar'), 'the bottom toolbar sits on the board');
+  for (const add of ['Sticky note (S)', 'Free text (T)', 'Line and arrow (L)', 'Pen, highlighter and eraser (P)', 'Frame section (F)', 'Undo (Ctrl+Z)']) {
+    assert.ok(barSrc.includes(add), `the toolbar keeps ${add}`);
   }
 });
 
-test('canvas: one hint at a time, and never under the toolbar', () => {
+test('canvas: one hint shown once ever, never stacked with a second hint', () => {
   const src = view('CanvasView.tsx');
-  // The permanent hint waits until the dismissible move/zoom hint is gone (audit M5: one hint).
-  assert.ok(/hint\s*===?\s*false|!hint/.test(src.slice(src.indexOf('w4b-cv-hint') - 200, src.indexOf('w4b-cv-hint'))), 'the permanent hint shows once the nav hint is dismissed');
-  const css = read('src/renderer/src/styles/page-states-87.css');
-  // Where the toolbar moves to the left edge it would sit on the hint: the hint steps aside first.
-  assert.ok(css.includes('.w4b-cv-hint') && /max-width:\s*1040px[\s\S]*?\.w4b-cv-hint[\s\S]*?display:\s*none/.test(css), 'the hint hides where the toolbar goes left');
+  // The move/zoom hint shows once ever (remembered in storage) and leaves no permanent second hint behind.
+  assert.ok(src.includes('nv.canvas.navHint') && src.includes('nv.wb.navHintSeen') && src.includes('cv-nav-hint'), 'one dismissible hint remembered once ever');
+  assert.ok(!src.includes('w4b-cv-hint'), 'no second permanent hint');
 });
 
 test('note foot: one Linked list, not three tabs and not three sections', () => {

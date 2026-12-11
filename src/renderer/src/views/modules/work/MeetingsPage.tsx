@@ -15,20 +15,22 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { dateOf } from '../../../../../shared/finance';
 import { defaultRecordView } from '../../../../../shared/record-views';
-import { meetingActionCounts, meetingDayLabel, meetingPhase, meetingStats, meetingTimeWords, prepAnswer } from '../../../../../shared/work-meetings';
+import { meetingActionCounts, meetingDayLabel, meetingPhase, meetingStats, meetingTimeWords, prepAnswer, weekOf } from '../../../../../shared/work-meetings';
 import type { MeetingActionRec, MeetingRec, MeetingsModel, PrepItem, PrepPack, SeriesRec } from '../../../../../shared/work-meetings';
 import { MEETINGS, SERIES_CADENCES, WEEKDAYS } from '../../../../../shared/work-modules';
 import type { WsRecord } from '../../../../../shared/workspace-records';
 import { afterflowFoldWords, meetingsNeedingAfterflow } from '../../../../../shared/meeting-after';
 import { EmptyState } from '../../../components/EmptyState';
 import { Icon, type IconName } from '../../../components/Icon';
+import { meetingName } from '../../../../../shared/hub';
+import { newNoteOfType } from '../../../state/noteTypes';
 import { openMenu, openRoomMenu, type MenuItem } from '../../../components/Menu';
 import { ListFind, restoreFindFolds, useFindMemory } from '../../../components/PageTabs';
 import { pickFile } from '../../../components/Pickers';
 import { ShareButton } from '../../../components/ShareButton';
 import { DesignButton } from '../../../components/DesignButton';
 import { useEscape } from '../../../lib/useEscape';
-import { initials } from '../../../lib/projectLook';
+import { initials, personHue } from '../../../lib/projectLook';
 import * as A from '../../../state/actions';
 import { deleteToBin } from '../../../lib/removeWords';
 import { modulesOn, partOn } from '../../../../../shared/life-modules';
@@ -91,8 +93,41 @@ const isDone = (a: Act) => a.done || a.projectDone;
 const openMeeting = (path: string, where: W.Where = 'current') => (where === 'tab' ? openModule('meetings', `meeting:${encodeURIComponent(path)}`, 'tab') : openDetail('meetings', 'meeting', path));
 const openSeries = (path: string) => openDetail('meetings', 'series', path);
 const bareTitle = (t: string) => t.replace(/^\d{4}-\d{2}-\d{2}\s*/, '') || t;
-/** What the home's Find reads on a meeting row: the words the row shows (title, day, people, project, place). */
-const meetingHay = (m: Meet, today: string): string => `${bareTitle(m.title)} ${meetingDayLabel(m.date, today)} ${meetingTimeWords(m.time)} ${m.where ?? ''} ${m.people.join(' ')} ${m.project} ${m.agenda.map((item) => item.text).join(' ')} ${m.decisions.map((item) => item.text).join(' ')}`.toLowerCase();
+/** What the home's Find reads on a meeting row: title, day, people, project, place, summary, agenda, decisions and transcript. */
+const meetingHay = (m: Meet, today: string): string =>
+  `${bareTitle(m.title)} ${meetingDayLabel(m.date, today)} ${meetingTimeWords(m.time)} ${m.where ?? ''} ${m.people.join(' ')} ${m.project} ${m.summary ?? ''} ${m.agenda.map((item) => item.text).join(' ')} ${m.decisions.map((item) => item.text).join(' ')} ${m.transcriptText ?? ''}`.toLowerCase();
+
+const stripWiki = (s: string): string => s.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/\s+/g, ' ').trim();
+
+const firstSummaryLine = (summary: string): string => {
+  const clean = stripWiki(summary);
+  if (!clean) return '';
+  const m = /^[^.!?]+[.!?]/.exec(clean);
+  return (m ? m[0] : clean).slice(0, 180);
+};
+
+const meetingJoinUrl = (where: string): string | null => {
+  const m = /https?:\/\/[^\s)>,]+/i.exec(where || '');
+  return m ? m[0] : null;
+};
+
+function transcriptSnippet(m: Meet, needle: string): string {
+  if (!needle || !m.transcriptText) return '';
+  const low = m.transcriptText.toLowerCase();
+  const at = low.indexOf(needle);
+  if (at < 0) return '';
+  let from = Math.max(0, at - 40);
+  let to = Math.min(m.transcriptText.length, at + needle.length + 72);
+  if (from > 0) {
+    const sp = m.transcriptText.indexOf(' ', from);
+    if (sp >= 0 && sp < at) from = sp + 1;
+  }
+  if (to < m.transcriptText.length) {
+    const sp = m.transcriptText.lastIndexOf(' ', to);
+    if (sp > at + needle.length) to = sp;
+  }
+  return m.transcriptText.slice(from, to).replace(/\s+/g, ' ').trim();
+}
 /** What the home's Find reads on a record row: the title, project and every field it shows. */
 const recordHay = (r: WsRecord): string => `${r.title} ${r.projectName ?? ''} ${Object.values(r.fields ?? {}).map((v) => String(v ?? '')).join(' ')}`.toLowerCase();
 
@@ -1017,16 +1052,15 @@ const chipFor = (section: string): Chip => ((['upcoming', 'past', 'series', 'act
 
 const meetingMonth = new Intl.DateTimeFormat('en-AU', { month: 'short' });
 
-function MeetingRow({ m, today, upcoming, featured, selected }: { m: Meet; today: string; upcoming: boolean; featured?: boolean; selected?: boolean }) {
-  // One open per row (9.2 uplift F117): a click opens here, Ctrl-click in a tab. No double-click opener: two
-  // handlers opened the meeting twice, here and in a tab.
-  // Guests in words (3 Nov 2026, audit f F13: two names plus "..." cut the rest); status in neutral with coral
-  // for attention (F18), never amber.
+function MeetingRow({ m, today, upcoming, featured, selected, needle }: { m: Meet; today: string; upcoming: boolean; featured?: boolean; selected?: boolean; needle?: string }) {
   const counts = meetingActionCounts(m, isDone);
   const guests = m.people.length <= 2 ? m.people.join(', ') : `${m.people.slice(0, 2).join(', ')} and ${m.people.length - 2} other${m.people.length - 2 === 1 ? '' : 's'}`;
   const meta = [m.dated ? meetingDayLabel(m.date, today) : 'No day set', meetingTimeWords(m.time), m.where, m.people.length ? `with ${guests}` : ''].filter(Boolean).join(' · ');
   const date = m.dated ? dateOf(m.date) : null;
-  const passages = upcoming ? m.agenda : m.decisions;
+  const finished = !!m.summary || m.transcripts > 0 || m.decisions.length > 0;
+  const passages = upcoming && !finished ? m.agenda : m.decisions;
+  const summaryLine = firstSummaryLine(m.summary) || (!upcoming && m.transcriptText ? firstSummaryLine(m.transcriptText.replace(/^\*\*[^*]+\*\*:?\s*/, '')) : '');
+  const matchClip = needle ? transcriptSnippet(m, needle) : '';
   return (
     <div className={`meeting-entry${featured ? ' meeting-brief' : ''}`}>
       <button type="button" className={`trow w2b-row${selected ? ' is-active' : ''}`} data-pick={m.path} onClick={(e) => openMeeting(m.path, e.ctrlKey || e.metaKey ? 'tab' : 'current')} {...rowContext(() => meetingMenu(m.path))} title={`${bareTitle(m.title)} (open the meeting)`}>
@@ -1036,11 +1070,31 @@ function MeetingRow({ m, today, upcoming, featured, selected }: { m: Meet; today
         <span className="w2b-row-main">
           <span className="t w2b-row-words">{bareTitle(m.title)}</span>
           <span className="meta w2b-row-words">{meta}</span>
-          {!featured && passages[0] && <span className="meeting-row-excerpt" title={passages[0].text}>{passages[0].text}</span>}
+          {matchClip ? (
+            <span className="meeting-row-excerpt is-transcript-hit" title={matchClip}>
+              Transcript: {matchClip}
+            </span>
+          ) : summaryLine ? (
+            <span className="meeting-row-excerpt" title={summaryLine}>{summaryLine}</span>
+          ) : !featured && passages[0] ? (
+            <span className="meeting-row-excerpt" title={passages[0].text}>{passages[0].text}</span>
+          ) : null}
         </span>
-        {upcoming
-          ? m.agenda.length ? <span className="tag slate w2b-tag">{m.agenda.length} {m.agenda.length === 1 ? 'agenda item' : 'agenda items'}</span> : <span className="tag slate w2b-tag">No agenda yet</span>
-          : counts.open > 0 ? <span className="tag slate w2b-tag"><span className="dot" aria-hidden="true" />{counts.open} still open</span> : <span className="tag slate w2b-tag">{counts.total ? `${counts.total} tasks` : 'No tasks'}</span>}
+        <span className="mt-row-badges">
+          {upcoming && !finished ? (
+            m.agenda.length ? <span className="tag slate w2b-tag">{m.agenda.length} {m.agenda.length === 1 ? 'agenda item' : 'agenda items'}</span> : <span className="tag slate w2b-tag">No agenda yet</span>
+          ) : (
+            <>
+              {m.decisions.length > 0 && <span className="tag slate w2b-tag">{m.decisions.length} {m.decisions.length === 1 ? 'decision' : 'decisions'}</span>}
+              {counts.open > 0 ? (
+                <span className="tag green w2b-tag">{counts.open} open</span>
+              ) : (
+                <span className="tag slate w2b-tag">{counts.total ? `${counts.total} ${counts.total === 1 ? 'task' : 'tasks'}` : 'No tasks'}</span>
+              )}
+              {m.transcripts > 0 && <span className="tag slate w2b-tag" title="Has recording transcript">Transcript</span>}
+            </>
+          )}
+        </span>
       </button>
       {/* The featured meeting's project (audit #31, polish 2): its own link on the brief's top line, never a button inside
           the row's button. */}
@@ -1229,8 +1283,9 @@ function EmptyMeetingDetail({ m, view, canEdit }: { m: Meet; view: MeetingsView;
 
 function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsView; canEdit: boolean; chip: Chip; setChip(c: Chip): void; records: WsRecord[] }) {
   const stats = meetingStats(view.meetings, view.series, view.today, isDone);
-  // A project's Meetings tile opens the room on that project's meetings (3.1 links).
   const [project, setProject] = useState(() => takeMeetingsProject() ?? '');
+  const [person, setPerson] = useState('');
+  const [dayFilter, setDayFilter] = useState('');
   useEffect(() => {
     const hear = () => {
       const p = takeMeetingsProject();
@@ -1242,26 +1297,49 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
     window.addEventListener('nv-meetings-project', hear);
     return () => window.removeEventListener('nv-meetings-project', hear);
   }, [chip, setChip]);
-  // The home's Find (t262): one box above the chips' lists, its words standing across chips, its count
-  // for the open chip. The lists filter in state; folds and windows open through the shared Find. The words
-  // stand as left (t266: leaving the room or opening a row forgot them; Tasks remembers its filter).
   const [find, setFind] = useFindMemory('meetings');
   const listRef = useRef<HTMLDivElement>(null);
   const findRef = useRef<HTMLInputElement>(null);
-  // The meeting the pointer or the keys are on: its detail stands beside the list on a wide window.
   const [picked, setPicked] = useState<string | null>(null);
   const previewRows = useRowPreview('data-pick', setPicked);
   const settled = useSettled(picked);
   const needle = find.trim().toLowerCase();
   const projects = useMemo(() => {
     const labels = projectLabels(view.projects);
-    return [...new Map(view.meetings.filter((m) => m.project).map((m) => [m.projectPath ?? m.project, labels[m.projectPath ?? ''] ?? m.project]))]
-      .sort((a, b) => a[1].localeCompare(b[1]));
+    const map = new Map<string, string>();
+    for (const m of view.meetings) if (m.project) map.set(m.projectPath ?? m.project, labels[m.projectPath ?? ''] ?? m.project);
+    for (const p of view.projects) if (!map.has(p.path)) map.set(p.path, labels[p.path] ?? p.name);
+    return [...map].sort((a, b) => a[1].localeCompare(b[1]));
   }, [view.meetings, view.projects]);
-  const inProject = (m: Meet) => !project || (m.projectPath ?? m.project) === project;
-  const upcoming = view.meetings.filter((m) => m.dated && m.date >= view.today && inProject(m)).sort((a, z) => a.date.localeCompare(z.date) || a.time.localeCompare(z.time));
-  // Newest dated first, the undated after them (round 3 review: "No day set" notes topped the list and were picked).
-  const past = view.meetings.filter((m) => !(m.dated && m.date >= view.today) && inProject(m)).sort((a, z) => Number(z.dated) - Number(a.dated) || z.date.localeCompare(a.date) || z.time.localeCompare(a.time));
+  const peopleList = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of view.meetings) for (const p of m.people) if (p.trim()) set.add(p.trim());
+    for (const p of view.people) if (p.trim()) set.add(p.trim());
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [view.meetings, view.people]);
+  const matchesFilters = (m: Meet) =>
+    (!project || (m.projectPath ?? m.project) === project) &&
+    (!person || m.people.some((p) => p.toLowerCase() === person.toLowerCase())) &&
+    (!dayFilter || m.date === dayFilter);
+  const upcomingAll = view.meetings.filter((m) => m.dated && m.date >= view.today).sort((a, z) => a.date.localeCompare(z.date) || a.time.localeCompare(z.time));
+  const upcoming = upcomingAll.filter(matchesFilters);
+  const past = view.meetings.filter((m) => !(m.dated && m.date >= view.today) && matchesFilters(m)).sort((a, z) => Number(z.dated) - Number(a.dated) || z.date.localeCompare(a.date) || z.time.localeCompare(a.time));
+  const todayAndNext = upcomingAll.slice(0, 3);
+  const weekDays = useMemo(() => weekOf(view.today), [view.today]);
+  const countsByDay = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const m of view.meetings) if (m.dated) map.set(m.date, (map.get(m.date) ?? 0) + 1);
+    return map;
+  }, [view.meetings]);
+  const startQuickRecord = async () => {
+    if (!canEdit) return;
+    try {
+      const rel = await newNoteOfType('meeting', { where: 'tab', title: meetingName(view.today), values: { date: view.today } });
+      if (rel) await startRecording(rel);
+    } catch (err) {
+      showError(err);
+    }
+  };
   const foundUpcoming = needle ? upcoming.filter((m) => meetingHay(m, view.today).includes(needle)) : upcoming;
   const foundPast = needle ? past.filter((m) => meetingHay(m, view.today).includes(needle)) : past;
   const foundSeries = needle ? view.series.filter((s) => `${s.name} ${s.project ?? ''} ${s.cadence}`.toLowerCase().includes(needle)) : view.series;
@@ -1320,20 +1398,178 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
         }
       }}
     >
+      {/* Today & next + This week spotlight band */}
+      <section className="mt-home-band" aria-label="Today and this week">
+        <div className="mt-today-next">
+          <div className="mt-band-head">
+            <span className="mt-band-title">Today and next</span>
+            {canEdit && (
+              <button type="button" className="button small primary mt-rec-now" onClick={() => void startQuickRecord()}>
+                <span className="mr-rec" aria-hidden="true" /> Record a meeting
+              </button>
+            )}
+          </div>
+          {todayAndNext.length > 0 ? (
+            <ul className="mt-next-cards">
+              {todayAndNext.map((m) => {
+                const joinUrl = meetingJoinUrl(m.where);
+                const finished = !!m.summary || m.transcripts > 0;
+                const counts = meetingActionCounts(m, isDone);
+                return (
+                  <li key={m.path} className="mt-next-card">
+                    <button type="button" className="mt-next-main" onClick={() => openMeeting(m.path)}>
+                      <span className="mt-next-when">
+                        {meetingDayLabel(m.date, view.today)}
+                        {m.time ? ` · ${meetingTimeWords(m.time)}` : ''}
+                        {finished ? ' · Recorded' : ''}
+                      </span>
+                      <strong className="mt-next-title">{bareTitle(m.title)}</strong>
+                      {finished && (m.decisions.length > 0 || counts.open > 0) ? (
+                        <span className="mt-next-meta">
+                          {[
+                            m.decisions.length ? `${m.decisions.length} ${m.decisions.length === 1 ? 'decision' : 'decisions'}` : '',
+                            counts.open ? `${counts.open} open ${counts.open === 1 ? 'task' : 'tasks'}` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      ) : m.people.length > 0 ? (
+                        <span className="mt-next-people">
+                          {m.people.slice(0, 4).map((p) => (
+                            <span key={p} className="mt-mini-ava" style={{ '--hue': String(personHue(p)) } as React.CSSProperties} title={p}>
+                              {initials(p)}
+                            </span>
+                          ))}
+                          <span className="mt-next-names">{m.people.slice(0, 2).join(', ')}{m.people.length > 2 ? ` +${m.people.length - 2}` : ''}</span>
+                        </span>
+                      ) : null}
+                    </button>
+                    <div className="mt-next-acts">
+                      {joinUrl && !finished && (
+                        <a className="button small" href={joinUrl} target="_blank" rel="noreferrer">
+                          <Icon name="external" size={12} /> Join
+                        </a>
+                      )}
+                      {finished ? (
+                        <button type="button" className="button small" onClick={() => openMeeting(m.path)}>
+                          Open summary
+                        </button>
+                      ) : (
+                        canEdit && (
+                          <button
+                            type="button"
+                            className="button small"
+                            onClick={() => {
+                              openMeeting(m.path);
+                              void startRecording(m.path);
+                            }}
+                          >
+                            <Icon name="mic" size={12} /> Record
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="mt-next-empty">
+              <span>No upcoming meetings scheduled.</span>
+              {canEdit && (
+                <button type="button" className="button small" onClick={() => newMeeting(view)}>
+                  <Icon name="plus" size={12} /> Schedule a meeting
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="mt-week-strip" aria-label="This week">
+          <div className="mt-band-head">
+            <span className="mt-band-title">This week</span>
+            {dayFilter ? (
+              <button type="button" className="text-button" onClick={() => setDayFilter('')}>
+                Clear day
+              </button>
+            ) : (
+              <button type="button" className="text-button" onClick={() => openModule('meetings', 'calendar')}>
+                Calendar
+              </button>
+            )}
+          </div>
+          <div className="mt-week-days">
+            {weekDays.map((iso) => {
+              const d = dateOf(iso);
+              const n = countsByDay.get(iso) ?? 0;
+              const isToday = iso === view.today;
+              const isPicked = iso === dayFilter;
+              const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  className={`mt-week-day${isToday ? ' is-today' : ''}${isPicked ? ' is-picked' : ''}${n > 0 ? ' has-items' : ''}`}
+                  aria-pressed={isPicked}
+                  onClick={() => setDayFilter(isPicked ? '' : iso)}
+                  title={`${wd} ${d.getDate()}: ${n === 0 ? 'no meetings' : n === 1 ? '1 meeting' : `${n} meetings`}`}
+                >
+                  <span className="mt-wd-name">{wd}</span>
+                  <strong className="mt-wd-num">{d.getDate()}</strong>
+                  <span className="mt-wd-dot" aria-hidden="true">{n > 0 ? n : ''}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
       <div className="chips w2b-chips" role="tablist" aria-label="Which meetings">
         {chips.map((c) => (
           <button key={c.id} type="button" role="tab" aria-selected={chip === c.id} className={`chip${chip === c.id ? ' on' : ''}${c.n !== undefined ? ' has-n' : ''}`} data-n={c.n} title={c.title && c.n !== undefined ? `${c.n} ${c.title}` : undefined} onClick={() => pick(c.id)}>
             {c.label}
           </button>
         ))}
-        {projects.length > 0 && (chip === 'upcoming' || chip === 'past') && (
-          <select className="select w2b-project" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Filter by project">
-            <option value="">All projects</option>
-            {projects.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        )}
       </div>
-      <ListFind id={`meetings-${chip}`} open value={find} onChange={setFind} match={match} scope={listRef} expands inputRef={findRef} hint="Press / to jump to the find" />
+      {(chip === 'upcoming' || chip === 'past') && (
+        <div className="mt-search-toolbar" role="search" aria-label="Search and filter meetings">
+          <label className="mt-search-box">
+            <Icon name="search" size={13} />
+            <input
+              ref={findRef}
+              type="text"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              placeholder="Search meetings and transcripts…"
+              aria-label="Search meetings and transcripts"
+            />
+            {find && (
+              <button type="button" className="icon-button mt-search-clear" aria-label="Clear search" onClick={() => setFind('')}>
+                <Icon name="close" size={11} />
+              </button>
+            )}
+          </label>
+          {peopleList.length > 0 && (
+            <select className="select w2b-project" value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Filter by person">
+              <option value="">All people</option>
+              {peopleList.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          )}
+          {projects.length > 0 && (
+            <select className="select w2b-project" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Filter by project">
+              <option value="">All projects</option>
+              {projects.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          )}
+          {(person || project || dayFilter || find) && (
+            <button type="button" className="text-button" onClick={() => { setPerson(''); setProject(''); setDayFilter(''); setFind(''); }}>
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
+      {chip !== 'upcoming' && chip !== 'past' && (
+        <ListFind id={`meetings-${chip}`} open value={find} onChange={setFind} match={match} scope={listRef} expands inputRef={findRef} hint="Search meetings and transcripts (press /)" />
+      )}
       <ListDetail
         single={!pickedPath}
         rows={chip === 'upcoming' ? foundUpcoming.length : chip === 'past' ? foundPast.length : undefined}
@@ -1363,7 +1599,7 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
                 <div className="glabel w2b-group w2b-section">Past meetings</div>
                 <div className="card w2b-card">
                   {foundPast.map((m) => (
-                    <MeetingRow key={m.path} m={m} today={view.today} upcoming={false} selected={m.path === pickedPath} />
+                    <MeetingRow key={m.path} m={m} today={view.today} upcoming={false} selected={m.path === pickedPath} needle={needle} />
                   ))}
                 </div>
               </>
@@ -1373,7 +1609,7 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
           <>
             <div className="card w2b-card">
               {foundUpcoming.map((m, i) => (
-                <MeetingRow key={m.path} m={m} today={view.today} upcoming featured={i === 0} selected={m.path === pickedPath} />
+                <MeetingRow key={m.path} m={m} today={view.today} upcoming featured={i === 0} selected={m.path === pickedPath} needle={needle} />
               ))}
             </div>
             {view.series.some((s) => s.cadence === 'Weekly') && (
@@ -1388,10 +1624,17 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
       {chip === 'past' && (
         !past.length ? (
           <p className="vsub">Meetings you have had show here.</p>
+        ) : !foundPast.length ? (
+          <div className="mt-empty">
+            <p className="mt-empty-words">No past meetings match those filters.</p>
+            <button type="button" className="button small" onClick={() => { setFind(''); setPerson(''); setProject(''); setDayFilter(''); }}>
+              Clear filters
+            </button>
+          </div>
         ) : (
           <div className="card w2b-card">
             {foundPast.map((m, i) => (
-              <MeetingRow key={m.path} m={m} today={view.today} upcoming={false} featured={i === 0} selected={m.path === pickedPath} />
+              <MeetingRow key={m.path} m={m} today={view.today} upcoming={false} featured={i === 0 && !needle} selected={m.path === pickedPath} needle={needle} />
             ))}
           </div>
         )

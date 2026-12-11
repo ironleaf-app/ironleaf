@@ -77,6 +77,8 @@ export interface MeetingRec {
   /** Its questions (src/shared/questions.ts): asked, open until answered, never lost. */
   questions: MeetingQuestionRec[];
   summary: string;
+  /** Plain transcript text for fast search inside transcripts on the Meetings page. */
+  transcriptText?: string;
   /** Recordings and transcript parts written into it. */
   transcripts: number;
   recordings: number;
@@ -256,6 +258,21 @@ export function readMeeting(n: { path: string; title: string; props: Record<stri
     actions,
     questions,
     summary: sum ? lines.slice(sum.start + 1, sum.end).join('\n').trim() : '',
+    ...(() => {
+      const fromParts = parts.some((p) => p.lines.length)
+        ? parts
+            .flatMap((p) => p.lines.map((l) => `${l.who ? `${l.who}: ` : ''}${l.text}`))
+            .join(' ')
+            .slice(0, 24_000)
+        : '';
+      if (fromParts) return { transcriptText: fromParts };
+      const bodyLines = lines
+        .slice(frontEnd(lines))
+        .map((l) => l.trim())
+        .filter((l) => l && !/^#{1,6}\s+/.test(l) && !/^[-*+]\s*\[[ xX]\]/.test(l) && !/^---$/.test(l));
+      const fallback = bodyLines.join(' ').replace(/\s+/g, ' ').trim().slice(0, 24_000);
+      return fallback ? { transcriptText: fallback } : {};
+    })(),
     transcripts: parts.filter((p) => p.lines.length).length,
     recordings: parts.filter((p) => p.recording).length,
     mtime: typeof n.mtime === 'number' && Number.isFinite(n.mtime) ? Math.floor(n.mtime) : 0,

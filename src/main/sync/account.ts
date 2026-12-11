@@ -6,7 +6,7 @@
 export interface SyncAccount {
   /** A current access token (refreshed as needed), or null when signed out. */
   getAccessToken(): Promise<string | null>;
-  hasEntitlement(key: 'sync'): boolean | Promise<boolean>;
+  hasEntitlement(key: 'sync' | 'ai'): boolean | Promise<boolean>;
   /** Opens the account sign-in (optional: Settings shows a button when there is one). */
   signIn?(): Promise<void>;
   /** Opens Checkout for Sync in the browser, through the account (optional: Settings shows "Upgrade" when there is one). */
@@ -17,6 +17,7 @@ export interface SyncAccount {
   deviceId?(): string | undefined;
   /** The account's id at the cloud, once known. */
   accountId?(): string | undefined;
+  displayName?(): string | undefined;
 }
 
 const SIGNED_OUT: SyncAccount = {
@@ -47,7 +48,13 @@ export function onSyncAccountChange(fn: () => void): () => void {
 }
 
 /** A development build's stand-in (never in a packaged app): a fixed token from IRONLEAF_SYNC_DEV_TOKEN, with Sync. */
-export function devAccount(token: string | undefined): SyncAccount | null {
+export function devAccount(token: string | undefined, ids?: { account?: string; device?: string }): SyncAccount | null {
   if (!token) return null;
-  return { getAccessToken: async () => token, hasEntitlement: () => true };
+  return {
+    getAccessToken: async () => token,
+    hasEntitlement: () => true,
+    // A made-up person on a practice server, so the team pages can be tried by hand in a development build.
+    ...(ids?.account ? { accountId: () => ids.account } : {}),
+    ...(ids?.device ? { deviceId: () => ids.device } : {}),
+  };
 }

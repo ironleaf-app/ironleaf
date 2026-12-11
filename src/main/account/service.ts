@@ -350,11 +350,13 @@ export class AccountService {
   }
 }
 
-/** The window's Checkout request as contract v1's body: exactly the fields each product takes (the cloud refuses others). */
+/** The window's Checkout request as the cloud contract's body (v2): exactly the fields each product takes (the cloud refuses others). */
 export function cleanCheckout(p: unknown): CheckoutProduct | null {
   const o = p && typeof p === 'object' ? (p as Record<string, unknown>) : {};
   if (o.product === 'supporter') return { product: 'supporter' };
-  if (o.product === 'sync') return { product: 'sync', interval: o.interval === 'year' ? 'year' : 'month' };
+  // Contract v2: Sync comes with the plans now (the cloud refuses `sync` as retired), so it is bought as Standard.
+  if (o.product === 'sync' || o.product === 'standard' || o.product === 'plus' || o.product === 'pro') return { product: o.product === 'sync' ? 'standard' : o.product, interval: o.interval === 'year' ? 'year' : 'month' };
+  if (o.product === 'topup') return { product: 'topup' };
   if (o.product === 'teams') {
     const teamName = typeof o.teamName === 'string' ? o.teamName.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 100) : '';
     const seats = typeof o.seats === 'number' && Number.isInteger(o.seats) ? Math.max(TEAMS_MIN_SEATS, Math.min(o.seats, 1000)) : TEAMS_MIN_SEATS;

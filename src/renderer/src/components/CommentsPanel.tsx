@@ -4,12 +4,15 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { mentionsIn, panelThreads, type CommentThread } from '../../../shared/comments';
+import { memberTone, personInitials } from '../../../shared/biz-team-helpers';
 import { isPersonNote } from '../../../shared/tasks';
+import { personLabel } from '../../../shared/team-people';
 import { addThread, cancelDraft, closeCommentsPanel, deleteThread, reply, setResolved, setShowResolved, showThreadInNote, threadsOf, usePanel } from '../state/comments';
 import { docs } from '../state/docs';
 import { editorsOf, useEditorsVersion } from '../state/layout';
 import { getState } from '../state/store';
 import { Icon } from './Icon';
+import { peopleInSpace } from './teams/TeamEntry';
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -31,18 +34,11 @@ function quoteLabel(quote: string): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 120)).trimEnd()} (continues)`;
 }
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('') || '?';
-
 /** A comment's words with its @mentions drawn as chips that open the person. */
-function Words({ text }: { text: string }) {
+function Words({ text, path }: { text: string; path: string }) {
   const parts: ReactNode[] = [];
   const names = mentionsIn(text);
+  const spacePeople = peopleInSpace(path);
   const re = /@\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]|@([\p{Lu}][\p{L}'’-]*(?:\s[\p{Lu}][\p{L}'’-]*){0,2})/gu;
   let last = 0;
   for (const m of text.matchAll(re)) {
@@ -50,7 +46,13 @@ function Words({ text }: { text: string }) {
     if (!names.includes(name)) continue;
     parts.push(text.slice(last, m.index));
     parts.push(
-      <button key={`${m.index}`} type="button" className="cmt-mention" onClick={() => void import('../state/peek').then((p) => p.openPersonByName(name))}>
+      <button
+        key={`${m.index}`}
+        type="button"
+        className="cmt-mention"
+        data-tone={memberTone(name, spacePeople)}
+        onClick={() => void import('../state/peek').then((p) => p.openPersonByName(name))}
+      >
         @{name}
       </button>,
     );
@@ -61,7 +63,7 @@ function Words({ text }: { text: string }) {
 }
 
 /** A writing box that suggests people after "@". */
-function Composer({ placeholder, submit, onCancel, autoFocus, label }: { placeholder: string; submit: (text: string) => void; onCancel?: () => void; autoFocus?: boolean; label: string }) {
+function Composer({ path, placeholder, submit, onCancel, autoFocus, label }: { path: string; placeholder: string; submit: (text: string) => void; onCancel?: () => void; autoFocus?: boolean; label: string }) {
   const [text, setText] = useState('');
   const [pick, setPick] = useState(0);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -70,14 +72,28 @@ function Composer({ placeholder, submit, onCancel, autoFocus, label }: { placeho
   }, [autoFocus]);
   const caret = box.current?.selectionStart ?? text.length;
   const typed = /(?:^|\s)@([^\s@[\]]{0,30})$/.exec(text.slice(0, caret));
+  const spacePeople = useMemo(() => peopleInSpace(path), [path]);
   const people = useMemo(() => {
     if (!typed) return [];
     const q = typed[1].toLowerCase();
-    return getState()
-      .notes.filter((n) => isPersonNote(n.path, n.props as Record<string, unknown>) && n.title.toLowerCase().includes(q))
+    const seen = new Set<string>();
+    const out: { key: string; title: string; tone: number }[] = [];
+    for (const member of spacePeople) {
+      const title = personLabel(member);
+      if (!title || !title.toLowerCase().includes(q) || seen.has(title.toLowerCase())) continue;
+      seen.add(title.toLowerCase());
+      out.push({ key: `team:${member.accountId}`, title, tone: memberTone(member, spacePeople) });
+    }
+    for (const n of getState().notes) {
+      if (!isPersonNote(n.path, n.props as Record<string, unknown>)) continue;
+      if (!n.title.toLowerCase().includes(q) || seen.has(n.title.toLowerCase())) continue;
+      seen.add(n.title.toLowerCase());
+      out.push({ key: n.path, title: n.title, tone: memberTone(n.title, spacePeople) });
+    }
+    return out
       .sort((a, b) => Number(!a.title.toLowerCase().startsWith(q)) - Number(!b.title.toLowerCase().startsWith(q)) || a.title.localeCompare(b.title))
       .slice(0, 6);
-  }, [typed?.[1]]);
+  }, [typed?.[1], spacePeople]);
   const choose = (name: string) => {
     const before = text.slice(0, caret).replace(/@([^\s@[\]]{0,30})$/, `@[[${name}]] `);
     const next = before + text.slice(caret);
@@ -113,8 +129,8 @@ function Composer({ placeholder, submit, onCancel, autoFocus, label }: { placeho
       {people.length > 0 && (
         <div className="cmt-people" role="group" aria-label="People to mention">
           {people.map((p, i) => (
-            <button key={p.path} type="button" aria-current={i === pick ? 'true' : undefined} className={`cmt-person${i === pick ? ' is-picked' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(p.title)}>
-              <span className="cmt-avatar">{initials(p.title)}</span>
+            <button key={p.key} type="button" aria-current={i === pick ? 'true' : undefined} className={`cmt-person${i === pick ? ' is-picked' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(p.title)}>
+              <span className="cmt-avatar" data-tone={p.tone}>{personInitials(p.title)}</span>
               {p.title}
             </button>
           ))}
@@ -150,11 +166,11 @@ function Thread({ path, thread, gone, focused }: { path: string; thread: Comment
       {thread.messages.map((m) => (
         <div key={m.id} className="cmt-msg">
           <div className="cmt-msg-head">
-            <span className="cmt-avatar">{initials(m.author)}</span>
+            <span className="cmt-avatar" data-tone={memberTone(m.author, peopleInSpace(path))}>{personInitials(m.author)}</span>
             <span className="cmt-author">{m.author}</span>
             <span className="cmt-when">{when(m.at)}</span>
           </div>
-          <Words text={m.text} />
+          <Words text={m.text} path={path} />
         </div>
       ))}
       <div className="cmt-actions">
@@ -172,6 +188,7 @@ function Thread({ path, thread, gone, focused }: { path: string; thread: Comment
       </div>
       {replying && (
         <Composer
+          path={path}
           label="Reply"
           placeholder="Reply…"
           autoFocus
@@ -239,7 +256,7 @@ export function CommentsPanel({ path }: { path: string }) {
           <div className="cmt-quote is-static">
             <span>{state.draft.quote}</span>
           </div>
-          <Composer label="Comment" placeholder="Add a comment…" autoFocus onCancel={cancelDraft} submit={(t) => addThread(state.draft!, t)} />
+          <Composer path={path} label="Comment" placeholder="Add a comment…" autoFocus onCancel={cancelDraft} submit={(t) => addThread(state.draft!, t)} />
         </article>
       )}
       <div className="cmt-list">

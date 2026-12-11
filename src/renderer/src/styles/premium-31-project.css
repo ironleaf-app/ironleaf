@@ -189,56 +189,213 @@
 .pj-g31-foot .is-late { color: var(--tone-late); }
 .gcard.pj-g31 .pj-ring { --pj-tone: inherit; }
 
-/* ── Projects Board: columns as soft lanes with a coloured heading mark; cards carry the rail, ring and next step. */
-.board:has(.pj-b31) { gap: var(--space-3); align-items: flex-start; }
-.board:has(.pj-b31) > .bcol {
+/* ── Projects Board: calm hairline columns filling the room, crisp flat cards with no side stripe or heavy shadow. */
+.pj-board-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-2) var(--space-3);
+}
+.pj-board-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.pj-board-stage .boardwrap {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.pj-board-stage.has-detail {
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+}
+@media (max-width: 1020px) {
+  .pj-board-stage.has-detail { grid-template-columns: minmax(0, 1fr); }
+}
+.pj-board-find {
+  max-width: 15rem;
+}
+.board:has(.pj-b31),
+.boardwrap > .board {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
+}
+.boardwrap > .board > .bcol {
+  flex: 1 1 0;
+  min-width: 16.5rem;
+  min-block-size: 14rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--r-4);
-  background: color-mix(in oklab, var(--bg-soft) 70%, transparent);
-  border: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
-.board:has(.pj-b31) > .bcol > .bhead { padding: 0 var(--space-1); margin-bottom: var(--space-2); }
-.board:has(.pj-b31) > .bcol > .bhead::before {
-  content: ''; width: .5rem; height: .5rem; border-radius: 50%; flex: none;
-  background: var(--col-tone, var(--text-muted));
-  outline: 4px solid color-mix(in oklab, var(--col-tone, var(--text-muted)) 18%, transparent);
+.boardwrap > .board > .bcol.is-folded {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: var(--space-2) var(--space-1);
 }
-.board:has(.pj-b31) > .bcol[data-col='off-track'] { --col-tone: var(--tone-late); }
-.board:has(.pj-b31) > .bcol[data-col='at-risk'] { --col-tone: var(--tone-risk); }
-.board:has(.pj-b31) > .bcol[data-col='on-track'], .board:has(.pj-b31) > .bcol[data-col='active'] { --col-tone: var(--tone-ok); }
-.board:has(.pj-b31) > .bcol[data-col='planning'], .board:has(.pj-b31) > .bcol[data-col='idea'] { --col-tone: var(--tone-meet); }
-.board:has(.pj-b31) > .bcol[data-col='on hold'] { --col-tone: var(--tone-wait); }
-.board:has(.pj-b31) > .bcol > .bhead .tag { font-size: var(--fs-md); font-weight: 650; background: none; padding: 0; color: var(--text-strong); }
-.board:has(.pj-b31) > .bcol > .bhead .c {
-  padding: 0 var(--space-2); border-radius: var(--r-3);
-  background: color-mix(in oklab, var(--col-tone, var(--text-muted)) 14%, transparent);
-  color: color-mix(in oklab, var(--col-tone, var(--text-muted)) 80%, var(--text));
-  font-size: var(--fs-caption); font-weight: 650;
+.boardwrap > .board > .bcol.is-over {
+  border-color: var(--accent-line);
+  background: var(--accent-softer);
 }
-.board:has(.pj-b31) > .bcol > .badd { padding: var(--space-1); border-width: 1px; border-color: color-mix(in oklab, var(--border) 80%, transparent); font-size: var(--fs-caption); }
-.board:has(.pj-b31) > .bcol > .badd + div { height: var(--space-2); }
+.boardwrap > .board > .bcol.is-over-limit {
+  border-top: 2px solid var(--warn);
+}
+.boardwrap > .board > .bcol > .bhead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-1);
+  margin-bottom: 0;
+}
+.boardwrap > .board > .bcol > .bhead::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  flex: none;
+  background: var(--col-tone, var(--text-faint));
+}
+.boardwrap > .board > .bcol[data-col='off-track'] { --col-tone: var(--tone-late); }
+.boardwrap > .board > .bcol[data-col='at-risk'] { --col-tone: var(--tone-risk); }
+.boardwrap > .board > .bcol[data-col='on-track'], .boardwrap > .board > .bcol[data-col='active'] { --col-tone: var(--accent); }
+.boardwrap > .board > .bcol[data-col='planning'], .boardwrap > .board > .bcol[data-col='idea'] { --col-tone: var(--tone-meet); }
+.boardwrap > .board > .bcol[data-col='on hold'] { --col-tone: var(--tone-wait); }
+.boardwrap > .board > .bcol > .bhead .tag { font-size: var(--fs-md); font-weight: 650; background: none; padding: 0; color: var(--text-strong); }
+.boardwrap > .board > .bcol > .bhead .c {
+  padding: 0 var(--space-2);
+  border-radius: var(--r-2);
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.boardwrap > .board > .bcol > .bhead .c.is-warn {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn);
+}
+.pj-bcol-menu { margin-inline-start: auto; }
+.pj-bcol-cards {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.pj-bcol-empty {
+  padding: var(--space-4) var(--space-3);
+  border: 1px dashed transparent;
+  border-radius: var(--r-3);
+  text-align: center;
+  font-size: var(--fs-small);
+  color: var(--text-faint);
+}
+.boardwrap > .board > .bcol.is-over .pj-bcol-empty {
+  border-color: var(--accent-line);
+  background: var(--accent-softer);
+  color: var(--accent-text);
+}
 .bcard.pj-b31 {
   position: relative;
-  margin-bottom: var(--space-2);
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-  border-radius: var(--r-4);
-  box-shadow: var(--card-31-shadow);
+  margin-bottom: 0;
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
-.bcard.pj-b31::before {
-  content: ''; position: absolute; left: 0; top: var(--space-3); bottom: var(--space-3); width: 3px; border-radius: var(--r-1);
-  background: var(--pj-tone, color-mix(in oklab, var(--text-muted) 30%, transparent));
+.bcard.pj-b31:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--e-1);
 }
-.bcard.pj-b31.tone-bad { --pj-tone: var(--tone-late); }
-.bcard.pj-b31.tone-warn { --pj-tone: var(--tone-risk); }
-.bcard.pj-b31.tone-ok { --pj-tone: var(--tone-ok); }
-.bcard.pj-b31.tone-done { --pj-tone: transparent; }
-.bcard.pj-b31:hover { border-color: color-mix(in oklab, var(--pj-tone, var(--accent)) 40%, var(--border)); }
-.bcard.pj-b31 > .t { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
-.bcard.pj-b31 > .t .pj-ring { margin-top: calc(-1 * var(--space-0)); }
-.pj-b31-next { margin-top: var(--space-1); font-size: var(--fs-small); line-height: 1.45; color: var(--text-muted); overflow-wrap: anywhere; }
-.bcard.pj-b31 .tags { margin-top: var(--space-2); }
-.bcard.pj-b31 .who { margin-top: var(--space-2); }
+.bcard.pj-b31 .miniava.green {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.bcard.pj-b31 .miniava.blue {
+  background: color-mix(in srgb, var(--tone-meet) 16%, transparent);
+  color: var(--tone-meet);
+}
+.bcard.pj-b31 .miniava.slate {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+.bcard.pj-b31.is-picked {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+}
+.bcard.pj-b31.is-dragging {
+  opacity: 0.55;
+  box-shadow: var(--e-3);
+}
+.bcard.pj-b31:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.bcard.pj-b31 > .t {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.pj-b31-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+.pj-b31-top-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+.pj-b31-hover {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.bcard.pj-b31:hover .pj-b31-hover,
+.bcard.pj-b31:focus-within .pj-b31-hover {
+  opacity: 1;
+}
+.bcard.pj-b31 > .t .pj-ring { margin-top: 0; }
+.pj-b31-next { font-size: var(--fs-small); line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
+.pj-b31-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.bcard.pj-b31 .tags { margin-top: 0; }
+.bcard.pj-b31 .who { margin-top: 0; }
+.pj-board-detail-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
 
 /* ── The overview's blocks (9 Dec 2026): Today's cards. A soft raised card, a clear heading with a coloured mark for its
    kind (your next amber, waiting violet, dates blue, updates and decisions green, risks orange). */

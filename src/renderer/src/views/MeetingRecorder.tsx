@@ -1,33 +1,59 @@
-// Record meeting, inside a Meeting note (21 Oct 2026, gap G18; rebuilt 22 Oct 2026; the recording itself is
-// state/recorder.ts). Under the note's fields:
-//
-//   - before: "Record meeting", the microphone to record with, "PC sound too" on Windows (the other side of a call), and
-//     where it will be written down (or what to set up first, said before the meeting rather than after it).
-//   - while recording: the red dot, the time, Pause and Stop; a meter for each source, so a silent microphone shows at
-//     once (and is said after a few seconds, with the list to choose another); the reminder to tell people; the
-//     transcript's latest lines as it grows.
-//   - after Stop: what is happening (saved, the last parts written down with how far along, the notes being made), then
-//     what was made, with Try again when some of it couldn't be done; after a crash, Finish or Discard.
-//   - the meeting's recording and transcript (views/MeetingPlayback.tsx), whenever the note has them.
-//
-// The recorder belongs to this note: another meeting being recorded is said here with the way to it, and this one can
-// still be recorded once that one stops (a meeting being written up never holds up the next).
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Record meeting, inside a Meeting note (calm, confident recorder: large time, real 60-second waveform,
+// who is speaking now, Bookmark (key B), Pause, Stop, full scrollable live transcript with one colour and
+// one avatar per speaker, one-tap speaker naming, and notes typed while recording tied to the clock).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RecorderStatus } from '../../../main/meeting-recorder';
 import { isMeetingNote } from '../../../shared/meetings';
 import { isPrivatePath } from '../../../shared/private';
 import { clockWords, isBusy, jobsForNote, lengthWords, mergeTranscript } from '../../../shared/recorder';
-import { shownWho, speakerNum } from '../../../shared/meeting-speakers';
+import { parseSpeakerDisplay, shownWho, speakerNum } from '../../../shared/meeting-speakers';
 import { Icon } from '../components/Icon';
-import { SpeakerNames, useSpeakerSuggestions } from '../components/SpeakerNames';
+import { SpeakerNames, speakerAvatarText, speakerHue, useSpeakerSuggestions } from '../components/SpeakerNames';
+import { isEnterKey } from '../lib/enterKey';
 import * as A from '../state/actions';
-import { clearJobSpeakerName, discardJob, dismissJob, finishJob, jobFor, jobSpeakerUndoable, levelsNow, liveClip, mergeJobVoices, panelShown, pauseRecording, resumeRecording, retryJob, setJobSpeakerName, startRecording, stopRecording, switchMic, undoJobSpeakers, useElapsed, useMics, useRecorder, type JobView, type LiveView } from '../state/recorder';
+import {
+  addTimedNote,
+  bookmarkMoment,
+  clearJobSpeakerName,
+  discardJob,
+  dismissJob,
+  finishJob,
+  jobFor,
+  jobSpeakerUndoable,
+  levelsNow,
+  liveClip,
+  mergeJobVoices,
+  panelShown,
+  pauseRecording,
+  resumeRecording,
+  retryJob,
+  setJobSpeakerName,
+  startRecording,
+  stopRecording,
+  switchMic,
+  undoJobSpeakers,
+  useElapsed,
+  useMics,
+  useRecorder,
+  waveHistoryNow,
+  type JobView,
+  type LiveBookmark,
+  type LiveView,
+} from '../state/recorder';
 import { docs } from '../state/docs';
 import { usePerson } from '../state/person';
-import { savePrefs, showError, useApp, usePrefs } from '../state/store';
+import { savePrefs, showError, toast, useApp, usePrefs } from '../state/store';
 import { MeetingPlayback, useMeetingParts } from './MeetingPlayback';
 import { VoiceNote } from './VoiceNote';
+import '../styles/voice-meetings-polish.css';
+
+/** Shorten long OS default labels ("Windows default (Headset Mic...)") cleanly without dots. */
+function shortMicLabel(label: string): string {
+  const clean = label.replace(/^Windows default\s*\(([^)]+)\)$/i, '$1').replace(/^Default\s*-\s*/i, '').trim();
+  return clean || 'Default microphone';
+}
 
 /** The microphones to record with (the PC's default first). */
 export function MicPicker({ compact = false, always = false }: { compact?: boolean; always?: boolean }) {
@@ -36,14 +62,14 @@ export function MicPicker({ compact = false, always = false }: { compact?: boole
   const chosen = mics.some((m) => m.id === prefs.meetingMic) ? prefs.meetingMic : '';
   if (!always && mics.length < 2 && !prefs.meetingMic) return null;
   return (
-    <label className={`mr-mic${compact ? ' is-compact' : ''}`} title="The microphone to record with">
+    <label className={`mr-mic${compact ? ' is-compact' : ''}`} title="Microphone to record with">
       <Icon name="mic" size={13} />
       <span className="mr-sr">Microphone</span>
       <select value={chosen} onChange={(e) => void switchMic(e.target.value).catch(showError)}>
-        {!mics.some((m) => m.id === '') && <option value="">Windows default</option>}
+        {!mics.some((m) => m.id === '') && <option value="">Default microphone</option>}
         {mics.map((m) => (
           <option key={m.id || 'default'} value={m.id}>
-            {m.label}
+            {shortMicLabel(m.label)}
           </option>
         ))}
       </select>
@@ -51,49 +77,95 @@ export function MicPicker({ compact = false, always = false }: { compact?: boole
   );
 }
 
-/** A source's loudness as it comes, drawn every frame without redrawing the page. */
-function Meter({ source, label }: { source: 'mic' | 'pc'; label: string }) {
-  const bar = useRef<HTMLSpanElement>(null);
-  const [silent, setSilent] = useState(false);
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      const l = levelsNow();
-      const v = source === 'mic' ? l.mic : l.pc ?? 0;
-      // Loudness felt, not measured: quiet speech still moves the bar.
-      const shown = v <= 0 ? 0 : Math.min(1, Math.max(0, (20 * Math.log10(v) + 54) / 48));
-      if (bar.current) bar.current.style.setProperty('--mr-level', String(shown));
-      if (source === 'pc') setSilent(l.pcSilent);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [source]);
+function SourcePill({ label, silent }: { label: string; silent?: boolean }) {
   return (
     <span
-      className={`mr-meter${silent ? ' is-silent' : ''}`}
-      title={silent ? 'Nothing is playing on this PC’s speakers. If the call is on a headset, make it Windows’ default speaker (Settings › System › Sound) so its sound is recorded too.' : `${label}: how loud it is coming in`}
+      className={`mr-source-pill${silent ? ' is-silent' : ''}`}
+      title={silent ? `No ${label} sound yet. If the call is on a headset, make it Windows’ default speaker.` : `${label} active`}
     >
-      <span className="mr-meter-label">{silent ? `${label} · silent` : label}</span>
-      <span className="mr-meter-track" aria-hidden="true">
-        <span className="mr-meter-fill" ref={bar} />
-      </span>
+      {silent ? `${label} · silent` : label}
     </span>
   );
 }
 
+/** Real 60-second waveform drawn from the live audio buffer, with bookmark markers on the timeline. */
+function LiveMinuteWave({ paused, bookmarks, elapsedSec }: { paused: boolean; bookmarks: readonly LiveBookmark[]; elapsedSec: number }) {
+  const barsRef = useRef<(HTMLSpanElement | null)[]>([]);
+  const SLOTS = 72;
+
+  useEffect(() => {
+    if (paused) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let raf = 0;
+    const tick = () => {
+      const hist = waveHistoryNow();
+      const l = levelsNow();
+      const liveNow = Math.max(l.mic, l.pc ?? 0);
+      const liveNorm = liveNow <= 0 ? 0 : Math.min(1, Math.max(0, (20 * Math.log10(liveNow) + 52) / 44));
+      if (reduced) {
+        const h = Math.max(0.12, liveNorm);
+        for (let i = 0; i < SLOTS; i++) {
+          const el = barsRef.current[i];
+          if (el) el.style.setProperty('--mr-bar', String(h));
+        }
+      } else {
+        const start = Math.max(0, hist.length - (SLOTS - 1));
+        const pad = Math.max(0, SLOTS - 1 - hist.length);
+        for (let i = 0; i < SLOTS; i++) {
+          const el = barsRef.current[i];
+          if (!el) continue;
+          let v = 0.08;
+          if (i === SLOTS - 1) v = Math.max(0.12, liveNorm);
+          else if (i >= pad) v = Math.max(0.1, hist[start + (i - pad)]?.level ?? 0.08);
+          el.style.setProperty('--mr-bar', String(v));
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [paused]);
+
+  const winStart = Math.max(0, elapsedSec - 60);
+  const winSpan = Math.max(60, elapsedSec - winStart);
+  const visibleMarks = bookmarks.filter((b) => b.at >= winStart);
+
+  return (
+    <div className="mr-wave-box" aria-label="Live audio waveform of the last minute">
+      <div className="mr-wave-bars" aria-hidden="true">
+        {Array.from({ length: SLOTS }, (_, i) => (
+          <span
+            key={i}
+            className="mr-wave-bar"
+            ref={(el) => {
+              barsRef.current[i] = el;
+            }}
+          />
+        ))}
+      </div>
+      {visibleMarks.map((b, i) => {
+        const pct = Math.max(2, Math.min(98, ((b.at - winStart) / winSpan) * 100));
+        return (
+          <span
+            key={`${b.at}-${i}`}
+            className="mr-wave-pin"
+            style={{ left: `${pct}%` }}
+            title={`Bookmarked at ${clockWords(b.at * 1000)}`}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 let statusKept: { at: number; value: Promise<RecorderStatus> } | null = null;
-/** What this PC can do and where recordings are written down (asked again after a minute: keys get added). */
 const recorderStatus = () => {
   if (!statusKept || Date.now() - statusKept.at > 60_000) statusKept = { at: Date.now(), value: window.nv.recorder.status().catch((err) => ((statusKept = null), Promise.reject(err))) };
   return statusKept.value;
 };
 
 export function MeetingRecorder({ path, canEdit }: { path: string; canEdit: boolean }) {
-  // Ordinary notes skip the subscription below (t102, 9 Nov 2026): it re-read the note's text on every
-  // keystroke, then returned null here.
   const props = useApp((s) => s.byPath.get(path)?.props);
-  // wave C: a voice note's bar or player (views/VoiceNote.tsx), in any note.
   const voice = isPrivatePath(path) ? null : <VoiceNote path={path} canEdit={canEdit} />;
   if (isPrivatePath(path) || !isMeetingNote(path, props ?? {})) return voice;
   return (
@@ -119,8 +191,6 @@ function MeetingRecorderInner({ path, canEdit }: { path: string; canEdit: boolea
   }, [path]);
   const job = jobFor(v, path);
   const isLiveHere = v.live.note === path && isBusy(v.live);
-  // Every unfinished recording for this note keeps its own card (5 Nov 2026, s2-recorder-survives): after two crashes
-  // both are finished from here, never only the latest.
   const unfinished = jobsForNote(v.jobs, path).filter((j) => j.interrupted || j.working);
   const cards = [];
   if (isLiveHere) cards.push(<LiveCard key="live" v={v.live} job={job} canEdit={canEdit} />);
@@ -137,9 +207,15 @@ function IdleCard({ path, v, status, again }: { path: string; v: LiveView; statu
   const [showSetup, setShowSetup] = useState(false);
   const other = isBusy(v) && v.note !== path;
   const t = status?.transcriber;
-  // One compact line (29 Oct 2026, SPEC B): its set-up note shows only when Record is pressed and nothing is set up yet.
-  // Nothing chosen to write recordings down yet: the card offers "Add a transcription connection" (Settings › AI),
-  // and recording still works without it.
+  const transcriberLine =
+    t?.where === 'ironleaf'
+      ? 'Written down as it goes by Ironleaf AI.'
+      : t?.where === 'pc'
+        ? 'Written down as it goes on this PC, so nothing leaves it.'
+        : t?.where === 'service'
+          ? 'Written down as it goes by your speech connection.'
+          : 'Audio is saved into this meeting note.';
+
   const hint = other ? null : showSetup && t && !t.ready ? (
     <span className="mr-hint is-warn">
       <Icon name="warning" size={13} />
@@ -150,19 +226,26 @@ function IdleCard({ path, v, status, again }: { path: string; v: LiveView; statu
       <button type="button" className="button small" onClick={() => void startRecording(path)}>Record anyway</button>
     </span>
   ) : (
-    <span className="mr-hint">Written down as it goes{t?.where === 'pc' ? ' on this PC, so nothing is sent anywhere' : t?.where === 'service' ? ' by the speech service you connected' : ''}.</span>
+    <span className="mr-hint">{transcriberLine}</span>
   );
+
   return (
-    <section className={`mr is-idle${again ? ' is-again' : ''}`} aria-label="Record this meeting">
-      <button className="mr-record" disabled={other} onClick={() => (t && !t.ready && !showSetup ? setShowSetup(true) : void startRecording(path))} title={other ? 'Another meeting is being recorded' : 'Record this meeting'}>
+    <section className={`mr is-idle${again ? ' is-again' : ''}`} aria-label={again ? 'Record another part' : 'Record this meeting'}>
+      <button
+        type="button"
+        className={`mr-record${again ? ' is-quiet' : ''}`}
+        disabled={other}
+        onClick={() => (t && !t.ready && !showSetup ? setShowSetup(true) : void startRecording(path))}
+        title={other ? 'Another meeting is being recorded' : again ? 'Record another part of this meeting' : 'Record this meeting'}
+      >
         <span className="mr-rec" aria-hidden="true" />
-        {again ? 'Record again' : 'Record meeting'}
+        {again ? 'Record another part' : 'Record meeting'}
       </button>
       <div className="mr-idle-body">
         {other ? (
           <span className="mr-hint">
             Recording{' '}
-            <button className="text-button" onClick={() => v.note && A.openPath(v.note, { where: 'current' })}>
+            <button type="button" className="text-button" onClick={() => v.note && A.openPath(v.note, { where: 'current' })}>
               {A.displayName(v.note ?? '')}
             </button>{' '}
             now: stop it there first.
@@ -174,7 +257,7 @@ function IdleCard({ path, v, status, again }: { path: string; v: LiveView; statu
           <span className="mr-opts">
             <MicPicker compact />
             {status?.systemAudio && (
-              <label className="mr-pc" title="The other people on a call (Teams, Zoom, a browser), as your speakers or headset play them">
+              <label className="mr-pc" title="The other people on a call, as your speakers or headset play them">
                 <input type="checkbox" checked={prefs.meetingSystemAudio} onChange={(e) => void savePrefs({ meetingSystemAudio: e.target.checked }).catch(showError)} />
                 PC sound too
               </label>
@@ -192,14 +275,43 @@ function LiveCard({ v, job, canEdit }: { v: LiveView; job: JobView | null; canEd
   const starting = v.phase === 'starting';
   const lines = job ? mergeTranscript(job.pieces) : [];
   const heard = job ? job.pieces.filter((p) => p.status === 'done' || p.status === 'quiet').reduce((s, p) => s + p.seconds, 0) : 0;
-  const tail = lines.slice(-3);
   const names = job?.speakerView?.names ?? {};
   const marks = job?.speakerView?.marks ?? [];
   const suggestions = useSpeakerSuggestions(job?.note ?? null, job ? (docs.text(job.note) ?? '') : '');
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [editingSpeaker, setEditingSpeaker] = useState<string | null>(null);
   const [said, setSaid] = useState('');
+  const [noteDraft, setNoteDraft] = useState('');
   const clipAudio = useRef<HTMLAudioElement | null>(null);
+  const transcriptBox = useRef<HTMLOListElement | null>(null);
+  const userScrolled = useRef(false);
+
   useEffect(() => () => clipAudio.current?.pause(), []);
+
+  // Keyboard shortcut B (outside inputs) or Alt+B (anywhere) to bookmark the current moment.
+  useEffect(() => {
+    if (starting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey) return;
+      if (e.key !== 'b' && e.key !== 'B') return;
+      const el = e.target as HTMLElement | null;
+      const inInput = !!el?.closest('input, textarea, select, [contenteditable="true"], .cm-editor');
+      if (inInput && !e.altKey) return;
+      if (!inInput && e.altKey) return;
+      e.preventDefault();
+      void bookmarkMoment();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [starting]);
+
+  // Auto-scroll live transcript to latest line unless the user scrolled up.
+  useEffect(() => {
+    const el = transcriptBox.current;
+    if (!el || userScrolled.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [lines.length]);
+
   const playClip = (id: string) => {
     if (!job) return;
     clipAudio.current?.pause();
@@ -220,7 +332,6 @@ function LiveCard({ v, job, canEdit }: { v: LiveView; job: JobView | null; canEd
     };
     a.currentTime = 0;
     void a.play().catch(() => setPlayingId(null));
-    // A short clip only (its first seconds).
     window.setTimeout(() => {
       if (clipAudio.current === a) {
         a.pause();
@@ -228,70 +339,106 @@ function LiveCard({ v, job, canEdit }: { v: LiveView; job: JobView | null; canEd
       }
     }, 6000);
   };
+
   const me = usePerson();
-  const shownTail = useMemo(() => tail.map((l) => ({ ...l, who: shownWho(l.who, names, me ?? undefined) })), [tail, names, me]);
+  const shownLinesList = useMemo(
+    () =>
+      lines.map((l) => {
+        const rawId = l.who ? parseSpeakerDisplay(l.who) : null;
+        return { ...l, rawId, who: shownWho(l.who, names, me ?? undefined) };
+      }),
+    [lines, names, me],
+  );
+
+  const submitTimedNote = async () => {
+    const t = noteDraft.trim();
+    if (!t || !v.note) return;
+    setNoteDraft('');
+    const sec = Math.floor(elapsed / 1000);
+    const ok = await addTimedNote(v.note, t, sec);
+    if (ok) toast(`Note added at ${clockWords(sec * 1000)}`);
+  };
+
+  const speakerLabel = v.speakingNow || (paused ? 'Paused' : 'Listening');
+  const speakerHueVal = v.speakingNow ? speakerHue(v.speakingNow) : 150;
+
   return (
     <section className={`mr is-live${paused ? ' is-paused' : ''}${starting ? ' is-starting' : ''}`} aria-label="Meeting recording">
-      <div className="mr-bar">
-        <span className="mr-rec" aria-hidden="true" />
-        <b className="mr-state" aria-live="polite">
-          {starting ? 'Starting…' : paused ? 'Paused' : 'Recording'}
-        </b>
-        <span className="mr-time" aria-label={`${lengthWords(elapsed)} recorded`}>
-          {clockWords(elapsed)}
-        </span>
+      <div className="mr-live-head">
+        <div className="mr-live-clock-group">
+          <span className="mr-rec" aria-hidden="true" />
+          <span className="mr-time-hero" aria-label={`${lengthWords(elapsed)} recorded`}>
+            {clockWords(elapsed)}
+          </span>
+          <span className="mr-live-meta">
+            <b className="mr-state" aria-live="polite">
+              {starting ? 'Starting…' : paused ? 'Paused' : 'Recording'}
+            </b>
+            {!starting && (
+              <span className={`mr-speaking-pill${v.speakingNow && !paused ? ' is-active' : ''}`} style={{ '--spk-hue': String(speakerHueVal) } as React.CSSProperties}>
+                {v.speakingNow && !paused && <span className="mr-speaking-ava" aria-hidden="true">{speakerAvatarText(v.speakingNow)}</span>}
+                <span>{speakerLabel}</span>
+              </span>
+            )}
+          </span>
+        </div>
         <span className="mr-acts">
-          <button className="button mr-pause" disabled={starting} onClick={paused ? resumeRecording : pauseRecording}>
+          <button
+            type="button"
+            className="button mr-bookmark"
+            disabled={starting}
+            onClick={() => void bookmarkMoment()}
+            title="Bookmark this moment (press B)"
+          >
+            <Icon name="bookmark" size={13} />
+            Bookmark
+            <kbd className="mr-kbd">B</kbd>
+          </button>
+          <button type="button" className="button mr-pause" disabled={starting} onClick={paused ? resumeRecording : pauseRecording}>
             <Icon name={paused ? 'play' : 'pause'} size={13} />
             {paused ? 'Resume' : 'Pause'}
           </button>
-          <button className="button mr-stop" disabled={starting} onClick={() => void stopRecording().catch(showError)}>
+          <button type="button" className="button primary mr-stop" disabled={starting} onClick={() => void stopRecording().catch(showError)}>
             <Icon name="stop" size={13} />
             Stop
           </button>
         </span>
       </div>
+
       {!starting && (
-        <div className="mr-sources">
-          {v.sources !== 'pc' && <Meter source="mic" label="You" />}
-          {v.sources !== 'mic' && <Meter source="pc" label="PC sound" />}
-          <MicPicker compact />
+        <div className="mr-wave-row">
+          <LiveMinuteWave paused={paused} bookmarks={v.bookmarks} elapsedSec={elapsed / 1000} />
+          <div className="mr-wave-meta">
+            <span className="mr-consent">
+              <Icon name="info" size={12} /> Let people know you’re recording.
+            </span>
+            {v.bookmarks.length > 0 && (
+              <span className="mr-bmark-count">
+                {v.bookmarks.length === 1 ? '1 bookmark' : `${v.bookmarks.length} bookmarks`}
+              </span>
+            )}
+            {(v.sources === 'mic+pc' || v.sources === 'pc') && <SourcePill label="PC" silent={levelsNow().pcSilent} />}
+            <MicPicker compact />
+          </div>
         </div>
       )}
+
       {v.warning && (
         <p className="mr-warn" role="alert">
           <Icon name="warning" size={13} />
-          {v.warning === 'mic-gone' ? 'Your microphone was unplugged. Plug it back in, or choose another above.' : `${v.micName ? `“${v.micName.replace(/^Default - /, '')}”` : 'Your microphone'} isn’t picking anything up. Check it isn’t muted (on the headset or in Windows), or choose another above.`}
+          {v.warning === 'mic-gone'
+            ? 'Your microphone was unplugged. Plug it back in, or choose another above.'
+            : `${v.micName ? `“${shortMicLabel(v.micName)}”` : 'Your microphone'} isn’t picking anything up. Check it isn’t muted, or choose another above.`}
         </p>
       )}
       {v.notice && (
-        <p className="mr-line mr-notice">
+        <p className="mr-line mr-notice" role="status">
           <Icon name="info" size={13} />
           <span>{v.notice}</span>
         </p>
       )}
-      <p className="mr-consent">
-        <Icon name="info" size={13} /> Let people know you’re recording.
-      </p>
-      {v.canTranscribe && !starting && (
-        <div className="mr-live-transcript" aria-live="polite">
-          {shownTail.length ? (
-            <ol>
-              {shownTail.map((l, i) => (
-                <li key={`${l.at}-${i}`}>
-                  <span className="mp-at">{clockWords(l.at * 1000)}</span>
-                  {l.who && <span className={`mp-who is-${l.who === 'You' ? 'you' : l.who === 'Others' ? 'others' : 'speaker'}`}>{l.who}</span>}
-                  <span className="mp-words">{l.text}</span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="mr-line">The transcript appears here as the meeting goes on.</p>
-          )}
-          {heard > 0 && <p className="mr-line">{lengthWords(heard * 1000).replace(/^./, (c) => c.toUpperCase())} written down so far.</p>}
-        </div>
-      )}
-      {job && !starting && (
+
+      {job && !starting && marks.length > 0 && (
         <SpeakerNames
           marks={marks}
           names={names}
@@ -299,6 +446,8 @@ function LiveCard({ v, job, canEdit }: { v: LiveView; job: JobView | null; canEd
           canEdit={canEdit}
           playingId={playingId}
           onPlay={playClip}
+          editingId={editingSpeaker}
+          onEditingChange={setEditingSpeaker}
           onName={(voice, name) => {
             const refused = setJobSpeakerName(job.id, voice, name);
             setSaid(refused);
@@ -322,6 +471,79 @@ function LiveCard({ v, job, canEdit }: { v: LiveView; job: JobView | null; canEd
           said={said}
         />
       )}
+
+      {v.canTranscribe && !starting && (
+        <div className="mr-live-transcript" aria-live="polite">
+          <div className="mr-lt-head">
+            <span className="mr-lt-title">Live transcript</span>
+            {heard > 0 && <span className="mr-lt-count">{lengthWords(heard * 1000).replace(/^./, (c) => c.toUpperCase())} written down</span>}
+          </div>
+          {shownLinesList.length ? (
+            <ol
+              ref={transcriptBox}
+              className="mr-lt-list"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                userScrolled.current = el.scrollHeight - el.scrollTop - el.clientHeight > 32;
+              }}
+            >
+              {shownLinesList.map((l, i) => {
+                const hue = l.who ? speakerHue(l.who, l.rawId ?? undefined) : 150;
+                const canRename = canEdit && !!l.rawId;
+                return (
+                  <li key={`${l.at}-${i}`} className="mr-lt-row">
+                    <span className="mp-at">{clockWords(l.at * 1000)}</span>
+                    {l.who ? (
+                      canRename ? (
+                        <button
+                          type="button"
+                          className="mr-lt-speaker"
+                          style={{ '--spk-hue': String(hue) } as React.CSSProperties}
+                          title={`Tap to name ${l.who} everywhere`}
+                          onClick={() => setEditingSpeaker(l.rawId)}
+                        >
+                          <span className="mr-lt-ava" aria-hidden="true">{speakerAvatarText(l.who)}</span>
+                          <span>{l.who}</span>
+                        </button>
+                      ) : (
+                        <span className="mr-lt-speaker is-static" style={{ '--spk-hue': String(hue) } as React.CSSProperties}>
+                          <span className="mr-lt-ava" aria-hidden="true">{speakerAvatarText(l.who)}</span>
+                          <span>{l.who}</span>
+                        </span>
+                      )
+                    ) : null}
+                    <span className="mr-lt-words">{l.text}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p className="mr-lt-empty">Words appear here as people speak.</p>
+          )}
+        </div>
+      )}
+
+      {canEdit && !starting && (
+        <div className="mr-timed-note">
+          <span className="mr-timed-at">{clockWords(elapsed)}</span>
+          <input
+            type="text"
+            value={noteDraft}
+            placeholder="Jot a note tied to this moment…"
+            aria-label="Jot a timestamped note"
+            onChange={(e) => setNoteDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (isEnterKey(e)) {
+                e.preventDefault();
+                void submitTimedNote();
+              }
+            }}
+          />
+          <button type="button" className="button small" disabled={!noteDraft.trim()} onClick={() => void submitTimedNote()}>
+            Add note
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -343,11 +565,11 @@ function JobCard({ job, canEdit }: { job: JobView; canEdit: boolean }) {
         </p>
         <span className="mr-acts">
           {canEdit && (
-            <button className="button primary" onClick={() => void finishJob(job.id).catch(showError)}>
+            <button type="button" className="button primary" onClick={() => void finishJob(job.id).catch(showError)}>
               {mid ? 'Finish the recording' : 'Finish writing it up'}
             </button>
           )}
-          <button className="button" onClick={() => void discardJob(job.id).catch(showError)} title="The recording goes to Recently deleted">
+          <button type="button" className="button" onClick={() => void discardJob(job.id).catch(showError)} title="The recording goes to Recently deleted">
             Discard
           </button>
         </span>
@@ -362,7 +584,7 @@ function JobCard({ job, canEdit }: { job: JobView; canEdit: boolean }) {
           ? `Writing down the rest of the meeting${job.progress ? ` (${Math.min(job.progress.done + 1, job.progress.total)} of ${job.progress.total})` : ''}…`
           : job.phase === 'settling'
             ? 'Telling the speakers apart…'
-            : 'Making the notes: a summary, the decisions and the actions…';
+            : 'Making the notes: summary, decisions and actions…';
     const pct = job.phase === 'transcribing' && job.progress?.total ? job.progress.done / job.progress.total : null;
     return (
       <section className="mr is-working" aria-label="Meeting recording" aria-busy="true">
@@ -384,17 +606,17 @@ function JobCard({ job, canEdit }: { job: JobView; canEdit: boolean }) {
       <p aria-live="polite">{job.words}</p>
       <span className="mr-acts">
         {job.canSetup && (
-          <button className="button primary" onClick={() => A.openSettings('models')}>
+          <button type="button" className="button primary" onClick={() => A.openSettings('models')}>
             Add a transcription connection
           </button>
         )}
         {job.canRetry && canEdit && (
-          <button className="button" onClick={() => void retryJob(job.id).catch(showError)}>
+          <button type="button" className="button" onClick={() => void retryJob(job.id).catch(showError)}>
             <Icon name="refresh" size={13} />
             {failedPieces ? 'Try again' : 'Make notes again'}
           </button>
         )}
-        <button className="icon-button mr-close" title={job.canRetry ? 'Leave it as it is' : 'Close'} aria-label="Close" onClick={() => dismissJob(job.id)}>
+        <button type="button" className="icon-button mr-close" title={job.canRetry ? 'Leave it as it is' : 'Close'} aria-label="Close" onClick={() => dismissJob(job.id)}>
           <Icon name="close" size={13} />
         </button>
       </span>

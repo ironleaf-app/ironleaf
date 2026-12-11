@@ -4,7 +4,7 @@
 // every state is checked (tests/account-menu.test.mjs); AccountMenu.tsx draws it from the shared account view and the
 // update state.
 import type { UpdateState } from '../../../../main/update-check';
-import { accountScreen, entitlementsOf, type AccountView } from '../../../../shared/account';
+import { accountScreen, entitlementsOf, planName, type AccountView } from '../../../../shared/account';
 import { updateNudge } from '../../lib/aboutStatus';
 
 export type ChipKind = 'in' | 'out' | 'busy' | 'local';
@@ -42,29 +42,31 @@ export const initialsOf = (words: string): string =>
     .map((w) => w[0]!.toUpperCase())
     .join('') || '?';
 
-/** The plan in one short line: Teams names its team, Sync, a plan the cloud names, else Supporter or Community. */
-export function planLine(view: AccountView | null | undefined): string {
+/** The plan in one short line: Teams names its team, Standard/Plus/Pro, Sync, else Supporter or Community. */
+export function planLine(view: AccountView | null | undefined, aiPlan?: string | null): string {
   if (!view) return 'Community';
   const ents = entitlementsOf(view);
   if (ents.includes('teams')) {
     const team = view.me?.teams?.find((t) => t.name)?.name;
     return team ? `Teams · ${team}` : 'Teams';
   }
-  if (ents.includes('sync')) return 'Sync';
   const plan = accountScreen(view).plan;
+  if (plan && plan !== 'Community' && plan !== 'Supporter' && plan !== 'Sync') return plan;
+  if (ents.includes('ai') && aiPlan) return planName(aiPlan);
+  if (ents.includes('sync')) return 'Sync';
   if (plan && plan !== 'Community' && plan !== 'Supporter') return plan;
   return ents.includes('supporter') ? 'Supporter' : 'Community';
 }
 
 /** What the foot's row shows. */
-export function accountChip(view: AccountView | null | undefined, update: UpdateState | null = null): AccountChip {
+export function accountChip(view: AccountView | null | undefined, update: UpdateState | null = null, aiPlan?: string | null): AccountChip {
   const dot = updateNudge(update).dot;
   const screen = accountScreen(view);
   const supporter = entitlementsOf(view).includes('supporter');
   const status = view?.status ?? 'signed-out';
   if (status === 'signed-in') {
     const name = screen.name || screen.email || 'Your account';
-    const sub = planLine(view);
+    const sub = planLine(view, aiPlan);
     return { kind: 'in', initials: initialsOf(screen.name || screen.email || ''), name, sub, ...(screen.email ? { email: screen.email } : {}), supporter, dot, label: `${name}, ${sub}. Account menu` };
   }
   if (status === 'signing-in') return { kind: 'busy', initials: '', name: 'Signing in…', sub: 'Finish in your browser', supporter, dot, label: 'Signing in, finish in your browser. Account menu' };

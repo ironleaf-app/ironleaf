@@ -13,6 +13,7 @@ import { isPrivatePath } from '../shared/private';
 import { GitBackup, type GitVersion, type HostGit } from './git-backup';
 import { libraryKey } from './library-state';
 import { SyncFolder } from './sync-folder';
+import { spaceExclusions } from './teams/space-paths';
 
 export interface BackupDeps {
   handle(channel: string, fn: (...args: any[]) => unknown): void;
@@ -88,7 +89,12 @@ export function registerBackup(d: BackupDeps): {
     clearTimeout(pushView);
     pushView = setTimeout(() => void view().then((v) => d.send('backup:changed', v)).catch(() => {}), 80);
   };
+  const excluded = () => {
+    const root = d.root();
+    return root ? spaceExclusions(d.dataDir, root) : [];
+  };
   const git = new GitBackup({
+    excluded,
     root: d.root,
     prefs: () => prefs.git,
     ...(d.hostGit ? { hostGit: d.hostGit } : {}),
@@ -98,6 +104,7 @@ export function registerBackup(d: BackupDeps): {
     changed,
   });
   const sync = new SyncFolder({
+    excluded,
     root: d.root,
     prefs: () => prefs.sync,
     passphrase: () => secrets.get(vaultKey(), 'passphrase'),

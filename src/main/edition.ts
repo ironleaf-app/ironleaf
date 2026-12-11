@@ -16,7 +16,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-export type EditionId = 'community' | 'supporter' | 'personal-sync' | 'teams' | 'enterprise';
+// The AI plans (10 Dec 2026: Standard, Plus, Pro) are one-person editions too, should the cloud name them on a licence.
+export type EditionId = 'community' | 'supporter' | 'personal-sync' | 'standard' | 'plus' | 'pro' | 'teams' | 'enterprise';
 
 export interface LicenceClaims {
   /** The organisation's name, as shown on the About page. */
@@ -50,7 +51,7 @@ export const LICENCE_ISSUER = 'https://kaitiaki-it.com/ironleaf';
 export const LICENCE_AUDIENCE = 'ironleaf-desktop';
 export const LICENCE_FILE = 'licence.jwt';
 /** The editions a licence can carry (Ironleaf Cloud's docs/CONTRACT.md v1 "Licences"): two for one person, two for an organisation. */
-const EDITION_NAMES: Record<Exclude<EditionId, 'community'>, string> = { supporter: 'Supporter', 'personal-sync': 'Sync', teams: 'Teams', enterprise: 'Enterprise' };
+const EDITION_NAMES: Record<Exclude<EditionId, 'community'>, string> = { supporter: 'Supporter', 'personal-sync': 'Sync', standard: 'Standard', plus: 'Plus', pro: 'Pro', teams: 'Teams', enterprise: 'Enterprise' };
 
 // ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 // │ PLACEHOLDER — REPLACE AT RELEASE. The public half of Kaitiaki IT's licence-signing key (Ed25519, SPKI PEM).      │
@@ -88,14 +89,16 @@ export async function verifyLicence(token: string, o: { publicKeyPem?: string; n
     const p = payload as Record<string, unknown>;
     const edition = typeof p.edition === 'string' && p.edition in EDITION_NAMES ? (p.edition as LicenceClaims['edition']) : null;
     // A one-person licence (Supporter, Sync) may leave out the organisation and seats.
-    const personal = edition === 'supporter' || edition === 'personal-sync';
+    const personal = edition === 'supporter' || edition === 'personal-sync' || edition === 'standard' || edition === 'plus' || edition === 'pro';
     const org = typeof p.org === 'string' ? p.org.trim().slice(0, 120) : '';
     const seats = typeof p.seats === 'number' && Number.isInteger(p.seats) && p.seats > 0 ? p.seats : personal ? 1 : 0;
     if (!edition || (!org && !personal) || !seats) return community('The licence file is missing its organisation, seats or edition.', source);
     const features = Array.isArray(p.features) ? p.features.filter((f): f is string => typeof f === 'string' && /^[a-z0-9-]{1,40}$/.test(f)) : [];
     const licence: LicenceClaims = { org, seats, edition, features, exp: p.exp as number, ...(typeof p.iat === 'number' ? { iat: p.iat } : {}), ...(typeof p.jti === 'string' ? { jti: p.jti } : {}), ...(typeof p.sub === 'string' ? { sub: p.sub.slice(0, 80) } : {}), ...(typeof p.did === 'string' ? { did: p.did.slice(0, 80) } : {}) };
     const until = new Date(licence.exp * 1000).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
-    const name = EDITION_NAMES[edition];
+    // The cloud issues `personal-sync` for Standard, Plus and Pro too (the licence doesn't carry the plan): with `ai` it
+    // is one of those plans, not Sync alone.
+    const name = edition === 'personal-sync' && features.includes('ai') ? 'Sync and AI' : EDITION_NAMES[edition];
     if (personal) return { id: edition, licence, words: `Ironleaf ${name}${org ? ` for ${org}` : ''}, until ${until}. Thank you for supporting Ironleaf.`, source };
     return { id: edition, licence, words: `${name} edition for ${org}, ${seats} seat${seats === 1 ? '' : 's'}, until ${until}.`, source };
   } catch (err) {

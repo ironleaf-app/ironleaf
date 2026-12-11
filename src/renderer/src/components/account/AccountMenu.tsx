@@ -16,6 +16,7 @@ import { Icon } from '../Icon';
 import { closeMenu } from '../Menu';
 import { account, openAccountPage, signInFromAnywhere, useAccount } from './accountState';
 import { accountChip, accountMenuEntries, type AccountChip as Chip, type AccountMenuId } from './accountMenuModel';
+import { useIronleafAi } from '../../lib/ironleafAi';
 import { SupporterBadge } from './SupporterBadge';
 import '../../styles/account.css';
 
@@ -195,8 +196,9 @@ function AccountMenu({ anchor, side, chip, entries, viaKeys, onClose }: MenuProp
 export function AccountChip({ variant }: { variant: 'foot' | 'rail' }) {
   const view = useAccount();
   const update = useUpdateState();
+  const ai = useIronleafAi();
   const version = useApp((s) => s.settings?.about.version ?? '');
-  const chip = accountChip(view, update);
+  const chip = accountChip(view, update, ai?.usage?.plan);
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<{ viaKeys: boolean } | null>(null);
   const close = useRef((refocus: boolean) => {

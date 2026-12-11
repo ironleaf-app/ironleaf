@@ -3,6 +3,7 @@
 // (components/CommentsPanel.tsx). Threads follow the words they are about as the note is edited: the editor maps them
 // through each change, and a change from elsewhere places them again by their words.
 
+import { liveDocs, onLiveComments } from './biz-live';
 import { useSyncExternalStore } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { anchorFor, placeThreads, type CommentThread, type NoteComments } from '../../../shared/comments';
@@ -94,6 +95,7 @@ export function resetComments(): void {
 /** A change to a note's threads made once they are read (3.1 review: a comment added before the note's comments came
  *  back from disk was saved alone, over every comment already there). */
 function change(path: string, fn: (threads: CommentThread[]) => CommentThread[]): void {
+  if (liveDocs.readonly(path)) return;
   const gen = generation;
   void loadComments(path).then(() => {
     if (gen === generation) save(path, fn(threadsOf(path)));
@@ -106,12 +108,13 @@ export function threadsOf(path: string | null | undefined): CommentThread[] {
 
 
 function save(path: string, threads: CommentThread[], soon = false): void {
+  const before = notes.get(path);
   notes.set(path, { version: 1, threads });
   emit();
   clearTimeout(saving.get(path));
   const write = () => {
     saving.delete(path);
-    void window.nv.comments.write(path, { version: 1, threads: notes.get(path)?.threads ?? [] }).catch(() => toast('The comments couldn’t be saved just now.'));
+    void window.nv.comments.write(path, { version: 1, threads: notes.get(path)?.threads ?? [] }, { before }).catch(() => toast('The comments couldn’t be saved just now.'));
   };
   if (soon) saving.set(path, setTimeout(write, 800));
   else write();
@@ -259,3 +262,14 @@ export function showThreadInNote(path: string, id: string): void {
   view.dispatch({ selection: { anchor: at.from, head: at.to }, scrollIntoView: true });
   view.focus();
 }
+
+/** The panel and note marks use the same threads that just arrived in the room. */
+onLiveComments((path, data) => {
+  clearTimeout(saving.get(path));
+  saving.delete(path);
+  const before = notes.get(path);
+  notes.set(path, data);
+  emit();
+  if (liveDocs.readonly(path)) return;
+  void window.nv.comments.write(path, data, { live: true, before }).catch(() => toast('The synced comments couldn’t be saved just now.'));
+});

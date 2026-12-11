@@ -1,3 +1,5 @@
+import { SpaceChanges } from '../components/BizLiveNotes';
+import { useLiveActivity } from '../state/biz-live';
 // The Notes page (8.0 Job C, 29 Oct 2026; SPEC section C; 8.7 w2b, 30 Oct 2026): recent notes a person can scan and act
 // on, in the mock-up's shape. A folder rail on the left (All notes, Daily, Docs, then the vault's own folders with
 // their counts), kind chips with counts, one project filter, one search, then the notes newest first in Today / This
@@ -106,6 +108,8 @@ function folderInTab(t: W.TabState): string {
 export function NotesPage({ tab }: { tab: W.TabState }) {
   const notes = useApp((s) => s.notes);
   const canEdit = useApp((s) => s.canEdit);
+  const { unread: changedNotes } = useLiveActivity();
+  const unread = new Set(changedNotes);
   const prefs = usePrefs();
   const templatesFolder = prefs.templatesFolder;
   const settings = useApp((s) => s.settings);
@@ -526,6 +530,7 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
         lead={todayCount ? `${plural(todayCount, 'note changed today', 'notes changed today')}.` : undefined}
         actions={
           <>
+            <SpaceChanges openNote={(path) => void A.openPath(path)} title={A.titleOf} />
             {canEdit && <button type="button" className="button primary" onClick={() => void newNoteOfType(kind === 'docs' ? 'doc' : 'note')}><Icon name="plus" size={14} /> New {kind === 'docs' ? 'doc' : 'note'}</button>}
             <button
               type="button"
@@ -698,6 +703,7 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
                                 {/* A record's kind wears its pack's colour (t277); notes, docs and dailies read plain as ever. */}
                                 {r.kindColor ? <span className={`minichip nj-chip nt-${r.kindColor} w2b-kind`} title={r.kindLabel}>{r.kindLabel}</span> : <span title={r.kindLabel}>{r.kindLabel}</span>}
                                 {showAll && isQuietPath(r.path, machinery) && <span className="minichip slate nj-chip" title="Kept out of view. Bring it back from its folder menu.">Out of view</span>}
+                                {unread.has(r.path) && <span className="biz-live-unread">Unread change</span>}
                                 {snip && <span className="clip" title={snip}>{snip}</span>}
                               </span>
                             </span>

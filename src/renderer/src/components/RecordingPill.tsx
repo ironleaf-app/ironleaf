@@ -1,16 +1,14 @@
-// The meeting being recorded, wherever the person is (21 Oct 2026, gap G18; 22 Oct 2026; state/recorder.ts): a small
-// pill at the foot of the window with the red dot, the meeting's name (a click goes back to it), the time and a meter,
-// Pause and Stop. While a meeting is written up it says so; after a crash it offers to finish the recording. Nothing
-// shows once that note's own panel is on screen.
+// The meeting being recorded, wherever the person is: a calm floating pill at the foot of the window with the
+// live dot, who is speaking, the meeting's name (a click goes back to it), elapsed time, Bookmark (B), Pause and Stop.
+// Nothing shows once that note's own panel is on screen.
 
 import { useEffect, useRef } from 'react';
 import { clockWords, isBusy, isLive } from '../../../shared/recorder';
 import * as A from '../state/actions';
-import { finishJob, hasPanel, levelsNow, loadJobs, pauseRecording, resumeRecording, stopRecording, useElapsed, useRecorder } from '../state/recorder';
+import { bookmarkMoment, finishJob, hasPanel, levelsNow, loadJobs, pauseRecording, resumeRecording, stopRecording, useElapsed, useRecorder } from '../state/recorder';
 import { showError, useApp } from '../state/store';
 import { Icon } from './Icon';
 
-/** A dot that grows with the sound coming in (the microphone and the PC's sound together). */
 function LiveDot({ paused }: { paused: boolean }) {
   const dot = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -33,7 +31,6 @@ export function RecordingPill() {
   const v = useRecorder();
   const vault = useApp((s) => s.vault?.path);
   const elapsed = useElapsed(v.live);
-  // Recordings left unfinished on this PC (a crash, a restart) are found once the notes folder is open.
   useEffect(() => {
     if (vault) void loadJobs();
   }, [vault]);
@@ -45,13 +42,16 @@ export function RecordingPill() {
     return (
       <div className={`mr-pill${paused ? ' is-paused' : ''}`} role="status" aria-label={`${paused ? 'Paused' : 'Recording'}: ${title}`}>
         <LiveDot paused={paused} />
-        <span className="mr-pill-state">{paused ? 'Paused' : 'Recording'}</span>
         <button className="mr-pill-name" onClick={() => live.note && A.openPath(live.note, { where: 'current' })} title="Back to the meeting note">
           {title}
         </button>
+        {live.speakingNow && !paused && <span className="mr-pill-who">{live.speakingNow}</span>}
         <span className="mr-time">{clockWords(elapsed)}</span>
         {isLive(live) && (
           <>
+            <button className="icon-button" title="Bookmark this moment (B)" aria-label="Bookmark this moment" onClick={() => void bookmarkMoment()}>
+              <Icon name="bookmark" size={13} />
+            </button>
             <button className="icon-button" title={paused ? 'Resume' : 'Pause'} aria-label={paused ? 'Resume recording' : 'Pause recording'} onClick={paused ? resumeRecording : pauseRecording}>
               <Icon name={paused ? 'play' : 'pause'} size={14} />
             </button>
@@ -63,7 +63,6 @@ export function RecordingPill() {
       </div>
     );
   }
-  // Every meeting unfinished out of sight (9.2 uplift F121): each keeps its pill, never only the first.
   const pending = v.jobs.filter((j) => (j.working || j.interrupted) && !hasPanel(j.note));
   if (!pending.length) return null;
   return (

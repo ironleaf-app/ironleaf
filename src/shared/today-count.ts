@@ -232,33 +232,66 @@ export function isKnownOwner(tail: string, known: readonly string[], memo?: Map<
   return out;
 }
 
+const AT_MENTION_RE = /(?:^|\s)@([\p{L}][\p{L}'`-]{1,39})(?=$|\s|[,;:!?)\]}]|(?:\.(?:\s|$)))/gu;
+
+/** Explicit @Name mentions on a task line (e.g. "Order boards @Priya"): stripped from the display title and returned as owners.
+ *  Skips email addresses (letter before @) and @due(...) marks (paren after name). */
+export function extractAtMentions(words: string): { title: string; mentions: string[] } {
+  const raw = String(words ?? '');
+  if (!raw.includes('@')) return { title: raw.trim(), mentions: [] };
+  const mentions: string[] = [];
+  const seen = new Set<string>();
+  const stripped = raw
+    .replace(AT_MENTION_RE, (full, name: string) => {
+      if (/^due$/i.test(name)) return full;
+      const key = name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        mentions.push(name);
+      }
+      return full.startsWith('@') ? '' : ' ';
+    })
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return { title: stripped || raw.trim(), mentions };
+}
+
 /**
  * Whether a task or reminder line's words are the person's own (round 2: no owner filter meant Needs you counted
  * other people's tasks). No owner written is theirs; "me" is theirs; a name is theirs when it is them (isPerson).
  * A day written after the dash ("— Fri 23 Oct") is its day, not a person, so it stays theirs. With `known` (the
  * vault's known people), a bare tail naming a stranger is theirs too (5 Nov 2026, u3 moving-in: a mention, never
- * debt); without it, every name reads as before.
+ * debt); without it, every name reads as before. Explicit @Name assignments belong to the named person(s).
  */
 export function isOwnText(words: string, me: string | null | undefined, now: Date = new Date(), known?: readonly string[] | null, memo?: Map<string, boolean>): boolean {
-  const tail = /\s+[—–]\s+(.+)$/.exec(String(words ?? '').trim())?.[1];
-  if (!tail) return true;
-  let who: string | undefined;
-  // "— Who — due when", "— Who, due when": the date part is when, never a person (p16-owner-tail, 4 Nov 2026); a
-  // second dash or a comma only splits before by/due, so a real name with a hyphen or a dash inside stays whole.
-  const segments = tail
-    .split(/\s+·\s+/)
-    .flatMap((seg) => seg.split(/\s+[—–]\s+(?=(?:by|due)\s+)/i))
-    .flatMap((seg) => seg.split(/,\s*(?=(?:by|due)\s+)/i));
-  for (const part of segments) {
-    if (/^(?:by|due)\s+/i.test(part.trim())) continue;
-    if (part.trim() && who === undefined) who = part.trim();
+  const text = String(words ?? '').trim();
+  const tail = /\s+[—–]\s+(.+)$/.exec(text)?.[1];
+  if (tail) {
+    let who: string | undefined;
+    // "— Who — due when", "— Who, due when": the date part is when, never a person (p16-owner-tail, 4 Nov 2026); a
+    // second dash or a comma only splits before by/due, so a real name with a hyphen or a dash inside stays whole.
+    const segments = tail
+      .split(/\s+·\s+/)
+      .flatMap((seg) => seg.split(/\s+[—–]\s+(?=(?:by|due)\s+)/i))
+      .flatMap((seg) => seg.split(/,\s*(?=(?:by|due)\s+)/i));
+    for (const part of segments) {
+      if (/^(?:by|due)\s+/i.test(part.trim())) continue;
+      if (part.trim() && who === undefined) who = part.trim();
+    }
+    if (who) {
+      const split = ownerOf(who, undefined, now);
+      if (split.who) {
+        if (isPerson(split.who, me ?? undefined)) return true;
+        // A stranger's mention is not debt (5 Nov 2026, u3 moving-in): with known people given, a tail naming nobody
+        // known stays the person's own — quiet, still listed, never "waiting on others".
+        if (known && !isKnownOwner(split.who, known, memo)) return true;
+        return false;
+      }
+    }
   }
-  if (!who) return true;
-  const split = ownerOf(who, undefined, now);
-  if (!split.who) return true;
-  if (isPerson(split.who, me ?? undefined)) return true;
-  // A stranger's mention is not debt (5 Nov 2026, u3 moving-in): with known people given, a tail naming nobody
-  // known stays the person's own — quiet, still listed, never "waiting on others".
-  if (known && !isKnownOwner(split.who, known, memo)) return true;
-  return false;
+  const { mentions } = extractAtMentions(text);
+  if (mentions.length > 0) {
+    return mentions.some((m) => isPerson(m, me ?? undefined));
+  }
+  return true;
 }

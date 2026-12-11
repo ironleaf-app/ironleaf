@@ -6,7 +6,7 @@
 // every other level; nothing reaches Settings, the licence or keys.
 
 import { KeyedQueue } from './save-guard';
-import { appendDashboard, composeDashboard, dashboardActionChoices, dashboardSections, layouts, metricChoices, packSource, setDashboardActions, validateDashboardActions, type DashboardLayout, type DashboardSource } from '../shared/dashboard';
+import { appendDashboard, composeDashboard, dashboardActionChoices, dashboardSections, layouts, metricChoices, packSource, panelsFor, placeBeside, setDashboardActions, validateDashboardActions, type DashboardLayout, type DashboardSource } from '../shared/dashboard';
 import { moduleInfo } from '../shared/life-modules';
 import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
@@ -151,7 +151,11 @@ export function cardNode(raw: unknown, board: CanvasBoard, cleanFile: (p: string
   const [w0, h0] = SIZE[kind];
   const width = Math.max(40, num(c.width) ?? w0), height = Math.max(40, num(c.height) ?? h0);
   const node: CanvasNode = { id: newId(), type: kind, x: 0, y: 0, width, height };
-  if (kind === 'text') node.text = str(c.text, 50_000);
+  if (kind === 'text') {
+    // A text card's own title leads its words (a label alone would show nowhere).
+    const words = str(c.text, 50_000), title = str(c.label, 200).trim();
+    node.text = title && !/^\s*#/.test(words) ? `### ${title}\n\n${words}` : words;
+  }
   if (kind === 'file') {
     const file = cleanFile(str(c.file, 600));
     if (!file) throw new Error('A note card needs file: the note’s or file’s path in the library.');
@@ -179,12 +183,41 @@ export function cardNode(raw: unknown, board: CanvasBoard, cleanFile: (p: string
   return node;
 }
 
+/** Cards added to a dashboard: their width, three to a row, and the section they read under. */
+const CARD_WIDTH = 460;
+const ROW_WIDTH = CARD_WIDTH * 3 + 56 * 2;
+const CARDS_TITLE = 'More detail';
+
 /** Cards and lines added to a board: each new card's id, by the ref the agent gave it. */
 export function addToBoard(board: CanvasBoard, cards: unknown, links: unknown, cleanFile: (p: string) => string): { ids: Record<string, string>; cards: number; links: number } {
   const ids: Record<string, string> = {};
   const list = Array.isArray(cards) ? cards.slice(0, 200) : [];
+  // On a dashboard, cards given no place go in rows as wide as what is there, and read as one section.
+  const tidy = typeof board.dashboardLayout === 'string' && board.nodes.length > 0;
+  const left = tidy ? Math.min(...board.nodes.map((n) => n.x)) : 0;
+  const right = tidy ? Math.max(left + ROW_WIDTH, ...board.nodes.map((n) => n.x + n.width)) : 0;
+  let rowY = tidy ? Math.max(...board.nodes.map((n) => n.y + n.height)) + 56 : 0;
+  let rowX = left;
+  let rowH = 0;
+  const group = String(board.nodes.find((n) => n.dashboardGroupTitle === CARDS_TITLE)?.dashboardGroup ?? `cards-${newId()}`);
   for (const raw of list) {
     const node = cardNode(raw, board, cleanFile);
+    if (tidy && node.type !== 'group') {
+      Object.assign(node, { dashboardGroup: group, dashboardGroupTitle: CARDS_TITLE });
+      if (num((raw as Record<string, unknown>).x) === undefined || num((raw as Record<string, unknown>).y) === undefined) {
+        node.width = CARD_WIDTH;
+        if (node.type === 'text') node.height = Math.max(160, Math.min(520, 72 + String(node.text).split('\n').reduce((n, line) => n + 24 * Math.max(1, Math.ceil(line.length / 52)), 0)));
+        if (rowX > left && rowX + node.width > right) {
+          rowX = left;
+          rowY += rowH + 56;
+          rowH = 0;
+        }
+        node.x = rowX;
+        node.y = rowY;
+        rowX += node.width + 56;
+        rowH = Math.max(rowH, node.height);
+      }
+    }
     board.nodes.push(node);
     const ref = str((raw as Record<string, unknown>)?.ref, 80).trim();
     ids[ref || `card ${Object.keys(ids).length + 1}`] = node.id;
@@ -195,10 +228,15 @@ export function addToBoard(board: CanvasBoard, cards: unknown, links: unknown, c
     const pick = (v: unknown) => {
       const s = str(v, 80).trim();
       const id = ids[s] ?? s;
+      if (!board.nodes.some((n) => n.id === id) && list.length) return null;
       if (!board.nodes.some((n) => n.id === id)) throw new Error(`There is no card ${quote(s)} on this canvas: use an id from canvas_get or a ref given in this call.`);
       return id;
     };
-    const edge: CanvasEdge = { id: newId(), fromNode: pick(l.from), toNode: pick(l.to), toEnd: 'arrow' };
+    // A line to a card that isn't there never costs the cards given with it.
+    const from = pick(l.from);
+    const to = pick(l.to);
+    if (!from || !to) continue;
+    const edge: CanvasEdge = { id: newId(), fromNode: from, toNode: to, toEnd: 'arrow' };
     if (str(l.label, 200).trim()) edge.label = str(l.label, 200).trim();
     if (typeof l.color === 'string' && COLOUR.test(l.color)) edge.color = l.color;
     board.edges.push(edge);
@@ -688,7 +726,11 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
         switch (source.kind) {
           case 'project': {
             const p = k.findProject(value);
-            sources.push({ kind: 'project', value: p.path, label: p.name });
+            // The panels it has something for, without those already on the board.
+            const has = append ? new Set((await loadBoard(rel)).board.nodes.filter((n) => n.file === p.path).map((n) => n.dashboardPanel)) : new Set();
+            const panels = panelsFor(k.projectView(p.path).project as Parameters<typeof panelsFor>[0]).filter((panel) => !has.has(panel));
+            if (!panels.length) throw new Error('That project’s panels are all on this dashboard already. Add cards with canvas_add instead.');
+            sources.push({ kind: 'project', value: p.path, label: p.name, panels });
             break;
           }
           case 'file':
@@ -722,11 +764,16 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
         const { text: before, board: existing } = await loadBoard(rel);
         const currentLayout = existing.dashboardLayout;
         const board = composeDashboard(sources, typeof currentLayout === 'string' && Object.hasOwn(layouts, currentLayout) ? currentLayout as DashboardLayout : 'briefing');
-        const after = writeBoard(appendDashboard(existing, board, newId() + '-'));
+        // More of a project that is here already joins its own section, beside what is there.
+        const group = sources.length === 1 && sources[0].kind === 'project' ? existing.nodes.filter((n) => n.file === sources[0].value && n.dashboardPanel) : [];
+        if (group.length) for (const n of board.nodes) n.dashboardGroupTitle = group[0].dashboardGroupTitle ?? n.dashboardGroupTitle;
+        const joined = appendDashboard(existing, board, newId() + '-', group.length ? placeBeside(existing, group, Math.max(...board.nodes.map((n) => n.x + n.width)), Math.max(...board.nodes.map((n) => n.y + n.height))) : undefined);
+        if (group.length) for (const n of joined.nodes.slice(existing.nodes.length)) n.dashboardGroup = group[0].dashboardGroup ?? group[0].id;
+        const after = writeBoard(joined);
         await h.writeText(rel, after, before);
         return {
           text: json({ canvas: rel, added: board.nodes.length }),
-          done: { words: 'Added dashboard sources.', note: rel, undo: { kind: 'file-edited', path: rel, before, after } },
+          done: { words: 'Added to the dashboard.', note: rel, undo: { kind: 'file-edited', path: rel, before, after } },
         };
       }
       const board = composeDashboard(sources, layout as DashboardLayout);

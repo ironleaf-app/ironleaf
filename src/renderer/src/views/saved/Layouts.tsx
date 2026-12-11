@@ -2,7 +2,8 @@
 // same nine (table, cards, list, board, calendar, gallery, timeline, chart, map) the same way.
 
 import type { PropValue } from '../../../../shared/frontmatter';
-import { columnLabel, type KnownProp, type ViewDef, type ViewRow } from '../../../../shared/views';
+import { columnLabel, isKanban, type KnownProp, type ViewDef, type ViewRow } from '../../../../shared/views';
+import { BizBoard } from './board/BizBoard';
 import { BoardLayout } from './Board';
 import { CalendarLayout } from './Calendar';
 import { CardsLayout } from './Cards';
@@ -24,9 +25,10 @@ export interface LayoutProps {
   write: WriteProp;
   editProperty?(key?: string): void;
   newNote(values: Record<string, PropValue>): void;
+  viewPath?: string;
 }
 
-export function ViewLayoutBody({ def, rows, known, props, canEdit, change, write, newNote, editProperty }: LayoutProps) {
+export function ViewLayoutBody({ def, rows, known, props, canEdit, change, write, newNote, editProperty, viewPath }: LayoutProps) {
   const label = (key: string) => columnLabel(def, key);
   switch (def.layout) {
     case 'table':
@@ -35,8 +37,11 @@ export function ViewLayoutBody({ def, rows, known, props, canEdit, change, write
       return <CardsLayout def={def} rows={rows} known={known} canEdit={canEdit} label={label} />;
     case 'list':
       return <ListLayout def={def} rows={rows} known={known} canEdit={canEdit} label={label} />;
-    case 'board':
+    case 'board': {
+      const folder = def.source.kind === 'folder' ? def.source.value ?? '' : '';
+      if (isKanban(def)) return <BizBoard def={def} viewPath={viewPath ?? ''} folder={folder} rows={rows} canEdit={canEdit} change={change} write={write} newNote={newNote} />;
       return <BoardLayout def={def} rows={rows} known={known} canEdit={canEdit} change={change} write={write} newNote={newNote} />;
+    }
     case 'calendar':
       return <CalendarLayout def={def} rows={rows} known={known} canEdit={canEdit} write={write} newNote={newNote} />;
     case 'gallery':

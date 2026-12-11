@@ -18,7 +18,7 @@ import { TASK_LINE, trackFence, type Fence } from './markdown';
 import { AGENDA_HEADING, FILED_MARK, sameWhat } from './meetings';
 import { isProjectText, parseProject, projectOwnsFolder } from './project-file';
 import { parseReminderLine } from './reminders';
-import { isDormantProjectText, isLive, isPerson, ownerOf, projectHead } from './today-count';
+import { extractAtMentions, isDormantProjectText, isLive, isPerson, ownerOf, projectHead } from './today-count';
 
 /** A step as the match needs it: its words and who it names. */
 export interface MatchStep {
@@ -54,7 +54,10 @@ export interface OwnerProject {
 export function splitLineIdentity(words: string, now: Date = new Date()): { title: string; owner: string } {
   const rest = String(words ?? '').replace(FILED_MARK, '').trim();
   const tail = /\s+[—–]\s+(.+)$/.exec(rest);
-  if (!tail) return { title: rest, owner: '' };
+  if (!tail) {
+    const at = extractAtMentions(rest);
+    return { title: at.title, owner: at.mentions.join(', ') };
+  }
   let who: string | undefined;
   let when: string | undefined;
   // "— Who — due when", "— Who, due when": the date part is when, never a person (p16-owner-tail, 4 Nov 2026); a
@@ -69,7 +72,9 @@ export function splitLineIdentity(words: string, now: Date = new Date()): { titl
     else if (part.trim()) who = who ? `${who} · ${part.trim()}` : part.trim();
   }
   const split = ownerOf(who, when, now);
-  return { title: rest.slice(0, tail.index).trim(), owner: split.who ?? '' };
+  const head = extractAtMentions(rest.slice(0, tail.index).trim());
+  const owner = split.who || head.mentions.join(', ');
+  return { title: head.title, owner };
 }
 
 /** The people one owner names ("Sam and June" is two; "Alex Morgan" is one): the same split the people's own

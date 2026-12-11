@@ -17,6 +17,7 @@ export interface ChangeIn {
 }
 
 export interface ChangeOut extends ChangeIn {
+  epoch?: number;
   seq: number;
   device: string;
   at: number;
@@ -35,6 +36,7 @@ export interface FileMeta {
   mtime: number;
   chunks: { h: string; n: number }[];
   by: string;
+  author?: string;
 }
 export interface DeleteMeta {
   v: 1;
@@ -44,6 +46,7 @@ export interface DeleteMeta {
   /** Set when the delete is half of a rename. */
   to?: string;
   by: string;
+  author?: string;
 }
 export type Meta = FileMeta | DeleteMeta;
 
@@ -51,6 +54,7 @@ export interface VaultInfo {
   id: string;
   envelope: string;
   head: number;
+  team?: { id: string; role: 'owner' | 'admin' | 'member' | 'viewer'; epoch?: number; rotationNeeded?: boolean };
   usage: { bytes: number; quota: number; devices: number; maxDevices: number };
 }
 
@@ -80,9 +84,9 @@ export interface SyncApi {
   devices(id: string): Promise<DeviceRow[]>;
   removeDevice(id: string, device: string): Promise<void>;
   missing(id: string, hashes: string[]): Promise<string[]>;
-  putBlob(id: string, hash: string, bytes: Uint8Array): Promise<void>;
+  putBlob(id: string, hash: string, bytes: Uint8Array, epoch?: number): Promise<void>;
   getBlob(id: string, hash: string): Promise<Uint8Array>;
-  postChanges(id: string, device: string, changes: ChangeIn[]): Promise<ChangeResult[]>;
+  postChanges(id: string, device: string, changes: ChangeIn[], epoch?: number): Promise<ChangeResult[]>;
   changes(id: string, since: number, opts?: { limit?: number; wait?: number; device?: string; signal?: AbortSignal }): Promise<{ changes: ChangeOut[]; head: number }>;
 }
 
@@ -153,15 +157,15 @@ export class HttpSyncApi implements SyncApi {
   async missing(id: string, hashes: string[]) {
     return (await this.json<{ missing: string[] }>('POST', `/sync/${enc(id)}/blobs/missing`, { hashes })).missing;
   }
-  async putBlob(id: string, hash: string, bytes: Uint8Array) {
-    await this.call('PUT', `/sync/${enc(id)}/blobs/${enc(hash)}`, bytes, { timeoutMs: 300_000 });
+  async putBlob(id: string, hash: string, bytes: Uint8Array, epoch?: number) {
+    await this.call('PUT', `/sync/${enc(id)}/blobs/${enc(hash)}${epoch ? `?epoch=${epoch}` : ''}`, bytes, { timeoutMs: 300_000 });
   }
   async getBlob(id: string, hash: string) {
     const res = await this.call('GET', `/sync/${enc(id)}/blobs/${enc(hash)}`, undefined, { timeoutMs: 300_000 });
     return new Uint8Array(await res.arrayBuffer());
   }
-  async postChanges(id: string, device: string, changes: ChangeIn[]) {
-    return (await this.json<{ results: ChangeResult[] }>('POST', `/sync/${enc(id)}/changes`, { device, changes })).results;
+  async postChanges(id: string, device: string, changes: ChangeIn[], epoch?: number) {
+    return (await this.json<{ results: ChangeResult[] }>('POST', `/sync/${enc(id)}/changes`, { device, changes, epoch })).results;
   }
   changes(id: string, since: number, opts: { limit?: number; wait?: number; device?: string; signal?: AbortSignal } = {}) {
     const q = new URLSearchParams({ since: String(since) });

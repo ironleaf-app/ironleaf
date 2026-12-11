@@ -8,6 +8,7 @@ import { startPairing } from './lib/pairing';
 import 'katex/dist/katex.min.css';
 import './styles.css';
 import './styles/palettes.css';
+import './styles/biz-live.css';
 import './styles/project-page.css';
 import './styles/layouts.css';
 import './styles/templates.css';
@@ -35,6 +36,7 @@ import './styles/agents-delivered.css';
 import './styles/vault-place.css';
 import './styles/folder-here.css';
 import './styles/saved-views.css';
+import './styles/biz-setups.css';
 import './styles/notebook.css';
 import './styles/project-workspace.css';
 import './styles/recorder.css';
@@ -114,9 +116,13 @@ import './styles/dbdepth-88.css';
 import './styles/abilities-88.css';
 // Publish as a website (9.0 w122publish): the dialog, the Published line and Settings' sites, on the kit's tokens.
 import './styles/site-publish.css';
+import './styles/biz-teams.css';
 // The weekly tidy (2 Nov 2026, 10.0 plan item 21): the review list, on the theme tokens.
 import './styles/weekly-tidy.css';
 import './styles/dashboard-workspace.css';
+import './styles/biz-dash.css';
+import './styles/biz-boards.css';
+import './styles/biz-white.css';
 // The one kit (8.7 wave 1): every control's shape and the frame, after everything so the kit's word holds on ties.
 import './styles/workspace-surfaces.css';
 import './styles/premium-31.css';
@@ -155,6 +161,8 @@ import './styles/premium-31-waveC.css';
 /* 3.2 rooms2 */ import './styles/fix-32-rooms2.css';
 /* 3.2 settings */ import './styles/fix-32-settings.css';
 /* 3.2 dialogs */ import './styles/fix-32-dialogs.css';
+/* Ironleaf AI 3.2 */ import './styles/premium-32-ai.css';
+import './styles/biz-local-ai.css';
 import './styles/kit.css';
 // No holes from pairing (t300): the gate's stack and minutes layouts, last so they settle the grids.
 import './styles/t300-no-holes.css';

@@ -7,6 +7,7 @@
 // or deleted (a line under Deleted in the Inbox note, a note or file to Recently deleted, both recoverable). Nothing
 // is lost: a filed line goes where it was filed, word for word.
 
+import { TeamInbox } from '../components/teams/TeamInbox';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListDetail, RecordDetail } from '../components/ListDetail';
 import type { FilingTarget, InboxItem, InboxSuggestion } from '../../../shared/inbox';
@@ -536,6 +537,7 @@ export function InboxPage({ tab }: { tab: W.TabState }) {
             </span>
           );
         })()}
+        <TeamInbox />
         {failed ? (
           <EmptyState icon="inbox" title="Couldn't check the inbox" line="What is waiting is still waiting. Try again in a moment." action={{ label: 'Try again', run: load }} />
         ) : !data ? (

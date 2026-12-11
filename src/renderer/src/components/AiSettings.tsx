@@ -16,11 +16,18 @@ import { Icon } from './Icon';
 import { Row, Toggle } from './Settings';
 import { SkillsSettings } from './SkillsSettings';
 import '../styles/ai-settings.css';
+import { aiCan, credits, dayWords, IRONLEAF_AI_ID, meterTone, meterWords, planWords, remainingPlainWords, usedPercent } from '../../../shared/ironleaf-ai';
+import { isEnterKey } from '../lib/enterKey';
+import { isLocalConnection, LOCAL_PRIVACY_LINE, localRoomWords } from '../../../shared/biz-local-ai';
+import { openUsage, setReadAloudMode, useIronleafAi } from '../lib/ironleafAi';
+import { PlansNote } from './ironleaf-ai/AiMeter';
 
 export const AI_PRIVACY_LINE = 'Requests go straight from this PC to the provider you choose. Nothing is sent until you add a connection.';
+/** The same, while the plan's Ironleaf AI is on (it answers until a connection of the person's own is chosen). */
+export const AI_PRIVACY_LINE_PLAN = 'Ironleaf AI answers through your Ironleaf account, with your plan. A connection of your own goes straight from this PC to its provider.';
 
 /** The kinds of connection offered under Add connection, in order. */
-export const AI_PRESETS: { kind: ModelConnectionKind; name: string; hint: string; baseURL: string; needsKey: boolean; editableURL: boolean; keyHint: string }[] = [
+export const AI_PRESETS: { kind: Exclude<ModelConnectionKind, 'ironleaf'>; name: string; hint: string; baseURL: string; needsKey: boolean; editableURL: boolean; keyHint: string }[] = [
   { kind: 'anthropic', name: 'Anthropic', hint: 'Claude models, with your Anthropic key.', baseURL: 'https://api.anthropic.com', needsKey: true, editableURL: false, keyHint: 'sk-ant-…' },
   { kind: 'openai', name: 'OpenAI', hint: 'OpenAI’s models, with your OpenAI key.', baseURL: 'https://api.openai.com/v1', needsKey: true, editableURL: false, keyHint: 'sk-…' },
   { kind: 'google', name: 'Google Gemini', hint: 'Gemini models, with your Google AI Studio key.', baseURL: 'https://generativelanguage.googleapis.com/v1beta', needsKey: true, editableURL: false, keyHint: 'Your Gemini API key' },
@@ -29,7 +36,7 @@ export const AI_PRESETS: { kind: ModelConnectionKind; name: string; hint: string
 ];
 
 const LEVEL_NAMES: Record<ThinkingLevel, string> = { off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
-const KEY_WORDS: Record<ModelConnectionView['key'], string> = { here: 'Key saved', missing: 'Needs its key', 'not-needed': 'No key needed' };
+const KEY_WORDS: Record<ModelConnectionView['key'], string> = { here: 'Key saved', missing: 'Needs its key', 'not-needed': 'No key needed', account: 'With your plan' };
 /** Models that write speech down, offered as you type (any other name can be typed). */
 const SPEECH_MODELS = ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1', 'whisper-large-v3'];
 
@@ -88,6 +95,8 @@ function ConnectionCard({ conn, onView }: { conn: ModelConnectionView; onView(v:
     // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once per opening and key state
   }, [open, conn.key]);
   const shown = (remote ?? []).filter((m) => !filter.trim() || `${m.id} ${m.name}`.toLowerCase().includes(filter.trim().toLowerCase()));
+  const isLocal = conn.local ?? isLocalConnection(conn);
+  const roomModel = conn.models.find((m) => m.id === testModel && m.contextWindow) ?? conn.models.find((m) => m.contextKnown) ?? conn.models[0];
   return (
     <li className="connection-row ai-conn" data-connection={conn.id}>
       <div className="connection-head">
@@ -98,6 +107,14 @@ function ConnectionCard({ conn, onView }: { conn: ModelConnectionView; onView(v:
         <span className="hint">{conn.models.length ? plural(conn.models.length, 'model') : 'No models chosen yet'}</span>
         <span className={`key-state key-${conn.key}`}>{KEY_WORDS[conn.key]}</span>
       </div>
+      {isLocal && (
+        <p className="biz-local-ai-line">
+          <Icon name="lock" size={12} />
+          <span>
+            {LOCAL_PRIVACY_LINE} {localRoomWords(roomModel?.contextWindow, roomModel?.contextKnown)}
+          </span>
+        </p>
+      )}
       {open && (
         <div className="ai-conn-body">
           {conn.key !== 'not-needed' && (
@@ -144,7 +161,7 @@ function ConnectionCard({ conn, onView }: { conn: ModelConnectionView; onView(v:
               <button className="button" disabled={!!busy || conn.key === 'missing'} title={conn.key === 'missing' ? 'Save the key first' : `Ask ${conn.name} which models it has`} onClick={() => void fetchModels()}>
                 {busy === 'fetch' ? 'Fetching…' : 'Fetch models'}
               </button>
-              <input className="setting-input" value={typed} spellCheck={false} aria-label="A model’s name" placeholder="Or type a model’s name" onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && typed.trim() && void setModels([...chosen, typed.trim()]).then(() => setTyped(''))} />
+              <input className="setting-input" value={typed} spellCheck={false} aria-label="A model’s name" placeholder="Or type a model’s name" onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => isEnterKey(e) && typed.trim() && void setModels([...chosen, typed.trim()]).then(() => setTyped(''))} />
               <button className="button" disabled={!typed.trim() || !!busy} onClick={() => void setModels([...chosen, typed.trim()]).then(() => setTyped(''))}>
                 Add
               </button>
@@ -198,9 +215,84 @@ function ConnectionCard({ conn, onView }: { conn: ModelConnectionView; onView(v:
   );
 }
 
+/** Ironleaf AI among the connections (the plans' built-in AI): no key, no address, its two models, the meter in a
+ *  line, and what it is used for. The person's own connections stay beside it for any feature they choose. */
+function IronleafCard({ conn, onView }: { conn: ModelConnectionView; onView(v: ModelsView): void }) {
+  const ai = useIronleafAi();
+  const [said, setSaid] = useState<Said>(null);
+  const [busy, setBusy] = useState(false);
+  const u = ai?.usage;
+  const pct = u ? usedPercent(u) : 0;
+  const resets = u ? dayWords(u.period.end) : '';
+  return (
+    <li className="connection-row ai-conn ila-conn" data-connection={conn.id}>
+      <div className="connection-head">
+        <span className="ai-conn-name">
+          <Icon name="sparkle" size={14} /> <strong>{conn.name}</strong>
+        </span>
+        {u && <span className="ila-plan-pill">{planWords(u.plan)}</span>}
+        <span className="hint">{conn.models.map((m) => m.name).join(' · ')}</span>
+        <span className={`key-state key-${conn.key}`}>{KEY_WORDS[conn.key]}</span>
+      </div>
+      <div className="ai-conn-body ila-conn-body">
+        <p className="hint">Built in with your plan: chat, meeting transcripts, minutes, dictation and read aloud. No key on this PC. Choose your own connection below for any of them instead.</p>
+        {u && (
+          <div className="ila-conn-usage">
+            <div className="ila-bar" data-tone={meterTone(u)} role="meter" aria-label="Ironleaf AI allowance used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={meterWords(u)} style={{ '--ila-used': `${pct}%` } as React.CSSProperties}>
+              <span className="ila-fill" />
+            </div>
+            <div className="ila-conn-meter-row">
+              <span className="ila-conn-plain">{remainingPlainWords(u)}{resets ? ` · resets ${resets}` : ''}</span>
+              <button type="button" className="link-button" onClick={openUsage}>
+                {credits(Math.min(u.used, u.allowance))} of {credits(u.allowance)} credits used · View usage
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="field-row ai-conn-foot">
+          <button
+            className="button"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void window.nv.models
+                .test(conn.id, 'ironleaf-lite')
+                .then((r) => setSaid({ ok: r.ok, words: r.ok ? `It works. ${r.words}` : r.words }), (err: unknown) => setSaid({ ok: false, words: errorMessage(err) }))
+                .finally(() => {
+                  setBusy(false);
+                  void window.nv.models.view().then(onView, () => undefined);
+                });
+            }}
+          >
+            {busy ? 'Testing…' : 'Test'}
+          </button>
+        </div>
+        <SaidLine said={said} />
+      </div>
+    </li>
+  );
+}
+
+/** Read aloud: Ironleaf AI's natural voices with the plan, or this PC's own voice (always there, never counted). */
+function ReadAloudRow() {
+  const ai = useIronleafAi();
+  if (!aiCan(ai, 'speak')) return null;
+  return (
+    <>
+      <h3 data-setting="Read aloud">Read aloud</h3>
+      <Row title="Read aloud" hint="A note or the words you select, from the note’s menu or the command list.">
+        <select className="setting-input ai-readaloud-select" aria-label="Read aloud with" value={ai!.readAloud} onChange={(e) => void setReadAloudMode(e.target.value === 'pc' ? 'pc' : 'ironleaf')}>
+          <option value="ironleaf">Ironleaf AI (about 18 credits/min)</option>
+          <option value="pc">This PC’s own voice</option>
+        </select>
+      </Row>
+    </>
+  );
+}
+
 /** Add connection: pick the kind, give it its key (or address), and it is added with its models fetched. */
 function AddConnection({ onView, first }: { onView(v: ModelsView): void; first: boolean }) {
-  const [kind, setKind] = useState<ModelConnectionKind | null>(null);
+  const [kind, setKind] = useState<Exclude<ModelConnectionKind, 'ironleaf'> | null>(null);
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [key, setKey] = useState('');
@@ -210,7 +302,7 @@ function AddConnection({ onView, first }: { onView(v: ModelsView): void; first: 
   const allows = usePolicyAllows();
   const offered = allows.personalKeys ? AI_PRESETS.filter((p) => !allows.providers || allows.providers.includes(p.kind)) : [];
   const preset = AI_PRESETS.find((p) => p.kind === kind) ?? null;
-  const pick = (k: ModelConnectionKind) => {
+  const pick = (k: Exclude<ModelConnectionKind, 'ironleaf'>) => {
     const p = AI_PRESETS.find((x) => x.kind === k)!;
     setKind(k);
     setName('');
@@ -299,10 +391,13 @@ function AddConnection({ onView, first }: { onView(v: ModelsView): void; first: 
 /** Transcription: the connection and model that write recordings and dictation down (OpenAI-compatible speech-to-text). */
 function Transcription({ view, onView }: { view: ModelsView; onView(v: ModelsView): void }) {
   // Speech-to-text is the OpenAI-compatible /audio/transcriptions call: OpenAI itself, or any address that speaks it.
-  const able = view.connections.filter((c) => c.api === 'openai-completions' || c.api === 'openai-responses');
+  const able = view.connections.filter((c) => c.kind !== 'ironleaf' && (c.api === 'openai-completions' || c.api === 'openai-responses'));
+  // Ironleaf AI writes things down by default while the plan has it (nothing of the person's own chosen).
+  const builtIn = view.connections.some((c) => c.kind === 'ironleaf');
   const now = view.transcription;
   const [connection, setConnection] = useState(now?.connection ?? '');
   const [model, setModel] = useState(now?.model ?? '');
+  const isBuiltIn = !connection || connection === IRONLEAF_AI_ID;
   const [said, setSaid] = useState<Said>(null);
   useEffect(() => {
     setConnection(now?.connection ?? '');
@@ -320,21 +415,33 @@ function Transcription({ view, onView }: { view: ModelsView; onView(v: ModelsVie
   return (
     <>
       <h3>Transcription</h3>
-      <p className="setting-said">Writes meeting recordings and dictation down. It needs a connection with speech-to-text: OpenAI, or a local Whisper server added as OpenAI-compatible. Without one, recordings are still saved.</p>
-      {!able.length ? (
+      <p className="setting-said">
+        {builtIn
+          ? 'Writes meeting recordings and dictation down. Ironleaf AI does it with your plan; an OpenAI connection or a local Whisper server added as OpenAI-compatible can do it instead. The names of your people, clients and projects go with a recording so they are spelled right; private notes never do.'
+          : 'Writes meeting recordings and dictation down. It needs a connection with speech-to-text: OpenAI, or a local Whisper server added as OpenAI-compatible. Without one, recordings are still saved.'}
+      </p>
+      {!able.length && !builtIn ? (
         <p className="hint">Add an OpenAI or OpenAI-compatible connection above to choose it here.</p>
       ) : (
-        <Row title="Transcription" hint={now ? undefined : 'None chosen yet.'}>
+        <Row title="Transcription" hint={now ? undefined : builtIn ? 'Using Ironleaf AI.' : 'None chosen yet.'}>
           <span className="field-row">
-            <select className="setting-input" value={connection} aria-label="Transcription connection" onChange={(e) => setConnection(e.target.value)}>
-              <option value="">No transcription</option>
+            <select
+              className="setting-input"
+              value={connection}
+              aria-label="Transcription connection"
+              onChange={(e) => {
+                setConnection(e.target.value);
+                if (model === 'ironleaf-hear') setModel('');
+              }}
+            >
+              <option value="">{builtIn ? 'Ironleaf AI (with your plan)' : 'No transcription'}</option>
               {able.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </select>
-            <input className="setting-input" list="ai-speech-models" value={model} spellCheck={false} aria-label="Transcription model" placeholder="gpt-4o-transcribe" disabled={!connection} onChange={(e) => setModel(e.target.value)} />
+            {!(builtIn && isBuiltIn) && <input className="setting-input" list="ai-speech-models" value={model} spellCheck={false} aria-label="Transcription model" placeholder="gpt-4o-transcribe" disabled={!connection} onChange={(e) => setModel(e.target.value)} />}
             <datalist id="ai-speech-models">
               {SPEECH_MODELS.map((m) => (
                 <option key={m} value={m} />
@@ -379,7 +486,9 @@ export function AiSettings({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>
   const nameOf = (c: ModelChoice | null) => {
     if (!c || !view) return '';
     const cc = view.connections.find((x) => x.id === c.provider);
-    return `${cc?.models.find((m) => m.id === c.model)?.name ?? c.model}${cc ? ` (${cc.name})` : ''}`;
+    const model = cc?.models.find((m) => m.id === c.model)?.name ?? c.model;
+    // Ironleaf AI's models carry its name already ("Ironleaf AI Deep"): not said twice.
+    return `${model}${cc && !model.startsWith(cc.name) ? ` (${cc.name})` : ''}`;
   };
   const anyModel = !!view?.connections.some((c) => c.models.length);
   return (
@@ -389,8 +498,9 @@ export function AiSettings({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>
     <div className="ai-settings ai-two">
       <div className="ai-col-main">
       <p className="setting-said ai-privacy">
-        <Icon name="lock" size={13} /> {AI_PRIVACY_LINE}
+        <Icon name="lock" size={13} /> {view?.connections.some((c) => c.kind === 'ironleaf') ? AI_PRIVACY_LINE_PLAN : AI_PRIVACY_LINE}
       </p>
+      <PlansNote place="settings" />
       <h3 data-setting="Connections">Connections</h3>
       {!view ? (
         <p className="hint">Reading your connections…</p>
@@ -398,9 +508,7 @@ export function AiSettings({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>
         <>
           {view.connections.length > 0 && (
             <ul className="connection-list">
-              {view.connections.map((c) => (
-                <ConnectionCard key={c.id} conn={c} onView={onView} />
-              ))}
+              {view.connections.map((c) => (c.kind === 'ironleaf' ? <IronleafCard key={c.id} conn={c} onView={onView} /> : <ConnectionCard key={c.id} conn={c} onView={onView} />))}
             </ul>
           )}
           <AddConnection onView={onView} first={!view.connections.length} />
@@ -450,11 +558,12 @@ export function AiSettings({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>
             </>
           )}
           <Transcription view={view} onView={onView} />
+          <ReadAloudRow />
         </>
       )}
       {/* The assistant's edits wait in the note for the person's say (state/suggestions.ts). */}
       <h3>The assistant</h3>
-      <Row title="Ask before the assistant changes a note" hint={prefs.askBeforeChanges ? 'Note edits wait in the note. Proposed pack, dashboard and saved-view changes wait in chat. The assistant still creates new notes straight away.' : 'Changes apply straight away. Use Undo under the answer to put them back.'}>
+      <Row title="Ask before the assistant changes a note" hint={prefs.askBeforeChanges ? 'Note edits wait in the note. Proposed pack and saved-view changes wait in chat. New notes, dashboards and canvases are done straight away, with Undo under the answer.' : 'Changes apply straight away. Use Undo under the answer to put them back.'}>
         <Toggle label="Ask first" value={prefs.askBeforeChanges} onChange={(askBeforeChanges) => set({ askBeforeChanges, askBeforeChangesChosen: true })} />
       </Row>
       </div>

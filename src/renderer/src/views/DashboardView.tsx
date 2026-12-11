@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { dashboardSections, layouts, type DashboardLayout } from '../../../shared/dashboard';
+import { convertLegacyToWidgets, readDashboardV2, writeDashboardV2 } from '../../../shared/dash-widgets';
 import { readBoardText } from '../../../shared/project-canvas';
 import { isPrivatePath } from '../../../shared/private';
 import { plural } from '../../../shared/words';
@@ -17,6 +18,8 @@ import type { TabState } from '../state/workspace';
 import { CardFace, cardTitle } from './canvas/CardFace';
 import { DashboardBrief } from './canvas/DashboardBrief';
 import { WorkflowFilters, type WorkflowFilterValues } from './canvas/workflowFilters';
+import { offerDashboardUndo } from '../state/dashboardBuilder';
+import { DashGridBoard } from './dash/DashGridBoard';
 import { ViewHeader } from './ViewHeader';
 
 export function DashboardView({
@@ -31,7 +34,8 @@ export function DashboardView({
   const filters = useState<WorkflowFilterValues>(() => new Map());
   const id = useId();
   const path = tab.path!;
-  const [editing, setEditing] = useState(initiallyEditing || !!tab.section?.startsWith('card:'));
+  // What the person chose (canvas or dashboard); until they choose, the file itself says which it is.
+  const [chosen, setEditing] = useState<boolean | undefined>(tab.section?.startsWith('card:') ? true : undefined);
   const [result, setResult] = useState<ReturnType<typeof readBoardText>>();
   const [focused, setFocused] = useState<string>();
   // Opened at a card (3.1 links3, #25: a note's context, a task card's link): the canvas, with that card picked.
@@ -51,7 +55,33 @@ export function DashboardView({
   const restore = useRef(false);
   const canEdit = useApp((s) => s.canEdit);
   const board = result?.board;
+  const v2 = !result?.damaged ? readDashboardV2(board) : null;
+  // A dashboard opens as a dashboard wherever it is kept; any other board outside Dashboards opens as a canvas.
+  const editing = chosen ?? (initiallyEditing && !v2);
+  const deciding = chosen === undefined && initiallyEditing && !result && !error;
   const title = titleOf(path);
+
+  async function turnIntoWidgets() {
+    if (!board || result?.damaged || !canEdit || saving) return;
+    const root = getState().vault?.path;
+    if (!root) return;
+    setSaving(true);
+    try {
+      const before = await docs.readThrough(path);
+      const latest = readBoardText(before);
+      if (latest.damaged) throw new Error('This dashboard needs recovery before it can be converted.');
+      const converted = convertLegacyToWidgets(latest.board);
+      const nextBoard = writeDashboardV2(latest.board, converted);
+      const after = JSON.stringify(nextBoard, null, 2);
+      const saved = await docs.writeThrough(path, after, 'dashboard-convert');
+      if (saved?.ok === false) throw new Error('The dashboard changed while converting. Try again.');
+      offerDashboardUndo(path, root, before, after, 'Turned dashboard into widgets.', 'Restored previous dashboard layout.');
+    } catch (err) {
+      showError(err);
+    } finally {
+      setSaving(false);
+    }
+  }
   const sections = board ? dashboardSections(board) : [];
   const shown = sections.some((section) => section.id === scope) ? sections.filter((section) => section.id === scope) : sections;
   const cards = shown.flatMap((section) => section.cards);
@@ -140,10 +170,19 @@ export function DashboardView({
     setEditing(false);
   }
 
+  if (deciding) return <ViewHeader tab={tab} menu={() => fileMenu(path)} />;
+
   if (editing) return (
     <WorkflowFilters.Provider value={filters}>
       <ViewHeader tab={tab} menu={() => fileMenu(path)} />
       <CanvasView tab={tab} onRead={returnFromCanvas} initialCard={initialCard} />
+    </WorkflowFilters.Provider>
+  );
+
+  if (v2 && board) return (
+    <WorkflowFilters.Provider value={filters}>
+      <ViewHeader tab={tab} menu={() => fileMenu(path)} />
+      <DashGridBoard path={path} board={board} v2={v2} onOpenCanvas={() => openCanvas()} />
     </WorkflowFilters.Provider>
   );
 
@@ -157,6 +196,11 @@ export function DashboardView({
               <button type="button" className="btn" onClick={() => openDashboards()}>All dashboards</button>
               {canEdit && result && !result.damaged && !isPrivatePath(path) && !/^Dashboards\//i.test(path) && (
                 <button type="button" className="btn" disabled={saving} onClick={() => void saveCopy()}>Save a dashboard copy</button>
+              )}
+              {canEdit && result && !result.damaged && !isPrivatePath(path) && (
+                <button type="button" className="btn" disabled={saving} onClick={() => void turnIntoWidgets()}>
+                  <Icon name="grid" size={16} /> Turn into widgets
+                </button>
               )}
               {canEdit && result && !result.damaged && !isPrivatePath(path) && (
                 <button type="button" className="btn" onClick={() => openModal({ kind: 'dashboard', target: path })}>

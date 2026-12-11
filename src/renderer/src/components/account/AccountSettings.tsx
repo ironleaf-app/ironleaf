@@ -10,6 +10,9 @@ import { Icon, type IconName } from '../Icon';
 import { Row } from '../Settings';
 import { account, useAccount } from './accountState';
 import { SupporterBadge } from './SupporterBadge';
+import { FullMeter, PlanRow, PlansNote } from '../ironleaf-ai/AiMeter';
+import { planWords } from '../../../../shared/ironleaf-ai';
+import { useIronleafAi } from '../../lib/ironleafAi';
 import '../../styles/account.css';
 
 const PURPOSE_ICONS: IconName[] = ['cloud', 'people', 'heart'];
@@ -73,6 +76,11 @@ function SignedOut({ view }: { view: AccountView | null }) {
 
 function SignedIn({ view }: { view: AccountView }) {
   const screen = accountScreen(view);
+  // Ironleaf AI's meter (the AI plans): the whole of it here, beside the devices; without a plan, what the plans
+  // add, said once.
+  const ai = useIronleafAi();
+  const hasAi = !!ai && ai.status !== 'no-plan' && ai.status !== 'off';
+  const planLabel = (screen.plan === 'Sync' || screen.plan === 'Community') && ai?.usage?.plan ? planWords(ai.usage.plan) : screen.plan;
   const devices = view.me?.devices ?? [];
   const rename = async (id: string, name: string) => {
     const next = await prompt('Rename this device', { value: name, ok: 'Rename' });
@@ -110,7 +118,7 @@ function SignedIn({ view }: { view: AccountView }) {
 
       <h3>Plan</h3>
       <Row title="Your plan" hint={screen.planWhen ?? (screen.features.length ? undefined : 'Community: every feature of Ironleaf, free and open source.')}>
-        <span className="tag slate acct-plan">{screen.plan}</span>
+        <span className="tag slate acct-plan">{planLabel}</span>
         {screen.billing && (
           <button className="button" onClick={() => void account.portal()}>
             Manage billing <Icon name="external" size={12} />
@@ -133,18 +141,11 @@ function SignedIn({ view }: { view: AccountView }) {
           <h3>Upgrade</h3>
           <div className="acct-offers" data-setting="Upgrade">
             {screen.offers.map((o) => (
-              <div key={o.id} className="acct-offer">
+              <div key={o.id} className={`acct-offer${o.id === 'sync' ? ' is-plans' : ''}`}>
                 <p>{o.words}</p>
                 <div className="acct-offer-buttons">
                   {o.id === 'sync' ? (
-                    <>
-                      <button className="button primary" onClick={() => void account.checkout({ product: 'sync', interval: 'year' })}>
-                        Sync yearly <Icon name="external" size={12} />
-                      </button>
-                      <button className="button" onClick={() => void account.checkout({ product: 'sync', interval: 'month' })}>
-                        Monthly <Icon name="external" size={12} />
-                      </button>
-                    </>
+                    <PlanRow />
                   ) : (
                     <button className="button" onClick={() => void (o.id === 'teams' ? startTeams() : account.checkout({ product: 'supporter' }))}>
                       {o.label} <Icon name="external" size={12} />
@@ -160,6 +161,14 @@ function SignedIn({ view }: { view: AccountView }) {
       </div>
 
       <div className="acct-col">
+      {hasAi && ai ? (
+        <FullMeter view={ai} />
+      ) : (
+        <>
+          <PlansNote place="account" />
+          <p className="acct-quiet acct-inset">No Ironleaf AI plan on this account. Your own AI key or a local model on this PC works without one in Settings › AI.</p>
+        </>
+      )}
       <h3>Devices{view.me?.deviceLimit ? <span className="acct-count">{devices.length} of {view.me.deviceLimit}</span> : null}</h3>
       {devices.length === 0 && <p className="acct-quiet acct-inset">{view.online === false ? 'Your devices show here once Ironleaf is back online.' : 'No devices yet.'}</p>}
       {devices.map((d) => (

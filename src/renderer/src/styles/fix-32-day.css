@@ -2,16 +2,20 @@
 
 /* ── Tasks head and board answer the main area's own width (chat open narrows it while the window stays wide) ── */
 
-/* 3.2: the head tiles wrap under the title instead of running past the right edge with the side panel open. */
+/* 3.2: the head tiles wrap under the title instead of running past the right edge with the side panel open or at narrow windows. */
 @container frame (max-width: 1100px) {
   .app .vpage.wide > .w2a-head.tk31-head { grid-template-columns: minmax(0, 1fr); }
   .app .tk31-pulse { grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
 }
+@media (max-width: 1320px) {
+  .app .vpage.wide > .w2a-head.tk31-head { grid-template-columns: minmax(0, 1fr); }
+  .app .tk31-pulse { grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+}
 
-/* 3.2: board columns stay readable — capped on ultrawide, stacked when the main area is narrow. */
-.app .tb-board { grid-template-columns: repeat(var(--tb-cols, 3), minmax(min(15rem, 100%), 26rem)); }
+/* 3.2: board columns fill the available width evenly and scroll sideways smoothly only when many; stacked when narrow. */
+.app .tb-board { display: flex; gap: var(--space-3); align-items: stretch; }
 @container frame (max-width: 700px) {
-  .app .tb-board { grid-template-columns: minmax(0, 1fr); overflow-x: visible; }
+  .app .tb-board { display: grid; grid-template-columns: minmax(0, 1fr); overflow-x: visible; }
 }
 
 /* 3.2: the Filters panel is one row of compact dropdowns, never full-width rows down the page. */

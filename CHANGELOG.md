@@ -6,6 +6,21 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.3.0 — 2026-12-12
+
+- Teams: start a team or join one from an invite, with a Team home that shows every shared space, who has what and what is late. Shared notes are encrypted before they leave your PC.
+- Write together live: see who is in a shared note, watch their edits arrive as they type, and keep working offline; it catches up when you reconnect.
+- Viewers: people who can read a team space without changing it.
+- Task boards: drag tasks between columns on the Tasks page and in every project, with Mine and Everyone, lanes and filters.
+- Dashboards: live charts, numbers, task lists and boards built from your own notes, with eight ready-made dashboards to start from.
+- Whiteboards: sticky notes, shapes, lines, frames, voting and a timer, with 14 templates such as SWOT, retro and journey map.
+- Set up for a business: 13 ready-made setups (accounting firm, bookkeeper, builder, trades, cafe, clinic front desk and more) that build the folders, boards, templates, checklists and dashboard for that kind of work.
+- Ironleaf AI is built in for the Standard, Plus, Pro and Teams plans: ask about your notes, have it make and change things, with a monthly allowance and a meter in Settings. It runs on Claude in Australia. Your own key or a local model still works on every plan, Community included.
+- Dictation: speak and the words land in the note, then tidy them into a clean note, a letter or a list.
+- Meetings: record a meeting and get a transcript with who said what, a summary, tasks and decisions, all in the meeting note.
+- The chat panel keeps past chats, starts a new one in a click, and shows changes as cards you keep or undo.
+- Today and Tasks know who you are as soon as your team loads, and every tick box looks the same in light and dark.
+
 ## 3.2.0 — 2026-12-10
 
 - A finish pass over every page: about 170 faults fixed, found by going through the whole app in light and dark, on small and very wide windows.

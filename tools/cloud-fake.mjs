@@ -4,7 +4,8 @@
 // (tests/account.test.mjs, the screenshot tour). Never shipped, never a real server: it signs everyone in at once as
 // one made-up person, keeps everything in memory, and signs licences with a throwaway key made at start.
 //
-//   node tools/cloud-fake.mjs [--port 0] [--entitlements supporter,sync]
+//   node tools/cloud-fake.mjs [--port 0] [--entitlements supporter,sync] [--ai [--ai-used 3100]]
+//     --ai also answers Ironleaf AI's routes (/api/v1/ai/*) with the checks' stand-in (tests/ironleaf-ai-standin.mjs)
 //     prints the environment for a development Ironleaf:
 //       NV_CLOUD_ORIGIN=http://127.0.0.1:<port>  NV_TEST_LICENCE_PUBLIC_KEY=<file>  NV_TEST_BROWSER=fetch
 //
@@ -23,7 +24,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rnd = (n = 24) => randomBytes(n).toString('base64url');
-const PRODUCT_ENTITLEMENTS = { supporter: ['supporter'], sync: ['sync'], teams: ['sync', 'teams', 'sso', 'admin', 'audit'] };
+// Contract v2: the plans carry Sync and the built-in AI; a top-up is credits, not an entitlement.
+const PRODUCT_ENTITLEMENTS = { supporter: ['supporter'], sync: ['sync'], standard: ['sync', 'ai'], plus: ['sync', 'ai'], pro: ['sync', 'ai'], teams: ['sync', 'teams', 'sso', 'admin', 'audit'], topup: [] };
 
 export async function startCloudFake(o = {}) {
   const jose = await import(pathToFileURL(path.join(root, 'node_modules', 'jose', 'dist', 'webapi', 'index.js')).href);
@@ -52,8 +54,26 @@ export async function startCloudFake(o = {}) {
     down: false,
   };
 
+  // Ironleaf AI's routes (the AI plans), from the checks' stand-in, when asked for (--ai): made-up answers, no AI.
+  const ai = o.ai ? await import(pathToFileURL(path.join(root, 'tests', 'ironleaf-ai-standin.mjs')).href).then((m) => {
+    const aiState = m.newState(typeof o.ai === 'object' ? o.ai : {});
+    return { state: aiState, routes: m.aiRoutes(aiState) };
+  }) : null;
+  const signedIn = (req) => {
+    const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+    const until = bearer && state.access.get(bearer);
+    return !!until && until >= Date.now();
+  };
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, origin());
+    if (ai && url.pathname.startsWith('/api/v1/ai/')) {
+      state.calls.push(`${req.method} ${url.pathname}`);
+      if (!signedIn(req)) return res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'unauthorised' }));
+      if (!state.entitlements.has('ai')) return res.writeHead(402, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'ai_not_in_plan', message: 'no ai' }));
+      return void ai.routes.handle(req, res, url.pathname.slice('/api/v1'.length));
+    }
+    if (ai && url.pathname === '/standin-checkout') return res.writeHead(200, { 'content-type': 'text/html' }).end('<h1>Top-up (fake)</h1>');
     const body = await new Promise((r) => {
       let b = '';
       req.on('data', (d) => (b += d));
@@ -202,23 +222,33 @@ export async function startCloudFake(o = {}) {
         const keys = Object.keys(b).sort().join(',');
         const ok =
           (b.product === 'supporter' && keys === 'product') ||
-          (b.product === 'sync' && (keys === 'product' || keys === 'interval,product') && (b.interval === undefined || b.interval === 'month' || b.interval === 'year')) ||
+          // Contract v2: Sync is retired for new buyers (409 product_retired, below); the plans take an interval.
+          (['sync', 'standard', 'plus', 'pro'].includes(b.product) && (keys === 'product' || keys === 'interval,product') && (b.interval === undefined || b.interval === 'month' || b.interval === 'year')) ||
+          (b.product === 'topup' && keys === 'product') ||
           (b.product === 'teams' && keys === 'product,seats,teamName' && Number.isInteger(b.seats) && b.seats >= 3 && typeof b.teamName === 'string' && b.teamName.trim());
         state.checkouts.push(b);
         if (!ok) return fail(400, 'invalid_request', 'not a product body from contract v1');
         if (b.product === 'supporter' && state.entitlements.has('supporter')) return fail(409, 'already_owned');
-        return send(200, { id: 'cs_test_' + rnd(6), url: `${origin()}/fake-checkout?product=${b.product}` });
+        if (b.product === 'sync') return fail(409, 'product_retired', 'Sync is part of every plan now.');
+        return send(200, { id: 'cs_test_' + rnd(6), url: `${origin()}/fake-checkout?product=${b.product}${b.interval ? `&interval=${b.interval}` : ''}` });
       }
       return send(404, { error: 'not found' });
     } catch (err) {
       return send(500, { error: String(err?.message ?? err) });
     }
   });
+  if (ai)
+    server.on('upgrade', (req, socket) => {
+      const url = new URL(req.url, origin());
+      if (!signedIn(req) || !state.entitlements.has('ai')) return socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      ai.routes.upgrade(req, socket, url.pathname.slice('/api/v1'.length));
+    });
   await new Promise((r) => server.listen(o.port ?? 0, '127.0.0.1', r));
   function origin() {
     return `http://127.0.0.1:${server.address().port}`;
   }
-  return { origin: origin(), licencePublicPem, state, close: () => new Promise((r) => (server.closeAllConnections?.(), server.close(() => r()))) };
+  if (ai) ai.state.origin = origin();
+  return { origin: origin(), licencePublicPem, state, ...(ai ? { ai: ai.state } : {}), close: () => new Promise((r) => (server.closeAllConnections?.(), server.close(() => r()))) };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -226,7 +256,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const i = process.argv.indexOf(`--${n}`);
     return i > 0 ? process.argv[i + 1] : undefined;
   };
-  const fake = await startCloudFake({ port: Number(arg('port') ?? 0), entitlements: (arg('entitlements') ?? '').split(',').filter(Boolean) });
+  const used = Number(arg('ai-used'));
+  const fake = await startCloudFake({ port: Number(arg('port') ?? 0), entitlements: (arg('entitlements') ?? '').split(',').filter(Boolean), ...(process.argv.includes('--ai') ? { ai: Number.isFinite(used) ? { usage: { used, remaining: Math.max(0, 4000 - used) } } : {} } : {}) });
   const keyFile = path.join(mkdtempSync(path.join(tmpdir(), 'ironleaf-cloud-fake-')), 'licence-public.pem');
   writeFileSync(keyFile, fake.licencePublicPem);
   console.log(`NV_CLOUD_ORIGIN=${fake.origin}\nNV_TEST_LICENCE_PUBLIC_KEY=${keyFile}\nNV_TEST_BROWSER=fetch`);

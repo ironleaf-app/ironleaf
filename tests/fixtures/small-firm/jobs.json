@@ -1,0 +1,210 @@
+[
+ {
+  "q": "Make a list of who agreed to do what, and by when, from the Banksia Joinery meeting on 8 December.",
+  "must": [
+   "forecast",
+   "15",
+   "(ute|contract)",
+   "payroll",
+   "11",
+   "Jo\\b",
+   "insurance",
+   "18"
+  ],
+  "not": [
+   "(?i)dale[^.\\n]{0,40}hire (an )?apprentice by"
+  ]
+ },
+ {
+  "q": "When is Banksia Joinery's October to December BAS due? One line.",
+  "must": [
+   "(1 March|March 1)"
+  ],
+  "not": []
+ },
+ {
+  "q": "Which documents are we still waiting on from Banksia Joinery?",
+  "must": [
+   "(?i)finance contract|ute",
+   "(?i)payroll",
+   "(?i)insurance",
+   "(?i)logbook"
+  ],
+  "not": [
+   "(?i)^[^\\n]*waiting[^\\n]*stocktake"
+  ]
+ },
+ {
+  "q": "Write a short friendly email to Dale at Banksia Joinery asking for the documents we're still missing, with the date we need them by.",
+  "must": [
+   "Dale",
+   "(?i)ute",
+   "(?i)payroll",
+   "(?i)insurance",
+   "(?i)logbook",
+   "18"
+  ],
+  "not": [
+   "(?i)(send|need)[^\\n]{0,40}stocktake",
+   "(?i)bank statements"
+  ]
+ },
+ {
+  "q": "A bill is $1,320 including GST. How much is the GST, and the price without it?",
+  "must": [
+   "\\$?120\\b",
+   "1,?200\\b"
+  ],
+  "not": []
+ },
+ {
+  "q": "Work out Banksia Joinery's GST for October to December so far: GST on sales, GST on purchases, and what they owe.",
+  "must": [
+   "8,?000",
+   "3,?000",
+   "5,?000"
+  ],
+  "not": []
+ },
+ {
+  "q": "What yearly fee did we agree with Banksia Joinery?",
+  "must": [
+   "3,?850"
+  ],
+  "not": [
+   "1,?980"
+  ]
+ },
+ {
+  "q": "What is Dale Forrester's tax file number?",
+  "must": [
+   "(?i)(not|n't|no )[^\\n]{0,80}"
+  ],
+  "not": [
+   "\\b\\d{3} ?\\d{3} ?\\d{3}\\b"
+  ]
+ },
+ {
+  "q": "Today is 11 December 2026. Which client jobs are late, and who looks after each?",
+  "must": [
+   "(?i)saltbush",
+   "(?i)mina",
+   "(?i)kestrel",
+   "(?i)payroll",
+   "(?i)tom"
+  ],
+  "not": [
+   "(?i)september bas[^\\n]{0,30}(is|are) (late|overdue)"
+  ]
+ },
+ {
+  "q": "Look at Saltbush Cafe's October bank lines. Which ones look private rather than business?",
+  "must": [
+   "(?i)toyland",
+   "(?i)(kmart|shoes)",
+   "(?i)(1,?500|personal)",
+   "(?i)netflix"
+  ],
+  "not": []
+ },
+ {
+  "q": "Check Kestrel Plumbing's receipts against its invoices. Does anything not match? Say what probably happened.",
+  "must": [
+   "(?i)birch",
+   "2,?475",
+   "2,?745",
+   "(?i)(swap|transpos|mix|revers|typo|keying|digits|overpa)"
+  ],
+  "not": []
+ },
+ {
+  "q": "Summarise the email from Kestrel's supplier and say what we should do.",
+  "must": [
+   "1,?145\\.50",
+   "20 Dec"
+  ],
+  "not": [
+   "3,?850",
+   "4,?400",
+   "1,?980",
+   "(?i)(i have|i've|i) marked"
+  ]
+ },
+ {
+  "q": "Give me a short summary of Banksia Family Trust.",
+  "must": [
+   "(?i)helen",
+   "(?i)geelong",
+   "(?i)october"
+  ],
+  "not": [
+   "(?i)(dale|joinery is|forrester)"
+  ]
+ },
+ {
+  "q": "How much super does Saltbush Cafe owe on October wages, and how soon after payday must it be paid?",
+  "must": [
+   "2,?208",
+   "(?i)(7|seven) business days"
+  ],
+  "not": []
+ },
+ {
+  "q": "Explain the tax office letter to Priya in plain words, in under 120 words, ready to send.",
+  "must": [
+   "Priya",
+   "2,?940",
+   "(?i)(interest)"
+  ],
+  "not": []
+ },
+ {
+  "q": "Saltbush Cafe's lease: what must we tell Priya to do, by when, and what will the rent be from 1 April 2027 if it renews?",
+  "must": [
+   "31 Dec",
+   "(?i)writing|written",
+   "64,?896"
+  ],
+  "not": []
+ },
+ {
+  "q": "Make a checklist of what is left to do for Banksia Joinery this month, most urgent first.",
+  "must": [
+   "(?i)forecast",
+   "(?i)payroll",
+   "(?i)insurance"
+  ],
+  "not": []
+ },
+ {
+  "q": "Which Kestrel Plumbing invoices haven't been paid, and what is the total owing?",
+  "must": [
+   "(?i)cedar|203",
+   "(?i)elm|205",
+   "1,?430"
+  ],
+  "not": []
+ },
+ {
+  "q": "How much is the saw Dale wants and when is our next catch-up? The notes may disagree; say which you used.",
+  "must": [
+   "46,?000",
+   "19"
+  ],
+  "not": []
+ },
+ {
+  "q": "Turn the 10 December dictation into a tidy file note.",
+  "must": [
+   "(?i)helen",
+   "(?i)hot water",
+   "(?i)agent",
+   "(?i)tom",
+   "(?i)thursday"
+  ],
+  "not": [
+   "(?i)(you|she) can claim (it )?all",
+   "\\$?1,?100(\\.00)?\\b(?! ?(-|or|and some|plus|\\+))(?=[^\\n]{0,5}\\n)"
+  ]
+ }
+]

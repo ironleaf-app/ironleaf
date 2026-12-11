@@ -338,13 +338,16 @@ test('devices, billing and Checkout: renamed and removed at the cloud; only safe
     assert.ok(!v.me.devices.some((d) => d.id === 'dev_old'));
     r.opened.length = 0;
     await r.svc.portal();
-    for (const p of [{ product: 'supporter', interval: 'year' }, { product: 'sync', interval: 'month' }, { product: 'teams', seats: 1, teamName: ' Acme ' }]) {
+    for (const p of [{ product: 'supporter', interval: 'year' }, { product: 'sync', interval: 'month' }, { product: 'teams', seats: 1, teamName: ' Acme ' }, { product: 'plus', interval: 'year' }, { product: 'pro', interval: 'month', extra: 1 }]) {
       v = await r.svc.checkout(p);
       assert.equal(v.error, undefined, JSON.stringify(p));
     }
     // Exactly contract v1's bodies: no stray fields, Teams at its minimum of 3 seats with a name.
-    assert.deepEqual(r.fake.state.checkouts, [{ product: 'supporter' }, { product: 'sync', interval: 'month' }, { product: 'teams', seats: 3, teamName: 'Acme' }]);
-    assert.deepEqual(r.opened.map((u) => new URL(u).pathname), ['/fake-portal', '/fake-checkout', '/fake-checkout', '/fake-checkout']);
+    // 10 Dec 2026: cloud contract v2 retired Sync on its own; it is bought as Standard.
+    // 10 Dec 2026: the plan row offers Standard, Plus and Pro, monthly or yearly, through the same call.
+    assert.deepEqual(r.fake.state.checkouts, [{ product: 'supporter' }, { product: 'standard', interval: 'month' }, { product: 'teams', seats: 3, teamName: 'Acme' }, { product: 'plus', interval: 'year' }, { product: 'pro', interval: 'month' }]);
+    assert.deepEqual(r.opened.map((u) => new URL(u).pathname), ['/fake-portal', '/fake-checkout', '/fake-checkout', '/fake-checkout', '/fake-checkout', '/fake-checkout']);
+    assert.equal(new URL(r.opened.at(-2)).searchParams.get('interval'), 'year');
     v = await r.svc.checkout({ product: 'gold' });
     assert.match(v.error, /not something Ironleaf sells/);
     v = await r.svc.checkout({ product: 'teams', teamName: '  ' });
@@ -537,7 +540,9 @@ test('GET /me in contract v1’s shape', () => {
   assert.match(M.shared.deviceWords(me.devices[0]), /^Windows · seen/);
   assert.equal(M.shared.parseMe({ plan: 'community', entitlements: { features: [] }, devices: { limit: 1, items: [] } }).plan.name, 'Community');
   assert.deepEqual(['win32', 'darwin', 'linux', 'freebsd'].map(M.shared.cloudPlatform), ['windows', 'macos', 'linux', 'other']);
-  assert.deepEqual(M.service.cleanCheckout({ product: 'sync' }), { product: 'sync', interval: 'month' });
+  // 10 Dec 2026: cloud contract v2 retired Sync on its own; it is bought as Standard.
+  assert.deepEqual(M.service.cleanCheckout({ product: 'sync' }), { product: 'standard', interval: 'month' });
+  assert.deepEqual(M.service.cleanCheckout({ product: 'pro', interval: 'year' }), { product: 'pro', interval: 'year' });
   assert.deepEqual(M.service.cleanCheckout({ product: 'teams', seats: 12, teamName: 'Acme', extra: 1 }), { product: 'teams', seats: 12, teamName: 'Acme' });
   assert.equal(M.service.cleanCheckout({ product: 'teams', seats: 5 }), null);
 });

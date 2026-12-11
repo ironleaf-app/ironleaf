@@ -73,6 +73,7 @@ const SavedView = lazy(() => import('./SavedView').then((m) => ({ default: m.Sav
 const CanvasView = lazy(() => import('./CanvasView').then((m) => ({ default: m.CanvasView })));
 const DashboardView = lazy(() => import('./DashboardView').then(m => ({default:m.DashboardView})));
 const DashboardsPage = lazy(() => import('./DashboardsPage'));
+const TeamPage = lazy(() => import('./TeamPage').then((m) => ({ default: m.TeamPage })));
 const BookmarksPage = lazy(() => import('./BookmarksPage').then((m) => ({ default: m.BookmarksPage })));
 const EmptyView = lazy(() => import('./EmptyView').then((m) => ({ default: m.EmptyView })));
 const GraphTab = lazy(() => import('./GraphTab').then((m) => ({ default: m.GraphTab })));
@@ -97,7 +98,7 @@ const OWN_HEADER = new Set<W.ViewType>(['note', 'canvas', 'media', 'notebook', '
 // Abilities draws none so the frame's bar is its only one).
 // An empty page showing Home is Home too (3 Nov 2026: the vault's first page drew two top bars, the frame's and
 // Home's own), so it draws no frame bar either (the condition below).
-const SELF_HEADER = new Set<W.ViewType>(['settings', 'versions', 'bin', 'secrets', 'private', 'locked', 'import', 'projects', 'tasks', 'inbox', 'tidy', 'today', 'home', 'shared-spaces', 'shared-space', 'meetings', 'module']);
+const SELF_HEADER = new Set<W.ViewType>(['settings', 'versions', 'bin', 'secrets', 'private', 'locked', 'import', 'projects', 'tasks', 'team', 'inbox', 'tidy', 'today', 'home', 'shared-spaces', 'shared-space', 'meetings', 'module']);
 
 interface Edges {
   top: boolean;
@@ -310,7 +311,7 @@ function TabStrip({ group, edges, active }: { group: W.Group; edges: Edges; acti
               openMenu(e, tabMenu(tab));
             }}
           >
-            <Icon name={tab.type === 'dashboards' ? 'grid' : tab.type === 'graph' ? 'graph' : tab.type === 'empty' ? 'newTab' : tab.type === 'today' ? 'sun' : tab.type === 'home' ? 'home' : tab.type === 'review' ? 'review' : tab.type === 'changes' ? 'review' : tab.type === 'tidy' ? 'sparkle' : tab.type === 'projects' ? 'layers' : tab.type === 'templates' ? 'template' : tab.type === 'assets' ? 'assets' : tab.type === 'bookmarks' ? 'bookmark' : /* wave D */ tab.type === 'highlights' ? 'highlight' : tab.type === 'reading' ? 'newspaper' : tab.type === 'scan' ? 'receipt' : tab.type === 'timeline' ? 'timeline' : tab.type === 'tasks' ? 'task' : tab.type === 'loose' ? 'file' : tab.type === 'notebook' ? (projectInFolder(folderOfNotebookTab(tab.path) ?? '') ? 'layers' : 'book') : tab.type === 'records' ? 'views' : tab.type === 'area' ? areaIcon(tab) : tab.type === 'inbox' ? 'inbox' : tab.type === 'people' ? 'people' : tab.type === 'abilities' ? 'sparkle' : tab.type === 'tag' ? 'hash' : tab.type === 'meetings' ? 'calendar' : tab.type === 'module' ? (moduleIcon(tab) as IconName) : tab.type === 'type' ? ((getNoteTypes().find((t) => t.id === typeOfTab(tab))?.icon ?? 'notes') as IconName) : tab.type === 'private' || tab.type === 'secrets' || tab.type === 'locked' || isPrivatePath(tab.path) ? 'lock' : tab.type === 'settings' ? 'settings' : tab.type === 'versions' ? 'history' : tab.type === 'bin' ? 'trash' : tab.type === 'shared-spaces' || tab.type === 'shared-space' ? 'people' : fileIcon(tab.path ?? '')} size={14} className="tab-icon" />
+            <Icon name={tab.type === 'dashboards' ? 'grid' : tab.type === 'graph' ? 'graph' : tab.type === 'empty' ? 'newTab' : tab.type === 'today' ? 'sun' : tab.type === 'home' ? 'home' : tab.type === 'review' ? 'review' : tab.type === 'changes' ? 'review' : tab.type === 'tidy' ? 'sparkle' : tab.type === 'projects' ? 'layers' : tab.type === 'templates' ? 'template' : tab.type === 'assets' ? 'assets' : tab.type === 'bookmarks' ? 'bookmark' : /* wave D */ tab.type === 'highlights' ? 'highlight' : tab.type === 'reading' ? 'newspaper' : tab.type === 'scan' ? 'receipt' : tab.type === 'timeline' ? 'timeline' : tab.type === 'tasks' ? 'task' : tab.type === 'team' ? 'people' : tab.type === 'loose' ? 'file' : tab.type === 'notebook' ? (projectInFolder(folderOfNotebookTab(tab.path) ?? '') ? 'layers' : 'book') : tab.type === 'records' ? 'views' : tab.type === 'area' ? areaIcon(tab) : tab.type === 'inbox' ? 'inbox' : tab.type === 'people' ? 'people' : tab.type === 'abilities' ? 'sparkle' : tab.type === 'tag' ? 'hash' : tab.type === 'meetings' ? 'calendar' : tab.type === 'module' ? (moduleIcon(tab) as IconName) : tab.type === 'type' ? ((getNoteTypes().find((t) => t.id === typeOfTab(tab))?.icon ?? 'notes') as IconName) : tab.type === 'private' || tab.type === 'secrets' || tab.type === 'locked' || isPrivatePath(tab.path) ? 'lock' : tab.type === 'settings' ? 'settings' : tab.type === 'versions' ? 'history' : tab.type === 'bin' ? 'trash' : tab.type === 'shared-spaces' || tab.type === 'shared-space' ? 'people' : fileIcon(tab.path ?? '')} size={14} className="tab-icon" />
             <span className="tab-title">
               <TabName tab={tab} />
             </span>
@@ -633,6 +634,8 @@ function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Ed
           <TimelineView key={tab.id} tab={tab} />
         ) : tab.type === 'tasks' ? (
           <TasksView key={tab.id} tab={tab} />
+        ) : tab.type === 'team' ? (
+          <TeamPage key={tab.id} tab={tab} />
         ) : tab.type === 'shared-spaces' ? (
           <SharedSpacesHome key={tab.id} tab={tab} />
         ) : tab.type === 'shared-space' && tab.path ? (

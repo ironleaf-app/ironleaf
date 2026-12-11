@@ -1,12 +1,16 @@
 // Ironleaf Sync's engine (docs/SYNC.md § The client engine): pull the server's changes and apply them, scan the vault
 // against what both sides last agreed, push what changed here. The server's compare-and-swap per slot decides who was
-// first; the PC that lost keeps its version as a conflict copy and sends it up as a new file. Nothing is dropped: a
+// first. The next PC merges the note against the agreed version or keeps a copy if the same words clash. A
 // change that can't be applied or sent stays in the journal (saved with the state) and is tried again next round.
 // No Electron here; `SyncRunner` below is the loop with its debounce, long poll, pause and back-off.
 
+import { TeamKeyRing } from './team-keys';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { mergeCommentSidecar } from '../../shared/biz-live-comments';
+import { mergeNote } from '../../shared/biz-live-merge';
+import { commentSidecarNote, hasTextBase, markdownNote, noteText, type NoteBaseStore } from './biz-live-base';
 import { VaultKeys, sha256hex, Tampered } from './crypto';
 import { absOf, carried, hashFile, isExcluded, listLocal, safeRel, tempBeside, type LocalFile, type LocalWriter } from './local';
 import { CHUNK_BYTES, SyncHttpError, type ChangeIn, type ChangeOut, type DeleteMeta, type FileMeta, type Meta, type SyncApi } from './protocol';
@@ -74,6 +78,10 @@ export interface EngineDeps {
   writer: LocalWriter;
   store: StateStore;
   excluded(): readonly string[];
+  include?(rel: string): boolean;
+  pathAllowed?(rel: string): Promise<boolean>;
+  readOnly?(): boolean;
+  needsKey?(): void;
   /** Files sync wrote, moved or removed (the app reads them again: index, links, recovery). */
   applied?(rels: string[], moves: [string, string][]): void;
   log?(message: string): void;
@@ -83,6 +91,13 @@ export interface EngineDeps {
   resolve?(rel: string, mine: Buffer, theirs: Buffer): Promise<{ bytes: Buffer } | 'theirs' | null>;
   /** Keeps this PC's version of a file the server's replaced ('theirs'), outside the vault. */
   keepAside?(rel: string, bytes: Buffer): Promise<void>;
+  noteBases?: NoteBaseStore;
+  keepVersions?(rel: string, mine: string, theirs: string): Promise<void>;
+  mayUpload?(rel: string, hash?: string): boolean;
+  liveSnapshot?(rel: string, local: string, remote: string): string | undefined;
+  versionSeen?(change: ChangeOut, meta: Meta): void;
+  activitySaved?(): Promise<void>;
+  author?(rel?: string): string;
 }
 
 /** Keeps replaced versions in a folder of Ironleaf's own data: `<dir>/<time>-<random>.bin` with a line saying what each
@@ -132,6 +147,14 @@ export class SyncEngine {
     return this.d.keys.vaultId;
   }
 
+  private includes(rel: string, excluded = this.d.excluded()): boolean {
+    return carried(rel) && !isExcluded(rel, excluded) && this.d.include?.(rel) !== false;
+  }
+
+  private get epoch(): number | undefined {
+    return this.d.keys instanceof TeamKeyRing ? this.d.keys.epoch : undefined;
+  }
+
   async load(): Promise<SyncState> {
     if (!this.loaded) {
       const s = await this.d.store.load();
@@ -140,6 +163,15 @@ export class SyncEngine {
       this.loaded = true;
     }
     return this.state;
+  }
+
+  async syncedNote(rel: string): Promise<string | null> {
+    const state = await this.load();
+    const slot = this.d.keys.slot(rel);
+    const base = state.base[slot];
+    if (!base) return null;
+    const bytes = await this.noteAncestor(slot, base);
+    return bytes ? noteText(bytes) : null;
   }
 
   private save() {
@@ -162,6 +194,7 @@ export class SyncEngine {
       for (let i = 0; i < 4; i++) {
         r.pulled += await this.pull();
         await this.applyRemote(r, wrote, moves);
+        if (this.d.readOnly?.()) break;
         const { pushed, conflicted } = await this.scanAndPush(wrote);
         r.pushed += pushed;
         if (!conflicted) break;
@@ -170,8 +203,12 @@ export class SyncEngine {
       r.waiting = this.waiting;
       r.skipped = this.skipped;
       return r;
+    } catch (err) {
+      if (err instanceof SyncHttpError && err.code === 'stale_epoch') this.d.needsKey?.();
+      throw err;
     } finally {
       await this.save();
+      await this.d.noteBases?.prune(this.state.base).catch(() => {});
       if (wrote.length || moves.length) this.d.applied?.([...new Set(wrote)], moves);
     }
   }
@@ -183,10 +220,18 @@ export class SyncEngine {
       const { changes } = await this.d.api.changes(this.vid, this.state.cursor, { limit: PULL_LIMIT, device: this.d.device.id });
       for (const c of changes) {
         if (c.seq <= this.state.cursor) continue;
+        if (c.epoch && this.epoch && c.epoch > this.epoch) {
+          throw new SyncHttpError(409, 'stale_epoch', 'Waiting for the current shared space key.');
+        }
+        if (this.d.versionSeen) {
+          const meta = this.openMeta(c);
+          if (meta && this.includes(meta.path)) this.d.versionSeen(c, meta);
+        }
         this.state.journal.remote.push(c);
         this.state.cursor = c.seq;
         n++;
       }
+      if (changes.length) await this.d.activitySaved?.();
       await this.save();
       if (changes.length < PULL_LIMIT) return n;
     }
@@ -260,14 +305,21 @@ export class SyncEngine {
     if (!m) return false;
     const rel = m.path;
     const remote: BaseEntry = { path: rel, id: m.id, head: c.seq, sha: m.deleted ? null : m.sha, size: m.deleted ? 0 : m.size };
-    if (!carried(rel) || isExcluded(rel, this.d.excluded())) {
+    if (!this.includes(rel)) {
       this.state.base[c.slot] = { ...remote, excluded: true, ...(m.deleted ? {} : { meta: c.meta }) };
       return false;
     }
+    if (this.d.pathAllowed && !await this.d.pathAllowed(rel)) throw new NotNow('path');
     // A case-only rename on the other PC: the slot is the same, the name isn't. The old spelling is what's on disk here.
     const here = b && b.path !== rel && b.path.toLowerCase() === rel.toLowerCase() ? b.path : rel;
     const local = await this.localSha(here);
     const baseSha = b?.sha ?? null;
+    const snapshot = !m.deleted && here === rel && local !== null ? this.d.liveSnapshot?.(rel, local, m.sha) : undefined;
+    if (snapshot !== undefined && !m.deleted) {
+      await this.d.noteBases?.keep(c.slot, m.sha, Buffer.from(snapshot));
+      this.state.base[c.slot] = remote;
+      return false;
+    }
     if (local === remote.sha) {
       // Already the same here (the same edit, or the same file on both PCs before they first synced).
       if (here !== rel && local !== null) {
@@ -276,6 +328,7 @@ export class SyncEngine {
         delete this.state.seen[here];
         await this.noteSeen(rel, local);
       }
+      if (!m.deleted && hasTextBase(rel, m.size)) await this.rememberBase(rel, m.sha);
       this.state.base[c.slot] = remote;
       return here !== rel;
     }
@@ -293,6 +346,7 @@ export class SyncEngine {
           moves.push([moved, rel]);
           delete this.state.seen[moved];
           await this.noteSeen(rel, m.sha);
+          if (hasTextBase(rel, m.size)) await this.rememberBase(rel, m.sha);
         } else {
           await this.download(rel, m, local);
           wrote.push(rel);
@@ -316,15 +370,41 @@ export class SyncEngine {
     }
     // Changed on both. A file the app merges itself (its keyed settings documents) is merged, or one only the server's
     // version of makes sense (the vault's identity) takes it with this PC's to the Bin: the app says which (resolve).
-    if (this.d.resolve && here === rel && (await this.resolveBoth(rel, m, local, wrote))) {
+    if (here === rel && (this.d.resolve || commentSidecarNote(rel)) && (await this.resolveBoth(rel, m, local, wrote, b, c.slot))) {
       this.state.base[c.slot] = remote;
       return true;
     }
-    // Otherwise the server's version takes the name, this PC's is kept beside it (sent up next scan). The server's is
+    // Markdown merges from the agreed text. If the edits clash, the server's version takes the name, this PC's is kept beside it (sent up next scan). The server's is
     // fetched and checked first, and the copy made once per version, so a round that fails part-way never repeats it.
     const theirs = await tempBeside(this.d.root, rel);
     try {
       await this.fetchInto(theirs, m);
+      if (markdownNote(rel, m.size) && here === rel) {
+        const theirBytes = await fsp.readFile(theirs);
+        await this.d.noteBases?.keep(c.slot, m.sha, theirBytes);
+        const stat = await fsp.stat(absOf(this.d.root, rel));
+        if (markdownNote(rel, stat.size)) {
+          const mineBytes = await fsp.readFile(absOf(this.d.root, rel));
+          if (sha256hex(mineBytes) !== local) throw new NotNow('changed');
+          const mine = noteText(mineBytes);
+          const theirText = noteText(theirBytes);
+          if (mine !== null && theirText !== null) {
+            await this.d.keepVersions?.(rel, mine, theirText);
+            const ancestor = b?.id === m.id ? await this.noteAncestor(c.slot, b) : null;
+            const base = ancestor && noteText(ancestor);
+            const merged = base === null ? null : mergeNote(base, mine, theirText);
+            if (merged !== null) {
+              const bytes = Buffer.from(merged);
+              await fsp.writeFile(theirs, bytes);
+              if ((await this.d.writer.place(rel, theirs, local)) !== 'ok') throw new NotNow('changed');
+              await this.noteSeen(rel, sha256hex(bytes));
+              wrote.push(rel);
+              this.state.base[c.slot] = remote;
+              return true;
+            }
+          }
+        }
+      }
       const copied = (this.state.journal.copied ??= {});
       if (copied[c.slot] !== local) {
         const copy = await this.d.writer.conflictName(rel);
@@ -353,10 +433,36 @@ export class SyncEngine {
     return true;
   }
 
+  private async rememberBase(rel: string, sha: string, file = absOf(this.d.root, rel)) {
+    if (this.d.noteBases) await this.d.noteBases.keep(this.d.keys.slot(rel), sha, await fsp.readFile(file));
+  }
+
+  private async noteAncestor(slot: string, base: BaseEntry): Promise<Buffer | null> {
+    if (!base.sha || !base.head || !hasTextBase(base.path, base.size)) return null;
+    const saved = await this.d.noteBases?.read(slot, base.sha);
+    if (saved) return saved;
+    // An older installation has only the fingerprint and the sequence. Recover the base while its chunks exist.
+    const { changes } = await this.d.api.changes(this.vid, base.head - 1, { limit: 1 });
+    const entry = changes[0];
+    const meta = entry?.seq === base.head && entry.slot === slot ? this.openMeta(entry) : null;
+    if (!meta || meta.deleted || meta.sha !== base.sha || meta.id !== base.id) return null;
+    const temp = await tempBeside(this.d.root, base.path);
+    try {
+      await this.fetchInto(temp, meta);
+      return await fsp.readFile(temp);
+    } catch (err) {
+      if (err instanceof SyncHttpError && err.status === 404) return null;
+      throw err;
+    } finally {
+      await fsp.rm(temp, { force: true });
+    }
+  }
+
   /** The path of a file here that is the same file (same id, same bytes) as an add from a rename on another PC. */
   private async renamedFrom(slot: string, m: FileMeta): Promise<string | null> {
     for (const [s, e] of Object.entries(this.state.base)) {
-      if (s === slot || e.id !== m.id || e.sha !== m.sha || e.excluded) continue;
+      if (s === slot || e.id !== m.id || e.sha !== m.sha || e.excluded || !this.includes(e.path)) continue;
+      if (this.d.pathAllowed && !await this.d.pathAllowed(e.path)) continue;
       if ((await this.localSha(e.path).catch(() => null)) === m.sha) return e.path;
     }
     return null;
@@ -364,13 +470,26 @@ export class SyncEngine {
 
   /** A file's chunks fetched, checked and opened into a temp beside it, then put in place if the file here is still `expect`. */
   /** Both changed and the app has a rule for the file: true when it was applied (merged, or the server's taken). */
-  private async resolveBoth(rel: string, m: FileMeta, local: string, wrote: string[]): Promise<boolean> {
+  private async resolveBoth(rel: string, m: FileMeta, local: string, wrote: string[], base: BaseEntry | undefined, slot: string): Promise<boolean> {
     const theirsTemp = await tempBeside(this.d.root, rel);
     try {
       await this.fetchInto(theirsTemp, m);
       const mine = await fsp.readFile(absOf(this.d.root, rel));
       if (sha256hex(mine) !== local) throw new NotNow('changed');
-      const choice = await this.d.resolve!(rel, mine, await fsp.readFile(theirsTemp));
+      const theirs = await fsp.readFile(theirsTemp);
+      let choice: { bytes: Buffer } | 'theirs' | null | undefined;
+      if (commentSidecarNote(rel) && hasTextBase(rel, Math.max(mine.length, m.size))) {
+        const ancestor = base?.id === m.id ? await this.noteAncestor(slot, base) : null;
+        try {
+          const before = ancestor ? JSON.parse(ancestor.toString('utf8')) : {};
+          const merged = mergeCommentSidecar(before, JSON.parse(mine.toString('utf8')), JSON.parse(theirs.toString('utf8')));
+          choice = { bytes: Buffer.from(JSON.stringify(merged, null, 2)) };
+          await this.d.noteBases?.keep(slot, m.sha, theirs);
+        } catch {
+          // An unreadable sidecar follows the app's existing recovery rule for a config file.
+        }
+      }
+      choice ??= await this.d.resolve?.(rel, mine, theirs);
       if (!choice) return false;
       if (choice === 'theirs') {
         // This PC's version kept aside in Ironleaf's own data (recoverable, never in the vault), the server's in its place.
@@ -381,8 +500,12 @@ export class SyncEngine {
       } else {
         // Merged: lands here, and goes up as this PC's next change on top of the server's.
         const t = await tempBeside(this.d.root, rel);
-        await fsp.writeFile(t, choice.bytes);
-        if ((await this.d.writer.place(rel, t, local)) !== 'ok') throw new NotNow('changed');
+        try {
+          await fsp.writeFile(t, choice.bytes);
+          if ((await this.d.writer.place(rel, t, local)) !== 'ok') throw new NotNow('changed');
+        } finally {
+          await fsp.rm(t, { force: true }).catch(() => {});
+        }
         await this.noteSeen(rel, sha256hex(choice.bytes));
       }
       wrote.push(rel);
@@ -416,6 +539,7 @@ export class SyncEngine {
     const temp = await tempBeside(this.d.root, rel);
     try {
       await this.fetchInto(temp, m);
+      if (hasTextBase(rel, m.size)) await this.rememberBase(rel, m.sha, temp);
       if ((await this.d.writer.place(rel, temp, expect)) !== 'ok') throw new NotNow('changed');
       await this.noteSeen(rel, m.sha);
     } finally {
@@ -432,7 +556,8 @@ export class SyncEngine {
     const pendingSlots = new Set(this.state.journal.remote.map((c) => c.slot));
     // Folders included again: what the server has there comes down.
     for (const [slot, e] of Object.entries(this.state.base)) {
-      if (!e.excluded || isExcluded(e.path, excluded) || !carried(e.path)) continue;
+      if (!e.excluded || !this.includes(e.path, excluded)) continue;
+      if (this.d.pathAllowed && !await this.d.pathAllowed(e.path)) continue;
       if (e.sha && e.meta && !files.has(e.path)) {
         const m = this.d.keys.openMeta<FileMeta>(slot, e.meta);
         try {
@@ -449,7 +574,7 @@ export class SyncEngine {
       delete e.meta;
     }
     const bySlot = new Map<string, LocalFile & { slot: string }>();
-    for (const f of files.values()) bySlot.set(this.d.keys.slot(f.rel), { ...f, slot: this.d.keys.slot(f.rel) });
+    for (const f of files.values()) if (this.includes(f.rel, excluded)) bySlot.set(this.d.keys.slot(f.rel), { ...f, slot: this.d.keys.slot(f.rel) });
 
     interface Put {
       f: LocalFile;
@@ -480,6 +605,7 @@ export class SyncEngine {
       }
       seen[f.rel] = { size: f.size, mtime: f.mtime, sha };
       if (b && !b.excluded && b.sha === sha && b.path === f.rel) continue;
+      if (this.d.mayUpload?.(f.rel, sha) === false) continue;
       const j = this.state.journal.uploads[slot];
       // A file keeps its id; a new one reuses the id of its interrupted upload, so the chunks already sent still match.
       const id = b && b.sha !== null && !b.excluded ? b.id : j && j.sha === sha ? j.id : randomUUID();
@@ -487,12 +613,12 @@ export class SyncEngine {
     }
     for (const [slot, e] of Object.entries(this.state.base)) {
       if (e.sha === null || e.excluded || bySlot.has(slot) || pendingSlots.has(slot)) continue;
-      if (isExcluded(e.path, excluded)) {
+      if (!this.includes(e.path, excluded)) {
         // Excluded on this PC now: kept on the server and the other PCs, never deleted from here.
         e.excluded = true;
         continue;
       }
-      if (!carried(e.path)) continue;
+      if (this.d.mayUpload?.(e.path) === false) continue;
       dels.push({ e, slot });
     }
     // Renames: a delete and an add of the same bytes keep the file's id, so the other PCs move it instead.
@@ -510,9 +636,11 @@ export class SyncEngine {
     const ready: { change: ChangeIn; done: () => void }[] = [];
     for (const p of puts) {
       try {
+        if (!this.includes(p.f.rel) || (this.d.pathAllowed && !await this.d.pathAllowed(p.f.rel))) continue;
         const up = await this.upload(p.f, p.slot, p.sha, p.id);
         if (!up) continue;
-        const meta: FileMeta = { v: 1, id: p.id, path: p.f.rel, sha: p.sha, size: p.f.size, mtime: p.f.mtime, chunks: up.chunks, by: this.d.device.id };
+        if (this.d.mayUpload?.(p.f.rel, p.sha) === false) continue;
+        const meta: FileMeta = { v: 1, id: p.id, path: p.f.rel, sha: p.sha, size: p.f.size, mtime: p.f.mtime, chunks: up.chunks, by: this.d.device.id, author: this.d.author?.(p.f.rel) };
         ready.push({
           change: { slot: p.slot, base: p.base, meta: this.d.keys.sealMeta(p.slot, meta), blobs: up.chunks.map((c) => c.h), size: up.bytes, deleted: false },
           done: () => {
@@ -521,12 +649,13 @@ export class SyncEngine {
           },
         });
       } catch (err) {
-        if (err instanceof SyncHttpError && (err.status === 401 || err.status === 403 || err.code === 'quota')) throw err;
+        if (err instanceof SyncHttpError && (err.status === 401 || err.status === 403 || ['quota', 'stale_epoch'].includes(err.code))) throw err;
         this.d.log?.(`Sync: a file couldn’t be sent yet (${errCode(err)}).`);
       }
     }
     for (const d of dels) {
-      const meta: DeleteMeta = { v: 1, id: d.e.id, path: d.e.path, deleted: true, ...(d.to ? { to: d.to } : {}), by: this.d.device.id };
+      if (!this.includes(d.e.path) || (d.to && !this.includes(d.to))) continue;
+      const meta: DeleteMeta = { v: 1, id: d.e.id, path: d.e.path, deleted: true, ...(d.to ? { to: d.to } : {}), by: this.d.device.id, author: this.d.author?.(d.e.path) };
       ready.push({
         change: { slot: d.slot, base: d.e.head, meta: this.d.keys.sealMeta(d.slot, meta), blobs: [], size: 0, deleted: true },
         done: () => {
@@ -536,7 +665,7 @@ export class SyncEngine {
     }
     for (let i = 0; i < ready.length; i += POST_BATCH) {
       const batch = ready.slice(i, i + POST_BATCH);
-      const results = await this.d.api.postChanges(this.vid, this.d.device.id, batch.map((x) => x.change));
+      const results = await this.d.api.postChanges(this.vid, this.d.device.id, batch.map((x) => x.change), this.epoch);
       batch.forEach((x, j) => {
         const res = results[j];
         if (res?.ok) {
@@ -583,6 +712,7 @@ export class SyncEngine {
       bytes += sealed.length;
     });
     if ((await hashFile(f.abs)) !== sha) return null; // changed while being read: next round
+    if (hasTextBase(f.rel, f.size)) await this.rememberBase(f.rel, sha, f.abs);
     const missing = new Set(await this.d.api.missing(this.vid, [...new Set(chunks.map((c) => c.h))]));
     if (missing.size) {
       const want = new Set(chunks.map((c, i) => (missing.has(c.h) ? i : -1)).filter((i) => i >= 0));
@@ -590,7 +720,7 @@ export class SyncEngine {
         const h = sha256hex(sealed);
         if (h !== chunks[i]!.h) throw new NotNow('changed');
         if (!missing.has(h)) return;
-        await this.d.api.putBlob(this.vid, h, sealed);
+        await this.d.api.putBlob(this.vid, h, sealed, this.epoch);
         missing.delete(h);
       });
     }
@@ -708,7 +838,9 @@ export class SyncRunner {
         continue;
       }
       const due = this.kicked || Date.now() - lastRound >= (this.d.sweepMs ?? 5 * 60_000);
-      if (due && this.d.gate && !(await this.d.gate().catch(() => false))) {
+      const allowed = !due || !this.d.gate || await this.d.gate().catch(() => false);
+      if (!this.running) break;
+      if (!allowed) {
         this.set('stopped', { error: 'read-only' });
         await this.sleep(30_000);
         continue;

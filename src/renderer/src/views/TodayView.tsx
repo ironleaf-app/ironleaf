@@ -45,6 +45,7 @@ import { fileIcon, Icon, type IconName } from '../components/Icon';
 import { openMenu, type MenuItem } from '../components/Menu';
 import { errorMessage } from '../lib/errors';
 import { todayData, todayDataSync } from '../lib/todayData';
+import { useTeamName } from '../components/teams/TeamEntry';
 import { CardsSkeleton, PageError, PageLoading, RowsSkeleton } from '../components/PageStates';
 import { activityWords } from '../lib/assistantWords';
 import { formatHotkey } from '../lib/hotkeys';
@@ -320,6 +321,7 @@ function PluginCard({ card }: { card: PluginCardView }) {
 
 export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState; closable: boolean } }) {
   const revision = useApp((s) => s.revision);
+  const teamName = useTeamName(); // it loads after the window does, and says whose day this is
   const canEdit = useApp((s) => s.canEdit);
   const prefsNow = usePrefs();
   const [data, setData] = useState<TodayData | null>(() => todayDataSync());
@@ -443,7 +445,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
   useEffect(() => {
     const t = setTimeout(() => void load(), data ? 200 : 0);
     return () => clearTimeout(t);
-  }, [revision, load]);
+  }, [revision, load, teamName]);
   // The folders on the PC: after the first paint, when the window comes back, and every few minutes while shown.
   const loadFiles = useCallback(() => {
     if (since === undefined) return;

@@ -192,7 +192,7 @@ export interface ModelChoice {
   reasoning?: ThinkingLevel;
 }
 
-export type ModelConnectionKind = 'anthropic' | 'openai' | 'google' | 'ollama' | 'custom';
+export type ModelConnectionKind = 'anthropic' | 'openai' | 'google' | 'ollama' | 'custom' | 'ironleaf';
 export type ModelApiFormat = 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai';
 
 export interface ModelConnectionView {
@@ -205,9 +205,11 @@ export interface ModelConnectionView {
   /** Whether the address is the person's to change (a local server or an OpenAI-compatible service). */
   editableURL: boolean;
   /** Whether Ironleaf has this connection's key: typed here, not needed (a local server), or missing. */
-  key: 'here' | 'missing' | 'not-needed';
+  key: 'here' | 'missing' | 'not-needed' | 'account';
+  /** True for Ollama and custom connections on this PC or a private network. */
+  local?: boolean;
   /** images: whether the model sees pictures (missing when not known). */
-  models: { id: string; name: string; levels: ThinkingLevel[]; images?: boolean }[];
+  models: { id: string; name: string; levels: ThinkingLevel[]; images?: boolean; contextWindow?: number; contextKnown?: boolean }[];
 }
 
 export interface ModelsView {

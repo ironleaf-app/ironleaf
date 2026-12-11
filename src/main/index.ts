@@ -2,6 +2,7 @@
 // person's own connections (src/main/providers); any other AI connects through the local MCP server (src/main/mcp-local.ts).
 
 import { app, shell } from 'electron';
+import { parseJoinLink } from './teams/join-proof';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -11,6 +12,7 @@ import { managedUpdates, startManaged } from './managed';
 import { accountService, startAccount } from './account';
 import { createIronleaf, type IronleafApp } from './app';
 import { ProviderService } from './providers';
+import { startIronleafAi } from './ironleaf-ai';
 import { ConnectionStore } from './providers/connections';
 import { osProtect } from './os-protect-app';
 import { KeyStore } from './providers/keys';
@@ -55,6 +57,13 @@ const keys = new KeyStore();
 const updater = { check: checkForUpdate };
 let ironleaf: IronleafApp | null = null;
 let tray: TrayController | null = null;
+const waitingLinks: string[] = [];
+app.on('open-url', (event, url) => {
+  if (!parseJoinLink(url)) return;
+  event.preventDefault();
+  if (ironleaf) void ironleaf.launch([url]).catch(() => {});
+  else waitingLinks.push(url);
+});
 // One Ironleaf at a time: a second start (a ironleaf:// link, "Open with", the ironleaf command) hands what
 // it was started for to this one, which listens for it (src/main/external.ts).
 // Australian English for the app's own words, dates and date pickers; must run before the app is ready.
@@ -84,6 +93,10 @@ app.whenReady().then(async () => {
   // The protected store is asked once, before anything it keeps is read (src/main/os-protect.ts).
   await osProtect.ready();
   await keys.load();
+  // The person's own AI connections, and Ironleaf AI beside them while the account's plan has it (src/main/ironleaf-ai).
+  const providers = new ProviderService(keys, new ConnectionStore(app.getPath('userData')));
+  const builtIn = single ? startIronleafAi() : null;
+  if (builtIn) builtIn.onChange(providers.useIronleafAi(builtIn));
   // The tray icon, there from the start (src/main/tray.ts): a close hides the window there, after its save.
   tray = createTray({ dataDir: app.getPath('userData'), icons: path.join(__dirname, '../../resources/tray'), icon: path.join(__dirname, '../../resources/icon.png'), argv: process.argv, checkUpdate: () => updater.check(), openAbout: () => openAbout({ check: true }), log: (message) => console.error(message) });
   ironleaf = await createIronleaf({
@@ -98,12 +111,13 @@ app.whenReady().then(async () => {
     renderer: { file: path.join(__dirname, '../renderer/index.html'), devUrl: !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined },
     icon: path.join(__dirname, '../../resources/icon.png'),
     appId: APP_ID,
-    models: new ProviderService(keys, new ConnectionStore(app.getPath('userData'))),
+    models: providers,
     pairTokens: { get: (id) => keys.get(id), set: (id, token) => keys.set(id, token), remove: (id) => keys.remove(id) },
     menu: true,
     log: (message) => console.error(message),
   });
   await tray.begin(ironleaf);
+  await ironleaf.launch(waitingLinks.splice(0)).catch(() => {});
 });
 
 // Only the one running Ironleaf: never the `ironleaf mcp` bridge an AI app starts, nor a second start that hands

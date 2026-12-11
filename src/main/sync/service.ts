@@ -3,6 +3,12 @@
 // through the open Vault (guarded saves for notes, the Bin for deletes, Vault.move for renames). It listens to the
 // Vault's own watcher events (no second watcher). Off by default; it needs the account (account.ts) with Sync.
 
+import { checkTeamVault, SpaceSync } from '../teams/space-sync';
+import { inSpace, physicalPath, saveMount, spaceExclusions, spaceFolder, spaceMounts } from '../teams/space-paths';
+import { NoteSyncScope } from './biz-live-scope';
+import { isPrivatePath } from '../../shared/private';
+import type { LiveActivityView, LiveChange } from '../../shared/biz-live-wire';
+import type { NoteComments } from '../../shared/comments';
 import { keepUnread } from '../os-protect';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
@@ -33,6 +39,7 @@ const DEFAULT_PREFS: Prefs = { on: false, vaultId: null, paused: false, excluded
 function cleanPrefs(raw: unknown): Prefs {
   const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<Prefs>;
   return {
+    ...p,
     on: p.on === true,
     vaultId: typeof p.vaultId === 'string' && p.vaultId.length <= 64 ? p.vaultId : null,
     paused: p.paused === true,
@@ -62,16 +69,20 @@ export interface SyncServiceDeps {
   applied(rels: string[], moves: [string, string][]): void;
   /** Whether this PC may write the vault now (one vault, one writer). */
   mayWrite(): Promise<boolean>;
+  keepVersions?(rel: string, mine: string, theirs: string): Promise<void>;
   apiBase?: string;
   /** A development build's fixed account token (IRONLEAF_SYNC_DEV_TOKEN; never in a packaged app). */
   devToken?: string;
   log?(message: string): void;
+  needsKey?(team: string, vaultId?: string): void;
+  authorFallback?(): string | undefined;
   api?(token: () => Promise<string | null>): SyncApi;
 }
 
 /** The vault keys, per sync vault, encrypted by the operating system in Ironleaf's data folder. */
 class KeyStore {
   private cache: Record<string, string> | null = null;
+  private writing = Promise.resolve();
   constructor(
     private readonly file: string,
     private readonly protect: Protector,
@@ -99,7 +110,12 @@ class KeyStore {
   async set(vaultId: string, key: Buffer | null): Promise<void> {
     return this.setRaw(vaultId, key ? key.toString('base64') : null);
   }
-  async setRaw(vaultId: string, value: string | null): Promise<void> {
+  setRaw(vaultId: string, value: string | null): Promise<void> {
+    const write = this.writing.then(() => this.write(vaultId, value));
+    this.writing = write.catch(() => {});
+    return write;
+  }
+  private async write(vaultId: string, value: string | null): Promise<void> {
     const all = { ...(await this.all()) };
     if (value) all[vaultId] = value;
     else delete all[vaultId];
@@ -172,8 +188,8 @@ class VaultWriter extends FsWriter {
       }
       const current = await fsp.readFile(this.vault.absolute(rel)).catch(() => null);
       if (!current || sha256hex(current) !== expect) return 'changed';
-      const r = await this.vault.writeTextChecked(rel, text, textVersion(withoutBom(current.toString('utf8'))));
-      // Edited meanwhile: the Vault kept the server's words as a conflict copy; the round tries again.
+      const r = await this.vault.writeTextChecked(rel, text, textVersion(withoutBom(current.toString('utf8'))), 'reject');
+      // Edited meanwhile: retry the comparison with the words now on disk.
       return r.ok ? 'ok' : 'changed';
     } finally {
       await fsp.rm(temp, { force: true }).catch(() => {});
@@ -192,6 +208,7 @@ export interface SyncService {
   /** A vault opened (or none): its sync starts when it is on. */
   opened(vault: Vault | null): Promise<void>;
   stop(): Promise<void>;
+  liveComments(rel: string, before: NoteComments, after: NoteComments): void;
   /** Settings › Teams (src/main/teams/): team vaults sync through this same engine and runner. */
   team: TeamSyncBinding;
 }
@@ -204,9 +221,15 @@ export interface TeamSyncBinding {
   /** A rotated ring for a team vault this PC keeps: stored, and the runner restarted when it is the open one. */
   rekey(vaultId: string, ring: Ring): Promise<void>;
   /** The ring this PC keeps for a team vault, if any. */
-  ring(vaultId: string): Promise<Ring | null>;
+  ring(vaultId: string, teamId?: string): Promise<Ring | null>;
   /** Settings › Ironleaf Sync looks again. */
   changed(): void;
+  mount?(id: string, team: string, teamName: string, name: string, ring: Ring): Promise<void>;
+  folder?(id: string): string | undefined;
+  canEdit?(rel: string): boolean;
+  setRole?(team: string, mayEdit: boolean): void;
+  restrictTeams?(teams: string[]): void;
+  onlinePeers?(teamId?: string): string[];
 }
 
 const words = (err: unknown): string => {
@@ -223,21 +246,29 @@ const words = (err: unknown): string => {
 };
 
 export function registerSync(d: SyncServiceDeps): SyncService {
-  if (d.devToken) setSyncAccount(devAccount(d.devToken));
+  if (d.devToken) setSyncAccount(devAccount(d.devToken, { account: process.env.IRONLEAF_SYNC_DEV_ACCOUNT, device: process.env.IRONLEAF_SYNC_DEV_DEVICE }));
   const keys = new KeyStore(path.join(d.dataDir, 'sync-keys.bin'), d.protect);
   const token = () => syncAccount().getAccessToken();
   // An explicit base (a development override) wins; otherwise the account's cloud, which follows the dev fake and policy.
   const apiBase = () => d.apiBase ?? syncAccount().apiBase?.() ?? DEFAULT_API;
   const api: SyncApi = d.api ? d.api(token) : new HttpSyncApi(apiBase, token);
   let vault: Vault | null = null;
+  let opening = 0;
   let prefs: Prefs = DEFAULT_PREFS;
   let engine: SyncEngine | null = null;
+  let rootScope: NoteSyncScope | null = null;
+  const author = () => (
+    syncAccount().displayName?.()?.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80)
+    || d.authorFallback?.()?.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80)
+    || 'Someone'
+  );
   let runner: SyncRunner | null = null;
   let phase: RunnerState | 'off' | 'read-only' = 'off';
   let error = '';
   let usage: SyncView['usage'] = null;
   let devices: SyncDeviceView[] = [];
   let existing = false;
+  let wholeVaultWritable = false;
   let pushTimer: NodeJS.Timeout | undefined;
   let detach: (() => void) | null = null;
   let devicesName: (id: string, sealed: string) => string = () => 'PC';
@@ -248,6 +279,80 @@ export function registerSync(d: SyncServiceDeps): SyncService {
   const stateFile = (r: string) => path.join(d.dataDir, 'sync', libraryKey(r), 'state.json');
   const prefsFile = (r: string) => path.join(d.dataDir, 'sync', libraryKey(r), 'prefs.json');
   const loadPrefs = async (r: string) => cleanPrefs(JSON.parse(await fsp.readFile(prefsFile(r), 'utf8')));
+  const mounts = (r: string) => spaceMounts(d.dataDir, r);
+  const readRing = async (id: string, team?: string) => {
+    const raw = await keys.getRaw(id);
+    if (!raw?.startsWith('ring:')) return null;
+    const ring = parseRing(raw.slice(5));
+    return !team || ring.team === team || (!ring.team && prefs.vaultId === id && prefs.teamId === team) ? ring : null;
+  };
+  let spaces!: SpaceSync;
+  const allScopes = (): NoteSyncScope[] => [...(rootScope ? [rootScope] : []), ...(spaces ? spaces.all() : [])];
+  const combinedActivity = (): LiveActivityView => {
+    const changes: LiveChange[] = [];
+    const unread = new Set<string>();
+    for (const scope of allScopes()) {
+      const v = scope.view();
+      changes.push(...v.changes);
+      for (const rel of v.unread) unread.add(rel);
+    }
+    changes.sort((a, b) => b.at - a.at || b.seq - a.seq);
+    return { changes: changes.slice(0, 300), unread: [...unread] };
+  };
+  const showActivity = () => d.send('live:activity', combinedActivity());
+  const resolveScope = (raw: unknown): { scope: NoteSyncScope; rel: string } | null => {
+    if (!vault || !safeRel(raw)) return null;
+    const mount = mounts(vault.root).find((item) => inSpace(raw, item.folder));
+    if (mount) {
+      const scope = spaces.scope(mount.id);
+      if (!scope) return null;
+      const prefix = mount.folder.split('/').length;
+      const parts = raw.split('/');
+      if (parts.length <= prefix) return null;
+      return { scope, rel: parts.slice(prefix).join('/') };
+    }
+    return rootScope ? { scope: rootScope, rel: raw } : null;
+  };
+  spaces = new SpaceSync({
+    ...d, api, token, apiBase, author,
+    keyDevice: () => syncAccount().deviceId?.(),
+    update: (update) => d.send('live:changed', update),
+    activityChanged: showActivity,
+    stateFile, ring: readRing,
+  });
+  d.handle('live:open', (rel, lease, text) => {
+    const target = resolveScope(rel);
+    return target ? target.scope.open(target.rel, lease, text) : null;
+  });
+  d.handle('live:touch', (rel, lease) => {
+    const target = resolveScope(rel);
+    return target ? target.scope.live.touch(target.rel, lease) : false;
+  });
+  d.handle('live:close', (rel, lease) => {
+    const target = resolveScope(rel);
+    target?.scope.live.close(target.rel, lease);
+  });
+  d.handle('live:edit', (rel, lease, before, after) => {
+    const target = resolveScope(rel);
+    return target ? target.scope.edit(target.rel, lease, before, after) : null;
+  });
+  d.handle('live:recognises', (rel, lease, current, disk) => {
+    const target = resolveScope(rel);
+    return target ? target.scope.live.recognises(target.rel, lease, current, disk) : false;
+  });
+  d.handle('live:select', (rel, lease, position) => {
+    const target = resolveScope(rel);
+    target?.scope.live.select(target.rel, lease, position);
+  });
+  d.handle('live:activity', () => combinedActivity());
+  d.handle('live:read', (rel) => {
+    if (safeRel(rel) && !isPrivatePath(rel)) {
+      const target = resolveScope(rel);
+      target?.scope.activity.read(target.rel);
+    }
+  });
+  let mounting = Promise.resolve();
+
 
   async function view(): Promise<SyncView> {
     const acct = syncAccount();
@@ -279,7 +384,10 @@ export function registerSync(d: SyncServiceDeps): SyncService {
     clearTimeout(pushTimer);
     pushTimer = setTimeout(() => void view().then((v) => d.send('isync:changed', v)).catch(() => {}), 100);
   };
-  onSyncAccountChange(changed);
+  onSyncAccountChange(() => {
+    for (const scope of allScopes()) scope.live.accountChanged();
+    changed();
+  });
 
   async function refreshInfo(): Promise<void> {
     if (!prefs.vaultId || !engine) return;
@@ -293,20 +401,39 @@ export function registerSync(d: SyncServiceDeps): SyncService {
     }
   }
 
-  async function stopRunner(): Promise<void> {
+  async function stopRunner(keepScope = false): Promise<void> {
     detach?.();
     detach = null;
+    const scope = keepScope ? null : rootScope;
+    if (!keepScope) {
+      rootScope = null;
+      showActivity();
+    }
     const r = runner;
     runner = null;
     engine = null;
     if (r) await r.stop();
+    await scope?.stop();
   }
 
-  async function startRunner(): Promise<void> {
-    await stopRunner();
+  async function startRunner(reuseScope = false): Promise<void> {
+    const keepScope = reuseScope && !!rootScope && rootScope.live.vaultId === prefs.vaultId;
+    await stopRunner(keepScope);
     const v = vault;
     if (!v || !prefs.on || !prefs.vaultId) {
+      if (keepScope) {
+        const s = rootScope;
+        rootScope = null;
+        showActivity();
+        await s?.stop();
+      }
       phase = 'off';
+      return changed();
+    }
+    const exclusions = () => spaceExclusions(d.dataDir, v.root);
+    if (exclusions().includes('')) {
+      phase = 'off';
+      error = 'This folder belongs to a shared space. Open its library to sync it.';
       return changed();
     }
     const raw = await keys.getRaw(prefs.vaultId);
@@ -315,20 +442,53 @@ export function registerSync(d: SyncServiceDeps): SyncService {
       error = prefs.teamId ? 'This PC doesn’t have the team vault’s key yet. Open Settings › Teams.' : 'Type your sync passphrase on this PC to carry on syncing.';
       return changed();
     }
+    const teamId = prefs.teamId;
+    const vaultId = prefs.vaultId;
     const vkeys = raw.startsWith('ring:') ? new TeamKeyRing(parseRing(raw.slice(5)), prefs.vaultId) : new VaultKeys(Buffer.from(raw, 'base64'), prefs.vaultId);
-    const aside = asideIn(path.join(path.dirname(stateFile(v.root)), 'replaced'));
+    const epoch = vkeys instanceof TeamKeyRing ? vkeys.epoch : 1;
+    const dir = path.dirname(stateFile(v.root));
+    const aside = asideIn(path.join(dir, 'replaced'));
+    const needsKey = () => { if (teamId) d.needsKey?.(teamId, vaultId); };
+    let scope = keepScope ? rootScope : null;
+    if (!scope) {
+      const ready = teamId
+        ? () => checkTeamVault(api, rootScope!, (access) => {
+            wholeVaultWritable = access === 'edit';
+            rootScope?.setAccess(access);
+          }, needsKey)
+        : undefined;
+      scope = new NoteSyncScope({
+        root: v.root, folder: '', team: teamId ?? undefined, dir, protect: d.protect,
+        device: d.device.id, keyDevice: () => prefs.teamId ? syncAccount().deviceId?.() : undefined,
+        name: author, apiBase, token, mayWrite: d.mayWrite,
+        initialAccess: teamId ? (wholeVaultWritable ? 'edit' : 'read') : 'edit',
+        ready,
+        excluded: () => [...prefs.excluded, ...exclusions()],
+        paused: () => prefs.paused,
+        update: (update) => d.send('live:changed', update),
+        activityChanged: showActivity,
+      }, vkeys, epoch);
+      await scope.activity.load();
+      rootScope = scope;
+      showActivity();
+    }
+    const active = scope;
     engine = new SyncEngine({
       api,
       keys: vkeys,
       root: v.root,
       device: d.device,
-      writer: new VaultWriter(v, d.device.name, d.osTrash, aside),
+      writer: teamId ? new FsWriter(v.root, { deviceName: d.device.name, trash: d.osTrash }) : new VaultWriter(v, d.device.name, d.osTrash, aside),
+      pathAllowed: (rel) => physicalPath(v.root, rel),
+      readOnly: () => !!teamId && !wholeVaultWritable,
+      needsKey,
       store: new FileStateStore(stateFile(v.root)),
-      excluded: () => prefs.excluded,
+      excluded: () => [...prefs.excluded, ...exclusions()],
       applied: (rels, moves) => d.applied(rels, moves),
       resolve: resolveConfig,
       keepAside: aside,
       log: d.log,
+      ...active.hooks(vkeys, d.keepVersions),
     });
     await engine.load();
     const eng = engine;
@@ -338,7 +498,11 @@ export function registerSync(d: SyncServiceDeps): SyncService {
       api,
       vaultId: prefs.vaultId,
       deviceId: d.device.id,
-      gate: async () => (await d.mayWrite()) && !!(await token()),
+      gate: async () => {
+        if (!await d.mayWrite() || !await token()) return false;
+        if (!teamId) return true;
+        return !!(await active.options.ready?.());
+      },
       onStatus: (s, detail) => {
         phase = detail.error === 'read-only' ? 'read-only' : s;
         error = s === 'error' || s === 'offline' ? words(detail.err ?? detail.error) : '';
@@ -346,6 +510,9 @@ export function registerSync(d: SyncServiceDeps): SyncService {
         changed();
       },
     });
+    active.engine = eng;
+    active.runner = runner;
+    if (active.live.epoch !== epoch) active.live.rekey(vkeys, epoch);
     // The Vault's own watcher (no second one): a change here starts a round after a short wait.
     const kick = () => runner?.kick();
     v.on('change', kick);
@@ -370,6 +537,7 @@ export function registerSync(d: SyncServiceDeps): SyncService {
 
   async function requireAccount(): Promise<void> {
     if (!vault) throw new Error('Open your notes first.');
+    if (spaceExclusions(d.dataDir, vault.root).includes('')) throw new Error('Open the library that contains this shared space.');
     // Checked first, so nothing is made on the server that this PC then couldn't keep the key for.
     if (!d.protect.available()) throw new Error('This PC can’t protect the sync key (no system keyring), so sync can’t be set up here.');
     if (!(await token())) throw new Error('Sign in to your Ironleaf account first.');
@@ -377,7 +545,7 @@ export function registerSync(d: SyncServiceDeps): SyncService {
   }
 
   async function begin(vaultId: string, vk: Buffer | Ring, teamId: string | null = null): Promise<void> {
-    const ring = Buffer.isBuffer(vk) ? null : vk;
+    const ring = Buffer.isBuffer(vk) ? null : { ...vk, team: teamId ?? undefined };
     await keys.setRaw(vaultId, ring ? `ring:${JSON.stringify(ring)}` : (vk as Buffer).toString('base64'));
     const vkeys = ring ? new TeamKeyRing(ring, vaultId) : new VaultKeys(vk as Buffer, vaultId);
     await api.addDevice(vaultId, d.device.id, vkeys.sealDeviceName(d.device.id, d.device.name));
@@ -387,6 +555,14 @@ export function registerSync(d: SyncServiceDeps): SyncService {
     error = '';
     await startRunner();
   }
+
+  const canEdit = (rel: string) => {
+    if (!vault) return true;
+    if (prefs.on && prefs.teamId && !wholeVaultWritable) return false;
+    const mount = mounts(vault.root).find((item) => inSpace(rel, item.folder) || inSpace(item.folder, rel));
+    if (mount) return spaces.canEdit(mount.id);
+    return !spaceExclusions(d.dataDir, vault.root).some((folder) => inSpace(rel, folder) || inSpace(folder, rel));
+  };
 
   d.handle('isync:view', async () => {
     if (prefs.on) await refreshInfo();
@@ -463,16 +639,34 @@ export function registerSync(d: SyncServiceDeps): SyncService {
 
   return {
     async opened(next) {
+      // The last library asked for is the one that stays open: an earlier opening still finishing its tidy-up
+      // stops here, so it can never take the newer one's place and leave every note in it refusing to save.
+      const turn = ++opening;
+      next?.setWriteGuard((rel) => {
+        if (opening !== turn) throw new Error('Open this library again before editing.');
+        if (vault === next && !canEdit(rel)) throw new Error('This shared space is read-only on this PC.');
+      });
       await stopRunner();
+      await spaces.sync(null);
+      if (opening !== turn) return;
       vault = next;
+      wholeVaultWritable = false;
       usage = null;
       devices = [];
       error = '';
-      prefs = next ? await loadPrefs(next.root).catch(() => DEFAULT_PREFS) : DEFAULT_PREFS;
+      const loaded = next ? await loadPrefs(next.root).catch(() => DEFAULT_PREFS) : DEFAULT_PREFS;
+      if (opening !== turn) return;
+      prefs = loaded;
+      if (next) await spaces.sync(next).catch((err) => { error = words(err); });
+      if (opening !== turn) return;
       if (next && prefs.on) await startRunner().catch((err) => ((error = words(err)), changed()));
       changed();
     },
-    stop: stopRunner,
+    async stop() { await Promise.all([stopRunner(), spaces.sync(null)]); },
+    liveComments: (rel, before, after) => {
+      const target = resolveScope(rel);
+      target?.scope.live.comments(target.rel, before, after);
+    },
     team: {
       current: () => (vault ? { root: vault.root, vaultId: prefs.vaultId, teamId: prefs.teamId ?? null, on: prefs.on } : null),
       async begin(vaultId, teamId, ring) {
@@ -483,14 +677,67 @@ export function registerSync(d: SyncServiceDeps): SyncService {
         changed();
       },
       async rekey(vaultId, ring) {
-        const had = await keys.getRaw(vaultId);
-        if (!had?.startsWith('ring:')) return;
-        await keys.setRaw(vaultId, `ring:${JSON.stringify(ring)}`);
-        if (prefs.on && prefs.vaultId === vaultId) await startRunner();
+        const had = await readRing(vaultId);
+        if (!had || had.epoch >= ring.epoch) return;
+        await keys.setRaw(vaultId, `ring:${JSON.stringify({ ...ring, team: had.team ?? prefs.teamId })}`);
+        if (prefs.on && prefs.vaultId === vaultId) await startRunner(true);
+        const v = vault;
+        const mount = v && mounts(v.root).find((item) => item.id === vaultId);
+        if (v && mount) await spaces.restart(v, mount);
       },
-      async ring(vaultId) {
-        const raw = await keys.getRaw(vaultId);
-        return raw?.startsWith('ring:') ? parseRing(raw.slice(5)) : null;
+      ring: readRing,
+      folder: (id) => vault ? mounts(vault.root).find((mount) => mount.id === id)?.folder : undefined,
+      canEdit,
+      onlinePeers: (teamId?: string) => {
+        const names = new Set<string>();
+        if (rootScope && (!teamId || rootScope.options.team === teamId)) {
+          for (const name of rootScope.live.onlinePeers()) names.add(name);
+        }
+        for (const scope of spaces.all()) {
+          if (!teamId || scope.options.team === teamId) {
+            for (const name of scope.live.onlinePeers()) names.add(name);
+          }
+        }
+        return [...names];
+      },
+      restrictTeams: (teams) => {
+        if (prefs.teamId && !teams.includes(prefs.teamId)) {
+          wholeVaultWritable = false;
+          rootScope?.setAccess('removed');
+        }
+        if (vault) for (const mount of mounts(vault.root)) if (!teams.includes(mount.team)) spaces.setRole(mount.team, 'removed', vault.root);
+      },
+      setRole: (team, mayEdit) => {
+        const next = mayEdit ? 'edit' : 'read';
+        if (prefs.teamId === team) {
+          wholeVaultWritable = mayEdit;
+          rootScope?.setAccess(next);
+        }
+        if (vault) spaces.setRole(team, next, vault.root);
+      },
+      mount(id, team, teamName, name, ring) {
+        const v = vault;
+        const next = mounting.then(async () => {
+          if (!v || v !== vault) throw new Error('Open your notes first.');
+          if (prefs.on && prefs.teamId && prefs.vaultId === id) return;
+          await keys.setRaw(id, `ring:${JSON.stringify({ ...ring, team })}`);
+          let mount = mounts(v.root).find((item) => item.id === id);
+          if (!mount) {
+            mount = { id, team, teamName, folder: spaceFolder(name) };
+            await stopRunner();
+            try {
+              await saveMount(d.dataDir, v.root, mount);
+            } finally {
+              if (vault === v && prefs.on) await startRunner();
+            }
+          }
+          if (vault === v) {
+            await spaces.restart(v, mount);
+            d.applied([mount.folder], []);
+          }
+        });
+        mounting = next.catch(() => {});
+        return next;
       },
       changed,
     },

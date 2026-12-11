@@ -47,7 +47,10 @@ const ERROR_WORDS: Record<string, string> = {
   device_limit: 'Your plan’s device limit is reached. Remove a device below, then try again.',
   no_billing: 'There is nothing to manage in billing yet.',
   already_owned: 'You are already a Supporter. Thank you!',
-  already_subscribed: 'You already have Sync. Manage it with Manage billing.',
+  already_subscribed: 'You already have a plan. Change it with Manage billing.',
+  product_retired: 'Sync on its own is no longer sold: it comes with Standard, Plus and Pro.',
+  change_plan: 'You have Sync already: change it to Standard, Plus or Pro with Manage billing.',
+  included_in_team: 'Your team’s plan already includes this.',
   billing_unavailable: 'Billing is not available right now. Try again later.',
   licences_unavailable: 'Ironleaf Cloud cannot issue licences right now; your plan stays as it is.',
 };

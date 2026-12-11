@@ -26,6 +26,7 @@ export function placeName(type: string): string | undefined {
     case 'home': return 'Home';
     case 'projects': return 'Projects';
     case 'tasks': return 'Tasks';
+    case 'team': return 'Team';
     case 'inbox': return 'Inbox';
     case 'people': return 'People';
     case 'meetings': return 'Meetings';
@@ -79,6 +80,7 @@ export function tabTarget(tab: Pick<W.TabState, 'type' | 'path'>): VaultTabTarge
     case 'today':
     case 'projects':
     case 'tasks':
+    case 'team':
     case 'inbox':
     case 'meetings':
     case 'graph':

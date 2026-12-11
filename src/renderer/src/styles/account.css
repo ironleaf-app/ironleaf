@@ -226,16 +226,17 @@ button.acct-badge:hover {
   flex-direction: column;
   min-width: 0;
 }
-/* Signed in, in a wide settings body: the account and plan beside the devices, as About sits beside its history. */
-@container settings (min-width: 1400px) {
+/* Signed in, in a wide settings body: the account and plan beside the AI meter and devices. */
+@container settings (min-width: 1020px) {
   .acct-page.is-in {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     gap: var(--space-6);
     align-items: start;
     max-width: none;
   }
-  .acct-page.is-in > .acct-col + .acct-col > h3:first-child {
+  .acct-page.is-in > .acct-col + .acct-col > h3:first-child,
+  .acct-page.is-in > .acct-col + .acct-col > .ila-meter:first-child {
     margin-top: 0;
   }
 }
