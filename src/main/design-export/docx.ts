@@ -106,8 +106,8 @@ export function firstFamily(stack: string): string {
   return (m ? (m[1] ?? m[2] ?? m[3] ?? '') : '').trim();
 }
 
-const GENERIC_SANS = /^(inter|helvetica neue|helvetica|arial|liberation sans|system-ui|-apple-system|blinkmacsystemfont|ui-sans-serif|sans-serif|segoe ui)$/i;
-const GENERIC_SERIF = /^(source serif 4|georgia|times new roman|times|liberation serif|ui-serif|serif)$/i;
+const GENERIC_SANS = /^(inter|geist|helvetica neue|helvetica|arial|liberation sans|system-ui|-apple-system|blinkmacsystemfont|ui-sans-serif|sans-serif|segoe ui)$/i;
+const GENERIC_SERIF = /^(source serif 4|source serif pro|georgia|times new roman|times|liberation serif|ui-serif|serif)$/i;
 const GENERIC_MONO = /^(monospace|ui-monospace|courier|courier new)$/i;
 
 /** A font Word can name: the kit's own, else a safe one every copy of Word has (LibreOffice reads Calibri and Cambria

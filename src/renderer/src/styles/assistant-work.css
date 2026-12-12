@@ -1,0 +1,101 @@
+/* Find assistant work (components/AssistantWork.tsx): what's there on the left with where it goes, the words of one on
+   the right. */
+
+.overlay.aw-overlay { align-items: center; padding-top: 4vh; padding-bottom: 4vh; padding-inline: var(--space-5); }
+.dialog.aw-dialog { width: min(40rem, 100%); max-width: none; max-height: calc(100vh - 8vh); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4); }
+.dialog.aw-dialog.is-wide { width: min(150rem, 100%); height: calc(100vh - 8vh); }
+.aw-dialog > h2 { padding-right: var(--space-6); }
+.aw-dialog p { margin: 0; }
+.aw-body { display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; flex: 1; }
+.aw-scroll { display: flex; flex-direction: column; gap: var(--space-4); overflow-y: auto; min-height: 0; flex: 1; }
+.aw-lead { color: var(--text); font-size: var(--fs-body); }
+.aw-quiet, .aw-busy { color: var(--text-muted); font-size: var(--fs-small); }
+.aw-error { padding: var(--space-3); border-radius: var(--r-2); background: var(--red-bg); color: var(--red-tx); font-size: var(--fs-small); }
+.aw-wait { flex: 1; display: grid; place-items: center; min-height: 12rem; color: var(--text-muted); font-size: var(--fs-body); }
+.aw-dialog .aw-actions { flex-shrink: 0; align-items: center; margin-top: 0; padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.aw-dialog .aw-sum { margin-right: auto; display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); color: var(--text-muted); font-size: var(--fs-small); }
+.aw-sum strong { color: var(--text-strong); font-size: var(--fs-body); font-weight: 600; }
+.aw-asks { display: flex; align-items: center; gap: var(--space-2); margin-right: var(--space-3); font-size: var(--fs-small); color: var(--text); cursor: pointer; }
+.aw-dialog .aw-tick { flex: none; align-self: center; position: static; width: 1rem; height: 1rem; margin: 0; transform: none; vertical-align: middle; accent-color: var(--accent); cursor: pointer; }
+
+/* Finding it: the assistants looked at before, then the three places an assistant can keep its work, each saying what
+   is read there, and the few fields the chosen one needs. */
+.aw-sub { margin: 0; padding: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text-strong); }
+.aw-known { display: flex; flex-direction: column; gap: var(--space-2); }
+.aw-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.aw-found-row, .aw-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.aw-found-row { padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--r-2); background: var(--bg-soft); }
+.aw-found-text { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; flex: 1; }
+.aw-found-name { font-weight: 600; color: var(--text-strong); }
+.aw-path { overflow-wrap: anywhere; font-size: var(--fs-small); }
+.aw-row > .aw-path { flex: 1; min-width: 0; }
+.aw-choices { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.aw-choices > legend { margin-bottom: var(--space-2); }
+.aw-choice { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--r-3); background: var(--bg-raised); cursor: pointer; }
+.aw-choice:hover { background: var(--bg-hover); }
+.aw-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-softer); }
+.aw-choice:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+.aw-choice > input { flex: none; margin: var(--space-0) 0 0; accent-color: var(--accent); }
+.aw-choice-text { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
+.aw-choice-text strong { font-size: var(--fs-body); font-weight: 600; color: var(--text-strong); }
+.aw-choice-text span { font-size: var(--fs-small); color: var(--text-muted); }
+.aw-setup { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding-top: var(--space-1); }
+.aw-setup > .aw-row { align-self: stretch; }
+.aw-fields { display: flex; flex-wrap: wrap; gap: var(--space-3); align-self: stretch; }
+.aw-row-label, .aw-field { font-size: var(--fs-small); color: var(--text); }
+.aw-field { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 12rem; }
+.aw-name { align-self: stretch; flex: none; }
+.aw-notice { padding: var(--space-3); border-radius: var(--r-2); background: var(--ok-soft); color: var(--text); font-size: var(--fs-small); }
+
+/* Choosing */
+.aw-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.app .aw-bar .select, .aw-bar .select { width: auto; }
+.aw-bar .aw-search { flex: 1; min-width: 10rem; margin: 0; }
+.aw-bar > :is(.select, .input, .button) { height: 2.125rem; }
+.aw-split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--space-4); flex: 1; min-height: 0; }
+.aw-things { padding-right: var(--space-2); }
+.aw-group { flex: none; border: 1px solid var(--border); border-radius: var(--r-3); background: var(--bg-raised); overflow: hidden; }
+.aw-group-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-2); }
+.aw-fold { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-2); flex: 1; min-width: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--text-muted); cursor: pointer; }
+.aw-fold strong { font-size: var(--fs-card); font-weight: 600; color: var(--text-strong); }
+.aw-fold span { font-size: var(--fs-small); }
+.aw-group-head .aw-level { width: auto; flex: none; }
+.aw-goes { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.aw-group > .aw-goes { padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 1rem + var(--space-3)); border-bottom: 1px solid var(--border-soft); }
+.aw-goes-word { font-size: var(--fs-small); color: var(--text-muted); }
+.aw-place, .aw-suggest { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 2rem; padding: var(--space-1) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--r-2); background: var(--bg-raised); color: var(--text-strong); font: inherit; font-size: var(--fs-small); font-weight: 600; text-align: left; cursor: pointer; }
+.aw-place.is-loose { border-style: dashed; color: var(--text-muted); font-weight: 500; }
+.aw-suggest { border-color: var(--border); background: var(--bg-soft); color: var(--accent-text); }
+.aw-place:hover, .aw-suggest:hover { background: var(--bg-hover); }
+.aw-items { list-style: none; margin: 0; padding: var(--space-1) 0; }
+.aw-item { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3); }
+.aw-item:hover { background: var(--bg-hover); }
+.aw-item.is-open { background: var(--bg-active); }
+.aw-item-main { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; padding: var(--space-2) 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-body); text-align: left; cursor: pointer; }
+.aw-item-main > svg { flex: none; color: var(--text-muted); }
+.aw-item-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.aw-item.is-here .aw-item-name { color: var(--text-muted); }
+.aw-item-state, .aw-item-when { flex: none; font-size: var(--fs-small); color: var(--text-muted); }
+.aw-item-state.is-removed { font-style: italic; }
+.aw-item-when { min-width: 3.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.aw-item-place { flex: none; padding: 0 var(--space-2); border-radius: var(--r-1); background: var(--bg-soft); font-size: var(--fs-small); color: var(--accent-text); }
+.aw-here { flex: none; width: 1rem; color: var(--green-tx); }
+.aw-read { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); border-radius: var(--r-3); background: var(--bg-soft); overflow: hidden; }
+.aw-read-head { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-bottom: 1px solid var(--border); background: var(--bg-raised); }
+.aw-read-head h3 { margin: 0; font-size: var(--fs-card); font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+.aw-dialog .aw-words { flex: 1; min-height: 0; overflow-y: auto; padding: 0; background: none; }
+.aw-dialog .aw-words .reading-page { width: auto; max-width: none; min-height: 0; margin: 0; padding: var(--space-4); font-size: var(--fs-body); }
+.aw-dialog .aw-words :is(h1, h2, h3) { margin-top: var(--space-3); font-size: var(--fs-card); line-height: 1.4; }
+.aw-no-words { margin: auto; padding: var(--space-5); text-align: center; }
+
+/* Done */
+.aw-went { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.aw-went button { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--r-2); background: var(--bg-raised); color: var(--text); font: inherit; font-size: var(--fs-body); text-align: left; cursor: pointer; }
+.aw-went button:hover { background: var(--bg-hover); }
+.aw-went button > span:first-of-type { flex: 1; overflow-wrap: anywhere; }
+.aw-went svg { flex: none; color: var(--text-muted); }
+
+@media (max-width: 900px) {
+  .aw-split { grid-template-columns: minmax(0, 1fr); }
+  .aw-read { display: none; }
+}

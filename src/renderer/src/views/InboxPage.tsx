@@ -38,6 +38,8 @@ import { docs } from '../state/docs';
 import { areaOfPath, getAreas, useAreas } from '../state/areas';
 import { lifeChanged, useLifeTick } from '../state/life';
 import { getNoteTypes, typeChip } from '../state/noteTypes';
+import { openModal } from '../state/modals';
+import { useAssistantSetUp } from '../components/AssistantWork';
 import { getState, savePrefs, showError, toast, useApp, usePrefs } from '../state/store';
 import type * as W from '../state/workspace';
 
@@ -244,6 +246,7 @@ export function InboxPage({ tab }: { tab: W.TabState }) {
   const areasTick = useAreas();
   const [data, setData] = useState<{ items: InboxItem[]; suggestions: Record<string, InboxSuggestion[]> } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const assistantSetUp = useAssistantSetUp();
   const [sort, setSort] = useState<InboxSort>(() => readSort());
   // A failed read is not an empty inbox (W5-6).
   const [failed, setFailed] = useState(false);
@@ -465,11 +468,18 @@ export function InboxPage({ tab }: { tab: W.TabState }) {
             header contract (Round 2, 4 Nov 2026, the reviewer: nothing may ever overlap the centred search): both
             buttons yield one by one from the least used when measured within 12px of the bar, into the ⋯ beside
             them, which only shows while it carries something. */}
+        {/* Only once an assistant is set up (Settings › Connect an AI, or the palette, sets one up). */}
+        {assistantSetUp && (
+          <button type="button" className="btn quiet" data-overflow="assistant-work" data-overflow-order={0} onClick={() => openModal({ kind: 'assistant-work' })}>
+            Find assistant work
+          </button>
+        )}
         <button type="button" className="btn" data-overflow="inbox-note" data-overflow-order={1} onClick={(e) => A.openPath('Inbox.md', { where: e.ctrlKey || e.metaKey ? 'tab' : 'current' })} disabled={!getState().byPath.has('Inbox.md')} title="The Inbox note, as written">
           Inbox note
         </button>
         <button type="button" className="btn pri" data-overflow="capture" data-overflow-order={2} onClick={() => void window.nv.capture.show().catch(showError)}>+ Capture</button>
         <button type="button" className="navbtn topbar-tight-only" data-overflow-fallback="" aria-label="More for the inbox" title="More" onClick={(e) => openMenu(e.currentTarget, overflowMenuItems(headerOverflowHidden(tab.id), {
+          'assistant-work': () => ({ label: 'Find assistant work', icon: 'agent', run: () => openModal({ kind: 'assistant-work' }) }),
           'inbox-note': () => ({ label: 'Inbox note', icon: 'notes', run: () => A.openPath('Inbox.md') }),
           'capture': () => ({ label: 'Capture', icon: 'plus', run: () => void window.nv.capture.show().catch(showError) }),
         }))}>

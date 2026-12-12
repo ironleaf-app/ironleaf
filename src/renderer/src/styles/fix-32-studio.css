@@ -36,12 +36,26 @@
 
 /* Design with AI (item 106): the close button stays in the header row, and the fields keep their gaps. */
 .app .dialog.ds-dialog .ds-head {
+  /* Another screen's .ds-head (premium-31-waveC.css) is a grid; this one is a row with the cross in the corner. */
+  display: flex;
   flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: var(--space-3);
 }
 .app .dialog.ds-dialog .ds-head .ds-close {
   margin-left: auto;
 }
 .app .dialog.ds-dialog .ds-choose .ds-field + .ds-field {
+  margin-top: var(--space-4);
+}
+/* Art direction and Layout side by side start on one line; the note box under them keeps its gap. */
+.app .dialog.ds-dialog .ds-choose .ds-fields > .ds-field + .ds-field {
+  margin-top: 0;
+}
+.app .dialog.ds-dialog .ds-choose .ds-fields {
+  align-items: start;
+}
+.app .dialog.ds-dialog .ds-choose .ds-fields + .ds-field {
   margin-top: var(--space-4);
 }
 
@@ -92,4 +106,9 @@
 /* Graph (item 162): the header card and the graph panel share their left and right edges. */
 .app .graph-view.nj-graph .nj-graph-body {
   padding: 0 var(--page-pad-side) var(--space-4);
+}
+/* Every kind card starts its words at the top, so the names line up across a row. */
+.app .dialog.ds-dialog .ds-kind {
+  align-content: start;
+  align-items: start;
 }

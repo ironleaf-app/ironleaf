@@ -211,7 +211,7 @@ test('a note becomes a branded, editable Word document with every word in it', a
   assert.match(styles, /w:ascii="Figtree"/, 'the heading font is the kit’s');
   assert.match(styles, /w:ascii="Source Sans 3"/, 'the body font is the kit’s');
   assert.match(styles, /0F6B5C/i, 'the accent colour is in the styles');
-  assert.match(styles, /101820/i, 'body text in the ink colour');
+  assert.match(styles, /16191F/i, 'body text in the ink colour');
   assert.match(get('word/theme/theme1.xml'), /Figtree/, 'the theme’s heading font is the kit’s');
 
   // A4 portrait with margins between 20 and 25 mm; the cover on its own page; header and footer with a page number.

@@ -641,6 +641,7 @@ export const COMMANDS: Command[] = [
   { id: 'reveal-library', name: 'Show your notes folder in File Explorer', icon: 'reveal', run: () => void A.revealInSystem('') },
   { id: 'open-folder', name: 'Open another folder of notes…', icon: 'folderOpen', run: () => void openFolder() },
   { id: 'bookmark-search', name: 'Bookmark the current search', icon: 'bookmark', when: () => !!lastSearch, run: () => lastSearch && addBookmark({ type: 'search', query: lastSearch }) },
+  { id: 'assistant-work', name: 'Find assistant work: bring in what your assistant made', icon: 'agent', run: () => openModal({ kind: 'assistant-work' }) },
   /* wave A */ ...WAVE_A_COMMANDS,
 ];
 

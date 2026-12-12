@@ -65,10 +65,10 @@ test('the brand kit becomes a whole theme; no kit is quiet and neutral, never Ir
   assert.ok(tok['brand-2'] && tok['brand-3'], 'the kit’s other colours are tokens');
   assert.match(tok['font-head'], /^"Figtree"/);
   assert.match(tok['font-body'], /^"Source Sans 3"/);
-  assert.equal(tok['fs-1'], '10pt');
+  assert.equal(tok['fs-1'], '9.5pt');
   assert.ok(t.branded);
   const plain = Object.fromEntries(D.designTheme(null).tokens);
-  assert.equal(plain.accent, '#101820');
+  assert.equal(plain.accent, '#1f3a5f', 'no kit: a quiet ink blue, never the app’s own colour');
   assert.equal(D.designTheme(null).branded, false);
   // A pale accent can't carry headings on white: its strong step is darkened until it reads.
   const pale = Object.fromEntries(D.designTheme({ logos: {}, colours: [{ name: 'Wattle', hex: '#f6d13a' }], fonts: [] }).tokens);
@@ -328,7 +328,7 @@ test('in Chromium: a hostile layout comes out clean, the blocks and logo are pla
 <svg viewBox="0 0 100 20" width="100" height="20"><defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs><rect width="100" height="20" fill="url(#g)"/></svg>
 <div class="x" onmouseover="alert(1)">cover words</div><footer class="nv-foot"><span>Q3</span><nv-page-number></nv-page-number></footer></section>
 <section class="page" style="padding:var(--sp-7)"><div class="figures" style="display:flex;width:60mm"><div><b>$184,000,000</b><span>Budget</span></div></div><div style="height:300mm">tall</div><p><b>Bold start.</b> and the rest of the words past the edge</p></section>
-<section class="page" style="padding:var(--sp-7)"><header style="background:var(--accent);height:20mm"></header><h1 style="margin-top:-12mm">Title into the band</h1><nv-logo role="onDark" style="height:10mm"></nv-logo><table><tr><th style="color:var(--muted)">Grey on the band</th></tr></table><nv-block ref="b1"></nv-block><nv-block ref="b1"></nv-block><nv-block ref="b9"></nv-block></section>
+<section class="page" style="padding:var(--sp-7)"><header style="background:var(--accent);height:20mm"></header><h1 style="margin-top:-12mm">Title into the band</h1><nv-logo role="onDark" style="height:10mm"></nv-logo><table style="background:var(--dark)"><tr><th style="color:var(--muted)">Grey on the band</th></tr></table><nv-block ref="b1"></nv-block><nv-block ref="b1"></nv-block><nv-block ref="b9"></nv-block></section>
 <section class="page"><p>the last page</p><p style="width:15mm">Decision needed: the board approves the budget and the lease by 6 December.</p><div style="height:5mm;overflow:hidden"><p>Visible line<br>Evidence clipped by the panel</p></div><svg viewBox="0 0 100 40" style="position:absolute;top:30mm;left:-10mm;width:25mm;height:10mm"><rect width="100" height="40"/></svg><div style="position:absolute;bottom:4mm;left:20mm">under the foot</div><h2>Action register</h2><footer class="nv-foot" style="position:absolute;left:16mm;right:16mm;bottom:3mm"><span>Q3</span></footer></section>`;
   const layout = D.readDesign(raw);
   assert.ok(layout);
@@ -374,7 +374,7 @@ test('in Chromium: a hostile layout comes out clean, the blocks and logo are pla
     const words = report.problems.map((p) => `${p.page}:${p.kind}:${p.words}`).join('\n');
     assert.match(words, /^2:over:content runs \d+ mm past the bottom edge and is cut off \(from "Bold start\. and the rest/m, `${name}: page 2 runs over, found by the paragraph's own words\n${words}`);
     const fig = await browser.ev(`(() => { const b = document.querySelector('.figures b'); return { fits: b.scrollWidth <= b.parentElement.clientWidth + 1, size: parseFloat(getComputedStyle(b).fontSize) }; })()`);
-    assert.ok(fig.fits && fig.size < 40, `${name}: a big number too wide for its box is set smaller (${JSON.stringify(fig)})`);
+    assert.ok(fig.fits && fig.size < 58, `${name}: a big number too wide for its box is set smaller than its 44pt (${JSON.stringify(fig)})`);
     assert.match(words, /^3:empty:/m, `${name}: page 3 is mostly empty\n${words}`);
     assert.match(words, /^3:overlap:words run into another box \("Title into the band" over a coloured header\)/m, `${name}: a title over a band is named\n${words}`);
     assert.match(words, /^3:contrast:words that did not read on their background \("Grey on the band"\): set in white/m);

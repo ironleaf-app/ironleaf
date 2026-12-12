@@ -113,7 +113,9 @@ writeFileSync(
   config: { provider: model-local, model: scripted }
 `,
 );
-writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ lastVault: notes, library: notes, recentVaults: [notes] }));
+// The scripted model as the person would add it in Settings › AI: a connection to an address on this PC, chosen for chat.
+writeFileSync(path.join(userData, 'connections.json'), JSON.stringify({ version: 1, connections: [{ id: 'model-local', name: 'Scripted model', kind: 'custom', baseURL: `http://127.0.0.1:${modelPort}/v1`, api: 'openai-completions', noAuth: true, models: [{ id: 'scripted', name: 'Scripted', contextWindow: 65536, maxTokens: 4096 }] }], transcription: null }));
+writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ lastVault: notes, library: notes, recentVaults: [notes], model: { provider: 'model-local', model: 'scripted' } }));
 
 const env = { ...process.env, NV_LICENSE_ORIGIN: 'http://127.0.0.1:9', NS_USER_DATA: nsUserData };
 delete env.ELECTRON_RENDERER_URL;
@@ -168,9 +170,11 @@ try {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  check('the notes open', await waitFor(`!!document.querySelector('.tree-file')`, 20000));
-  // The chat on the right.
-  await ev(`document.querySelector('.side-tab[title="Chat with your notes"]')?.click()`);
+  // The vault opens on Today; the chat comes up with Ctrl+J from anywhere.
+  check('the notes open', await waitFor(`!!document.querySelector('.app-sidebar, .sidebar, nav') && document.body.innerText.includes('Today')`, 20000));
+  await sleep(800);
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'j', code: 'KeyJ', windowsVirtualKeyCode: 74, modifiers: 2 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'j', code: 'KeyJ', windowsVirtualKeyCode: 74, modifiers: 2 });
   check('the chat is ready on the scripted model', await waitFor(`!!document.querySelector('.chat-input textarea:not(:disabled)') && /Scripted/.test(document.querySelector('.chat-model')?.textContent || '')`, 20000));
   await shot('40-chat-empty');
 

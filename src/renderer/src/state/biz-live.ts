@@ -58,13 +58,13 @@ function initialise() {
     if (room && (room.id === update.room || update.accessRemoved)) receive(room, update);
   });
   bridge.activityChanged((next) => {
-    activity = next;
+    activity = next ?? empty;
     notify();
   });
   const initial = activity;
   void bridge.activity().then((next) => {
     if (activity === initial) {
-      activity = next;
+      activity = next ?? empty;
       notify();
     }
   }).catch(() => {});

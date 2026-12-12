@@ -3,6 +3,9 @@
 // them without the window or a model.
 
 import type { ChatChanges, SearchHit } from './types';
+import type { TodayData } from './today';
+import type { CalendarToday } from './calendar';
+import { formatDate } from './dates';
 
 export type SearchKind = 'projects' | 'people' | 'meetings' | 'tasks' | 'notes';
 export const KIND_ORDER: SearchKind[] = ['projects', 'people', 'meetings', 'tasks', 'notes'];
@@ -226,6 +229,69 @@ export function suggestQuestions({ title, type, hasProjects }: { title?: string;
   if (title) return [`Summarise “${title}”`, 'What’s open here?', 'What’s still unanswered?', 'Link this note up'];
   if (hasProjects) return ['What needs my attention?', 'Due in the next two weeks?', 'Catch up all my projects', 'What have I decided lately?'];
   return [ASK_SETUP, 'What have I decided lately?', 'Tidy my notes into folders', 'Summarise my notes about…'];
+}
+
+/** What the empty chat knows about the person's day, for its starters. */
+export interface DayFacts {
+  overdue: number;
+  /** The next thing on the calendar or the next meeting today: its time ("2:00 pm"), and who with or what. */
+  next?: { time: string; with?: string; title?: string };
+  /** The project that changed most lately. */
+  recentProject?: string;
+}
+
+/** Words cut at a word, to fit a chip whole (never mid-word). */
+function fitWords(text: string, most: number): string {
+  const words = text.replace(/\s+/g, ' ').trim().split(' ');
+  let out = '';
+  for (const w of words) {
+    if (out && `${out} ${w}`.length > most) break;
+    out = out ? `${out} ${w}` : w;
+  }
+  return out.length > most ? '' : out;
+}
+
+/** The day's facts from Today's data and today's calendar (either may be missing): what is overdue, what is next from
+ *  now, and the project that changed last. */
+export function dayFacts(today: TodayData | null, calendar: CalendarToday | null, now: number): DayFacts {
+  const facts: DayFacts = { overdue: today?.counts.overdue ?? 0 };
+  const event = calendar?.connected
+    ? calendar.events.filter((e) => !e.allDay && !e.free && Date.parse(e.start) > now).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0]
+    : undefined;
+  if (event) facts.next = { time: formatDate('h:mm a', new Date(event.start)), title: event.title };
+  else {
+    const at = (t: string | undefined) => {
+      const m = /^(\d{1,2}):(\d{2})/.exec(t ?? '');
+      if (!m) return null;
+      const d = new Date(now);
+      d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+      return d;
+    };
+    const meeting = today?.meetings.map((m) => ({ m, d: at(m.time) })).filter((x) => x.d && x.d.getTime() > now).sort((a, b) => a.d!.getTime() - b.d!.getTime())[0];
+    if (meeting) facts.next = { time: formatDate('h:mm a', meeting.d!), ...(meeting.m.attendees[0] ? { with: meeting.m.attendees[0] } : { title: meeting.m.title }) };
+  }
+  const recent = today?.changed.slice().sort((a, b) => b.latest - a.latest)[0];
+  if (recent?.projectName) facts.recentProject = recent.projectName;
+  return facts;
+}
+
+/** The empty chat's starters from the person's real day: what is overdue, the next meeting, the project that moved last,
+ *  and planning the day; the general ones fill in when the day says little. Each short enough to read whole. */
+export function dayStarters(day: DayFacts | null, hasProjects: boolean): string[] {
+  const out: string[] = [];
+  if (day) {
+    if (day.overdue > 0) out.push(`${day.overdue} overdue: sort them out`);
+    if (day.next) {
+      const who = day.next.with ? fitWords(day.next.with, 20) : '';
+      const what = !who && day.next.title ? fitWords(day.next.title, 24) : '';
+      out.push(who ? `Get ready for ${day.next.time} with ${who}` : what ? `Get ready for ${day.next.time}: ${what}` : `Get ready for ${day.next.time}`);
+    }
+    const project = day.recentProject ? fitWords(day.recentProject, 26) : '';
+    if (project) out.push(`What changed in ${project}?`);
+    out.push('Plan my day');
+  }
+  for (const s of suggestQuestions({ hasProjects })) if (out.length < 4 && !out.includes(s)) out.push(s);
+  return out.slice(0, 4);
 }
 
 /** A hit's date the short way ("12 Oct"), for palette and source rows. */

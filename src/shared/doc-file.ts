@@ -8,7 +8,7 @@
 //   tags: [minecraft, family]                 (optional)
 //   canvas: Docs/<Name>.canvas                (when it has one)
 //   neuralspark-key: remote:<connection id>   (optional: the computer, or local:<folder>, it is about)
-//   hostname: workshop-pc                     (optional: that computer's own name on the network)
+//   hostname: GGPlayground                    (optional: that computer's own name on the network)
 //   updated: 2026-10-18 (when Ironleaf or the former host app last wrote it)
 //   ---
 //   # <Name>

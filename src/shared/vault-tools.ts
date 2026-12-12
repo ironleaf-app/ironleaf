@@ -79,7 +79,6 @@ export const OWN: Record<OwnConsumer, Record<string, string>> = {
     note_append: 'edit_note',
     note_replace: 'edit_note',
     note_write: 'edit_note',
-    capture: 'create_note',
     note_move: 'move_note',
     folder_create: 'create_folder',
     note_set_properties: 'set_properties',
@@ -226,10 +225,13 @@ const SPARK_EVERYDAY = new Set(['today_get', 'tasks_list', 'files_find', 'remind
  *  behind the door, as does every catalogue tool added later (rare by default, so the everyday list never grows
  *  silently). */
 export const SIDE_EVERYDAY: ReadonlySet<string> = new Set([
-  'ironleaf_guide', 'projects_list', 'project_get', 'today_get', 'timeline_get', 'meetings_list', 'meeting_actions', 'reviews_list',
+  'ironleaf_guide', 'projects_list', 'project_get', 'today_get', 'timeline_get', 'meetings_list', 'meeting_actions',
   'templates_list', 'template_apply', 'project_add_next_step', 'project_tick_next_step', 'project_log_update',
   'project_add_item', 'project_change_item', 'note_to_pdf', 'design_document', 'daily_note', 'project_move_item', 'project_archive',
   'files_find', 'tasks_list', 'calendar_get',
+  // A task or a thought caught in one step, as Quick capture does (a project's next step, else today's note or the Inbox).
+  // It takes the weekly reviews' place in the everyday set, which open with the weekly review's door like its other tools.
+  'capture',
   // Skills (24 Nov 2026): the list is in the system words; loading one, its files and saving the person's own.
   'skills_list', 'skill_use', 'skill_file', 'skill_save',
   // New Office files straight from what the assistant writes (24 Nov 2026, src/main/office-make.ts).

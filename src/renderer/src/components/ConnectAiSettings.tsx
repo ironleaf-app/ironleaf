@@ -9,6 +9,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { AgentsState, LocalMcpLevel } from '../../../shared/agent-access';
 import { MCP_HTTP_PORT, MCP_SETUP_APPS, mcpClaudeCodeCommand, mcpSetupJson } from '../../../shared/mcp-local';
 import { setAgentsState } from '../state/agents';
+import { openModal } from '../state/modals';
 import { showError } from '../state/store';
 import { confirm } from './Dialogs';
 import { Icon } from './Icon';
@@ -149,6 +150,11 @@ export function ConnectAiSettings({ state, children }: { state: AgentsState; chi
         </div>
       )}
       {children}
+      <Row title="Find assistant work" hint="Bring in the notes, files and reports your own assistant saved in a folder.">
+        <button type="button" className="button" onClick={() => openModal({ kind: 'assistant-work' })}>
+          Find assistant work
+        </button>
+      </Row>
       </div>
       <div className="ai-col-side">
       {mcp.on &&

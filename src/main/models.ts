@@ -14,6 +14,9 @@ export interface StreamOptions {
   conversation?: string;
   /** How hard the ask thinks (a one-shot JSON ask names low): the route drops what the model doesn't offer. */
   effort?: string;
+  /** The part of the instructions that changes every question, sent after the steady part (a prompt cache holds the
+   *  steady part). Only for a service that says it takes it (takesSystemTail); AiService joins it on for any other. */
+  systemTail?: string;
 }
 
 /** What the rest of Ironleaf needs from its models, wherever they come from. */
@@ -24,6 +27,8 @@ export interface ModelsService {
   view(): ProvidersView;
   effectiveChoice(choice: ModelChoice | null | undefined): ModelChoice | null;
   stream(choice: ModelChoice | null, systemPrompt: string, messages: ChatMessageIn[], opts: StreamOptions): Promise<StreamResult>;
+  /** Whether stream() takes `systemTail` apart from the instructions. */
+  readonly takesSystemTail?: boolean;
   test(connectionId: string, modelId: string): Promise<{ ok: boolean; words: string }>;
   /** Whether Ironleaf keeps the keys (it does: the person's own, in the KeyStore). */
   readonly ownKeys: boolean;

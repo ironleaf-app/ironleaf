@@ -9,6 +9,7 @@
   "asar": true,
   "asarUnpack": [
     "resources/models/**",
+    "resources/design-fonts/**",
     "extensions/**",
     "extra-loopback/**",
     "node_modules/onnxruntime-web/**",

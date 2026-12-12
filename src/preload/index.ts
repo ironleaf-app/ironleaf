@@ -30,6 +30,7 @@ import type { CaptureContext, CaptureSaved, CaptureStatus, SnipResult } from '..
 import type { ClipperStatus } from '../main/clipper';
 import type { MailInConfig, MailInView } from '../main/mail-in';
 import type { PhoneStatus } from '../main/phone-capture';
+import type { AssistantBring, AssistantBrought, AssistantLook, AssistantStatus, AssistantUndone, AssistantWorkApi, FoundAssistant } from '../shared/assistant-work-types';
 /* wave D */ import type { BookPreview, ReadingArticle } from '../main/reading';
 /* wave D */ import type { WaitingScan } from '../main/scan';
 /* wave D */ import type { ReadingItem, ReadingStore } from '../shared/feeds';
@@ -467,8 +468,10 @@ const api = {
     addFolder: () => invoke<string | null>('ai:add-folder'),
     /** A document attached to the chat: its words (read from its bytes), or why it can't be attached. */
     attachmentText: (name: string, bytes: Uint8Array) => invoke<{ text: string; cut: boolean } | { error: string; scanned?: boolean }>('ai:attachment-text', name, bytes),
-    /** Undoes what one answer changed in the notes; the words to show come back. */
-    undo: (turnId: string) => invoke<string>('ai:undo', turnId),
+    /** Undoes what one answer changed in the notes: whether it could, and the words to show. */
+    undo: (turnId: string) => invoke<{ ok: boolean; words: string }>('ai:undo', turnId),
+    /** Of these answers, the ones whose changes can still be undone (kept while Ironleaf runs). */
+    undoable: (turnIds: string[]) => invoke<string[]>('ai:undoable', turnIds),
     /** Accepts a change the assistant proposed to a project (Catch up). */
     applyProposal: (id: string) => invoke<{ ok: boolean; words: string; turnId?: string }>('ai:apply-proposal', id),
   },
@@ -528,6 +531,16 @@ const api = {
     renew: () => invoke<PhoneStatus>('phone-capture:renew'),
     /* wave D */ setToday: (on: boolean) => invoke<PhoneStatus>('phone-capture:today', on),
   },
+  /** Find assistant work (src/shared/assistant-work-types.ts): read-only look at the folder an assistant writes to, then bring in what the person ticks. */
+  assistantWork: {
+    find: () => invoke<FoundAssistant[]>('assistant-work:find'),
+    sshHosts: () => invoke<string[]>('assistant-work:ssh-hosts'),
+    pickFolder: () => invoke<string | null>('assistant-work:pick-folder'),
+    look: (assistant: FoundAssistant, days: number) => invoke<AssistantLook>('assistant-work:look', assistant, days),
+    bring: (choice: AssistantBring) => invoke<AssistantBrought>('assistant-work:bring', choice),
+    undo: () => invoke<AssistantUndone>('assistant-work:undo'),
+    status: () => invoke<AssistantStatus>('assistant-work:status'),
+  } satisfies AssistantWorkApi,
   /* wave D */
   /** Reading (3.1 wave D, src/main/reading.ts): book highlights in, the Highlights library, the Reading list and feeds. */
   reading: {

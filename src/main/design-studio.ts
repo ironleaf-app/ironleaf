@@ -10,7 +10,8 @@
 import { randomBytes } from 'node:crypto';
 import type { BrandKit } from '../shared/assets';
 import type { BrandContent } from '../shared/brand-document';
-import { blocksShown, designReference, referenceDirection, designAsk, designJudgeOnly, designRewrite, readScores, designChange, designPage, designSystem, designTheme, officeTheme, kindInfo, readDesign, DESIGN_EXPORT_BLOCKERS, DESIGN_FORMATS, type DesignFormat, type DesignKind, type DesignKindInfo, type DesignReport, type DesignTheme, type DesignViewOut } from '../shared/design-doc';
+import { blocksShown, designReference, referenceDirection, designAsk, designJudgeOnly, designRewrite, readScores, designChange, designPage, designSystem, designTheme, officeTheme, kindInfo, readDesign, DESIGN_EXPORT_BLOCKERS, DESIGN_FORMATS, type DesignFormat, type DesignKind, type DesignKindInfo, type DesignReport, type DesignTheme, type DesignViewOut, type DesignFonts, type DesignLayout } from '../shared/design-doc';
+import { chooseVariant, dropInvented, nextVariant, readFill, renderTemplate, templateAsk, templateChange, templateRepair, templateSystem, trimFill, type TemplateFill } from '../shared/design-templates';
 import { designDocx } from './design-export/docx';
 import { designPptx } from './design-export/pptx';
 import { designXlsx, hasSheetContent } from './design-export/xlsx';
@@ -25,13 +26,14 @@ export interface DesignStudioDeps {
   /** Score the finished pages on Astryx's five axes (one more turn with the pages shown; trials and tests). */
   judge?: boolean;
   printer: Pick<BrandPrinter, 'pdf' | 'look' | 'slides' | 'wordPages'>;
-  /** The app's own type (Inter, Source Serif) by file address. */
-  fonts(): Promise<{ sans?: string; sansItalic?: string; serif?: string }>;
+  /** The design typefaces Ironleaf ships (Geist, Source Serif 4) by file address. */
+  fonts(): Promise<DesignFonts>;
   log?(m: string): void;
 }
 
 export interface DesignStart {
   reference?: string;
+  layout?: DesignLayout;
   kind: DesignKind;
   brief: string;
   title: string;
@@ -55,12 +57,23 @@ interface Design {
   shots: Buffer[];
   rounds: number;
   score?: DesignViewOut['score'];
+  /** template: Ironleaf's layout, the AI's words (fill). custom: the AI's own layout. */
+  mode: DesignLayout;
+  fill?: TemplateFill;
+  variant?: string;
+  /** How many steps the fill was trimmed to fit its pages. */
+  trim: number;
+  cover: 'paper' | 'band' | 'colour';
 }
 
 /** Steps said while it works, for the dialog. */
 export type DesignStep = (words: string) => void;
 
 const MAX_TOKENS = 16_000;
+/** A template's words are short: a JSON answer needs far fewer tokens than a layout. */
+const FILL_TOKENS = 5_000;
+/** The judge's gate: below this mean a template switches variant (or its words are rewritten once). */
+const GATE = 75;
 /** A page this much too full (per cent) is set smaller rather than redesigned. */
 const FIT_FREE = 12;
 const TURN_MS = 300_000;
@@ -91,7 +104,7 @@ export class DesignStudio {
     const result = await this.deps.ask(d.system, messages, { signal: AbortSignal.any([signal, AbortSignal.timeout(TURN_MS)]), maxTokens });
     if (signal.aborted) throw new Error('Stopped.');
     if (result.error) throw new Error(result.error);
-    if (result.stopReason === 'length' && !result.text.includes('</section>')) throw new Error('The AI’s design was cut off before it finished. Try a shorter kind (a one-pager), or a model that writes longer answers.');
+    if (result.stopReason === 'length' && maxTokens > FILL_TOKENS && !result.text.includes('</section>')) throw new Error('The AI’s design was cut off before it finished. Try a shorter kind (a one-pager), or a model that writes longer answers.');
     return result.text;
   }
 
@@ -125,7 +138,7 @@ export class DesignStudio {
     if (!r) return true;
     // Words set in ink or white by the page already read, so they alone never cost a round; nor does a page a little too
     // full, which the last look fits by setting it a touch smaller.
-    return r.problems.some((p) => p.kind !== 'small' && p.kind !== 'contrast' && !(p.kind === 'over' && p.shrink !== undefined && p.shrink <= FIT_FREE)) || (!!d.kind.pages && r.pages !== d.kind.pages);
+    return r.problems.some((p) => p.kind !== 'contrast' && p.kind !== 'font' && p.kind !== 'widow' && !(p.kind === 'over' && p.shrink !== undefined && p.shrink <= FIT_FREE)) || (!!d.kind.pages && r.pages !== d.kind.pages);
   }
 
   /** The judge alone: the printed pages shown, the five scores back (a line of words, not a document). */
@@ -158,7 +171,7 @@ export class DesignStudio {
       await this.look(d);
       this.deps.log?.(`design ${d.kind.id}: look ${round + 1}, ${d.report?.pages ?? 0} pages, ${d.report?.problems.length ?? 0} problems${d.report?.problems.length ? ` (${d.report.problems.slice(0, 4).map((p) => `${p.page}:${p.kind}`).join(', ')})` : ''}`);
       if (signal.aborted || !this.needsFixing(d) || round >= fixes) break;
-      const n = d.report?.problems.filter((p) => p.kind !== 'small' && p.kind !== 'contrast').length ?? 0;
+      const n = d.report?.problems.filter((p) => p.kind !== 'contrast' && p.kind !== 'font').length ?? 0;
       step(`Fixing ${n || 'what is wrong'}${n ? (n === 1 ? ' thing' : ' things') : ''}`);
       const shown = pictures ? d.shots.slice(0, MAX_AI_SHOTS).map((b, i) => ({ mediaType: 'image/jpeg', data: b.toString('base64'), name: `page-${i + 1}.jpg` })) : [];
       // A fix that fails (cut off, the service busy) keeps the design as it stands: it printed, and it is shown.
@@ -192,10 +205,11 @@ export class DesignStudio {
       pages: d.report?.pages ?? 0,
       shots: d.shots.slice(0, MAX_VIEW_SHOTS).map((b) => `data:image/jpeg;base64,${b.toString('base64')}`),
       pageHeadings: d.report?.pageHeadings ?? [],
-      problems: (d.report?.problems ?? []).filter((p) => p.kind !== 'small' && p.kind !== 'contrast').map((p) => (p.page ? `Page ${p.page}: ${p.words}` : p.words)),
+      problems: (d.report?.problems ?? []).filter((p) => p.kind !== 'small' && p.kind !== 'contrast' && p.kind !== 'widow' && p.kind !== 'sizes').map((p) => (p.page ? `Page ${p.page}: ${p.words}` : p.words)),
       rounds: d.rounds,
       ...(d.score ? { score: d.score } : {}),
       formats: this.formats(d),
+      layout: d.mode,
     };
   }
 
@@ -245,26 +259,148 @@ export class DesignStudio {
     return { data: (await this.pdf(id)).pdf, kind: d.kind };
   }
 
+  /** The AI's words for the template, read and checked; one repair turn when they don't read or break the rules. */
+  private async fillTurn(d: Design, messages: ChatMessageIn[], signal: AbortSignal): Promise<TemplateFill | null> {
+    const text = await this.turn(d, messages, signal, FILL_TOKENS);
+    let read = readFill(text, d.kind, d.input.content);
+    if (!read || read.issues.length) {
+      const issues = read ? read.issues : ['The answer was not a JSON object. Reply with JSON only, in the shape given.'];
+      this.deps.log?.(`design ${d.kind.id}: the words need a repair (${issues.slice(0, 3).join('; ')})`);
+      try {
+        const again = await this.turn(d, [...messages, { role: 'assistant', text: text.slice(0, 20_000) || '.' }, { role: 'user', text: templateRepair(issues) }], signal, FILL_TOKENS);
+        const second = readFill(again, d.kind, d.input.content);
+        // The repaired words are kept when they read, unless they came back worse than the first.
+        if (second && (!read || second.issues.length <= read.issues.length)) read = second;
+      } catch (err) {
+        if (signal.aborted) throw err;
+      }
+    }
+    if (!read) return null;
+    return read.invented.length ? dropInvented(read.fill, d.input.content) : read.fill;
+  }
+
+  /** The template's pages for the design's words, variant and trim. */
+  private render(d: Design): string {
+    return renderTemplate(d.fill!, { kind: d.kind, content: d.input.content, brandName: d.input.brandName, cover: d.cover, variant: d.variant!, trim: d.trim });
+  }
+
+  /** Problems that a template's own code puts right (copy trimmed, a variant switched) before anyone else sees them. */
+  private static fixable(r: DesignReport, kind: DesignKindInfo): { over: boolean; empty: boolean } {
+    const fixed = !!kind.pages || kind.id === 'slides';
+    return { over: fixed && r.problems.some((p) => p.kind === 'over'), empty: fixed && r.problems.some((p) => p.kind === 'empty') };
+  }
+
+  private static weight(r: DesignReport | null): number {
+    if (!r) return 1e9;
+    return r.problems.reduce((n, p) => n + (DESIGN_EXPORT_BLOCKERS.includes(p.kind) ? 10 : p.kind === 'empty' || p.kind === 'trim' || p.kind === 'lines' ? 3 : p.kind === 'contrast' || p.kind === 'font' ? 0 : 1), 0);
+  }
+
+  /**
+   * Template mode's checks (12 Dec 2026): print and measure, then put right in code what the page found: a fixed page
+   * that runs over loses a little copy (up to three steps), a page left empty tries the kind's other variant (kept only
+   * when it measures better). Then, for a model that sees pictures, the judge looks once: below 75 the other variant is
+   * tried, or (for a kind with one layout) the words are rewritten once. No layout turns at all.
+   */
+  private async settleTemplate(d: Design, step: DesignStep, signal: AbortSignal): Promise<void> {
+    step('Printing and checking the pages');
+    d.layout = this.render(d);
+    await this.look(d);
+    for (let i = 0; i < 3 && !signal.aborted; i++) {
+      const f = DesignStudio.fixable(d.report!, d.kind);
+      if (!f.over) break;
+      step('Fitting the words to the page');
+      d.fill = trimFill(d.fill!);
+      d.trim++;
+      d.layout = this.render(d);
+      await this.look(d);
+    }
+    const tryVariant = async (why: string): Promise<boolean> => {
+      const other = nextVariant(d.kind.id, d.variant!);
+      if (!other) return false;
+      const before = { variant: d.variant, layout: d.layout, report: d.report, shots: d.shots };
+      step(why);
+      d.variant = other;
+      d.layout = this.render(d);
+      await this.look(d);
+      if (DesignStudio.weight(d.report) <= DesignStudio.weight(before.report)) return true;
+      Object.assign(d, before);
+      return false;
+    };
+    if (!signal.aborted && DesignStudio.fixable(d.report!, d.kind).empty) await tryVariant('Trying a roomier layout');
+    this.deps.log?.(`design ${d.kind.id}: template ${d.variant}, ${d.report?.pages ?? 0} pages, ${d.report?.problems.length ?? 0} problems${d.report?.problems.length ? ` (${d.report.problems.slice(0, 5).map((p) => `${p.page}:${p.kind}`).join(', ')})` : ''}`);
+    d.score = undefined;
+    if (this.deps.seesPictures() && !signal.aborted) {
+      step('Looking the pages over');
+      const score = await this.judge(d, signal);
+      if (score) d.score = score;
+      if (score && score.mean < GATE && !signal.aborted) {
+        const switched = await tryVariant('Trying the other layout');
+        if (!switched) {
+          step('Sharpening the words');
+          const axes = (['layout', 'hierarchy', 'spacing', 'parts', 'colour'] as const).filter((k) => score[k] < GATE);
+          const fill = await this.fillTurn(d, [{ role: 'user', text: d.ask }, { role: 'assistant', text: JSON.stringify(d.fill) }, { role: 'user', text: templateRepair([`A designer scored the printed pages ${score.mean} of 100 (weakest: ${axes.join(', ') || 'overall'}). Make the headline sharper and shorter, the dek and leads tighter, and choose the strongest figures; keep every fact.`]) }], signal).catch((err) => {
+            if (signal.aborted) throw err;
+            return null;
+          });
+          if (fill) {
+            d.fill = fill;
+            d.trim = 0;
+            d.layout = this.render(d);
+            await this.look(d);
+            d.rounds++;
+          }
+        } else d.rounds++;
+      }
+    }
+    if (d.report?.problems.some((p) => p.kind === 'over')) await this.look(d, true);
+  }
+
+  /** Into the AI's own layout from a template design (a change only a new layout can make): its pages become the
+   *  layout the AI changes. */
+  private toCustom(d: Design, reference: ReturnType<typeof designReference>): void {
+    d.mode = 'custom';
+    d.system = designSystem(d.kind, d.theme, { logo: !!(d.input.logos.primary || d.input.logos.onDark), brandName: d.input.brandName });
+    d.ask = designAsk(d.kind, d.input.content, d.input.brief) + (reference ? `\nArt direction: ${reference.name}. ${referenceDirection(reference.id)} Use the supplied palette and type tokens. Give display type weight ${reference.weight}. Adapt the composition for print.` : '');
+  }
+
   /** A new design of a note. */
   async start(input: DesignStart, step: DesignStep, signal: AbortSignal): Promise<DesignView> {
     const kind = kindInfo(input.kind);
     if (!input.content.blocks.length && !input.content.title) throw new Error('There is nothing in this note to design.');
     const reference = designReference(input.reference);
     const theme = designTheme(input.kit, reference?.id);
+    const mode: DesignLayout = input.layout === 'custom' ? 'custom' : 'template';
     const d: Design = {
       id: randomBytes(9).toString('base64url'),
-      input: { ...input, kind: kind.id },
+      input: { ...input, kind: kind.id, layout: mode },
       kind,
       theme,
-      system: designSystem(kind, theme, { logo: !!(input.logos.primary || input.logos.onDark), brandName: input.brandName }),
-      ask: designAsk(kind, input.content, input.brief) + (reference
-        ? `\nArt direction: ${reference.name}. ${referenceDirection(reference.id)} Use the supplied palette and type tokens. Give display type weight ${reference.weight}. Adapt the composition for print. Use only the supplied brand identity and never introduce a reference brand’s name, logo or slogan into the output.`
-        : ''),
+      system: '',
+      ask: '',
       layout: '',
       report: null,
       shots: [],
       rounds: 0,
+      mode,
+      trim: 0,
+      cover: reference?.cover ?? (theme.branded && (input.logos.onDark || input.logos.primary) ? 'band' : 'paper'),
     };
+    if (mode === 'template') {
+      d.system = templateSystem(kind);
+      d.ask = templateAsk(kind, input.content, input.brief, reference ? `${reference.name}: ${reference.line}` : '');
+      step('Writing the words');
+      const fill = await this.fillTurn(d, [{ role: 'user', text: d.ask }], signal);
+      if (fill) {
+        d.fill = fill;
+        d.variant = chooseVariant(kind, fill, input.content);
+        await this.settleTemplate(d, step, signal);
+        this.remember(d);
+        return this.view(d);
+      }
+      // Words that never read as JSON: the AI lays the pages out itself, as before.
+      this.deps.log?.(`design ${kind.id}: the template's words did not read; the AI lays the pages out instead`);
+      this.toCustom(d, reference);
+    } else this.toCustom(d, reference);
     step('Designing the pages');
     const text = await this.turn(d, [{ role: 'user', text: d.ask }], signal);
     const layout = readDesign(text);
@@ -275,12 +411,27 @@ export class DesignStudio {
     return this.view(d);
   }
 
-  /** The person's change, in words, to a design. */
+  /** The person's change, in words, to a design. In template mode it is made to the words when it can be; a change
+   *  only a new layout can make moves the design to the AI's own layout. */
   async change(id: unknown, words: unknown, step: DesignStep, signal: AbortSignal): Promise<DesignView> {
     const d = this.get(id);
     const said = typeof words === 'string' ? words.trim() : '';
     if (!said) return this.view(d);
     step('Making the change');
+    if (d.mode === 'template' && d.fill) {
+      const text = await this.turn(d, [{ role: 'user', text: d.ask }, { role: 'assistant', text: JSON.stringify(d.fill) }, { role: 'user', text: templateChange(said) }], signal, FILL_TOKENS);
+      const read = /^\s*LAYOUT\b/i.test(text) ? null : readFill(text, d.kind, d.input.content);
+      if (read) {
+        d.fill = read.invented.length ? dropInvented(read.fill, d.input.content) : read.fill;
+        if (read.fill.variant) d.variant = chooseVariant(d.kind, read.fill, d.input.content);
+        d.trim = 0;
+        d.rounds = 0;
+        await this.settleTemplate(d, step, signal);
+        this.remember(d);
+        return this.view(d);
+      }
+      this.toCustom(d, designReference(d.input.reference));
+    }
     const text = await this.turn(d, [{ role: 'user', text: d.ask }, { role: 'assistant', text: d.layout }, { role: 'user', text: designChange(said) }], signal);
     const layout = readDesign(text);
     if (!layout) throw new Error('The AI didn’t answer with a design. Try saying the change another way.');

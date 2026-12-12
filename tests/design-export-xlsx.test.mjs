@@ -193,7 +193,7 @@ test('the workbook: a Summary first, a sheet per table, real numbers, live total
   const cells = [];
   sum.eachRow((row) => row.eachCell((c) => cells.push(c)));
   const find = (text) => cells.find((c) => c.text === text || c.value === text);
-  assert.equal(find('Second shop fit-out').font.color.argb, 'FF101820');
+  assert.equal(find('Second shop fit-out').font.color.argb, 'FF16191F');
   assert.equal(find('Second shop fit-out').font.name, 'Figtree');
   assert.ok(find('Project brief'), 'the label');
   assert.ok(find('Second shop'), 'the subtitle line');
@@ -352,7 +352,7 @@ test('no kit and no logo: a quiet workbook; a table with no heading and no heade
   assert.deepEqual(wb.worksheets.map((s) => s.name), ['Summary', 'Table 1', 'Wide draft week']);
   const t = wb.getWorksheet('Table 1');
   assert.deepEqual([t.getCell('A4').value, t.getCell('A5').value, t.getCell('B5').value], ['Column 1', 'Loaf', 8.5]);
-  assert.equal(t.getCell('A4').fill.fgColor.argb, 'FF101820', 'the neutral band');
+  assert.equal(t.getCell('A4').fill.fgColor.argb, 'FF1F3A5F', 'the neutral band');
   assert.equal(wb.getWorksheet('Wide draft week').pageSetup.orientation, 'landscape', 'a wide table prints landscape');
   assert.equal(wb.getWorksheet('Summary').getImages().length, 0);
   assert.equal(X.sheetName('A very long heading that runs well past thirty-one characters', 'x').length <= 31, true);

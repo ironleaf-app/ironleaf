@@ -11,7 +11,7 @@ import type { SettingsStore } from './settings';
 import type { ModelsService } from './models';
 import { randomUUID } from 'node:crypto';
 import { addStep } from '../shared/chat-steps';
-import { agentSystem, AgentTools, announcesWork, asksForJob, ASSISTANT_VOICE, claimsWork, CONNECT_AN_AI, leanLimits, saysNotFound, WEB_OFF_WORDS, namedPaths, runAgent, summarise, undoChanges, webToolsOffered, type AgentHost, type CatalogueCaller, type Change, type ModuleCaller, type Proposal } from './agent';
+import { agentSystemParts, whoYouAre, AgentTools, announcesWork, asksForJob, ASSISTANT_VOICE, claimsWork, CONNECT_AN_AI, leanLimits, saysNotFound, WEB_OFF_WORDS, namedPaths, runAgent, summarise, undoChanges, webToolsOffered, type AgentHost, type CatalogueCaller, type Change, type ModuleCaller, type Proposal } from './agent';
 import { memoryWords } from '../shared/assistant-memory';
 import type { ChatMessageIn, StreamResult } from './providers/types';
 import type { AiLinkResult, AiLinkSuggestion, CatalogueReview, ChatOptions, ChatResult, ChatSource, ChatStep, ChatTurn } from '../shared/types';
@@ -34,6 +34,8 @@ const FREE_CHARS = 20000;
 const QUICK_CHARS = 16000;
 const QUICK_OPEN_CHARS = 6000;
 const QUICK_TURNS = 6;
+/** How much of a quick answer is held back before it streams (enough to tell a hand-over from an answer). */
+const HOLD_CHARS = 400;
 const LOOK_FURTHER = {
   name: 'look_further',
   description: 'Hand this over to look properly: search and read more of their notes, files, calendar or the web, or make, change, remember or remind anything.',
@@ -82,7 +84,8 @@ function chatSystem(modelName: string | null, scope: 'all' | 'note' | 'chat', no
     scope === 'chat'
       ? `the conversation they have open${chatTitle ? `, "${chatTitle}",` : ''}, inside <open_chat>, and the parts of their notes that matter most to it, inside <notes>`
       : `the parts of their notes that matter most to it, inside <notes>${scope === 'note' ? ', and the whole of the note they have open, inside <open_note>' : ''}`;
-  return `You are the assistant built into Ironleaf, a notes app. ${modelName ? `You are running on ${modelName}, the model the person connected. If asked which model you are, say so plainly.` : ''}
+  const who = whoYouAre(modelName);
+  return `You are the assistant built into Ironleaf, a notes app.${who ? ` ${who}` : ''}
 
 ${ASSISTANT_VOICE}
 
@@ -136,12 +139,28 @@ function firstJsonObject(text: string): unknown {
 const asMessage = (t: ModelTurn, text = t.text): ChatMessageIn => (t.role === 'user' ? { role: 'user', text, ...(t.images ? { images: t.images } : {}) } : { role: 'assistant', text });
 const hasWords = (t: ChatTurn) => !!t.content.trim() || !!t.attachments?.length;
 
+/** A model service that takes the changing part of the instructions apart (systemTail), or one that has it joined on. */
+function withTail(m: ModelsService): ModelsService {
+  if (m.takesSystemTail) return m;
+  return Object.assign(Object.create(m) as ModelsService, {
+    stream: (choice: Parameters<ModelsService['stream']>[0], system: string, messages: ChatMessageIn[], opts: Parameters<ModelsService['stream']>[3]) => {
+      const { systemTail, ...rest } = opts;
+      return m.stream(choice, systemTail?.trim() ? `${system}\n\n${systemTail}` : system, messages, rest);
+    },
+  });
+}
+
 export class AiService {
   constructor(
     private settings: SettingsStore,
     private index: VaultIndex,
-    private providers: ModelsService,
-  ) {}
+    models: ModelsService,
+  ) {
+    this.providers = withTail(models);
+  }
+
+  /** The model service (the changing part of the instructions joined on where the service doesn't take it apart). */
+  private providers: ModelsService;
 
   /** Model names for the system prompt (set by the app: the chosen model's name, in words). */
   modelName: (choice: ChatOptions['model']) => string | null = () => null;
@@ -406,12 +425,24 @@ export class AiService {
     // The skills it may load (24 Nov 2026, phase 3): names and what each is for only; skill_use loads one when a job
     // needs it. Offered only with the catalogue (skill_use is one of its tools); one in a note it may not read is left out.
     const skillWords = catalogue && this.skills ? skillsBrief(this.skills().filter((s) => s.source === 'built-in' || !g || (!!s.path && g.sees(s.path)))) : '';
-    const system = agentSystem(this.modelName(model), host.today(), open?.title ?? null, allowed, openWords, types, memory, skillWords, tools.lean) + tools.openFor(turns.filter((t) => t.role === 'user').slice(-2).map((t) => t.content).join('\n').slice(-4000) + (openBoard && asksForJob(question.content) ? '\nthe canvas' : '')) + (attached ? `\n\n${ATTACH_RULE}` : '') + held.words + (host?.modules ? `\n\n${host.modules.rules()}` : '') + (webOff ? `\n\n${WEB_OFF_WORDS} If asked to search the web, say so and say where to turn it on.` : '') + chatBrief;
+    // The steady part first (who it is, how to work, the note types, skills, the modules' rules), then what changes from
+    // question to question (the day and time, where things stand, what is open, the jobs opened), so a prompt cache
+    // holds the steady part.
+    const parts = agentSystemParts(this.modelName(model), host.today(), open?.title ?? null, allowed, openWords, types, memory, skillWords, tools.lean);
+    const snapshot = host.snapshot ? await host.snapshot((p) => !isPrivatePath(p) && (!g || g.sees(p))).catch(() => '') : '';
+    const system = parts.stable + (host?.modules ? `\n\n${host.modules.rules()}` : '') + (webOff ? `\n\n${WEB_OFF_WORDS} If asked to search the web, say so and say where to turn it on.` : '');
+    const systemTail = parts.tail + (snapshot ? `\n\nWhere things stand now (for your own bearings; look things up before giving details):\n${snapshot}` : '') + tools.openFor(turns.filter((t) => t.role === 'user').slice(-2).map((t) => t.content).join('\n').slice(-4000) + (openBoard && asksForJob(question.content) ? '\nthe canvas' : '')) + (attached ? `\n\n${ATTACH_RULE}` : '') + held.words + chatBrief;
     // Most questions are answered from the notes they match, in one request; the model hands over any that need more.
     if (tools.lean && picked?.model === 'ironleaf-lite' && options.scope !== 'chat' && !allowed.length && !asksForJob(question.content)) {
       const quick = await this.quickAnswer({ host, model, options, shaped, question: question.content, previous: turns.filter((t) => t.role === 'user').at(-2)?.content ?? '', memory, held: held.words, attached, gate: g, step, onText, signal, history, openProject });
       if (generation !== this.vaultGeneration) return { text: 'The notes folder changed. Open the original folder to continue.', sources: [] };
-      if (quick) return quick;
+      if ('answer' in quick) return quick.answer;
+      // Handed over: the full assistant starts from what was already found, rather than from nothing.
+      if (quick.found) {
+        const lastAt = messages.length - 1;
+        const lastMsg = messages[lastAt];
+        if (lastMsg.role === 'user') messages[lastAt] = { ...lastMsg, text: `${quick.found}\n\n(Already found for this question: use it, and look further only for what it doesn't hold.)\n\n${lastMsg.text}` };
+      }
     }
     const run = await runAgent({
       ...(tools.lean ? { limits: leanLimits(question.content) } : {}),
@@ -425,7 +456,7 @@ export class AiService {
       // fresh every round (tools.offeredTools): the everyday set, and the catalogue's rarer tools appended once
       // more_tools opened them (s10-assistant-tools-lean). The web tools inside it follow The former host app's
       // switch (c3 item 2, webToolsOffered), as the system words above say.
-      stream: (msgs, text, o) => this.providers.stream(model, system, msgs, { signal, onText: text, conversation, ...(o?.tools === false ? {} : { tools: tools.offeredTools() }), maxTokens: 8000 }),
+      stream: (msgs, text, o) => this.providers.stream(model, system, msgs, { signal, onText: text, conversation, systemTail, ...(o?.tools === false ? {} : { tools: tools.offeredTools() }), maxTokens: 8000 }),
     });
     if (generation !== this.vaultGeneration) return { text: 'The notes folder changed. Open the original folder to continue.', sources: [] };
     if (run.noTools) return this.chatPlain(history, onText, signal, options, run.free);
@@ -628,8 +659,10 @@ export class AiService {
     return result;
   }
 
-  /** A question answered in one request from the notes it matches, or null when the job needs the tools (nothing said). */
-  private async quickAnswer(q: { host: AgentHost; model: ChatOptions['model']; options: ChatOptions; shaped: ModelTurn[]; question: string; previous: string; memory: string | null; held: string; attached: boolean; gate: Gate | null; step: (s: ChatStep, clearText?: boolean) => void; onText: (delta: string) => void; signal: AbortSignal; history: ChatTurn[]; openProject: string | null }): Promise<ChatResult | null> {
+  /** A question answered in one request from the notes it matches, or handed over when the job needs the tools: then
+   *  `found` is what was read for it (the matching notes, what is on), for the full assistant to start from. Nothing
+   *  half-written is left showing: the words are held back until they plainly are the answer. */
+  private async quickAnswer(q: { host: AgentHost; model: ChatOptions['model']; options: ChatOptions; shaped: ModelTurn[]; question: string; previous: string; memory: string | null; held: string; attached: boolean; gate: Gate | null; step: (s: ChatStep, clearText?: boolean) => void; onText: (delta: string) => void; signal: AbortSignal; history: ChatTurn[]; openProject: string | null }): Promise<{ answer: ChatResult } | { found: string }> {
     const { options, signal } = q;
     const index = q.gate ? gateIndex(this.index, q.gate) : this.index;
     const parts: string[] = [];
@@ -652,23 +685,45 @@ export class AiService {
     const last = q.shaped.at(-1)!;
     const messages: ChatMessageIn[] = q.shaped.slice(-1 - QUICK_TURNS, -1).map((t) => asMessage(t));
     messages.push(asMessage(last, `${parts.join('\n\n')}\n\n${last.text}`));
-    const system = `${QUICK_SYSTEM}\n\nToday is ${q.host.today()}.${open ? ` They have the note "${open.title}" open.` : ''}${q.memory ? `\n\n${q.memory}` : ''}${q.attached ? `\n\n${ATTACH_RULE}` : ''}${q.held}`;
+    const system = `${QUICK_SYSTEM}${q.memory ? `\n\n${q.memory}` : ''}`;
+    const systemTail = `Today is ${q.host.today()}.${open ? ` They have the note "${open.title}" open.` : ''}${q.attached ? `\n\n${ATTACH_RULE}` : ''}${q.held}`;
     // "Nothing is on today" is an answer; "not in your notes" after one glance isn't.
     const asked = parts.some((p) => p.startsWith('<today>'));
+    // What was found goes on with the question when it is handed over (the open note is sent by the full path itself).
+    const found = parts.filter((p) => !p.startsWith('<open_note')).join('\n\n');
+    // The words wait until there are enough to tell an answer from a hand-over ("let me look", "not in your notes"),
+    // then stream; a short answer shows when it is complete.
+    let held = '';
+    let flowing = false;
     let streamed = false;
-    const r = await this.providers.stream(q.model ?? null, system, messages, { signal, maxTokens: 4000, tools: [LOOK_FURTHER], onText: (d) => ((streamed = true), q.onText(d)) });
-    if (r.stopReason === 'aborted' || signal.aborted) return { text: r.text, sources: [], error: 'Stopped.' };
-    if (r.plain) return this.chatPlain(q.history, q.onText, signal, options, true);
-    if (r.error) return { text: r.text, sources: [], error: r.error };
-    if (r.toolCalls?.length || !r.text.trim() || announcesWork(r.text) || claimsWork(r.text) || (!asked && saysNotFound(r.text))) {
-      if (streamed) q.step({ kind: 'say', words: '' }, true);
-      return null;
+    const looksLikeMiss = (t: string) => announcesWork(t) || claimsWork(t) || (!asked && saysNotFound(t));
+    const onText = (d: string) => {
+      if (flowing) {
+        streamed = true;
+        q.onText(d);
+        return;
+      }
+      held += d;
+      if (held.length >= HOLD_CHARS && !looksLikeMiss(held)) {
+        flowing = true;
+        streamed = true;
+        q.onText(held);
+      }
+    };
+    const r = await this.providers.stream(q.model ?? null, system, messages, { signal, maxTokens: 4000, tools: [LOOK_FURTHER], onText, systemTail });
+    if (r.stopReason === 'aborted' || signal.aborted) return { answer: { text: r.text, sources: [], error: 'Stopped.' } };
+    if (r.plain) return { answer: await this.chatPlain(q.history, q.onText, signal, options, true) };
+    if (r.error) return { answer: { text: r.text, sources: [], error: r.error } };
+    if (r.toolCalls?.length || !r.text.trim() || looksLikeMiss(r.text)) {
+      q.step({ kind: 'say', words: 'Looking further…' }, streamed);
+      return { found };
     }
+    if (!flowing && held) q.onText(held);
     const named = [...(whole && options.note && open ? [{ path: options.note, title: open.title, section: '' }] : []), ...chunks.map((c) => ({ path: c.path, title: c.title, section: c.section }))];
     const said = r.text.toLowerCase();
     const sources: ChatSource[] = [];
     for (const s of named) if (said.includes(`[[${s.title.toLowerCase()}`) && !sources.some((x) => x.path === s.path)) sources.push(s);
-    return { text: r.text, sources, ...(r.stopReason === 'length' ? { error: 'The answer was cut off because it reached the length limit.' } : {}) };
+    return { answer: { text: r.text, sources, ...(r.stopReason === 'length' ? { error: 'The answer was cut off because it reached the length limit.' } : {}) } };
   }
 
   /** Whether the model answering sees pictures (not known: it is sent them, and its service says if it can't). */
@@ -728,15 +783,21 @@ export class AiService {
     return { ok: true, words: `Updated ${p.name}.`, turnId };
   }
 
-  /** Undoes one answer's changes (newest first); a note changed again since is left. */
-  async undo(turnId: string): Promise<string> {
+  /** Undoes one answer's changes (newest first); a note changed again since is left. Not ok when nothing is held for
+   *  it any more (Ironleaf started again since, or it was undone already): the words say so. */
+  async undo(turnId: string): Promise<{ ok: boolean; words: string }> {
     const changes = this.journals.get(turnId);
-    if (!changes || !this.agentHost) return 'There is nothing to undo for that answer now.';
+    if (!changes || !this.agentHost) return { ok: false, words: 'Those changes can’t be undone any more: Ironleaf has started again since, or they were put back already.' };
     this.journals.delete(turnId);
     const text = await undoChanges(this.agentHost, changes);
     const review = this.catalogueReviews.get(turnId);
     if (review) review.result = { text, sources: [] };
-    return text;
+    return { ok: true, words: text };
+  }
+
+  /** Of these answers, the ones whose changes are still held to undo. */
+  undoable(turnIds: string[]): string[] {
+    return turnIds.filter((id) => this.journals.has(id));
   }
 
   /** An answer from the parts of the notes that match the question (for models that can't use tools). */
@@ -783,7 +844,8 @@ export class AiService {
 
     const attached = turns.some((t) => t.attachments?.length);
     const memory = this.agentHost?.memory ? memoryWords({ facts: this.agentHost.memory.facts() }) : '';
-    const result = await this.providers.stream(model, chatSystem(this.modelName(model), scope, open?.title ?? null, memory, scope === 'chat' ? (options.chat?.title ?? null) : null) + (attached ? `\n\n${ATTACH_RULE}` : '') + held.words, messages, { signal, onText });
+    const today = this.agentHost?.today() ?? '';
+    const result = await this.providers.stream(model, chatSystem(this.modelName(model), scope, open?.title ?? null, memory, scope === 'chat' ? (options.chat?.title ?? null) : null) + (attached ? `\n\n${ATTACH_RULE}` : ''), messages, { signal, onText, systemTail: `${today ? `Today is ${today}.` : ''}${held.words}` });
     if (result.stopReason === 'aborted') return { text: result.text, sources: [], error: 'Stopped.' };
     // Only the notes the answer used are listed (the ones it linked), else the ones it was given.
     const linked = sources.filter((s) => result.text.toLowerCase().includes(`[[${s.title.toLowerCase()}`));
