@@ -410,7 +410,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     title: 'Capture',
     level: 'edit',
     description: 'Capture a thought or a task as Quick capture does. A task for a project becomes its next step (a day in the words, like “by Friday”, becomes its due date); a note for a project becomes a note in the project’s folder; without a project it goes into today’s note (or the Inbox, as the person chose). A task already there is updated, never doubled.',
-    input: { text: S('The words, as the person would type them.'), kind: { type: 'string', enum: ['task', 'note'], description: 'Default note.' }, project: S('The project it is for (optional).') },
+    input: { text: S('The words, as the person would type them.'), kind: { type: 'string', enum: ['task', 'note'], description: 'Default note.' }, project: S('The project it is for (optional): the one the task is about, even a finished project, by its name. Never put it on a different project because that one is open or active.') },
     required: ['text'],
   },
   {

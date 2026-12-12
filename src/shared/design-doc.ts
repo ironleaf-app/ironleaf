@@ -1217,6 +1217,21 @@ function paginateEvidence(){
         }
       }
     }
+    // A last page left mostly empty (often "What happens next" alone) is pulled back onto the page before, set a little
+    // closer (.t-snug), when it fits there (12 Dec 2026: four of eighteen designs ended on a page 35-47% empty).
+    if(tpl){
+      const mine=Array.from(root.querySelectorAll(':scope > section.t-body-page')).filter(p=>p.dataset.nvWordFlow===String(flowIndex));
+      const lastPg=mine[mine.length-1],prevPg=mine[mine.length-2];
+      const lb=lastPg&&lastPg.querySelector('.t-body'),pb=prevPg&&prevPg.querySelector('.t-body');
+      const reach=b=>{const k=b.lastElementChild;return k?(k.getBoundingClientRect().bottom-b.getBoundingClientRect().top)/(b.clientHeight||1):0;};
+      if(lb&&pb&&reach(lb)<0.45){
+        const moved=Array.from(lb.children);
+        prevPg.classList.add('t-snug');
+        pb.append(...moved);
+        if(fits(pb)){lastPg.remove();evidenceMoved+=moved.length;}
+        else{lb.append(...moved);prevPg.classList.remove('t-snug');}
+      }
+    }
     flow.remove();
   }
 }

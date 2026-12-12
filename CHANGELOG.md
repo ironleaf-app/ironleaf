@@ -6,6 +6,18 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.5.0 — 2026-12-12
+
+- Ironleaf AI was tested on 36 everyday jobs on a full notes folder, and every fault it showed is fixed. It now passes them.
+- With Ask first on, it still adds tasks to projects, captures to your Inbox, fills templates and makes PDFs, instead of writing a loose note.
+- "Go", "do the first two" or "fix those" acts on its last answer, and it does what it offered, not a different job.
+- A question asked just after Ironleaf opens waits for your notes, so it no longer says a project doesn't exist.
+- A new work project goes in Work/Projects; tasks for a finished project go on that project.
+- "Update the sales dashboard" updates the closest match and its cards, instead of asking which one.
+- The weekly tidy no longer offers to merge notes that only share a name, such as each project's own History.
+- Designs carry your colour: a coloured cover band, statement slides on the colour, and a tinted closing box. A short last page is pulled back, so nothing ends half empty.
+- Designs must score 85 out of 100 before you see them (was 75). The extra round is kept only when it scores higher.
+
 ## 3.4.1 — 2026-12-12
 
 - Ironleaf AI finds your canvases and dashboards: by name, in a project's folder, or in Dashboards, even when it gets the folder slightly wrong. It no longer says there is none when there is.

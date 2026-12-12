@@ -155,6 +155,18 @@ test('folders on this PC: only ones the person named, never through a shortcut t
   assert.match(none.text, /No folder on this PC has been named/);
 });
 
+test('a new project goes in the area it was asked for: a work project lands in Work/Projects, not the top Projects folder', async () => {
+  const { host, files } = fakeHost({ 'Projects/Garden/Garden.md': '---\ntype: project\nstatus: active\n---\n# Garden\n' });
+  host.listing = async () => ({ files: [...files.keys()].map((rel) => ({ rel, kind: 'note' })), folders: ['Projects', 'Projects/Garden', 'Work', 'Work/Projects', 'Home', 'Home/Projects'] });
+  const tools = new M.AgentTools(host, [], () => {});
+  const r = await run(tools, 'save_project', { name: 'Printer refresh', area: 'Work', summary: 'New printers for the office.', status: 'planning', due: '2027-01-31' });
+  assert.ok(!r.isError, r.text);
+  assert.ok(files.has('Work/Projects/Printer refresh/Printer refresh.md'), [...files.keys()].join(', '));
+  const plain = await run(tools, 'save_project', { name: 'Shed paint', summary: 'Paint the shed.', status: 'idea' });
+  assert.ok(!plain.isError, plain.text);
+  assert.ok(files.has('Projects/Shed paint/Shed paint.md'), 'no area named: the vault’s own projects folder, as before');
+});
+
 test('a project is one project file: save_project sets it up, finds it again by its folder, keeps what people wrote, proposes changes to accept', async () => {
   const old = '---\ntype: project\nstatus: done\nfolder: C:\\work\\old\nneuralspark-project: local:c:/work/old\nreviewed-by: Sam\n---\n# Old\n\nThe old site.\n\n## Updates\n\n- **1 Oct 2026** — Fix (finished) · [[Activity/2026-10-01 Fix|the task]]\n\n## Notes\n\nMy own words.\n';
   const { host, files } = fakeHost({ '02 Projects/Old/Old.md': old });

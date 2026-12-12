@@ -949,8 +949,9 @@ section.page.t-cover{padding:0;display:flex;flex-direction:column}
 .t-meta>div{min-width:0}
 .t-meta dt{font-family:var(--font-label);font-size:var(--fs-0);font-weight:600;color:var(--muted);margin:0 0 1mm}
 .t-meta dd{margin:0;font-size:var(--fs-1);line-height:1.35}
-.t-cover-band .t-cover-top{background:var(--accent);color:var(--on-accent);min-height:104mm;align-items:flex-start;padding-top:16mm}
-.t-cover-band .t-cover-top .t-label{color:var(--on-accent)}
+.t-cover-band .t-cover-top{background:var(--accent);color:var(--on-accent);min-height:104mm;align-items:flex-end;padding-top:16mm;padding-bottom:11mm}
+/* The band says what the document is, at a size the band can carry (12 Dec 2026: a tiny label left it looking bare). */
+.t-cover-band .t-cover-top .t-label{color:var(--on-accent);font-size:var(--fs-3);font-weight:500;letter-spacing:0}
 .t-cover-band .t-cover-body{justify-content:flex-start;padding-top:16mm}
 section.page.t-cover-colour{background:var(--accent);color:var(--on-accent)}
 .t-cover-colour :is(.t-label,.t-display,.t-dek,.t-meta dt,.t-meta dd){color:var(--on-accent)}
@@ -961,7 +962,7 @@ section.page.t-cover-colour{background:var(--accent);color:var(--on-accent)}
 .t-hero-band{display:grid;grid-template-columns:7fr 5fr;gap:var(--gutter);align-items:end;margin:calc(var(--g,1)*14mm) 0 0;border-top:.75pt solid var(--ink);padding-top:calc(var(--g,1)*6mm)}
 .t-hero-band.t-solo{grid-template-columns:1fr}
 .t-hero{min-width:0}
-.t-hero-v{display:block;font-family:var(--font-head);font-weight:var(--display-weight);letter-spacing:var(--display-tracking);font-size:calc(var(--gt,1)*var(--fs-9));line-height:.92;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums;color:var(--ink)}
+.t-hero-v{display:block;color:var(--accent);font-family:var(--font-head);font-weight:var(--display-weight);letter-spacing:var(--display-tracking);font-size:calc(var(--gt,1)*var(--fs-9));line-height:.92;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums;color:var(--ink)}
 .t-hero .t-fig-l{font-size:var(--fs-1);margin-top:var(--sp-3)}
 .t-hero .t-fig-d{font-size:var(--fs-1)}
 .t-figs-side{grid-template-columns:1fr;margin:0;gap:var(--sp-4)}
@@ -983,14 +984,16 @@ section.page.t-cover-colour{background:var(--accent);color:var(--on-accent)}
 .t-body>.t-open>.t-lead{max-width:var(--measure)}
 .t-body>.nv-b{margin:0 0 var(--sp-3)}
 .t-body>.nv-b.t-table,.t-body>.t-chart,.t-body>.t-timeline{clear:right;margin:var(--sp-3) 0 var(--sp-5)}
-.t-open{border-top:.75pt solid var(--ink);padding-top:var(--sp-3);margin:12mm 0 var(--sp-5);clear:both}
+.t-open{border-top:1.5pt solid var(--accent);padding-top:var(--sp-3);margin:12mm 0 var(--sp-5);clear:both}
 .t-body>.t-open:first-child{margin-top:0}
 .t-open h2{font-size:var(--fs-5);line-height:1.1;margin:0;max-width:150mm}
 .t-open .t-lead{margin:var(--sp-3) 0 0}
 .t-note{float:right;clear:right;width:44mm;margin:1mm 0 var(--sp-4) var(--gutter);max-width:none}
 .t-note>div{border-top:.75pt solid var(--accent);padding-top:var(--sp-2)}
 .t-note .t-fig-v{font-size:var(--fs-5)}
-.t-close{border-top:.75pt solid var(--ink);padding-top:var(--sp-3);margin:12mm 0 0;break-inside:avoid;clear:both}
+.t-close{border-top:1.5pt solid var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--paper));padding:var(--sp-4) var(--sp-5) var(--sp-5);margin:12mm 0 0;break-inside:avoid;clear:both}
+/* A last page pulled back onto the one before (design-doc.ts paginateEvidence): the same rhythm, a little closer. */
+.t-snug .t-open,.t-snug .t-close{margin-top:7mm}.t-snug .t-open{margin-bottom:var(--sp-3)}.t-snug .t-body>.nv-b{margin-bottom:var(--sp-2)}.t-snug .t-body>:is(.nv-b.t-table,.t-chart,.t-timeline){margin:var(--sp-2) 0 var(--sp-3)}
 .t-close h2{font-size:var(--fs-5);line-height:1.1;margin:0 0 var(--sp-5)}
 .t-close .t-label{margin:0 0 var(--sp-1)}
 .t-close .t-decision{margin:0 0 var(--sp-6)}
@@ -1091,6 +1094,10 @@ section.page.t-statement{justify-content:center;padding:16mm 16mm 15mm}
 .t-statement .t-label{margin:0 0 var(--sp-4)}
 .t-s-statement{font-size:var(--fs-7);line-height:1.04;margin:0;max-width:240mm}
 .t-statement .t-s-text{margin-top:var(--sp-5);color:var(--muted)}
+/* A statement slide is the deck's pause: set on the accent, so the deck has a colour rhythm beyond its title (12 Dec 2026). */
+section.page.t-statement{background:var(--accent);color:var(--on-accent)}
+section.page.t-statement *{color:var(--on-accent)}
+.t-statement .t-s-text,.t-statement .nv-foot{opacity:.82}
 .t-s-quote{margin:0;padding:var(--sp-5) 0 0;position:relative;border:0}
 .t-s-quote::before{content:"";position:absolute;left:0;top:0;width:16mm;height:1.2mm;background:var(--accent)}
 .t-s-quote p{font-family:var(--font-serif);font-size:var(--fs-6);line-height:1.18;margin:0;max-width:240mm;text-wrap:balance}
