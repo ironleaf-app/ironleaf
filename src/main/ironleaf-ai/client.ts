@@ -72,7 +72,10 @@ export interface ChatTurn {
 
 export interface ChatRequest {
   role: AiRole;
+  /** The steady part of the instructions (the cloud caches it). */
   system?: string;
+  /** The part that changes every question (the day and time, what is open), sent after the steady part. */
+  systemTail?: string;
   messages: ChatTurn[];
   maxTokens?: number;
   tools?: { name: string; description: string; parameters: Record<string, unknown> }[];
@@ -87,6 +90,23 @@ export interface ChatOutcome {
   lane?: string;
   /** The output cap the cloud actually granted (the `start` event). */
   maxTokens?: number;
+  /** Why the answer ended, when the cloud says (the `done` event's stopReason): 'length' when it hit the cap. */
+  stopReason?: 'stop' | 'length';
+  /** Whether the `done` event came: a stream that ends without it was cut off on the way. */
+  done?: boolean;
+}
+
+/**
+ * The body of one chat request, exactly as the cloud takes it. The cloud checks it strictly (an unknown field refuses
+ * the whole request), so every field it gains is added here and nowhere else. A tool's answer goes back in the same
+ * order as the calls it answers (the cloud pairs them by order, with no ids).
+ */
+export function chatWireBody(req: ChatRequest): Record<string, unknown> {
+  // The cloud takes the instructions as `system`, never as a turn in `messages`.
+  const system = [req.system ?? '', ...req.messages.filter((m) => m.role === 'system').map((m) => m.content)].filter((t) => t.trim()).join('\n\n');
+  const messages = req.messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, content: m.content, ...(m.name ? { name: m.name } : {}), ...(m.toolCalls?.length ? { toolCalls: m.toolCalls.map((c) => ({ name: c.name, args: c.args, ...(c.signature ? { signature: c.signature } : {}) })) } : {}) }));
+  const tail = req.systemTail?.trim() ?? '';
+  return { role: req.role, ...(system ? { system } : {}), ...(tail ? { systemTail: tail } : {}), messages, ...(req.maxTokens ? { maxTokens: Math.max(1, Math.floor(req.maxTokens)) } : {}), ...(req.tools?.length ? { tools: req.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })) } : {}) };
 }
 
 export interface Transcript {
@@ -134,6 +154,9 @@ export class IronleafAiClient {
     return { authorization: `Bearer ${token}`, 'x-ironleaf-device': device, ...extra };
   }
 
+  /** The cloud refused `systemTail` once (an older cloud): the tail goes joined onto `system` from then on. */
+  private tailRefused = false;
+
   private async send(method: string, route: string, body?: string | Uint8Array | FormData, extra: Record<string, string> = {}, signal?: AbortSignal): Promise<AiFetchResponse> {
     const headers = await this.headers(extra);
     let res: AiFetchResponse;
@@ -171,17 +194,28 @@ export class IronleafAiClient {
   }
 
   /** One answer, streamed: `onText` gets each piece as it arrives. An `error` event ends it as an AiError. */
-  async chat(req: ChatRequest, o: { signal?: AbortSignal; onText?: (delta: string) => void } = {}): Promise<ChatOutcome> {
-    // The cloud takes the instructions as `system`, never as a turn in `messages`.
-    const system = [req.system ?? '', ...req.messages.filter((m) => m.role === 'system').map((m) => m.content)].filter((t) => t.trim()).join('\n\n');
-    const messages = req.messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, content: m.content, ...(m.name ? { name: m.name } : {}), ...(m.toolCalls?.length ? { toolCalls: m.toolCalls } : {}) }));
-    const body = { role: req.role, ...(system ? { system } : {}), messages, ...(req.maxTokens ? { maxTokens: Math.max(1, Math.floor(req.maxTokens)) } : {}), ...(req.tools?.length ? { tools: req.tools } : {}) };
-    const res = await this.send('POST', '/ai/chat', JSON.stringify(body), { accept: 'text/event-stream', 'content-type': 'application/json' }, o.signal);
-    const out: ChatOutcome = { text: '' };
+  async chat(req: ChatRequest, o: { signal?: AbortSignal; onText?: (delta: string) => void; onEvent?: () => void } = {}): Promise<ChatOutcome> {
+    // A cloud from before `systemTail` refuses the field (400): send the tail joined on, and keep doing so.
+    const asOld = (r: ChatRequest): ChatRequest => ({ ...r, system: [r.system ?? '', r.systemTail ?? ''].filter((t) => t.trim()).join('\n\n'), systemTail: undefined });
+    const post = (r: ChatRequest) => this.send('POST', '/ai/chat', JSON.stringify(chatWireBody(r)), { accept: 'text/event-stream', 'content-type': 'application/json' }, o.signal);
+    let res: AiFetchResponse;
+    if (this.tailRefused || !req.systemTail?.trim()) res = await post(this.tailRefused ? asOld(req) : req);
+    else {
+      try {
+        res = await post(req);
+      } catch (err) {
+        if (!(err instanceof AiError) || err.info.status !== 400) throw err;
+        this.tailRefused = true;
+        res = await post(asOld(req));
+      }
+    }
+    const out: ChatOutcome = { text: '', done: false };
     const lane = res.headers.get('x-ironleaf-lane');
     if (lane) out.lane = lane;
     let failed: AiErrorInfo | null = null;
     const onEvent = (event: string, data: string) => {
+      // Anything from the cloud, even a keep-alive, says it is still there.
+      o.onEvent?.();
       let v: Record<string, unknown> = {};
       try {
         const p = JSON.parse(data || '{}');
@@ -199,6 +233,8 @@ export class IronleafAiClient {
         out.usage = { inputTokens: Number(v.inputTokens) || 0, outputTokens: Number(v.outputTokens) || 0, credits: Number(v.credits) || 0, ...(Number(v.cachedInputTokens) > 0 ? { cachedInputTokens: Number(v.cachedInputTokens) } : {}) };
         if (typeof v.lane === 'string') out.lane = v.lane;
       } else if (event === 'done') {
+        out.done = true;
+        if (v.stopReason === 'length' || v.stopReason === 'stop') out.stopReason = v.stopReason;
         if (typeof v.remaining === 'number') out.remaining = v.remaining;
         if (typeof v.lane === 'string') out.lane = v.lane;
       } else if ((event === 'tool_call' || event === 'tool') && typeof v.name === 'string') {

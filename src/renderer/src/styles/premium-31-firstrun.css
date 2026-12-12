@@ -90,15 +90,18 @@
 .fr-app-what { font-size: var(--fs-caption); color: var(--text-faint); overflow-wrap: break-word; }
 
 /* ── Today's first-run guide: the three ways in | five small steps ─────────────────────────────────────────── */
+/* Laid out by the room it has, not the window: with the chat open beside it, the steps drop below the cards and the
+   cards stack, rather than squeezing into a word a line. */
 .fr-guide {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-4);
   align-items: stretch;
   margin-bottom: var(--space-4);
 }
-@media (max-width: 1300px) { .fr-guide { grid-template-columns: minmax(0, 1fr); } }
-.fr-guide-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.fr-guide-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; flex: 999 1 44rem; container-type: inline-size; }
+.fr-guide > .fr-steps { flex: 1 1 25rem; }
+@container (max-width: 46rem) { .fr-guide-main .fr-paths { grid-template-columns: minmax(0, 1fr); } }
 .fr-guide-head h2 { margin: 0; font-size: var(--fs-section); font-weight: 700; letter-spacing: -.015em; color: var(--text); }
 .fr-guide-head .home-setup-lead { margin: var(--space-1) 0 0; font-size: var(--fs-md); color: var(--text-faint); }
 .fr-paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); flex: 1; }

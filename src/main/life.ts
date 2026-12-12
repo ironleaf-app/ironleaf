@@ -4,6 +4,7 @@
 // in (src/main/app.ts hands them over): notes written and indexed as every change is, things moved with the app's own
 // move so every link is brought up to date, projects changed through the project page's own edit.
 
+import { ASSISTANT_FOLDER, isAssistantLine } from '../shared/assistant-work';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1107,7 +1108,7 @@ export function registerLife(d: LifeDeps): LifeApi {
     return trimFileVault({
       projects: ctx.projects.map((p) => ({ path: p.path, name: p.name, status: p.status, modified: p.modified, ...(p.about ? { about: p.about } : {}) })),
       people: ctx.people.map((p) => ({ name: p.name, path: p.path })),
-      notes: ctx.notes.map((n) => ({ title: n.title, path: n.path, ...(n.doc ? { doc: true as const } : {}), modified: n.mtime })),
+      notes: ctx.notes.filter((n) => !n.path.startsWith(`${ASSISTANT_FOLDER}/`)).map((n) => ({ title: n.title, path: n.path, ...(n.doc ? { doc: true as const } : {}), modified: n.mtime })),
       areas: ctx.areas.map((a) => ({ id: a.id, name: a.name })),
     });
   }
@@ -1139,7 +1140,9 @@ export function registerLife(d: LifeDeps): LifeApi {
    *  what it has not seen). `asked` names what was sent, so only proposed captures count as seen. `ms`
    *  says how long the ask took, so a slow batch shows itself. */
   async function proposeHomes(order?: (a: InboxItem, b: InboxItem) => number): Promise<{ items: InboxItem[]; proposals: Record<string, FileProposal[]>; model: boolean; asked: string[]; ms: number }> {
-    const items = (await inboxItems()).filter((i) => i.kind === 'line');
+    // A task an assistant brought in (src/shared/assistant-work.ts) waits for the person: never filed by itself, and
+    // its words, which can be work-confidential, never sent to a model.
+    const items = (await inboxItems()).filter((i) => i.kind === 'line' && !isAssistantLine(i.text));
     const empty: Record<string, FileProposal[]> = {};
     for (const i of items) empty[i.id] = [];
     if (!d.askJson) return { items, proposals: empty, model: false, asked: [], ms: 0 };

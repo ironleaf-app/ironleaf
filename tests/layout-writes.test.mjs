@@ -312,6 +312,6 @@ test('the assistant is told about layouts by shape, never by topic', () => {
   assert.match(guide, /Never lose information when reorganising: move it/);
   assert.match(guide, /never make a second log for the same thing/i);
   const system = M.agentSystem(null, 'today', null, []);
-  assert.ok(system.includes('Project layouts (21 Oct 2026)'));
+  assert.ok(system.includes('- Project layouts: a project can show'));
   for (const word of ['weigh-in', 'alcohol', 'drink', 'urge', 'Win11', 'toe']) assert.doesNotMatch(guide, new RegExp(word, 'i'));
 });

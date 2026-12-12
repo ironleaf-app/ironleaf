@@ -186,7 +186,7 @@ export class IronleafAiService {
 
   // ── The calls, each with its words ──────────────────────────────────────────────────────────────────────────────
 
-  async chat(req: ChatRequest, o: { signal?: AbortSignal; onText?: (delta: string) => void }): Promise<{ ok: true; out: ChatOutcome } | { ok: false; words: string; code: string; partial: string; lane?: string }> {
+  async chat(req: ChatRequest, o: { signal?: AbortSignal; onText?: (delta: string) => void; onEvent?: () => void }): Promise<{ ok: true; out: ChatOutcome } | { ok: false; words: string; code: string; partial: string; lane?: string }> {
     let partial = '';
     try {
       const out = await this.client.chat(req, { ...o, onText: (t) => ((partial += t), o.onText?.(t)) });

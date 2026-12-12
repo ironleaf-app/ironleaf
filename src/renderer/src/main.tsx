@@ -12,6 +12,7 @@ import './styles/biz-live.css';
 import './styles/project-page.css';
 import './styles/layouts.css';
 import './styles/templates.css';
+import './styles/assistant-work.css';
 import './styles/timeline.css';
 import './styles/project-hub.css';
 import './styles/graph.css';

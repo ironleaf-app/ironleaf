@@ -20,21 +20,24 @@
 // fence: a Content-Security-Policy that runs only its own script, and a layout that may hold no picture, link, script,
 // font or url() of the AI's own.
 
-import { BAND_DARK, contrastOf, esc, inkFor, accentOf, type BrandContent } from './brand-document';
+import { contrastOf, esc, inkFor, accentOf, type BrandContent } from './brand-document';
 import { cleanHex, fromHex, toHex, type BrandKit } from './assets';
 import referenceData from './design-references.json';
-import { DESIGN_EXEMPLARS } from './design-exemplars';
+import { designExemplar } from './design-exemplars';
+import { TEMPLATE_CSS } from './design-templates';
 
 const documentCompositions: Record<string, string> = {
-  editorial: 'Lead with a sentence that carries the story. Use a reading column, a hanging caption for supporting evidence and one well-sourced pull quote when available.',
-  technical: 'Use aligned labels, a baseline grid and numbered procedures. Pair each measurement with its unit, and keep caveats adjacent to the evidence.',
+  editorial: 'Lead with a sentence that carries the story. Use a reading column, a hanging caption for supporting evidence and one well-sourced quote when available.',
+  technical: 'Use aligned labels, figures and tables. Pair each measurement with its unit, and keep caveats beside the evidence.',
   display: 'Build the opening around one message at display scale. Keep supporting detail compact, then use a quieter reading layout for the next page.',
-  comparison: 'Align competing options against the same criteria. Put the decision above the comparison, then identify the trade-off or uncertainty below it.',
-  modular: 'Build a consistent column grid. Give the leading finding the widest column and group related follow-up details in a narrower supporting column.',
+  quiet: 'Keep to small, well-set type and generous margins. Let space, not boxes, group things; one accent moment at most.',
 };
-export const DESIGN_REFERENCES = referenceData;
+/** The four art directions (neutral: no other brand's name, colour or look). */
+export const DESIGN_REFERENCES = referenceData as DesignReference[];
+export interface DesignReference { id: string; name: string; line: string; accent: string; pairing: Pairing; face: 'serif' | 'sans'; weight: number; paper: string; cover: 'paper' | 'band' | 'colour'; composition: string }
 export const referenceDirection = (id: unknown) => documentCompositions[designReference(id)?.composition ?? ''] ?? '';
-export const designReference = (id: unknown) => DESIGN_REFERENCES.find((entry) => entry.id === id);
+/** An art direction by id; an unknown or retired id (the old reference list) is no direction at all: the default. */
+export const designReference = (id: unknown): DesignReference | undefined => DESIGN_REFERENCES.find((entry) => entry.id === id);
 
 // ── Kinds ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -53,7 +56,7 @@ export interface DesignKindInfo {
   pages?: number;
 
   /** Which reference design it is shown: a page, a deck or a document. */
-  shape: 'page' | 'deck' | 'document';
+  shape: 'page' | 'deck' | 'document' | 'poster';
   /** The proven page plan for this kind, page by page: the AI fills it rather than inventing a structure. */
   plan: string;
   /** What the AI is told about this kind, beyond the line. */
@@ -65,11 +68,11 @@ const A4 = { w: 210, h: 297 };
 const SLIDE = { w: 297, h: 167 };
 
 export const DESIGN_KINDS: DesignKindInfo[] = [
-  { id: 'report', name: 'Report', line: 'Findings, supporting evidence and decisions, edited for the reader.', page: A4, words: 'shorten', shape: 'page', brief: 'Write an editorial report. Reconcile repeated updates by topic and date. Retain material uncertainty, conditions and conflicting evidence.', plan: 'Open with the current position and its consequence. Use the following pages for evidence, decisions and actions in order of importance. Name owners and deadlines only when supplied. Use a separate cover only when it earns a page. Add a dated evidence appendix only when the brief needs it.' },
-  { id: 'one-pager', name: 'One-pager', line: 'The note on a single page: the headline, the key points, the figures.', page: A4, words: 'shorten', pages: 1, brief: 'A one-pager: exactly one page that a busy reader takes in at a glance. A strong headline, a short summary, the key points and figures from the note, the next steps when there are any. Shorten: choose what matters, never cram.', shape: 'page', plan: "Top: the logo and a small label on one line. A headline (fs-7, two lines at most) and a two-line summary. The key figures in a band (3 or 4). The body in a 12-column grid: span-7 for the why and the plan (numbered steps), span-5 for the money as bars or a short table and the risks. The foot: the decision or ask in one strong panel beside the next steps (who, what, when). The footer." },
-  { id: 'proposal', name: 'Proposal', line: 'A decision, its rationale, the trade-offs and the plan.', page: A4, words: 'shorten', shape: 'page', brief: 'Make a case from the supplied evidence. Explain the requested commitment, alternatives and unresolved assumptions. Preserve quoted terms and distinguish estimates from commitments.', plan: 'Start with the ask and why it matters. Group evidence by decision criterion. Set cost, scope and dependencies beside the relevant option. Close with the agreed next step or outstanding decision.' },
+  { id: 'report', name: 'Report', line: 'Findings, supporting evidence and decisions, edited for the reader.', page: A4, words: 'shorten', shape: 'document', brief: 'Write an editorial report. Reconcile repeated updates by topic and date. Retain material uncertainty, conditions and conflicting evidence.', plan: 'Open with the current position and its consequence. Use the following pages for evidence, decisions and actions in order of importance. Name owners and deadlines only when supplied. Use a separate cover only when it earns a page. Add a dated evidence appendix only when the brief needs it.' },
+  { id: 'one-pager', name: 'One-pager', line: 'The note on a single page: the headline, the key points, the figures.', page: A4, words: 'shorten', pages: 1, brief: 'A one-pager: exactly one page that a busy reader takes in at a glance. A strong headline, a short summary, the key points and figures from the note, the next steps when there are any. Shorten: choose what matters, never cram.', shape: 'page', plan: "Top: the logo and a small label on one line. A headline (two lines at most) and a two-line summary. Up to three key figures. Then two or three short sections in a 7 + 5 grid. The foot: the decision or the next steps (who, what, when). The footer. Leave things out rather than squeeze them in." },
+  { id: 'proposal', name: 'Proposal', line: 'A decision, its rationale, the trade-offs and the plan.', page: A4, words: 'shorten', shape: 'document', brief: 'Make a case from the supplied evidence. Explain the requested commitment, alternatives and unresolved assumptions. Preserve quoted terms and distinguish estimates from commitments.', plan: 'Start with the ask and why it matters. Group evidence by decision criterion. Set cost, scope and dependencies beside the relevant option. Close with the agreed next step or outstanding decision.' },
   { id: 'handout', name: 'Handout', line: 'Two pages, visual and easy to skim, for a meeting or a customer.', page: A4, words: 'shorten', pages: 2, brief: 'A two-page handout: visual, easy to skim, with panels, figures and short sections. Shorten: the reader has two minutes.', shape: 'page', plan: "Page 1: the logo and label, a headline, a short summary, the key figures in a band, then two columns (span-7 and span-5) with the story and a chart. Page 2: the details people keep (a table, the steps, the people or dates), a pull quote or callout, and what happens next. Visual and skimmable: short paragraphs, many small headings." },
-  { id: 'poster', name: 'Poster', line: 'One bold page: a big message, a few words, the brand.', page: A4, words: 'shorten', pages: 1, brief: 'A poster: one page, a big message in display type, a few supporting lines, the brand strong. Very few words.', shape: 'page', plan: "One page: the brand strong (a full-bleed colour band or a page of the brand colour), the logo, one message in display type (fs-9 or fs-10, three lines at most), one hero number with its label, three short supporting lines at most, and the when or call to action at the foot." },
+  { id: 'poster', name: 'Poster', line: 'One bold page: a big message, a few words, the brand.', page: A4, words: 'shorten', pages: 1, brief: 'A poster: one page, a big message in display type, a few supporting lines, the brand strong. Very few words.', shape: 'poster', plan: "One page: the brand strong (a full-bleed colour band or a page of the brand colour), the logo, one message in display type (fs-9 or fs-10, three lines at most), one hero number with its label, three short supporting lines at most, and the when or call to action at the foot." },
   { id: 'slides', name: 'Slides', line: 'A slide deck (16:9): one idea per slide.', page: SLIDE, words: 'shorten', brief: 'A slide deck of 16:9 slides, one section class="page" per slide, made like a top consultancy\'s board deck: every slide a headline that states its point, one idea, and a real visual structure (a hero number, a bar chart, a comparison in panels, a timeline, a table) set big enough to read across a room. Shorten: slides carry headlines and short phrases, never paragraphs.', shape: 'deck', plan: "Slide 1: the title slide in the brand colour (the logo, a small label, the title in display type, one line under it, a thin row of facts at its foot). Slide 2, at a glance: a headline of your own that says the whole story; under it, on the left, the main point or decision in a line or two of plain words (var(--fs-5), regular weight: never a second bold headline, never a paragraph block), and on the right the key figures set big, two by two (class=\"figures\": on a slide each figure stands on a brand-colour rule; class \"key\" on the one that matters most). Then one idea per slide, six to eight slides in all, each a different visual structure under a headline that states its point: a hero number beside its reasons, a timeline for the plan, a bar chart for the money or the scores, two panels side by side for a before and after or two options, the risks as numbered rows, and a closing slide with the decision in a brand-colour band and the next steps. At most five short lines of text on a slide, none longer than about 12 words." },
 ];
 
@@ -82,6 +85,8 @@ export interface DesignStartIn {
   /** The note's vault path (its level is checked against what the AI may read). */
   path: string;
   reference?: string;
+  /** template (the default): Ironleaf's own hand-made layout, the AI writes the words. custom: the AI lays the pages out. */
+  layout?: DesignLayout;
   kind: DesignKind;
   brief: string;
   title: string;
@@ -90,6 +95,9 @@ export interface DesignStartIn {
   logos: { primary?: string; onDark?: string };
   brandName: string;
 }
+
+/** Who lays the pages out: Ironleaf's templates (the AI fills the words) or the AI itself. */
+export type DesignLayout = 'template' | 'custom';
 
 /** A design as the window shows it. */
 export interface DesignViewOut {
@@ -109,6 +117,8 @@ export interface DesignViewOut {
   /** The files this design saves as, PDF first (phase 2): slides as PowerPoint, a page document as Word, a note with
    *  tables or key figures as Excel. */
   formats: DesignFormat[];
+  /** Who laid the pages out: Ironleaf's template (the AI wrote the words) or the AI itself. */
+  layout?: DesignLayout;
 }
 
 /** The files a design saves as. */
@@ -137,6 +147,10 @@ export interface DesignTheme {
   extra: { token: string; name: string }[];
   /** Whether var(--highlight) is a colour of the kit's own beside the brand colour (else it is the brand colour). */
   highlight?: boolean;
+  /** The kit's own font names (checked on the page: one this PC lacks is dropped for the pairing). */
+  kitFonts?: string[];
+  /** The pairing's own stacks, used when a kit font is missing. */
+  pairing?: { head: string; body: string };
 }
 
 const mix = (a: string, b: string, t: number): string => {
@@ -146,38 +160,53 @@ const mix = (a: string, b: string, t: number): string => {
 };
 
 const fontOk = (name: string) => /^[\p{L}\p{N} ._-]{1,80}$/u.test(name);
-const SANS_FALLBACK = '"Inter","Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif';
-const SERIF_FALLBACK = '"Source Serif 4",Georgia,"Times New Roman",serif';
+/** The two typefaces Ironleaf ships for designed documents (resources/design-fonts, both SIL OFL): Geist for sans and
+ *  Source Serif 4 for serif, each with a system fallback for a page opened where they are not loaded. */
+export const SANS_STACK = '"Geist","Helvetica Neue",Helvetica,Arial,sans-serif';
+export const SERIF_STACK = '"Source Serif 4","Source Serif Pro",Georgia,"Times New Roman",serif';
 
-/** The type scale in points: base 10pt, ratio 1.25 (the documents' size; a screen theme's 14px is too big on paper). */
-export const TYPE_SCALE = [8, 10, 12.5, 15.6, 19.5, 24.4, 30.5, 38.1, 47.7, 59.6, 74.5];
+/** The type pairings: Editorial (serif headings, sans text), Modern (sans throughout), Classic (serif text, sans labels). */
+export type Pairing = 'editorial' | 'modern' | 'classic';
+export const PAIRINGS: Record<Pairing, { head: string; body: string; label: string; headWeight: number; headTracking: string; displayTracking: string }> = {
+  editorial: { head: SERIF_STACK, body: SANS_STACK, label: SANS_STACK, headWeight: 600, headTracking: '-0.012em', displayTracking: '-0.03em' },
+  modern: { head: SANS_STACK, body: SANS_STACK, label: SANS_STACK, headWeight: 650, headTracking: '-0.025em', displayTracking: '-0.04em' },
+  classic: { head: SERIF_STACK, body: SERIF_STACK, label: SANS_STACK, headWeight: 600, headTracking: '-0.01em', displayTracking: '-0.025em' },
+};
+
+/** The type scale in points (print): labels 7.5, body 9.5, h3 11.5, lead 14, h2 18, then 24, 32, 44 for page titles and
+ *  60, 80, 104 for display type. */
+export const TYPE_SCALE = [7.5, 9.5, 11.5, 14, 18, 24, 32, 44, 60, 80, 104];
 /** The spacing scale in millimetres: a 2mm rhythm. */
 export const SPACE_SCALE = [2, 3, 4, 6, 8, 12, 16, 24];
+/** The quiet default accent when there is no kit and no art direction: a deep ink blue, never Ironleaf's own. */
+export const DEFAULT_ACCENT = '#1f3a5f';
 
 export function designTheme(kit: BrandKit | null | undefined, referenceId?: string): DesignTheme {
   const reference = designReference(referenceId);
-  const accent = accentOf(kit) ?? reference?.accent ?? BAND_DARK;
+  const accent = accentOf(kit) ?? reference?.accent ?? DEFAULT_ACCENT;
   const onAccent = inkFor(accent);
-  const ink = '#101820';
+  const ink = '#16191f';
   // A pale accent (a yellow, a pastel) can't carry words or rules on white: its strong step is darkened until it
   // reads, and headings use that.
   let strong = accent;
   for (let t = 0.15; contrastOf(strong, '#ffffff') < 4.5 && t <= 0.9; t += 0.15) strong = mix(accent, '#000000', t);
+  const paper = reference?.paper && /^#[0-9a-f]{6}$/i.test(reference.paper) ? reference.paper : '#ffffff';
   const tokens: [string, string][] = [
     ['accent', accent],
     ['on-accent', onAccent],
     ['accent-strong', strong],
-    ['accent-1', mix(accent, '#ffffff', 0.94)],
-    ['accent-2', mix(accent, '#ffffff', 0.86)],
-    ['accent-3', mix(accent, '#ffffff', 0.7)],
-    ['accent-4', mix(accent, '#ffffff', 0.4)],
+    ['accent-1', mix(accent, paper, 0.94)],
+    ['accent-2', mix(accent, paper, 0.86)],
+    ['accent-3', mix(accent, paper, 0.7)],
+    ['accent-4', mix(accent, paper, 0.4)],
     ['accent-5', mix(accent, '#000000', 0.3)],
     ['ink', ink],
-    ['muted', '#5A6067'],
-    ['line', '#D6D9DC'],
-    ['soft', '#F4F5F6'],
-    ['paper', '#ffffff'],
-    ['dark', '#101820'],
+    ['muted', '#5b616b'],
+    ['line', '#cfd3d8'],
+    ['hair', '#e1e4e8'],
+    ['soft', mix('#f3f4f5', paper, 0.2)],
+    ['paper', paper],
+    ['dark', '#16191f'],
     ['on-dark', '#ffffff'],
   ];
   const extra: { token: string; name: string }[] = [];
@@ -196,15 +225,20 @@ export function designTheme(kit: BrandKit | null | undefined, referenceId?: stri
   tokens.push(['highlight', hi ?? strong]);
   TYPE_SCALE.forEach((pt, i) => tokens.push([`fs-${i}`, `${pt}pt`]));
   SPACE_SCALE.forEach((mm, i) => tokens.push([`sp-${i + 1}`, `${mm}mm`]));
-  tokens.push(['r-1', '1.5mm'], ['r-2', '3mm'], ['r-3', '6mm']);
+  tokens.push(['r-1', '1mm'], ['r-2', '2mm'], ['r-3', '4mm']);
+  tokens.push(['margin', '18mm'], ['foot', '22mm'], ['measure', '118mm'], ['gutter', '6mm']);
+  const pair = PAIRINGS[reference?.pairing ?? 'editorial'];
   const fonts = (kit?.fonts ?? []).filter((f) => fontOk(f.name));
   const headFont = fonts.find((f) => /head|display|title/i.test(f.use ?? '')) ?? fonts[0];
   const bodyFont = fonts.find((f) => /body|text|copy|para/i.test(f.use ?? '')) ?? fonts[1] ?? fonts[0];
-  const head = headFont ? `"${headFont.name}",${SANS_FALLBACK}` : reference?.face === 'serif' ? SERIF_FALLBACK : SANS_FALLBACK;
-  tokens.push(['display-weight', String(reference?.weight ?? 800)]);
-  const body = bodyFont ? `"${bodyFont.name}",${SANS_FALLBACK}` : SANS_FALLBACK;
-  tokens.push(['font-head', head], ['font-body', body], ['font-serif', SERIF_FALLBACK]);
-  return { tokens, head, body, branded: !!accentOf(kit), extra, highlight: !!hi };
+  // A kit's font comes first, the pairing behind it: the page checks the kit's font is on this PC and, when it is not,
+  // drops it and says so (a font note), so a design never quietly falls to a system face.
+  const head = headFont ? `"${headFont.name}",${pair.head}` : pair.head;
+  const body = bodyFont ? `"${bodyFont.name}",${pair.body}` : pair.body;
+  tokens.push(['display-weight', String(reference?.weight ?? pair.headWeight)], ['head-weight', String(headFont ? 650 : pair.headWeight)]);
+  tokens.push(['head-tracking', headFont ? '-0.015em' : pair.headTracking], ['display-tracking', headFont ? '-0.03em' : pair.displayTracking]);
+  tokens.push(['font-head', head], ['font-body', body], ['font-label', pair.label], ['font-serif', SERIF_STACK], ['font-sans', SANS_STACK]);
+  return { tokens, head, body, branded: !!accentOf(kit), extra, highlight: !!hi, kitFonts: [headFont?.name, bodyFont?.name].filter((n): n is string => !!n), pairing: { head: pair.head, body: pair.body } };
 }
 
 /** Typefaces every copy of PowerPoint, Word and Excel has (Windows and Mac), with metric twins elsewhere. */
@@ -218,10 +252,13 @@ export function officeTheme(theme: DesignTheme): DesignTheme {
     const first = stack.split(',')[0].replace(/["']/g, '').trim();
     return OFFICE_FONTS.test(first) ? `"${first}",${fallback}` : fallback;
   };
-  const head = pick(theme.head, /(?:^|,)serif$/i.test(theme.head) ? 'Georgia,serif' : 'Arial,sans-serif');
+  // A kit's own web font becomes Arial (what kind of face it is is not known); the serif pairing becomes Georgia.
+  const kitHead = (theme.kitFonts ?? []).includes(theme.head.split(',')[0].replace(/["']/g, '').trim());
+  const head = pick(theme.head, !kitHead && /(?:^|,)serif$/i.test(theme.head) ? 'Georgia,serif' : 'Arial,sans-serif');
   const body = pick(theme.body, 'Arial,sans-serif');
-  const tokens = theme.tokens.map(([k, v]): [string, string] => (k === 'font-head' ? [k, head] : k === 'font-body' ? [k, body] : k === 'font-serif' ? [k, 'Georgia,serif'] : [k, v]));
-  return { ...theme, tokens, head, body };
+  const label = 'Arial,sans-serif';
+  const tokens = theme.tokens.map(([k, v]): [string, string] => (k === 'font-head' ? [k, head] : k === 'font-body' ? [k, body] : k === 'font-serif' ? [k, 'Georgia,serif'] : k === 'font-label' || k === 'font-sans' ? [k, label] : [k, v]));
+  return { ...theme, tokens, head, body, kitFonts: [], pairing: { head, body } };
 }
 
 const rootCss = (t: DesignTheme) => `:root{${t.tokens.map(([k, v]) => `--${k}:${v}`).join(';')}}`;
@@ -230,22 +267,22 @@ const rootCss = (t: DesignTheme) => `:root{${t.tokens.map(([k, v]) => `--${k}:${
 
 /** The parts the AI builds with (after Astryx: start from the system's parts, not from scratch): each a class on the
  *  page already, drawn in the brand's tokens, so a design is good before the AI writes a line of CSS of its own. */
-export const DESIGN_PARTS = `- class="kicker": a small spaced capital label above a title (brand colour).
-- class="display": a very large title (put it on the cover or a title slide). class="lead": a larger intro paragraph.
-- class="figures" on a div holding 2-4 <div><b>$184k</b><span>Total budget</span></div>: big numbers with small labels. Add "on-accent", "on-dark" or "quiet" for a band in the brand colour, near-black or a pale tint.
-- class="panel": a pale brand-tinted box with rounded corners; "panel strong" for the brand colour with its words; "panel dark".
+export const DESIGN_PARTS = `- class="kicker": a small label above a title (7.5pt, muted, sentence case: never capitals).
+- class="display": a very large title (the cover or a title slide). class="lead": a larger intro paragraph.
+- class="figures" on a div holding 2-4 <div><b>$184k</b><span>Total budget</span><small>+12% on last year</small></div>: figures in ink, each under a thin brand rule, with a label and an optional change. Add "on-accent" or "on-dark" for a band in the brand colour or near-black.
+- class="panel": a quiet grey box; "panel strong" for the brand colour with its words; "panel dark".
 - class="callout": a decision or key message, large, under a short brand rule.
-- class="pull": a pull quote or the one line that matters, big in the heading type and the brand colour.
+- class="pull" on a <blockquote> holding <p>the words</p><cite>who said it</cite>: a quote in the serif, under a short brand rule.
 - class="stat" on a div holding <b>22 months</b><span>Payback</span>: one hero number, set enormous (the page's dominant element).
 - class="grid" (12 columns, the standard gap) with children of class="span-3" … "span-12" (span-8 + span-4, span-7 + span-5: asymmetric beats equal).
-- class="bleed" on a direct child of a page: runs to the page's left and right edges (a band of brand colour or a picture), its words kept on the page's margins.
+- class="bleed" on a direct child of a page: runs to the page's left and right edges (a band of brand colour), its words kept on the page's margins.
 - class="caption": a small muted line under a chart, figure or table.
 - class="cols-2", "cols-3", "cols-2-1", "cols-1-2": columns with the standard gap. class="stack": items one under another with the standard gap.
-- class="steps" on a single <ol> holding all its <li> steps: numbered steps with brand-coloured numbers in circles.
+- class="steps" on a single <ol> holding all its <li> steps: numbered steps with the numbers in the brand colour.
 - class="bars" on a div holding <div class="bar" style="--v:0.5"><span>Ovens</span><b>$54k</b></div> rows: a bar chart, --v from 0 to 1 (the largest is 1).
-- class="chips" on a div of <span>s: small rounded labels.
-- class="rule": a short thick brand-coloured line under a heading. class="muted": quieter words.
-- class="nv-foot": the small footer (8pt, a hairline above); put <nv-page-number></nv-page-number> in it.
+- class="kv" on a <dl> of <div><dt>Owner</dt><dd>Sam</dd></div>: label and value pairs. class="timeline" on an <ol> of <li><b>March</b> what happens</li>.
+- class="rule": a short brand-coloured line above a heading. class="muted": quieter words.
+- class="nv-foot": the small footer (7.5pt, a hairline above, full width); put <nv-page-number></nv-page-number> in it.
 - class="fill": takes the remaining height in a page laid out as a column (the page is display:flex;flex-direction:column by default).`;
 
 /** The frames to start from, by kind: built from the parts and the tokens, never a finished design. */
@@ -270,23 +307,24 @@ A big-number slide:
 <section class="page" style="padding:var(--sp-7);justify-content:center">
   <p class="kicker">Payback</p><p class="display" style="color:var(--accent-strong)">22 months</p><p class="lead">What it means, in one line</p>
 </section>`;
-  return `Cover page:
-<section class="page">
-  <header style="background:var(--accent);padding:var(--sp-6) var(--sp-7);display:flex;justify-content:space-between;align-items:center">
-    <nv-logo role="onDark" style="height:14mm"></nv-logo><span class="kicker" style="color:var(--on-accent);margin:0">Label</span>
+  return `Cover page (the page has no padding; each band carries the page margins inside it):
+<section class="page" style="padding:0">
+  <header style="padding:var(--margin) var(--margin) 0;display:flex;justify-content:space-between;align-items:center">
+    <nv-logo style="height:10mm"></nv-logo><span class="kicker" style="margin:0">Label</span>
   </header>
-  <div class="fill" style="padding:var(--sp-8) var(--sp-7);display:flex;flex-direction:column;justify-content:flex-end">
+  <div class="fill" style="padding:0 var(--margin) var(--sp-7);display:flex;flex-direction:column;justify-content:flex-end">
+    <div class="rule"></div>
     <h1 class="display">Title</h1>
     <p class="lead">Subtitle or the one-line summary</p>
   </div>
-  <div class="figures on-dark" style="padding:var(--sp-5) var(--sp-7)">…the key figures…</div>
+  <div class="figures" style="padding:var(--sp-5) var(--margin) var(--margin)">…the key figures…</div>
 </section>
 A designed page (a one-pager, or a page of a report):
-<section class="page" style="padding:var(--sp-7)">
-  <header style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--sp-5)"><nv-logo style="height:10mm"></nv-logo><span class="kicker" style="margin:0">Label</span></header>
+<section class="page" style="padding:var(--margin) var(--margin) 12mm">
+  <header style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--sp-6)"><nv-logo style="height:9mm"></nv-logo><span class="kicker" style="margin:0">Label</span></header>
   <h1 style="font-size:var(--fs-7)">Headline</h1><p class="lead">The summary in two lines.</p>
-  <div class="figures quiet" style="margin:var(--sp-5) 0">…</div>
-  <div class="cols-2-1 fill"><div class="stack">…the main words…</div><aside class="stack"><div class="panel">…</div><div class="callout">…</div></aside></div>
+  <div class="figures" style="margin:var(--sp-6) 0">…</div>
+  <div class="cols-2-1 fill"><div class="stack">…the main words…</div><aside class="stack"><blockquote class="pull">…</blockquote></aside></div>
   <footer class="nv-foot"><span>Name</span><nv-page-number></nv-page-number></footer>
 </section>
 `;
@@ -297,7 +335,7 @@ A designed page (a one-pager, or a page of a report):
  *  as the second slide, and slide after slide of the same hero number beside a list). */
 const slidesDirection = (theme: DesignTheme) => `Slides are not paper (they are read across a room and taken in at a glance):
 - One frame for every content slide: padding var(--sp-6) var(--sp-7) var(--sp-8) (the foot keeps room for the footer); at the top a kicker and the headline (var(--fs-6), one line, two at most), in the same place on every slide; under it, var(--sp-6) down, the body (class="fill"), which takes the rest; the footer sits at the foot by itself.
-- Type at slide size: headlines var(--fs-6); the main words var(--fs-3) or var(--fs-4); supporting words var(--fs-2); labels and captions var(--fs-1). Paper's sizes read as tiny on a slide.
+- Type at slide size: headlines var(--fs-6); the main words var(--fs-4) or var(--fs-5); supporting words, labels and captions var(--fs-3) (14pt, the smallest on a slide but the footer). Paper's sizes read as tiny on a slide.
 - The body is filled by its content, never a small thing floating in the middle of empty space: columns and panels stretch to its full height (align-items:stretch), the rows of a list share its height (flex:1 on each, a hairline between), a chart is as big as the area allows. With little to show, make it bigger (a larger number, taller bars, larger words). Centre only a single statement or one number.
 - Real visual structure on every slide, a different one from the slide before: a hero number beside its reasons, a bar chart, two panels compared (one quiet, one in the brand colour), a timeline, numbered rows, a table. Never a wall of bullets, never a paragraph of more than about 25 words, and a big number always says what it counts. A bar chart needs three values or more (two numbers are two big figures side by side, with the change between them), and a number that is one slide's hero is not another's.
 - A band of colour runs to the slide's edges (across the top, or the whole slide), never floating in the middle; a figures band never repeats the slide's own hero number. A panel is as tall as what it holds, unless it stands beside another; never a panel left half empty.
@@ -309,7 +347,7 @@ export function designSystem(kind: DesignKindInfo, theme: DesignTheme, o: { logo
   const colours = [
     'var(--accent) the brand colour; var(--on-accent) words on it; var(--accent-strong) the brand colour for headings and rules on white (it always reads on white)',
     'var(--accent-1) … var(--accent-4) tints of it, palest first (panels, bands, table stripes); var(--accent-5) a deep shade',
-    'var(--ink) body text; var(--muted) quieter text; var(--line) hairlines; var(--soft) a quiet grey panel; var(--paper) the page (white); var(--dark) and var(--on-dark) a near-black band and its words',
+    'var(--ink) body text and headings; var(--muted) quieter text; var(--line) and var(--hair) hairlines; var(--soft) a quiet grey panel; var(--paper) the page; var(--dark) and var(--on-dark) a near-black band and its words',
     ...theme.extra.map((e) => `var(--${e.token}) the brand's ${e.name}, with var(--on-${e.token}) for words on it`),
   ];
   const composition: Record<DesignKind, string> = {
@@ -343,8 +381,8 @@ ${DESIGN_PARTS}
 
 The brand (custom properties on :root: use only these, never a hex, rgb or colour name, never a font name):
 - Colours: ${colours.join('. ')}.
-- Type: var(--font-head) for headings, var(--font-body) for text. Sizes var(--fs-0) 8pt, var(--fs-1) 10pt (body text), var(--fs-2) 12.5pt, var(--fs-3) 15.6pt, var(--fs-4) 19.5pt, var(--fs-5) 24.4pt, var(--fs-6) 30.5pt, var(--fs-7) 38.1pt, var(--fs-8) 47.7pt, var(--fs-9) 59.6pt, var(--fs-10) 74.5pt.
-- Spacing: var(--sp-1) 2mm, var(--sp-2) 3mm, var(--sp-3) 4mm, var(--sp-4) 6mm, var(--sp-5) 8mm, var(--sp-6) 12mm, var(--sp-7) 16mm (page sides), var(--sp-8) 24mm. Corners var(--r-1), var(--r-2), var(--r-3).
+- Type: var(--font-head) for headings, var(--font-body) for text, var(--font-label) for small labels. Sizes var(--fs-0) 7.5pt (labels), var(--fs-1) 9.5pt (body text), var(--fs-2) 11.5pt, var(--fs-3) 14pt (lead), var(--fs-4) 18pt, var(--fs-5) 24pt, var(--fs-6) 32pt, var(--fs-7) 44pt, var(--fs-8) 60pt, var(--fs-9) 80pt, var(--fs-10) 104pt.
+- Spacing: var(--sp-1) 2mm, var(--sp-2) 3mm, var(--sp-3) 4mm, var(--sp-4) 6mm, var(--sp-5) 8mm, var(--sp-6) 12mm, var(--sp-7) 16mm, var(--sp-8) 24mm; var(--margin) 18mm (page sides), var(--measure) 118mm (a reading column). Corners var(--r-1), var(--r-2), var(--r-3).
 - ${o.logo ? '<nv-logo role="primary"></nv-logo> places the logo for white or pale backgrounds; <nv-logo role="onDark"></nv-logo> the one for the brand colour or a dark band. Size it with a height in mm in its style. The logo goes on the first page.' : `There is no logo${o.brandName ? `: set the business name, "${o.brandName}", in type where a logo would go` : ': leave the brand to the colours and type'}.`}
 
 The person's content:
@@ -357,23 +395,24 @@ The person's content:
 Design direction (Astryx's design conventions, Meta's open design system, set for paper):
 - Space before boxes: closely related things sit tight, separate things sit apart, and the gap grows with each level of grouping (line < item < group < section). Group with space and alignment before reaching for another panel; never a panel inside a panel.
 - The spacing system, used everywhere (this is where most designs lose marks): page sides var(--sp-7); between sections var(--sp-6); a heading to its own content var(--sp-2), with at least twice that above it; between items of a group var(--sp-3); inside a panel or band var(--sp-5) all round; grid and column gaps var(--sp-5) or var(--sp-6). Space comes from gap on a flex or grid container: set margin:0 on what sits inside one, so margins and gaps never add up to uneven steps. Nothing touches the edge of a band or panel, and nothing is stranded far from what it belongs to.
-- Type contrast: each step of the hierarchy is clearly different (at least 1.25 times the size, or a real change of weight). Two text sizes on a body page plus one display size. Body text leads at 1.45 to 1.5, lines of 60 to 75 characters (about 110 to 130 mm at 10pt: use columns, never full-width body text), no justified or all-capital body text, letter-spacing only on small labels.
-- Colour with emphasis: one thing per page carries the brand colour's full strength; the rest is paper, ink and tints. Words on colour use the matching on- token; never grey words on a coloured panel.
+- Type contrast: each step of the hierarchy is clearly different (at least 1.25 times the size, or a real change of weight). Two text sizes on a body page plus one display size. Body text 9.5pt on 14pt, lines of 60 to 75 characters (var(--measure), 118 mm: use columns, never full-width body text), no justified or all-capital body text, letter-spacing only on small labels.
+- Colour with emphasis: one or two things per page carry the brand colour; headings, tables and figures are ink; the rest is paper and greys. Words on colour use the matching on- token; never grey words on a coloured panel.
 - Shapes: corners from the radius tokens; a box inside a rounded box has a smaller radius (outer radius minus the gap between them). Square is fine too: choose one and keep it.
 - Alignment: every edge lines up with another edge; text blocks share a left edge; numbers in a column align right.
 - The tells of AI-made design, never: a coloured stripe down one side of a rounded card; cards nested in cards; a glowing or coloured shadow; gradient text; every item emphasised; a border and a soft shadow together; centred paragraphs of body text; equal three-column grids of identical cards for everything.
 
-Make it remarkable (the person should be proud to send it):
-- Before you write, decide for yourself the document's one idea in a sentence and the single thing a reader must see. Build every page around that.
-- Moves that work on paper: a confident cover with a huge title and generous, deliberate space; one hero number set enormous; an asymmetric grid (8 + 4, 7 + 5); a full-bleed band of the brand colour; a pull quote; a chart that tells the story at a glance, with its caption; a closing page that says what happens next.
-- Contrast is the tool: very big against small, brand colour against paper, dense detail against open space. Restraint keeps it premium: one accent doing most of the work, one panel style per page.
+Restraint is what makes it premium:
+- Before you write, decide the document's one idea in a sentence and the single thing a reader must see. Build each page around that, and leave out what does not serve it.
+- One dominant element per page (a big title, one hero number or one chart). Everything else is ink on paper, set small and well spaced.
+- The brand colour appears once or twice a page at most: a rule, a hero number's rule, a cover. Headings, tables and figures are in ink.
+- No decoration: no capitals labels, no numbered markers on things that are not a sequence, no middle dots between words, no chips, no circles.
 
 ${kind.id === 'slides' ? `${slidesDirection(theme)}
 
 ` : ''}Design well:
 - ${kind.brief}
 - Start from a frame below and make it yours for this content, built from the parts. Keep the side margins (var(--sp-7)) and the spacing rhythm.
-- One dominant element per page, then headings, then text. ${kind.id === 'slides' ? 'On a slide the main words are var(--fs-3) or var(--fs-4), supporting words var(--fs-2), nothing smaller than var(--fs-1) but the footer.' : 'Body text var(--fs-1) with line-height 1.45; nothing smaller than var(--fs-0).'}
+- One dominant element per page, then headings, then text. ${kind.id === 'slides' ? 'On a slide the main words are var(--fs-4) or var(--fs-5), supporting words var(--fs-3), nothing smaller than var(--fs-3) (14pt) but the footer.' : 'Body text var(--fs-1) on 14pt; nothing smaller than var(--fs-0).'}
 - The brand colour with intent: a band, a panel, a rule, a big number. Mostly paper and ink; never a page of solid colour behind long text.
 - Fill each page well: nothing past an edge, and no large empty area anywhere on it (a gap in the middle or an empty lower fifth looks unfinished, the last page excepted). A designed page holds about 350 words at body size: past that, edit or continue the subject on a fresh page.
 - Fill a page with scale, never with spreading: when there is room, make the title, the hero number or the chart bigger, or add a figure band. Never push sections apart with justify-content:space-between (or space-around, or flex-grow on spacers) down a page: it strands them with holes between. Sections keep the system's gaps, and any room left over sits in one deliberate place (a band of the brand colour at the foot, or the hero made larger).
@@ -386,12 +425,12 @@ Frames (starting points, not finished designs):
 ${kind.id === 'report' ? 'Use the designed page frame: a header, a body with one coherent topic and a footer. Make further pages for distinct reader questions.' : framesFor(kind)}
 
 A reference design at the standard expected, made for different content (an invented bakery). Match its quality, structure, restraint and finish; never copy its words, numbers or names:
-${DESIGN_EXEMPLARS[kind.shape]}
+${designExemplar(kind)}
 
 Before you reply, check your design silently against this list and fix anything that fails, so the first version is the finished one:
 - The logo (or the business name) is on the first page; every page but a cover or title slide has the small footer.
 - Each page has one dominant element, then a clear path for the eye; nothing competes with it.
-- Words fit: a designed page holds about 350 words at body size (a slide about 40); nothing runs past an edge or under the footer; no page is left mostly empty.${kind.id === 'slides' ? '\n- Slides: the head (kicker and headline) in the same place on every content slide; the body filling its area with no hole between the headline and the content; no text below var(--fs-1) but the footer; no two slides in a row with the same structure; no paragraph set large.' : ''}
+- Words fit: a designed page holds about 350 words at body size (a slide about 40); nothing runs past an edge or under the footer; no page is left mostly empty.${kind.id === 'slides' ? '\n- Slides: the head (kicker and headline) in the same place on every content slide; the body filling its area with no hole between the headline and the content; no text below var(--fs-3) but the footer; no two slides in a row with the same structure; no paragraph set large.' : ''}
 - Spacing follows the system: sections var(--sp-6) apart, headings close to their own content, gap (not stacked margins) inside flex and grid; no space-between spreading sections down a page; edges line up; body text no wider than about 130 mm.
 - Only tokens and parts: no hex colour, no px, no font name, no side-stripe card, no panel inside a panel.
 - Every number, date, name and claim is from the note; nothing is decided or promised that the note doesn't say.
@@ -465,8 +504,11 @@ export interface DesignProblem {
   page: number;
   /** over: runs past an edge. empty: a large empty area. small: text below 7.5pt. block: a block never placed or placed
    *  twice. contrast: words that didn't read on their background (set to ink or white by the page). logo: a kit with a
-   *  logo, and none on the first page. */
-  kind: 'over' | 'empty' | 'small' | 'block' | 'count' | 'contrast' | 'logo' | 'narrow' | 'overlap';
+   *  logo, and none on the first page. widow: a heading's last word alone on its line. lines: a title past three lines.
+   *  measure: body text wider than about 125 mm. sizes: more than four text sizes on a body page. accent: more than three
+   *  pieces of text in the brand colour on a page. figsize: one band's figures at different sizes. trim: words within
+   *  4 mm of the page's edge. font: a typeface that is not there (a kit's font this PC lacks). */
+  kind: 'over' | 'empty' | 'small' | 'block' | 'count' | 'contrast' | 'logo' | 'narrow' | 'overlap' | 'widow' | 'lines' | 'measure' | 'sizes' | 'accent' | 'figsize' | 'trim' | 'font';
   words: string;
   /** over, past the bottom edge: how much smaller the page would have to be set to fit (per cent). */
   shrink?: number;
@@ -495,7 +537,7 @@ export function designFeedback(report: DesignReport, o: { pictures: boolean; fin
     lines.push('Measured on the printed pages:');
     for (const p of report.problems.slice(0, 20)) lines.push(`- ${p.page ? `page ${p.page}: ` : ''}${p.words}`);
   }
-  const broken = report.problems.some((p) => p.kind !== 'small' && p.kind !== 'contrast') || (!!o.kind.pages && report.pages !== o.kind.pages);
+  const broken = report.problems.some((p) => p.kind !== 'contrast' && p.kind !== 'font') || (!!o.kind.pages && report.pages !== o.kind.pages);
   if (o.pictures) {
     lines.push(
       '',
@@ -535,7 +577,7 @@ export function designJudgeOnly(report: DesignReport, kind: DesignKindInfo): str
 export function designRewrite(report: DesignReport, o: { kind: DesignKindInfo; pictures: boolean; scores?: { layout: number; hierarchy: number; spacing: number; parts: number; colour: number } | null }): string {
   const lines = [`It printed as ${report.pages} ${report.pages === 1 ? 'page' : 'pages'}.${o.pictures ? ' The pages are attached as pictures, in order.' : ''}`];
   if (o.kind.pages && report.pages !== o.kind.pages) lines.push(`It must be exactly ${o.kind.pages} ${o.kind.pages === 1 ? 'page' : 'pages'}.`);
-  const measured = report.problems.filter((p) => p.kind !== 'small' && p.kind !== 'contrast');
+  const measured = report.problems.filter((p) => p.kind !== 'contrast' && p.kind !== 'font');
   if (measured.length) {
     lines.push('Measured on the printed pages:');
     for (const p of measured.slice(0, 20)) lines.push(`- ${p.page ? `page ${p.page}: ` : ''}${p.words}`);
@@ -621,6 +663,9 @@ export function readDesign(text: string): string | null {
 
 // ── The page the print window opens ──────────────────────────────────────────────────────────────────────────────────
 
+/** The design typefaces by file address: Geist (sans) and Source Serif 4 (serif), both variable. */
+export interface DesignFonts { sans?: string; serif?: string }
+
 export interface DesignPageInput {
   kind: DesignKindInfo;
   theme: DesignTheme;
@@ -634,8 +679,8 @@ export interface DesignPageInput {
   brandName: string;
   /** The footer's words for flow pages. */
   foot: string;
-  /** The app's own type, by file address (Inter and Source Serif), so the fallbacks are there on every PC. */
-  fonts?: { sans?: string; sansItalic?: string; serif?: string };
+  /** The design typefaces Ironleaf ships (Geist and Source Serif 4, resources/design-fonts), by file address. */
+  fonts?: DesignFonts;
   /** Blocks the layout leaves out are added at the end (keep), or are fine to leave out (shorten). */
   keepAll: boolean;
   /** How many blocks the AI was sent (blocksShown): one it never saw is added at the end without a word to it. */
@@ -646,49 +691,48 @@ export interface DesignPageInput {
   nonce: string;
 }
 
-const fontFace = (family: string, url: string | undefined, style = 'normal') => (url ? `@font-face{font-family:"${family}";src:url("${url.replace(/["\\]/g, '')}") format("woff2");font-weight:100 900;font-style:${style}}` : '');
+const fontFace = (family: string, url: string | undefined, weight = '100 900') => (url ? `@font-face{font-family:"${family}";src:url("${url.replace(/["\\]/g, '')}") format("woff2");font-weight:${weight};font-style:normal;font-display:block}` : '');
 
 /** A slide is read from across a room, and taken in at a glance: its parts set at slide size, not paper size (a bar
  *  chart's 8pt labels, a 9pt table and a 10pt caption read as tiny on a 16:9 slide, the most common mark lost on decks).
  *  Under :where() so they weigh no more than the parts' own rules, and a design's own CSS still wins. */
-const SLIDE_CSS = `section.page{justify-content:center;font-size:var(--fs-2);line-height:1.4}
-section.page>.nv-foot{position:absolute;left:16mm;right:16mm;bottom:5mm;margin:0;font-size:var(--fs-0)}
-:where(section.page) .kicker{font-size:var(--fs-1)}
-:where(section.page) .lead{font-size:var(--fs-3);line-height:1.4;max-width:220mm}
-:where(section.page) h3{font-size:var(--fs-3)}
-:where(section.page) table{font-size:var(--fs-2)}
-:where(section.page) th,:where(section.page) td{padding:2.2mm 3.2mm}
-:where(section.page) .caption{font-size:var(--fs-2)}
+const SLIDE_CSS = `section.page{justify-content:center;font-size:var(--fs-3);line-height:1.38}
+section.page>.nv-foot{position:absolute;left:16mm;right:16mm;bottom:6mm;margin:0;font-size:var(--fs-1)}
+:where(section.page) .kicker{font-size:var(--fs-3)}
+:where(section.page) .lead{font-size:var(--fs-4);line-height:1.35;max-width:220mm}
+:where(section.page) h3{font-size:var(--fs-4)}
+:where(section.page) table{font-size:var(--fs-3)}
+:where(section.page) th{font-size:var(--fs-3)}
+:where(section.page) th,:where(section.page) td{padding:2.2mm 4mm 2.2mm 0}
+:where(section.page) .caption{font-size:var(--fs-3)}
 :where(section.page) .figures{gap:var(--sp-6);align-items:start}
 :where(section.page) .figures b{font-size:var(--fs-8)}
-:where(section.page) .figures span{font-size:var(--fs-2);line-height:1.35;letter-spacing:0;text-transform:none}
-:where(section.page .figures:not(.on-accent):not(.on-dark):not(.quiet))>div{border-top:0.6mm solid var(--accent);padding-top:var(--sp-3)}
-:where(section.page .figures)>div.key{border-top-color:var(--highlight)}
-:where(section.page) .stat span{font-size:var(--fs-3)}
+:where(section.page) .figures span,:where(section.page) .figures small{font-size:var(--fs-3);line-height:1.35}
+:where(section.page) .stat span{font-size:var(--fs-4)}
 :where(section.page) .bars{gap:var(--sp-3)}
-:where(section.page) .bar{grid-template-columns:64mm 1fr auto;gap:var(--sp-4);font-size:var(--fs-2);line-height:1.25}
-:where(section.page) .bar::after{height:1.8em;border-radius:1.5mm}
-:where(section.page) .bar>b{font-family:var(--font-head);font-size:var(--fs-3)}
-:where(section.page) ol.steps>li{font-size:var(--fs-3);line-height:1.35;padding-left:13mm;min-height:9mm;margin-bottom:var(--sp-4)}
-:where(section.page) ol.steps>li::before{width:9mm;height:9mm;font:700 var(--fs-2)/9mm var(--font-head)}
-:where(section.page) .chips>span{font-size:var(--fs-1);padding:1.2mm 3.6mm}
+:where(section.page) .bar{grid-template-columns:64mm 1fr auto;gap:var(--sp-4);font-size:var(--fs-3);line-height:1.25}
+:where(section.page) .bar::after{height:1.4em}
+:where(section.page) .bar>b{font-family:var(--font-head);font-size:var(--fs-4)}
+:where(section.page) ol.steps>li{font-size:var(--fs-4);line-height:1.35;padding-left:12mm;margin-bottom:var(--sp-4)}
+:where(section.page) ol.steps>li::before{font-size:var(--fs-4)}
 :where(section.page) .panel{padding:var(--sp-5)}
-:where(section.page) .callout{font-size:var(--fs-4)}
-:where(section.page) .pull{font-size:var(--fs-6);max-width:230mm}`;
+:where(section.page) .callout{font-size:var(--fs-5)}
+:where(section.page) .pull p{font-size:var(--fs-6);max-width:230mm}
+:where(section.page) .pull cite{font-size:var(--fs-3)}`;
 
 function baseCss(d: DesignPageInput): string {
   const { w, h } = d.kind.page;
-  return `${fontFace('Inter', d.fonts?.sans)}${fontFace('Inter', d.fonts?.sansItalic, 'italic')}${fontFace('Source Serif 4', d.fonts?.serif)}
+  return `${fontFace('Geist', d.fonts?.sans)}${fontFace('Source Serif 4', d.fonts?.serif, '200 900')}
 ${rootCss(d.theme)}
 @page{size:${w}mm ${h}mm;margin:0}
-@page flow{size:${w}mm ${h}mm;margin:16mm 0 18mm;@bottom-left{content:"${esc(d.title).replace(/["\\]/g, '')}";font:8pt ${d.theme.body};color:#5A6067;padding-left:16mm}@bottom-right{content:counter(page) " of " counter(pages);font:8pt ${d.theme.body};color:#5A6067;padding-right:16mm}}
+@page flow{size:${w}mm ${h}mm;margin:16mm 0 18mm;@bottom-left{content:"${esc(d.title).replace(/["\\]/g, '')}";font:7.5pt ${d.theme.body};color:#5b616b;padding-left:16mm}@bottom-right{content:counter(page) " of " counter(pages);font:7.5pt ${d.theme.body};color:#5b616b;padding-right:16mm}}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{background:#e9ebee;color:var(--ink);font-family:var(--font-body);font-size:var(--fs-1);line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:optimizeLegibility;font-kerning:normal}
+body{background:#e9ebee;color:var(--ink);font-family:var(--font-body);font-size:var(--fs-1);line-height:1.474;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:optimizeLegibility;font-kerning:normal;font-optical-sizing:auto;font-variant-numeric:lining-nums;font-feature-settings:"kern"}
 @media print{body{background:#fff}}
 #doc{width:${w}mm;margin:0}
 section.page{width:${w}mm;height:${h}mm;position:relative;overflow:hidden;background:var(--paper);break-after:page;page-break-after:always;break-inside:avoid;display:flex;flex-direction:column}
-:where(section.page){padding:var(--sp-7)}
+:where(section.page){padding:var(--margin) var(--margin) 12mm}
 section.page>*{flex:none}
 section.page>.fill,.fill{flex:1 1 auto;min-height:0}
 section.page>.nv-foot{margin-top:auto}
@@ -717,61 +761,69 @@ section:last-child{break-after:auto;page-break-after:auto}
   #doc section.flow p{orphans:3;widows:3}
 }
 @media screen{section.page,section.flow{margin:0 0 6mm}}
-h1,h2,h3,h4,h5,h6{font-family:var(--font-head);line-height:1.15;overflow-wrap:break-word;break-after:avoid}
-h1{font-size:var(--fs-7);margin:0 0 var(--sp-3)}
-h2{font-size:var(--fs-4);margin:var(--sp-5) 0 var(--sp-2);color:var(--accent-strong)}
-h3{font-size:var(--fs-2);margin:var(--sp-4) 0 var(--sp-1)}
-h4,h5,h6{font-size:var(--fs-1);margin:var(--sp-3) 0 var(--sp-1)}
-p{margin:0 0 var(--sp-2);overflow-wrap:break-word;orphans:2;widows:2}
-ul,ol{margin:0 0 var(--sp-2);padding-left:5mm}
-li{margin:0 0 1.2mm;overflow-wrap:break-word}
-table{width:100%;border-collapse:collapse;font-size:9pt;margin:0 0 var(--sp-3)}
-th{background:var(--accent-strong);color:#fff;text-align:left;font-weight:700;padding:1.8mm 2.4mm;overflow-wrap:break-word;hyphens:manual}
-td{padding:1.8mm 2.4mm;vertical-align:top;border-bottom:.6pt solid var(--line);overflow-wrap:break-word;hyphens:manual;font-variant-numeric:tabular-nums}
-tbody tr:nth-child(even) td{background:var(--accent-1)}
+h1,h2,h3,h4,h5,h6{font-family:var(--font-head);font-weight:var(--head-weight);letter-spacing:var(--head-tracking);line-height:1.12;color:var(--ink);overflow-wrap:break-word;break-after:avoid;text-wrap:balance}
+h1{font-size:var(--fs-6);line-height:1.04;margin:0 0 var(--sp-3)}
+h2{font-size:var(--fs-4);line-height:1.2;margin:var(--sp-5) 0 var(--sp-2)}
+h3{font-size:var(--fs-2);line-height:1.25;margin:var(--sp-4) 0 var(--sp-1);letter-spacing:0}
+h4,h5,h6{font-size:var(--fs-1);margin:var(--sp-3) 0 var(--sp-1);letter-spacing:0}
+p{margin:0 0 var(--sp-2);overflow-wrap:break-word;orphans:2;widows:2;text-wrap:pretty}
+ul,ol{margin:0 0 var(--sp-2);padding-left:4.5mm}
+li{margin:0 0 1.2mm;overflow-wrap:break-word;text-wrap:pretty}
+li::marker{color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:var(--fs-1);line-height:1.35;margin:0 0 var(--sp-3);font-variant-numeric:tabular-nums lining-nums}
+th{font-family:var(--font-label);font-size:var(--fs-0);font-weight:600;color:var(--muted);text-align:left;vertical-align:bottom;padding:0 3mm 1.6mm 0;border-bottom:.75pt solid var(--ink);overflow-wrap:break-word;hyphens:manual}
+td{padding:1.7mm 3mm 1.7mm 0;vertical-align:top;border-bottom:.4pt solid var(--line);overflow-wrap:break-word;hyphens:manual}
+th:last-child,td:last-child{padding-right:0}
+:is(td,th).nv-num{text-align:right;white-space:nowrap}
+:is(td,th).nv-num+:is(td,th){padding-left:3mm}
 tr{break-inside:avoid}
-blockquote{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-4);border-left:2pt solid var(--accent);color:var(--ink)}
-.note{background:var(--accent-1);border-radius:var(--r-1);padding:3mm 4mm;font-size:9pt;margin:0 0 var(--sp-2)}
+blockquote{margin:0 0 var(--sp-3);padding:0 0 0 var(--sp-4);border-left:.75pt solid var(--line);color:var(--ink)}
+.note{background:var(--soft);border-radius:var(--r-1);padding:3mm 4mm;font-size:var(--fs-1);margin:0 0 var(--sp-2)}
 .note p:last-child{margin:0}
 figure{margin:0 0 var(--sp-3)}
 .nv-b img{display:block;max-width:100%;height:auto;max-height:160mm;object-fit:contain}
-pre{background:var(--soft);padding:2.4mm 3mm;font-size:8.4pt;line-height:1.35;margin:0 0 var(--sp-2);white-space:pre-wrap;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:2.4mm 3mm;font-size:8pt;line-height:1.35;margin:0 0 var(--sp-2);white-space:pre-wrap;overflow-wrap:anywhere}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 p code{background:var(--soft);padding:0 .8mm;font-size:.92em}
 mark{background:var(--accent-2);color:inherit;padding:0 .6mm}
 a{color:inherit}
-hr{border:0;border-top:.6pt solid var(--line);margin:var(--sp-3) 0}
-.mrow{display:grid;grid-template-columns:24mm 1fr;gap:.8mm 3mm;font-size:9.4pt}
+hr{border:0;border-top:.4pt solid var(--line);margin:var(--sp-3) 0}
+.mrow{display:grid;grid-template-columns:24mm 1fr;gap:.8mm 3mm;font-size:var(--fs-1)}
 .mrow dt{color:var(--muted)}.mrow dd{margin:0}
 .band{display:grid;grid-template-columns:repeat(var(--n,4),1fr);background:var(--dark);color:var(--on-dark)}
-.band div{padding:2.8mm 4mm}.band b{display:block;font-size:var(--fs-3)}.band span{font-size:8pt;opacity:.8}
-.kicker{font-family:var(--font-head);font-size:var(--fs-0);font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent-strong);margin:0 0 var(--sp-2)}
-.display{font-family:var(--font-head);font-size:var(--fs-9);line-height:1;letter-spacing:-.02em;font-weight:var(--display-weight,800);margin:0 0 var(--sp-4)}
-.lead{font-size:var(--fs-2);line-height:1.45;color:var(--ink);margin:0 0 var(--sp-3);max-width:150mm}
+.band div{padding:2.8mm 4mm}.band b{display:block;font-size:var(--fs-3)}.band span{font-size:var(--fs-0);opacity:.8}
+.kicker{font-family:var(--font-label);font-size:var(--fs-0);font-weight:600;letter-spacing:.01em;color:var(--muted);margin:0 0 var(--sp-2);line-height:1.3}
+.display{font-family:var(--font-head);font-size:var(--fs-8);line-height:.95;letter-spacing:var(--display-tracking);font-weight:var(--display-weight);margin:0 0 var(--sp-4);text-wrap:balance}
+.lead{font-size:var(--fs-3);line-height:1.36;color:var(--ink);margin:0 0 var(--sp-3);max-width:130mm;text-wrap:pretty}
 .muted{color:var(--muted)}
-.rule{width:14mm;height:1.6mm;background:var(--accent);border:0;margin:0 0 var(--sp-4)}
-.figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(30mm,1fr));gap:var(--sp-4);align-items:end}
-.figures>div{min-width:0}
-.figures b{display:block;white-space:nowrap;font-family:var(--font-head);font-size:var(--fs-6);line-height:1.02;font-weight:800;letter-spacing:-.01em;color:var(--accent-strong);font-variant-numeric:tabular-nums;overflow-wrap:break-word}
-.figures span{display:block;margin-top:var(--sp-1);font-size:var(--fs-0);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.rule{width:14mm;height:.9mm;background:var(--accent);border:0;margin:0 0 var(--sp-4)}
+.figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(30mm,1fr));gap:var(--sp-5);align-items:start}
+.figures>div{min-width:0;border-top:.75pt solid var(--accent);padding-top:var(--sp-2)}
+.figures b{display:block;white-space:nowrap;font-family:var(--font-head);font-size:var(--fs-6);line-height:1;font-weight:var(--display-weight);letter-spacing:var(--head-tracking);color:var(--ink);font-variant-numeric:tabular-nums lining-nums}
+.figures span{display:block;margin-top:var(--sp-1);font-family:var(--font-label);font-size:var(--fs-0);font-weight:600;color:var(--muted);line-height:1.3}
+.figures small{display:block;margin-top:.6mm;font-size:var(--fs-0);color:var(--muted);line-height:1.3}
 .figures.on-accent,.figures.on-dark,.figures.quiet{padding:var(--sp-5) var(--sp-5)}
-.figures.on-accent{background:var(--accent)}.figures.on-accent b,.figures.on-accent span{color:var(--on-accent)}.figures.on-accent span{opacity:.85}
-.figures.on-dark{background:var(--dark)}.figures.on-dark b{color:var(--on-dark)}.figures.on-dark span{color:var(--on-dark);opacity:.75}
-.figures.quiet{background:var(--accent-1);border-radius:var(--r-2)}
-.panel{background:var(--accent-1);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-4)}
-.panel.strong{background:var(--accent);color:var(--on-accent)}.panel.strong h2,.panel.strong h3,.panel.strong .kicker{color:var(--on-accent)}
-.panel.dark{background:var(--dark);color:var(--on-dark)}.panel.dark h2,.panel.dark h3,.panel.dark .kicker{color:var(--on-dark)}
+.figures.on-accent>div,.figures.on-dark>div{border-top-color:currentColor}
+.figures.on-accent{background:var(--accent);color:var(--on-accent)}.figures.on-accent :is(b,span,small){color:var(--on-accent)}
+.figures.on-dark{background:var(--dark);color:var(--on-dark)}.figures.on-dark :is(b,span,small){color:var(--on-dark)}
+.figures.quiet{background:var(--soft)}
+.panel{background:var(--soft);border-radius:var(--r-1);padding:var(--sp-5)}
+.panel.strong{background:var(--accent);color:var(--on-accent)}.panel.strong :is(h2,h3,.kicker,p,li){color:var(--on-accent)}
+.panel.dark{background:var(--dark);color:var(--on-dark)}.panel.dark :is(h2,h3,.kicker,p,li){color:var(--on-dark)}
 .panel>:last-child{margin-bottom:0}
-.callout{position:relative;padding:var(--sp-4) 0 0;font-family:var(--font-head);font-size:var(--fs-3);line-height:1.3;font-weight:600;color:var(--ink);margin:0 0 var(--sp-4)}
-.callout::before{content:"";position:absolute;left:0;top:0;width:12mm;height:1.2mm;background:var(--accent)}
-.pull{font-family:var(--font-head);font-size:var(--fs-5);line-height:1.2;font-weight:600;letter-spacing:-.01em;color:var(--accent-strong);margin:0 0 var(--sp-4);max-width:150mm}
-.pull::before{content:"“";display:block;font-size:var(--fs-8);line-height:.6;height:7mm;color:var(--accent)}
-.stat b{display:block;font-family:var(--font-head);font-size:var(--fs-10);line-height:.95;font-weight:800;letter-spacing:-.03em;color:var(--accent-strong);white-space:nowrap;font-variant-numeric:tabular-nums}
+.callout{position:relative;padding:var(--sp-4) 0 0;font-family:var(--font-head);font-size:var(--fs-4);line-height:1.28;font-weight:var(--head-weight);letter-spacing:var(--head-tracking);color:var(--ink);margin:0 0 var(--sp-4);text-wrap:balance}
+.callout::before{content:"";position:absolute;left:0;top:0;width:12mm;height:.9mm;background:var(--accent)}
+.pull{position:relative;margin:0 0 var(--sp-4);padding:var(--sp-4) 0 0;border:0;max-width:130mm}
+.pull::before{content:"";position:absolute;left:0;top:0;width:12mm;height:.9mm;background:var(--accent)}
+.pull,.pull p{font-family:var(--font-serif);font-size:20pt;line-height:1.24;font-weight:400;letter-spacing:-.01em;color:var(--ink);text-wrap:balance}
+.pull p{margin:0}
+.pull cite{display:block;margin-top:var(--sp-3);font-family:var(--font-label);font-size:var(--fs-0);font-weight:600;font-style:normal;color:var(--muted);letter-spacing:0}
+.stat b{display:block;font-family:var(--font-head);font-size:var(--fs-10);line-height:.92;font-weight:var(--display-weight);letter-spacing:var(--display-tracking);color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
 .stat span{display:block;margin-top:var(--sp-2);font-size:var(--fs-1);color:var(--muted)}
-.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--sp-5);row-gap:var(--sp-5)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gutter);row-gap:var(--sp-5)}
 .span-3{grid-column:span 3}.span-4{grid-column:span 4}.span-5{grid-column:span 5}.span-6{grid-column:span 6}.span-7{grid-column:span 7}.span-8{grid-column:span 8}.span-9{grid-column:span 9}.span-12{grid-column:span 12}
 .grid>*{min-width:0}
-.bleed{margin-left:calc(-1 * var(--sp-7));margin-right:calc(-1 * var(--sp-7));padding-left:var(--sp-7);padding-right:var(--sp-7)}
+.bleed{margin-left:calc(-1 * var(--margin));margin-right:calc(-1 * var(--margin));padding-left:var(--margin);padding-right:var(--margin)}
 .caption{font-size:var(--fs-0);color:var(--muted);margin:var(--sp-1) 0 0;line-height:1.4}
 .callout>:last-child{margin-bottom:0}
 .cols-2,.cols-3,.cols-2-1,.cols-1-2{display:grid;gap:var(--sp-5)}
@@ -779,21 +831,28 @@ hr{border:0;border-top:.6pt solid var(--line);margin:var(--sp-3) 0}
 .cols-2>*,.cols-3>*,.cols-2-1>*,.cols-1-2>*{min-width:0}
 .stack{display:flex;flex-direction:column;gap:var(--sp-4)}.stack>*{margin-bottom:0}
 ol.steps{list-style:none;counter-reset:st;padding:0;margin:0 0 var(--sp-3)}
-ol.steps>li{counter-increment:st;position:relative;padding:0 0 0 10mm;margin:0 0 var(--sp-3);min-height:7mm}
-ol.steps>li::before{content:counter(st);position:absolute;left:0;top:-.4mm;width:7mm;height:7mm;border-radius:50%;background:var(--accent);color:var(--on-accent);font:700 var(--fs-0)/7mm var(--font-head);text-align:center}
+ol.steps>li{counter-increment:st;position:relative;padding:0 0 0 8mm;margin:0 0 var(--sp-3)}
+ol.steps>li::before{content:counter(st);position:absolute;left:0;top:0;font-family:var(--font-head);font-weight:var(--head-weight);font-size:var(--fs-2);line-height:inherit;color:var(--accent-strong);font-variant-numeric:lining-nums}
 .bars{display:flex;flex-direction:column;gap:var(--sp-2)}
-.bar{display:grid;grid-template-columns:34mm 1fr auto;align-items:center;gap:var(--sp-2);font-size:var(--fs-0)}
-.bar::after{content:"";grid-column:2;grid-row:1;height:4mm;border-radius:1mm;background:linear-gradient(90deg,var(--accent) calc(var(--v,0)*100%),var(--accent-1) 0)}
-.bar.hi::after{background:linear-gradient(90deg,var(--highlight) calc(var(--v,0)*100%),var(--accent-1) 0)}
-.bar>span{grid-column:1;grid-row:1;color:var(--ink)}.bar>b{grid-column:3;grid-row:1;font-variant-numeric:tabular-nums}
-.chips{display:flex;flex-wrap:wrap;gap:var(--sp-1)}.chips>span{background:var(--accent-1);color:var(--accent-strong);border-radius:99mm;padding:.8mm 3mm;font-size:var(--fs-0);font-weight:600}
+.bar{display:grid;grid-template-columns:34mm 1fr auto;align-items:center;gap:var(--sp-3);font-size:var(--fs-1)}
+.bar::after{content:"";grid-column:2;grid-row:1;height:3mm;background:linear-gradient(90deg,var(--accent) calc(var(--v,0)*100%),var(--hair) 0)}
+.bar.hi::after{background:linear-gradient(90deg,var(--highlight) calc(var(--v,0)*100%),var(--hair) 0)}
+.bar>span{grid-column:1;grid-row:1;color:var(--ink)}.bar>b{grid-column:3;grid-row:1;font-variant-numeric:tabular-nums;font-weight:600}
+dl.kv{display:grid;grid-template-columns:auto 1fr;margin:0;border-top:.75pt solid var(--ink)}
+dl.kv>div{display:contents}
+dl.kv dt,dl.kv dd{padding:1.7mm 0;border-bottom:.4pt solid var(--line);margin:0}
+dl.kv dt{font-family:var(--font-label);font-size:var(--fs-0);font-weight:600;color:var(--muted);padding-right:var(--sp-5);line-height:1.9}
+ol.timeline{list-style:none;padding:0;margin:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--gutter);border-top:.75pt solid var(--ink)}
+ol.timeline>li{padding-top:var(--sp-2);margin:0}
+ol.timeline>li>b{display:block;font-family:var(--font-label);font-size:var(--fs-0);font-weight:600;color:var(--accent-strong);margin-bottom:var(--sp-1)}
 .nv-b>:first-child{margin-top:0}.nv-b>:last-child{margin-bottom:0}
-.nv-foot{display:flex;justify-content:space-between;gap:var(--sp-3);font-size:var(--fs-0);color:var(--muted);border-top:.6pt solid var(--line);padding-top:var(--sp-1);align-self:end}
+.nv-foot{display:flex;justify-content:space-between;align-items:baseline;gap:var(--sp-3);align-self:stretch;font-family:var(--font-label);font-size:var(--fs-0);color:var(--muted);border-top:.4pt solid var(--line);padding-top:var(--sp-2);font-variant-numeric:tabular-nums lining-nums;line-height:1.3}
 nv-logo,.nv-logo{display:inline-block}
-.nv-logo{height:14mm;width:auto;max-width:90mm;object-fit:contain}
-.nv-logo-name{font-family:var(--font-head);font-weight:700;font-size:var(--fs-3)}
+.nv-logo{height:12mm;width:auto;max-width:80mm;object-fit:contain}
+.nv-logo-name{font-family:var(--font-head);font-weight:var(--head-weight);font-size:var(--fs-2);letter-spacing:var(--head-tracking)}
 .nv-rest h2:first-child{margin-top:0}
 svg{max-width:100%;overflow:visible}
+${TEMPLATE_CSS}
 ${d.kind.id === 'slides' ? SLIDE_CSS : ''}
 `;
 }
@@ -809,7 +868,7 @@ var D=JSON.parse(document.getElementById('nv-data').textContent);
 var MM=96/25.4;
 var TAGS={section:1,div:1,span:1,p:1,h1:1,h2:1,h3:1,h4:1,h5:1,h6:1,ul:1,ol:1,li:1,table:1,thead:1,tbody:1,tfoot:1,tr:1,th:1,td:1,colgroup:1,col:1,caption:1,strong:1,b:1,em:1,i:1,u:1,s:1,small:1,sup:1,sub:1,br:1,hr:1,blockquote:1,figure:1,figcaption:1,header:1,footer:1,aside:1,article:1,main:1,dl:1,dt:1,dd:1,mark:1,q:1,cite:1,abbr:1,time:1,'nv-block':1,'nv-logo':1,'nv-page-number':1};
 var SVG={svg:1,g:1,path:1,rect:1,circle:1,ellipse:1,line:1,polyline:1,polygon:1,text:1,tspan:1,defs:1,lineargradient:1,radialgradient:1,stop:1,clippath:1,title:1,desc:1};
-var ATTR={'class':1,style:1,colspan:1,rowspan:1,ref:1,role:1,lang:1,dir:1,id:1,
+var ATTR={'class':1,style:1,colspan:1,rowspan:1,ref:1,role:1,lang:1,dir:1,id:1,'data-fit':1,'data-sizes':1,'data-grow-max':1,'data-head':1,'data-side':1,
 viewbox:1,width:1,height:1,x:1,y:1,x1:1,y1:1,x2:1,y2:1,cx:1,cy:1,r:1,rx:1,ry:1,d:1,points:1,fill:1,stroke:1,'stroke-width':1,'stroke-linecap':1,'stroke-linejoin':1,'stroke-dasharray':1,opacity:1,'fill-opacity':1,'stroke-opacity':1,transform:1,'text-anchor':1,'dominant-baseline':1,'font-size':1,'font-weight':1,'font-family':1,'letter-spacing':1,offset:1,'stop-color':1,'stop-opacity':1,gradienttransform:1,gradientunits:1,preserveaspectratio:1,'clip-path':1,dx:1,dy:1,'fill-rule':1,'clip-rule':1,xmlns:1};
 function cleanCss(s){return String(s||'').replace(/url\s*\(\s*(?!['"]?#[\w-]+['"]?\s*\))[^)]*\)/gi,'none').replace(/@(import|font-face|page|namespace)\b[^;{]*(;|\{[^{}]*(\{[^{}]*\}[^{}]*)*\})/gi,'').replace(/(image-set|src|expression|element)\s*\(/gi,'none(').replace(/position\s*:\s*fixed/gi,'position:absolute');}
 function clean(node){
@@ -863,7 +922,51 @@ Array.prototype.slice.call(root.querySelectorAll('nv-logo')).forEach(function(el
   var out;if(src){out=document.createElement('img');out.className='nv-logo';out.src=src;out.alt=D.brand||'Logo';}else if(D.brand){out=document.createElement('span');out.className='nv-logo-name';out.textContent=D.brand;}else{el.remove();return;}
   var st=el.getAttribute('style');if(st)out.setAttribute('style',st);el.replaceWith(out);
 });
-function settle(){var imgs=Array.prototype.slice.call(document.images);return Promise.all([document.fonts?document.fonts.ready:null].concat(imgs.map(function(i){return i.complete?null:new Promise(function(r){i.onload=i.onerror=r;});})));}
+function settle(){var imgs=Array.prototype.slice.call(document.images);var loads=(D.faces||[]).map(function(f){return document.fonts.load('600 16px "'+f+'"').catch(function(){});});return Promise.all(loads).then(function(){return Promise.all([document.fonts?document.fonts.ready:null].concat(imgs.map(function(i){return i.complete?null:new Promise(function(r){i.onload=i.onerror=r;});})));});}
+/** Whether a typeface is on this PC or loaded by the page: text set in it measures differently from the generic faces. */
+function fontThere(name){var c=document.createElement('canvas').getContext('2d');var t='Hamburgefonstiv 0123456789 QWxyz';return ['monospace','serif','sans-serif'].some(function(g){c.font='40px '+g;var a=c.measureText(t).width;c.font='40px "'+name+'",'+g;return Math.abs(c.measureText(t).width-a)>0.5;});}
+var fontNotes=[];
+/** A kit's typeface this PC lacks is dropped for the pairing (and said, once); a shipped face that did not load is said. */
+function checkFonts(){var de=document.documentElement,cs=getComputedStyle(de);var miss=(D.kitFonts||[]).filter(function(n){return !fontThere(n);});
+  if(miss.length){['--font-head','--font-body'].forEach(function(k){var v=cs.getPropertyValue(k).trim();miss.forEach(function(n){v=v.split('"'+n+'",').join('');});de.style.setProperty(k,v);});fontNotes.push('the brand kit’s '+(miss.length===1?'font “'+miss[0]+'” is':'fonts “'+miss.join('”, “')+'” are')+' not on this PC: the design uses Ironleaf’s pairing instead');}
+  (D.faces||[]).forEach(function(f){if(!fontThere(f))fontNotes.push('the '+f+' typeface did not load: a system face stands in');});}
+/** Numbers in a table column sit to the right, tabular, with their heading (a column mostly of figures). */
+var NUM=/^[−\-–+±~≈]?\s*[$€£¥]?\s*\d[\d.,]*\s*(%|pts?|k|m|bn|x|×|h|hrs?|days?|weeks?)?$/i;
+function alignNumbers(){Array.prototype.slice.call(root.querySelectorAll('table')).forEach(function(t){var rows=Array.prototype.slice.call(t.rows),cols={};
+  rows.forEach(function(r){Array.prototype.slice.call(r.cells).forEach(function(c,i){if(c.localName!=='td')return;var x=(c.textContent||'').trim();if(!x)return;var k=cols[i]||(cols[i]={n:0,all:0});k.all++;if(NUM.test(x))k.n++;});});
+  rows.forEach(function(r){Array.prototype.slice.call(r.cells).forEach(function(c,i){var k=cols[i];if(i>0&&k&&k.all&&k.n/k.all>=0.6)c.classList.add('nv-num');});});});}
+/** Lines an element's words take. */
+function linesOf(el){var cs=getComputedStyle(el);var lh=parseFloat(cs.lineHeight);if(!lh)lh=parseFloat(cs.fontSize)*1.2;return Math.round(el.getBoundingClientRect().height/lh);}
+/** A heading with data-fit="N" and data-sizes="pt,pt,…" is set at the first size whose lines are N or fewer. */
+function fitLines(){Array.prototype.slice.call(root.querySelectorAll('[data-fit]')).forEach(function(el){var max=Number(el.getAttribute('data-fit'))||3;var sizes=String(el.getAttribute('data-sizes')||'').split(',').map(Number).filter(function(x){return x>0;});var fit=null;for(var i=0;i<sizes.length;i++){el.style.fontSize=sizes[i]+'pt';if(linesOf(el)<=max){if(fit===null)fit=sizes[i];if(!widowed(el)){fit=sizes[i];break;}}}if(fit!==null)el.style.fontSize=fit+'pt';});}
+/** The last word of a heading alone on its line (a widow): the element, else null. */
+function widowed(el){var w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),last=null,n;while((n=w.nextNode()))if(n.textContent.trim())last=n;if(!last)return false;var tx=last.textContent.replace(/\s+$/,'');var sp=tx.lastIndexOf(' ');if(sp<0||linesOf(el)<2)return false;var rg=document.createRange();rg.setStart(last,sp+1);rg.setEnd(last,tx.length);var a=rg.getClientRects()[0];rg.setStart(last,Math.max(0,sp-1));rg.setEnd(last,sp);var b=rg.getClientRects()[0];return !!(a&&b&&a.top-b.top>2);}
+/** A fixed template page (class t-fixed) takes up its room: its spacing (and, a little, its display type) grows until the
+ *  content meets the footer, or shrinks when it runs over. One deliberate rhythm, never a hole at the foot. */
+function tGrow(){Array.prototype.slice.call(root.querySelectorAll('section.page.t-fixed')).forEach(function(sec){
+  var foot=sec.querySelector(':scope>.nv-foot');var kids=Array.prototype.slice.call(sec.children).filter(function(k){return k!==foot&&getComputedStyle(k).position!=='absolute';});if(!kids.length)return;
+  function limit(){var r=sec.getBoundingClientRect();return foot?foot.getBoundingClientRect().top-(D.page.w>D.page.h?3:5)*MM:r.bottom-8*MM;}
+  // How far the content reaches: its words, pictures and rules (a box stretched to fill the page is not content).
+  function bottom(){var b=0;kids.forEach(function(k){var all=k.querySelectorAll('*');if(!all.length&&words(k))b=Math.max(b,k.getBoundingClientRect().bottom);for(var i=0;i<all.length;i++){var e=all[i];if(e.closest('svg')&&e.localName!=='svg')continue;var q=e.getBoundingClientRect();if(!q.height)continue;if(e.children.length&&!ownText(e)&&e.localName!=='svg'&&!parseFloat(getComputedStyle(e).borderBottomWidth))continue;b=Math.max(b,q.bottom);}});return b;}
+  function set(g){sec.style.setProperty('--g',g.toFixed(3));}
+  var heads=Array.prototype.slice.call(sec.querySelectorAll('[data-sizes]')).map(function(el){return {el:el,base:parseFloat(el.style.fontSize)||parseFloat(getComputedStyle(el).fontSize)*0.75,max:Number(el.getAttribute('data-fit'))||3};});
+  function setT(t){sec.style.setProperty('--gt',t.toFixed(3));sec.style.setProperty('--gb',(1+(t-1)*0.45).toFixed(3));heads.forEach(function(h){var pt=Math.min(104,h.base*t);h.el.style.fontSize=pt.toFixed(1)+'pt';for(var i=0;i<12&&(linesOf(h.el)>h.max||widowed(h.el))&&pt>h.base;i++){pt=Math.max(h.base,pt*0.94);h.el.style.fontSize=pt.toFixed(1)+'pt';}});}
+  function inside(k){var kb=k.getBoundingClientRect().bottom+2;return Array.prototype.every.call(k.children,function(c){return c.getBoundingClientRect().bottom<=kb;});}
+  // A big number never runs out of its column into the one beside it.
+  function narrow(){return Array.prototype.every.call(sec.querySelectorAll('.t-hero-v,.t-fig-v,.t-s-big,.t-display,.t-h1'),function(el){var p=el.parentElement.getBoundingClientRect(),q=el.getBoundingClientRect();return q.right<=p.right+2&&el.scrollWidth<=Math.max(el.clientWidth,q.width)+2;});}
+  function fits(){return bottom()<=limit()+0.5&&kids.every(inside)&&narrow();}
+  function search(){var lo=0.7,hi=Number(sec.getAttribute('data-grow-max'))||1.9;set(1);
+    if(!fits()){hi=1;}else{lo=1;}
+    for(var i=0;i<9;i++){var mid=(lo+hi)/2;set(mid);if(fits())lo=mid;else hi=mid;}
+    set(lo);return fits();}
+  // Still too full at the tightest spacing: its display type steps down its own sizes (data-sizes) and it tries again.
+  var ok=search();
+  for(var step=0;step<3&&!ok;step++){var smaller=false;heads.forEach(function(h){var list=String(h.el.getAttribute('data-sizes')).split(',').map(Number);var now=parseFloat(h.el.style.fontSize)||list[0];var next=list.filter(function(x){return x<now-0.1;})[0];if(next){h.el.style.fontSize=next+'pt';h.base=next;smaller=true;}});if(!smaller)break;ok=search();}
+  // Room to spare even with generous spacing (a short note on a fixed page): the type grows too, the display a step
+  // and the reading text a little, until the page is full; one deliberate scale, never a hole at the foot.
+  if(ok){var room=limit()-bottom(),pageH=sec.getBoundingClientRect().height;var best=1;
+    if(room>pageH*0.04){for(var t=1.08;t<=(D.page.w>D.page.h?1.7:1.6)+0.001;t+=0.08){setT(t);if(search())best=t;else break;}setT(best);search();}}
+  });}
 function words(el){return (el.textContent||'').replace(/\s+/g,' ').trim().slice(0,50);}
 /** Whether an element holds words of its own (a text node of its own, not only in its children). */
 function ownText(el){for(var c=el.firstChild;c;c=c.nextSibling)if(c.nodeType===3&&c.textContent.trim())return true;return false;}
@@ -932,7 +1035,10 @@ function grow(){
     unset();
   });
 }
-function fitFigures(){Array.prototype.slice.call(root.querySelectorAll('.figures b, .stat b')).forEach(function(b){var size=parseFloat(getComputedStyle(b).fontSize);var room=b.parentElement?b.parentElement.clientWidth:0;for(var i=0;i<30&&room>0&&b.scrollWidth>room+1&&size>13.3;i++){size*=0.92;b.style.fontSize=size+'px';}});}
+function fitOne(b){var size=parseFloat(getComputedStyle(b).fontSize);var room=b.parentElement?b.parentElement.clientWidth:0;for(var i=0;i<30&&room>0&&b.scrollWidth>room+1&&size>13.3;i++){size*=0.92;b.style.fontSize=size+'px';}return size;}
+/** A big number too wide for its box is set smaller; the figures of one band share one size (the smallest needed). */
+function fitFigures(){Array.prototype.slice.call(root.querySelectorAll('.figures, .t-figs')).forEach(function(band){var bs=Array.prototype.slice.call(band.querySelectorAll(':scope>div>b, :scope>div>.t-fig-v'));if(!bs.length)return;var sizes=bs.map(fitOne);var least=Math.min.apply(null,sizes);bs.forEach(function(b){b.style.fontSize=least+'px';});});
+  Array.prototype.slice.call(root.querySelectorAll('.stat b, .t-hero-v')).forEach(fitOne);}
 var evidenceMoved=0,evidenceSplit=0;
 // Plain, short report pages with the same running footer can share a reading grid.
 // The open, specially laid out pages and any different footer retain their composition.
@@ -978,7 +1084,8 @@ function paginateEvidence(){
   if(!D.evidence)return;
   const merged=joinSparseEvidence();
   const headingTags='h2,h3,h4,h5,h6';
-  for(const [flowIndex,flow] of Array.from(root.querySelectorAll(':scope > section.flow.evidence')).entries()){
+  for(const [flowIndex,flow] of Array.from(root.querySelectorAll(':scope > section.flow.evidence, :scope > section.flow.t-flow')).entries()){
+    const tpl=flow.classList.contains('t-flow');
     const children=[];
     for(const node of flow.childNodes){
       if(node.nodeType===1)children.push(node);
@@ -992,23 +1099,33 @@ function paginateEvidence(){
     const fits=body=>body.scrollHeight<=body.clientHeight+1;
     function nextPage(){
       const page=document.createElement('section');
-      page.className='page nv-evidence';
+      page.className=tpl?'page nv-evidence t-page t-body-page':'page nv-evidence';
       page.dataset.nvWordFlow=String(flowIndex);
       const head=document.createElement('header');
-      head.className='nv-evidence-head';
-      const label=document.createElement('p');
-      label.textContent=merged.has(flow)?'Continued':'Supporting evidence';
-      const title=document.createElement('h1');
-      title.textContent=D.title;
-      head.append(label,title);
+      if(tpl){
+        // A template's body page: a quiet running head (the document and its maker), then the reading column.
+        head.className='t-run';
+        const left=document.createElement('span');
+        left.textContent=flow.dataset.head||D.title;
+        const right=document.createElement('span');
+        right.textContent=flow.dataset.side||'';
+        head.append(left,right);
+      }else{
+        head.className='nv-evidence-head';
+        const label=document.createElement('p');
+        label.textContent=merged.has(flow)?'Continued':'Supporting evidence';
+        const title=document.createElement('h1');
+        title.textContent=D.title;
+        head.append(label,title);
+      }
       const body=document.createElement('div');
-      body.className='fill nv-evidence-body';
+      body.className=tpl?'fill nv-evidence-body t-body':'fill nv-evidence-body';
       let foot=merged.get(flow)?.cloneNode(true);
       if(!foot){
         foot=document.createElement('footer');
         foot.className='nv-foot';
         const end=document.createElement('span');
-        end.textContent=D.foot;
+        end.textContent=D.foot||(tpl?D.title:'');
         foot.append(end,document.createElement('nv-page-number'));
       }
       page.append(head,body,foot);
@@ -1022,13 +1139,20 @@ function paginateEvidence(){
       while(index<children.length){
         const unit=children[index++];
         units.push(unit);
-        if(!unit.matches(headingTags)&&!unit.matches('.nv-b:has(> :is('+headingTags+'):only-child)'))break;
+        if(!unit.matches(headingTags)&&!unit.matches('.t-open,.t-keep,.nv-b:has(> :is('+headingTags+'):only-child)'))break;
       }
       const last=units[units.length-1];
       const table=last.matches('table')?last:last.matches('.nv-b:has(> table:only-child)')?last.firstElementChild:null;
-      const alreadyOnPage=body.childElementCount;
+      let alreadyOnPage=body.childElementCount;
+      // A section opener starts a fresh page when little of this one is left (or when it asks to).
+      if(tpl&&alreadyOnPage&&units[0].matches('.t-open, .t-close')){
+        const used=body.lastElementChild.getBoundingClientRect().bottom-body.getBoundingClientRect().top;
+        if(units[0].matches('.t-break')||body.clientHeight-used<body.clientHeight*(units[0].matches('.t-close')?0.22:0.3)){body=nextPage();alreadyOnPage=0;}
+      }
       body.append(...units);
       if(fits(body))continue;
+      // A section that just misses closes up its space above before it moves to a page of its own.
+      if(tpl&&alreadyOnPage&&units[0].matches('.t-open,.t-close')){units[0].style.marginTop='7mm';if(fits(body))continue;units[0].style.marginTop='';}
       if(alreadyOnPage){
         body=nextPage();
         evidenceMoved+=units.length;
@@ -1109,6 +1233,13 @@ var NARROW=D.page.w>D.page.h?15:22;
 function pickLogos(){var waits=[];Array.prototype.slice.call(root.querySelectorAll('img.nv-logo')).forEach(function(img){var bg=behind(img.parentElement);if(!bg)return;var dark=lum(bg)<0.35;var want=dark?(D.logos.onDark||''):(D.logos.primary||'');if(want&&img.getAttribute('src')!==want){img.src=want;if(img.decode)waits.push(img.decode().catch(function(){}));}});return Promise.all(waits);}
 /** Words that don't read on their background are set in ink or white, whichever reads, and named. */
 function fixContrast(problems,pageOf){var fixed={};Array.prototype.slice.call(root.querySelectorAll('*')).forEach(function(e){if(e.closest('svg')||!words(e))return;var own=false;for(var c=e.firstChild;c;c=c.nextSibling)if(c.nodeType===3&&c.textContent.trim()){own=true;break;}if(!own)return;var cs=getComputedStyle(e);var fg=rgba(cs.color);var bg=behind(e);if(!fg||!bg)return;var size=parseFloat(cs.fontSize);var big=size>=24||(size>=18.6&&Number(cs.fontWeight)>=600);var need=big?3:4.5;if(ratio(fg,bg)>=need)return;var to=ratio(INK,bg)>=ratio(WHITE,bg)?'#101820':'#ffffff';e.style.setProperty('color',to,'important');var p=pageOf(e);var k=p+':'+words(e).slice(0,20);if(!fixed[k]){fixed[k]=1;problems.push({page:p,kind:'contrast',words:'words that did not read on their background ("'+words(e)+'"): set in '+(to==='#ffffff'?'white':'ink')+' for now'});}});}
+/** The smallest type for this kind (A4 7.5pt; a slide 14pt but its footer), and how near the trim words may sit. */
+var MIN_PT=D.page.w>D.page.h?14:7.5,TRIM=4*MM;
+var ACCENTS=(D.accents||[]).map(function(h){var x=parseInt(h.slice(1),16);return 'rgb('+(x>>16&255)+', '+(x>>8&255)+', '+(x&255)+')';});
+/** Words on a painted box (a band, a panel): their colour is that box's business, not the page's accent count. */
+function behindPainted(el){for(var e=el;e&&e!==root;e=e.parentElement){if(e.matches('section'))return false;var c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0.5)return true;}return false;}
+/** A cover, title or display page: its open space is the design. */
+function isCover(sec,si,secs){return sec.matches('.t-cover,.t-title,.t-poster,.t-statement')||!!sec.querySelector('.display')||(D.page.w>D.page.h&&!D.template&&(si===0||si===secs.length-1));}
 function measure(pass){
   pass=pass||0;
   var problems=[],boxes=[],pageHeadings=[],pages=0,zoomed=false;var pageH=D.page.h*MM;
@@ -1143,10 +1274,34 @@ function measure(pass){
         if(ownText(e)&&words(e)&&spillSaid<3){var rg=document.createRange();rg.selectNodeContents(e);var lr=Array.prototype.slice.call(rg.getClientRects()).filter(function(x){return x.width>0&&x.height>0;});
           if(lr.length){var pr=Math.max.apply(null,lr.map(function(x){return x.right;}));if(pr>q.right+2*MM&&q.width<40*MM){problems.push({page:n,kind:'narrow',words:'words spill out of a column '+Math.round(q.width/MM)+' mm wide ("'+words(e)+'"): give the column room, or fewer columns'});spillSaid++;}
             else{var tx=(e.textContent||'').trim();var tops={};lr.forEach(function(x){tops[Math.round(x.top)]=1;});if(tx.length>1&&!/\s/.test(tx)&&Object.keys(tops).length>1){problems.push({page:n,kind:'narrow',words:'"'+tx.slice(0,24)+'" is broken across lines: give it room or set it smaller'});spillSaid++;}}}}
-        if(e.children.length===0&&words(e)&&parseFloat(cs.fontSize)<7.4*96/72)problems.push({page:n,kind:'small',words:'text smaller than 7.5pt ("'+words(e)+'")'});
+        if(ownText(e)&&words(e)&&!e.closest('.nv-foot,footer')&&parseFloat(cs.fontSize)<MIN_PT*96/72-0.1)problems.push({page:n,kind:'small',words:'text smaller than '+MIN_PT+'pt ("'+words(e)+'")'});
+        else if(e.children.length===0&&words(e)&&parseFloat(cs.fontSize)<7.4*96/72)problems.push({page:n,kind:'small',words:'text smaller than 7.5pt ("'+words(e)+'")'});
       }
+      // The finish a design director looks for (12 Dec 2026): what a careful eye catches that the boxes alone don't.
+      var cover=isCover(sec,si,secs);
+      var heads=Array.prototype.slice.call(sec.querySelectorAll('h1,h2,.display,.t-display,.t-h1')).filter(function(h){return h.getClientRects().length&&!h.closest('.nv-foot');});
+      var widowSaid=0;
+      heads.forEach(function(h){
+        if(widowSaid<2&&widowed(h)){h.style.textWrap='balance';if(widowed(h)){problems.push({page:n,kind:'widow',words:'the heading "'+words(h)+'" ends with one word alone on its last line: reword or rebalance it'});widowSaid++;}}
+        if(h.matches('h1')&&!h.matches('.display,.t-display')){var hl=linesOf(h);if(hl>3)problems.push({page:n,kind:'lines',words:'the title "'+words(h)+'" runs to '+hl+' lines: keep it to three at most (shorter words or a smaller size)'});}
+      });
+      var texts2=[],sizes={},accentN=0,wide=null,near=null;
+      for(var t2=0;t2<all.length;t2++){var x=all[t2];if(!ownText(x)||!words(x)||x.closest('svg'))continue;var xc=getComputedStyle(x);if(xc.display==='none'||xc.visibility==='hidden')continue;var xq=x.getBoundingClientRect();if(!xq.width)continue;
+        var pt=Math.round(parseFloat(xc.fontSize)*72/96*2)/2;var inFoot=!!x.closest('.nv-foot,footer,.t-run');
+        if(!inFoot&&pt>=8)sizes[pt]=1;
+        if(!inFoot&&ACCENTS.indexOf(xc.color)>=0&&!behindPainted(x))accentN++;
+        var tl=(x.textContent||'').trim().length;
+        if(!wide&&tl>160&&pt<=11.5&&xq.width>125*MM&&x.matches('p,li,dd,blockquote,div,span'))wide=x;
+        if(!near){var rects2=contentRects(x);for(var q2=0;q2<rects2.length;q2++){var c2=rects2[q2];if(c2.left<r.left+TRIM||c2.right>r.right-TRIM||c2.top<r.top+TRIM||c2.bottom>r.bottom-TRIM){near=x;break;}}}
+      }
+      if(wide)problems.push({page:n,kind:'measure',words:'body text runs '+Math.round(wide.getBoundingClientRect().width/MM)+' mm wide ("'+words(wide)+'"): keep reading lines to about 118 mm (a column, or a narrower box)'});
+      if(near)problems.push({page:n,kind:'trim',words:'words sit within 4 mm of the page edge ("'+words(near)+'"): keep them inside the page margins'});
+      var nSizes=Object.keys(sizes).length;
+      if(!cover&&!sec.classList.contains('t-fixed')&&D.page.h>D.page.w&&nSizes>4)problems.push({page:n,kind:'sizes',words:nSizes+' text sizes on one page ('+Object.keys(sizes).sort(function(a,b){return a-b;}).join(', ')+'pt): use four at most'});
+      if(accentN>3)problems.push({page:n,kind:'accent',words:accentN+' pieces of text in the brand colour on one page: keep the colour to one or two moments, the rest in ink'});
+      Array.prototype.slice.call(sec.querySelectorAll('.figures, .t-figs')).forEach(function(band){var fs={};Array.prototype.slice.call(band.querySelectorAll(':scope>div>b, :scope>div>.t-fig-v')).forEach(function(b){fs[Math.round(parseFloat(getComputedStyle(b).fontSize))]=1;});if(Object.keys(fs).length>1)problems.push({page:n,kind:'figsize',words:'the figures in one band are set at different sizes: give them one size'});});
       // A section opener at the tail of a report belongs with its evidence on the next sheet.
-      if(si+1<secs.length){
+      if(si+1<secs.length&&!sec.classList.contains('t-fixed')&&!isCover(sec,si,secs)){
         var reading=Array.from(sec.querySelectorAll('h2,h3,h4,h5,h6,p,li,td,th,figure,svg,img,blockquote,div,span,b')).filter(function(el){
           return !el.closest('footer,.nv-foot,svg *') && el.getBoundingClientRect().height>0 &&
             (el.matches('h2,h3,h4,h5,h6,figure,svg,img') || ownText(el)&&words(el));
@@ -1181,11 +1336,14 @@ function measure(pass){
       if(maxT>MM||maxL>MM)problems.push({page:n,kind:'over',words:'content runs past the '+(maxT>MM?'top':'left')+' edge and is cut off'});
       // Empty room: the lower part of the page, or a gap between things (a cover's or a title page's space is its design).
       spans.sort(function(a,b){return a[0]-b[0];});var reach=0,gap=0,gapAt=0;spans.forEach(function(sp){if(sp[0]-reach>gap&&reach>0){gap=sp[0]-reach;gapAt=reach;}reach=Math.max(reach,sp[1]);});
-      var titled=!!sec.querySelector('.display')||si===0;
+      var titled=cover;
       var last=sec===secs[secs.length-1];
       var empty=(r.height-reach)/r.height;
-      if(empty>0.2&&!last&&!titled)problems.push({page:n,kind:'empty',words:'the lower '+Math.round(empty*100)+'% of the page is empty'});
-      if(gap/r.height>0.22&&!titled)problems.push({page:n,kind:'empty',words:'an empty gap of '+Math.round(gap/MM)+' mm ('+Math.round(gap/r.height*100)+'% of the page) from '+Math.round(gapAt/MM)+' mm down: bring things together or fill it'});
+      // Every page is checked but a cover (the last page of a running document may end part-way down).
+      // A running page that ends where the next section opens may leave a little more.
+      // The last page of a running document may end where its words end, if it is not close to blank.
+      if(!titled&&(last&&!D.exact&&secs.length>1?empty>(sec.classList.contains('t-body-page')?0.75:0.62):empty>(sec.classList.contains('t-body-page')?0.36:sec.classList.contains('t-slide')?0.4:0.2)))problems.push({page:n,kind:'empty',words:'the lower '+Math.round(empty*100)+'% of the page is empty'});
+      if(gap/r.height>(sec.classList.contains('t-slide')?0.4:0.22)&&!titled)problems.push({page:n,kind:'empty',words:'an empty gap of '+Math.round(gap/MM)+' mm ('+Math.round(gap/r.height*100)+'% of the page) from '+Math.round(gapAt/MM)+' mm down: bring things together or fill it'});
     } else {
       var printable=pageH-34*MM;var est=Math.max(1,Math.ceil((r.height-34*MM)/printable));var first=pages+1;pages+=est;
       problems.push({page:first,kind:'count',words:'Compose this running section as individual designed pages, with each heading and its evidence together.'});
@@ -1197,6 +1355,7 @@ function measure(pass){
   if(zoomed){requestAnimationFrame(function(){requestAnimationFrame(function(){measure(1);});});return;}
   var pageOf=function(e){var sec=e.closest('#doc>section');var i=nums.findIndex(function(x){return x[0]===sec;});return i>=0?nums[i][1]:0;};
   fixContrast(problems,pageOf);
+  fontNotes.forEach(function(w){problems.push({page:0,kind:'font',words:w});});
   if((D.logos.primary||D.logos.onDark)&&secs.length&&!secs[0].querySelector('img.nv-logo'))problems.push({page:1,kind:'logo',words:'the brand has a logo and it is not on the first page: place <nv-logo> there'});
   nums.forEach(function(x){Array.prototype.slice.call(x[0].querySelectorAll('nv-page-number')).forEach(function(el){el.textContent=x[1]+' of '+pages;});});
   if(twice.length)problems.push({page:0,kind:'block',words:'blocks placed more than once (only the first kept): '+twice.join(', ')});
@@ -1204,7 +1363,7 @@ function measure(pass){
   out.sort(function(a,b){return Number(D.blockers.includes(b.kind))-Number(D.blockers.includes(a.kind));});
   window.__report={pages:pages,moved:evidenceMoved,split:evidenceSplit,cut:[],problems:out.slice(0,30),unused:D.keepAll?unused.filter(function(ref){return Number(ref.slice(1))<=D.asked;}):[],boxes:boxes,pageHeadings:pageHeadings};
 }
-settle().then(pickLogos).then(grow).then(fitFigures).then(paginateEvidence).then(function(){requestAnimationFrame(function(){requestAnimationFrame(function(){measure(0);});});});
+settle().then(function(){checkFonts();alignNumbers();fitLines();}).then(pickLogos).then(grow).then(fitFigures).then(paginateEvidence).then(tGrow).then(function(){requestAnimationFrame(function(){requestAnimationFrame(function(){measure(0);});});});
 })();`;
 
 /** Read the composed pages for Word, rejoining evidence that was split for the physical PDF page size. */
@@ -1251,7 +1410,10 @@ export const WORD_READ_JS = `(() => {
 })()`;
 
 export function designPage(d: DesignPageInput): string {
-  const data = { layout: d.layout, blocks: d.blocks, logos: d.logos, brand: d.brandName, title: d.title, foot: d.foot, keepAll: d.keepAll, page: d.kind.page, asked: d.asked ?? d.blocks.length, fit: d.fit === true, blockers: DESIGN_EXPORT_BLOCKERS, evidence: d.kind.id === 'report' || d.kind.id === 'proposal', ...(d.kind.id === 'slides' ? { grow: { fs: TYPE_SCALE, sp: SPACE_SCALE } } : {}) };
+  const tok = Object.fromEntries(d.theme.tokens);
+  const faces = [d.fonts?.sans ? 'Geist' : '', d.fonts?.serif ? 'Source Serif 4' : ''].filter(Boolean);
+  const template = /\bt-(page|slide)\b/.test(d.layout);
+  const data = { layout: d.layout, blocks: d.blocks, logos: d.logos, brand: d.brandName, title: d.title, foot: d.foot, keepAll: d.keepAll, page: d.kind.page, asked: d.asked ?? d.blocks.length, fit: d.fit === true, blockers: DESIGN_EXPORT_BLOCKERS, evidence: d.kind.id === 'report' || d.kind.id === 'proposal' || template, exact: !!d.kind.pages, template, kitFonts: d.theme.kitFonts ?? [], faces, accents: [tok.accent, tok['accent-strong']].filter((x) => /^#[0-9a-f]{6}$/i.test(x ?? '')), ...(d.kind.id === 'slides' && !template ? { grow: { fs: TYPE_SCALE, sp: SPACE_SCALE } } : {}) };
   const nonce = d.nonce.replace(/[^\w-]/g, '');
   const csp = `default-src 'none'; img-src file: data:; font-src file: data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><title>${esc(d.title)}</title><style>${baseCss(d)}</style></head><body><div id="doc"></div><script type="application/json" id="nv-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script nonce="${nonce}">${DESIGN_JS}</script></body></html>`;

@@ -305,6 +305,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'agents', title: 'Local URL', fallbackTitle: 'Connect an AI', hint: 'A Streamable HTTP address on this PC, with a token, for apps that connect by URL.', words: 'mcp http url token streamable' },
   { section: 'agents', title: 'Port', fallbackTitle: 'Local URL', hint: 'The local URL’s port: 47731 unless another program needs it.', words: 'mcp http url port 47731' },
   { section: 'agents', title: 'What they may do', fallbackTitle: 'Connect an AI', hint: 'Read only, or Read and write.', words: 'mcp permission read write level other apps' },
+  { section: 'agents', title: 'Find assistant work', hint: 'Bring in the notes, files and reports your own assistant saved in a folder.', words: 'hermes bot agent import reports sort assistant folder ssh' },
   // Privacy and secrets
   { section: 'privacy', title: 'Who may read what', hint: 'The levels each AI app reads.', words: 'sensitivity levels access agents chat bots work confidential personal family health open privacy' },
   { section: 'privacy', title: 'Family-private photos', hint: 'Used only with your OK each time, or never.', words: 'photos pictures kids consent family private' },

@@ -10,7 +10,7 @@ import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, 
 import type { ChatStep, ModelsView } from '../../../shared/types';
 import { foldSteps, stepWords } from '../../../shared/chat-steps';
 import { hydrate } from '../lib/hydrate';
-import { ASK_SETUP, changeWords, citeAnswer, suggestQuestions } from '../../../shared/search-ask-87';
+import { ASK_SETUP, changeWords, citeAnswer, dayFacts, dayStarters, suggestQuestions, type DayFacts } from '../../../shared/search-ask-87';
 import { AiSetup } from '../components/AiSetup';
 import { fileIcon, Icon, type IconName } from '../components/Icon';
 import { formatDate } from '../../../shared/dates';
@@ -55,11 +55,28 @@ const OnShow = createContext<string | undefined>(undefined);
 
 const PackActions = lazy(() => import('./PackActions'));
 
-const WORKFLOWS: { skill: string; title: string; detail: string; icon: IconName; prompt: string; needsNote?: boolean }[] = [
-  { skill: 'workspace-briefing', title: 'Review the week', detail: 'Changes, decisions and next actions, with sources.', icon: 'calendar', prompt: 'Use the workspace-briefing skill to review the past week. Link the sources for what changed, which decisions are due and who owns the next actions. Return the briefing here.' },
-  { skill: 'dashboards-and-canvases', title: 'Plan a live dashboard', detail: 'Choose linked panels for a project or pack.', icon: 'views', prompt: 'Use the dashboards-and-canvases skill to propose a live dashboard for this project or pack. Recommend sources and explain what each panel would show. Wait before saving it.' },
-  { skill: 'designed-documents', title: 'Brief a designed document', detail: 'Set the audience, decision and evidence order.', icon: 'file', prompt: 'Use the designed-documents skill to draft a design brief from this note. Recommend a format, identify the reader and decision, and order the supporting evidence. Return the brief here before creating a file.', needsNote: true },
+/** The workflow cards: each asks in plain words, sent as it is (the assistant picks up the skill behind it itself). */
+const WORKFLOWS: { skill: string; title: string; detail: string; icon: IconName; ask: string; needsNote?: boolean; needsProject?: boolean }[] = [
+  { skill: 'workspace-briefing', title: 'Review the week', detail: 'Changes, decisions and next actions, with sources.', icon: 'calendar', ask: 'Review my past week: what changed, which decisions are due and who owns the next actions, with links to where each came from.' },
+  { skill: 'dashboards-and-canvases', title: 'Plan a live dashboard', detail: 'Choose linked panels for a project or pack.', icon: 'views', ask: 'Suggest a live dashboard for my project: the panels to show and what each would tell me. Don’t make it yet.', needsProject: true },
+  { skill: 'designed-documents', title: 'Brief a designed document', detail: 'Set the audience, decision and evidence order.', icon: 'file', ask: 'Draft a brief for a designed document from this note: the format, who will read it, the decision it supports and the order of the evidence. Don’t make the file yet.', needsNote: true },
 ];
+
+/** The person's day for the empty chat's starters: read when the empty chat shows, null until it is. */
+function useDayFacts(on: boolean): DayFacts | null {
+  const [day, setDay] = useState<DayFacts | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    void Promise.all([window.nv.today.data().catch(() => null), window.nv.calendar.today().catch(() => null)]).then(([today, calendar]) => {
+      if (live) setDay(dayFacts(today, calendar, Date.now()));
+    });
+    return () => {
+      live = false;
+    };
+  }, [on]);
+  return day;
+}
 
 /** An answer's words, with its cited passages and links (4 Nov 2026, p9-one-ask: the floating Ask card is gone, so only the panel shows it). */
 export function Answer({ message, onOpenLink }: { message: ChatMessage; onOpenLink(target: string, newTab: boolean): void }) {
@@ -418,7 +435,7 @@ export function Changes({ message, onOpen, showMe }: { message: ChatMessage; onO
       <div className="chat-changes-head">
         <Icon name={message.undone ? 'undo' : 'check'} size={13} />
         <span>{message.undone ?? (message.kept ? `Kept. ${words}` : words)}</span>
-        {message.kept && !message.undone && (
+        {message.kept && !message.undone && !message.undoGone && (
           <button className="chat-action" title="Put back everything this answer changed" onClick={() => void undoAnswer(message.id)}>
             <Icon name="undo" size={12} /> Undo
           </button>
@@ -439,9 +456,11 @@ export function Changes({ message, onOpen, showMe }: { message: ChatMessage; onO
           <button className="chat-action btn" title="Happy with it: fold this away" onClick={() => markAnswer(message.id, { kept: true })}>
             <Icon name="check" size={12} /> Keep
           </button>
-          <button className="chat-action btn" title="Put back everything this answer changed" onClick={() => void undoAnswer(message.id)}>
-            <Icon name="undo" size={12} /> Undo
-          </button>
+          {!message.undoGone && (
+            <button className="chat-action btn" title="Put back everything this answer changed" onClick={() => void undoAnswer(message.id)}>
+              <Icon name="undo" size={12} /> Undo
+            </button>
+          )}
           {showMe && items.length === 1 && (
             <button className="chat-action btn quiet" title={`Open ${items[0].label} to see it`} onClick={() => onOpen(items[0].path, false)}>
               Open
@@ -582,7 +601,7 @@ function AnswerActions({ message, question, last, busy, tab, note, canEdit, note
             </button>
           ))}
           {canEdit && (
-            <button className="chat-chip" onClick={() => onAsk('Turn your last answer into tasks. Show me the list first, before you add any.')}>
+            <button className="chat-chip" onClick={() => onAsk('Turn your last answer into tasks and add them.')}>
               Make tasks
             </button>
           )}
@@ -814,8 +833,11 @@ export function ChatPanel({ tab }: { tab: TabState }) {
   // What to ask depends on where the person is: a project's page, the projects they keep, or a vault with none yet.
   const noteType = note ? notes.find((n) => n.path === note)?.props?.type : undefined;
   const hasProjects = notes.some((n) => isProjectProps(n.props));
-  const suggestions: string[] = suggestQuestions({ title: note ? A.titleOf(note) : undefined, type: typeof noteType === 'string' ? noteType : undefined, hasProjects });
-  const workflows = chat.scope === 'chat' || !prefsNow.chatSuggestions || !canEdit ? [] : WORKFLOWS.filter((w) => (!w.needsNote || note) && !prefsNow.skillsOff.includes(w.skill));
+  const day = useDayFacts(!note && !chat.messages.length && !notReady && !!prefsNow.chatSuggestions);
+  const pageSuggestions = suggestQuestions({ title: note ? A.titleOf(note) : undefined, type: typeof noteType === 'string' ? noteType : undefined, hasProjects });
+  // No page open: starters from the person's real day.
+  const suggestions: string[] = note ? pageSuggestions : dayStarters(day, hasProjects);
+  const workflows = chat.scope === 'chat' || !prefsNow.chatSuggestions || !canEdit ? [] : WORKFLOWS.filter((w) => (!w.needsNote || note) && (!w.needsProject || hasProjects) && !prefsNow.skillsOff.includes(w.skill));
   const openNote = (path: string, newTab: boolean) => A.openPath(path, { where: newTab ? 'tab' : 'current' });
 
   const canAttach = !notReady && canEdit;
@@ -924,10 +946,7 @@ export function ChatPanel({ tab }: { tab: TabState }) {
                 <h3>Start a workflow</h3>
                 <div className="chat-suggestions">
                   {workflows.map((w) => (
-                    <button key={w.skill} type="button" className="chat-suggestion chat-workflow" onClick={() => {
-                      setDraft((current) => current.trim() ? `${current.trimEnd()}\n\n${w.prompt}` : w.prompt);
-                      input.current?.focus();
-                    }}>
+                    <button key={w.skill} type="button" className="chat-suggestion chat-workflow" onClick={() => followUp(w.ask)}>
                       <Icon name={w.icon} size={16} />
                       <span><strong>{w.title}</strong>{w.detail}</span>
                     </button>

@@ -33,6 +33,8 @@ export type Modal =
   | { kind: 'replace'; find?: string }
   /** The Design studio (22 Nov 2026, components/DesignDialog.tsx): a note designed into a finished PDF by AI. */
   | { kind: 'design'; path: string }
+  /** Find assistant work (components/AssistantWork.tsx): read what an assistant saved and bring in what the person ticks. */
+  | { kind: 'assistant-work' }
   | null;
 
 let modal: Modal = null;

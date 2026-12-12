@@ -278,6 +278,8 @@ export const NON_FEATURE_COMMANDS: string[] = [
   'palette', 'home', 'settings', 'hotkeys', 'theme', 'zoom-in', 'zoom-out', 'zoom-reset', 'reveal-library', 'open-folder',
   // About and updates (components/about): the app's own version and updates, not a feature of your notes.
   'check-updates', 'whats-new', 'about-ironleaf', 'account-sign-in', 'account-plan',
+  // Find assistant work (test version): reached from here and Settings › Connect an AI.
+  'assistant-work',
   'new-tab', 'close-tab', 'reopen-tab', 'close-others', 'next-tab', 'prev-tab', 'split-right', 'split-down', 'pin-tab',
   /* wave C */ 'voice-mark', /* end wave C */
   'back', 'forward', 'toggle-left', 'toggle-right', 'rail-on', 'rail-off', 'toggle-tabs', 'toggle-status-line', 'new-chat',

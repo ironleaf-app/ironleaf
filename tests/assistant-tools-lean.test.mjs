@@ -266,7 +266,10 @@ test('Ironleaf AI: approval mode and the web switch still hold, jobs included', 
 test('Ironleaf AI: the instructions open the same for every question, with what changes last', () => {
   const a = M.agentSystem('Ironleaf AI', 'Thursday', null, [], '', '', null, '', []);
   const b = M.agentSystem('Ironleaf AI', 'Friday', 'Hub', ['C:\\Work'], 'The open note is a project.', 'Person', null, 'Skills', []);
-  assert.equal(a.slice(0, a.indexOf('Today is')), b.slice(0, b.indexOf('Today is')));
+  // The vault's own note types and skills are steady too (they don't change from question to question): they come
+  // before the day, after the same opening.
+  assert.ok(b.startsWith(a.slice(0, a.indexOf('Today is')).trimEnd()), 'the same opening');
+  assert.ok(b.indexOf('Today is') > b.indexOf('Skills'), 'what changes from question to question goes last');
   for (const w of ['Today is Friday', '"Hub" open', 'C:\\Work', 'The open note is a project.', 'Person', 'Skills']) assert.ok(b.includes(w), w);
   const full = M.agentSystem('Ironleaf AI', 'Friday', null, []);
   assert.ok(a.length < full.length * 0.65);

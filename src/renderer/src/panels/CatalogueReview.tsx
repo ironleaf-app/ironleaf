@@ -30,8 +30,11 @@ export default function ReviewChange({ review, canEdit }: { review: CatalogueRev
     setBusy(true);
     setProblem('');
     try {
-      setStatus(await window.nv.ai.undo(changes.turnId));
-      setChanges(undefined);
+      const r = await window.nv.ai.undo(changes.turnId);
+      if (r.ok) {
+        setStatus(r.words);
+        setChanges(undefined);
+      } else setProblem(r.words);
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {

@@ -6,7 +6,7 @@
 // kind, or save the PDF (a meeting's or project's PDF can be kept with the note). The note itself is never changed.
 
 import { useEffect, useRef, useState } from 'react';
-import { designReference, DESIGN_REFERENCES, DESIGN_FORMATS, DESIGN_KINDS, type DesignFormat, type DesignKind, type DesignViewOut } from '../../../shared/design-doc';
+import { designReference, DESIGN_REFERENCES, DESIGN_FORMATS, DESIGN_KINDS, type DesignFormat, type DesignKind, type DesignLayout, type DesignViewOut } from '../../../shared/design-doc';
 import { errorMessage } from '../lib/errors';
 import { useEscape } from '../lib/useEscape';
 import * as A from '../state/actions';
@@ -90,6 +90,7 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
   const [stage, setStage] = useState<Stage>('choose');
   const [kind, setKind] = useState<DesignKind>('report');
   const [reference, setReference] = useState('');
+  const [layout, setLayout] = useState<DesignLayout>('template');
   const [brief, setBrief] = useState('');
   const [ready, setReady] = useState<{ model: string | null; pictures: boolean } | null>(null);
   const [steps, setSteps] = useState<string[]>([]);
@@ -149,7 +150,7 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
     const input = await designInputFor(path, kind, brief);
     if (!input) return;
     setPage(1);
-    await run((id) => window.nv.design.start(id, { ...input, reference }));
+    await run((id) => window.nv.design.start(id, { ...input, reference, layout }));
   };
 
   const ask = async () => {
@@ -239,17 +240,24 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
                 </button>
               ))}
             </div>
-            <label className="ds-field">
-              <span className="ds-label">Design reference</span>
-              <select className="select" value={reference} onChange={(event) => setReference(event.target.value)}>
-                <option value="">Use my brand kit</option>
-                {DESIGN_REFERENCES.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-              </select>
-              {selectedReference && <span className="ds-reference-sample" style={{ borderInlineStartColor: selectedReference.accent }}>
-                <strong style={{ fontFamily: selectedReference.face === 'serif' ? 'Georgia, serif' : 'var(--font-ui)', fontWeight: selectedReference.weight }}>{title}</strong>
-                <small className="hint">{selectedReference.name} reference · {selectedReference.composition} layout. Your brand colours and fonts take priority.</small>
-              </span>}
-            </label>
+            <div className="ds-fields">
+              <label className="ds-field">
+                <span className="ds-label">Art direction</span>
+                <select className="select" value={reference} onChange={(event) => setReference(event.target.value)}>
+                  <option value="">Ironleaf’s default</option>
+                  {DESIGN_REFERENCES.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                </select>
+                <small className="hint">{selectedReference ? `${selectedReference.line} Your brand colours and fonts come first.` : 'Serif headlines, a calm reading column, and your brand colours when you have a kit.'}</small>
+              </label>
+              <label className="ds-field">
+                <span className="ds-label">Layout</span>
+                <select className="select" value={layout} onChange={(event) => setLayout(event.target.value === 'custom' ? 'custom' : 'template')}>
+                  <option value="template">Ironleaf’s layout (recommended)</option>
+                  <option value="custom">Custom layout by the AI</option>
+                </select>
+                <small className="hint">{layout === 'template' ? 'Hand-made pages; the AI writes the words from your note.' : 'The AI lays every page out itself. Slower, and less predictable.'}</small>
+              </label>
+            </div>
             <label className="ds-field">
               <span className="ds-label">Anything it should know? (optional)</span>
               <textarea

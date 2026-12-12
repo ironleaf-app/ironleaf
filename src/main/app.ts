@@ -129,6 +129,7 @@ import { fillPeriodVars, isPeriod, PERIOD_KEYS, periodPath, starterPeriodNote, t
 import { dailyFolderHint, dayShapedByFolder } from '../shared/days';
 import { AI_FIELDS_SYSTEM, aiFieldsPrompt, cleanAnswers, readAiFields, takeCursor, templateFields } from '../shared/template-fields';
 import { PRIVATE_DIR, isPrivatePath } from '../shared/private';
+import { isFinished } from '../shared/finished';
 import { coerceSplitFocus, type SplitFocus } from '../shared/split-focus';
 import { personCards, quietBriefPeople } from '../shared/people';
 import type { LockedStatus } from '../shared/secrets';
@@ -146,6 +147,9 @@ import { followMoves, listViews, loadWorkspace, removeView, saveView, saveWorksp
 import { purposefulCard, purposefulPeek, purposefulPersonItems, purposefulRelatedSkip, registerLife, type LifeApi, type LifeDeps } from './life';
 import { MailIn } from './mail-in';
 import { PhoneCapture } from './phone-capture';
+import { AssistantWork } from './assistant-work';
+import type { AssistantBring, FoundAssistant } from '../shared/assistant-work-types';
+import { folderLevel } from '../shared/sensitivity';
 /* wave D */ import { registerReading } from './reading';
 /* wave D */ import { registerScan } from './scan';
 /* looks */ import { registerSnippets } from './css-snippets';
@@ -169,7 +173,7 @@ import { createBrandPrinter } from './brand-print';
 import { DesignStudio } from './design-studio';
 import { fileUrlPath } from './file-url-guard';
 import { cleanBrand } from '../shared/assets';
-import { DESIGN_FORMATS, isDesignFormat, designReference, kindInfo as designKindInfo, type DesignStartIn } from '../shared/design-doc';
+import { DESIGN_FORMATS, isDesignFormat, designReference, kindInfo as designKindInfo, type DesignFonts, type DesignStartIn } from '../shared/design-doc';
 import { createEditionPrinter } from './edition-print';
 import { pathToFileURL } from 'node:url';
 import type { Project } from '../shared/project-file';
@@ -2341,13 +2345,32 @@ null. */
     }
     return (editionFontsFound = found);
   };
+  /** The design typefaces (12 Dec 2026): Geist and Source Serif 4, shipped for designed documents only in
+   *  resources/design-fonts (the app's own window keeps to Geist). Found beside the app, unpacked or in its archive. */
+  let designFontsFound: DesignFonts | null = null;
+  const designFonts = async (): Promise<DesignFonts> => {
+    if (designFontsFound) return designFontsFound;
+    const found: DesignFonts = {};
+    const base = app.getAppPath();
+    const dirs = [path.join(base.replace(/app\.asar$/, 'app.asar.unpacked'), 'resources', 'design-fonts'), path.join(base, 'resources', 'design-fonts'), path.join(process.resourcesPath ?? '', 'design-fonts')];
+    for (const dir of dirs) {
+      for (const f of await fsp.readdir(dir).catch(() => [] as string[])) {
+        const url = pathToFileURL(path.join(dir, f)).href;
+        if (/^source-serif-4-latin.*\.woff2$/i.test(f)) found.serif ??= url;
+        else if (/^geist-latin.*\.woff2$/i.test(f)) found.sans ??= url;
+      }
+      if (found.serif && found.sans) break;
+    }
+    if (!found.serif || !found.sans) host.log?.('design: the design typefaces were not found beside the app; designs fall back to system faces');
+    return (designFontsFound = found);
+  };
   // The Design studio (22 Nov 2026, src/main/design-studio.ts): a note designed into a finished PDF by the person's own
   // AI on the chat's model, printed and checked in the same sealed window the branded document prints in.
   const designStudio = new DesignStudio({
     ask: (system, messages, o) => ai.askTurns(system, messages, o),
     seesPictures: () => ai.designSeesPictures(),
     printer: brandPrinter,
-    fonts: editionFonts,
+    fonts: designFonts,
     log: (m) => host.log?.(m),
   });
   const designControllers = new Map<string, AbortController>();
@@ -2690,7 +2713,28 @@ reminders. */
         return '';
       }
     },
-    today: () => `${formatDate('dddd D MMMM YYYY')} (${formatDate('YYYY-MM-DD')})`,
+    today: () => {
+      const now = new Date();
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      return `${formatDate('dddd D MMMM YYYY', now)} (${formatDate('YYYY-MM-DD', now)}), ${formatDate('h:mm a', now)}${zone ? ` ${zone} time` : ''}`;
+    },
+    // Where things stand, in a few short lines: kept small (it goes with every question, after the steady part).
+    snapshot: async (sees) => {
+      if (!vault) return '';
+      const t = todayData(index, undefined);
+      const overdue = t.due.overdue.filter((d) => sees(d.project)).length;
+      const dueToday = t.due.today.filter((d) => sees(d.project)).length;
+      const active = projects.list().filter((p) => sees(p.path) && !/^(?:done|complete|completed|finished|archived|cancelled|canceled|closed|shelved)$/i.test(p.status ?? ''));
+      const lines: string[] = [];
+      if (active.length) lines.push(`Active projects (${active.length}): ${active.slice(0, 12).map((p) => `${p.name}${p.status ? ` (${p.status}${p.health ? `, ${p.health}` : ''})` : ''}`).join('; ')}${active.length > 12 ? `; and ${active.length - 12} more` : ''}.`);
+      lines.push(`Overdue: ${overdue}. Due today: ${dueToday}.`);
+      const cal = await (waveDCalendar ? waveDCalendar().catch(() => null) : Promise.resolve(null));
+      const ahead = cal && cal.connected ? cal.events.filter((e) => !e.allDay && !e.free && Date.parse(e.end) > Date.now()).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0] : undefined;
+      const meeting = t.meetings.find((m) => m.time && sees(m.path));
+      if (ahead) lines.push(`Next on the calendar: ${ahead.title.slice(0, 80)} at ${formatDate('h:mm a', new Date(ahead.start))}.`);
+      else if (meeting) lines.push(`Next meeting today: ${meeting.title.slice(0, 80)} at ${meeting.time}.`);
+      return lines.join('\n').slice(0, 1400);
+    },
     ...(host.readDocument ? { readDocument: (file: string) => host.readDocument!(file) } : {}),
     // The web, inside the former host app (8.0 V6): its own search, and a page read here as words
     // (src/main/web-read.ts).
@@ -4234,6 +4278,7 @@ reminders. */
         path,
         kind: designKindInfo(o.kind).id,
         reference: designReference(o.reference)?.id,
+        layout: o.layout === 'custom' ? 'custom' : 'template',
         brief: str(o.brief, 2000),
         title: str(o.title, 300),
         content: {
@@ -4760,9 +4805,22 @@ reminders. */
         .slice(-20)
         .map((t) => (t.role === 'user' && t.attachments ? { role: 'user', content: t.content, attachments: cleanAttachments(t.attachments) } : { role: t.role, content: t.content }));
       const o = (options && typeof options === 'object' ? options : {}) as ChatOptions;
+      // The page open beside the chat: a note (indexed), or a canvas, dashboard, view, drawing, picture or PDF, which
+      // aren't indexed but are there all the same (so "the canvas" and This page reach them too).
+      const openPage = async (n: unknown): Promise<string | undefined> => {
+        if (typeof n !== 'string' || !n) return undefined;
+        if (index.get(n)) return n;
+        if (!vault || kindOf(n) === 'note' || kindOf(n) === 'other') return undefined;
+        try {
+          const rel = cleanRel(n);
+          return (await vault.any(rel)) ? rel : undefined;
+        } catch {
+          return undefined;
+        }
+      };
       const clean: ChatOptions = {
         scope: o.scope === 'note' ? 'note' : 'all',
-        note: typeof o.note === 'string' && index.get(o.note) ? o.note : undefined,
+        note: await openPage(o.note),
         noteText: typeof o.noteText === 'string' ? o.noteText.slice(0, 200_000) : undefined,
         // Folders the person added with the chat's folder button (chosen in Windows' own folder window).
         folders: Array.isArray(o.folders) ? o.folders.filter((f): f is string => typeof f === 'string' && chatFolders.has(f)).slice(0, 10) : undefined,
@@ -5605,8 +5663,9 @@ reminders. */
     });
     handle('ai:undo', async (turnId: unknown) => {
       await requireCreate();
-      return typeof turnId === 'string' ? writer.run('you', () => ai.undo(turnId)) : 'There is nothing to undo.';
+      return typeof turnId === 'string' ? writer.run('you', () => ai.undo(turnId)) : { ok: false, words: 'There is nothing to undo.' };
     });
+    handle('ai:undoable', (turnIds: unknown) => (Array.isArray(turnIds) ? ai.undoable(turnIds.filter((t): t is string => typeof t === 'string').slice(0, 200)) : []));
     handle('ai:chat-cancel', (requestId: unknown) => {
       if (typeof requestId === 'string') chatControllers.get(requestId)?.abort();
     });
@@ -7164,6 +7223,86 @@ reminders. */
   handle('phone-capture:set', (on: unknown) => phone.set(on === true));
   handle('phone-capture:renew', () => phone.renew());
   /* wave D */ handle('phone-capture:today', (on: unknown) => phone.setToday(on === true));
+  handle('assistant-work:pick-folder', async () => {
+    const r = await showOpen({ properties: ['openDirectory'] });
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  });
+  // Find assistant work (src/main/assistant-work.ts): what an assistant saved in the folder it writes to, read and never changed.
+  const assistantWork = new AssistantWork({
+    dataDir: host.dataDir,
+    library: () => vault?.root ?? null,
+    projects: () => projects.list().filter((c) => !isFinished(c.status) && !isPrivatePath(c.path)).map((c) => ({ path: c.path, name: c.name })),
+    folders: async () => (await requireVault().listAll()).folders.sort((a, b) => a.localeCompare(b)),
+    files: async () => (await requireVault().listAll()).files.map((f) => f.rel),
+    move: async (from, to) => {
+      await requireCreate();
+      const v = requireVault();
+      const dir = folderOf(to);
+      if (dir && !(await v.any(dir))) await v.makeFolder(dir);
+      const r = await movePath(from, to, true);
+      if (r.path !== to) throw new Error('A note could not be moved. Try again.');
+      filesChanged();
+    },
+    tidy: async (folder) => {
+      const root = requireVault().root;
+      const empty = async (rel: string): Promise<void> => {
+        for (const x of await fsp.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => [])) if (x.isDirectory()) await empty(`${rel}/${x.name}`);
+        // Only an empty folder goes: anything in it, and it stays.
+        await fsp.rmdir(path.join(root, rel)).catch(() => {});
+      };
+      await empty(folder);
+      filesChanged();
+    },
+    exists: async (rel) => !!(await requireVault().any(rel)),
+    readText: (rel) => requireVault().readText(rel).catch(() => null),
+    // As an import is written: the note as it came, and no other note (a project's page, say) rewritten for it.
+    writeText: async (rel, text) => {
+      await requireCreate();
+      const v = requireVault();
+      const isNew = !(await v.any(rel));
+      const dir = folderOf(rel);
+      if (dir && !(await v.any(dir))) await v.makeFolder(dir);
+      const known = index.content(rel);
+      const r = await v.writeChecked(rel, text, isNew || known === undefined ? null : textVersion(known));
+      if (!r.ok) throw new Error('A note changed while it was being written. Try again.');
+      await noteWritten(v, rel, text, authorNow(), r, { relationSync: false });
+      if (isNew) filesChanged();
+    },
+    writeFile: async (rel, bytes) => {
+      await requireCreate();
+      const v = requireVault();
+      await v.makeFolder(folderOf(rel));
+      await fsp.writeFile(v.absolute(rel), bytes, { flag: 'wx' });
+    },
+    done: async () => {
+      await refreshFiles(requireVault());
+      filesChanged();
+    },
+    toBin: (rel) => trashRel(cleanRel(rel)),
+    filesUnder: async (folder) => {
+      const root = requireVault().root;
+      const items = await fsp.readdir(path.join(root, folder), { recursive: true, withFileTypes: true });
+      return items.filter((x) => !x.isDirectory()).map((x) => path.relative(root, path.join(x.parentPath, x.name)).split(path.sep).join('/'));
+    },
+    readInbox: () => quickCaptureHost.readNote('Inbox.md'),
+    writeInbox: (text) => quickCaptureHost.writeNote('Inbox.md', text),
+    folderLevel: (rel) => (rel ? folderLevel(sensitivity.store(), rel)?.level ?? 'open' : 'open'),
+    ownLevel: (kind, rel) => (kind === 'folder' ? sensitivity.store().folders[rel] : sensitivity.store().items[rel]) ?? null,
+    setFolderLevel: (rel, level) => sensitivity.update((st) => {
+      if (level) st.folders[rel] = level;
+      else delete st.folders[rel];
+    }),
+    setFileLevel: (rel, level) => sensitivity.update((st) => {
+      if (level) st.items[rel] = level;
+      else delete st.items[rel];
+    }),
+  });
+  handle('assistant-work:find', () => assistantWork.find());
+  handle('assistant-work:ssh-hosts', () => assistantWork.sshHosts());
+  handle('assistant-work:look', (assistant: FoundAssistant, days: unknown) => assistantWork.look(assistant, Number(days)));
+  handle('assistant-work:bring', (choice: AssistantBring) => assistantWork.bring(choice));
+  handle('assistant-work:undo', () => assistantWork.undo());
+  handle('assistant-work:status', () => assistantWork.status());
   void phone.start().catch((err) => host.log?.(`Capture from your phone could not start: ${err instanceof Error ? err.message : String(err)}`));
 
   /* wave D */

@@ -20,10 +20,11 @@ Every file Ironleaf ships that isn't our own code, and every asset of our own, w
 
 | File | Font | Licence |
 |---|---|---|
-| `src/renderer/src/assets/fonts/inter-latin.woff2`, `inter-latin-italic.woff2` | Inter (Rasmus Andersson) | SIL Open Font License 1.1 (`Inter-OFL.txt`) |
-| `src/renderer/src/assets/fonts/source-serif-4-latin.woff2` | Source Serif 4 (Adobe) | SIL Open Font License 1.1 (`SourceSerif4-OFL.txt`) |
 | `src/renderer/src/assets/fonts/geist-latin.woff2`, `geist-mono-latin.woff2` | Geist and Geist Mono (Vercel), the interface type since 8.1 | SIL Open Font License 1.1 (`Geist-OFL.txt`) |
-| `src/renderer/src/assets/fonts/Inter-OFL.txt`, `SourceSerif4-OFL.txt`, `Geist-OFL.txt` | The licences | — |
+| `src/renderer/src/assets/fonts/Inter-OFL.txt`, `SourceSerif4-OFL.txt`, `Geist-OFL.txt` | The licences (Inter and Source Serif 4 are no longer in the window; the texts stay with the notices) | — |
+| `resources/design-fonts/source-serif-4-latin.woff2` | Source Serif 4 (Adobe), the Design studio's serif: headlines and pull quotes on designed pages only, never the app's window | SIL Open Font License 1.1 (`SourceSerif4-OFL.txt`) |
+| `resources/design-fonts/geist-latin.woff2` | Geist (Vercel), the Design studio's sans on designed pages | SIL Open Font License 1.1 (`Geist-OFL.txt`) |
+| `resources/design-fonts/SourceSerif4-OFL.txt`, `Geist-OFL.txt` | The licences, shipped beside the fonts | — |
 | KaTeX's fonts (bundled from `node_modules/katex/dist/fonts`) | Maths fonts | MIT (KaTeX) |
 
 ## Files of others we ship unchanged

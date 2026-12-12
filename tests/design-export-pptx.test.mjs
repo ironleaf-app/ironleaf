@@ -48,7 +48,7 @@ after(() => {
 const KIT = { name: 'Harbour Pine', logos: {}, colours: [{ name: 'Pine', hex: '#123f36', use: 'Headings' }, { name: 'Crust', hex: '#d9a441' }], fonts: [{ name: 'Figtree', use: 'Headings' }] };
 
 const DECK = `<style>.big{font-family:var(--font-head);font-size:var(--fs-9);line-height:1;color:var(--accent-strong);margin:0}</style>
-<section class="page" style="background:var(--accent);color:var(--on-accent);padding:var(--sp-7)"><p class="kicker" style="color:var(--on-accent)">Report · For the board</p><h1 class="display" style="color:var(--on-accent)">Q3 marketing review</h1><p class="lead" style="color:var(--on-accent)">Our best quarter for <b>online</b> orders.</p></section>
+<section class="page" style="background:var(--accent);color:var(--on-accent);padding:var(--sp-7)"><p class="kicker" style="color:var(--on-accent);text-transform:uppercase">Report · For the board</p><h1 class="display" style="color:var(--on-accent)">Q3 marketing review</h1><p class="lead" style="color:var(--on-accent)">Our best quarter for <b>online</b> orders.</p></section>
 <section class="page" style="padding:var(--sp-6) var(--sp-7)"><p class="kicker">Channels</p><h2 style="font-size:var(--fs-6);margin:0 0 var(--sp-5)">Loyalty pushes win orders at $0.39 each</h2>
 <div class="grid"><div class="span-5"><p class="big">$0.39</p><p>Cost per order, loyalty app pushes</p></div><div class="span-7"><ul><li>Instagram cost $4.19 an order</li><li>Local print cost $11.05 an order</li></ul></div></div>
 <div class="figures" style="width:20mm;display:grid;grid-template-columns:repeat(4,1fr)"><div><b>$412k</b><span>Revenue</span></div><div><b>38%</b><span>Online</span></div><div><b>6,850</b><span>Members</span></div><div><b>4.8</b><span>Rating</span></div></div>

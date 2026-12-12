@@ -6,6 +6,20 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.4.0 — 2026-12-12
+
+- Find assistant work: bring in the notes, files and reports your AI assistant makes, from any folder it writes to on this PC or another computer. You choose where each group goes and how private it is; it never lowers a folder's privacy, and Undo the last bring-in is always there.
+- Designs look finished first time: real type that ships with Ironleaf (Source Serif and Geist), calm colour, clean tables, and ready-made layouts for reports, proposals, one-pagers, handouts, posters and slides that the AI fills in, then checks page by page.
+- Four art directions for designs (Editorial, Technical, Display, Quiet) in place of the long list of references.
+- The assistant adds a task in one step ("add a task: call Sam on Friday"), and Make tasks no longer asks to see a list first. Every change still has Undo.
+- The assistant knows the time of day, your active projects, what is overdue and what is next, and an empty chat starts from your real day, with Plan my day.
+- Ask again and Try again work after any answer.
+- Stop stops at once, an answer that stalls is ended with plain words, and an answer cut short says so.
+- Asking about the page you are on covers that one question, then goes back to all your notes; canvases, views and pictures can be the page too.
+- Faster answers: several notes are read at once, and Ironleaf AI reuses the part of its instructions that never changes.
+- Plain words when your own key is refused, the service is busy or a chat is too long.
+- Today's first-run cards keep their shape with the chat open beside them.
+
 ## 3.3.0 — 2026-12-12
 
 - Teams: start a team or join one from an invite, with a Team home that shows every shared space, who has what and what is late. Shared notes are encrypted before they leave your PC.

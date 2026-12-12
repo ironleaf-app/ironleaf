@@ -38,6 +38,8 @@ export interface ChatMessage {
   /** What the answer changed in the notes (to undo as one), and the words once undone. */
   changes?: ChatChanges;
   undone?: string;
+  /** Its Undo is no longer there (Ironleaf started again since, so the changes can't be put back from here). */
+  undoGone?: boolean;
   /** Changes to projects the person accepts or not (Catch up), and what became of each. */
   proposals?: ProposalCard[];
   /** The change set the proposals wait in (reviewed once, even after a restart). */
@@ -178,6 +180,7 @@ export function openPastChat(id: string): void {
   if (!chat || chat.id === store.id) return;
   clearChat();
   set({ id: chat.id, messages: chat.messages });
+  checkUndoable();
 }
 
 /** Every past chat in this vault forgotten (the one on show stays). */
@@ -209,7 +212,7 @@ function keepChat(): void {
   keepTimer = setTimeout(() => {
     try {
       const messages = keepable(store.messages);
-      localStorage.setItem(KEPT, JSON.stringify({ id: store.id, messages, scope: store.scope, library: keptLibrary, at: Date.now() }));
+      localStorage.setItem(KEPT, JSON.stringify({ id: store.id, messages, scope: scopeOnce ? 'all' : store.scope, library: keptLibrary, at: Date.now() }));
     } catch {
       // Kept only while it fits; the chat works the same without it.
     }
@@ -220,9 +223,29 @@ function newId(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** "This page" set by an Ask from a page (askInChat, draftInChat): it holds for the one question, then the chat is
+ *  about all notes again, so later questions never carry the whole page with them. */
+let scopeOnce = false;
 let store: ChatStore = { id: newId(), messages: [], requestId: null, scope: 'all', folders: [], attachments: [], queued: [], ...(keptChat() ?? {}) };
 const listeners = new Set<() => void>();
 let listening = false;
+/** Answers that were stopped: their late results bring only what they changed (for Undo), never their words. */
+const stoppedRequests = new Set<string>();
+
+/** Answers brought back (the window opened again, or a past chat) whose Undo the app no longer holds: their Undo goes,
+ *  so it never pretends to work. */
+function checkUndoable(): void {
+  const ids = store.messages.flatMap((m) => (m.changes && !m.undone && !m.undoGone ? [m.changes.turnId] : []));
+  if (!ids.length || !window.nv?.ai?.undoable) return;
+  void window.nv.ai.undoable(ids).then(
+    (still) => {
+      const held = new Set(still);
+      if (ids.every((id) => held.has(id))) return;
+      set({ messages: store.messages.map((m) => (m.changes && !m.undone && !held.has(m.changes.turnId) ? { ...m, undoGone: true } : m)) });
+    },
+    () => undefined,
+  );
+}
 
 function set(patch: Partial<ChatStore>): void {
   store = { ...store, ...patch };
@@ -243,6 +266,7 @@ function renameMeetingSources(from: string, to: string) {
 function listen(): void {
   if (listening) return;
   listening = true;
+  checkUndoable();
   docs.onRename(renameMeetingSources);
   window.nv.on.chatDelta(({ requestId, text }) => {
     if (requestId !== store.requestId) return;
@@ -282,6 +306,7 @@ export function askInChat(text: string, note?: string): void {
   // No AI connection yet: the chat opens on its calm "Add an AI connection", with the words kept in the box for after.
   if (!aiReady()) return draftInChat(text, note);
   showSide('right', 'chat');
+  scopeOnce = !!note;
   set({ scope: note ? 'note' : 'all' });
   if (text.trim()) void sendChat(text, note, []);
 }
@@ -291,6 +316,7 @@ export function askInChat(text: string, note?: string): void {
  * Send. */
 export function draftInChat(text: string, note?: string): void {
   showSide('right', 'chat');
+  scopeOnce = !!note;
   set({ scope: note ? 'note' : 'all' });
   // The panel may only now be opening: its message box listens once it is there.
   let tries = 0;
@@ -365,7 +391,11 @@ export async function undoProposal(messageId: string, id: string): Promise<void>
   const p = store.messages.find((m) => m.id === messageId)?.proposals?.find((x) => x.id === id);
   if (!p?.turnId) return;
   // A failed undo is not an undo (fnv3 F42): say so and keep the button, so it can be tried again.
-  try { const words = await window.nv.ai.undo(p.turnId); setProposal(messageId, id, { state: 'undone', words }); } catch (err) { showError(err); }
+  try {
+    const r = await window.nv.ai.undo(p.turnId);
+    if (r.ok) setProposal(messageId, id, { state: 'undone', words: r.words });
+    else toast(r.words);
+  } catch (err) { showError(err); }
 }
 
 /** What the person chose on an answer's card, kept with it so the card shows it. */
@@ -384,8 +414,16 @@ export function removeAnswer(messageId: string): void {
 
 export async function undoAnswer(messageId: string): Promise<void> {
   const message = store.messages.find((m) => m.id === messageId);
-  if (!message?.changes || message.undone) return;
-  try { const words = await window.nv.ai.undo(message.changes.turnId); set({ messages: store.messages.map((m) => (m.id === messageId ? { ...m, undone: words } : m)) }); } catch (err) { showError(err); }
+  if (!message?.changes || message.undone || message.undoGone) return;
+  try {
+    const r = await window.nv.ai.undo(message.changes.turnId);
+    // Nothing left to put back (Ironleaf started again since): said in a toast, and the card's Undo goes.
+    if (r.ok) set({ messages: store.messages.map((m) => (m.id === messageId ? { ...m, undone: r.words } : m)) });
+    else {
+      set({ messages: store.messages.map((m) => (m.id === messageId ? { ...m, undoGone: true } : m)) });
+      toast(r.words);
+    }
+  } catch (err) { showError(err); }
 }
 
 export function useChat(): ChatStore {
@@ -400,7 +438,15 @@ export function useChat(): ChatStore {
 }
 
 export function setChatScope(scope: 'all' | 'note' | 'chat'): void {
+  scopeOnce = false;
   set({ scope });
+}
+
+/** The one question a page's Ask was for has been asked: the chat is about all notes again. */
+function spendScopeOnce(): void {
+  if (!scopeOnce) return;
+  scopeOnce = false;
+  if (store.scope === 'note') set({ scope: 'all' });
 }
 
 /** The scope a question is asked in: the chat scope only while split with a told chat (a withheld chat keeps
@@ -459,6 +505,7 @@ export async function sendChat(question: string, note?: string, attachments?: Ch
   if (store.requestId) {
     if (!question.trim() && !files.length) return;
     const asked = askedIn ?? askScope(note);
+    spendScopeOnce();
     set({ queued: [...store.queued, { question, note, attachments: files, scope: asked.scope, ...(asked.chat ? { chat: asked.chat } : {}) }] });
     toast(store.queued.length > 1 ? `Still answering. ${store.queued.length} questions send next, yours last.` : 'Still answering. Your question sends next.');
     return;
@@ -467,26 +514,36 @@ export async function sendChat(question: string, note?: string, attachments?: Ch
   if (store.queued.length && !fromQueue) {
     // Held back by Stop: this one joins behind the waiting questions, which now run in order.
     const asked = askedIn ?? askScope(note);
+    spendScopeOnce();
     set({ queued: [...store.queued, { question, note, attachments: files, scope: asked.scope, ...(asked.chat ? { chat: asked.chat } : {}) }] });
     sendQueued();
     return;
   }
   const asked = askedIn ?? askScope(note);
+  if (!fromQueue) spendScopeOnce();
   const requestId = crypto.randomUUID();
   const history: ChatMessage[] = [...store.messages.filter((m) => !m.error || m.content), { id: newId(), role: 'user', content: question, scope: asked.scope, note, ...(asked.chat ? { chat: asked.chat } : {}), ...(files.length ? { attachments: files } : {}) }];
   const answer: ChatMessage = { id: newId(), role: 'assistant', content: '', pending: true, scope: asked.scope, note, ...(asked.chat ? { chat: asked.chat } : {}) };
   set({ messages: [...history, answer], requestId, ...(attachments ? {} : { attachments: [] }) });
   const turns = history.filter((m) => m.content.trim() || m.attachments?.length).map((m) => ({ role: m.role, content: m.content, ...(m.attachments?.length ? { attachments: m.attachments } : {}) }));
-  await runAnswer(answer.id, requestId, turns, { scope: asked.scope, note, ...(asked.chat ? { chat: asked.chat } : {}) });
-  sendQueued();
+  const stopped = await runAnswer(answer.id, requestId, turns, { scope: asked.scope, note, ...(asked.chat ? { chat: asked.chat } : {}) });
+  if (!stopped) sendQueued();
 }
 
 /** One answer streamed in for its message: the result settled onto it, its changes undone from its card and from a
  *  toast (8.7 w2c, the ask-undo mock-up): the same words, the same Undo. */
-async function runAnswer(answerId: string, requestId: string, turns: { role: 'user' | 'assistant'; content: string; attachments?: ChatAttachment[] }[], opts: { scope: 'all' | 'note' | 'chat'; note?: string; chat?: { id: string; title: string } }): Promise<void> {
+async function runAnswer(answerId: string, requestId: string, turns: { role: 'user' | 'assistant'; content: string; attachments?: ChatAttachment[] }[], opts: { scope: 'all' | 'note' | 'chat'; note?: string; chat?: { id: string; title: string } }): Promise<boolean> {
   const result = await window.nv.ai
     .chat(requestId, turns, { scope: opts.scope, note: opts.note, noteText: opts.note ? docs.text(opts.note) : undefined, ...(opts.chat ? { chat: opts.chat } : {}), folders: store.folders })
     .catch((err: unknown): ChatResultLike => ({ text: '', sources: [], error: errorMessage(err) }));
+  if (stoppedRequests.delete(requestId)) {
+    // Stopped: the answer already reads "Stopped."; a change a tool made before it stopped still gets its Undo.
+    if (showChanges(result.changes)) {
+      set({ messages: store.messages.map((m) => (m.id === answerId ? { ...m, changes: result.changes } : m)) });
+      toast(`${changeWords(result.changes)}.`, { label: 'Undo', run: () => void undoFrom(answerId, result.changes!.turnId) });
+    }
+    return true;
+  }
   set({
     // A chat started since has its own answer coming: this one landing late never ends that.
     requestId: store.requestId === requestId ? null : store.requestId,
@@ -495,12 +552,13 @@ async function runAnswer(answerId: string, requestId: string, turns: { role: 'us
   if (showChanges(result.changes)) {
     toast(`${changeWords(result.changes)}.`, { label: 'Undo', run: () => void undoFrom(answerId, result.changes!.turnId) });
   }
+  return false;
 }
 
 /** Undo from the toast: works after New chat has put the answer away too. */
 async function undoFrom(answerId: string, turnId: string): Promise<void> {
   if (store.messages.some((m) => m.id === answerId)) return undoAnswer(answerId);
-  try { toast(await window.nv.ai.undo(turnId)); } catch (err) { showError(err); }
+  try { toast((await window.nv.ai.undo(turnId)).words); } catch (err) { showError(err); }
 }
 
 /**
@@ -562,7 +620,12 @@ export function stopChat(): void {
     set({ requestId: null, messages: store.messages.map((m) => (m.pending ? { ...m, pending: false, error: 'Stopped.' } : m)) });
     return;
   }
-  void window.nv.ai.cancel(store.requestId);
+  // The answer settles at once (a long tool can take a while to notice): its late result brings only its changes.
+  const requestId = store.requestId;
+  stoppedRequests.add(requestId);
+  void window.nv.ai.cancel(requestId);
+  set({ requestId: null, messages: store.messages.map((m) => (m.pending ? { ...m, pending: false, error: 'Stopped.' } : m)) });
+  sendQueued();
 }
 
 /** The notes now open: a conversation about other notes (or none) starts afresh; the same notes keep theirs. */
@@ -600,9 +663,22 @@ export async function retryChat(note?: string): Promise<void> {
   const scope: 'all' | 'note' | 'chat' = lastUser.scope === 'note' && (note ?? lastUser.note) ? 'note' : lastUser.scope === 'chat' && told.split && told.chat ? 'chat' : 'all';
   const chat = scope === 'chat' && told.chat ? { id: told.chat.id, title: told.chat.title } : undefined;
   const answer: ChatMessage = { id: newId(), role: 'assistant', content: '', pending: true, scope, note: note ?? lastUser.note, ...(chat ? { chat } : {}) };
+  // The question is asked again as it was: the conversation up to it, never the answer(s) it already had, so the
+  // last turn sent is always the question.
+  const turns = turnsUpTo(store.messages, lastUser.id);
+  const requestId = crypto.randomUUID();
   const history = [...store.messages, answer];
-  set({ messages: history, requestId: crypto.randomUUID() });
-  const turns = history.filter((m) => m.content.trim() || m.attachments?.length).map((m) => ({ role: m.role, content: m.content, ...(m.attachments?.length ? { attachments: m.attachments } : {}) }));
-  await runAnswer(answer.id, store.requestId!, turns, { scope, note: note ?? lastUser.note, ...(chat ? { chat } : {}) });
-  sendQueued();
+  set({ messages: history, requestId });
+  const stopped = await runAnswer(answer.id, requestId, turns, { scope, note: note ?? lastUser.note, ...(chat ? { chat } : {}) });
+  if (!stopped) sendQueued();
+}
+
+/** The turns sent for a question: the conversation up to and including that question (a failed answer with no words
+ *  left out). */
+export function turnsUpTo(messages: ChatMessage[], questionId: string): { role: 'user' | 'assistant'; content: string; attachments?: ChatAttachment[] }[] {
+  const at = messages.findIndex((m) => m.id === questionId);
+  return messages
+    .slice(0, at + 1)
+    .filter((m) => (!m.error || m.content) && (m.content.trim() || m.attachments?.length))
+    .map((m) => ({ role: m.role, content: m.content, ...(m.attachments?.length ? { attachments: m.attachments } : {}) }));
 }
