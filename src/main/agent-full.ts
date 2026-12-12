@@ -89,6 +89,8 @@ export interface FullKit {
   writeNote(rel: string, text: string): Promise<void>;
   dailyNote(): Promise<string>;
   findProject(raw: unknown): ProjectCard;
+  /** Every canvas and dashboard in the vault the caller may see (vault-relative paths), to find one named loosely. */
+  canvases?(): Promise<string[]>;
   /** A project with exactly this name is there. */
   projectNamed(name: string): boolean;
   /** Refusing a new note for a same-title one the agent hasn't read (null: no such note, or read already). */
@@ -436,6 +438,24 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
     if (!/\.canvas$/i.test(rel)) throw new Error('A canvas’s path ends in .canvas.');
     return rel;
   };
+  // A canvas named loosely (a project's canvas without its area folder, a dashboard without Dashboards/, another case)
+  // is the one canvas whose path ends the same way, or that has the same name: never "there is none" while it is there.
+  const existingCanvas = async (raw: unknown): Promise<string> => {
+    const rel = canvasPath(raw);
+    if (await h.readText(rel).then(() => true, () => false)) return rel;
+    const all = (await k.canvases?.().catch(() => [] as string[])) ?? [];
+    const low = rel.toLowerCase();
+    const base = low.split('/').pop()!;
+    const ends = all.filter((c) => c.toLowerCase().endsWith('/' + low) || c.toLowerCase() === low);
+    if (ends.length === 1) return ends[0];
+    const named = all.filter((c) => c.toLowerCase().split('/').pop() === base);
+    if (named.length === 1) return named[0];
+    const words = base.replace(/\.canvas$/, '').split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+    const near = (named.length ? named : all.filter((c) => words.filter((w) => c.toLowerCase().includes(w)).length >= Math.min(2, words.length))).slice(0, 8);
+    throw new Error(near.length
+      ? `There is no canvas ${rel}. The canvases with that name or those words: ${near.join('; ')}. Use one of these paths, or make a new one with canvas_create.`
+      : `There is no canvas ${rel}, and none with that name. Make one with canvas_create.`);
+  };
   const loadBoard = async (rel: string) => {
     let text: string;
     try {
@@ -492,7 +512,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       return { text: JSON.stringify(savedViewResult(rel, readViewFile(rel, after, view.index))), done: { words: name === 'saved_view_set_property' ? `Defined ${quote(key.trim())} on ${title}.` : `Configured the view ${title}.`, note: rel, undo: { kind: 'file-edited', path: rel, before, after } } };
     }
     case 'canvas_get': {
-      const rel = canvasPath(a.canvas);
+      const rel = await existingCanvas(a.canvas);
       const { board } = await loadBoard(rel);
       return { text: boardText(rel, board) };
     }
@@ -698,7 +718,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
     }
     // ── Canvases ──
     case 'dashboard_configure_actions': {
-      const rel = canvasPath(a.canvas);
+      const rel = await existingCanvas(a.canvas);
       const { text: before, board } = await loadBoard(rel);
       const card = str(a.card, 300);
       const changed = setDashboardActions(board, card, a.actions);
@@ -714,7 +734,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       const append = name === 'dashboard_add_sources';
       const title = str(a.name, 160).trim();
       if (!append && (!title || /[\\/:*?"<>|]/.test(title) || title === '.' || title === '..')) throw new Error('Give the dashboard a file name without a folder.');
-      const rel = append ? canvasPath(a.canvas) : canvasPath('Dashboards/' + title + '.canvas');
+      const rel = append ? await existingCanvas(a.canvas) : canvasPath('Dashboards/' + title + '.canvas');
       const layout = a.layout ?? 'briefing';
       if (typeof layout !== 'string' || !Object.hasOwn(layouts, layout)) throw new Error('Choose briefing, comparison or sequence.');
       if (!Array.isArray(a.sources) || !a.sources.length || a.sources.length > 60) throw new Error('Choose between one and sixty dashboard sources.');
@@ -795,7 +815,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       return { text: json({ made: rel, cards: added.ids }), done: { words: `Made the canvas ${quote(titleOf(rel))}${added.cards ? ` with ${added.cards} ${added.cards === 1 ? 'card' : 'cards'}` : ''}.`, note: rel, undo: { kind: 'file-made', path: rel, text } } };
     }
     case 'canvas_add': {
-      const rel = canvasPath(a.canvas);
+      const rel = await existingCanvas(a.canvas);
       const { text: before, board } = await loadBoard(rel);
       const added = addToBoard(board, a.cards, a.links, cleanFile);
       if (!added.cards && !added.links) throw new Error('Give cards or links to add.');
@@ -805,7 +825,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       return { text: json({ canvas: rel, cards: added.ids, lines: added.links }), done: { words: `Added ${parts} to the canvas ${quote(titleOf(rel))}.`, note: rel, undo: { kind: 'file-edited', path: rel, before, after } } };
     }
     case 'canvas_change': {
-      const rel = canvasPath(a.canvas);
+      const rel = await existingCanvas(a.canvas);
       const { text: before, board } = await loadBoard(rel);
       const n = changeBoard(board, a.changes, cleanFile);
       if (!n) throw new Error('Give the changes: [{id, …}].');
@@ -814,7 +834,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       return { text: `Changed ${n} ${n === 1 ? 'card' : 'cards'} on ${rel}.`, done: { words: `Changed ${n} ${n === 1 ? 'card' : 'cards'} on the canvas ${quote(titleOf(rel))}.`, note: rel, undo: { kind: 'file-edited', path: rel, before, after } } };
     }
     case 'canvas_remove': {
-      const rel = canvasPath(a.canvas);
+      const rel = await existingCanvas(a.canvas);
       const { text: before, board } = await loadBoard(rel);
       const r = removeFromBoard(board, a.ids);
       const after = writeBoard(board);
