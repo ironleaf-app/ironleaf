@@ -11,7 +11,7 @@ import type { SettingsStore } from './settings';
 import type { ModelsService } from './models';
 import { randomUUID } from 'node:crypto';
 import { addStep } from '../shared/chat-steps';
-import { agentSystemParts, whoYouAre, AgentTools, announcesWork, asksForJob, ASSISTANT_VOICE, claimsWork, CONNECT_AN_AI, leanLimits, saysNotFound, WEB_OFF_WORDS, namedPaths, runAgent, summarise, undoChanges, webToolsOffered, type AgentHost, type CatalogueCaller, type Change, type ModuleCaller, type Proposal } from './agent';
+import { agentSystemParts, whoYouAre, AgentTools, announcesWork, asksForJob, followsUp, ASSISTANT_VOICE, claimsWork, CONNECT_AN_AI, leanLimits, saysNotFound, WEB_OFF_WORDS, namedPaths, runAgent, summarise, undoChanges, webToolsOffered, type AgentHost, type CatalogueCaller, type Change, type ModuleCaller, type Proposal } from './agent';
 import { memoryWords } from '../shared/assistant-memory';
 import type { ChatMessageIn, StreamResult } from './providers/types';
 import type { AiLinkResult, AiLinkSuggestion, CatalogueReview, ChatOptions, ChatResult, ChatSource, ChatStep, ChatTurn } from '../shared/types';
@@ -58,6 +58,11 @@ ${CONNECT_AN_AI}`;
 /** Dashboards and canvases: a board isn't a note, and Undo puts it back, so a change to one is made straight away. */
 const BOARD_TOOL = /^(?:dashboard|canvas)_/;
 const REVIEWABLE_VIEWS = new Set(['dashboard_create', 'dashboard_add_sources', 'dashboard_configure_actions', 'saved_view_create', 'saved_view_configure', 'saved_view_set_property']);
+/** With Ask first on, the catalogue's tools that still act at once (12 Dec 2026 bench: without them a "add a task to the
+ *  project" or "add it to my inbox" was improvised as a loose note). A project opens as its page, where the assistant's
+ *  changes have their own Undo (the same reason agent.ts asksFirst leaves project notes alone); a capture is what the
+ *  person asked for in so many words; the rest make something new, as new notes are made at once in this mode. */
+const ACTS_WHEN_ASKING = new Set(['project_add_next_step', 'project_tick_next_step', 'project_log_update', 'project_add_item', 'project_change_item', 'project_move_item', 'capture', 'note_to_pdf', 'design_document', 'template_apply', 'daily_note', 'office_make']);
 
 function reviewLabel(key: string): string {
   return key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
@@ -331,7 +336,7 @@ export class AiService {
         const specs = served.specs();
         if (!withModules?.suggest?.on()) return specs;
         return specs.flatMap((tool) => {
-          if (tool.readOnly || (BOARD_TOOL.test(tool.name) && !withModules.suggest?.always?.())) return [tool];
+          if (tool.readOnly || ((ACTS_WHEN_ASKING.has(tool.name) || BOARD_TOOL.test(tool.name)) && !withModules.suggest?.always?.())) return [tool];
           if (!root || !REVIEWABLE_VIEWS.has(tool.name)) return [];
           return [{ ...tool, review: true, description: tool.description + ' Prepares a review in chat for the person to apply.' }];
         });
@@ -433,7 +438,7 @@ export class AiService {
     const system = parts.stable + (host?.modules ? `\n\n${host.modules.rules()}` : '') + (webOff ? `\n\n${WEB_OFF_WORDS} If asked to search the web, say so and say where to turn it on.` : '');
     const systemTail = parts.tail + (snapshot ? `\n\nWhere things stand now (for your own bearings; look things up before giving details):\n${snapshot}` : '') + tools.openFor(turns.filter((t) => t.role === 'user').slice(-2).map((t) => t.content).join('\n').slice(-4000) + (openBoard && asksForJob(question.content) ? '\nthe canvas' : '')) + (attached ? `\n\n${ATTACH_RULE}` : '') + held.words + chatBrief;
     // Most questions are answered from the notes they match, in one request; the model hands over any that need more.
-    if (tools.lean && picked?.model === 'ironleaf-lite' && options.scope !== 'chat' && !allowed.length && !asksForJob(question.content)) {
+    if (tools.lean && picked?.model === 'ironleaf-lite' && options.scope !== 'chat' && !allowed.length && !asksForJob(question.content) && !(turns.some((t) => t.role === 'assistant') && followsUp(question.content))) {
       const quick = await this.quickAnswer({ host, model, options, shaped, question: question.content, previous: turns.filter((t) => t.role === 'user').at(-2)?.content ?? '', memory, held: held.words, attached, gate: g, step, onText, signal, history, openProject });
       if (generation !== this.vaultGeneration) return { text: 'The notes folder changed. Open the original folder to continue.', sources: [] };
       if ('answer' in quick) return quick.answer;

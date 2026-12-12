@@ -126,8 +126,10 @@ test('every kind is proposed, and only what should be', () => {
   const notes = messy();
   const items = S.planWeeklyTidy(ctx(notes));
   const by = (kind) => items.filter((i) => i.kind === kind);
-  // Duplicates: the two shopping lists, the two identical idea notes and the two stores.
-  assert.equal(by('duplicate').length, 3);
+  // Duplicates: the two shopping lists and the two identical idea notes. The two stores share a name in different
+  // folders but not their words, so each folder keeps its own (12 Dec 2026: every project's History is its own).
+  assert.equal(by('duplicate').length, 2);
+  assert.ok(!by('duplicate').some((i) => i.paths.includes('A/Store.md')), 'same name, different folders, different words: not a duplicate');
   const dup = by('duplicate').find((i) => i.paths.includes('Notes/Shopping  list.md'));
   assert.equal(dup.action.keep, 'Notes/Shopping list.md', 'the newest changed is kept');
   assert.equal(dup.action.drop, 'Notes/Shopping  list.md');
@@ -153,7 +155,7 @@ test('every kind is proposed, and only what should be', () => {
   const paths = items.flatMap((i) => i.paths).join('\n');
   for (const p of ['Private notes/', 'Templates/', 'Archive/', 'Projects/Hall/Hall.md', 'Projects/Hall/Hall Opening.md', 'Daily/2026-11-02.md', 'New empty.md']) assert.ok(!paths.includes(p), `nothing proposes ${p}`);
   // Stable ids inside the proposal.
-  assert.deepEqual(by('duplicate').map((i) => i.id), ['duplicate-1', 'duplicate-2', 'duplicate-3']);
+  assert.deepEqual(by('duplicate').map((i) => i.id), ['duplicate-1', 'duplicate-2']);
   // Caps hold.
   const many = [...notes];
   for (let n = 0; n < 25; n++) many.push(note(`Empty ${n}.md`, `Empty ${n}`, `# Empty ${n}\n`, OLD));

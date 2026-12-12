@@ -73,7 +73,9 @@ const MAX_TOKENS = 16_000;
 /** A template's words are short: a JSON answer needs far fewer tokens than a layout. */
 const FILL_TOKENS = 5_000;
 /** The judge's gate: below this mean a template switches variant (or its words are rewritten once). */
-const GATE = 75;
+// The pass mark a design must reach before it is shown; under it, one more round, kept only if it scores higher
+// (12 Dec 2026: raised from 75 once the layouts filled their pages and carried colour).
+const GATE = 85;
 /** A page this much too full (per cent) is set smaller rather than redesigned. */
 const FIT_FREE = 12;
 const TURN_MS = 300_000;
@@ -334,6 +336,7 @@ export class DesignStudio {
       const score = await this.judge(d, signal);
       if (score) d.score = score;
       if (score && score.mean < GATE && !signal.aborted) {
+        const kept = { variant: d.variant, layout: d.layout, report: d.report, shots: d.shots, fill: d.fill, trim: d.trim, rounds: d.rounds };
         const switched = await tryVariant('Trying the other layout');
         if (!switched) {
           step('Sharpening the words');
@@ -350,6 +353,12 @@ export class DesignStudio {
             d.rounds++;
           }
         } else d.rounds++;
+        // The new round is kept only when it scores higher than the one before it.
+        if (d.layout !== kept.layout && !signal.aborted) {
+          const again = await this.judge(d, signal);
+          if (again && again.mean >= score.mean) d.score = again;
+          else Object.assign(d, kept);
+        }
       }
     }
     if (d.report?.problems.some((p) => p.kind === 'over')) await this.look(d, true);
@@ -383,7 +392,8 @@ export class DesignStudio {
       rounds: 0,
       mode,
       trim: 0,
-      cover: reference?.cover ?? (theme.branded && (input.logos.onDark || input.logos.primary) ? 'band' : 'paper'),
+      // The band (the accent across the top of the cover) by default: one confident colour from the first page (12 Dec 2026).
+      cover: reference?.cover ?? 'band',
     };
     if (mode === 'template') {
       d.system = templateSystem(kind);

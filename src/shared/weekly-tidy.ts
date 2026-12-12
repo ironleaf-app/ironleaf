@@ -189,7 +189,20 @@ function findDuplicates(notes: TidyNote[], vectors?: (path: string) => readonly 
     if (!k) continue;
     byName.set(k, [...(byName.get(k) ?? []), n]);
   }
-  const groups = [...byName.values()].filter((g) => g.length > 1 && g.every((a) => g.every((b) => a === b || sameRecordName(a.title || shortName(a.path), b.title || shortName(b.path)))));
+  // Same-named notes in different folders are one note twice only when their words overlap: every project can keep
+  // its own "History" or "Notes" (12 Dec 2026 bench: twenty project History notes were proposed as one).
+  const lines = (n: TidyNote) => new Set(n.content.split('\n').map((l) => l.trim().toLowerCase()).filter((l) => l.length > 3 && !l.startsWith('---') && !/^#+\s/.test(l) && !/^[a-z-]+:/.test(l)));
+  const overlap = (a: TidyNote, b: TidyNote) => {
+    const la = lines(a);
+    const lb = lines(b);
+    if (!la.size || !lb.size) return true;
+    let both = 0;
+    for (const l of la) if (lb.has(l)) both++;
+    return both / Math.min(la.size, lb.size) >= 0.5;
+  };
+  const folderOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+  const sameNote = (a: TidyNote, b: TidyNote) => folderOf(a.path) === folderOf(b.path) || overlap(a, b);
+  const groups = [...byName.values()].filter((g) => g.length > 1 && g.every((a) => g.every((b) => a === b || (sameRecordName(a.title || shortName(a.path), b.title || shortName(b.path)) && sameNote(a, b)))));
   // By body: the same words under different names (substantial bodies only, so two bare "TODO" notes never merge).
   const byBody = new Map<string, TidyNote[]>();
   for (const n of notes) {

@@ -4799,6 +4799,9 @@ reminders. */
 
     handle('ai:chat', async (requestId: unknown, history: unknown, options: unknown) => {
       await requireCreate();
+      // A question asked while the notes are still being read at start-up waits for them (12 Dec 2026 bench: asked
+      // straight after opening, the project list came back empty and the assistant said a real project didn't exist).
+      await openingVault;
       if (typeof requestId !== 'string' || !Array.isArray(history)) throw new Error('Invalid chat request.');
       const turns: ChatTurn[] = history
         .filter((t): t is ChatTurn => (t?.role === 'user' || t?.role === 'assistant') && typeof t?.content === 'string')

@@ -424,6 +424,9 @@ test('Ironleaf AI keeps fewer old tool answers whole', () => {
 test('told go, it never hands the go back: a go-ahead is known, and so is an answer asking again', () => {
   for (const go of ['go do it', 'go', 'Yes', 'ok go ahead', 'do it', 'make the changes', 'yes please', 'go..']) assert.equal(G.saysGo(go), true, go);
   for (const not of ['go check the av dashboard and find ways to improve it', 'what is due today?', 'do I have a meeting on Friday?']) assert.equal(G.saysGo(not), false, not);
+  // A follow-up that acts on the last answer goes to the tools, never the quick answer (12 Dec 2026 bench).
+  for (const f of ['go', 'do the first two', 'ok fix those', 'apply them', 'yes, merge them']) assert.equal(G.followsUp(f), true, f);
+  for (const not of ['do I have a meeting on Friday?', 'what is the budget for the hall?', 'hotel rooms for the trip']) assert.equal(G.followsUp(not), false, not);
   assert.equal(G.asksAgain('Otherwise say go and I\'ll create a new canvas called "AV Dashboard" with those cards.'), true);
   assert.equal(G.asksAgain('If you have the AV canvas open somewhere, tell me its name or where it\'s saved.'), true);
   assert.equal(G.asksAgain('Done: the canvas now has a headline card and a This week card.'), false);
