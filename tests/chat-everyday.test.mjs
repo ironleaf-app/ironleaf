@@ -46,7 +46,7 @@ before(async () => {
     writeFileSync(file, lines.join('\n'));
     return file;
   };
-  await build({ input: entry('g', [`export * from ${src('src/main/agent.ts')};`, `export * from ${src('src/shared/vault-tools.ts')};`]), platform: 'node', external: ['yaml'], output: { file: path.join(work, 'g.mjs'), format: 'esm' }, logLevel: 'silent' });
+  await build({ input: entry('g', [`export * from ${src('src/main/agent.ts')};`, `export * from ${src('src/shared/vault-tools.ts')};`, `export { runFullTool } from ${src('src/main/agent-full.ts')};`]), platform: 'node', external: ['yaml'], output: { file: path.join(work, 'g.mjs'), format: 'esm' }, logLevel: 'silent' });
   mkdirSync(path.join(work, 'node_modules'), { recursive: true });
   try {
     symlinkSync(path.join(root, 'node_modules', 'yaml'), path.join(work, 'node_modules', 'yaml'), 'junction');
@@ -419,4 +419,29 @@ test('Ironleaf AI keeps fewer old tool answers whole', () => {
   const msgs = Array.from({ length: 6 }, (_, i) => ({ role: 'tool', callId: String(i), name: 'read_note', text: 'x'.repeat(5000) }));
   assert.equal(G.trimOld(msgs).filter((m) => m.text.length === 5000).length, 6, 'other models: ten kept whole');
   assert.equal(G.trimOld(msgs, 4).filter((m) => m.text.length === 5000).length, 4);
+});
+
+test('told go, it never hands the go back: a go-ahead is known, and so is an answer asking again', () => {
+  for (const go of ['go do it', 'go', 'Yes', 'ok go ahead', 'do it', 'make the changes', 'yes please', 'go..']) assert.equal(G.saysGo(go), true, go);
+  for (const not of ['go check the av dashboard and find ways to improve it', 'what is due today?', 'do I have a meeting on Friday?']) assert.equal(G.saysGo(not), false, not);
+  assert.equal(G.asksAgain('Otherwise say go and I\'ll create a new canvas called "AV Dashboard" with those cards.'), true);
+  assert.equal(G.asksAgain('If you have the AV canvas open somewhere, tell me its name or where it\'s saved.'), true);
+  assert.equal(G.asksAgain('Done: the canvas now has a headline card and a This week card.'), false);
+});
+
+test('a canvas named loosely is found: the project canvas without its area folder, a dashboard by its name', async () => {
+  const files = new Map([
+    ['Work/Projects/Harbour Fit-out/Harbour Fit-out.canvas', JSON.stringify({ nodes: [{ id: 'a', type: 'text', text: '**Status**\nOn track', x: 0, y: 0, width: 300, height: 120 }], edges: [] })],
+    ['Dashboards/Harbour Status.canvas', JSON.stringify({ nodes: [], edges: [] })],
+    ['Dashboards/Money in and out.canvas', JSON.stringify({ nodes: [], edges: [] })],
+  ]);
+  const host = { readText: async (rel) => { if (!files.has(rel)) throw new Error('missing'); return files.get(rel); }, writeText: async (rel, t) => { files.set(rel, t); } };
+  const kit = { host, canvases: async () => [...files.keys()], cleanPath: (p) => String(p).replace(/^\/+/, '') };
+  const got = await G.runFullTool(kit, 'canvas_get', { canvas: 'Projects/Harbour Fit-out/Harbour Fit-out.canvas' });
+  assert.match(got.text, /Work\/Projects\/Harbour Fit-out\/Harbour Fit-out\.canvas/);
+  assert.match(got.text, /On track/);
+  const dash = await G.runFullTool(kit, 'canvas_get', { canvas: 'harbour status.canvas' });
+  assert.match(dash.text, /Dashboards\/Harbour Status\.canvas/);
+  await assert.rejects(G.runFullTool(kit, 'canvas_get', { canvas: 'Projects/Harbour/Harbour board.canvas' }), /Harbour Fit-out\.canvas|Harbour Status\.canvas/, 'a near miss names the real ones');
+  await assert.rejects(G.runFullTool(kit, 'canvas_get', { canvas: 'Garden.canvas' }), /none with that name\. Make one with canvas_create/);
 });

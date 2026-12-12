@@ -701,6 +701,10 @@ export class AgentAccess {
       },
       dailyNote: () => h.dailyNote(),
       findProject: (raw) => this.findProject(raw),
+      canvases: async () => {
+        const gate = callAgent.getStore()?.gate;
+        return (await h.notes.listing()).files.map((f: { rel: string }) => f.rel).filter((rel: string) => /\.canvas$/i.test(rel) && !isPrivatePath(rel) && (!gate || gate.sees(rel)));
+      },
       projectNamed: (name) => h.projects().some((c) => c.name.toLowerCase() === name.toLowerCase()),
       titleBlocked: (rel) => this.sameTitleRefusal(rec.id, rel),
       projectView: (rel) => h.projectView(rel) as unknown as ReturnType<FullKit['projectView']>,
@@ -1412,8 +1416,18 @@ export class AgentAccess {
     // Files in projects' own folders on this PC (or a remote computer), found by name and words.
     const folderHits = (this.host.notes.projectFiles?.search(query, undefined, Math.min(limit, 10)) ?? []).filter((h) => !gate || gate.sees(h.project));
     const more = folderHits.map((h) => `- ${h.name} — in ${quote(h.projectName, 80)}’s folder (${h.project}): ${h.rel}`);
-    if (!lines.length && !more.length) return `No file in Ironleaf matches “${query}”: it hasn’t been filed (it may still be where it was on this PC), or it has other words in its name. Try other words, or look on the PC.`;
-    return [lines.length ? `Files Ironleaf keeps (${scored.length} match${scored.length === 1 ? '' : 'es'}${scored.length > limit ? `, the first ${limit}` : ''}):\n${lines.join('\n')}` : '', more.length ? `In projects’ folders:\n${more.join('\n')}` : ''].filter(Boolean).join('\n\n');
+    // Canvases and dashboards, by the words in their path ("AV dashboard" finds Dashboards/AV Programme Status.canvas).
+    const loose = words.filter((w) => !['canvas', 'canvases', 'dashboard', 'dashboards', 'board', 'the'].includes(w));
+    const boardWords = loose.length ? loose : words;
+    const asksBoard = words.some((w) => /^(canvas|canvases|dashboard|dashboards|board)$/.test(w));
+    const boards = (await this.host.notes.listing().catch(() => ({ files: [] as { rel: string }[] }))).files
+      .map((f) => f.rel)
+      .filter((rel) => /\.canvas$/i.test(rel) && !isPrivatePath(rel) && (!gate || gate.sees(rel)))
+      .filter((rel) => { const low = rel.toLowerCase(); return boardWords.length > 0 && boardWords.every((w) => low.includes(w)); })
+      .slice(0, asksBoard ? 12 : 6);
+    const boardLines = boards.map((rel) => `- ${rel.split('/').pop()} — ${rel.startsWith('Dashboards/') ? 'a dashboard' : 'a canvas'}: ${rel} (read it with canvas_get)`);
+    if (!lines.length && !more.length && !boardLines.length) return `No file in Ironleaf matches “${query}”: it hasn’t been filed (it may still be where it was on this PC), or it has other words in its name. Try other words, or look on the PC.`;
+    return [lines.length ? `Files Ironleaf keeps (${scored.length} match${scored.length === 1 ? '' : 'es'}${scored.length > limit ? `, the first ${limit}` : ''}):\n${lines.join('\n')}` : '', more.length ? `In projects’ folders:\n${more.join('\n')}` : '', boardLines.length ? `Canvases and dashboards:\n${boardLines.join('\n')}` : ''].filter(Boolean).join('\n\n');
   }
 
   /** tasks_list: the tasks across the notes, as the Tasks view filters them. */

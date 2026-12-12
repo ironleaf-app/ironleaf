@@ -6,6 +6,11 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.4.1 — 2026-12-12
+
+- Ironleaf AI finds your canvases and dashboards: by name, in a project's folder, or in Dashboards, even when it gets the folder slightly wrong. It no longer says there is none when there is.
+- When you say go to changes it offered, it makes them in that answer instead of asking you again.
+
 ## 3.4.0 — 2026-12-12
 
 - Find assistant work: bring in the notes, files and reports your AI assistant makes, from any folder it writes to on this PC or another computer. You choose where each group goes and how private it is; it never lowers a folder's privacy, and Undo the last bring-in is always there.
