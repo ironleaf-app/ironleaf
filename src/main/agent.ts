@@ -1,4 +1,5 @@
 import { IRONLEAF_AI_NAME } from '../shared/ironleaf-ai';
+import { cardLines } from '../shared/canvas-text';
 import { notePage } from '../shared/note-passage';
 import { LIFE_MODULES, moduleInfo, resolveModule } from '../shared/life-modules';
 // The chat's assistant at work (16 Oct 2026; and an answer that said the notes held no decisions beside a Decision
@@ -1384,7 +1385,7 @@ export class AgentTools {
     let args: Record<string, unknown> = {};
     try {
       const parsed = JSON.parse(call.arguments || '{}');
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = realLineBreaks(parsed) as Record<string, unknown>;
     } catch {
       return { text: 'The arguments were not valid JSON.', isError: true, shown: '' };
     }
@@ -3484,6 +3485,17 @@ export function asksForJob(words: string): boolean {
 
 /** Words that say the notes don't hold it, which only a proper look can say. */
 export const saysNotFound = (text: string): boolean => /\b(?:(?:don['’]?t|do not|doesn['’]?t|does not|couldn['’]?t|could not|can['’]?t|cannot) (?:have|see|find|mention|contain|cover|include|say|list|show)|no (?:mention|record|note|information|details?)|not (?:in|mentioned|covered|listed|recorded)(?: in)? (?:your|the) notes|nothing (?:in|about))\b/i.test(text.slice(0, 400));
+
+/** Keys that hold a place, never words: left exactly as written. */
+const PLACE_KEYS = /^(?:path|paths|folder|file|files|from|to|canvas|board|target|dir|url|id|ids|key|pattern|regex|query|find|old|old_text|match)$/i;
+/** Every piece of words in a tool's arguments with a written "\n" made a real line break, so nothing the assistant
+ *  writes (a canvas card, a note, a task) ever shows "\n" (12 Dec 2026: cards read "Dependencies\n* Owner"). */
+export function realLineBreaks(v: unknown, key = ''): unknown {
+  if (typeof v === 'string') return PLACE_KEYS.test(key) ? v : cardLines(v);
+  if (Array.isArray(v)) return v.map((x) => realLineBreaks(x, key));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, realLineBreaks(x, k)]));
+  return v;
+}
 
 /** A short follow-up that acts on the last answer ("go", "do the first two", "fix those"): it needs the tools, never a
  *  quick answer from the notes its words happen to match (12 Dec 2026 bench: "do the first two" after a tidy list was

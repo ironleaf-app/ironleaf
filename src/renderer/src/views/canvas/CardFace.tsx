@@ -1,4 +1,5 @@
 import { isProjectText, parseProject, type Project } from '../../../../shared/project-file';
+import { cardLines } from '../../../../shared/canvas-text';
 import { dedupeActionRecords, friendlyDate } from '../../../../shared/dash-query';
 import { allPanels } from '../../../../shared/dashboard';
 // What an ordinary canvas card shows, fitted to its size: a text card's words (wrapping to its width, scrolling inside
@@ -40,7 +41,7 @@ export function cardTitle(n: CanvasNode): string {
       return n.url ?? 'Link';
     }
   }
-  const first = (n.text ?? '').split('\n').find((l) => l.trim()) ?? '';
+  const first = cardLines(n.text ?? '').split('\n').find((l) => l.trim()) ?? '';
   return first.replace(/^#+\s*|^[-*+]\s+(\[[ xX]\]\s*)?|[*_`~[\]]/g, '').trim();
 }
 
@@ -392,7 +393,7 @@ export const CardFace = memo(function CardFace({ node, board, onOpen, inDashboar
       }} />;
     }
     if (!(node.text ?? '').trim()) return <div className="cv-placeholder">Type, or drop a file</div>;
-    return <Markdown text={node.text ?? ''} from={board} onOpen={onOpen} />;
+    return <Markdown text={cardLines(node.text ?? '')} from={board} onOpen={onOpen} />;
   }
   if (node.type === 'link') return <LinkFace url={node.url ?? ''} />;
   if (node.type === 'file') {
