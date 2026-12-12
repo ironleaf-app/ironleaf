@@ -6,6 +6,10 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 3.5.1 — 2026-12-12
+
+- Canvas cards and notes the assistant writes never show "\n" in place of a line break, and cards that already did now read properly.
+
 ## 3.5.0 — 2026-12-12
 
 - Ironleaf AI was tested on 36 everyday jobs on a full notes folder, and every fault it showed is fixed. It now passes them.

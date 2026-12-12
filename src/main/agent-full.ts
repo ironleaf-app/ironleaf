@@ -5,6 +5,7 @@
 // says what it did for "What agents did", with Undo where it can be taken back. Private notes are refused here as on
 // every other level; nothing reaches Settings, the licence or keys.
 
+import { cardLines } from '../shared/canvas-text';
 import { KeyedQueue } from './save-guard';
 import { appendDashboard, composeDashboard, dashboardActionChoices, dashboardSections, layouts, metricChoices, packSource, panelsFor, placeBeside, setDashboardActions, validateDashboardActions, type DashboardLayout, type DashboardSource } from '../shared/dashboard';
 import { moduleInfo } from '../shared/life-modules';
@@ -143,7 +144,8 @@ export function readBoard(text: string): CanvasBoard {
   return { ...b, nodes: b.nodes ?? [], edges: b.edges ?? [] };
 }
 
-export const writeBoard = (b: CanvasBoard) => `${JSON.stringify(b, null, '\t')}\n`;
+// Written "\n" in any card's words is made a real line break whenever the board is saved.
+export const writeBoard = (b: CanvasBoard) => `${JSON.stringify({ ...b, nodes: b.nodes.map((n) => (typeof n.text === 'string' ? { ...n, text: cardLines(n.text) } : n)) }, null, '\t')}\n`;
 
 /** A card an agent describes, as a JSON Canvas node (placed in free space when it gives no place). */
 export function cardNode(raw: unknown, board: CanvasBoard, cleanFile: (p: string) => string): CanvasNode {
