@@ -259,6 +259,45 @@ test('encrypted sync: two PCs, nothing readable in the folder, a wrong passphras
   assert.equal(readFileSync(path.join(b, 'Plans.md'), 'utf8'), 'Desktop words\n');
 });
 
+test('encrypted sync: a folder or file that can’t be read is not a deletion; one really gone still is', async () => {
+  const folder = path.join(work, 'onedrive-unreadable');
+  mkdirSync(folder, { recursive: true });
+  const a = path.join(work, 'unread-a');
+  const b = path.join(work, 'unread-b');
+  write(path.join(a, 'Health', 'Blood tests.md'), 'Iron is low.\n');
+  write(path.join(a, 'Money', 'Budget.md'), 'Rent first.\n');
+  write(path.join(a, 'Plans.md'), 'Trip to Hobart\n');
+  write(path.join(a, 'Old.md'), 'Not needed\n');
+  mkdirSync(b, { recursive: true });
+  const A = pc('UNREAD-A', a, folder, 'correct horse battery');
+  await A.prepare(folder, 'correct horse battery');
+  await A.sync();
+  const B = pc('UNREAD-B', b, folder, 'correct horse battery');
+  await B.prepare(folder, 'correct horse battery');
+  assert.equal((await B.sync()).received, 4);
+
+  // On this PC a folder can't be listed, another's files can't be looked at, and one note was really deleted.
+  const { chmodSync } = await import('node:fs');
+  chmodSync(path.join(a, 'Health'), 0o000);
+  chmodSync(path.join(a, 'Money'), 0o444);
+  rmSync(path.join(a, 'Old.md'));
+  try {
+    await A.sync();
+  } finally {
+    chmodSync(path.join(a, 'Health'), 0o755);
+    chmodSync(path.join(a, 'Money'), 0o755);
+  }
+  await B.sync();
+  assert.equal(readFileSync(path.join(b, 'Health', 'Blood tests.md'), 'utf8'), 'Iron is low.\n', 'an unreadable folder is not deleted on the other PC');
+  assert.equal(readFileSync(path.join(b, 'Money', 'Budget.md'), 'utf8'), 'Rent first.\n', 'a file that couldn’t be looked at is not deleted on the other PC');
+  assert.ok(!existsSync(path.join(b, 'Old.md')), 'a note really deleted is still carried across');
+  assert.deepEqual(B.trashed, [path.join(b, 'Old.md')]);
+  // Readable again: nothing is lost on either side, and nothing more moves.
+  const again = await A.sync();
+  assert.equal(again.removed + again.received, 0);
+  assert.equal(readFileSync(path.join(a, 'Health', 'Blood tests.md'), 'utf8'), 'Iron is low.\n');
+});
+
 test('conflict copies are named beside the note, safe for Windows', () => {
   const at = new Date(2026, 9, 21, 15, 42).getTime();
   assert.equal(F.conflictName('Projects/Plans.md', at, 'JESSE:PC'), 'Projects/Plans (conflict, 21 Oct 2026 3.42 pm, from JESSE PC).md');

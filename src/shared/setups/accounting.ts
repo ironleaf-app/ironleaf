@@ -7,6 +7,7 @@ import { defaultView, writeView } from '../views';
 import { longDay, plusDays } from '../starter-templates';
 import type { BizSetup, BizSetupFile, BizSetupOptions } from '../biz-setups';
 import { buildSetupDashboard, homeHeading, note, teamSizeNote } from './helpers';
+import { clientTemplateNote, starterClients, STARTER_FIRM } from './starter-firm';
 
 function files(folder: string, today: string, withExamples = false, options?: BizSetupOptions): BizSetupFile[] {
   const F = (rest: string) => `${folder}/${rest}`;
@@ -18,14 +19,10 @@ function files(folder: string, today: string, withExamples = false, options?: Bi
     note(
       F('Start here.md'),
       'tags: [setup]',
-      `${homeHeading('# Running the accounting practice', options)}\n\n${teamSizeNote(options?.teamSize)}\n\nClients live as notes with entity type, BAS cycle and due dates, linked directly to their jobs, workpapers, document requests and file notes. Move a job across the board and its note updates automatically.\n\n## Next steps\n\n- [ ] Open the Jobs board view to see every BAS, IAS, super and tax return by stage\n- [ ] Review the BAS quarterly checklist and Trust resolution checklist (always check dates with the ATO)\n- [ ] Add your first client using the Client template in Templates\n- [ ] Open the Practice dashboard for live job counts, stages and upcoming lodgement dates${withExamples ? '\n\nThe Examples folder holds made-up clients, jobs and workpapers so you can see how it works. Change them into your own, or delete the folder.' : ''}\n`,
+      `${homeHeading('# Running the accounting practice', options)}\n\n${teamSizeNote(options?.teamSize)}\n\nEach client has a page with its entities, contacts, engagement and fee. Its ATO and super deadlines are worked out from its settings, the documents you asked for are ticked off as they come in, and its meetings and tasks are listed beside it. Never keep tax file numbers in your notes. Move a job across the board and its note updates automatically.\n\n## Next steps\n\n- [ ] Open Clients (press Ctrl+K and type Clients) to see every client with their next deadline, documents still to come and open tasks\n- [ ] Open the Jobs board view to see every BAS, IAS, super and tax return by stage\n- [ ] Review the BAS quarterly checklist and Trust resolution checklist (always check dates with the ATO)\n- [ ] Add your first client with New client on the Clients page\n- [ ] Open the Practice dashboard for live job counts, stages and upcoming lodgement dates${withExamples ? `\n\nThe Examples folder holds ${STARTER_FIRM}, a made-up practice with five made-up clients, their jobs, meetings and workpapers, so you can see how it works. Change them into your own, or delete the folder.` : ''}\n`,
     ),
     // Templates
-    note(
-      F('Templates/Client template.md'),
-      'type: client\ncontact: ""\nemail: ""\nphone: ""\nentity: Company\nbas: Quarterly\nias: None\nyear end: "30 June"\ndue: ""',
-      `# Client entity name\n\n## Entity and lodgement details\n\nStructure (Company, Family Trust, Unit Trust, Sole trader, Partnership or SMSF), ABN, GST basis (Cash or Accrual) and tax agent lodgement program tier.\n\n## Key notes\n\nFee agreement, preferred contact method and related entities.\n`,
-    ),
+    clientTemplateNote(F('Templates/Client template.md')),
     note(
       F('Templates/Job and workpapers template.md'),
       'client: ""\nkind: Tax\nperiod: ""\nstage: "To do"\nowner: ""\ndue: ""',
@@ -42,21 +39,7 @@ function files(folder: string, today: string, withExamples = false, options?: Bi
       `# Client file note\n\n## What was discussed\n\n## Advice or assumptions noted\n\n## Agreed next steps\n`,
     ),
     // Examples
-    note(
-      X('Clients/Harbour Bakery Pty Ltd.md'),
-      `type: client\ncontact: "[[Jess Carter]]"\nemail: accounts@harbourbakery.example\nphone: "0412 345 678"\nentity: Company\nbas: Quarterly\nyear end: "30 June"\ndue: "${plusDays(today, 14)}"`,
-      `# Harbour Bakery Pty Ltd\n\nWholesale bakery, twelve staff. Quarterly BAS, monthly IAS for PAYG withholding, annual company tax return. Papers usually arrive in the second week.\n`,
-    ),
-    note(
-      X('Clients/Northside Dental Trust.md'),
-      `type: client\ncontact: "[[Priya Nair]]"\nemail: reception@northsidedental.example\nphone: "0423 456 789"\nentity: Trust\nbas: Quarterly\nyear end: "30 June"\ndue: "${plusDays(today, 21)}"`,
-      `# Northside Dental Trust\n\nDiscretionary trust operating two dental chairs, four staff. Quarterly BAS, annual trust return and 30 June trust distribution resolution.\n`,
-    ),
-    note(
-      X('Clients/Tom Reid Architect.md'),
-      `type: client\ncontact: "[[Tom Reid]]"\nemail: tom@tomreid.example\nphone: "0434 567 890"\nentity: "Sole trader"\nbas: Quarterly\nyear end: "30 June"\ndue: "${plusDays(today, 28)}"`,
-      `# Tom Reid Architect\n\nSole trader, works from home. Annual individual return, quarterly BAS and a June tax planning meeting before 30 June.\n`,
-    ),
+    ...starterClients(X('Clients'), today),
     note(
       X('Jobs/Harbour Bakery tax return.md'),
       `client: "[[Harbour Bakery Pty Ltd]]"\nkind: Tax\nstage: Doing\ndue: "${plusDays(today, 14)}"`,
@@ -88,14 +71,19 @@ function files(folder: string, today: string, withExamples = false, options?: Bi
       `# Harbour Bakery year end workpapers\n\n## Balances checked\n\n- Operating bank tied to 30 June statement\n- GST clearing reconciled to Q4 BAS\n- Super payable reconciled to June quarter clearing house receipt\n- Division 7A loan schedule verified against minimum yearly repayment\n`,
     ),
     note(
-      X('Document requests/Harbour Bakery June.md'),
-      `client: "[[Harbour Bakery Pty Ltd]]"\ndue: "${plusDays(today, 7)}"`,
-      `# Harbour Bakery papers, June\n\nAsked ${longDay(plusDays(today, -1))}. Tick each as it comes in.\n\n## To do\n\n- [ ] June bank statement\n- [ ] Supplier invoices for June\n- [ ] New oven finance schedule\n- [ ] Payroll and STP summary\n`,
+      X('Meetings/Harbour Bakery planning.md'),
+      `type: meeting\ndate: "${plusDays(today, -4)}"\nclient: "[[Harbour Bakery Pty Ltd]]"\nattendees: ["Jess Carter"]`,
+      `# Harbour Bakery planning\n\nYear end planning, at their office.\n\n## Decisions\n\n- Review equipment timing and super cut-off before 30 June. Check current thresholds and dates with the ATO before advising.\n- Jess sends the November bank statement by Friday.\n\n## Actions\n\n- [ ] Send the meeting summary to [[Harbour Bakery Pty Ltd]]\n- [ ] Chase the November bank statement for [[Harbour Bakery Pty Ltd]]\n`,
     ),
     note(
-      X('Meetings/Harbour Bakery planning.md'),
-      `type: meeting\ndate: "${plusDays(today, -4)}"\nattendees: ["Jess Carter"]`,
-      `# Harbour Bakery planning\n\nYear end planning, at their office.\n\n## Decisions\n\n- Review equipment timing and super cut-off before 30 June. Check current thresholds and dates with the ATO before advising.\n- Jess sends the June bank file by Friday.\n\n## Actions\n\n- [ ] Send the meeting summary\n- [ ] Chase the June bank file\n`,
+      X('Meetings/Kestrel Freight FBT review.md'),
+      `type: meeting\ndate: "${plusDays(today, -8)}"\nclient: "[[Kestrel Freight Pty Ltd]]"\nattendees: ["Ana Silva", "Ben Okafor"]`,
+      `# Kestrel Freight FBT review\n\nWent through the packaged utes and the logbook dates for the 2027 FBT year.\n\n## Decisions\n\n- Keep the logbook method for all six utes.\n\n## Actions\n\n- [ ] Draft the FBT working papers for [[Kestrel Freight Pty Ltd]]\n- [ ] Ask Ana for the November fuel card statements\n`,
+    ),
+    note(
+      X('Meetings/Northside Dental year end planning.md'),
+      `type: meeting\ndate: "${plusDays(today, 9)}"\nclient: "[[Northside Dental Trust]]"\nattendees: ["Priya Nair"]`,
+      `# Northside Dental year end planning\n\n## Agenda\n\n- Estimated trust income and distributions\n- Equipment purchases before 30 June\n\n## Actions\n\n- [ ] Bring the draft distribution minutes for [[Northside Dental Trust]]\n`,
     ),
     note(
       X('File notes/Harbour Bakery call.md'),
@@ -151,7 +139,7 @@ function files(folder: string, today: string, withExamples = false, options?: Bi
       path: F('Views/Clients.view.json'),
       text: writeView({
         ...defaultView({ kind: 'folder', value: clientsDir }, 'table'),
-        columns: ['contact', 'entity', 'bas', 'year end', 'due'],
+        columns: ['contact', 'services', 'engagement', 'fee'],
       }),
     },
     {

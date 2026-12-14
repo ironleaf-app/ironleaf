@@ -392,3 +392,266 @@ test('a conflict whose server version can’t be fetched yet makes no copy; when
   assert.equal(walk(b.dir).filter((f) => f.includes('conflict')).length, 1);
   assert.deepEqual(tree(a.dir), tree(b.dir));
 });
+
+test('a folder or file this PC can’t read, or one grown too big, is never sent as a delete; a missing file still is', async () => {
+  const { chmodSync, truncateSync } = await import('node:fs');
+  const server = new S.MemoryServer();
+  const keys = await newVault(server);
+  const a = pc(server, keys, 'DESK');
+  const b = pc(server, keys, 'LAPTOP');
+  write(a.file('Locked/Inner/deep.md'), 'deep\n');
+  write(a.file('Locked/top.md'), 'top\n');
+  write(a.file('Listed/only names.md'), 'names\n');
+  write(a.file('Grows.bin'), 'small for now');
+  write(a.file('Gone.md'), 'bye\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  assert.ok(existsSync(b.file('Locked/Inner/deep.md')));
+  // A folder that can't be opened, a folder whose files can be listed but not looked at, a file past the size limit.
+  chmodSync(a.file('Locked'), 0o000);
+  chmodSync(a.file('Listed'), 0o444);
+  truncateSync(a.file('Grows.bin'), S.MAX_FILE_BYTES + 1);
+  rmSync(a.file('Gone.md'));
+  try {
+    await a.engine.sync();
+  } finally {
+    chmodSync(a.file('Locked'), 0o755);
+    chmodSync(a.file('Listed'), 0o755);
+    truncateSync(a.file('Grows.bin'), 0);
+  }
+  await b.engine.sync();
+  assert.ok(existsSync(b.file('Locked/Inner/deep.md')));
+  assert.ok(existsSync(b.file('Locked/top.md')));
+  assert.ok(existsSync(b.file('Listed/only names.md')));
+  assert.ok(existsSync(b.file('Grows.bin')));
+  assert.deepEqual(b.binned, ['Gone.md']);
+});
+
+test('a folder included again: files removed here while it was excluded come back, never deleted anywhere', async () => {
+  const server = new S.MemoryServer();
+  const keys = await newVault(server);
+  const a = pc(server, keys, 'DESK');
+  const b = pc(server, keys, 'LAPTOP');
+  write(a.file('Videos/a.mp4'), randomBytes(2000));
+  write(a.file('Videos/b.mp4'), randomBytes(3000));
+  await a.engine.sync();
+  await b.engine.sync();
+  b.excluded.push('videos');
+  await b.engine.sync();
+  // Excluded to save room, so the folder is cleared on the laptop.
+  rmSync(b.file('Videos'), { recursive: true });
+  b.excluded.length = 0;
+  // One file's chunks can't be fetched yet: it stays known but not here, and nothing is sent for it.
+  const v = server.vaults.get(keys.vaultId);
+  const slotB = keys.slot('Videos/b.mp4');
+  const hash = keys.openMeta(slotB, v.log.find((c) => c.slot === slotB).meta).chunks[0].h;
+  const good = v.blobs.get(hash);
+  v.blobs.delete(hash);
+  await b.engine.sync();
+  assert.ok(existsSync(b.file('Videos/a.mp4')));
+  assert.equal(existsSync(b.file('Videos/b.mp4')), false);
+  assert.equal(v.log.filter((c) => c.deleted).length, 0);
+  v.blobs.set(hash, good);
+  await b.engine.sync();
+  await a.engine.sync();
+  assert.ok(existsSync(a.file('Videos/a.mp4')) && existsSync(a.file('Videos/b.mp4')), 'nothing deleted on the desk');
+  assert.deepEqual(a.binned, []);
+  assert.deepEqual(tree(a.dir), tree(b.dir));
+  assert.equal(server.vaults.get(keys.vaultId).log.filter((c) => c.deleted).length, 0);
+});
+
+test('a folder included again: a newer version from another PC lands; an edit made here meanwhile is kept as a conflict copy', async () => {
+  const server = new S.MemoryServer();
+  const keys = await newVault(server);
+  const a = pc(server, keys, 'DESK');
+  const b = pc(server, keys, 'LAPTOP');
+  write(a.file('Docs/kept.md'), 'v1\n');
+  write(a.file('Docs/edited.md'), 'v1\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  b.excluded.push('docs');
+  await b.engine.sync();
+  write(a.file('Docs/kept.md'), 'desk v2\n');
+  write(a.file('Docs/edited.md'), 'desk v2\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  // Still on the laptop's disk: one untouched, one edited while it was excluded.
+  write(b.file('Docs/edited.md'), 'laptop words while excluded\n');
+  b.excluded.length = 0;
+  await b.engine.sync();
+  await b.engine.sync();
+  await a.engine.sync();
+  for (const pcx of [a, b]) {
+    assert.equal(readFileSync(pcx.file('Docs/kept.md'), 'utf8'), 'desk v2\n');
+    assert.equal(readFileSync(pcx.file('Docs/edited.md'), 'utf8'), 'desk v2\n');
+  }
+  const copies = walk(a.dir).filter((f) => f.includes('(conflict'));
+  assert.deepEqual(copies, ['Docs/edited (conflict, 20 Nov 2026 3.42 pm, from LAPTOP).md']);
+  assert.equal(readFileSync(a.file(copies[0]), 'utf8'), 'laptop words while excluded\n');
+  assert.deepEqual(tree(a.dir), tree(b.dir));
+});
+
+/** What a hostile server can do with sealed changes it holds: send an old one again as the slot's newest. */
+function replay(server, keys, pick) {
+  const v = server.vaults.get(keys.vaultId);
+  const old = v.log.find(pick);
+  const seq = v.log.length + 1;
+  v.log.push({ ...old, seq, base: v.heads.get(old.slot) ?? 0 });
+  v.heads.set(old.slot, seq);
+}
+const conflictCopies = (dir) => walk(dir).filter((f) => f.includes('(conflict'));
+
+test('replay: an old version sent again never rolls a file back; it is kept as a conflict copy and the newer one stays', async () => {
+  const server = new S.MemoryServer();
+  const keys = await newVault(server);
+  const a = pc(server, keys, 'DESK');
+  const b = pc(server, keys, 'LAPTOP');
+  write(a.file('Ledger.md'), 'v1 figures\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  write(a.file('Ledger.md'), 'v2 figures\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  const slot = keys.slot('Ledger.md');
+  replay(server, keys, (c) => c.slot === slot);
+  await b.engine.sync();
+  assert.equal(readFileSync(b.file('Ledger.md'), 'utf8'), 'v2 figures\n');
+  const copies = conflictCopies(b.dir);
+  assert.equal(copies.length, 1);
+  assert.equal(readFileSync(b.file(copies[0]), 'utf8'), 'v1 figures\n');
+  // Both PCs settle on the newer words with nothing lost.
+  for (let i = 0; i < 2; i++) {
+    await a.engine.sync();
+    await b.engine.sync();
+  }
+  assert.equal(readFileSync(a.file('Ledger.md'), 'utf8'), 'v2 figures\n');
+  assert.deepEqual(tree(a.dir), tree(b.dir));
+});
+
+test('replay: an old delete sent again never bins the file; it stays and goes up again', async () => {
+  const server = new S.MemoryServer();
+  const keys = await newVault(server);
+  const a = pc(server, keys, 'DESK');
+  const b = pc(server, keys, 'LAPTOP');
+  write(a.file('Client.md'), 'first\n');
+  await a.engine.sync();
+  rmSync(a.file('Client.md'));
+  await a.engine.sync();
+  write(a.file('Client.md'), 'made again\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  assert.equal(readFileSync(b.file('Client.md'), 'utf8'), 'made again\n');
+  replay(server, keys, (c) => c.deleted);
+  await b.engine.sync();
+  assert.deepEqual(b.binned, []);
+  assert.equal(readFileSync(b.file('Client.md'), 'utf8'), 'made again\n');
+  for (let i = 0; i < 2; i++) {
+    await a.engine.sync();
+    await b.engine.sync();
+  }
+  assert.deepEqual(a.binned, []);
+  assert.equal(readFileSync(a.file('Client.md'), 'utf8'), 'made again\n');
+  assert.deepEqual(tree(a.dir), tree(b.dir));
+});
+
+test('replay check: ordinary changes never look replayed (several at once, retries, renames, copies, excluded folders, older PCs)', async () => {
+  const server = new S.MemoryServer();
+  const keys = await newVault(server);
+  const a = pc(server, keys, 'DESK');
+  const b = pc(server, keys, 'LAPTOP');
+  const v = server.vaults.get(keys.vaultId);
+  write(a.file('Notes/plan.md'), 'p1\n');
+  write(a.file('Notes/old name.md'), 'moving\n');
+  write(a.file('Archive/box.md'), 'x1\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  // Several edits to one file before the laptop syncs; only the newest is applied.
+  for (const t of ['p2\n', 'p3\n', 'p4\n']) {
+    write(a.file('Notes/plan.md'), t);
+    await a.engine.sync();
+  }
+  await b.engine.sync();
+  assert.equal(readFileSync(b.file('Notes/plan.md'), 'utf8'), 'p4\n');
+  // Two edits where the newest can't be fetched at first: retried later, still not a conflict.
+  write(a.file('Notes/plan.md'), 'p5\n');
+  await a.engine.sync();
+  write(a.file('Notes/plan.md'), 'p6\n');
+  await a.engine.sync();
+  const last = v.log.at(-1);
+  const hash = keys.openMeta(last.slot, last.meta).chunks[0].h;
+  const good = v.blobs.get(hash);
+  v.blobs.delete(hash);
+  await b.engine.sync();
+  assert.equal(readFileSync(b.file('Notes/plan.md'), 'utf8'), 'p4\n');
+  v.blobs.set(hash, good);
+  await b.engine.sync();
+  assert.equal(readFileSync(b.file('Notes/plan.md'), 'utf8'), 'p6\n');
+  // A rename moves; edits on both sides make the one usual conflict copy.
+  renameSync(a.file('Notes/old name.md'), a.file('Notes/new name.md'));
+  write(a.file('Notes/plan.md'), 'desk p7\n');
+  write(b.file('Notes/plan.md'), 'laptop p7\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  await a.engine.sync();
+  assert.deepEqual(b.told.moves, [['Notes/old name.md', 'Notes/new name.md']]);
+  assert.equal(conflictCopies(a.dir).length, 1);
+  // Edits while a folder is excluded on the laptop, then included again.
+  b.excluded.push('archive');
+  await b.engine.sync();
+  write(a.file('Archive/box.md'), 'x2\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  write(a.file('Archive/box.md'), 'x3\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  b.excluded.length = 0;
+  await b.engine.sync();
+  assert.equal(readFileSync(b.file('Archive/box.md'), 'utf8'), 'x3\n');
+  // A change from an older version of Ironleaf (no `prev` in its metadata) applies as before.
+  write(a.file('Notes/plan.md'), 'from an older PC\n');
+  await a.engine.sync();
+  const newest = v.log.at(-1);
+  const { prev, ...older } = keys.openMeta(newest.slot, newest.meta);
+  assert.equal(typeof prev, 'string', 'new changes say what they replaced');
+  newest.meta = keys.sealMeta(newest.slot, older);
+  await b.engine.sync();
+  await a.engine.sync();
+  assert.equal(readFileSync(b.file('Notes/plan.md'), 'utf8'), 'from an older PC\n');
+  assert.equal(conflictCopies(a.dir).length, 1);
+  assert.equal(conflictCopies(b.dir).length, 1);
+  assert.equal(b.engine.state.stats.conflicts, 1);
+  assert.deepEqual(tree(a.dir), tree(b.dir));
+});
+
+test('replay while a folder is excluded: including it again neither takes the old version nor sends this PC’s stale copy', async () => {
+  const server = new S.MemoryServer();
+  const keys = await newVault(server);
+  const a = pc(server, keys, 'DESK');
+  const b = pc(server, keys, 'LAPTOP');
+  write(a.file('Box/item.md'), 'v1\n');
+  await a.engine.sync();
+  await b.engine.sync();
+  b.excluded.push('box');
+  await b.engine.sync();
+  for (const t of ['v2\n', 'v3\n']) {
+    write(a.file('Box/item.md'), t);
+    await a.engine.sync();
+    await b.engine.sync();
+  }
+  const slot = keys.slot('Box/item.md');
+  const v = server.vaults.get(keys.vaultId);
+  replay(server, keys, (c) => c.slot === slot && keys.openMeta(slot, c.meta).sha === createHash('sha256').update('v2\n').digest('hex'));
+  await b.engine.sync();
+  b.excluded.length = 0;
+  const before = v.log.length;
+  await b.engine.sync();
+  assert.equal(readFileSync(b.file('Box/item.md'), 'utf8'), 'v1\n', 'left as it was');
+  assert.equal(v.log.length, before, 'nothing sent for it');
+  // The desk keeps v3 and sends it again; that brings the laptop up to date.
+  await a.engine.sync();
+  await b.engine.sync();
+  await a.engine.sync();
+  assert.equal(readFileSync(a.file('Box/item.md'), 'utf8'), 'v3\n');
+  assert.equal(readFileSync(b.file('Box/item.md'), 'utf8'), 'v3\n');
+  assert.deepEqual(tree(a.dir), tree(b.dir));
+});

@@ -17,6 +17,7 @@ import type { Brief, BriefItem } from '../../../shared/brief';
 import { todayCardBrief } from '../../../shared/brief';
 import { dayFor, dueFor, TodayAreas, useTodayKeep, useTodayKeepArea } from './today/TodayAreas';
 import { TodayModules } from './today/TodayModules';
+import { ClientDeadlinesToday } from './client/ClientDeadlinesToday';
 import { useAreas, usePick } from '../state/areas';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProjectEdit } from '../../../shared/project-file';
@@ -82,7 +83,8 @@ import { ImportDialog, VaultTodayCards } from '../components/VaultHome';
 import { PairDialog } from '../components/PairedSources';
 import type { FileKind } from '../../../shared/pairing/types';
 import { WeekStrip } from './today/WeekStrip';
-import { CalendarDayEvents, useCalendarDays } from './today/CalendarDayEvents';
+import { CalendarDayEvents, useCalendarDays, type TakeNotes } from './today/CalendarDayEvents';
+import { openMeetingNoteFor } from '../state/noteTypes';
 import { ProjectChecksToday } from './today/ProjectChecksToday';
 import { DayNote } from './today/DayNote';
 import { DueOnDay, DueRow, useTicks } from './today/DueCard';
@@ -335,6 +337,15 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
   const [now, setNow] = useState(() => new Date());
   const standing = useReviewStanding(revision);
   const notes = useApp((s) => s.notes);
+  // Take notes on today's booked meetings (4.0): which events already have their meeting note, so it opens instead.
+  const takeNotes = useMemo<TakeNotes>(() => {
+    const noted = new Set<string>();
+    for (const n of notes) {
+      const id = n.props?.['calendar-event'];
+      if (typeof id === 'string' && id) noted.add(id);
+    }
+    return { noted, canEdit, open: (e, day) => void openMeetingNoteFor(e, day) };
+  }, [notes, canEdit]);
   // The person's own notes, and whether the vault is new (t156, 9 Nov 2026): the welcome note and the ready-made
   // templates are the app's, never theirs — the setup steps and the teaching lines read these, never the raw count.
   const ownNotes = useMemo(() => notes.filter((n) => isOwnNote(n.path, prefsNow.templatesFolder)), [notes, prefsNow.templatesFolder]);
@@ -1738,7 +1749,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                         <DayMeetingActions day={hubDay} today={todayIso} canEdit={canEdit} />
                       </span>
                     </header>
-                    <CalendarDayEvents day={selected} />
+                    <CalendarDayEvents day={selected} notes={takeNotes} />
                     {hubDay.meetings.length > 0 ? <DayAgenda day={hubDay} today={todayIso} canEdit={canEdit} actions={false} /> : calendarOnDay === 0 && <p className="td-none">No meetings today.</p>}
                     <div className="th-meetings-after" ref={setWaitEl}>
                       <MeetingsAfterLine />
@@ -1819,6 +1830,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                   <section className="td-section td-needs-part" data-needs="due" aria-label="Due">
                     <div className="td-look-items" ref={setDueEl}>
                       <TodayModules group="due" />
+                      {isToday && <ClientDeadlinesToday />}
                     </div>
                   </section>
                 ),

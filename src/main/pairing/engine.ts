@@ -118,7 +118,21 @@ interface PairState {
 }
 
 const exists = (p: string) => fsp.stat(p).then(() => true, () => false);
-const absOf = (root: string, rel: string) => nodePath.join(root, ...rel.split('/'));
+/** A vault path as a full path; never one outside `root` (a record that came with a shared vault could say "../x"). */
+const absOf = (root: string, rel: string) => {
+  const abs = nodePath.join(root, ...rel.split('/'));
+  if (!isInside(abs, root)) throw new Error('That path is outside the vault.');
+  return abs;
+};
+
+/** A vault-relative path from a saved record, cleaned, or null: empty, absolute, climbing out, or in the app's own
+ *  folder. The record travels with the vault, so it is checked like anything else that came from outside. */
+const cleanRel = (r: unknown): string | null => {
+  if (typeof r !== 'string') return null;
+  const rel = r.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!rel || nodePath.isAbsolute(rel) || /^[A-Za-z]:/.test(rel) || rel.split('/').some((p) => !p || p === '.' || p === '..')) return null;
+  return rel.toLowerCase().startsWith('.neuralvault/') ? null : rel;
+};
 
 async function writeAtomic(abs: string, data: string | Buffer): Promise<void> {
   await fsp.mkdir(nodePath.dirname(abs), { recursive: true });
@@ -338,7 +352,17 @@ export async function changedHere(root: string, id: string): Promise<{ id: strin
 
 async function loadState(root: string, id: string): Promise<PairState | null> {
   const j = await fsp.readFile(absOf(root, `${PAIRS_DIR}/${id}.json`), 'utf8').then((t) => JSON.parse(t) as PairState, () => null);
-  return j && j.version === 1 && j.items ? j : null;
+  if (!j || j.version !== 1 || !j.items || typeof j.items !== 'object') return null;
+  // Any entry whose place isn't a clean path inside the vault is dropped: that note or file is simply new again.
+  const keep = <T extends { rel: string }>(m: Record<string, T> | undefined): Record<string, T> => {
+    const out: Record<string, T> = {};
+    for (const [k, v] of Object.entries(m && typeof m === 'object' ? m : {})) {
+      const rel = cleanRel(v?.rel);
+      if (rel) out[k] = { ...v, rel };
+    }
+    return out;
+  };
+  return { ...j, items: keep(j.items), files: keep(j.files), views: keep(j.views) };
 }
 
 /** Every source brought into this vault, most recent first. A disconnected pairing is not listed: it is over. */
@@ -876,10 +900,7 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
 /** One Undo for a pair's last run: everything it made goes to the Bin (through `trash`), everything it changed is
  *  restored when untouched since. A note the person changed since stays as they left it, and is said. Never deletes. */
 export async function undoImport(root: string, pairId: string, o: { trash(rel: string): Promise<unknown>; beforeWrite?(abs: string): Promise<unknown>; recoveryWords?: string }): Promise<{ words: string; notes: number; files: number; restored: number; left: string[] }> {
-  const clean = (r: string): string | null => {
-    const rel = r.replace(/\\/g, '/').replace(/^\/+/, '');
-    return !rel || nodePath.isAbsolute(rel) || rel.split('/').some((p) => !p || p === '.' || p === '..') ? null : rel;
-  };
+  const clean = cleanRel;
   const empty = (words: string) => ({ words, notes: 0, files: 0, restored: 0, left: [] as string[] });
   const state = await loadState(root, pairId);
   const run = state?.runs?.filter((r) => !r.undone).pop();

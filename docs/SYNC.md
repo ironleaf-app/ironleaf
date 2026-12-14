@@ -73,7 +73,9 @@ A **change** is `{slot, base, meta, blobs, size, deleted}`:
   on the PC that lost.
 - `meta`: sealed JSON `{v:1, id:fileId, path, sha, size, mtime, chunks:[{h, n}], by:deviceId}` (`sha` and `size` of the
   plaintext; `chunks` the blob hashes and plaintext lengths), or `{v:1, id, path, deleted:true, to?:newPath}` for a
-  delete.
+  delete. Both also carry `prev`, the `sha` of the version the change replaced (null for a new file), and a PC never
+  lets a change whose `prev` doesn't follow on from the version before it replace or bin its file: it keeps its own and
+  saves the server's as a conflict copy, so an old change the server sends again can't roll anything back.
 - `blobs`: the blob hashes it refers to (the server checks they are all present and counts them for quota and
   clean-up), `size` their total bytes.
 - `deleted`: a **tombstone**. The slot keeps its latest `seq`, so a later add at the same path still goes through the

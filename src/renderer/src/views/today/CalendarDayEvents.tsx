@@ -64,7 +64,20 @@ const isoOfMs = (ms: number) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-export function CalendarDayEvents({ day }: { day: string }) {
+const isoToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Take notes (4.0): which events already have their meeting note, and how to make or open one. Left out, the list
+ *  is read only, as before. */
+export interface TakeNotes {
+  noted: ReadonlySet<string>;
+  canEdit: boolean;
+  open(e: CalendarEvent, day: string): void;
+}
+
+export function CalendarDayEvents({ day, notes }: { day: string; notes?: TakeNotes }) {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -93,6 +106,13 @@ export function CalendarDayEvents({ day }: { day: string }) {
             <a className="cal-ev-join" href={e.meetingLink} target="_blank" rel="noreferrer">
               Join
             </a>
+          )}
+          {/* Today's booked meetings (4.0): a meeting note linked to the event, with its title, time and who is
+              invited; the note already made opens instead. */}
+          {notes && day === isoToday() && !e.allDay && !e.free && (notes.noted.has(e.id) || notes.canEdit) && (
+            <button type="button" className="cal-ev-notes" onClick={() => notes.open(e, day)} title={notes.noted.has(e.id) ? 'Open the meeting note made from this event' : 'A meeting note for this event, with its time and who is invited'}>
+              {notes.noted.has(e.id) ? 'Open notes' : 'Take notes'}
+            </button>
           )}
         </li>
       ))}

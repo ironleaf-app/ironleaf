@@ -140,12 +140,28 @@ const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 /** A sealed file's id: a keyed hash of its path and fingerprint (nothing readable, nothing matchable). */
 export const blobId = (k: Keys, rel: string, sha: string) => createHmac('sha256', k.name).update(rel.normalize('NFC')).update('\0').update(sha).digest('hex');
 
+const gone = (err: unknown) => {
+  const code = (err as NodeJS.ErrnoException)?.code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+};
+
 /** The paths a sync carries: every file in the notes but dot folders (.git, .trash…; .neuralvault travels), temporary
- *  files and the sync folder itself if someone put it inside the notes. */
-export async function localFiles(root: string, skip: (abs: string) => boolean = () => false): Promise<Map<string, { abs: string; size: number; mtime: number }>> {
+ *  files and the sync folder itself if someone put it inside the notes. A folder or file that is there but can't be
+ *  read (no permission, a cloud placeholder that won't open) goes into `unreadable` (its path; a folder's covers
+ *  everything under it), so the sync never takes it for deleted. One that is really gone is simply left out. */
+export async function localFiles(root: string, skip: (abs: string) => boolean = () => false, unreadable: string[] = []): Promise<Map<string, { abs: string; size: number; mtime: number }>> {
   const out = new Map<string, { abs: string; size: number; mtime: number }>();
   async function walk(dir: string, rel: string): Promise<void> {
-    const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch (err) {
+      if (gone(err)) return;
+      // The notes' own folder unreadable: nothing could be told apart from deleted, so nothing is synced.
+      if (!rel) throw new SyncProblem('Your notes folder can’t be read right now, so nothing was synced.');
+      unreadable.push(rel.normalize('NFC'));
+      return;
+    }
     for (const e of entries) {
       const abs = path.join(dir, e.name);
       const r = rel ? `${rel}/${e.name}` : e.name;
@@ -155,7 +171,12 @@ export async function localFiles(root: string, skip: (abs: string) => boolean = 
         await walk(abs, r);
       } else if (e.isFile()) {
         if (/\.(nvtmp|tmp)$/i.test(e.name) || e.name.startsWith('~$') || /^(thumbs\.db|desktop\.ini|\.ds_store)$/i.test(e.name)) continue;
-        const info = await fsp.stat(abs).catch(() => null);
+        let info: import('node:fs').Stats | null = null;
+        try {
+          info = await fsp.stat(abs);
+        } catch (err) {
+          if (!gone(err)) unreadable.push(r.normalize('NFC'));
+        }
         if (info && info.size <= MAX_FILE) out.set(r.normalize('NFC'), { abs, size: info.size, mtime: Math.round(info.mtimeMs) });
       }
     }
@@ -374,7 +395,9 @@ export class SyncFolder {
     const remote = await this.readManifest(keys);
     const excluded = (rel: string) => this.d.excluded?.().some((folder) => inSpace(rel, folder)) === true;
     const folders = this.d.excluded?.() ?? [];
-    const local = await localFiles(root, (abs) => folders.some((folder) => inSpace(path.relative(root, abs), folder)));
+    const unreadable: string[] = [];
+    const local = await localFiles(root, (abs) => folders.some((folder) => inSpace(path.relative(root, abs), folder)), unreadable);
+    const unread = (rel: string) => unreadable.some((u) => rel === u || rel.startsWith(`${u}/`));
     const now = this.now();
     // This PC's fingerprints: read again only when a file's size or time changed.
     const L = new Map<string, string>();
@@ -434,6 +457,13 @@ export class SyncFolder {
     const paths = new Set([...L.keys(), ...Object.keys(R), ...Object.keys(base.agreed)]);
     for (const rel of [...paths].sort()) {
       if (!safeRel(rel) || folders.some((folder) => inSpace(rel, folder)) || (this.d.excluded && !await physicalPath(root, rel))) continue;
+      // Couldn't be read on this PC this time: left exactly as agreed (the list keeps the other side's entry), never
+      // taken for deleted. The next sync that can read it carries on.
+      if (unread(rel)) {
+        if (base.agreed[rel] !== undefined) agreed[rel] = base.agreed[rel];
+        if (base.seen[rel]) seen[rel] = base.seen[rel];
+        continue;
+      }
       const l = L.get(rel);
       const r = R[rel]?.sha;
       const b = base.agreed[rel];

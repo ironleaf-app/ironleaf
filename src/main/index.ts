@@ -1,7 +1,8 @@
 // Ironleaf: a standalone notes app (20 Nov 2026). Plain Markdown notes on this PC, no account. Its AI runs on the
 // person's own connections (src/main/providers); any other AI connects through the local MCP server (src/main/mcp-local.ts).
 
-import { app, shell } from 'electron';
+import { app, protocol, shell } from 'electron';
+import { FRAME_PRIVILEGES, FRAME_SCHEME } from './frame-files';
 import { parseJoinLink } from './teams/join-proof';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
@@ -52,6 +53,8 @@ app.setName(process.platform !== 'win32' && existsSync(DATA_DIR) ? 'NeuralVault'
 app.setAboutPanelOptions({ applicationName: 'Ironleaf' });
 if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', DATA_DIR);
+// Framed pages' own address (src/main/frame-files.ts): it has to be known before the app is ready.
+protocol.registerSchemesAsPrivileged([{ scheme: FRAME_SCHEME, privileges: { ...FRAME_PRIVILEGES } }]);
 
 const keys = new KeyStore();
 const updater = { check: checkForUpdate };

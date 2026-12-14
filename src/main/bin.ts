@@ -410,10 +410,13 @@ export function createVaultBin({ root, now = () => Date.now() }: { root: string;
       await pruneEmpty(path.dirname(src), root);
       return item;
     } catch (error) {
-      if (filesHome) await moveTo(path.join(home, 'files', path.basename(filesHome)), full(filesHome)).catch(() => {});
-      if (attachmentsHome) await moveTo(path.join(home, 'attachments', path.basename(attachmentsHome)), full(attachmentsHome)).catch(() => {});
-      await moveTo(dest, src).catch(() => {});
-      await rm(home, { recursive: true, force: true }).catch(() => {});
+      // Each piece goes back; the Bin item is removed only when every piece made it. Otherwise it stays whole,
+      // with its moving.json, for the next list to finish (recoverMoving): the only copy is never deleted.
+      let back = true;
+      if (filesHome) await moveTo(path.join(home, 'files', path.basename(filesHome)), full(filesHome)).catch(() => (back = false));
+      if (attachmentsHome) await moveTo(path.join(home, 'attachments', path.basename(attachmentsHome)), full(attachmentsHome)).catch(() => (back = false));
+      if (back) await moveTo(dest, src).catch(() => (back = false));
+      if (back) await rm(home, { recursive: true, force: true }).catch(() => {});
       throw error;
     }
   }

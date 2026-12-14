@@ -49,6 +49,7 @@ import { tasksStart, whereOf, type TasksAsk } from '../lib/openRules';
 import { RecordScope } from '../components/RecordScope';
 import { hoverProps, TaskWords } from '../components/LinkParts';
 import { PlanChips, TaskMarks, planInfo, planMenuItems } from '../components/tasks/TaskPlan';
+import { calendarName, connectedOf, putOnCalendar, useConnections } from '../state/connections';
 
 const GROUP_WORDS: Record<PlanGroup, string> = { late: 'Late', today: 'Today', week: 'This week', later: 'Later', stale: 'From a while back', earlier: 'Earlier', none: 'No date' };
 const GROUP_ORDER: PlanGroup[] = ['late', 'today', 'week', 'later', 'stale', 'earlier', 'none'];
@@ -648,6 +649,8 @@ export function TasksView({ tab }: { tab: W.TabState }) {
   };
 
   const team = useTeams();
+  // 4.0: a dated task onto a connected Outlook or Google calendar, one choice in its menu (again: the event changes).
+  const calendars = connectedOf(useConnections());
   /** Everyone the tasks name, so a row's who suggests them. */
   const people: Suggestion[] = useMemo(() => {
     const names = new Set<string>();
@@ -679,6 +682,7 @@ export function TasksView({ tab }: { tab: W.TabState }) {
       t.reminder
         ? { label: 'It’s a reminder already', icon: 'clock', disabled: true, run: () => undefined }
         : { label: t.time ? `Remind me at ${t.time} on its day` : 'Remind me on its day (9:00 am)', icon: 'clock', disabled: !canEdit || !t.due || t.done, run: () => remind(t) },
+      ...calendars.map((c) => ({ label: `Put on your ${calendarName(c)} calendar`, icon: 'calendar' as const, hint: t.due ? undefined : 'Give it a day first', disabled: !canEdit || !t.due || t.reminder, run: () => void putOnCalendar({ provider: c.provider, kind: 'task', path: t.path, line: t.line, text: t.text }) })),
       { separator: true },
       ...planMenuItems(t, { today, canEdit, reload: load }),
       { separator: true },

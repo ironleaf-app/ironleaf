@@ -133,7 +133,8 @@ function Pages({ rel, version, picked, onReport, onPick }: { rel: string; versio
       </div>
       <div className="pb-desk" ref={box}>
         <div className="pb-desk-in" style={{ width: docW * scale, height: docH * scale }}>
-          {url && <iframe ref={frame} key={url} title="The edition’s pages" src={url} className="pb-frame" style={{ width: docW, height: docH, transform: `scale(${scale})` }} />}
+          {/* Sandboxed (it talks to the studio only by messages): a publication's own layout runs as written, so it can never reach the app. */}
+          {url && <iframe ref={frame} key={url} title="The edition’s pages" src={url} className="pb-frame" sandbox="allow-scripts" style={{ width: docW, height: docH, transform: `scale(${scale})` }} />}
         </div>
       </div>
     </div>

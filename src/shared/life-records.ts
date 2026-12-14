@@ -170,7 +170,7 @@ export const BUSINESS: RecordModule = {
       ],
       template: '## Notes\n\n',
       sub: 'Customers',
-      aliases: ['customers', 'client', 'clients'],
+      aliases: ['customers'],
       empty: { title: 'No customers yet.', line: 'Add a customer with their plan and what they pay.' },
       columns: ['status', 'plan', 'value', 'since'],
       dateProp: 'renews',

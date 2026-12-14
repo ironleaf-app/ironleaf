@@ -70,6 +70,7 @@ import { closeToast, getState, holdToast, loadFiles, loadNotes, loadNotesFast, l
 import * as W from './state/workspace';
 import { NewProjectDialog } from './components/NewProjectDialog';
 import { AssistantWork } from './components/AssistantWork';
+import { MailToFileDialog } from './components/MailToFileDialog';
 import { MoveVaultDialog } from './components/VaultPlace';
 import { NamesDialog } from './components/NamesDialog';
 import { FindReplacePanel } from './components/FindReplacePanel';
@@ -252,6 +253,7 @@ function ModalLayer({ modal }: { modal: Modal }) {
       {m.kind === 'replace' && <FindReplacePanel initial={m.find} onClose={closeModal} />}
       {m.kind === 'design' && <DesignDialog path={m.path} onClose={closeModal} />}
       {m.kind === 'assistant-work' && <AssistantWork onClose={closeModal} />}
+      {m.kind === 'mail-to-file' && <MailToFileDialog folder={m.folder} onClose={closeModal} />}
     </div>
   );
 }

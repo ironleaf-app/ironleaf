@@ -23,8 +23,16 @@ import { DisplayPanel } from './saved/Display';
 import { ViewLayoutBody } from './saved/Layouts';
 import { withPending, type Pending } from './SavedView';
 import { PageHead } from '../components/PageHead';
+import { CLIENT_TYPE } from '../../../shared/client-practice';
+import { ClientsView } from './client/ClientsView';
 
+/** A type's page. The Client type's is the Clients view (4.0 client practice kit): deadlines, documents and tasks. */
 export function TypePage({ tab }: { tab: W.TabState }) {
+  if (typeOfTab(tab) === CLIENT_TYPE) return <ClientsView tab={tab} />;
+  return <TypePageOf tab={tab} />;
+}
+
+function TypePageOf({ tab }: { tab: W.TabState }) {
   const id = typeOfTab(tab)!;
   const types = useAllNoteTypes();
   const type = types.find((t) => t.id === id);

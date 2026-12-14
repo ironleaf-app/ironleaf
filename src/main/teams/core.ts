@@ -181,8 +181,21 @@ export class TeamsCore {
   private offerFor(target: JoinDevice): JoinSecret | undefined {
     return this.joins.find((join) => {
       const pinned = join.offer?.target;
-      return join.team === this.selected && pinned?.account === target.account && pinned.device === target.device && pinned.publicKey === target.publicKey;
+      return join.team === this.selected && join.expires > Date.now() && pinned?.account === target.account && pinned.device === target.device && pinned.publicKey === target.publicKey;
     });
+  }
+
+  /** The accounts in this PC's current view of the team: only their devices are ever given a key. */
+  private inTeam(): Set<string> {
+    return new Set(this.detail?.members.map((member) => member.accountId) ?? []);
+  }
+
+  /** A device given the key through its join proof stays trusted once the one-time join has run out (later rotations). */
+  private async rememberJoined(vault: string, given: JoinDevice[]): Promise<void> {
+    for (const t of given) {
+      const code = this.deviceCode(t.account, t.device, t.publicKey);
+      if (!this.trusted(vault, code)) await this.remember(vault, code);
+    }
   }
 
   private confirmsJoin(row: TeamVaultRow, ring: Ring, device: string): boolean {
@@ -438,12 +451,23 @@ export class TeamsCore {
     if (m.epoch !== ring.epoch) return 0;
     const vk = Buffer.from(ring.keys[String(ring.epoch)]!, 'base64');
     const mine = this.d.account.accountId();
+    const team = this.inTeam();
     const wraps: WrapOut[] = [];
+    const joined: JoinDevice[] = [];
     for (const member of m.members) {
       if (!this.isAdmin() && member.account !== mine) continue;
-      for (const dev of member.devices) if (!dev.hasKey && dev.publicKey && this.accepts(vaultId, member.account, dev.device, dev.publicKey)) wraps.push({ device: dev.device, publicKey: dev.publicKey, wrap: wrapVaultKey(vk, { device: dev.device, publicKey: dev.publicKey }, vaultId, ring.epoch), joinAuth: this.authenticateWrap(vaultId, ring, { ...dev, account: member.account, publicKey: dev.publicKey }) });
+      // The server's list alone never decides: someone removed from the team gets nothing, whatever was verified before.
+      if (!team.has(member.account)) continue;
+      for (const dev of member.devices) {
+        if (dev.hasKey || !dev.publicKey || !this.accepts(vaultId, member.account, dev.device, dev.publicKey)) continue;
+        const target = { account: member.account, device: dev.device, publicKey: dev.publicKey };
+        const joinAuth = this.authenticateWrap(vaultId, ring, target);
+        if (joinAuth) joined.push(target);
+        wraps.push({ device: dev.device, publicKey: dev.publicKey, wrap: wrapVaultKey(vk, { device: dev.device, publicKey: dev.publicKey }, vaultId, ring.epoch), joinAuth });
+      }
     }
     if (wraps.length) await this.d.api.addWraps(vaultId, ring.epoch, wraps);
+    await this.rememberJoined(vaultId, joined);
     return wraps.length;
   }
 
@@ -453,9 +477,21 @@ export class TeamsCore {
     const name = this.names.get(row.id) ?? 'Team vault';
     const vk = Buffer.from(next.keys[String(next.epoch)]!, 'base64');
     const m = await this.d.api.vaultMembers(row.id);
+    const team = this.inTeam();
     const wraps: WrapOut[] = [];
-    for (const member of m.members) for (const dev of member.devices) if (dev.publicKey && this.accepts(row.id, member.account, dev.device, dev.publicKey)) wraps.push({ device: dev.device, publicKey: dev.publicKey, wrap: wrapVaultKey(vk, { device: dev.device, publicKey: dev.publicKey }, row.id, next.epoch), joinAuth: this.authenticateWrap(row.id, next, { ...dev, account: member.account, publicKey: dev.publicKey }) });
+    const joined: JoinDevice[] = [];
+    for (const member of m.members) {
+      if (!team.has(member.account)) continue; // the one who left, even if the server still lists them
+      for (const dev of member.devices) {
+        if (!dev.publicKey || !this.accepts(row.id, member.account, dev.device, dev.publicKey)) continue;
+        const target = { account: member.account, device: dev.device, publicKey: dev.publicKey };
+        const joinAuth = this.authenticateWrap(row.id, next, target);
+        if (joinAuth) joined.push(target);
+        wraps.push({ device: dev.device, publicKey: dev.publicKey, wrap: wrapVaultKey(vk, { device: dev.device, publicKey: dev.publicKey }, row.id, next.epoch), joinAuth });
+      }
+    }
     await this.d.api.rotate(row.id, next.epoch, JSON.stringify(teamEnvelope(next, row.id, name)), wraps);
+    await this.rememberJoined(row.id, joined);
     this.rings.set(row.id, next);
     row.epoch = next.epoch;
     row.rotationNeeded = false;

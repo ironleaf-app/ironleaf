@@ -310,7 +310,9 @@ async function writeWhole(abs: string, text: string): Promise<void> {
 
 /** What other parts of Ironleaf use (3.1: Mail to Ironleaf files each message through the Inbox's own email door). */
 export interface LifeApi {
-  landEmail(email: EmailFields, files: { name: string; data: Uint8Array }[]): Promise<{ id: string; path: string; title: string }>;
+  /** An email as a note: in the Inbox, or straight into a folder the person chose (4.0, "Put an email in a client's
+   *  file"; `kept` when the same email was already in the notes, which answers instead of a second copy). */
+  landEmail(email: EmailFields, files: { name: string; data: Uint8Array }[], opts?: { folder?: string }): Promise<{ id: string; path: string; title: string; kept?: boolean }>;
 }
 
 export function registerLife(d: LifeDeps): LifeApi {
@@ -1520,7 +1522,7 @@ export function registerLife(d: LifeDeps): LifeApi {
     const stem = dot > 0 ? name.slice(0, dot) : name;
     const ext = dot > 0 ? name.slice(dot) : '';
     for (let n = 1; n < 500; n++) {
-      const rel = `${folder}/${stem}${n > 1 ? ` ${n}` : ''}${ext}`;
+      const rel = `${folder ? `${folder}/` : ''}${stem}${n > 1 ? ` ${n}` : ''}${ext}`;
       if (!(await v.any(rel))) return rel;
     }
     throw new Error('There is no free name for it there.');
@@ -1783,8 +1785,11 @@ export function registerLife(d: LifeDeps): LifeApi {
     return [...projects, ...all.filter((s) => s.target.kind !== 'project')].slice(0, 3);
   }
 
-  async function landEmail(email: EmailFields, files: { name: string; data: Uint8Array }[]): Promise<{ id: string; path: string; title: string; person: { name: string; path: string } | null; madeCard: string | null; suggestions: InboxSuggestion[] }> {
+  async function landEmail(email: EmailFields, files: { name: string; data: Uint8Array }[], opts: { folder?: string } = {}): Promise<{ id: string; path: string; title: string; person: { name: string; path: string } | null; madeCard: string | null; suggestions: InboxSuggestion[]; kept?: boolean }> {
     await d.requireCreate();
+    // Straight into a chosen folder (4.0): the same note, sender card and attachments, without the Inbox's question.
+    const folder = typeof opts.folder === 'string' ? opts.folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : null;
+    if (folder !== null && folder.split('/').includes('..')) throw new Error('That folder isn’t in your notes.');
     // The same email dropped twice lands once (t244): its message id is already kept, however it arrived,
     // so the kept note answers instead of a second one (a stranger's second mail still links their card).
     if (email.id) {
@@ -1792,6 +1797,7 @@ export function registerLife(d: LifeDeps): LifeApi {
       if (kept) {
         const sender = await senderCard(email.from);
         const person = sender ? { name: sender.name, path: sender.path } : null;
+        if (folder !== null) return { id: kept, path: kept, title: email.subject.trim() || emailFileStem(email.subject, email.from), person, madeCard: null, suggestions: [], kept: true };
         const found = (await inboxItems()).find((x) => x.id === kept);
         const item: InboxItem = found ?? { id: kept, kind: 'note', path: kept, text: '', words: `${email.subject}\n${email.words}`.slice(0, 2000), task: false, embeds: [], links: [] };
         return { id: kept, path: kept, title: email.subject.trim() || emailFileStem(email.subject, email.from), person, madeCard: null, suggestions: await arrivalSuggestions(item, person?.path ?? null, files.map((f) => f.name).join('\n'), email.words) };
@@ -1802,12 +1808,14 @@ export function registerLife(d: LifeDeps): LifeApi {
     const person = sender ? { name: sender.name, path: sender.path } : null;
     const madeCard = sender?.made ? sender.path : null;
     const stem = emailFileStem(email.subject, email.from);
-    const rel = await freePlace(INBOX_FOLDER, `${stem}.md`);
+    const rel = await freePlace(folder ?? INBOX_FOLDER, `${stem}.md`);
     await v.create(rel, emailNoteText(email, { ...(person ? { sender: person.name } : {}) }));
     const kept: string[] = [];
     // The landed note's own stem (t244: a free-named second landing kept its attachments under the first note's
-    // stem, so the two notes shared one folder and the Bin could not tell them apart).
-    const attDir = emailAttachmentsFor(rel) ?? `${INBOX_FOLDER}/Attachments/${stem}`;
+    // stem, so the two notes shared one folder and the Bin could not tell them apart). In a chosen folder, beside it
+    // in Files as filing from the Inbox puts them.
+    const ownStem = (rel.split('/').pop() ?? stem).replace(/\.md$/i, '');
+    const attDir = emailAttachmentsFor(rel) ?? (folder !== null ? `${folder ? `${folder}/` : ''}Files/${ownStem}` : `${INBOX_FOLDER}/Attachments/${stem}`);
     for (const [i, f] of files.slice(0, 50).entries()) {
       const dest = await freePlace(attDir, attachmentName(f.name, i));
       // A document or other file (a .docx, a .txt) is kept too, as it came (3.1: the vault's attachment write takes
@@ -1824,6 +1832,7 @@ export function registerLife(d: LifeDeps): LifeApi {
     await d.refreshFiles(v);
     d.changed([rel, ...(madeCard ? [madeCard] : []), ...kept]);
     d.filesChanged();
+    if (folder !== null) return { id: rel, path: rel, title: email.subject.trim() || stem, person, madeCard, suggestions: [] };
     const item = (await inboxItems()).find((x) => x.id === rel);
     if (!item) throw new Error('That email didn’t land. Try again.');
     const suggestions = await arrivalSuggestions(item, person?.path ?? null, files.map((f) => f.name).join('\n'), email.words);

@@ -176,7 +176,7 @@ class FakeCloud {
 
 /** One member's Ironleaf: the Teams core over the fake cloud, a key store the "OS" protects, and the open notes'
  *  sync (a binding that keeps the ring and runs a real SyncEngine over the shared MemoryServer). */
-function member(cloud, server, account, device, name) {
+function member(cloud, server, account, device, name, api = cloud.api(account)) {
   const dir = mkdtempSync(path.join(work, `${name}-`));
   let kept = null;
   const rings = new Map();
@@ -189,7 +189,7 @@ function member(cloud, server, account, device, name) {
     changed: () => {},
   };
   const core = new S.TeamsCore({
-    api: cloud.api(account),
+    api,
     account: { signedIn: async () => true, hasEntitlement: (k) => k === 'teams' || k === 'sync', deviceId: () => device, accountId: () => account },
     keys: { available: () => true, load: async () => kept, save: async (k) => void (kept = k) },
     sync,
@@ -458,4 +458,45 @@ test('a member gives their own new PC the key; only admins wrap for others; rota
   const va = await ana.core.rotateNow(vaultId);
   assert.equal(va.vaults[0].epoch, 2);
   assert.equal((await ben2.core.refresh()).vaults[0].hasKey, true, 'every member device got the new key');
+});
+
+test('a removed member’s PC never gets the key again, even when the server still lists it', async () => {
+  const server = new S.MemoryServer();
+  const cloud = new FakeCloud(server);
+  const anaDev = cloud.addMember('ana', 'owner', 'ana@example.test');
+  const benDev = cloud.addMember('ben', 'member', 'ben@example.test');
+  // Ana's view of the server: it can keep listing Ben's PC as a vault member after he has left the team.
+  const real = cloud.api('ana');
+  let ghost = false;
+  const wrapped = [];
+  const api = {
+    ...real,
+    vaultMembers: async (id) => {
+      const out = await real.vaultMembers(id);
+      if (ghost) out.members.push({ account: 'ben', email: 'ben@example.test', name: null, role: 'member', devices: [{ device: benDev, name: 'PC', publicKey: cloud.devices.get(benDev).publicKey, hasKey: false }] });
+      return out;
+    },
+    addWraps: async (id, epoch, wraps) => (wrapped.push(...wraps.map((w) => w.device)), real.addWraps(id, epoch, wraps)),
+    rotate: async (id, epoch, envelope, wraps) => (wrapped.push(...wraps.map((w) => w.device)), real.rotate(id, epoch, envelope, wraps)),
+  };
+  const ana = member(cloud, server, 'ana', anaDev, 'ANA3', api);
+  const ben = member(cloud, server, 'ben', benDev, 'BEN3');
+  await ben.core.refresh();
+  await ana.core.refresh();
+  const vaultId = (await ana.core.createVault('Shared')).vaults[0].id;
+  await ben.core.refresh();
+  await ana.core.verify(vaultId, ben.core.view().deviceCode);
+  assert.ok(wrapped.includes(benDev), 'Ben’s verified PC got the key while he was in the team');
+  // Ben leaves; the server hides that the key needs replacing and still lists his PC without a key.
+  cloud.removeMember('ben');
+  cloud.vaults.get(vaultId).rotationNeeded = false;
+  ghost = true;
+  wrapped.length = 0;
+  await ana.core.refresh();
+  assert.deepEqual(wrapped, [], 'not given the current key');
+  cloud.vaults.get(vaultId).rotationNeeded = true;
+  const va = await ana.core.refresh();
+  assert.equal(cloud.vaults.get(vaultId).epoch, 2, va.notes.join(' | '));
+  assert.ok(!wrapped.includes(benDev), 'not given the new key');
+  assert.ok(wrapped.includes(anaDev));
 });

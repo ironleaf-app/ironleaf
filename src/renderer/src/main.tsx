@@ -144,6 +144,7 @@ import './styles/premium-31-waveC.css';
 /* wave B2 */ import './styles/premium-31-waveB2.css';
 /* ink */ import './styles/premium-31-ink.css';
 /* links3 */ import './styles/premium-31-links3.css';
+/* 4.0 connections */ import './styles/connections-40.css';
 /* looks */ import './styles/premium-31-looks.css';
 /* final */ import './styles/premium-31-final.css';
 /* packs 3.1.1 */ import './styles/premium-31-packs.css';

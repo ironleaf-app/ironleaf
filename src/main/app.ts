@@ -36,6 +36,12 @@ import { registerNotebook } from './notebook';
 import { calendarList, calendarRange, calendarToday, calendarWrite } from './calendar';
 import { IcsCalendars } from './ics-calendars';
 import { CalDavCalendars } from './caldav';
+import { ConnectService, type Provider as ConnectProvider, type TodoHost } from './connect/service';
+import { meetingDraft } from '../shared/calendar-sync';
+import { doneWords, locateAnyTask, parseTaskLine, setTaskDue, taskEditableRest } from '../shared/tasks';
+import { ensureTaskId, taskOwnId } from '../shared/task-deps';
+import { readMeeting } from '../shared/work-meetings';
+import { setNoteProp } from '../shared/views';
 import { sortEvents, type CalendarList, type CalendarRange, type CalendarToday, type CalendarWrite } from '../shared/calendar';
 import { registerBrief } from './brief';
 import { allowRecording, registerRecorder, type RecorderDeps } from './meeting-recorder';
@@ -49,7 +55,7 @@ import { inSpace, readSpaceStyle, readTeamNoticePath, spaceMounts, writeSpaceSty
 import { parseJoinLink } from './teams/join-proof';
 import { ATTACH_LIMITS, cleanAttachments } from '../shared/chat-attach';
 import { NO_CONNECTION } from './providers';
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, session, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions, type OpenDialogReturnValue, type SaveDialogOptions, type SaveDialogReturnValue, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, screen, session, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions, type OpenDialogReturnValue, type SaveDialogOptions, type SaveDialogReturnValue, type WebContents } from 'electron';
 import { showDesktopNotification } from './desktop-notify';
 import { osProtect } from './os-protect-app';
 import { randomUUID } from 'node:crypto';
@@ -79,7 +85,7 @@ import { isRefusal, isWelcomeName, type FoundVault, type MoveDone, type MovePlan
 import { HOME_FOLDERS } from '../shared/vault-home';
 import { createVaultHomeService } from './vault-home-service';
 import { registerPortableExport } from './portable-export';
-import { registerSitePublish, type HostPublishRequest, type SitePublishDeps } from './site-publish';
+import { registerSitePublish, sitePreviewRoot, type HostPublishRequest, type SitePublishDeps } from './site-publish';
 import { MODULE_TYPES, MODULES, moduleFolder, moduleTypeInputs } from '../shared/module-records';
 import { createPairing } from './pairing/service';
 import { cleanPcs, holdsIdentity, readIdentity } from './vault-home';
@@ -149,7 +155,7 @@ import { MailIn } from './mail-in';
 import { PhoneCapture } from './phone-capture';
 import { AssistantWork } from './assistant-work';
 import type { AssistantBring, FoundAssistant } from '../shared/assistant-work-types';
-import { folderLevel } from '../shared/sensitivity';
+import { folderLevel, foldersMoved } from '../shared/sensitivity';
 /* wave D */ import { registerReading } from './reading';
 /* wave D */ import { registerScan } from './scan';
 /* looks */ import { registerSnippets } from './css-snippets';
@@ -174,7 +180,8 @@ import { DesignStudio } from './design-studio';
 import { fileUrlPath } from './file-url-guard';
 import { cleanBrand } from '../shared/assets';
 import { DESIGN_FORMATS, isDesignFormat, designReference, kindInfo as designKindInfo, type DesignFonts, type DesignStartIn } from '../shared/design-doc';
-import { createEditionPrinter } from './edition-print';
+import { createEditionPrinter, stageDirOf } from './edition-print';
+import { FRAME_SCHEME, frameResponse } from './frame-files';
 import { pathToFileURL } from 'node:url';
 import type { Project } from '../shared/project-file';
 import { projectChanges, type ProjectChange } from '../shared/project-hub';
@@ -208,7 +215,7 @@ import { noteBefore, recordingWrites } from './module-writes';
 import { KEEP_DAYS, createVaultBin, type BinItem, type BinListed, type BinRestored } from './bin';
 import { filesFolderFor, ownsFolder } from '../shared/file-records';
 import { DueToday } from './due-today';
-import { cleanHits, pageTitle, readPage } from './web-read';
+import { cleanHits, pageTitle, readPage, webDownload } from './web-read';
 import { openAbout } from './update-about';
 import { installFileGuard } from './file-url-guard';
 /* wave C */
@@ -542,7 +549,8 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
   const models = host.models;
   const ai = new AiService(settings, index, models);
   // A project's folder is per PC (src/main/project-places.ts): this PC's choices are kept in its own settings.
-  const projectPlaces = new ProjectPlaces({ choices: settings });
+  // Never the vault or Ironleaf's own data as a project's folder (src/main/project-places.ts forbids).
+  const projectPlaces = new ProjectPlaces({ choices: settings, forbidden: () => [libraryPath(), host.dataDir] });
   setProjectPlaces(projectPlaces);
   const projects = new Projects(index);
   const projectChecks = createProjectChecks(projects, index);
@@ -2325,6 +2333,13 @@ null. */
   // (src/main/edition-print.ts): to a PDF kept with the edition, or to the publication's printer. Its schedule's check
   // runs only while it is switched on.
   const editionPrinter = createEditionPrinter({ dir: path.join(host.dataDir, 'publications'), log: (m) => host.log?.(m) });
+  /** The app's own type, beside its page (built) or in its source (run from the source). */
+  const editionFontDirs = [path.join(path.dirname(host.renderer.file), 'assets'), path.join(app.getAppPath(), 'src', 'renderer', 'src', 'assets', 'fonts')];
+  // Framed pages (the site's preview, an edition's pages) come from their own address, never file: (src/main/frame-files.ts):
+  // their staged folders whole, and pictures, fonts and stylesheets from the vault and the app's type.
+  if (!protocol.isProtocolHandled(FRAME_SCHEME)) {
+    protocol.handle(FRAME_SCHEME, (req) => frameResponse(req.url, { whole: [stageDirOf(path.join(host.dataDir, 'publications')), sitePreviewRoot()], media: [...(vault?.root ? [vault.root] : []), ...editionFontDirs], platform: process.platform, realpath: (p) => fsp.realpath(p) }));
+  }
   // A note's branded document (5 Nov 2026, src/shared/brand-document.ts): laid out and printed the same way, in a
   // window nobody sees (src/main/brand-print.ts). Export to PDF, Save as PDF and Email it all print through here.
   const brandPrinter = createBrandPrinter({ dir: path.join(host.dataDir, 'brand-print'), log: (m) => host.log?.(m) });
@@ -2333,8 +2348,7 @@ null. */
   const editionFonts = async () => {
     if (editionFontsFound) return editionFontsFound;
     const found: { serif?: string; sans?: string; sansItalic?: string } = {};
-    const dirs = [path.join(path.dirname(host.renderer.file), 'assets'), path.join(app.getAppPath(), 'src', 'renderer', 'src', 'assets', 'fonts')];
-    for (const dir of dirs) {
+    for (const dir of editionFontDirs) {
       for (const f of await fsp.readdir(dir).catch(() => [] as string[])) {
         const url = pathToFileURL(path.join(dir, f)).href;
         if (/^source-serif-4-latin.*\.woff2$/i.test(f)) found.serif ??= url;
@@ -2647,6 +2661,7 @@ reminders. */
           },
         }
       : {}),
+    ownFolders: () => [libraryPath(), host.dataDir],
     listing: async () => {
       const all = await requireVault().listAll();
       return { files: all.files.map((f) => ({ rel: f.rel, kind: f.kind })), folders: all.folders };
@@ -3582,6 +3597,19 @@ reminders. */
         }
       } catch (err) {
         host.log?.(`Ironleaf could not carry its folders to ${dest}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    // Sensitivity rules on the folder, or on folders inside it, follow it too: otherwise its notes would drop to Open.
+    if (folder) {
+      try {
+        if (foldersMoved(sensitivity.store().folders, src, dest, movedFolder)) {
+          await sensitivity.update((st) => {
+            const next = foldersMoved(st.folders, src, dest, movedFolder);
+            if (next) st.folders = next;
+          });
+        }
+      } catch (err) {
+        host.log?.(`Ironleaf could not carry the folder’s sensitivity to ${dest}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     // The moves ride along, so open tabs, documents, bookmarks and the recorder follow a move the window did not
@@ -5750,11 +5778,29 @@ reminders. */
     // CalDAV calendars (3.1, 10 Dec 2026; src/main/caldav.ts): the person's own calendar account, read only, its app
     // password sealed by this PC's protected store. Their events join the calendar links' in the same shapes.
     const calDav = new CalDavCalendars(path.join(host.dataDir, 'caldav'), { protect: osProtect, log: (m) => host.log?.(m) });
+    // Outlook (Microsoft 365) and Google Calendar (4.0; src/main/connect/service.ts): signed in in the person's own
+    // browser, the sign-in sealed by this PC's protected store. Their events join the calendar links' in the same
+    // shapes; tasks and meetings go back on them; dated tasks can keep in step with Microsoft To Do.
+    const connect = new ConnectService({
+      dataDir: host.dataDir,
+      protect: osProtect,
+      fetch: (url, init) => net.fetch(url, { method: init?.method ?? 'GET', headers: init?.headers, body: init?.body, signal: init?.signal, cache: 'no-store' } as RequestInit),
+      openBrowser: (url) => shell.openExternal(url),
+      focusApp: () => {
+        const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && x.isVisible()) ?? BrowserWindow.getAllWindows()[0];
+        if (w && !w.isDestroyed()) (w.isMinimized() && w.restore(), w.focus());
+      },
+      changed: () => {
+        icsChanged();
+        send('connect:changed', null);
+      },
+      log: (m) => host.log?.(m),
+    });
     const icsAsked = async (from: string, to: string) => {
-      const [a, b] = await Promise.all([icsCalendars.between(from, to), calDav.between(from, to)]);
-      return { connected: true, from, to, date: from, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, updated: new Date().toISOString(), events: sortEvents([...a, ...b]) };
+      const [a, b, c] = await Promise.all([icsCalendars.between(from, to), calDav.between(from, to), connect.between(from, to)]);
+      return { connected: true, from, to, date: from, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, updated: new Date().toISOString(), events: sortEvents([...a, ...b, ...c]) };
     };
-    const useIcs = async () => !host.calendarToday && ((await icsCalendars.has()) || (await calDav.has()));
+    const useIcs = async () => !host.calendarToday && ((await icsCalendars.has()) || (await calDav.has()) || (await connect.has()));
     const icsChanged = () => {
       calendarKept = null;
       rangeKept.clear();
@@ -5809,6 +5855,151 @@ reminders. */
       icsChanged();
       return r;
     });
+    registerConnect();
+    // The calendar connections' window calls (4.0, Settings › Today and journal › Calendars; src/main/connect/).
+    function registerConnect(): void {
+      const provider = (v: unknown): ConnectProvider => {
+        if (v === 'microsoft' || v === 'google') return v;
+        throw new Error('Which calendar?');
+      };
+      const line = (rel: string, n: number, text: string) => {
+        const content = index.content(rel) ?? '';
+        const lines = content.split(/\r?\n/);
+        const at = locateAnyTask(lines, n, text);
+        if (at < 0) throw new Error('That task has moved. Open it and try again.');
+        return { content, lines, at, eol: content.includes('\r\n') ? '\r\n' : '\n' };
+      };
+      /** A task's line found by its own id (🆔) in its note. */
+      const byId = (rel: string, id: string) => {
+        const lines = (index.content(rel) ?? '').split(/\r?\n/);
+        const n = lines.findIndex((l) => taskOwnId(l) === id && !!parseTaskLine(l));
+        if (n < 0) throw new Error('That task has moved.');
+        return { n, line: lines[n], t: parseTaskLine(lines[n])! };
+      };
+      // Microsoft To Do, both ways (src/main/connect/todo-sync.ts says the rules): the dated tasks in the notes, each
+      // found again by its 🆔, written through the Tasks view's own writes (a tick is one change with its one Undo).
+      const todoHost: TodoHost = {
+        tasks: () =>
+          tasks
+            .view()
+            .tasks.filter((t) => !t.reminder && !t.repeats && kindOf(t.path) === 'note')
+            .map((t) => ({ id: t.id ?? '', ref: JSON.stringify([t.path, t.line, t.text]), title: doneWords(t.words).slice(0, 400) || t.words.slice(0, 400), due: t.due, done: t.done })),
+        giveId: async (ref) => {
+          const [rel, n, text] = JSON.parse(ref) as [string, number, string];
+          const at = line(rel, n, text);
+          const made = ensureTaskId(at.lines[at.at]);
+          if (made.line !== at.lines[at.at]) {
+            at.lines[at.at] = made.line;
+            await writeNote(rel, at.lines.join(at.eol));
+          }
+          return made.id;
+        },
+        apply: async (id, ref, patch) => {
+          const [rel] = JSON.parse(ref) as [string];
+          if (patch.done !== undefined) {
+            const f = byId(rel, id);
+            if (f.t.done !== patch.done) await tasks.tick(rel, f.n, f.t.text, patch.done);
+          }
+          if (patch.due !== undefined) {
+            const f = byId(rel, id);
+            if (f.t.due !== patch.due) await tasks.setDue(rel, f.n, f.t.text, patch.due, patch.due ? f.t.time : null);
+          }
+          if (patch.title !== undefined && patch.title.trim()) {
+            const f = byId(rel, id);
+            const rest = taskEditableRest(f.line) ?? '';
+            const was = doneWords(f.t.words);
+            let next = was && rest.includes(was) ? rest.replace(was, patch.title.trim()) : patch.title.trim();
+            if (!taskOwnId(next)) next = `${next} 🆔 ${id}`;
+            if (next !== rest) await tasks.edit(rel, f.n, f.t.text, next);
+          }
+        },
+        add: async (t) => {
+          await requireCreate();
+          const words = t.title.replace(/\s+/g, ' ').trim() || 'A task from To Do';
+          const made = ensureTaskId(setTaskDue(`- [${t.done ? 'x' : ' '}] ${words}`, t.due, null), () => t.id);
+          const before = index.content('Inbox.md') ?? ((await requireVault().any('Inbox.md')) ? await requireVault().read('Inbox.md') : '');
+          await writeNote('Inbox.md', appendUnder(before, [made.line]));
+        },
+      };
+      const syncTodo = async () => {
+        if (!vault || !connect.todoOn()) return;
+        await connect.syncTodo(todoHost);
+      };
+      setInterval(() => void syncTodo().catch(() => undefined), 5 * 60_000).unref?.();
+      setTimeout(() => void syncTodo().catch(() => undefined), 30_000).unref?.();
+
+      handle('connect:list', () => connect.views());
+      handle('connect:sign-in', (p: unknown) => connect.signIn(provider(p)));
+      handle('connect:cancel', (p: unknown) => connect.cancel(provider(p)));
+      handle('connect:sign-out', (p: unknown) => connect.signOut(provider(p)));
+      handle('connect:own-client', (p: unknown, id: unknown, secret: unknown) => connect.setOwnClient(provider(p), id, secret));
+      handle('connect:calendar', (p: unknown, id: unknown, patch: unknown) => connect.setCalendar(provider(p), id, patch));
+      handle('connect:refresh', (p: unknown) => connect.refresh(provider(p)));
+      handle('connect:todo', async (on: unknown) => {
+        const v = await connect.setTodo(on === true);
+        if (on === true) void syncTodo().catch(() => undefined);
+        return v;
+      });
+      handle('connect:todo-sync', async () => {
+        await requireCreate();
+        await syncTodo();
+        return connect.views();
+      });
+      // Put a task (with a due day) or a meeting made in Ironleaf on the person's Outlook or Google calendar. Once on,
+      // the same again changes that event: a task remembers it by its 🆔, a meeting by its calendar-event props.
+      handle('connect:put', async (args: unknown) => {
+        const a = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+        const p = provider(a.provider);
+        await requireCreate();
+        const rel = cleanNotePath(a.path);
+        if (a.kind === 'task') {
+          if (typeof a.line !== 'number' || typeof a.text !== 'string') throw new Error('Which task?');
+          const at = line(rel, a.line, a.text);
+          const t = parseTaskLine(at.lines[at.at]);
+          if (!t?.due) throw new Error('Give the task a due day first, then put it on the calendar.');
+          const made = ensureTaskId(at.lines[at.at]);
+          if (made.line !== at.lines[at.at]) {
+            at.lines[at.at] = made.line;
+            await writeNote(rel, at.lines.join(at.eol));
+          }
+          const draft = meetingDraft({ title: doneWords(t.words) || t.words, date: t.due, time: t.time ?? '', where: '' });
+          const done = await connect.put(p, draft, connect.taskEvent(made.id));
+          await connect.rememberTaskEvent(made.id, { calendarId: done.calendarId, eventId: done.eventId });
+          icsChanged();
+          return { words: done.words };
+        }
+        if (a.kind === 'meeting') {
+          const meta = index.get(rel);
+          const content = index.content(rel);
+          if (!meta || content === undefined) throw new Error('That meeting isn’t in your notes any more.');
+          const m = readMeeting({ path: rel, title: meta.label || meta.title, props: meta.props ?? {}, content, mtime: meta.mtime });
+          if (!m.dated) throw new Error('Give the meeting a day first, then put it on the calendar.');
+          const draft = meetingDraft({ title: m.title, date: m.date, time: m.time, where: m.where });
+          const done = await connect.put(p, draft, m.calendarEvent && m.calendarId ? { calendarId: m.calendarId, eventId: m.calendarEvent } : undefined);
+          const now = index.content(rel) ?? content;
+          const next = setNoteProp(setNoteProp(now, 'calendar-event', done.eventId), 'calendar-id', done.calendarId);
+          if (next !== now) await writeNote(rel, next);
+          icsChanged();
+          return { words: done.words };
+        }
+        throw new Error('Only a task or a meeting can go on the calendar.');
+      });
+      // Put an email in a client's file (4.0): recent Outlook mail, or mail matching some words; the chosen one saved
+      // as an email note (src/shared/email-note.ts) with its attachments, in the folder the person picked, through the
+      // Inbox's own email door (the same email twice is kept once).
+      handle('connect:mail-search', (words: unknown) => connect.searchMail(words));
+      handle('connect:mail-save', async (id: unknown, folder: unknown) => {
+        await requireCreate();
+        const f = typeof folder === 'string' ? folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : '';
+        if (f && (f.split('/').includes('..') || !(await requireVault().any(f)))) throw new Error('That folder isn’t in your notes any more. Choose another.');
+        const raw = await connect.mailBytes(id);
+        const parsed = readEmlFile(raw);
+        if (!parsed) throw new Error('That email couldn’t be read, so it wasn’t saved.');
+        if (!lifeApi) throw new Error('Your notes aren’t ready yet. Try again in a moment.');
+        const landed = await lifeApi.landEmail(fieldsOf(parsed), parsed.files.map((x) => ({ name: x.name, data: x.data })), { folder: f });
+        return { path: landed.path, kept: landed.kept === true, attachments: parsed.files.length };
+      });
+    }
     const calendarNow = (): Promise<CalendarToday> => {
       if (calendarKept && Date.now() - calendarKept.at < 60_000) return calendarKept.value;
       const day = formatDate('YYYY-MM-DD', new Date());
@@ -5832,6 +6023,8 @@ reminders. */
       if (listKept && Date.now() - listKept.at < 30_000) return listKept.value;
       const value = calendarList({
         ...(host.calendarList ? { ask: () => host.calendarList!() } : {}),
+        // On its own: the connected Outlook and Google calendars that can be written to (4.0).
+        ...(!host.calendarList && !process.env.NV_TEST_CALENDAR_LIST ? { ask: async () => ((await connect.has()) ? { connected: true, calendars: await connect.list() } : { connected: false, reason: 'unavailable' }) } : {}),
         ...(devStandalone && process.env.NV_TEST_CALENDAR_LIST ? { testFile: process.env.NV_TEST_CALENDAR_LIST } : {}),
         log: (m) => host.log?.(m),
       });
@@ -5865,7 +6058,14 @@ reminders. */
       const e = (a.event && typeof a.event === 'object' ? a.event : {}) as Record<string, unknown>;
       const event = op === 'delete' ? undefined : { title: typeof e.title === 'string' ? e.title.trim().slice(0, 300) : '', start: typeof e.start === 'string' ? e.start.trim().slice(0, 40) : '', end: typeof e.end === 'string' ? e.end.trim().slice(0, 40) : '', allDay: e.allDay === true, location: typeof e.location === 'string' ? e.location.trim().slice(0, 300) : '' };
       if (!op || !calendarId || (op !== 'create' && !eventId) || (op !== 'delete' && !event?.title)) return { ok: false, words: 'That change was missing its details. Try again.' } as CalendarWrite;
-      const done = await calendarWrite(host.calendarWrite ? () => host.calendarWrite!({ op, calendarId, ...(eventId ? { eventId } : {}), ...(event ? { event } : {}) }) : undefined);
+      const done = await calendarWrite(
+        host.calendarWrite
+          ? () => host.calendarWrite!({ op, calendarId, ...(eventId ? { eventId } : {}), ...(event ? { event } : {}) })
+          : // On its own: straight to the connected Outlook or Google calendar it names (4.0).
+            (await connect.has())
+            ? () => connect.write(op, calendarId, eventId, event)
+            : undefined,
+      );
       listKept = null;
       rangeKept.clear();
       calendarKept = null;
@@ -6636,31 +6836,16 @@ reminders. */
         throw new Error('That isn’t a web address.');
       }
       if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('Only http and https addresses are fetched.');
-      if (/^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|0\.0\.0\.0)$/i.test(u.hostname)) throw new Error('Addresses on this PC itself aren’t fetched.');
-      const res = await fetch(u, { redirect: 'follow', signal: AbortSignal.timeout(90_000) }).catch(() => null);
-      if (!res || !res.ok || !res.body) throw new Error(`That address didn’t give a file${res ? ` (${res.status})` : ''}.`);
-      const max = 100 * 1024 * 1024;
-      if (Number(res.headers.get('content-length') ?? 0) > max) throw new Error('That file is larger than 100 MB.');
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      const reader = res.body.getReader();
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        size += value.length;
-        if (size > max) {
-          await reader.cancel().catch(() => {});
-          throw new Error('That file is larger than 100 MB.');
-        }
-        chunks.push(value);
-      }
-      const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+      // Only the open web, checked at every redirect and at the address connected to (src/main/web-read.ts): never this
+      // PC, a local network or a cloud machine's own addresses.
+      const got = await webDownload(u.href, { timeoutMs: 90_000, headers: {}, maxBytes: 100 * 1024 * 1024 });
+      const type = got.type;
       const EXT: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'application/pdf': '.pdf' };
       let file = cleanFileName(name || decodeURIComponent(u.pathname.split('/').pop() || '') || 'Download', 'Download');
       if (!/\.[a-z0-9]{1,8}$/i.test(file) && EXT[type]) file += EXT[type];
       const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'nv-asset-'));
       const out = path.join(dir, file);
-      await fsp.writeFile(out, Buffer.concat(chunks));
+      await fsp.writeFile(out, got.data);
       return out;
     },
   };
@@ -6853,7 +7038,7 @@ reminders. */
     tidy: {
       list: async () => {
         const p = await tidy.get();
-        return (p?.lines ?? []).filter((l) => l.status === 'waiting').map((l) => ({ id: l.id, title: l.title, detail: l.detail }));
+        return (p?.lines ?? []).filter((l) => l.status === 'waiting').map((l) => ({ id: l.id, title: l.title, detail: l.detail, paths: l.paths }));
       },
       apply: async (id: string) => {
         await requireCreate();
@@ -6923,7 +7108,9 @@ reminders. */
     // What files_find, tasks_list and calendar_get read (8.0 V1; src/shared/agent-reach.ts).
     fileCatalogue: async () => (vault ? vaultFiles.catalogue() : []),
     tasks: () => tasks.view(),
-    calendar: () => calendarToday(host.calendarToday ? { ask: () => host.calendarToday!() } : {}),
+    // Today's calendar as Today shows it (4.0): the former host app's when there, else the calendar links, CalDAV and
+    // the connected Outlook and Google calendars, so calendar_get sees every event Today does.
+    calendar: () => (waveDCalendar ? waveDCalendar() : calendarToday(host.calendarToday ? { ask: () => host.calendarToday!() } : {})),
   });
   agentAccess.load();
   // The one vault catalogue for the side chat (8.0 V1 and V6, src/shared/vault-tools.ts): every tool outside agents have

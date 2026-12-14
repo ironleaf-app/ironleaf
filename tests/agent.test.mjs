@@ -155,6 +155,30 @@ test('folders on this PC: only ones the person named, never through a shortcut t
   assert.match(none.text, /No folder on this PC has been named/);
 });
 
+test('a named folder that holds the vault: its notes are never read or listed as PC files, nor Ironleaf’s own data', async () => {
+  const docs = path.join(work, 'docs');
+  const vault = path.join(docs, 'Notes');
+  const data = path.join(docs, 'AppData');
+  mkdirSync(path.join(vault, 'Health'), { recursive: true });
+  mkdirSync(data, { recursive: true });
+  writeFileSync(path.join(vault, 'Health', 'GP results.md'), '# GP results\nBlood test: made-up values.');
+  writeFileSync(path.join(data, 'settings.json'), '{}');
+  writeFileSync(path.join(docs, 'Invoice.txt'), 'Invoice 101 for the bakery.');
+  const { host } = fakeHost({});
+  host.ownFolders = () => [vault, data];
+  const tools = new M.AgentTools(host, M.namedPaths([`find the invoice in ${docs}`]), () => {});
+  assert.match((await run(tools, 'read_pc_file', { path: path.join(docs, 'Invoice.txt') })).text, /bakery/, 'other files there still read');
+  const note = await run(tools, 'read_pc_file', { path: path.join(vault, 'Health', 'GP results.md') });
+  assert.equal(note.isError, true);
+  assert.match(note.text, /read_note/);
+  assert.doesNotMatch(note.text, /Blood test/);
+  assert.equal((await run(tools, 'read_pc_file', { path: path.join(data, 'settings.json') })).isError, true, 'nor Ironleaf’s own data');
+  assert.equal((await run(tools, 'list_pc_folder', { path: path.join(vault, 'Health') })).isError, true, 'a folder in the vault is not listed');
+  const listing = await run(tools, 'list_pc_folder', { path: docs, depth: 3 });
+  assert.match(listing.text, /Invoice\.txt/);
+  assert.doesNotMatch(listing.text, /GP results|Health\/|settings\.json/, 'the vault and the data folder are left out of the listing');
+});
+
 test('a new project goes in the area it was asked for: a work project lands in Work/Projects, not the top Projects folder', async () => {
   const { host, files } = fakeHost({ 'Projects/Garden/Garden.md': '---\ntype: project\nstatus: active\n---\n# Garden\n' });
   host.listing = async () => ({ files: [...files.keys()].map((rel) => ({ rel, kind: 'note' })), folders: ['Projects', 'Projects/Garden', 'Work', 'Work/Projects', 'Home', 'Home/Projects'] });

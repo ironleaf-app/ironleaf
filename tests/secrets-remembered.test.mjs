@@ -37,7 +37,7 @@ const seal = {
 };
 const tick = () => new Promise((r) => setTimeout(r, 10));
 
-function rig(vaultName, { mode = '8h', start = 1_000_000_000_000 } = {}) {
+function rig(vaultName, { mode = '8h', start = 1_000_000_000_000, slowWrite = 0 } = {}) {
   const vault = path.join(work, vaultName);
   const storeFile = path.join(work, `${vaultName}-remembered.json`); // on this PC, outside the vault
   let now = start;
@@ -46,7 +46,7 @@ function rig(vaultName, { mode = '8h', start = 1_000_000_000_000 } = {}) {
     const store = new PN.PrivateNotes({
       root: () => vault, hello: hello('this pc'), device: { id: 'pc-1', name: 'pc-1' }, lockAfter: () => 10,
       keepUnlocked: () => mode, now: () => now, rememberedSeal: seal,
-      rememberedStore: { read: async () => (existsSync(storeFile) ? readFileSync(storeFile, 'utf8') : null), write: async (t) => writeFileSync(storeFile, t), clear: async () => rmSync(storeFile, { force: true }) },
+      rememberedStore: { read: async () => (existsSync(storeFile) ? readFileSync(storeFile, 'utf8') : null), write: async (t) => { if (slowWrite) await new Promise((res) => setTimeout(res, slowWrite)); writeFileSync(storeFile, t); }, clear: async () => rmSync(storeFile, { force: true }) },
       onLocked: () => {}, trash: async (abs) => rmSync(abs),
     });
     const secrets = new SS.SecretsStore({ store, trash: async (abs) => rmSync(abs), clipboard, clearAfter: 30 });
@@ -319,4 +319,40 @@ test('the app wiring (8.5): opening a vault does not wipe the remembered unlock,
   assert.ok(app.includes("next.on('session-end', () => privateNotes.lock())"), 'the window’s session-end (sign-out, shutdown) locks too');
   assert.ok(app.includes('login: async (id, destination) => secrets.useValue(id, destination)'), 'a machine’s login is used, not revealed');
   assert.ok(app.includes("path.join(host.dataDir, 'remembered-unlock.json')"), 'the sealed remembered unlock is kept in the host’s data, outside the vault');
+});
+
+test('locking while the remembered unlock is being written: it is gone afterwards, never written back', async () => {
+  const r = rig('vault-race-write', { mode: '8h', slowWrite: 40 });
+  const first = r.make();
+  await first.store.setUp('correct horse battery', false);
+  first.store.lock();
+  await new Promise((res) => setTimeout(res, 120));
+  assert.equal(existsSync(r.storeFile), false, 'no remembered unlock after Lock now');
+  assert.equal(await r.make().store.tryRememberedUnlock(), false);
+});
+
+test('locked while a remembered reopen is under way: it stays locked', async () => {
+  const r = rig('vault-race-reopen', { mode: '8h' });
+  const first = r.make();
+  await first.store.setUp('correct horse battery', false);
+  await tick();
+  first.store.close();
+  const second = r.make();
+  const opening = second.store.tryRememberedUnlock();
+  second.store.close();
+  await opening;
+  assert.equal(second.store.unlocked, false, 'closed mid-reopen: no key in memory');
+});
+
+test('Secrets read while it locks (or another vault opens) keep nothing in memory', async () => {
+  const r = rig('vault-race-secrets', { mode: 'strict' });
+  const { store, secrets } = r.make();
+  await store.setUp('correct horse battery', false);
+  await secrets.add({ name: 'Email', kind: 'password', value: 'hunter2-secret' });
+  store.lock();
+  await store.unlockWithPassword('correct horse battery');
+  const reading = secrets.load();
+  store.lock();
+  await reading.catch(() => {});
+  assert.equal(secrets.items, null, 'the secrets read before the lock are not put back');
 });

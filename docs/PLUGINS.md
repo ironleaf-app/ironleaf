@@ -39,9 +39,10 @@ and Private notes are never on offer: the API refuses them before a script's cod
 | `api.addCommand({ id, title }, handler)` | One command in the palette (`handler` can be async). |
 | `api.setCard(handler)` | Home's card: `handler` returns `{ title, lines }` (up to six plain lines), drawn each time Home opens. |
 
-The script runs in a sandbox: no `require`, no files, no network, no timers. `console.log` writes to Ironleaf's log
-with the plugin's name. A script that runs too long (5 seconds straight, 15 for a handler) is stopped. A crash anywhere
-(starting, a command, a card) is logged and shown in words; the app is never taken down.
+The script runs in a sandbox of its own: no `require` or `import`, no `eval` or `new Function`, no files, no network,
+no timers. `console.log` writes to Ironleaf's log with the plugin's name. A script that runs too long (5 seconds
+straight, 15 for a handler) is stopped. A crash anywhere (starting, a command, a card) is logged and shown in words; the
+app is never taken down.
 
 ## On, allowed, removed
 

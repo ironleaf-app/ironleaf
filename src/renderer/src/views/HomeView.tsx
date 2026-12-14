@@ -5,6 +5,7 @@
 // pack cards (bills, habits, the weekly update, family) while their packs are switched on — arranged by the registry
 // (src/shared/home-cards.ts), kept per vault across restarts, through Change cards here and Settings › Home cards.
 
+import { PracticePath } from './client/PracticePath';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Brief, BriefItem } from '../../../shared/brief';
 import { kindWords } from '../../../shared/brief';
@@ -443,6 +444,7 @@ export function SetupSteps({ vaultName, ownCount, guide }: { vaultName: string; 
               <button type="button" className="button" disabled={!canEdit} onClick={() => (guide.tried('setup'), openBizSetup())}>Set up for a business</button>
             </span>
           </PathCard>
+          <PracticePath onStarted={() => guide.tried('setup')} />
         </div>
       </div>
       <aside className="fr-steps" aria-label="Five small steps">

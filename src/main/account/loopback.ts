@@ -17,7 +17,9 @@ export interface Loopback {
 const page = (title: string, words: string) =>
   `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1d2321}h1{font-size:1.4rem}@media(prefers-color-scheme:dark){body{background:#151917;color:#e6ebe8}}</style></head><body><h1>${title}</h1><p>${words}</p></body></html>`;
 
-export async function openLoopback(o: { timeoutMs?: number } = {}): Promise<Loopback> {
+/** `done` names what was signed in to, for the page the browser shows at the end (Ironleaf's own account when left
+ *  out; the calendar connections name Microsoft 365 or Google). */
+export async function openLoopback(o: { timeoutMs?: number; done?: { title: string; words: string } } = {}): Promise<Loopback> {
   let settle: { resolve(code: string): void; reject(err: Error): void; state: string } | null = null;
   let timer: NodeJS.Timeout | undefined;
   const server = http.createServer((req, res) => {
@@ -28,7 +30,7 @@ export async function openLoopback(o: { timeoutMs?: number } = {}): Promise<Loop
     }
     try {
       const code = readCallback(url.searchParams, settle.state);
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(page('You are signed in to Ironleaf', 'You can close this tab and go back to Ironleaf.'));
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(page(o.done?.title ?? 'You are signed in to Ironleaf', o.done?.words ?? 'You can close this tab and go back to Ironleaf.'));
       const s = settle;
       settle = null;
       s.resolve(code);

@@ -100,6 +100,12 @@ export class PrivateNotes {
   private rememberedUntil: number | null = null;
   /** When this remembered period began (the fresh unlock, or the saved one's own start). */
   private rememberedAt = 0;
+  /** Goes up at every lock or close: work that awaited across one (an unlock, a read, a write) sees it changed and
+   *  puts nothing back into memory or onto disk. */
+  private gen = 0;
+  /** The remembered unlock's writes and clears, one at a time: a clear from Lock now always lands after a write. */
+  private rememberedQueue: Promise<void> = Promise.resolve();
+  private rememberedBusy = 0;
 
   constructor(
     private opts: {
@@ -134,12 +140,52 @@ export class PrivateNotes {
     return path.join(root, PRIVATE_FOLDER);
   }
 
+  /** The key file, or null only when there is none. One that is there but can't be read (half synced, damaged, a
+   *  newer kind) throws: treating it as "not set up" would let a new key be written over it and lose every note. */
   private async keyFile(): Promise<KeyFile | null> {
+    let raw: string;
     try {
-      const k = JSON.parse(await fsp.readFile(path.join(this.dir(), KEY_FILE), 'utf8')) as KeyFile;
-      return k && k.version === 1 && k.password?.wrapped && Array.isArray(k.devices) ? k : null;
+      raw = await fsp.readFile(path.join(this.dir(), KEY_FILE), 'utf8');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return null;
+      throw new Error('The Locked key file can’t be read right now. Nothing was changed. If your notes are still syncing, try again when they finish.');
+    }
+    let k: KeyFile | null = null;
+    try {
+      k = JSON.parse(raw) as KeyFile;
     } catch {
-      return null;
+      k = null;
+    }
+    if (k && k.version === 1 && k.password?.wrapped && Array.isArray(k.devices)) return k;
+    throw new Error('The Locked key file can’t be read: it may be damaged or still syncing. Nothing was changed.');
+  }
+
+  /** The first key file, written whole and only when there is none: two set-ups at once (or a key file that synced
+   *  in meanwhile) never write one over the other. */
+  private async createKeyFile(k: KeyFile): Promise<void> {
+    const abs = path.join(this.dir(), KEY_FILE);
+    await fsp.mkdir(path.dirname(abs), { recursive: true });
+    const tmp = `${abs}.${randomBytes(6).toString('hex')}.nvtmp`;
+    const taken = () => new Error('Locked notes are already set up on this PC.');
+    try {
+      const handle = await fsp.open(tmp, 'wx');
+      try {
+        await handle.writeFile(JSON.stringify(k, null, 1), 'utf8');
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      try {
+        // A hard link never replaces a file that is there: the one atomic "only if new" a whole file can have.
+        await fsp.link(tmp, abs);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === 'EEXIST') throw taken();
+        // A drive without hard links: checked again right before the rename.
+        if (await fsp.lstat(abs).then(() => true, (e: NodeJS.ErrnoException) => e?.code !== 'ENOENT')) throw taken();
+        await fsp.rename(tmp, abs);
+      }
+    } finally {
+      await fsp.rm(tmp, { force: true }).catch(() => {});
     }
   }
 
@@ -186,6 +232,27 @@ export class PrivateNotes {
     return this.dataKey && this.keepMode() !== 'strict' ? this.rememberedUntil : null;
   }
 
+  /** Changes at every lock or close (Secrets check it before keeping what they read). */
+  get generation(): number {
+    return this.gen;
+  }
+
+  private rememberedOp(fn: (store: RememberedStore) => Promise<void>): Promise<void> {
+    const store = this.opts.rememberedStore;
+    if (!store) return Promise.resolve();
+    // Nothing in flight: it starts now (a clear from Lock now begins at once, as before); else it waits its turn.
+    const run = this.rememberedBusy === 0 ? (async () => fn(store))() : this.rememberedQueue.then(() => fn(store));
+    this.rememberedBusy++;
+    this.rememberedQueue = run.catch(() => {}).then(() => {
+      this.rememberedBusy--;
+    });
+    return run;
+  }
+
+  private clearRemembered(): Promise<void> {
+    return this.rememberedOp((store) => store.clear()).catch(() => {});
+  }
+
   private vaultMark(): string {
     return createHash('sha256').update(this.opts.root() ?? '').digest('base64');
   }
@@ -195,14 +262,17 @@ export class PrivateNotes {
     const seal = this.opts.rememberedSeal;
     const store = this.opts.rememberedStore;
     if (!this.dataKey || !seal || !store || this.keepMode() === 'strict') return;
+    const gen = this.gen;
     try {
       if (!seal.available()) return;
       const key = this.dataKey;
       const sealed = (await seal.protect(key)).toString('base64');
-      // Locked, or the strict choice made, while it was sealed: nothing is kept after that.
-      if (this.dataKey !== key || this.keepMode() === 'strict') return;
-      const rec = { v: 1, vault: this.vaultMark(), mode: this.keepMode(), at: this.now(), until: this.rememberedUntil, sealed };
-      await store.write(JSON.stringify(rec));
+      await this.rememberedOp(async (s) => {
+        // Locked, or the strict choice made, while it was sealed or queued: nothing is kept after that.
+        if (this.gen !== gen || this.dataKey !== key || this.keepMode() === 'strict') return;
+        const rec = { v: 1, vault: this.vaultMark(), mode: this.keepMode(), at: this.now(), until: this.rememberedUntil, sealed };
+        await s.write(JSON.stringify(rec));
+      });
     } catch {
       // No Windows protection here: the unlock is remembered only while Ironleaf runs.
     }
@@ -214,12 +284,13 @@ export class PrivateNotes {
     const seal = this.opts.rememberedSeal;
     const store = this.opts.rememberedStore;
     if (!seal || !store || this.keepMode() === 'strict') return false;
+    const gen = this.gen;
     try {
       const raw = await store.read();
       if (!raw) return false;
       const rec = JSON.parse(raw) as { v?: number; vault?: string; at?: number; until?: number | null; sealed?: string };
       if (rec.v !== 1 || rec.vault !== this.vaultMark() || typeof rec.sealed !== 'string') {
-        await store.clear().catch(() => {});
+        await this.clearRemembered();
         return false;
       }
       // A shorter choice made since caps the saved period; a longer one never stretches it.
@@ -228,14 +299,14 @@ export class PrivateNotes {
       if (hours > 0 && typeof rec.at === 'number') until = Math.min(until ?? Number.POSITIVE_INFINITY, rec.at + hours * 3600_000);
       if (until !== null && !Number.isFinite(until)) until = null;
       if (until != null && until <= this.now()) {
-        await store.clear().catch(() => {});
+        await this.clearRemembered();
         return false;
       }
       const k = await this.keyFile();
       if (!k) return false;
       const dataKey = await seal.unprotect(Buffer.from(rec.sealed, 'base64'));
-      // Opened another way, or other notes opened, or the strict choice made, while it was unsealed.
-      if (this.dataKey || rec.vault !== this.vaultMark() || (this.keepMode() as string) === 'strict') {
+      // Opened another way, or other notes opened, or locked or closed, or the strict choice made, while it was unsealed.
+      if (this.dataKey || this.gen !== gen || rec.vault !== this.vaultMark() || (this.keepMode() as string) === 'strict') {
         dataKey.fill(0);
         return !!this.dataKey;
       }
@@ -243,7 +314,7 @@ export class PrivateNotes {
       const actual = Buffer.from(checkOf(dataKey), 'base64');
       if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
         dataKey.fill(0);
-        await store.clear().catch(() => {});
+        await this.clearRemembered();
         return false;
       }
       this.dataKey = dataKey;
@@ -251,6 +322,7 @@ export class PrivateNotes {
       this.rememberedAt = typeof rec.at === 'number' ? rec.at : this.now();
       this.rememberedUntil = until;
       await this.load();
+      if (this.gen !== gen) return false;
       this.schedule();
       return true;
     } catch {
@@ -319,8 +391,7 @@ export class PrivateNotes {
       check: checkOf(dataKey),
     };
     if (withHello && (await this.helloReady())) k.devices.push(await this.deviceEntry(dataKey));
-    await fsp.mkdir(this.dir(), { recursive: true });
-    await this.saveKeyFile(k);
+    await this.createKeyFile(k);
     this.dataKey = dataKey;
     this.notes.clear();
     this.beginRemembered();
@@ -344,7 +415,7 @@ export class PrivateNotes {
     if (!this.dataKey) return;
     if (this.keepMode() === 'strict') {
       this.rememberedUntil = null;
-      void this.opts.rememberedStore?.clear().catch(() => {});
+      void this.clearRemembered();
       this.schedule();
       return;
     }
@@ -366,6 +437,7 @@ export class PrivateNotes {
 
   /** Opens them with Windows Hello (this PC must have been added). */
   async unlockWithHello(): Promise<PrivateStatus> {
+    const gen = this.gen;
     const k = await this.keyFile();
     if (!k) throw new Error('Locked notes aren’t set up on this PC yet.');
     const mine = k.devices.find((d) => d.id === this.opts.device.id);
@@ -378,11 +450,12 @@ export class PrivateNotes {
     } catch {
       throw new Error('Windows Hello on this PC can’t open them any more. Open them with your recovery password, then add this PC again.');
     }
-    return this.opened(k, dataKey);
+    return this.opened(k, dataKey, gen);
   }
 
   /** Opens them with the recovery password (on any PC). */
   async unlockWithPassword(password: string): Promise<PrivateStatus> {
+    const gen = this.gen;
     const k = await this.keyFile();
     if (!k) throw new Error('Locked notes aren’t set up on this PC yet.');
     const salt = Buffer.from(k.password.salt, 'base64');
@@ -392,15 +465,24 @@ export class PrivateNotes {
     } catch {
       throw new Error('That isn’t the recovery password.');
     }
-    return this.opened(k, dataKey);
+    return this.opened(k, dataKey, gen);
   }
 
-  private async opened(k: KeyFile, dataKey: Buffer): Promise<PrivateStatus> {
+  /** `gen`: taken before the first await. Locked, closed or another vault opened since: the key is not kept. */
+  private async opened(k: KeyFile, dataKey: Buffer, gen: number): Promise<PrivateStatus> {
     const expected = Buffer.from(k.check, 'base64');
     const actual = Buffer.from(checkOf(dataKey), 'base64');
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw new Error('The private notes’ key doesn’t match. Open them with the recovery password.');
-    this.dataKey = dataKey;
+    const lockedMeanwhile = () => new Error('Locked was locked again while it was opening. Open it again.');
+    if (this.gen !== gen) {
+      dataKey.fill(0);
+      throw lockedMeanwhile();
+    }
+    // Already open (another unlock finished first): the one key in memory stays.
+    if (this.dataKey) dataKey.fill(0);
+    else this.dataKey = dataKey;
     await this.load();
+    if (this.gen !== gen) throw lockedMeanwhile();
     this.beginRemembered();
     return this.status();
   }
@@ -435,7 +517,7 @@ export class PrivateNotes {
    *   period ending): the remembered unlock goes too. Opening a vault is not this (close below): the sealed unlock
    *   is checked straight after and kept only when it is this vault's and still in its period (8.5). */
   lock(): void {
-    void this.opts.rememberedStore?.clear().catch(() => {});
+    void this.clearRemembered();
     this.wipe();
   }
 
@@ -447,6 +529,7 @@ export class PrivateNotes {
   /** Closed again: the key and every note's words leave memory (and Secrets', src/main/secrets.ts). */
   private wipe(): void {
     const was = !!this.dataKey;
+    this.gen++;
     clearTimeout(this.timer);
     this.timer = undefined;
     this.dataKey?.fill(0);
@@ -504,6 +587,7 @@ export class PrivateNotes {
   /** Every note read again from disk (when unlocked, or when files changed under it: another PC synced). */
   async load(): Promise<void> {
     const key = this.key();
+    const gen = this.gen;
     const next = new Map<string, { path: string; text: string; modified: number }>();
     let names: string[] = [];
     try {
@@ -521,6 +605,8 @@ export class PrivateNotes {
         // A file this key can't open (damaged, or half-synced) is left on disk as it is.
       }
     }
+    // Locked while reading: the words read stay out of memory.
+    if (this.gen !== gen) return;
     this.notes = next;
   }
 
@@ -548,8 +634,10 @@ export class PrivateNotes {
 
   private async put(id: string, note: { path: string; text: string; modified: number }): Promise<void> {
     const w = seal(this.key(), Buffer.from(JSON.stringify(note), 'utf8'), id);
+    const gen = this.gen;
     await this.writeAtomic(path.join(this.dir(), `${id}${EXT}`), JSON.stringify({ v: 1, ...w }));
-    this.notes.set(id, note);
+    // Locked while it was written: it is on disk, sealed, but not back in memory.
+    if (this.gen === gen) this.notes.set(id, note);
   }
 
   /** Writes a private note (made when new). Returns its path. */

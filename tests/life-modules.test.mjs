@@ -106,6 +106,33 @@ test('nothing can be saved without the protected store, and the person is told w
   assert.equal(allFiles(dir).length, 0);
 });
 
+test('a key file that can’t be read is never replaced: the records stay, nothing is written over them', async () => {
+  const dir = path.join(work, 'store-key');
+  const s1 = new M.HealthStore({ dir: () => dir, protector: protector() });
+  await s1.change((db) => M.HL.setEntry(db, 'weight', '2026-10-20', { n: 81.7 }));
+  const keyFile = path.join(dir, 'health.nvkey');
+  const dbFile = path.join(dir, 'health.nvdb');
+  const goodKey = readFileSync(keyFile, 'utf8');
+  const goodDb = readFileSync(dbFile, 'utf8');
+  // Half written (a crash, a full disk): the key file is cut short.
+  writeFileSync(keyFile, goodKey.slice(0, 20));
+  const s2 = new M.HealthStore({ dir: () => dir, protector: protector() });
+  await assert.rejects(() => s2.read(), /key file can’t be read/);
+  await assert.rejects(() => s2.change((db) => M.HL.setEntry(db, 'weight', '2026-10-21', { n: 80 })));
+  assert.equal(readFileSync(keyFile, 'utf8'), goodKey.slice(0, 20), 'the key file is left as it was');
+  assert.equal(readFileSync(dbFile, 'utf8'), goodDb, 'the records are left as they were');
+  // The key file gone but the records there: still nothing new written over them.
+  rmSync(keyFile);
+  const s3 = new M.HealthStore({ dir: () => dir, protector: protector() });
+  await assert.rejects(() => s3.change((db) => M.HL.setEntry(db, 'weight', '2026-10-21', { n: 80 })));
+  assert.ok(!existsSync(keyFile), 'no new key made beside the old records');
+  assert.equal(readFileSync(dbFile, 'utf8'), goodDb);
+  // The key back: the same store opens with its records (the failed reads latched nothing).
+  writeFileSync(keyFile, goodKey);
+  assert.equal(M.HL.entryOn(await s2.read(), 'weight', '2026-10-20').n, 81.7);
+  assert.equal(M.HL.entryOn(await s3.read(), 'weight', '2026-10-20').n, 81.7);
+});
+
 // ── A household: the vault, the gate, the modules ────────────────────────────────────────────────────────────────────
 
 function household(name, switches) {

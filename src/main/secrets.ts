@@ -111,6 +111,7 @@ export class SecretsStore {
   /** Every secret read from disk (when opened, or after another PC synced new ones). */
   async load(): Promise<void> {
     this.ready();
+    const gen = this.host.store.generation;
     const dir = this.host.store.folder();
     const next = new Map<string, SecretRecord>();
     let names: string[] = [];
@@ -129,13 +130,19 @@ export class SecretsStore {
         // One this key can't open (damaged, half-synced) is left on disk as it is.
       }
     }
+    // Locked, or another vault opened, while reading: what was read is forgotten, never kept for the next unlock.
+    if (gen !== this.host.store.generation || !this.host.store.unlocked) {
+      for (const r of next.values()) r.value = '';
+      return;
+    }
     this.items = next;
   }
 
   private async all(): Promise<Map<string, SecretRecord>> {
     this.ready();
     if (!this.items) await this.load();
-    return this.items!;
+    if (!this.items) throw new Error('This is locked. Unlock it first.');
+    return this.items;
   }
 
   async list(): Promise<SecretView[]> {

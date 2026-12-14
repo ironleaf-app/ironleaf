@@ -1,15 +1,17 @@
 // Plugins, a first small door (8.9): the plugins folder in the vault's own settings folder (.neuralvault/plugins/),
 // each plugin a folder with a manifest (plugin.json) and one script (plugin.js). The script runs here, in the main
-// process, inside a vm sandbox with only the plugin API (docs/PLUGINS.md): list and read notes, write notes with
-// Undo, a toast, one palette command, one Home card. No require, no files, no network; Secrets and Private notes are
-// refused before a script's code sees them. Off until the person switches each one on; each asked for when first
-// loaded, with what it wants (and asked again when what is in its folder changes); a crash in a plugin never taking
-// the app down (every call in guarded, logged, and answered in words). Kept in Ironleaf's own data (plugins.json:
+// process, in a realm of its own (PluginSandbox below) with only the plugin API (docs/PLUGINS.md): list and read notes,
+// write notes with Undo, a toast, one palette command, one Home card. No require, no import, no files, no network;
+// Secrets and Private notes are refused before a script's code sees them. Off until the person switches each one on;
+// each asked for when first loaded, with what it wants (and asked again when what is in its folder changes); a crash in
+// a plugin never taking the app down (every call in guarded, logged, and answered in words). Kept in Ironleaf's own data (plugins.json:
 // what is on and allowed), never in the notes.
 
+import { AsyncResource } from 'node:async_hooks';
 import { createHash, randomBytes } from 'node:crypto';
 import { promises as fsp, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { types } from 'node:util';
 import vm from 'node:vm';
 import { isProjectText } from '../shared/project-file';
 import { isPrivatePath } from '../shared/private';
@@ -68,6 +70,321 @@ interface Runtime {
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 const titleOf = (rel: string): string => (rel.split('/').pop() ?? rel).replace(/\.md$/i, '');
+
+interface PluginNotesApi {
+  listNotes(): Promise<string[]>;
+  readNote(rel: unknown): Promise<string>;
+  writeNote(rel: unknown, text: unknown): Promise<void>;
+}
+
+/** JSON from a sandbox, read here (so in Ironleaf's realm): an object, or an empty one. */
+function parseObject(data: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(data) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function parseArray(data: string): unknown[] {
+  try {
+    const v = JSON.parse(data) as unknown;
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+// Plugins run with no async-local storage of the app's (who is writing, an agent's call): Node can write what is kept
+// there onto every new promise, where a plugin's own promise could read it. Made when this file loads, outside any.
+const PLUGIN_SCOPE = new AsyncResource('IronleafPlugin');
+
+// A sandbox's first script, run in its realm before the plugin's: it makes module, exports, console and the api there,
+// out of that realm's own objects, so nothing a plugin can touch belongs to Ironleaf's realm (whose Function would
+// hand it all of Node). Its one way out is `bridge`, Ironleaf's function, kept in this closure and never handed on:
+// words go out (method, call id, JSON) and words come back. It hands Ironleaf `control` for the way in, which takes and
+// gives back only words and numbers. Strict, so no plugin function can read who called it.
+const BOOTSTRAP = String.raw`(function (bridge) {
+  'use strict';
+  const G = globalThis;
+  const Obj = Object;
+  const Err = Error;
+  const TypeErr = TypeError;
+  const Str = String;
+  const Sym = Symbol;
+  const P = Promise;
+  const stringify = JSON.stringify;
+  const parse = JSON.parse;
+  const isArray = Array.isArray;
+  const define = Obj.defineProperty;
+  const create = Obj.create;
+  const uncurry = (f) => Function.prototype.call.bind(f);
+  const then = uncurry(P.prototype.then);
+  const trim = uncurry(Str.prototype.trim);
+  const mapGet = uncurry(WeakMap.prototype.get);
+  const mapSet = uncurry(WeakMap.prototype.set);
+  const lock = (o, k, v) => define(o, k, { value: v, writable: false, enumerable: false, configurable: false });
+
+  // Node formats a stack with Error.prepareStackTrace when the realm's Error has one, handing it frames that can be
+  // Ironleaf's: never set.
+  lock(Err, 'prepareStackTrace', undefined);
+  lock(G, 'Error', Err);
+  // Node's inspector calls a method found under one of the shared registry's symbols with its own functions: a
+  // plugin's Symbol.for gives symbols of its own instead, the same one for the same key.
+  const registry = create(null);
+  const symbols = {
+    for(key) {
+      const k = Str(key);
+      const had = registry[k];
+      return had !== undefined ? had : (registry[k] = Sym(k));
+    },
+    keyFor(sym) {
+      if (typeof sym !== 'symbol') throw new TypeErr(Str(sym) + ' is not a symbol');
+      for (const k in registry) if (registry[k] === sym) return k;
+      return undefined;
+    },
+  };
+  lock(Sym, 'for', symbols.for);
+  lock(Sym, 'keyFor', symbols.keyFor);
+
+  // Out to Ironleaf. A throw from in there (its stack running out) is dropped here, never handed on.
+  const send = (method, id, data) => {
+    try {
+      const r = bridge(method, id, data);
+      return typeof r === 'string' ? r : '';
+    } catch {
+      return 'Ironleaf couldn’t be reached.';
+    }
+  };
+  // Ironleaf's words, thrown as this realm's Error; told apart so they come back as said.
+  const said = new WeakMap();
+  const refused = (words) => {
+    const e = new Err(words);
+    mapSet(said, e, words);
+    return e;
+  };
+  const describe = (e) => {
+    try {
+      const w = mapGet(said, e);
+      return w !== undefined ? w : Str(e);
+    } catch {
+      return 'It stopped with something that isn’t words.';
+    }
+  };
+
+  const pending = create(null);
+  let seq = 0;
+  const ask = (method, args) =>
+    new P((resolve, reject) => {
+      const id = ++seq;
+      pending[id] = { resolve, reject };
+      const r = send(method, id, stringify(args));
+      if (r) {
+        delete pending[id];
+        reject(refused(r));
+      }
+    });
+  const settle = (id, ok, data) => {
+    const p = pending[id];
+    if (p === undefined) return '';
+    delete pending[id];
+    if (!ok) p.reject(refused(Str(data)));
+    else if (data === '') p.resolve(undefined);
+    else {
+      let v;
+      try {
+        v = parse(data);
+      } catch {
+        p.reject(refused('Ironleaf’s answer couldn’t be read.'));
+        return '';
+      }
+      p.resolve(v);
+    }
+    return '';
+  };
+
+  const handlers = create(null);
+  const say = (...a) => {
+    let t = '';
+    for (let i = 0; i < a.length; i++) t += (i ? ' ' : '') + Str(a[i]);
+    send('log', 0, t);
+  };
+  const api = {
+    listNotes: async () => ask('listNotes', []),
+    readNote: async (rel) => ask('readNote', [typeof rel === 'string' ? rel : null]),
+    writeNote: async (rel, text) => ask('writeNote', [typeof rel === 'string' ? rel : null, typeof text === 'string' ? text : Str(text ?? '')]),
+    toast: (text) => {
+      if (typeof text === 'string') send('toast', 0, text);
+    },
+    addCommand: (def, fn) => {
+      const d = def && typeof def === 'object' ? def : {};
+      const id = d.id;
+      const title = d.title;
+      const r = send('addCommand', 0, stringify({ id: typeof id === 'string' ? id : null, title: typeof title === 'string' ? title : null, handler: typeof fn === 'function' }));
+      if (r) throw refused(r);
+      handlers.command = fn;
+    },
+    setCard: (fn) => {
+      const r = send('setCard', 0, typeof fn === 'function' ? 'handler' : '');
+      if (r) throw refused(r);
+      handlers.card = fn;
+    },
+  };
+  const mod = { exports: {} };
+  G.module = mod;
+  G.exports = mod.exports;
+  G.console = { log: say, info: say, warn: say, error: say, debug: say };
+
+  // A card, as words only: its title and up to six lines.
+  const cardOf = (c) => {
+    if (c === null || c === undefined) return { title: null, lines: [] };
+    const title = c.title;
+    const raw = c.lines;
+    const lines = [];
+    if (isArray(raw)) {
+      const n = raw.length;
+      for (let i = 0; i < n && lines.length < 6; i++) {
+        const l = raw[i];
+        if (typeof l === 'string' && trim(l)) define(lines, lines.length, { value: l, writable: true, enumerable: true, configurable: true });
+      }
+    }
+    return { title: typeof title === 'string' ? title : null, lines };
+  };
+  // activate(api), a command or a card, run here and awaited here: Ironleaf only hears done (with the card's words) or
+  // failed (with why), so it never waits on anything of the plugin's.
+  const ready = P.resolve();
+  const run = (kind, id) => {
+    let fn;
+    if (kind === 'activate') {
+      const ex = mod.exports;
+      fn = ex === null || ex === undefined ? undefined : ex.activate;
+    } else fn = handlers[kind];
+    if (typeof fn !== 'function') return 'none';
+    const failed = (e) => {
+      send('fail', id, describe(e));
+    };
+    const done = (v) => {
+      let data = '';
+      if (kind === 'card') {
+        try {
+          data = stringify(cardOf(v));
+        } catch (e) {
+          failed(e);
+          return;
+        }
+      }
+      send('done', id, data);
+    };
+    then(then(ready, () => (kind === 'activate' ? fn(api) : fn())), done, failed);
+    return 'ok';
+  };
+
+  return (what, a, b, c) => {
+    try {
+      if (what === 'run') return run(a, b);
+      if (what === 'settle') return settle(a, b, c);
+      if (what === 'describe') return describe(a);
+      return '';
+    } catch {
+      return 'failed';
+    }
+  };
+})`;
+
+type SandboxControl = (what: string, a?: unknown, b?: unknown, c?: unknown) => unknown;
+
+/** One plugin's script in a realm of its own (a vm context). Nothing of Ironleaf's realm goes in but the bridge, and
+ *  nothing comes out but words: every value a plugin makes stays on its side, read only there (its errors put into
+ *  words, its card into JSON), and Ironleaf never reads, calls or awaits anything of the plugin's. Code can't be made
+ *  from words inside (no eval, no Function), so even that realm's own Function compiles nothing. */
+class PluginSandbox {
+  private readonly ctx: vm.Context;
+  private readonly control: SandboxControl;
+  private readonly runs = new Map<number, { resolve(data: string): void; reject(e: Error): void }>();
+  private seq = 0;
+
+  constructor(onMessage: (method: string, id: number, data: string) => string) {
+    // A global with no prototype: the script's `this` and globalThis lead only to the context's own Object.
+    this.ctx = vm.createContext(Object.create(null) as object, { codeGeneration: { strings: false, wasm: false } });
+    const bridge = (method: unknown, id: unknown, data: unknown): string => {
+      // Only words and numbers in, only words out, and never a throw (one would carry this realm's Error in).
+      try {
+        if (typeof method !== 'string' || typeof id !== 'number' || typeof data !== 'string') return 'Ironleaf couldn’t read that.';
+        if (method === 'done' || method === 'fail') {
+          const run = this.runs.get(id);
+          if (run) {
+            this.runs.delete(id);
+            if (method === 'done') run.resolve(data);
+            else run.reject(new Error(data));
+          }
+          return '';
+        }
+        const r = onMessage(method, id, data);
+        return typeof r === 'string' ? r : '';
+      } catch {
+        return 'Ironleaf couldn’t do that.';
+      }
+    };
+    // Its constructor that realm's Function, should it ever be reached.
+    Object.setPrototypeOf(bridge, vm.runInContext('Function.prototype', this.ctx) as object);
+    const make = vm.runInContext(BOOTSTRAP, this.ctx, { filename: 'ironleaf-plugin-sandbox.js' }) as (b: unknown) => unknown;
+    const control = PLUGIN_SCOPE.runInAsyncScope(() => make(bridge));
+    if (typeof control !== 'function') throw new Error('Its sandbox didn’t start.');
+    this.control = control as SandboxControl;
+  }
+
+  /** Into the sandbox, with words and numbers: what comes back is used only when it is words. */
+  private call(what: string, a?: unknown, b?: unknown, c?: unknown): unknown {
+    try {
+      return PLUGIN_SCOPE.runInAsyncScope(() => this.control(what, a, b, c));
+    } catch {
+      return 'failed';
+    }
+  }
+
+  /** The script's first run, at most timeoutMs straight (throws in words). */
+  runScript(text: string, filename: string, timeoutMs: number): void {
+    let script: vm.Script;
+    try {
+      script = new vm.Script(text, { filename });
+    } catch (e) {
+      throw new Error(startWords(e));
+    }
+    let failed: string | null = null;
+    try {
+      PLUGIN_SCOPE.runInAsyncScope(() => {
+        script.runInContext(this.ctx, { timeout: timeoutMs });
+      });
+    } catch (e) {
+      // Node's own timeout is read here; anything the script threw is put into words on its side.
+      if (typeof e === 'object' && e !== null && !types.isProxy(e) && e instanceof Error) failed = words(e);
+      else {
+        const said = this.call('describe', e);
+        failed = typeof said === 'string' ? said : 'It stopped.';
+      }
+    }
+    if (failed !== null) throw new Error(startWords(failed));
+  }
+
+  /** Runs activate(api), the command or the card in the sandbox; resolves with the card's JSON ('' for the others). */
+  invoke(kind: 'activate' | 'command' | 'card', missing: string): Promise<string> {
+    const id = ++this.seq;
+    return new Promise<string>((resolve, reject) => {
+      this.runs.set(id, { resolve, reject });
+      const r = this.call('run', kind, id);
+      if (r !== 'ok') {
+        this.runs.delete(id);
+        reject(new Error(r === 'none' ? missing : 'It couldn’t be reached.'));
+      }
+    });
+  }
+
+  /** A note read or written for the script: its answer (JSON, '' for none) or why not. */
+  settle(id: number, ok: boolean, data: string): void {
+    this.call('settle', id, ok, data);
+  }
+}
 
 export class PluginManager {
   private root: string | null = null;
@@ -396,28 +713,70 @@ export class PluginManager {
     const hash = this.sha(manifestText, scriptText);
     if (!this.state[id]?.allowed || this.state[id].allowed!.hash !== hash) throw new Error(`Allow ${manifest.name} first.`);
     this.runtime.delete(id);
+    // import() would be answered by Node itself, with an error from Ironleaf's own realm: a script that could call it
+    // never runs. Only "import", then spaces, then "(" or a comment can start one (a script can't make code from words),
+    // so this rarely stops anything else.
+    if (/\bimport\s*[(/<-]/.test(scriptText)) throw new Error('Its script can’t load other code (it uses import).');
     const box: { command?: Runtime['command']; card?: Runtime['card'] } = {};
-    const api = this.apiFor(manifest, box);
-    const module = { exports: {} as Record<string, unknown> };
-    const ctx = vm.createContext({ module, exports: module.exports, console: this.safeConsole(manifest) });
-    try {
-      vm.runInContext(scriptText, ctx, { filename: `${id}/${PLUGIN_SCRIPT}`, timeout: this.host.scriptTimeoutMs ?? 5000 });
-    } catch (e) {
-      throw new Error(startWords(e));
-    }
-    const activate = (module.exports as { activate?: unknown }).activate;
-    if (typeof activate !== 'function') throw new Error('Its script needs activate(api).');
-    await this.withTimeout(Promise.resolve().then(() => (activate as (a: unknown) => unknown)(api)), this.host.callTimeoutMs ?? 15000, 'Starting');
+    const api = this.apiFor(manifest);
+    const sandbox: PluginSandbox = new PluginSandbox((method, callId, data) => this.fromPlugin(manifest, api, box, sandbox, method, callId, data));
+    sandbox.runScript(scriptText, `${id}/${PLUGIN_SCRIPT}`, this.host.scriptTimeoutMs ?? 5000);
+    await this.withTimeout(sandbox.invoke('activate', 'Its script needs activate(api).'), this.host.callTimeoutMs ?? 15000, 'Starting');
     this.runtime.set(id, { manifest, folder: v.folder, hash, ...(box.command ? { command: box.command } : {}), ...(box.card ? { card: box.card } : {}) });
   }
 
-  private safeConsole(manifest: PluginManifest): { log(...a: unknown[]): void; info(...a: unknown[]): void; warn(...a: unknown[]): void; error(...a: unknown[]): void; debug(...a: unknown[]): void } {
-    const send = (...a: unknown[]) => this.say(`Plugin ${manifest.name}: ${a.map((x) => String(x)).join(' ').slice(0, 500)}`);
-    return { log: send, info: send, warn: send, error: send, debug: send };
+  /** What a plugin's script asked for through its sandbox's bridge, in words and JSON: answered with '' when done, or
+   *  with what went wrong (the sandbox throws those words to the script). A note read or written is answered later. */
+  private fromPlugin(manifest: PluginManifest, api: PluginNotesApi, box: { command?: Runtime['command']; card?: Runtime['card'] }, sandbox: PluginSandbox, method: string, callId: number, data: string): string {
+    switch (method) {
+      case 'log':
+        this.say(`Plugin ${manifest.name}: ${data.slice(0, 500)}`);
+        return '';
+      case 'toast': {
+        const t = data.trim().slice(0, 300);
+        if (t) this.toast({ words: t });
+        return '';
+      }
+      case 'addCommand': {
+        const d = parseObject(data);
+        const cid = typeof d.id === 'string' ? d.id.trim() : '';
+        const ctitle = typeof d.title === 'string' ? d.title.trim().slice(0, 60) : '';
+        if (!PLUGIN_ID.test(cid) || !ctitle) return 'A command is { id, title }.';
+        if (d.handler !== true) return 'A command needs its handler.';
+        if (box.command && box.command.id !== cid) return 'A plugin adds one command.';
+        box.command = {
+          id: cid,
+          title: ctitle,
+          run: async () => {
+            await sandbox.invoke('command', 'That command isn’t on now.');
+          },
+        };
+        return '';
+      }
+      case 'setCard':
+        if (data !== 'handler') return 'A card needs its handler.';
+        box.card = { run: async () => parseObject(await sandbox.invoke('card', 'That card isn’t on now.')) };
+        return '';
+      case 'listNotes':
+      case 'readNote':
+      case 'writeNote': {
+        const args = parseArray(data);
+        void Promise.resolve()
+          .then((): Promise<unknown> => (method === 'listNotes' ? api.listNotes() : method === 'readNote' ? api.readNote(args[0]) : api.writeNote(args[0], args[1])))
+          .then(
+            (v) => sandbox.settle(callId, true, v === undefined ? '' : JSON.stringify(v)),
+            (e: unknown) => sandbox.settle(callId, false, words(e)),
+          );
+        return '';
+      }
+      default:
+        return 'Plugins can’t do that.';
+    }
   }
 
-  /** The plugin API a script's activate(api) gets (docs/PLUGINS.md). Every method guards and answers in words. */
-  private apiFor(manifest: PluginManifest, box: { command?: Runtime['command']; card?: Runtime['card'] }): Record<string, unknown> {
+  /** The notes half of the plugin API (docs/PLUGINS.md), run here for the sandbox's api. Every method guards and
+   *  answers in words. */
+  private apiFor(manifest: PluginManifest): PluginNotesApi {
     const need = (p: PluginPermission): void => {
       if (!manifest.permissions.includes(p)) throw new Error(`${manifest.name} needs your permission to ${p === 'read-notes' ? 'read notes' : 'change notes'}.`);
     };
@@ -453,23 +812,6 @@ export class PluginManager {
         while (this.undos.size > 50) this.undos.delete(this.undos.keys().next().value as string);
         this.toast({ words: `${manifest.name} changed ${titleOf(r)}.`, undo });
       },
-      toast: (text: unknown): void => {
-        const t = typeof text === 'string' ? text.trim().slice(0, 300) : '';
-        if (t) this.toast({ words: t });
-      },
-      addCommand: (def: unknown, fn: unknown): void => {
-        const d = (def && typeof def === 'object' ? def : {}) as { id?: unknown; title?: unknown };
-        const cid = typeof d.id === 'string' ? d.id.trim() : '';
-        const ctitle = typeof d.title === 'string' ? d.title.trim().slice(0, 60) : '';
-        if (!PLUGIN_ID.test(cid) || !ctitle) throw new Error('A command is { id, title }.');
-        if (typeof fn !== 'function') throw new Error('A command needs its handler.');
-        if (box.command && box.command.id !== cid) throw new Error('A plugin adds one command.');
-        box.command = { id: cid, title: ctitle, run: fn as () => Promise<void> };
-      },
-      setCard: (fn: unknown): void => {
-        if (typeof fn !== 'function') throw new Error('A card needs its handler.');
-        box.card = { run: fn as () => Promise<{ title?: unknown; lines?: unknown }> };
-      },
     };
   }
 
@@ -494,7 +836,6 @@ export class PluginManager {
       const title = r.manifest.card?.title ?? r.manifest.name;
       try {
         const c = await this.withTimeout(Promise.resolve().then(() => r.card!.run()), this.host.callTimeoutMs ?? 15000, 'That card');
-        // Spread first: a card's array comes from the sandbox's realm, and must not cross it as-is.
         const lines = Array.isArray(c?.lines) ? [...(c.lines as unknown[])].filter((l): l is string => typeof l === 'string' && !!l.trim()).map((l) => l.trim().slice(0, 200)).slice(0, 6) : [];
         out.push({ pluginId: id, pluginName: r.manifest.name, cardId: r.manifest.card?.id ?? 'card', title: typeof c?.title === 'string' && c.title.trim() ? c.title.trim().slice(0, 60) : title, lines, failed: false });
       } catch (e) {

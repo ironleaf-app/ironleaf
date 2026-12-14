@@ -386,3 +386,32 @@ test('the gate holds the Bin like every other write', async () => {
     v.cleanup();
   }
 });
+
+test('a Bin move that fails and can’t be put back leaves the note in the Bin, never deleted', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'nv-bin-fail-'));
+  mkdirSync(path.join(dir, 'Notes'), { recursive: true });
+  writeFileSync(path.join(dir, 'Notes', 'Plan.md'), '# Plan\n\nThe only copy.\n');
+  let calls = 0;
+  const bin = M.binStore.createVaultBin({
+    root: dir,
+    // The third clock reading is inside the move, after the note went across: something now sits where the note
+    // was (so it can't go back), and the move fails.
+    now: () => {
+      if (++calls === 3) {
+        mkdirSync(path.join(dir, 'Notes', 'Plan.md'));
+        throw new Error('the disk went away');
+      }
+      return Date.now();
+    },
+  });
+  await assert.rejects(() => bin.put('Notes/Plan.md'), /the disk went away/);
+  const binDir = path.join(dir, '.neuralvault', 'bin');
+  const kept = existsSync(binDir) ? readdirSync(binDir, { recursive: true }).map(String).filter((f) => f.endsWith('Plan.md')) : [];
+  assert.equal(kept.length, 1, 'the note is still in the Bin');
+  assert.equal(readFileSync(path.join(binDir, kept[0]), 'utf8'), '# Plan\n\nThe only copy.\n');
+  // The next list finishes the move: the note has its card and can come back.
+  rmSync(path.join(dir, 'Notes', 'Plan.md'), { recursive: true });
+  const listed = await bin.list();
+  assert.deepEqual(listed.map((it) => it.path), ['Notes/Plan.md']);
+  rmSync(dir, { recursive: true, force: true });
+});

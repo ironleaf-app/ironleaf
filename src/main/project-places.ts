@@ -10,7 +10,7 @@
 // this PC reaches it (onThisPC). The former host app resolves it the same way from the same settings
 // (native-runtime/plugins/desktop/project-place.mjs).
 
-import { statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import { mkdir, readdir, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -68,7 +68,45 @@ export const parentOf = (folder: string) => {
 export class ProjectPlaces {
   private seen = new Map<string, { at: number; is: boolean }>();
 
-  constructor(private readonly o: { choices: FolderChoices; home?: string; now?: () => number; isFolder?: (folder: string) => boolean }) {}
+  private refused = new Map<string, { at: number; is: boolean }>();
+
+  /**
+   * forbidden: the open vault and Ironleaf's own data folder. A project's folder is read and written outside the vault's
+   * own rules (its files go to the assistant, finished files are saved into it), so a folder that is one of those, is
+   * inside one, or holds one is never used as a project's folder: a project note (made by anyone, synced, imported)
+   * can't turn the vault's restricted notes or Ironleaf's settings into project files.
+   */
+  constructor(private readonly o: { choices: FolderChoices; home?: string; now?: () => number; isFolder?: (folder: string) => boolean; forbidden?: () => readonly (string | null | undefined)[] }) {}
+
+  /** Whether a folder is, is inside, or holds the vault or Ironleaf's data folder (kept for a few seconds, like isFolder). */
+  forbids = (folder: string): boolean => {
+    const roots = (this.o.forbidden?.() ?? []).filter((r): r is string => !!r);
+    if (!roots.length) return false;
+    const key = `${folderKey(folder)}\n${roots.join('\n')}`;
+    const was = this.refused.get(key);
+    if (was && this.now() - was.at < 4000) return was.is;
+    const real = (p: string) => {
+      const abs = path.resolve(p);
+      try {
+        return realpathSync.native(abs);
+      } catch {
+        return abs;
+      }
+    };
+    const fold = process.platform === 'linux' ? (p: string) => p : (p: string) => p.toLowerCase();
+    const inside = (a: string, b: string) => {
+      const r = path.relative(fold(b), fold(a));
+      return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
+    };
+    const f = real(folder);
+    const is = roots.some((root) => {
+      const r = real(root);
+      return inside(f, r) || inside(r, f);
+    });
+    if (this.refused.size > 500) this.refused.clear();
+    this.refused.set(key, { at: this.now(), is });
+    return is;
+  };
 
   get home(): string {
     return this.o.home ?? os.homedir();
@@ -98,7 +136,10 @@ export class ProjectPlaces {
   /** Where the project's folder is on this PC. */
   place(p: Pick<Project, 'folder' | 'key'>): FolderPlace {
     const recorded = recordedFolder(p);
-    return placeOf(recorded, { choice: recorded ? this.o.choices.folderChoice(folderKey(recorded)) : null, home: this.home, isFolder: this.isFolder });
+    const place = placeOf(recorded, { choice: recorded ? this.o.choices.folderChoice(folderKey(recorded)) : null, home: this.home, isFolder: this.isFolder });
+    // The vault or Ironleaf's data as a project's folder: not reached from this PC at all (see forbids).
+    if (place.folder && this.forbids(place.folder)) return { state: 'elsewhere', recorded: place.recorded };
+    return place;
   }
 
   /** The project as this PC reaches it (its folder the one on this PC; none when it's on another PC). Never written back. */

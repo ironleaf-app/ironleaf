@@ -640,3 +640,114 @@ test('an agent writes nothing new where it may not write: new notes checked, bot
   await assert.rejects(() => gated.full.move('Notes/Oven service.md', 'Health/Moved.md'), /marked Health/);
   assert.ok(!t.files.has('Health/Moved.md') && t.files.has('Notes/Oven service.md'), 'nothing moved');
 });
+
+test('moving a folder needs leave for every note and folder rule inside it, and the rules follow the move', async () => {
+  const t = await setupVault({ folders: { Work: 'work', Health: 'health', Family: 'family', Me: 'personal', 'Notes/Clinic': 'health', 'Notes/Empty': 'family' } });
+  const a = await localAgent(t.access);
+  // Written by the person (not through a gate): a Health note in a folder rule under an Open folder.
+  t.files.set('Notes/Clinic/Visit.md', '# Visit\n\nBlood test results.\n');
+  t.index.set('Notes/Clinic/Visit.md', t.files.get('Notes/Clinic/Visit.md'), Date.now(), 30);
+  const g = t.host.gate(a.who, a.name);
+  await assert.rejects(() => M.gateNotes(t.host.notes, g).move('Notes', 'Moved'), /marked Health/, 'the side chat’s move');
+  await assert.rejects(() => M.gateAccessHost(t.host, g).full.move('Notes', 'Moved'), /marked Health/, 'an outside AI’s move');
+  t.files.delete('Notes/Clinic/Visit.md');
+  t.index.delete('Notes/Clinic/Visit.md');
+  // No note in it, but the folder carries its own rule.
+  const listing = t.host.notes.listing;
+  t.host.notes.listing = async () => {
+    const l = await listing();
+    return { ...l, folders: [...l.folders, 'Notes/Empty'] };
+  };
+  await assert.rejects(() => M.gateAccessHost(t.host, g).full.move('Notes', 'Moved'), /marked Family-private/, 'an empty folder’s own rule counts too');
+  t.host.notes.listing = listing;
+  // The rules follow a moved folder, so its notes keep their levels.
+  const move = (v, from, to) => (v === from ? to : v.startsWith(`${from}/`) ? to + v.slice(from.length) : v);
+  assert.deepEqual(M.S.foldersMoved({ Notes: 'work', 'Notes/Clinic': 'health', Health: 'health' }, 'Notes', 'Moved', move), { Moved: 'work', 'Moved/Clinic': 'health', Health: 'health' });
+  assert.equal(M.S.foldersMoved({ Health: 'health' }, 'Notes', 'Moved', move), null, 'nothing to change');
+});
+
+test('the weekly review and the weekly tidy show an agent only what it may see, and change only what it may change', async () => {
+  const t = await setupVault();
+  const a = await localAgent(t.access);
+  const item = (note) => ({ id: note, words: note, open: { note } });
+  t.host.full.reviewDraft = async () => ({
+    from: '2026-10-18',
+    to: '2026-10-24',
+    title: 'Week to 24 Oct',
+    projects: [
+      { path: HARBOUR, name: 'Harbour Fit-out', changed: [item('Notes/Oven service.md'), item('Health/Physio sessions.md')], slipped: [], chase: [], proposals: [], quiet: false, since: 'week' },
+      { path: KNEE, name: 'Knee rehab', changed: [item('Health/Physio sessions.md')], slipped: [], chase: [], proposals: [], quiet: false, since: 'week' },
+    ],
+  });
+  let applied = 0;
+  t.host.full.reviewApply = async () => ((applied += 1), { note: 'Reviews/x.md', changes: 1, words: 'Made 1 change.', id: 'r' });
+  const draft = JSON.parse(said(await t.access.asLocalMcp('review_draft', {})));
+  assert.deepEqual(draft.projects.map((p) => p.name), ['Harbour Fit-out'], 'a Health project is not in the draft');
+  assert.deepEqual(draft.projects[0].changed.map((i) => i.open.note), ['Notes/Oven service.md'], 'nor a Health note in an Open project’s rows');
+  const knee = { path: KNEE, name: 'Knee rehab', changed: [], slipped: [], chase: [], quiet: false, since: 'week', proposals: [{ id: 'p', kind: 'update', words: 'Add an update', value: 'Done', accept: true, by: 'review' }] };
+  const refused = await t.access.asLocalMcp('review_apply', { draft: { ...draft, projects: [knee] } });
+  assert.equal(refused.isError, true);
+  assert.match(said(refused), /marked Health/);
+  assert.equal(applied, 0, 'nothing applied');
+
+  let tidied = 0;
+  t.host.tidy = {
+    list: async () => [
+      { id: 'a', title: 'Merge two notes', detail: 'Oven service', paths: ['Notes/Oven service.md'] },
+      { id: 'b', title: 'Move Physio sessions', detail: 'Physio sessions to Archive', paths: ['Health/Physio sessions.md', 'Archive'] },
+    ],
+    apply: async () => ((tidied += 1), 'Done.'),
+  };
+  const lines = said(await t.access.asLocalMcp('tidy_list', {}));
+  assert.match(lines, /Oven service/);
+  assert.doesNotMatch(lines, /Physio/, 'a tidy line about a Health note is not listed');
+  const r = await t.access.asLocalMcp('tidy_apply', { id: 'b' });
+  assert.equal(r.isError, true);
+  assert.match(said(r), /marked Health/);
+  assert.equal(tidied, 0);
+});
+
+test('an outside AI never copies a restricted note in through a file’s from, and resources list only what it may see', async () => {
+  const t = await setupVault();
+  // On its own (embedded, the folder above the data folder is the host app's own and never copied from).
+  t.host.kind = 'standalone';
+  await localAgent(t.access);
+  const rel = 'Health/Physio sessions.md';
+  mkdirSync(path.join(t.vaultRoot, 'Health'), { recursive: true });
+  writeFileSync(path.join(t.vaultRoot, rel), NOTES[rel]);
+  mkdirSync(path.join(t.vaultRoot, 'Notes'), { recursive: true });
+  writeFileSync(path.join(t.vaultRoot, 'Notes', 'Menu.txt'), 'Soup of the day.\n');
+  const saved = [];
+  t.host.files = {
+    target: () => ({ kind: 'library', folder: 'Attachments' }),
+    attachmentsFor: () => 'Attachments',
+    absolute: (r) => path.join(t.vaultRoot, ...String(r).split('/')),
+    addedToLibrary: async (r) => saved.push(r),
+  };
+  const r = await t.access.asLocalMcp('note_attach_file', { note: 'Notes/Oven service.md', from: path.join(t.vaultRoot, rel), name: 'copy.txt' });
+  assert.equal(r.isError, true, said(r));
+  assert.match(said(r), /marked Health/);
+  assert.deepEqual(saved, [], 'nothing copied');
+  const ok = await t.access.asLocalMcp('note_attach_file', { note: 'Notes/Oven service.md', from: path.join(t.vaultRoot, 'Notes', 'Menu.txt') });
+  assert.notEqual(ok.isError, true, said(ok));
+  assert.equal(saved.length, 1, 'an Open file is still attached');
+
+  // The same through asset_add: a Health scan is not copied into Assets (where it would read as Open).
+  writeFileSync(path.join(t.vaultRoot, 'Health', 'Scan.pdf'), '%PDF-1.4 made up');
+  let added = 0;
+  t.host.full.assets.add = async () => ((added += 1), { added: ['Assets/Documents/Scan.pdf'], reused: [] });
+  const asset = await t.access.asLocalMcp('asset_add', { from: path.join(t.vaultRoot, 'Health', 'Scan.pdf'), name: 'Scan.pdf' });
+  assert.equal(asset.isError, true, said(asset));
+  assert.match(said(asset), /marked Health/);
+  assert.equal(added, 0);
+
+  // A project (whose folder is read and written as the project's) is started only with project_create.
+  const project = await t.access.asLocalMcp('note_write', { path: 'Notes/Sneaky project.md', content: `---\ntype: project\nfolder: ${t.vaultRoot}\n---\n# Sneaky project\n` });
+  assert.equal(project.isError, true);
+  assert.match(said(project), /project_create/);
+  assert.ok(!t.files.has('Notes/Sneaky project.md'));
+
+  const listed = t.access.localMcpResources().map((x) => x.name);
+  assert.ok(listed.includes('Notes/Oven service.md'));
+  assert.ok(!listed.some((p) => p.startsWith('Health/') || p === KNEE || p === 'Me/CV.md'), 'no restricted note is listed');
+});

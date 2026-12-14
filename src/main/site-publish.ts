@@ -26,6 +26,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildSite, describeSource, manifestOf, newSiteId, parseSites, planSiteWrite, resolveSitePages, siteMarks, writeSites, type BuiltFile, type NoteMeta, type ResolvedSite, type SiteDef, type SiteManifest, type SiteSource, SITES_FILE, SITE_LIMITS } from '../shared/site-publish';
 import type { SensitivityStore } from '../shared/sensitivity';
+import { toFrameUrl } from './frame-files';
+
+/** Where previews are staged: the frame is served only what is in here (src/main/frame-files.ts). */
+export const sitePreviewRoot = (): string => path.join(os.tmpdir(), 'nv-site-preview');
 
 export type HostPublishRequest =
   | { op: 'hosts' }
@@ -264,7 +268,7 @@ export function registerSitePublish(d: SitePublishDeps): { list(): Promise<SiteD
     const r = resolveOf(source);
     if (!r.included.length) throw new Error(r.excluded.length ? `Nothing can be published: ${r.excluded[0].reason}` : 'Nothing is chosen.');
     const built = await buildOf({ name, description } as SiteDef, r);
-    const dir = path.join(os.tmpdir(), `nv-site-preview-${typeof ref === 'string' ? String(ref).replace(/[^A-Za-z0-9_-]/g, '') : 'draft'}`);
+    const dir = path.join(sitePreviewRoot(), typeof ref === 'string' ? String(ref).replace(/[^A-Za-z0-9_-]/g, '') || 'draft' : 'draft');
     await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
     await fsp.mkdir(dir, { recursive: true });
     for (const f of built.files) {
@@ -272,9 +276,10 @@ export function registerSitePublish(d: SitePublishDeps): { list(): Promise<SiteD
       await fsp.mkdir(path.dirname(abs), { recursive: true });
       await fsp.writeFile(abs, f.data);
     }
-    // The preview opens on the first page (the whole staged site is in the frame: home and search a click away).
+    // The preview opens on the first page (the whole staged site is in the frame: home and search a click away), at a
+    // frame address: as a file: page it would share the window's origin and could reach the app.
     const first = built.pages[0]?.url ?? 'index.html';
-    return { url: pathToFileURL(path.join(dir, ...first.split('/'))).href, dir, included: r.included, excluded: r.excluded, warnings: built.warnings, words: describeSource(source) };
+    return { url: toFrameUrl(pathToFileURL(path.join(dir, ...first.split('/'))).href), dir, included: r.included, excluded: r.excluded, warnings: built.warnings, words: describeSource(source) };
   });
 
   d.handle('site:publish', async (id: unknown) => {

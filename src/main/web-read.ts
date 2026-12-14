@@ -176,6 +176,34 @@ export async function webGet(raw: unknown, o: WebGetOptions): Promise<Response> 
   }
 }
 
+/** A file fetched from the open web (an agent's asset_add): through webGet, so every redirect and the address connected
+ *  to are checked (never this PC, a local network or a cloud machine's own addresses), at most `maxBytes`. */
+export async function webDownload(raw: unknown, o: Omit<WebGetOptions, 'local' | 'method' | 'body'> & { maxBytes: number }): Promise<{ data: Buffer; type: string; url: URL }> {
+  const res = await webGet(raw, o);
+  if (!res.ok || !res.body) {
+    await res.body?.cancel().catch(() => {});
+    throw new Error(`That address didn’t give a file (${res.status}).`);
+  }
+  if (Number(res.headers.get('content-length') ?? 0) > o.maxBytes) {
+    await res.body.cancel().catch(() => {});
+    throw new Error(`That file is larger than ${Math.round(o.maxBytes / 1048576)} MB.`);
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > o.maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new Error(`That file is larger than ${Math.round(o.maxBytes / 1048576)} MB.`);
+    }
+    chunks.push(value);
+  }
+  return { data: Buffer.concat(chunks), type: (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase(), url: new URL(res.url || String(raw)) };
+}
+
 /** An answer's body as text, read only up to `maxBytes` (the rest never downloaded); `cut` when there was more. */
 export async function readCapped(r: Response, maxBytes: number): Promise<{ text: string; cut: boolean }> {
   const reader = r.body?.getReader?.();

@@ -90,7 +90,7 @@ export function Answer({ message, onOpenLink }: { message: ChatMessage; onOpenLi
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the notes decide which links are found
   const html = useMemo(() => {
     if (cited) return answerHtml(shown, cited);
-    const md = renderMarkdown(shown, {});
+    const md = renderMarkdown(shown, { remoteImages: false });
     const titles = message.sources?.map((s) => s.title) ?? [];
     // Numbered chips on links to the answer's own sources (the mock-up's inline citations).
     return titles.length ? citeAnswer(md, titles) : md;

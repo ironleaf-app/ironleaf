@@ -57,9 +57,16 @@ export function carried(rel: string): boolean {
   return !SKIP_FILE.test(segs[segs.length - 1]!);
 }
 
-/** Every file sync carries, with how many entries couldn't be read (left out and counted, never failing the list). */
-export async function listLocal(root: string, excluded: readonly string[] = []): Promise<{ files: Map<string, LocalFile>; skipped: number; tooBig: number }> {
+/** Every file sync carries, with how many entries couldn't be read (left out and counted, never failing the list).
+ *  `unreadable` holds the folders and files left out that way and `big` the files over the limit: they are still
+ *  there, so the engine must never take their absence as a delete. */
+export async function listLocal(
+  root: string,
+  excluded: readonly string[] = [],
+): Promise<{ files: Map<string, LocalFile>; skipped: number; tooBig: number; unreadable: string[]; big: string[] }> {
   const files = new Map<string, LocalFile>();
+  const unreadable: string[] = [];
+  const big: string[] = [];
   let skipped = 0;
   let tooBig = 0;
   async function walk(dir: string, rel: string): Promise<void> {
@@ -69,6 +76,7 @@ export async function listLocal(root: string, excluded: readonly string[] = []):
     } catch (err) {
       if (!rel) throw err;
       skipped++;
+      unreadable.push(rel.normalize('NFC'));
       return;
     }
     // A folder that is a vault of its own (it holds .neuralvault/vault.json) is left out, as the app does.
@@ -88,17 +96,19 @@ export async function listLocal(root: string, excluded: readonly string[] = []):
           const st = await fsp.stat(abs);
           if (st.size > MAX_FILE_BYTES) {
             tooBig++;
+            big.push(nfc);
             continue;
           }
           files.set(nfc, { rel: nfc, abs, size: st.size, mtime: Math.round(st.mtimeMs) });
         } catch {
           skipped++;
+          unreadable.push(nfc);
         }
       }
     }
   }
   await walk(root, '');
-  return { files, skipped, tooBig };
+  return { files, skipped, tooBig, unreadable, big };
 }
 
 /** A file's SHA-256 (hex), streamed; null when it can't be read now. */

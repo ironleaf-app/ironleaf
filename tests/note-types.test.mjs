@@ -32,8 +32,9 @@ test('the built-in types, in their set order, with this vault’s own folders', 
   const all = T.resolveTypes(T.emptyConfig(), ctx);
   assert.ok(all.filter((t) => t.module).every((t) => t.hidden), 'a module’s types are hidden while it is off');
   const list = types();
-  assert.deepEqual(list.map((t) => t.id), ['note', 'project', 'doc', 'person', 'meeting', 'resource', 'idea']);
-  assert.deepEqual(list.map((t) => t.plural), ['Notes', 'Projects', 'Docs', 'People', 'Meetings', 'Resources', 'Ideas']);
+  // 4.0: Client (the client practice kit, src/shared/client-practice.ts) comes last; the side bar lists it once a vault has clients.
+  assert.deepEqual(list.map((t) => t.id), ['note', 'project', 'doc', 'person', 'meeting', 'resource', 'idea', 'client']);
+  assert.deepEqual(list.map((t) => t.plural), ['Notes', 'Projects', 'Docs', 'People', 'Meetings', 'Resources', 'Ideas', 'Clients']);
   const folder = (id) => list.find((t) => t.id === id).folder;
   // The vault's numbered projects folder, and its Docs folder, are the ones used; others by their usual names.
   assert.equal(folder('project'), '02 Projects');
@@ -128,12 +129,12 @@ test('the types file: read however it was left, written with only what changed, 
   assert.equal(recipe.folder, 'Recipes');
   // Note stays first; built-ins the file leaves out come in their own place.
   assert.equal(list[0].id, 'note');
-  assert.deepEqual(list.map((t) => t.id).sort(), ['doc', 'idea', 'meeting', 'note', 'person', 'project', 'recipe', 'resource']);
+  assert.deepEqual(list.map((t) => t.id).sort(), ['client', 'doc', 'idea', 'meeting', 'note', 'person', 'project', 'recipe', 'resource']);
   // Written back: every type in order, a built-in with only what differs.
   const renamed = T.renameType(T.emptyConfig(), ctx, 'person', 'Contact', 'Contacts');
   const text = T.writeTypes(renamed);
   const back = JSON.parse(text);
-  assert.equal(back.types.length, 7);
+  assert.equal(back.types.length, 8);
   assert.deepEqual(back.types.find((t) => t.id === 'person'), { id: 'person', name: 'Contact', plural: 'Contacts' });
   assert.deepEqual(back.types.find((t) => t.id === 'meeting'), { id: 'meeting' });
   // The name given back: nothing is kept for it.
@@ -146,7 +147,7 @@ test('hide, reorder, the person’s own types, and a page’s display remembered
   assert.equal(types(c).find((t) => t.id === 'resource').hidden, true);
   assert.equal(T.hideType(c, ctx, 'note', true), c, 'Note can’t hide');
   c = T.moveType(c, ctx, 'idea', -1);
-  assert.deepEqual(types(c).map((t) => t.id), ['note', 'project', 'doc', 'person', 'meeting', 'idea', 'resource']);
+  assert.deepEqual(types(c).map((t) => t.id), ['note', 'project', 'doc', 'person', 'meeting', 'idea', 'resource', 'client']);
   assert.deepEqual(types(T.moveType(c, ctx, 'project', -1)).map((t) => t.id)[0], 'note', 'nothing goes above Note');
   const made = T.addCustomType(c, ctx, { name: 'Client site', icon: 'home', color: 'rose', fields: [{ key: 'address', kind: 'text' }, { key: 'stage', kind: 'choice', options: ['Lead', 'Quoted', 'Won'] }, { key: 'visit', kind: 'date' }] });
   assert.equal(made.id, 'client-site');

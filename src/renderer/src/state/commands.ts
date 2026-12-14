@@ -319,6 +319,9 @@ export const COMMANDS: Command[] = [
   { id: 'starter-template', name: 'Start from a template…', icon: 'template', when: () => getState().canEdit, run: () => openModal({ kind: 'starter-picker' }) },
   // Business setups (setups, src/shared/biz-setups.ts): nine ready-made starts for a business, previewed first.
   { id: 'business-setup', name: 'Set up for a business…', icon: 'briefcase', when: () => getState().canEdit, run: () => openBizSetup() },
+  // The client practice kit (4.0, src/shared/client-practice.ts): the assistant sums up a client before a meeting or a call.
+  { id: 'open-clients', name: 'Open Clients (every client’s deadlines, documents and tasks)', icon: 'briefcase', run: () => openTypePage('client') },
+  { id: 'get-ready-client', name: 'Get ready for a client…', icon: 'sparkle', run: () => void import('./clients').then((c) => c.getReadyChoose()) },
   // The word table's id for the same picker (setups, shared/find-words.ts): an alias of the command
   // above, so Ctrl+K's "setup" names the picker even when the name match misses it.
   { id: 'biz-setup', name: 'Set up for a business…', aliasOf: 'business-setup', icon: 'briefcase', when: () => getState().canEdit, run: () => openBizSetup() },
@@ -642,6 +645,8 @@ export const COMMANDS: Command[] = [
   { id: 'open-folder', name: 'Open another folder of notes…', icon: 'folderOpen', run: () => void openFolder() },
   { id: 'bookmark-search', name: 'Bookmark the current search', icon: 'bookmark', when: () => !!lastSearch, run: () => lastSearch && addBookmark({ type: 'search', query: lastSearch }) },
   { id: 'assistant-work', name: 'Find assistant work: bring in what your assistant made', icon: 'agent', run: () => openModal({ kind: 'assistant-work' }) },
+  // 4.0: an Outlook email into a client's folder (components/MailToFileDialog.tsx; Microsoft 365 connected in Settings).
+  { id: 'mail-to-file', name: 'Put an email in a client’s file…', icon: 'mail', run: () => openModal({ kind: 'mail-to-file' }) },
   /* wave A */ ...WAVE_A_COMMANDS,
 ];
 

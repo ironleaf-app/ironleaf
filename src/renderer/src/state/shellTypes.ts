@@ -49,7 +49,8 @@ export function useShellTypes(): ShellType[] {
     // Only kinds with a page of their own are listed (Polish round 2, ITEMS 1): no Views entry is added here.
     const list: ShellType[] = types
       // A module's record types are on the left side under Modules (its page), not among the kinds of note.
-      .filter((t) => !(projectsOff && t.id === 'project') && !t.module)
+      // Clients (4.0 client practice kit) join the side bar once the vault has a client: only a practice needs them.
+      .filter((t) => !(projectsOff && t.id === 'project') && !t.module && (t.id !== 'client' || t.count > 0))
       .map((t) => ({
         id: t.id,
         icon: t.icon as IconName,

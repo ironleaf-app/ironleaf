@@ -35,6 +35,8 @@ export type Modal =
   | { kind: 'design'; path: string }
   /** Find assistant work (components/AssistantWork.tsx): read what an assistant saved and bring in what the person ticks. */
   | { kind: 'assistant-work' }
+  /** Put an email in a client's file (4.0, components/MailToFileDialog.tsx): recent Outlook mail into a folder. */
+  | { kind: 'mail-to-file'; folder?: string }
   | null;
 
 let modal: Modal = null;

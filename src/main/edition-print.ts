@@ -5,12 +5,16 @@
 //
 // The window runs only that document's own script: no preload, sandboxed, no way out to other pages; it is closed as
 // soon as the pages are printed, and the document's file (in Ironleaf's own data folder, never the vault) goes with it.
+// Its own session loads only local files, data and blobs, and grants nothing: a publication's own layout is used as
+// written, so whatever script it carries can reach no one (as src/main/brand-print.ts seals its window).
 
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, session } from 'electron';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { LaidOut } from '../shared/edition-doc';
+import { fileUrlPath } from './file-url-guard';
+import { framePage, toFrameUrl } from './frame-files';
 
 export interface PrinterInfo {
   name: string;
@@ -26,14 +30,30 @@ export interface EditionPrinter {
   print(html: string, o: { printer: string; copies?: number }): Promise<LaidOut>;
   /** The printers this PC has (empty when it has none, or can't say). */
   printers(): Promise<PrinterInfo[]>;
-  /** The document written where the studio's frame can show it (a file in Ironleaf's data folder): its address. */
+  /** The document written where the studio's frame can show it (a file in Ironleaf's data folder): its frame address. */
   stage(html: string, key: string): Promise<string>;
 }
 
 const LAYOUT_MS = 45_000;
+/** The folder the studio's pages are staged in (served to its frame whole). */
+export const stageDirOf = (dir: string): string => path.join(dir, 'studio');
+const PARTITION = 'edition-print';
 
 export function createEditionPrinter(o: { dir: string; log?: (m: string) => void }): EditionPrinter {
   let n = 0;
+  let sealed = false;
+  const seal = () => {
+    if (sealed) return;
+    sealed = true;
+    const ses = session.fromPartition(PARTITION);
+    ses.webRequest.onBeforeRequest((d, cb) => {
+      const u = d.url;
+      // A file: address naming another computer is refused like anything remote (src/main/file-url-guard.ts).
+      if ((u.startsWith('file:') && fileUrlPath(u, process.platform) !== null) || u.startsWith('data:') || u.startsWith('blob:') || u === 'about:blank') cb({});
+      else cb({ cancel: true });
+    });
+    ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  };
   const write = async (html: string, name: string) => {
     await fsp.mkdir(o.dir, { recursive: true });
     const file = path.join(o.dir, name);
@@ -41,8 +61,9 @@ export function createEditionPrinter(o: { dir: string; log?: (m: string) => void
     return file;
   };
   const open = async (html: string): Promise<{ w: BrowserWindow; file: string; laidOut: LaidOut }> => {
+    seal();
     const file = await write(html, `print-${process.pid}-${Date.now()}-${++n}.html`);
-    const w = new BrowserWindow({ show: false, width: 1000, height: 1300, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, backgroundThrottling: false, spellcheck: false, webviewTag: false } });
+    const w = new BrowserWindow({ show: false, width: 1000, height: 1300, webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, backgroundThrottling: false, spellcheck: false, webviewTag: false } });
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', (e) => e.preventDefault());
     try {
@@ -105,12 +126,13 @@ export function createEditionPrinter(o: { dir: string; log?: (m: string) => void
     async stage(html, key) {
       const safe = key.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60) || 'edition';
       // A fresh name each time, so the frame never shows an older copy.
-      const dir = path.join(o.dir, 'studio');
+      const dir = stageDirOf(o.dir);
       await fsp.mkdir(dir, { recursive: true });
       for (const f of await fsp.readdir(dir).catch(() => [] as string[])) if (f.startsWith(`${safe}-`)) await fsp.rm(path.join(dir, f), { force: true }).catch(() => {});
       const file = path.join(dir, `${safe}-${Date.now()}.html`);
-      await fsp.writeFile(file, html, 'utf8');
-      return pathToFileURL(file).href;
+      // Shown in a sandboxed frame from its own address, never file: (src/main/frame-files.ts), so its files' addresses go the same way.
+      await fsp.writeFile(file, framePage(html), 'utf8');
+      return toFrameUrl(pathToFileURL(file).href);
     },
   };
 }

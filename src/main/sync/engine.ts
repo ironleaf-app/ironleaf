@@ -25,6 +25,10 @@ export interface BaseEntry {
   /** For an excluded path: its sealed metadata, so it can be fetched when the folder is included again. */
   meta?: string;
   excluded?: boolean;
+  /** For an excluded path: its latest change didn’t follow on from the version before it (see replayCheck). */
+  doubt?: boolean;
+  /** For an excluded path: the version on this PC's disk when the folder was excluded (to tell an edit made here meanwhile). */
+  had?: string | null;
 }
 
 export interface SyncState {
@@ -38,7 +42,7 @@ export interface SyncState {
     /** Uploads in flight by slot: the file's SHA-256 and the nonces its chunks were sealed with (resume). */
     uploads: Record<string, { sha: string; id: string; nonces: string[] }>;
     /** Server changes not applied yet (a locked file, a full disk), in order, with how often they were tried. */
-    remote: (ChangeOut & { tries?: number })[];
+    remote: (ChangeOut & { tries?: number; doubt?: boolean })[];
     /** Conflict copies made, by slot: the SHA-256 of this PC's version kept, so a retried round never makes another. */
     copied?: Record<string, string>;
   };
@@ -237,14 +241,16 @@ export class SyncEngine {
     }
   }
 
-  private openMeta(c: ChangeOut): Meta | null {
+  private openMeta(c: ChangeOut, quiet = false): Meta | null {
     try {
       const m = this.d.keys.openMeta<Meta>(c.slot, c.meta);
       // The path must be the one the slot was made from, and safe to write: else it was tampered with.
       if (!m || m.v !== 1 || !safeRel(m.path) || this.d.keys.slot(m.path) !== c.slot || typeof m.id !== 'string') throw new Tampered('change');
       if (!!m.deleted !== !!c.deleted) throw new Tampered('change');
+      if (m.prev !== undefined && m.prev !== null && typeof m.prev !== 'string') throw new Tampered('change');
       return m;
     } catch {
+      if (quiet) return null;
       this.rejected++;
       this.d.log?.('Sync: a change failed its integrity check and was not applied.');
       return null;
@@ -277,14 +283,17 @@ export class SyncEngine {
     // Each change carries its slot's whole state, so only a slot's latest matters (an older one's chunks may be gone).
     const latest = new Map<string, number>();
     for (const c of this.state.journal.remote) latest.set(c.slot, c.seq);
+    const doubt = this.replayCheck();
     for (const c of this.state.journal.remote) {
       if (latest.get(c.slot) !== c.seq) continue;
+      // Kept with the change, since the earlier ones it was checked against are dropped from the journal now.
+      if (doubt.has(c.seq)) c.doubt = doubt.get(c.seq);
       if (held.has(c.slot)) {
         left.push(c);
         continue;
       }
       try {
-        if (await this.applyOne(c, r, wrote, moves)) r.applied++;
+        if (await this.applyOne(c, r, wrote, moves, !!c.doubt)) r.applied++;
       } catch (err) {
         c.tries = (c.tries ?? 0) + 1;
         if (c.tries < MAX_REMOTE_TRIES || !(err instanceof Tampered)) {
@@ -298,7 +307,30 @@ export class SyncEngine {
     await this.save();
   }
 
-  private async applyOne(c: ChangeOut, r: RoundResult, wrote: string[], moves: [string, string][]): Promise<boolean> {
+  /** Each change says which version it replaced (`prev`). A slot's changes are walked in order from the version this PC
+   *  agreed: one that doesn't follow on from the version before it is an old change sent again by the server, and the
+   *  slot's later changes stay in doubt for this pass. By seq: true when in doubt. Changes from older versions (no
+   *  `prev`) are taken as they come, and a slot this PC never agreed on has nothing to check against. */
+  private replayCheck(): Map<number, boolean> {
+    const out = new Map<number, boolean>();
+    const at = new Map<string, { sha: string | null | undefined; doubt: boolean }>();
+    for (const c of this.state.journal.remote) {
+      const b = this.state.base[c.slot];
+      if (b && b.head >= c.seq) continue;
+      const m = this.openMeta(c, true);
+      if (!m) continue;
+      let s = at.get(c.slot);
+      if (!s) at.set(c.slot, (s = { sha: b ? b.sha : undefined, doubt: false }));
+      // Checked in an earlier pass (the changes before it are gone now): its answer then stands.
+      if (c.doubt !== undefined) s.doubt = c.doubt;
+      else if (m.prev !== undefined && s.sha !== undefined && m.prev !== s.sha) s.doubt = true;
+      s.sha = m.deleted ? null : m.sha;
+      out.set(c.seq, s.doubt);
+    }
+    return out;
+  }
+
+  private async applyOne(c: ChangeOut, r: RoundResult, wrote: string[], moves: [string, string][], doubt = false): Promise<boolean> {
     const b = this.state.base[c.slot];
     if (b && b.head >= c.seq) return false; // this PC's own change, or one already agreed
     const m = this.openMeta(c);
@@ -306,14 +338,17 @@ export class SyncEngine {
     const rel = m.path;
     const remote: BaseEntry = { path: rel, id: m.id, head: c.seq, sha: m.deleted ? null : m.sha, size: m.deleted ? 0 : m.size };
     if (!this.includes(rel)) {
-      this.state.base[c.slot] = { ...remote, excluded: true, ...(m.deleted ? {} : { meta: c.meta }) };
+      const had = b && !b.excluded ? b.sha : b?.had;
+      this.state.base[c.slot] = { ...remote, excluded: true, ...(m.deleted ? {} : { meta: c.meta }), ...(had !== undefined ? { had } : {}), ...(doubt ? { doubt } : {}) };
       return false;
     }
     if (this.d.pathAllowed && !await this.d.pathAllowed(rel)) throw new NotNow('path');
     // A case-only rename on the other PC: the slot is the same, the name isn't. The old spelling is what's on disk here.
     const here = b && b.path !== rel && b.path.toLowerCase() === rel.toLowerCase() ? b.path : rel;
     const local = await this.localSha(here);
-    const baseSha = b?.sha ?? null;
+    // A path just included again is compared with what this PC had on disk when it was excluded.
+    const baseSha = b?.excluded ? (b.had ?? null) : (b?.sha ?? null);
+    if (doubt && local !== remote.sha) return this.keepAgainstReplay(c.slot, m, remote, r, wrote);
     const snapshot = !m.deleted && here === rel && local !== null ? this.d.liveSnapshot?.(rel, local, m.sha) : undefined;
     if (snapshot !== undefined && !m.deleted) {
       await this.d.noteBases?.keep(c.slot, m.sha, Buffer.from(snapshot));
@@ -406,18 +441,7 @@ export class SyncEngine {
         }
       }
       const copied = (this.state.journal.copied ??= {});
-      if (copied[c.slot] !== local) {
-        const copy = await this.d.writer.conflictName(rel);
-        const temp = await tempBeside(this.d.root, copy);
-        await fsp.copyFile(absOf(this.d.root, here), temp);
-        if ((await hashFile(temp)) !== local || (await this.d.writer.place(copy, temp, null)) !== 'ok') {
-          await fsp.rm(temp, { force: true }).catch(() => {});
-          throw new NotNow('changed');
-        }
-        copied[c.slot] = local;
-        await this.save();
-        wrote.push(copy);
-      }
+      await this.keepConflictCopy(c.slot, rel, here, local, wrote);
       if (here !== rel && (await this.d.writer.remove(here, local)) !== 'ok') throw new NotNow('changed');
       if ((await this.d.writer.place(rel, theirs, here !== rel ? null : local)) !== 'ok') throw new NotNow('changed');
       await this.noteSeen(rel, m.sha);
@@ -433,6 +457,50 @@ export class SyncEngine {
     return true;
   }
 
+  /** A change in doubt (an old one sent again) never replaces or bins what is here: a file stays at its path and goes
+   *  up again, and the server's version is kept beside it as a conflict copy. */
+  private async keepAgainstReplay(slot: string, m: Meta, remote: BaseEntry, r: RoundResult, wrote: string[]): Promise<boolean> {
+    if (m.deleted) {
+      this.state.base[slot] = { ...remote, id: randomUUID() };
+    } else {
+      const copy = await this.d.writer.conflictName(m.path);
+      await this.download(copy, m, null);
+      wrote.push(copy);
+      this.state.base[slot] = remote;
+      this.state.stats.conflicts++;
+      r.conflicts++;
+    }
+    this.d.log?.('Sync: a change didn’t follow on from the version here; this PC’s version kept.');
+    return true;
+  }
+
+  /** This PC's version (at `here`, SHA-256 `local`) kept beside `rel` as a conflict copy, once per version, so a retried
+   *  round never makes another. The copy's path, or null when it was made in an earlier round. */
+  private async keepConflictCopy(slot: string, rel: string, here: string, local: string, wrote: string[]): Promise<string | null> {
+    const copied = (this.state.journal.copied ??= {});
+    if (copied[slot] === local) return null;
+    const copy = await this.d.writer.conflictName(rel);
+    const temp = await tempBeside(this.d.root, copy);
+    await fsp.copyFile(absOf(this.d.root, here), temp);
+    if ((await hashFile(temp)) !== local || (await this.d.writer.place(copy, temp, null)) !== 'ok') {
+      await fsp.rm(temp, { force: true }).catch(() => {});
+      throw new NotNow('changed');
+    }
+    copied[slot] = local;
+    await this.save();
+    wrote.push(copy);
+    return copy;
+  }
+
+  /** The metadata of the change this PC and the server agreed for a slot (its latest), fetched again from the log. */
+  private async agreedMeta(slot: string, base: BaseEntry): Promise<FileMeta | null> {
+    if (!base.sha || !base.head) return null;
+    const { changes } = await this.d.api.changes(this.vid, base.head - 1, { limit: 1 });
+    const entry = changes[0];
+    const meta = entry?.seq === base.head && entry.slot === slot ? this.openMeta(entry) : null;
+    return meta && !meta.deleted && meta.sha === base.sha && meta.id === base.id ? meta : null;
+  }
+
   private async rememberBase(rel: string, sha: string, file = absOf(this.d.root, rel)) {
     if (this.d.noteBases) await this.d.noteBases.keep(this.d.keys.slot(rel), sha, await fsp.readFile(file));
   }
@@ -442,10 +510,8 @@ export class SyncEngine {
     const saved = await this.d.noteBases?.read(slot, base.sha);
     if (saved) return saved;
     // An older installation has only the fingerprint and the sequence. Recover the base while its chunks exist.
-    const { changes } = await this.d.api.changes(this.vid, base.head - 1, { limit: 1 });
-    const entry = changes[0];
-    const meta = entry?.seq === base.head && entry.slot === slot ? this.openMeta(entry) : null;
-    if (!meta || meta.deleted || meta.sha !== base.sha || meta.id !== base.id) return null;
+    const meta = await this.agreedMeta(slot, base);
+    if (!meta) return null;
     const temp = await tempBeside(this.d.root, base.path);
     try {
       await this.fetchInto(temp, meta);
@@ -551,27 +617,25 @@ export class SyncEngine {
 
   private async scanAndPush(wrote: string[]): Promise<{ pushed: number; conflicted: boolean }> {
     const excluded = this.d.excluded();
-    const { files, skipped } = await listLocal(this.d.root, excluded);
+    const { files, skipped, unreadable, big } = await listLocal(this.d.root, excluded);
     this.skipped = skipped;
+    // Left out of the listing but still on disk (a folder or file that couldn't be read, a file over the limit): never a delete.
+    const notListed = [...unreadable, ...big];
     const pendingSlots = new Set(this.state.journal.remote.map((c) => c.slot));
     // Folders included again: what the server has there comes down.
     for (const [slot, e] of Object.entries(this.state.base)) {
       if (!e.excluded || !this.includes(e.path, excluded)) continue;
       if (this.d.pathAllowed && !await this.d.pathAllowed(e.path)) continue;
-      if (e.sha && e.meta && !files.has(e.path)) {
-        const m = this.d.keys.openMeta<FileMeta>(slot, e.meta);
-        try {
-          await this.download(e.path, m, null);
-          wrote.push(e.path);
-          const st = await fsp.stat(absOf(this.d.root, e.path));
-          files.set(e.path, { rel: e.path, abs: absOf(this.d.root, e.path), size: st.size, mtime: Math.round(st.mtimeMs) });
-        } catch (err) {
-          this.d.log?.(`Sync: a file in a folder included again couldn’t be fetched yet (${errCode(err)}).`);
-          continue;
-        }
+      try {
+        if (!(await this.reinclude(slot, e, files, wrote))) continue;
+      } catch (err) {
+        this.d.log?.(`Sync: a file in a folder included again couldn’t be fetched yet (${errCode(err)}).`);
+        continue;
       }
       delete e.excluded;
       delete e.meta;
+      delete e.had;
+      delete e.doubt;
     }
     const bySlot = new Map<string, LocalFile & { slot: string }>();
     for (const f of files.values()) if (this.includes(f.rel, excluded)) bySlot.set(this.d.keys.slot(f.rel), { ...f, slot: this.d.keys.slot(f.rel) });
@@ -582,6 +646,8 @@ export class SyncEngine {
       sha: string;
       id: string;
       base: number;
+      /** The version it replaces at the server: the one agreed at `base`. */
+      prev: string | null;
     }
     interface Del {
       e: BaseEntry;
@@ -605,20 +671,23 @@ export class SyncEngine {
       }
       seen[f.rel] = { size: f.size, mtime: f.mtime, sha };
       if (b && !b.excluded && b.sha === sha && b.path === f.rel) continue;
+      if (b?.excluded && b.doubt) continue; // waiting for a change it can trust (reinclude)
       if (this.d.mayUpload?.(f.rel, sha) === false) continue;
       const j = this.state.journal.uploads[slot];
       // A file keeps its id; a new one reuses the id of its interrupted upload, so the chunks already sent still match.
       const id = b && b.sha !== null && !b.excluded ? b.id : j && j.sha === sha ? j.id : randomUUID();
-      puts.push({ f, slot, sha, id, base: b?.head ?? 0 });
+      puts.push({ f, slot, sha, id, base: b?.head ?? 0, prev: b?.sha ?? null });
     }
     for (const [slot, e] of Object.entries(this.state.base)) {
       if (e.sha === null || e.excluded || bySlot.has(slot) || pendingSlots.has(slot)) continue;
       if (!this.includes(e.path, excluded)) {
         // Excluded on this PC now: kept on the server and the other PCs, never deleted from here.
         e.excluded = true;
+        e.had = e.sha;
         continue;
       }
       if (this.d.mayUpload?.(e.path) === false) continue;
+      if (isExcluded(e.path, notListed)) continue;
       dels.push({ e, slot });
     }
     // Renames: a delete and an add of the same bytes keep the file's id, so the other PCs move it instead.
@@ -640,7 +709,7 @@ export class SyncEngine {
         const up = await this.upload(p.f, p.slot, p.sha, p.id);
         if (!up) continue;
         if (this.d.mayUpload?.(p.f.rel, p.sha) === false) continue;
-        const meta: FileMeta = { v: 1, id: p.id, path: p.f.rel, sha: p.sha, size: p.f.size, mtime: p.f.mtime, chunks: up.chunks, by: this.d.device.id, author: this.d.author?.(p.f.rel) };
+        const meta: FileMeta = { v: 1, id: p.id, path: p.f.rel, sha: p.sha, size: p.f.size, mtime: p.f.mtime, chunks: up.chunks, prev: p.prev, by: this.d.device.id, author: this.d.author?.(p.f.rel) };
         ready.push({
           change: { slot: p.slot, base: p.base, meta: this.d.keys.sealMeta(p.slot, meta), blobs: up.chunks.map((c) => c.h), size: up.bytes, deleted: false },
           done: () => {
@@ -655,7 +724,7 @@ export class SyncEngine {
     }
     for (const d of dels) {
       if (!this.includes(d.e.path) || (d.to && !this.includes(d.to))) continue;
-      const meta: DeleteMeta = { v: 1, id: d.e.id, path: d.e.path, deleted: true, ...(d.to ? { to: d.to } : {}), by: this.d.device.id, author: this.d.author?.(d.e.path) };
+      const meta: DeleteMeta = { v: 1, id: d.e.id, path: d.e.path, deleted: true, ...(d.to ? { to: d.to } : {}), prev: d.e.sha, by: this.d.device.id, author: this.d.author?.(d.e.path) };
       ready.push({
         change: { slot: d.slot, base: d.e.head, meta: this.d.keys.sealMeta(d.slot, meta), blobs: [], size: 0, deleted: true },
         done: () => {
@@ -682,6 +751,58 @@ export class SyncEngine {
 
   /** A file's chunks sealed and sent (only those the server doesn't have: an interrupted upload picks up where it
    *  stopped, since the same bytes are sealed with the same nonces again). Null when the file changed meanwhile. */
+  /** One path of a folder included again, made to agree with the server before the scan compares it. False leaves it
+   *  known but not here (still marked excluded): nothing is sent for it, so it is never deleted anywhere, and it is tried
+   *  again next scan or comes down with the slot's next change. */
+  private async reinclude(slot: string, e: BaseEntry, files: Map<string, LocalFile>, wrote: string[]): Promise<boolean> {
+    if (e.sha === null) return true; // deleted everywhere meanwhile: a file here goes up as a new one
+    const f = files.get(e.path);
+    const local = f ? await hashFile(f.abs) : null;
+    if (f && local === null) return false;
+    if (local === e.sha) return true;
+    // No newer version arrived while excluded, so a different file here is only an edit made here: sent up as usual.
+    if (f && !e.meta) return true;
+    // The newest change came in doubt while excluded: nothing here is replaced by it (see keepAgainstReplay). With
+    // nothing here, or only the copy from before the folder was excluded, the path waits for a change it can trust.
+    if (e.doubt && (local === null || local === (e.had ?? null))) return false;
+    // Fetch the server's version: from what was kept while excluded, or the agreed change in the log (a file removed here).
+    const m = e.meta ? this.d.keys.openMeta<FileMeta>(slot, e.meta) : await this.agreedMeta(slot, e);
+    if (!m || m.deleted || m.sha !== e.sha) return false;
+    const temp = await tempBeside(this.d.root, e.path);
+    try {
+      await this.fetchInto(temp, m);
+      if (e.doubt) {
+        // This PC's file stays and goes up again; the server's version is kept beside it.
+        const copy = await this.d.writer.conflictName(e.path);
+        if (hasTextBase(copy, m.size)) await this.rememberBase(copy, m.sha, temp);
+        if ((await this.d.writer.place(copy, temp, null)) !== 'ok') throw new NotNow('changed');
+        await this.noteSeen(copy, m.sha);
+        wrote.push(copy);
+        this.state.stats.conflicts++;
+        return true;
+      }
+      // Edited here while a newer version arrived: the server's takes the path, this PC's is kept beside it.
+      if (local !== null && local !== (e.had ?? null)) {
+        const copy = await this.keepConflictCopy(slot, e.path, e.path, local, wrote);
+        if (copy) {
+          const st = await fsp.stat(absOf(this.d.root, copy));
+          files.set(copy, { rel: copy, abs: absOf(this.d.root, copy), size: st.size, mtime: Math.round(st.mtimeMs) });
+          this.state.stats.conflicts++;
+        }
+      }
+      if (hasTextBase(e.path, m.size)) await this.rememberBase(e.path, m.sha, temp);
+      if ((await this.d.writer.place(e.path, temp, local)) !== 'ok') throw new NotNow('changed');
+      await this.noteSeen(e.path, m.sha);
+      if (this.state.journal.copied) delete this.state.journal.copied[slot];
+    } finally {
+      await fsp.rm(temp, { force: true }).catch(() => {});
+    }
+    wrote.push(e.path);
+    const st = await fsp.stat(absOf(this.d.root, e.path));
+    files.set(e.path, { rel: e.path, abs: absOf(this.d.root, e.path), size: st.size, mtime: Math.round(st.mtimeMs) });
+    return true;
+  }
+
   private async upload(f: LocalFile, slot: string, sha: string, id: string): Promise<{ chunks: { h: string; n: number }[]; bytes: number } | null> {
     const count = Math.max(1, Math.ceil(f.size / CHUNK_BYTES));
     let j = this.state.journal.uploads[slot];

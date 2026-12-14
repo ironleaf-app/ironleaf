@@ -507,3 +507,76 @@ test('team space scope keeps space-relative rooms, rekeys mid-edit across epochs
     await relay.close();
   }
 });
+
+/** A relay in this process: each connection gets an ID, rosters list writers in arrival order, frames fan out. */
+function memoryRelay() {
+  const members = new Map();
+  const queue = [];
+  const sent = [];
+  return {
+    sent,
+    add(id, session, write = true) {
+      members.set(id, { session, write });
+      session.connect((frame) => (queue.push([id, frame]), sent.push([id, JSON.parse(frame)])));
+    },
+    roster() {
+      const list = [...members].map(([id, m]) => ({ id, write: m.write }));
+      for (const [id, m] of members) m.session.receive(JSON.stringify({ type: 'roster', you: id, members: list }));
+    },
+    flush() {
+      for (let i = 0; queue.length && i < 1000; i++) {
+        const [from, frame] = queue.shift();
+        for (const [id, m] of members) if (id !== from) m.session.receive(frame);
+      }
+    },
+  };
+}
+const peerId = () => randomBytes(16).toString('hex');
+
+test('live joining: two current PCs still join and edit together', () => {
+  const keys = new C.VaultKeys(randomBytes(32), randomUUID());
+  const relay = memoryRelay();
+  const a = appClient(C, keys, 'Plans\n');
+  const b = appClient(C, keys, 'Plans\n');
+  relay.add(peerId(), a.session);
+  relay.roster();
+  relay.flush();
+  relay.add(peerId(), b.session);
+  relay.roster();
+  relay.flush();
+  // The newcomer's typing reaches the first writer only once it has joined.
+  b.session.edit('Plans\n', 'Plans\nBook the hall.\n');
+  relay.flush();
+  a.session.edit(a.session.text, `${a.session.text}Order chairs.\n`);
+  relay.flush();
+  assert.equal(a.session.text, 'Plans\nBook the hall.\nOrder chairs.\n');
+  assert.equal(b.session.text, a.session.text);
+});
+
+test('live joining: an old full copy of the note sent again into a new session is never taken', () => {
+  const keys = new C.VaultKeys(randomBytes(32), randomUUID());
+  // An earlier session: A is the first writer and sends its full copy, answers B's request, and so on.
+  const old = memoryRelay();
+  const idA = peerId();
+  const idB = peerId();
+  const a = appClient(C, keys, 'Old figures\n');
+  const b1 = appClient(C, keys, 'Old figures\n');
+  old.add(idA, a.session);
+  old.roster();
+  old.add(idB, b1.session);
+  old.roster();
+  old.flush();
+  const fulls = old.sent.filter(([from, f]) => from === idA && f.kind === 'write').map(([, f]) => JSON.stringify(f));
+  assert.ok(fulls.length >= 2, 'a broadcast copy and the answer to B');
+  // Later, B opens the note again; a relay that kept those frames names A (same ID) as the room's first writer.
+  for (const [you, frame] of [[peerId(), fulls[0]], [idB, fulls[1]], [idB, fulls[0]]]) {
+    const b = appClient(C, keys, 'Current figures\n');
+    const writes = [];
+    b.session.connect((f) => JSON.parse(f).kind === 'write' && writes.push(f));
+    b.session.receive(JSON.stringify({ type: 'roster', you, members: [{ id: idA, write: true }, { id: you, write: true }] }));
+    b.session.receive(frame);
+    assert.equal(b.session.text, 'Current figures\n');
+    assert.equal(b.session.canUpload, false, 'still joining');
+    assert.deepEqual(writes, []);
+  }
+});

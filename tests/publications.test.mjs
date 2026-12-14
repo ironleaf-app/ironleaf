@@ -1096,3 +1096,94 @@ test('9.5 batch 13: a house crest must be a real picture file, never a link, mis
   writeFileSync(path.join(v.dir, 'Pictures', 'scan.tif'), Buffer.from([0x49, 0x49, 0x2a, 0x00, 0x01, 0x02]));
   await assert.rejects(p.setPublication(pub, { crest: 'Pictures/scan.tif' }), /TIF/, 'a format that doesn’t print says how to fix it');
 });
+
+test('the page script draws section names as words, never as HTML', async () => {
+  const D = S.editionDoc;
+  const evil = '<img src=x onerror=alert(1)>';
+  const style = { mastheadFont: '', headFont: '', bodyFont: '', bodyFaces: [], crest: '', ink: '#1a1a1a', greyscale: false, justify: false };
+  const doc = D.editionDocument({ pub: { title: 'T', masthead: 'M', motto: '', style }, number: 1, date: '2026-10-26', template: S.publications.templateOf('classic'), sections: [{ name: 'Front', pages: 1, items: [] }, { name: evil, pages: 1, items: [] }], answers: null, url: () => '', mode: 'print' });
+  const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const meta = /<script type="application\/json" id="nv-meta">([\s\S]*?)<\/script>/.exec(doc)[1];
+  const script = /<script>([\s\S]*?)<\/script><\/body>/.exec(doc)[1];
+  // A tiny stand-in for the page (only what the layout script touches), recording every innerHTML it is given.
+  const htmlSets = [];
+  const made = [];
+  class E {
+    constructor(tag) { Object.assign(this, { tagName: tag, children: [], dataset: {}, style: {}, className: '', clientHeight: 1000, clientWidth: 500, scrollWidth: 0, scrollHeight: 0, _text: '' }); this.classList = { add() {}, remove() {}, contains: () => false }; made.push(this); }
+    set innerHTML(v) { htmlSets.push(String(v)); }
+    set textContent(v) { this._text = String(v); }
+    get textContent() { return this._text; }
+    get firstChild() { return this.children[0]; }
+    appendChild(c) { this.children.push(c); return c; }
+    removeChild(c) { this.children = this.children.filter((x) => x !== c); return c; }
+    cloneNode() { return new E(this.tagName); }
+    removeAttribute() {}
+    querySelector() { return null; }
+    querySelectorAll() { return []; }
+    getBoundingClientRect() { return { top: 0, left: 0, width: 500, height: 1000, bottom: 1000 }; }
+    getClientRects() { return []; }
+  }
+  const secs = [...doc.matchAll(/<section class="sec" data-name="([^"]*)" data-pages="([^"]*)">/g)].map((m) => Object.assign(new E('section'), { dataset: { name: unesc(m[1]), pages: m[2] } }));
+  const metaEl = new E('script');
+  metaEl._text = meta;
+  const byId = { 'nv-meta': metaEl, flow: Object.assign(new E('div'), { querySelectorAll: () => secs }), pages: new E('div'), 'mast-src': new E('header') };
+  const document = { getElementById: (id) => byId[id] ?? null, documentElement: { classList: { contains: () => false }, scrollHeight: 0, scrollWidth: 0 }, images: [], createElement: (t) => new E(t), querySelectorAll: () => [], title: '' };
+  const win = {};
+  new Function('document', 'getComputedStyle', 'window', 'parent', script)(document, () => ({ fontSize: '20px', paddingBottom: '0', marginTop: '0', columnGap: '0' }), win, win);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(document.title, 'laid out', 'the layout ran to the end');
+  assert.ok(!htmlSets.some((h) => h.includes('<img')), `no section name reaches innerHTML: ${htmlSets.filter((h) => h.includes('<img')).join(' | ')}`);
+  assert.ok(made.some((e) => e.tagName === 'h2' && e.textContent === evil), 'the section head shows the name as written');
+  assert.ok(made.some((e) => e.className === 'rh-sec' && e.textContent === evil), 'the running head shows the name as written');
+});
+
+let printerBundle;
+/** src/main/edition-print.ts with a stand-in for Electron that records the window and its session. */
+function editionPrintBundle() {
+  return (printerBundle ??= (async () => {
+  const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
+  const stub = path.join(work, 'electron-stub.mjs');
+  writeFileSync(stub, `export const seen = { partitions: [], windows: [], listener: null, permission: null };
+export const session = { fromPartition(p) { seen.partitions.push(p); return { webRequest: { onBeforeRequest(fn) { seen.listener = fn; } }, setPermissionRequestHandler(fn) { seen.permission = fn; } }; } };
+export class BrowserWindow {
+  constructor(o) { seen.windows.push(o); this.webContents = { setWindowOpenHandler() {}, on() {}, executeJavaScript: async () => ({ pages: 1, sections: [], items: {}, cut: [] }), printToPDF: async () => Buffer.from('%PDF') }; }
+  async loadFile() {}
+  isDestroyed() { return false; }
+  destroy() {}
+}
+`);
+  const entry = path.join(work, 'edition-print-entry.ts');
+  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/main/edition-print.ts'))};\nexport { seen } from 'electron';\n`);
+  await build({ input: entry, platform: 'node', plugins: [{ name: 'stub-electron', resolveId: (id) => (id === 'electron' ? stub : null) }], output: { file: path.join(work, 'ep.mjs'), format: 'esm' }, logLevel: 'silent' });
+  return import(pathToFileURL(path.join(work, 'ep.mjs')).href);
+  })());
+}
+
+test('the edition print window has its own session: only local files, data and blobs load, and nothing is granted', async () => {
+  const E = await editionPrintBundle();
+  const printer = E.createEditionPrinter({ dir: path.join(work, 'print-out') });
+  await printer.pdf('<!doctype html><p>Hi</p>');
+  await printer.pdf('<!doctype html><p>Again</p>');
+  const part = E.seen.windows[0]?.webPreferences?.partition;
+  assert.ok(part && !part.startsWith('persist:'), `the print window has its own session: ${part}`);
+  assert.deepEqual(E.seen.partitions, [part], 'sealed once');
+  const ask = (url) => new Promise((resolve) => E.seen.listener({ url }, resolve));
+  for (const ok of ['file:///home/o/Notes/Pub/crest.png', 'data:font/woff2;base64,AAAA', 'blob:file:///1234', 'about:blank']) assert.deepEqual(await ask(ok), {}, ok);
+  for (const no of ['https://evil.example/p.gif', 'http://127.0.0.1:8080/', 'file://evil.example/share/x.png', 'ws://evil.example/']) assert.deepEqual(await ask(no), { cancel: true }, no);
+  const granted = await new Promise((resolve) => E.seen.permission({}, 'media', resolve));
+  assert.equal(granted, false, 'no permission is ever granted');
+});
+
+test('the studio pages are staged for a frame address, never file:, with their files addresses made the same', async () => {
+  const E = await editionPrintBundle();
+  const printer = E.createEditionPrinter({ dir: path.join(work, 'print-out') });
+  const font = pathToFileURL(path.join(work, 'Pub', 'Body Font.woff2')).href;
+  const url = await printer.stage(`<!doctype html><html><head><base href="${pathToFileURL(path.join(work, 'Pub', 'Layout')).href}/"><style>@font-face{src:url("${font}")}</style></head><body><img src="https://example.invalid/x.png"></body></html>`, 'The Gazette');
+  assert.match(url, /^nv-frame:\/\/local\//, url);
+  const staged = readdirSync(path.join(work, 'print-out', 'studio')).filter((f) => f.startsWith('TheGazette-'));
+  assert.equal(staged.length, 1);
+  const html = readFileSync(path.join(work, 'print-out', 'studio', staged[0]), 'utf8');
+  assert.ok(!html.includes('file://'), html);
+  assert.ok(html.includes(`url("nv-frame://local/${font.slice('file:///'.length)}")`), html);
+  assert.ok(html.includes('https://example.invalid/x.png'), 'other addresses left as they are');
+});
