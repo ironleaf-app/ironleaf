@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+# The installer is electron-builder's NSIS "assisted" installer (build-standalone/electron-builder.json:
+# oneClick false, perMachine false). With perMachine false it offers "just me" or "everyone", so it is listed twice:
+#   user:    /S /currentuser  (installs under %LOCALAPPDATA%\Programs, no administrator needed)
+#   machine: /S /allusers     (installs under Program Files; the installer asks Windows for administrator itself)
+# /S is NSIS's silent switch and /D=<path> its install folder; electron-builder's installer has no separate
+# silent-with-progress or log switch.
+# InstallerSha256 is a placeholder until the 4.0.0 installer is built: replace it with the real hash
+# (Get-FileHash .\Ironleaf-Setup-4.0.0.exe -Algorithm SHA256) before this is submitted.
+
+PackageIdentifier: KaitiakiIT.Ironleaf
+PackageVersion: 4.0.0
+InstallerType: nullsoft
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+Protocols:
+  - ironleaf
+  - neuralvault
+ReleaseDate: 2026-12-18
+Installers:
+  - Architecture: x64
+    Scope: user
+    InstallerUrl: https://github.com/ironleaf-app/ironleaf/releases/download/v4.0.0/Ironleaf-Setup-4.0.0.exe
+    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+    InstallerSwitches:
+      Silent: /S /currentuser
+      SilentWithProgress: /S /currentuser
+      InstallLocation: /D=<INSTALLPATH>
+    ElevationRequirement: elevationProhibited
+    ProductCode: 64ba8a54-550e-4c87-9030-91574132cfd2
+    AppsAndFeaturesEntries:
+      - DisplayName: Ironleaf
+        Publisher: Kaitiaki IT Pty Ltd
+        DisplayVersion: 4.0.0
+        ProductCode: 64ba8a54-550e-4c87-9030-91574132cfd2
+  - Architecture: x64
+    Scope: machine
+    InstallerUrl: https://github.com/ironleaf-app/ironleaf/releases/download/v4.0.0/Ironleaf-Setup-4.0.0.exe
+    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+    InstallerSwitches:
+      Silent: /S /allusers
+      SilentWithProgress: /S /allusers
+      InstallLocation: /D=<INSTALLPATH>
+    ElevationRequirement: elevatesSelf
+    ProductCode: 64ba8a54-550e-4c87-9030-91574132cfd2
+    AppsAndFeaturesEntries:
+      - DisplayName: Ironleaf
+        Publisher: Kaitiaki IT Pty Ltd
+        DisplayVersion: 4.0.0
+        ProductCode: 64ba8a54-550e-4c87-9030-91574132cfd2
+ManifestType: installer
+ManifestVersion: 1.28.0

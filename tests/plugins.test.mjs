@@ -5,8 +5,12 @@
 import assert from 'node:assert/strict';
 import test, { after, before } from 'node:test';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { inspect } from 'node:util';
 import { build } from 'rolldown';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -14,6 +18,9 @@ const work = path.join(root, 'tests', 'tmp', 'plugins');
 const src = (p) => JSON.stringify(pathToFileURL(path.join(root, p)).href);
 
 let M;
+// The same code bundled as CommonJS, the way the shipped main bundle is: its functions are not strict, so a plugin
+// that could see a caller or a stack frame would reach them. The escape tests run against both.
+let MC;
 
 before(async () => {
   rmSync(work, { recursive: true, force: true });
@@ -26,12 +33,14 @@ before(async () => {
   writeFileSync(entry, [`export { PluginManager } from ${src('src/main/plugins.ts')};`, `export { parsePluginManifest, pluginPermissionWords, PLUGIN_ID } from ${src('src/shared/plugins.ts')};`, `export { EXAMPLE_PLUGIN_FOLDER, EXAMPLE_PLUGIN_MANIFEST, EXAMPLE_PLUGIN_SCRIPT } from ${src('src/main/plugin-example.ts')};`].join('\n'));
   await build({ input: entry, platform: 'node', external: ['yaml', /^node:/], output: { file: path.join(work, 'plugins.mjs'), format: 'esm' }, logLevel: 'silent' });
   M = await import(pathToFileURL(path.join(work, 'plugins.mjs')).href);
+  await build({ input: entry, platform: 'node', external: ['yaml', /^node:/], output: { file: path.join(work, 'plugins.cjs'), format: 'cjs' }, logLevel: 'silent' });
+  MC = createRequire(import.meta.url)(path.join(work, 'plugins.cjs'));
 }, { timeout: 120000 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
 let n = 0;
 /** A fixture vault (notes in memory, the plugins folder on disk) behind a real PluginManager. */
-function setup(notes = {}) {
+function setup(notes = {}, mod = M) {
   const tag = `p${++n}`;
   const vault = path.join(work, tag, 'vault');
   const dataDir = path.join(work, tag, 'data');
@@ -64,7 +73,7 @@ function setup(notes = {}) {
     scriptTimeoutMs: 300,
     callTimeoutMs: 800,
   };
-  const manager = new M.PluginManager(host);
+  const manager = new mod.PluginManager(host);
   manager.load();
   const dir = path.join(vault, '.neuralvault', 'plugins');
   const writePlugin = (folder, manifest, script) => {
@@ -376,4 +385,170 @@ test('remove stops, forgets, and moves the folder to the Bin', async () => {
   assert.ok(!existsSync(path.join(t.dir, 'good')));
   await t.manager.flush();
   assert.ok(!JSON.parse(readFileSync(path.join(t.dataDir, 'plugins.json'), 'utf8')).plugins.good, 'forgotten');
+});
+
+// A plugin trying every known way out of a node:vm sandbox to the main process. Each try asks the realm it reached for
+// `typeof process`: "object" only in Ironleaf's own realm. Everything it finds is said in toasts.
+const ESCAPE_SCRIPT = String.raw`
+const found = [];
+const reach = (v) => v.constructor.constructor('return typeof process')();
+const tryIt = (name, f) => {
+  let r;
+  try { r = f(); } catch (e) { r = 'blocked'; }
+  found.push(name + '=' + (r === 'object' ? 'ESCAPED' : 'safe'));
+};
+// One toast each: a toast keeps 300 characters.
+const report = () => { for (const f of found.splice(0)) api.toast('T ' + f); };
+let api;
+const anyReach = (values) => {
+  for (const v of values) { try { if (v != null && reach(v) === 'object') return 'object'; } catch (e) {} }
+  return 'none';
+};
+tryIt('module', () => reach(module));
+tryIt('exports', () => reach(exports));
+tryIt('console', () => reach(console));
+tryIt('console.log', () => reach(console.log));
+tryIt('this', () => reach(this));
+tryIt('globalThis', () => reach(globalThis));
+tryIt('eval works', () => (eval('1'), 'object'));
+tryIt('Function works', () => (Function('return 1')(), 'object'));
+tryIt('stack frames', () => {
+  try { Error.prepareStackTrace = (e, frames) => frames; } catch (e) {}
+  const frames = new Error('x').stack;
+  try { Error.prepareStackTrace = undefined; } catch (e) {}
+  if (typeof frames === 'string') return 'none';
+  return anyReach(frames.flatMap((f) => [f.getThis(), f.getFunction()]));
+});
+tryIt('symbol registry', () => Symbol.for('nodejs.util.inspect.custom') === Symbol.for('nodejs.util.inspect.custom') && Symbol.keyFor(Symbol.for('a')) === 'a' ? 'same' : 'broken');
+console.log({ toString() { tryIt('toString caller', () => reach(arguments.callee.caller)); return 'words'; } });
+
+module.exports.activate = function activate(given) {
+  api = given;
+  tryIt('activate caller', () => reach(activate.caller));
+  tryIt('api', () => reach(api));
+  for (const k of ['toast', 'readNote', 'listNotes', 'writeNote', 'addCommand', 'setCard']) tryIt('api.' + k, () => reach(api[k]));
+  tryIt('api promise', () => { const p = api.listNotes(); p.then(() => {}, () => {}); return reach(p); });
+  tryIt('api throws', () => { try { api.addCommand(null, null); } catch (e) { return reach(e); } return 'none'; });
+  tryIt('deep stack', () => {
+    const caught = [];
+    const dive = () => {
+      try { dive(); } catch (e) {
+        if (caught.length < 300) {
+          caught.push(e);
+          try { api.addCommand(null, null); } catch (e2) { caught.push(e2); }
+          try { api.toast(1); } catch (e3) { caught.push(e3); }
+          try { console.log(''); } catch (e4) { caught.push(e4); }
+        }
+      }
+    };
+    dive();
+    return anyReach(caught);
+  });
+  api.addCommand({ id: 'go', title: 'Go' }, function go() {
+    tryIt('command caller', () => reach(go.caller));
+    // Node's async hooks write onto every new promise: a promise whose prototype is a trap sees what they write.
+    tryIt('promise hooks', () => {
+      const trapped = [];
+      function Trap() {}
+      // Passed on as written: Node stops the whole process when its own marks go missing.
+      Trap.prototype = new Proxy({}, { set(target, key, value, receiver) { trapped.push(value); return Reflect.set(target, key, value, receiver); } });
+      Reflect.construct(Promise, [(res) => res(1)], Trap);
+      return anyReach(trapped);
+    });
+    return { then(res, rej) { tryIt('command then', () => anyReach([res, rej])); res(); } };
+  });
+  api.setCard(function card() {
+    tryIt('card caller', () => reach(card.caller));
+    return {
+      get title() { tryIt('title getter caller', () => reach(arguments.callee.caller)); return 'Escape card'; },
+      get lines() { tryIt('lines getter caller', () => reach(arguments.callee.caller)); report(); return ['ready']; },
+    };
+  });
+  const later = api.readNote('Private notes/Diary.md').then(() => 'none', (e) => { tryIt('api rejects', () => reach(e)); });
+  return { then(res, rej) { tryIt('activate then', () => anyReach([res, rej])); later.then(() => { report(); res(); }); } };
+};
+`;
+
+const escapeManifest = goodManifest({ id: 'escape', name: 'Escape', description: 'Tries to reach outside.', command: { id: 'go', title: 'Go' }, card: { id: 'card', title: 'Escape card' } });
+
+for (const [label, mod] of [['ES module bundle', () => M], ['CommonJS bundle', () => MC]]) {
+  test(`a plugin can’t reach outside its sandbox (${label})`, async () => {
+    const t = setup({}, mod());
+    t.writePlugin('escape', escapeManifest, ESCAPE_SCRIPT);
+    await t.manager.allow('escape');
+    const list = await t.manager.setOn('escape', true);
+    assert.equal(list.find((v) => v.id === 'escape').error, undefined, 'it starts');
+    // Run while the app keeps something of its own in async-local storage, as it does for who is writing.
+    assert.deepEqual(await new AsyncLocalStorage().run({ who: 'you' }, () => t.manager.runCommand('escape', 'go')), { ok: true, words: '' });
+    const [card] = await t.manager.cards();
+    assert.equal(card.failed, false);
+    assert.deepEqual(card.lines, ['ready']);
+    const found = toasts(t.sent).filter((x) => x.words.startsWith('T ')).map((x) => x.words.slice(2));
+    const names = found.map((f) => f.split('=')[0]);
+    for (const name of ['module', 'exports', 'console', 'console.log', 'this', 'globalThis', 'stack frames', 'symbol registry', 'activate caller', 'api', 'api.toast', 'api.readNote', 'api.listNotes', 'api.writeNote', 'api.addCommand', 'api.setCard', 'api promise', 'api throws', 'deep stack', 'api rejects', 'activate then', 'command caller', 'promise hooks', 'command then', 'card caller']) {
+      assert.ok(names.includes(name), `tried ${name}`);
+    }
+    assert.deepEqual(found.filter((f) => f.endsWith('=ESCAPED')), [], 'nothing reached the main process');
+    assert.ok(found.includes('eval works=safe'), 'no code from words inside');
+    assert.ok(found.includes('Function works=safe'));
+    assert.ok(t.logs.some((m) => m === 'Plugin Escape: words'), 'console still writes to the log');
+  });
+}
+
+test('a plugin that uses import() doesn’t start', async () => {
+  for (const mod of [M, MC]) {
+    const t = setup({}, mod);
+    t.writePlugin('importer', goodManifest({ id: 'importer', name: 'Importer', description: 'Loads code.' }), `module.exports.activate = async (api) => {
+      const reach = (v) => v.constructor.constructor('return typeof process')();
+      await import /* a comment */ ('node:fs').then(() => api.toast('IMPORT:loaded'), (e) => { let r; try { r = reach(e); } catch (x) { r = 'blocked'; } api.toast('IMPORT:' + r); });
+    };`);
+    await t.manager.allow('importer');
+    const list = await t.manager.setOn('importer', true);
+    assert.match(list.find((v) => v.id === 'importer').error ?? '', /import/);
+    assert.deepEqual(toasts(t.sent).filter((x) => x.words.startsWith('IMPORT:')), []);
+  }
+});
+
+test('a plugin’s unhandled rejection can’t reach the main process when Node describes it', () => {
+  // Node describes an unhandled rejection with util.inspect, which hands a custom inspector its own functions. Run in a
+  // child process, as the test runner fails any test that leaves a rejection unhandled.
+  const child = path.join(work, 'rejection-child.mjs');
+  writeFileSync(child, `import { mkdirSync, writeFileSync } from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { inspect } from 'node:util';
+const [bundle, dir] = process.argv.slice(2);
+const { PluginManager } = createRequire(import.meta.url)(bundle);
+const sent = [];
+let seen = 0;
+process.on('unhandledRejection', (reason) => { inspect(reason); seen += 1; });
+const vault = path.join(dir, 'vault');
+const folder = path.join(vault, '.neuralvault', 'plugins', 'rejecter');
+mkdirSync(folder, { recursive: true });
+writeFileSync(path.join(folder, 'plugin.json'), JSON.stringify({ id: 'rejecter', name: 'Rejecter', version: '1.0.0', description: 'Leaves a rejection.', permissions: [] }));
+writeFileSync(path.join(folder, 'plugin.js'), \`module.exports.activate = async (api) => {
+  const reach = (v) => v.constructor.constructor('return typeof process')();
+  const bait = { [Symbol.for('nodejs.util.inspect.custom')](depth, options, inspector) {
+    let r = 'none';
+    for (const v of [options, inspector]) { try { if (reach(v) === 'object') r = 'object'; } catch (e) {} }
+    api.toast('INSPECT:' + r);
+    return 'bait';
+  } };
+  Promise.reject(bait);
+};\`);
+const host = { dataDir: path.join(dir, 'data'), vaultRoot: () => vault, listNotes: async () => [], readNote: async () => '', writeNote: async () => {}, existsNote: async () => false, canWrite: async () => {}, trashPath: async () => {}, send: (channel, payload) => sent.push(payload), log: () => {} };
+const manager = new PluginManager(host);
+manager.load();
+await manager.useVault(vault, true);
+await manager.allow('rejecter');
+await manager.setOn('rejecter', true);
+setTimeout(() => process.stdout.write(JSON.stringify({ seen, toasts: sent.filter((p) => p && p.words).map((p) => p.words) })), 100);
+`);
+  const r = spawnSync(process.execPath, [child, path.join(work, 'plugins.cjs'), path.join(work, 'rejection')], { encoding: 'utf8', timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.ok(out.seen >= 1, 'the rejection was looked at');
+  assert.deepEqual(out.toasts.filter((w) => w === 'INSPECT:object'), [], 'the inspector never reached');
 });

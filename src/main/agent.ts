@@ -38,6 +38,7 @@ import { addTableRow, BLOCKS, chooseLog, fieldsFromWords, headingsOf, isoDate, l
 import { isLogProps, logsFor, parseLog } from '../shared/layouts';
 import { isPrivatePath } from '../shared/private';
 import { answerRecordTool, RECORD_TOOLS } from '../shared/records';
+import { CLIENT_TYPE, clientFactsWords, readClient } from '../shared/client-practice';
 import type { ModuleToolDef, ModuleToolResult } from '../shared/module-tools';
 import { BILL_PROPS_SOLO, guardBillFreeText, planBillPropEdit } from '../shared/record-module-tools';
 import { OWN, servedStepWords, SIDE_EVERYDAY, VAULT_TOOLS, type ServedTool } from '../shared/vault-tools';
@@ -57,6 +58,9 @@ export interface AgentHost {
   index: VaultIndex;
   /** Every file in the notes, with its kind; and every folder. */
   listing(): Promise<{ files: { rel: string; kind: string }[]; folders: string[]; skipped?: number }>;
+  /** The open vault and Ironleaf's own data folder: never read or listed as PC files (notes go through the gated note
+   *  tools; keys and settings are kept in the data folder). */
+  ownFolders?(): string[];
   exists(rel: string): Promise<boolean>;
   read(rel: string): Promise<string>;
   /** Writes a note (making its folders), indexes it and tells the window. */
@@ -873,7 +877,29 @@ async function insideAllowed(target: string, allowed: string[]): Promise<string 
   return null;
 }
 
-async function listPc(root: string, depth: number): Promise<string> {
+/** The own folders (ownFolders) a PC path is inside, and those inside it, after links are followed. */
+async function ownFoldersAround(real: string, own: string[]): Promise<{ inside: boolean; holds: string[] }> {
+  const norm = (p: string) => (process.platform === 'linux' ? p : p.toLowerCase());
+  const within = (a: string, b: string) => {
+    const rel = path.relative(norm(b), norm(a));
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  };
+  let inside = false;
+  const holds: string[] = [];
+  for (const f of own) {
+    if (!f) continue;
+    const r = await realpath(f).catch(() => path.resolve(f));
+    if (within(real, r)) inside = true;
+    else if (within(r, real)) holds.push(r);
+  }
+  return { inside, holds };
+}
+
+const OWN_FOLDER_WORDS = 'That is in your notes or in Ironleaf’s own folder: read notes with read_note (or list them with list_notes), never as files on the PC.';
+
+async function listPc(root: string, depth: number, skip: string[] = []): Promise<string> {
+  const norm = (p: string) => (process.platform === 'linux' ? p : p.toLowerCase());
+  const skipped0 = new Set(skip.map(norm));
   const lines: string[] = [];
   let count = 0;
   let skipped = 0;
@@ -891,7 +917,7 @@ async function listPc(root: string, depth: number): Promise<string> {
       if (count > 600) break;
       const full = path.join(dir, e.name);
       if (e.isDirectory()) {
-        if (SKIP_DIRS.has(e.name) || e.name.startsWith('.')) {
+        if (SKIP_DIRS.has(e.name) || e.name.startsWith('.') || skipped0.has(norm(full))) {
           skipped++;
           continue;
         }
@@ -1526,7 +1552,14 @@ export class AgentTools {
         // A meeting's named voices read in their names (6 Nov 2026), as they do to the person; the file is untouched.
         const text = withSpeakerNames(waiting ?? current);
         const { text: piece } = partOf(text || EMPTY_NOTE, part, NOTE_PART_CHARS);
-        const body = `${rel}\n\n${piece}`;
+        // A client's page (4.0 client practice kit) comes with what the kit works out from it: its next deadlines from
+        // its settings and the ATO's 2026-27 dates, and the documents still to come. Never a tax file number.
+        const meta = index.get(rel);
+        const isClient = part === 1 && String(meta?.props?.type ?? '').trim().toLowerCase() === CLIENT_TYPE;
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const facts = isClient ? `\n\n(Worked out by Ironleaf from this client page, today ${today}.)\n${clientFactsWords(readClient({ path: rel, title: meta?.title, props: meta?.props, content: current }), today)}` : '';
+        const body = `${rel}\n\n${piece}${facts}`;
         if (waiting !== undefined) return `(Shown with the changes you suggested, which are still waiting for the person to keep or discard them.)\n${body}`;
         return body;
       }
@@ -1793,10 +1826,13 @@ export class AgentTools {
         if (own && (own.where.kind === 'remote' || !(await insideAllowed(typed, this.allowed).catch(() => null)))) return this.dispatch('list_project_folder', { project: own.path, path: own.rel, depth: a.depth });
         const real = await insideAllowed(typed, this.allowed);
         if (!real) throw new Error(this.outsideWords());
+        // The vault's notes keep their levels only through the note tools: never listed here, nor Ironleaf's own data.
+        const mine = await ownFoldersAround(real, this.host.ownFolders?.() ?? []);
+        if (mine.inside) throw new Error(OWN_FOLDER_WORDS);
         const info = await lstat(real);
         if (!info.isDirectory()) throw new Error('That is a file: read it with read_pc_file.');
         this.step({ kind: 'pc', words: `Looked in ${real}` });
-        return listPc(real, num(a.depth, 1, 4, 2));
+        return listPc(real, num(a.depth, 1, 4, 2), mine.holds);
       }
       case 'read_pc_file': {
         const typed = str(a.path, 1000);
@@ -1806,6 +1842,8 @@ export class AgentTools {
         if (own && own.rel && (own.where.kind === 'remote' || !(await insideAllowed(typed, this.allowed).catch(() => null)))) return this.dispatch('read_project_file', { project: own.path, path: own.rel, part: a.part });
         const real = await insideAllowed(typed, this.allowed);
         if (!real) throw new Error(this.outsideWords());
+        // A note read off the disk would skip its level (Health, Family-private…): notes are read with read_note.
+        if ((await ownFoldersAround(real, this.host.ownFolders?.() ?? [])).inside) throw new Error(OWN_FOLDER_WORDS);
         const info = await stat(real);
         if (info.isDirectory()) throw new Error('That is a folder: list it with list_pc_folder.');
         const part = num(a.part, 1, 500, 1);
@@ -3378,6 +3416,7 @@ ${memory === null ? '' : '- Them, across chats: anything you already know about 
 - When you use a note, link it inline by its exact title in double square brackets, for example [[Project plan]].
 ${job('boards', `- A chart ("chart my spending", "how many projects by status"): write a \`\`\`chart block in the note: title, type (bar, line or pie), source (folder, tag or type of the notes), table (the heading of a table in each note whose rows are counted, such as Spending), by (the property or column), bucket (month, week or year when by is a date), measure (count, or a number to add up). Ironleaf draws it live from the notes. Figures someone gave you go in points ([{label, value}]) with from (where they came from); never make up a figure.`)
 }- Questions about who and what is joined up — "what needs me on <project>", "what's open with <person>", "chase <person>", "every open item from <meeting>", "everything about <thing>": use person_open_items, meeting_items or connected_to first (they read the actions, owners, due dates, meetings, decisions, risks and files already joined across the notes), then read the notes behind them when you need more. "Chase" someone: list what's theirs and overdue or waiting, and offer the words to send; don't write anything unless asked.
+- "Get ready for <client>" (an accounting practice's client page, type client): read_note the client page (it comes with the client's next deadlines and the documents still to come), then connected_to the client for its meetings, tasks and open items. Sum up in short parts: who they are (entities, contact, services, engagement), the next deadlines with dates, documents still outstanding, open tasks and recent meetings, and what to raise. Never ask for, write or repeat a tax file number.
 - A recorded meeting's transcript tells its speakers apart by voice: "You" is the person recording (on a call), "Speaker 1", "Speaker 2" and so on are the voices found, each named once on the meeting's page when the person knows who it is (the names sit in the note's speakers properties, per recording). Read a numbered voice's name from there; a voice with no name is "Speaker N", never guessed, and an action with no named owner stays ownerless.
 - Questions about what a document in a project's folder said (a quote, a status update, a report, minutes, an email saved there): use search_project_files, then read_project_file for the one that matters, and answer with what it says (the figures, dates and names) and the file's link as given, for example [lighting quote.pdf](nv-file:…). Try other words before saying no document covers it.
 - Asked to organise or set something up: first look at how their notes are organised (notes_overview, list_notes) and follow it: their folders, properties, tags and naming. Then do the whole job: make the notes, fill them with what you found, and link them together. One note per thing (a project, a client, a decision). Useful properties: type, status, created, and links to related notes.

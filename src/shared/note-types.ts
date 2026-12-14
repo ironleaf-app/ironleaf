@@ -27,6 +27,7 @@ import { fillTemplate } from './dates';
 import { setNoteProp, readView, writeView, defaultView, FIELD_FOLDER, FIELD_MODIFIED, FIELD_TITLE, LAYOUTS, type ViewDef, type ViewLayout } from './views';
 import type { PropValue } from './frontmatter';
 import { MODULE_TYPES, typeFolder as moduleTypeFolder } from './module-records';
+import { CLIENT_TEMPLATE, CLIENT_TYPE, ENGAGEMENT_STATES, LODGES, PAYG_WAYS } from './client-practice';
 
 export const TYPES_FILE = '.neuralvault/types.json';
 
@@ -278,6 +279,37 @@ const BUILT_INS: BuiltIn[] = [
     view: { groupBy: 'status', groupOrder: ['New', 'Exploring', 'Planned', 'Parked', 'Done'], cardProps: ['tags'], columns: ['status', 'tags'], sort: { prop: FIELD_MODIFIED, dir: 'desc' } },
     aliases: ['ideas'],
     empty: { title: 'No ideas yet.', line: 'Jot down something you want to try.' },
+  },
+  {
+    // A practice's client (4.0 client practice kit, src/shared/client-practice.ts): its entities, contacts, engagement and
+    // fee, with its deadlines worked out from these fields and its document chase. Its page is the Clients view.
+    id: CLIENT_TYPE,
+    name: 'Client',
+    plural: 'Clients',
+    icon: 'briefcase',
+    color: 'teal',
+    hint: 'A client of the practice: entities, contacts, deadlines and documents. Never their tax file number',
+    fields: [
+      { key: 'contact', kind: 'link', linkType: 'person' },
+      { key: 'email', kind: 'email' },
+      { key: 'phone', kind: 'phone' },
+      { key: 'services', kind: 'list' },
+      { key: 'fee', kind: 'number' },
+      { key: 'engagement', kind: 'choice', options: [...ENGAGEMENT_STATES], initial: 'To send' },
+      { key: 'lodges', kind: 'choice', options: [...LODGES], initial: 'Tax agent' },
+      { key: 'payroll', kind: 'choice', options: ['No', 'Yes'], initial: 'No' },
+      { key: 'ias', kind: 'choice', options: ['None', 'Monthly'], initial: 'None' },
+      { key: 'payg', kind: 'choice', options: [...PAYG_WAYS], initial: 'None' },
+      { key: 'fbt', kind: 'choice', options: ['No', 'Yes'], initial: 'No' },
+      { key: 'tpar', kind: 'choice', options: ['No', 'Yes'], initial: 'No' },
+    ],
+    template: CLIENT_TEMPLATE,
+    folders: ['Clients'],
+    folderMatch: 'none',
+    layout: 'table',
+    view: { columns: ['contact', 'services', 'engagement', 'fee'], sort: { prop: FIELD_TITLE, dir: 'asc' } },
+    aliases: ['clients'],
+    empty: { title: 'No clients yet.', line: 'Add a client to keep their entities, deadlines and documents in one place.' },
   },
 ];
 

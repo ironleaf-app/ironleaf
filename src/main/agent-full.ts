@@ -20,6 +20,8 @@ import { ALL_LAYOUTS, CHART_TYPES, FILTER_OPS, VIEW_EXT, VIEWS_FOLDER, defaultVi
 import { freeSpot, type CanvasBoard, type CanvasEdge, type CanvasNode } from '../shared/project-canvas';
 import { BILL_PROPS_SOLO, guardBillFreeText, planBillPropEdit } from '../shared/record-module-tools';
 import type { Project, ProjectEdit, ProjectList } from '../shared/project-file';
+import { isProjectText } from '../shared/project-file';
+import { secretFileWhy } from '../shared/secret-scan';
 import { closeBlockedWords, openProjectTasks } from '../shared/project-close';
 import type { ProjectCard } from '../shared/types';
 import type { AssetDetails, AssetPatch, BrandKit } from '../shared/assets';
@@ -110,7 +112,7 @@ export interface FullKit {
   markBillPaid?(rel: string, day: string): Promise<string>;
   /** Folders on the PC no file is ever copied from (Ironleaf's own data, where keys are kept), and the
    *  library's own folder (its Private notes are refused). */
-  guarded(): { never: string[]; library: string | null };
+  guarded(): { never: string[]; library: string | null; checkRead?(rel: string): void };
   checkViewFolder(rel: string): void;
 }
 
@@ -535,6 +537,9 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
         if (blocked) throw new Error(blocked);
       }
       const before = exists ? (k.content(rel) ?? (await k.readNote(rel))) : null;
+      // A project (its folder is read and written as the project's) starts only through project_create, and is changed
+      // through the project tools: a rewrite can't turn a note into one or change a project's folder.
+      if (isProjectText(content) || (before !== null && isProjectText(before))) throw new Error('That is a project file: start projects with project_create, and change them with the project tools.');
       // A bill's paid and due are kept by Mark paid (2 Nov 2026, the no-way-around pass): a rewrite that changes
       // them keeps the old values, and the answer names the tool that does that change instead.
       const guarded = guardBillFreeText(before ?? '', content);
@@ -862,14 +867,21 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
           return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
         };
         if (g.never.some(within)) throw new Error('Files from Ironleaf’s own settings folders are never copied (keys are kept there).');
-        if (g.library && within(g.library) && isPrivatePath(path.relative(g.library, real).split(path.sep).join('/'))) throw new Error('Private notes are never open to agents.');
-        source = from;
+        if (g.library && within(g.library)) {
+          const rel = path.relative(g.library, real).split(path.sep).join('/');
+          if (isPrivatePath(rel)) throw new Error('Private notes are never open to agents.');
+          // A file in the vault is copied only if this agent may read it where it is: a copy in Assets takes the
+          // Assets folder's level, so a Health note copied there would be readable as Open.
+          g.checkRead?.(rel);
+          if (/\.(md|markdown|canvas)$/i.test(real)) throw new Error('Notes and canvases aren’t assets: make them with note_write or canvas_create.');
+        } else if (secretFileWhy(real)) throw new Error(`That is ${secretFileWhy(real)}: it is never copied in.`);
+        source = real;
         const name = str(a.name, 200).trim();
         if (name && path.basename(from) !== name) {
           // Copied under the name asked for (the original stays where it is).
           const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'nv-asset-'));
           temp = path.join(dir, name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 160));
-          await fsp.copyFile(from, temp);
+          await fsp.copyFile(real, temp);
           source = temp;
         }
       }

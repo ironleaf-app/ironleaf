@@ -267,3 +267,25 @@ test('the project as this PC reaches it; the synced note never changes', () => {
   assert.ok(existsSync(chosen));
   M.setProjectPlaces(null);
 });
+
+test('the vault, Ironleaf’s own data, a folder inside them or one holding them is never a project’s folder', () => {
+  const top = path.join(work, 'pc');
+  const vault = path.join(top, 'Notes');
+  const data = path.join(work, 'appdata', 'Ironleaf');
+  const own = path.join(top, 'Projects', 'Shed');
+  for (const d of [path.join(vault, 'Health'), path.join(vault, '.neuralvault'), data, own]) mkdirSync(d, { recursive: true });
+  const places = new M.ProjectPlaces({ choices: store(), home: top, forbidden: () => [vault, data] });
+  for (const folder of [vault, path.join(vault, 'Health'), path.join(vault, '.neuralvault'), top, data, path.dirname(data)]) {
+    const place = places.place({ name: 'X', folder });
+    assert.equal(place.folder, undefined, `${folder} must not be a project's folder`);
+    assert.equal(places.local({ name: 'X', folder }).folder, undefined);
+  }
+  // A link to the vault is the vault.
+  const link = path.join(top, 'Projects', 'Link');
+  try {
+    symlinkSync(vault, link, 'junction');
+    assert.equal(places.place({ name: 'X', folder: link }).folder, undefined, 'a link to the vault is refused too');
+  } catch {}
+  // A folder beside the vault is still the project's own.
+  assert.equal(places.place({ name: 'Shed', folder: own }).folder, own);
+});

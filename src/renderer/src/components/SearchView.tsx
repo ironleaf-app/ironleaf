@@ -145,7 +145,7 @@ function FilterBtn({ on, label, title, onClick }: { on: boolean; label: string; 
 function Answer({ text, sources, onOpen }: { text: string; sources: ChatSource[]; onOpen(path: string, newTab: boolean): void }) {
   const notes = useApp((s) => s.notes);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the notes decide which links are found
-  const html = useMemo(() => citeAnswer(renderMarkdown(text, {}), sources.map((s) => s.title)), [text, sources, notes]);
+  const html = useMemo(() => citeAnswer(renderMarkdown(text, { remoteImages: false }), sources.map((s) => s.title)), [text, sources, notes]);
   return (
     <div className="aians">
       <div className="glabel" style={{ marginBottom: 6 }}>

@@ -530,6 +530,11 @@ const titleFocus = new Set<string>();
 export function takeTitleFocus(path: string): boolean {
   return titleFocus.delete(path);
 }
+/** Whether a note was opened to have its title typed, without using it up: a render React throws away (a page part
+ *  still loading suspends it) reads it again; takeTitleFocus uses it up once the page is shown. */
+export function hasTitleFocus(path: string): boolean {
+  return titleFocus.has(path);
+}
 
 export async function newNote(folder?: string, where: W.Where = 'current', content = '', base = 'Untitled'): Promise<string | null> {
   try {

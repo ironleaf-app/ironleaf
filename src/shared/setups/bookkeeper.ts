@@ -7,6 +7,7 @@ import { defaultView, writeView } from '../views';
 import { longDay, plusDays } from '../starter-templates';
 import type { BizSetup, BizSetupFile, BizSetupOptions } from '../biz-setups';
 import { buildSetupDashboard, homeHeading, note, teamSizeNote } from './helpers';
+import { clientTemplateNote } from './starter-firm';
 
 function files(folder: string, today: string, withExamples = false, options?: BizSetupOptions): BizSetupFile[] {
   const F = (rest: string) => `${folder}/${rest}`;
@@ -18,14 +19,10 @@ function files(folder: string, today: string, withExamples = false, options?: Bi
     note(
       F('Start here.md'),
       'tags: [setup]',
-      `${homeHeading('# Running the books', options)}\n\n${teamSizeNote(options?.teamSize)}\n\nEvery client has its own note with entity type, BAS cycle, payroll frequency and software. Regular runs (reconciliations, BAS, IAS, payroll and super) sit in Runs and move across the board from To do to Lodged.\n\n## Next steps\n\n- [ ] Open the Bookkeeping board to see every run by stage\n- [ ] Check the BAS and super checklist for Australian lodgement dates (always check with the ATO)\n- [ ] Add your first client using the Client template in Templates\n- [ ] Open the Bookkeeping dashboard for a live view of active runs and upcoming due dates${withExamples ? '\n\nThe Examples folder holds made-up clients and runs so you can see how it works. Change them into your own, or delete the folder.' : ''}\n`,
+      `${homeHeading('# Running the books', options)}\n\n${teamSizeNote(options?.teamSize)}\n\nEvery client has its own page with its entities, BAS cycle, payroll, deadlines and the documents you asked for (never their tax file number). Regular runs (reconciliations, BAS, IAS, payroll and super) sit in Runs and move across the board from To do to Lodged.\n\n## Next steps\n\n- [ ] Open the Bookkeeping board to see every run by stage\n- [ ] Check the BAS and super checklist for Australian lodgement dates (always check with the ATO)\n- [ ] Add your first client using the Client template in Templates\n- [ ] Open the Bookkeeping dashboard for a live view of active runs and upcoming due dates${withExamples ? '\n\nThe Examples folder holds made-up clients and runs so you can see how it works. Change them into your own, or delete the folder.' : ''}\n`,
     ),
     // Note templates
-    note(
-      F('Templates/Client template.md'),
-      'type: client\ncontact: ""\nemail: ""\nphone: ""\nentity: Company\nbas: Quarterly\npayroll: Fortnightly\nsoftware: ""\nyear end: "30 June"',
-      `# Client name\n\n## Bookkeeping scope\n\nBank feeds, supplier bills, payroll and STP, quarterly BAS prep and payday super checks.\n\n## Bank accounts and feeds\n\n- Operating account:\n- Savings or GST holding account:\n- Business card:\n\n## Notes and preferences\n\nPreferred day for chasing missing receipts and who approves payments.\n`,
-    ),
+    clientTemplateNote(F('Templates/Client template.md')),
     note(
       F('Templates/Reconciliation and BAS run.md'),
       'client: ""\nkind: BAS\nperiod: ""\nstage: "To do"\nowner: ""\ndue: ""',

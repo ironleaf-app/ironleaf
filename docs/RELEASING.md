@@ -41,7 +41,9 @@ Environment: `NV_BUILDTOOLS` (default `~/.ironleaf-buildtools`), `NV_WIN_BUILDER
 required to publish), `NV_SITE` (the release site, default Ironleaf's), `NV_UPDATE_SIGNING_KEY_FILE` (the Ed25519
 private key that signs `latest.json`; required to publish), `NV_COMPRESSION_LEVEL` (0 to 9, default 3),
 `NV_REAL_WINE=1` (use an installed Wine instead of the stand-in), `NV_PUBLISH_SUDO=0` (publish without sudo, for a
-folder you own).
+folder you own), `NV_CONNECT_APPS` (a JSON object `{microsoft, googleId, googleSecret}`: the Outlook and Google apps
+Ironleaf signs in as, filled into the build by electron.vite.config.ts; unset, those connections say the build isn't
+set up for them and a person can paste their own app's ID).
 
 ## What it does, and how long each step took
 

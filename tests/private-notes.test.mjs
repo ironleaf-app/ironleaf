@@ -127,3 +127,84 @@ test('without Windows Hello: the recovery password alone', async () => {
   await pc.unlockWithPassword('just a password here');
   assert.deepEqual(pc.list(), []);
 });
+
+test('a key file that can’t be read is a problem, never “not set up”: setting up again never writes over it', async () => {
+  const vault = path.join(work, 'vault-unreadable');
+  const make = () => new M.PrivateNotes({ root: () => vault, hello: null, device: { id: 'pc', name: 'pc' }, lockAfter: () => 0, onLocked: () => {}, trash: async () => {} });
+  const pc = make();
+  await pc.setUp('just a password here', false);
+  await pc.write('Diary', 'Dear diary');
+  pc.lock();
+  const keyFile = path.join(vault, 'Private notes', 'keys.nvkey');
+  const good = readFileSync(keyFile, 'utf8');
+  // Half synced: the file is there but cut short.
+  writeFileSync(keyFile, good.slice(0, 40));
+  const again = make();
+  await assert.rejects(() => again.status(), /can’t be read/);
+  await assert.rejects(() => again.setUp('a different password', false));
+  assert.equal(readFileSync(keyFile, 'utf8'), good.slice(0, 40), 'the key file is left as it was');
+  // Whole again (the sync finished): the old password and the old notes still open.
+  writeFileSync(keyFile, good);
+  await again.unlockWithPassword('just a password here');
+  assert.equal(again.read('Diary'), 'Dear diary');
+});
+
+test('two set-ups at once over the same notes: one key file, never one written over the other', async () => {
+  const vault = path.join(work, 'vault-race');
+  const make = () => new M.PrivateNotes({ root: () => vault, hello: null, device: { id: 'pc', name: 'pc' }, lockAfter: () => 0, onLocked: () => {}, trash: async () => {} });
+  const a = make();
+  const b = make();
+  const results = await Promise.allSettled([a.setUp('first password here', false), b.setUp('second password here', false)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected'], 'only one set-up lands');
+  const won = results[0].status === 'fulfilled' ? 'first password here' : 'second password here';
+  const lost = won === 'first password here' ? 'second password here' : 'first password here';
+  assert.match(results.find((r) => r.status === 'rejected').reason.message, /already set up/);
+  const check = make();
+  await check.unlockWithPassword(won);
+  check.lock();
+  await assert.rejects(() => check.unlockWithPassword(lost), /isn’t the recovery password/);
+  assert.deepEqual(readdirSync(path.join(vault, 'Private notes')).filter((n) => n.endsWith('.nvtmp')), [], 'no temporary file left behind');
+});
+
+test('locked while opening, writing or reading: nothing comes back into memory afterwards', async () => {
+  const vault = path.join(work, 'vault-lock-race');
+  let gate = null;
+  const slowHello = { available: async () => true, secret: async (name, challenge) => { if (gate) await gate; return createHash('sha256').update('pc').update(name).update(challenge).digest(); } };
+  const pc = new M.PrivateNotes({ root: () => vault, hello: slowHello, device: { id: 'pc', name: 'pc' }, lockAfter: () => 0, onLocked: () => {}, trash: async () => {} });
+  await pc.setUp('just a password here', true);
+  await pc.write('Diary', 'Dear diary');
+  pc.lock();
+
+  // The recovery password takes a while to check: Lock now pressed meanwhile wins.
+  const byPassword = pc.unlockWithPassword('just a password here');
+  pc.lock();
+  await byPassword.catch(() => {});
+  assert.equal(pc.unlocked, false, 'locked during the password check: still locked');
+  assert.equal(pc.notes.size, 0);
+
+  // Windows Hello waiting for the person: Ironleaf closing meanwhile wins.
+  let release;
+  gate = new Promise((res) => (release = res));
+  const byHello = pc.unlockWithHello();
+  await new Promise((res) => setTimeout(res, 20));
+  pc.close();
+  release();
+  await byHello.catch(() => {});
+  gate = null;
+  assert.equal(pc.unlocked, false, 'closed during Windows Hello: still locked');
+  assert.equal(pc.notes.size, 0);
+
+  // A write half done when it locks: its words don't come back into memory.
+  await pc.unlockWithPassword('just a password here');
+  const writing = pc.write('Second', 'More private words');
+  pc.lock();
+  await writing.catch(() => {});
+  assert.equal(pc.notes.size, 0, 'nothing put back after the lock');
+
+  // Reading again from disk when it locks: nothing put back.
+  await pc.unlockWithPassword('just a password here');
+  const loading = pc.load();
+  pc.lock();
+  await loading.catch(() => {});
+  assert.equal(pc.notes.size, 0);
+});

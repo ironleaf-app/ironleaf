@@ -406,6 +406,7 @@ code{font-family:var(--sans);font-size:.9em}
 
 // The page's own script: lays the pieces onto pages once the type and pictures are in, and says how each section filled.
 // Plain browser JavaScript (it runs inside the frame and the print window, never in the app's code).
+// Words from notes (section names) go in with tx() as text: el()'s HTML is only for strings escaped here first.
 const LAYOUT_JS = `
 (function(){
 var M=JSON.parse(document.getElementById('nv-meta').textContent);
@@ -413,6 +414,7 @@ var flow=document.getElementById('flow'),pagesEl=document.getElementById('pages'
 var studio=document.documentElement.classList.contains('studio');
 var MM=96/25.4;
 function el(tag,cls,html){var e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;}
+function tx(tag,cls,text){var e=el(tag,cls);e.textContent=text;return e;}
 function ready(){
   var imgs=Array.prototype.slice.call(document.images).map(function(im){return im.complete?null:new Promise(function(r){im.onload=im.onerror=function(){r();};setTimeout(r,8000);});});
   return Promise.all([document.fonts?document.fonts.ready:null].concat(imgs));
@@ -423,7 +425,7 @@ var pageNo=0,report={pages:0,sections:[],items:{},cut:[]};
 function newPage(sec,opts){
   pageNo++;
   var pg=el('div','page');pg.dataset.page=pageNo;
-  if(!opts.front){var rh=el('div','rh');rh.appendChild(el('span','rh-mast',M.mastheadHtml));rh.appendChild(el('span','rh-sec',sec.dataset.name+(opts.cont?' · continued':'')));rh.appendChild(el('span','rh-date',M.dateline));pg.appendChild(rh);}
+  if(!opts.front){var rh=el('div','rh');rh.appendChild(el('span','rh-mast',M.mastheadHtml));rh.appendChild(tx('span','rh-sec',sec.dataset.name+(opts.cont?' · continued':'')));rh.appendChild(el('span','rh-date',M.dateline));pg.appendChild(rh);}
   if(opts.front){var mast=document.getElementById('mast-src').cloneNode(true);mast.removeAttribute('id');mast.className='mast';pg.appendChild(mast);}
   var cols=el('div','cols');cols.style.columnCount=opts.front?M.frontColumns:M.columns;pg.appendChild(cols);
   var pf=el('div','pf');pf.appendChild(el('span','',M.footLeft));pf.appendChild(el('span','','Page '+pageNo));pf.appendChild(el('span','',M.footRight));pg.appendChild(pf);
@@ -447,7 +449,7 @@ ready().then(function(){
   secs.forEach(function(sec,si){
     var front=si===0;var budget=parseFloat(sec.dataset.pages)||1;var first=pageNo+1;
     var p=newPage(sec,{front:front});var pagesHere=[p];
-    if(!front){var sh=el('div','sec-head','<h2>'+sec.dataset.name+'</h2>');p.cols.appendChild(sh);}
+    if(!front){var sh=el('div','sec-head');sh.appendChild(tx('h2','',sec.dataset.name));p.cols.appendChild(sh);}
     var items=Array.prototype.slice.call(sec.children);
     items.forEach(function(it){
       p.cols.appendChild(it);

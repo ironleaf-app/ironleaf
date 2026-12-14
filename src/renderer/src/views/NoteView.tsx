@@ -30,6 +30,7 @@ import { setTaskBox } from '../../../shared/tasks';
 import { tickRepeatingIn, untickRepeatingIn } from '../../../shared/task-plan';
 import { isoDay } from '../../../shared/days';
 import { MeetingActions } from './MeetingActions';
+import { ClientPanel } from './client/ClientPanel';
 import { MeetingDecisions } from './MeetingDecisions';
 import { MeetingQuestions } from './MeetingQuestions';
 import { stripEmptyTemplateHeadings } from '../../../shared/meeting-result';
@@ -115,11 +116,26 @@ function InlineTitle({ path, full, canEdit, autoFocus, onDone }: { path: string;
   const ref = useRef<HTMLTextAreaElement>(null);
   const cancelled = useRef(false);
   useEffect(() => setValue(bareHead(full)), [path, full]);
+  // A new page can still be hidden for a moment as it opens (its parts loading), and focus given to a hidden title is
+  // lost (4.0): wait for it to show, a few frames at most, then give it the keys.
   useEffect(() => {
-    if (!autoFocus || !ref.current) return;
-    ref.current.focus();
-    ref.current.select();
-  }, [autoFocus]);
+    if (!autoFocus) return;
+    let frame = 0;
+    let tries = 0;
+    const give = () => {
+      const el = ref.current;
+      if (!el) return;
+      if (el.offsetParent === null && tries++ < 120) {
+        frame = requestAnimationFrame(give);
+        return;
+      }
+      el.focus();
+      el.select();
+      A.takeTitleFocus(path);
+    };
+    give();
+    return () => cancelAnimationFrame(frame);
+  }, [autoFocus, path]);
   // A note whose name lives in its `title:` (a meeting's colon, a copy number on the file) is renamed there, with
   // Undo; the file keeps its safe name. Any other note is renamed as a file, as before.
   const stored = full !== A.titleOf(path);
@@ -278,7 +294,10 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   // One mounting of this note's page (t146): the kept editor state is shared across mountings, and a return
   // starts fresh (top of the note, cursor, undo) as before — the token tells a return from a mode switch.
   const mount = useMemo(() => ({}), []);
-  const titleFocus = useMemo(() => A.takeTitleFocus(path), [path]);
+  // Read on render, used up only when the title has the keys (4.0): a new note's page can be drawn more than once as it
+  // opens (a part still loading, the tab settling), and a later drawing found the request already used, so a new
+  // note's name wasn't ready to type. InlineTitle uses it up as it takes the focus.
+  const titleFocus = useMemo(() => A.hasTitleFocus(path), [path]);
   const readingScroll = useRef<HTMLDivElement>(null);
   // Reading's scrollbar stays quiet until hovered or scrolling (lib/quietScroll.ts); the editor marks its
   // own scroller (editor/NoteEditor.tsx), so every view of a note and a doc behaves the one way.
@@ -534,8 +553,18 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const fields = text !== null && mode !== 'source' && (addKey > 0 || (!isDoc && prefsNow.propertiesShow === 'shown')) && (
     <NoteFields path={path} text={text} readOnly={!canEdit || mode === 'reading'} onChange={applyText} onOpenTag={openTag} onOpenLink={openLink} addKey={addKey} />
   );
-  const head = text !== null && isDoc ? (mode === 'source' ? <LiveNotePeople path={path} /> : <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}`}>{docHead}<LiveNotePeople path={path} />{fields}</div>) : text !== null && (
+  // Read-only here (a shared space this PC may only read, or access taken away): said in the note's column as a notice,
+  // never as bare words at the window's edge (r40-kit, 4.0).
+  const accessWords = accessRemoved ? 'Your access to this shared space was removed. Live editing has closed.' : !writable ? 'This shared space is read-only on this PC. Ask a team admin for edit access.' : '';
+  const accessNotice = accessWords ? (
+    <p className="note-access" role="status">
+      <Icon name="lock" size={14} />
+      <span>{accessWords}</span>
+    </p>
+  ) : null;
+  const head = text !== null && isDoc ? (mode === 'source' ? <LiveNotePeople path={path} /> : <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}`}>{accessNotice}{docHead}<LiveNotePeople path={path} />{fields}</div>) : text !== null && (
     <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}${isDaily ? ' w2b-is-daily' : ''}`}>
+      {accessNotice}
       {/* The page's top (components/NotePageTop.tsx): cover, icon and type, above the title; Reading shows it too. */}
       {mode !== 'source' && <NotePageTop path={path} text={text} canEdit={canEdit && mode !== 'reading'} onChange={applyText} />}
       {dailyWords ? <DailyHead title={A.titleOf(path)} /> : prefsNow.inlineTitle && <InlineTitle path={path} full={displayTitle(path, (noteEntry?.props ?? {}) as Record<string, unknown>)} canEdit={canEdit} autoFocus={titleFocus && focused} onDone={() => focusBodyStart(tab.id)} />}
@@ -546,6 +575,8 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
       {fields}
       {/* A person's meetings and projects, a meeting's people (components/PageConnections.tsx). */}
       {mode !== 'source' && <PageConnections path={path} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} onOpenLink={openLink} />}
+      {/* A client's key dates, documents, meetings and tasks (4.0 client practice kit). */}
+      {mode !== 'source' && !isProject && !isPrivate && <ClientPanel path={path} text={text} canEdit={canEdit && mode !== 'reading'} onChangeText={applyText} />}
       {mode !== 'source' && !isProject && !isPrivate && <MeetingTop path={path} canEdit={canEdit} />}
       {/* Before and during a recording, the recorder leads at the top; once finished, the designed summary, tasks,
           decisions and questions lead immediately above the waveform playback. */}
@@ -605,12 +636,12 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   };
   return (
     <div className={`note-view w2b-note mode-${mode}${prefsNow.readableWidth ? ' readable' : ''}${isDoc ? ' is-doc' : ''}${hideFirst ? ' w2b-hide-first' : ''}`} style={{ ['--note-size' as string]: `${typeof noteSize === 'number' && noteSize >= 10 && noteSize <= 40 ? noteSize : prefsNow.fontSize}px`, ...(noteFontCss(noteFont) ? { ['--font-text' as string]: noteFontCss(noteFont)!, ['--font-serif' as string]: noteFontCss(noteFont)! } : {}) }}>
-      {accessRemoved
-        ? <p className="setting-said" role="status">Your access to this shared space was removed. Live editing has closed.</p>
-        : !writable && <p className="setting-said" role="status">This shared space is read-only on this PC. Ask a team admin for edit access.</p>}
       {mode === 'page' ? (
         // The project draws its own top bar (its tab's primary action and ⋯): NoteView only hosts it.
-        <ProjectPage path={path} tab={tab} />
+        <>
+          {accessNotice}
+          <ProjectPage path={path} tab={tab} />
+        </>
       ) : (
       <>
       {/* The bar keeps the folders; the title below keeps the name (t7-note-window, 8 Nov 2026: never the

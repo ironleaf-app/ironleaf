@@ -122,6 +122,21 @@ export interface SensitivityStore {
   migrated?: { at: string; notes: number };
 }
 
+/**
+ * Folder rules after a folder is moved or renamed: a rule on the folder, or on one inside it, follows it (null when
+ * nothing changes). Without this, notes under a moved folder would quietly drop to Open.
+ */
+export function foldersMoved(folders: Record<string, Level>, from: string, to: string, move: (value: string, from: string, to: string) => string): Record<string, Level> | null {
+  let changed = false;
+  const out: Record<string, Level> = {};
+  for (const [k, v] of Object.entries(folders)) {
+    const n = move(k, from, to);
+    if (n !== k) changed = true;
+    out[n] = v;
+  }
+  return changed ? out : null;
+}
+
 export const emptyStore = (): SensitivityStore => ({ version: 1, folders: {}, types: {}, items: {}, access: {}, photos: 'ask', ignored: [] });
 
 const cleanRel = (p: unknown): string => (typeof p === 'string' ? p.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').trim() : '');

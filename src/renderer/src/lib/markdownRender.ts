@@ -27,6 +27,9 @@ export type RenderEnv = {
   propertiesAsText?: boolean;
   /** The day due spans read against (tests pin it; the window reads now). */
   now?: Date;
+  /** False for words the AI wrote: a web picture becomes a link to open, never fetched as the answer shows (an address
+   *  in it could carry what the answer read to someone else's server). Notes keep drawing them. */
+  remoteImages?: boolean;
 };
 
 /**
@@ -490,6 +493,10 @@ function makeRenderer(): MarkdownIt {
     // A picture on another computer (//host/x.png, \\host\share\x.png, file://host/…) is never asked for: on Windows
     // that opens an SMB connection which sends this PC's sign-in to the host (src/shared/remote-file.ts).
     if (isRemoteFileSource(src)) return `<span class="nv-blocked-file" title="${esc(BLOCKED_REMOTE_FILE)}: ${esc(src)}">${esc(BLOCKED_REMOTE_FILE)}${token.content ? `: ${esc(token.content.replace(/\|\d+(x\d+)?$/, ''))}` : ''}</span>`;
+    if (env?.remoteImages === false && /^https?:/i.test(src.trim())) {
+      const words = token.content.replace(/\|\d+(x\d+)?$/, '') || src;
+      return `<a href="${esc(src)}" class="external-link" target="_blank" rel="noopener noreferrer">${esc(words)}</a>`;
+    }
     if (!/^[a-z][a-z0-9+.-]*:/i.test(src)) {
       let decoded = src;
       try {

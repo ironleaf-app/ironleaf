@@ -65,6 +65,7 @@ import type { Card, ReviewState } from '../shared/flashcards';
 import type { ScriptLine, StudioKind, SourcesChoice } from '../shared/notebook';
 import type { ReplacePreview, ReplaceQuery } from '../shared/vault-replace';
 import type { IcsCalendarView } from '../main/ics-calendars';
+import type { ConnectView, MailHit } from '../main/connect/service';
 import type { CalDavAccountView, CalDavFound } from '../main/caldav';
 import type { CalendarList, CalendarRange, CalendarToday, CalendarWrite } from '../shared/calendar';
 import type { BackupView, GitBackupPrefs } from '../shared/backup';
@@ -697,6 +698,23 @@ const api = {
       set: (id: string, href: string, patch: { on?: boolean }) => invoke<CalDavAccountView[]>('caldav:set', id, href, patch),
       refresh: () => invoke<CalDavAccountView[]>('caldav:refresh'),
     },
+  },
+  /** Outlook (Microsoft 365) and Google Calendar (4.0, src/main/connect/): signed in in the browser; calendars both
+   *  ways, To Do in step, Outlook mail into a client's file. No token ever reaches the window. */
+  connect: {
+    list: () => invoke<ConnectView[]>('connect:list'),
+    signIn: (provider: 'microsoft' | 'google') => invoke<ConnectView[]>('connect:sign-in', provider),
+    cancel: (provider: 'microsoft' | 'google') => invoke<ConnectView[]>('connect:cancel', provider),
+    signOut: (provider: 'microsoft' | 'google') => invoke<ConnectView[]>('connect:sign-out', provider),
+    ownClient: (provider: 'microsoft' | 'google', clientId: string, clientSecret?: string) => invoke<ConnectView[]>('connect:own-client', provider, clientId, clientSecret ?? ''),
+    calendar: (provider: 'microsoft' | 'google', id: string, patch: { on?: boolean; chosen?: true }) => invoke<ConnectView[]>('connect:calendar', provider, id, patch),
+    refresh: (provider: 'microsoft' | 'google') => invoke<ConnectView[]>('connect:refresh', provider),
+    todo: (on: boolean) => invoke<ConnectView[]>('connect:todo', on),
+    todoSync: () => invoke<ConnectView[]>('connect:todo-sync'),
+    put: (args: { provider: 'microsoft' | 'google'; kind: 'task'; path: string; line: number; text: string } | { provider: 'microsoft' | 'google'; kind: 'meeting'; path: string }) => invoke<{ words: string }>('connect:put', args),
+    mailSearch: (words: string) => invoke<MailHit[]>('connect:mail-search', words),
+    mailSave: (id: string, folder: string) => invoke<{ path: string; kept: boolean; attachments: number }>('connect:mail-save', id, folder),
+    onChanged: (cb: () => void) => subscribe('connect:changed', cb),
   },
   /** The morning brief on Today (src/main/brief.ts): its lines, and "Not useful" (and its Undo) by a line's id. */
   brief: {

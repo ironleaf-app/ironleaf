@@ -9,6 +9,7 @@ import type { CalDavAccountView, CalDavFound } from '../../../main/caldav';
 import { showError, toast } from '../state/store';
 import { Row, Toggle } from './Settings';
 import { Icon } from './Icon';
+import { ConnectionsSettings } from './ConnectionsSettings';
 
 const ago = (ms: number | null) => {
   if (!ms) return 'not read yet';
@@ -44,6 +45,8 @@ export function CalendarLinksSettings() {
   return (
     <>
       <h3>Calendars</h3>
+      {/* Outlook and Google, both ways (4.0), first: a firm's day lives there. */}
+      <ConnectionsSettings />
       <Row title="Calendar links" hint="Paste a calendar’s private iCal address (Google, Outlook, iCloud) or choose an .ics file. Its events show on Today, read only, checked every 15 minutes." stacked>
         <div className="cl-body">
         <div className="cl-add">

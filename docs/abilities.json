@@ -293,6 +293,18 @@
       "words": "Start with ready-made folders, templates, boards and checklists for nine kinds of business, with one Undo after."
     },
     {
+      "id": "client-practice",
+      "group": "organise",
+      "title": "Run an accounting practice",
+      "words": "A page for each client with entities, BAS cycle, the ATO’s 2026-27 deadlines, the documents you’re waiting on and a polite request to copy. The assistant gets you ready for each client."
+    },
+    {
+      "id": "client-get-ready",
+      "group": "organise",
+      "title": "Get ready for a client",
+      "words": "The assistant sums up a client before a meeting or call: their page, open items, documents still to come, recent meetings and next deadlines."
+    },
+    {
       "id": "start-team",
       "group": "organise",
       "title": "Work as a team",
@@ -603,6 +615,12 @@
       "group": "capture",
       "title": "Inbox",
       "words": "Captures waiting to be filed, each in one click."
+    },
+    {
+      "id": "mail-to-file",
+      "group": "capture",
+      "title": "An email into a client’s file",
+      "words": "Find an Outlook email and save it, attachments too, in the client’s folder."
     },
     {
       "id": "dictate",

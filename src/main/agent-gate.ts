@@ -16,6 +16,10 @@ import type { Sensitivity } from './sensitivity';
 import { isPrivatePath } from '../shared/private';
 import { isPicture, type AgentId, type AuditAction, type Level } from '../shared/sensitivity';
 import { matchBinItems } from './bin';
+import type { ReviewDraft, ReviewItem } from '../shared/weekly-review';
+
+/** Where the weekly review's note is saved (src/main/reviews.ts REVIEWS_FOLDER). */
+const REVIEWS_FOLDER = 'Reviews';
 
 /** A Family-private photo the person must allow for this use (an outside agent's call waits for their card). */
 export class ConsentNeeded extends Error {
@@ -47,6 +51,19 @@ export interface Gate {
 }
 
 const PRIVATE = 'Private notes are never open to agents.';
+
+/**
+ * A folder holds notes of mixed levels (some by a folder rule further down): moving it, or putting it in the Bin, needs
+ * leave to change every note and folder in it, not only the folder's own name.
+ */
+export async function checkTree(g: Gate, listing: () => Promise<{ files: { rel: string }[]; folders: string[] }>, rel: string): Promise<void> {
+  g.check(rel, 'changed');
+  const l = await listing();
+  if (!l.folders.includes(rel)) return;
+  for (const f of l.files) if (f.rel.startsWith(`${rel}/`)) g.check(f.rel, 'changed');
+  // An empty folder further down can still carry a rule of its own: its level, as a note in it would read.
+  for (const d of l.folders) if (d.startsWith(`${rel}/`)) g.check(`${d}/.folder`, 'changed');
+}
 
 /** The gate for one agent. */
 export function makeGate(s: Sensitivity, who: AgentId, name: string): Gate {
@@ -220,7 +237,7 @@ export function gateNotes(host: AgentHost, g: Gate): AgentHost {
       g.note(rel, 'changed');
     },
     move: async (from, to) => {
-      g.check(from, 'changed');
+      await checkTree(g, () => host.listing(), from);
       g.check(to, 'changed');
       return host.move(from, to);
     },
@@ -241,14 +258,9 @@ export function gateNotes(host: AgentHost, g: Gate): AgentHost {
   if (host.bin) {
     const bin = host.bin;
     // Folders hold many notes of mixed levels: each note in one is checked before it goes or comes back.
-    const checkTree = async (rel: string): Promise<void> => {
-      g.check(rel, 'changed');
-      const l = await host.listing();
-      if (l.folders.includes(rel)) for (const f of l.files) if (f.rel.startsWith(`${rel}/`)) g.check(f.rel, 'changed');
-    };
     out.bin = {
       put: async (rel, opts) => {
-        await checkTree(rel);
+        await checkTree(g, () => host.listing(), rel);
         const r = await bin.put(rel, opts);
         g.note(rel, 'changed', 'to the Bin');
         return r;
@@ -258,7 +270,7 @@ export function gateNotes(host: AgentHost, g: Gate): AgentHost {
         // Checked before it comes back: what `which` means, matched the Bin's own way (no match or several is the
         // Bin's own refusal, with nothing written either way).
         const { matches } = matchBinItems(await bin.list(), which);
-        if (matches.length === 1) await checkTree(matches[0].path);
+        if (matches.length === 1) await checkTree(g, () => host.listing(), matches[0].path);
         const r = await bin.restore(which);
         g.note(r.restored, 'changed', 'from the Bin');
         return r;
@@ -406,6 +418,20 @@ export function gateAccessHost(base: AgentAccessHost, g: Gate): AgentAccessHost 
       };
     },
     templates: () => base.templates().filter((t) => sees(t.path)),
+    // The weekly tidy's lines name notes: a line shows only when the agent may see every note it names, and is applied
+    // only when it may change them all.
+    ...(base.tidy
+      ? {
+          tidy: {
+            list: async () => (await base.tidy!.list()).filter((l) => (l.paths ?? []).every(sees)),
+            apply: async (id: string) => {
+              const line = (await base.tidy!.list()).find((l) => l.id === id);
+              for (const p of line?.paths ?? []) g.check(p, 'changed');
+              return base.tidy!.apply(id);
+            },
+          },
+        }
+      : {}),
     // A skill kept in a note the agent may not read isn't offered to it (the built-in ones always are).
     ...(base.skills ? { skills: { list: () => base.skills!.list().filter((s) => s.source === 'built-in' || (!!s.path && sees(s.path))), home: () => base.skills!.home() } } : {}),
   };
@@ -447,9 +473,29 @@ export function gateAccessHost(base: AgentAccessHost, g: Gate): AgentAccessHost 
       },
       isFolder: (rel) => full.isFolder(rel),
       move: async (from, to) => {
-        g.check(from, 'changed');
+        await checkTree(g, () => base.notes.listing(), from);
         g.check(to, 'changed');
         return full.move(from, to);
+      },
+      // The weekly review reads every project and changes the ones accepted: only those this agent may see, and
+      // change only those it may change.
+      reviewDraft: async () => {
+        const d = (await full.reviewDraft()) as ReviewDraft & Record<string, unknown>;
+        if (!d || !Array.isArray(d.projects)) return d;
+        const shown = (items: ReviewItem[]) => (items ?? []).filter((i) => !(i.open && 'note' in i.open) || sees(i.open.note));
+        const projects = d.projects.filter((p) => sees(p.path)).map((p) => ({ ...p, changed: shown(p.changed), slipped: shown(p.slipped), chase: shown(p.chase) }));
+        g.listed(projects.map((p) => p.path), 'the weekly review');
+        return { ...d, projects };
+      },
+      reviewApply: async (draft) => {
+        const d = draft as Partial<ReviewDraft> | null;
+        for (const p of Array.isArray(d?.projects) ? d!.projects : []) {
+          if (typeof p?.path !== 'string') continue;
+          if ((p.proposals ?? []).some((x) => x?.accept)) g.check(p.path, 'changed');
+          else if (!sees(p.path)) g.check(p.path);
+        }
+        g.check(`${REVIEWS_FOLDER}/.folder`, 'changed');
+        return full.reviewApply(draft);
       },
       trashPath: async (rel) => {
         g.check(rel, 'changed');
@@ -458,6 +504,8 @@ export function gateAccessHost(base: AgentAccessHost, g: Gate): AgentAccessHost 
       templateNote: async (template, name, folder, project) => {
         g.check(template);
         if (project) g.check(project, 'changed');
+        // The new note's folder too: a note made in a folder the agent may not change is refused like a write there.
+        if (folder) g.check(`${folder}/.folder`, 'changed');
         return full.templateNote(template, name, folder, project);
       },
       templateFromNote: async (note, name, description) => {

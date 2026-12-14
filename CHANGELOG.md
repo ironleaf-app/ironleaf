@@ -6,6 +6,19 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 4.0.0 — 2026-12-14
+
+- Outlook and Google Calendar connect both ways: your meetings show in Today with Take notes, and a task or meeting goes on your calendar in one step.
+- Dated tasks can be kept in a Microsoft To Do list called Ironleaf. Tick them in either place.
+- Put an Outlook email in a client's folder as a note, with its attachments.
+- Client pages for accounting and bookkeeping practices: entities, contacts, engagement, key dates, documents to come, meetings and tasks.
+- The 2026-27 ATO and super due dates, worked out for each client from how they lodge, on your calendar and in Today.
+- Document chases: what you asked each client for, when, and what has come in, with a reminder email written for you to send.
+- "Get ready for a client" sums up the client, what's outstanding and what's due next.
+- New practices start in one click: "I run an accounting or bookkeeping practice" sets up the kit, with a made-up firm to try.
+- A full security review: published pages, plugins, Locked notes, Health records, Sync and the assistant's tools are all tighter. A server can no longer roll a synced file back with an old change.
+- Answers from the AI show web pictures as links instead of loading them.
+
 ## 3.5.1 — 2026-12-12
 
 - Canvas cards and notes the assistant writes never show "\n" in place of a line break, and cards that already did now read properly.

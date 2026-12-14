@@ -70,6 +70,7 @@ import { renderRowFromTableTexts, splitRowPath, type SystemsTableKind } from '..
 import { makeRowResolver } from './life-records/system-tables';
 import { renderBillRowFromTableText, splitBillRow } from '../shared/bills-table';
 import { makeBillRowResolver } from './bills-tables';
+import { secretFileWhy } from '../shared/secret-scan';
 import { isProjectProps, isProjectText, type Project, type ProjectEdit, type ProjectList } from '../shared/project-file';
 import { inFolder } from '../shared/paths';
 import { closeBlockedWords, openProjectTasks } from '../shared/project-close';
@@ -161,7 +162,8 @@ export interface AgentAccessHost {
   skills?: { list(): Skill[]; home(): string };
   /** The weekly tidy (src/main/weekly-tidy.ts): its waiting lines and applying one. */
   tidy?: {
-    list(): Promise<{ id: string; title: string; detail: string }[]>;
+    /** `paths`: the notes (and folder) each line would change, for the agent's gate. */
+    list(): Promise<{ id: string; title: string; detail: string; paths?: string[] }[]>;
     apply(id: string): Promise<string>;
   };
 }
@@ -510,9 +512,11 @@ export class AgentAccess {
 
   localMcpResources(max = 2000): { uri: string; name: string; title: string; mimeType: string }[] {
     if (!this.localMcpSettings().on) return [];
+    // Only the notes the outside AI's gate shows: a restricted note's path and title are not listed either.
+    const gate = this.gateOf({ id: LOCAL_MCP_ID, name: LOCAL_MCP_NAME, level: 'read' });
     return this.base.index
       .allMeta()
-      .filter((m) => !isPrivatePath(m.path) && /\.md$/i.test(m.path))
+      .filter((m) => !isPrivatePath(m.path) && /\.md$/i.test(m.path) && (!gate || gate.sees(m.path)))
       .slice(0, max)
       .map((m) => ({ uri: `ironleaf://note/${m.path.split('/').map(encodeURIComponent).join('/')}`, name: m.path, title: m.title || m.path, mimeType: 'text/markdown' }));
   }
@@ -716,7 +720,7 @@ export class AgentAccess {
       editProject: async (card, edits, words) => (await this.editProject(rec, card, edits, words)) as { text: string; done: FullDone },
       reader: (name, args) => this.reader(name, args),
       ...(h.notes.markBillPaid ? { markBillPaid: (rel: string, day: string) => h.notes.markBillPaid!(rel, day) } : {}),
-      guarded: () => ({ never: [h.dataDir, ...(h.kind === 'embedded' ? [path.dirname(h.dataDir)] : [])], library: h.library() }),
+      guarded: () => ({ never: [h.dataDir, ...(h.kind === 'embedded' ? [path.dirname(h.dataDir)] : [])], library: h.library(), checkRead: (rel: string) => callAgent.getStore()?.gate?.check(rel) }),
     };
   }
 
@@ -1027,7 +1031,13 @@ export class AgentAccess {
     const never = [this.host.dataDir, ...(this.host.kind === 'embedded' ? [path.dirname(this.host.dataDir)] : [])];
     if (never.some(within)) throw new Error('Files from Ironleaf’s own settings folder are never copied (keys are kept there).');
     const lib = this.host.library();
-    if (lib && within(lib) && isPrivatePath(path.relative(lib, real).split(path.sep).join('/'))) throw new Error(PRIVATE);
+    if (lib && within(lib)) {
+      const rel = path.relative(lib, real).split(path.sep).join('/');
+      if (isPrivatePath(rel)) throw new Error(PRIVATE);
+      // A file in the vault is copied only if this agent may read it where it is: the copy takes its new place's level
+      // (a Health note attached to an Open note as copy.txt would be readable as Open).
+      callAgent.getStore()?.gate?.check(rel);
+    } else if (secretFileWhy(real)) throw new Error(`That is ${secretFileWhy(real)}: it is never copied in.`);
     const st = await fsp.stat(real);
     if (!st.isFile()) throw new Error(`${from} isn’t a file.`);
     return real;
@@ -1118,6 +1128,8 @@ export class AgentAccess {
       kit: brand,
       level,
       url: (r) => {
+        // A picture or logo the agent may not see is left out of what it makes (the page and its PDF).
+        if (!this.mayShow(r)) return '';
         try {
           return pathToFileURL(files.absolute(r)).href;
         } catch {
@@ -1320,6 +1332,13 @@ export class AgentAccess {
       : { text: said, done: { words: `Brought the skill ${quote(nm)} up to date.`, note: rel, undo: { kind: 'note-edited', path: rel, before, after: text } } };
   }
 
+  /** Whether this call's agent may see a vault file (a picture put into a PDF or design): Private notes never. */
+  private mayShow(rel: string): boolean {
+    if (isPrivatePath(rel)) return false;
+    const gate = callAgent.getStore()?.gate;
+    return !gate || gate.sees(rel);
+  }
+
   private async designDocument(rec: Caller, a: Record<string, unknown>): Promise<{ text: string; done?: Done }> {
     const files = this.host.files;
     const design = this.host.design;
@@ -1330,6 +1349,8 @@ export class AgentAccess {
     const title = this.host.index.get(rel)?.title ?? titleOf(rel);
     const { level, brand } = await this.noteBrand(rel, body);
     const url = (r: string) => {
+      // A picture or logo the agent may not see is left out of the design (its pages go to the AI that judges them).
+      if (!this.mayShow(r)) return '';
       try {
         return pathToFileURL(files.absolute(r)).href;
       } catch {
@@ -1398,7 +1419,8 @@ export class AgentAccess {
     const all = this.host.fileCatalogue ? await this.host.fileCatalogue() : [];
     const scored: { f: FileFound; score: number; at: number }[] = [];
     for (const f of all) {
-      if (isPrivatePath(f.path) || (gate && !gate.sees(f.record ?? f.path))) continue;
+      // The file's own level counts as well as its note's (a Health letter kept with an Open note stays hidden).
+      if (isPrivatePath(f.path) || (gate && (!gate.sees(f.path) || (!!f.record && !gate.sees(f.record))))) continue;
       const named = `${f.name} ${f.title}`.toLowerCase();
       const hay = `${named} ${f.summary ?? ''} ${f.what} ${f.source?.from ?? ''} ${f.ref?.path ?? ''} ${f.folder} ${f.record ? titleOf(f.record) : ''}`.toLowerCase();
       if (!words.every((w) => hay.includes(w))) continue;
@@ -1964,7 +1986,7 @@ export class AgentAccess {
         if (!this.host.calendar) throw new Error('No calendar is connected to Ironleaf.');
         const c = await this.host.calendar();
         if (!c.connected) return { text: json({ connected: false, why: CALENDAR_WHY[c.reason] ?? c.reason }) };
-        return { text: json({ date: c.date, timeZone: c.timeZone, events: c.events.slice(0, 40).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: e.allDay || undefined, where: e.location || undefined, link: e.meetingLink || undefined })), ...(c.error ? { note: c.error } : {}) }) };
+        return { text: json({ date: c.date, timeZone: c.timeZone, events: c.events.slice(0, 40).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: e.allDay || undefined, where: e.location || undefined, link: e.meetingLink || undefined, who: e.attendees?.length ? e.attendees.slice(0, 12) : undefined, calendar: e.calendar || undefined })), ...(c.error ? { note: c.error } : {}) }) };
       }
       case 'reminder_set': {
         // The side chat's own set_reminder (src/main/agent.ts), writing through this call's gate: one meaning of "remind

@@ -54,7 +54,12 @@ function replaceWorker(): Plugin {
 const STRIPPED = { comments: { legal: false, annotation: false, jsdoc: false } } as const;
 
 export default defineConfig({
-  main: { plugins: [replaceWorker()], build: { minify: true, rollupOptions: { output: STRIPPED } } },
+  main: {
+    plugins: [replaceWorker()],
+    // Outlook and Google app IDs for a release build (src/main/connect/config.ts); empty in a plain build.
+    define: { __NV_CONNECT_APPS__: JSON.stringify(process.env.NV_CONNECT_APPS ?? '') },
+    build: { minify: true, rollupOptions: { output: STRIPPED } },
+  },
   preload: {
     // A sandboxed preload can't load modules from node_modules, so bundle everything.
     build: { externalizeDeps: false, minify: true, rollupOptions: { output: STRIPPED } },

@@ -624,3 +624,20 @@ test('F10: a OneNote web archive (.mht) becomes a note with its pictures; .one i
   assert.ok(existsSync(path.join(vault, 'mht10', 'Trip_files', 'map.png')));
   assert.ok(s.skipped.some((x) => /Notebook\.one/.test(x.rel) && /\.mht/.test(x.why)), `one said: ${JSON.stringify(s.skipped)}`);
 });
+
+test('a zip whose sizes lie can’t fill the disk: unpacking stops at the size it said, and the part file goes', async () => {
+  const d = path.join(work, 'zip-bomb');
+  mkdirSync(d, { recursive: true });
+  const zip = path.join(d, 'bomb.zip');
+  // Two megabytes of zeros, packed small, then the list edited to say the file is 100 bytes.
+  await Z.writeZip(zip, [{ name: 'ok.md', data: Buffer.from('# Fine\n') }, { name: 'big.txt', data: Buffer.alloc(2 * 1024 * 1024) }]);
+  const bytes = readFileSync(zip);
+  let at = -1;
+  for (let i = bytes.length - 46; i >= 0; i--) if (bytes.readUInt32LE(i) === 0x02014b50 && bytes.subarray(i + 46, i + 46 + bytes.readUInt16LE(i + 28)).toString() === 'big.txt') { at = i; break; }
+  assert.ok(at >= 0);
+  bytes.writeUInt32LE(100, at + 24);
+  writeFileSync(zip, bytes);
+  const out = path.join(d, 'out');
+  await assert.rejects(() => Z.extractZip(zip, out, { maxBytes: 10_000 }), /damaged|room/);
+  assert.ok(!existsSync(path.join(out, 'big.txt')), 'the part written is taken away');
+});

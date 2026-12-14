@@ -197,10 +197,29 @@ export class Vault extends EventEmitter {
   /** Makes sure the real (symlink-resolved) parent folder is still inside the vault. */
   private async ensureParent(abs: string): Promise<void> {
     const dir = path.dirname(abs);
+    const outside = (real: string) => {
+      const inside = path.relative(this.root, unwin(real));
+      return inside.startsWith('..') || path.isAbsolute(inside);
+    };
+    // The nearest folder already there is checked first: a linked folder must not get new folders made through it,
+    // outside the vault, before the check below refuses the write.
+    let near = dir;
+    for (;;) {
+      const real = await fsp.realpath(near).catch((err: NodeJS.ErrnoException) => {
+        if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') return null;
+        throw err;
+      });
+      if (real !== null) {
+        if (outside(real)) throw new Error('Path is outside the vault.');
+        break;
+      }
+      const up = path.dirname(near);
+      if (up === near) break;
+      near = up;
+    }
     await fsp.mkdir(dir, { recursive: true });
     const realDir = await fsp.realpath(dir);
-    const inside = path.relative(this.root, unwin(realDir));
-    if (inside.startsWith('..') || path.isAbsolute(inside)) throw new Error('Path is outside the vault.');
+    if (outside(realDir)) throw new Error('Path is outside the vault.');
   }
 
   /** Makes sure the real (symlink-resolved) path itself is still inside the vault (a move's source may sit behind

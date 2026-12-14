@@ -62,3 +62,17 @@ test('opening sweeps stale crash temps but never a fresh one or a nested vaultâ€
   assert.ok(existsSync(path.join(vault, 'Live.md.fresh.nvtmp')), 'a fresh temp stays');
   assert.ok(existsSync(path.join(vault, 'Inner', 'Inner.md.old.nvtmp')), 'a nested vault is untouched');
 });
+
+test('a folder linked to somewhere outside the vault: writing under it makes nothing out there', { skip: process.platform === 'win32' }, async () => {
+  const vault = path.join(work, 'linked-vault');
+  const outside = path.join(work, 'linked-outside');
+  mkdirSync(vault, { recursive: true });
+  mkdirSync(outside, { recursive: true });
+  symlinkSync(outside, path.join(vault, 'Linked'), 'dir');
+  const v = await M.Vault.open(vault);
+  await assert.rejects(() => v.writeText('Linked/New folder/Deep/Note.md', 'words'), /outside the vault/);
+  assert.ok(!existsSync(path.join(outside, 'New folder')), 'no folder made outside the vault');
+  // An ordinary new folder inside the vault is still made.
+  await v.writeText('Inside/New/Note.md', 'words');
+  assert.ok(existsSync(path.join(vault, 'Inside', 'New', 'Note.md')));
+});

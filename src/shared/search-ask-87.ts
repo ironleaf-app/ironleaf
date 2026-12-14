@@ -2,6 +2,7 @@
 // counts per kind and filters; the helper's answers with their sources. Pure, so tests/search-ask-87.test.mjs proves
 // them without the window or a model.
 
+import { getReadyPrompt } from './client-practice';
 import type { ChatChanges, SearchHit } from './types';
 import type { TodayData } from './today';
 import type { CalendarToday } from './calendar';
@@ -225,6 +226,8 @@ export function citeAnswer(html: string, titles: string[]): string {
  *  enough to read whole in a chip (8.7 w2c round 2: the mock-up's chips are never clipped mid-sentence). */
 export const ASK_SETUP = 'Set up my projects from a folder…';
 export function suggestQuestions({ title, type, hasProjects }: { title?: string; type?: string; hasProjects: boolean }): string[] {
+  // A client's page (4.0 client practice kit): the questions an accountant asks before a meeting or a call.
+  if (type === 'client' && title) return [getReadyPrompt(title), 'What documents are still to come?', 'What’s due next for them?', 'Write the document request'];
   if (type === 'project' && title) return [`Where is “${title}” up to?`, 'What’s at risk here?', 'Catch this project up', 'Write a progress report'];
   if (title) return [`Summarise “${title}”`, 'What’s open here?', 'What’s still unanswered?', 'Link this note up'];
   if (hasProjects) return ['What needs my attention?', 'Due in the next two weeks?', 'Catch up all my projects', 'What have I decided lately?'];

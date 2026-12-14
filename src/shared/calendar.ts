@@ -28,6 +28,8 @@ export interface CalendarEvent {
   calendarId?: string;
   /** When the event last changed (8.9): a time with its offset, for last change wins. Missing means unknown. */
   updated?: string;
+  /** Who is invited (4.0, Outlook and Google): their names, or their addresses when no name is given. */
+  attendees?: string[];
 }
 
 export type CalendarToday = { connected: false; reason: CalendarReason } | { connected: true; date: string; timeZone: string; updated: string; events: CalendarEvent[]; total: number; error?: string };
@@ -60,6 +62,8 @@ const webLink = (v: unknown) => {
   const s = text(v, 2000);
   return /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
 };
+/** An event's invitees checked: words only, at most 30, each at most 120 characters, no repeats. */
+const attendeesOf = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.map((x) => text(x, 120)).filter(Boolean))].slice(0, 30) : []);
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const isMoment = (s: string) => isDay(s) || (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s) && !Number.isNaN(Date.parse(s)));
 
@@ -97,6 +101,7 @@ export function cleanCalendar(raw: unknown, limit = MAX_TODAY_EVENTS): CalendarT
       ...(x.free === true ? { free: true } : {}),
       ...(text(x.calendarId, 200) ? { calendarId: text(x.calendarId, 200) } : {}),
       ...(isMoment(updated) ? { updated } : {}),
+      ...(attendeesOf(x.attendees).length ? { attendees: attendeesOf(x.attendees) } : {}),
     });
   }
   return { connected: true, date, timeZone: text(r.timeZone, 80), updated: text(r.updated, 40), events: sortEvents(events).slice(0, limit), total: events.length, ...(text(r.error) ? { error: text(r.error) } : {}) };
@@ -153,7 +158,7 @@ export function eventNow(e: CalendarEvent, now: number): 'past' | 'now' | 'later
 /** The meeting note an event becomes (the Meeting type's own fields): its title (the event and the day), its date and
  *  time, where it is, and the event it came from, so Today links the two. People are left for the person to add. The
  *  calendar it came from rides along when known (8.9), so the note stays in step with the right calendar. */
-export function meetingNoteFor(e: CalendarEvent, day: string, calendarId?: string): { title: string; values: Record<string, string> } {
+export function meetingNoteFor(e: CalendarEvent, day: string, calendarId?: string): { title: string; values: Record<string, string | string[]> } {
   const [y, m, d] = day.split('-').map(Number);
   const words = `${d} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${y}`;
   const title = `${cleanFileName(e.title, 'Meeting', 80)} ${words}`;
@@ -166,6 +171,8 @@ export function meetingNoteFor(e: CalendarEvent, day: string, calendarId?: strin
   }
   if (e.location) values.location = e.location;
   if (e.meetingLink) values['meeting-link'] = e.meetingLink;
+  // Who is invited (4.0): the meeting's own "who is in it" field, as the meeting page edits it.
+  if (e.attendees?.length) return { title, values: { ...values, attendees: e.attendees.slice(0, 30) } };
   return { title, values };
 }
 

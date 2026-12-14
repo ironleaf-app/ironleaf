@@ -35,6 +35,9 @@ export interface FileMeta {
   size: number;
   mtime: number;
   chunks: { h: string; n: number }[];
+  /** The SHA-256 of the version this change replaced (null: a new file), so an old change sent again is noticed.
+   *  Missing from changes made by older versions. */
+  prev?: string | null;
   by: string;
   author?: string;
 }
@@ -45,6 +48,8 @@ export interface DeleteMeta {
   deleted: true;
   /** Set when the delete is half of a rename. */
   to?: string;
+  /** The SHA-256 of the version deleted (as for a file's `prev`). */
+  prev?: string | null;
   by: string;
   author?: string;
 }

@@ -60,3 +60,22 @@ test('the side chat’s web tools, through the host', async () => {
   // One-voice pass: the system prompt says plainly to search with web_search then read with web_read.
   assert.match(M.agentSystem(null, 'today', null, []), /when web_search and web_read are among your tools, search, read the page that matters/);
 });
+
+test('a file an agent asks for from the web (asset_add): only the open web, at every redirect, and never too big', async () => {
+  const { readFileSync } = await import('node:fs');
+  // The app's download goes through the checked fetch, never a plain fetch that follows redirects anywhere.
+  const app = readFileSync(path.join(root, 'src/main/app.ts'), 'utf8');
+  const download = app.slice(app.indexOf('    download: async (url, name) => {'), app.indexOf('    download: async (url, name) => {') + 2000);
+  assert.match(download, /webDownload\(/);
+  assert.doesNotMatch(download, /\bfetch\(/);
+  const body = (bytes) => new Response(bytes, { status: 200, headers: { 'content-type': 'image/png' } });
+  const got = await M.webDownload('https://files.example/logo.png', { timeoutMs: 5000, headers: {}, maxBytes: 1000, lookup: openWeb, fetchImpl: async () => body(new Uint8Array([1, 2, 3])) });
+  assert.equal(got.data.length, 3);
+  assert.equal(got.type, 'image/png');
+  const to = (where) => async () => new Response(null, { status: 302, headers: { location: where } });
+  for (const where of ['http://127.0.0.1:8080/admin', 'http://169.254.169.254/latest/meta-data/', 'http://[::ffff:127.0.0.1]/', 'http://10.1.2.3/']) {
+    await assert.rejects(() => M.webDownload('https://files.example/logo.png', { timeoutMs: 5000, headers: {}, maxBytes: 1000, lookup: openWeb, fetchImpl: to(where) }), /open web|this PC|local network/, where);
+  }
+  await assert.rejects(() => M.webDownload('https://inside.example/x', { timeoutMs: 5000, headers: {}, maxBytes: 1000, lookup: async () => ['192.168.1.20'], fetchImpl: async () => body(new Uint8Array([1])) }), /open web/, 'a name that leads to a local address');
+  await assert.rejects(() => M.webDownload('https://files.example/big.bin', { timeoutMs: 5000, headers: {}, maxBytes: 4, lookup: openWeb, fetchImpl: async () => body(new Uint8Array(10)) }), /larger than/);
+});

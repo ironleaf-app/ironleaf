@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { liveRoom, LiveCipher } from './biz-live-crypto';
 import { LiveDocument } from './biz-live-document';
@@ -19,6 +20,7 @@ export interface LiveSessionOptions {
 
 const digest = (text: string) => sha256hex(Buffer.from(text));
 const record = (raw: unknown) => raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+const CHALLENGE = /^[A-Za-z0-9_-]{22}$/;
 const decode = (raw: unknown) => typeof raw === 'string' && raw.length < LIVE_FRAME_BYTES && /^[A-Za-z0-9_-]*$/.test(raw) ? Buffer.from(raw, 'base64url') : null;
 
 /** Transport-independent joining and repair. The relay gives every connection a fresh ID and an ordered roster. */
@@ -30,6 +32,9 @@ export class LiveSession {
   private cipher: LiveCipher | null = null;
   private sender = '';
   private owner = '';
+  /** Fresh on every connection: a joiner takes only the full copy that answers its own request, so a relay can't
+   *  replay a full copy from an earlier session (the packets' sealing binds room, sender and sequence, not the session). */
+  private challenge = '';
   private sendFrame: ((frame: string) => void) | null = null;
   private joining = true;
   private viewer = false;
@@ -158,6 +163,7 @@ export class LiveSession {
 
   connect(send: (frame: string) => void): void {
     this.sendFrame = send;
+    this.challenge = randomBytes(16).toString('base64url');
   }
 
   disconnect(): void {
@@ -165,6 +171,7 @@ export class LiveSession {
     this.cipher = null;
     this.sender = '';
     this.owner = '';
+    this.challenge = '';
     this.peers.clear();
     this.presence.clear();
     this.joining = true;
@@ -182,12 +189,12 @@ export class LiveSession {
     if (Buffer.byteLength(frame) <= LIVE_FRAME_BYTES) this.sendFrame(frame);
   }
 
-  private write(update: Uint8Array, to?: string, full = false): void {
+  private write(update: Uint8Array, to?: string, full = false, echo?: string): void {
     if (this.readonly || !this.o.writable()) return;
     if (update.length === 2 && update[0] === 0 && update[1] === 0 && !to && !full) return;
     const packed = update.length > 32_768;
     const bytes = packed ? deflateRawSync(update, { level: 1 }) : Buffer.from(update);
-    this.send('write', { root: this.document.root, to, packed, full, authors: [...this.contributors], update: bytes.toString('base64url') });
+    this.send('write', { root: this.document.root, to, packed, full, echo, authors: [...this.contributors], update: bytes.toString('base64url') });
   }
 
   pulsePresence(): void {
@@ -198,7 +205,7 @@ export class LiveSession {
 
   pulse(): void {
     this.pulsePresence();
-    this.send('request', { root: this.joining ? '' : this.document.root, vector: !this.joining && this.opened ? Buffer.from(this.document.vector()).toString('base64url') : '' });
+    this.send('request', { root: this.joining ? '' : this.document.root, vector: !this.joining && this.opened ? Buffer.from(this.document.vector()).toString('base64url') : '', ...(this.joining ? { challenge: this.challenge } : {}) });
   }
 
   private roster(value: Record<string, unknown>): void {
@@ -257,7 +264,8 @@ export class LiveSession {
         if (!this.opened || this.joining || (!m.root && this.owner !== this.sender)) return;
         const vector = m.root === this.document.root && m.vector ? decode(m.vector) : null;
         if (m.root && m.root !== this.document.root) return;
-        this.write(this.document.update(vector ?? undefined), packet.sender, !vector);
+        const echo = typeof m.challenge === 'string' && CHALLENGE.test(m.challenge) ? m.challenge : undefined;
+        this.write(this.document.update(vector ?? undefined), packet.sender, !vector, echo);
       } else {
         if (m.to !== undefined && m.to !== this.sender) return;
         if (typeof m.root !== 'string' || !LIVE_ROOM.test(m.root)) return;
@@ -266,7 +274,8 @@ export class LiveSession {
         const update = m.packed === true ? inflateRawSync(bytes, { maxOutputLength: 16 * 1024 * 1024 }) : bytes;
         this.applyingAuthors = Array.isArray(m.authors) ? m.authors.slice(0, 8).flatMap((name) => typeof name === 'string' ? [name.slice(0, 80)] : []) : [];
         if (this.joining) {
-          if (packet.sender !== this.owner || m.full !== true) return;
+          // Only the first writer's answer to this connection's own request (never a broadcast or an old answer).
+          if (packet.sender !== this.owner || m.full !== true || m.to !== this.sender || !this.challenge || m.echo !== this.challenge) return;
           this.join(m.root, update);
         } else if (m.root === this.document.root) this.document.apply(update);
       }

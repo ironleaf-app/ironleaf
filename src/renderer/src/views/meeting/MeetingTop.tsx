@@ -18,6 +18,7 @@ import { RecordScope } from '../../components/RecordScope';
 import { PersonLink } from '../../components/LinkParts';
 import { openPersonByName } from '../../state/peek';
 import * as A from '../../state/actions';
+import { calendarName, connectedOf, putOnCalendar, useConnections } from '../../state/connections';
 import '../../styles/people-meetings.css';
 
 function useNoteText(path: string): string {
@@ -54,6 +55,8 @@ export function MeetingTop({ path, canEdit }: { path: string; canEdit: boolean; 
   const wantPrep = isMeeting && phase === 'before' && (meeting?.people.length ?? 0) > 0;
   const { data: prep, refreshing: prepRefreshing } = useWork<PrepPack>('meetings', 'prep', [path], wantPrep);
   const autoTitle = useAutoTitleUndo(path);
+  // 4.0: a meeting made in Ironleaf onto the person's Outlook or Google calendar (once on, the same button changes it).
+  const calendars = connectedOf(useConnections());
   const editor = useMemo(() => ({ path, canEdit, known: { people: [], tags: [] as string[] }, edit: async () => false }), [path, canEdit]);
   if (!isMeeting || !meeting) return null;
   const counts = meetingActionCounts(meeting);
@@ -131,6 +134,15 @@ export function MeetingTop({ path, canEdit }: { path: string; canEdit: boolean; 
             </span>
           )}
         </EditorContext.Provider>
+        {canEdit && meeting.dated &&
+          calendars.map((c) => {
+            const on = meeting.calendarId.startsWith(c.provider === 'microsoft' ? 'outlook:' : 'google:') && !!meeting.calendarEvent;
+            return (
+              <button key={c.provider} type="button" className="button small mt-cal" title={on ? `Change the event on your ${calendarName(c)} calendar to match this meeting` : `Put this meeting on your ${calendarName(c)} calendar`} onClick={() => void putOnCalendar({ provider: c.provider, kind: 'meeting', path })}>
+                <Icon name="calendar" size={12} /> {on ? `Update on ${calendarName(c)}` : `Put on ${calendarName(c)}`}
+              </button>
+            );
+          })}
       </div>
       {phase === 'before' && wantPrep && (prep || prepRefreshing) && (
         <div className="mt-prep-box">

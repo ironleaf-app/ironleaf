@@ -298,6 +298,9 @@ export async function extractZip(file: string, dir: string, o: { maxBytes?: numb
   const skipped: { rel: string; why: string }[] = [];
   const fh = await fsp.open(file, 'r');
   let done = 0;
+  // What is really written, counted as it streams: the sizes in the zip's list are only its word, and a packed file
+  // can unpack to far more than it says (a zip bomb). Past its own size, or past maxBytes in all, it stops.
+  let written = 0;
   try {
     for (const it of items) {
       const rel = safeEntryName(it.name);
@@ -327,16 +330,26 @@ export async function extractZip(file: string, dir: string, o: { maxBytes?: numb
       const start = it.offset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
       await fsp.mkdir(nodePath.dirname(abs), { recursive: true });
       let crc = 0;
+      let entry = 0;
       const check = new Transform({
         transform(chunk: Buffer, _e, cb) {
+          entry += chunk.length;
+          written += chunk.length;
+          if (entry > it.usize) return cb(new Error(`That zip file is damaged: ${rel} is bigger than the zip says.`));
+          if (o.maxBytes !== undefined && written > o.maxBytes) return cb(new Error('There isn’t room on this PC to unpack that zip file.'));
           crc = crc32(chunk, crc);
           done += chunk.length;
           cb(null, chunk);
         },
       });
       const src = it.csize ? createReadStream(file, { start, end: start + it.csize - 1 }) : Readable.from([]);
-      if (it.method === 8) await pipeline(src, createInflateRaw(), check, createWriteStream(abs));
-      else await pipeline(src, check, createWriteStream(abs));
+      try {
+        if (it.method === 8) await pipeline(src, createInflateRaw(), check, createWriteStream(abs));
+        else await pipeline(src, check, createWriteStream(abs));
+      } catch (err) {
+        await fsp.rm(abs, { force: true }).catch(() => {});
+        throw err;
+      }
       if (crc >>> 0 !== it.crc >>> 0) {
         await fsp.rm(abs, { force: true });
         throw new Error(`That zip file is damaged: ${rel} didn’t unpack as it was packed.`);

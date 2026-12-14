@@ -378,7 +378,8 @@ export function PublishDialog({ siteId, source: initialSource, onClose }: { site
                 {w}
               </p>
             ))}
-            <div className="publish-frame-wrap">{preview && <iframe title="The site’s preview" src={preview.url} className="publish-frame" />}</div>
+            {/* Sandboxed so the site's pages can never reach the app; popups stay on so its web links still open outside. */}
+            <div className="publish-frame-wrap">{preview && <iframe title="The site’s preview" src={preview.url} className="publish-frame" sandbox="allow-scripts allow-popups" />}</div>
             <div className="publish-foot">
               <button type="button" className="button" onClick={() => changeStep('what')}>
                 Back

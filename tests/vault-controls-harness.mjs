@@ -1127,6 +1127,10 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   // read citations:files; unhandled channels resolve undefined here, which threw in the page. Nothing set up in the harness.
   on('calendar:range', () => ({ connected: false, reason: 'not-set-up', events: [] }));
   on('citations:files', () => []);
+  // 4.0 (r40-kit): whether a note may be edited here (iteams:can-edit, src/main/app.ts mayEditTeamPath). The harness has no
+  // team or shared space, so every note is editable, as in a fresh vault; unhandled it resolved undefined and every note
+  // page said it was in a read-only shared space.
+  on('iteams:can-edit', () => true);
   // 3.1 (10 Dec 2026): a person's page lists the comments that name them (comments:mentions, src/main/waveA.ts);
   // unhandled it resolved undefined and the page fell over reading its length. No comments in the harness.
   on('comments:mentions', () => []);
@@ -1615,7 +1619,9 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
 // and the shared *-api.ts files, so the page stub routes exactly like the app.
 export function channelMap() {
   const map = new Map();
-  const files = [{ f: 'src/preload/index.ts', prefix: '' }, ...readdirSync(path.join(root, 'src', 'shared')).filter((f) => f.endsWith('-api.ts')).map((f) => ({ f: `src/shared/${f}`, prefix: apiName(`src/shared/${f}`) }))];
+  // window.nv.teams comes from src/main/teams/window-api.ts (4.0, r40-kit): unread, teams.canEdit was no channel, so
+  // it resolved undefined and every note page said it sat in a read-only shared space.
+  const files = [{ f: 'src/preload/index.ts', prefix: '' }, { f: 'src/main/teams/window-api.ts', prefix: 'teams' }, ...readdirSync(path.join(root, 'src', 'shared')).filter((f) => f.endsWith('-api.ts')).map((f) => ({ f: `src/shared/${f}`, prefix: apiName(`src/shared/${f}`) }))];
   for (const { f, prefix } of files) {
     const src = readFileSync(path.join(root, f), 'utf8').replace(/=>\n(\s+)(?:flagUnlockNeeded\()?invoke/g, '=> $1invoke');
     const lines = src.split('\n');

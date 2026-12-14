@@ -99,6 +99,8 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'assets-page', group: 'organise', title: 'Files and assets', words: 'Logos, pictures and files, kept once and reused.', target: cmd('assets') },
   { id: 'starters', group: 'organise', title: 'Starter templates', words: 'A CRM, habits, reading and seven more, each in one click.', target: cmd('starter-template') },
   { id: 'business-setups', group: 'organise', title: 'Set up for a business', words: 'Start with ready-made folders, templates, boards and checklists for nine kinds of business, with one Undo after.', target: cmd('business-setup') },
+  { id: 'client-practice', group: 'organise', title: 'Run an accounting practice', words: 'A page for each client with entities, BAS cycle, the ATO’s 2026-27 deadlines, the documents you’re waiting on and a polite request to copy. The assistant gets you ready for each client.', target: cmd('open-clients') },
+  { id: 'client-get-ready', group: 'organise', title: 'Get ready for a client', words: 'The assistant sums up a client before a meeting or call: their page, open items, documents still to come, recent meetings and next deadlines.', target: cmd('get-ready-client') },
   { id: 'start-team', group: 'organise', title: 'Work as a team', words: 'Invite people by email, share encrypted spaces next to your own notes, and edit the same note together.', target: cmd('start-team') },
   { id: 'join-team', group: 'organise', title: 'Join a team', words: 'Paste the invite link a colleague sent you and the spaces they share appear beside your notes.', target: cmd('join-team') },
   { id: 'weekly-tidy', group: 'organise', title: 'Weekly tidy', words: 'One tidy list a week. Duplicates merged, broken links fixed, empty notes binned, each with Undo.', target: cmd('weekly-tidy') },
@@ -156,6 +158,8 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'quick', group: 'capture', title: 'Quick capture', words: 'A note from anywhere, filed later from the Inbox.', target: cmd('quick-capture') },
   { id: 'capture-to', group: 'capture', title: 'Capture to a project', words: 'Straight into a project’s log, the Inbox or a note.', target: cmd('capture-to') },
   { id: 'inbox-page', group: 'capture', title: 'Inbox', words: 'Captures waiting to be filed, each in one click.', target: cmd('inbox') },
+  // 4.0: Outlook mail into a client's folder, as an email note with its attachments.
+  { id: 'mail-to-file', group: 'capture', title: 'An email into a client’s file', words: 'Find an Outlook email and save it, attachments too, in the client’s folder.', target: cmd('mail-to-file') },
   { id: 'dictate', group: 'capture', title: 'Dictation', words: 'Speak and the words land where the cursor is.', target: cmd('dictate') },
   { id: 'read-aloud', group: 'capture', title: 'Read aloud', words: 'A note, or the words you select, read out in a natural voice (or this PC’s own).', target: cmd('read-aloud') },
   /* wave C */

@@ -238,6 +238,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // Week, month and year notes (3.1, 9 Dec 2026; components/PeriodNotesSettings.tsx).
   { section: 'home', title: 'Week notes', hint: 'Where each week’s note goes, its name and what it starts with.', words: 'weekly note week plan periodic folder format template' },
   { section: 'home', title: 'Month notes', hint: 'Where each month’s note goes, its name and what it starts with.', words: 'monthly note month plan periodic folder format template' },
+  { section: 'home', title: 'Microsoft 365 / Outlook', hint: 'Sign in to see your Outlook calendar on Today, put tasks and meetings on it, keep To Do in step and file emails.', words: 'microsoft 365 office outlook exchange calendar sign in connect account graph to do todo tasks email mail client file meetings two way sync entra azure client id' },
+  { section: 'home', title: 'Google Calendar', hint: 'Sign in with Google to see your calendar on Today and put tasks and meetings on it.', words: 'google calendar gmail workspace sign in connect account events meetings tasks two way sync client id' },
   { section: 'home', title: 'Calendar links', hint: 'Add a calendar’s iCal link or an .ics file: its events show on Today.', words: 'calendar ics ical webcal google outlook icloud events meetings subscribe link feed' },
   { section: 'home', title: 'CalDAV calendars', hint: 'Show a calendar account’s calendars (iCloud, Fastmail, Nextcloud) on Today, read only.', words: 'caldav calendar account icloud fastmail nextcloud radicale app password server events meetings' },
   { section: 'home', title: 'Year notes', hint: 'Where each year’s note goes, its name and what it starts with.', words: 'yearly note year annual plan periodic folder format template' },

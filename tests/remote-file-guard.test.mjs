@@ -51,6 +51,24 @@ test('the page shows a placeholder for a remote picture, never an <img> that wou
   assert.match(R.renderMarkdown('![cat](pics/cat.png)'), /<img src="file:\/\/\/V\/pics\/cat.png"/);
 });
 
+test('an answer never fetches a web picture: it shows as a link to open instead; notes draw it as before', () => {
+  for (const src of ['https://evil.example/p.png?d=client%20data', 'HTTP://evil.example/p.png', 'https://evil.example/a"b.png']) {
+    const html = R.renderMarkdown(`Here ![the chart](${src}) after`, { remoteImages: false });
+    assert.equal(/<img/i.test(html), false, `${src}: ${html}`);
+    assert.match(html, /<a href="[^"]+" class="external-link" target="_blank" rel="noopener noreferrer">the chart<\/a>/, html);
+  }
+  assert.match(R.renderMarkdown('![](https://evil.example/p.png)', { remoteImages: false }), />https:\/\/evil\.example\/p\.png<\/a>/, 'no words: the address is the link');
+  // Pictures that are not fetched from the web are still drawn in an answer.
+  assert.match(R.renderMarkdown('![cat](pics/cat.png)', { remoteImages: false }), /<img src="file:\/\/\/V\/pics\/cat.png"/);
+  assert.match(R.renderMarkdown('![dot](data:image/png;base64,AAAA)', { remoteImages: false }), /<img src="data:image\/png;base64,AAAA"/);
+  // A note keeps its web pictures.
+  assert.match(R.renderMarkdown('![the chart](https://example.invalid/c.png)'), /<img src="https:\/\/example\.invalid\/c\.png" alt="the chart">/);
+  // The chat's answers ask for it, plain and cited.
+  assert.match(readFileSync(path.join(root, 'src/renderer/src/panels/ChatPanel.tsx'), 'utf8'), /renderMarkdown\(shown, \{ remoteImages: false \}\)/);
+  assert.match(readFileSync(path.join(root, 'src/renderer/src/lib/citedAnswer.ts'), 'utf8'), /renderMarkdown\(text, \{ remoteImages: false \}\)/);
+  assert.match(readFileSync(path.join(root, 'src/renderer/src/components/SearchView.tsx'), 'utf8'), /renderMarkdown\(text, \{ remoteImages: false \}\)/, 'and the search helper’s answer');
+});
+
 test('Live Preview draws the placeholder too, before any address is made from the source', () => {
   const src = readFileSync(path.join(root, 'src/renderer/src/editor/live-preview.ts'), 'utf8');
   const image = src.slice(src.indexOf("case 'Image': {"), src.indexOf("case 'Wikilink': {"));

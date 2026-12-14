@@ -161,6 +161,10 @@ export function pageUrlFor(rel: string, taken: Set<string>): string {
 }
 
 const esc = (s: unknown): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** A written address as it reads after esc() and percent-decoding, then made safe for a quoted attribute again:
+ *  decoding can bring back quotes and brackets, so escaping has to come last. */
+const unesc = (s: string): string => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const attr = (s: string): string => esc(s).replace(/'/g, '&#39;');
 const decodeSafe = (s: string): string => {
   try {
     return decodeURIComponent(s);
@@ -308,21 +312,21 @@ function inline(src: string): string {
   t = t.replace(/(^|[^$\w])\$([^$\s][^$\n]*?)\$(?!\w)/g, (_, p: string, m: string) => `${p}${hold(`<span class="math">${m}</span>`)}`);
   t = t.replace(/&lt;(https?:\/\/[^\s&]+)&gt;/g, (_, u: string) => hold(`<a href="${u}">${u}</a>`));
   t = t.replace(/!\[([^\]\n]*)\]\(([^)\s]+)\)/g, (_, alt: string, u: string) => {
-    const url = decodeSafe(u);
+    const url = decodeSafe(unesc(u));
     // A pasted-in picture stays in place when small; a large one would bloat the page, so its words stay instead.
     if (/^data:image\//i.test(url) && (!DATA_IMG.test(url) || url.length > 400000)) return alt.replace(/\|\d+(x\d+)?$/, '');
     if (!url || (UNSAFE_SCHEME.test(url) && !EXTERNAL.test(url) && !/^data:image\//i.test(url))) return alt.replace(/\|\d+(x\d+)?$/, '');
     const size = /\|(\d+)(?:x(\d+))?$/.exec(alt);
     const words = alt.replace(/\|\d+(x\d+)?$/, '');
     const dims = size ? ` width="${size[1]}"${size[2] ? ` height="${size[2]}"` : ''}` : '';
-    return hold(`<img src="${url}" alt="${words}"${dims}>`);
+    return hold(`<img src="${attr(url)}" alt="${words}"${dims}>`);
   });
   t = t.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_, label: string, u: string) => {
-    const url = decodeSafe(u);
+    const url = decodeSafe(unesc(u));
     if (url.startsWith('#')) return hold(`<a href="#${slug(decodeSafe(url.slice(1)))}">${label}</a>`);
-    if (EXTERNAL.test(url)) return hold(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label || url}</a>`);
+    if (EXTERNAL.test(url)) return hold(`<a href="${attr(url)}" target="_blank" rel="noopener noreferrer">${label || attr(url)}</a>`);
     if (UNSAFE_SCHEME.test(url) || /^data:/i.test(url)) return label;
-    return hold(`<a href="${url}">${label}</a>`);
+    return hold(`<a href="${attr(url)}">${label}</a>`);
   });
   // Bare addresses, after the written links (never inside them: those are held aside by now).
   t = t.replace(/(^|[\s(])(https?:\/\/[^\s\u0001<]+)/g, (_, p: string, u: string) => `${p}${hold(`<a href="${u}">${u.replace(/&amp;/g, '&')}</a>`)}`);

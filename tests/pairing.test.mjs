@@ -153,6 +153,31 @@ test('bringing it in again: up to date where only Evernote changed, yours kept, 
   assert.equal(summary.keptYours, 1);
 });
 
+test('a pairing record that arrived with the vault can’t send a write outside it', async () => {
+  const v = freshVault();
+  const enex = path.join(work, 'Escape.enex');
+  cpSync(path.join(fixtures, 'evernote', 'Recipes.enex'), enex);
+  const { summary } = await bring(v, enex);
+  const stateFile = path.join(v, '.neuralvault', 'pairs', `${summary.pairId}.json`);
+  const state = JSON.parse(readFileSync(stateFile, 'utf8'));
+  // Someone edits the record: one note now "lives" outside the vault, another inside the app's own folder.
+  const outside = path.join(work, `escape-${n}`);
+  mkdirSync(outside, { recursive: true });
+  writeFileSync(path.join(outside, 'Banana pancakes.md'), 'Not the vault’s.\n');
+  const ids = Object.keys(state.items);
+  const escRel = path.relative(v, path.join(outside, 'Banana pancakes.md')).split(path.sep).join('/');
+  state.items[ids[0]] = { ...state.items[ids[0]], rel: escRel, remote: 'x', local: 'y' };
+  state.items[ids[1]] = { ...state.items[ids[1]], rel: '.neuralvault/settings.md', remote: 'x', local: 'y' };
+  writeFileSync(stateFile, JSON.stringify(state));
+  // Bringing it in again (or undoing) writes nothing outside the vault or into the app's own folder.
+  await bring(v, enex);
+  assert.deepEqual(readdirSync(outside), ['Banana pancakes.md'], 'nothing new beside the outside file');
+  assert.equal(readFileSync(path.join(outside, 'Banana pancakes.md'), 'utf8'), 'Not the vault’s.\n');
+  assert.ok(!readdirSync(path.join(v, '.neuralvault')).some((f) => /\.md$/.test(f)), 'nothing written into the app’s own folder');
+  const after = JSON.parse(readFileSync(stateFile, 'utf8'));
+  for (const it of Object.values(after.items)) assert.ok(!it.rel.startsWith('..') && !it.rel.startsWith('.neuralvault/'), `kept inside: ${it.rel}`);
+});
+
 test('a file the person changed is kept and the source’s copy goes beside it', async () => {
   const v = freshVault();
   const enex = path.join(work, 'Pics.enex');

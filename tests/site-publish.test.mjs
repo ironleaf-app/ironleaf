@@ -17,6 +17,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-site-'));
 let S;
 let M;
+let F;
 before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const entry = path.join(work, 'entry.ts');
@@ -25,6 +26,8 @@ before(async () => {
   S = await import(pathToFileURL(path.join(work, 's.mjs')).href);
   await build({ input: path.join(root, 'src', 'main', 'site-publish.ts'), platform: 'node', output: { file: path.join(work, 'm.mjs'), format: 'esm' }, logLevel: 'silent', external: ['electron'] });
   M = await import(pathToFileURL(path.join(work, 'm.mjs')).href);
+  await build({ input: path.join(root, 'src', 'main', 'frame-files.ts'), platform: 'node', output: { file: path.join(work, 'f.mjs'), format: 'esm' }, logLevel: 'silent' });
+  F = await import(pathToFileURL(path.join(work, 'f.mjs')).href);
 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -363,7 +366,8 @@ test('publish writes the folder; re-publish updates and removes; unpublish in on
     const resolved = await t.call('site:resolve', saved.id);
     assert.equal(resolved.included.length, 2);
     const preview = await t.call('site:preview', saved.id);
-    assert.ok(preview.url.startsWith('file://') && preview.url.endsWith('baking/icing.html'), `the preview opens on the first page: ${preview.url}`);
+    assert.ok(preview.url.startsWith('nv-frame://local/') && preview.url.endsWith('baking/icing.html'), `the preview opens on the first page, at a frame address: ${preview.url}`);
+    assert.equal(await F.frameFile(preview.url, { whole: [M.sitePreviewRoot()], media: [], platform: process.platform }), path.join(preview.dir, 'baking', 'icing.html'), 'the frame is served the staged page');
     assert.ok(existsSync(path.join(preview.dir, 'index.html')), 'home staged a click away');
     assert.ok(existsSync(path.join(preview.dir, 'search.html')), 'the staged search page');
     const done = await t.call('site:publish', saved.id);
@@ -444,5 +448,50 @@ test('without the host app there are no host destinations, only the folder', asy
     assert.deepEqual(hosts.hosts, []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('encoded quotes and brackets in a picture or link address never break out of the attribute', () => {
+  const evil = '%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert%281%29%3E';
+  for (const md of [`![x](https://a.invalid/${evil})`, `[x](https://a.invalid/${evil})`, `[x](page/${evil})`, `![x](pic/${evil}.png)`]) {
+    const html = S.renderSiteBody(md);
+    assert.ok(!/<img src=x/i.test(html) && !/onerror=alert\(1\)>/i.test(html), `${md} -> ${html}`);
+    for (const attr of html.match(/(?:src|href)="[^"]*"/g) ?? []) assert.ok(!/[<>']/.test(attr), `${md} -> ${attr}`);
+    assert.equal((html.match(/<img/g) ?? []).length, md.startsWith('!') ? 1 : 0, html);
+  }
+  assert.equal(S.renderSiteBody("[x](https://a.invalid/%27%20onmouseover%3D%27alert(1))").includes("'"), false);
+  // Ordinary addresses come out as before.
+  assert.match(S.renderSiteBody('[a](https://ex.invalid/a?b=1&c=2)'), /<a href="https:\/\/ex\.invalid\/a\?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">a<\/a>/);
+  assert.match(S.renderSiteBody('![a](https://ex.invalid/my%20pic.png)'), /<img src="https:\/\/ex\.invalid\/my pic\.png" alt="a">/);
+  assert.match(S.renderSiteBody('[a](#Some%20heading)'), /<a href="#some-heading">a<\/a>/);
+});
+
+test('a frame is served only its staged folder, and pictures, fonts and stylesheets from the vault', async () => {
+  const stage = mkdtempSync(path.join(tmpdir(), 'nv-frame-stage-'));
+  const vault = mkdtempSync(path.join(tmpdir(), 'nv-frame-vault-'));
+  try {
+    put(path.join(stage, 'page.html'), '<p>Hi</p>');
+    put(path.join(vault, 'Pub', 'crest.png'), 'png');
+    put(path.join(vault, 'Pub', 'Body.woff2'), 'font');
+    put(path.join(vault, 'Diary.md'), 'private words');
+    const places = { whole: [stage], media: [vault], platform: process.platform };
+    const at = (abs) => F.toFrameUrl(pathToFileURL(abs).href);
+    assert.equal(F.toFrameUrl('file:///C:/Users/o/a%20b.png'), 'nv-frame://local/C:/Users/o/a%20b.png');
+    assert.equal(F.toFrameUrl('https://example.invalid/x.png'), 'https://example.invalid/x.png');
+    assert.equal(F.framePage('<img src="file:///V/a.png"> <a href="https://x.invalid/">x</a>'), '<img src="nv-frame://local/V/a.png"> <a href="https://x.invalid/">x</a>');
+    assert.equal(await F.frameFile(at(path.join(stage, 'page.html')), places), path.join(stage, 'page.html'));
+    assert.equal(await F.frameFile(at(path.join(vault, 'Pub', 'crest.png')), places), path.join(vault, 'Pub', 'crest.png'));
+    for (const no of [at(path.join(vault, 'Diary.md')), at('/etc/passwd'), `${at(stage)}/../${path.basename(vault)}/Diary.md`, 'nv-frame://elsewhere/x.png', 'file:///x.png', 'nv-frame://local/%2Fetc%2Fpasswd']) assert.equal(await F.frameFile(no, places), null, no);
+    const page = await F.frameResponse(at(path.join(stage, 'page.html')), places);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-type'), /^text\/html/);
+    assert.equal(page.headers.get('access-control-allow-origin'), null, 'a page is never readable across origins');
+    assert.equal(await page.text(), '<p>Hi</p>');
+    const font = await F.frameResponse(at(path.join(vault, 'Pub', 'Body.woff2')), places);
+    assert.equal(font.headers.get('access-control-allow-origin'), '*', 'fonts load in a sandboxed frame');
+    assert.equal((await F.frameResponse(at(path.join(vault, 'Diary.md')), places)).status, 404);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+    rmSync(vault, { recursive: true, force: true });
   }
 });

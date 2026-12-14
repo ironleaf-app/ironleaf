@@ -306,3 +306,39 @@ test('local team notices target the right account and ignore prose outside its s
   const edited = notes.map((note) => ({ ...note, text: note.text.replace('Draft the brief', 'Revise the brief') }));
   assert.equal(S.teamActivity(work, [mount], people, edited).notices[0].key, result.notices[0].key);
 });
+
+test('a join proof pinned but not used before the invite runs out gives the key to no one', async () => {
+  const cloud = directory();
+  const owner = cloud.makePerson('lead', 'owner');
+  const recipient = cloud.makePerson('reader');
+  await owner.core.refresh();
+  const id = (await owner.core.createVault('Workshop')).vaults[0].id;
+  const invite = (await owner.core.invite(recipient.email, 'member')).invites[0];
+  await recipient.core.join(invite.link);
+  // The owner's PC checks the proof, but the key can't be sent yet.
+  const addWraps = owner.api.addWraps;
+  owner.api.addWraps = async () => { throw new Error('offline'); };
+  await owner.core.refresh();
+  owner.api.addWraps = addWraps;
+  const row = cloud.vaults.get(id);
+  assert.equal(row.wraps.has(recipient.device), false);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 5 * 60_000;
+  try {
+    await owner.core.refresh();
+    assert.equal(row.wraps.has(recipient.device), false, 'the run-out join no longer vouches for the PC');
+  } finally {
+    Date.now = realNow;
+  }
+  await owner.core.refresh();
+  assert.equal(row.wraps.has(recipient.device), true, 'while it was still open it did');
+  // Once given the key through its join, the PC stays trusted after the invite runs out (a later new key reaches it).
+  row.wraps.delete(recipient.device);
+  Date.now = () => realNow() + 5 * 60_000;
+  try {
+    await owner.core.refresh();
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal(row.wraps.has(recipient.device), true);
+});
