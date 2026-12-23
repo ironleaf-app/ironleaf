@@ -13,6 +13,7 @@ import { bringFrom } from './components/FirstRun';
 import { PublishDialog } from './components/PublishDialog';
 import { DesignDialog } from './components/DesignDialog';
 import { RecordingPill } from './components/RecordingPill';
+import { CommunityStarToast } from './components/CommunityStarToast';
 import { DictationBar, PushToTalkListener } from './components/DictationBar';
 import { FocusTimer } from './components/tasks/FocusTimer';
 import { TaskDialogs } from './components/tasks/TaskDialogs';
@@ -780,6 +781,7 @@ export function App() {
         <PushToTalkListener />
         {/* 3.1: a focus timer on a task (components/tasks/FocusTimer.tsx). */}
         <FocusTimer />
+        <CommunityStarToast frameless={frameless} popout={!!POPOUT} />
         <TaskDialogs />
       </main>
       {right === 'docked' && <RightSidebar width={fit.rightWidth} />}
