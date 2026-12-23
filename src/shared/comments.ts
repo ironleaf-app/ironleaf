@@ -51,23 +51,83 @@ function shared(a: string, b: string, fromEnd: boolean): number {
   return n;
 }
 
+const normEol = (s: string) => s.replace(/\r\n?/g, '\n');
+
+/** Normalises line endings to LF while recording the index in `text` for every position in the normalised string. */
+function mapLf(text: string): { norm: string; map: number[] } {
+  let norm = '';
+  const map: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    map.push(i);
+    if (text[i] === '\r') {
+      norm += '\n';
+      if (text[i + 1] === '\n') i++;
+    } else {
+      norm += text[i];
+    }
+  }
+  map.push(text.length);
+  return { norm, map };
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
  * Where an anchor's words are in the text now, or null when they are gone. Every place the words appear is scored by
- * how much of the text either side still matches and how near it is to where they were; the best wins.
+ * how much of the text either side still matches and how near it is to where they were; the best wins. Line-ending
+ * differences (CRLF vs LF between disk and editor) and pure whitespace reflow never falsely mark words as removed.
  */
 export function placeAnchor(text: string, anchor: CommentAnchor): { from: number; to: number } | null {
   if (!anchor.quote) return null;
   if (anchor.start >= 0 && text.slice(anchor.start, anchor.start + anchor.quote.length) === anchor.quote && text.slice(Math.max(0, anchor.start - anchor.prefix.length), anchor.start) === anchor.prefix) {
     return { from: anchor.start, to: anchor.start + anchor.quote.length };
   }
-  let best: { from: number; score: number } | null = null;
+  const pref = normEol(anchor.prefix);
+  const suff = normEol(anchor.suffix);
+  const scoreAt = (from: number, to: number) => {
+    const before = normEol(text.slice(Math.max(0, from - CONTEXT * 2), from)).slice(-CONTEXT);
+    const after = normEol(text.slice(to, to + CONTEXT * 2)).slice(0, CONTEXT);
+    return shared(before, pref, true) + shared(after, suff, false) - Math.abs(from - anchor.start) / 1000;
+  };
+
+  let best: { from: number; to: number; score: number } | null = null;
   for (let at = text.indexOf(anchor.quote); at >= 0; at = text.indexOf(anchor.quote, at + 1)) {
-    const before = text.slice(Math.max(0, at - CONTEXT), at);
-    const after = text.slice(at + anchor.quote.length, at + anchor.quote.length + CONTEXT);
-    const score = shared(before, anchor.prefix, true) + shared(after, anchor.suffix, false) - Math.abs(at - anchor.start) / 1000;
-    if (!best || score > best.score) best = { from: at, score };
+    const to = at + anchor.quote.length;
+    const score = scoreAt(at, to);
+    if (!best || score > best.score) best = { from: at, to, score };
   }
-  return best ? { from: best.from, to: best.from + anchor.quote.length } : null;
+  if (best) return { from: best.from, to: best.to };
+
+  // Line-ending difference (e.g. a multi-line quote anchored in LF CodeMirror checked against CRLF disk text, or vice versa).
+  if (text.includes('\r') || anchor.quote.includes('\r')) {
+    const q = normEol(anchor.quote);
+    const { norm, map } = mapLf(text);
+    for (let at = norm.indexOf(q); at >= 0; at = norm.indexOf(q, at + 1)) {
+      const from = map[at];
+      const to = map[at + q.length];
+      const score = scoreAt(from, to);
+      if (!best || score > best.score) best = { from, to, score };
+    }
+    if (best) return { from: best.from, to: best.to };
+  }
+
+  // Whitespace-only reflow (same words with changed line wrap or repeated spaces, never added/deleted words).
+  const trimmed = anchor.quote.trim();
+  if (trimmed && trimmed.length <= 2000) {
+    const tokens = trimmed.split(/\s+/);
+    if (tokens.length >= 2 || trimmed.length !== anchor.quote.length) {
+      const re = new RegExp(tokens.map(escapeRe).join('\\s+'), 'g');
+      for (const m of text.matchAll(re)) {
+        const from = m.index!;
+        const to = from + m[0].length;
+        const score = scoreAt(from, to);
+        if (!best || score > best.score) best = { from, to, score };
+      }
+      if (best) return { from: best.from, to: best.to };
+    }
+  }
+
+  return null;
 }
 
 /** Each thread placed again in the text, its start updated (null place: its words are gone). */

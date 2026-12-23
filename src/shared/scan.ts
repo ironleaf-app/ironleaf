@@ -32,6 +32,7 @@ export function squareToQuad(a: Pt, b: Pt, c: Pt, d: Pt): number[] {
 /** Where a point of the flat page (u, v in 0..1) was in the photo. */
 export function mapPoint(m: number[], u: number, v: number): Pt {
   const w = m[6] * u + m[7] * v + m[8];
+  if (Math.abs(w) < 1e-9) return { x: Number.NaN, y: Number.NaN };
   return { x: (m[0] * u + m[1] * v + m[2]) / w, y: (m[3] * u + m[4] * v + m[5]) / w };
 }
 
@@ -55,7 +56,10 @@ export function orderCorners(q: readonly Pt[]): [Pt, Pt, Pt, Pt] {
   const cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
   const round = [...q].sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
   let first = 0;
-  for (let i = 1; i < 4; i++) if (round[i].x + round[i].y < round[first].x + round[first].y) first = i;
+  for (let i = 1; i < 4; i++) {
+    const d = round[i].x + round[i].y - (round[first].x + round[first].y);
+    if (d < -1e-6 || (Math.abs(d) <= 1e-6 && round[i].y < round[first].y)) first = i;
+  }
   return [0, 1, 2, 3].map((k) => round[(first + k) % 4]) as [Pt, Pt, Pt, Pt];
 }
 
@@ -221,30 +225,76 @@ export function otsu(hist: ArrayLike<number>): number {
   return at;
 }
 
+const cross2 = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+/** The 2D convex hull of boundary points (Andrew's monotone chain). */
+function convexHull(pts: Pt[]): Pt[] {
+  pts.sort((a, b) => a.x - b.x || a.y - b.y);
+  const lower: Pt[] = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross2(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper: Pt[] = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross2(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
 /** The page's four corners in a small grey copy of the photo (0..255 per pixel, row by row), as fractions of its size:
- *  the paper is the bright part, and its corners are the bright points furthest out along each diagonal. Null when no
- *  clear page stands out (too little or nearly all of the photo is bright). */
+ *  the paper is the bright part, and its corners are the largest quadrilateral on its convex hull (rotation- and
+ *  perspective-invariant, so steep tilt or a 45° angle never collapses two corners together). Null when no clear page
+ *  stands out (too little or nearly all of the photo is bright). */
 export function findPageCorners(lum: ArrayLike<number>, w: number, h: number): [Pt, Pt, Pt, Pt] | null {
   const hist = new Array<number>(256).fill(0);
   for (let i = 0; i < w * h; i++) hist[lum[i] | 0]++;
   const t = otsu(hist);
+  const boundary: Pt[] = [];
   let n = 0;
-  let tl = { s: Infinity, x: 0, y: 0 };
-  let br = { s: -Infinity, x: 0, y: 0 };
-  let tr = { s: -Infinity, x: 0, y: 0 };
-  let bl = { s: Infinity, x: 0, y: 0 };
   for (let y = 0; y < h; y++) {
+    let minX = -1;
+    let maxX = -1;
+    const row = y * w;
     for (let x = 0; x < w; x++) {
-      if (lum[y * w + x] <= t) continue;
+      if (lum[row + x] <= t) continue;
       n++;
-      if (x + y < tl.s) tl = { s: x + y, x, y };
-      if (x + y > br.s) br = { s: x + y, x, y };
-      if (x - y > tr.s) tr = { s: x - y, x, y };
-      if (x - y < bl.s) bl = { s: x - y, x, y };
+      if (minX < 0) minX = x;
+      maxX = x;
+    }
+    if (minX >= 0) {
+      boundary.push({ x: minX, y });
+      if (maxX !== minX) boundary.push({ x: maxX, y });
     }
   }
   const share = n / Math.max(1, w * h);
-  if (share < 0.12 || share > 0.95) return null;
-  const f = (p: { x: number; y: number }): Pt => ({ x: (p.x + 0.5) / w, y: (p.y + 0.5) / h });
-  return [f(tl), f(tr), f(br), f(bl)];
+  if (share < 0.12 || share > 0.95 || boundary.length < 4) return null;
+  const hull = convexHull(boundary);
+  const m = hull.length;
+  if (m < 4) return null;
+  let best: [Pt, Pt, Pt, Pt] = [hull[0], hull[1], hull[2], hull[3]];
+  if (m > 4) {
+    let bestArea = -1;
+    for (let i = 0; i < m - 2; i++) {
+      let j = i + 1;
+      let l = (i + 3) % m;
+      for (let k = i + 2; k < m; k++) {
+        if (i === 0 && k === m - 1) break;
+        if ((k - i) >= ((l - i + m) % m)) l = (k + 1) % m;
+        while ((j + 1) % m !== k && Math.abs(cross2(hull[i], hull[(j + 1) % m], hull[k])) >= Math.abs(cross2(hull[i], hull[j], hull[k]))) j = (j + 1) % m;
+        while ((l + 1) % m !== i && Math.abs(cross2(hull[k], hull[(l + 1) % m], hull[i])) >= Math.abs(cross2(hull[k], hull[l], hull[i]))) l = (l + 1) % m;
+        const area = Math.abs(cross2(hull[i], hull[j], hull[k])) + Math.abs(cross2(hull[k], hull[l], hull[i]));
+        if (area > bestArea) {
+          bestArea = area;
+          best = [hull[i], hull[j], hull[k], hull[l]];
+        }
+      }
+    }
+  }
+  const f = (p: Pt): Pt => ({ x: (p.x + 0.5) / w, y: (p.y + 0.5) / h });
+  return orderCorners([f(best[0]), f(best[1]), f(best[2]), f(best[3])]);
 }

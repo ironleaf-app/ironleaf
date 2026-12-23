@@ -186,3 +186,48 @@ export function TeamRecentChanges({ teamId, openNote, title }: { teamId: string;
   if (!teamChanges.length) return <p>Notes edited in a space on this PC will appear here.</p>;
   return <ChangeItems changes={teamChanges} unread={new Set(unread)} openNote={openNote} title={title} className="biz-team-activity" />;
 }
+
+/** Compact active peer presence badges for `.canvas` whiteboards and `.view.json` boards in Team Spaces. */
+export function LivePresenceBadges({ path }: { path: string }) {
+  const peers = useRoomCursors(path);
+  const status = useLiveStatus(path);
+  const teamView = useTeams();
+  const spacePeople = useMemo(() => peopleInSpace(path), [path, teamView]);
+  const inSharedSpace = spacePeople.length > 0 || status.hasRoom;
+
+  if (!peers.length && !inSharedSpace) return null;
+
+  const statusLabel = status.accessRemoved
+    ? 'Access removed'
+    : status.readOnly
+      ? 'Read only'
+      : status.sending
+        ? 'Syncing…'
+        : status.connected
+          ? peers.length
+            ? `${peers.length === 1 ? '1 person live' : `${peers.length} people live`}`
+            : 'Live sync on'
+          : 'Offline, will sync';
+
+  return (
+    <span className="p3-live-badges" role="status" aria-label={statusLabel}>
+      {peers.length > 0 && (
+        <span className="p3-live-badges-faces">
+          {peers.slice(0, 4).map(({ id, name }) => (
+            <span
+              key={id}
+              className="biz-live-avatar is-xs"
+              data-tone={peerTone(id, name, path)}
+              title={`${name} is here`}
+            >
+              {personInitials(name)}
+              <span className="biz-live-avatar-dot" />
+            </span>
+          ))}
+        </span>
+      )}
+      <span className="biz-live-sync-dot" aria-hidden="true" />
+      <span>{statusLabel}</span>
+    </span>
+  );
+}

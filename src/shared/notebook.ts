@@ -12,11 +12,15 @@
 // - The Studio's outputs (a briefing, a mind map canvas, flashcards, a quiz, a data table, an audio script) are written
 //   here from what the model returns, their citations as links to the passage's heading or page.
 
+import { lineScore, meaningWords } from './meaning';
 import { folderOfPath } from './paths';
 
 /** The folder inside a notebook's folder that holds what it makes, and its sources list. */
 export const NOTEBOOK_FOLDER = 'Notebook';
 export const SOURCES_NOTE = 'Sources.md';
+/** Default retrieval budget for Notebook Q&A (raised from 8 / 12,000 for deeper multi-source synthesis). */
+export const NOTEBOOK_DEFAULT_CHUNKS = 16;
+export const NOTEBOOK_DEFAULT_CHARS = 24000;
 /** What the assistant says when the sources don't answer the question: said, never guessed past. */
 export const NOTEBOOK_REFUSAL = 'The ticked sources don’t say.';
 
@@ -27,8 +31,8 @@ export function projectNotebookWords(projectName: string): string {
   return `${name} keeps its notebook in its workspace: the sources, questions and Studio are in Ask and Studio below.`;
 }
 
-/** Files a notebook reads besides notes: PDFs, text and the documents Ironleaf reads itself (src/main/doc-text.ts). */
-export const SOURCE_EXTS = new Set(['md', 'pdf', 'txt', 'text', 'csv', 'tsv', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp']);
+/** Files a notebook reads besides notes: PDFs, text, audio recordings and the documents Ironleaf reads itself (src/main/doc-text.ts). */
+export const SOURCE_EXTS = new Set(['md', 'pdf', 'txt', 'text', 'csv', 'tsv', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'mp3', 'wav', 'm4a', 'webm', 'ogg']);
 
 export const extOf = (path: string) => (/\.([^./]+)$/.exec(path)?.[1] ?? '').toLowerCase();
 export const isSourcePath = (path: string) => SOURCE_EXTS.has(extOf(path));
@@ -102,7 +106,7 @@ export function readSources(text: string): SourcesChoice {
 
 // ── Passages ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type SourceKind = 'note' | 'pdf' | 'doc';
+export type SourceKind = 'note' | 'pdf' | 'doc' | 'audio';
 
 export interface Chunk {
   /** Stable for the file: "<path>#<n>". */
@@ -268,12 +272,43 @@ export interface Ranked {
   score: number;
 }
 
+export interface SemanticNoteHit {
+  path: string;
+  score: number;
+}
+
+export interface HybridRankOptions {
+  /** Maximum passages returned (default NOTEBOOK_DEFAULT_CHUNKS = 16). */
+  limit?: number;
+  /** Maximum characters across returned passages (default NOTEBOOK_DEFAULT_CHARS = 24,000). */
+  maxChars?: number;
+  /** Reciprocal Rank Fusion k constant (default 60). */
+  rrfK?: number;
+  /** Semantic note-level hits from MeaningIndex (restricted to ticked sources). */
+  semanticHits?: readonly SemanticNoteHit[];
+  /** Maximum passages contributed per semantically matched file (default 3). */
+  maxSemanticChunksPerFile?: number;
+}
+
+/** Packs ranked passages into a chunk-count and character budget while preserving order. */
+export function packRankedChunks(scored: readonly Ranked[], limit = NOTEBOOK_DEFAULT_CHUNKS, maxChars = NOTEBOOK_DEFAULT_CHARS): Ranked[] {
+  const out: Ranked[] = [];
+  let room = maxChars;
+  for (const s of scored) {
+    if (out.length >= limit) break;
+    if (s.chunk.text.length > room && out.length) continue;
+    out.push({ chunk: s.chunk, score: s.score });
+    room -= s.chunk.text.length;
+  }
+  return out;
+}
+
 /**
  * The passages that best answer a question, best first: BM25 (k1 1.2, b 0.75) over each passage's words with its file's
  * title and heading counted once more, only those that share a word with the question, as many as fit in `maxChars`
  * (at most `limit`).
  */
-export function rankChunks(chunks: readonly Chunk[], question: string, limit = 8, maxChars = 12000): Ranked[] {
+export function rankChunks(chunks: readonly Chunk[], question: string, limit = NOTEBOOK_DEFAULT_CHUNKS, maxChars = NOTEBOOK_DEFAULT_CHARS): Ranked[] {
   const q = [...new Set(terms(question))];
   if (!q.length || !chunks.length) return [];
   const docs = chunks.map((c) => {
@@ -301,15 +336,108 @@ export function rankChunks(chunks: readonly Chunk[], question: string, limit = 8
     if (score > 0) scored.push({ chunk: chunks[at], score, at });
   });
   scored.sort((x, y) => y.score - x.score || x.at - y.at);
-  const out: Ranked[] = [];
-  let room = maxChars;
-  for (const s of scored) {
-    if (out.length >= limit) break;
-    if (s.chunk.text.length > room && out.length) continue;
-    out.push({ chunk: s.chunk, score: s.score });
-    room -= s.chunk.text.length;
+  return packRankedChunks(scored, limit, maxChars);
+}
+
+/**
+ * Hybrid retrieval combining lexical BM25 chunk ranking (`rankChunks`) with semantic note similarity (`semanticHits`)
+ * via Reciprocal Rank Fusion (RRF). Notes matched semantically contribute their most relevant passages even when
+ * literal lexical words miss (paraphrases / synonyms), while notes matched by both signals rise strongly to the top.
+ */
+export function fuseHybridChunks(chunks: readonly Chunk[], question: string, opts: HybridRankOptions = {}): Ranked[] {
+  const limit = Math.max(1, opts.limit ?? NOTEBOOK_DEFAULT_CHUNKS);
+  const maxChars = Math.max(500, opts.maxChars ?? NOTEBOOK_DEFAULT_CHARS);
+  const rrfK = Math.max(1, opts.rrfK ?? 60);
+  const perFile = Math.max(1, opts.maxSemanticChunksPerFile ?? 3);
+
+  const lex = rankChunks(chunks, question, Math.max(limit * 3, 48), Number.MAX_SAFE_INTEGER);
+  const semanticRaw = (opts.semanticHits ?? []).filter((h) => h && h.path && Number.isFinite(h.score) && h.score > 0);
+  if (!semanticRaw.length) return packRankedChunks(lex, limit, maxChars);
+
+  const lexRank = new Map<string, number>();
+  const lexScore = new Map<string, number>();
+  lex.forEach((r, i) => {
+    lexRank.set(r.chunk.key, i);
+    lexScore.set(r.chunk.key, r.score);
+  });
+
+  // Group chunks by source path to select the best passages of each semantically matched source.
+  const byPath = new Map<string, Chunk[]>();
+  for (const c of chunks) {
+    const list = byPath.get(c.path);
+    if (list) list.push(c);
+    else byPath.set(c.path, [c]);
   }
-  return out;
+
+  // Deduplicate semantic hits by path, keeping the highest semantic score per note.
+  const bestSemByPath = new Map<string, number>();
+  for (const h of semanticRaw) bestSemByPath.set(h.path, Math.max(bestSemByPath.get(h.path) ?? 0, h.score));
+  const sortedSemNotes = [...bestSemByPath.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+  const qBag = meaningWords(question);
+  const semList: { chunk: Chunk; semScore: number }[] = [];
+  const seenSemChunk = new Set<string>();
+  for (const [notePath, semScore] of sortedSemNotes) {
+    const fileChunks = byPath.get(notePath);
+    if (!fileChunks?.length) continue;
+    const picked = fileChunks
+      .map((chunk, idx) => ({
+        chunk,
+        idx,
+        local: (lexScore.get(chunk.key) ?? 0) * 10 + lineScore(`${chunk.title} ${chunk.heading ?? ''} ${chunk.text}`, qBag),
+      }))
+      .sort((a, b) => b.local - a.local || a.idx - b.idx)
+      .slice(0, perFile);
+    for (const p of picked) {
+      if (seenSemChunk.has(p.chunk.key)) continue;
+      seenSemChunk.add(p.chunk.key);
+      semList.push({ chunk: p.chunk, semScore });
+    }
+  }
+
+  const semRank = new Map<string, number>();
+  const semScoreMap = new Map<string, number>();
+  semList.forEach((entry, i) => {
+    semRank.set(entry.chunk.key, i);
+    semScoreMap.set(entry.chunk.key, entry.semScore);
+  });
+
+  const candidates = new Map<string, Chunk>();
+  for (const r of lex) candidates.set(r.chunk.key, r.chunk);
+  for (const s of semList) candidates.set(s.chunk.key, s.chunk);
+  if (!candidates.size) return [];
+
+  const fused: (Ranked & { key: string })[] = [];
+  for (const [key, chunk] of candidates) {
+    const rL = lexRank.get(key);
+    const rS = semRank.get(key);
+    let score = 0;
+    if (rL !== undefined) score += 1 / (rrfK + 1 + rL);
+    if (rS !== undefined) score += 1 / (rrfK + 1 + rS);
+    // Clean tie-breaker favouring stronger semantic similarity and lexical score among equal RRF ranks.
+    score += (semScoreMap.get(key) ?? 0) * 1e-4 + Math.min(1, (lexScore.get(key) ?? 0) / 20) * 1e-5;
+    fused.push({ chunk, score, key });
+  }
+  fused.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
+  return packRankedChunks(fused, limit, maxChars);
+}
+
+/** Re-orders fused candidate passages using cross-encoder reranker scores, preserving fused order on ties or nulls. */
+export function applyChunkRerank(
+  candidates: readonly Ranked[],
+  scores: readonly (number | null)[],
+  limit = NOTEBOOK_DEFAULT_CHUNKS,
+  maxChars = NOTEBOOK_DEFAULT_CHARS,
+): Ranked[] {
+  const ordered = candidates
+    .map((entry, idx) => {
+      const s = scores[idx];
+      const valid = typeof s === 'number' && Number.isFinite(s);
+      return { entry, idx, valid, rerank: valid ? s : -1 };
+    })
+    .sort((a, b) => Number(b.valid) - Number(a.valid) || b.rerank - a.rerank || a.idx - b.idx)
+    .map((x) => ({ chunk: x.entry.chunk, score: x.valid ? x.rerank : x.entry.score }));
+  return packRankedChunks(ordered, limit, maxChars);
 }
 
 /**
@@ -478,7 +606,7 @@ export class CiteBook {
 
 // ── The Studio ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type StudioKind = 'briefing' | 'mindmap' | 'flashcards' | 'quiz' | 'table' | 'audio';
+export type StudioKind = 'briefing' | 'mindmap' | 'flashcards' | 'quiz' | 'table' | 'audio' | 'slides' | 'timeline' | 'faq' | 'study-guide';
 
 export const STUDIO: { kind: StudioKind; label: string; words: string; ext: '.md' | '.canvas' }[] = [
   { kind: 'briefing', label: 'Briefing', words: 'The main points, what was decided and what is still open', ext: '.md' },
@@ -486,7 +614,11 @@ export const STUDIO: { kind: StudioKind; label: string; words: string; ext: '.md
   { kind: 'flashcards', label: 'Flashcards', words: 'Questions and answers to review, spaced out over days', ext: '.md' },
   { kind: 'quiz', label: 'Quiz', words: 'Multiple-choice questions with the answers folded away', ext: '.md' },
   { kind: 'table', label: 'Data table', words: 'The facts side by side, as a table in a note', ext: '.md' },
-  { kind: 'audio', label: 'Audio overview', words: 'Two voices talking it through, to read aloud', ext: '.md' },
+  { kind: 'audio', label: 'Audio overview', words: 'Two voices talking it through, to listen to aloud', ext: '.md' },
+  { kind: 'slides', label: 'Slide deck', words: 'Structured slides with speaker notes, ready to present', ext: '.md' },
+  { kind: 'timeline', label: 'Timeline', words: 'Dated events in order from the ticked sources', ext: '.md' },
+  { kind: 'faq', label: 'Q&A', words: 'Common questions and cited answers from the sources', ext: '.md' },
+  { kind: 'study-guide', label: 'Study guide', words: 'Key concepts, definitions, review questions and checklist', ext: '.md' },
 ];
 
 /** The words of the system prompt every Studio job shares (each adds the shape of its JSON reply). */
@@ -507,6 +639,14 @@ export function studioSystem(kind: StudioKind): string {
       return `${STUDIO_RULES}\n\nPut the comparable facts in the sources into one table: 2 to 6 columns that suit them (for example item, owner, date, amount, status), one row per thing. JSON shape:\n{"title":"<what the table shows>","columns":["<col>","<col>"],"rows":[{"cells":["<value>","<value>"],"cites":["c3"]}]}`;
     case 'audio':
       return `${STUDIO_RULES}\n\nWrite a lively two-person conversation (about 3 to 5 minutes read aloud) that walks a listener through the sources: Alex guides, Sam asks good questions and reacts. Natural spoken sentences, no stage directions. JSON shape:\n{"title":"<a short title>","lines":[{"voice":"Alex","text":"<what they say>","cites":["c1"]},{"voice":"Sam","text":"…","cites":[]}]}`;
+    case 'slides':
+      return `${STUDIO_RULES}\n\nMake a slide deck of 5 to 10 slides suitable for presenting: each slide has a crisp heading, 3 to 5 concise bullet points, and short speaker notes. JSON shape:\n{"title":"<deck title>","subtitle":"<short subtitle>","slides":[{"heading":"<slide heading>","bullets":["<bullet>"],"notes":"<speaker notes>","cites":["c1"]}]}`;
+    case 'timeline':
+      return `${STUDIO_RULES}\n\nExtract a chronological timeline of dated events, milestones or periods stated in the sources, earliest first. JSON shape:\n{"title":"<timeline title>","events":[{"date":"<date or period from the sources>","event":"<what happened>","detail":"<brief context>","cites":["c1"]}]}`;
+    case 'faq':
+      return `${STUDIO_RULES}\n\nWrite 6 to 12 frequently asked questions with clear, concise answers grounded strictly in the sources. JSON shape:\n{"title":"<short title>","items":[{"q":"<question>","a":"<answer>","cites":["c1"]}]}`;
+    case 'study-guide':
+      return `${STUDIO_RULES}\n\nWrite a structured study guide with an overview, key concepts and definitions, review questions with short hints, and a self-test checklist. JSON shape:\n{"title":"<short title>","overview":"<two sentences>","overviewCites":["c1"],"concepts":[{"term":"<concept>","definition":"<clear definition>","cites":["c1"]}],"questions":[{"q":"<review question>","hint":"<short hint>","cites":["c2"]}],"checklist":[{"item":"<self-test item>","cites":["c1"]}]}`;
   }
 }
 
@@ -605,6 +745,205 @@ export function scriptLines(text: string): ScriptLine[] {
     if (words) out.push({ voice: m[1].trim(), text: words });
   }
   return out;
+}
+
+/** A slide deck note ready for Present mode and Design Studio export (`---` slide separators, speaker notes, citations). */
+export function slidesNote(reply: unknown, given: readonly Chunk[], o: { folder: string; name: string; iso: string }): string {
+  const r = obj(reply);
+  const book = new CiteBook(given);
+  const deckTitle = str(r.title, 120) || `Slide deck: ${o.name}`;
+  const subtitle = str(r.subtitle, 200);
+  const rawSlides = arr(r.slides)
+    .map((s) => obj(s))
+    .slice(0, 20);
+  const renderedSlides: string[] = [];
+  for (const s of rawSlides) {
+    const heading = str(s.heading, 100);
+    const bullets = arr(s.bullets)
+      .map((b) => str(b, 260))
+      .filter(Boolean)
+      .slice(0, 8);
+    const notes = str(s.notes, 800);
+    if (!heading && !bullets.length) continue;
+    const citeLinks = book.links(s.cites);
+    const slideLines: string[] = [];
+    if (heading) slideLines.push(`## ${heading}${bullets.length ? '' : citeLinks}`, '');
+    if (bullets.length) {
+      bullets.forEach((b, idx) => slideLines.push(`- ${b}${idx === bullets.length - 1 ? citeLinks : ''}`));
+      slideLines.push('');
+    }
+    if (notes) {
+      slideLines.push('> [!note] Speaker notes', `> ${notes}`, '');
+    }
+    renderedSlides.push(slideLines.join('\n').trim());
+  }
+  if (!renderedSlides.length) throw new Error('The model’s slide deck had no slides. Try again.');
+  if (!book.all().length) throw new Error('The model’s slide deck didn’t cite the sources, so it wasn’t kept. Try again.');
+  const cover = [`# ${deckTitle}`, ...(subtitle ? ['', subtitle] : []), '', `Prepared from ${o.name} on ${dayLabel(o.iso)}.`].join('\n');
+  return [
+    studioFront('slides', o.folder, o.iso, ['slides: true']),
+    [cover, ...renderedSlides, sourcesList(book.all()).trim()].join('\n\n---\n\n'),
+    '',
+  ].join('\n');
+}
+
+/** A chronological dated timeline extracted from ticked sources with inline `[1]` citations and linked sources. */
+export function timelineNote(reply: unknown, given: readonly Chunk[], o: { folder: string; name: string; iso: string }): string {
+  const r = obj(reply);
+  const book = new CiteBook(given);
+  const events = arr(r.events)
+    .map((e) => obj(e))
+    .filter((e) => str(e.date, 80) && str(e.event, 300))
+    .slice(0, 60);
+  if (!events.length) throw new Error('The model’s timeline had no dated events. Try again.');
+  const rows = events.map((e) => {
+    const date = str(e.date, 80);
+    const event = str(e.event, 300);
+    const detail = str(e.detail, 400);
+    const cs = book.citeAll(e.cites);
+    const inlineNums = cs.length ? ` ${cs.map((c) => `[${c.n}]`).join('')}` : '';
+    const links = cs.length ? ` (${cs.map((c) => `[[${citationTarget(c)}|${c.title}]]`).join(', ')})` : '';
+    return `- **${date}**: ${event}${detail ? `. ${detail}` : ''}${inlineNums}${links}`;
+  });
+  if (!book.all().length) throw new Error('The model’s timeline didn’t cite the sources, so it wasn’t kept. Try again.');
+  return [
+    studioFront('timeline', o.folder, o.iso),
+    `# ${str(r.title, 120) || `Timeline: ${o.name}`}`,
+    '',
+    ...rows,
+    '',
+    sourcesList(book.all()),
+  ].join('\n');
+}
+
+/** Frequently asked questions and cited answers grounded strictly in the ticked sources. */
+export function faqNote(reply: unknown, given: readonly Chunk[], o: { folder: string; name: string; iso: string }): string {
+  const r = obj(reply);
+  const book = new CiteBook(given);
+  const items = arr(r.items)
+    .map((it) => obj(it))
+    .filter((it) => str(it.q, 240) && str(it.a, 1200))
+    .slice(0, 24);
+  if (!items.length) throw new Error('The model made no questions and answers. Try again.');
+  const sections: string[] = [];
+  for (const it of items) {
+    sections.push(`## ${str(it.q, 240)}`, '', `${str(it.a, 1200)}${book.links(it.cites)}`, '');
+  }
+  if (!book.all().length) throw new Error('The model’s answers didn’t cite the sources, so they weren’t kept. Try again.');
+  return [
+    studioFront('faq', o.folder, o.iso),
+    `# ${str(r.title, 120) || `Q&A: ${o.name}`}`,
+    '',
+    ...sections,
+    sourcesList(book.all()),
+  ].join('\n');
+}
+
+/** A structured study guide with key concepts, definitions, review questions and a self-test checklist. */
+export function studyGuideNote(reply: unknown, given: readonly Chunk[], o: { folder: string; name: string; iso: string }): string {
+  const r = obj(reply);
+  const book = new CiteBook(given);
+  const parts = [studioFront('study-guide', o.folder, o.iso), `# ${str(r.title, 120) || `Study guide: ${o.name}`}`, ''];
+  const overview = str(r.overview, 1000);
+  if (overview) parts.push(`${overview}${book.links(r.overviewCites)}`, '');
+
+  const concepts = arr(r.concepts)
+    .map((c) => obj(c))
+    .filter((c) => str(c.term, 100) && str(c.definition, 500))
+    .slice(0, 20);
+  if (concepts.length) {
+    parts.push('## Key concepts', '', ...concepts.map((c) => `- **${str(c.term, 100)}**: ${str(c.definition, 500)}${book.links(c.cites)}`), '');
+  }
+
+  const questions = arr(r.questions)
+    .map((q) => obj(q))
+    .filter((q) => str(q.q, 300))
+    .slice(0, 15);
+  if (questions.length) {
+    parts.push('## Review questions', '');
+    questions.forEach((q, idx) => {
+      const hint = str(q.hint, 400);
+      parts.push(`${idx + 1}. ${str(q.q, 300)}${book.links(q.cites)}`);
+      if (hint) parts.push(`   > [!tip]- Hint\n   > ${hint}`);
+    });
+    parts.push('');
+  }
+
+  const checklist = arr(r.checklist)
+    .map((c) => (typeof c === 'string' ? { item: c } : obj(c)))
+    .filter((c) => str(c.item, 300))
+    .slice(0, 20);
+  if (checklist.length) {
+    parts.push('## Self-test checklist', '', ...checklist.map((c) => `- [ ] ${str(c.item, 300)}${book.links(c.cites)}`), '');
+  }
+
+  if (!concepts.length && !questions.length && !checklist.length) {
+    throw new Error('The model’s study guide was empty. Try again.');
+  }
+  if (!book.all().length) throw new Error('The model’s study guide didn’t cite the sources, so it wasn’t kept. Try again.');
+  parts.push(sourcesList(book.all()));
+  return parts.join('\n');
+}
+
+// ── Interactive Audio Briefing playback helpers ──────────────────────────────────────────────────────────────────
+
+export const AUDIO_PLAYBACK_SPEEDS = [1, 1.25, 1.5, 2] as const;
+export type AudioPlaybackSpeed = (typeof AUDIO_PLAYBACK_SPEEDS)[number];
+
+export interface AudioTurnTiming {
+  index: number;
+  voice: string;
+  text: string;
+  /** Normalised start ratio in [0, 1]. */
+  startRatio: number;
+  /** Normalised end ratio in [0, 1]. */
+  endRatio: number;
+}
+
+/** Estimates proportional playback spans for each spoken turn so audio scrubbing maps back to the active dialogue turn. */
+export function estimateTurnTimings(lines: readonly ScriptLine[]): AudioTurnTiming[] {
+  if (!lines.length) return [];
+  const weights = lines.map((l, idx) => {
+    const pause = idx < lines.length - 1 ? (lines[idx + 1].voice !== l.voice ? 6 : 3) : 0;
+    return Math.max(8, l.text.length) + pause;
+  });
+  const total = weights.reduce((a, b) => a + b, 0) || 1;
+  let acc = 0;
+  return lines.map((l, index) => {
+    const startRatio = acc / total;
+    acc += weights[index];
+    const endRatio = index === lines.length - 1 ? 1 : acc / total;
+    return { index, voice: l.voice, text: l.text, startRatio, endRatio };
+  });
+}
+
+/** Finds the active dialogue turn at a normalised playback ratio in [0, 1]. */
+export function turnAtProgress(timings: readonly AudioTurnTiming[], ratio: number): AudioTurnTiming | null {
+  if (!timings.length) return null;
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+  for (const t of timings) {
+    if (clamped < t.endRatio) return t;
+  }
+  return timings[timings.length - 1];
+}
+
+/** Builds a grounded follow-up Ask payload from a paused Audio Briefing dialogue turn and the listener's question. */
+export function buildAskHostsPayload(o: { turn?: ScriptLine | null; userQuestion: string }): { question: string; previous: string } {
+  const question = o.userQuestion.replace(/\s+/g, ' ').trim();
+  const previous = o.turn
+    ? `Paused during the audio briefing right after ${o.turn.voice} said: “${o.turn.text.slice(0, 400)}”`
+    : '';
+  return { question, previous };
+}
+
+/** Formats playback seconds cleanly as `m:ss` (or `h:mm:ss` past one hour). */
+export function formatClockSeconds(seconds: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(rem)}` : `${m}:${pad(rem)}`;
 }
 
 // ── The mind map ─────────────────────────────────────────────────────────────────────────────────────────────────

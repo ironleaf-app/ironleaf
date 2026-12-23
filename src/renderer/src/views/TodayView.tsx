@@ -84,6 +84,7 @@ import { PairDialog } from '../components/PairedSources';
 import type { FileKind } from '../../../shared/pairing/types';
 import { WeekStrip } from './today/WeekStrip';
 import { CalendarDayEvents, useCalendarDays, type TakeNotes } from './today/CalendarDayEvents';
+import { joinAndRecordEvent } from '../lib/joinAndRecord';
 import { openMeetingNoteFor } from '../state/noteTypes';
 import { ProjectChecksToday } from './today/ProjectChecksToday';
 import { DayNote } from './today/DayNote';
@@ -1082,8 +1083,20 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
   // With no projects it reads too (t163, 9 Nov 2026: Today never says nothing while late or
   // due-today tasks sit anywhere in the vault) — unless the welcome says the empty vault instead.
   // Calendar events count as meetings too (3.1 QA, 10 Dec 2026): the hero said 0 Meetings while the Meetings card
-  // listed the day's events from the calendar links (ICS and CalDAV).
-  const calendarOnDay = useCalendarDays(selected, selected)[selected] ?? 0;
+  // listed the day's events from the calendar links (ICS, CalDAV, Outlook and Google). Events already linked to one
+  // of the day's meeting notes (`calendar-event`) are excluded so taking notes never double-counts the same meeting.
+  const notedOnSelected = useMemo(() => {
+    const s = new Set<string>();
+    const dayMs = hubDay && hubDay.date === selected ? hubDay.meetings : [];
+    if (!dayMs.length) return s;
+    const byPath = getState().byPath;
+    for (const m of dayMs) {
+      const id = byPath.get(m.path)?.props?.['calendar-event'];
+      if (typeof id === 'string' && id) s.add(id);
+    }
+    return s;
+  }, [hubDay, selected, notes]);
+  const calendarOnDay = useCalendarDays(selected, selected, notedOnSelected)[selected] ?? 0;
   const dayMeetings = hubDay && hubDay.date === selected ? hubDay.meetings.length : (view?.meetings.length ?? 0);
   const meetingsCount = dayMeetings + calendarOnDay;
   // A pulse tile's way in: the section on this page when it shows, else the page it summarises.
@@ -1749,7 +1762,7 @@ export function TodayView({ tab, home }: { tab: TabState; home?: { tab: TabState
                         <DayMeetingActions day={hubDay} today={todayIso} canEdit={canEdit} />
                       </span>
                     </header>
-                    <CalendarDayEvents day={selected} notes={takeNotes} />
+                    <CalendarDayEvents day={selected} notes={takeNotes} joinAndRecordEvent={joinAndRecordEvent} />
                     {hubDay.meetings.length > 0 ? <DayAgenda day={hubDay} today={todayIso} canEdit={canEdit} actions={false} /> : calendarOnDay === 0 && <p className="td-none">No meetings today.</p>}
                     <div className="th-meetings-after" ref={setWaitEl}>
                       <MeetingsAfterLine />

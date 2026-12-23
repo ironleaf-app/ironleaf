@@ -112,7 +112,7 @@ export class LiveEditing {
   }
 
   eligible(rel: unknown): rel is string {
-    return safeRel(rel) && /\.md$/i.test(rel) && !rel.startsWith('.') && !isPrivatePath(rel) && carried(rel) && !isExcluded(rel, this.d.excluded());
+    return safeRel(rel) && /\.(?:md|canvas|view\.json)$/i.test(rel) && !rel.startsWith('.') && !isPrivatePath(rel) && carried(rel) && !isExcluded(rel, this.d.excluded());
   }
 
   touch(rel: string, lease: string): boolean {

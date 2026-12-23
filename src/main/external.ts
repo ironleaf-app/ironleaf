@@ -17,6 +17,7 @@ import { LooseFiles, type LooseFile, type LooseOpened } from './loose-files';
 import { handleMcpLine, type LocalMcpBackend, type McpPrompt, type McpPromptGot, type McpResource } from './mcp-local';
 import { registerWindows, type WindowsEntryResult } from './windows-entry';
 import type { McpTool } from '../shared/agent-access';
+import { isPrivatePath } from '../shared/private';
 import { cleanAllowList, confirmWords, launchTargets, needsConfirm, parseVaultUri, URI_WRITES, type UriAction } from '../shared/uri';
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
@@ -191,6 +192,33 @@ export class ExternalEntry {
         await this.host.openWindow();
         this.push({ kind: 'search', query: a.query });
         return { done: true, words: `Searched for ${a.query}.` };
+      }
+      if (a.kind === 'entity') {
+        const ref = a.ref;
+        if (ref.path && isPrivatePath(ref.path)) return this.say(false, 'Private notes are never reached from links.');
+        if (ref.path) {
+          await this.host.openWindow({ note: ref.path, ...(ref.line ? { line: ref.line } : {}) });
+          return { done: true, words: `Opened ${ref.title ?? ref.path}.` };
+        }
+        if (ref.kind === 'tag' && ref.tag) {
+          await this.host.openWindow();
+          this.push({ kind: 'search', query: `#${ref.tag}` });
+          return { done: true, words: `Searched for #${ref.tag}.` };
+        }
+        if (ref.kind === 'notebook' && ref.folder !== undefined) {
+          await this.host.openWindow({ folder: ref.folder });
+          return { done: true, words: `Opened ${ref.title ?? (ref.folder || 'notebook')}.` };
+        }
+        if (ref.kind === 'day') {
+          await this.host.openWindow({ place: 'today' });
+          return { done: true, words: 'Opened Today.' };
+        }
+        if (ref.kind === 'person') {
+          await this.host.openWindow({ place: 'people' });
+          return { done: true, words: `Opened ${ref.name ?? 'People'}.` };
+        }
+        await this.host.openWindow();
+        return { done: true, words: 'Opened Ironleaf.' };
       }
       await this.host.canWrite();
       const where = await this.target(a);

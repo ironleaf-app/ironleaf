@@ -2,12 +2,14 @@
 // live dot, who is speaking, the meeting's name (a click goes back to it), elapsed time, Bookmark (B), Pause and Stop.
 // Nothing shows once that note's own panel is on screen.
 
+import { watchPhoneRecordings } from '../state/phone-recordings';
 import { useEffect, useRef } from 'react';
 import { clockWords, isBusy, isLive } from '../../../shared/recorder';
 import * as A from '../state/actions';
 import { bookmarkMoment, finishJob, hasPanel, levelsNow, loadJobs, pauseRecording, resumeRecording, stopRecording, useElapsed, useRecorder } from '../state/recorder';
 import { showError, useApp } from '../state/store';
 import { Icon } from './Icon';
+import { LiveCaptionStrip } from './LiveCaptionStrip';
 
 function LiveDot({ paused }: { paused: boolean }) {
   const dot = useRef<HTMLSpanElement>(null);
@@ -32,7 +34,7 @@ export function RecordingPill() {
   const vault = useApp((s) => s.vault?.path);
   const elapsed = useElapsed(v.live);
   useEffect(() => {
-    if (vault) void loadJobs();
+    if (vault) void loadJobs().then(() => watchPhoneRecordings());
   }, [vault]);
   const live = v.live;
   if (isBusy(live)) {
@@ -40,26 +42,29 @@ export function RecordingPill() {
     const title = A.displayName(live.note ?? '');
     const paused = live.phase === 'paused';
     return (
-      <div className={`mr-pill${paused ? ' is-paused' : ''}`} role="status" aria-label={`${paused ? 'Paused' : 'Recording'}: ${title}`}>
-        <LiveDot paused={paused} />
-        <button className="mr-pill-name" onClick={() => live.note && A.openPath(live.note, { where: 'current' })} title="Back to the meeting note">
-          {title}
-        </button>
-        {live.speakingNow && !paused && <span className="mr-pill-who">{live.speakingNow}</span>}
-        <span className="mr-time">{clockWords(elapsed)}</span>
-        {isLive(live) && (
-          <>
-            <button className="icon-button" title="Bookmark this moment (B)" aria-label="Bookmark this moment" onClick={() => void bookmarkMoment()}>
-              <Icon name="bookmark" size={13} />
-            </button>
-            <button className="icon-button" title={paused ? 'Resume' : 'Pause'} aria-label={paused ? 'Resume recording' : 'Pause recording'} onClick={paused ? resumeRecording : pauseRecording}>
-              <Icon name={paused ? 'play' : 'pause'} size={14} />
-            </button>
-            <button className="icon-button mr-stop" title="Stop and make the notes" aria-label="Stop recording" onClick={() => void stopRecording().catch(showError)}>
-              <Icon name="stop" size={14} />
-            </button>
-          </>
-        )}
+      <div className="p3-pill-wrap">
+        {!paused && <LiveCaptionStrip notePath={live.note} variant="pill" maxTurns={2} />}
+        <div className={`mr-pill${paused ? ' is-paused' : ''}`} role="status" aria-label={`${paused ? 'Paused' : 'Recording'}: ${title}`}>
+          <LiveDot paused={paused} />
+          <button type="button" className="mr-pill-name" onClick={() => live.note && A.openPath(live.note, { where: 'current' })} title="Back to the meeting note">
+            {title}
+          </button>
+          {live.speakingNow && !paused && <span className="mr-pill-who">{live.speakingNow}</span>}
+          <span className="mr-time">{clockWords(elapsed)}</span>
+          {isLive(live) && (
+            <>
+              <button type="button" className="icon-button" title="Bookmark this moment (B)" aria-label="Bookmark this moment" onClick={() => void bookmarkMoment()}>
+                <Icon name="bookmark" size={13} />
+              </button>
+              <button type="button" className="icon-button" title={paused ? 'Resume' : 'Pause'} aria-label={paused ? 'Resume recording' : 'Pause recording'} onClick={paused ? resumeRecording : pauseRecording}>
+                <Icon name={paused ? 'play' : 'pause'} size={14} />
+              </button>
+              <button type="button" className="icon-button mr-stop" title="Stop and make the notes" aria-label="Stop recording" onClick={() => void stopRecording().catch(showError)}>
+                <Icon name="stop" size={14} />
+              </button>
+            </>
+          )}
+        </div>
       </div>
     );
   }

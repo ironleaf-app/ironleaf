@@ -68,7 +68,12 @@ async function* sidecars(dir: string): AsyncGenerator<string> {
   }
 }
 
-export function registerWaveA(handle: Handle, deps: WaveADeps): void {
+export interface WaveAApi {
+  /** Moves (or drops when moving into private notes) the comments sidecar(s) for a renamed/moved note or folder. */
+  moveComments(from: string, to: string): Promise<void>;
+}
+
+export function registerWaveA(handle: Handle, deps: WaveADeps): WaveAApi {
   const need = () => {
     const root = deps.root();
     if (!root) throw new Error('Open a notes folder first.');
@@ -113,8 +118,9 @@ export function registerWaveA(handle: Handle, deps: WaveADeps): void {
     });
   });
   // A note moved or renamed: its comments go with it. Into private notes they don't go: they are let go.
-  handle('comments:move', async (from: unknown, to: unknown) => {
-    const root = need();
+  const moveComments = async (from: unknown, to: unknown): Promise<void> => {
+    const root = deps.root();
+    if (!root) return;
     const a = sidecar(root, notePath(from), deps.spaceFor);
     if (!a) return;
     const dirA = a.slice(0, -'.json'.length);
@@ -150,6 +156,10 @@ export function registerWaveA(handle: Handle, deps: WaveADeps): void {
         // No folder of comments to move.
       }
     });
+  };
+  handle('comments:move', async (from: unknown, to: unknown) => {
+    need();
+    await moveComments(from, to);
   });
   // Every comment that names a person (their page's list), newest first.
   handle('comments:mentions', async (name: unknown) => {
@@ -241,4 +251,6 @@ export function registerWaveA(handle: Handle, deps: WaveADeps): void {
     const count = deps.offer(r, text, after);
     return { count };
   });
+
+  return { moveComments };
 }

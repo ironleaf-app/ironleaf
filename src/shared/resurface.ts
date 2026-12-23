@@ -4,6 +4,8 @@
 // (src/shared/pdf-highlights.ts). The day's pick is the same all day (a hash of the day), from notes not touched in the
 // last week, one per note. Pure: the main side gathers (src/main/notebook.ts), Today shows (views/today/Resurface.tsx).
 
+import { drawnLine, lineHighlights, wordy } from './highlights-index';
+
 export interface Highlight {
   text: string;
   path: string;
@@ -16,20 +18,53 @@ export interface Highlight {
   mtime: number;
 }
 
-/** The ==marked== words in a note, outside code (between 12 and 400 letters: a word or two isn't worth bringing back). */
+/** The ==marked== words in a note, outside code, maths and ASCII diagrams (between 12 and 400 letters: a word or two
+ *  isn't worth bringing back). */
 export function noteHighlights(text: string): string[] {
   const out: string[] = [];
-  let fence = false;
-  for (const line of String(text ?? '').split(/\r?\n/)) {
-    if (/^\s*(`{3,}|~{3,})/.test(line)) {
-      fence = !fence;
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  let fence = '';
+  let front = lines[0] === '---';
+  let prevBlank = true;
+  let inCode = false;
+  let inList = false;
+  let math = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (front) {
+      if (i > 0 && (line === '---' || line === '...')) front = false;
+      continue;
+    }
+    const f = /^(?:\s*(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?)(`{3,}|~{3,})(.*)$/.exec(line);
+    if (f && (!fence ? !(f[1][0] === '`' && f[2].includes('`')) : f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim())) {
+      fence = fence ? '' : f[1];
+      prevBlank = false;
       continue;
     }
     if (fence) continue;
-    const plain = line.replace(/`[^`]*`/g, '');
-    for (const m of plain.matchAll(/==([^=\n]+?)==/g)) {
-      const t = m[1].replace(/\s+/g, ' ').trim();
-      if (t.length >= 12 && t.length <= 400) out.push(t);
+    if (/^\s*\$\$/.test(line)) {
+      if (line.split('$$').length % 2 === 0) math = !math;
+      continue;
+    }
+    if (math) continue;
+    const blank = !line.trim();
+    const indented = /^(?: {4}|\t)/.test(line);
+    if (blank) {
+      prevBlank = true;
+      continue;
+    }
+    if (indented && (inCode || (prevBlank && !inList)) && !/^\s*([-*+]|\d+[.)])\s/.test(line)) {
+      inCode = true;
+      prevBlank = false;
+      continue;
+    }
+    inCode = false;
+    prevBlank = false;
+    if (!indented) inList = /^\s*([-*+]|\d+[.)])\s/.test(line);
+    if (drawnLine(line.replace(/(?<![=\s])==(?!=)|(?<!=)==(?![=\s])|<\/?mark[^>]*>/g, ''))) continue;
+    for (const h of lineHighlights(line)) {
+      const t = h.text.replace(/\s+/g, ' ').trim();
+      if (t.length >= 12 && t.length <= 400 && wordy(t)) out.push(t);
     }
   }
   return [...new Set(out)];

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { liveRoom, LiveCipher } from './biz-live-crypto';
 import { LiveDocument } from './biz-live-document';
+import { structuredDocKind } from '../../shared/biz-live-structured';
 import { LIVE_DOCUMENT_BYTES, LIVE_FRAME_BYTES, LIVE_PEER, LIVE_PROTOCOL, LIVE_ROOM, type LiveCursor, type LiveRoster, type PacketKind } from '../../shared/biz-live-wire';
 import { EMPTY_COMMENTS, type NoteComments } from '../../shared/comments';
 import { sha256hex, type VaultKeys } from './crypto';
@@ -117,6 +118,7 @@ export class LiveSession {
   }
 
   private createDocument(): LiveDocument {
+    const kind = structuredDocKind(this.o.path) ?? 'note';
     return new LiveDocument((update) => {
       if (this.quiet || this.joining) return;
       const now = this.document.text;
@@ -127,7 +129,7 @@ export class LiveSession {
       }
       if (update && this.document.root) this.write(update);
       this.changed();
-    });
+    }, kind);
   }
 
   private changed(): void {

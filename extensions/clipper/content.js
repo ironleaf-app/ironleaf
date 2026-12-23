@@ -1,13 +1,15 @@
-// Reading the open page for a clip (injected into the tab only when clipping, never sitting in pages): the page's
-// own facts, its HTML for the article, the marked part, and its pictures' addresses. The Vault does the reading
-// (src/shared/clipper.ts); this only gathers. Classic script (no imports): loaded by the worker on demand.
+// Reading the open page for a clip (injected into the tab only when clipping, never left running in pages): the page's
+// own facts, its HTML for the article, the selected text/highlight, and its pictures' addresses. Ironleaf does the
+// reading (src/shared/clipper.ts); this only gathers. Classic script (no imports): loaded by the worker on demand.
 (function () {
   if (window.__nvaultClipper) return;
   window.__nvaultClipper = true;
 
+  const ext = typeof browser !== 'undefined' ? browser : chrome;
+
   const meta = (attr, name) => {
     const el = document.querySelector(`meta[${attr}="${name}"]`);
-    return (el && el.getAttribute('content') || '').trim();
+    return ((el && el.getAttribute('content')) || '').trim();
   };
   const absolute = (raw) => {
     try {
@@ -18,7 +20,7 @@
     }
   };
 
-  chrome.runtime.onMessage.addListener((msg, _sender, send) => {
+  ext.runtime.onMessage.addListener((msg, _sender, send) => {
     if (!msg || msg.kind !== 'nvault-collect') return;
     if (location.protocol !== 'http:' && location.protocol !== 'https:') {
       send({ error: 'Only ordinary web pages can be clipped.' });
@@ -31,9 +33,20 @@
       try {
         div.appendChild(sel.getRangeAt(0).cloneContents());
       } catch {
-        // A strange selection: its words still come through below.
+        // A complex selection: its plain text still comes through below.
       }
-      selection = { html: div.innerHTML.slice(0, 1000000), text: sel.toString().slice(0, 200000) };
+      const text = sel.toString().slice(0, 200000);
+      selection = {
+        html: div.innerHTML.slice(0, 1000000),
+        text,
+        highlight: text
+          .replace(/\r\n?/g, '\n')
+          .split('\n')
+          .map((line) => line.replace(/\s+/g, ' ').trim())
+          .filter(Boolean)
+          .map((line) => `==${line}==`)
+          .join('\n\n'),
+      };
     }
     const images = [];
     const seen = new Set();

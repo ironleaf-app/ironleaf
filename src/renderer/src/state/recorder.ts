@@ -1722,6 +1722,20 @@ async function writeUp(id: string, canTranscribe: boolean): Promise<void> {
   if (!hasPanel(j.note)) toast(words, { label: 'Open', run: () => A.openPath(j!.note, { where: 'current' }) }, 9000);
 }
 
+/** A recording made elsewhere (the phone app, src/renderer/src/state/phone-recordings.ts) whose speech is already on
+ *  disk as a job: written up by the same steps as one recorded here. Answers where its note is afterwards and whether
+ *  the notes were made. */
+export async function adoptJob(raw: RecJob): Promise<{ note: string; ok: boolean; words: string }> {
+  const j = cleanJob(raw);
+  if (!j) return { note: raw.note, ok: false, words: 'The recording couldn’t be set up.' };
+  jobs.set(j.id, { ...j, working: false, interrupted: false, canRetry: false });
+  emit();
+  await finishJob(j.id);
+  const after = jobs.get(j.id);
+  if (!after) return { note: j.note, ok: false, words: 'The recording was put away before it was written up.' };
+  return { note: after.note, ok: after.phase === 'done', words: after.words ?? '' };
+}
+
 /** Try again: the parts not written down, then the notes (or only the notes, when it was they that failed). */
 export function retryJob(id: string): Promise<void> {
   return finishJob(id);

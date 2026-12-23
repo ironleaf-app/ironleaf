@@ -1,20 +1,25 @@
-// The bell in the header beside search (10.0 Endless Tech; inside the former host app; 19 Oct 2026, the former host
-// app and Vault design: "how the chat integrates into everything"): finished tasks, approvals and questions
-// waiting, automations that ran and work handed to the former host app, the same list as the bell beside the
-// account in the former host app's sidebar (the former host app keeps it). A notice opens its conversation in the
-// former host app. Reminders that came due (19 Oct 2026, src/main/reminders.ts) are Ironleaf's own and show here on
-// its own too: one opens its note at the line, and can be ticked or snoozed from the bell (10 minutes, an hour,
-// tomorrow at 9:00 am) without opening anything.
+// The bell in the foot beside the account chip: shows unified standalone & cloud notifications
+// grouped by urgency (overdue & due-today tasks, upcoming ATO/super client deadlines, open @mentions
+// in note comments, pending phone meeting write-ups, unread Team channels & cloud notifications,
+// plus due reminders and host notices). Clicking any item jumps straight to it via openEntity.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { NoticesView, TaskNotice } from '../../../shared/notices';
+import type { UnifiedNotification } from '../../../shared/notifications';
 import { bellPanelPlace } from '../../../shared/bell-place';
 import { Icon, type IconName } from '../components/Icon';
 import { EmptyState } from '../components/EmptyState';
 import { snoozeTimes } from '../../../shared/reminders';
 import * as A from '../state/actions';
+import { openEntity } from '../state/entityNav';
 import { openModal } from '../state/modals';
+import {
+  clearNotifications,
+  markNotificationRead,
+  refreshNotifications,
+  useNotifications,
+} from '../state/notifications';
 import { showError, toast, useApp } from '../state/store';
 
 let view: NoticesView = { items: [], unread: 0 };
@@ -43,7 +48,10 @@ const fail = () => {
   failed = true;
   tell();
 };
-const refresh = () => void window.nv.notices.list().then(set, fail);
+const refresh = () => {
+  void window.nv.notices.list().then(set, fail);
+  refreshNotifications();
+};
 function subscribe(fn: () => void) {
   if (!started) {
     started = true;
@@ -61,10 +69,38 @@ export function useNotices() {
 }
 export const refreshNotices = () => refresh();
 
-// finance and documents: the modules' notices (src/main/record-modules.ts): a bill due, a price change, a document expiring.
-// tidy: the weekly tidy is ready (src/main/weekly-tidy.ts): one opens the review list.
-const ICONS: Record<string, IconName> = { 'team-task': 'check', 'team-mention': 'people', finance: 'wallet', documents: 'idcard', reminder: 'clock', tidy: 'sparkle', names: 'pencil', done: 'check', failed: 'warning', approval: 'lock', 'automation-approval': 'lock', question: 'help', plan: 'list', automation: 'bolt', 'automation-result': 'bolt' };
-const tone = (kind: string) => (kind === 'reminder' || kind === 'finance' || kind === 'documents' ? 'reminder' : kind === 'failed' ? 'failed' : ['approval', 'automation-approval', 'question', 'plan', 'tidy', 'names'].includes(kind) ? 'waiting' : 'done');
+const ICONS: Record<string, IconName> = {
+  'overdue-task': 'warning',
+  'due-today-task': 'task',
+  'client-deadline': 'calendar',
+  'comment-mention': 'chat',
+  'phone-writeup': 'mic',
+  'team-channel': 'hash',
+  'team-cloud': 'people',
+  'team-task': 'check',
+  'team-mention': 'people',
+  finance: 'wallet',
+  documents: 'idcard',
+  reminder: 'clock',
+  tidy: 'sparkle',
+  names: 'pencil',
+  done: 'check',
+  failed: 'warning',
+  approval: 'lock',
+  'automation-approval': 'lock',
+  question: 'help',
+  plan: 'list',
+  automation: 'bolt',
+  'automation-result': 'bolt',
+};
+
+const tone = (item: { kind?: string; category?: string; urgency?: string }) => {
+  const k = item.kind ?? item.category ?? '';
+  if (item.urgency === 'urgent' || k === 'failed' || k === 'overdue-task') return 'failed';
+  if (k === 'reminder' || k === 'finance' || k === 'documents' || k === 'due-today-task' || k === 'client-deadline') return 'reminder';
+  if (['approval', 'automation-approval', 'question', 'plan', 'tidy', 'names', 'phone-writeup'].includes(k)) return 'waiting';
+  return 'done';
+};
 
 /** "just now", "12 min ago", "3 h ago", else "19 Oct, 9:40 am". */
 export function noticeWhen(at: number, now = Date.now()): string {
@@ -77,7 +113,8 @@ export function noticeWhen(at: number, now = Date.now()): string {
 }
 
 export function NoticeBell() {
-  const state = useSyncExternalStore(subscribe, () => snap);
+  const legacy = useSyncExternalStore(subscribe, () => snap);
+  const unified = useNotifications();
   const canEdit = useApp((s) => s.canEdit);
   const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -106,9 +143,9 @@ export function NoticeBell() {
     if (at.bottom !== undefined) at.left = Math.max(8, Math.min(at.left, r.right - 360));
     setPlace(at);
   };
-  // One click opens the one thing the caption names (9.2 uplift F103): the conversation when one is named,
-  // else the note. A notice naming both offers the note as a second action on its row, never a second window.
-  const open = (item: TaskNotice) => {
+
+  // Legacy notice click handler (preserved for host conversations, tidy, names, and reminders).
+  const openLegacy = (item: TaskNotice) => {
     setPlace(null);
     if (item.sessionId) void window.nv.notices.open(item.id).finally(refresh);
     else if (item.kind === 'tidy') {
@@ -122,23 +159,73 @@ export function NoticeBell() {
       void window.nv.notices.read(item.id).then(set, () => toast('Couldn’t mark it read.'));
     }
   };
+
+  const openUnified = (item: UnifiedNotification, event: MouseEvent<HTMLButtonElement>) => {
+    setPlace(null);
+    if (item.sessionId || item.kind === 'tidy' || (item.kind === 'names' && !item.note)) {
+      openLegacy({
+        id: item.id,
+        at: item.at,
+        kind: item.kind ?? 'done',
+        title: item.title,
+        body: item.body,
+        sessionId: item.sessionId ?? '',
+        read: item.read,
+        note: item.note,
+        line: item.line,
+        reminder: item.reminder,
+        due: item.due,
+      });
+      void markNotificationRead(item.id);
+      return;
+    }
+    if (item.category === 'team-channel' || (item.category === 'team-cloud' && item.channelId)) {
+      A.openTeam(item.channelId ? `channels:${item.channelId}` : 'channels', A.whereOf(event));
+      void markNotificationRead(item.id);
+      return;
+    }
+    if (item.ref) {
+      openEntity(item.ref, { event });
+    } else if (item.note) {
+      A.openAtLine(item.note, item.line ?? 0);
+    }
+    void markNotificationRead(item.id);
+  };
+
   // A reminder ticked or snoozed from its notice (its notices are read once it is).
-  const done = (item: TaskNotice) =>
+  const done = (item: Pick<UnifiedNotification, 'reminder'>) =>
     item.reminder &&
     void window.nv.reminders.done(item.reminder).then((words) => {
       toast(words);
       refresh();
     }, showError);
-  const snooze = (item: TaskNotice, until: number) =>
+  const snooze = (item: Pick<UnifiedNotification, 'reminder'>, until: number) =>
     item.reminder &&
     void window.nv.reminders.snooze(item.reminder, until).then((words) => {
       toast(words);
       refresh();
     }, showError);
+
+  const hasUnifiedApi = !!window.nv?.notifications;
+  const groups = hasUnifiedApi ? unified.groups : [];
+  const totalItems = hasUnifiedApi ? unified.items.length : legacy.items.length;
+  const unreadCount = hasUnifiedApi ? unified.unread : legacy.unread;
+  const loadFailed = hasUnifiedApi ? unified.failed && legacy.failed : legacy.failed;
+
+  const markAllRead = () => {
+    if (hasUnifiedApi) void markNotificationRead();
+    void window.nv.notices.read().then(set);
+  };
+  const clearAll = () => {
+    if (hasUnifiedApi) void clearNotifications();
+    void window.nv.notices.clear().then(set);
+  };
+
+  const state = { unread: unreadCount };
   const label = state.unread ? `Notices, ${state.unread} new` : 'Notices';
   return (
     <>
-      <button ref={button} className="places-bell" title={label} aria-label={label} aria-haspopup="dialog" aria-expanded={!!place} onClick={toggle}>
+      <button ref={button} type="button" className="places-bell" title={label} aria-label={label} aria-haspopup="dialog" aria-expanded={!!place} onClick={toggle}>
         <Icon name="bell" size={17} />
         {state.unread > 0 && <span className="places-bell-count" aria-hidden="true">{state.unread > 9 ? '9+' : state.unread}</span>}
       </button>
@@ -147,14 +234,79 @@ export function NoticeBell() {
           <div ref={panel} className="notices" role="dialog" aria-label="Notices" style={place.top !== undefined ? { left: place.left, top: place.top } : { left: place.left, bottom: place.bottom }}>
             <div className="notices-head">
               <span className="notices-title">Notices</span>
-              {state.unread > 0 && <button className="notices-link" onClick={() => void window.nv.notices.read().then(set)}>Mark all read</button>}
-              {state.items.length > 0 && <button className="notices-link" onClick={() => void window.nv.notices.clear().then(set)}>Clear</button>}
+              {unreadCount > 0 && <button type="button" className="notices-link" onClick={markAllRead}>Mark all read</button>}
+              {totalItems > 0 && <button type="button" className="notices-link" onClick={clearAll}>Clear</button>}
             </div>
-            {state.items.length ? (
+            {hasUnifiedApi && groups.length > 0 ? (
+              <div className="notices-list">
+                {groups.map((group) => (
+                  <section key={group.urgency} className="notices-group" aria-label={group.label}>
+                    <div className="notices-group-head">
+                      <span>{group.label}</span>
+                      <span>{group.items.length}</span>
+                    </div>
+                    <ul className="notices-list">
+                      {group.items.map((item) => (
+                        <li key={item.id} className={item.reminder && !item.read ? 'has-actions' : undefined}>
+                          <button
+                            type="button"
+                            className={`notice is-${tone(item)}${item.read ? ' is-read' : ''}`}
+                            onClick={(event) => openUnified(item, event)}
+                          >
+                            <span className="notice-icon">
+                              <Icon name={ICONS[item.kind ?? item.category] ?? ICONS[item.category] ?? 'bell'} size={14} />
+                            </span>
+                            <span className="notice-text">
+                              <span className="notice-title">
+                                {item.title}
+                                {item.badge && <span className={`notices-badge is-${item.urgency}`}>{item.badge}</span>}
+                              </span>
+                              {item.body && <span className="notice-body">{item.body}</span>}
+                              <span className="notice-when">
+                                {noticeWhen(item.at)}
+                                {item.sessionId ? '' : item.category === 'team-channel' ? ' · Open channel' : item.ref || item.note ? ' · Open' : ''}
+                              </span>
+                            </span>
+                            {!item.read && <span className="notice-dot" aria-label="New" />}
+                          </button>
+                          {!item.read && !item.reminder && !item.sessionId && (
+                            <div className="notice-actions">
+                              <button type="button" className="notice-action" onClick={() => void markNotificationRead(item.id)}>
+                                Mark read
+                              </button>
+                            </div>
+                          )}
+                          {item.note && item.sessionId && (
+                            <div className="notice-actions">
+                              <button type="button" className="notice-action" onClick={() => { setPlace(null); A.openAtLine(item.note!, item.line ?? 0); }}>
+                                Open the note
+                              </button>
+                            </div>
+                          )}
+                          {item.reminder && !item.read && (
+                            <div className="notice-actions">
+                              <button type="button" className="notice-action" disabled={!canEdit} onClick={() => done(item)}>
+                                <Icon name="check" size={13} /> Done
+                              </button>
+                              <span className="notice-actions-label">Snooze</span>
+                              {snoozeTimes(Date.now()).map((t, i) => (
+                                <button key={t.label} type="button" className="notice-action" disabled={!canEdit} title={t.label === 'Tomorrow, 9:00 am' ? 'Remind me again tomorrow at 9:00 am' : `Remind me again in ${t.label}`} onClick={() => snooze(item, snoozeTimes(Date.now())[i].at)}>
+                                  {t.short}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            ) : !hasUnifiedApi && legacy.items.length > 0 ? (
               <ul className="notices-list">
-                {state.items.map((item) => (
+                {legacy.items.map((item) => (
                   <li key={item.id} className={item.reminder && !item.read ? 'has-actions' : undefined}>
-                    <button className={`notice is-${tone(item.kind)}${item.read ? ' is-read' : ''}`} onClick={() => open(item)}>
+                    <button type="button" className={`notice is-${tone(item)}${item.read ? ' is-read' : ''}`} onClick={() => openLegacy(item)}>
                       <span className="notice-icon"><Icon name={ICONS[item.kind] ?? 'check'} size={14} /></span>
                       <span className="notice-text">
                         <span className="notice-title">{item.title}</span>
@@ -165,19 +317,19 @@ export function NoticeBell() {
                     </button>
                     {item.note && item.sessionId && (
                       <div className="notice-actions">
-                        <button className="notice-action" onClick={() => { setPlace(null); A.openAtLine(item.note!, item.line ?? 0); }}>
+                        <button type="button" className="notice-action" onClick={() => { setPlace(null); A.openAtLine(item.note!, item.line ?? 0); }}>
                           Open the note
                         </button>
                       </div>
                     )}
                     {item.reminder && !item.read && (
                       <div className="notice-actions">
-                        <button className="notice-action" disabled={!canEdit} onClick={() => done(item)}>
+                        <button type="button" className="notice-action" disabled={!canEdit} onClick={() => done(item)}>
                           <Icon name="check" size={13} /> Done
                         </button>
                         <span className="notice-actions-label">Snooze</span>
                         {snoozeTimes(Date.now()).map((t, i) => (
-                          <button key={t.label} className="notice-action" disabled={!canEdit} title={t.label === 'Tomorrow, 9:00 am' ? 'Remind me again tomorrow at 9:00 am' : `Remind me again in ${t.label}`} onClick={() => snooze(item, snoozeTimes(Date.now())[i].at)}>
+                          <button key={t.label} type="button" className="notice-action" disabled={!canEdit} title={t.label === 'Tomorrow, 9:00 am' ? 'Remind me again tomorrow at 9:00 am' : `Remind me again in ${t.label}`} onClick={() => snooze(item, snoozeTimes(Date.now())[i].at)}>
                             {t.short}
                           </button>
                         ))}
@@ -186,10 +338,10 @@ export function NoticeBell() {
                   </li>
                 ))}
               </ul>
-            ) : state.failed ? (
+            ) : loadFailed ? (
               <EmptyState size="panel" icon="bell" title="Couldn't open notices" line="What was waiting is still waiting. The list just wouldn't open." action={{ label: 'Try again', run: refresh }} />
             ) : (
-              <EmptyState size="panel" icon="bell" title="Nothing waiting" line="Reminders as they come due, finished tasks, approvals waiting for you and automations that ran show up here." />
+              <EmptyState size="panel" icon="bell" title="Nothing waiting" line="Overdue tasks, upcoming client deadlines, mentions, reminders, and team updates show up here." />
             )}
           </div>,
           document.body,

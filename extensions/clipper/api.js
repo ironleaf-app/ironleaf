@@ -1,8 +1,8 @@
-// Talking to the person's own PC (the Vault's clipper endpoint on 127.0.0.1, src/main/clipper.ts): the ports tried in
+// Talking to the person's own PC (Ironleaf's clipper endpoint on 127.0.0.1, src/main/clipper.ts): the ports tried in
 // order, pairing once with the code Settings shows, then every request carrying the kept token. Plain fetch and an
 // injected token store, so node tests drive it against the real server (tests/clipper-server.test.mjs).
 
-/** The Vault listens on the first free one; the extension tries each in turn (src/shared/clipper.ts CLIPPER_PORTS). */
+/** Ironleaf listens on the first free one; the extension tries each in turn (src/shared/clipper.ts CLIPPER_PORTS). */
 export const CLIPPER_PORTS = [28741, 28742, 28743];
 const TOKEN_HEADER = 'x-neuralvault-clipper';
 const TOKEN_KEY = 'nvault.clipper.token';
@@ -32,7 +32,7 @@ const withTimeout = (ms) => {
 };
 
 /**
- * The Vault on this PC. storage keeps the pairing token ({ get, set, remove }); fetchImpl is fetch (a test's own in
+ * Ironleaf on this PC. storage keeps the pairing token ({ get, set, remove }); fetchImpl is fetch (a test's own in
  * node).
  */
 export class ClipperApi {
@@ -60,7 +60,7 @@ export class ClipperApi {
     await this.storage.remove(TOKEN_KEY);
   }
 
-  /** One request against each port in turn: the first Vault that answers wins; none answering means not running. */
+  /** One request against each port in turn: the first Ironleaf instance that answers wins; none answering means not running. */
   async call(path, { method = 'GET', body = null, token = null, timeoutMs = 8000 } = {}) {
     let refused = null;
     for (const port of CLIPPER_PORTS) {
@@ -76,7 +76,7 @@ export class ClipperApi {
         const json = await res.json().catch(() => ({}));
         if (res.ok) return { port, json };
         refused = { status: res.status, json };
-        // Answered, so the Vault runs: a refusal is final (no next port).
+        // Answered, so Ironleaf is running: a refusal is final (no next port).
         break;
       } catch {
         done();
@@ -93,7 +93,7 @@ export class ClipperApi {
     throw clipperError('failed', words);
   }
 
-  /** How the Vault stands: running, on, and whether this browser paired. Never throws unpaired. */
+  /** How Ironleaf stands: running, on, and whether this browser paired. Never throws unpaired. */
   async status() {
     const { json } = await this.call('/status', { token: await this.token(), timeoutMs: 4000 });
     return json;
@@ -125,7 +125,7 @@ export class ClipperApi {
       const { json } = await this.call('/clip', { method: 'POST', body: payload, token, timeoutMs: 90000 });
       return json;
     } catch (err) {
-      // A token the Vault no longer keeps (its pairing was reset): pair again rather than fail each time.
+      // A token Ironleaf no longer keeps (its pairing was reset): pair again rather than fail each time.
       if (err.code === 'refused' || err.code === 'unpaired') await this.clearToken().catch(() => undefined);
       throw err;
     }

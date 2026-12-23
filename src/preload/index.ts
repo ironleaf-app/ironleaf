@@ -1,3 +1,4 @@
+import type { WaitingRecording } from '../shared/phone-meeting';
 import { liveWindow } from './biz-live';
 // The only API the renderer gets. It runs in a sandbox with context isolation,
 // so the interface never touches Node or the file system directly.
@@ -43,6 +44,8 @@ import type { ExportDone, HomeMovePlan, HomeStatus, ImportPlan, ImportProgress, 
 import type { PairListed, PairPlan, PairProgress, PairSummary, FileKind as SourceKind } from '../shared/pairing/types';
 import type { SyncFixDone, SyncView } from '../shared/vault-sync';
 import type { NoticesView } from '../shared/notices';
+import type { UnifiedNotificationsView } from '../shared/notifications';
+import type { ChannelMessage, TeamChannel } from '../shared/team-channels';
 import type { RemindersView } from '../main/reminders';
 import type { DueView } from '../main/hub';
 import type { TidyLine, TidyNeed, TidyProposal, TidyStatus } from '../main/weekly-tidy';
@@ -54,7 +57,14 @@ import type { TasksView } from '../main/tasks';
 /* wave B */ import type { RulesFile } from '../shared/rules';
 import type { SharedSpaceHome } from '../main/shared-spaces';
 import type { SharedSpaceListItem } from '../shared/shared-space';
-import type { DueDeck, NotebookAnswer, NotebookState } from '../main/notebook';
+import type { DueDeck, NotebookAnswer, NotebookAudioInfo, NotebookState } from '../main/notebook';
+import type { CopyImageTextResult } from '../main/ipc/ink-stickies';
+import type { InkDocument } from '../shared/ink-annotations';
+import type { StickyColor, StickyNote } from '../shared/stickies';
+import type { CreateShareResult, ShareExpiryDays, ShareLinkRecord, SyncGuestCommentsResult } from '../shared/share-link';
+import type { RuleLogEntry } from '../shared/rules';
+import type { OmniHit, OmniSearchOptions, OmniStatus } from '../shared/entity-ref';
+import type { NotebookChatSummary, NotebookChatThread } from '../shared/notebook-chats';
 import type { Highlight } from '../shared/resurface';
 /* wave C */
 import type { DayStory, PastDay } from '../shared/day-story';
@@ -323,6 +333,14 @@ const api = {
     outgoing: (path: string) => invoke<OutgoingLink[]>('index:outgoing', path),
     tags: () => invoke<TagCount[]>('index:tags'),
     linkMention: (source: string, line: number, target: string) => invoke<boolean>('index:link-mention', source, line, target),
+  },
+  /** Unified local FTS5 omni-index (src/main/omni-index.ts): full-text search, Quick Switcher, and fast canvas lookup. */
+  omni: {
+    search: (query: string, opts?: OmniSearchOptions) => invoke<OmniHit[]>('omni:search', query, opts),
+    quick: (query: string, limit?: number) => invoke<OmniHit[]>('omni:quick', query, limit),
+    canvasesHolding: (notePath: string) => invoke<{ path: string; title: string }[]>('omni:canvasesHolding', notePath),
+    status: () => invoke<OmniStatus>('omni:status'),
+    rebuild: () => invoke<OmniStatus>('omni:rebuild'),
   },
   /** The connected vault (src/shared/records.ts): a record's peek, and the questions screens ask of the records. */
   records: {
@@ -713,6 +731,8 @@ const api = {
     todoSync: () => invoke<ConnectView[]>('connect:todo-sync'),
     put: (args: { provider: 'microsoft' | 'google'; kind: 'task'; path: string; line: number; text: string } | { provider: 'microsoft' | 'google'; kind: 'meeting'; path: string }) => invoke<{ words: string }>('connect:put', args),
     mailSearch: (words: string) => invoke<MailHit[]>('connect:mail-search', words),
+    mailDraft: (draft: { to?: string[]; subject: string; body: string }) =>
+      invoke<{ ok: true; id: string; webLink?: string; words: string } | { ok: false; fallback: 'copy'; words: string }>('connect:mail-draft', draft),
     mailSave: (id: string, folder: string) => invoke<{ path: string; kept: boolean; attachments: number }>('connect:mail-save', id, folder),
     onChanged: (cb: () => void) => subscribe('connect:changed', cb),
   },
@@ -748,6 +768,28 @@ const api = {
   liveNotes: liveWindow(invoke, subscribe),
   /** Settings › Teams (src/main/teams/service.ts; Ironleaf Cloud's docs/TEAMS.md). */
   teams: teamsApi(invoke, subscribe),
+  /** E2EE Team Channels & threaded chat (src/main/teams/channels.ts). */
+  teamChannels: {
+    list: (teamId?: string) => invoke<TeamChannel[]>('team-channels:list', teamId),
+    create: (input: { teamId?: string; name: string; topic?: string }) => invoke<TeamChannel>('team-channels:create', input),
+    messages: (channelId: string, opts?: { teamId?: string; parentId?: string }) => invoke<ChannelMessage[]>('team-channels:messages', channelId, opts),
+    send: (input: { teamId?: string; channelId: string; body: string; parentId?: string | null; kind?: ChannelMessage['kind']; meetingPath?: string }) =>
+      invoke<ChannelMessage>('team-channels:send', input),
+    markRead: (channelId: string, teamId?: string) => invoke<{ channelId: string; lastReadAt: number }>('team-channels:read', channelId, teamId),
+    toTask: (input: { teamId?: string; channelId: string; messageId: string; targetPath?: string; assignee?: string; due?: string }) =>
+      invoke<{ path: string; line: string; previousContent: string | null }>('team-channels:to-task', input),
+    toDecision: (input: { teamId?: string; channelId: string; messageId: string; targetPath: string }) =>
+      invoke<{ path: string; line: string; previousContent: string | null }>('team-channels:to-decision', input),
+    postRecap: (input: { teamId?: string; channelId: string; meetingPath: string }) =>
+      invoke<ChannelMessage>('team-channels:post-recap', input),
+  },
+  /** Unified standalone & cloud Notification Center (src/main/notifications.ts). */
+  notifications: {
+    list: () => invoke<UnifiedNotificationsView>('notifications:list'),
+    read: (id?: string) => invoke<UnifiedNotificationsView>('notifications:read', id),
+    clear: (id?: string) => invoke<UnifiedNotificationsView>('notifications:clear', id),
+    onChanged: (cb: (view: UnifiedNotificationsView) => void) => subscribe<UnifiedNotificationsView>('notifications:changed', cb),
+  },
   /** The meeting recorder (src/main/meeting-recorder.ts): what this PC can do, the window allowed to record, a piece of the
    *  recording written down by the former host app, and the notes made from the transcript. */
   recorder: {
@@ -776,6 +818,14 @@ const api = {
     onExtraAudio: (fn: (audio: ExtraAudio) => void) => subscribe<ExtraAudio>('recorder:extra-audio', fn),
     onExtraState: (fn: (state: { capturing: boolean; device: string; died?: boolean }) => void) => subscribe<{ capturing: boolean; device: string; died?: boolean }>('recorder:extra-state', fn),
   },
+  /** Meetings recorded on the phone app, written up here (src/main/phone-recordings.ts): the ones ready now (each taken
+   *  by this PC), one finished (written up or not), what waits and why, and a word when sync brought new ones. */
+  phoneRecordings: {
+    take: () => invoke<WaitingRecording[]>('phone-recordings:take'),
+    finished: (note: string, ok: boolean, original?: string) => invoke<void>('phone-recordings:finished', note, ok, original),
+    view: () => invoke<{ waiting: number; words: string }>('phone-recordings:view'),
+    onReady: (fn: () => void) => subscribe<null>('phone-recordings:ready', () => fn()),
+  },
   /** The meeting's voices (src/main/meeting-speakers.ts): whether they can be told apart on this PC, each voiced
    *  piece-side heard live (its provisional voice, rough on purpose), the live voices forgotten at the end, one final
    *  pass over the kept speech settling them, and an earlier meeting re-run from its kept recording in pieces. */
@@ -797,7 +847,13 @@ const api = {
     choose: (folder: string, choice: SourcesChoice) => invoke<NotebookState>('notebook:choose', folder, choice),
     ask: (folder: string, question: string, previous?: string) => invoke<NotebookAnswer>('notebook:ask', folder, question, previous ?? ''),
     make: (folder: string, kind: StudioKind) => invoke<string>('notebook:make', folder, kind),
+    addUrl: (folder: string, url: string) => invoke<{ path: string; title: string; kind: 'web' | 'youtube'; state: NotebookState }>('notebook:addUrl', folder, url),
+    audioUrl: (scriptPath: string, opts?: { synthesize?: boolean; format?: 'wav' | 'mp3' }) => invoke<NotebookAudioInfo>('notebook:audioUrl', scriptPath, opts),
     saveAnswer: (id: string) => invoke<string>('notebook:save-answer', id),
+    chats: (folder: string) => invoke<NotebookChatSummary[]>('notebook:chats', folder),
+    loadChat: (folder: string, id: string) => invoke<NotebookChatThread | null>('notebook:loadChat', folder, id),
+    saveChat: (folder: string, thread: NotebookChatThread) => invoke<NotebookChatSummary>('notebook:saveChat', folder, thread),
+    deleteChat: (folder: string, id: string) => invoke<boolean>('notebook:deleteChat', folder, id),
     find: (folder: string, topic: string) => invoke<{ id: string }>('notebook:find', folder, topic),
     findStatus: (id: string) => invoke<{ status: 'working' | 'done' | 'failed'; path?: string; why?: string }>('notebook:find-status', id),
     deck: (path: string) => invoke<{ path: string; title: string; cards: Card[]; due: string[]; review: Record<string, ReviewState> }>('notebook:deck', path),
@@ -834,6 +890,7 @@ const api = {
     journalOpen: () => invoke<string>('journal:open'),
     /** Rules and buttons (src/main/rules.ts). */
     rules: () => invoke<RulesFile>('rules:get'),
+    rulesUndo: (entryId: string) => invoke<{ ok: boolean; words: string; entry?: RuleLogEntry }>('rules:undo', entryId),
     rulesSave: (patch: Partial<RulesFile>) => invoke<RulesFile>('rules:save', patch),
     addTask: (words: string, to?: string | null) => invoke<string>('rules:add-task', words, to ?? ''),
     /** The templates gallery and packs (src/main/template-pack.ts). */
@@ -1016,6 +1073,24 @@ PC). */
     page: (rel: string, page: number) => invoke<{ state: OcrEntryState | 'pending'; lines: OcrLine[] }>('ocr:page', rel, page),
     /** Every picture and scanned page read again from the start. */
     rebuild: () => invoke<void>('ocr:rebuild'),
+    copyImageText: (rel: string) => invoke<CopyImageTextResult>('ocr:copyImageText', rel),
+  },
+  ink: {
+    read: (sourcePath: string) => invoke<InkDocument>('ink:read', sourcePath),
+    save: (sourcePath: string, doc: InkDocument) => invoke<InkDocument>('ink:save', sourcePath, doc),
+  },
+  stickies: {
+    list: () => invoke<StickyNote[]>('stickies:list'),
+    create: (input: { text?: string; color?: StickyColor; pinned?: boolean }) => invoke<StickyNote>('stickies:create', input),
+    save: (relPath: string, patch: { text?: string; color?: StickyColor; pinned?: boolean }) => invoke<StickyNote>('stickies:save', relPath, patch),
+    delete: (relPath: string) => invoke<boolean>('stickies:delete', relPath),
+  },
+  shares: {
+    create: (input: { notePath: string; allowComments?: boolean; expiresInDays?: ShareExpiryDays; passcode?: string }) =>
+      invoke<CreateShareResult>('shares:create', input),
+    list: (notePath?: string) => invoke<ShareLinkRecord[]>('shares:list', notePath),
+    revoke: (id: string) => invoke<{ revoked: boolean }>('shares:revoke', id),
+    syncComments: (id: string) => invoke<SyncGuestCommentsResult>('shares:syncComments', id),
   },
   /** Skills (Settings › AI › Skills): every skill, on or off, and a skill's whole text to start a copy from. */
   skills: {
@@ -1076,6 +1151,8 @@ PC). */
     runCommand: (pluginId: string, commandId: string) => invoke<{ ok: boolean; words: string }>('plugins:run-command', pluginId, commandId),
     cards: () => invoke<PluginCardView[]>('plugins:cards'),
     commands: () => invoke<PluginCommandView[]>('plugins:commands'),
+    settings: (id: string) => invoke<Record<string, string | number | boolean>>('plugins:settings', id),
+    saveSettings: (id: string, values: Record<string, unknown>) => invoke<Record<string, string | number | boolean>>('plugins:save-settings', id, values),
     undo: (id: string) => invoke<string>('plugins:undo', id),
     openFolder: () => invoke<void>('plugins:open-folder'),
   },

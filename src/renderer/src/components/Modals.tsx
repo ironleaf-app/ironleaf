@@ -1,7 +1,8 @@
 // The quick switcher (Ctrl+O), the command list (Ctrl+K), and the screen shown when no folder of notes is open.
 
 import { FirstRunTeams } from './teams/TeamEntry';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { entityRefKey, type EntityRef, type OmniHit } from '../../../shared/entity-ref';
 import type { PluginCommandView } from '../../../shared/plugins';
 import { fileHitsSection } from './FileHits';
 import { Icon, type IconName } from './Icon';
@@ -12,8 +13,10 @@ import { formatHotkey } from '../lib/hotkeys';
 import * as A from '../state/actions';
 import { draftInChat, sendChat } from '../state/chat';
 import { available, COMMANDS, type Command, commandContext, hotkeyOf, listedCommands, noteCommandUsed, recentCommands } from '../state/commands';
+import { entityKindIcon, entityKindLabel, openEntity } from '../state/entityNav';
 import { showSide } from '../state/fit';
 import { getWorkspace } from '../state/layout';
+import { omniQuick } from '../state/omni';
 import { showError, toast, useApp } from '../state/store';
 import { pluginCommands } from '../state/plugins';
 import { Picker, type PickerItem } from './Picker';
@@ -31,13 +34,55 @@ import { isPrivatePath } from '../../../shared/private';
 import { isViewPath, viewName } from '../../../shared/views';
 import { quietPath } from '../state/areas';
 
-/** Find a note (or any file) by its name or another name it has; Shift+Enter makes a note with what was typed. */
+/** Derives a canonical EntityRef for a local note entry in Quick Open. */
+function noteEntityRef(n: { path: string; title: string; props?: Record<string, unknown> }): EntityRef {
+  if (isProjectProps(n.props)) return { kind: 'project', path: n.path, title: n.title };
+  const t = String(n.props?.type ?? '').trim().toLowerCase();
+  if (t === 'client') return { kind: 'client', path: n.path, title: n.title };
+  if (t === 'person' || t === 'organisation' || t === 'organization') return { kind: 'person', path: n.path, title: n.title };
+  if (t === 'meeting' || t === 'meeting-series') return { kind: 'meeting', path: n.path, title: n.title };
+  return { kind: 'note', path: n.path, title: n.title };
+}
+
+/** Derives a canonical EntityRef for a local non-note vault file. */
+function fileEntityRef(f: { rel: string; kind: string }): EntityRef {
+  if (f.kind === 'canvas' || /\.canvas$/i.test(f.rel)) return { kind: 'canvas', path: f.rel, title: A.titleOf(f.rel) };
+  if (/\.pdf$/i.test(f.rel)) return { kind: 'pdf', path: f.rel, title: A.nameOf(f.rel) };
+  if (isViewPath(f.rel)) return { kind: 'view', path: f.rel, title: viewName(f.rel) };
+  return { kind: 'file', path: f.rel, title: A.nameOf(f.rel) };
+}
+
+/** Find a note, person, client, project, canvas, view, notebook, tag, comment or file; plain = here, Ctrl/Cmd = tab, Alt = beside, Shift = pop-out. */
 export function QuickSwitcher({ onClose }: { onClose(): void }) {
   const notes = useApp((s) => s.notes);
   const files = useApp((s) => s.files);
   const canEdit = useApp((s) => s.canEdit);
   const recent = getWorkspace().recent;
   const fileHits = useMemo(() => fileHitsSection(), []);
+  const [query, setQuery] = useState('');
+  const [omni, setOmni] = useState<{ query: string; hits: OmniHit[] }>({ query: '', hits: [] });
+  const refById = useRef<Map<string, EntityRef>>(new Map());
+
+  // Query the unified omni-index (debounced ~60ms) to surface people without notes, clients by ABN/entity,
+  // canvas card matches, comments, saved views, notebooks and tags alongside instant local note filtering.
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setOmni({ query: '', hits: [] });
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      void omniQuick(q, 24).then((hits) => {
+        if (alive) setOmni({ query: q, hits });
+      });
+    }, 60);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
   // The matching words once per notes change (t102, 9 Nov 2026): each keystroke rebuilt them for
   // every row. The open rows and the quiet ones part here too, never filtered per keystroke.
   const entries = useMemo(() => {
@@ -48,34 +93,87 @@ export function QuickSwitcher({ onClose }: { onClose(): void }) {
     };
     const byTime = [...notes].sort((a, b) => rank(a.path) - rank(b.path) || b.mtime - a.mtime);
     // 3.2: every row carries the same icon slot, and a doc's words stay one clamped line.
-    const list: { id: string; label: string; detail?: string; match: string; icon?: IconName; quiet?: boolean }[] = [];
+    const list: { id: string; label: string; detail?: string; match: string; icon?: IconName; quiet?: boolean; ref: EntityRef }[] = [];
     for (const n of byTime) {
+      const ref = noteEntityRef(n);
       // Templates and the Library's things (Wave 4) wait at the end, found only when their name is typed.
       if (quietPath(n.path)) {
-        list.push({ id: n.path, label: n.title, detail: `Library · ${n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : ''}`, match: n.title.toLowerCase(), icon: 'bookmark', quiet: true });
+        list.push({ id: n.path, label: n.title, detail: `Library · ${n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : ''}`, match: n.title.toLowerCase(), icon: 'bookmark', quiet: true, ref });
         continue;
       }
       const folder = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : undefined;
+      const icon: IconName = ref.kind === 'note' ? 'doc' : entityKindIcon(ref.kind);
       // A doc says it is one, with its line on what it is (src/shared/doc-file.ts).
       if (isDocNote(n.path, n.props, DOCS_FOLDER)) {
         const about = typeof n.props?.about === 'string' ? n.props.about.split('\n')[0].trim() : '';
-        list.push({ id: n.path, label: n.title, detail: about ? `Doc · ${about}` : 'Doc', match: `${n.title} doc ${about ? `Doc · ${about}` : 'Doc'}`.toLowerCase(), icon: 'doc' });
-      } else list.push({ id: n.path, label: n.title, detail: folder, match: (folder ? `${n.title} ${folder}` : `${n.title} `).toLowerCase(), icon: 'doc' });
-      for (const alias of n.aliases) list.push({ id: `${n.path}\u0000${alias}`, label: alias, detail: `→ ${n.title}`, match: `${alias} → ${n.title}`.toLowerCase(), icon: 'doc' });
+        list.push({ id: n.path, label: n.title, detail: about ? `Doc · ${about}` : 'Doc', match: `${n.title} doc ${about ? `Doc · ${about}` : 'Doc'}`.toLowerCase(), icon: 'doc', ref });
+      } else list.push({ id: n.path, label: n.title, detail: folder, match: (folder ? `${n.title} ${folder}` : `${n.title} `).toLowerCase(), icon, ref });
+      for (const alias of n.aliases) list.push({ id: `${n.path}\u0000${alias}`, label: alias, detail: `→ ${n.title}`, match: `${alias} → ${n.title}`.toLowerCase(), icon, ref });
     }
-    for (const f of files) if (f.kind !== 'note') list.push({ id: f.rel, label: A.nameOf(f.rel), detail: f.rel.includes('/') ? f.rel.slice(0, f.rel.lastIndexOf('/')) : undefined, match: (f.rel.includes('/') ? `${A.nameOf(f.rel)} ${f.rel.slice(0, f.rel.lastIndexOf('/'))}` : `${A.nameOf(f.rel)} `).toLowerCase(), icon: f.kind === 'canvas' ? 'canvas' : 'file' });
+    for (const f of files) {
+      if (f.kind === 'note') continue;
+      const ref = fileEntityRef(f);
+      list.push({ id: f.rel, label: A.nameOf(f.rel), detail: f.rel.includes('/') ? f.rel.slice(0, f.rel.lastIndexOf('/')) : undefined, match: (f.rel.includes('/') ? `${A.nameOf(f.rel)} ${f.rel.slice(0, f.rel.lastIndexOf('/'))}` : `${A.nameOf(f.rel)} `).toLowerCase(), icon: f.kind === 'canvas' ? 'canvas' : entityKindIcon(ref.kind), ref });
+    }
     return { open: list.filter((e) => !e.quiet), quiet: list.filter((e) => e.quiet) };
   }, [notes, files]);
   return (
     <Picker
-      placeholder="Find a note, or type a new name…"
-      items={(q) => [...fuzzyFilterLower(entries.open, q, (e) => e.match, 60), ...(q.trim() ? fuzzyFilterLower(entries.quiet, q, (e) => e.match, 8) : [])].map((e) => ({ id: e.id, label: e.label, detail: e.detail, ...(e.icon ? { icon: e.icon } : {}) }))}
+      placeholder="Find notes, people, clients, canvases, tags…"
+      shiftCreatesExtra={false}
+      onQueryChange={setQuery}
+      items={(q) => {
+        const trimmed = q.trim();
+        const local = [...fuzzyFilterLower(entries.open, q, (e) => e.match, 60), ...(trimmed ? fuzzyFilterLower(entries.quiet, q, (e) => e.match, 8) : [])];
+        const map = new Map<string, EntityRef>();
+        const seenKeys = new Set<string>();
+        const seenWholePaths = new Set<string>();
+        const rows: PickerItem[] = [];
+
+        for (const e of local) {
+          const k = entityRefKey(e.ref);
+          seenKeys.add(k);
+          if (e.ref.path) seenWholePaths.add(e.ref.path);
+          map.set(e.id, e.ref);
+          rows.push({
+            id: e.id,
+            label: e.label,
+            detail: e.detail,
+            ...(e.icon ? { icon: e.icon } : {}),
+            ...(e.ref.kind !== 'note' ? { hint: <span className="tag slate">{entityKindLabel(e.ref.kind)}</span> } : {}),
+          });
+        }
+
+        if (trimmed && omni.query === trimmed && omni.hits.length) {
+          for (const hit of omni.hits) {
+            const k = entityRefKey(hit.ref);
+            if (seenKeys.has(k)) continue;
+            const specific = !!(hit.ref.nodeId || hit.ref.threadId || hit.ref.line !== undefined || hit.ref.page !== undefined);
+            if (!specific && hit.ref.path && seenWholePaths.has(hit.ref.path)) continue;
+            seenKeys.add(k);
+            if (!specific && hit.ref.path) seenWholePaths.add(hit.ref.path);
+            const id = `omni:${k}`;
+            map.set(id, hit.ref);
+            rows.push({
+              id,
+              label: hit.title,
+              detail: hit.subtitle || undefined,
+              sub: hit.snippet || undefined,
+              icon: entityKindIcon(hit.ref.kind),
+              hint: <span className="tag slate">{entityKindLabel(hit.ref.kind)}</span>,
+            });
+          }
+        }
+
+        refById.current = map;
+        return rows;
+      }}
       more={fileHits.more}
-      onPick={(item, { mod }) => {
+      onPick={(item, { shift, mod, alt }) => {
         onClose();
         if (fileHits.pick(item.id, mod)) return;
-        const path = item.id.split('\u0000')[0];
-        A.openPath(path, { where: mod ? 'tab' : 'current' });
+        const ref = refById.current.get(item.id) ?? { kind: 'note' as const, path: item.id.split('\u0000')[0] };
+        openEntity(ref, { event: { ctrlKey: mod, altKey: alt, shiftKey: shift } });
       }}
       extraRow={(q) => {
         const name = q.trim();
@@ -90,7 +188,7 @@ export function QuickSwitcher({ onClose }: { onClose(): void }) {
       }}
       footer={
         <span style={{ display: 'flex', gap: 16, width: '100%', alignItems: 'center' }}>
-          <span><kbd>↑↓</kbd> move</span> <span><kbd>↵</kbd> open</span> <span><kbd>esc</kbd> close</span>
+          <span><kbd>↑↓</kbd> move</span> <span><kbd>↵</kbd> open</span> <span><kbd>alt</kbd> beside</span> <span><kbd>shift</kbd> pop out</span> <span><kbd>esc</kbd> close</span>
           <span style={{ marginLeft: 'auto' }}>Ctrl+K lists every command</span>
         </span>
       }

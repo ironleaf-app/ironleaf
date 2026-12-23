@@ -1,0 +1,575 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Phase 3B styles: Team Channels, Unified Notification Center urgency groups,
+   Live Caption Strip, Join & Record button, and Canvas/Board Live Presence badges.
+   Strictly uses Ironleaf design tokens only (no colour literals, no raw px spacing, no raw shadows, no !important). */
+
+/* ── Team Channels workspace ────────────────────────────────────────────────────────────────────── */
+
+.tc-shell {
+  display: grid;
+  grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+  min-block-size: 32rem;
+  max-block-size: 68vb;
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--e-1);
+  overflow: hidden;
+  margin-block-start: var(--space-3);
+}
+
+.tc-shell.has-thread {
+  grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr) minmax(16rem, 21rem);
+}
+
+.tc-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-inline-end: 1px solid var(--border);
+  background: var(--bg-soft);
+  overflow-y: auto;
+}
+
+.tc-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.tc-sidebar-head h2 {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.tc-new-form {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+}
+
+.tc-new-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.tc-channel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.tc-channel-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tc-channel-btn:hover {
+  background: var(--bg-hover);
+}
+
+.tc-channel-btn.is-active {
+  background: var(--sel);
+  color: var(--text-strong);
+  font-weight: 650;
+}
+
+.tc-channel-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tc-channel-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tc-channel-lock {
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+}
+
+.tc-unread-pill {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.25rem;
+  block-size: 1.25rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--r-1);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--border);
+}
+
+.tc-head-copy {
+  display: grid;
+  gap: var(--space-0);
+  min-width: 0;
+}
+
+.tc-head h3 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-card);
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.tc-topic {
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.tc-enc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--tone-ok) 35%, transparent);
+  border-radius: var(--r-2);
+  background: color-mix(in oklab, var(--tone-ok) 10%, var(--bg-raised));
+  color: color-mix(in oklab, var(--tone-ok) 80%, var(--text-strong));
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tc-stream {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tc-empty {
+  margin: auto 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.tc-empty-hint {
+  margin-block-start: var(--space-1);
+  font-size: var(--fs-caption);
+}
+
+.tc-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-3);
+  border: 1px solid transparent;
+}
+
+.tc-msg:hover {
+  background: var(--bg-soft);
+}
+
+.tc-msg.is-recap {
+  background: color-mix(in oklab, var(--accent) 6%, var(--bg-raised));
+  border-color: color-mix(in oklab, var(--accent) 24%, var(--border));
+}
+
+.tc-msg.is-thread-open {
+  border-color: var(--border-strong);
+  background: var(--bg-soft);
+}
+
+.tc-msg-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.tc-msg-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.tc-msg-author {
+  font-size: var(--fs-small);
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.tc-msg-time {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-msg-body {
+  display: grid;
+  gap: var(--space-0);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.tc-msg-line.is-blank {
+  block-size: 0.5rem;
+}
+
+.tc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  margin: 0 var(--space-0);
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+  background: var(--bg-raised);
+  color: var(--accent-text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+
+.tc-chip:hover {
+  background: var(--sel);
+  border-color: var(--border-strong);
+}
+
+.tc-chip.is-tag {
+  background: var(--slate-bg);
+  color: var(--slate-tx);
+  border-color: transparent;
+}
+
+.tc-chip.is-mention {
+  background: color-mix(in oklab, var(--accent) 12%, var(--bg-raised));
+  color: var(--accent-text);
+  border-color: color-mix(in oklab, var(--accent) 28%, transparent);
+}
+
+.tc-msg-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+}
+
+.tc-thread-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  color: var(--accent-text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tc-thread-btn:hover {
+  background: var(--sel);
+}
+
+.tc-msg-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  opacity: 0.85;
+}
+
+.tc-msg:hover .tc-msg-actions,
+.tc-msg:focus-within .tc-msg-actions {
+  opacity: 1;
+}
+
+.tc-decision-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-block-start: 1px solid var(--border);
+  background: var(--bg-soft);
+  font-size: var(--fs-small);
+}
+
+.tc-decision-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+}
+
+.tc-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-block-start: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+.tc-composer.is-thread {
+  padding: var(--space-2) var(--space-3);
+}
+
+.tc-composer-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tc-thread {
+  display: flex;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--border);
+  background: var(--bg-soft);
+  min-width: 0;
+  min-height: 0;
+}
+
+.tc-thread-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3);
+  border-block-end: 1px solid var(--border);
+}
+
+.tc-thread-head h4 {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.tc-thread-stream {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--space-3);
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.tc-thread-root {
+  padding-block-end: var(--space-3);
+  border-block-end: 1px solid var(--border);
+}
+
+.tc-thread-reply {
+  padding: var(--space-2);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+}
+
+/* ── Unified Notification Center groups inside NoticeBell ──────────────────────────────────────── */
+
+.notices-group {
+  display: grid;
+}
+
+.notices-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  color: var(--text-muted);
+  background: var(--bg-soft);
+  border-block-end: 1px solid var(--border-soft);
+}
+
+.notices-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  border-radius: var(--r-1);
+  background: var(--slate-bg);
+  color: var(--slate-tx);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  margin-inline-start: var(--space-1);
+}
+
+.notices-badge.is-urgent {
+  background: var(--red-bg);
+  color: var(--red-tx);
+}
+
+.notices-badge.is-today {
+  background: var(--amber-bg);
+  color: var(--amber-tx);
+}
+
+/* ── Live Caption Strip (RecordingPill & active meeting header) ────────────────────────────────── */
+
+.p3-caption-strip {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+}
+
+.p3-caption-strip.is-pill {
+  max-inline-size: 32rem;
+  box-shadow: var(--e-2);
+  margin-block-end: var(--space-1);
+}
+
+.p3-caption-strip.is-header {
+  background: var(--bg-soft);
+  margin-block-start: var(--space-2);
+}
+
+.p3-caption-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.p3-caption-time {
+  flex: none;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.p3-caption-who {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.p3-caption-ava {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  border-radius: 50%;
+  background: var(--slate-bg);
+  color: var(--slate-tx);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.p3-caption-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.p3-pill-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+/* ── Compact live presence badge strip for CanvasView & SavedView headers ──────────────────────── */
+
+.p3-live-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--tone-ok) 35%, var(--border));
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  font-size: var(--fs-caption);
+  color: var(--text);
+}
+
+.p3-live-badges-faces {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* ── Join & record button + Post recap control ─────────────────────────────────────────────────── */
+
+.p3-join-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.p3-recap-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-channel-btn,
+  .tc-chip,
+  .tc-thread-btn {
+    transition: none;
+  }
+}

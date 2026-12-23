@@ -9,7 +9,8 @@ export function personalPublication(data: string, site: SitePublishDeps): SitePu
   const allowedFile = (root: string, rel: string): boolean => {
     if (!allowed(root, rel)) return false;
     try {
-      const physical = path.relative(root, realpathSync(path.join(root, rel)));
+      const realRoot = realpathSync(root);
+      const physical = path.relative(realRoot, realpathSync(path.join(root, rel)));
       return physical !== '..' && !physical.startsWith(`..${path.sep}`) && !path.isAbsolute(physical) && allowed(root, physical);
     } catch {
       return false;

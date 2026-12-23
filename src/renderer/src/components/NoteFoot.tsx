@@ -22,7 +22,7 @@ import { linkMentionLine } from '../lib/mentionLink';
 import { useNoteLinks } from '../lib/noteLinks';
 import { useApp } from '../state/store';
 import { Icon } from './Icon';
-import { ConnectedGroupList } from './Peek';
+import { ConnectedGroupList } from './ConnectedRows';
 import type { ConnectedGroup, VaultRecord } from '../../../shared/records';
 import { openRecordPage, peek } from '../state/peek';
 

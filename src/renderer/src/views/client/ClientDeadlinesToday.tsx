@@ -42,7 +42,7 @@ function Deadlines() {
           const w = dayDue(d.date, today);
           return (
             <li key={`${d.path}:${d.id}`} className={`rm-today-row${d.date < today ? ' is-late' : ''}`}>
-              <button type="button" className="rm-today-main" onClick={() => A.openPath(d.path, { where: 'current' })}>
+              <button type="button" className="rm-today-main" onClick={(e) => A.openPath(d.path, { where: A.whereOf(e) })}>
                 <span className="rm-today-name">{d.client}</span>
                 <span className="rm-today-sub">
                   {w.words} · {d.what}

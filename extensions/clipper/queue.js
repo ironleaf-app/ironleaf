@@ -1,5 +1,5 @@
-// Clips waiting for the Vault (kept when it is not running, sent when it is): newest last, sent in order, each kept
-// until the Vault says it landed. The store is injected (chrome.storage.local in the extension, memory in the tests),
+// Clips waiting for Ironleaf (kept when it is not running, sent when it is): newest last, sent in order, each kept
+// until Ironleaf says it landed. The store is injected (storage.local in the extension, memory in the tests),
 // so nothing here touches the browser.
 
 const QUEUE_KEY = 'nvault.clipper.queue';

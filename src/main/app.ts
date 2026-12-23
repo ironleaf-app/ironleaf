@@ -27,12 +27,16 @@ import { applyRerank, defaultRerankModelDirs, MeaningReranker, ortPairSessionFac
 import { WorkerMeaningRunner, type MeaningWorkerHost } from './meaning-worker-client';
 import { embedShortTexts } from './meaning-service';
 import { MEANING_STATUS_QUIET, RERANK_MAX, RERANK_MAX_TEXT_CHARS, type MeaningStatus } from '../shared/meaning';
-import { OcrQueue, OcrStore, WindowsOcrEngine, ocrFileText, toLines, ocrPageState, searchOcr, type OcrEngine, type OcrQueueFile } from './ocr';
+import { FallbackOcrEngine, OcrQueue, OcrStore, WindowsOcrEngine, ocrFileText, toLines, ocrPageState, searchOcr, type OcrEngine, type OcrQueueFile } from './ocr';
 import { isOcrImage, OCR_LIMITS } from '../shared/ocr';
 import { officePreview } from './office-preview';
 import { canPreviewOffice } from '../shared/office-preview';
 import { attachmentText, PdfReader, readFileText, type PdfJsFiles } from './doc-text';
 import { registerNotebook } from './notebook';
+import { OmniIndex, collectOmniSnapshot, type CanvasHoldingHit } from './omni-index';
+import { registerOmniIpc } from './ipc/omni';
+import { canvasFileRefs, cardsFor } from '../shared/canvas-refs';
+import type { OmniStatus } from '../shared/entity-ref';
 import { calendarList, calendarRange, calendarToday, calendarWrite } from './calendar';
 import { IcsCalendars } from './ics-calendars';
 import { CalDavCalendars } from './caldav';
@@ -45,12 +49,21 @@ import { setNoteProp } from '../shared/views';
 import { sortEvents, type CalendarList, type CalendarRange, type CalendarToday, type CalendarWrite } from '../shared/calendar';
 import { registerBrief } from './brief';
 import { allowRecording, registerRecorder, type RecorderDeps } from './meeting-recorder';
+import { createPhoneRecordings, type PhoneRecordings } from './phone-recordings';
 import { registerSpeakerEngine } from './meeting-speakers';
 import { registerBackup } from './backup';
-import { registerSync, type SyncService } from './sync/service';
+import { DEFAULT_API, registerSync, type SyncService } from './sync/service';
+import { syncAccount } from './sync/account';
 import { personalPublication } from './teams/space-publication';
 import { teamActivity } from './teams/activity';
 import { registerTeams } from './teams/service';
+import { TeamChannelsService } from './teams/channels';
+import { registerTeamChannelsIpc } from './ipc/team-channels';
+import { NotificationCenter } from './notifications';
+import { registerNotificationsIpc } from './ipc/notifications';
+import { registerInkStickiesIpc } from './ipc/ink-stickies';
+import { registerShareLinksIpc } from './ipc/share-links';
+import { commentsFileFor, readComments as parseNoteComments } from '../shared/comments';
 import { inSpace, readSpaceStyle, readTeamNoticePath, spaceMounts, writeSpaceStyle, writeTeamNoticePath } from './teams/space-paths';
 import { parseJoinLink } from './teams/join-proof';
 import { ATTACH_LIMITS, cleanAttachments } from '../shared/chat-attach';
@@ -159,7 +172,7 @@ import { folderLevel, foldersMoved } from '../shared/sensitivity';
 /* wave D */ import { registerReading } from './reading';
 /* wave D */ import { registerScan } from './scan';
 /* looks */ import { registerSnippets } from './css-snippets';
-/* looks */ import { ScanReader, ScanWordsJobs } from './ocr-scan';
+/* looks */ import { ScanReader, ScanWordsJobs, TesseractOcrEngine } from './ocr-scan';
 import { fieldsOf } from '../shared/email-note';
 import { readEmlFile } from '../shared/email-file';
 import { Modules } from './modules';
@@ -535,6 +548,7 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
   let backup: ReturnType<typeof registerBackup> | null = null;
   // Ironleaf Sync (src/main/sync/, docs/SYNC.md): made with the window's handlers too.
   let syncService: SyncService | null = null;
+  let phoneRecordings: PhoneRecordings | null = null;
   // Settings › Teams (src/main/teams/): the team, its shared vaults (through Sync) and its policy.
   const mayEditTeamPath = (rel: string) => syncService?.team.canEdit?.(rel) !== false;
   let teamActivityTimer: ReturnType<typeof setTimeout> | undefined;
@@ -670,10 +684,15 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
       void fileIndex.sync();
     }, 600);
   };
-  // Words in pictures and scans (src/main/ocr.ts): Windows' own recogniser reads pictures among the notes and scanned
-  // PDF pages in the background, kept per vault in Ironleaf's own data. Off Windows the engine says so, and search
-  // simply has no picture words. NV_OCR_TESTWORDS=1 (tools/shots-w123ocr.mjs only, never in the product) pretends the
-  // recogniser is there with made-up languages, so the Settings row can be pictured on this machine.
+  // Words in filed scans and vault-wide OCR fallback (3.1, row #6; src/main/ocr-scan.ts): Tesseract with the shipped
+  // English data, in its own worker thread, on every system. The base is the folder outside the archive:
+  // app.asar.unpacked in the installed app, and resources/app itself in the Windows folder tools/pack-win.mjs makes.
+  const ocrBase = app.isPackaged ? outsideAsar(app.getAppPath()) : app.getAppPath();
+  const scanReader = new ScanReader({ base: app.isPackaged ? outsideAsar(app.getAppPath()) : app.getAppPath(), log: (m) => host.log?.(m) });
+  // Words in pictures and scans (src/main/ocr.ts): Windows' own recogniser on Windows, falling back to the bundled
+  // Tesseract worker on Linux, macOS, and Windows copies without OCR language packs. Kept per vault in Ironleaf's own
+  // data. NV_OCR_TESTWORDS=1 (tools/shots-w123ocr.mjs only, never in the product) pretends the recogniser is there
+  // with made-up languages, so the Settings row can be pictured on this machine.
   const ocrEngine: OcrEngine =
     !app.isPackaged && process.env.NV_OCR_TESTWORDS === '1'
       ? {
@@ -685,9 +704,11 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
           readImage: async () => ({ width: 0, height: 0, lines: [] }),
           readPdfPage: async () => ({ width: 0, height: 0, lines: [] }),
         }
-      : new WindowsOcrEngine();
+      : new FallbackOcrEngine(new WindowsOcrEngine(), new TesseractOcrEngine(scanReader, { base: ocrBase, log: (m) => host.log?.(m) }));
   let ocrStore: OcrStore | null = null;
   let ocrQueue: OcrQueue | null = null;
+  // Comments sidecars follow note and folder moves/renames on the main side too (wired when registerWaveA runs).
+  let moveComments: ((from: string, to: string) => Promise<void>) | null = null;
   // Filed scans still waiting for their words, read again when their vault opens (3.1 round 5, src/main/ocr-scan.ts).
   let resumeScanWords: ((root: string) => void) | null = null;
   // Real find-by-meaning (10.0 Wave 2): the on-device model and each library's embeddings, kept in Ironleaf's own
@@ -699,6 +720,82 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
   // the former host app's conversation and Library searches through modules.rerank below (one model, asked through
   // one seam).
   let meaningReranker: MeaningRerankerLike | null = null;
+  // Unified SQLite FTS5 omni-index (notes, clients/ABN, canvases, comments, people, views, tags, notebooks, OCR, files).
+  let omniIndex: OmniIndex | null = null;
+  let omniTimer: NodeJS.Timeout | undefined;
+  let omniPendingPaths = new Set<string>();
+  const omniCommentRoots = (v: Vault) =>
+    spaceMounts(host.dataDir, v.root).map((s) => ({
+      folder: s.folder,
+      dir: path.join(v.root, ...s.folder.split('/'), '.neuralvault', 'comments'),
+    }));
+  const omniBuildPeople = () => {
+    const model = index.records({ templatesFolder: settings.raw.prefs.templatesFolder || 'Templates', me: teamPersonName() });
+    return personCards(model, (p) => index.get(p)?.props);
+  };
+  const rebuildOmni = async (targetVault?: Vault): Promise<OmniStatus> => {
+    const v = targetVault ?? vault;
+    const idx = omniIndex;
+    if (!v || !idx) return { engine: 'memory', total: 0, byKind: {}, ready: false, updatedAt: 0 };
+    const snap = await collectOmniSnapshot({
+      vaultRoot: v.root,
+      index,
+      commentRoots: omniCommentRoots(v),
+      buildPeople: omniBuildPeople,
+      ocrEntries: ocrStore?.all(),
+      externalFiles: fileIndex.allEntries(),
+      isExcluded: (p) => index.isExcluded(p),
+      templatesFolder: settings.raw.prefs.templatesFolder || 'Templates',
+    });
+    if (vault !== v || omniIndex !== idx) return idx.status();
+    return idx.rebuild(snap);
+  };
+  const scheduleOmniUpsert = (paths: readonly string[]): void => {
+    if (!omniIndex || !vault) return;
+    for (const p of paths) if (p) omniPendingPaths.add(p);
+    if (!omniPendingPaths.size) return;
+    clearTimeout(omniTimer);
+    omniTimer = setTimeout(() => {
+      const batch = [...omniPendingPaths];
+      omniPendingPaths = new Set();
+      const v = vault;
+      const idx = omniIndex;
+      if (!v || !idx || !batch.length) return;
+      void collectOmniSnapshot({
+        vaultRoot: v.root,
+        index,
+        commentRoots: omniCommentRoots(v),
+        buildPeople: omniBuildPeople,
+        ocrEntries: ocrStore?.all(),
+        externalFiles: fileIndex.allEntries(),
+        isExcluded: (p) => index.isExcluded(p),
+        templatesFolder: settings.raw.prefs.templatesFolder || 'Templates',
+        onlyPaths: batch,
+      })
+        .then((snap) => {
+          if (vault === v && omniIndex === idx) idx.upsertPaths(batch, snap);
+        })
+        .catch((err) => host.log?.(`OmniIndex update failed: ${err instanceof Error ? err.message : String(err)}`));
+    }, 200);
+    omniTimer.unref?.();
+  };
+  const canvasesHoldingFallback = async (rel: string): Promise<CanvasHoldingHit[]> => {
+    const v = vault;
+    if (!v) return [];
+    const canvases = index.otherFiles().filter((p) => /\.canvas$/i.test(p) && !index.isExcluded(p));
+    const hits: CanvasHoldingHit[] = [];
+    for (let i = 0; i < canvases.length; i += 8) {
+      await Promise.all(
+        canvases.slice(i, i + 8).map(async (cPath) => {
+          const text = await v.readText(cPath).catch(() => '');
+          if (text && cardsFor(canvasFileRefs(text), rel).length) {
+            hits.push({ path: cPath, title: cPath.split('/').pop()!.replace(/\.canvas$/i, '') });
+          }
+        }),
+      );
+    }
+    return hits.sort((a, b) => a.title.localeCompare(b.title));
+  };
   /** A PDF's pages, and which hold no words (scans): read with the file search's PDF reader. */
   const ocrPdfPages = async (abs: string): Promise<{ pages: number; empty: boolean[] }> => {
     const buf = await fsp.readFile(abs);
@@ -1132,6 +1229,9 @@ null. */
   function notifyChanged(paths: string[], moves: [string, string][] = []): void {
     // Every changed note is embedded again when its words moved (private and left-out notes are refused inside).
     meaningBuilder?.notesChanged(paths);
+    if (importHold === 0 && (paths.length || moves.length)) {
+      scheduleOmniUpsert([...paths, ...moves.flat()]);
+    }
     for (const p of paths) pendingChanges.add(p);
     for (const [a, b] of moves) pendingMoves.set(a, b);
     clearTimeout(changeTimer);
@@ -1171,7 +1271,10 @@ null. */
     } finally {
       importHold--;
       // What arrived while held is read now, even when the import failed or stopped halfway, and said in one go.
-      if (importHold === 0 && vault) await rescan(vault).catch(() => undefined);
+      if (importHold === 0 && vault) {
+        await rescan(vault).catch(() => undefined);
+        if (omniIndex) void rebuildOmni(vault).catch(() => undefined);
+      }
       if (importHold === 0 && (pendingChanges.size || pendingMoves.size)) notifyChanged([]);
     }
   }
@@ -1406,6 +1509,10 @@ null. */
     }
     privateNotes.close();
     vault?.close();
+    clearTimeout(omniTimer);
+    omniPendingPaths = new Set();
+    omniIndex?.close();
+    omniIndex = null;
     void ocrStore?.flush();
     ocrQueue?.stop();
     meaningBuilder?.stop();
@@ -1445,7 +1552,12 @@ null. */
     void syncService?.opened(next);
     suggestions.reset();
     await changeSets.use(next.root);
+    omniIndex = new OmniIndex({
+      dbPath: path.join(host.dataDir, 'omni', `${libraryKey(next.root)}.sqlite`),
+      log: (m) => host.log?.(m),
+    });
     await rescan(next);
+    void rebuildOmni(next).catch((err) => host.log?.(`OmniIndex rebuild failed: ${err instanceof Error ? err.message : String(err)}`));
     syncFileIndex();
     wireMeaning(next);
     resumeScanWords?.(next.root);
@@ -2497,7 +2609,7 @@ null. */
     if (fresh && by !== 'restored') await rules.afterCreate(rel, 'arrived').catch((e) => host.log?.(`Rules: ${String(e)}`));
   }
   /* wave B2 */ let aiFields: AiFieldsService | null = null;
-  /* wave B */ const rules = new RulesService({ root: () => vault?.root ?? null, index, write: (rel, text, base) => writeNote(rel, text, undefined, base), appendInEditor, openDaily: () => openDailyNote(), fromTemplate: (t, title) => noteFromTemplate(t, { title, dateFormat: settings.raw.prefs.dateFormat, timeFormat: settings.raw.prefs.timeFormat, now: new Date() }), templatesFolder: () => settings.raw.prefs.templatesFolder });
+  /* wave B */ const rules = new RulesService({ root: () => vault?.root ?? null, index, write: (rel, text, base) => writeNote(rel, text, undefined, base), readFresh: async (rel) => { const v = vault; if (!v) return undefined; try { return (await v.any(rel)) ? await v.read(rel) : undefined; } catch (e) { if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return undefined; throw e; } }, appendInEditor, openDaily: () => openDailyNote(), fromTemplate: (t, title) => noteFromTemplate(t, { title, dateFormat: settings.raw.prefs.dateFormat, timeFormat: settings.raw.prefs.timeFormat, now: new Date() }), templatesFolder: () => settings.raw.prefs.templatesFolder });
   /* wave B */ const journal = new JournalService({ root: () => vault?.root ?? null, index, dailyPath: (d) => dailyPath(d), openDaily: (d) => openDailyNote(d), write: (rel, text) => writeNote(rel, text) });
   // Shared spaces (10.0 item 26, src/main/shared-spaces.ts): the household's spaces and one space's home.
   const spaces = new SharedSpacesService({ root: () => vault?.root ?? null, index });
@@ -3499,6 +3611,7 @@ reminders. */
     };
     void assets.renamed(pairs);
     await vaultFiles.renamed(pairs).catch(() => {});
+    await after('carry its comments', () => moveComments?.(src, dest));
     for (const [oldRel, newRel] of pairs) {
       if (kindOf(oldRel) !== 'note') continue;
       index.delete(oldRel);
@@ -4554,6 +4667,11 @@ reminders. */
     handle('index:outgoing', (rel: string) => index.outgoing(rel));
     handle('index:tags', () => index.tags());
     handle('index:link-mention', (source: string, line: unknown, target: string) => (typeof line === 'number' ? linkMention(source, line, target) : false));
+    registerOmniIpc(handle, {
+      getIndex: () => omniIndex,
+      rebuild: () => rebuildOmni(),
+      canvasesHoldingFallback,
+    });
 
     // Yesterday's note from a daily note (8.7 w2b): an ISO day opens that day's note (made from the template when
     // it isn't there yet, as today's is); anything else opens today's.
@@ -5753,6 +5871,31 @@ reminders. */
         const t = (settings.raw.prefs.templatesFolder || '').toLowerCase();
         return (!!t && rel.toLowerCase().startsWith(`${t}/`)) || index.isExcluded(rel);
       },
+      meaning: () => index.meanings(),
+      embedQuery: async (q) => {
+        const queries = meaningBuilder?.queries() ?? null;
+        if (!queries) return null;
+        try {
+          const vec = await queries.embed(q);
+          return Array.isArray(vec) && vec.length > 0 ? Float32Array.from(vec) : null;
+        } catch {
+          return null;
+        }
+      },
+      reranker: () => meaningReranker,
+      deleteFile: async (rel) => {
+        const v = requireVault();
+        try {
+          await fsp.unlink(v.resolve(rel));
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return false;
+          throw err;
+        }
+        index.delete(rel);
+        notifyChanged([rel]);
+        filesChanged();
+        return true;
+      },
       // Find sources: The former host app's browser search, handed over as the assistant hands work over (unattended
       // there).
       ...(host.neuralSparkJob && host.neuralSparkJobStatus
@@ -5792,7 +5935,6 @@ reminders. */
       },
       changed: () => {
         icsChanged();
-        send('connect:changed', null);
       },
       log: (m) => host.log?.(m),
     });
@@ -5802,8 +5944,10 @@ reminders. */
     };
     const useIcs = async () => !host.calendarToday && ((await icsCalendars.has()) || (await calDav.has()) || (await connect.has()));
     const icsChanged = () => {
+      listKept = null;
       calendarKept = null;
       rangeKept.clear();
+      send('connect:changed', null);
     };
     handle('ics:list', () => icsCalendars.views());
     handle('ics:add', async (address: unknown, name: unknown) => {
@@ -5988,6 +6132,7 @@ reminders. */
       // as an email note (src/shared/email-note.ts) with its attachments, in the folder the person picked, through the
       // Inbox's own email door (the same email twice is kept once).
       handle('connect:mail-search', (words: unknown) => connect.searchMail(words));
+      handle('connect:mail-draft', (args: unknown) => connect.createMailDraft((args && typeof args === 'object' ? args : {}) as Record<string, unknown>));
       handle('connect:mail-save', async (id: unknown, folder: unknown) => {
         await requireCreate();
         const f = typeof folder === 'string' ? folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : '';
@@ -6066,9 +6211,7 @@ reminders. */
             ? () => connect.write(op, calendarId, eventId, event)
             : undefined,
       );
-      listKept = null;
-      rangeKept.clear();
-      calendarKept = null;
+      icsChanged();
       return done;
     });
 
@@ -6172,6 +6315,28 @@ reminders. */
     };
     registerRecorder(recorderDeps);
 
+    // Meetings recorded on the phone app (src/main/phone-recordings.ts, Ironleaf 4.0): once sync has brought a phone
+    // recording and its note, and speech can be written down here (the plan's hosted voice, else the person's own
+    // connection), the window writes it up with the recorder's own pipeline.
+    phoneRecordings = createPhoneRecordings({
+      notes: async () => (vault ? index.allMeta().filter((m) => m.props?.['recorded-on'] === 'phone').map((m) => ({ path: m.path, text: index.content(m.path) ?? '' })) : []),
+      read: async (rel) => (vault ? (index.content(rel) ?? (await requireVault().read(rel).catch(() => null))) : null),
+      exists: async (rel) => !!vault && (await requireVault().exists(rel)),
+      change: async (rel, fn) => {
+        const before = index.content(rel) ?? (await requireVault().read(rel));
+        const after = fn(before);
+        if (after !== before) await writeNote(rel, after);
+      },
+      plan: async () => (testTranscript ? { ready: true, route: 'service' } : (models.transcribeStatus?.() ?? { ready: false, route: '' })),
+      notify: () => send('phone-recordings:ready', null),
+    });
+    handle('phone-recordings:take', async () => {
+      await requireCreate();
+      return phoneRecordings!.take();
+    });
+    handle('phone-recordings:finished', (note: unknown, ok: unknown, original: unknown) => phoneRecordings!.finished(String(note ?? ''), ok === true, typeof original === 'string' ? original : String(note ?? '')));
+    handle('phone-recordings:view', () => phoneRecordings!.view());
+
     // The meeting's voices (src/main/meeting-speakers.ts; 6 Nov 2026, speakers): each voiced piece-side heard live,
     // one final pass over the kept speech settling them, and earlier meetings re-run from their kept recordings.
     // Free, on this PC: its models ship with the app and run in a worker of their own. A development build's screen
@@ -6233,7 +6398,7 @@ reminders. */
       device: thisPc,
       protect: sealWith,
       osTrash: (abs) => shell.trashItem(abs),
-      applied: (rels, moves) => (vault && void rescan(vault).catch(() => {}), notifyChanged(rels, moves), filesChanged()),
+      applied: (rels, moves) => (vault && void rescan(vault).catch(() => {}), notifyChanged(rels, moves), filesChanged(), phoneRecordings?.seen([...rels, ...moves.map((m) => m[1])])),
       mayWrite: () => requireCreate().then(() => true, () => false),
       needsKey: (team) => {
         if (teamsService?.core.view().team?.id === team) void teamsService.refresh().catch(() => {});
@@ -6275,6 +6440,94 @@ reminders. */
       log: (m) => host.log?.(m),
     });
 
+    const cloudBase = () => (!app.isPackaged && process.env.IRONLEAF_CLOUD_API) || syncAccount().apiBase?.() || DEFAULT_API;
+    const cloudToken = () => syncAccount().getAccessToken().catch(() => null);
+    const teamChannels = new TeamChannelsService({
+      vaultRoot: () => vault?.root ?? null,
+      spaceFolder: (teamId) => {
+        if (!vault) return null;
+        const mounts = spaceMounts(host.dataDir, vault.root);
+        const match = teamId ? mounts.find((m) => m.team === teamId) : mounts[0];
+        return match?.folder ?? null;
+      },
+      currentTeamId: () => teamsService?.core.view().team?.id ?? null,
+      me: () => {
+        const me = teamsService?.core.view().members.find((m) => m.me);
+        return {
+          id: me?.accountId || syncAccount().accountId?.() || 'local-user',
+          name: me?.name || syncAccount().displayName?.() || 'You',
+        };
+      },
+      teamCrypto: async (teamId) => {
+        const tv = teamsService?.core.view().vaults.find((v) => v.hasKey);
+        if (!tv || !syncService) return null;
+        const ring = await syncService.team.ring(tv.id, teamId);
+        return ring ? { vaultId: tv.id, ring } : null;
+      },
+      apiBase: cloudBase,
+      token: cloudToken,
+      readNote: async (rel) => index.content(rel) ?? (vault ? await vault.read(rel).catch(() => null) : null),
+      writeNote: async (rel, content) => {
+        await requireCreate();
+        await writeNote(rel, content);
+      },
+      onChanged: () => void notificationCenter.list().then((v) => send('notifications:changed', v)).catch(() => undefined),
+    });
+    const notificationCenter = new NotificationCenter({
+      vaultRoot: () => vault?.root ?? null,
+      dataDir: host.dataDir,
+      getTasks: () => (vault ? tasks.view().tasks : []),
+      getNotes: () => (vault ? index.allMeta().map((meta) => ({ meta, content: index.content(meta.path) ?? '' })) : []),
+      meName: () => teamsService?.core.view().members.find((m) => m.me)?.name || syncAccount().displayName?.() || '',
+      spaceFolders: () => (vault ? spaceMounts(host.dataDir, vault.root).map((m) => m.folder) : []),
+      getUnreadChannels: () => teamChannels.unreadSummaries(),
+      getExistingNotices: () => noticesView().items,
+      markLegacyRead: (id) => {
+        const own = id ? reminders.get(id) : undefined;
+        if (!id || own) reminders.read(id);
+        if (own) readHostCopies(own);
+        if (host.notices && (!id || !own)) host.notices.read(id);
+      },
+      clearLegacy: () => {
+        reminders.clear();
+        host.notices?.clear();
+      },
+      cloudApiBase: cloudBase,
+      cloudToken,
+    });
+    registerTeamChannelsIpc(handle, teamChannels);
+    registerNotificationsIpc(handle, notificationCenter, (view) => send('notifications:changed', view));
+    registerInkStickiesIpc(handle, {
+      vaultRoot: () => vault?.root ?? null,
+      ocrEngine,
+      ocrLang: () => settings.raw.prefs.ocrLang ?? '',
+      canEdit: () => mayEditTeamPath(''),
+      onVaultChanged: (rel) => notifyChanged([rel]),
+    });
+    registerShareLinksIpc(handle, {
+      apiBase: cloudBase,
+      getAccessToken: cloudToken,
+      readNote: async (rel) => index.content(rel) ?? (vault ? await vault.read(rel).catch(() => null) : null),
+      readComments: async (rel) => {
+        if (!vault) return { version: 1, threads: [] };
+        const file = commentsFileFor(rel);
+        if (!file) return { version: 1, threads: [] };
+        const full = path.resolve(vault.root, file);
+        const raw = await fsp.readFile(full, 'utf8').then((s) => JSON.parse(s)).catch(() => null);
+        return parseNoteComments(raw);
+      },
+      writeComments: async (rel, data) => {
+        if (!vault) throw new Error('Open a notes folder first.');
+        const file = commentsFileFor(rel);
+        if (!file) throw new Error('That note cannot hold comments.');
+        const full = path.resolve(vault.root, file);
+        await fsp.mkdir(path.dirname(full), { recursive: true });
+        await fsp.writeFile(full, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+        omniIndex?.upsertComments(rel, data);
+      },
+      vaultRoot: () => vault?.root ?? null,
+    });
+
     // Settings › Connect an AI and What agents did (src/main/agent-access.ts).
     handle('agents:state', () => agentAccess.state());
     handle('agents:local-mcp', (patch: unknown) => agentAccess.setLocalMcp(patch));
@@ -6306,6 +6559,14 @@ reminders. */
     });
     handle('plugins:cards', () => plugins.cards());
     handle('plugins:commands', () => plugins.commands());
+    handle('plugins:settings', (id: unknown) => {
+      if (typeof id !== 'string') throw new Error('Which plugin?');
+      return plugins.getSettings(id);
+    });
+    handle('plugins:save-settings', (id: unknown, values: unknown) => {
+      if (typeof id !== 'string' || !values || typeof values !== 'object') throw new Error('That plugin setting could not be saved.');
+      return plugins.saveSettings(id, values as Record<string, unknown>);
+    });
     handle('plugins:undo', (id: unknown) => writer.run('you', () => plugins.undo(id)));
     handle('plugins:open-folder', async () => {
       const dir = plugins.dir();
@@ -7250,8 +7511,11 @@ reminders. */
   }
   registerIpc();
   registerSensitive(handle, sensitive, sensitivity);
-  /* wave A */ registerWaveA(handle, {
-    commentsChanged: (rel, before, after) => syncService?.liveComments(rel, before, after),
+  const waveA = /* wave A */ registerWaveA(handle, {
+    commentsChanged: (rel, before, after) => {
+      syncService?.liveComments(rel, before, after);
+      omniIndex?.upsertComments(rel, after, index.get(rel)?.label ?? index.get(rel)?.title);
+    },
     spaceFor: (rel) => {
       if (!vault) return null;
       const mount = spaceMounts(host.dataDir, vault.root).find((item) => inSpace(rel, item.folder));
@@ -7267,6 +7531,7 @@ reminders. */
     sees: (rel) => ai.gate?.()?.sees(rel) ?? true,
     offer: (rel, cur, after) => suggestions.offer(rel, cur, after),
   });
+  moveComments = waveA.moveComments;
   // Where the vault is, looked up once soon after start (never in its way): Today and Settings ask for it later.
   setTimeout(() => void places(), 2500).unref?.();
   quickCapture.register(handle);
@@ -7522,11 +7787,7 @@ reminders. */
   // Followed feeds are read a minute after start and then every two hours while Ironleaf is open.
   setTimeout(() => void reading.refreshFeeds().catch(() => undefined), 60_000).unref?.();
   setInterval(() => void reading.refreshFeeds().catch(() => undefined), 2 * 3_600_000).unref?.();
-  // Words in filed scans (3.1, row #6; src/main/ocr-scan.ts): Tesseract with the shipped English data, in its own
-  // worker thread, on every system. Kept like every picture's words (OcrStore), so search finds the scan by them.
-  // The base is the folder outside the archive: app.asar.unpacked in the installed app, and resources/app itself in
-  // the Windows folder tools/pack-win.mjs makes, which has no archive (3.1 round 5: it pointed at a missing folder).
-  const scanReader = new ScanReader({ base: app.isPackaged ? outsideAsar(app.getAppPath()) : app.getAppPath(), log: (m) => host.log?.(m) });
+  // Words in filed scans (3.1, row #6; src/main/ocr-scan.ts): scanReader is shared with the vault OCR fallback above.
   // Each filed scan's pages are kept until its words are, so a scan cut short is read again on the next start.
   const scanJobs = new ScanWordsJobs(path.join(host.dataDir, 'scan-words'));
   const scanReading = new Set<string>();
@@ -8088,6 +8349,10 @@ place. */
       void meaningBuilder?.flush().finally(() => meaningBuilder?.stop());
       void meaningEmbedder?.close();
       void meaningReranker?.close();
+      clearTimeout(omniTimer);
+      omniPendingPaths = new Set();
+      omniIndex?.close();
+      omniIndex = null;
       models.stop();
       vault?.close();
       vault = null;

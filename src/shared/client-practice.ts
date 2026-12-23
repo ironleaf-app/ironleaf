@@ -298,13 +298,16 @@ export const movedDeadline = (d: Pick<Deadline, 'date' | 'listed'>) => d.date !=
 /** The Payday Super line, for a client with payroll. */
 export const paydaySuperWords = (client: Pick<Client, 'payroll'>) => (client.payroll ? PAYDAY_SUPER.words : '');
 
+/** Deadlines across every client between `from` and `to` (inclusive, YYYY-MM-DD), soonest first. */
+export function deadlinesInRange(clients: readonly Client[], from: string, to: string): (Deadline & { client: string; path: string })[] {
+  return clients
+    .flatMap((c) => clientDeadlines(c, from, to).map((d) => ({ ...d, client: c.name, path: c.path })))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.client.localeCompare(b.client));
+}
+
 /** Deadlines across every client from `today` for `days` days, with late ones of the last `lateDays` days first. */
 export function deadlinesAcross(clients: readonly Client[], today: string, days = 14, lateDays = 0): (Deadline & { client: string; path: string })[] {
-  const end = addDays(today, days);
-  const start = addDays(today, -lateDays);
-  return clients
-    .flatMap((c) => clientDeadlines(c, start, end).map((d) => ({ ...d, client: c.name, path: c.path })))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.client.localeCompare(b.client));
+  return deadlinesInRange(clients, addDays(today, -lateDays), addDays(today, days));
 }
 
 const localDay = (iso: string) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));

@@ -518,6 +518,28 @@ export class FileIndex {
     return hits.sort((a, b) => b.score - a.score || b.modified - a.modified).slice(0, limit);
   }
 
+  /** Every currently indexed external project file across active project folders (for the unified Omni-Index). */
+  allEntries(): { project: string; projectName: string; rel: string; name: string; ext: string; text?: string; modified: number }[] {
+    const out: { project: string; projectName: string; rel: string; name: string; ext: string; text?: string; modified: number }[] = [];
+    for (const [key, w] of this.wanted()) {
+      const f = this.folders.get(key);
+      const project = w.projects[0];
+      if (!f || !project) continue;
+      for (const x of f.files.values()) {
+        out.push({
+          project: project.path,
+          projectName: project.name,
+          rel: x.rel,
+          name: x.name,
+          ext: x.ext,
+          ...(x.text !== undefined ? { text: x.text } : {}),
+          modified: x.modified,
+        });
+      }
+    }
+    return out;
+  }
+
   /** How many files a project's folder has in the index, and how many with their words (the Files find box). */
   counts(project: string): { files: number; withText: number } | null {
     const p = this.o.projects().find((x) => x.path.toLowerCase() === project.toLowerCase());

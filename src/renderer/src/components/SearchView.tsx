@@ -8,6 +8,7 @@
 // files, and the operators list.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { entityRefKey, type OmniHit } from '../../../shared/entity-ref';
 import type { ChatSource, SearchHit } from '../../../shared/types';
 import { citeAnswer, clearNarrower, countByKind, filterHits, flattenSearchNav, KIND_LABEL, KIND_ORDER, kindOfHit, metaForSearch, moveSearchNav, NO_FILTERS, peopleInHits, projectsInHits, searchNarrowers, shortDate, type DateRange, type SearchFilters, type SearchKind } from '../../../shared/search-ask-87';
 import { plainLine, windowSnippet } from '../../../shared/snippet';
@@ -24,7 +25,9 @@ import * as A from '../state/actions';
 import { addBookmark } from '../state/bookmarks';
 import { askInChat } from '../state/chat';
 import { rememberSearch } from '../state/commands';
+import { entityKindIcon, entityKindLabel, openEntity } from '../state/entityNav';
 import { useSearchRequest } from '../state/modals';
+import { omniSearch } from '../state/omni';
 import { useApp } from '../state/store';
 import { hotkeyOf, listedCommands, runCommand } from '../state/commands';
 import { typeOfPath } from '../state/noteTypes';
@@ -262,8 +265,38 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
   const { hits: ocrHits, busy: ocrBusy } = useOcrHits(fileQuery, { limit: 12 });
   const [picsShut, setPicsShut] = useState(false);
   const [filesShut, setFilesShut] = useState(false);
+  const [canvasesShut, setCanvasesShut] = useState(false);
+  const [commentsShut, setCommentsShut] = useState(false);
+  const [entitiesShut, setEntitiesShut] = useState(false);
+  const [omniHits, setOmniHits] = useState<OmniHit[]>([]);
+  const [omniBusy, setOmniBusy] = useState(false);
   const [allFiles, setAllFiles] = useState(false);
   useEffect(() => setAllFiles(false), [query]);
+
+  // Unified omni-index hits for whiteboard cards, comment threads, and people/clients (including those without notes).
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setOmniHits([]);
+      setOmniBusy(false);
+      return;
+    }
+    let alive = true;
+    setOmniBusy(true);
+    const timer = setTimeout(() => {
+      void omniSearch(q, { kinds: ['canvas', 'comment', 'person', 'client'], limit: 15 })
+        .then((res) => {
+          if (alive) setOmniHits(res);
+        })
+        .finally(() => {
+          if (alive) setOmniBusy(false);
+        });
+    }, 160);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [query, revision, attempt]);
   // Version chains stay one document (foldVersionHits): the file entries' nodes, read once per vault change.
   const vaultRevision = useApp((s) => s.revision);
   const [fileNodes, setFileNodes] = useState<DocNode[] | null>(null);
@@ -427,6 +460,17 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
     return list;
   }, [foldedHits, sort, filters.kind]);
 
+  const sortedPaths = useMemo(() => new Set(sorted.map((h) => h.path)), [sorted]);
+  const canvasHits = useMemo(() => (filters.kind === 'all' ? omniHits.filter((h) => h.ref.kind === 'canvas') : []), [omniHits, filters.kind]);
+  const commentHits = useMemo(() => (filters.kind === 'all' ? omniHits.filter((h) => h.ref.kind === 'comment') : []), [omniHits, filters.kind]);
+  const entityHits = useMemo(
+    () =>
+      filters.kind === 'all' || filters.kind === 'people'
+        ? omniHits.filter((h) => (h.ref.kind === 'person' || h.ref.kind === 'client') && (!h.ref.path || !sortedPaths.has(h.ref.path)))
+        : [],
+    [omniHits, filters.kind, sortedPaths],
+  );
+
   const counts = useMemo(() => countByKind(foldedHits, (p) => typeOfPath(p)?.id), [foldedHits]);
   const people = useMemo(() => peopleInHits(foldedHits, metaOf), [foldedHits]); // eslint-disable-line react-hooks/exhaustive-deps
   const projects = useMemo(() => projectsInHits(foldedHits, metaOf), [foldedHits]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -455,6 +499,10 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
       openHit(sorted[0].path);
     } else if (fileSorted[0]) {
       showFileHit(fileSorted[0], fileSorted, query);
+      onOpenResult();
+    } else if (canvasHits[0] || commentHits[0] || entityHits[0]) {
+      const first = canvasHits[0] ?? commentHits[0] ?? entityHits[0];
+      openEntity(first.ref);
       onOpenResult();
     } else if (commandHits[0]) {
       onOpenResult();
@@ -903,9 +951,138 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
                   ))}
               </section>
             )}
+            {canvasHits.length > 0 && (
+              <section aria-label="Canvases and whiteboards">
+                <button type="button" className="glabel rlabel sas-groupbtn" aria-expanded={!canvasesShut} onClick={() => setCanvasesShut((v) => !v)}>
+                  Canvases &amp; whiteboards · {canvasHits.length}
+                </button>
+                {!canvasesShut &&
+                  canvasHits.map((h) => (
+                    <div key={entityRefKey(h.ref)} className="srow2">
+                      <span className="gtile xs slate">
+                        <Icon name={entityKindIcon(h.ref.kind)} size={13} />
+                      </span>
+                      <div className="sas-rowbody">
+                        <button
+                          type="button"
+                          className="sas-rowhead"
+                          onClick={(e) => {
+                            openEntity(h.ref, { event: e });
+                            onOpenResult();
+                          }}
+                          title={h.subtitle ? `${h.title} · ${h.subtitle}` : h.title}
+                        >
+                          <span className="t clip">{h.title}</span>
+                          {h.subtitle && <span className="p clip">{h.subtitle}</span>}
+                        </button>
+                        {!allCollapsed && h.snippet && (
+                          <button
+                            type="button"
+                            className="s sas-snippet"
+                            onClick={(e) => {
+                              openEntity(h.ref, { event: e });
+                              onOpenResult();
+                            }}
+                            title={h.snippet}
+                          >
+                            <Snippet text={h.snippet} ranges={rowRanges(h.snippet, query)} host={host} />
+                          </button>
+                        )}
+                      </div>
+                      <span className="tag slate">{entityKindLabel(h.ref.kind)}</span>
+                    </div>
+                  ))}
+              </section>
+            )}
+            {commentHits.length > 0 && (
+              <section aria-label="Comments">
+                <button type="button" className="glabel rlabel sas-groupbtn" aria-expanded={!commentsShut} onClick={() => setCommentsShut((v) => !v)}>
+                  Comments · {commentHits.length}
+                </button>
+                {!commentsShut &&
+                  commentHits.map((h) => (
+                    <div key={entityRefKey(h.ref)} className="srow2">
+                      <span className="gtile xs slate">
+                        <Icon name={entityKindIcon(h.ref.kind)} size={13} />
+                      </span>
+                      <div className="sas-rowbody">
+                        <button
+                          type="button"
+                          className="sas-rowhead"
+                          onClick={(e) => {
+                            openEntity(h.ref, { event: e });
+                            onOpenResult();
+                          }}
+                          title={h.subtitle ? `${h.title} · ${h.subtitle}` : h.title}
+                        >
+                          <span className="t clip">{h.title}</span>
+                          {h.subtitle && <span className="p clip">{h.subtitle}</span>}
+                        </button>
+                        {!allCollapsed && h.snippet && (
+                          <button
+                            type="button"
+                            className="s sas-snippet"
+                            onClick={(e) => {
+                              openEntity(h.ref, { event: e });
+                              onOpenResult();
+                            }}
+                            title={h.snippet}
+                          >
+                            <Snippet text={h.snippet} ranges={rowRanges(h.snippet, query)} host={host} />
+                          </button>
+                        )}
+                      </div>
+                      <span className="tag slate">{entityKindLabel(h.ref.kind)}</span>
+                    </div>
+                  ))}
+              </section>
+            )}
+            {entityHits.length > 0 && (
+              <section aria-label="People and clients">
+                <button type="button" className="glabel rlabel sas-groupbtn" aria-expanded={!entitiesShut} onClick={() => setEntitiesShut((v) => !v)}>
+                  People &amp; clients · {entityHits.length}
+                </button>
+                {!entitiesShut &&
+                  entityHits.map((h) => (
+                    <div key={entityRefKey(h.ref)} className="srow2">
+                      <span className="gtile xs slate">
+                        <Icon name={entityKindIcon(h.ref.kind)} size={13} />
+                      </span>
+                      <div className="sas-rowbody">
+                        <button
+                          type="button"
+                          className="sas-rowhead"
+                          onClick={(e) => {
+                            openEntity(h.ref, { event: e });
+                            onOpenResult();
+                          }}
+                          title={h.subtitle ? `${h.title} · ${h.subtitle}` : h.title}
+                        >
+                          <span className="t clip">{h.title}</span>
+                          {h.subtitle && <span className="p clip">{h.subtitle}</span>}
+                        </button>
+                        {!allCollapsed && h.snippet && (
+                          <button
+                            type="button"
+                            className="s sas-snippet"
+                            onClick={(e) => {
+                              openEntity(h.ref, { event: e });
+                              onOpenResult();
+                            }}
+                            title={h.snippet}
+                          >
+                            <Snippet text={h.snippet} ranges={rowRanges(h.snippet, query)} host={host} />
+                          </button>
+                        )}
+                      </div>
+                      <span className="tag slate">{entityKindLabel(h.ref.kind)}</span>
+                    </div>
+                  ))}
+              </section>
+            )}
             <MeaningLine />
             <FileIndexLine className="in-search" />
-            {!failed && busy && !hits.length && !fileHits.length && !ocrHits.length && (
+            {!failed && busy && !hits.length && !fileHits.length && !ocrHits.length && !canvasHits.length && !commentHits.length && !entityHits.length && (
               <PageLoading label={`Searching ${noteCount === 1 ? '1 note' : `${noteCount.toLocaleString('en-AU')} notes`}…`}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '4px 0' }}>
                   {[['45%', '80%'], ['55%', '70%'], ['40%', '75%']].map(([w1, w2], i) => (
@@ -929,7 +1106,7 @@ export function SearchView({ host, initialQuery = '', active, autoFocus, onOpenR
                 retry={() => setAttempt((a) => a + 1)}
               />
             )}
-            {!busy && !filesBusy && !ocrBusy && !failed && !hits.length && !fileHits.length && !ocrHits.length && !commandHits.length && (
+            {!busy && !filesBusy && !ocrBusy && !omniBusy && !failed && !hits.length && !fileHits.length && !ocrHits.length && !commandHits.length && !canvasHits.length && !commentHits.length && !entityHits.length && (
               <PageEmpty
                 icon="search"
                 title={`Nothing matches “${query.trim()}”`}

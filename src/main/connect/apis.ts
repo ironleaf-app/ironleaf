@@ -184,6 +184,30 @@ export async function graphMailRaw(call: Call, id: string): Promise<Uint8Array> 
   return call<Uint8Array>('GET', `/me/messages/${enc(id)}/$value`, { raw: true });
 }
 
+/** Creates an unsent draft message in the person's Outlook Drafts folder (`POST /me/messages` only — never sends). */
+export async function graphCreateDraft(
+  call: Call,
+  draft: { to: readonly string[]; subject: string; body: string },
+): Promise<{ id: string; webLink: string }> {
+  const toRecipients = draft.to
+    .map((addr) => addr.trim())
+    .filter((addr) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr))
+    .slice(0, 25)
+    .map((address) => ({ emailAddress: { address } }));
+  const r = obj(
+    await call('POST', '/me/messages', {
+      body: {
+        subject: draft.subject.slice(0, 250),
+        body: { contentType: 'Text', content: draft.body.slice(0, 60_000) },
+        ...(toRecipients.length ? { toRecipients } : {}),
+      },
+    }),
+  );
+  const id = str(r.id, 400);
+  if (!id) throw new Error('Outlook didn’t confirm the draft was created.');
+  return { id, webLink: str(r.webLink, 1000) };
+}
+
 // ── Google Calendar ───────────────────────────────────────────────────────────────────────────────────────────────
 
 export async function googleCalendarList(call: Call): Promise<ProviderCalendar[]> {

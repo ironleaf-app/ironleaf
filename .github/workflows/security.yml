@@ -1,0 +1,85 @@
+# Security, clean-room, licence and secret hygiene checks on pull requests, pushes to main, and a weekly schedule.
+# Runs with a strict read-only token and no secrets. Actions are pinned to full commit SHAs.
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly Monday 03:17 UTC
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  security:
+    name: security-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Clean-room asset, licence and vendor check
+        run: node --test tests/clean-room.test.mjs
+      - name: Third-party licence notices check
+        run: node tools/third-party-notices.mjs --check
+      - name: Production dependency audit (advisory)
+        run: |
+          npm audit --omit=dev --audit-level=high || echo "::warning::npm audit reported high or critical production advisories; review before releasing."
+      - name: Lightweight secret and personal-data check
+        run: |
+          node - <<'EOF'
+          const { execFileSync } = require('node:child_process');
+          const { readFileSync } = require('node:fs');
+
+          const SKIP_BINARY = /\.(png|jpe?g|ico|icns|woff2|onnx|gz|bmp|webp|pdf|svg|map)$/i;
+          const SKIP_FIXTURES = /^(tests\/|src\/main\/vendor\/|src\/shared\/secret-scan\.ts$)/;
+          const SECRET_RULES = [
+            ['private-key', /-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----[\r\n]+[A-Za-z0-9+/=]{24,}/],
+            ['github-token', /\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,})\b/],
+            ['aws-access-key', /\bAKIA[0-9A-Z]{16}\b/],
+            ['stripe-live-key', /\bsk_live_[A-Za-z0-9]{16,}\b/],
+            ['slack-token', /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/],
+          ];
+          const PERSONAL_PATH = /(?:\/(?:home|Users)\/(?!(?:runner|ubuntu|user|example|alice|bob|you|sam|alex|pat|claire|tom|kate|ben|sarah)\b)[a-z][a-z0-9._-]{1,30}\/|C:\\Users\\(?!(?:runneradmin|User|Example|Alice|Bob|You|Sam|Alex|Pat|Claire|Tom|Kate|Ben|Sarah)\b)[A-Za-z][A-Za-z0-9._-]{1,30}\\)/;
+
+          const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+          const failures = [];
+          const warnings = [];
+
+          for (const file of files) {
+            if (SKIP_BINARY.test(file)) continue;
+            let text;
+            try { text = readFileSync(file, 'utf8'); } catch { continue; }
+            if (!SKIP_FIXTURES.test(file)) {
+              for (const [name, re] of SECRET_RULES) {
+                if (re.test(text)) failures.push(`${name}: ${file}`);
+              }
+            }
+            if (!SKIP_FIXTURES.test(file) && !file.startsWith('docs/') && !file.startsWith('sample-vault/') && !file.startsWith('.github/')) {
+              if (PERSONAL_PATH.test(text)) warnings.push(`personal-path: ${file}`);
+            }
+          }
+
+          for (const w of warnings) console.log(`::warning::Possible personal filesystem path (${w})`);
+          if (failures.length) {
+            console.error('Secret scan failed:\n' + failures.join('\n'));
+            process.exit(1);
+          }
+          console.log(`Checked ${files.length} tracked files: 0 committed secrets found.`);
+          EOF

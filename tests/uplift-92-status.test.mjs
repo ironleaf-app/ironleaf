@@ -98,7 +98,7 @@ test('every tone surface reads through the shared readers', () => {
   const nav = read('src/renderer/src/panels/Navigator.tsx');
   assert.ok(nav.includes('statusReading(r.hint).state'), 'Navigator hints read the one reading (F30)');
   assert.doesNotMatch(nav, /done\|complete\|finished\/i\.test\(r\.hint\)/);
-  const peek = read('src/renderer/src/components/Peek.tsx');
+  const peek = read('src/renderer/src/components/ConnectedRows.tsx');
   assert.ok(peek.includes('levelTone(r.level)'), 'Peek levels read levelTone (F58)');
   assert.ok(peek.includes('statusReading(r.status).state'), 'Peek milestones open from the record (F136)');
   assert.doesNotMatch(peek, /passed\|held\/i/);

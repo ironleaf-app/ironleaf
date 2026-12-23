@@ -172,6 +172,10 @@ const ABILITIES_HEAD: Ability[] = [
   /* wave D */
   { id: 'book-highlights', group: 'capture', title: 'Book highlights', words: 'A Kindle’s or Kobo reader’s highlights and notes, one note per book; again adds only new ones.', target: cmd('book-highlights') },
   { id: 'highlights-library', group: 'find', title: 'Highlights library', words: 'Every highlight from notes, PDFs, books and clips, by colour, source and tag.', target: cmd('highlights') },
+  { id: 'notebook-binder', group: 'write', title: 'Notebook binder', words: 'Notebooks with coloured section tabs, pages and nested subpages over your plain Markdown folders.', target: cmd('binder') },
+  { id: 'sticky-notes', group: 'write', title: 'Sticky notes', words: 'Quick coloured sticky notes you can pop out into a floating window or turn into tasks and full notes.', target: cmd('stickies') },
+  { id: 'rules-automations', group: 'projects', title: 'Rules and automations', words: 'When-then automations across tasks, new notes, property changes, meetings, filed emails and scans, with one-click Undo.', target: cmd('rules-page') },
+  { id: 'stacked-tabs', group: 'write', title: 'Stacked tabs and linked scrolling', words: 'Slide multiple notes side by side as stacked sheets and link scroll positions across split panes.', target: cmd('toggle-stacked-tabs') },
   { id: 'reading-list', group: 'capture', title: 'Reading list', words: 'Links to read later and new posts from sites you follow, in a clean reader.', target: cmd('reading-list') },
   { id: 'follow-feeds', group: 'capture', title: 'Follow sites', words: 'A site’s new posts land in your reading list every couple of hours.', target: cmd('follow-feed') },
   { id: 'sketch-in-notes', group: 'write', title: 'Sketches in notes', words: 'A drawing inside any note, shown in place; draw with a pen’s pressure beside it.', target: cmd('insert-sketch') },
@@ -320,6 +324,7 @@ export const NON_FEATURE_COMMANDS: string[] = [
   // Wave A's helpers (3.1): each rides on an ability above (outline mode, comments, writing help, citations).
   'outline-zoom-in', 'outline-zoom-out', 'comments-panel', 'bibliography',
   'write-shorter', 'write-longer', 'write-spelling', 'write-translate', 'write-continue',
+  'toggle-linked-scroll',
 ];
 
 /** ViewTypes (state/workspace.ts) that are not Vault abilities: each opens through its command, which the registry
@@ -335,6 +340,7 @@ export const NON_FEATURE_PAGES: string[] = [
   'project-file', // a file in a project's folder, opened from its row (t239) — a viewer, never a looked-for page
   'tag', // a tag's page (3.1 links), opened from any tag: the Tags ability covers it
   /* wave D */ 'highlights', 'reading', 'scan', // each opened through its command, which the registry covers
+  'binder', 'stickies', 'rules', // each opened through its command, which the registry covers
   // The registry's own page: it lists abilities, not itself.
   'abilities',
 ];

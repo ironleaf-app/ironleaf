@@ -160,7 +160,7 @@ export function threadsMoved(path: string, text: string, places: { id: string; f
     const p = places.find((x) => x.id === t.id);
     if (!p || p.to <= p.from) return t;
     const anchor = anchorFor(text, p.from, p.to);
-    if (anchor.quote === t.anchor.quote && anchor.start === t.anchor.start) return t;
+    if (anchor.quote === t.anchor.quote && anchor.start === t.anchor.start && anchor.prefix === t.anchor.prefix && anchor.suffix === t.anchor.suffix) return t;
     changed = true;
     return { ...t, anchor };
   });
@@ -223,11 +223,11 @@ export function cancelDraft(): void {
 
 const me = () => getPerson() ?? 'Me';
 
-export function addThread(draft: Draft, text: string): void {
+export function addThread(draft: Draft, text: string, fallbackDoc?: string): void {
   const words = text.trim();
   if (!words) return;
   const view = editorsOf(draft.path)[0]?.view();
-  const doc = view?.state.doc.toString() ?? '';
+  const doc = view?.state.doc.toString() ?? fallbackDoc?.replace(/\r\n?/g, '\n') ?? '';
   // The words may have moved while the comment was written: placed again by their words.
   const start = doc.slice(draft.from, draft.to) === draft.quote ? draft.from : doc.indexOf(draft.quote);
   const anchor = start >= 0 ? anchorFor(doc, start, start + draft.quote.length) : { quote: draft.quote, prefix: '', suffix: '', start: draft.from };

@@ -2,7 +2,6 @@
 // (or one page at a time, with tabs off), the right side (links, outline, tags, connections, chat, suggested links), the
 // status line when it's switched on, and the windows that open over it. Keys run the commands in state/commands.ts; the look follows Settings › Appearance.
 
-import { PeekHost } from './components/Peek';
 import { startIronleafAi } from './lib/ironleafAi';
 import { ImportsStrip } from './components/ImportsStrip';
 import { ReviewCards } from './components/ReviewCards';
@@ -62,6 +61,7 @@ import { loadGraphSettings } from './state/graph';
 import { closeDrawer, rightShown, useFit } from './state/fit';
 import { goToNoteFoot } from './components/NoteFoot';
 import { loadWorkspace, saveWorkspaceNow, setWorkspace, useWorkspace } from './state/layout';
+import { bumpTopics, bumpTopicsForPaths } from './state/topics';
 import { pendingNav } from './state/pending-nav';
 import { closeModal, modalChangeCancelsPick, openModal, requestSearch, useModal, type Modal } from './state/modals';
 import { useLeaving } from './lib/useLeaving';
@@ -407,6 +407,10 @@ export function App() {
       // Moves the window did not start (a repair, a tidy, an agent): open documents, tabs, bookmarks and the
       // recorder follow them at once, with unsaved words kept — before the file list re-reads and strands them.
       if (moves?.length) {
+        for (const [from, to] of moves) {
+          changed.add(from);
+          changed.add(to);
+        }
         void (async () => {
           for (const [from, to] of moves) {
             await docs.renamed(from, to);
@@ -424,11 +428,13 @@ export function App() {
       changedTimer = setTimeout(() => {
         const batch = [...changed];
         changed = new Set();
+        bumpTopicsForPaths(batch);
         void loadNotes();
         void docs.changedOnDisk(batch);
       }, 120);
     });
     const offFiles = api.on.filesChanged(() => {
+      bumpTopics(['files']);
       void loadFiles().then(() => {
         const known = new Set(getState().files.map((f) => f.rel));
         // Tabs with words only the window holds stay open when their file goes missing elsewhere (F3): their banner
@@ -437,6 +443,7 @@ export function App() {
         setWorkspace((w) => W.removed(w, (p) => known.has(p) || docs.hasUnsaved(p)));
       });
     });
+    const offConnect = api.connect?.onChanged?.(() => bumpTopics(['calendar']));
     // The former host app's Open in Ironleaf: this note, in front.
     const offShow = api.on.noteShow((p) => deferNav(() => A.openPath(p, { reuse: true })));
     // A reminder's Windows notification: its note, at its line.
@@ -515,6 +522,7 @@ export function App() {
       offLock();
       offChanged();
       offFiles();
+      offConnect?.();
       offShow();
       offReveal();
       offPlace();
@@ -794,8 +802,6 @@ export function App() {
       <FileHitViewerHost />
       <ImportsStrip />
       <HoverHost onOpen={(target, from, newTab) => void A.openLink(target, from, newTab ? 'tab' : 'current')} />
-      {/* A record opened with one click, with everything connected to it (components/Peek.tsx; WS1 part B). */}
-      <PeekHost />
       {toastState && (
         <div className="toast" role="status" data-nv-leaving={toastState.leaving ? 'true' : undefined} onPointerEnter={() => holdToast(true)} onPointerLeave={() => holdToast(false)}>
           <span>{toastState.words}</span>

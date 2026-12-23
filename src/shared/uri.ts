@@ -6,6 +6,8 @@
 // Pure: a link read into an action, whether it must ask, the words it asks with, and the files and links in a start's
 // arguments. Shared by the app and the tests.
 
+import { uriToEntityRef, type EntityRef } from './entity-ref';
+
 export const URI_SCHEME = 'ironleaf';
 /** The scheme before the rename to Ironleaf (20 Nov 2026). Kept as an alias: links people saved and other apps' set-ups
  *  still open, and the installer and Windows' entries register both. */
@@ -15,6 +17,7 @@ export const URI_SCHEMES = [URI_SCHEME, LEGACY_URI_SCHEME] as const;
 export type UriAction =
   | { kind: 'open'; note: string; place?: string; folder?: string; newNote?: boolean; settings?: string; row?: string }
   | { kind: 'search'; query: string }
+  | { kind: 'entity'; ref: EntityRef }
   | { kind: 'new'; name: string; folder: string; text: string; open: boolean }
   | { kind: 'append'; note: string; text: string; heading: string }
   | { kind: 'daily'; text: string; heading: string };
@@ -23,7 +26,7 @@ export type UriKind = UriAction['kind'];
 export type UriParsed = { ok: true; action: UriAction } | { ok: false; error: string };
 
 /** The kinds of link that change notes, with the words Settings lists them by. */
-export const URI_WRITES: { kind: Exclude<UriKind, 'open' | 'search'>; label: string; words: string }[] = [
+export const URI_WRITES: { kind: Exclude<UriKind, 'open' | 'search' | 'entity'>; label: string; words: string }[] = [
   { kind: 'new', label: 'Make a new note', words: 'ironleaf://new?name=…&text=…' },
   { kind: 'append', label: 'Add to a note', words: 'ironleaf://append?note=…&text=…' },
   { kind: 'daily', label: 'Add to today’s note', words: 'ironleaf://daily?text=…' },
@@ -46,6 +49,12 @@ export function parseVaultUri(link: string): UriParsed {
   const raw = String(link ?? '').trim();
   if (raw.length > URI_MAX) return { ok: false, error: 'That link is too long.' };
   if (/^(?:ironleaf|neuralvault):(?:\/\/)?\/?(?:#.*)?$/i.test(raw)) return { ok: true, action: { kind: 'open', note: '' } };
+  if (/^(?:ironleaf|neuralvault):(?:\/\/\/?)?entity\//i.test(raw)) {
+    const normalized = raw.replace(/^(ironleaf|neuralvault):(?:\/\/\/?)?/i, '$1://');
+    const ref = uriToEntityRef(normalized);
+    if (!ref) return { ok: false, error: 'That entity link can’t be read.' };
+    return { ok: true, action: { kind: 'entity', ref } };
+  }
   const m = /^(?:ironleaf|neuralvault):(?:\/\/\/?)?([a-z-]+)\/?(?:\?([^#]*))?(?:#.*)?$/i.exec(raw);
   if (!m) return { ok: false, error: 'That isn’t an Ironleaf link.' };
   const verb = m[1].toLowerCase();

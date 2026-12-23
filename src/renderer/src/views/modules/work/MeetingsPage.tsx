@@ -1,5 +1,7 @@
 import { MeetingFollowUp } from '../../meeting/MeetingFollowUp';
 import { MeetingCapture } from '../../meeting/MeetingCapture';
+import { parseMeetingJoinUrl } from '../../../../../shared/meeting-join';
+import { joinAndRecordMeetingNote } from '../../../lib/joinAndRecord';
 import { isEnterKey } from '../../../lib/enterKey';
 import { openMeetingPassage } from '../../meeting/openMeetingPassage';
 import { useMeetingDraft } from '../../meeting/useMeetingDraft';
@@ -1412,7 +1414,8 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
           {todayAndNext.length > 0 ? (
             <ul className="mt-next-cards">
               {todayAndNext.map((m) => {
-                const joinUrl = meetingJoinUrl(m.where);
+                const joinInfo = parseMeetingJoinUrl({ where: m.where });
+                const joinUrl = joinInfo?.url ?? meetingJoinUrl(m.where);
                 const finished = !!m.summary || m.transcripts > 0;
                 const counts = meetingActionCounts(m, isDone);
                 return (
@@ -1445,10 +1448,21 @@ function ListHome({ view, canEdit, chip, setChip, records }: { view: MeetingsVie
                       ) : null}
                     </button>
                     <div className="mt-next-acts">
-                      {joinUrl && !finished && (
-                        <a className="button small" href={joinUrl} target="_blank" rel="noreferrer">
-                          <Icon name="external" size={12} /> Join
-                        </a>
+                      {joinInfo && !finished && canEdit ? (
+                        <button
+                          type="button"
+                          className="button small primary p3-join-rec"
+                          title={`Open ${joinInfo.label} and start recording`}
+                          onClick={() => void joinAndRecordMeetingNote({ path: m.path, where: m.where })}
+                        >
+                          <Icon name="mic" size={12} /> Join and record
+                        </button>
+                      ) : (
+                        joinUrl && !finished && (
+                          <a className="button small" href={joinUrl} target="_blank" rel="noreferrer">
+                            <Icon name="external" size={12} /> Join
+                          </a>
+                        )
                       )}
                       {finished ? (
                         <button type="button" className="button small" onClick={() => openMeeting(m.path)}>

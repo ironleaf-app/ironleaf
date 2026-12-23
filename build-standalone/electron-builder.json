@@ -1,7 +1,6 @@
 {
   "appId": "com.kaitiaki.neuralvault",
   "productName": "Ironleaf",
-  "protocols": [{ "name": "Ironleaf invite", "schemes": ["ironleaf"] }],
   "copyright": "Copyright 2026 Kaitiaki IT Pty Ltd",
   "npmRebuild": false,
   "nodeGypRebuild": false,
@@ -58,6 +57,42 @@
   "toolsets": {
     "appimage": "1.0.3"
   },
+  "mac": {
+    "category": "public.app-category.productivity",
+    "icon": "resources/icon.icns",
+    "hardenedRuntime": true,
+    "gatekeeperAssess": false,
+    "entitlements": "build-standalone/entitlements.mac.plist",
+    "entitlementsInherit": "build-standalone/entitlements.mac.plist",
+    "darkModeSupport": true,
+    "extendInfo": {
+      "NSMicrophoneUsageDescription": "Ironleaf uses the microphone to record and transcribe meetings locally on your Mac.",
+      "NSLocalNetworkUsageDescription": "Ironleaf listens on localhost for its web clipper, local MCP clients, and OAuth callbacks."
+    },
+    "target": [
+      {
+        "target": "dmg",
+        "arch": [
+          "universal",
+          "arm64",
+          "x64"
+        ]
+      },
+      {
+        "target": "zip",
+        "arch": [
+          "universal",
+          "arm64",
+          "x64"
+        ]
+      }
+    ],
+    "artifactName": "Ironleaf-${version}-${arch}.${ext}"
+  },
+  "dmg": {
+    "title": "Ironleaf ${version}",
+    "sign": false
+  },
   "linux": {
     "target": [
       {
@@ -65,19 +100,89 @@
         "arch": [
           "x64"
         ]
+      },
+      {
+        "target": "deb",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "rpm",
+        "arch": [
+          "x64"
+        ]
       }
     ],
-    "category": "Office",
-    "mimeTypes": ["x-scheme-handler/ironleaf"],
+    "category": "Office;Utility",
+    "mimeTypes": [
+      "x-scheme-handler/ironleaf",
+      "x-scheme-handler/neuralvault"
+    ],
+    "desktop": {
+      "entry": {
+        "Name": "Ironleaf",
+        "GenericName": "Notes and Workspace",
+        "Comment": "Plain Markdown notes with links, tasks, meetings, projects, a graph and canvases",
+        "Categories": "Office;Utility;",
+        "MimeType": "x-scheme-handler/ironleaf;x-scheme-handler/neuralvault;",
+        "StartupWMClass": "ironleaf",
+        "Keywords": "markdown;notes;tasks;meetings;projects;knowledge;"
+      }
+    },
     "icon": "../resources/icon.png",
     "executableName": "ironleaf",
     "synopsis": "Plain Markdown notes with links, a graph and canvases",
+    "description": "Notes, tasks, meetings, projects and canvases in plain Markdown files on your own computer.",
+    "maintainer": "Kaitiaki IT Pty Ltd <support@kaitiaki-it.com>",
+    "vendor": "Kaitiaki IT Pty Ltd"
+  },
+  "appImage": {
     "artifactName": "Ironleaf-${version}.AppImage"
+  },
+  "deb": {
+    "packageName": "ironleaf",
+    "artifactName": "ironleaf_${version}_${arch}.deb",
+    "priority": "optional",
+    "packageCategory": "utils",
+    "depends": [
+      "libgtk-3-0",
+      "libnotify4",
+      "libnss3",
+      "libxss1",
+      "libxtst6",
+      "xdg-utils",
+      "libatspi2.0-0",
+      "libuuid1",
+      "libsecret-1-0"
+    ]
+  },
+  "rpm": {
+    "packageName": "ironleaf",
+    "artifactName": "ironleaf-${version}.${arch}.rpm",
+    "packageCategory": "Applications/Productivity",
+    "depends": [
+      "gtk3",
+      "libnotify",
+      "nss",
+      "libXScrnSaver",
+      "libXtst",
+      "xdg-utils",
+      "at-spi2-core",
+      "libuuid",
+      "libsecret"
+    ]
   },
   "win": {
     "target": [
       {
         "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "msi",
         "arch": [
           "x64"
         ]
@@ -101,6 +206,16 @@
     "deleteAppDataOnUninstall": false,
     "differentialPackage": "store-asar",
     "include": "build/update-progress.nsh"
+  },
+  "msi": {
+    "artifactName": "Ironleaf-${version}-${arch}.msi",
+    "oneClick": false,
+    "perMachine": true,
+    "shortcutName": "Ironleaf",
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "menuCategory": false,
+    "upgradeCode": "8b3f6c12-4d91-4a7e-9c25-5e1a8f3d7b04"
   },
   "publish": null,
   "compression": "normal"

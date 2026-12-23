@@ -947,7 +947,7 @@ function OcrSettings({ prefs, set }: { prefs: Prefs; set(p: Partial<Prefs>): voi
       </Row>
       {more && (
         <div className="set-details">
-          <p className="hint">Photos of receipts, whiteboards and letters, and scanned pages in PDFs, are read by Windows itself. Nothing is downloaded and no account is needed, and the files are never changed. What was read is kept in Ironleaf’s own data on this PC; switched off, it is forgotten.</p>
+          <p className="hint">Photos of receipts, whiteboards and letters, and scanned pages in PDFs, are read on this PC (using Windows OCR on Windows, or Ironleaf’s built-in reader on Linux and macOS). Nothing is downloaded and no account is needed, and the files are never changed. What was read is kept in Ironleaf’s own data on this PC.</p>
           <p className="hint">
             Pictures up to {Math.round(OCR_LIMITS.imageBytes / (1024 * 1024))} MB, and a PDF’s first {OCR_LIMITS.pages} scanned pages. A PDF whose pages all have words is left as it is.
           </p>

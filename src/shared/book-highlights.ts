@@ -80,7 +80,11 @@ const tidyTitle = (raw: string): string => {
  *  title, kept: "Dune (Dune Chronicles, Book 1) (Frank Herbert)"). Without one, "Title - Author" or "Title by Author"
  *  (the last such dash or "by"). Stray marks round the title (a byte-order mark, backticks, quotes) are dropped. */
 export function splitTitleLine(line: string): { title: string; author: string } {
-  const clean = line.replace(/[\uFEFF\u200B-\u200F\u2060]/g, '').replace(/\s+/g, ' ').trim();
+  let clean = line.replace(/[\uFEFF\u200B-\u200F\u2060]/g, '').replace(/\s+/g, ' ').trim();
+  // Unwrap stray backticks or matching outer quotes around the whole line ("Title (Author)" or `Title (Author)`) so
+  // the trailing "(Author)" bracket is still recognised.
+  clean = clean.replace(/^`+|`+$/g, '').trim();
+  if (/^(?:"[^"]*"|'[^']*'|“[^”]*”|‘[^’]*’)$/.test(clean)) clean = clean.slice(1, -1).trim();
   const whole = (title: string, author: string) => ({ title: tidyTitle(title) || tidyTitle(clean) || 'Untitled', author: tidyAuthor(author) });
   if (clean.endsWith(')')) {
     let depth = 0;
@@ -106,9 +110,12 @@ export function placeNumber(where: string): number {
   return n ? Number(n) : 0;
 }
 
+const stripInvisible = (s: string) => s.replace(/[\uFEFF\u200B-\u200F\u2060]/g, '');
+
 /** Whether a text file is a Kindle's clippings file. */
 export function isKindleClippings(text: string): boolean {
-  return /^={8,}\s*$/m.test(text) && /^- (?:Your |La |Ihre |Su |Votre |Il |Uw )?\S+.*\|/m.test(text);
+  const clean = stripInvisible(text);
+  return /^={8,}\s*$/m.test(clean) && /^- (?:Your |La |Ihre |Su |Votre |Il |Uw )?\S+.*\|/m.test(clean);
 }
 
 /** A Kindle's "My Clippings.txt": every book with its highlights in reading order, each note tied to the highlight it
@@ -118,12 +125,22 @@ export function readKindleClippings(text: string): BookRead {
   const notes: { key: string; end: number; text: string }[] = [];
   let skipped = 0;
   for (const entry of text.replace(/\r\n?/g, '\n').split(/^={8,}\s*$/m)) {
-    const lines = entry.replace(/^﻿/, '').split('\n');
-    while (lines.length && !lines[0].trim()) lines.shift();
+    const lines = entry.split('\n');
+    while (lines.length && !stripInvisible(lines[0]).trim()) lines.shift();
     if (lines.length < 2) continue;
-    const head = splitTitleLine(lines[0]);
-    const meta = lines[1].trim();
-    const body = lines.slice(2).join('\n').trim();
+    // Locate the metadata line dynamically so stray BOM/ZWSP/backtick or one-character lines before the title, or
+    // wrapped two-line titles, never corrupt the book title or drop the clipping.
+    let metaIdx = lines.findIndex((l, i) => i > 0 && /^-\s*\S+.*\|/.test(stripInvisible(l).trim()));
+    if (metaIdx < 1) metaIdx = lines.findIndex((l, i) => i > 0 && /^-\s*(?:Your |La |Ihre |Su |Votre |Il |Uw )?\S+/i.test(stripInvisible(l).trim()));
+    if (metaIdx < 1) metaIdx = 1;
+    const titleLines = lines
+      .slice(0, metaIdx)
+      .map((l) => stripInvisible(l).trim())
+      .filter((l) => /[\p{L}\p{N}]/u.test(l));
+    const rawTitle = titleLines.length > 1 && titleLines[0].length <= 1 ? titleLines.slice(1).join(' ') : titleLines.join(' ') || stripInvisible(lines[0]).trim();
+    const head = splitTitleLine(rawTitle);
+    const meta = stripInvisible(lines[metaIdx]).trim();
+    const body = lines.slice(metaIdx + 1).join('\n').trim();
     const kind = /\bhighlight\b|\bmarkierung\b|\bsurlignement\b|\bsubrayado\b/i.test(meta) ? 'highlight' : /\bnote\b|\bnotiz\b|\bnota\b/i.test(meta) ? 'note' : 'other';
     if (kind === 'other' || !body) {
       skipped++;

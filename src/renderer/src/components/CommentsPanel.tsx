@@ -151,12 +151,12 @@ function Composer({ path, placeholder, submit, onCancel, autoFocus, label }: { p
   );
 }
 
-function Thread({ path, thread, gone, focused }: { path: string; thread: CommentThread; gone: boolean; focused: boolean }) {
+function Thread({ path, thread, gone, focused, focusTick }: { path: string; thread: CommentThread; gone: boolean; focused: boolean; focusTick: number }) {
   const ref = useRef<HTMLElement>(null);
   const [replying, setReplying] = useState(false);
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [focused]);
+  }, [focused, focusTick]);
   return (
     <article ref={ref} className={`cmt-thread${thread.resolved ? ' is-resolved' : ''}${focused ? ' is-focused' : ''}`} aria-label={`Comment on “${quoteLabel(thread.anchor.quote)}”`}>
       <button type="button" className="cmt-quote" title={gone ? 'These words are no longer in the note' : 'Show in the note'} onClick={() => showThreadInNote(path, thread.id)} disabled={gone}>
@@ -256,12 +256,12 @@ export function CommentsPanel({ path }: { path: string }) {
           <div className="cmt-quote is-static">
             <span>{state.draft.quote}</span>
           </div>
-          <Composer path={path} label="Comment" placeholder="Add a comment…" autoFocus onCancel={cancelDraft} submit={(t) => addThread(state.draft!, t)} />
+          <Composer path={path} label="Comment" placeholder="Add a comment…" autoFocus onCancel={cancelDraft} submit={(t) => addThread(state.draft!, t, text)} />
         </article>
       )}
       <div className="cmt-list">
         {shown.map(({ thread, gone }) => (
-          <Thread key={thread.id} path={path} thread={thread} gone={gone} focused={state.focus === thread.id} />
+          <Thread key={thread.id} path={path} thread={thread} gone={gone} focused={state.focus === thread.id} focusTick={state.focus === thread.id ? state.version : 0} />
         ))}
         {!shown.length && !state.draft && (
           <div className="cmt-empty">

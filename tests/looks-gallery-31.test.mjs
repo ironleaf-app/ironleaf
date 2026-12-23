@@ -90,10 +90,9 @@ test('picking a look sets its choices at once and keeps it; an unknown look fall
 });
 
 test('every look’s dark ground reads as Dark does: words, muted and faint words, and every accent', () => {
-  const base = read('src/renderer/src/styles.css').match(/:root\[data-theme='dark'\] \{([^}]*)\}/s)?.[1] ?? assert.fail('no dark :root');
   const bad = [];
   for (const l of L.LOOKS) {
-    const body = l.id === 'ironleaf' ? base : darkLook(l.id) ?? assert.fail(`${l.id} has no dark block`);
+    const body = darkLook(l.id) ?? assert.fail(`${l.id} has no dark block`);
     const page = token(body, '--bg'), side = token(body, '--bg-side'), raised = token(body, '--bg-raised');
     const text = token(body, '--text'), muted = token(body, '--text-muted'), faint = token(body, '--text-faint');
     for (const [ground, g] of [['page', page], ['side bar', side], ['card', raised]]) {
@@ -106,24 +105,22 @@ test('every look’s dark ground reads as Dark does: words, muted and faint word
         if (r < 4.5) bad.push(`${l.id}: ${a.name} words on the ${ground} ${r.toFixed(2)}`);
       }
     }
-    if (l.id !== 'ironleaf') {
-      // The dark tokens Dark sets for surfaces and words, all set again (a missing one would fall back to Dark's navy).
-      for (const t of ['--bg', '--bg-side', '--bg-soft', '--bg-raised', '--bg-hover', '--bg-sunken', '--bg-active', '--bg-code', '--border', '--border-strong', '--text', '--text-strong', '--text-muted', '--text-faint', '--text-ink', '--rail-ink', '--rail-muted', '--on-ink', '--on-primary', '--hero-1', '--hero-2', '--scroll'])
-        if (!new RegExp(`${t}:`).test(body)) bad.push(`${l.id}: no ${t}`);
-    }
+    // Every dark token for surfaces and words is set per look, so nothing falls back to an older ground.
+    for (const t of ['--bg', '--bg-side', '--bg-soft', '--bg-raised', '--bg-hover', '--bg-sunken', '--bg-active', '--bg-code', '--border', '--border-strong', '--text', '--text-strong', '--text-muted', '--text-faint', '--text-ink', '--rail-ink', '--rail-muted', '--on-ink', '--on-primary', '--hero-1', '--hero-2', '--scroll'])
+      if (!new RegExp(`${t}:`).test(body)) bad.push(`${l.id}: no ${t}`);
   }
   assert.deepEqual(bad, [], bad.join('\n'));
 });
 
-test('the gallery’s cards draw the real tokens: light from the palette blocks, dark from the look (Ironleaf’s is Dark)', () => {
+test('the gallery’s cards draw the real tokens: light from the palette blocks, dark from each look (Ironleaf in Graphite Iron)', () => {
   for (const id of P.PALETTE_IDS)
     assert.ok(palettes.includes(`.look-mini[data-mini-palette='${id}'], :root[data-theme='light'][data-palette='${id}'] {`), `${id}: the card's light half is the palette block itself`);
-  for (const l of L.LOOKS.filter((x) => x.id !== 'ironleaf'))
+  for (const l of L.LOOKS)
     assert.ok(palettes.includes(`.look-mini[data-mini='dark'][data-look='${l.id}'],\n:root[data-theme='dark'][data-look='${l.id}'] {`), `${l.id}: the card's dark half is the look's own block`);
-  const base = read('src/renderer/src/styles.css').match(/:root\[data-theme='dark'\] \{([^}]*)\}/s)[1];
-  const card = palettes.match(/\.look-mini\[data-mini='dark'\]\[data-look='ironleaf'\] \{([^}]*)\}/s)?.[1] ?? assert.fail('no Ironleaf dark card');
-  for (const t of ['--bg', '--bg-side', '--bg-raised', '--bg-hover', '--border', '--border-strong', '--text', '--text-strong', '--text-muted', '--text-faint'])
-    assert.equal(token(card, t), token(base, t), `Ironleaf's dark card ${t} is Dark's`);
+  const ironleaf = darkLook('ironleaf') ?? assert.fail('no Ironleaf dark block');
+  assert.equal(token(ironleaf, '--bg').toLowerCase(), '#15181c', 'Ironleaf dark page is Graphite Iron (--iron-950)');
+  assert.equal(token(ironleaf, '--bg-raised').toLowerCase(), '#1c2026', 'Ironleaf dark surface is --iron-900');
+  assert.equal(token(ironleaf, '--bg-hover').toLowerCase(), '#252a31', 'Ironleaf dark hover is --iron-800');
 });
 
 test('fonts and corners are tokens per look, the gallery sits first in Look, and nothing is hard-coded', () => {

@@ -139,7 +139,7 @@ function ClientTable({ rows, sort, sortBy, today }: { rows: ClientRow[]; sort: {
             return (
               <tr key={r.path}>
                 <th scope="row" className="cl-name">
-                  <button type="button" className="cl-open" title={`Open ${r.name} (Ctrl for a new tab)`} onClick={(e) => A.openPath(r.path, { where: e.ctrlKey || e.metaKey ? 'tab' : 'current' })}>
+                  <button type="button" className="cl-open" title={`Open ${r.name} (Ctrl for a new tab)`} onClick={(e) => A.openPath(r.path, { where: A.whereOf(e) })}>
                     {r.name}
                   </button>
                 </th>
@@ -222,7 +222,7 @@ function DeadlineMonth({ clients, today }: { clients: Client[]; today: string })
                 <div key={day ?? `x${r}-${i}`} role="gridcell" className={`cl-day-cell${!day ? ' is-blank' : ''}${day === today ? ' is-today' : ''}${day && day < today ? ' is-past' : ''}`} aria-label={day ? `${shortDay(day, today)}: ${list.length ? `${list.length} due` : 'nothing due'}` : undefined}>
                   {day && <span className="cl-day-n">{Number(day.slice(8))}</span>}
                   {list.map((d) => (
-                    <button key={`${d.client.path}:${d.id}`} type="button" className="cl-chip" title={`${d.client.name}: ${deadlineWords(d)}${movedDeadline(d) ? ` (the ATO lists ${shortDay(d.listed, today)}; it falls on a weekend or public holiday)` : ''}`} onClick={() => A.openPath(d.client.path, { where: 'current' })}>
+                    <button key={`${d.client.path}:${d.id}`} type="button" className="cl-chip" title={`${d.client.name}: ${deadlineWords(d)}${movedDeadline(d) ? ` (the ATO lists ${shortDay(d.listed, today)}; it falls on a weekend or public holiday)` : ''}`} onClick={(e) => A.openPath(d.client.path, { where: A.whereOf(e) })}>
                       <span className="cl-chip-client">{d.client.name}</span>
                       <span className="cl-chip-what">{d.what}</span>
                     </button>

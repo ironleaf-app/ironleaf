@@ -28,7 +28,7 @@ test('the person page widens on a wide window and keeps the column elsewhere', (
 });
 
 test('the halves titles open on their line, as the timeline does', () => {
-  assert.match(person(), /A\.openPath\(x\.path, \{ where: 'current', \.\.\.\(x\.line !== undefined \? \{ line: x\.line \} : \{\}\) \}\)/, 'halves land on the action line');
+  assert.match(person(), /A\.openPath\(x\.path, \{ where: A\.whereOf\(e\), \.\.\.\(x\.line !== undefined \? \{ line: x\.line \} : \{\}\) \}\)/, 'halves land on the action line');
 });
 
 test('a fresh read replaces local ticks', () => {

@@ -87,7 +87,7 @@ function ActionCard({ title, items, empty, today, limit, wrap }: { title: string
               <button type="button" className={`check${isDone ? ' done' : ''}`} disabled={!canEdit} aria-label={`Done: ${x.title}`} onClick={() => { const on = !isDone; void tickAction(x, on).then(() => setDone((s) => { const n = new Set(s); if (on) n.add(x.id); else n.delete(x.id); return n; })).catch(showError); }}>
                 {isDone ? '✓' : null}
               </button>
-              <button type="button" className={`w2b-link t${wrap ? '' : ' clip-2'}${isDone ? ' is-done' : ''}`} style={wrap ? { whiteSpace: 'normal', overflowWrap: 'break-word' } : undefined} onClick={() => A.openPath(x.path, { where: 'current', ...(x.line !== undefined ? { line: x.line } : {}) })} title={`${x.title} (open where it is written)`}>{x.title}</button>
+              <button type="button" className={`w2b-link t${wrap ? '' : ' clip-2'}${isDone ? ' is-done' : ''}`} style={wrap ? { whiteSpace: 'normal', overflowWrap: 'break-word' } : undefined} onClick={(e) => A.openPath(x.path, { where: A.whereOf(e), ...(x.line !== undefined ? { line: x.line } : {}) })} title={`${x.title} (open where it is written)`}>{x.title}</button>
               {tag && <span className="w2b-when"><WhenInner words={tag.words} tone={isDone || tag.tone !== 'attention' ? 'quiet' : 'coral'} /></span>}
             </div>
           );
@@ -371,7 +371,7 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
                               <span className="gtile xs green" aria-hidden="true">
                                 <Icon name="layers" size={13} />
                               </span>
-                              <button type="button" className="t pj-ov-open" style={{ whiteSpace: 'normal', overflowWrap: 'break-word' }} title={p.title} onClick={() => (p.path ? A.openPath(p.path, { where: 'current' }) : peek({ id: p.id }))}>
+                              <button type="button" className="t pj-ov-open" style={{ whiteSpace: 'normal', overflowWrap: 'break-word' }} title={p.title} onClick={(e) => (p.path ? A.openPath(p.path, { where: A.whereOf(e) }) : peek({ id: p.id }, { where: A.whereOf(e) }))}>
                                 {p.title}
                               </button>
                             </div>
@@ -428,7 +428,7 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
                               <span className={`gtile xs ${e.kind === 'meeting' ? 'blue' : e.kind === 'action' ? 'amber' : 'slate'}`} aria-hidden="true">
                                 <Icon name={e.kind === 'meeting' ? 'calendar' : e.kind === 'action' ? 'task' : 'notes'} size={13} />
                               </span>
-                              <button type="button" className="t pj-ov-open" style={{ whiteSpace: 'normal', overflowWrap: 'break-word' }} title={e.title} onClick={() => (e.path ? A.openPath(e.path, { where: 'current', ...(e.line !== undefined ? { line: e.line } : {}) }) : peek({ id: e.id }))}>
+                              <button type="button" className="t pj-ov-open" style={{ whiteSpace: 'normal', overflowWrap: 'break-word' }} title={e.title} onClick={(ev) => (e.path ? A.openPath(e.path, { where: A.whereOf(ev), ...(e.line !== undefined ? { line: e.line } : {}) }) : peek({ id: e.id }, { where: A.whereOf(ev) }))}>
                                 {e.title}
                               </button>
                               <span className="meta w2b-when" style={{ marginLeft: 'auto' }}>
@@ -467,7 +467,7 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
                     <div className="glabel w2b-group w2b-section">Projects</div>
                     <div className="card w2b-card">
                       {card.projects.map((p) => (
-                        <button key={p.id} type="button" className="trow w2b-row" title={p.title} onClick={() => (p.path ? A.openPath(p.path, { where: 'current' }) : peek({ id: p.id }))}>
+                        <button key={p.id} type="button" className="trow w2b-row" title={p.title} onClick={(e) => (p.path ? A.openPath(p.path, { where: A.whereOf(e) }) : peek({ id: p.id }, { where: A.whereOf(e) }))}>
                           <span className="gtile xs green" aria-hidden="true">
                             <Icon name="layers" size={13} />
                           </span>
@@ -491,7 +491,7 @@ export function PersonPage({ tab }: { tab: W.TabState }) {
                         type="button"
                         className="trow w2b-row"
                         title={e.title}
-                        onClick={() => (e.path ? A.openPath(e.path, { where: 'current', ...(e.line !== undefined ? { line: e.line } : {}) }) : peek({ id: e.id }))}
+                        onClick={(ev) => (e.path ? A.openPath(e.path, { where: A.whereOf(ev), ...(e.line !== undefined ? { line: e.line } : {}) }) : peek({ id: e.id }, { where: A.whereOf(ev) }))}
                       >
                         <span className={`gtile xs ${e.kind === 'meeting' ? 'blue' : e.kind === 'action' ? 'amber' : 'slate'}`} aria-hidden="true">
                           <Icon name={e.kind === 'meeting' ? 'calendar' : e.kind === 'action' ? 'task' : 'notes'} size={13} />

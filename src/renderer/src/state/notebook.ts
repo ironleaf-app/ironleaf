@@ -1,15 +1,27 @@
-// Notebook mode in the window (21 Oct 2026, gap G10; views/NotebookView.tsx draws it): opening a folder as a notebook,
-// a cited passage opened beside it (a note scrolled to its paragraph and lit for a moment, a PDF at its page with the
-// words marked), each notebook's questions and answers kept while Ironleaf is open, and an audio script read aloud in
-// two voices with the browser's own speech (free, on this PC, nothing sent anywhere).
+// Notebook mode in the window (21 Oct 2026, gap G10; Phase 4A interactive Audio Briefing player & Universal Sources):
+// opening a folder as a notebook, a cited passage opened beside it, persistent Notebook conversations, URL / YouTube
+// source import bridge, and an interactive Audio Briefing player supporting generated .wav/.mp3 files via <audio>
+// (play/pause, scrubber, 1×/1.25×/1.5×/2× speed) with seamless two-voice speechSynthesis fallback and "Ask the hosts".
 
 import { useSyncExternalStore } from 'react';
-import type { NotebookAnswer } from '../../../main/notebook';
-import { notebookTabPath, type Citation } from '../../../shared/notebook';
+import type { NotebookAnswer, NotebookAudioInfo } from '../../../main/notebook';
+import {
+  AUDIO_PLAYBACK_SPEEDS,
+  estimateTurnTimings,
+  notebookTabPath,
+  turnAtProgress,
+  type AudioPlaybackSpeed,
+  type AudioTurnTiming,
+  type Citation,
+  type ScriptLine,
+} from '../../../shared/notebook';
+import type { NotebookChatSummary, NotebookChatThread, NotebookChatTurn } from '../../../shared/notebook-chats';
+import type { NotebookUrlImportResult } from '../../../shared/notebook-sources';
 import { pdfAnchor } from '../../../shared/pdf-highlights';
+import { fileUrl } from '../lib/resolve';
 import * as A from './actions';
 import { editorFor, getWorkspace, revealLater, setWorkspace } from './layout';
-import { prefs, toast } from './store';
+import { getState, prefs, toast } from './store';
 import * as W from './workspace';
 
 /** A folder as a notebook ("" is the top of the notes): the tab already showing it comes forward, else it opens beside
@@ -39,19 +51,26 @@ export function openPassage(c: Pick<Citation, 'path' | 'kind' | 'line' | 'endLin
   // A PDF: its page and words; another document opens as itself.
   const heading = c.kind === 'pdf' && c.page ? pdfAnchor(c.page, undefined, c.quote.replace(/…$/, '')) : undefined;
   const ws = getWorkspace();
-  // Already showing somewhere: brought forward and taken to the passage.
+  const showsNotebook = (g: W.Group) => g.tabs.find((t) => t.id === g.active)?.type === 'notebook';
+  const notebookGroup = showsNotebook(W.activeGroup(ws)) ? W.activeGroup(ws) : W.groups(ws.root).find(showsNotebook);
+  // Already showing in a pane beside the notebook (or in any pane when tabs are shown and it isn't covering the
+  // notebook): bring it forward without collapsing the split, and jump to the passage.
   for (const g of W.groups(ws.root)) {
+    if (notebookGroup && g.id === notebookGroup.id) continue;
     const tab = g.tabs.find((t) => t.path === c.path);
     if (!tab) continue;
     const reading = isNote && (tab.mode ?? prefs().defaultMode) !== 'live' && (tab.mode ?? prefs().defaultMode) !== 'source';
     if (isNote && c.line !== undefined && !reading && editorFor(tab.id)) {
-      setWorkspace((w) => W.activate(w, g.id, tab.id));
+      setWorkspace((w) => (g.active === tab.id ? W.activate(w, g.id) : W.open(W.activate(w, notebookGroup?.id ?? w.activeGroup), { type: W.typeOf(c.path), path: c.path }, 'beside')));
       requestAnimationFrame(() => editorFor(tab.id)?.scrollToLine(c.line!, span));
       return;
     }
     if (isNote && c.line !== undefined) revealLater(c.path, { line: c.line, span });
     if (heading) revealLater(c.path, { heading });
-    setWorkspace((w) => W.activate(reading ? W.updateTab(w, tab.id, { mode: 'live' }) : w, g.id, tab.id));
+    setWorkspace((w) => {
+      const updated = reading ? W.updateTab(w, tab.id, { mode: 'live' }) : w;
+      return g.active === tab.id ? W.activate(updated, g.id) : W.open(W.activate(updated, notebookGroup?.id ?? updated.activeGroup), { type: W.typeOf(c.path), path: c.path }, 'beside', reading ? 'live' : undefined);
+    });
     return;
   }
   if (isNote && c.line !== undefined) revealLater(c.path, { line: c.line, span });
@@ -61,20 +80,71 @@ export function openPassage(c: Pick<Citation, 'path' | 'kind' | 'line' | 'endLin
 }
 
 /** A file opened beside the notebook, so the notebook stays in sight: in the pane next to it, else a new one on the
- *  right (the tab already showing it comes forward instead). */
+ *  right (works in tabless mode too, never collapsing the notebook away). */
 export function openBeside(path: string, mode?: W.TabState['mode']): void {
   const ws = getWorkspace();
-  const shown = W.revealExisting(ws, path);
-  if (shown) return setWorkspace(shown);
-  // The notebook's own pane (the active one when it shows a notebook, else the one that does) is never the one used.
+  // The notebook's own pane (the active one when it shows a notebook, else the one that does) stays open beside it.
   const showsNotebook = (g: W.Group) => g.tabs.find((t) => t.id === g.active)?.type === 'notebook';
   const here = showsNotebook(W.activeGroup(ws)) ? W.activeGroup(ws) : (W.groups(ws.root).find(showsNotebook) ?? W.activeGroup(ws));
-  const other = W.groups(ws.root).find((g) => g.id !== here.id);
   const place = { type: W.typeOf(path), path };
-  setWorkspace((w) => W.noteOpened(other ? W.open(W.activate(w, other.id), place, 'current', mode) : W.open(w, place, 'right', mode), path));
+  setWorkspace((w) => W.noteOpened(W.open(W.activate(w, here.id), place, 'beside', mode), path));
 }
 
-// ── Each notebook's conversation (while Ironleaf is open) ─────────────────────────────────────────────────────
+// ── Typed bridge helpers for Notebook extensions (chats, universal URL sources, audio overview files) ────────
+
+export type { NotebookChatSummary, NotebookUrlImportResult, NotebookAudioInfo };
+
+interface NotebookExtendedBridge {
+  chats?(folder: string): Promise<NotebookChatSummary[]>;
+  loadChat?(folder: string, id: string): Promise<NotebookChatThread | null>;
+  saveChat?(folder: string, thread: NotebookChatThread): Promise<NotebookChatSummary>;
+  deleteChat?(folder: string, id: string): Promise<boolean>;
+  addUrl?(folder: string, url: string): Promise<NotebookUrlImportResult>;
+  audioUrl?(scriptPath: string, opts?: { synthesize?: boolean; format?: 'wav' | 'mp3' }): Promise<NotebookAudioInfo>;
+}
+
+function notebookBridge(): NotebookExtendedBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window.nv as (typeof window.nv & { notebook?: NotebookExtendedBridge }) | undefined)?.notebook;
+}
+
+/** Imports a Web URL or YouTube link into `<folder>/Notebook/Sources/` via the main-process SSRF-safe importer. */
+export async function addUrlSource(folder: string, url: string): Promise<NotebookUrlImportResult> {
+  const api = notebookBridge();
+  if (!api?.addUrl) {
+    throw new Error('Adding web and YouTube links isn’t available in this window yet.');
+  }
+  return api.addUrl(folder, url);
+}
+
+/** Looks up (or optionally synthesizes) a generated .wav/.mp3 beside an Audio Overview script. */
+export async function fetchAudioBriefingInfo(
+  scriptPath: string,
+  opts?: { synthesize?: boolean; format?: 'wav' | 'mp3' },
+): Promise<NotebookAudioInfo> {
+  const api = notebookBridge();
+  if (api?.audioUrl) {
+    try {
+      return await api.audioUrl(scriptPath, opts);
+    } catch {
+      // Fall back to sibling file lookup + script endpoint below.
+    }
+  }
+  const script = await window.nv.notebook.script(scriptPath);
+  const base = scriptPath.replace(/\.md$/i, '');
+  const files = getState().files;
+  const sibling = files.find((f) => f.rel === `${base}.mp3` || f.rel === `${base}.wav`);
+  return {
+    scriptPath,
+    audioPath: sibling?.rel ?? null,
+    fileUrl: sibling ? fileUrl(sibling.rel) : null,
+    mime: sibling ? (/\.mp3$/i.test(sibling.rel) ? 'audio/mpeg' : 'audio/wav') : null,
+    lines: script.lines,
+    voices: script.voices,
+  };
+}
+
+// ── Each notebook's conversations (persisted to <folder>/Notebook/Chats/ with in-memory fallback) ─────────────
 
 export interface Turn {
   question: string;
@@ -82,28 +152,218 @@ export interface Turn {
   error?: string;
 }
 
+export interface LoadedNotebookChat {
+  id: string;
+  title: string;
+  folder: string;
+  updated: string;
+  turns: Turn[];
+}
+
 const threads = new Map<string, Turn[]>();
+const activeChatIds = new Map<string, string>();
+const activeChatTitles = new Map<string, string>();
+
 export const threadOf = (folder: string): Turn[] => threads.get(folder) ?? [];
 export const keepThread = (folder: string, turns: Turn[]) => void threads.set(folder, turns.slice(-40));
+export const activeChatIdOf = (folder: string): string | null => activeChatIds.get(folder) ?? null;
+export const activeChatTitleOf = (folder: string): string => activeChatTitles.get(folder) ?? '';
 
-// ── Read aloud ───────────────────────────────────────────────────────────────────────────────────────────────────
+export function setActiveChat(folder: string, id: string | null, title?: string): void {
+  if (id) {
+    activeChatIds.set(folder, id);
+    if (title !== undefined) activeChatTitles.set(folder, title);
+  } else {
+    activeChatIds.delete(folder);
+    activeChatTitles.delete(folder);
+  }
+}
 
-let reading: string | null = null;
-const readers = new Set<() => void>();
-const told = () => readers.forEach((fn) => fn());
+export function startNewChat(folder: string): void {
+  activeChatIds.delete(folder);
+  activeChatTitles.delete(folder);
+  threads.set(folder, []);
+}
 
-/** The script being read aloud now, if any. */
-export function useReading(): string | null {
+export function newChatId(): string {
+  return `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function chatTitleFromTurns(turns: readonly Turn[], fallback = 'New chat'): string {
+  const raw = turns.find((t) => t.question.trim())?.question.replace(/\s+/g, ' ').trim();
+  if (!raw) return fallback;
+  if (raw.length <= 60) return raw;
+  const cut = raw.slice(0, 60);
+  const sp = cut.lastIndexOf(' ');
+  return `${(sp > 24 ? cut.slice(0, sp) : cut).trimEnd()}…`;
+}
+
+/** Converts a live renderer Ask turn into the portable Markdown/JSON chat turn format. */
+export function turnToStored(turn: Turn, index: number): NotebookChatTurn | null {
+  if (!turn.answer) return null;
+  return {
+    id: turn.answer.id || `turn-${index + 1}`,
+    question: turn.question,
+    answer: turn.answer.text,
+    citations: Array.isArray(turn.answer.citations) ? turn.answer.citations : [],
+    refused: turn.answer.refused,
+    read: turn.answer.read,
+    at: new Date().toISOString(),
+  };
+}
+
+/** Hydrates a persisted NotebookChatTurn back into a live renderer Ask turn with clickable citations. */
+export function storedToTurn(stored: NotebookChatTurn): Turn {
+  return {
+    question: stored.question,
+    answer: {
+      id: stored.id,
+      question: stored.question,
+      text: stored.answer,
+      citations: Array.isArray(stored.citations) ? stored.citations : [],
+      refused: !!stored.refused,
+      read: typeof stored.read === 'number' ? stored.read : (stored.citations?.length ?? 0),
+    },
+  };
+}
+
+export async function listSavedChats(folder: string): Promise<NotebookChatSummary[]> {
+  const api = notebookBridge();
+  if (!api?.chats) return [];
+  try {
+    const list = await api.chats(folder);
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function loadSavedChat(folder: string, id: string): Promise<LoadedNotebookChat | null> {
+  const api = notebookBridge();
+  if (!api?.loadChat) return null;
+  try {
+    const loaded = await api.loadChat(folder, id);
+    if (!loaded) return null;
+    const turns = Array.isArray(loaded.turns) ? loaded.turns.map(storedToTurn) : [];
+    keepThread(folder, turns);
+    setActiveChat(folder, loaded.id, loaded.title);
+    return { id: loaded.id, title: loaded.title, folder: loaded.folder, updated: loaded.updated, turns };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveNotebookChat(
+  folder: string,
+  thread: Omit<LoadedNotebookChat, 'updated'> & { updated?: string },
+): Promise<NotebookChatSummary | null> {
+  const trimmedTurns = thread.turns.slice(-40);
+  keepThread(folder, trimmedTurns);
+  setActiveChat(folder, thread.id, thread.title);
+  const api = notebookBridge();
+  if (!api?.saveChat) return null;
+  const storedTurns = trimmedTurns.map((t, i) => turnToStored(t, i)).filter((t): t is NotebookChatTurn => t !== null);
+  if (!storedTurns.length) return null;
+  try {
+    return await api.saveChat(folder, {
+      id: thread.id,
+      folder,
+      title: thread.title,
+      updated: thread.updated ?? new Date().toISOString(),
+      turns: storedTurns,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteSavedChat(folder: string, id: string): Promise<boolean> {
+  const api = notebookBridge();
+  let ok = false;
+  if (api?.deleteChat) {
+    try {
+      ok = await api.deleteChat(folder, id);
+    } catch {
+      ok = false;
+    }
+  }
+  if (activeChatIds.get(folder) === id) {
+    activeChatIds.delete(folder);
+    activeChatTitles.delete(folder);
+    threads.delete(folder);
+  }
+  return ok;
+}
+
+// ── Interactive Audio Briefing Player (<audio> file playback + two-voice speechSynthesis fallback) ───────────
+
+export interface AudioPlayerSnapshot {
+  path: string | null;
+  mode: 'audio' | 'speech';
+  playing: boolean;
+  paused: boolean;
+  loading: boolean;
+  speed: AudioPlaybackSpeed;
+  currentTime: number;
+  duration: number;
+  /** Normalised progress in [0, 1]. */
+  progress: number;
+  lines: ScriptLine[];
+  voices: string[];
+  activeTurnIndex: number;
+  currentTurn: ScriptLine | null;
+  hasAudioFile: boolean;
+}
+
+const INITIAL_PLAYER: AudioPlayerSnapshot = {
+  path: null,
+  mode: 'speech',
+  playing: false,
+  paused: false,
+  loading: false,
+  speed: 1,
+  currentTime: 0,
+  duration: 0,
+  progress: 0,
+  lines: [],
+  voices: [],
+  activeTurnIndex: 0,
+  currentTurn: null,
+  hasAudioFile: false,
+};
+
+let playerState: AudioPlayerSnapshot = INITIAL_PLAYER;
+let playerTimings: AudioTurnTiming[] = [];
+let audioElement: HTMLAudioElement | null = null;
+let speechSessionId = 0;
+let speechVoicesCache: [SpeechSynthesisVoice | null, SpeechSynthesisVoice | null] = [null, null];
+
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((fn) => fn());
+
+function updatePlayer(patch: Partial<AudioPlayerSnapshot>): void {
+  playerState = { ...playerState, ...patch };
+  notify();
+}
+
+/** Reactive Audio Briefing Player state for Studio audio cards. */
+export function useAudioPlayer(): AudioPlayerSnapshot {
   return useSyncExternalStore(
     (fn) => {
-      readers.add(fn);
-      return () => readers.delete(fn);
+      listeners.add(fn);
+      return () => listeners.delete(fn);
     },
-    () => reading,
+    () => playerState,
   );
 }
 
-/** The voices this PC has (Windows' own), once they have loaded. */
+/** Backwards-compatible hook returning the active script path while playing. */
+export function useReading(): string | null {
+  const s = useAudioPlayer();
+  return s.playing ? s.path : null;
+}
+
+/** The voices this PC has, once they have loaded. */
 function voicesSoon(): Promise<SpeechSynthesisVoice[]> {
   const now = speechSynthesis.getVoices();
   if (now.length) return Promise.resolve(now);
@@ -123,36 +383,301 @@ function pickVoices(all: SpeechSynthesisVoice[]): [SpeechSynthesisVoice | null, 
   return [first, second];
 }
 
-/** Stops reading aloud. */
-export function stopReading(): void {
-  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
-  reading = null;
-  told();
+function teardownAudioElement(): void {
+  if (!audioElement) return;
+  audioElement.pause();
+  audioElement.removeAttribute('src');
+  audioElement.load();
+  audioElement = null;
 }
 
-/** An audio overview's script read aloud, line by line, each speaker in their own voice (pressing again stops it). */
-export async function readAloud(path: string): Promise<void> {
-  if (reading === path) return stopReading();
-  stopReading();
-  if (typeof speechSynthesis === 'undefined') return toast('Reading aloud isn’t available on this PC.');
-  const script = await window.nv.notebook.script(path);
-  if (!script.lines.length) return toast('This note has no lines to read (each line starts with a name in bold, like **Alex:**).');
-  const voices = await voicesSoon();
-  if (!voices.length) return toast('This PC has no voices for reading aloud. Add one in Windows Settings › Time & language › Speech.');
-  const [a, b] = pickVoices(voices);
-  const names = script.voices.length ? script.voices : [script.lines[0].voice];
-  reading = path;
-  told();
-  script.lines.forEach((line, i) => {
+/** Stops any active audio file or speechSynthesis playback and resets state. */
+export function stopReading(): void {
+  speechSessionId++;
+  teardownAudioElement();
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  playerTimings = [];
+  playerState = { ...INITIAL_PLAYER, speed: playerState.speed };
+  notify();
+}
+
+function speakFromTurn(startIndex: number): void {
+  if (typeof speechSynthesis === 'undefined') return;
+  const lines = playerState.lines;
+  if (!lines.length) return;
+  const clampedStart = Math.max(0, Math.min(lines.length - 1, startIndex));
+  speechSessionId++;
+  const session = speechSessionId;
+  speechSynthesis.cancel();
+
+  const [a, b] = speechVoicesCache;
+  const names = playerState.voices.length ? playerState.voices : [lines[0].voice];
+  const speed = playerState.speed;
+
+  const currentTiming = playerTimings[clampedStart];
+  updatePlayer({
+    mode: 'speech',
+    playing: true,
+    paused: false,
+    activeTurnIndex: clampedStart,
+    currentTurn: lines[clampedStart] ?? null,
+    currentTime: clampedStart + 1,
+    duration: lines.length,
+    progress: currentTiming ? currentTiming.startRatio : clampedStart / Math.max(1, lines.length),
+  });
+
+  const enqueue = (idx: number) => {
+    if (session !== speechSessionId) return;
+    if (idx >= lines.length) {
+      updatePlayer({ playing: false, paused: false, progress: 1, activeTurnIndex: lines.length - 1, currentTurn: lines[lines.length - 1] ?? null });
+      return;
+    }
+    const line = lines[idx];
     const u = new SpeechSynthesisUtterance(line.text);
-    const second = names.length > 1 ? line.voice === names[1] : i % 2 === 1;
+    const second = names.length > 1 ? line.voice === names[1] : idx % 2 === 1;
     u.voice = second ? b : a;
     if (a && b && a.name === b.name) u.pitch = second ? 0.85 : 1.1;
-    u.rate = 1.02;
-    if (i === script.lines.length - 1) u.onend = () => reading === path && stopReading();
-    u.onerror = () => reading === path && stopReading();
+    u.rate = speed;
+    u.onstart = () => {
+      if (session !== speechSessionId) return;
+      const t = playerTimings[idx];
+      updatePlayer({
+        playing: true,
+        paused: false,
+        activeTurnIndex: idx,
+        currentTurn: line,
+        currentTime: idx + 1,
+        duration: lines.length,
+        progress: t ? t.startRatio : idx / Math.max(1, lines.length),
+      });
+    };
+    u.onend = () => {
+      if (session !== speechSessionId) return;
+      enqueue(idx + 1);
+    };
+    u.onerror = () => {
+      if (session !== speechSessionId) return;
+      updatePlayer({ playing: false, paused: false });
+    };
     speechSynthesis.speak(u);
+  };
+
+  enqueue(clampedStart);
+}
+
+async function startSpeechFallback(path: string, lines: ScriptLine[], voices: string[], fromIndex = 0): Promise<void> {
+  if (typeof speechSynthesis === 'undefined') {
+    toast('Reading aloud isn’t available on this PC.');
+    updatePlayer({ loading: false, playing: false, paused: false });
+    return;
+  }
+  if (!lines.length) {
+    toast('This note has no lines to read (each line starts with a name in bold, like **Alex:**).');
+    updatePlayer({ loading: false, playing: false, paused: false });
+    return;
+  }
+  const available = await voicesSoon();
+  if (!available.length) {
+    toast('This PC has no voices for reading aloud. Add one in Windows Settings › Time & language › Speech.');
+    updatePlayer({ loading: false, playing: false, paused: false });
+    return;
+  }
+  speechVoicesCache = pickVoices(available);
+  playerTimings = estimateTurnTimings(lines);
+  updatePlayer({
+    path,
+    mode: 'speech',
+    loading: false,
+    lines,
+    voices,
+    hasAudioFile: false,
+    duration: lines.length,
   });
+  speakFromTurn(fromIndex);
+}
+
+/** Starts an Audio Briefing: plays generated .wav/.mp3 via <audio> when present, else falls back to two-voice speech. */
+export async function startAudioBriefing(path: string, opts?: { synthesize?: boolean }): Promise<void> {
+  const prevSpeed = playerState.speed;
+  stopReading();
+  updatePlayer({ path, loading: true, speed: prevSpeed });
+
+  const info = await fetchAudioBriefingInfo(path, opts);
+  const lines = info.lines;
+  const voices = info.voices;
+  playerTimings = estimateTurnTimings(lines);
+
+  const resolvedAudioSrc = info.audioPath ? fileUrl(info.audioPath) : info.fileUrl;
+  if (resolvedAudioSrc && typeof Audio !== 'undefined') {
+    const el = new Audio(resolvedAudioSrc);
+    el.preload = 'metadata';
+    el.playbackRate = prevSpeed;
+    audioElement = el;
+
+    const syncFromAudio = () => {
+      if (audioElement !== el) return;
+      const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
+      const currentTime = Number.isFinite(el.currentTime) ? el.currentTime : 0;
+      const progress = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
+      const active = turnAtProgress(playerTimings, progress);
+      updatePlayer({
+        currentTime,
+        duration,
+        progress,
+        activeTurnIndex: active?.index ?? 0,
+        currentTurn: active ? lines[active.index] ?? null : lines[0] ?? null,
+      });
+    };
+
+    el.addEventListener('loadedmetadata', syncFromAudio);
+    el.addEventListener('timeupdate', syncFromAudio);
+    el.addEventListener('play', () => {
+      if (audioElement === el) updatePlayer({ playing: true, paused: false, loading: false });
+    });
+    el.addEventListener('pause', () => {
+      if (audioElement === el && !el.ended) updatePlayer({ playing: false, paused: true });
+    });
+    el.addEventListener('ended', () => {
+      if (audioElement === el) {
+        updatePlayer({
+          playing: false,
+          paused: false,
+          progress: 1,
+          activeTurnIndex: Math.max(0, lines.length - 1),
+          currentTurn: lines[lines.length - 1] ?? null,
+        });
+      }
+    });
+    el.addEventListener('error', () => {
+      if (audioElement !== el) return;
+      teardownAudioElement();
+      void startSpeechFallback(path, lines, voices, playerState.activeTurnIndex);
+    });
+
+    updatePlayer({
+      path,
+      mode: 'audio',
+      loading: false,
+      playing: true,
+      paused: false,
+      lines,
+      voices,
+      hasAudioFile: true,
+      activeTurnIndex: 0,
+      currentTurn: lines[0] ?? null,
+    });
+
+    try {
+      await el.play();
+      return;
+    } catch {
+      teardownAudioElement();
+    }
+  }
+
+  await startSpeechFallback(path, lines, voices, 0);
+}
+
+/** Pauses playback right at the current audio time or spoken dialogue turn. */
+export function pauseAudioBriefing(): void {
+  if (!playerState.path) return;
+  if (playerState.mode === 'audio' && audioElement) {
+    audioElement.pause();
+    updatePlayer({ playing: false, paused: true });
+    return;
+  }
+  if (playerState.mode === 'speech' && typeof speechSynthesis !== 'undefined') {
+    speechSessionId++;
+    speechSynthesis.cancel();
+    updatePlayer({ playing: false, paused: true });
+  }
+}
+
+/** Resumes a paused Audio Briefing from its exact paused position or turn. */
+export function resumeAudioBriefing(): void {
+  if (!playerState.path) return;
+  if (playerState.mode === 'audio' && audioElement) {
+    audioElement.playbackRate = playerState.speed;
+    void audioElement.play().then(
+      () => updatePlayer({ playing: true, paused: false }),
+      () => updatePlayer({ playing: false, paused: true }),
+    );
+    return;
+  }
+  if (playerState.mode === 'speech' && playerState.lines.length) {
+    speakFromTurn(playerState.activeTurnIndex);
+  }
+}
+
+/** Toggles play / pause for an Audio Briefing card (starts it if another or none is active). */
+export async function toggleAudioBriefing(path: string): Promise<void> {
+  if (playerState.path === path) {
+    if (playerState.playing) return pauseAudioBriefing();
+    if (playerState.paused || playerState.progress >= 1) {
+      if (playerState.progress >= 1) {
+        seekAudioBriefing(0);
+      }
+      return resumeAudioBriefing();
+    }
+  }
+  await startAudioBriefing(path);
+}
+
+/** Seeks playback to a normalised ratio in [0, 1] (updates <audio> time or jumps speechSynthesis turn). */
+export function seekAudioBriefing(ratio: number): void {
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+  if (playerState.mode === 'audio' && audioElement && Number.isFinite(audioElement.duration) && audioElement.duration > 0) {
+    audioElement.currentTime = clamped * audioElement.duration;
+    const active = turnAtProgress(playerTimings, clamped);
+    updatePlayer({
+      currentTime: audioElement.currentTime,
+      progress: clamped,
+      activeTurnIndex: active?.index ?? 0,
+      currentTurn: active ? playerState.lines[active.index] ?? null : playerState.currentTurn,
+    });
+    return;
+  }
+  if (playerState.mode === 'speech' && playerState.lines.length) {
+    const target = turnAtProgress(playerTimings, clamped);
+    const idx = target?.index ?? Math.min(playerState.lines.length - 1, Math.floor(clamped * playerState.lines.length));
+    if (playerState.playing) {
+      speakFromTurn(idx);
+    } else {
+      updatePlayer({
+        activeTurnIndex: idx,
+        currentTurn: playerState.lines[idx] ?? null,
+        currentTime: idx + 1,
+        progress: target?.startRatio ?? clamped,
+      });
+    }
+  }
+}
+
+/** Sets playback speed (1×, 1.25×, 1.5×, 2×) immediately on <audio> or speechSynthesis. */
+export function setAudioSpeed(speed: AudioPlaybackSpeed): void {
+  if (!AUDIO_PLAYBACK_SPEEDS.includes(speed)) return;
+  updatePlayer({ speed });
+  if (playerState.mode === 'audio' && audioElement) {
+    audioElement.playbackRate = speed;
+    return;
+  }
+  if (playerState.mode === 'speech' && playerState.playing && playerState.lines.length) {
+    speakFromTurn(playerState.activeTurnIndex);
+  }
+}
+
+/** Cycles to the next playback speed (1× → 1.25× → 1.5× → 2× → 1×). */
+export function cycleAudioSpeed(): AudioPlaybackSpeed {
+  const idx = AUDIO_PLAYBACK_SPEEDS.indexOf(playerState.speed);
+  const next = AUDIO_PLAYBACK_SPEEDS[(idx + 1) % AUDIO_PLAYBACK_SPEEDS.length];
+  setAudioSpeed(next);
+  return next;
+}
+
+/** Backwards-compatible entry point used by note menus: toggles playback for an audio script. */
+export async function readAloud(path: string): Promise<void> {
+  if (playerState.path === path && playerState.playing) return stopReading();
+  await startAudioBriefing(path);
 }
 
 /** Opens a note or file from a notebook's lists: beside the notebook (Ctrl+click: a new tab). */

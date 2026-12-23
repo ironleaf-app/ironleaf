@@ -27,6 +27,7 @@ import { isDocPath } from '../lib/docPath';
 import { isPrivatePath } from '../../../shared/private';
 import { flashField, revealField } from './flash';
 import { indentListItem, tableTab } from './commands';
+import { blockHandlesExtension } from './blockHandles';
 import { holdSelectionForDrag } from './dragText';
 import { htmlToMarkdown } from '../lib/htmlPaste';
 import { notePlainPasteKey, pasteTitledLink } from './pasteLink';
@@ -547,6 +548,7 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     ]),
     c.mode.of(modeExtension(mode, ctx)),
     c.gutter.of(gutterExtension(prefs.lineNumbers)),
+    blockHandlesExtension(),
     c.pairs.of(pairsExtension(prefs.autoPair)),
     c.spell.of(spellExtension(prefs.spellcheck)),
     c.fold.of(foldExtension(prefs.foldHeadings)),

@@ -14,7 +14,7 @@ import { projectInFolder } from '../state/projectWorkspace';
 import { recordsTitle } from '../state/recordsTab';
 import { folderOfNotebookTab } from '../../../shared/notebook';
 import { getNoteTypes, typeOfTab } from '../state/noteTypes';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { PageGuard } from '../components/ErrorBoundary';
 import { fileIcon, Icon, type IconName } from '../components/Icon';
 import { openMenu } from '../components/Menu';
@@ -51,6 +51,9 @@ const SharedSpacePage = lazy(() => import('./SharedSpacePage').then((m) => ({ de
 /* wave D */ const HighlightsPage = lazy(() => import('./HighlightsPage').then((m) => ({ default: m.HighlightsPage })));
 /* wave D */ const ReadingList = lazy(() => import('./ReadingList').then((m) => ({ default: m.ReadingList })));
 /* wave D */ const ScanPage = lazy(() => import('./ScanPage').then((m) => ({ default: m.ScanPage })));
+const BinderView = lazy(() => import('./BinderView').then((m) => ({ default: m.BinderView })));
+const StickiesBoard = lazy(() => import('./StickiesBoard').then((m) => ({ default: m.StickiesBoard })));
+const RulesPage = lazy(() => import('./RulesPage').then((m) => ({ default: m.RulesPage })));
 const LockedView = lazy(() => import('./LockedView').then((m) => ({ default: m.LockedView })));
 const ImportView = lazy(() => import('./ImportView').then((m) => ({ default: m.ImportView })));
 const SettingsPage = lazy(() => import('../components/Settings').then((m) => ({ default: m.SettingsPage })));
@@ -140,10 +143,62 @@ function TabName({ tab }: { tab: W.TabState }) {
   return <>{plain}</>;
 }
 
+/** A tab's icon name, shared between the horizontal tab strip and vertical stacked-tab spines. */
+function tabIconName(tab: W.TabState): IconName {
+  if (tab.type === 'dashboards') return 'grid';
+  if (tab.type === 'graph') return 'graph';
+  if (tab.type === 'empty') return 'newTab';
+  if (tab.type === 'today') return 'sun';
+  if (tab.type === 'home') return 'home';
+  if (tab.type === 'review' || tab.type === 'changes') return 'review';
+  if (tab.type === 'tidy' || tab.type === 'abilities') return 'sparkle';
+  if (tab.type === 'projects') return 'layers';
+  if (tab.type === 'templates') return 'template';
+  if (tab.type === 'assets') return 'assets';
+  if (tab.type === 'bookmarks') return 'bookmark';
+  if (tab.type === 'highlights') return 'highlight';
+  if (tab.type === 'reading') return 'newspaper';
+  if (tab.type === 'scan') return 'receipt';
+  if (tab.type === 'binder') return 'book';
+  if (tab.type === 'stickies') return 'notes';
+  if (tab.type === 'rules') return 'sparkle';
+  if (tab.type === 'timeline') return 'timeline';
+  if (tab.type === 'tasks') return 'task';
+  if (tab.type === 'team' || tab.type === 'people' || tab.type === 'shared-spaces' || tab.type === 'shared-space') return 'people';
+  if (tab.type === 'loose') return 'file';
+  if (tab.type === 'notebook') return projectInFolder(folderOfNotebookTab(tab.path) ?? '') ? 'layers' : 'book';
+  if (tab.type === 'records') return 'views';
+  if (tab.type === 'area') return areaIcon(tab);
+  if (tab.type === 'inbox') return 'inbox';
+  if (tab.type === 'tag') return 'hash';
+  if (tab.type === 'meetings') return 'calendar';
+  if (tab.type === 'module') return moduleIcon(tab) as IconName;
+  if (tab.type === 'type') return (getNoteTypes().find((t) => t.id === typeOfTab(tab))?.icon ?? 'notes') as IconName;
+  if (tab.type === 'private' || tab.type === 'secrets' || tab.type === 'locked' || isPrivatePath(tab.path)) return 'lock';
+  if (tab.type === 'settings') return 'settings';
+  if (tab.type === 'versions') return 'history';
+  if (tab.type === 'bin') return 'trash';
+  return fileIcon(tab.path ?? '');
+}
+
 const TAB_MIME = 'application/x-nv-tab';
 const PATHS_MIME = 'application/x-nv-paths';
 
-function TabStrip({ group, edges, active }: { group: W.Group; edges: Edges; active: boolean }) {
+function TabStrip({
+  group,
+  edges,
+  active,
+  alone,
+  stackedTabs,
+  linkedScroll,
+}: {
+  group: W.Group;
+  edges: Edges;
+  active: boolean;
+  alone: boolean;
+  stackedTabs: boolean;
+  linkedScroll: boolean;
+}) {
   const fitLeft = useFit().left;
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -311,7 +366,7 @@ function TabStrip({ group, edges, active }: { group: W.Group; edges: Edges; acti
               openMenu(e, tabMenu(tab));
             }}
           >
-            <Icon name={tab.type === 'dashboards' ? 'grid' : tab.type === 'graph' ? 'graph' : tab.type === 'empty' ? 'newTab' : tab.type === 'today' ? 'sun' : tab.type === 'home' ? 'home' : tab.type === 'review' ? 'review' : tab.type === 'changes' ? 'review' : tab.type === 'tidy' ? 'sparkle' : tab.type === 'projects' ? 'layers' : tab.type === 'templates' ? 'template' : tab.type === 'assets' ? 'assets' : tab.type === 'bookmarks' ? 'bookmark' : /* wave D */ tab.type === 'highlights' ? 'highlight' : tab.type === 'reading' ? 'newspaper' : tab.type === 'scan' ? 'receipt' : tab.type === 'timeline' ? 'timeline' : tab.type === 'tasks' ? 'task' : tab.type === 'team' ? 'people' : tab.type === 'loose' ? 'file' : tab.type === 'notebook' ? (projectInFolder(folderOfNotebookTab(tab.path) ?? '') ? 'layers' : 'book') : tab.type === 'records' ? 'views' : tab.type === 'area' ? areaIcon(tab) : tab.type === 'inbox' ? 'inbox' : tab.type === 'people' ? 'people' : tab.type === 'abilities' ? 'sparkle' : tab.type === 'tag' ? 'hash' : tab.type === 'meetings' ? 'calendar' : tab.type === 'module' ? (moduleIcon(tab) as IconName) : tab.type === 'type' ? ((getNoteTypes().find((t) => t.id === typeOfTab(tab))?.icon ?? 'notes') as IconName) : tab.type === 'private' || tab.type === 'secrets' || tab.type === 'locked' || isPrivatePath(tab.path) ? 'lock' : tab.type === 'settings' ? 'settings' : tab.type === 'versions' ? 'history' : tab.type === 'bin' ? 'trash' : tab.type === 'shared-spaces' || tab.type === 'shared-space' ? 'people' : fileIcon(tab.path ?? '')} size={14} className="tab-icon" />
+            <Icon name={tabIconName(tab)} size={14} className="tab-icon" />
             <span className="tab-title">
               <TabName tab={tab} />
             </span>
@@ -338,6 +393,32 @@ function TabStrip({ group, edges, active }: { group: W.Group; edges: Edges; acti
         <Icon name="plus" size={15} />
       </button>
       <div className="tab-strip-space" />
+      <div className="tab-ergo-controls">
+        {!alone && (
+          <button
+            type="button"
+            className={`tab-ergo-btn${linkedScroll ? ' is-active' : ''}`}
+            aria-pressed={linkedScroll}
+            aria-label={linkedScroll ? 'Unlink split-pane scrolling' : 'Link split-pane scrolling'}
+            title={linkedScroll ? 'Linked scroll on: click to unlink panes' : 'Link scrolling across split panes showing the same note'}
+            data-action="toggle-linked-scroll"
+            onClick={() => setWorkspace((ws) => W.toggleLinkedScroll(ws))}
+          >
+            <Icon name="link" size={14} />
+          </button>
+        )}
+        <button
+          type="button"
+          className={`tab-ergo-btn${stackedTabs ? ' is-active' : ''}`}
+          aria-pressed={stackedTabs}
+          aria-label={stackedTabs ? 'Disable stacked tabs' : 'Enable stacked tabs'}
+          title={stackedTabs ? 'Stacked tabs on: click for standard tabs' : 'Stack tabs as sliding vertical-spine sheets'}
+          data-action="toggle-stacked-tabs"
+          onClick={() => setWorkspace((ws) => W.toggleStackedTabs(ws))}
+        >
+          <Icon name="layers" size={14} />
+        </button>
+      </div>
       {edges.top && edges.right && (
         <button className="tab-side-toggle" title="Show the right side" onClick={() => showSide('right')}>
           <Icon name="sidebarRight" size={16} />
@@ -506,10 +587,163 @@ function PageTop({ tab, focused, children }: { tab: W.TabState; focused: boolean
   );
 }
 
-function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Edges; focused: boolean; alone: boolean }) {
+/** Finds the primary scrollable element inside a rendered pane body for linked split-pane scrolling. */
+function findPaneScroller(pane: HTMLElement): HTMLElement | null {
+  const cm = pane.querySelector<HTMLElement>('.cm-scroller');
+  if (cm && cm.scrollHeight - cm.clientHeight > 4) return cm;
+  const reading = pane.querySelector<HTMLElement>('.reading-page');
+  if (reading && reading.scrollHeight - reading.clientHeight > 4) return reading;
+  const splitMain = pane.querySelector<HTMLElement>('.nv-panes-root > .nv-split-main, .mt-regions.nv-panes-root > .mt-minutes');
+  if (splitMain && splitMain.scrollHeight - splitMain.clientHeight > 4) return splitMain;
+  const vscroll = pane.querySelector<HTMLElement>('.vscroll');
+  if (vscroll && vscroll.scrollHeight - vscroll.clientHeight > 4) return vscroll;
+  if (pane.scrollHeight - pane.clientHeight > 4) return pane;
+  for (const el of pane.querySelectorAll<HTMLElement>('div, main, section')) {
+    if (el.scrollHeight - el.clientHeight > 4) return el;
+  }
+  return null;
+}
+
+/** Renders the active page content inside a tab, guarded by PageTop, PageGuard, and Suspense. */
+function TabBody({
+  tab,
+  focused,
+  group,
+  alone,
+  isEmbedded,
+}: {
+  tab: W.TabState;
+  focused: boolean;
+  group: W.Group;
+  alone: boolean;
+  isEmbedded: boolean;
+}) {
+  return (
+    <PageTop tab={tab} focused={focused}>
+      <PageGuard key={tab.id} name={tab.type} place={`${tab.type}\n${tab.path ?? ''}`}>
+        <Suspense fallback={<PageLoading label="Opening…"><CardsSkeleton cards={3} /></PageLoading>}>
+          {tab.type === 'note' && tab.path ? (
+            <NoteView key={tab.id} tab={tab} focused={focused} />
+          ) : tab.type === 'canvas' && tab.path ? (
+            <DashboardView CanvasView={CanvasView} key={tab.id + ':' + tab.path} tab={tab} initiallyEditing={!/^Dashboards\//i.test(tab.path ?? '')} />
+          ) : tab.type === 'drawing' && tab.path ? (
+            <DrawingView key={`${tab.id}:${tab.path}`} tab={tab} />
+          ) : tab.type === 'loose' && tab.path ? (
+            <LooseView key={`${tab.id}:${tab.path}`} tab={tab} />
+          ) : tab.type === 'view' && tab.path ? (
+            <SavedView key={`${tab.id}:${tab.path}`} tab={tab} />
+          ) : tab.type === 'media' && tab.path ? (
+            <MediaView key={`${tab.id}:${tab.path}`} tab={tab} />
+          ) : tab.type === 'project-file' && tab.path ? (
+            <FolderFileView key={`${tab.id}:${tab.path}`} tab={tab} />
+          ) : tab.type === 'graph' ? (
+            <GraphTab key={tab.id} tab={tab} />
+          ) : tab.type === 'today' ? (
+            <TodayView key={tab.id} tab={tab} />
+          ) : tab.type === 'home' ? (
+            // Home folded into Today (5 Nov 2026, one morning place): old home tabs draw Today.
+            <TodayView key={tab.id} tab={tab} />
+          ) : tab.type === 'projects' ? (
+            <ProjectsHome key={tab.id} tab={tab} />
+          ) : tab.type === 'templates' ? (
+            <TemplatesPage key={tab.id} tab={tab} />
+          ) : tab.type === 'bin' ? (
+            <BinView key={tab.id} tab={tab} />
+          ) : tab.type === 'private' || tab.type === 'secrets' || tab.type === 'locked' ? (
+            <LockedView key={tab.id} tab={tab} />
+          ) : tab.type === 'import' ? (
+            <ImportView key={tab.id} tab={tab} />
+          ) : tab.type === 'settings' ? (
+            <SettingsPage key={tab.id} tab={tab} />
+          ) : tab.type === 'versions' ? (
+            <VersionsPage key={tab.id} tab={tab} />
+          ) : tab.type === 'dashboards' ? (
+            <DashboardsPage />
+          ) : tab.type === 'bookmarks' ? (
+            <BookmarksPage key={tab.id} />
+          ) : /* wave D */ tab.type === 'highlights' ? (
+            <HighlightsPage key={tab.id} />
+          ) : tab.type === 'reading' ? (
+            <ReadingList key={tab.id} />
+          ) : tab.type === 'scan' ? (
+            <ScanPage key={tab.id} />
+          ) : tab.type === 'binder' ? (
+            <BinderView key={tab.id} />
+          ) : tab.type === 'stickies' ? (
+            <StickiesBoard key={tab.id} />
+          ) : tab.type === 'rules' ? (
+            <RulesPage key={tab.id} />
+          ) : tab.type === 'assets' ? (
+            <AssetsPage key={tab.id} />
+          ) : tab.type === 'review' ? (
+            <WeeklyReview key={tab.id} />
+          ) : tab.type === 'changes' ? (
+            <ChangesView key={tab.id} tab={tab} />
+          ) : tab.type === 'tidy' ? (
+            <WeeklyTidyView key={tab.id} tab={tab} />
+          ) : tab.type === 'timeline' ? (
+            <TimelineView key={tab.id} tab={tab} />
+          ) : tab.type === 'tasks' ? (
+            <TasksView key={tab.id} tab={tab} />
+          ) : tab.type === 'team' ? (
+            <TeamPage key={tab.id} tab={tab} />
+          ) : tab.type === 'shared-spaces' ? (
+            isEmbedded ? <SharedSpacesHome key={tab.id} tab={tab} /> : <TeamPage key={tab.id} tab={tab} />
+          ) : tab.type === 'shared-space' && tab.path ? (
+            isEmbedded ? <SharedSpacePage key={`${tab.id}:${tab.path}`} tab={tab} /> : <TeamPage key={tab.id} tab={tab} />
+          ) : tab.type === 'notebook' && tab.path ? (
+            <NotebookView key={`${tab.id}:${tab.path}`} tab={tab} />
+          ) : tab.type === 'records' && tab.path ? (
+            <RecordsView key={`${tab.id}:${tab.path}`} tab={tab} />
+          ) : tab.type === 'area' ? (
+            <AreaPage key={tab.id} tab={tab} />
+          ) : tab.type === 'inbox' ? (
+            <InboxPage key={tab.id} tab={tab} />
+          ) : tab.type === 'people' && tab.path?.startsWith('person:') ? (
+            <PersonPage key={tab.id} tab={tab} /> // Job B: a person's page
+          ) : tab.type === 'meetings' ? (
+            <MeetingsPage key={tab.id} tab={tab} /> // Polish round 1 (ITEMS 3): Upcoming and Past, with attendees
+          ) : tab.type === 'people' ? (
+            <PeoplePage key={tab.id} tab={tab} />
+          ) : tab.type === 'module' ? (
+            <ModulePage key={tab.id} tab={tab} />
+          ) : tab.type === 'abilities' ? (
+            <AbilitiesPage key={tab.id} />
+          ) : tab.type === 'tag' && tab.path ? (
+            <TagPage key={`${tab.id}:${tab.path}`} tab={tab} />
+          ) : tab.type === 'type' && (typeOfTab(tab) === 'note' || typeOfTab(tab) === 'doc' || typeOfTab(tab) === 'daily') ? (
+            // Job C: Notes and Docs places show the Notes page (Docs is a filter there). Polish round 2 (ITEMS 1): Daily too.
+            <NotesPage key={`${tab.id}:${tab.path}`} tab={tab} />
+          ) : tab.type === 'type' && typeOfTab(tab) ? (
+            <TypePage key={`${tab.id}:${tab.path}`} tab={tab} />
+          ) : (
+            <EmptyView tab={tab} closable={group.tabs.length > 1 || !alone} />
+          )}
+        </Suspense>
+      </PageGuard>
+    </PageTop>
+  );
+}
+
+function GroupView({
+  group,
+  edges,
+  focused,
+  alone,
+  stackedTabs,
+  linkedScroll,
+}: {
+  group: W.Group;
+  edges: Edges;
+  focused: boolean;
+  alone: boolean;
+  stackedTabs: boolean;
+  linkedScroll: boolean;
+}) {
   const tab = group.tabs.find((t) => t.id === group.active) ?? group.tabs[0];
   const activateGroup = useCallback(() => setWorkspace((ws) => (ws.activeGroup === group.id ? ws : W.activate(ws, group.id))), [group.id]);
   const body = useRef<HTMLDivElement>(null);
+  const stackDeckRef = useRef<HTMLDivElement>(null);
   const [zone, setZone] = useState<Zone | null>(null);
   // Dragging a tab (or a file from the file list) to an edge of the pane splits it there; a tab dropped in the middle
   // joins this pane (a file dropped in the middle of a note becomes a link in it, as the editor does).
@@ -525,14 +759,45 @@ function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Ed
   };
   const dragKind = (e: DragEvent) => (e.dataTransfer.types.includes(TAB_MIME) ? 'tab' : e.dataTransfer.types.includes(PATHS_MIME) ? 'paths' : null);
   const prefs = usePrefs();
+  const isEmbedded = useApp((s) => (s.settings?.about?.host ?? s.settings?.host) === 'embedded');
   // One strip (one product, 9 Nov 2026): in the view Vault's own strip hides and the one above holds the tabs.
   const tabs = prefs.showTabs && !inVaultView();
+  const isStacked = tabs && stackedTabs && group.tabs.length > 1;
+
+  // Smoothly scrolls a sheet into view inside the sliding horizontal stack when a spine or tab is chosen.
+  const focusStackedSheet = useCallback((tabId: string) => {
+    const deck = stackDeckRef.current;
+    if (!deck) return;
+    const idx = group.tabs.findIndex((t) => t.id === tabId);
+    if (idx < 0) return;
+    const sheet = deck.querySelector<HTMLElement>(`.nv-stack-sheet[data-stack-tab="${CSS.escape(tabId)}"]`);
+    const spine = sheet?.querySelector<HTMLElement>('.nv-stack-spine');
+    if (!sheet) return;
+    const spineW = spine?.offsetWidth ?? 36;
+    const step = Math.max(0, sheet.offsetWidth - spineW);
+    const maxScroll = Math.max(0, deck.scrollWidth - deck.clientWidth);
+    const targetLeft = Math.min(maxScroll, Math.max(0, idx * step));
+    deck.scrollTo({ left: targetLeft, behavior: 'smooth' });
+  }, [group.tabs]);
+
+  useEffect(() => {
+    if (!isStacked) return;
+    const raf = requestAnimationFrame(() => focusStackedSheet(group.active));
+    return () => cancelAnimationFrame(raf);
+  }, [group.active, isStacked, focusStackedSheet]);
+
   return (
     <PageBand.Provider value={tabs ? null : edges}>
-    <section className={`group${focused ? ' is-focused' : ''}${tabs ? '' : ' is-one-page'}`} data-top-edge={edges.top ? '1' : '0'} data-group={group.id} onMouseDownCapture={activateGroup} onFocusCapture={activateGroup}>
-      {tabs ? <TabStrip group={group} edges={edges} active={focused && !alone} /> : !(OWN_HEADER.has(tab.type) && tab.path) && !SELF_HEADER.has(tab.type) && !(tab.type === 'empty' && prefs.home) && tab.type !== 'timeline' && <ViewHeader tab={tab} title={tab.type === 'empty' ? '' : tabTitle(tab)} />}
+    <section className={`group${focused ? ' is-focused' : ''}${tabs ? '' : ' is-one-page'}${isStacked ? ' is-stacked' : ''}`} data-top-edge={edges.top ? '1' : '0'} data-group={group.id} onMouseDownCapture={activateGroup} onFocusCapture={activateGroup}>
+      {tabs ? (
+        <TabStrip group={group} edges={edges} active={focused && !alone} alone={alone} stackedTabs={stackedTabs} linkedScroll={linkedScroll} />
+      ) : (
+        !(OWN_HEADER.has(tab.type) && tab.path) && !SELF_HEADER.has(tab.type) && !(tab.type === 'empty' && prefs.home) && tab.type !== 'timeline' && <ViewHeader tab={tab} title={tab.type === 'empty' ? '' : tabTitle(tab)} />
+      )}
       <div
-        className="group-body"
+        className={`group-body${isStacked ? '' : ' pane-body'}`}
+        data-pane-path={!isStacked ? (tab.path ?? '') : undefined}
+        data-pane-tab={!isStacked ? tab.id : undefined}
         ref={body}
         onDragOver={(e) => {
           const kind = dragKind(e);
@@ -572,105 +837,56 @@ function GroupView({ group, edges, focused, alone }: { group: W.Group; edges: Ed
         }}
       >
         {zone && <div className={`drop-zone zone-${zone}`} aria-hidden="true" />}
-        {/* A page that fails shows plain words with Try again, never a blank window (8.7 urgent, 30 Oct 2026); a new
-            tab starts with a fresh guard, and a new place in the tab clears a failed one (3.1.1, 10 Dec 2026). */}
-        <PageTop tab={tab} focused={focused}>
-        <PageGuard key={tab.id} name={tab.type} place={`${tab.type}\n${tab.path ?? ''}`}>
-          <Suspense fallback={<PageLoading label="Opening…"><CardsSkeleton cards={3} /></PageLoading>}>
-          {tab.type === 'note' && tab.path ? (
-          <NoteView key={tab.id} tab={tab} focused={focused} />
-        ) : tab.type === 'canvas' && tab.path ? (
-          <DashboardView CanvasView={CanvasView} key={tab.id+':'+tab.path} tab={tab} initiallyEditing={!/^Dashboards\//i.test(tab.path ?? '')} />
-        ) : tab.type === 'drawing' && tab.path ? (
-          <DrawingView key={`${tab.id}:${tab.path}`} tab={tab} />
-        ) : tab.type === 'loose' && tab.path ? (
-          <LooseView key={`${tab.id}:${tab.path}`} tab={tab} />
-        ) : tab.type === 'view' && tab.path ? (
-          <SavedView key={`${tab.id}:${tab.path}`} tab={tab} />
-        ) : tab.type === 'media' && tab.path ? (
-          <MediaView key={`${tab.id}:${tab.path}`} tab={tab} />
-        ) : tab.type === 'project-file' && tab.path ? (
-          <FolderFileView key={`${tab.id}:${tab.path}`} tab={tab} />
-        ) : tab.type === 'graph' ? (
-          <GraphTab key={tab.id} tab={tab} />
-        ) : tab.type === 'today' ? (
-          <TodayView key={tab.id} tab={tab} />
-        ) : tab.type === 'home' ? (
-          // Home folded into Today (5 Nov 2026, one morning place): old home tabs draw Today.
-          <TodayView key={tab.id} tab={tab} />
-        ) : tab.type === 'projects' ? (
-          <ProjectsHome key={tab.id} tab={tab} />
-        ) : tab.type === 'templates' ? (
-          <TemplatesPage key={tab.id} tab={tab} />
-        ) : tab.type === 'bin' ? (
-          <BinView key={tab.id} tab={tab} />
-        ) : tab.type === 'private' || tab.type === 'secrets' || tab.type === 'locked' ? (
-          <LockedView key={tab.id} tab={tab} />
-        ) : tab.type === 'import' ? (
-          <ImportView key={tab.id} tab={tab} />
-        ) : tab.type === 'settings' ? (
-          <SettingsPage key={tab.id} tab={tab} />
-        ) : tab.type === 'versions' ? (
-          <VersionsPage key={tab.id} tab={tab} />
-        ) : tab.type === 'dashboards' ? (
-          <DashboardsPage />
-        ) : tab.type === 'bookmarks' ? (
-          <BookmarksPage key={tab.id} />
-        ) : /* wave D */ tab.type === 'highlights' ? (
-          <HighlightsPage key={tab.id} />
-        ) : tab.type === 'reading' ? (
-          <ReadingList key={tab.id} />
-        ) : tab.type === 'scan' ? (
-          <ScanPage key={tab.id} />
-        ) : tab.type === 'assets' ? (
-          <AssetsPage key={tab.id} />
-        ) : tab.type === 'review' ? (
-          <WeeklyReview key={tab.id} />
-        ) : tab.type === 'changes' ? (
-          <ChangesView key={tab.id} tab={tab} />
-        ) : tab.type === 'tidy' ? (
-          <WeeklyTidyView key={tab.id} tab={tab} />
-        ) : tab.type === 'timeline' ? (
-          <TimelineView key={tab.id} tab={tab} />
-        ) : tab.type === 'tasks' ? (
-          <TasksView key={tab.id} tab={tab} />
-        ) : tab.type === 'team' ? (
-          <TeamPage key={tab.id} tab={tab} />
-        ) : tab.type === 'shared-spaces' ? (
-          <SharedSpacesHome key={tab.id} tab={tab} />
-        ) : tab.type === 'shared-space' && tab.path ? (
-          <SharedSpacePage key={`${tab.id}:${tab.path}`} tab={tab} />
-        ) : tab.type === 'notebook' && tab.path ? (
-          <NotebookView key={`${tab.id}:${tab.path}`} tab={tab} />
-        ) : tab.type === 'records' && tab.path ? (
-          <RecordsView key={`${tab.id}:${tab.path}`} tab={tab} />
-        ) : tab.type === 'area' ? (
-          <AreaPage key={tab.id} tab={tab} />
-        ) : tab.type === 'inbox' ? (
-          <InboxPage key={tab.id} tab={tab} />
-        ) : tab.type === 'people' && tab.path?.startsWith('person:') ? (
-          <PersonPage key={tab.id} tab={tab} /> // Job B: a person's page
-        ) : tab.type === 'meetings' ? (
-          <MeetingsPage key={tab.id} tab={tab} /> // Polish round 1 (ITEMS 3): Upcoming and Past, with attendees
-        ) : tab.type === 'people' ? (
-          <PeoplePage key={tab.id} tab={tab} />
-        ) : tab.type === 'module' ? (
-          <ModulePage key={tab.id} tab={tab} />
-        ) : tab.type === 'abilities' ? (
-          <AbilitiesPage key={tab.id} />
-        ) : tab.type === 'tag' && tab.path ? (
-          <TagPage key={`${tab.id}:${tab.path}`} tab={tab} />
-        ) : tab.type === 'type' && (typeOfTab(tab) === 'note' || typeOfTab(tab) === 'doc' || typeOfTab(tab) === 'daily') ? (
-          // Job C: Notes and Docs places show the Notes page (Docs is a filter there). Polish round 2 (ITEMS 1): Daily too.
-          <NotesPage key={`${tab.id}:${tab.path}`} tab={tab} />
-        ) : tab.type === 'type' && typeOfTab(tab) ? (
-          <TypePage key={`${tab.id}:${tab.path}`} tab={tab} />
+        {isStacked ? (
+          <div
+            ref={stackDeckRef}
+            className="nv-stack-deck"
+            role="region"
+            aria-label="Stacked tabs"
+            style={{ '--stack-count': group.tabs.length } as CSSProperties}
+          >
+            {group.tabs.map((sheetTab, idx) => {
+              const isActiveSheet = sheetTab.id === group.active;
+              const reverse = group.tabs.length - 1 - idx;
+              return (
+                <article
+                  key={sheetTab.id}
+                  className={`nv-stack-sheet${isActiveSheet ? ' is-active' : ''}`}
+                  data-stack-tab={sheetTab.id}
+                  style={{ '--stack-index': idx, '--stack-reverse': reverse } as CSSProperties}
+                >
+                  <button
+                    type="button"
+                    className="nv-stack-spine"
+                    aria-current={isActiveSheet ? 'page' : undefined}
+                    title={sheetTab.path ?? tabTitle(sheetTab)}
+                    onClick={() => {
+                      setWorkspace((ws) => W.activate(ws, group.id, sheetTab.id));
+                      focusStackedSheet(sheetTab.id);
+                    }}
+                  >
+                    <Icon name={tabIconName(sheetTab)} size={14} className="nv-stack-spine-icon" />
+                    <span className="nv-stack-spine-title">
+                      <TabName tab={sheetTab} />
+                    </span>
+                  </button>
+                  <div
+                    className="nv-stack-content pane-body"
+                    data-pane-path={sheetTab.path ?? ''}
+                    data-pane-tab={sheetTab.id}
+                    onMouseDownCapture={() => {
+                      if (group.active !== sheetTab.id) setWorkspace((ws) => W.activate(ws, group.id, sheetTab.id));
+                    }}
+                  >
+                    <TabBody tab={sheetTab} focused={focused && isActiveSheet} group={group} alone={alone} isEmbedded={isEmbedded} />
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         ) : (
-          <EmptyView tab={tab} closable={group.tabs.length > 1 || !alone} />
+          <TabBody tab={tab} focused={focused} group={group} alone={alone} isEmbedded={isEmbedded} />
         )}
-          </Suspense>
-        </PageGuard>
-        </PageTop>
       </div>
     </section>
     </PageBand.Provider>
@@ -708,8 +924,24 @@ function Resizer({ split, index }: { split: W.Split; index: number }) {
   return <div className={`split-handle ${split.dir}`} onPointerDown={onPointerDown} onDoubleClick={() => setWorkspace((ws) => W.resize(ws, split.id, split.sizes.map(() => 1 / split.sizes.length)))} />;
 }
 
-function PaneView({ node, edges, activeGroup, alone }: { node: W.PaneNode; edges: Edges; activeGroup: string; alone: boolean }) {
-  if (node.kind === 'group') return <GroupView group={node} edges={edges} focused={node.id === activeGroup} alone={alone} />;
+function PaneView({
+  node,
+  edges,
+  activeGroup,
+  alone,
+  stackedTabs,
+  linkedScroll,
+}: {
+  node: W.PaneNode;
+  edges: Edges;
+  activeGroup: string;
+  alone: boolean;
+  stackedTabs: boolean;
+  linkedScroll: boolean;
+}) {
+  if (node.kind === 'group') {
+    return <GroupView group={node} edges={edges} focused={node.id === activeGroup} alone={alone} stackedTabs={stackedTabs} linkedScroll={linkedScroll} />;
+  }
   return (
     <div className={`split ${node.dir}`}>
       {node.children.map((child, i) => {
@@ -717,7 +949,7 @@ function PaneView({ node, edges, activeGroup, alone }: { node: W.PaneNode; edges
         const childEdges: Edges = node.dir === 'row' ? { top: edges.top, left: edges.left && i === 0, right: edges.right && last } : { top: edges.top && i === 0, left: edges.left, right: edges.right };
         return (
           <div key={child.id} className="split-cell" style={{ flexBasis: `${(node.sizes[i] ?? 1 / node.children.length) * 100}%` }}>
-            <PaneView node={child} edges={childEdges} activeGroup={activeGroup} alone={false} />
+            <PaneView node={child} edges={childEdges} activeGroup={activeGroup} alone={false} stackedTabs={stackedTabs} linkedScroll={linkedScroll} />
             {!last && <Resizer split={node} index={i} />}
           </div>
         );
@@ -728,10 +960,62 @@ function PaneView({ node, edges, activeGroup, alone }: { node: W.PaneNode; edges
 
 export function Workspace({ rightOpen, leftOpen }: { rightOpen: boolean; leftOpen: boolean }) {
   const ws = useWorkspace();
+  const rootRef = useRef<HTMLDivElement>(null);
   const meetings = moduleInfo('meetings');
+  const stackedTabs = Boolean(ws.stackedTabs);
+  const linkedScroll = Boolean(ws.linkedScroll);
+
+  // Linked split-pane scrolling: when enabled and two visible panes show the same path, mirror proportional
+  // scrollTop / maxScroll across sibling panes with an anti-echo timestamp guard so panes never fight.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!linkedScroll || !root) return;
+    const mutedUntil = new Map<string, number>();
+    let mirroring = false;
+    const onScroll = (e: Event) => {
+      if (mirroring) return;
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      const srcPane = target.closest<HTMLElement>('.pane-body[data-pane-path]');
+      if (!srcPane) return;
+      const panePath = srcPane.dataset.panePath;
+      const srcTabId = srcPane.dataset.paneTab ?? '';
+      if (!panePath || !srcTabId) return;
+      const now = performance.now();
+      if ((mutedUntil.get(srcTabId) ?? 0) > now) return;
+      const primary = findPaneScroller(srcPane);
+      if (target !== srcPane && target !== primary) return;
+      const srcMax = target.scrollHeight - target.clientHeight;
+      if (srcMax <= 0) return;
+
+      const allPanes = root.querySelectorAll<HTMLElement>('.pane-body[data-pane-path]');
+      mirroring = true;
+      try {
+        for (const dstPane of allPanes) {
+          if (dstPane === srcPane) continue;
+          if (dstPane.dataset.panePath !== panePath) continue;
+          const dstTabId = dstPane.dataset.paneTab ?? '';
+          if (!dstTabId || dstTabId === srcTabId) continue;
+          const dstScroller = findPaneScroller(dstPane);
+          if (!dstScroller) continue;
+          const dstMax = dstScroller.scrollHeight - dstScroller.clientHeight;
+          if (dstMax <= 0) continue;
+          const nextTop = W.linkedScrollTop(target.scrollTop, srcMax, dstMax);
+          if (Math.abs(dstScroller.scrollTop - nextTop) <= 1) continue;
+          mutedUntil.set(dstTabId, now + 90);
+          dstScroller.scrollTop = nextTop;
+        }
+      } finally {
+        mirroring = false;
+      }
+    };
+    root.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => root.removeEventListener('scroll', onScroll, { capture: true });
+  }, [linkedScroll]);
+
   return (
-    <div className="workspace-root">
-      <PaneView node={ws.root} edges={{ top: true, left: !leftOpen, right: !rightOpen }} activeGroup={ws.activeGroup} alone={ws.root.kind === 'group'} />
+    <div ref={rootRef} className={`workspace-root${linkedScroll ? ' is-linked-scroll' : ''}`}>
+      <PaneView node={ws.root} edges={{ top: true, left: !leftOpen, right: !rightOpen }} activeGroup={ws.activeGroup} alone={ws.root.kind === 'group'} stackedTabs={stackedTabs} linkedScroll={linkedScroll} />
       {/* Round 4 join with main: meetings tabs render the page directly, never through the registry, so the
           pack's tour host mounts here (no link: the ⋯ menu and the palette open it through openTour). */}
       {meetings && <ModuleTour module={meetings} link={false} />}

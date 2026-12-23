@@ -34,18 +34,19 @@ export function DashboardView({
   const filters = useState<WorkflowFilterValues>(() => new Map());
   const id = useId();
   const path = tab.path!;
+  // Opened at a card (3.1 links3, #25 or pane-scoped navParams.nodeId): the canvas, with that card picked.
+  const askedCard = tab.navParams?.nodeId ?? (tab.section?.startsWith('card:') ? tab.section.slice(5) : undefined);
+  const askedNonce = tab.navParams?.nonce;
   // What the person chose (canvas or dashboard); until they choose, the file itself says which it is.
-  const [chosen, setEditing] = useState<boolean | undefined>(tab.section?.startsWith('card:') ? true : undefined);
+  const [chosen, setEditing] = useState<boolean | undefined>(askedCard ? true : undefined);
   const [result, setResult] = useState<ReturnType<typeof readBoardText>>();
   const [focused, setFocused] = useState<string>();
-  // Opened at a card (3.1 links3, #25: a note's context, a task card's link): the canvas, with that card picked.
-  const askedCard = tab.section?.startsWith('card:') ? tab.section.slice(5) : undefined;
   const [initialCard, setInitialCard] = useState<string | undefined>(askedCard);
   useEffect(() => {
     if (!askedCard) return;
     setInitialCard(askedCard);
     setEditing(true);
-  }, [askedCard]);
+  }, [askedCard, askedNonce]);
   const [scope, setScope] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');

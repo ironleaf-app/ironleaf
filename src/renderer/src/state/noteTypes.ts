@@ -453,14 +453,14 @@ async function fileWriteFirstNote(path: string, kind: string, targetPath?: strin
 
 /** A calendar event's meeting note, found or made (9.2 uplift F61): one note per event, never
  *  "Meeting note 1 Nov" and "Meeting note 1 Nov 1" — the note already made from the event opens instead. */
-export async function openMeetingNoteFor(e: CalendarEvent, day: string): Promise<void> {
+export async function openMeetingNoteFor(e: CalendarEvent, day: string): Promise<string | null> {
   const have = getState().notes.find((n) => n.props?.['calendar-event'] === e.id);
   if (have) {
     A.openPath(have.path, { where: 'current' });
-    return;
+    return have.path;
   }
   const { title, values } = meetingNoteFor(e, day);
-  await newNoteOfType('meeting', { where: 'tab', title, values });
+  return newNoteOfType('meeting', { where: 'tab', title, values });
 }
 
 /** A note made from an @ link while writing: said in a line, with where it went. */
