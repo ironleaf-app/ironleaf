@@ -171,7 +171,7 @@ test('.github/FUNDING.yml and workflows are valid YAML with hardened pinned acti
   const ci = ciDoc.toJS();
   assertPinnedActionShas(ciRaw, 'ci.yml');
   assert.deepEqual(ci.permissions, { contents: 'read' });
-  assert.deepEqual(ci.jobs.check.strategy.matrix.os, ['ubuntu-latest', 'windows-latest', 'macos-latest']);
+  assert.deepEqual(ci.jobs.check.strategy.matrix.os, ['ubuntu-latest', 'windows-latest']);
   assert.equal(ci.jobs.check.env.ELECTRON_SKIP_BINARY_DOWNLOAD, '1');
 
   // Security workflow
@@ -203,10 +203,9 @@ test('.github/FUNDING.yml and workflows are valid YAML with hardened pinned acti
     );
   }
   assert.ok(relRaw.includes('AZURE_SIGNING_ENDPOINT'), 'release.yml wires optional Azure Artifact Signing env vars');
-  assert.ok(relRaw.includes('APPLE_APP_SPECIFIC_PASSWORD'), 'release.yml wires optional Apple notarization env vars');
   assert.ok(relRaw.includes('--linux AppImage deb rpm'), 'release.yml packages AppImage, deb, and rpm');
   assert.ok(relRaw.includes('--win nsis msi'), 'release.yml packages NSIS exe and MSI');
-  assert.ok(relRaw.includes('--mac dmg zip'), 'release.yml packages macOS dmg and zip');
+  assert.ok(!relRaw.includes('macos-latest'), 'release.yml stays focused on Windows and Linux');
   assert.ok(relRaw.includes('SHA256SUMS'), 'release.yml generates unified SHA256SUMS');
   assert.ok(relRaw.includes('KaitiakiIT.Ironleaf'), 'release.yml generates WinGet manifest');
 });
