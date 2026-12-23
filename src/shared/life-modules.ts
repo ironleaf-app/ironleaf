@@ -437,6 +437,12 @@ export interface ModuleSwitch {
 }
 export type ModuleSwitches = Record<string, ModuleSwitch>;
 
+/** Fresh-install defaults: all 17 life packs stay off and hidden until explicitly switched on in Settings › Packs. */
+export const DEFAULT_MODULE_SWITCHES: ModuleSwitches = Object.freeze({});
+
+/** Whether any life pack has been explicitly switched on. */
+export const hasAnyModuleOn = (switches: ModuleSwitches | undefined): boolean => LIFE_MODULES.some((m) => moduleOn(switches, m.id));
+
 /** The switches checked (an older or hand-edited file: anything it doesn't understand is left out). */
 export function cleanModules(raw: unknown, current: ModuleSwitches = {}): ModuleSwitches {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return current;

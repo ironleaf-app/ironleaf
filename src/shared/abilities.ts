@@ -25,7 +25,7 @@ export const ABILITY_GROUPS: AbilityGroup[] = [
   { id: 'projects', title: 'Projects and tasks', words: 'Projects, their dates, and every tick box.' },
   { id: 'meetings', title: 'Meetings', words: 'Notes, recordings, series and prep packs.' },
   { id: 'packs', title: 'Packs', words: 'Optional life areas, each switched on when you need it.' },
-  { id: 'find', title: 'Find and ask', words: 'Search, the graph, notebooks and the helper.' },
+  { id: 'find', title: 'Find and ask', words: 'Search, the graph, research notebooks and the helper.' },
   { id: 'capture', title: 'Capture and import', words: 'Quick notes in, and other apps out of your way.' },
   { id: 'private', title: 'Private and safe', words: 'Locked notes, secrets, versions and backups.' },
   { id: 'spark', title: 'AI and other apps', words: 'Your AI connections, agents, plugins and exports.' },
@@ -149,8 +149,8 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'graph-page', group: 'find', title: 'Graph', words: 'How your notes link, drawn as one map.', target: cmd('graph') },
   { id: 'ask-help', group: 'find', title: 'Ask the assistant', words: 'Ask in plain words, with sources for every claim.', target: cmd('ask') },
   { id: 'chat-notes', group: 'find', title: 'Chat with notes', words: 'A longer talk with the vault beside you.', target: cmd('chat') },
-  { id: 'notebooks', group: 'find', title: 'Notebooks', words: 'Ask a whole folder, with cited answers.', target: cmd('notebook') },
-  { id: 'flashcards', group: 'find', title: 'Flashcards', words: 'Cards from a notebook, back for review when due.', target: cmd('notebook') },
+  { id: 'notebooks', group: 'find', title: 'Research Notebook', words: 'Ask a whole folder with AI, with cited answers, study guides and audio briefings.', target: cmd('notebook') },
+  { id: 'flashcards', group: 'find', title: 'Flashcards', words: 'Cards from a Research Notebook, back for review when due.', target: cmd('notebook') },
   { id: 'related', group: 'find', title: 'Related notes', words: 'Notes like this one, suggested beside it.', target: cmd('related-notes') },
   { id: 'autolink', group: 'find', title: 'Suggested links', words: 'Links this note should probably make.', target: cmd('autolink') },
   { id: 'outline', group: 'find', title: 'Outlines', words: 'Long notes with their headings as a map.', target: cmd('outline') },
@@ -172,7 +172,7 @@ const ABILITIES_HEAD: Ability[] = [
   /* wave D */
   { id: 'book-highlights', group: 'capture', title: 'Book highlights', words: 'A Kindle’s or Kobo reader’s highlights and notes, one note per book; again adds only new ones.', target: cmd('book-highlights') },
   { id: 'highlights-library', group: 'find', title: 'Highlights library', words: 'Every highlight from notes, PDFs, books and clips, by colour, source and tag.', target: cmd('highlights') },
-  { id: 'notebook-binder', group: 'write', title: 'Notebook binder', words: 'Notebooks with coloured section tabs, pages and nested subpages over your plain Markdown folders.', target: cmd('binder') },
+  { id: 'notebook-binder', group: 'write', title: 'Binder', words: 'Split-pane folders with coloured section tabs, pages and nested subpages over your plain Markdown folders.', target: cmd('binder') },
   { id: 'sticky-notes', group: 'write', title: 'Sticky notes', words: 'Quick coloured sticky notes you can pop out into a floating window or turn into tasks and full notes.', target: cmd('stickies') },
   { id: 'rules-automations', group: 'projects', title: 'Rules and automations', words: 'When-then automations across tasks, new notes, property changes, meetings, filed emails and scans, with one-click Undo.', target: cmd('rules-page') },
   { id: 'stacked-tabs', group: 'write', title: 'Stacked tabs and linked scrolling', words: 'Slide multiple notes side by side as stacked sheets and link scroll positions across split panes.', target: cmd('toggle-stacked-tabs') },
@@ -211,7 +211,6 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'typed-lines', group: 'write', title: 'Typed lines', words: 'Any line can be a small record: “idea:: a herb shelf [cost:: 40]”, listed by query blocks across your notes.', target: cmd('insert-typed-line') },
   { id: 'ai-fields', group: 'spark', title: 'AI fields', words: 'A query column your AI fills from each note, like a 12-word summary or a category, only when you press Fill. Kept in the note.', target: cmd('insert-ai-field') },
   { id: 'buttons', group: 'organise', title: 'Buttons in notes', words: 'A button in a note that runs a command, starts a note from a template or adds a task.', target: cmd('insert-button') },
-  { id: 'rules', group: 'organise', title: 'Rules', words: 'When a tagged task is ticked, add a line to a note; when a note is made in a folder, give it a template. Local, with an off switch.', target: cmd('rules') },
   { id: 'templates-gallery', group: 'write', title: 'Templates gallery', words: 'Ready-made templates to add in one click, and packs of templates to share or bring in.', target: cmd('templates-gallery') },
   /* end wave B2 */
 ];
@@ -325,6 +324,7 @@ export const NON_FEATURE_COMMANDS: string[] = [
   'outline-zoom-in', 'outline-zoom-out', 'comments-panel', 'bibliography',
   'write-shorter', 'write-longer', 'write-spelling', 'write-translate', 'write-continue',
   'toggle-linked-scroll',
+  'rules', // legacy palette alias for rules-page (covered by rules-automations)
 ];
 
 /** ViewTypes (state/workspace.ts) that are not Vault abilities: each opens through its command, which the registry

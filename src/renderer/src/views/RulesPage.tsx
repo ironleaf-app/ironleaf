@@ -18,9 +18,12 @@ import {
   type RulesFile,
   type RuleTriggerKind,
 } from '../../../shared/rules';
+import { plural } from '../../../shared/words';
 import { Icon, type IconName } from '../components/Icon';
 import { isEnterKey } from '../lib/enterKey';
 import { showError, toast } from '../state/store';
+import type { TabState } from '../state/workspace';
+import { ViewHeader } from './ViewHeader';
 
 interface TeamChannelSummary {
   id: string;
@@ -205,7 +208,7 @@ function formatRunTime(ms: number): string {
   });
 }
 
-export function RulesPage() {
+export function RulesPage({ tab }: { tab?: TabState } = {}) {
   const [file, setFile] = useState<RulesFile>(EMPTY_RULES);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -325,7 +328,10 @@ export function RulesPage() {
   };
 
   return (
-    <div className="p5-rules-page">
+    <>
+      {tab && <ViewHeader tab={tab} title="Automations" />}
+      <div className="vscroll">
+        <div className="p5-rules-page">
       <header className="p5-rules-head">
         <div className="p5-rules-head-copy">
           <h1 className="vtitle">Automations</h1>
@@ -353,8 +359,8 @@ export function RulesPage() {
 
       <div className="p5-rules-stats">
         <span className="tag slate">{activeCount} active</span>
-        <span className="tag slate">{file.rules.length} total rules</span>
-        <span className="tag slate">{file.log.length} logged runs</span>
+        <span className="tag slate">{plural(file.rules.length, 'total rule')}</span>
+        <span className="tag slate">{plural(file.log.length, 'logged run')}</span>
       </div>
 
       {builderOpen && (
@@ -709,6 +715,8 @@ export function RulesPage() {
           </ul>
         )}
       </section>
-    </div>
+        </div>
+      </div>
+    </>
   );
 }

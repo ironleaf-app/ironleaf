@@ -30,6 +30,8 @@ const POPUPS = new Set([
   'components/Settings.tsx',
   // Rings (t82): the graph's Find suggestions, only while two or more letters are typed.
   'components/BrainGraphView.tsx',
+  // Team Channels @Person and [[Note]] autocomplete popup, only while typing a trigger.
+  'views/team/TeamChannels.tsx',
 ]);
 
 // Relative paths with forward slashes, as POPUPS lists them, on Windows too.

@@ -13,7 +13,10 @@ import { displayTitle } from '../../../shared/markdown';
 import { setNoteProp } from '../../../shared/views';
 import { isProjectProps } from '../../../shared/project-file';
 import { typeOfNote } from '../../../shared/note-types';
-import { stripTitleHeading } from '../../../shared/note-page';
+import { fieldRows, isMeetingNote as isMeetingPageNote, meetingPeople, mentionedPeople, personPages, readType, stripTitleHeading } from '../../../shared/note-page';
+import { buildPageAncestors, directChildPages } from '../../../shared/page-tree';
+import { propsReadable, readProps } from '../../../shared/frontmatter';
+import { inlineFields } from '../../../shared/inline-fields';
 import { friendlyPeriodLine } from '../../../shared/periodic';
 import { withSpeakerNames } from '../../../shared/meeting-speakers';
 import { isPrivatePath } from '../../../shared/private';
@@ -56,6 +59,7 @@ import { PageBreadcrumbs } from '../components/PageBreadcrumbs';
 import { PageConnections } from '../components/PageConnections';
 import { ReadingView } from '../components/ReadingView';
 import { ShareButton } from '../components/ShareButton';
+import { shareMenuItems } from '../state/share';
 import { ShareLinkDialog } from '../components/ShareLinkDialog';
 import { PublishedMark } from '../components/PublishedMark';
 import { NoteEditor } from '../editor/NoteEditor';
@@ -68,7 +72,7 @@ import { editorFor, onReveal, setWorkspace, takeReveal } from '../state/layout';
 import { useFit } from '../state/fit';
 import { noteMenu } from '../state/menus';
 import { openTypePage } from '../state/noteTypes';
-import { shareMenuItems } from '../state/share';
+import { resolveNote } from '../lib/resolve';
 import { DesignButton } from '../components/DesignButton';
 import { openModal } from '../state/modals';
 import { getState, prefs, showError, toast, useApp, usePrefs } from '../state/store';
@@ -252,6 +256,13 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   // A daily note (8.7 w2b): the mock-up's daily head instead of the file-name title. The file name stays the ISO
   // day; the head reads the day in words.
   const noteEntry = useApp((s) => s.byPath.get(path));
+  const allNotes = useApp((s) => s.notes);
+  const hasPageHierarchy = useMemo(() => {
+    if (isPrivate) return false;
+    const anc = buildPageAncestors(path, allNotes);
+    if (anc.parentPages.length > 0) return true;
+    return directChildPages(path, allNotes).length > 0;
+  }, [path, allNotes, isPrivate]);
   const isDaily = useMemo(() => {
     const title = noteEntry?.title ?? A.titleOf(path);
     const typeId = noteEntry ? typeOfNote({ path, props: noteEntry.props }, getNoteTypes(), prefsNow.templatesFolder) : null;
@@ -617,15 +628,47 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const hideFirst = text !== null && (hidesFirstLine(text, A.titleOf(path)) || hidesFirstLine(text, headShown));
   const docHead = isDoc && text !== null ? <DocHead path={path} text={text} canEdit={canEdit && mode !== 'reading'} withTitle={mode === 'reading' || hideFirst} railOpen={railVisible ? railOpen : true} onChangeText={applyText} onJump={(line, heading) => (mode === 'reading' ? jumpReading(heading) : jumpLive(line))} onTag={openTag} /> : null;
 
+  // Auto-collapse empty NoteFields and PageConnections when a note has 0 properties / 0 connections
+  // so brand-new notes open directly into calm, distraction-free writing.
+  const hasVisibleProperties = useMemo(() => {
+    if (text === null) return false;
+    if (!propsReadable(text)) return true;
+    const props = readProps(text);
+    if (fieldRows(props, []).some((r) => r.show !== 'add')) return true;
+    return inlineFields(text).length > 0;
+  }, [text]);
+  const hasPageConnections = useMemo(() => {
+    if (isPrivate || !noteEntry) return false;
+    const kind = readType(noteEntry.props);
+    if (kind === 'person') {
+      const open = allNotes.filter((n) => !isPrivatePath(n.path));
+      const res = personPages(path, open, (target, from) => resolveNote(target, from));
+      return res.meetings.length > 0 || res.projects.length > 0;
+    }
+    if (isMeetingPageNote(noteEntry)) {
+      const listed = new Set(
+        [...meetingPeople(noteEntry.props), ...mentionedPeople(noteEntry.props)].map(
+          (p) => resolveNote(p.target, path) ?? p.target.toLowerCase(),
+        ),
+      );
+      return noteEntry.links.some((l) => {
+        const p = resolveNote(l.target, path);
+        return !!p && !listed.has(p) && readType(allNotes.find((n) => n.path === p)?.props) === 'person';
+      });
+    }
+    return false;
+  }, [isPrivate, noteEntry, allNotes, path]);
+  const showPageBreadcrumbs = mode !== 'source' && !isPrivate && hasPageHierarchy;
+
   // A document's kind for its facts line (t239): contracts, quotes and orders always show it, so the status is one
-  // click away; any other note shows it once it carries facts or joins a chain.
+  // click away; any other note shows it once it carries facts or joins a chain (DocFacts returns null when empty).
   const docType = String(noteEntry?.props?.type ?? '').trim().toLowerCase();
   const docKindWord = docType === 'contract' ? 'Contract' : docType === 'quote' ? 'Quote' : docType === 'order' ? 'Order' : 'Note';
   const docKindPlain = docType === 'contract' || docType === 'quote' || docType === 'order';
   // A doc's head reads above its body in every mode but Source (t239, critic 3 F7: a document opens with its
   // title — the editor portal it used in Live Preview never attached, so nothing showed).
-  // An explicit Add a property request can expose fields for this tab while the global display choice stays as set.
-  const fields = text !== null && mode !== 'source' && (addKey > 0 || (!isDoc && prefsNow.propertiesShow === 'shown')) && (
+  // An explicit Add a property request can expose fields for this tab while empty notes stay serene.
+  const fields = text !== null && mode !== 'source' && (addKey > 0 || (!isDoc && prefsNow.propertiesShow === 'shown' && hasVisibleProperties)) && (
     <NoteFields path={path} text={text} readOnly={!canEdit || mode === 'reading'} onChange={applyText} onOpenTag={openTag} onOpenLink={openLink} addKey={addKey} />
   );
   // Read-only here (a shared space this PC may only read, or access taken away): said in the note's column as a notice,
@@ -637,20 +680,20 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
       <span>{accessWords}</span>
     </p>
   ) : null;
-  const head = text !== null && isDoc ? (mode === 'source' ? <LiveNotePeople path={path} /> : <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}`}>{accessNotice}{!isPrivate && <PageBreadcrumbs path={path} title={pageTitle} canEdit={canEdit && mode !== 'reading'} />}{docHead}<LiveNotePeople path={path} />{fields}</div>) : text !== null && (
+  const head = text !== null && isDoc ? (mode === 'source' ? <LiveNotePeople path={path} /> : <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}`}>{accessNotice}{showPageBreadcrumbs && <PageBreadcrumbs path={path} title={pageTitle} canEdit={canEdit && mode !== 'reading'} />}{docHead}<LiveNotePeople path={path} />{fields}</div>) : text !== null && (
     <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}${isDaily ? ' w2b-is-daily' : ''}`}>
       {accessNotice}
-      {mode !== 'source' && !isPrivate && <PageBreadcrumbs path={path} title={pageTitle} canEdit={canEdit && mode !== 'reading'} />}
+      {showPageBreadcrumbs && <PageBreadcrumbs path={path} title={pageTitle} canEdit={canEdit && mode !== 'reading'} />}
       {/* The page's top (components/NotePageTop.tsx): cover, icon and type, above the title; Reading shows it too. */}
       {mode !== 'source' && <NotePageTop path={path} text={text} canEdit={canEdit && mode !== 'reading'} onChange={applyText} />}
       {dailyWords ? <DailyHead title={A.titleOf(path)} /> : prefsNow.inlineTitle && <InlineTitle path={path} full={displayTitle(path, (noteEntry?.props ?? {}) as Record<string, unknown>)} canEdit={canEdit} autoFocus={titleFocus && focused} onDone={() => focusBodyStart(tab.id)} />}
       <LiveNotePeople path={path} />
-      {/* A document's facts (components/DocFacts.tsx): version, status and signer, at the top. */}
+      {/* A document's facts (components/DocFacts.tsx): version, status and signer, auto-collapsed when empty. */}
       {mode !== 'source' && !isProject && <DocFactsLine path={path} text={text} kind={docKindWord} canEdit={canEdit && mode !== 'reading'} showWhenPlain={docKindPlain} onChangeText={applyText} />}
       {/* The fields as quiet rows (components/NoteFields.tsx); Source mode, and "As text", show them as the YAML they are. */}
       {fields}
-      {/* A person's meetings and projects, a meeting's people (components/PageConnections.tsx). */}
-      {mode !== 'source' && <PageConnections path={path} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} onOpenLink={openLink} />}
+      {/* A person's meetings and projects, a meeting's people (components/PageConnections.tsx), auto-collapsed when empty. */}
+      {mode !== 'source' && hasPageConnections && <PageConnections path={path} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} onOpenLink={openLink} />}
       {/* A client's key dates, documents, meetings and tasks (4.0 client practice kit). */}
       {mode !== 'source' && !isProject && !isPrivate && <ClientPanel path={path} text={text} canEdit={canEdit && mode !== 'reading'} onChangeText={applyText} />}
       {mode !== 'source' && !isProject && !isPrivate && <MeetingTop path={path} canEdit={canEdit} />}
@@ -702,8 +745,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const pagePublish: MenuItem = { label: 'Publish as a website…', icon: 'globe', run: () => openModal({ kind: 'publish', source: { kind: 'page', path } }) };
   const noteOverflowMenu = (): MenuItem[] => {
     const over = overflowMenuItems(headerOverflowHidden(tab.id), {
-      'share-link': () => ({ label: 'Share encrypted link…', icon: 'link', run: () => setShareLinkOpen(true) }),
-      'share': () => ({ label: 'Share', submenu: shareMenuItems(path, { publish: pagePublish }) }),
+      'share': () => ({ label: 'Share', submenu: [{ label: 'Share encrypted link…', icon: 'link', run: () => setShareLinkOpen(true) }, { separator: true }, ...shareMenuItems(path, { publish: pagePublish })] }),
       'design': () => ({ label: 'Design with AI…', icon: 'palette', run: () => openModal({ kind: 'design', path }) }),
       'private': () => ({ label: 'Private note: encrypted, opened only here', icon: 'lock', disabled: true }),
       'read': null,
@@ -721,9 +763,9 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
         </>
       ) : (
       <>
-      {/* The bar keeps the folders; the title below keeps the name (t7-note-window, 8 Nov 2026: never the
-          name twice). Source mode shows no title below, so the bar keeps the name there. */}
-      <ViewHeader tab={tab} menu={noteOverflowMenu} title={pageTitle} hideName={mode !== 'source' && (!!dailyWords || prefsNow.inlineTitle)}>
+      {/* The bar keeps the folders unless PageBreadcrumbs is already showing the nested hierarchy below;
+          the title below keeps the name (t7-note-window, 8 Nov 2026: never the name twice). */}
+      <ViewHeader tab={tab} menu={noteOverflowMenu} title={pageTitle} hideName={mode !== 'source' && (!!dailyWords || prefsNow.inlineTitle)} hideCrumb={showPageBreadcrumbs}>
         {isPrivate && (
           <span className="view-private" data-overflow="private" data-overflow-order={5} title="A private note: encrypted, and opened only here (not by search, the graph, the assistant or any other app)">
             <Icon name="lock" size={13} />
@@ -753,21 +795,8 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
             </span>
           </>
         )}
-        {!isPrivate && (
-          <button
-            type="button"
-            className="icon-button"
-            data-overflow="share-link"
-            data-overflow-order={8}
-            title="Share encrypted link"
-            aria-label="Share encrypted link"
-            onClick={() => setShareLinkOpen(true)}
-          >
-            <Icon name="link" size={16} />
-          </button>
-        )}
         {!isPrivate && <DesignButton path={path} overflow="design" overflowOrder={12} />}
-        {!isPrivate && <ShareButton path={path} overflow="share" overflowOrder={11} publish={pagePublish} />}
+        {!isPrivate && <ShareButton path={path} overflow="share" overflowOrder={11} publish={pagePublish} onShareLink={() => setShareLinkOpen(true)} />}
         <button
           className="icon-button"
           data-overflow="read"

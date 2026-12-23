@@ -41,8 +41,12 @@ import type { ListedFile, NoteMeta } from '../../../shared/types';
 import type { NoteType } from '../../../shared/note-types';
 import type { AreasConfig } from '../../../shared/areas';
 import type { Prefs } from '../../../shared/prefs';
+import { BinderPane } from './BinderView';
 import '../styles/w2b.css';
+import '../styles/stage2-declutter.css';
 
+type NotesViewMode = 'list' | 'tree' | 'binder';
+const VIEW_MODE_MEMORY = 'nv-notes-view-mode';
 const SORT_MEMORY = 'nv-notes-sort';
 // Whether Show everything is on (5 Nov 2026, "your notes are yours"): remembered on this PC, off for a new vault.
 const SHOW_ALL_MEMORY = 'nv-notes-show-all';
@@ -88,6 +92,57 @@ function readSort(): NoteSort {
   }
 }
 
+function readViewMode(): NotesViewMode {
+  try {
+    const v = localStorage.getItem(VIEW_MODE_MEMORY);
+    return v === 'tree' || v === 'binder' ? v : 'list';
+  } catch {
+    return 'list';
+  }
+}
+
+interface TreeBranch {
+  path: string;
+  name: string;
+  folders: TreeBranch[];
+  notes: NoteListRow[];
+}
+
+function buildNotesTree(list: readonly NoteListRow[]): TreeBranch {
+  const root: TreeBranch = { path: '', name: '', folders: [], notes: [] };
+  const byPath = new Map<string, TreeBranch>([['', root]]);
+  const ensure = (folderPath: string): TreeBranch => {
+    const hit = byPath.get(folderPath);
+    if (hit) return hit;
+    const parent = ensure(folderPath.includes('/') ? folderPath.slice(0, folderPath.lastIndexOf('/')) : '');
+    const branch: TreeBranch = {
+      path: folderPath,
+      name: folderPath.split('/').pop() ?? folderPath,
+      folders: [],
+      notes: [],
+    };
+    parent.folders.push(branch);
+    byPath.set(folderPath, branch);
+    return branch;
+  };
+  for (const row of list) {
+    const slash = row.path.lastIndexOf('/');
+    const dir = slash > 0 ? row.path.slice(0, slash) : '';
+    ensure(dir).notes.push(row);
+  }
+  const sortBranch = (b: TreeBranch): void => {
+    b.folders.sort((a, c) => a.name.localeCompare(c.name, undefined, { numeric: true, sensitivity: 'base' }));
+    b.notes.sort((a, c) => (a.displayTitle ?? a.label ?? a.title).localeCompare(c.displayTitle ?? c.label ?? c.title, undefined, { numeric: true, sensitivity: 'base' }));
+    b.folders.forEach(sortBranch);
+  };
+  sortBranch(root);
+  return root;
+}
+
+function countTreeBranch(b: TreeBranch): number {
+  return b.notes.length + b.folders.reduce((sum, f) => sum + countTreeBranch(f), 0);
+}
+
 function readShowAll(): boolean {
   try {
     return localStorage.getItem(SHOW_ALL_MEMORY) === '1';
@@ -123,6 +178,9 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
   const [project, setProject] = useState<string>('');
   // The words stand as left (t266: leaving the room forgot them; Tasks remembers its filter).
   const [query, setQuery] = useFindMemory('notes');
+  const [viewMode, setViewMode] = useState<NotesViewMode>(() => readViewMode());
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
+  const [treeActivePath, setTreeActivePath] = useState<string>('');
   const [sort, setSort] = useState<NoteSort>(() => readSort());
   const [showAll, setShowAll] = useState<boolean>(() => readShowAll());
   const [pinned, setPinned] = useState<string[]>([]);
@@ -462,6 +520,75 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
       // Remembering is a convenience.
     }
   };
+  const changeViewMode = (next: NotesViewMode) => {
+    setViewMode(next);
+    try {
+      localStorage.setItem(VIEW_MODE_MEMORY, next);
+    } catch {
+      // Remembering is a convenience.
+    }
+  };
+  const treeRoot = useMemo(() => (viewMode === 'tree' ? buildNotesTree(shown) : null), [viewMode, shown]);
+  const treeSelected = useMemo(
+    () => shown.find((r) => r.path === treeActivePath) ?? shown[0] ?? null,
+    [shown, treeActivePath],
+  );
+  const toggleTreeFolder = (dir: string) => {
+    setExpandedFolders((prev) => {
+      const next = new Set(prev);
+      if (next.has(dir)) next.delete(dir);
+      else next.add(dir);
+      return next;
+    });
+  };
+  const renderTreeBranch = (branch: TreeBranch, depth: number): React.ReactNode => (
+    <>
+      {branch.folders.map((sub) => {
+        const isOpen = !!query.trim() || expandedFolders.has(sub.path);
+        const total = countTreeBranch(sub);
+        return (
+          <div key={sub.path}>
+            <button
+              type="button"
+              className="notes-tree-row is-folder"
+              style={{ paddingLeft: 10 + depth * 18 }}
+              aria-expanded={isOpen}
+              onClick={() => toggleTreeFolder(sub.path)}
+              onContextMenu={folderContext(sub.path)}
+            >
+              <Icon name="chevron" size={12} className={`tree-chevron${isOpen ? ' open' : ''}`} />
+              <Icon name="folder" size={14} />
+              <span className="notes-tree-name">{sub.name}</span>
+              <span className="notes-tree-meta">{total}</span>
+            </button>
+            {isOpen && renderTreeBranch(sub, depth + 1)}
+          </div>
+        );
+      })}
+      {branch.notes.map((r) => {
+        const isSel = treeSelected?.path === r.path;
+        const when = r.kind === 'daily' ? noteDayStart(r) ?? r.mtime : r.mtime;
+        return (
+          <button
+            key={r.path}
+            type="button"
+            className={`notes-tree-row${isSel ? ' is-active' : ''}`}
+            style={{ paddingLeft: 26 + depth * 18 }}
+            aria-current={isSel ? 'true' : undefined}
+            onClick={(e) => {
+              if (e.ctrlKey || e.metaKey) open(r, true);
+              else setTreeActivePath(r.path);
+            }}
+            onDoubleClick={() => open(r, false)}
+          >
+            <Icon name={r.kind === 'doc' ? 'doc' : r.kind === 'daily' ? 'calendar' : 'notes'} size={14} />
+            <span className="notes-tree-name" title={r.path}>{r.displayTitle ?? r.label ?? r.title}</span>
+            <span className="notes-tree-meta">{shortWhen(when)}</span>
+          </button>
+        );
+      })}
+    </>
+  );
   const orderWords = sort === 'name' ? 'by name' : 'newest first';
 
   // The ticked rows, acting together: each says what happened, and nothing is ever deleted for good.
@@ -530,6 +657,25 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
         lead={todayCount ? `${plural(todayCount, 'note changed today', 'notes changed today')}.` : undefined}
         actions={
           <>
+            <div className="notes-view-switch" role="tablist" aria-label="Notes view">
+              {([
+                { id: 'list', label: 'List', icon: 'list' as const },
+                { id: 'tree', label: 'Tree', icon: 'folder' as const },
+                { id: 'binder', label: 'Binder', icon: 'book' as const },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === opt.id}
+                  className={viewMode === opt.id ? 'active' : ''}
+                  onClick={() => changeViewMode(opt.id)}
+                >
+                  <Icon name={opt.icon} size={13} />
+                  <span>{opt.label}</span>
+                </button>
+              ))}
+            </div>
             <SpaceChanges openNote={(path) => void A.openPath(path)} title={A.titleOf} />
             {canEdit && <button type="button" className="button primary" onClick={() => void newNoteOfType(kind === 'docs' ? 'doc' : 'note')}><Icon name="plus" size={14} /> New {kind === 'docs' ? 'doc' : 'note'}</button>}
             <button
@@ -552,6 +698,36 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
           </>
         }
       />
+      {viewMode === 'binder' ? (
+        <div className="notes-binder-host">
+          <BinderPane embedded initialNotebook={folder ? folder.split('/')[0] : undefined} />
+        </div>
+      ) : viewMode === 'tree' ? (
+        <div className="notes-tree-wrap">
+          <div className="notes-tree-bar">
+            <ListFind id="notes" open always value={query} onChange={setQuery} match={match} inputRef={searchRef} hint="Press / to jump to the find" />
+            {recordCount > 0 && (
+              <button type="button" className={`btn quiet${showAll ? ' on' : ''}`} aria-pressed={showAll} onClick={toggleShowAll}>
+                <Icon name="eye" size={14} /> {showAll ? 'Hide hidden' : `Show everything (${recordCount})`}
+              </button>
+            )}
+          </div>
+          {!shown.length || !treeRoot ? (
+            <EmptyState icon="folder" title="No matching notes" line="No notes match that search right now." action={query ? { label: 'Clear search', run: clearFilters } : undefined} />
+          ) : (
+            <ListDetail
+              rows={shown.length}
+              label="Selected note"
+              detail={treeSelected ? <RecordDetail refTo={{ path: treeSelected.path }} onOpen={(newTab) => open(treeSelected, newTab)} /> : null}
+              list={
+                <div className="card notes-tree-card" role="tree" aria-label="Notes folder tree">
+                  {renderTreeBranch(treeRoot, 0)}
+                </div>
+              }
+            />
+          )}
+        </div>
+      ) : (
       <div className="w2b-split">
         <nav ref={railRef} className={`w2b-folders${tallRail ? ' is-tall' : ''}`} aria-label="Folders">
           <div className="glabel">Folders</div>
@@ -741,6 +917,7 @@ export function NotesPage({ tab }: { tab: W.TabState }) {
           <p className="vsub w2b-keys" aria-hidden="true">Up and down to move. Enter to open. / to search.</p>
         </div>
       </div>
+      )}
     </div>
     </div>
   );

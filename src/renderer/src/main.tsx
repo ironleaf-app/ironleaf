@@ -182,3 +182,5 @@ import './styles/compose.css';
 // detail fill the window in panes that scroll inside themselves; the meeting page in three regions. After
 // everything.
 import './styles/panes.css';
+// Enterprise 2030 desktop visual system: warm archival paper, carbon graphite, forest emerald, architectural headers.
+import './styles/enterprise-2030.css';

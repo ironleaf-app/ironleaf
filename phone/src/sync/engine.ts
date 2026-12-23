@@ -103,15 +103,17 @@ export class PhoneSync {
 
   // ---- What the screens read ------------------------------------------------------------------------------------
 
-  /** Every file as the phone sees it: the server's, with the outbox's new files on top. */
+  /** Every file as the phone sees it: the server's, with the outbox's new and edited files on top. */
   files(): { path: string; size: number; mtime: number; pending: boolean }[] {
     const out = new Map<string, { path: string; size: number; mtime: number; pending: boolean }>();
     for (const e of this.byPath.values()) out.set(e.path.toLowerCase(), { path: e.path, size: e.size, mtime: e.mtime, pending: false });
     for (const op of this.outbox) {
-      const had = out.get(op.path.toLowerCase());
-      if (op.kind === 'create') out.set(op.path.toLowerCase(), { path: op.path, size: op.bytes.length, mtime: op.at, pending: true });
-      else if (op.kind === 'append' && !had) out.set(op.path.toLowerCase(), { path: op.path, size: 0, mtime: op.at, pending: true });
-      else if (had) out.set(op.path.toLowerCase(), { ...had, mtime: Math.max(had.mtime, op.at), pending: true });
+      const low = op.path.toLowerCase();
+      const had = out.get(low);
+      if (op.kind === 'create') out.set(low, { path: op.path, size: op.bytes.length, mtime: op.at, pending: true });
+      else if (op.kind === 'write') out.set(low, { path: had?.path ?? op.path, size: utf8(op.text).length, mtime: Math.max(had?.mtime ?? 0, op.at), pending: true });
+      else if (op.kind === 'append' && !had) out.set(low, { path: op.path, size: 0, mtime: op.at, pending: true });
+      else if (had) out.set(low, { ...had, mtime: Math.max(had.mtime, op.at), pending: true });
     }
     return [...out.values()];
   }
@@ -127,17 +129,34 @@ export class PhoneSync {
   /** A file's bytes as this phone has them now (the server's version with the outbox's changes on top). */
   async read(path: string, fetch = true): Promise<Uint8Array | null> {
     await this.load();
-    const create = [...this.outbox].reverse().find((o) => o.kind === 'create' && o.path.toLowerCase() === path.toLowerCase());
-    if (create && create.kind === 'create') return create.bytes;
-    let text: string | null = null;
-    const e = this.entry(path);
-    let bytes: Uint8Array | null = e ? await this.baseBytes(e, fetch) : null;
-    const ops = this.outbox.filter((o) => o.kind !== 'create' && o.path.toLowerCase() === path.toLowerCase());
+    const low = path.toLowerCase();
+    const matching = this.outbox.filter((o) => o.path.toLowerCase() === low);
+    let lastCreate = -1;
+    for (let i = matching.length - 1; i >= 0; i--) {
+      if (matching[i]!.kind === 'create') {
+        lastCreate = i;
+        break;
+      }
+    }
+
+    let bytes: Uint8Array | null;
+    let ops: Exclude<Op, { kind: 'create' }>[];
+    if (lastCreate >= 0) {
+      const created = matching[lastCreate] as Op & { kind: 'create' };
+      bytes = created.bytes;
+      ops = matching.slice(lastCreate + 1) as Exclude<Op, { kind: 'create' }>[];
+    } else {
+      const e = this.entry(path);
+      bytes = e ? await this.baseBytes(e, fetch) : null;
+      ops = matching as Exclude<Op, { kind: 'create' }>[];
+      if (!ops.length) return bytes;
+      // If a full write op exists later, we can still reconstruct even if server bytes weren't fetched locally.
+      if (e && !bytes && !ops.some((o) => o.kind === 'write')) return null;
+    }
+
     if (!ops.length) return bytes;
-    if (e && !bytes) return null;
-    text = bytes ? fromUtf8(bytes) : null;
+    let text: string | null = bytes ? fromUtf8(bytes) : null;
     for (const op of ops) {
-      if (op.kind === 'create') continue;
       const r = applyOp(text, op);
       if ('text' in r) text = r.text;
     }
@@ -184,6 +203,11 @@ export class PhoneSync {
     const free = freePath(path, (p) => taken.has(p));
     await this.enqueue({ kind: 'create', key: this.opKey(), at: this.now(), path: free, bytes });
     return free;
+  }
+
+  /** Replaces an existing note's full Markdown text (or creates it at `path` if missing) via the encrypted sync outbox. */
+  async write(path: string, text: string): Promise<void> {
+    await this.enqueue({ kind: 'write', key: this.opKey(), at: this.now(), path, text });
   }
 
   async append(path: string, lines: string[], heading?: string): Promise<void> {

@@ -311,7 +311,7 @@ export const COMMANDS: Command[] = [
   { id: 'insert-ai-field', name: 'AI field (a query column your AI fills when asked)', icon: 'sparkle', editor: true, run: ed((v) => insertBlock(v, '```query\nfrom notes\nwhere status exists\nai summary: summary in 12 words\n```', 9)) },
   { id: 'insert-button', name: 'Button block (run a command, a template or add a task)', icon: 'command', editor: true, run: ed((v) => insertBlock(v, '```button\nlabel: Add a task for today\ntask: \n```', 10)) },
   { id: 'insert-typed-line', name: 'Typed line (idea::, decision::, quote::)', icon: 'list', editor: true, run: ed((v) => insertBlock(v, '- idea:: ', 9)) },
-  { id: 'rules', name: 'Rules (when a task is ticked or a note is made)', icon: 'flow', run: () => A.openSettings('home', 'current', 'Rules') },
+  { id: 'rules', name: 'Rules (when a task is ticked or a note is made)', aliasOf: 'rules-page', icon: 'flow', run: () => A.openRules() },
   { id: 'templates-gallery', name: 'Templates gallery and packs', icon: 'template', run: () => openTemplates(currentProject()) },
   /* end wave B2 */
   { id: 'templates', name: 'Open the Templates page', icon: 'template', run: () => openTemplates(currentProject()) },
@@ -424,8 +424,8 @@ export const COMMANDS: Command[] = [
   { id: 'export-everything', name: 'Export everything as a zip (notes, files and tables)', icon: 'download', run: () => A.openSettings('backups') },
   // Publish as a website (9.0 w122publish): the open page when one is open, else a site of the person's choosing.
   { id: 'publish', outward: true, name: 'Publish as a website…', icon: 'globe', run: (c) => openModal({ kind: 'publish', ...(c.tab.type === 'note' && c.path ? { source: { kind: 'page', path: c.path } } : {}) }) },
-  // Notebook mode (views/NotebookView.tsx): the folder of the page on show, asked with cited answers.
-  { id: 'notebook', name: 'Open this folder as a notebook', icon: 'book', when: () => !!W.activeTab(getWorkspace()).path && !W.activeTab(getWorkspace()).path!.includes(':'), run: () => void import('./notebook').then((n) => n.openNotebook(A.folderOf(W.activeTab(getWorkspace()).path!), 'tab')) },
+  // Research Notebook mode (views/NotebookView.tsx): the folder of the page on show, asked with cited answers.
+  { id: 'notebook', name: 'Open this folder as a Research Notebook', keywords: 'notebook research ai studio sources citations flashcards', icon: 'book', when: () => !!W.activeTab(getWorkspace()).path && !W.activeTab(getWorkspace()).path!.includes(':'), run: () => void import('./notebook').then((n) => n.openNotebook(A.folderOf(W.activeTab(getWorkspace()).path!), 'tab')) },
   // The project's workspace and views of records (24 Oct 2026, Workstream 1 part D: views/workspace/ProjectWorkspace.tsx).
   { id: 'project-workspace', name: 'Open this project’s workspace', icon: 'layers', when: () => W.activeTab(getWorkspace()).type !== 'notebook' && !!activeProjectPath(), run: async () => {
     const project = activeProjectPath();
@@ -507,7 +507,7 @@ export const COMMANDS: Command[] = [
   { id: 'reading-list', name: 'Open the reading list', icon: 'newspaper', run: () => A.openReading() },
   { id: 'follow-feed', name: 'Follow a site’s feed…', icon: 'newspaper', run: () => A.openReading() },
   { id: 'scan-page', name: 'Scan a page…', icon: 'receipt', run: () => A.openScanner() },
-  { id: 'binder', name: 'Open notebook binder', icon: 'book', run: () => A.openBinder() },
+  { id: 'binder', name: 'Open Binder', keywords: 'binder sections tabs pages subpages split', icon: 'book', run: () => A.openBinder() },
   { id: 'stickies', name: 'Open sticky notes', icon: 'notes', run: () => A.openStickies() },
   { id: 'rules-page', name: 'Open rules and automations', icon: 'sparkle', run: () => A.openRules() },
   { id: 'toggle-stacked-tabs', name: 'Toggle stacked tabs', icon: 'layers', run: () => setWorkspace((ws) => W.toggleStackedTabs(ws)) },

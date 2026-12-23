@@ -18,7 +18,7 @@ export const MIDDLE_MIN = 460;
 export const DRAWER_GAP = 56;
 export const SIDE_LIMITS: Record<Side, { min: number; max: number; default: number; share: number }> = {
   // share: the most of the window a docked side takes, so a side set wide on a big screen doesn't swallow a small one.
-  left: { min: 200, max: 480, default: 292, share: 0.32 },
+  left: { min: 200, max: 480, default: 240, share: 0.32 },
   right: { min: 300, max: 640, default: 380, share: 0.42 },
 };
 

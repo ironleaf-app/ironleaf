@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Tactile Notebook Binder model: maps plain vault folders and YAML frontmatter
+// Tactile Binder model: maps plain vault folders, `<sectionFolder>/.section.json`
+// metadata (`color`, `order`, `sectionOrder`), and legacy YAML frontmatter
 // (`section_color`, `parent`, `binder_order`) into a 4-level hierarchy:
 // Notebook (top-level folder) -> Coloured Section Tabs -> Pages -> Nested Subpages.
 // Stays 100% portable plain Markdown with no proprietary database required.
@@ -7,8 +8,19 @@
 import { isPrivatePath } from './private';
 import { setNoteProp } from './views';
 
+export const SECTION_META_FILE = '.section.json';
+
 export const BINDER_COLORS = ['leaf', 'slate', 'amber', 'rose', 'indigo', 'teal'] as const;
 export type BinderColorToken = (typeof BINDER_COLORS)[number];
+
+export interface BinderSectionMeta {
+  version: 1;
+  color?: BinderColorToken;
+  /** Custom page order within the section, stored as plain filenames (e.g. "Roadmap.md"). */
+  order?: string[];
+  /** Optional custom sort order among sibling sections. */
+  sectionOrder?: number;
+}
 
 export const BINDER_COLOR_LABELS: Record<BinderColorToken, string> = {
   leaf: 'Leaf',
@@ -123,6 +135,125 @@ function isHiddenRel(rel: string): boolean {
   return rel.split('/').some((seg) => seg.startsWith('.'));
 }
 
+/** Extracts the plain filename (e.g. "Roadmap.md") from a vault-relative note path. */
+export function pageFileName(relPath: string): string {
+  const clean = normalizeRel(relPath);
+  return clean.split('/').pop() ?? clean;
+}
+
+/** Validates and normalizes a binder section folder path ('' allowed for vault root). */
+export function normalizeSectionFolder(raw: unknown): string {
+  if (typeof raw !== 'string') throw new Error('Invalid section folder.');
+  if (raw.includes('\0')) throw new Error('Invalid section folder.');
+  const trimmed = raw.trim().replace(/\\/g, '/');
+  if (/^[a-zA-Z]:/.test(trimmed) || trimmed.startsWith('/')) {
+    throw new Error('Section folder must be vault-relative.');
+  }
+  const clean = trimmed.replace(/^\/+|\/+$/g, '');
+  if (!clean) return '';
+  const segs = clean.split('/');
+  if (segs.some((seg) => !seg || seg === '.' || seg === '..' || seg.startsWith('.'))) {
+    throw new Error('Section folder contains an invalid segment.');
+  }
+  if (isPrivatePath(clean)) {
+    throw new Error('Private folders cannot store binder section metadata.');
+  }
+  return clean;
+}
+
+/** Returns the vault-relative `.section.json` path for a section folder. */
+export function sectionMetaPathFor(sectionFolder: string): string {
+  const clean = normalizeSectionFolder(sectionFolder);
+  return clean ? `${clean}/${SECTION_META_FILE}` : SECTION_META_FILE;
+}
+
+function cleanOrderName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 260) return null;
+  if (trimmed.includes('/') || trimmed.includes('\\') || trimmed.includes('\0') || trimmed === '.' || trimmed === '..' || trimmed.startsWith('.')) {
+    return null;
+  }
+  return trimmed;
+}
+
+/** Parses and validates a `.section.json` payload (JSON string or plain object). */
+export function parseSectionMeta(raw: unknown): BinderSectionMeta | null {
+  let obj: unknown = raw;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      obj = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  const rec = obj as Record<string, unknown>;
+  const color = normalizeBinderColor(rec.color);
+  const rawOrder = Array.isArray(rec.order) ? rec.order : [];
+  const seen = new Set<string>();
+  const order: string[] = [];
+  for (const item of rawOrder) {
+    const clean = cleanOrderName(item);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    order.push(clean);
+  }
+  const sectionOrder = parseOrder(rec.sectionOrder);
+  return {
+    version: 1,
+    ...(color ? { color } : {}),
+    ...(order.length ? { order } : {}),
+    ...(sectionOrder !== null ? { sectionOrder } : {}),
+  };
+}
+
+/** Serializes section metadata for `<sectionFolder>/.section.json`. */
+export function serializeSectionMeta(meta: Partial<BinderSectionMeta>): string {
+  const parsed = parseSectionMeta({ version: 1, ...meta }) ?? { version: 1 as const };
+  return `${JSON.stringify(parsed, null, 2)}\n`;
+}
+
+/** Reorders a section's page filename list when dragging one page before or after another. */
+export function reorderPageList(
+  currentOrder: readonly string[],
+  draggedName: string,
+  targetName: string,
+  position: 'before' | 'after' = 'before',
+): string[] {
+  const cleanDragged = cleanOrderName(draggedName);
+  const cleanTarget = cleanOrderName(targetName);
+  const list: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of currentOrder) {
+    const clean = cleanOrderName(raw);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(clean);
+  }
+  if (!cleanDragged || !cleanTarget) return list;
+  const draggedKey = cleanDragged.toLowerCase();
+  const targetKey = cleanTarget.toLowerCase();
+  if (draggedKey === targetKey) return list;
+
+  const fromIdx = list.findIndex((n) => n.toLowerCase() === draggedKey);
+  const item = fromIdx >= 0 ? list.splice(fromIdx, 1)[0] : cleanDragged;
+  const targetIdx = list.findIndex((n) => n.toLowerCase() === targetKey);
+  if (targetIdx < 0) {
+    list.push(item);
+    return list;
+  }
+  const insertAt = position === 'after' ? targetIdx + 1 : targetIdx;
+  list.splice(insertAt, 0, item);
+  return list;
+}
+
 function parseOrder(raw: unknown): number | null {
   if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
   if (typeof raw === 'string' && raw.trim() !== '') {
@@ -170,18 +301,46 @@ interface SectionBucket {
   notes: BinderNoteInput[];
 }
 
-function buildSectionPages(notes: readonly BinderNoteInput[], folder: string): BinderPageNode[] {
-  const nodes: BinderPageNode[] = notes.map((n) => ({
-    path: normalizeRel(n.path),
-    title: n.title,
-    label: n.label ?? n.title,
-    folder,
-    parentTitle: cleanParentRef(n.props?.parent),
-    order: parseOrder(n.props?.binder_order),
-    mtime: typeof n.mtime === 'number' && Number.isFinite(n.mtime) ? n.mtime : 0,
-    depth: 0,
-    children: [],
-  }));
+function buildSectionPages(
+  notes: readonly BinderNoteInput[],
+  folder: string,
+  sectionOrderList?: readonly string[],
+): BinderPageNode[] {
+  const explicitOrder = new Map<string, number>();
+  if (sectionOrderList?.length) {
+    sectionOrderList.forEach((raw, idx) => {
+      const nameKey = raw.trim().toLowerCase();
+      const stemKey = nameKey.replace(/\.md$/i, '');
+      if (nameKey && !explicitOrder.has(nameKey)) explicitOrder.set(nameKey, idx);
+      if (stemKey && !explicitOrder.has(stemKey)) explicitOrder.set(stemKey, idx);
+    });
+  }
+  const explicitBaseOffset = explicitOrder.size + 1000;
+
+  const nodes: BinderPageNode[] = notes.map((n) => {
+    const rel = normalizeRel(n.path);
+    const file = pageFileName(rel).toLowerCase();
+    const stem = file.replace(/\.md$/i, '');
+    const fromMeta = explicitOrder.get(file) ?? explicitOrder.get(stem);
+    const fromFrontmatter = parseOrder(n.props?.binder_order);
+    const order =
+      fromMeta !== undefined
+        ? fromMeta
+        : fromFrontmatter !== null
+          ? (explicitOrder.size > 0 ? explicitBaseOffset + fromFrontmatter : fromFrontmatter)
+          : null;
+    return {
+      path: rel,
+      title: n.title,
+      label: n.label ?? n.title,
+      folder,
+      parentTitle: cleanParentRef(n.props?.parent),
+      order,
+      mtime: typeof n.mtime === 'number' && Number.isFinite(n.mtime) ? n.mtime : 0,
+      depth: 0,
+      children: [],
+    };
+  });
 
   // Index pages by normalized title, label, and filename stem so `parent: "Page Title"` resolves cleanly.
   const byKey = new Map<string, BinderPageNode>();
@@ -233,9 +392,13 @@ function buildSectionPages(notes: readonly BinderNoteInput[], folder: string): B
 
 /**
  * Builds the 4-level binder hierarchy (Notebook -> Coloured Section Tabs -> Pages -> Subpages)
- * from plain vault notes and folders.
+ * from plain vault notes, folders, and optional `.section.json` metadata per folder.
  */
-export function buildBinderTree(notes: readonly BinderNoteInput[], folders: readonly string[] = []): BinderTree {
+export function buildBinderTree(
+  notes: readonly BinderNoteInput[],
+  folders: readonly string[] = [],
+  sectionMetaByFolder?: Readonly<Record<string, BinderSectionMeta | null | undefined>>,
+): BinderTree {
   const notebookNames = new Map<string, string>();
   const sectionsById = new Map<string, SectionBucket>();
 
@@ -302,16 +465,17 @@ export function buildBinderTree(notes: readonly BinderNoteInput[], folders: read
   const sectionsByNotebook = new Map<string, BinderSection[]>();
   let colorSeedIndex = 0;
   for (const bucket of sectionsById.values()) {
-    const pages = buildSectionPages(bucket.notes, bucket.folder);
-    // Pick explicit section_color from any note in this section (lowest binder_order first, then title).
+    const meta = sectionMetaByFolder?.[bucket.folder] ?? null;
+    const pages = buildSectionPages(bucket.notes, bucket.folder, meta?.order);
+    // Prefer `.section.json` metadata; fall back to legacy `section_color` / `section_order` YAML frontmatter.
     const sortedForMeta = [...bucket.notes].sort((a, b) =>
       compareOrderThenTitle(
         { order: parseOrder(a.props?.binder_order), title: a.title },
         { order: parseOrder(b.props?.binder_order), title: b.title },
       ),
     );
-    let explicitColor: BinderColorToken | null = null;
-    let sectionOrder: number | null = null;
+    let explicitColor: BinderColorToken | null = meta?.color ? normalizeBinderColor(meta.color) : null;
+    let sectionOrder: number | null = meta?.sectionOrder !== undefined ? parseOrder(meta.sectionOrder) : null;
     for (const n of sortedForMeta) {
       if (!explicitColor) explicitColor = normalizeBinderColor(n.props?.section_color);
       if (sectionOrder === null) {

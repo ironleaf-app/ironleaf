@@ -65,9 +65,8 @@ assert.ok(dialogs.some((d) => d.classes.includes('st-picker')), 'the template pi
 // wins its ties).
 const order = [];
 for (const m of read('src/renderer/src/main.tsx').matchAll(/import '\.\/(styles\.css|styles\/[^']+\.css)';/g)) order.push(m[1]);
-// Only the layout sheets come after it: t300's grids, room-frames (rooms on the width system, 20 Nov 2026), compose
-// (round 2) and panes (round 3: list and detail as full-window panes).
-assert.ok(order[0] === 'styles.css' && order.filter((f) => f !== 'styles/t300-no-holes.css' && f !== 'styles/room-frames.css' && f !== 'styles/compose.css' && f !== 'styles/panes.css').at(-1) === 'styles/kit.css', 'styles.css first, kit.css last (only the layout sheets after it)');
+// Only the layout and Enterprise 2030 sheets come after it: t300's grids, room-frames, compose, panes, enterprise-2030.
+assert.ok(order[0] === 'styles.css' && order.filter((f) => f !== 'styles/t300-no-holes.css' && f !== 'styles/room-frames.css' && f !== 'styles/compose.css' && f !== 'styles/panes.css' && f !== 'styles/enterprise-2030.css').at(-1) === 'styles/kit.css', 'styles.css first, kit.css last (only the layout and Enterprise 2030 sheets after it)');
 
 // Top-level rules only (no @media/@container/@keyframes block moves a dialog: checked 31 Oct 2026).
 const rules = [];

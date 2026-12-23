@@ -34,6 +34,8 @@ export interface FormulaScope {
   file(field: 'title' | 'folder' | 'modified' | 'tags' | 'path'): unknown;
   /** Another formula of the same view by name: its value (or fault), or undefined when there is no such formula. */
   formula?(name: string): unknown;
+  /** Optional relation resolver: turns a wikilink or list of wikilinks into linked note property records. */
+  related?(value: unknown): Record<string, unknown>[] | null;
   /** "Now", the same for every note in one go (so a sort never sees two different nows). */
   now: Date;
 }
@@ -84,7 +86,16 @@ function tokens(src: string): Tok[] {
       for (; j < src.length && src[j] !== close; j++) {
         if (src[j] === '\\' && j + 1 < src.length) {
           const e = src[++j];
-          words += e === 'n' ? '\n' : e === 't' ? '\t' : e;
+          words +=
+            e === 'n'
+              ? '\n'
+              : e === 't'
+                ? '\t'
+                : e === 'r'
+                  ? '\r'
+                  : e === '\\' || e === close || e === '"' || e === "'"
+                    ? e
+                    : `\\${e}`;
         } else words += src[j];
       }
       if (j >= src.length) throw new Problem(`A quote (${c}) is opened but never closed.`);
@@ -487,8 +498,45 @@ function arithmetic(op: string, a: unknown, b: unknown, now: Date): unknown {
 
 const flat = (list: unknown[]): unknown[] => list.flatMap((v) => (Array.isArray(v) ? flat(v) : [v]));
 
+const MAX_LIST_ITER = 10_000;
+const MAX_REGEX_LEN = 200;
+const MAX_REGEX_MATCHES = 500;
+
 interface Ctx {
   scope: FormulaScope;
+  locals?: ReadonlyMap<string, unknown>;
+}
+
+function withLocal(ctx: Ctx, entries: [string, unknown][]): Ctx {
+  const next = new Map<string, unknown>(ctx.locals ?? undefined);
+  for (const [k, v] of entries) next.set(k.toLowerCase(), v);
+  return { scope: ctx.scope, locals: next };
+}
+
+function hasWikiLink(v: unknown): boolean {
+  if (typeof v === 'string') return v.includes('[[');
+  if (Array.isArray(v)) return v.some(hasWikiLink);
+  return false;
+}
+
+/** Resolves a list value for higher-order functions, transparently expanding relation wikilinks when `scope.related` is present. */
+function resolveList(raw: unknown, ctx: Ctx): unknown[] {
+  if (isBlank(raw)) return [];
+  if (ctx.scope.related && hasWikiLink(raw)) {
+    const resolved = ctx.scope.related(raw);
+    if (Array.isArray(resolved)) return resolved.slice(0, MAX_LIST_ITER);
+  }
+  if (Array.isArray(raw)) return raw.slice(0, MAX_LIST_ITER);
+  return [raw];
+}
+
+function compileSafeRegex(pattern: string, flags = 'g'): RegExp {
+  if (pattern.length > MAX_REGEX_LEN) throw new Problem(`The pattern is longer than ${MAX_REGEX_LEN} characters.`);
+  try {
+    return new RegExp(pattern, flags);
+  } catch {
+    throw new Problem(`“${pattern.slice(0, 40)}” isn’t a valid pattern.`);
+  }
 }
 
 type Fn = (args: unknown[], ctx: Ctx) => unknown;
@@ -578,11 +626,82 @@ const FUNCTIONS: Record<string, Fn> = {
     const want = text(args[1]).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     return !want || folder === want || folder.startsWith(`${want}/`);
   },
+  prop: (args, ctx) => {
+    atLeast('prop', args, 1);
+    const key = text(args[0]).trim();
+    if (!key) return null;
+    const v = ctx.scope.prop(key);
+    return v === undefined ? null : v;
+  },
+  unique: (args, ctx) => {
+    atLeast('unique', args, 1);
+    const source = Array.isArray(args[0]) ? args[0] : args;
+    const out: unknown[] = [];
+    for (const item of source) {
+      if (!out.some((existing) => equal(existing, item, ctx.scope.now))) out.push(item);
+    }
+    return out;
+  },
+  match: (args) => {
+    atLeast('match', args, 2);
+    const hay = text(args[0]);
+    const pat = text(args[1]);
+    if (!pat) return [];
+    const re = compileSafeRegex(pat, 'g');
+    const hits: string[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(hay)) !== null && hits.length < MAX_REGEX_MATCHES) {
+      hits.push(m[0]);
+      if (m[0].length === 0) re.lastIndex++;
+    }
+    return hits;
+  },
+  replace: (args) => {
+    atLeast('replace', args, 3);
+    const hay = text(args[0]);
+    const pat = text(args[1]);
+    const rep = text(args[2]);
+    if (!pat) return hay;
+    const re = compileSafeRegex(pat, 'g');
+    return hay.replace(re, rep);
+  },
+  sum: (args) => {
+    const nums = flat(args)
+      .filter((v) => !isBlank(v))
+      .map((v) => asNumber(v))
+      .filter((n): n is number => n !== null);
+    return nums.reduce((acc, n) => acc + n, 0);
+  },
+  avg: (args) => {
+    const nums = flat(args)
+      .filter((v) => !isBlank(v))
+      .map((v) => asNumber(v))
+      .filter((n): n is number => n !== null);
+    if (!nums.length) return null;
+    return nums.reduce((acc, n) => acc + n, 0) / nums.length;
+  },
+  count: (args) => {
+    if (args.length === 1 && Array.isArray(args[0])) {
+      return args[0].filter((x) => !isBlank(x)).length;
+    }
+    return flat(args).filter((x) => !isBlank(x)).length;
+  },
+  percent: (args) => {
+    atLeast('percent', args, 2);
+    const done = isBlank(args[0]) ? 0 : num(args[0]);
+    const total = isBlank(args[1]) ? 0 : num(args[1]);
+    if (total === 0) return 0;
+    const places = args.length > 2 && !isBlank(args[2]) ? Math.max(0, Math.min(6, Math.trunc(num(args[2])))) : 1;
+    const factor = 10 ** places;
+    return Math.round((done / total) * 100 * factor) / factor;
+  },
 };
 // Other spellings people reach for.
 FUNCTIONS.isempty = FUNCTIONS.empty;
 FUNCTIONS.tostring = FUNCTIONS.text;
 FUNCTIONS.len = FUNCTIONS.length;
+FUNCTIONS.average = FUNCTIONS.avg;
+FUNCTIONS.replaceall = FUNCTIONS.replace;
 
 function extreme(args: unknown[], ctx: Ctx, sign: 1 | -1): unknown {
   const values = flat(args).filter((v) => !isBlank(v));
@@ -618,6 +737,15 @@ function member(obj: unknown, name: string, ctx: Ctx): unknown {
     const key = Object.keys(obj).find((k) => k.toLowerCase() === name.toLowerCase());
     return key === undefined ? null : (obj as Record<string, unknown>)[key];
   }
+  if (typeof obj === 'string' && obj.includes('[[') && ctx.scope.related) {
+    const linked = ctx.scope.related(obj);
+    const first = linked?.[0];
+    if (first && typeof first === 'object') {
+      const key = Object.keys(first).find((k) => k.toLowerCase() === name.toLowerCase());
+      return key === undefined ? null : first[key];
+    }
+    return null;
+  }
   if (isBlank(obj)) return null;
   throw new Problem(`“${text(obj).slice(0, 40)}” has no “${name}”.`);
 }
@@ -630,6 +758,7 @@ function evaluate(node: Node, ctx: Ctx): unknown {
       return node.items.map((n) => evaluate(n, ctx));
     case 'name': {
       const lower = node.name.toLowerCase();
+      if (ctx.locals?.has(lower)) return ctx.locals.get(lower);
       if (lower === 'file') return FILE;
       if (lower === 'note') return NOTE;
       if (lower === 'formula') return FORMULA;
@@ -686,11 +815,66 @@ function evaluate(node: Node, ctx: Ctx): unknown {
     }
     case 'call': {
       const name = node.name.toLowerCase();
+      const all = node.recv ? [node.recv, ...node.args] : node.args;
       // if() works out only the side it needs, so the other side's problem never shows.
       if (name === 'if') {
-        const all = node.recv ? [node.recv, ...node.args] : node.args;
         if (all.length < 2) throw new Problem('if() needs a question and an answer: if(done, "Yes", "No").');
         return truthy(evaluate(all[0], ctx)) ? evaluate(all[1], ctx) : all[2] ? evaluate(all[2], ctx) : null;
+      }
+      // let(name, expr, body) and multi-binding lets(n1, e1, n2, e2, ..., body).
+      if (name === 'let' || name === 'lets') {
+        if (all.length < 3 || all.length % 2 === 0) {
+          throw new Problem(`${node.name}() needs a name, a value and an expression: let(x, price * 2, x + 1).`);
+        }
+        let childCtx = ctx;
+        for (let i = 0; i < all.length - 1; i += 2) {
+          const bindNode = all[i]!;
+          const bindName =
+            bindNode.t === 'name'
+              ? bindNode.name
+              : bindNode.t === 'lit' && typeof bindNode.v === 'string' && bindNode.v.trim()
+                ? bindNode.v.trim()
+                : null;
+          if (!bindName) throw new Problem(`${node.name}() needs a variable name like let(total, price * qty, total).`);
+          const val = evaluate(all[i + 1]!, childCtx);
+          childCtx = withLocal(childCtx, [[bindName, val]]);
+        }
+        return evaluate(all[all.length - 1]!, childCtx);
+      }
+      // Higher-order list functions: map, filter, some, every, find (bind `current` and `index` lazily per item).
+      if (name === 'map' || name === 'filter' || name === 'some' || name === 'every' || name === 'find') {
+        if (all.length < 2) throw new Problem(`${node.name}() needs a list and an expression: ${node.name}(items, current.value).`);
+        const list = resolveList(evaluate(all[0]!, ctx), ctx);
+        const bodyNode = all[1]!;
+        if (name === 'map') {
+          return list.map((item, idx) => evaluate(bodyNode, withLocal(ctx, [['current', item], ['index', idx]])));
+        }
+        if (name === 'filter') {
+          const out: unknown[] = [];
+          for (let idx = 0; idx < list.length; idx++) {
+            const item = list[idx];
+            if (truthy(evaluate(bodyNode, withLocal(ctx, [['current', item], ['index', idx]])))) out.push(item);
+          }
+          return out;
+        }
+        if (name === 'some') {
+          for (let idx = 0; idx < list.length; idx++) {
+            if (truthy(evaluate(bodyNode, withLocal(ctx, [['current', list[idx]], ['index', idx]])))) return true;
+          }
+          return false;
+        }
+        if (name === 'every') {
+          for (let idx = 0; idx < list.length; idx++) {
+            if (!truthy(evaluate(bodyNode, withLocal(ctx, [['current', list[idx]], ['index', idx]])))) return false;
+          }
+          return true;
+        }
+        // find
+        for (let idx = 0; idx < list.length; idx++) {
+          const item = list[idx];
+          if (truthy(evaluate(bodyNode, withLocal(ctx, [['current', item], ['index', idx]])))) return item;
+        }
+        return null;
       }
       const fn = own(FUNCTIONS, name);
       if (!fn) throw new Problem(`Ironleaf doesn’t know the function “${node.name}”.`);

@@ -8,16 +8,20 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.join(rootDir, 'dist');
 
 function copyPwaAssets(): Plugin {
+  let targetDir = outDir;
   return {
     name: 'ironleaf-phone-pwa-assets',
+    configResolved(config) {
+      targetDir = path.isAbsolute(config.build.outDir) ? config.build.outDir : path.resolve(rootDir, config.build.outDir);
+    },
     closeBundle() {
-      mkdirSync(outDir, { recursive: true });
+      mkdirSync(targetDir, { recursive: true });
       for (const file of ['manifest.webmanifest', 'sw.js', 'icon.svg']) {
         const src = path.join(rootDir, file);
-        if (existsSync(src)) copyFileSync(src, path.join(outDir, file));
+        if (existsSync(src)) copyFileSync(src, path.join(targetDir, file));
       }
       // Keep manifest and icon linked at the PWA root so start_url "./" and scope "./" resolve to the app root.
-      const indexFile = path.join(outDir, 'index.html');
+      const indexFile = path.join(targetDir, 'index.html');
       if (existsSync(indexFile)) {
         const html = readFileSync(indexFile, 'utf8')
           .replace(/href="\.\/assets\/manifest-[^"]+\.webmanifest"/g, 'href="./manifest.webmanifest"')

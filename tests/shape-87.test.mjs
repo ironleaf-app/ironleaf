@@ -11,12 +11,12 @@ import { cssPxFor } from './css-px.mjs';
 const root = path.join(import.meta.dirname, '..');
 const read = (p) => cssPxFor(p, readFileSync(path.join(root, p), 'utf8'));
 
-test('the top bar over every page: back, forward, New, the crumb, actions right', () => {
+test('the top bar over every page: back, forward, the crumb, actions right (single New button in left rail)', () => {
   const bar = read('src/renderer/src/views/ViewHeader.tsx');
-  for (const bit of ['title="Back"', 'title="Forward"', 'title="New"', 'className="crumb"', 'className="right"', 'className={`topbar']) assert.ok(bar.includes(bit), `the bar ${bit}`);
+  for (const bit of ['title="Back"', 'title="Forward"', 'className="crumb"', 'className="right"', 'className={`topbar']) assert.ok(bar.includes(bit), `the bar ${bit}`);
   assert.ok(bar.includes('W.navigate(w, tab.id, -1)') && bar.includes('!tab.back.length'), 'Back walks the tab’s own history, quiet when there is none');
   assert.ok(bar.includes('!tab.forward.length'), 'Forward likewise');
-  assert.ok(bar.includes('openNewDoor('), 'the plus opens the New door (8 Nov 2026, the quiet More)');
+  assert.ok(!bar.includes('openNewDoor(') && !bar.includes('title="New"'), 'no duplicate + New button in the header (the one New button lives in the left rail)');
   // 5 Nov 2026, one search door: the Ask button left the bar for the centred bar's panel (Ctrl+J still asks).
   assert.ok(!bar.includes('toggleChat'), 'no Ask button on the bar');
   assert.ok(bar.includes('className="top-search"'), 'the centred bar stays');

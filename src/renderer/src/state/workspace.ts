@@ -127,7 +127,7 @@ export function defaultWorkspace(): Workspace {
   return {
     root: group,
     activeGroup: group.id,
-    left: { open: true, width: 292, panel: 'home' },
+    left: { open: true, width: 240, panel: 'home' },
     // The assistant's side starts closed (Ironleaf Calm): Ask on a page's header, or Ctrl+J, opens it.
     right: { open: false, width: 380, panel: 'chat' },
     closed: [],
@@ -739,8 +739,8 @@ export function restore(raw: unknown): Workspace | null {
   // 8.0 (29 Oct 2026): the vault always opens on its nav; the file tree, search or bookmarks a session ended on are never
   // what it opens with.
   left.panel = 'home';
-  // 10.0 Endless Tech: the rail is 292 px now; a stored 248 (the old default, never a drag worth keeping) moves with it.
-  if (left.width === 248) left.width = 292;
+  // Enterprise 2030: the crisp rail defaults to 240 px; stored prior defaults (248, 292) move with it.
+  if (left.width === 248 || left.width === 292) left.width = 240;
   return {
     root,
     activeGroup: all.some((g) => g.id === ws.activeGroup) ? ws.activeGroup : all[0].id,

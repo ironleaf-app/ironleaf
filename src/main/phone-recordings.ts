@@ -36,6 +36,8 @@ export interface PhoneRecordingDeps {
   plan(): Promise<TranscribePlan>;
   /** Tells the window there are recordings to write up. */
   notify(): void;
+  /** Called after a phone meeting recording finishes writing up cleanly into its note. */
+  onMeetingEnded?(rel: string, summary?: string): Promise<void> | void;
   now?(): number;
   /** How long a take may stand before another look offers it again (default two hours). */
   stallMs?: number;
@@ -127,6 +129,7 @@ export function createPhoneRecordings(d: PhoneRecordingDeps) {
         .join(eol)
         .replace(/(\r?\n){3,}/g, `${eol}${eol}`);
     });
+    if (ok) await d.onMeetingEnded?.(note);
   }
 
   return { take, seen, finished, view: () => view };

@@ -10,7 +10,16 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { aiErrorWords, errorInfoOf, warningDue, warnKey, parseLiveMessage, type AiErrorInfo, type AiPurpose, type AiRole, type AiUsage, type IronleafAiView, type LiveMessage, type WarnLevel } from '../../shared/ironleaf-ai';
-import { AiError, IronleafAiClient, type AiClientDeps, type AiSocket, type ChatOutcome, type ChatRequest } from './client';
+import {
+  AiError,
+  IronleafAiClient,
+  type AiClientDeps,
+  type AiJobView,
+  type AiSocket,
+  type AudioOverviewJobRequest,
+  type ChatOutcome,
+  type ChatRequest,
+} from './client';
 
 export interface AiAccount {
   /** Signed in to an Ironleaf account. */
@@ -206,6 +215,96 @@ export class IronleafAiService {
     } catch (err) {
       const w = this.words(err, o.purpose);
       return { error: w.words, code: w.code === 'aborted' ? 'aborted' : `ironleaf-${w.code}`, plain: true };
+    }
+  }
+
+  async transcribeAudioBuffer(
+    audio: Uint8Array,
+    mime: string,
+    o: { purpose?: 'dictation' | 'meeting'; language?: string; seconds?: number; words?: readonly string[]; signal?: AbortSignal } = {},
+  ): Promise<string | null> {
+    if (!this.entitled() || !this.d.account.signedIn()) return null;
+    try {
+      const t = await this.client.transcribeAudioBuffer(audio, mime, o);
+      this.used(t.remaining);
+      if (t.segments.length) {
+        return t.segments
+          .map((s) => {
+            const total = Math.max(0, Math.floor(s.start));
+            const mm = String(Math.floor(total / 60)).padStart(2, '0');
+            const ss = String(total % 60).padStart(2, '0');
+            const who = s.speaker ? `${s.speaker}: ` : '';
+            return `[${mm}:${ss}] ${who}${s.text.trim()}`;
+          })
+          .filter(Boolean)
+          .join('\n');
+      }
+      return t.text.trim() || null;
+    } catch (err) {
+      const code = err instanceof AiError ? err.info.code : 'other';
+      this.d.log?.(`Ironleaf AI audio transcription failed (${code})`);
+      return null;
+    }
+  }
+
+  /** Enqueues, polls, and downloads a two-host Audio Overview job from Ironleaf Cloud.
+   *  Returns `null` cleanly when signed out, on a free local-only plan, offline, or when speak is unavailable. */
+  async synthesizeAudioOverview(
+    req: AudioOverviewJobRequest,
+    o: {
+      pollIntervalMs?: number;
+      timeoutMs?: number;
+      onProgress?: (progress: number, status: AiJobView['status']) => void;
+      signal?: AbortSignal;
+    } = {},
+  ): Promise<{ bytes: Buffer; mime: string; ext: 'wav' | 'mp3' } | null> {
+    if (!this.entitled() || !this.d.account.signedIn()) return null;
+    if (!this.usage) await this.refresh();
+    if (!this.available() || this.usage?.abilities?.speak === false) return null;
+
+    const pollMs = Math.max(50, o.pollIntervalMs ?? 1500);
+    const timeoutMs = Math.max(5_000, o.timeoutMs ?? 5 * 60_000);
+    const deadline = this.now() + timeoutMs;
+
+    try {
+      let job = await this.client.createAudioOverviewJob(req, o.signal);
+      o.onProgress?.(job.progress, job.status);
+
+      while (job.status === 'queued' || job.status === 'running') {
+        if (o.signal?.aborted) return null;
+        if (this.now() >= deadline) {
+          this.d.log?.(`Ironleaf AI audio overview job ${job.id} timed out`);
+          return null;
+        }
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, pollMs);
+          if (o.signal) {
+            const onAbort = () => {
+              clearTimeout(t);
+              resolve();
+            };
+            o.signal.addEventListener('abort', onAbort, { once: true });
+          }
+        });
+        if (o.signal?.aborted) return null;
+        job = await this.client.getAiJob(job.id, o.signal);
+        o.onProgress?.(job.progress, job.status);
+      }
+
+      if (job.status !== 'completed') {
+        this.d.log?.(`Ironleaf AI audio overview job ${job.id} ended with ${job.status} (${job.errorCode ?? 'unknown'})`);
+        return null;
+      }
+
+      const downloaded = await this.client.downloadAiJobAudio(job.id, o.signal);
+      this.used();
+      if (!downloaded.bytes.length) return null;
+      const ext: 'wav' | 'mp3' = downloaded.mime.includes('mpeg') || req.format === 'mp3' ? 'mp3' : 'wav';
+      return { bytes: downloaded.bytes, mime: downloaded.mime, ext };
+    } catch (err) {
+      const code = err instanceof AiError ? err.info.code : 'other';
+      this.d.log?.(`Ironleaf AI audio overview synthesis unavailable (${code})`);
+      return null;
     }
   }
 

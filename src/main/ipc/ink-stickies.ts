@@ -3,11 +3,14 @@
 // and cross-platform Copy-Text-From-Image OCR (`ink:*`, `stickies:*`, `ocr:copyImageText`).
 
 import { promises as fsp } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  buildMarkedUpPdf,
   cleanInkSourcePath,
   emptyInkDocument,
   inkSidecarPathFor,
+  markedUpPdfPathFor,
   sanitizeInkDocument,
   type InkDocument,
 } from '../../shared/ink-annotations';
@@ -36,8 +39,27 @@ export interface InkStickiesIpcDeps {
   ocrLang?: () => string;
   /** Optional edit permission check (defaults to writable). */
   canEdit?: () => boolean;
-  /** Optional callback after a sticky file changes on disk. */
+  /** Optional callback after a sticky or exported PDF file changes on disk. */
   onVaultChanged?: (relPath: string) => void;
+  /** Optional vision AI converter turning a page's rendered ink PNG into clean Markdown. */
+  visionInkToMarkdown?: (pngBytes: Uint8Array, pageNumber: number) => Promise<string | null>;
+}
+
+export interface ExportMarkedUpPdfResult {
+  ok: true;
+  path: string;
+  mode: 'incremental' | 'standalone';
+  pagesAnnotated: number;
+  strokeCount: number;
+}
+
+export interface InkToMarkdownResult {
+  ok: true;
+  path: string;
+  page: number;
+  markdown: string;
+  lines: string[];
+  source: 'vision' | 'ocr' | 'summary';
 }
 
 export interface CopyImageTextResult {
@@ -108,6 +130,18 @@ async function writeFileAtomic(absPath: string, content: string): Promise<void> 
   await fsp.mkdir(path.dirname(absPath), { recursive: true });
   const tmp = `${absPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.part`;
   await fsp.writeFile(tmp, content, 'utf8');
+  try {
+    await fsp.rename(tmp, absPath);
+  } catch (err) {
+    await fsp.unlink(tmp).catch(() => {});
+    throw err;
+  }
+}
+
+async function writeBytesAtomic(absPath: string, bytes: Uint8Array): Promise<void> {
+  await fsp.mkdir(path.dirname(absPath), { recursive: true });
+  const tmp = `${absPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.part`;
+  await fsp.writeFile(tmp, bytes);
   try {
     await fsp.rename(tmp, absPath);
   } catch (err) {
@@ -188,6 +222,105 @@ export function registerInkStickiesIpc(handle: IpcHandle, deps: InkStickiesIpcDe
     const cleanDoc = sanitizeInkDocument(doc, cleanSource);
     await writeFileAtomic(abs, JSON.stringify(cleanDoc, null, 2) + '\n');
     return cleanDoc;
+  });
+
+  handle('ink:exportPdf', async (sourcePath: unknown, maybeDoc?: unknown): Promise<ExportMarkedUpPdfResult> => {
+    requireEditable(deps);
+    const root = requireRoot(deps);
+    const cleanSource = cleanInkSourcePath(String(sourcePath ?? ''));
+    const srcTarget = resolveSafeVaultRel(root, cleanSource);
+    await verifyNoSymlinkEscape(root, srcTarget.abs);
+
+    let cleanDoc: InkDocument;
+    if (maybeDoc && typeof maybeDoc === 'object') {
+      cleanDoc = sanitizeInkDocument(maybeDoc, cleanSource);
+    } else {
+      const sidecarRel = inkSidecarPathFor(cleanSource);
+      const sideTarget = resolveSafeVaultRel(root, sidecarRel);
+      await verifyNoSymlinkEscape(root, sideTarget.abs);
+      try {
+        const raw = await fsp.readFile(sideTarget.abs, 'utf8');
+        cleanDoc = sanitizeInkDocument(JSON.parse(raw), cleanSource);
+      } catch {
+        cleanDoc = emptyInkDocument(cleanSource);
+      }
+    }
+
+    const srcBytes = await fsp
+      .readFile(srcTarget.abs)
+      .then((buf) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength))
+      .catch(() => new Uint8Array(0));
+
+    const built = buildMarkedUpPdf(srcBytes, cleanDoc);
+    const outRel = markedUpPdfPathFor(cleanSource);
+    const outTarget = resolveSafeVaultRel(root, outRel);
+    await verifyNoSymlinkEscape(root, outTarget.abs);
+    await writeBytesAtomic(outTarget.abs, built.bytes);
+    deps.onVaultChanged?.(outRel);
+
+    return {
+      ok: true,
+      path: outRel,
+      mode: built.mode,
+      pagesAnnotated: built.pagesAnnotated,
+      strokeCount: built.strokeCount,
+    };
+  });
+
+  handle('ink:toMarkdown', async (sourcePath: unknown, pageNumber: unknown, imagePngBase64?: unknown): Promise<InkToMarkdownResult> => {
+    const root = requireRoot(deps);
+    const cleanSource = cleanInkSourcePath(String(sourcePath ?? ''));
+    const { abs } = resolveSafeVaultRel(root, cleanSource);
+    await verifyNoSymlinkEscape(root, abs);
+    const pageNum = Math.max(1, Math.min(2000, Math.floor(Number(pageNumber) || 1)));
+
+    let pngBytes: Uint8Array | null = null;
+    if (typeof imagePngBase64 === 'string' && imagePngBase64.trim()) {
+      const stripped = imagePngBase64.trim().replace(/^data:image\/png;base64,/i, '');
+      const buf = Buffer.from(stripped, 'base64');
+      if (buf.byteLength > 0 && buf.byteLength <= 10 * 1024 * 1024) {
+        pngBytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+      }
+    }
+
+    if (pngBytes && deps.visionInkToMarkdown) {
+      const visionMd = await deps.visionInkToMarkdown(pngBytes, pageNum).catch(() => null);
+      if (visionMd && visionMd.trim()) {
+        const lines = visionMd
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        return { ok: true, path: cleanSource, page: pageNum, markdown: visionMd.trim(), lines, source: 'vision' };
+      }
+    }
+
+    if (pngBytes && deps.ocrEngine) {
+      const tmpFile = path.join(tmpdir(), `nv-ink-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.png`);
+      try {
+        await fsp.writeFile(tmpFile, pngBytes);
+        const lang = deps.ocrLang?.() ?? '';
+        const read = await deps.ocrEngine.readImage(tmpFile, lang);
+        const lines = read.lines.map((l) => l.text.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        if (lines.length) {
+          const markdown = `## Page ${pageNum} ink notes\n\n${lines.map((l) => `- ${l}`).join('\n')}`;
+          return { ok: true, path: cleanSource, page: pageNum, markdown, lines, source: 'ocr' };
+        }
+      } catch {
+        // Fall through to clean summary below.
+      } finally {
+        await fsp.unlink(tmpFile).catch(() => {});
+      }
+    }
+
+    const fallbackMd = `## Page ${pageNum} ink notes\n\n- Ink annotations captured from [[${cleanSource}#page=${pageNum}]]`;
+    return {
+      ok: true,
+      path: cleanSource,
+      page: pageNum,
+      markdown: fallbackMd,
+      lines: [`Ink annotations captured from ${cleanSource} page ${pageNum}`],
+      source: 'summary',
+    };
   });
 
   // ── Floating Sticky Notes ────────────────────────────────────────────────────────────────────────────────────────

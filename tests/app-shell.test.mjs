@@ -54,7 +54,7 @@ test('the slim top bar: back, forward, New, the crumb, actions right, never cent
   const bar = read('src/renderer/src/views/ViewHeader.tsx');
   assert.ok(bar.includes('title="Back"') && bar.includes('W.navigate(w, tab.id, -1)'), 'Back through the tab’s history');
   assert.ok(bar.includes('title="Forward"') && bar.includes('W.navigate(w, tab.id, 1)'), 'Forward through the tab’s history');
-  assert.ok(bar.includes('title="New"') && bar.includes('openNewDoor('), 'a plus for the New door (8 Nov 2026, the quiet More)');
+  assert.ok(!bar.includes('title="New"') && !bar.includes('openNewDoor('), 'no duplicate + New button in the top bar (the left rail holds the single New door)');
   assert.ok(bar.includes('className="crumb"'), 'the breadcrumb, clipped to one line');
   assert.ok(bar.includes('className="right"'), 'the page’s actions on the right');
   assert.ok(!bar.includes('textAlign') && !bar.includes('justify-content: center') && !bar.includes('place-items: center'), 'nothing centred');

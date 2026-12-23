@@ -94,5 +94,5 @@ test('item 1: the fold survives a restart (save, strip, restore)', () => {
   const open = W.restore(JSON.parse(JSON.stringify({ ...ws, left: { ...ws.left, rail: false } })));
   assert.ok(open && !open.left.rail, 'unfolded stays unfolded');
   const narrow = W.restore(JSON.parse(JSON.stringify({ ...ws, left: { ...ws.left, width: 248, rail: false } })));
-  assert.equal(narrow.left.width, 292, 'a stored 248 (the old default rail) moves to the 292 rail');
+  assert.equal(narrow.left.width, 240, 'a stored 248 (old default rail) moves to the 240 Enterprise 2030 rail');
 });

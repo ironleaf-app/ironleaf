@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Floating Sticky Notes board backed by plain Markdown files in `Inbox/Stickies/<slug>.md`.
-// Supports quick capture, colour swatches, pin/unpin, 1-click pop-out window, and conversion to a full note or task.
+// Features hover-only colour dots & card controls, interactive checklist lines (`- [ ]` / `- [x]`),
+// drag-and-drop card reordering, search & colour filters, compact colored sticky pop-out mode,
+// and 1-click conversion to a full note or task.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -17,10 +19,95 @@ import {
   type StickyNote,
 } from '../../../shared/stickies';
 import { Icon } from '../components/Icon';
+import { POPOUT } from '../lib/popout';
 import * as A from '../state/actions';
 import { docs } from '../state/docs';
 import { openEntity } from '../state/entityNav';
 import { showError, toast, useApp } from '../state/store';
+import type { TabState } from '../state/workspace';
+import { ViewHeader } from './ViewHeader';
+
+const CHECKLIST_LINE_RE = /^([ \t]*[-*+][ \t]+)\[([ xX])\]([ \t]*)(.*)$/;
+const STICKIES_ORDER_KEY = 'nv-stickies-order';
+
+export interface ParsedStickyLine {
+  index: number;
+  kind: 'task' | 'text';
+  checked?: boolean;
+  text: string;
+}
+
+/** Parses sticky text into interactive checklist lines (`- [ ]` / `- [x]`) and plain text lines. */
+export function parseStickyLines(text: string): ParsedStickyLine[] {
+  return text.split(/\r?\n/).map((raw, index) => {
+    const m = CHECKLIST_LINE_RE.exec(raw);
+    if (m) {
+      return { index, kind: 'task', checked: m[2]!.toLowerCase() === 'x', text: m[4] ?? '' };
+    }
+    return { index, kind: 'text', text: raw };
+  });
+}
+
+/** True when a sticky contains at least one Markdown checklist line (`- [ ]` or `- [x]`). */
+export function hasStickyChecklist(text: string): boolean {
+  return text.split(/\r?\n/).some((line) => CHECKLIST_LINE_RE.test(line));
+}
+
+/** Toggles `- [ ]` <-> `- [x]` on `lineIndex` (0-based), leaving all other lines untouched. */
+export function toggleStickyChecklistLine(text: string, lineIndex: number): string {
+  const lines = text.split(/\r?\n/);
+  const cur = lines[lineIndex];
+  if (cur === undefined) return text;
+  const m = CHECKLIST_LINE_RE.exec(cur);
+  if (!m) return text;
+  const nextMark = m[2]!.toLowerCase() === 'x' ? ' ' : 'x';
+  lines[lineIndex] = `${m[1]}[${nextMark}]${m[3]}${m[4]}`;
+  return lines.join('\n');
+}
+
+/** Pure drag-and-drop reorder helper moving `fromPath` to the position of `toPath`. */
+export function reorderStickyList<T extends { path: string }>(items: readonly T[], fromPath: string, toPath: string): T[] {
+  if (!fromPath || !toPath || fromPath === toPath) return [...items];
+  const fromIdx = items.findIndex((i) => i.path === fromPath);
+  const toIdx = items.findIndex((i) => i.path === toPath);
+  if (fromIdx < 0 || toIdx < 0) return [...items];
+  const next = [...items];
+  const [moved] = next.splice(fromIdx, 1);
+  if (!moved) return [...items];
+  next.splice(toIdx, 0, moved);
+  return next;
+}
+
+function readStickyOrder(): string[] {
+  try {
+    const raw = localStorage.getItem(STICKIES_ORDER_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStickyOrder(paths: readonly string[]): void {
+  try {
+    localStorage.setItem(STICKIES_ORDER_KEY, JSON.stringify(paths));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function applyStickyOrder(list: readonly StickyNote[], order: readonly string[]): StickyNote[] {
+  if (!order.length) return [...list];
+  const rank = new Map(order.map((p, i) => [p, i]));
+  return list.toSorted((a, b) => {
+    const ra = rank.get(a.path);
+    const rb = rank.get(b.path);
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return -1;
+    if (rb !== undefined) return 1;
+    return Number(b.pinned) - Number(a.pinned) || b.updated - a.updated;
+  });
+}
 
 interface StickiesBridge {
   list(): Promise<StickyNote[]>;
@@ -39,7 +126,7 @@ function formatStickyDate(ms: number): string {
   return new Date(ms).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
 }
 
-export function StickiesBoard() {
+export function StickiesBoard({ tab }: { tab?: TabState } = {}) {
   const canEdit = useApp((s) => s.canEdit);
   const filesRevision = useApp((s) => s.filesRevision);
 
@@ -48,15 +135,24 @@ export function StickiesBoard() {
   const [draft, setDraft] = useState('');
   const [draftColor, setDraftColor] = useState<StickyColor>('amber');
   const [filterColor, setFilterColor] = useState<StickyColor | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [editingPath, setEditingPath] = useState<string | null>(null);
+  const [draggingPath, setDraggingPath] = useState<string | null>(null);
+  const [dropOverPath, setDropOverPath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const saveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
+  const singlePopoutPath =
+    (POPOUT?.type === 'stickies' && POPOUT.path && isStickyPath(POPOUT.path) ? POPOUT.path : null) ??
+    (tab?.path && isStickyPath(tab.path) ? tab.path : null);
+
   const loadStickies = useCallback(async () => {
     const bridge = getStickiesBridge();
+    const order = readStickyOrder();
     try {
       if (bridge) {
         const list = await bridge.list();
-        setStickies(list);
+        setStickies(applyStickyOrder(list, order));
       } else {
         const listed = await window.nv.files.list();
         const candidates = listed.files.filter((f) => isStickyPath(f.rel));
@@ -72,7 +168,7 @@ export function StickiesBoard() {
         );
         const valid = loaded.filter((x): x is StickyNote => x !== null);
         valid.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated - a.updated);
-        setStickies(valid);
+        setStickies(applyStickyOrder(valid, order));
       }
     } catch (err) {
       showError(err);
@@ -94,9 +190,13 @@ export function StickiesBoard() {
   }, []);
 
   const visibleStickies = useMemo(() => {
-    if (filterColor === 'all') return stickies;
-    return stickies.filter((s) => s.color === filterColor);
-  }, [stickies, filterColor]);
+    const q = searchQuery.trim().toLowerCase();
+    return stickies.filter((s) => {
+      if (filterColor !== 'all' && s.color !== filterColor) return false;
+      if (q && !s.text.toLowerCase().includes(q) && !s.slug.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [stickies, filterColor, searchQuery]);
 
   const handleCreate = async () => {
     const text = draft.trim();
@@ -187,10 +287,42 @@ export function StickiesBoard() {
       return;
     }
     try {
-      await open({ type: 'note', path: sticky.path });
+      // Opens in compact colored sticky mode inside the dedicated pop-out window.
+      await open({ type: 'stickies', path: sticky.path });
     } catch (err) {
       showError(err);
     }
+  };
+
+  const handleToggleChecklist = (sticky: StickyNote, lineIndex: number) => {
+    if (!canEdit) return;
+    const nextText = toggleStickyChecklistLine(sticky.text, lineIndex);
+    if (nextText === sticky.text) return;
+    setStickies((prev) => prev.map((s) => (s.path === sticky.path ? { ...s, text: nextText } : s)));
+    void persistSticky({ ...sticky, text: nextText }, { text: nextText });
+  };
+
+  const handleAppendChecklistItem = (sticky: StickyNote) => {
+    if (!canEdit) return;
+    const base = sticky.text.replace(/\s+$/, '');
+    const nextText = base ? `${base}\n- [ ] ` : '- [ ] ';
+    setEditingPath(sticky.path);
+    scheduleTextSave(sticky, nextText);
+  };
+
+  const handleDropReorder = (targetPath: string) => {
+    if (!draggingPath || draggingPath === targetPath) {
+      setDraggingPath(null);
+      setDropOverPath(null);
+      return;
+    }
+    setStickies((prev) => {
+      const next = reorderStickyList(prev, draggingPath, targetPath);
+      saveStickyOrder(next.map((s) => s.path));
+      return next;
+    });
+    setDraggingPath(null);
+    setDropOverPath(null);
   };
 
   const handlePromoteToNote = async (sticky: StickyNote) => {
@@ -232,8 +364,205 @@ export function StickiesBoard() {
     }
   };
 
+  const renderStickyCard = (sticky: StickyNote, compactPopout = false) => {
+    const checklistMode = hasStickyChecklist(sticky.text) && editingPath !== sticky.path;
+    const parsedLines = checklistMode ? parseStickyLines(sticky.text) : [];
+    return (
+      <article
+        key={sticky.path}
+        className={`st-card${sticky.pinned ? ' is-pinned' : ''}${compactPopout ? ' is-popout' : ''}${draggingPath === sticky.path ? ' is-dragging' : ''}${dropOverPath === sticky.path ? ' is-drop-target' : ''}`}
+        data-color={sticky.color}
+        draggable={!compactPopout && canEdit && editingPath !== sticky.path}
+        onDragStart={(e) => {
+          if (compactPopout || !canEdit) return;
+          setDraggingPath(sticky.path);
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', sticky.path);
+        }}
+        onDragOver={(e) => {
+          if (compactPopout || !draggingPath || draggingPath === sticky.path) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (dropOverPath !== sticky.path) setDropOverPath(sticky.path);
+        }}
+        onDragLeave={() => {
+          if (dropOverPath === sticky.path) setDropOverPath(null);
+        }}
+        onDrop={(e) => {
+          if (compactPopout) return;
+          e.preventDefault();
+          handleDropReorder(sticky.path);
+        }}
+        onDragEnd={() => {
+          setDraggingPath(null);
+          setDropOverPath(null);
+        }}
+      >
+        <div className="st-card-top">
+          <div className="st-swatches" role="group" aria-label="Change sticky colour">
+            {STICKY_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`st-swatch${sticky.color === c ? ' is-active' : ''}`}
+                data-color={c}
+                title={STICKY_COLOR_LABELS[c]}
+                aria-label={`Set sticky colour to ${STICKY_COLOR_LABELS[c]}`}
+                aria-pressed={sticky.color === c}
+                disabled={!canEdit}
+                onClick={() => void persistSticky(sticky, { color: c })}
+              />
+            ))}
+          </div>
+          <div className="st-card-top-actions">
+            {canEdit && (
+              <button
+                type="button"
+                className="icon-button"
+                title="Add checklist item"
+                aria-label="Add checklist item"
+                onClick={() => handleAppendChecklistItem(sticky)}
+              >
+                <Icon name="task" size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={`icon-button${sticky.pinned ? ' is-active' : ''}`}
+              title={sticky.pinned ? 'Unpin sticky' : 'Pin sticky'}
+              aria-label={sticky.pinned ? 'Unpin sticky' : 'Pin sticky'}
+              aria-pressed={sticky.pinned}
+              disabled={!canEdit}
+              onClick={() => void persistSticky(sticky, { pinned: !sticky.pinned })}
+            >
+              <Icon name="pin" size={14} />
+            </button>
+            {!compactPopout && (
+              <button
+                type="button"
+                className="icon-button"
+                title="Pop out into a compact floating sticky window"
+                aria-label="Pop out into a compact floating sticky window"
+                onClick={() => void handlePopout(sticky)}
+              >
+                <Icon name="external" size={14} />
+              </button>
+            )}
+            {canEdit && (
+              <button
+                type="button"
+                className="icon-button"
+                title="Delete sticky"
+                aria-label="Delete sticky"
+                onClick={() => void handleDelete(sticky)}
+              >
+                <Icon name="trash" size={14} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {checklistMode ? (
+          <div className="st-checklist-body" onDoubleClick={() => canEdit && setEditingPath(sticky.path)}>
+            {parsedLines.map((line) =>
+              line.kind === 'task' ? (
+                <label key={line.index} className={`st-check-row${line.checked ? ' is-done' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={!!line.checked}
+                    disabled={!canEdit}
+                    onChange={() => handleToggleChecklist(sticky, line.index)}
+                  />
+                  <span className="st-check-text">{line.text || 'Untitled item'}</span>
+                </label>
+              ) : line.text.trim() ? (
+                <p
+                  key={line.index}
+                  className="st-text-line"
+                  onClick={() => canEdit && setEditingPath(sticky.path)}
+                >
+                  {line.text}
+                </p>
+              ) : (
+                <div key={line.index} className="st-text-gap" />
+              ),
+            )}
+            {canEdit && (
+              <button
+                type="button"
+                className="st-edit-inline"
+                onClick={() => setEditingPath(sticky.path)}
+              >
+                <Icon name="pencil" size={11} /> Edit text
+              </button>
+            )}
+          </div>
+        ) : (
+          <textarea
+            className="st-card-body"
+            rows={compactPopout ? 10 : 4}
+            aria-label="Sticky note content"
+            value={sticky.text}
+            readOnly={!canEdit}
+            autoFocus={editingPath === sticky.path}
+            onFocus={() => setEditingPath(sticky.path)}
+            onBlur={() => setEditingPath((cur) => (cur === sticky.path ? null : cur))}
+            onChange={(e) => scheduleTextSave(sticky, e.target.value)}
+          />
+        )}
+
+        <div className="st-card-foot">
+          <span className="st-card-date">{formatStickyDate(sticky.updated)}</span>
+          <div className="st-card-convert">
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  className="st-action-btn"
+                  title="Turn into a full note"
+                  onClick={() => void handlePromoteToNote(sticky)}
+                >
+                  <Icon name="notes" size={12} />
+                  <span>Full note</span>
+                </button>
+                <button
+                  type="button"
+                  className="st-action-btn"
+                  title="Turn into a task"
+                  onClick={() => void handlePromoteToTask(sticky)}
+                >
+                  <Icon name="task" size={12} />
+                  <span>Make task</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  // Compact colored sticky pop-out mode when opened in its own floating window.
+  if (singlePopoutPath) {
+    const single = stickies.find((s) => s.path === singlePopoutPath) ?? null;
+    return (
+      <div className="st-popout-shell" data-color={single?.color ?? 'amber'}>
+        {loading ? (
+          <p className="st-empty">Loading sticky…</p>
+        ) : single ? (
+          renderStickyCard(single, true)
+        ) : (
+          <p className="st-empty">This sticky note is no longer available.</p>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <section className="st-board" aria-label="Sticky notes">
+    <>
+      {tab && <ViewHeader tab={tab} title="Sticky notes" />}
+      <div className="vscroll">
+        <section className="st-board" aria-label="Sticky notes">
       <div className="st-head">
         <div className="st-head-copy">
           <h2>Sticky notes</h2>
@@ -242,28 +571,52 @@ export function StickiesBoard() {
           </span>
         </div>
 
-        <div className="st-filters" role="group" aria-label="Filter stickies by colour">
-          <button
-            type="button"
-            className={`st-filter-chip${filterColor === 'all' ? ' is-active' : ''}`}
-            aria-pressed={filterColor === 'all'}
-            onClick={() => setFilterColor('all')}
-          >
-            All
-          </button>
-          {STICKY_COLORS.map((c) => (
+        <div className="st-head-controls">
+          <div className="st-search-wrap">
+            <Icon name="search" size={13} />
+            <input
+              type="search"
+              className="st-search-input"
+              placeholder="Search stickies…"
+              aria-label="Search sticky notes"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="st-search-clear"
+                aria-label="Clear sticky search"
+                onClick={() => setSearchQuery('')}
+              >
+                <Icon name="close" size={11} />
+              </button>
+            )}
+          </div>
+
+          <div className="st-filters" role="group" aria-label="Filter stickies by colour">
             <button
-              key={c}
               type="button"
-              className={`st-filter-chip${filterColor === c ? ' is-active' : ''}`}
-              data-color={c}
-              aria-pressed={filterColor === c}
-              onClick={() => setFilterColor(c)}
+              className={`st-filter-chip${filterColor === 'all' ? ' is-active' : ''}`}
+              aria-pressed={filterColor === 'all'}
+              onClick={() => setFilterColor('all')}
             >
-              <span className="st-filter-dot" data-color={c} aria-hidden="true" />
-              <span>{STICKY_COLOR_LABELS[c]}</span>
+              All
             </button>
-          ))}
+            {STICKY_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`st-filter-chip${filterColor === c ? ' is-active' : ''}`}
+                data-color={c}
+                aria-pressed={filterColor === c}
+                onClick={() => setFilterColor(c)}
+              >
+                <span className="st-filter-dot" data-color={c} aria-hidden="true" />
+                <span>{STICKY_COLOR_LABELS[c]}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -272,7 +625,7 @@ export function StickiesBoard() {
           <textarea
             className="st-composer-input"
             rows={2}
-            placeholder="Jot down a quick note, reminder, or idea..."
+            placeholder="Jot down a quick note, reminder, or - [ ] checklist..."
             aria-label="New sticky note text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -315,103 +668,19 @@ export function StickiesBoard() {
         <p className="st-empty">Loading sticky notes...</p>
       ) : visibleStickies.length === 0 ? (
         <p className="st-empty">
-          {filterColor === 'all' ? 'No sticky notes yet. Capture one above.' : 'No sticky notes in this colour.'}
+          {searchQuery.trim()
+            ? `No sticky notes match “${searchQuery.trim()}”.`
+            : filterColor === 'all'
+              ? 'No sticky notes yet. Capture one above.'
+              : 'No sticky notes in this colour.'}
         </p>
       ) : (
         <div className="st-grid">
-          {visibleStickies.map((sticky) => (
-            <article key={sticky.path} className={`st-card${sticky.pinned ? ' is-pinned' : ''}`} data-color={sticky.color}>
-              <div className="st-card-top">
-                <div className="st-swatches" role="group" aria-label="Change sticky colour">
-                  {STICKY_COLORS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      className={`st-swatch${sticky.color === c ? ' is-active' : ''}`}
-                      data-color={c}
-                      title={STICKY_COLOR_LABELS[c]}
-                      aria-label={`Set sticky colour to ${STICKY_COLOR_LABELS[c]}`}
-                      aria-pressed={sticky.color === c}
-                      disabled={!canEdit}
-                      onClick={() => void persistSticky(sticky, { color: c })}
-                    />
-                  ))}
-                </div>
-                <div className="st-card-top-actions">
-                  <button
-                    type="button"
-                    className={`icon-button${sticky.pinned ? ' is-active' : ''}`}
-                    title={sticky.pinned ? 'Unpin sticky' : 'Pin sticky'}
-                    aria-label={sticky.pinned ? 'Unpin sticky' : 'Pin sticky'}
-                    aria-pressed={sticky.pinned}
-                    disabled={!canEdit}
-                    onClick={() => void persistSticky(sticky, { pinned: !sticky.pinned })}
-                  >
-                    <Icon name="pin" size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title="Pop out into a floating window"
-                    aria-label="Pop out into a floating window"
-                    onClick={() => void handlePopout(sticky)}
-                  >
-                    <Icon name="external" size={14} />
-                  </button>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      className="icon-button"
-                      title="Delete sticky"
-                      aria-label="Delete sticky"
-                      onClick={() => void handleDelete(sticky)}
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <textarea
-                className="st-card-body"
-                rows={4}
-                aria-label="Sticky note content"
-                value={sticky.text}
-                readOnly={!canEdit}
-                onChange={(e) => scheduleTextSave(sticky, e.target.value)}
-              />
-
-              <div className="st-card-foot">
-                <span className="st-card-date">{formatStickyDate(sticky.updated)}</span>
-                <div className="st-card-convert">
-                  {canEdit && (
-                    <>
-                      <button
-                        type="button"
-                        className="st-action-btn"
-                        title="Turn into a full note"
-                        onClick={() => void handlePromoteToNote(sticky)}
-                      >
-                        <Icon name="notes" size={12} />
-                        <span>Full note</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="st-action-btn"
-                        title="Turn into a task"
-                        onClick={() => void handlePromoteToTask(sticky)}
-                      >
-                        <Icon name="task" size={12} />
-                        <span>Make task</span>
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </article>
-          ))}
+          {visibleStickies.map((sticky) => renderStickyCard(sticky, false))}
         </div>
       )}
-    </section>
+        </section>
+      </div>
+    </>
   );
 }

@@ -182,7 +182,7 @@ test('New is one door, and every shortcut still fires', () => {
   const places = read('src/renderer/src/panels/Places.tsx');
   assert.ok(places.includes('<span>New</span>') && places.includes('openNewDoor(e.currentTarget)'), 'the bar’s button opens the door');
   const head = read('src/renderer/src/views/ViewHeader.tsx');
-  assert.ok(head.includes('aria-label="New"') && head.includes('openNewDoor(e.currentTarget)'), 'the header’s plus opens the same door');
+  assert.ok(!head.includes('aria-label="New"') && !head.includes('openNewDoor('), 'no duplicate + New button in ViewHeader (the left rail carries the one New door)');
   const kinds = read('src/renderer/src/state/noteTypes.ts');
   for (const row of ["label: 'New note…'", "label: 'New canvas'", "label: 'New view'"]) assert.ok(kinds.includes(row), `the door holds ${row}`);
   assert.ok(kinds.includes('What kind of note? A kind or a template'), 'the note list asks kind or template');

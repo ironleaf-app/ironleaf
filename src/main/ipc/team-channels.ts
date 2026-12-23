@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Modular IPC registration for Team Channels (`team-channels:*`).
+// Modular IPC registration for Team Channels (`team-channels:*`) and live team presence.
 
+import type { TeamPresenceMember, TeamPresenceStatus } from '../../shared/team-channels';
 import type { TeamChannelsService } from '../teams/channels';
 import type { IpcHandle } from './omni';
 
@@ -12,7 +13,16 @@ function cleanStr(v: unknown, max = 500): string {
   return typeof v === 'string' ? v.trim().slice(0, max) : '';
 }
 
-export function registerTeamChannelsIpc(handle: IpcHandle, service: TeamChannelsService): void {
+export interface TeamChannelsIpcOpts {
+  getPresence?: (teamId: string) => TeamPresenceMember[];
+  setPresence?: (update: { status?: TeamPresenceStatus; activeRoom?: string | null }) => void;
+}
+
+export function registerTeamChannelsIpc(
+  handle: IpcHandle,
+  service: TeamChannelsService,
+  opts: TeamChannelsIpcOpts = {},
+): void {
   handle('team-channels:list', (teamId?: unknown) => {
     return service.listChannels(typeof teamId === 'string' ? teamId : undefined);
   });
@@ -26,10 +36,10 @@ export function registerTeamChannelsIpc(handle: IpcHandle, service: TeamChannels
     });
   });
 
-  handle('team-channels:messages', (channelId: unknown, opts?: unknown) => {
+  handle('team-channels:messages', (channelId: unknown, optsRaw?: unknown) => {
     const id = cleanStr(channelId, 160);
     if (!id) return [];
-    const o = asObj(opts);
+    const o = asObj(optsRaw);
     return service.listMessages(id, {
       teamId: cleanStr(o.teamId, 120) || undefined,
       parentId: cleanStr(o.parentId, 160) || undefined,
@@ -52,10 +62,63 @@ export function registerTeamChannelsIpc(handle: IpcHandle, service: TeamChannels
     });
   });
 
-  handle('team-channels:read', (channelId: unknown, teamId?: unknown) => {
+  handle('team-channels:edit', (raw: unknown) => {
+    const o = asObj(raw);
+    const channelId = cleanStr(o.channelId, 160);
+    const messageId = cleanStr(o.messageId, 160);
+    if (!channelId || !messageId) throw new Error('Choose a message to edit.');
+    return service.editMessage({
+      teamId: cleanStr(o.teamId, 120) || undefined,
+      channelId,
+      messageId,
+      body: typeof o.body === 'string' ? o.body.slice(0, 16_000) : '',
+    });
+  });
+
+  handle('team-channels:delete', (raw: unknown) => {
+    const o = asObj(raw);
+    const channelId = cleanStr(o.channelId, 160);
+    const messageId = cleanStr(o.messageId, 160);
+    if (!channelId || !messageId) throw new Error('Choose a message to delete.');
+    return service.deleteMessage({
+      teamId: cleanStr(o.teamId, 120) || undefined,
+      channelId,
+      messageId,
+    });
+  });
+
+  handle('team-channels:react', (raw: unknown) => {
+    const o = asObj(raw);
+    const channelId = cleanStr(o.channelId, 160);
+    const messageId = cleanStr(o.messageId, 160);
+    const emoji = cleanStr(o.emoji, 16);
+    if (!channelId || !messageId || !emoji) throw new Error('Choose a reaction first.');
+    return service.toggleReaction({
+      teamId: cleanStr(o.teamId, 120) || undefined,
+      channelId,
+      messageId,
+      emoji,
+    });
+  });
+
+  handle('team-channels:pin', (raw: unknown) => {
+    const o = asObj(raw);
+    const channelId = cleanStr(o.channelId, 160);
+    const messageId = cleanStr(o.messageId, 160);
+    if (!channelId || !messageId) throw new Error('Choose a message to pin.');
+    return service.togglePin({
+      teamId: cleanStr(o.teamId, 120) || undefined,
+      channelId,
+      messageId,
+    });
+  });
+
+  handle('team-channels:read', (channelId: unknown, teamId?: unknown, lastReadId?: unknown) => {
     const id = cleanStr(channelId, 160);
-    if (!id) return { channelId: '', lastReadAt: Date.now() };
-    return service.markRead(id, typeof teamId === 'string' ? teamId : undefined);
+    if (!id) return { channelId: '', lastReadAt: Date.now(), lastReadId: 0 };
+    const parsedLast =
+      typeof lastReadId === 'number' && Number.isSafeInteger(lastReadId) && lastReadId >= 0 ? lastReadId : undefined;
+    return service.markRead(id, typeof teamId === 'string' ? teamId : undefined, parsedLast);
   });
 
   handle('team-channels:to-task', (raw: unknown) => {
@@ -96,5 +159,22 @@ export function registerTeamChannelsIpc(handle: IpcHandle, service: TeamChannels
       channelId,
       meetingPath,
     });
+  });
+
+  handle('team-channels:presence', (teamId?: unknown) => {
+    const id = cleanStr(teamId, 120);
+    if (!id || !opts.getPresence) return [];
+    return opts.getPresence(id);
+  });
+
+  handle('team-channels:set-presence', (raw: unknown) => {
+    const o = asObj(raw);
+    const statusRaw = cleanStr(o.status, 20);
+    const status: TeamPresenceStatus | undefined =
+      statusRaw === 'online' || statusRaw === 'active' || statusRaw === 'away' ? statusRaw : undefined;
+    const activeRoom =
+      o.activeRoom === null ? null : typeof o.activeRoom === 'string' ? cleanStr(o.activeRoom, 128) : undefined;
+    opts.setPresence?.({ ...(status ? { status } : {}), ...(activeRoom !== undefined ? { activeRoom } : {}) });
+    return { ok: true };
   });
 }

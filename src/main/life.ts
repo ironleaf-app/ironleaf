@@ -79,6 +79,8 @@ export interface LifeDeps {
   appVersion?: string;
   /** A note's links synced back after a direct write (the relations seam): its path with its words before and after. */
   syncAfterWrite?(rel: string, before: string, after: string): Promise<void> | void;
+  /** Called whenever an email note is freshly filed into the vault so `email-filed` automations fire. */
+  onEmailFiled?(rel: string, meta: { folder?: string; client?: string; subject?: string; from?: string }): Promise<void> | void;
   /** Inside the former host app: the person's mailboxes (Gmail, Outlook) through the connection they already have
    *  — recent mail listed, one mail read whole with its attachments' bytes. Absent standalone. */
   mail?: {
@@ -1832,6 +1834,12 @@ export function registerLife(d: LifeDeps): LifeApi {
     await d.refreshFiles(v);
     d.changed([rel, ...(madeCard ? [madeCard] : []), ...kept]);
     d.filesChanged();
+    await d.onEmailFiled?.(rel, {
+      folder: folder ?? INBOX_FOLDER,
+      client: folder ? folder.split('/').pop() : undefined,
+      subject: email.subject.trim() || stem,
+      from: email.from,
+    });
     if (folder !== null) return { id: rel, path: rel, title: email.subject.trim() || stem, person, madeCard, suggestions: [] };
     const item = (await inboxItems()).find((x) => x.id === rel);
     if (!item) throw new Error('That email didn’t land. Try again.');

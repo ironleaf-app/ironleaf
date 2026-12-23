@@ -118,9 +118,9 @@ test('the gallery’s cards draw the real tokens: light from the palette blocks,
   for (const l of L.LOOKS)
     assert.ok(palettes.includes(`.look-mini[data-mini='dark'][data-look='${l.id}'],\n:root[data-theme='dark'][data-look='${l.id}'] {`), `${l.id}: the card's dark half is the look's own block`);
   const ironleaf = darkLook('ironleaf') ?? assert.fail('no Ironleaf dark block');
-  assert.equal(token(ironleaf, '--bg').toLowerCase(), '#15181c', 'Ironleaf dark page is Graphite Iron (--iron-950)');
-  assert.equal(token(ironleaf, '--bg-raised').toLowerCase(), '#1c2026', 'Ironleaf dark surface is --iron-900');
-  assert.equal(token(ironleaf, '--bg-hover').toLowerCase(), '#252a31', 'Ironleaf dark hover is --iron-800');
+  assert.equal(token(ironleaf, '--bg').toLowerCase(), '#111418', 'Ironleaf dark page is Enterprise 2030 Carbon Graphite');
+  assert.equal(token(ironleaf, '--bg-raised').toLowerCase(), '#171b21', 'Ironleaf dark elevated card surface');
+  assert.equal(token(ironleaf, '--bg-hover').toLowerCase(), '#222833', 'Ironleaf dark hover surface');
 });
 
 test('fonts and corners are tokens per look, the gallery sits first in Look, and nothing is hard-coded', () => {

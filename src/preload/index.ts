@@ -45,7 +45,13 @@ import type { PairListed, PairPlan, PairProgress, PairSummary, FileKind as Sourc
 import type { SyncFixDone, SyncView } from '../shared/vault-sync';
 import type { NoticesView } from '../shared/notices';
 import type { UnifiedNotificationsView } from '../shared/notifications';
-import type { ChannelMessage, TeamChannel } from '../shared/team-channels';
+import type {
+  ChannelMessage,
+  TeamChannel,
+  TeamChannelLiveEvent,
+  TeamPresenceMember,
+  TeamPresenceStatus,
+} from '../shared/team-channels';
 import type { RemindersView } from '../main/reminders';
 import type { DueView } from '../main/hub';
 import type { TidyLine, TidyNeed, TidyProposal, TidyStatus } from '../main/weekly-tidy';
@@ -59,6 +65,7 @@ import type { SharedSpaceHome } from '../main/shared-spaces';
 import type { SharedSpaceListItem } from '../shared/shared-space';
 import type { DueDeck, NotebookAnswer, NotebookAudioInfo, NotebookState } from '../main/notebook';
 import type { CopyImageTextResult } from '../main/ipc/ink-stickies';
+import type { BinderSectionMeta } from '../shared/binder';
 import type { InkDocument } from '../shared/ink-annotations';
 import type { StickyColor, StickyNote } from '../shared/stickies';
 import type { CreateShareResult, ShareExpiryDays, ShareLinkRecord, SyncGuestCommentsResult } from '../shared/share-link';
@@ -775,13 +782,28 @@ const api = {
     messages: (channelId: string, opts?: { teamId?: string; parentId?: string }) => invoke<ChannelMessage[]>('team-channels:messages', channelId, opts),
     send: (input: { teamId?: string; channelId: string; body: string; parentId?: string | null; kind?: ChannelMessage['kind']; meetingPath?: string }) =>
       invoke<ChannelMessage>('team-channels:send', input),
-    markRead: (channelId: string, teamId?: string) => invoke<{ channelId: string; lastReadAt: number }>('team-channels:read', channelId, teamId),
+    edit: (input: { teamId?: string; channelId: string; messageId: string; body: string }) =>
+      invoke<ChannelMessage>('team-channels:edit', input),
+    delete: (input: { teamId?: string; channelId: string; messageId: string }) =>
+      invoke<boolean>('team-channels:delete', input),
+    react: (input: { teamId?: string; channelId: string; messageId: string; emoji: string }) =>
+      invoke<{ messageId: string; reactions: Record<string, string[]> }>('team-channels:react', input),
+    pin: (input: { teamId?: string; channelId: string; messageId: string }) =>
+      invoke<{ messageId: string; pinned: boolean }>('team-channels:pin', input),
+    markRead: (channelId: string, teamId?: string, lastReadId?: number) =>
+      invoke<{ channelId: string; lastReadAt: number; lastReadId: number }>('team-channels:read', channelId, teamId, lastReadId),
     toTask: (input: { teamId?: string; channelId: string; messageId: string; targetPath?: string; assignee?: string; due?: string }) =>
       invoke<{ path: string; line: string; previousContent: string | null }>('team-channels:to-task', input),
     toDecision: (input: { teamId?: string; channelId: string; messageId: string; targetPath: string }) =>
       invoke<{ path: string; line: string; previousContent: string | null }>('team-channels:to-decision', input),
     postRecap: (input: { teamId?: string; channelId: string; meetingPath: string }) =>
       invoke<ChannelMessage>('team-channels:post-recap', input),
+    presence: (teamId: string) => invoke<TeamPresenceMember[]>('team-channels:presence', teamId),
+    setPresence: (update: { status?: TeamPresenceStatus; activeRoom?: string | null }) =>
+      invoke<{ ok: boolean }>('team-channels:set-presence', update),
+    onEvent: (cb: (ev: TeamChannelLiveEvent) => void) => subscribe<TeamChannelLiveEvent>('team-channels:event', cb),
+    onPresence: (cb: (ev: { teamId: string; members: TeamPresenceMember[] }) => void) =>
+      subscribe<{ teamId: string; members: TeamPresenceMember[] }>('team-presence:changed', cb),
   },
   /** Unified standalone & cloud Notification Center (src/main/notifications.ts). */
   notifications: {
@@ -810,6 +832,7 @@ const api = {
     speech: (id: string, start: number, seconds: number, side?: 'mic' | 'pc') => invoke<Uint8Array>('recorder:speech', id, start, seconds, side),
     keep: (id: string, name: string, note: string) => invoke<string>('recorder:keep', id, name, note),
     discard: (id: string) => invoke<void>('recorder:discard', id),
+    meetingEnded: (note: string, summary?: string) => invoke<void>('recorder:meeting-ended', note, summary),
     /** The extra far-side capture (m6, a call on any output): started with the speakers as Chromium lists them; its
      *  sound and state arrive unasked while it captures. Without the part each answers cleanly. */
     extraStatus: () => invoke<ExtraStatus>('recorder:extra-status'),
@@ -849,6 +872,9 @@ const api = {
     make: (folder: string, kind: StudioKind) => invoke<string>('notebook:make', folder, kind),
     addUrl: (folder: string, url: string) => invoke<{ path: string; title: string; kind: 'web' | 'youtube'; state: NotebookState }>('notebook:addUrl', folder, url),
     audioUrl: (scriptPath: string, opts?: { synthesize?: boolean; format?: 'wav' | 'mp3' }) => invoke<NotebookAudioInfo>('notebook:audioUrl', scriptPath, opts),
+    indexAudio: (relPath: string) => invoke<{ path: string; chunks: number; transcribed: boolean }>('notebook:indexAudio', relPath),
+    onAudioProgress: (cb: (info: { scriptPath: string; progress: number; status: string }) => void) =>
+      subscribe<{ scriptPath: string; progress: number; status: string }>('notebook:audio-progress', cb),
     saveAnswer: (id: string) => invoke<string>('notebook:save-answer', id),
     chats: (folder: string) => invoke<NotebookChatSummary[]>('notebook:chats', folder),
     loadChat: (folder: string, id: string) => invoke<NotebookChatThread | null>('notebook:loadChat', folder, id),
@@ -890,7 +916,7 @@ const api = {
     journalOpen: () => invoke<string>('journal:open'),
     /** Rules and buttons (src/main/rules.ts). */
     rules: () => invoke<RulesFile>('rules:get'),
-    rulesUndo: (entryId: string) => invoke<{ ok: boolean; words: string; entry?: RuleLogEntry }>('rules:undo', entryId),
+    rulesUndo: (entryId: string) => invoke<{ ok: boolean; words: string; rules?: RulesFile; entry?: RuleLogEntry }>('rules:undo', entryId),
     rulesSave: (patch: Partial<RulesFile>) => invoke<RulesFile>('rules:save', patch),
     addTask: (words: string, to?: string | null) => invoke<string>('rules:add-task', words, to ?? ''),
     /** The templates gallery and packs (src/main/template-pack.ts). */
@@ -1092,6 +1118,12 @@ PC). */
     revoke: (id: string) => invoke<{ revoked: boolean }>('shares:revoke', id),
     syncComments: (id: string) => invoke<SyncGuestCommentsResult>('shares:syncComments', id),
   },
+  binder: {
+    readSectionMeta: (sectionFolder: string) => invoke<BinderSectionMeta | null>('binder:readSectionMeta', sectionFolder),
+    listSectionMeta: (sectionFolders: string[]) => invoke<Record<string, BinderSectionMeta>>('binder:listSectionMeta', sectionFolders),
+    writeSectionMeta: (sectionFolder: string, patch: Partial<BinderSectionMeta>) =>
+      invoke<BinderSectionMeta>('binder:writeSectionMeta', sectionFolder, patch),
+  },
   /** Skills (Settings › AI › Skills): every skill, on or off, and a skill's whole text to start a copy from. */
   skills: {
     list: () => invoke<SkillsView>('skills:list'),
@@ -1266,6 +1298,9 @@ Step 3 carries a new note too. */
     ocrStatus: (cb: (status: OcrStatus) => void) => subscribe<OcrStatus>('ocr:status', cb),
     /** Meaning search building, ready, or off (the progress line). */
     meaningStatus: (cb: (status: MeaningStatus) => void) => subscribe<MeaningStatus>('meaning:status', cb),
+    /** Real-time team presence updates (Online / Away / In a meeting). */
+    teamPresence: (cb: (ev: { teamId: string; members: TeamPresenceMember[] }) => void) =>
+      subscribe<{ teamId: string; members: TeamPresenceMember[] }>('team-presence:changed', cb),
   },
 };
 

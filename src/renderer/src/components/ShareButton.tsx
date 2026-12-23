@@ -1,12 +1,40 @@
-// The Share button on a page's top bar (8.8, 31 Oct 2026; the gap analysis: "Sharing/collaboration: read-only share
-// link + realtime co-edit vs Notion/OneNote"): a small menu with the four ways to share a clean copy of the page
-// (state/share.ts). A private note has no Share: it stays in the encrypted store.
+// The unified Share button on a page's top bar: one obvious Share menu holding "Share encrypted link…",
+// clean-copy ways (Save as PDF, Copy as formatted text, Save as Markdown, Email it), and Publish as a website.
+// Private notes have no Share: they stay in the encrypted store.
 
 import { isShareablePath } from '../../../shared/share';
 import { openMenu, type MenuItem } from './Menu';
 import { shareMenuItems } from '../state/share';
 
-export function ShareButton({ path, className, overflow, overflowOrder, publish }: { path: string; className?: string; overflow?: string; overflowOrder?: number; publish?: MenuItem }) {
+/** Builds the unified Share menu items with encrypted link sharing at the top when available. */
+export function unifiedShareMenuItems(
+  path: string,
+  opts?: { publish?: MenuItem; onShareLink?: () => void },
+): MenuItem[] {
+  const base = shareMenuItems(path, opts?.publish ? { publish: opts.publish } : undefined);
+  if (!opts?.onShareLink) return base;
+  return [
+    { label: 'Share encrypted link…', icon: 'link', run: opts.onShareLink },
+    { separator: true },
+    ...base,
+  ];
+}
+
+export function ShareButton({
+  path,
+  className,
+  overflow,
+  overflowOrder,
+  publish,
+  onShareLink,
+}: {
+  path: string;
+  className?: string;
+  overflow?: string;
+  overflowOrder?: number;
+  publish?: MenuItem;
+  onShareLink?: () => void;
+}) {
   if (!isShareablePath(path)) return null;
   return (
     <button
@@ -14,8 +42,8 @@ export function ShareButton({ path, className, overflow, overflowOrder, publish 
       className={className ?? 'btn'}
       data-overflow={overflow}
       data-overflow-order={overflowOrder}
-      title="Share this page: a clean copy as a PDF, formatted text, Markdown or email"
-      onClick={(e) => openMenu(e.currentTarget, shareMenuItems(path, publish ? { publish } : undefined))}
+      title="Share this page: encrypted link, PDF, formatted text, Markdown, email or website"
+      onClick={(e) => openMenu(e.currentTarget, unifiedShareMenuItems(path, { publish, onShareLink }))}
     >
       Share
     </button>

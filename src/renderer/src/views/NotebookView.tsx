@@ -8,19 +8,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NotebookOutput, NotebookSource, NotebookState } from '../../../main/notebook';
 import {
   buildAskHostsPayload,
+  extractMindMapConcepts,
   folderOfNotebookTab,
   formatClockSeconds,
+  isImageSourcePath,
   isSourcePath,
   NOTEBOOK_FOLDER,
   NOTEBOOK_REFUSAL,
   projectNotebookWords,
   STUDIO,
   whereWords,
+  type MindMapConcepts,
   type ScriptLine,
   type StudioKind,
 } from '../../../shared/notebook';
 import { isAudioSourcePath } from '../../../shared/notebook-sources';
 import { AiSetup } from '../components/AiSetup';
+import { TalkPanel, type TalkSourceContext } from '../components/ironleaf-ai/TalkPanel';
 import { fileIcon, Icon, type IconName } from '../components/Icon';
 import { openMenu } from '../components/Menu';
 import { pickFile } from '../components/Pickers';
@@ -39,6 +43,7 @@ import {
   chatTitleFromTurns,
   cycleAudioSpeed,
   deleteSavedChat,
+  indexDroppedAudioSource,
   keepThread,
   listSavedChats,
   loadSavedChat,
@@ -127,6 +132,7 @@ export function NotebookColumns({ folder }: { folder: string }) {
   const [failed, setFailed] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [hostRequest, setHostRequest] = useState<HostPromptRequest | null>(null);
+  const [liveTalk, setLiveTalk] = useState<{ open: boolean; turn: ScriptLine | null }>({ open: false, turn: null });
   const reqSeq = useRef(0);
 
   const askFromHosts = useCallback((userQuestion: string, turn: ScriptLine | null) => {
@@ -134,6 +140,18 @@ export function NotebookColumns({ folder }: { folder: string }) {
     if (!payload.question) return;
     reqSeq.current += 1;
     setHostRequest({ id: reqSeq.current, ...payload });
+  }, []);
+
+  const askConcept = useCallback((concept: string) => {
+    const clean = concept.trim();
+    if (!clean) return;
+    reqSeq.current += 1;
+    setHostRequest({ id: reqSeq.current, question: `Explain ${clean} based on these sources`, previous: '' });
+  }, []);
+
+  const openLiveTalk = useCallback((turn: ScriptLine | null = null) => {
+    pauseAudioBriefing();
+    setLiveTalk({ open: true, turn });
   }, []);
 
   useEffect(() => {
@@ -158,7 +176,14 @@ export function NotebookColumns({ folder }: { folder: string }) {
         <RowsSkeleton rows={4} />
       </PageLoading>
     );
-  const ticked = nb.sources.filter((s) => s.ticked && !s.missing).length;
+  const activeSources = nb.sources.filter((s) => s.ticked && !s.missing);
+  const ticked = activeSources.length;
+  const talkContext: TalkSourceContext = {
+    notebookName: nb.name,
+    folder: nb.folder,
+    sources: activeSources.map((s) => ({ path: s.path, title: s.title, kind: s.kind })),
+    activeTurn: liveTalk.turn,
+  };
   return (
     <>
       {/* As the notebook's own page says it: which sources the answers come from. */}
@@ -168,8 +193,23 @@ export function NotebookColumns({ folder }: { folder: string }) {
       </p>
       <div className="nb-cols is-embedded">
         <Sources nb={nb} onChange={setNb} />
-        <Ask folder={folder} ticked={ticked} hostRequest={hostRequest} />
-        <Studio nb={nb} ticked={ticked} onAskHosts={askFromHosts} />
+        <Ask
+          folder={folder}
+          ticked={ticked}
+          hostRequest={hostRequest}
+          liveTalkOpen={liveTalk.open}
+          talkContext={talkContext}
+          onOpenLiveTalk={() => openLiveTalk(null)}
+          onCloseLiveTalk={() => setLiveTalk({ open: false, turn: null })}
+          onVoiceFallback={(q) => askFromHosts(q, liveTalk.turn)}
+        />
+        <Studio
+          nb={nb}
+          ticked={ticked}
+          onAskHosts={askFromHosts}
+          onTalkLive={openLiveTalk}
+          onAskConcept={askConcept}
+        />
       </div>
     </>
   );
@@ -181,6 +221,7 @@ function FolderNotebook({ tab, folder }: { tab: TabState; folder: string }) {
   const [nb, setNb] = useState<NotebookState | null>(null);
   const [failed, setFailed] = useState('');
   const [hostRequest, setHostRequest] = useState<HostPromptRequest | null>(null);
+  const [liveTalk, setLiveTalk] = useState<{ open: boolean; turn: ScriptLine | null }>({ open: false, turn: null });
   const reqSeq = useRef(0);
   const asked = useRef(folder);
   asked.current = folder;
@@ -190,6 +231,18 @@ function FolderNotebook({ tab, folder }: { tab: TabState; folder: string }) {
     if (!payload.question) return;
     reqSeq.current += 1;
     setHostRequest({ id: reqSeq.current, ...payload });
+  }, []);
+
+  const askConcept = useCallback((concept: string) => {
+    const clean = concept.trim();
+    if (!clean) return;
+    reqSeq.current += 1;
+    setHostRequest({ id: reqSeq.current, question: `Explain ${clean} based on these sources`, previous: '' });
+  }, []);
+
+  const openLiveTalk = useCallback((turn: ScriptLine | null = null) => {
+    pauseAudioBriefing();
+    setLiveTalk({ open: true, turn });
   }, []);
 
   const load = useCallback(
@@ -210,7 +263,7 @@ function FolderNotebook({ tab, folder }: { tab: TabState; folder: string }) {
     return () => clearTimeout(t);
   }, [load, revision, filesRevision]);
 
-  const header = <ViewHeader tab={{ ...tab, path: folder ? `${folder}/${NOTEBOOK_FOLDER}` : NOTEBOOK_FOLDER }} title="Notebook" />;
+  const header = <ViewHeader tab={{ ...tab, path: folder ? `${folder}/${NOTEBOOK_FOLDER}` : NOTEBOOK_FOLDER }} title="Research Notebook" />;
   if (failed)
     return (
       <div className="nb-view">
@@ -227,7 +280,14 @@ function FolderNotebook({ tab, folder }: { tab: TabState; folder: string }) {
         </PageLoading>
       </div>
     );
-  const ticked = nb.sources.filter((s) => s.ticked && !s.missing).length;
+  const activeSources = nb.sources.filter((s) => s.ticked && !s.missing);
+  const ticked = activeSources.length;
+  const talkContext: TalkSourceContext = {
+    notebookName: nb.name,
+    folder: nb.folder,
+    sources: activeSources.map((s) => ({ path: s.path, title: s.title, kind: s.kind })),
+    activeTurn: liveTalk.turn,
+  };
   return (
     <div className="nb-view">
       {header}
@@ -245,8 +305,23 @@ function FolderNotebook({ tab, folder }: { tab: TabState; folder: string }) {
       </header>
       <div className="nb-cols">
         <Sources nb={nb} onChange={setNb} />
-        <Ask folder={folder} ticked={ticked} hostRequest={hostRequest} />
-        <Studio nb={nb} ticked={ticked} onAskHosts={askFromHosts} />
+        <Ask
+          folder={folder}
+          ticked={ticked}
+          hostRequest={hostRequest}
+          liveTalkOpen={liveTalk.open}
+          talkContext={talkContext}
+          onOpenLiveTalk={() => openLiveTalk(null)}
+          onCloseLiveTalk={() => setLiveTalk({ open: false, turn: null })}
+          onVoiceFallback={(q) => askFromHosts(q, liveTalk.turn)}
+        />
+        <Studio
+          nb={nb}
+          ticked={ticked}
+          onAskHosts={askFromHosts}
+          onTalkLive={openLiveTalk}
+          onAskConcept={askConcept}
+        />
       </div>
     </div>
   );
@@ -258,6 +333,7 @@ function Sources({ nb, onChange }: { nb: NotebookState; onChange(s: NotebookStat
   const canEdit = useApp((s) => s.canEdit);
   const [urlBox, setUrlBox] = useState<{ open: boolean; value: string; busy: boolean }>({ open: false, value: '', busy: false });
   const [finding, setFinding] = useState<{ topic: string; open: boolean; id?: string; words?: string }>({ topic: '', open: false });
+  const [dropping, setDropping] = useState(false);
   const own = nb.sources.filter((s) => !s.added);
   const added = nb.sources.filter((s) => s.added);
   const choice = (sources: NotebookSource[]) => ({ added: sources.filter((s) => s.added).map((s) => s.path), off: sources.filter((s) => !s.ticked).map((s) => s.path) });
@@ -272,14 +348,56 @@ function Sources({ nb, onChange }: { nb: NotebookState; onChange(s: NotebookStat
   };
   const tick = (path: string, on: boolean) => save(nb.sources.map((s) => (s.path === path ? { ...s, ticked: on } : s)));
   const allOn = nb.sources.every((s) => s.ticked);
+  const indexAudioFiles = async (rels: readonly string[]) => {
+    const audioRels = rels.filter((p) => isAudioSourcePath(p));
+    for (const rel of audioRels) {
+      const name = A.nameOf(rel);
+      toast(`Transcribing ${name}…`);
+      const res = await indexDroppedAudioSource(rel).catch(() => ({ path: rel, chunks: 0, transcribed: false }));
+      if (res.transcribed) {
+        toast(`Transcribed and indexed ${name}.`);
+      }
+    }
+  };
+  const handleDropFiles = async (e: React.DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    setDropping(false);
+    if (!canEdit) return;
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    const paths = files.map((f) => window.nv.files.pathOf(f)).filter((p): p is string => typeof p === 'string' && p.length > 0);
+    if (!paths.length) return;
+    try {
+      const imported = await window.nv.files.importPaths(paths, nb.folder);
+      if (!imported.length) return;
+      const fresh = await window.nv.notebook.state(nb.folder);
+      onChange(fresh);
+      const audioImported = imported.filter((rel) => isAudioSourcePath(rel));
+      if (audioImported.length) {
+        await indexAudioFiles(audioImported);
+      } else {
+        toast(`Added ${imported.length} ${imported.length === 1 ? 'source' : 'sources'} to ${nb.name}.`);
+      }
+    } catch (err) {
+      showError(err);
+    }
+  };
   const add = async () => {
     const have = new Set(nb.sources.map((s) => s.path));
     const st = getState();
     const paths = [...st.notes.map((n) => n.path), ...st.files.filter((f) => f.kind !== 'note').map((f) => f.rel)].filter((p) => isSourcePath(p) && !have.has(p) && !p.split('/').slice(0, -1).includes(NOTEBOOK_FOLDER));
-    const picked = await pickFile('Add a note, PDF, audio file or document as a source (it stays where it is)…', paths, (p) => (/\.md$/i.test(p) ? A.titleOf(p) : A.nameOf(p)));
+    const picked = await pickFile('Add a note, PDF, image, audio file or document as a source (it stays where it is)…', paths, (p) => (/\.md$/i.test(p) ? A.titleOf(p) : A.nameOf(p)));
     if (!picked) return;
-    const kind: NotebookSource['kind'] = /\.md$/i.test(picked) ? 'note' : /\.pdf$/i.test(picked) ? 'pdf' : isAudioSourcePath(picked) ? 'audio' : 'doc';
+    const kind: NotebookSource['kind'] = /\.md$/i.test(picked)
+      ? 'note'
+      : /\.pdf$/i.test(picked)
+        ? 'pdf'
+        : isAudioSourcePath(picked)
+          ? 'audio'
+          : isImageSourcePath(picked)
+            ? 'image'
+            : 'doc';
     save([...nb.sources, { path: picked, title: kind === 'note' ? A.titleOf(picked) : A.nameOf(picked), kind, ticked: true, added: true }]);
+    if (kind === 'audio') void indexAudioFiles([picked]);
   };
 
   const importUrl = async () => {
@@ -364,7 +482,20 @@ function Sources({ nb, onChange }: { nb: NotebookState; onChange(s: NotebookStat
   );
 
   return (
-    <aside className="nb-pane nb-sources" aria-label="Sources">
+    <aside
+      className={`nb-pane nb-sources${dropping ? ' is-dropping' : ''}`}
+      aria-label="Sources"
+      onDragOver={(e) => {
+        if (!canEdit) return;
+        e.preventDefault();
+        if (!dropping) setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        setDropping(false);
+      }}
+      onDrop={(e) => void handleDropFiles(e)}
+    >
       <header className="nb-pane-head">
         <span className="glabel">
           Sources · {ticked} ticked
@@ -463,7 +594,25 @@ function Sources({ nb, onChange }: { nb: NotebookState; onChange(s: NotebookStat
 
 // ── Ask ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function Ask({ folder, ticked, hostRequest }: { folder: string; ticked: number; hostRequest: HostPromptRequest | null }) {
+function Ask({
+  folder,
+  ticked,
+  hostRequest,
+  liveTalkOpen,
+  talkContext,
+  onOpenLiveTalk,
+  onCloseLiveTalk,
+  onVoiceFallback,
+}: {
+  folder: string;
+  ticked: number;
+  hostRequest: HostPromptRequest | null;
+  liveTalkOpen: boolean;
+  talkContext: TalkSourceContext;
+  onOpenLiveTalk(): void;
+  onCloseLiveTalk(): void;
+  onVoiceFallback(question: string): void;
+}) {
   const aiReady = useApp((s) => !!s.settings?.ai.ready);
   const aiNote = useApp((s) => s.settings?.ai.note ?? null);
   const canEdit = useApp((s) => s.canEdit);
@@ -631,7 +780,7 @@ function Ask({ folder, ticked, hostRequest }: { folder: string; ticked: number; 
 
   return (
     <section className="nb-pane nb-ask" aria-label="Ask the sources">
-      {(savedChats.length > 0 || turns.length > 0) && (
+      {(savedChats.length > 0 || turns.length > 0 || ticked > 0) && (
         <div className="nb-chatbar" role="toolbar" aria-label="Notebook chats">
           {savedChats.length > 0 && (
             <button
@@ -657,6 +806,16 @@ function Ask({ folder, ticked, hostRequest }: { folder: string; ticked: number; 
             </button>
           )}
           <span className="nb-chatbar-sp" />
+          <button
+            type="button"
+            className={`btn quiet nb-talk-live-btn${liveTalkOpen ? ' is-active' : ''}`}
+            disabled={!canEdit || ticked === 0}
+            onClick={() => (liveTalkOpen ? onCloseLiveTalk() : onOpenLiveTalk())}
+            aria-pressed={liveTalkOpen}
+            title={ticked > 0 ? 'Talk live with your ticked sources using your microphone' : 'Tick at least one source first'}
+          >
+            <Icon name="mic" size={13} /> Talk live with your sources
+          </button>
           <button type="button" className="btn quiet nb-chat-new" disabled={busy || (!turns.length && !chatId)} onClick={beginNewChat} title="Start a new notebook chat">
             <Icon name="plus" size={13} /> New chat
           </button>
@@ -665,6 +824,16 @@ function Ask({ folder, ticked, hostRequest }: { folder: string; ticked: number; 
               <Icon name="trash" size={13} />
             </button>
           )}
+        </div>
+      )}
+      {liveTalkOpen && (
+        <div className="nb-live-talk-wrap">
+          <TalkPanel
+            title="Talk live with your sources"
+            sourceContext={talkContext}
+            onClose={onCloseLiveTalk}
+            onAskFallback={canEdit && aiReady && ticked > 0 ? onVoiceFallback : undefined}
+          />
         </div>
       )}
       <div className="nb-thread" ref={thread} aria-live="polite">
@@ -769,10 +938,12 @@ function AudioBriefingCard({
   output,
   canAsk,
   onAskHosts,
+  onTalkLive,
 }: {
   output: NotebookOutput;
   canAsk: boolean;
   onAskHosts(question: string, turn: ScriptLine | null): void;
+  onTalkLive(turn: ScriptLine | null): void;
 }) {
   const player = useAudioPlayer();
   const isThis = player.path === output.path;
@@ -813,7 +984,7 @@ function AudioBriefingCard({
           title={isPlaying ? 'Pause audio briefing' : isPaused ? 'Resume audio briefing' : 'Play audio briefing'}
         >
           <Icon name={isPlaying ? 'pause' : 'play'} size={12} />
-          <span>{isThis && player.loading ? 'Loading…' : isPlaying ? 'Pause' : isPaused ? 'Resume' : 'Listen'}</span>
+          <span>{isThis && player.loading ? (player.statusText || 'Generating two-host audio briefing…') : isPlaying ? 'Pause' : isPaused ? 'Resume' : 'Listen'}</span>
         </button>
         {isThis && (
           <>
@@ -850,6 +1021,18 @@ function AudioBriefingCard({
         >
           <Icon name="chat" size={12} /> Ask the hosts
         </button>
+        <button
+          type="button"
+          className="nb-out-act nb-audio-live"
+          disabled={!canAsk}
+          onClick={() => {
+            if (isPlaying) pauseAudioBriefing();
+            onTalkLive(isThis ? player.currentTurn : null);
+          }}
+          title={canAsk ? 'Open live voice conversation seeded with your ticked sources' : 'Tick a source and enable AI to talk live'}
+        >
+          <Icon name="mic" size={12} /> Talk live with your sources
+        </button>
       </div>
 
       {isThis && (
@@ -866,6 +1049,18 @@ function AudioBriefingCard({
         </div>
       )}
 
+      {isThis && player.loading && player.statusText && (
+        <p className="nb-audio-paused-note" role="status">
+          {player.statusText}
+        </p>
+      )}
+
+      {isThis && !player.loading && player.mode === 'speech' && player.fallbackNotice && (
+        <p className="nb-audio-paused-note" role="status">
+          {player.fallbackNotice}
+        </p>
+      )}
+
       {isThis && player.currentTurn && (
         <p className="nb-audio-turn" title={player.currentTurn.text}>
           <strong>{player.currentTurn.voice}:</strong> {player.currentTurn.text}
@@ -880,7 +1075,19 @@ function AudioBriefingCard({
             submitInterrupt();
           }}
         >
-          {isThis && player.currentTurn && (
+          {isThis && player.loading && player.statusText && (
+        <p className="nb-audio-paused-note" role="status">
+          {player.statusText}
+        </p>
+      )}
+
+      {isThis && !player.loading && player.mode === 'speech' && player.fallbackNotice && (
+        <p className="nb-audio-paused-note" role="status">
+          {player.fallbackNotice}
+        </p>
+      )}
+
+      {isThis && player.currentTurn && (
             <small className="nb-audio-paused-note">
               Paused at {player.currentTurn.voice}: “{player.currentTurn.text.slice(0, 72)}{player.currentTurn.text.length > 72 ? '…' : ''}”
             </small>
@@ -903,14 +1110,122 @@ function AudioBriefingCard({
   );
 }
 
+function MindMapConceptsCard({
+  output,
+  canAsk,
+  defaultOpen,
+  onAskConcept,
+}: {
+  output: NotebookOutput;
+  canAsk: boolean;
+  defaultOpen: boolean;
+  onAskConcept(concept: string): void;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [concepts, setConcepts] = useState<MindMapConcepts | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open || concepts) return;
+    let alive = true;
+    setLoading(true);
+    void window.nv.files
+      .readText(output.path)
+      .then((raw) => {
+        if (alive) setConcepts(extractMindMapConcepts(raw));
+      })
+      .catch(() => {
+        if (alive) setConcepts({ topic: '', branches: [], allConcepts: [] });
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, output.path, concepts]);
+
+  return (
+    <div className="nb-mm-qa">
+      <button
+        type="button"
+        className={`nb-out-act nb-mm-toggle${open ? ' is-on' : ''}`}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        title="Explore mind map concepts and click any node to ask a grounded question"
+      >
+        <Icon name="sparkle" size={12} />
+        <span>{open ? 'Hide concepts' : 'Explore concepts'}</span>
+      </button>
+      {open && (
+        <div className="nb-mm-panel" role="region" aria-label={`Concepts in ${output.title}`}>
+          {loading ? (
+            <p className="nb-mm-hint">Reading concept nodes…</p>
+          ) : !concepts || concepts.allConcepts.length === 0 ? (
+            <p className="nb-mm-hint">Open the mind map canvas to view its nodes.</p>
+          ) : (
+            <>
+              <p className="nb-mm-hint">Click any concept to ask a cited question in chat:</p>
+              <div className="nb-mm-pills">
+                {concepts.branches.length > 0
+                  ? concepts.branches.map((branch) => (
+                      <div key={branch.id} className="nb-mm-branch">
+                        <button
+                          type="button"
+                          className="nb-mm-pill is-branch"
+                          disabled={!canAsk}
+                          title={`Ask: Explain ${branch.label} based on these sources`}
+                          onClick={() => onAskConcept(branch.label)}
+                        >
+                          {branch.label}
+                        </button>
+                        {branch.leaves.map((leaf) => (
+                          <button
+                            key={`${branch.id}-${leaf}`}
+                            type="button"
+                            className="nb-mm-pill"
+                            disabled={!canAsk}
+                            title={`Ask: Explain ${leaf} based on these sources`}
+                            onClick={() => onAskConcept(leaf)}
+                          >
+                            {leaf}
+                          </button>
+                        ))}
+                      </div>
+                    ))
+                  : concepts.allConcepts.map((concept) => (
+                      <button
+                        key={concept}
+                        type="button"
+                        className="nb-mm-pill"
+                        disabled={!canAsk}
+                        title={`Ask: Explain ${concept} based on these sources`}
+                        onClick={() => onAskConcept(concept)}
+                      >
+                        {concept}
+                      </button>
+                    ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Studio({
   nb,
   ticked,
   onAskHosts,
+  onTalkLive,
+  onAskConcept,
 }: {
   nb: NotebookState;
   ticked: number;
   onAskHosts(question: string, turn: ScriptLine | null): void;
+  onTalkLive(turn: ScriptLine | null): void;
+  onAskConcept(concept: string): void;
 }) {
   const aiReady = useApp((s) => !!s.settings?.ai.ready);
   const canEdit = useApp((s) => s.canEdit);
@@ -928,6 +1243,7 @@ function Studio({
   const why = !canEdit ? 'These notes are open for reading only.' : !aiReady ? NOT_READY_WORDS : ticked === 0 ? 'Tick at least one source first.' : '';
   const canAsk = canEdit && aiReady && ticked > 0;
   const outputs = useMemo(() => nb.outputs.slice(0, 30), [nb.outputs]);
+  const newestMindMapPath = useMemo(() => outputs.find((o) => o.kind === 'mindmap')?.path ?? null, [outputs]);
   return (
     <aside className="nb-pane nb-studio" aria-label="Studio">
       <span className="glabel">Make from these sources</span>
@@ -950,7 +1266,7 @@ function Studio({
       ) : (
         <ul className="nb-outs">
           {outputs.map((o) => (
-            <li key={o.path} className="nb-out card">
+            <li key={o.path} className={`nb-out card${o.kind === 'mindmap' ? ' is-mindmap' : ''}`}>
               <button type="button" className="nb-out-name" onClick={(e) => openFrom(o.path, e)} title={o.path}>
                 <span className="gtile xs slate">
                   <Icon name={KIND_ICONS[o.kind]} size={13} />
@@ -964,7 +1280,15 @@ function Studio({
                 </button>
               )}
               {o.kind === 'audio' && (
-                <AudioBriefingCard output={o} canAsk={canAsk} onAskHosts={onAskHosts} />
+                <AudioBriefingCard output={o} canAsk={canAsk} onAskHosts={onAskHosts} onTalkLive={onTalkLive} />
+              )}
+              {o.kind === 'mindmap' && (
+                <MindMapConceptsCard
+                  output={o}
+                  canAsk={canAsk}
+                  defaultOpen={o.path === newestMindMapPath}
+                  onAskConcept={onAskConcept}
+                />
               )}
             </li>
           ))}

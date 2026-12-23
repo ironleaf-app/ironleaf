@@ -153,6 +153,11 @@ export function MeetingTop({ path, canEdit }: { path: string; canEdit: boolean; 
               </button>
             );
           })}
+        {phase === 'after' && (counts.total > 0 || meeting.decisions.length > 0 || meeting.questions.length > 0) && canEdit && window.nv?.teamChannels && (
+          <button type="button" className="button small mt-top-recap-btn" onClick={postRecap} title="Post decisions and open actions to Team channels">
+            <Icon name="hash" size={12} /> Post recap to channel
+          </button>
+        )}
       </div>
       {phase === 'before' && wantPrep && (prep || prepRefreshing) && (
         <div className="mt-prep-box">
@@ -215,11 +220,6 @@ export function MeetingTop({ path, canEdit }: { path: string; canEdit: boolean; 
             <span className="mt-yield-bar" aria-label={`${counts.total - counts.open} of ${counts.total} done`}>
               <span style={{ ['--p' as string]: Math.round(((counts.total - counts.open) / counts.total) * 100) }} />
             </span>
-          )}
-          {canEdit && window.nv?.teamChannels && (
-            <button type="button" className="button small" onClick={postRecap} title="Post decisions and open actions to Team channels">
-              <Icon name="hash" size={12} /> Post recap to channel
-            </button>
           )}
         </div>
       )}
