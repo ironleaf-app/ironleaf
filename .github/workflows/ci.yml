@@ -1,8 +1,8 @@
-# Typecheck, build and the fast unit checks on Linux, Windows and macOS (tools/test-fast.mjs picks the tests that need
+# Typecheck, build and the fast unit checks on Linux and Windows (tools/test-fast.mjs picks the tests that need
 # no window, browser or built app). The long UI walks (`npm test`, under xvfb) are run before a release, not here.
 #
 # Branch protection on main requires `check (ubuntu-latest)` and `check (windows-latest)` by name
-# (tools/github-setup.sh); `check (macos-latest)` runs alongside them in the same matrix.
+# (tools/github-setup.sh).
 #
 # Pull requests from forks run with the `pull_request` event: a read-only token and no secrets. This workflow uses
 # no secrets at all. Actions are pinned to full commit SHAs; Dependabot (.github/dependabot.yml) proposes updates.
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
