@@ -6,6 +6,12 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 5.2.1 — 2026-12-24
+
+- Full Look-aware enterprise design system: every architectural banner, primary button, active sidebar row, calendar highlight, area filter pill, top header bar, and top window crown now adapts dynamically across all 8 Looks (Ironleaf, Paper, Forest, Harbour, Studio, Dusk, Library and Lagoon), all 14 light palettes and all 19 accent colours in both Light and Dark themes.
+- Enterprise OneNote-inspired Note Formatting and Insert Ribbon: compact single-row formatting toolbar above the note editor for headings, bold, italic, highlight, code, quotes, checklists, lists, links, tables, side-by-side columns, synced blocks, inline stylus ink sketches, callouts and voice dictation, collapsible in one click.
+- Polished Today area filter chips inside the header banner with frosted glass rest states and Look-matched active highlights, plus Look-matched top accent crowns on Settings Look preview cards.
+
 ## 5.2.0 — 2026-12-23
 
 - Encrypted Team Channel Huddles and file sharing: start a 1-click peer-to-peer encrypted voice and screen-share Huddle inside any Team Channel, with live speaking indicators, automatic Markdown meeting notes saved to the team space on leave, and drag-and-drop or clipboard-pasted end-to-end encrypted images and files.
