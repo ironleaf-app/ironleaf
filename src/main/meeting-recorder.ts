@@ -127,6 +127,8 @@ export interface RecorderDeps {
   dataDir: string;
   /** A file copied among the notes as a note's attachment (its unique name in the note's attachments folder). */
   saveFile(name: string, file: string, forNote: string): Promise<string>;
+  /** Called after a meeting recording finishes writing up into its note so Automations (`meeting-ended`) can fire. */
+  onMeetingEnded?(rel: string, summary?: string): Promise<void> | void;
   /** The extra far-side capture (m6, any output): how to spawn its contained child, tell the window, and find its
    *  files. Absent: the part is simply not there (off Windows, or an install from before it). */
   extra?: {
@@ -604,6 +606,13 @@ export function registerRecorder(d: RecorderDeps) {
     return keep(idOf(id), name, note);
   });
   d.handle('recorder:discard', async (id: unknown) => discard(idOf(id)));
+  d.handle('recorder:meeting-ended', async (note: unknown, summary: unknown) => {
+    if (typeof note !== 'string') return;
+    const rel = note.replace(/\\/g, '/').replace(/^\/+/, '').trim();
+    if (!rel || rel.split('/').includes('..') || isPrivatePath(rel)) return;
+    const text = typeof summary === 'string' && summary.trim() ? summary.trim().slice(0, 600) : undefined;
+    await d.onMeetingEnded?.(rel, text);
+  });
   // The extra far-side capture (m6): available while a meeting records on Windows; its sound and state reach the
   // window unasked (recorder:extra-audio, recorder:extra-state). Without the part, each answers cleanly.
   const noExtra: ExtraStatus = { available: false, capturing: false, device: '' };

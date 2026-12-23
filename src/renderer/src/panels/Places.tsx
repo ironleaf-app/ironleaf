@@ -9,7 +9,7 @@
 // the one count. Folded, the same places as an icon rail (frame-collapsed.png). Nothing the person could reach is lost:
 // every place opens from here, its More, or the palette (tests/frame-87.test.mjs guards each one).
 
-import { TeamPlace, useTeamName } from '../components/teams/TeamEntry';
+import { TeamPlace, useTeamName, useTeams } from '../components/teams/TeamEntry';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { closeMenu, openMenu, type MenuItem } from '../components/Menu';
@@ -70,12 +70,39 @@ function foldedSection(label: string, icon: IconName, rows: MenuItem[]): MenuIte
  *  plus rows (shared/more-fit.ts picks biggest-first so the menu never scrolls at 709px high); everything
  *  still answers in Ctrl+K by its own name, and the bar's folded rows and the pins keep their sections above
  *  when there are any. */
-function moreItems(prefs: ReturnType<typeof usePrefs>, canEdit: boolean, pinItems: MenuItem[], folded: MenuItem[], packItems: MenuItem[], kindSubmenu: MenuItem[], foldedIds: readonly string[], inHost: boolean): MenuItem[] {
+function moreItems(
+  prefs: ReturnType<typeof usePrefs>,
+  canEdit: boolean,
+  pinItems: MenuItem[],
+  folded: MenuItem[],
+  packItems: MenuItem[],
+  kindSubmenu: MenuItem[],
+  foldedIds: readonly string[],
+  inHost: boolean,
+  extra?: { showTeam?: boolean; boards?: { rel: string }[] },
+): MenuItem[] {
   const areas = getAreas();
   const areaRows: MenuItem[] = (areas?.areas ?? []).filter((area) => !area.hidden).map((area) => ({ label: area.name, icon: area.icon as IconName, run: () => openArea(area.id) }));
+  const boards = extra?.boards ?? [];
+  const showTeam = extra?.showTeam ?? false;
   const pagesRows: MenuItem[] = [
     ...(shows(prefs, 'ribbon:timeline') ? [{ label: 'Timeline', icon: 'timeline' as const, run: () => A.openTimeline() }] : []),
     ...(inHost ? [{ label: 'Shared spaces', icon: 'people' as const, run: () => A.openSharedSpaces() }] : []),
+    ...(!showTeam ? [{ label: 'Team', icon: 'people' as const, run: () => A.openTeam() }] : []),
+    { label: 'Dashboards', icon: 'grid', run: () => A.openDashboards() },
+    {
+      label: 'Boards',
+      icon: 'board',
+      ...(boards.length
+        ? {
+            submenu: [
+              ...boards.map((b) => ({ label: A.titleOf(b.rel), icon: 'board' as const, run: () => A.openPath(b.rel) })),
+              { separator: true } as const,
+              { label: 'New board', icon: 'plus' as const, disabled: !canEdit, run: () => void import('../state/bizBoards').then((m) => m.newBoard()) },
+            ],
+          }
+        : { disabled: !canEdit, run: () => void import('../state/bizBoards').then((m) => m.newBoard()) }),
+    },
     { label: 'People and organisations', icon: 'people', run: () => openPeople() },
     { label: 'Tags', icon: 'tag', run: () => openLife({ kind: 'tags' }) },
     { label: areas ? 'Areas of life' : 'Organise by area of life…', icon: 'layers', run: () => openLife({ kind: areas ? 'areas' : 'migration' }) },
@@ -83,6 +110,7 @@ function moreItems(prefs: ReturnType<typeof usePrefs>, canEdit: boolean, pinItem
     /* wave D */ { label: 'Highlights', icon: 'highlight', run: () => A.openHighlights() },
     /* wave D */ { label: 'Reading list', icon: 'newspaper', run: () => A.openReading() },
     { label: 'Binder', icon: 'book', run: () => A.openBinder() },
+    { label: 'Research Notebook', icon: 'sparkle', run: () => void import('../state/notebook').then((n) => n.openNotebook('', 'current')) },
     { label: 'Sticky notes', icon: 'notes', run: () => A.openStickies() },
     { label: 'Rules and automations', icon: 'sparkle', run: () => A.openRules() },
     { label: 'What Ironleaf can do', icon: 'sparkle', run: () => A.openAbilities() },
@@ -181,10 +209,11 @@ function useFrame(): { today: FrameRow; inbox: FrameRow; projects: FrameRow; tas
   // the bar keeps its Meetings row (its settings live in Settings › Packs and the Meetings page's ⋯).
   // Off hides it (3 Nov 2026, audit f F2): the row shows only while the Meetings pack is on.
   const switches = useModules();
+  const prefs = usePrefs();
   const meetingsOn = moduleOn(switches, 'meetings');
-  // Home folded into Today (5 Nov 2026, one morning place): a home tab is Today now, current here.
+  // Home folded into Today (5 Nov 2026, one morning place): a home tab or default Today landing tab is Today now, current here.
   return {
-    today: { id: 'today', label: 'Today', icon: 'sun', title: 'Today', current: tab.type === 'today' || tab.type === 'home', count: due || undefined, open: () => A.openToday(), openTab: () => A.openToday('tab'), hideAs: 'ribbon:today' },
+    today: { id: 'today', label: 'Today', icon: 'sun', title: 'Today', current: tab.type === 'today' || tab.type === 'home' || (tab.type === 'empty' && prefs.home), count: due || undefined, open: () => A.openToday(), openTab: () => A.openToday('tab'), hideAs: 'ribbon:today' },
     inbox: { id: 'inbox', label: 'Inbox', icon: 'inbox', title: 'Everything captured without a place, waiting to be filed', current: tab.type === 'inbox', count: inbox ?? undefined, open: () => openInbox(), openTab: () => openInbox('tab') },
     projects: { id: 'projects', label: 'Projects', icon: 'layers', title: 'Projects', current: tab.type === 'projects', open: () => A.openProjects(), openTab: () => A.openProjects('tab'), hideAs: 'ribbon:projects' },
     tasks: { id: 'tasks', label: 'Tasks', icon: 'task', title: 'Tasks', current: tab.type === 'tasks', open: () => A.openTasks(), openTab: () => A.openTasks('tab'), hideAs: 'ribbon:tasks' },
@@ -202,22 +231,22 @@ function useFrame(): { today: FrameRow; inbox: FrameRow; projects: FrameRow; tas
  *  Today, Inbox and More never fold. Nothing is lost: every place is a row or the top of More. Short windows also
  *  set the rows closer (styles/kit.css, max-height). */
 export interface BarRows { today: boolean; tasks: boolean; meetings: boolean }
-export function rowsAt(level: number, b: BarRows): { rows: number; labels: number } {
-  const rows = (b.today ? 1 : 0) + 1 /* Inbox */ + 1 /* Projects */ + (b.tasks ? 1 : 0) + (b.meetings ? 1 : 0) + 2 /* Notes, People */ + 1 /* More */ + 1 /* Dashboards */
+export function rowsAt(level: number, b: BarRows, extra = 0): { rows: number; labels: number } {
+  const rows = (b.today ? 1 : 0) + 1 /* Inbox */ + 1 /* Projects */ + (b.tasks ? 1 : 0) + (b.meetings ? 1 : 0) + 2 /* Notes, People */ + extra + 1 /* More */
     - (level >= 1 ? 2 : 0) /* Notes, People */
     - (level >= 2 ? (b.tasks ? 1 : 0) + (b.meetings ? 1 : 0) : 0) /* Tasks, Meetings */
     - (level >= 3 ? 1 : 0); /* Projects */
   return { rows, labels: 0 };
 }
-export function foldFor(room: number, rowH: number, labelH: number, b: BarRows): number {
+export function foldFor(room: number, rowH: number, labelH: number, b: BarRows, extra = 0): number {
   void labelH;
   for (let level = 0; level < 3; level++) {
-    const n = rowsAt(level, b);
+    const n = rowsAt(level, b, extra);
     if (n.rows * rowH + n.labels * labelH <= room + 0.5) return level;
   }
   return 3;
 }
-function useFold(nav: RefObject<HTMLElement | null>, { today, tasks, meetings }: BarRows) {
+function useFold(nav: RefObject<HTMLElement | null>, { today, tasks, meetings }: BarRows, extra = 0) {
   const [fit, setFit] = useState({ fold: 0, packSlots: 0 });
   useLayoutEffect(() => {
     const el = nav.current;
@@ -232,15 +261,15 @@ function useFold(nav: RefObject<HTMLElement | null>, { today, tasks, meetings }:
       // the room first, or the last rows ran past the list's foot (vault-one-door at 320 px high, 10 Dec 2026).
       const more = el.querySelector<HTMLElement>('.srow[aria-haspopup="menu"]');
       const room = el.clientHeight - (more ? parseFloat(getComputedStyle(more).marginTop) || 0 : 0);
-      const fold = foldFor(room, rowH, rowH, base);
-      const packSlots = Math.max(0, Math.floor((room + gap) / rowH) - rowsAt(fold, base).rows);
+      const fold = foldFor(room, rowH, rowH, base, extra);
+      const packSlots = Math.max(0, Math.floor((room + gap) / rowH) - rowsAt(fold, base, extra).rows);
       setFit({ fold, packSlots });
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [nav, today, tasks, meetings]);
+  }, [nav, today, tasks, meetings, extra]);
   return fit;
 }
 
@@ -270,25 +299,39 @@ function Row({ row }: { row: FrameRow }) {
   );
 }
 
-/** Boards in the side bar (business release): hidden until the first board exists, then one row with each board behind it. */
-function BoardsRow({ herePath }: { herePath?: string }) {
-  const files = useApp((s) => s.files);
-  const boards = files.filter((f) => f.rel.toLowerCase().startsWith('views/boards/') && f.rel.toLowerCase().endsWith('.view.json'));
-  if (!boards.length) return null;
+/** Boards in the side bar: hidden unless custom boards exist or the user pinned Boards. */
+function BoardsRow({ herePath, boards, forceShow }: { herePath?: string; boards: { rel: string }[]; forceShow?: boolean }) {
+  if (!boards.length && !forceShow) return null;
   const openBoard = (rel: string, where: 'current' | 'tab') => A.openPath(rel, { where });
   return (
     <button className={`srow${boards.some((b) => b.rel === herePath) ? ' on' : ''}`} title="Boards" aria-haspopup="menu"
       onClick={(e) => openMenu(e.currentTarget, [
         { heading: 'Boards' },
         ...boards.map((b) => ({ label: A.titleOf(b.rel), icon: 'board' as const, checked: b.rel === herePath || undefined, run: () => openBoard(b.rel, 'current') })),
-        { separator: true },
+        ...(boards.length ? [{ separator: true } as const] : []),
         { label: 'New board', icon: 'plus' as const, run: () => void import('../state/bizBoards').then((m) => m.newBoard()) },
       ])}>
       <Icon name="board" size={16} />
       <span className="clip">Boards</span>
-      <span className="n">{boards.length}</span>
+      {boards.length > 0 && <span className="n">{boards.length}</span>}
     </button>
   );
+}
+
+/** Calm sidebar visibility checks for optional surfaces (Team, Dashboards, Boards). */
+function useSidebarExtras() {
+  const files = useApp((s) => s.files);
+  const bookmarks = useBookmarks();
+  const teamsView = useTeams();
+  const hereTab = activeTab(useWorkspace());
+  const showTeam = !!(teamsView?.team || teamsView?.joinPending || hereTab.type === 'team');
+  const customDashboards = files.filter((f) => /^dashboards\/.+\.canvas$/i.test(f.rel));
+  const pinnedDashboards = bookmarks.some((b) => (b.type === 'file' || b.type === 'folder') && /^dashboards(\/|$)/i.test(b.path));
+  const showDashboards = customDashboards.length > 0 || pinnedDashboards || hereTab.type === 'dashboards';
+  const customBoards = files.filter((f) => f.rel.toLowerCase().startsWith('views/boards/') && f.rel.toLowerCase().endsWith('.view.json'));
+  const pinnedBoards = bookmarks.some((b) => (b.type === 'file' || b.type === 'folder') && /^views\/boards(\/|$)/i.test(b.path));
+  const showBoards = customBoards.length > 0 || pinnedBoards;
+  return { bookmarks, hereTab, showTeam, showDashboards, showBoards, customBoards, pinnedBoards };
 }
 
 export function Places({ drawer = false }: { drawer?: boolean } = {}) {
@@ -296,11 +339,10 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
   const prefs = usePrefs();
   const canEdit = useApp((s) => s.canEdit);
   const inHost = useApp((s) => (s.settings?.about?.host ?? s.settings?.host) === 'embedded');
-  const bookmarks = useBookmarks();
+  const { bookmarks, hereTab, showTeam, showDashboards, showBoards, customBoards, pinnedBoards } = useSidebarExtras();
   const pinned: MenuItem[] = bookmarks.filter((b): b is Extract<(typeof bookmarks)[number], { type: 'file' | 'folder' }> => b.type === 'file' || b.type === 'folder').slice(0, 5).map((b) => ({ label: b.title ?? (b.type === 'file' ? A.titleOf(b.path) : A.nameOf(b.path)), icon: b.type === 'folder' ? 'folder' as const : 'pin' as const, run: () => A.openPath(b.path) }));
-  // Meetings already has its own row. Other packs switched on share the space left by the core places.
+  // Meetings already has its own row. Other packs switched on share the space left by the core places; fresh installs start with none switched on.
   const packsOn = modulesOn(useModules()).filter((m) => m.id !== 'meetings');
-  const hereTab = activeTab(useWorkspace());
   const hereModule = hereTab.type === 'meetings' ? 'meetings' : moduleOfTab(hereTab);
   // Every other kind (the bar's own Projects, Meetings, People and Notes left out) in one submenu, full or empty.
   const otherKinds = useShellTypes().filter((t) => !['project', 'meeting', 'person', 'note'].includes(t.id));
@@ -308,7 +350,8 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
   const showToday = shows(prefs, 'ribbon:today');
   const showTasks = shows(prefs, 'ribbon:tasks');
   const navRef = useRef<HTMLElement>(null);
-  const { fold, packSlots } = useFold(navRef, { today: showToday, tasks: showTasks, meetings: f.meetingsOn });
+  const extraRows = (showTeam ? 1 : 0) + (showDashboards ? 1 : 0) + (showBoards ? 1 : 0);
+  const { fold, packSlots } = useFold(navRef, { today: showToday, tasks: showTasks, meetings: f.meetingsOn }, extraRows);
   const packRows: FrameRow[] = packsOn.map((m) => ({
     id: m.id, label: m.name, icon: m.icon as IconName, title: m.words,
     current: hereModule === m.id, open: () => openModule(m.id),
@@ -325,11 +368,12 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
   const foldedHere = overflow.some((p) => p.current) || (fold >= 3 && f.projects.current) || (fold >= 2 && ((showTasks && f.tasks.current) || (f.meetingsOn && f.meetings.current))) || (fold >= 1 && (f.notes.current || f.people.current));
   // What More shows (visible rows only): the eight, then the four quiet groups for the fold math to count.
   const eightShown = 3 + (shows(prefs, 'ribbon:graph') ? 1 : 0) + (shows(prefs, 'ribbon:template') ? 1 : 0) + (shows(prefs, 'ribbon:assets') ? 1 : 0) + (shows(prefs, 'ribbon:private') ? 1 : 0) + (shows(prefs, 'ribbon:commands') ? 1 : 0);
-  const pagesShown = 4 + (inHost ? 1 : 0) + (shows(prefs, 'ribbon:timeline') ? 1 : 0) + Number(getAreas()?.areas.some((area) => !area.hidden) ?? false);
-  const makeShown = 5 + (shows(prefs, 'ribbon:daily') ? 1 : 0) + (shows(prefs, 'ribbon:canvas') ? 1 : 0);
+  const pagesShown = 11 + (inHost ? 1 : 0) + (!showTeam ? 1 : 0) + (shows(prefs, 'ribbon:timeline') ? 1 : 0) + Number(getAreas()?.areas.some((area) => !area.hidden) ?? false);
+  const makeShown = 6 + (shows(prefs, 'ribbon:daily') ? 1 : 0) + (shows(prefs, 'ribbon:canvas') ? 1 : 0);
   const findShown = 1 + (shows(prefs, 'ribbon:recovery') ? 1 : 0);
   const packsShown = packItems.length + (kindSubmenu.length ? 1 : 0) + 1;
   const moreGroups = [{ id: 'pages', rows: pagesShown }, { id: 'make', rows: makeShown }, { id: 'find', rows: findShown }, { id: 'packs', rows: packsShown }];
+  const moreExtra = { showTeam, boards: customBoards };
   // More's measured fit (9 Nov 2026, "Choose packs…" cut off at 1920x1117: the estimate misses the menu's top
   // and border). The pure estimate opens first; then the real menu is measured and the next biggest group folds
   // until its bottom sits 8px above the window's with no scroll, one frame at a time so the menu's own placing
@@ -349,14 +393,14 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
       const next = nextMoreFold(moreGroups, foldedIds);
       if (!next) return;
       const ids = [...foldedIds, next];
-      openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, ids, inHost), { flyout: true });
+      openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, ids, inHost, moreExtra), { flyout: true });
       fitMore(anchor, ids);
     }));
   };
   const openMore = (anchor: HTMLElement): void => {
     const foldedIds = moreFoldToFit({ available: Math.min(560, window.innerHeight - 8 - minPopupTop()), pinned: pinned.length, folded: folded.length, eight: eightShown, groups: moreGroups });
     // 3.2: More flies out to the right of the bar, over the page, never over the bar's rows.
-    openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, foldedIds, inHost), { flyout: true });
+    openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, foldedIds, inHost, moreExtra), { flyout: true });
     fitMore(anchor, foldedIds);
   };
   return (
@@ -377,14 +421,14 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
       <nav className="places-list" aria-label="Places" ref={navRef} data-fold={fold}>
         {showToday && <Row row={f.today} />}
         <Row row={f.inbox} />
-        <TeamPlace />
         {fold < 3 && <Row row={f.projects} />}
         {showTasks && fold < 2 && <Row row={f.tasks} />}
         {f.meetingsOn && fold < 2 && <Row row={f.meetings} />}
         {fold < 1 && <Row row={f.notes} />}
         {fold < 1 && <Row row={f.people} />}
-        <Row row={{ id: 'dashboards', label: 'Dashboards', icon: 'grid', title: 'Open saved dashboards', current: hereTab.type === 'dashboards', open: () => A.openDashboards(), openTab: () => A.openDashboards('tab') }} />
-        <BoardsRow herePath={hereTab.path} />
+        {showTeam && <TeamPlace />}
+        {showDashboards && <Row row={{ id: 'dashboards', label: 'Dashboards', icon: 'grid', title: 'Open saved dashboards', current: hereTab.type === 'dashboards', open: () => A.openDashboards(), openTab: () => A.openDashboards('tab') }} />}
+        {showBoards && <BoardsRow herePath={hereTab.path} boards={customBoards} forceShow={pinnedBoards} />}
         {packRows.slice(0, packSlots).map((row) => <Row key={row.id} row={row} />)}
         {/* More is a plain row (9 Nov 2026, the rows back): the eight on top, the quiet groups behind them. */}
         <button className={`srow${foldedHere ? ' on' : ''}`} aria-haspopup="menu" title="Graph, Templates, Files and assets, Bookmarks, Locked, Bin, Import, Commands and more" onClick={(e) => openMore(e.currentTarget)}>
@@ -402,10 +446,11 @@ export function Rail() {
   const f = useFrame();
   const vault = useApp((s) => s.vault);
   const showTasks = shows(usePrefs(), 'ribbon:tasks');
-  const hereModule = moduleOfTab(activeTab(useWorkspace()));
+  const { hereTab, showTeam, showDashboards } = useSidebarExtras();
+  const hereModule = moduleOfTab(hereTab);
   const packs = modulesOn(useModules()).filter((m) => m.id !== 'meetings');
-  const dashboard: FrameRow = { id: 'dashboards', label: 'Dashboards', title: 'Open saved dashboards', icon: 'grid', current: activeTab(useWorkspace()).type === 'dashboards', open: () => A.openDashboards() };
-  const rows = [f.today, f.inbox, f.projects, ...(showTasks ? [f.tasks] : []), ...(f.meetingsOn ? [f.meetings] : []), f.notes, f.people, dashboard];
+  const dashboard: FrameRow = { id: 'dashboards', label: 'Dashboards', title: 'Open saved dashboards', icon: 'grid', current: hereTab.type === 'dashboards', open: () => A.openDashboards() };
+  const rows = [f.today, f.inbox, f.projects, ...(showTasks ? [f.tasks] : []), ...(f.meetingsOn ? [f.meetings] : []), f.notes, f.people, ...(showDashboards ? [dashboard] : [])];
   // The hover tip names the row (8.7 wave 1 polish, 30 Oct 2026, frame-collapsed.png's "Inbox · 3 waiting").
   const tipOf = (row: FrameRow) => (row.count ? `${row.label} · ${row.count}${row.id === 'inbox' ? ' waiting' : ''}` : row.label);
   return (
@@ -420,7 +465,7 @@ export function Rail() {
           <span className="tip" aria-hidden="true">{tipOf(row)}</span>
         </button>
       ))}
-      <TeamPlace rail />
+      {showTeam && <TeamPlace rail />}
       {packs.length > 0 && (
         <button className={packs.some((m) => m.id === hereModule) ? 'rrow on' : 'rrow'} aria-label="Packs" aria-haspopup="menu"
           onClick={(e) => openMenu(e.currentTarget, packs.map((m) => ({

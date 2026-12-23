@@ -661,39 +661,70 @@
 /* The looks gallery (3.1, 10 Dec 2026; src/shared/looks.ts, Settings › Look). Each look's light colours are its
    palette's own (the .look-mini selectors on the palette blocks above draw them in the gallery's cards); here is
    each look's dark ground, the same token set as Dark's own, every pair reading as Dark does (tests/looks-gallery-31).
-   Ironleaf's dark ground is Graphite Iron (#15181C / #1C2026 / #252A31, matching the Ironleaf brand palette). */
+   Ironleaf's dark ground is Enterprise 2030 Carbon Graphite (#111418 / #171B21 / #222833) with luminous emerald. */
 .look-mini[data-mini='dark'][data-look='ironleaf'],
 :root[data-theme='dark'][data-look='ironleaf'] {
-  --bg: #15181c;
-  --bg-side: #111418;
-  --bg-soft: #181c21;
-  --bg-raised: #1c2026;
-  --bg-hover: #252a31;
-  --bg-sunken: #0f1215;
-  --bg-active: #2c323b;
-  --bg-code: #1c2026;
-  --border: #2c323b;
-  --border-soft: #252a31;
-  --border-strong: #363c45;
-  --sel: #2c323b;
-  --text: #dcd9d0;
-  --text-strong: #f5f2ea;
-  --text-muted: #a3a9b2;
-  --text-faint: #848b95;
-  --text-ink: #f5f2ea;
-  --text-caption: #a3a9b2;
-  --rail-ink: #f5f2ea;
-  --rail-muted: #a3a9b2;
-  --rail-faint: #848b95;
-  --on-ink: #15181c;
-  --on-primary: #15181c;
-  --hero-1: #1c2026;
+  --bg: #111418;
+  --bg-side: #0d1014;
+  --bg-soft: #14181e;
+  --bg-raised: #171b21;
+  --bg-elevated: #1d222b;
+  --bg-hover: #222833;
+  --bg-sunken: #0b0e12;
+  --bg-active: #1d222b;
+  --bg-code: #171b21;
+  --e2030-surface-2: #1d222b;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-soft: rgba(255, 255, 255, 0.055);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --sel: rgba(52, 168, 115, 0.14);
+  --text: #cbd2dc;
+  --text-strong: #eef1f5;
+  --text-muted: #8b95a5;
+  --text-faint: #758091;
+  --text-ink: #eef1f5;
+  --text-caption: #8b95a5;
+  --rail-ink: #eef1f5;
+  --rail-muted: #8b95a5;
+  --rail-faint: #758091;
+  --ink: #eef1f5;
+  --on-ink: #111418;
+  --primary: #34a873;
+  --on-primary: #051a10;
+  --e2030-accent-hover: #3ebc82;
+  --hero-1: #171b21;
   --hero-2: #111418;
-  --glass: rgba(28, 32, 38, 0.72);
-  --graph-link: #363c45;
-  --canvas-grid: #252a31;
-  --canvas-card-border: #363c45;
-  --scroll: #363c45;
+  --glass: rgba(23, 27, 33, 0.84);
+  --graph-link: rgba(255, 255, 255, 0.16);
+  --canvas-grid: rgba(255, 255, 255, 0.07);
+  --canvas-card-border: rgba(255, 255, 255, 0.12);
+  --scroll: rgba(255, 255, 255, 0.16);
+  --scroll-hover: rgba(255, 255, 255, 0.28);
+  --overlay: rgba(0, 0, 0, 0.56);
+  --slate-bg: rgba(255, 255, 255, 0.07);
+  --slate-tx: #cbd2dc;
+  --green-bg: rgba(52, 168, 115, 0.14);
+  --green-tx: #5ed09b;
+  --amber-bg: rgba(224, 180, 90, 0.14);
+  --amber-tx: #e7c06d;
+  --red-bg: rgba(236, 138, 117, 0.15);
+  --red-tx: #f29d8b;
+  --blue-bg: rgba(121, 189, 240, 0.14);
+  --blue-tx: #8cc8f5;
+  --focus: #34a873;
+  --focus-ring: #34a873;
+  --workspace-surface: #14181e;
+  --workspace-selection: rgba(52, 168, 115, 0.14);
+  --workspace-line: rgba(255, 255, 255, 0.08);
+  --workspace-ink: #171b21;
+  --workspace-paper: #eef1f5;
+  --tone-meet-soft: rgba(121, 189, 240, 0.12);
+  --tone-note-soft: rgba(52, 168, 115, 0.12);
+  --e-1: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.30);
+  --e-2: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.32), 0 10px 28px -14px rgba(0, 0, 0, 0.58);
+  --e-3: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.48), 0 24px 56px -16px rgba(0, 0, 0, 0.72);
+  --card-31-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 28px -14px rgba(0, 0, 0, 0.52);
+  --hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.30);
 }
 .look-mini[data-mini='dark'][data-look='paper'],
 :root[data-theme='dark'][data-look='paper'] {
@@ -954,4 +985,122 @@
 }
 :root[data-theme='dark'] {
   --g31-area-rest: #8b93a7;
+}
+
+/* Enterprise 2030 flagship elevation, hairline, and canonical Ironleaf tokens (Archival Alabaster Light &
+   Carbon Graphite Dark with Forest Emerald). All literal colours and shadow recipes live here so downstream
+   stylesheets remain strictly token-driven. */
+:root {
+  --e2030-surface-2: var(--bg-soft);
+  --e2030-accent-hover: color-mix(in oklab, var(--primary) 86%, black);
+  --e2030-card-shadow: 0 1px 2px rgba(20, 23, 28, 0.04), 0 8px 24px -10px rgba(20, 23, 28, 0.08);
+  --e2030-card-hover-shadow: 0 2px 6px rgba(20, 23, 28, 0.05), 0 12px 28px -12px rgba(20, 23, 28, 0.11);
+  --e2030-btn-shadow: 0 1px 1px rgba(20, 23, 28, 0.04);
+  --e2030-pri-shadow: 0 1px 2px rgba(20, 23, 28, 0.12);
+  --e2030-pri-hover-shadow: 0 4px 12px -4px rgba(31, 106, 72, 0.28), 0 1px 2px rgba(20, 23, 28, 0.10);
+  --e2030-seg-shadow: 0 1px 2px rgba(20, 23, 28, 0.07);
+  --e2030-popover-shadow: 0 4px 12px rgba(20, 23, 28, 0.07), 0 20px 44px -16px rgba(20, 23, 28, 0.16);
+}
+:root[data-theme='dark'] {
+  --e2030-surface-2: var(--bg-active);
+  --e2030-accent-hover: color-mix(in oklab, var(--primary) 88%, white);
+  --e2030-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 28px -14px rgba(0, 0, 0, 0.54);
+  --e2030-card-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 8px rgba(0, 0, 0, 0.36), 0 14px 32px -14px rgba(0, 0, 0, 0.64);
+  --e2030-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.26);
+  --e2030-pri-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --e2030-pri-hover-shadow: 0 4px 14px -4px rgba(52, 168, 115, 0.30), 0 1px 2px rgba(0, 0, 0, 0.40);
+  --e2030-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.34);
+  --e2030-popover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.48), 0 24px 56px -16px rgba(0, 0, 0, 0.72);
+}
+
+/* Ironleaf Light (Enterprise 2030 Archival Precision): Warm Archival Alabaster canvas, Calm Warm Stone rail,
+   Pure Crisp White elevated sheets, deep ink hierarchy, and Forest Emerald primary actions. Other explicit
+   palettes in Settings › Look › Colours remain intact when chosen. */
+.look-mini[data-mini='light'][data-look='ironleaf'],
+:root[data-theme='light'][data-look='ironleaf'][data-ironleaf-light='1'] {
+  --bg: #faf8f4;
+  --bg-side: #f2efe8;
+  --bg-soft: #f5f2ec;
+  --bg-raised: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: #ebe7df;
+  --bg-sunken: #eae6dd;
+  --bg-active: #e4dfd5;
+  --bg-code: #f2efe8;
+  --e2030-surface-2: #f5f2ec;
+  --border: rgba(20, 23, 28, 0.085);
+  --border-soft: rgba(20, 23, 28, 0.055);
+  --border-strong: rgba(20, 23, 28, 0.14);
+  --sel: rgba(31, 106, 72, 0.09);
+  --text: #2e3541;
+  --text-strong: #14171c;
+  --text-muted: #5c6573;
+  --text-faint: #67707e;
+  --text-ink: #14171c;
+  --text-caption: #5c6573;
+  --rail-ink: #14171c;
+  --rail-muted: #5c6573;
+  --rail-faint: #67707e;
+  --ink: #14171c;
+  --on-ink: #ffffff;
+  --primary: #1f6a48;
+  --on-primary: #ffffff;
+  --e2030-accent-hover: #175338;
+  --hero-1: #faf8f4;
+  --hero-2: #f2efe8;
+  --glass: rgba(250, 248, 244, 0.86);
+  --graph-link: rgba(20, 23, 28, 0.16);
+  --canvas-grid: rgba(20, 23, 28, 0.09);
+  --canvas-card-border: rgba(20, 23, 28, 0.12);
+  --scroll: rgba(20, 23, 28, 0.18);
+  --scroll-hover: rgba(20, 23, 28, 0.30);
+  --overlay: rgba(20, 23, 28, 0.24);
+  --slate-bg: rgba(20, 23, 28, 0.055);
+  --slate-tx: #3c4350;
+  --green-bg: rgba(31, 106, 72, 0.09);
+  --green-tx: #1b5c3f;
+  --amber-bg: rgba(176, 122, 14, 0.10);
+  --amber-tx: #8c5d09;
+  --red-bg: rgba(196, 71, 47, 0.10);
+  --red-tx: #a83724;
+  --blue-bg: rgba(43, 124, 184, 0.10);
+  --blue-tx: #1f5f91;
+  --focus: #1f6a48;
+  --focus-ring: #1f6a48;
+  --workspace-surface: #f5f2ec;
+  --workspace-selection: rgba(31, 106, 72, 0.09);
+  --workspace-line: rgba(20, 23, 28, 0.085);
+  --e-1: 0 1px 2px rgba(20, 23, 28, 0.04);
+  --e-2: 0 1px 2px rgba(20, 23, 28, 0.04), 0 8px 24px -10px rgba(20, 23, 28, 0.08);
+  --e-3: 0 4px 12px rgba(20, 23, 28, 0.07), 0 20px 44px -16px rgba(20, 23, 28, 0.16);
+  --card-31-shadow: 0 1px 2px rgba(20, 23, 28, 0.04), 0 8px 24px -10px rgba(20, 23, 28, 0.08);
+  --hero-shadow: 0 1px 2px rgba(20, 23, 28, 0.04);
+}
+
+/* Canonical Forest Emerald & Luminous Emerald accents for the default Ironleaf look. */
+:root[data-theme='light'][data-look='ironleaf'][data-accent='leaf'] {
+  --accent: #1f6a48;
+  --accent-strong: #175338;
+  --accent-text: #1b5c3f;
+  --accent-soft: rgba(31, 106, 72, 0.09);
+  --accent-softer: rgba(31, 106, 72, 0.05);
+  --accent-line: rgba(31, 106, 72, 0.28);
+  --selection: rgba(31, 106, 72, 0.16);
+  --on-accent: #ffffff;
+  --primary: #1f6a48;
+  --on-primary: #ffffff;
+  --e2030-accent-hover: #175338;
+}
+:root[data-theme='dark'][data-look='ironleaf'][data-accent='leaf'] {
+  --accent: #34a873;
+  --accent-strong: #3ebc82;
+  --accent-text: #56c993;
+  --accent-soft: rgba(52, 168, 115, 0.14);
+  --accent-softer: rgba(52, 168, 115, 0.08);
+  --accent-line: rgba(52, 168, 115, 0.34);
+  --selection: rgba(52, 168, 115, 0.24);
+  --on-accent: #051a10;
+  --primary: #34a873;
+  --on-primary: #051a10;
+  --e2030-accent-hover: #3ebc82;
 }

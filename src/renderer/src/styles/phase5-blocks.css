@@ -7,7 +7,7 @@
 /* ── 1. Block Handles & Drag-to-Reorder Gutter (blockHandles.ts) ────────────────────────────────── */
 
 .cm-nv-block-gutter {
-  min-inline-size: 1.5rem;
+  min-inline-size: 2.6rem;
   user-select: none;
 }
 
@@ -18,34 +18,46 @@
   padding: 0;
 }
 
+.cm-nv-block-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.cm-editor:hover .cm-nv-block-controls.is-active,
+.cm-nv-block-gutter .cm-gutterElement:hover .cm-nv-block-controls,
+.cm-nv-block-controls:hover,
+.cm-nv-block-controls:focus-within {
+  opacity: 1;
+}
+
+.cm-nv-block-add,
 .cm-nv-block-handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--r-1);
   background: transparent;
   color: var(--text-faint);
-  font-size: var(--fs-caption);
   line-height: 1;
-  letter-spacing: -0.08em;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.cm-nv-block-add {
+  cursor: pointer;
+}
+
+.cm-nv-block-handle {
   cursor: grab;
-  opacity: 0;
-  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
 }
 
-.cm-editor:hover .cm-nv-block-handle.is-active,
-.cm-nv-block-gutter .cm-gutterElement:hover .cm-nv-block-handle,
-.cm-nv-block-handle:hover,
-.cm-nv-block-handle:focus-visible,
-.cm-nv-block-handle.menu-open,
-.cm-nv-block-handle.is-dragging {
-  opacity: 1;
-}
-
+.cm-nv-block-add:hover,
 .cm-nv-block-handle:hover,
 .cm-nv-block-handle.menu-open {
   background: var(--bg-hover);
@@ -60,6 +72,7 @@
   color: var(--accent-text);
 }
 
+.cm-nv-block-add:focus-visible,
 .cm-nv-block-handle:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
@@ -71,6 +84,250 @@
 
 .cm-line.cm-nv-block-drop-after {
   border-block-end: 2px solid var(--accent);
+}
+
+/* ── 1b. Multi-Column Editor Presentation (<!-- columns:2 --> / <!-- columns:3 -->) ─────────────── */
+
+.cm-line.cm-nv-col-region {
+  border-inline-start: 2px solid color-mix(in oklab, var(--accent) 32%, var(--border));
+  padding-inline-start: var(--space-3);
+  background: color-mix(in oklab, var(--accent) 4%, transparent);
+}
+
+.cm-line.cm-nv-col-open {
+  border-block-start: 1px solid color-mix(in oklab, var(--accent) 28%, var(--border));
+  border-start-start-radius: var(--r-2);
+  border-start-end-radius: var(--r-2);
+  margin-block-start: var(--space-2);
+}
+
+.cm-line.cm-nv-col-sep {
+  border-block-start: 1px dashed color-mix(in oklab, var(--accent) 38%, var(--border));
+}
+
+.cm-line.cm-nv-col-close {
+  border-block-end: 1px solid color-mix(in oklab, var(--accent) 28%, var(--border));
+  border-end-start-radius: var(--r-2);
+  border-end-end-radius: var(--r-2);
+  margin-block-end: var(--space-2);
+}
+
+.nv-columns {
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--bg-soft) 55%, var(--bg));
+}
+
+.nv-column {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-soft);
+}
+
+/* ── 1c. Formulas 2.0 Progress Bar & Status Pill Badge Cell Renderers (Table.tsx) ───────────────── */
+
+.sv-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-inline-size: 5.5rem;
+}
+
+.sv-progress-track {
+  flex: 1 1 auto;
+  block-size: 0.45rem;
+  border-radius: var(--r-1);
+  background: var(--bg-soft);
+  border: 1px solid var(--border-soft);
+  overflow: hidden;
+}
+
+.sv-progress-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--r-1);
+  background: var(--accent);
+  transition: width 160ms ease;
+}
+
+.sv-progress-fill.is-done {
+  background: var(--tone-ok);
+}
+
+.sv-progress-fill.is-low {
+  background: var(--tone-due);
+}
+
+.sv-progress-label {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.sv-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-2);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sv-status-dot {
+  flex: none;
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.sv-status-badge.is-ok {
+  background: var(--green-bg);
+  color: var(--green-tx);
+}
+
+.sv-status-badge.is-info {
+  background: var(--blue-bg);
+  color: var(--blue-tx);
+}
+
+.sv-status-badge.is-warn {
+  background: var(--amber-bg);
+  color: var(--amber-tx);
+}
+
+.sv-status-badge.is-danger {
+  background: var(--red-bg);
+  color: var(--red-tx);
+}
+
+.sv-status-badge.is-neutral {
+  background: var(--slate-bg);
+  color: var(--slate-tx);
+}
+
+/* ── 1d. Research Notebook Live Voice & Interactive Mind Map Concept Pills ──────────────────────── */
+
+.nb-live-talk-wrap {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+.ila-talk-sources {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  font-size: var(--fs-caption);
+}
+
+.ila-talk-sources-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.ila-talk-source-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.ila-talk-turn-seed {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+}
+
+.nb-out.is-mindmap {
+  flex-wrap: wrap;
+}
+
+.nb-mm-qa {
+  flex: 1 0 100%;
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.nb-mm-toggle {
+  justify-self: start;
+}
+
+.nb-mm-panel {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+}
+
+.nb-mm-hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.nb-mm-pills {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.nb-mm-branch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.nb-mm-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.nb-mm-pill.is-branch {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.nb-mm-pill:hover:not(:disabled) {
+  background: var(--sel);
+  border-color: var(--border-strong);
+  color: var(--text-strong);
+}
+
+.nb-mm-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* ── 2. Nested Page-Tree Breadcrumbs & Subpages (PageBreadcrumbs.tsx) ───────────────────────────── */

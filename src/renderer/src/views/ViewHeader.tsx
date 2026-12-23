@@ -7,7 +7,7 @@
 // and never centred). With tabs off (Settings › Appearance › Interface) the bar is the top band of the window: it drags
 // the window, leaves room for the window's buttons, and brings back a hidden side.
 
-import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 import { openMenu, type MenuItem } from '../components/Menu';
 import { clearHeaderOverflow, layoutHeaderOverflow } from '../lib/headerOverflow';
@@ -19,7 +19,7 @@ import { pathParts } from '../../../shared/paths';
 import { splitRowPath } from '../../../shared/system-tables';
 import { splitBillRow } from '../../../shared/bills-table';
 import { isPrivatePath } from '../../../shared/private';
-import { openPrivate, revealInExplorer, titleOf } from '../state/actions';
+import { openPrivate, titleOf } from '../state/actions';
 import { rightShown, showSide, toggleSide, useFit } from '../state/fit';
 import { placeName } from '../state/tabSync';
 import { setWorkspace, useWorkspace } from '../state/layout';
@@ -28,7 +28,7 @@ import { useApp } from '../state/store';
 import { openPackActions } from '../state/chat';
 import { openModule } from '../state/modules';
 import { moduleOfTab } from '../state/module-tabs';
-import { openNewDoor } from '../state/noteTypes';
+import { openNotesFolder } from '../state/noteTypes';
 import * as W from '../state/workspace';
 
 /** The edges of the window a pane's header touches, when the header is the window's top band (tabs off). */
@@ -50,13 +50,16 @@ interface Props {
   /** The page shows its own title below (a note's inline title): the bar keeps the folders only, never the
    *  name twice (t7-note-window, 8 Nov 2026). */
   hideName?: boolean;
+  /** The page already draws a nested hierarchy breadcrumb directly underneath (PageBreadcrumbs): omit the
+   *  duplicate folder crumb path from the header bar so only one breadcrumb bar appears. */
+  hideCrumb?: boolean;
 }
 
 /** One step of a crumb's trail: a folder or a place, usually a button back to it ('…' stands for folders left out). */
 export interface CrumbStep {
   key: string;
   label: ReactNode;
-  onClick?: () => void;
+  onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
   title?: string;
 }
 
@@ -109,7 +112,7 @@ export function fitCrumb(bar: HTMLElement): void {
   if (over()) crumb.classList.add('is-tight');
 }
 
-export function ViewHeader({ tab, title, children, menu, crumb, hideName }: Props) {
+export function ViewHeader({ tab, title, children, menu, crumb, hideName, hideCrumb }: Props) {
   const canEdit = useApp(s => s.canEdit);
   const band = useContext(PageBand);
   const fit = useFit();
@@ -213,7 +216,7 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName }: Prop
   })();
   // A pack's crumb names where the page sits (Room / Part / Record), never the settings group it was
   // switched on in (3.2): Meetings reads "Meetings", its calendar "Meetings / Calendar".
-  const crumbNode = crumb ?? (info ? (
+  const crumbNode = hideCrumb ? null : (crumb ?? (info ? (
     <Crumbs
       trail={packDetail ? [{ key: 'pack', label: info.name, onClick: () => openModule(mod!) }] : []}
       here={<b className={packDetail?.slug ? 'crumb-proper' : undefined}>{packDetail?.words ?? info.name}</b>}
@@ -226,12 +229,19 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName }: Prop
           : {
               key: `${firstShown}-${i}`,
               label: f,
-              onClick: () => (isPrivatePath(folders[0]) ? openPrivate() : revealInExplorer(folders.slice(0, firstShown + (shownParts[0] === '…' ? i : i + 1)).join('/'))),
+              title: `Open ${f} in Notes (Ctrl+click for new tab)`,
+              onClick: (e) =>
+                isPrivatePath(folders[0])
+                  ? openPrivate()
+                  : openNotesFolder(
+                      folders.slice(0, firstShown + (shownParts[0] === '…' ? i : i + 1)).join('/'),
+                      e.ctrlKey || e.metaKey ? 'tab' : 'current',
+                    ),
             },
       )}
       here={!repeatsTitle && !hideName && <b>{name}</b>}
     />
-  ));
+  )));
   // In the former host app's window (one window, 9 Nov 2026: two searches and two account
   // circles on screen): Vault's header goes — back, forward, +, the centred search, the panel toggle and
   // the avatar live with the one strip, the one Search and the side bar foot. The page's own row (its
@@ -281,11 +291,8 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName }: Prop
         <button className="navbtn" title="Forward" aria-label="Forward" disabled={!tab.forward.length} onClick={() => setWorkspace((w) => W.navigate(w, tab.id, 1))}>
           <Icon name="forward" size={16} />
         </button>
-        <button className="navbtn" title="New" aria-label="New" onClick={(e) => openNewDoor(e.currentTarget)}>
-          <Icon name="plus" size={16} />
-        </button>
       </div>
-      <div className="crumb" title={tab.path}>
+      <div className="crumb" title={hideCrumb ? undefined : tab.path}>
         {crumbNode}
       </div>
       </div>

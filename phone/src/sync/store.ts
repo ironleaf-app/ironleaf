@@ -18,9 +18,10 @@ export interface Entry {
 }
 
 /** A change made on the phone, kept until the server has it. Each is applied to the latest version when it is sent,
- *  so a tick or a capture made offline lands on top of what the PCs did meanwhile. */
+ *  so a tick, edit, or capture made offline lands cleanly on top of the synced vault. */
 export type Op =
   | { kind: 'create'; key: string; at: number; path: string; bytes: Uint8Array; id?: string; nonces?: string[] }
+  | { kind: 'write'; key: string; at: number; path: string; text: string }
   | { kind: 'append'; key: string; at: number; path: string; lines: string[]; heading?: string }
   | { kind: 'tick'; key: string; at: number; path: string; line: number; text: string; done: boolean };
 

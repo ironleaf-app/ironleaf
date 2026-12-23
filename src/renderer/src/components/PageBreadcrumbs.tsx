@@ -7,8 +7,10 @@
 import { Fragment, useMemo } from 'react';
 import { buildPageAncestors, directChildPages, subpageFrontmatter } from '../../../shared/page-tree';
 import { isPrivatePath } from '../../../shared/private';
+import { whereOf } from '../lib/openRules';
 import * as A from '../state/actions';
 import { openEntity } from '../state/entityNav';
+import { openNotesFolder } from '../state/noteTypes';
 import { useApp } from '../state/store';
 import { Icon } from './Icon';
 
@@ -67,8 +69,8 @@ export function PageBreadcrumbs({ path, title, canEdit, alwaysShow = false }: Pa
                   <button
                     type="button"
                     className="p5-bc-crumb is-folder"
-                    title={`Open ${item.label} (Ctrl+click for new tab)`}
-                    onClick={(e) => openEntity({ kind: 'notebook', folder: item.folder ?? '', title: item.label }, { event: e })}
+                    title={`Open ${item.label} in Notes (Ctrl+click for new tab)`}
+                    onClick={(e) => openNotesFolder(item.folder ?? '', whereOf(e))}
                   >
                     <Icon name="folder" size={12} />
                     <span>{item.label}</span>

@@ -6,6 +6,15 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 5.1.0 — 2026-12-23
+
+- Enterprise 2030 visual overhaul: Warm Archival Paper light mode and neutral Carbon Graphite dark mode, compact architectural workspace headers, streamlined 240px sidebar, crisp tabular typography, and unified surface depth across every view.
+- Calmer, decluttered workspace: clean 7-item default sidebar (17 personal packs stay hidden on fresh installs until switched on), unified List / Tree / 4-column Split-Pane Binder inside Notes with drag-and-drop page ordering, one Share menu, one breadcrumb bar, and one unified Ctrl+K search and command bar.
+- Live Team Channels and presence: real-time encrypted channel sync over WebSockets, Online / Away / In a meeting presence dots, emoji reactions, message pins, inline edit and delete, 1:1 Direct Messages, selectable task destination, and live @Person and [[Note]] autocomplete.
+- Real two-host neural Audio Briefings and upgraded Research Notebooks: multi-speaker cloud podcast generation, automatic audio, image and scanned-PDF text ingestion, dynamic large-context reasoning, live voice Q&A over ticked sources, and interactive Mind Map concept Q&A.
+- Best-in-class PDF Pen Ink, Formulas 2.0 and Synced Audio: smooth tapered pressure ink with palm rejection, stylus eraser, Redo, one-click marked-up PDF export and Ink-to-Markdown; Formulas 2.0 (let, map, filter, relation math, progress bars and status pills); live karaoke line highlighting with waveform scrubbing; higher-detail offline world coastlines with zoom and pan; rich checklist Sticky Notes; and all 6 Automation triggers wired end to end.
+- Upgraded full-editing Phone Companion (paid Sync and Teams plans): full Markdown editor with one-tap checkboxes, rich formatting (bold, links, wikilinks, callouts, tables and synced images), live Team Channels with reactions, Web Push mention alerts, and matching Enterprise 2030 branding.
+
 ## 5.0.0 — 2026-12-23
 
 - One search finds everything across your workspace: notes, whiteboard cards, comment threads, people (even without their own note), accounting clients by entity or ABN, projects, meetings, tags, PDFs, scanned images and notebooks.

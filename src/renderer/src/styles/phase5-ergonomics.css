@@ -301,9 +301,9 @@
 .nv-map-stage {
   position: relative;
   inline-size: 100%;
+  max-inline-size: calc(32rem * 860 / 440);
+  margin-inline: auto;
   aspect-ratio: 860 / 440;
-  min-block-size: 20rem;
-  max-block-size: 32rem;
   background: var(--bg-side);
   border: 1px solid var(--border);
   border-radius: var(--r-4);
@@ -421,7 +421,7 @@
   min-inline-size: 1.25rem;
   block-size: 1.25rem;
   padding: 0 var(--space-1);
-  border-radius: var(--radius-xs);
+  border-radius: var(--r-1);
   background: var(--accent);
   color: var(--on-accent, var(--on-primary));
   font-size: var(--fs-xs);

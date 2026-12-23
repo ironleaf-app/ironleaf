@@ -8,6 +8,15 @@ import { phoneMeeting } from '../../src/shared/phone-meeting';
 import type { VaultTask } from '../../src/shared/tasks';
 import { Auth, signinConfig, type SigninConfig } from './auth';
 import {
+  HttpTeamChannelsClient,
+  TeamChannelsSession,
+  type ChannelsSnapshot,
+  type DecryptedChannelMessage,
+  type TeamChannelsApi,
+  type WebSocketLike,
+} from './channels';
+import { resolveVaultAssetPath, safeImageMime, toggleCheckboxAtLine } from './editor';
+import {
   dailyNoteFor,
   dueNow,
   isoToday,
@@ -19,6 +28,15 @@ import {
   type NoteRec,
   type PhoneRecordingItem,
 } from './model';
+import {
+  disableWebPush,
+  enableWebPush,
+  HttpPushClient,
+  isWebPushSupported,
+  type PushApi,
+  type PushRegistrationLike,
+  type StoredPushRecord,
+} from './push';
 import { fromUtf8, random, toHex, utf8 } from './sync/bytes';
 import { looksLikeRecovery, openWithPassphrase, openWithRecovery, parseEnvelope, VaultKeys, WrongKey } from './sync/crypto';
 import { PhoneSync, ReadOnlyVaultError, type SyncKeys } from './sync/engine';
@@ -38,9 +56,19 @@ import {
   type TeamRing,
 } from './sync/team-keys';
 
-export type Phase = 'loading' | 'no-config' | 'signin' | 'pick' | 'join' | 'locked' | 'open';
+export type Phase = 'loading' | 'no-config' | 'signin' | 'upgrade' | 'pick' | 'join' | 'locked' | 'open';
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'signed-out' | 'problem';
 export type TeamRole = 'owner' | 'admin' | 'member' | 'viewer';
+
+export interface PushSnapshot {
+  checked: boolean;
+  available: boolean;
+  publicKey: string | null;
+  enabled: boolean;
+  busy: boolean;
+  supported: boolean;
+  error: string;
+}
 
 export interface VaultChoice {
   id: string;
@@ -115,6 +143,11 @@ export interface ControllerDeps {
   auth?: Pick<Auth, 'signedIn' | 'email' | 'signIn' | 'complete' | 'token' | 'refused' | 'signOut'> | null;
   api?: SyncApi;
   teams?: TeamVaultClient;
+  channels?: TeamChannelsApi;
+  push?: PushApi;
+  wsFactory?: (url: string) => WebSocketLike;
+  pushRegistration?: () => Promise<PushRegistrationLike | null>;
+  requestNotificationPermission?: () => Promise<NotificationPermission>;
   kv?: ControllerKv;
   storeFactory?: (vaultId: string, vaultKey: Uint8Array) => Promise<PhoneStore>;
   online?: () => boolean;
@@ -139,12 +172,27 @@ export interface Snapshot {
   due: VaultTask[];
   meetings: MeetingRec[];
   recordings: PhoneRecordingItem[];
+  channels: ChannelsSnapshot;
+  channelsUnread: number;
+  push: PushSnapshot;
   waiting: number;
   lastSync: number;
   online: boolean;
   /** 0..1 while the passphrase is being checked (scrypt is slow on purpose). */
   unlocking: number | null;
 }
+
+const EMPTY_CHANNELS: ChannelsSnapshot = {
+  channels: [],
+  activeChannelId: null,
+  messagesByChannel: {},
+  hasMoreByChannel: {},
+  wsState: 'disconnected',
+  onlineCount: 0,
+  offlineCache: false,
+  loading: false,
+  error: '',
+};
 
 const DEVICE_NAME = 'Phone';
 export const PHONE_RECORDINGS_FOLDER = 'Phone recordings';
@@ -226,11 +274,17 @@ export class Controller {
   readonly auth: Pick<Auth, 'signedIn' | 'email' | 'signIn' | 'complete' | 'token' | 'refused' | 'signOut'> | null;
   private api: SyncApi | null = null;
   private teams: TeamVaultClient | null = null;
+  private channelsApi: TeamChannelsApi | null = null;
+  private pushApi: PushApi | null = null;
+  private readonly wsFactory?: (url: string) => WebSocketLike;
+  private readonly pushRegistration?: () => Promise<PushRegistrationLike | null>;
+  private readonly requestNotificationPermission?: () => Promise<NotificationPermission>;
   private readonly kv: ControllerKv;
   private readonly storeFactory: (vaultId: string, vaultKey: Uint8Array) => Promise<PhoneStore>;
   private readonly isOnlineFn: () => boolean;
   private readonly nowFn: () => number;
   sync: PhoneSync | null = null;
+  channelSession: TeamChannelsSession | null = null;
   private setup: Setup | null = null;
   private activeEpoch: number | undefined = undefined;
   private listeners = new Set<() => void>();
@@ -256,6 +310,17 @@ export class Controller {
     due: [],
     meetings: [],
     recordings: [],
+    channels: EMPTY_CHANNELS,
+    channelsUnread: 0,
+    push: {
+      checked: false,
+      available: false,
+      publicKey: null,
+      enabled: false,
+      busy: false,
+      supported: isWebPushSupported(),
+      error: '',
+    },
     waiting: 0,
     lastSync: 0,
     online: typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -267,11 +332,19 @@ export class Controller {
     this.auth = deps.auth !== undefined ? deps.auth : this.cfg ? new Auth(this.cfg) : null;
     this.api = deps.api ?? null;
     this.teams = deps.teams ?? null;
+    this.channelsApi = deps.channels ?? null;
+    this.pushApi = deps.push ?? null;
+    this.wsFactory = deps.wsFactory;
+    this.pushRegistration = deps.pushRegistration;
+    this.requestNotificationPermission = deps.requestNotificationPermission;
     this.kv = deps.kv ?? defaultKv;
     this.storeFactory = deps.storeFactory ?? (async (vaultId, vk) => new SealedStore(await cacheKey(vk), vaultId));
     this.isOnlineFn = deps.online ?? (() => (typeof navigator === 'undefined' ? true : navigator.onLine));
     this.nowFn = deps.now ?? (() => Date.now());
     this.s.online = this.isOnlineFn();
+    if (deps.pushRegistration) {
+      this.s.push = { ...this.s.push, supported: true };
+    }
   }
 
   subscribe(fn: () => void): () => void {
@@ -304,6 +377,12 @@ export class Controller {
     if (!this.teams && this.cfg && this.auth) {
       this.teams = new HttpTeamVaultClient(this.cfg.api, () => this.auth!.token(), this.makeFetch());
     }
+    if (!this.channelsApi && this.cfg && this.auth) {
+      this.channelsApi = new HttpTeamChannelsClient(this.cfg.api, () => this.auth!.token(), this.makeFetch());
+    }
+    if (!this.pushApi && this.cfg && this.auth) {
+      this.pushApi = new HttpPushClient(this.cfg.api, () => this.auth!.token(), this.makeFetch());
+    }
   }
 
   /** Ensures this phone has an account-level device registration with an X25519 key pair for Team Spaces. */
@@ -335,8 +414,15 @@ export class Controller {
   async start(): Promise<void> {
     if (!this.cfg && !this.api) return this.set({ phase: 'no-config' });
     if (typeof window !== 'undefined') {
-      window.addEventListener('online', () => (this.set({ online: true }), this.kick(0)));
-      window.addEventListener('offline', () => this.set({ online: false, status: 'offline' }));
+      window.addEventListener('online', () => {
+        this.set({ online: true });
+        this.kick(0);
+        this.channelSession?.onOnline();
+      });
+      window.addEventListener('offline', () => {
+        this.set({ online: false, status: 'offline' });
+        this.channelSession?.onOffline();
+      });
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && this.kick(0));
@@ -576,7 +662,13 @@ export class Controller {
       });
     } catch (err) {
       if (err instanceof SyncHttpError && err.status === 401) return this.set({ phase: 'signin', problem: 'Your sign-in has run out. Sign in again.' });
-      if (err instanceof SyncHttpError && (err.status === 402 || err.status === 403)) return this.set({ phase: 'pick', choices: [], problem: 'Phone sync comes with a paid Ironleaf plan (Standard, Plus, Pro or Teams). On the free plan, use free home Wi-Fi capture from your PC instead.' });
+      if (err instanceof SyncHttpError && (err.status === 402 || err.status === 403)) {
+        return this.set({
+          phase: 'upgrade',
+          choices: [],
+          problem: 'Ironleaf Phone requires a paid sync plan (Standard, Plus, Pro, or Teams). On the free plan, use free local home Wi-Fi capture from your PC.',
+        });
+      }
       this.set({ phase: 'pick', choices: [], problem: 'Ironleaf couldn’t be reached. Check the phone’s connection, then try again.' });
     }
   }
@@ -611,6 +703,7 @@ export class Controller {
       return;
     }
     clearInterval(this.timer);
+    this.stopChannels();
     this.sync = null;
     this.set({ phase: 'join', choice: c, problem: '' });
   }
@@ -788,6 +881,7 @@ export class Controller {
       changed: () => this.refreshSoon(),
     });
     await this.sync.load();
+    this.startChannels(choice, keys);
     const choices = this.s.choices.some((c) => c.id === choice.id) ? this.s.choices.map((c) => (c.id === choice.id ? choice : c)) : [...this.s.choices, choice];
     this.set({
       phase: 'open',
@@ -800,6 +894,7 @@ export class Controller {
       notice: readOnly ? 'View-only team space. You can read notes and search offline.' : '',
     });
     await this.refresh();
+    void this.checkPushAvailability();
     clearInterval(this.timer);
     if (typeof document !== 'undefined') {
       this.timer = setInterval(() => document.visibilityState === 'visible' && this.kick(0), 60_000);
@@ -807,9 +902,45 @@ export class Controller {
     this.kick(0);
   }
 
+  private stopChannels() {
+    if (this.channelSession) {
+      this.channelSession.close();
+      this.channelSession = null;
+    }
+    if (this.s.channels !== EMPTY_CHANNELS || this.s.channelsUnread !== 0) {
+      this.set({ channels: EMPTY_CHANNELS, channelsUnread: 0 });
+    }
+  }
+
+  private startChannels(choice: VaultChoice, keys: SyncKeys) {
+    this.stopChannels();
+    this.ensureClients();
+    if (choice.kind !== 'team' || !choice.team || !(keys instanceof TeamKeyRing) || !this.channelsApi) return;
+    const apiBase = this.cfg?.api ?? 'https://ironleaf.invalid/api/v1';
+    const session = new TeamChannelsSession({
+      teamId: choice.team.id,
+      vaultId: choice.id,
+      apiBase,
+      api: this.channelsApi,
+      keys,
+      kv: this.kv,
+      readOnly: () => this.s.readOnly,
+      online: this.isOnlineFn,
+      wsFactory: this.wsFactory,
+      onChange: () => {
+        if (this.channelSession !== session) return;
+        const unread = session.state.channels.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+        this.set({ channels: session.state, channelsUnread: unread });
+      },
+    });
+    this.channelSession = session;
+    void session.start();
+  }
+
   /** Lock this phone: the vault key forgotten here until the passphrase is typed again. */
   async lock(): Promise<void> {
     clearInterval(this.timer);
+    this.stopChannels();
     if (this.setup) {
       await this.kv.dropWrapped(`vault-key:${this.setup.vaultId}`);
       await this.kv.dropWrapped(`team-ring:${this.setup.vaultId}`);
@@ -824,6 +955,8 @@ export class Controller {
       due: [],
       meetings: [],
       recordings: [],
+      channels: EMPTY_CHANNELS,
+      channelsUnread: 0,
       waiting: 0,
     });
   }
@@ -831,6 +964,7 @@ export class Controller {
   /** Everything this phone kept, removed (the notes stay on the PCs and the server). */
   async forget(): Promise<void> {
     clearInterval(this.timer);
+    this.stopChannels();
     const setup = this.setup;
     if (setup && this.api && !this.s.readOnly) {
       await this.api.removeDevice(setup.vaultId, setup.deviceId).catch(() => {});
@@ -903,6 +1037,19 @@ export class Controller {
       const r = await this.sync.sync();
       this.set({ status: 'idle', lastSync: this.nowFn(), waiting: r.waiting, ...(r.dropped.length ? { notice: r.dropped[0] } : {}) });
     } catch (err) {
+      if (
+        err instanceof SyncHttpError &&
+        (err.status === 402 || (err.status === 403 && err.code !== 'viewer_read_only' && err.code !== 'seats_exceeded'))
+      ) {
+        this.stopChannels();
+        this.set({
+          phase: 'upgrade',
+          status: 'problem',
+          problem: 'Ironleaf Phone requires an active paid sync plan (Standard, Plus, Pro, or Teams).',
+          waiting: this.sync?.pending() ?? 0,
+        });
+        return;
+      }
       const signedOut = err instanceof SyncHttpError && err.status === 401;
       const offline = !(err instanceof SyncHttpError) || err.status >= 500;
       this.set({
@@ -928,6 +1075,159 @@ export class Controller {
     await this.sync!.tick(t.path, t.line, t.text, done);
     await this.refresh();
     this.kick();
+  }
+
+  /** Saves full edited Markdown content of a note back through the E2EE sync engine. */
+  async saveNote(path: string, text: string): Promise<void> {
+    this.assertWritable();
+    await this.sync!.write(path, text);
+    await this.refresh();
+    this.kick();
+  }
+
+  /** Toggles a checkbox directly from Read Mode (1 tap) and queues/syncs via E2EE. */
+  async toggleNoteCheckbox(path: string, line: number, text: string, done: boolean): Promise<void> {
+    this.assertWritable();
+    if (text.trim()) {
+      await this.sync!.tick(path, line, text, done);
+    } else {
+      const raw = await this.sync!.text(path, false);
+      if (raw === null) return;
+      const toggled = toggleCheckboxAtLine(raw, line);
+      if (!toggled) return;
+      await this.sync!.write(path, toggled.text);
+    }
+    await this.refresh();
+    this.kick();
+  }
+
+  /** Resolves a local synced image asset inside the active vault (cached first; optional on-demand encrypted download). */
+  async resolveVaultImage(
+    notePath: string,
+    ref: string,
+    fetchIfMissing: boolean,
+  ): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string; path: string } | null> {
+    if (!this.sync) return null;
+    const resolved = resolveVaultAssetPath(notePath, ref, this.sync.files());
+    if (!resolved) return null;
+    const mime = safeImageMime(resolved);
+    if (!mime) return null;
+    const raw = await this.sync.read(resolved, fetchIfMissing).catch(() => null);
+    if (!raw || !raw.length) return null;
+    const owned = raw.buffer instanceof ArrayBuffer && raw.byteOffset === 0 && raw.byteLength === raw.buffer.byteLength
+      ? (raw as Uint8Array<ArrayBuffer>)
+      : new Uint8Array(raw);
+    return { bytes: owned, mime, path: resolved };
+  }
+
+  // ---- Encrypted Team Channels ------------------------------------------------------------------------------------
+
+  async openChannel(channelId: string | null): Promise<void> {
+    await this.channelSession?.openChannel(channelId);
+  }
+
+  async refreshChannels(): Promise<void> {
+    await this.channelSession?.refreshChannels();
+  }
+
+  async loadMoreChannelMessages(channelId: string): Promise<void> {
+    const msgs = this.channelSession?.state.messagesByChannel[channelId];
+    if (!msgs || !msgs.length) return;
+    await this.channelSession?.loadMessages(channelId, { before: msgs[0]!.id });
+  }
+
+  async sendChannelMessage(channelId: string, body: string, parentId?: number | null): Promise<DecryptedChannelMessage> {
+    this.assertWritable();
+    if (!this.channelSession) throw new Error('Open a Team Space to message in channels.');
+    return this.channelSession.sendMessage(channelId, body, parentId);
+  }
+
+  async toggleChannelReaction(channelId: string, msgId: number, emoji: string): Promise<void> {
+    this.assertWritable();
+    if (!this.channelSession) return;
+    await this.channelSession.toggleReaction(channelId, msgId, emoji);
+  }
+
+  // ---- Web Push Alerts (Paid Only) --------------------------------------------------------------------------------
+
+  async checkPushAvailability(): Promise<void> {
+    this.ensureClients();
+    if (!this.pushApi || !this.isOnlineFn()) return;
+    try {
+      const publicKey = await this.pushApi.getPublicKey();
+      const stored = await this.kv.rawGet<StoredPushRecord>('push-subscription');
+      let browserSubscribed = !!stored?.id;
+      if (this.pushRegistration) {
+        const reg = await this.pushRegistration().catch(() => null);
+        const sub = await reg?.pushManager.getSubscription().catch(() => null);
+        browserSubscribed = !!sub && !!stored?.id;
+      } else if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration('./').catch(() => undefined);
+        const sub = await reg?.pushManager?.getSubscription().catch(() => null);
+        if (sub && stored?.id) browserSubscribed = true;
+        else if (!sub) browserSubscribed = false;
+      }
+      this.set({
+        push: {
+          ...this.s.push,
+          checked: true,
+          available: !!publicKey,
+          publicKey,
+          enabled: !!publicKey && browserSubscribed,
+          error: '',
+        },
+      });
+    } catch {
+      this.set({
+        push: { ...this.s.push, checked: true, available: false, publicKey: null, enabled: false },
+      });
+    }
+  }
+
+  async setPushEnabled(enable: boolean): Promise<boolean> {
+    this.ensureClients();
+    if (!this.pushApi) return false;
+    const publicKey = this.s.push.publicKey;
+    if (enable && !publicKey) return false;
+    this.set({ push: { ...this.s.push, busy: true, error: '' } });
+    try {
+      if (enable) {
+        const record = await enableWebPush({
+          publicKey: publicKey!,
+          api: this.pushApi,
+          ...(this.s.accountDeviceId ? { deviceId: this.s.accountDeviceId } : {}),
+          ...(this.pushRegistration
+            ? {
+                getRegistration: async () => {
+                  const r = await this.pushRegistration!();
+                  if (!r) throw new Error('Service worker registration unavailable.');
+                  return r;
+                },
+              }
+            : {}),
+          ...(this.requestNotificationPermission ? { requestPermission: this.requestNotificationPermission } : {}),
+        });
+        await this.kv.rawPut('push-subscription', record);
+        this.set({ push: { ...this.s.push, busy: false, enabled: true, error: '' } });
+        this.say('Push alerts enabled for @mentions.');
+        return true;
+      }
+      const stored = await this.kv.rawGet<StoredPushRecord>('push-subscription');
+      await disableWebPush({
+        api: this.pushApi,
+        storedId: stored?.id ?? null,
+        ...(this.pushRegistration ? { getRegistration: this.pushRegistration } : {}),
+      });
+      await this.kv.rawPut('push-subscription', null);
+      this.set({ push: { ...this.s.push, busy: false, enabled: false, error: '' } });
+      this.say('Push alerts turned off on this phone.');
+      return false;
+    } catch (err) {
+      this.set({
+        push: { ...this.s.push, busy: false, error: (err as Error).message },
+      });
+      return this.s.push.enabled;
+    }
   }
 
   async append(path: string, lines: string[], heading?: string): Promise<void> {
@@ -1000,6 +1300,8 @@ export class Controller {
     clearInterval(this.timer);
     clearTimeout(this.kickTimer);
     clearTimeout(this.refreshTimer);
+    this.channelSession?.close();
+    this.channelSession = null;
   }
 }
 

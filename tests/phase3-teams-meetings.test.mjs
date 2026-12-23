@@ -154,41 +154,59 @@ test('Pillar 1: TeamChannelsService supports offline Markdown logs, E2EE Cloud s
     ].join('\n'),
   );
 
-  // Set up team ring & rotated ring + fake Cloud API storing only ciphertext
+  // Set up team ring & rotated ring + fake Cloud API enforcing strict ironleaf-cloud wire contract
   const { ring: ring1 } = M.newTeamVault('vault-team-1', 'Practice');
   const ring2 = M.rotateRing(ring1);
-  const cloudChannels = [{ id: 'ch-general', slug: 'general', name: 'general', topic: 'Practice team chat' }];
+  const cloudChannels = [{ id: 'ch-general', slug: 'general', name: 'general', topic: 'Practice team chat', unreadCount: 0, lastReadId: 0, lastMessageId: 0 }];
   const cloudMessages = new Map([['ch-general', []]]);
+  let nextCloudMsgId = 100;
+  let lastReadCursor = null;
   let activeRing = ring1;
+  const ALLOWED_POST_KEYS = new Set(['nonce', 'ciphertext', 'keyEpoch', 'parentId', 'senderDeviceId', 'hasMentions']);
 
   const fakeCloud = {
     listChannels: async () => cloudChannels,
     createChannel: async (_teamId, body) => {
-      const ch = { id: `ch-${body.slug}`, slug: body.slug, name: body.name, topic: body.topic };
+      const ch = { id: `ch-${body.slug}`, slug: body.slug, name: body.name, topic: body.topic, unreadCount: 0, lastReadId: 0, lastMessageId: 0 };
       cloudChannels.push(ch);
       cloudMessages.set(ch.id, []);
       return ch;
     },
     listMessages: async (_teamId, channelId) => cloudMessages.get(channelId) ?? [],
-    postMessage: async (_teamId, channelId, body) => {
+    postMessage: async (teamId, channelId, body) => {
+      // Strictly verify zero forbidden keys per ironleaf-cloud PostMessageBody = z.strictObject
+      for (const key of Object.keys(body)) {
+        assert.ok(ALLOWED_POST_KEYS.has(key), `unexpected cloud postMessage key: ${key}`);
+      }
+      assert.ok(typeof body.nonce === 'string' && body.nonce.length >= 8, 'nonce present');
+      assert.ok(typeof body.ciphertext === 'string' && body.ciphertext.length > 0, 'ciphertext present');
+      const id = ++nextCloudMsgId;
       const row = {
-        id: body.id,
+        id,
         channelId,
+        teamId,
         parentId: body.parentId ?? null,
-        authorId: 'acc-ana',
-        authorName: 'Ana',
-        body: body.body ?? null,
-        ciphertext: body.ciphertext ?? null,
-        epoch: body.epoch ?? null,
-        createdAt: 1_760_000_000_000 + (cloudMessages.get(channelId)?.length ?? 0) * 1000,
-        kind: body.kind,
+        senderAccountId: 'acc-ana',
+        senderDeviceId: body.senderDeviceId ?? null,
+        sender: { accountId: 'acc-ana', name: 'Ana', email: 'ana@practice.example' },
+        keyEpoch: body.keyEpoch ?? 1,
+        nonce: body.nonce,
+        ciphertext: body.ciphertext,
+        hasMentions: Boolean(body.hasMentions),
+        replyCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        createdAt: new Date(1_760_000_000_000 + id * 1000).toISOString(),
       };
       const list = cloudMessages.get(channelId) ?? [];
       list.push(row);
       cloudMessages.set(channelId, list);
       return row;
     },
-    markRead: async () => {},
+    markRead: async (_teamId, _channelId, lastReadId) => {
+      assert.ok(Number.isSafeInteger(lastReadId) && lastReadId >= 0, 'lastReadId must be a non-negative integer');
+      lastReadCursor = lastReadId;
+    },
   };
 
   const service = new M.TeamChannelsService({
@@ -211,12 +229,14 @@ test('Pillar 1: TeamChannelsService supports offline Markdown logs, E2EE Cloud s
     body: 'Review [[Clients/Harbour]] before Friday #bas @Ben',
   });
   assert.equal(sent.encrypted, true);
+  assert.equal(sent.id, '101');
 
-  // Verify the Cloud server NEVER saw plaintext!
+  // Verify the Cloud server NEVER saw plaintext and received exact strict schema fields!
   const storedOnCloud = cloudMessages.get('ch-general')[0];
-  assert.equal(storedOnCloud.body, null);
-  assert.ok(storedOnCloud.ciphertext && !storedOnCloud.ciphertext.includes('Harbour'));
-  assert.equal(storedOnCloud.epoch, 1);
+  assert.equal('body' in storedOnCloud, false);
+  assert.ok(storedOnCloud.nonce && storedOnCloud.ciphertext && !storedOnCloud.ciphertext.includes('Harbour'));
+  assert.equal(storedOnCloud.keyEpoch, 1);
+  assert.equal(storedOnCloud.hasMentions, true);
 
   // Rotate to epoch 2 and verify old epoch-1 messages still decrypt cleanly!
   activeRing = ring2;
@@ -226,7 +246,12 @@ test('Pillar 1: TeamChannelsService supports offline Markdown logs, E2EE Cloud s
     parentId: sent.id,
     body: 'Confirmed, ready to lodge.',
   });
-  assert.equal(cloudMessages.get('ch-general')[1].epoch, 2);
+  assert.equal(cloudMessages.get('ch-general')[1].keyEpoch, 2);
+  assert.equal(cloudMessages.get('ch-general')[1].parentId, 101);
+  assert.equal(cloudMessages.get('ch-general')[1].hasMentions, false);
+
+  await service.markRead('ch-general', 'team-acme');
+  assert.equal(lastReadCursor, 102);
 
   const fetched = await service.listMessages('ch-general', { teamId: 'team-acme' });
   assert.equal(fetched.length, 2);
@@ -728,7 +753,7 @@ test('Static wiring: all 4 pillars are cleanly wired in TeamPage, NoticeBell, Ca
   assert.ok(clientPanel.includes('Save Outlook draft') && clientPanel.includes('window.nv.connect'));
 
   const appTs = read('src/main/app.ts');
-  assert.ok(appTs.includes('registerTeamChannelsIpc(handle, teamChannels)'));
+  assert.ok(appTs.includes('registerTeamChannelsIpc(handle, channelService'));
   assert.ok(appTs.includes('registerNotificationsIpc(handle, notificationCenter'));
   assert.ok(appTs.includes("handle('connect:mail-draft'"));
 

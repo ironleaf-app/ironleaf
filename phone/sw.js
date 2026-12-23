@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Ironleaf Phone PWA service worker: caches static application shell assets only.
+// Ironleaf Phone PWA service worker: caches static application shell assets only and handles Web Push alerts.
 // Security invariant: NEVER caches decrypted vault data, NEVER caches /api/ requests, NEVER caches auth/OIDC callbacks,
 // and NEVER stores private or no-store responses in the Cache API. Encrypted vault content lives solely in IndexedDB
 // wrapped under the vault key (phone/src/sync/idb.ts).
 
-const CACHE_NAME = 'ironleaf-phone-shell-v1';
+const CACHE_NAME = 'ironleaf-phone-shell-v2';
 const SHELL_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 const STATIC_ASSET_RE = /\.(?:html|js|mjs|css|svg|png|webp|ico|webmanifest|woff2?)$/i;
 
@@ -41,6 +41,44 @@ function isCacheableShellResponse(response) {
   const ct = (response.headers.get('content-type') || '').toLowerCase();
   if (ct.includes('application/octet-stream') || ct.includes('application/json')) return false;
   return true;
+}
+
+/** Parses an incoming Web Push JSON payload into safe Notification options. */
+function parsePushPayload(rawText) {
+  let data = {};
+  if (typeof rawText === 'string' && rawText.trim()) {
+    try {
+      const parsed = JSON.parse(rawText);
+      if (parsed && typeof parsed === 'object') data = parsed;
+    } catch {
+      data = { preview: rawText.trim().slice(0, 200) };
+    }
+  }
+  const title = typeof data.title === 'string' && data.title.trim() ? data.title.trim().slice(0, 120) : 'Ironleaf';
+  const body =
+    typeof data.preview === 'string' && data.preview.trim()
+      ? data.preview.trim().slice(0, 240)
+      : 'You have a new mention or team alert.';
+  const kind = typeof data.kind === 'string' ? data.kind : 'notification';
+  const teamId = typeof data.teamId === 'string' ? data.teamId : null;
+  const entityUri = typeof data.entityUri === 'string' ? data.entityUri : '';
+  const tag = typeof data.id === 'string' && data.id ? `ironleaf-${data.id}` : `ironleaf-${kind}`;
+  return {
+    title,
+    options: {
+      body,
+      icon: './icon.svg',
+      badge: './icon.svg',
+      tag,
+      renotify: false,
+      data: {
+        url: './',
+        kind,
+        teamId,
+        entityUri,
+      },
+    },
+  };
 }
 
 if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') {
@@ -94,6 +132,41 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
           .catch(() => cached);
         return cached || fetched;
       }),
+    );
+  });
+
+  self.addEventListener('push', (event) => {
+    let rawText = '';
+    try {
+      rawText = event.data ? event.data.text() : '';
+    } catch {
+      rawText = '';
+    }
+    const { title, options } = parsePushPayload(rawText);
+    event.waitUntil(self.registration.showNotification(title, options));
+  });
+
+  self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const noteData = (event.notification && event.notification.data) || {};
+    const targetUrl = typeof noteData.url === 'string' && noteData.url.startsWith('./') ? noteData.url : './';
+    event.waitUntil(
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((clientList) => {
+          for (const client of clientList) {
+            if ('focus' in client) {
+              try {
+                client.postMessage({ type: 'ironleaf:notification-click', data: noteData });
+              } catch {}
+              return client.focus();
+            }
+          }
+          if (self.clients.openWindow) {
+            return self.clients.openWindow(targetUrl);
+          }
+          return undefined;
+        }),
     );
   });
 }

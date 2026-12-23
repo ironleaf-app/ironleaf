@@ -596,6 +596,7 @@ export async function startRecording(note: string): Promise<void> {
     const began = new Date();
     const job = await window.nv.recorder.begin({ id, vault: getState().vault?.path, note, title: about.title, date: about.date, began: began.toISOString(), mime: media.mimeType || mime, ext, sources: pc ? 'mic+pc' : 'mic', elapsedMs: 0, phase: 'recording', pieces: [], ...(pc ? { stereo: true } : {}) });
     begun = true;
+    void window.nv.teamChannels?.setPresence?.({ status: 'active', activeRoom: 'meeting' }).catch(() => undefined);
     jobs.set(id, { ...job, working: false, interrupted: false, canRetry: false });
     // The voices start listening too (their failure never stops the recording: the transcript stays as today).
     liveTurns.set(id, []);
@@ -1718,6 +1719,11 @@ async function writeUp(id: string, canTranscribe: boolean): Promise<void> {
   if (canRetry) await window.nv.recorder.update(id, { phase, words, attachment: trashed ? null : rel, trashed }).catch(() => undefined);
   // Written up in full: its folder on this PC isn't needed any more (the recording is among the notes).
   else await window.nv.recorder.discard(id).catch(() => undefined);
+  // Notify the main-process Automations engine (`meeting-ended`) once the write-up has landed in the note.
+  if (phase === 'done') {
+    void window.nv.recorder.meetingEnded?.(j.note, notes?.summary).catch(() => undefined);
+  }
+  void window.nv.teamChannels?.setPresence?.({ status: 'online', activeRoom: null }).catch(() => undefined);
   // Its note out of sight (the person moved on): said in the corner too, with the way back.
   if (!hasPanel(j.note)) toast(words, { label: 'Open', run: () => A.openPath(j!.note, { where: 'current' }) }, 9000);
 }

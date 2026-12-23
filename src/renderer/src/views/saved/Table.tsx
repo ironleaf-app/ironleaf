@@ -152,7 +152,18 @@ export function TableLayout({ def, rows, known, props, canEdit, change, write, e
           </td>
         ) : (
           <td key={key}>
-            <Cell row={r} field={key} label={label(key)} kind={kindFor(key, known, valueOf(r, key))} canEdit={canEdit && !isField(key)} editing={editing?.path === r.path && editing.key === key} setEditing={(on) => setEditing(on ? { path: r.path, key } : null)} write={write} suggest={editing?.path === r.path && editing.key === key ? () => usedValues(rows, key) : undefined} />
+            <Cell
+              row={r}
+              field={key}
+              label={label(key)}
+              kind={kindFor(key, known, valueOf(r, key))}
+              canEdit={canEdit && !isField(key)}
+              editing={editing?.path === r.path && editing.key === key}
+              setEditing={(on) => setEditing(on ? { path: r.path, key } : null)}
+              write={write}
+              suggest={editing?.path === r.path && editing.key === key ? () => usedValues(rows, key) : undefined}
+              formulaExpr={isFormulaKey(key) ? def.formulas[formulaName(key)] : undefined}
+            />
           </td>
         ),
       )}
@@ -295,7 +306,116 @@ function usedValues(rows: ViewRow[], field: string): string[] {
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 50).map(([w]) => w);
 }
 
-export function Cell({ row, field, label: heading, kind, canEdit, editing, setEditing, write, suggest }: { row: ViewRow; field: string; label: string; kind: PropKind; canEdit: boolean; editing: boolean; setEditing(on: boolean): void; write: WriteProp; suggest?(): string[] }) {
+export type StatusPillTone = 'ok' | 'info' | 'warn' | 'danger' | 'neutral';
+
+const PROGRESS_FIELD_RE = /(?:progress|completion|complete|percent|pct|%)/i;
+const PROGRESS_FORMULA_RE = /\bpercent\s*\(/i;
+const STATUS_FIELD_RE = /^(?:formula\.)?(?:status|stage|state|priority|health|phase|outcome|result)$/i;
+
+const STATUS_TONES: Record<string, StatusPillTone> = {
+  done: 'ok',
+  complete: 'ok',
+  completed: 'ok',
+  approved: 'ok',
+  active: 'ok',
+  paid: 'ok',
+  shipped: 'ok',
+  resolved: 'ok',
+  passed: 'ok',
+  ready: 'ok',
+  'on track': 'ok',
+  'in progress': 'info',
+  doing: 'info',
+  review: 'info',
+  'in review': 'info',
+  working: 'info',
+  open: 'info',
+  planned: 'info',
+  scheduled: 'info',
+  waiting: 'warn',
+  pending: 'warn',
+  'on hold': 'warn',
+  paused: 'warn',
+  draft: 'warn',
+  'due soon': 'warn',
+  todo: 'warn',
+  'to do': 'warn',
+  backlog: 'warn',
+  medium: 'warn',
+  blocked: 'danger',
+  overdue: 'danger',
+  late: 'danger',
+  failed: 'danger',
+  urgent: 'danger',
+  cancelled: 'danger',
+  canceled: 'danger',
+  rejected: 'danger',
+  high: 'danger',
+  'at risk': 'danger',
+  low: 'neutral',
+  archived: 'neutral',
+  closed: 'neutral',
+};
+
+/** Detects a `0..100%` progress cell from a percentage string (`"75%"`) or numeric progress/percent formula value. */
+export function detectProgressCell(value: unknown, field: string, formulaExpr?: string): number | null {
+  if (typeof value === 'string') {
+    const m = /^\s*(\d+(?:\.\d+)?)\s*%\s*$/.exec(value);
+    if (!m) return null;
+    const n = Number(m[1]);
+    return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 10) / 10 : null;
+  }
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100) {
+    if (PROGRESS_FORMULA_RE.test(formulaExpr ?? '') || PROGRESS_FIELD_RE.test(field)) {
+      return Math.round(value * 10) / 10;
+    }
+  }
+  return null;
+}
+
+/** Detects a semantic status token cell for Status Pill Badge rendering in tables. */
+export function detectStatusCell(value: unknown, field: string, isFormula = false): { label: string; tone: StatusPillTone } | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 32) return null;
+  const lower = trimmed.toLowerCase();
+  let knownTone: StatusPillTone | undefined = Object.hasOwn(STATUS_TONES, lower) ? STATUS_TONES[lower] : undefined;
+  if (!knownTone) {
+    const lead = lower.split(/[\s:/-]+/)[0] ?? '';
+    if (lead && Object.hasOwn(STATUS_TONES, lead)) knownTone = STATUS_TONES[lead];
+  }
+  if (knownTone && (isFormula || STATUS_FIELD_RE.test(field))) {
+    return { label: trimmed, tone: knownTone };
+  }
+  if (STATUS_FIELD_RE.test(field)) {
+    return { label: trimmed, tone: knownTone ?? 'neutral' };
+  }
+  return null;
+}
+
+export function Cell({
+  row,
+  field,
+  label: heading,
+  kind,
+  canEdit,
+  editing,
+  setEditing,
+  write,
+  suggest,
+  formulaExpr,
+}: {
+  row: ViewRow;
+  field: string;
+  label: string;
+  kind: PropKind;
+  canEdit: boolean;
+  editing: boolean;
+  setEditing(on: boolean): void;
+  write: WriteProp;
+  suggest?(): string[];
+  formulaExpr?: string;
+}) {
   const value = valueOf(row, field);
   const label = `${heading} of ${row.title}`;
   // Back on the cell after editing, so the keys carry on from where they were.
@@ -313,9 +433,30 @@ export function Cell({ row, field, label: heading, kind, canEdit, editing, setEd
     );
   }
   if (editing && canEdit) return <CellEditor row={row} field={field} kind={kind} value={value} label={label} done={() => setEditing(false)} write={write} suggestions={suggest?.() ?? []} />;
+
+  const progress = detectProgressCell(value, field, formulaExpr);
+  const statusBadge = progress === null ? detectStatusCell(value, field, isFormulaKey(field)) : null;
+
   return (
     <button ref={button} type="button" className={`sv-cell${canEdit ? ' editable' : ''}`} aria-label={canEdit ? `${label}: ${valueText(value) || 'empty'}. Press Enter to change it.` : undefined} onClick={() => canEdit && setEditing(true)} tabIndex={canEdit ? 0 : -1}>
-      <ValueView value={value} kind={kind} field={field} />
+      {progress !== null ? (
+        <span className="sv-progress" title={`${progress}%`} aria-label={`${progress}% complete`}>
+          <span className="sv-progress-track" aria-hidden="true">
+            <span
+              className={`sv-progress-fill${progress >= 100 ? ' is-done' : progress >= 50 ? ' is-mid' : ' is-low'}`}
+              style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
+            />
+          </span>
+          <span className="sv-progress-label">{progress}%</span>
+        </span>
+      ) : statusBadge ? (
+        <span className={`sv-status-badge is-${statusBadge.tone}`} title={statusBadge.label}>
+          <span className="sv-status-dot" aria-hidden="true" />
+          <span>{statusBadge.label}</span>
+        </span>
+      ) : (
+        <ValueView value={value} kind={kind} field={field} />
+      )}
     </button>
   );
 }

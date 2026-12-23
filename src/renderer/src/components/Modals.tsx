@@ -154,13 +154,14 @@ export function QuickSwitcher({ onClose }: { onClose(): void }) {
             if (!specific && hit.ref.path) seenWholePaths.add(hit.ref.path);
             const id = `omni:${k}`;
             map.set(id, hit.ref);
+            const badge = hit.ref.kind === 'notebook' ? 'Research Notebook' : entityKindLabel(hit.ref.kind);
             rows.push({
               id,
               label: hit.title,
               detail: hit.subtitle || undefined,
               sub: hit.snippet || undefined,
               icon: entityKindIcon(hit.ref.kind),
-              hint: <span className="tag slate">{entityKindLabel(hit.ref.kind)}</span>,
+              hint: <span className="tag slate">{badge}</span>,
             });
           }
         }
@@ -220,11 +221,33 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
   const notes = useApp((s) => s.notes);
   const canEdit = useApp((s) => s.canEdit);
   // Ask, Find and Do with the scope (4 Nov 2026): the middle Ask box's bar, kept in the header bar's
-  // panel in the same words. Find lists as the palette always did; Ask and Do put the typed words
-  // first as their own action.
+  // panel in the same words. Find lists BOTH live OmniIndex hits AND matching Commands in one bar.
   const [mode, setMode] = useState<AskMode>('find');
   const [source, setSource] = useState<string | null>(null);
   const [filing, setFiling] = useState(false);
+  const [query, setQuery] = useState('');
+  const [omni, setOmni] = useState<{ query: string; hits: OmniHit[] }>({ query: '', hits: [] });
+  const entityRefById = useRef<Map<string, EntityRef>>(new Map());
+
+  // Live OmniIndex search inside Ctrl+K (debounced ~55ms) so typing ANY query returns notes,
+  // clients/ABNs, people, whiteboard cards, comments, PDFs, Research Notebooks, and tags alongside Commands.
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setOmni({ query: '', hits: [] });
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      void omniQuick(q, 24).then((hits) => {
+        if (alive) setOmni({ query: q, hits });
+      });
+    }, 55);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
   // Aliases stay out of the browsing lists (8 Nov 2026, the quiet More): each survivor is found once. With
   // words typed they answer by their own names (t21: each New kind answers in Ctrl+K — search finding the door,
   // not a second door), ranked with everything else.
@@ -278,8 +301,15 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
     if (!onProject || !ctx.path) return [];
     return fuzzyFilter(PROJECT_TABS, q, (t) => `Go to ${t.title}`, 13).map((t) => ({ id: `pjgoto:${t.id}`, section: 'Go to', label: `Go to ${t.title}`, icon: 'forward' as const, hint: '↵ open' }));
   };
+  const pageLookupRef = useRef<{ refs: Map<string, EntityRef>; seenKeys: Set<string>; seenWholePaths: Set<string> }>({
+    refs: new Map(),
+    seenKeys: new Set(),
+    seenWholePaths: new Set(),
+  });
   const pages = (q: string): PickerItem[] => {
-    // The day read once per note (t102, 9 Nov 2026): the date words cost each keystroke for the same rows.
+    const refs = new Map<string, EntityRef>();
+    const seenKeys = new Set<string>();
+    const seenWholePaths = new Set<string>();
     const day = (mtime: number) => {
       const had = dayWords.get(mtime);
       if (had !== undefined) return had;
@@ -288,13 +318,33 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
       dayWords.set(mtime, out);
       return out;
     };
-    const row = (path: string, title: string, mtime: number): PickerItem => {
-      const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-      return { id: `page:${path}`, section: 'Pages', label: title, detail: folder ? `${folder} · ${day(mtime)}` : day(mtime), icon: 'doc', hint: '↵ open' };
+    const row = (n: (typeof openNotes)[number]['n']): PickerItem => {
+      const ref = noteEntityRef(n);
+      const id = `page:${n.path}`;
+      const k = entityRefKey(ref);
+      seenKeys.add(k);
+      seenWholePaths.add(n.path);
+      refs.set(id, ref);
+      const folder = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
+      return {
+        id,
+        section: 'Pages',
+        label: n.title,
+        detail: folder ? `${folder} · ${day(n.mtime)}` : day(n.mtime),
+        icon: entityKindIcon(ref.kind),
+        hint: <span className="tag slate">{entityKindLabel(ref.kind)}</span>,
+      };
     };
     const open = openNotes;
-    if (!q.trim()) return recentPaths.map((p) => open.find((e) => e.n.path === p)).filter((e): e is (typeof open)[number] => !!e).slice(0, 4).map((e) => row(e.n.path, e.n.title, e.n.mtime));
-    return fuzzyFilterLower(open, q, (e) => e.match, 6).map((e) => row(e.n.path, e.n.title, e.n.mtime));
+    const rows = !q.trim()
+      ? recentPaths
+          .map((p) => open.find((e) => e.n.path === p))
+          .filter((e): e is (typeof open)[number] => !!e)
+          .slice(0, 4)
+          .map((e) => row(e.n))
+      : fuzzyFilterLower(open, q, (e) => e.match, 8).map((e) => row(e.n));
+    pageLookupRef.current = { refs, seenKeys, seenWholePaths };
+    return rows;
   };
   // The typed words as the mode's own action, first: Ask puts them to the helper over the scope, Do
   // files them as a task. Find keeps the list as it was, into the full search below. Whole words:
@@ -310,13 +360,16 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
   return (
     <Picker
       placeholder="Ask or find anything…"
+      shiftCreatesExtra={false}
+      onQueryChange={setQuery}
       items={(q) => {
+        const trimmed = q.trim();
         // What people call things (setups, shared/find-words.ts): a synonym names its command even when
         // the name match misses it ("kanban" never matches "New board of notes…" by letters), and the
         // same command is never named twice. Ids no command has yet are skipped.
         const matched = fuzzyFilter(q.trim() ? [...matchable, ...aliasRows] : matchableOrdered, q, (r) => (r.kind === 'command' ? (r.cmd.keywords ? `${r.cmd.name} ${r.cmd.keywords}` : r.cmd.name) : r.name), 80);
         const matchedIds = new Set(matched.filter((r): r is { kind: 'command'; cmd: Command } => r.kind === 'command').map((r) => r.cmd.id));
-        const synonymRows: PickerItem[] = q.trim()
+        const synonymRows: PickerItem[] = trimmed
           ? matchFindCommands(q, ALL_COMMAND_IDS).flatMap((id) => {
             if (matchedIds.has(id)) return [];
             const cmd = COMMANDS.find((c) => c.id === id);
@@ -326,30 +379,70 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
           })
           : [];
         const commandRows: PickerItem[] = [
-        // The table's matches read first, in the same list: what the words name outranks letter matches.
-        ...synonymRows,
-        ...matched.map((r) => {
-          if (r.kind !== 'command') return { id: r.id, section: 'Commands', label: r.name, icon: r.icon, detail: r.detail, hint: '↵ open' };
-          const keys = hotkeyOf(r.cmd);
-          // 3.2: lately used commands stand under their own heading, not tagged one by one on every row.
-          const lately = !q.trim() && recent.includes(r.cmd.id);
-          return { id: r.cmd.id, section: lately ? 'Used lately' : 'Commands', label: r.cmd.name, icon: r.cmd.icon, hint: keys ? <kbd>{formatHotkey(keys)}</kbd> : undefined };
-        }),
-        ...fuzzyFilter(extra, q, (c) => `${c.title} ${c.pluginName}`, 20).map((c) => ({ id: `plugin:${c.pluginId}:${c.commandId}`, section: 'Commands', label: c.title, icon: 'command' as const, detail: c.pluginName })),
-        ...goRows(q),
+          // The table's matches read first, in the same list: what the words name outranks letter matches.
+          ...synonymRows,
+          ...matched.map((r) => {
+            if (r.kind !== 'command') return { id: r.id, section: 'Commands', label: r.name, icon: r.icon, detail: r.detail, hint: '↵ open' };
+            const keys = hotkeyOf(r.cmd);
+            // 3.2: lately used commands stand under their own heading, not tagged one by one on every row.
+            const lately = !trimmed && recent.includes(r.cmd.id);
+            return { id: r.cmd.id, section: lately ? 'Used lately' : 'Commands', label: r.cmd.name, icon: r.cmd.icon, hint: keys ? <kbd>{formatHotkey(keys)}</kbd> : undefined };
+          }),
+          ...fuzzyFilter(extra, q, (c) => `${c.title} ${c.pluginName}`, 20).map((c) => ({ id: `plugin:${c.pluginId}:${c.commandId}`, section: 'Commands', label: c.title, icon: 'command' as const, detail: c.pluginName })),
+          ...goRows(q),
         ];
-        const pageRows = strongerFirst(q, pages(q), q.trim() ? fuzzyFilter(linkedFiles, q, (file) => file.rel, 6).map((file): PickerItem => {
+
+        const linkedMatches = trimmed ? fuzzyFilter(linkedFiles, q, (file) => file.rel, 6) : [];
+        const linkedRows: PickerItem[] = linkedMatches.map((file): PickerItem => {
+          const ref = fileEntityRef(file);
           const saved = isViewPath(file.rel);
           return {
             id: `page:${file.rel}`,
             section: saved ? 'Saved views' : 'Dashboards and canvases',
-            icon: saved ? 'views' : 'grid',
+            icon: entityKindIcon(ref.kind),
             label: saved ? viewName(file.rel) : file.rel.split('/').pop()!.replace(/\.canvas$/i, ''),
             detail: file.rel,
+            hint: <span className="tag slate">{entityKindLabel(ref.kind)}</span>,
           };
-        }) : [], (row) => String(row.label));
+        });
+        const mergedLocal = strongerFirst(q, pages(q), linkedRows, (row) => String(row.label));
+        const { refs, seenKeys, seenWholePaths } = pageLookupRef.current;
+        for (const file of linkedMatches) {
+          const ref = fileEntityRef(file);
+          seenKeys.add(entityRefKey(ref));
+          seenWholePaths.add(file.rel);
+          refs.set(`page:${file.rel}`, ref);
+        }
+
+        // Live OmniIndex hits: notes, clients/ABNs, people, whiteboard cards, comments, PDFs, notebooks, tags.
+        const omniRows: PickerItem[] = [];
+        if (trimmed && omni.query === trimmed && omni.hits.length) {
+          for (const hit of omni.hits) {
+            const k = entityRefKey(hit.ref);
+            if (seenKeys.has(k)) continue;
+            const specific = !!(hit.ref.nodeId || hit.ref.threadId || hit.ref.line !== undefined || hit.ref.page !== undefined);
+            if (!specific && hit.ref.path && seenWholePaths.has(hit.ref.path)) continue;
+            seenKeys.add(k);
+            if (!specific && hit.ref.path) seenWholePaths.add(hit.ref.path);
+            const id = `omni:${k}`;
+            refs.set(id, hit.ref);
+            const badge = hit.ref.kind === 'notebook' ? 'Research Notebook' : entityKindLabel(hit.ref.kind);
+            omniRows.push({
+              id,
+              section: 'Matches',
+              label: hit.title,
+              detail: hit.subtitle || undefined,
+              sub: hit.snippet || undefined,
+              icon: entityKindIcon(hit.ref.kind),
+              hint: <span className="tag slate">{badge}</span>,
+            });
+          }
+        }
+
+        entityRefById.current = refs;
+        const pageRows = [...mergedLocal, ...omniRows];
         const label = (row: PickerItem) => (typeof row.label === 'string' ? row.label : '');
-        // The table's matches stand above Pages; an exactly-named page still outranks letter matches.
+        // The table's matches stand above entities; an exactly-named entity still outranks weak letter command matches.
         const commandsFirst = synonymRows.length > 0 || !pagesFirst(q, commandRows.map(label), pageRows.map(label));
         return [...modeRows(q), ...(commandsFirst ? [...commandRows, ...pageRows] : [...pageRows, ...commandRows])];
       }}
@@ -365,7 +458,7 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
           },
         };
       }}
-      onPick={(item, { mod }) => {
+      onPick={(item, { shift, mod, alt }) => {
         if (item.id.startsWith('ask:')) {
           onClose();
           const q = item.id.slice('ask:'.length);
@@ -391,8 +484,13 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
           if (ctx.path) window.dispatchEvent(new CustomEvent('pj-goto', { detail: { path: ctx.path, section: item.id.slice('pjgoto:'.length) } }));
           return;
         }
+        const entityRef = entityRefById.current.get(item.id);
+        if (entityRef) {
+          openEntity(entityRef, { event: { ctrlKey: mod, altKey: alt, shiftKey: shift } });
+          return;
+        }
         if (item.id.startsWith('page:')) {
-          A.openPath(item.id.slice('page:'.length), { where: mod ? 'tab' : 'current' });
+          openEntity({ kind: 'note', path: item.id.slice('page:'.length) }, { event: { ctrlKey: mod, altKey: alt, shiftKey: shift } });
           return;
         }
         if (item.id.startsWith('type:')) {
@@ -438,8 +536,8 @@ export function CommandPalette({ onClose }: { onClose(): void }) {
               {source ? A.titleOf(source) : 'All notes'} <Icon name="chevronDown" size={12} />
             </button>
           </div>
-          <span style={{ display: 'flex', gap: 16, width: '100%', alignItems: 'center' }}>
-            <span><kbd>↑↓</kbd> move</span> <span><kbd>↵</kbd> open</span> <span><kbd>esc</kbd> close</span>
+          <span style={{ display: 'flex', gap: 12, width: '100%', alignItems: 'center', flexWrap: 'wrap' }}>
+            <span><kbd>↑↓</kbd> move</span> <span><kbd>↵</kbd> open</span> <span><kbd>ctrl+↵</kbd> tab</span> <span><kbd>alt+↵</kbd> beside</span> <span><kbd>shift+↵</kbd> pop out</span> <span><kbd>esc</kbd> close</span>
             <span style={{ marginLeft: 'auto' }}>Ctrl+K or Ctrl+O anywhere</span>
           </span>
         </div>

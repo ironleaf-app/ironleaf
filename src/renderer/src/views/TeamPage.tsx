@@ -17,6 +17,7 @@ import {
 import { addDays, isoOf } from '../../../shared/hub';
 import { doneWords, type VaultTask } from '../../../shared/tasks';
 import { personLabel } from '../../../shared/team-people';
+import type { TeamPresenceMember } from '../../../shared/team-channels';
 import { plural } from '../../../shared/words';
 import { confirm } from '../components/Dialogs';
 import { LoadingRows } from '../components/EmptyState';
@@ -131,6 +132,7 @@ export function TeamPage({ tab }: { tab: W.TabState }) {
   const [allTasks, setAllTasks] = useState<VaultTask[]>([]);
   const [ticked, setTicked] = useState<Map<string, boolean>>(() => new Map());
   const [devices, setDevices] = useState<TeamDeviceInfo[]>([]);
+  const [livePresence, setLivePresence] = useState<TeamPresenceMember[]>([]);
 
   const loadTasks = useCallback(() => {
     void window.nv.tasks.view().then(
@@ -173,11 +175,36 @@ export function TeamPage({ tab }: { tab: W.TabState }) {
   }, [team?.id, tab.path]);
 
   useEffect(() => {
-    if (!team) return;
-    void window.nv.teamChannels?.list(team.id).then(
+    if (!team) {
+      setLivePresence([]);
+      return;
+    }
+    const chApi = window.nv.teamChannels;
+    void chApi?.list(team.id).then(
       (list) => setChannelUnread(list.reduce((sum, ch) => sum + (ch.unread || 0), 0)),
       () => undefined,
     );
+    void chApi?.presence?.(team.id).then(
+      (members) => {
+        if (Array.isArray(members)) setLivePresence(members);
+      },
+      () => undefined,
+    );
+    const offPresence = chApi?.onPresence?.((ev) => {
+      if (ev.teamId === team.id) setLivePresence(ev.members);
+    });
+    const offEvent = chApi?.onEvent?.((ev) => {
+      if (ev.teamId === team.id && ev.kind === 'message' && ev.action === 'created') {
+        void chApi?.list(team.id).then(
+          (list) => setChannelUnread(list.reduce((sum, ch) => sum + (ch.unread || 0), 0)),
+          () => undefined,
+        );
+      }
+    });
+    return () => {
+      offPresence?.();
+      offEvent?.();
+    };
   }, [team?.id]);
 
   useEffect(() => {
@@ -220,7 +247,13 @@ export function TeamPage({ tab }: { tab: W.TabState }) {
     [allTasks, view, team, todayIso],
   );
 
-  // People currently here: me (signed in & active right now) plus anyone present in live note rooms or seen within 15 minutes.
+  // People currently here: live WebSocket presence (Online / In a meeting / Away), live note rooms, or seen within 15 minutes.
+  const presenceByAccount = useMemo(() => {
+    const map = new Map<string, TeamPresenceMember>();
+    for (const p of livePresence) map.set(p.accountId, p);
+    return map;
+  }, [livePresence]);
+
   const onlineIds = useMemo(() => {
     const set = new Set<string>();
     if (!view || !team) return set;
@@ -233,13 +266,16 @@ export function TeamPage({ tab }: { tab: W.TabState }) {
         recentDeviceAccounts.add(dev.accountId);
       }
     }
+    for (const p of livePresence) {
+      if (p.status !== 'away') set.add(p.accountId);
+    }
     for (const member of view.members) {
       if (member.me || recentDeviceAccounts.has(member.accountId) || onlineNames.has(personLabel(member).toLowerCase())) {
         set.add(member.accountId);
       }
     }
     return set;
-  }, [view, team, devices]);
+  }, [view, team, devices, livePresence]);
 
   const notesChangedThisWeek = useMemo(() => {
     if (!view || !team) return 0;
@@ -782,14 +818,22 @@ export function TeamPage({ tab }: { tab: W.TabState }) {
                 <ul className="biz-team-hero-faces" aria-label="People in this team">
                   {view.members.slice(0, 8).map((member) => {
                     const label = personLabel(member);
+                    const live = presenceByAccount.get(member.accountId);
+                    const statusText = live?.inMeeting
+                      ? 'in a meeting'
+                      : live?.status === 'away'
+                        ? 'away'
+                        : onlineIds.has(member.accountId)
+                          ? 'here now'
+                          : '';
                     const isHere = onlineIds.has(member.accountId);
                     return (
                       <li key={member.accountId}>
                         <button
                           type="button"
                           className="biz-team-hero-face-btn"
-                          title={isHere ? `${label}, here now` : label}
-                          aria-label={isHere ? `${label}, here now. Open details` : `${label}. Open details`}
+                          title={statusText ? `${label}, ${statusText}` : label}
+                          aria-label={statusText ? `${label}, ${statusText}. Open details` : `${label}. Open details`}
                           onClick={() => openPersonInTab(member.accountId)}
                         >
                           <PersonAvatar

@@ -8,11 +8,28 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { clockWords, liveEndedWords, liveEndingWords, LIVE_IN_RATE, LIVE_OUT_RATE, LIVE_SILENCE_MS, aiErrorWords } from '../../../../shared/ironleaf-ai';
 import { pcm16Of } from '../../../../shared/dictate';
 import { downsample, micWords } from '../../../../shared/recorder';
+import { errorMessage } from '../../lib/errors';
 import { topUp, useIronleafAi } from '../../lib/ironleafAi';
 import tapUrl from '../../lib/tap-worklet.js?url&no-inline';
 import { prefs } from '../../state/store';
 import { Icon } from '../Icon';
 import { SlimMeter } from './AiMeter';
+
+export interface TalkSourceContext {
+  notebookName: string;
+  folder: string;
+  sources: { path: string; title: string; kind: string }[];
+  activeTurn?: { voice: string; text: string } | null;
+}
+
+export interface TalkPanelProps {
+  onClose(): void;
+  title?: string;
+  sourceContext?: TalkSourceContext | null;
+  autoStart?: boolean;
+  /** Optional fallback submitting a spoken question straight into the Research Notebook Q&A thread. */
+  onAskFallback?: (question: string) => void;
+}
 
 type Phase = 'idle' | 'connecting' | 'listening' | 'speaking' | 'ended';
 type Mode = 'hands-free' | 'push';
@@ -31,7 +48,7 @@ interface Live {
   off: () => void;
 }
 
-export function TalkPanel({ onClose }: { onClose(): void }) {
+export function TalkPanel({ onClose, title, sourceContext, autoStart, onAskFallback }: TalkPanelProps) {
   const view = useIronleafAi();
   const [phase, setPhase] = useState<Phase>('idle');
   const [mode, setMode] = useState<Mode>('hands-free');
@@ -40,7 +57,10 @@ export function TalkPanel({ onClose }: { onClose(): void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ words: string; next: string | null } | null>(null);
   const [level, setLevel] = useState(0);
+  const [voiceAskBusy, setVoiceAskBusy] = useState<'idle' | 'recording' | 'transcribing'>('idle');
   const live = useRef<Live | null>(null);
+  const voiceRecRef = useRef<{ recorder: MediaRecorder; stream: MediaStream; chunks: Blob[] } | null>(null);
+  const autoStartedRef = useRef(false);
   const began = useRef(0);
   const lastVoice = useRef(0);
   const lastHeard = useRef(0);
@@ -51,7 +71,22 @@ export function TalkPanel({ onClose }: { onClose(): void }) {
   heldRef.current = held;
   const longest = (view?.usage?.limits.liveMinutes ?? 0) * 60;
 
+  const stopVoiceAsk = () => {
+    const rec = voiceRecRef.current;
+    voiceRecRef.current = null;
+    if (rec) {
+      try {
+        if (rec.recorder.state !== 'inactive') rec.recorder.stop();
+      } catch {
+        // Ignore stop errors on already-ended recorders.
+      }
+      rec.stream.getTracks().forEach((t) => t.stop());
+    }
+    setVoiceAskBusy('idle');
+  };
+
   const stop = (words?: string | null) => {
+    stopVoiceAsk();
     const l = live.current;
     live.current = null;
     if (l) {
@@ -148,6 +183,13 @@ export function TalkPanel({ onClose }: { onClose(): void }) {
     });
     const l: Live = { id: opened.id, stream, ctx, node, nextAt: 0, off };
     live.current = l;
+    if (sourceContext && typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('nv:live-talk-context', {
+          detail: { id: opened.id, ...sourceContext },
+        }),
+      );
+    }
     began.current = Date.now();
     lastVoice.current = Date.now();
     setElapsed(0);
@@ -163,6 +205,71 @@ export function TalkPanel({ onClose }: { onClose(): void }) {
       if (rms >= VOICE_LEVEL && sending) lastVoice.current = Date.now();
       if (sending) window.nv.ironleafAi.liveAudio(l.id, pcm16Of(downsample(mic, rate, LIVE_IN_RATE)));
     };
+  };
+
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    void start();
+  }, [autoStart]);
+
+  const toggleSpeakQuestion = async () => {
+    if (!onAskFallback) return;
+    if (voiceAskBusy === 'recording' && voiceRecRef.current) {
+      const { recorder, stream, chunks } = voiceRecRef.current;
+      voiceRecRef.current = null;
+      setVoiceAskBusy('transcribing');
+      const mime = recorder.mimeType || 'audio/webm';
+      await new Promise<void>((resolve) => {
+        recorder.addEventListener('stop', () => resolve(), { once: true });
+        try {
+          recorder.stop();
+        } catch {
+          resolve();
+        }
+      });
+      stream.getTracks().forEach((t) => t.stop());
+      try {
+        const blob = new Blob(chunks, { type: mime });
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const heard = await window.nv.dictation.hear(bytes, mime);
+        if ('text' in heard && heard.text.trim()) {
+          setNotice(`Asked: “${heard.text.trim()}”`);
+          onAskFallback(heard.text.trim());
+        } else {
+          setProblem({ words: 'error' in heard ? heard.error : 'No speech was recognised. Try again.', next: null });
+        }
+      } catch (err) {
+        setProblem({ words: errorMessage(err) || 'Could not transcribe your question.', next: null });
+      } finally {
+        setVoiceAskBusy('idle');
+      }
+      return;
+    }
+
+    setProblem(null);
+    setNotice(null);
+    try {
+      await window.nv.dictation.prepare().catch(() => undefined);
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        throw new Error('This window cannot record from a microphone.');
+      }
+      const id = prefs().meetingMic || '';
+      const plain: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: id ? { ...plain, deviceId: { ideal: id } } : plain, video: false });
+      const chunks: Blob[] = [];
+      const recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      recorder.start();
+      voiceRecRef.current = { recorder, stream, chunks };
+      setVoiceAskBusy('recording');
+      setNotice('Listening to your question: press again to ask your sources.');
+    } catch (err) {
+      setVoiceAskBusy('idle');
+      setProblem({ words: micWords(err instanceof DOMException ? err.name : ''), next: null });
+    }
   };
 
   const hold = (on: boolean) => {
@@ -213,7 +320,7 @@ export function TalkPanel({ onClose }: { onClose(): void }) {
     >
       <header className="ila-talk-head">
         <Icon name="mic" size={15} />
-        <h3>Talk with Ironleaf</h3>
+        <h3>{title || (sourceContext ? `Talk live · ${sourceContext.notebookName}` : 'Talk with Ironleaf')}</h3>
         {active && phase !== 'connecting' && (
           <span className="ila-talk-clock" aria-label="Session length">
             {clockWords(elapsed)}
@@ -233,6 +340,35 @@ export function TalkPanel({ onClose }: { onClose(): void }) {
           <Icon name="close" size={12} />
         </button>
       </header>
+      {sourceContext && (
+        <div className="ila-talk-sources" aria-label="Seeded notebook sources">
+          <div className="ila-talk-sources-head">
+            <Icon name="book" size={12} />
+            <span>
+              Grounded in {sourceContext.sources.length}{' '}
+              {sourceContext.sources.length === 1 ? 'ticked source' : 'ticked sources'} from {sourceContext.notebookName}
+            </span>
+          </div>
+          {sourceContext.sources.length > 0 && (
+            <div className="ila-talk-source-chips">
+              {sourceContext.sources.slice(0, 6).map((s) => (
+                <span key={s.path} className="tag slate" title={s.path}>
+                  {s.title}
+                </span>
+              ))}
+              {sourceContext.sources.length > 6 && (
+                <span className="tag slate">+{sourceContext.sources.length - 6} more</span>
+              )}
+            </div>
+          )}
+          {sourceContext.activeTurn && (
+            <p className="ila-talk-turn-seed">
+              <strong>{sourceContext.activeTurn.voice}:</strong> “{sourceContext.activeTurn.text.slice(0, 140)}
+              {sourceContext.activeTurn.text.length > 140 ? '…' : ''}”
+            </p>
+          )}
+        </div>
+      )}
       <SlimMeter view={view} where="voice" />
       <div className="ila-talk-stage">
         <button
@@ -287,6 +423,22 @@ export function TalkPanel({ onClose }: { onClose(): void }) {
         ) : (
           <button type="button" className="button primary" onClick={() => void start()}>
             <Icon name="mic" size={12} /> {phase === 'ended' ? 'Talk again' : 'Start talking'}
+          </button>
+        )}
+        {onAskFallback && !active && (
+          <button
+            type="button"
+            className={`button${voiceAskBusy === 'recording' ? ' primary' : ''}`}
+            disabled={voiceAskBusy === 'transcribing'}
+            onClick={() => void toggleSpeakQuestion()}
+            title="Record a spoken follow-up and submit it directly to the Research Notebook chat"
+          >
+            <Icon name={voiceAskBusy === 'recording' ? 'stop' : 'mic'} size={12} />
+            {voiceAskBusy === 'recording'
+              ? 'Send spoken question'
+              : voiceAskBusy === 'transcribing'
+                ? 'Transcribing…'
+                : 'Speak question'}
           </button>
         )}
         <span className="ila-talk-quiet">About 15 credits a minute. Two minutes of quiet ends it.</span>

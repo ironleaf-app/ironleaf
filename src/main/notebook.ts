@@ -12,15 +12,17 @@ import { pathToFileURL } from 'node:url';
 import type { AiService } from './ai';
 import type { VaultIndex } from './indexer';
 import type { Vault } from './vault';
-import type { ReadResult } from './doc-text';
+import { readOcrSidecar, type ReadResult } from './doc-text';
 import type { MeaningIndex } from './meaning-index';
 import type { MeaningRerankerLike } from './meaning-rerank';
+import type { OcrStore } from './ocr';
 import type { HostLookup } from './web-read';
 import { importNotebookUrlSource } from './notebook-sources';
 import { isPrivatePath } from '../shared/private';
 import { titleFromPath } from '../shared/markdown';
 import { readProps } from '../shared/frontmatter';
 import { EMBED_SEARCH_MIN, MEANING_SEARCH_MIN, RERANK_MAX, RERANK_MAX_TEXT_CHARS } from '../shared/meaning';
+import type { OcrEntry } from '../shared/ocr';
 import {
   answerNote,
   applyChunkRerank,
@@ -35,17 +37,17 @@ import {
   foundSourcesNote,
   fuseHybridChunks,
   inFolder,
+  isImageSourcePath,
   isSourcePath,
   mindMapCanvas,
   notebookDir,
   notebookSystem,
-  NOTEBOOK_DEFAULT_CHARS,
-  NOTEBOOK_DEFAULT_CHUNKS,
   NOTEBOOK_FOLDER,
   NOTEBOOK_REFUSAL,
   packRankedChunks,
   readAnswer,
   readSources,
+  resolveNotebookContextBudget,
   slidesNote,
   sourcesBlock,
   sourcesList,
@@ -123,6 +125,7 @@ export interface NotebookAudioInfo {
   mime: string | null;
   lines: ScriptLine[];
   voices: string[];
+  synthesized?: boolean;
 }
 
 export interface NotebookAnswer extends ReadAnswer {
@@ -164,7 +167,11 @@ export interface NotebookDeps {
   /** Optional cross-encoder reranker for re-scoring fused passages. */
   reranker?: () => MeaningRerankerLike | null;
   /** Optional retrieval budget override (keeps small-model context caps safe when configured). */
-  retrievalBudget?: () => { limit?: number; maxChars?: number };
+  retrievalBudget?: () => { limit?: number; maxChars?: number; contextWindow?: number; isLocal?: boolean };
+  /** Optional local OCR store providing cached text for images and scanned PDF pages. */
+  ocrStore?: () => Pick<OcrStore, 'get'> | null;
+  /** Optional direct OCR text reader for a vault-relative file (overrides/supplements OcrStore & sidecars). */
+  readOcr?: (rel: string, abs: string) => Promise<string | null> | string | null;
   /** Optional file deletion hook for removing persisted Notebook chat files cleanly. */
   deleteFile?: (rel: string) => Promise<boolean>;
   /** Optional audio transcription hook for standalone audio recording sources (.mp3/.wav/.m4a/.webm/.ogg). */
@@ -176,7 +183,10 @@ export interface NotebookDeps {
     lines: ScriptLine[];
     voices: string[];
     format: 'wav' | 'mp3';
+    onProgress?: (progress: number, status: string) => void;
   }) => Promise<{ bytes: Buffer; mime: string; ext: 'wav' | 'mp3' } | null>;
+  /** Optional progress callback for Audio Overview synthesis. */
+  onAudioProgress?: (info: { scriptPath: string; progress: number; status: string }) => void;
   /** Optional fetch / DNS overrides for deterministic tests of notebook:addUrl. */
   webFetch?: typeof fetch;
   webLookup?: HostLookup;
@@ -194,7 +204,74 @@ export const cleanFolder = (raw: unknown): string => {
 
 /** A source's kind by its file. */
 const kindOf = (rel: string): SourceKind =>
-  extOf(rel) === 'md' ? 'note' : extOf(rel) === 'pdf' ? 'pdf' : isAudioSourcePath(rel) ? 'audio' : 'doc';
+  extOf(rel) === 'md'
+    ? 'note'
+    : extOf(rel) === 'pdf'
+      ? 'pdf'
+      : isAudioSourcePath(rel)
+        ? 'audio'
+        : isImageSourcePath(rel)
+          ? 'image'
+          : 'doc';
+
+/** Formats a cached OcrEntry into Notebook-ready text (preserving `\fpage N` markers for PDFs). */
+export function formatOcrEntryForNotebook(entry: OcrEntry | null | undefined, isPdf: boolean): string {
+  if (!entry || entry.state !== 'words' || !entry.pages || isPrivatePath(entry.rel)) return '';
+  const pageNums = Object.keys(entry.pages)
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n >= 1)
+    .sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (const p of pageNums) {
+    const lines = (entry.pages[String(p)] ?? []).map((l) => l.text.trim()).filter(Boolean);
+    if (!lines.length) continue;
+    parts.push(isPdf ? `\fpage ${p}\n${lines.join('\n')}` : lines.join('\n'));
+  }
+  return parts.join('\n');
+}
+
+/** Merges native PDF text with OCR page text so scanned PDFs and mixed scanned pages keep exact page citations. */
+export function mergePdfTextWithOcr(pdfText: string, ocrText: string): string {
+  const cleanOcr = ocrText.trim();
+  if (!cleanOcr) return pdfText;
+  const cleanPdf = pdfText.replace(/^\f.*$/gm, '').trim();
+  if (!cleanPdf) {
+    return cleanOcr.startsWith('\f') ? cleanOcr : `\fpage 1\n${cleanOcr}`;
+  }
+
+  const splitPages = (raw: string): Map<number, string> => {
+    const map = new Map<number, string>();
+    let cur = 1;
+    let buf: string[] = [];
+    const flush = () => {
+      const joined = buf.join('\n').trim();
+      if (joined) map.set(cur, joined);
+      buf = [];
+    };
+    for (const line of raw.split(/\r?\n/)) {
+      const m = /^\fpage\s+(\d+)/i.exec(line) ?? /^\[page\s+(\d+)\]$/i.exec(line.trim());
+      if (m) {
+        flush();
+        cur = Number(m[1]);
+        continue;
+      }
+      buf.push(line);
+    }
+    flush();
+    return map;
+  };
+
+  const nativePages = splitPages(pdfText);
+  const ocrPages = splitPages(ocrText);
+  const allNums = [...new Set([...nativePages.keys(), ...ocrPages.keys()])].sort((a, b) => a - b);
+  return allNums
+    .map((n) => {
+      const body = nativePages.get(n) || ocrPages.get(n) || '';
+      return body ? `\fpage ${n}\n${body}` : '';
+    })
+    .filter(Boolean)
+    .join('\n');
+}
 
 const STUDIO_KINDS: readonly StudioKind[] = [
   'briefing',
@@ -240,7 +317,7 @@ function cleanChatThreadInput(folder: string, raw: unknown): NotebookChatThread 
 }
 
 export class NotebookService {
-  private chunkCache = new Map<string, { mtime: number; size: number; chunks: Chunk[] }>();
+  private chunkCache = new Map<string, { mtime: number; size: number; ocrStamp: string; chunks: Chunk[] }>();
   private answers = new Map<string, { folder: string; answer: NotebookAnswer }>();
   private finds = new Map<string, { folder: string; topic: string }>();
 
@@ -310,27 +387,68 @@ export class NotebookService {
     await this.d.writeNote(sourcesNotePath(folder), writeSources(this.nameOf(folder), choice));
   }
 
-  /** One source's passages (read again only when the file changed). */
+  /** Resolves cached local OCR text from OcrStore, explicit readOcr hook, or disk OCR sidecar. */
+  private async cachedOcrText(rel: string, abs: string, isPdf: boolean): Promise<{ text: string; stamp: string }> {
+    if (isPrivatePath(rel)) return { text: '', stamp: '' };
+    const parts: string[] = [];
+    let stamp = '';
+    const storeEntry = this.d.ocrStore?.()?.get(rel);
+    if (storeEntry) {
+      stamp = `${storeEntry.state}:${storeEntry.at ?? 0}:${Object.keys(storeEntry.pages ?? {}).length}`;
+      const fromStore = formatOcrEntryForNotebook(storeEntry, isPdf);
+      if (fromStore) parts.push(fromStore);
+    }
+    if (!parts.length && this.d.readOcr) {
+      const fromHook = await Promise.resolve(this.d.readOcr(rel, abs)).catch(() => null);
+      if (fromHook && fromHook.trim()) {
+        stamp = `hook:${fromHook.length}`;
+        parts.push(fromHook.trim());
+      }
+    }
+    if (!parts.length) {
+      const sidecar = await readOcrSidecar(abs).catch(() => null);
+      if (sidecar && sidecar.trim()) {
+        stamp = `sidecar:${sidecar.length}`;
+        parts.push(sidecar.trim());
+      }
+    }
+    return { text: parts.join('\n').trim(), stamp };
+  }
+
+  /** One source's passages (read again only when the file or its cached OCR changed). */
   private async chunksOf(rel: string): Promise<Chunk[]> {
     const v = this.d.vault();
+    const abs = v.absolute(rel);
     const st = await fsp
-      .stat(v.absolute(rel))
+      .stat(abs)
       .then((x) => ({ mtime: x.mtimeMs, size: x.size }))
       .catch(() => null);
     if (!st) return [];
-    const kept = this.chunkCache.get(rel);
-    if (kept && kept.mtime === st.mtime && kept.size === st.size) return kept.chunks;
     const kind = kindOf(rel);
+    const ocrInfo = kind === 'image' || kind === 'pdf' ? await this.cachedOcrText(rel, abs, kind === 'pdf') : { text: '', stamp: '' };
+    const kept = this.chunkCache.get(rel);
+    if (kept && kept.mtime === st.mtime && kept.size === st.size && kept.ocrStamp === ocrInfo.stamp) return kept.chunks;
     let chunks: Chunk[] = [];
     if (kind === 'note') chunks = chunkNote(rel, this.titleOf(rel), this.d.index.content(rel) ?? (await v.read(rel)));
     else if (kind === 'audio') {
-      const text = await this.audioTranscriptText(rel, v.absolute(rel), st.size);
+      const text = await this.audioTranscriptText(rel, abs, st.size);
       if (text) chunks = chunkDocument(rel, this.titleOf(rel), text, 'audio');
+    } else if (kind === 'image') {
+      let text = ocrInfo.text;
+      if (!text) {
+        const read = await this.d.readFile(abs, extOf(rel), st.size).catch(() => ({ state: 'name' as const }));
+        if ('text' in read && read.text) text = read.text;
+      }
+      if (text) chunks = chunkDocument(rel, this.titleOf(rel), text, 'image');
+    } else if (kind === 'pdf') {
+      const read = await this.d.readFile(abs, extOf(rel), st.size);
+      const merged = mergePdfTextWithOcr(read.text ?? '', ocrInfo.text);
+      if (merged) chunks = chunkDocument(rel, this.titleOf(rel), merged, 'pdf');
     } else {
-      const read = await this.d.readFile(v.absolute(rel), extOf(rel), st.size);
+      const read = await this.d.readFile(abs, extOf(rel), st.size);
       if (read.text) chunks = chunkDocument(rel, this.titleOf(rel), read.text, kind);
     }
-    this.chunkCache.set(rel, { mtime: st.mtime, size: st.size, chunks });
+    this.chunkCache.set(rel, { mtime: st.mtime, size: st.size, ocrStamp: ocrInfo.stamp, chunks });
     return chunks;
   }
 
@@ -369,6 +487,18 @@ export class NotebookService {
       fetchImpl: this.d.webFetch,
       lookup: this.d.webLookup,
     });
+  }
+
+  /** Eagerly transcribes and indexes an audio source file dropped or added into a notebook. */
+  async indexAudioSource(rawPath: unknown): Promise<{ path: string; chunks: number; transcribed: boolean }> {
+    if (typeof rawPath !== 'string' || isPrivatePath(rawPath)) throw new Error('That audio file can’t be indexed.');
+    const rel = rawPath.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!isAudioSourcePath(rel)) return { path: rel, chunks: 0, transcribed: false };
+    this.chunkCache.delete(rel);
+    const chunks = await this.chunksOf(rel);
+    const placeholderOnly =
+      chunks.length === 1 && chunks[0]!.text.startsWith('Audio recording:') && chunks[0]!.text.includes('Attach a companion transcript');
+    return { path: rel, chunks: chunks.length, transcribed: chunks.length > 0 && !placeholderOnly };
   }
 
   /** Resolves (or optionally synthesizes via Cloud/local hook) a generated .wav/.mp3 saved beside an Audio Overview script. */
@@ -419,6 +549,7 @@ export class NotebookService {
         lines,
         voices,
         format,
+        onProgress: (progress, status) => this.d.onAudioProgress?.({ scriptPath: rel, progress, status }),
       });
       if (produced && produced.bytes.length > 0) {
         const audioRel = `${base}.${produced.ext}`;
@@ -432,6 +563,7 @@ export class NotebookService {
           mime: produced.mime,
           lines,
           voices,
+          synthesized: true,
         };
       }
     }
@@ -499,13 +631,13 @@ export class NotebookService {
 
   /**
    * A question answered from the ticked sources only using Hybrid BM25 + semantic RRF retrieval (plus optional
-   * cross-encoder reranking), returning the strict refusal when none of the ticked sources answer.
+   * cross-encoder reranking), dynamically scaling context budget to the configured model capability, and returning
+   * the strict refusal when none of the ticked sources answer.
    */
   async ask(folder: string, question: string, previous = ''): Promise<NotebookAnswer> {
     const { chunks, tickedPaths } = await this.tickedChunks(folder);
-    const customBudget = this.d.retrievalBudget?.();
-    const limit = Math.max(1, Math.min(64, Math.round(customBudget?.limit ?? NOTEBOOK_DEFAULT_CHUNKS)));
-    const maxChars = Math.max(2000, Math.min(64000, Math.round(customBudget?.maxChars ?? NOTEBOOK_DEFAULT_CHARS)));
+    const budget = resolveNotebookContextBudget(this.d.ai.currentModelName(), this.d.retrievalBudget?.());
+    const { limit, maxChars } = budget;
 
     const semanticHits = await this.semanticHitsFor(question, tickedPaths);
     const reranker = this.d.reranker?.() ?? null;
@@ -550,7 +682,8 @@ export class NotebookService {
   async make(folder: string, kind: StudioKind): Promise<string> {
     await this.d.requireCreate();
     const { chunks, name } = await this.tickedChunks(folder);
-    const given = spreadChunks(chunks, 24000);
+    const budget = resolveNotebookContextBudget(this.d.ai.currentModelName(), this.d.retrievalBudget?.());
+    const given = spreadChunks(chunks, budget.studioMaxChars);
     if (!given.length) throw new Error('The ticked sources have no words to work from yet.');
     const { reply, error } = await this.d.ai.askJson(studioSystem(kind), `${sourcesBlock(given)}\n\nThe notebook is “${name}”.`, 240_000, 7000);
     if (!reply) throw new Error(error ?? 'The model didn’t answer. Try again.');
@@ -817,6 +950,7 @@ export class NotebookService {
       const o = opts && typeof opts === 'object' ? (opts as { synthesize?: boolean; format?: 'wav' | 'mp3' }) : undefined;
       return this.audioInfo(scriptPath, o);
     });
+    d.handle('notebook:indexAudio', async (relPath: unknown) => this.indexAudioSource(relPath));
     d.handle('notebook:save-answer', async (id: unknown) => {
       if (typeof id !== 'string') throw new Error('That answer isn’t here any more. Ask again to save it.');
       return this.saveAnswer(id);

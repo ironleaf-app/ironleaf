@@ -21,6 +21,17 @@ export function fromBase64(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+export function toBase64Url(b: Uint8Array): string {
+  return toBase64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Decodes either standard base64 or base64url (with or without padding). */
+export function fromBase64Flex(s: string): Uint8Array<ArrayBuffer> {
+  const clean = s.trim().replace(/-/g, '+').replace(/_/g, '/');
+  const pad = (4 - (clean.length % 4)) % 4;
+  return fromBase64(clean + '='.repeat(pad));
+}
+
 export const toHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
 export function fromHex(s: string): Uint8Array<ArrayBuffer> {

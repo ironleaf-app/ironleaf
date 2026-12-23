@@ -199,8 +199,7 @@ test('17: one New button per screen, one label, one behaviour', () => {
   const action = src.match(/<button className="btn pri places-action"[\s\S]*?<\/button>/)?.[0] ?? assert.fail('no main action');
   assert.ok(action.includes('<span>New</span>') && action.includes('openNewDoor('), 'labelled New, opening the door');
   const bar = read('src/renderer/src/views/ViewHeader.tsx');
-  assert.ok(bar.includes('title="New"') && bar.includes('aria-label="New"'), 'the header plus shares the label');
-  assert.ok(bar.includes('openNewDoor('), 'and the behaviour');
+  assert.ok(!bar.includes('title="New"') && !bar.includes('openNewDoor('), 'no duplicate + New in the header (one primary New button in the left rail)');
   const head = read('src/renderer/src/views/TodayView.tsx').split('<ViewHeader')[1].split('</ViewHeader>')[0];
   assert.ok(!head.includes('New note'), 'Today’s fourth New is gone');
   assert.ok(head.includes('Start from a template'), 'its own action stays');

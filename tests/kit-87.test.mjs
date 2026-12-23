@@ -62,8 +62,9 @@ test('the kit loads last, so its word holds on ties', () => {
   // After it only the layout sheets that answer the gate and the width system: t300's grids and room-frames
   // (each room on --w-content / --w-wide, 20 Nov 2026), which set no control's look.
   // compose.css (layout round 2, 20 Nov 2026: composition, balanced columns, controls sized, inner padding) is a
-  // layout sheet too, and so is panes.css (layout round 3: list and detail as full-window panes).
-  assert.ok(!main.slice(at + 1).replace('styles/t300-no-holes.css', '').replace('styles/room-frames.css', '').replace('styles/compose.css', '').replace('styles/panes.css', '').includes("styles/"), 'kit.css is the last stylesheet (only the layout sheets after it)');
+  // layout sheet too, and so is panes.css (layout round 3: list and detail as full-window panes), followed by the
+  // canonical Enterprise 2030 flagship polish layer (enterprise-2030.css).
+  assert.ok(!main.slice(at + 1).replace('styles/t300-no-holes.css', '').replace('styles/room-frames.css', '').replace('styles/compose.css', '').replace('styles/panes.css', '').replace('styles/enterprise-2030.css', '').includes("styles/"), 'kit.css is the last stylesheet (only the layout and Enterprise 2030 sheets after it)');
   for (const sheet of ['room-frames.css', 'compose.css'])
     assert.ok(!/\.(btn|button|chip|seg)\b[^{]*\{[^}]*(background|color|border-radius)/.test(readFileSync(path.join(root, 'src/renderer/src/styles', sheet), 'utf8')), `${sheet} never restyles a control`);
 });

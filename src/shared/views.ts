@@ -588,11 +588,11 @@ export function inSource(note: ViewNote, source: ViewSource): boolean {
   return true;
 }
 
-export function matchesFilter(row: ViewRow, f: ViewFilter, now: Date = new Date()): boolean {
+export function matchesFilter(row: ViewRow, f: ViewFilter, now: Date = new Date(), allRows?: readonly ViewRow[]): boolean {
   if (f.op === 'matches') {
     // A formula that can't be worked out hides nothing, as a filter not filled in yet hides nothing.
     if (!f.value?.trim()) return true;
-    const v = runFormula(f.value, rowScope(row, undefined, now));
+    const v = runFormula(f.value, rowScope(row, undefined, now, allRows));
     return isFault(v) || formulaTruthy(v);
   }
   const v = valueOf(row, f.prop);
@@ -661,8 +661,10 @@ export interface RunOptions {
   now?: Date;
 }
 
-/** What a formula reads of one row: its properties (any case), its fields, and the view's other formulas. */
-function rowScope(row: ViewRow, formula: ((name: string) => unknown) | undefined, now: Date) {
+/** What a formula reads of one row: its properties (any case), its fields, linked relations, and the view's other formulas. */
+function rowScope(row: ViewRow, formula: ((name: string) => unknown) | undefined, now: Date, allRows?: readonly ViewRow[]) {
+  let notePairs: { path: string; title: string }[] | null = null;
+  let byPath: Map<string, ViewRow> | null = null;
   return {
     prop: (name: string) => {
       if (Object.hasOwn(row.props, name)) return row.props[name];
@@ -672,6 +674,28 @@ function rowScope(row: ViewRow, formula: ((name: string) => unknown) | undefined
     },
     file: (field: 'title' | 'folder' | 'modified' | 'tags' | 'path') => (field === 'title' ? row.title : field === 'folder' ? row.folder : field === 'modified' ? row.mtime : field === 'tags' ? row.tags : row.path),
     formula: formula ?? ((name: string) => (row.computed ? lookupComputed(row.computed, name) : undefined)),
+    related: allRows?.length
+      ? (value: unknown): Record<string, unknown>[] | null => {
+          const targets = relationTargets(value);
+          if (!targets.length) return null;
+          if (!notePairs || !byPath) {
+            notePairs = allRows.map((n) => ({ path: n.path, title: n.title }));
+            byPath = new Map(allRows.map((n) => [n.path, n]));
+          }
+          return resolveRelation(targets, notePairs)
+            .map((p) => byPath!.get(p))
+            .filter((n): n is ViewRow => !!n)
+            .map((n) => ({
+              ...n.props,
+              title: n.title,
+              name: n.title,
+              path: n.path,
+              folder: n.folder,
+              tags: n.tags,
+              modified: n.mtime,
+            }));
+        }
+      : undefined,
     now,
   };
 }
@@ -685,7 +709,7 @@ const lookupComputed = (computed: Record<string, unknown>, name: string): unknow
  * The view's formulas worked out for a row, each once (a formula may use another: formula.total, or its bare name); one
  * that uses itself, however roundabout, says so rather than going round for ever.
  */
-export function computeFormulas(row: ViewRow, formulas: Record<string, string>, now: Date = new Date()): Record<string, unknown> {
+export function computeFormulas(row: ViewRow, formulas: Record<string, string>, now: Date = new Date(), allRows?: readonly ViewRow[]): Record<string, unknown> {
   const names = Object.keys(formulas);
   const done: Record<string, unknown> = {};
   const working = new Set<string>();
@@ -701,7 +725,7 @@ export function computeFormulas(row: ViewRow, formulas: Record<string, string>, 
     done[name] = v;
     return v;
   };
-  const scope = rowScope(row, get, now);
+  const scope = rowScope(row, get, now, allRows);
   for (const n of names) get(n);
   return done;
 }
@@ -775,7 +799,11 @@ export function runView(def: ViewDef, notes: readonly ViewNote[], options: RunOp
   const hasFormulas = Object.keys(formulas).length > 0;
   const rollups = def.rollups ?? {};
   const hasRollups = Object.keys(rollups).length > 0;
-  const lookup = hasRollups ? notes.map((n): ViewRow => ({ path: n.path, title: n.label || n.title, folder: folderOf(n.path), mtime: n.mtime, tags: n.tags, props: n.props ?? {} })) : [];
+  const hasMatchesFilter = def.filters.some((f) => f.op === 'matches') || (options.where?.length ?? 0) > 0;
+  const lookup =
+    hasFormulas || hasRollups || hasMatchesFilter
+      ? notes.map((n): ViewRow => ({ path: n.path, title: n.label || n.title, folder: folderOf(n.path), mtime: n.mtime, tags: n.tags, props: n.props ?? {} }))
+      : [];
   const where = (options.where ?? []).filter((w) => w.trim()).map((value): ViewFilter => ({ prop: '', op: 'matches', value }));
   const rows: ViewRow[] = [];
   for (const n of notes) {
@@ -783,9 +811,9 @@ export function runView(def: ViewDef, notes: readonly ViewNote[], options: RunOp
     if (!inSource(n, def.source)) continue;
     const row: ViewRow = { path: n.path, title: n.label || n.title, folder: folderOf(n.path), mtime: n.mtime, tags: n.tags, props: n.props ?? {} };
     // Formulas and rollups first: a filter, the order and the groups can all use them.
-    if (hasFormulas) row.computed = computeFormulas(row, formulas, now);
+    if (hasFormulas) row.computed = computeFormulas(row, formulas, now, lookup);
     if (hasRollups) row.rolled = computeRollups(row, rollups, lookup);
-    if (where.every((f) => matchesFilter(row, f, now)) && def.filters.every((f) => matchesFilter(row, f, now))) rows.push(row);
+    if (where.every((f) => matchesFilter(row, f, now, lookup)) && def.filters.every((f) => matchesFilter(row, f, now, lookup))) rows.push(row);
   }
   const sorts = sortsOf(def).length ? sortsOf(def) : [{ prop: FIELD_TITLE, dir: 'asc' as const }];
   const keyed = rows.map((r) => ({ r, vs: sorts.map((s) => valueOf(r, s.prop)) }));

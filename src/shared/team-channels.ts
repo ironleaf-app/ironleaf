@@ -7,6 +7,19 @@ import type { EntityRef } from './entity-ref';
 
 export type ChannelMessageKind = 'message' | 'recap' | 'decision' | 'task';
 
+export type TeamPresenceStatus = 'online' | 'active' | 'away';
+
+export interface TeamPresenceMember {
+  accountId: string;
+  name: string | null;
+  role: string;
+  status: TeamPresenceStatus;
+  activeRoom: string | null;
+  inMeeting?: boolean;
+  connections: number;
+  updatedAt: string;
+}
+
 export interface TeamChannel {
   id: string;
   slug: string;
@@ -14,9 +27,12 @@ export interface TeamChannel {
   topic?: string;
   teamId: string;
   vaultId?: string;
+  keyEpoch?: number;
   unread: number;
   lastMessageAt: number;
   lastReadAt?: number;
+  lastReadId?: number;
+  lastMessageId?: number;
   encrypted?: boolean;
   source: 'local' | 'cloud';
 }
@@ -30,11 +46,22 @@ export interface ChannelMessage {
   body: string;
   createdAt: number;
   updatedAt?: number;
+  editedAt?: number | null;
+  deletedAt?: number | null;
   replyCount?: number;
   kind?: ChannelMessageKind;
   meetingPath?: string;
   encrypted?: boolean;
+  hasMentions?: boolean;
+  reactions?: Record<string, string[]>;
+  pinned?: boolean;
 }
+
+export type TeamChannelLiveEvent =
+  | { kind: 'message'; action: 'created' | 'updated'; teamId: string; channelId: string; entry: ChannelMessage }
+  | { kind: 'message'; action: 'deleted'; teamId: string; channelId: string; messageId: string; deletedAt: string | null }
+  | { kind: 'reaction'; teamId: string; channelId: string; messageId: string; reactions: Record<string, string[]> }
+  | { kind: 'pin'; teamId: string; channelId: string; messageId: string; pinned: boolean };
 
 export interface ChannelThread {
   root: ChannelMessage;
@@ -276,6 +303,9 @@ interface SerializedMsgMeta {
   parentId?: string | null;
   kind?: ChannelMessageKind;
   meetingPath?: string;
+  editedAt?: number;
+  reactions?: Record<string, string[]>;
+  pinned?: boolean;
 }
 
 /** Serializes a channel and its messages to a human-readable plain Markdown log file. */
@@ -295,9 +325,13 @@ export function serializeChannelMarkdown(
     ...(channel.topic ? ['', channel.topic.trim()] : []),
     '',
   ];
-  const ordered = [...messages].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  const ordered = [...messages].filter((m) => !m.deletedAt).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   const blocks: string[] = [];
   for (const msg of ordered) {
+    const reactions =
+      msg.reactions && Object.keys(msg.reactions).length > 0
+        ? Object.fromEntries(Object.entries(msg.reactions).filter(([, users]) => Array.isArray(users) && users.length > 0))
+        : undefined;
     const meta: SerializedMsgMeta = {
       id: msg.id,
       at: msg.createdAt,
@@ -306,6 +340,9 @@ export function serializeChannelMarkdown(
       ...(msg.parentId ? { parentId: msg.parentId } : {}),
       ...(msg.kind && msg.kind !== 'message' ? { kind: msg.kind } : {}),
       ...(msg.meetingPath ? { meetingPath: msg.meetingPath } : {}),
+      ...(typeof msg.editedAt === 'number' && Number.isFinite(msg.editedAt) ? { editedAt: msg.editedAt } : {}),
+      ...(reactions && Object.keys(reactions).length > 0 ? { reactions } : {}),
+      ...(msg.pinned ? { pinned: true } : {}),
     };
     const metaLine = `${MSG_MARKER_PREFIX}${JSON.stringify(meta)}${MSG_MARKER_SUFFIX}`;
     const heading = `### ${cleanSingleLine(msg.authorName, 80) || 'Member'} · ${channelDateWords(msg.createdAt)}`;
@@ -367,6 +404,15 @@ export function parseChannelMarkdown(
       const nl = chunk.indexOf('\n');
       chunk = nl >= 0 ? chunk.slice(nl + 1).trim() : '';
     }
+    const reactions: Record<string, string[]> | undefined =
+      meta.reactions && typeof meta.reactions === 'object' && !Array.isArray(meta.reactions)
+        ? Object.fromEntries(
+            Object.entries(meta.reactions)
+              .filter(([k, v]) => typeof k === 'string' && k && Array.isArray(v))
+              .map(([k, v]) => [k, (v as unknown[]).filter((u): u is string => typeof u === 'string' && !!u)])
+              .filter(([, v]) => v.length > 0),
+          )
+        : undefined;
     messages.push({
       id: meta.id,
       channelId: id,
@@ -375,8 +421,11 @@ export function parseChannelMarkdown(
       authorName: typeof meta.authorName === 'string' && meta.authorName ? meta.authorName : 'Member',
       body: chunk,
       createdAt: typeof meta.at === 'number' && Number.isFinite(meta.at) ? meta.at : 0,
+      ...(typeof meta.editedAt === 'number' && Number.isFinite(meta.editedAt) ? { editedAt: meta.editedAt, updatedAt: meta.editedAt } : {}),
       kind: meta.kind ?? 'message',
       ...(typeof meta.meetingPath === 'string' && meta.meetingPath ? { meetingPath: meta.meetingPath } : {}),
+      ...(reactions && Object.keys(reactions).length > 0 ? { reactions } : {}),
+      ...(meta.pinned ? { pinned: true } : {}),
     });
   }
 

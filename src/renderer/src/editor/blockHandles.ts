@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Notion-grade block handles & turn-into gutter for CodeMirror 6:
+// Block handles & turn-into gutter for CodeMirror 6:
 //   - Pure logical Markdown block range detection (`blockRangeAtLine`, `listBlocks`)
 //   - Pure atomic block transforms (`moveBlockUp`, `moveBlockDown`, `moveBlockToLine`,
-//     `duplicateBlock`, `turnBlockInto`, `deleteBlock`) exported for direct unit testing
-//   - Lightweight CodeMirror 6 gutter rendering a subtle `⋮⋮` drag/action handle beside
-//     the hovered or active block, opening Ironleaf's native `openMenu` and supporting
-//     drag-to-reorder between blocks.
+//     `duplicateBlock`, `turnBlockInto`, `deleteBlock`, `ensureBlockId`) exported for direct unit testing
+//   - Lightweight CodeMirror 6 gutter rendering crisp inline SVG `+` quick-insert and grip drag/action handles
+//     (rebuilt strictly on `tr.docChanged || tr.reconfigured` — never on selection-only transactions).
 
+import { startCompletion } from '@codemirror/autocomplete';
 import { EditorSelection, EditorState, RangeSet, RangeSetBuilder, StateEffect, StateField, type Extension } from '@codemirror/state';
-import { Decoration, EditorView, gutter, GutterMarker, type DecorationSet } from '@codemirror/view';
+import { Decoration, EditorView, gutter, GutterMarker, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { openMenu, type MenuItem } from '../components/Menu';
+import { errorMessage } from '../lib/errors';
+import { getWorkspace } from '../state/layout';
+import { toast } from '../state/store';
+import { activeTab } from '../state/workspace';
 
 export type BlockKind =
   | 'frontmatter'
@@ -26,10 +30,14 @@ export type BlockKind =
 export type BlockTurnTarget =
   | 'heading1'
   | 'heading2'
+  | 'heading3'
   | 'bullet'
+  | 'numbered'
   | 'task'
   | 'quote'
   | 'callout'
+  | 'code'
+  | 'divider'
   | 'paragraph';
 
 export interface BlockRange {
@@ -532,8 +540,8 @@ function stripBlockMarkers(lines: string[], kind: BlockKind): string[] {
 }
 
 /**
- * Converts a logical Markdown block into one of the 7 target block types:
- * `heading1`, `heading2`, `bullet`, `task`, `quote`, `callout`, or `paragraph`.
+ * Converts a logical Markdown block into one of the supported block types:
+ * `heading1`, `heading2`, `heading3`, `bullet`, `numbered`, `task`, `quote`, `callout`, `code`, `divider`, or `paragraph`.
  */
 export function turnBlockInto(
   doc: BlockDocInput,
@@ -557,8 +565,14 @@ export function turnBlockInto(
     case 'heading2':
       replacementLines = [`## ${joined}`.trimEnd()];
       break;
+    case 'heading3':
+      replacementLines = [`### ${joined}`.trimEnd()];
+      break;
     case 'bullet':
       replacementLines = (nonEmpty.length ? nonEmpty : ['']).map((l) => `- ${l}`.trimEnd());
+      break;
+    case 'numbered':
+      replacementLines = (nonEmpty.length ? nonEmpty : ['']).map((l, i) => `${i + 1}. ${l}`.trimEnd());
       break;
     case 'task':
       replacementLines = (nonEmpty.length ? nonEmpty : ['']).map((l) => `- [ ] ${l}`.trimEnd());
@@ -568,6 +582,12 @@ export function turnBlockInto(
       break;
     case 'callout':
       replacementLines = ['> [!note]', ...contentLines.map((l) => (l.trim() ? `> ${l}` : '>'))];
+      break;
+    case 'code':
+      replacementLines = ['```', ...(contentLines.length ? contentLines : ['']), '```'];
+      break;
+    case 'divider':
+      replacementLines = ['---'];
       break;
     case 'paragraph':
       replacementLines = contentLines.length ? contentLines : [''];
@@ -584,6 +604,78 @@ export function turnBlockInto(
     fromLine,
     toLine,
     anchor: cur.from + insert.length,
+  };
+}
+
+const TRAILING_BLOCK_ID_RE = /[ \t]+\^([A-Za-z0-9-]{3,32})[ \t]*$/;
+const STANDALONE_BLOCK_ID_RE = /^[ \t]*\^([A-Za-z0-9-]{3,32})[ \t]*$/;
+const ANY_BLOCK_ID_RE = /(?:^|[ \t])\^([A-Za-z0-9-]{3,32})(?=[ \t]*$)/gm;
+
+function generateBlockId(taken: ReadonlySet<string>, random: () => number = Math.random): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  for (;;) {
+    let id = 'b';
+    for (let i = 0; i < 5; i++) id += chars[Math.floor(random() * chars.length)];
+    if (!taken.has(id.toLowerCase())) return id;
+  }
+}
+
+export interface BlockLinkResult {
+  blockId: string;
+  link: string;
+  transform: BlockTransformResult | null;
+}
+
+/**
+ * Ensures the block at `target` carries a stable Markdown `^blockId` (reusing an existing ID if present, or
+ * appending one cleanly without breaking fenced code/tables/dividers) and returns `[[Note#^blockId]]`.
+ */
+export function ensureBlockId(
+  doc: BlockDocInput,
+  target: number | BlockRange,
+  noteName = '',
+  random: () => number = Math.random,
+): BlockLinkResult | null {
+  const parsed = parseDoc(doc);
+  const cur = resolveEditableBlock(parsed, target);
+  if (!cur) return null;
+
+  const cleanNote = noteName.replace(/\.md$/i, '').replace(/[\r\n|[\]#^]/g, '').trim();
+  const formatLink = (id: string) => (cleanNote ? `[[${cleanNote}#^${id}]]` : `[[#^${id}]]`);
+
+  const lastLine = parsed.lines[cur.toLine - 1]!;
+  const trailing = TRAILING_BLOCK_ID_RE.exec(lastLine.text);
+  if (trailing) {
+    return { blockId: trailing[1]!, link: formatLink(trailing[1]!), transform: null };
+  }
+
+  // Standalone ^blockId line right below fenced code / table / divider blocks.
+  const nextLine = cur.toLine < parsed.lines.length ? parsed.lines[cur.toLine] : undefined;
+  const standalone = nextLine ? STANDALONE_BLOCK_ID_RE.exec(nextLine.text) : null;
+  if (standalone) {
+    return { blockId: standalone[1]!, link: formatLink(standalone[1]!), transform: null };
+  }
+
+  const taken = new Set<string>();
+  for (const m of parsed.raw.matchAll(ANY_BLOCK_ID_RE)) {
+    if (m[1]) taken.add(m[1].toLowerCase());
+  }
+  const blockId = generateBlockId(taken, random);
+
+  const separateLine = cur.kind === 'code' || cur.kind === 'table' || cur.kind === 'hr';
+  const insert = separateLine ? `\n^${blockId}` : ` ^${blockId}`;
+  const at = lastLine.to;
+  const text = `${parsed.raw.slice(0, at)}${insert}${parsed.raw.slice(at)}`;
+  return {
+    blockId,
+    link: formatLink(blockId),
+    transform: {
+      text,
+      changes: { from: at, to: at, insert },
+      fromLine: cur.fromLine,
+      toLine: separateLine ? cur.toLine + 1 : cur.toLine,
+      anchor: at + insert.length,
+    },
   };
 }
 
@@ -628,6 +720,37 @@ function applyResult(view: EditorView, result: BlockTransformResult | null, user
   view.focus();
 }
 
+function activeNoteName(): string {
+  try {
+    const tab = activeTab(getWorkspace());
+    const p = tab?.type === 'note' ? tab.path : undefined;
+    if (!p) return '';
+    return p.split('/').pop()!.replace(/\.md$/i, '');
+  } catch {
+    return '';
+  }
+}
+
+function quickInsertAtBlock(view: EditorView, fromLine: number): void {
+  if (view.state.facet(EditorState.readOnly)) return;
+  const block = blockRangeAtLine(view.state.doc, fromLine);
+  if (block.kind === 'frontmatter') return;
+  const endLine = view.state.doc.line(block.toLine);
+  const isEmptyLine = !endLine.text.trim();
+  const insert = isEmptyLine ? '/' : '\n/';
+  const from = isEmptyLine ? endLine.from : endLine.to;
+  const to = isEmptyLine ? endLine.to : endLine.to;
+  const anchor = from + insert.length;
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: EditorSelection.cursor(anchor),
+    scrollIntoView: true,
+    userEvent: 'input.block-insert',
+  });
+  view.focus();
+  setTimeout(() => startCompletion(view), 0);
+}
+
 function openBlockActionMenu(view: EditorView, anchorEl: HTMLElement, fromLine: number): void {
   if (view.state.facet(EditorState.readOnly)) return;
   const block = blockRangeAtLine(view.state.doc, fromLine);
@@ -638,8 +761,10 @@ function openBlockActionMenu(view: EditorView, anchorEl: HTMLElement, fromLine: 
   const firstLineText = view.state.doc.line(block.fromLine).text;
   const isH1 = block.kind === 'heading' && /^[ \t]{0,3}#[ \t]+/.test(firstLineText);
   const isH2 = block.kind === 'heading' && /^[ \t]{0,3}##[ \t]+/.test(firstLineText);
+  const isH3 = block.kind === 'heading' && /^[ \t]{0,3}###[ \t]+/.test(firstLineText);
   const isTaskList = block.kind === 'list' && /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[[ xX]\]/.test(firstLineText);
-  const isBulletList = block.kind === 'list' && !isTaskList;
+  const isNumberedList = block.kind === 'list' && !isTaskList && /^[ \t]*\d+[.)][ \t]+/.test(firstLineText);
+  const isBulletList = block.kind === 'list' && !isTaskList && !isNumberedList;
 
   const turnItem = (label: string, target: BlockTurnTarget, icon: MenuItem extends infer T ? T extends { icon?: infer I } ? I : never : never, checked: boolean): MenuItem => ({
     label,
@@ -647,6 +772,16 @@ function openBlockActionMenu(view: EditorView, anchorEl: HTMLElement, fromLine: 
     checked,
     run: () => applyResult(view, turnBlockInto(view.state.doc, block, target), 'input.block-turn'),
   });
+
+  const copyBlockLink = () => {
+    const res = ensureBlockId(view.state.doc, block, activeNoteName());
+    if (!res) return;
+    if (res.transform) applyResult(view, res.transform, 'input.block-id');
+    void navigator.clipboard?.writeText(res.link).then(
+      () => toast(`Copied block link ${res.link}`),
+      (err) => toast(errorMessage(err)),
+    );
+  };
 
   const items: MenuItem[] = [
     {
@@ -666,6 +801,11 @@ function openBlockActionMenu(view: EditorView, anchorEl: HTMLElement, fromLine: 
       icon: 'copy',
       run: () => applyResult(view, duplicateBlock(view.state.doc, block), 'input.block-duplicate'),
     },
+    {
+      label: 'Copy block link',
+      icon: 'link',
+      run: copyBlockLink,
+    },
     { separator: true },
     {
       label: 'Turn into…',
@@ -673,10 +813,14 @@ function openBlockActionMenu(view: EditorView, anchorEl: HTMLElement, fromLine: 
       submenu: [
         turnItem('Heading 1', 'heading1', 'heading', isH1),
         turnItem('Heading 2', 'heading2', 'heading', isH2),
-        turnItem('Bulleted list', 'bullet', 'list', isBulletList),
+        turnItem('Heading 3', 'heading3', 'heading', isH3),
+        turnItem('Bullet list', 'bullet', 'list', isBulletList),
+        turnItem('Numbered list', 'numbered', 'numbered', isNumberedList),
         turnItem('Task list', 'task', 'task', isTaskList),
         turnItem('Quote', 'quote', 'quote', block.kind === 'quote'),
         turnItem('Callout', 'callout', 'callout', block.kind === 'callout'),
+        turnItem('Code block', 'code', 'code', block.kind === 'code'),
+        turnItem('Divider', 'divider', 'divider', block.kind === 'hr'),
         turnItem('Paragraph', 'paragraph', 'text', block.kind === 'paragraph'),
       ],
     },
@@ -692,27 +836,73 @@ function openBlockActionMenu(view: EditorView, anchorEl: HTMLElement, fromLine: 
   openMenu(anchorEl, items);
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function makeSvgIcon(pathD: string, size: number, strokeWidth = 1.9): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', String(strokeWidth));
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', pathD);
+  svg.appendChild(p);
+  return svg;
+}
+
+const GRIP_SVG_PATH = 'M9 6h.5M14.5 6h.5M9 12h.5M14.5 12h.5M9 18h.5M14.5 18h.5';
+const PLUS_SVG_PATH = 'M12 5v14M5 12h14';
+
 class BlockHandleMarker extends GutterMarker {
   constructor(
     readonly fromLine: number,
-    readonly active: boolean,
+    readonly toLine: number,
   ) {
     super();
   }
 
   eq(other: BlockHandleMarker): boolean {
-    return this.fromLine === other.fromLine && this.active === other.active;
+    return this.fromLine === other.fromLine && this.toLine === other.toLine;
   }
 
   toDOM(view: EditorView): HTMLElement {
+    const wrap = document.createElement('span');
+    wrap.className = 'cm-nv-block-controls';
+    wrap.dataset.fromLine = String(this.fromLine);
+    wrap.dataset.toLine = String(this.toLine);
+
+    const activeLine = view.state.doc.lineAt(view.state.selection.main.head).number;
+    if (activeLine >= this.fromLine && activeLine <= this.toLine) {
+      wrap.classList.add('is-active');
+    }
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'cm-nv-block-add';
+    addBtn.tabIndex = -1;
+    addBtn.title = 'Add block below';
+    addBtn.setAttribute('aria-label', 'Add block below');
+    addBtn.appendChild(makeSvgIcon(PLUS_SVG_PATH, 12, 2));
+    addBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
+    addBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      quickInsertAtBlock(view, this.fromLine);
+    });
+
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `cm-nv-block-handle${this.active ? ' is-active' : ''}`;
+    btn.className = 'cm-nv-block-handle';
     btn.draggable = true;
     btn.tabIndex = -1;
     btn.title = 'Drag to reorder or click for block actions';
     btn.setAttribute('aria-label', 'Block actions');
-    btn.textContent = '⋮⋮';
+    btn.appendChild(makeSvgIcon(GRIP_SVG_PATH, 12, 2.8));
 
     let dragged = false;
     btn.addEventListener('dragstart', (ev) => {
@@ -748,29 +938,119 @@ class BlockHandleMarker extends GutterMarker {
       openBlockActionMenu(view, btn, this.fromLine);
     });
 
-    return btn;
+    wrap.append(addBtn, btn);
+    return wrap;
   }
+}
+
+/** Pure perf guard: block gutter markers ONLY rebuild when the document changed or extensions reconfigured. */
+export function shouldRebuildBlockMarkers(tr: { docChanged: boolean; reconfigured?: boolean }): boolean {
+  return Boolean(tr.docChanged || tr.reconfigured);
 }
 
 function buildHandleMarkers(state: EditorState): RangeSet<GutterMarker> {
   if (state.facet(EditorState.readOnly)) return RangeSet.empty;
   const builder = new RangeSetBuilder<GutterMarker>();
-  const activeLine = state.doc.lineAt(state.selection.main.head).number;
   const blocks = listBlocks(state.doc);
   for (const b of blocks) {
     const line = state.doc.line(b.fromLine);
-    const isActive = activeLine >= b.fromLine && activeLine <= b.toLine;
-    builder.add(line.from, line.from, new BlockHandleMarker(b.fromLine, isActive));
+    builder.add(line.from, line.from, new BlockHandleMarker(b.fromLine, b.toLine));
   }
   return builder.finish();
 }
 
-const blockMarkersField = StateField.define<RangeSet<GutterMarker>>({
+export const blockMarkersField = StateField.define<RangeSet<GutterMarker>>({
   create: (state) => buildHandleMarkers(state),
   update(value, tr) {
-    if (tr.docChanged || tr.selection || tr.reconfigured) return buildHandleMarkers(tr.state);
+    if (shouldRebuildBlockMarkers(tr)) return buildHandleMarkers(tr.state);
     return value;
   },
+});
+
+/** Highlights the active block's gutter controls on selection change without re-running `listBlocks`. */
+const activeBlockSyncPlugin = ViewPlugin.fromClass(
+  class {
+    update(u: ViewUpdate): void {
+      if (!u.selectionSet && !u.docChanged) return;
+      const activeLine = u.state.doc.lineAt(u.state.selection.main.head).number;
+      const controls = u.view.dom.querySelectorAll<HTMLElement>('.cm-nv-block-controls');
+      for (const el of controls) {
+        const from = Number(el.dataset.fromLine || 0);
+        const to = Number(el.dataset.toLine || 0);
+        el.classList.toggle('is-active', activeLine >= from && activeLine <= to);
+      }
+    }
+  },
+);
+
+const COL_OPEN_RE = /^[ \t]*<!--\s*columns:([2-4])\s*-->[ \t]*$/i;
+const COL_SEP_RE = /^[ \t]*<!--\s*column\s*-->[ \t]*$/i;
+const COL_CLOSE_RE = /^[ \t]*<!--\s*end\s+columns\s*-->[ \t]*$/i;
+
+function buildColumnRegionDecorations(state: EditorState): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  let inCols = 0;
+  let colIndex = 0;
+  for (let n = 1; n <= state.doc.lines; n++) {
+    const line = state.doc.line(n);
+    const openMatch = COL_OPEN_RE.exec(line.text);
+    if (openMatch && !inCols) {
+      inCols = Number(openMatch[1]);
+      colIndex = 1;
+      builder.add(
+        line.from,
+        line.from,
+        Decoration.line({
+          class: `cm-nv-col-region cm-nv-col-open cm-nv-cols-${inCols}`,
+          attributes: { 'data-nv-cols': String(inCols) },
+        }),
+      );
+      continue;
+    }
+    if (inCols) {
+      if (COL_CLOSE_RE.test(line.text)) {
+        builder.add(
+          line.from,
+          line.from,
+          Decoration.line({
+            class: `cm-nv-col-region cm-nv-col-close cm-nv-cols-${inCols}`,
+            attributes: { 'data-nv-cols': String(inCols) },
+          }),
+        );
+        inCols = 0;
+        colIndex = 0;
+      } else if (COL_SEP_RE.test(line.text)) {
+        colIndex += 1;
+        builder.add(
+          line.from,
+          line.from,
+          Decoration.line({
+            class: `cm-nv-col-region cm-nv-col-sep cm-nv-cols-${inCols}`,
+            attributes: { 'data-nv-cols': String(inCols), 'data-nv-col-index': String(colIndex) },
+          }),
+        );
+      } else {
+        builder.add(
+          line.from,
+          line.from,
+          Decoration.line({
+            class: `cm-nv-col-region cm-nv-col-body cm-nv-cols-${inCols}`,
+            attributes: { 'data-nv-cols': String(inCols), 'data-nv-col-index': String(colIndex) },
+          }),
+        );
+      }
+    }
+  }
+  return builder.finish();
+}
+
+const columnRegionField = StateField.define<DecorationSet>({
+  create: (state) => buildColumnRegionDecorations(state),
+  update(value, tr) {
+    if (shouldRebuildBlockMarkers(tr)) return buildColumnRegionDecorations(tr.state);
+    return value;
+  },
+  provide: (f) => EditorView.decorations.from(f),
 });
 
 function dropTargetAtCoords(view: EditorView, x: number, y: number): DropHint | null {
@@ -824,15 +1104,17 @@ const blockDragHandlers = EditorView.domEventHandlers({
   },
 });
 
-/** CodeMirror 6 extension adding hover/active block drag & action handles in the left gutter. */
+/** CodeMirror 6 extension adding hover/active block drag, quick-insert `+`, column region styling & action handles in the left gutter. */
 export function blockHandlesExtension(): Extension {
   return [
     blockMarkersField,
     dropHintField,
+    columnRegionField,
+    activeBlockSyncPlugin,
     gutter({
       class: 'cm-nv-block-gutter',
       markers: (view) => view.state.field(blockMarkersField),
-      initialSpacer: () => new BlockHandleMarker(1, false),
+      initialSpacer: () => new BlockHandleMarker(1, 1),
     }),
     blockDragHandlers,
   ];

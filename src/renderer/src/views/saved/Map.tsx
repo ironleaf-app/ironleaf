@@ -65,6 +65,7 @@ export function MapLayout({ def, rows, known, canEdit, label }: Props) {
   const [userMode, setUserMode] = useState<'map' | 'list' | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ lat: number; lng: number }>({ lat: 0, lng: 0 });
+  const [dragging, setDragging] = useState(false);
   const [nearAnchorPath, setNearAnchorPath] = useState<string>('');
   const [nearRadiusKm, setNearRadiusKm] = useState<number>(50);
   const [openClusterId, setOpenClusterId] = useState<string | null>(null);
@@ -194,7 +195,9 @@ export function MapLayout({ def, rows, known, canEdit, label }: Props) {
 
   const onCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button, select, input, .nv-map-popover')) return;
+    if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
     dragRef.current = { x: e.clientX, y: e.clientY, lat: pan.lat, lng: pan.lng, moved: false };
   };
 
@@ -206,17 +209,43 @@ export function MapLayout({ def, rows, known, canEdit, label }: Props) {
     if (rect.width <= 0 || rect.height <= 0) return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) d.moved = true;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) d.moved = true;
     const lngPerPx = (bounds.maxLng - bounds.minLng) / rect.width;
     const latPerPx = (bounds.maxLat - bounds.minLat) / rect.height;
     setPan({
-      lat: d.lat + dy * latPerPx,
-      lng: d.lng - dx * lngPerPx,
+      lat: Math.max(-80, Math.min(80, d.lat + dy * latPerPx)),
+      lng: Math.max(-175, Math.min(175, d.lng - dx * lngPerPx)),
     });
   };
 
   const onCanvasPointerUp = () => {
     dragRef.current = null;
+    setDragging(false);
+  };
+
+  const zoomAtClientPoint = (factor: number, clientX: number, clientY: number) => {
+    const box = canvasRef.current;
+    const nextZoom = Math.max(0.5, Math.min(24, Number((zoom * factor).toFixed(3))));
+    if (nextZoom === zoom || !box) {
+      setZoom(nextZoom);
+      return;
+    }
+    const rect = box.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      setZoom(nextZoom);
+      return;
+    }
+    // Keep the geographic point under the cursor anchored smoothly as zoom changes.
+    const rx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) - 0.5;
+    const ry = 0.5 - Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    const scaleDelta = 1 / zoom - 1 / nextZoom;
+    const baseSpanLat = baseBounds.maxLat - baseBounds.minLat;
+    const baseSpanLng = baseBounds.maxLng - baseBounds.minLng;
+    setZoom(nextZoom);
+    setPan((prev) => ({
+      lat: Math.max(-80, Math.min(80, prev.lat + ry * baseSpanLat * scaleDelta)),
+      lng: Math.max(-175, Math.min(175, prev.lng + rx * baseSpanLng * scaleDelta)),
+    }));
   };
 
   return (
@@ -333,21 +362,26 @@ export function MapLayout({ def, rows, known, canEdit, label }: Props) {
       {mode === 'map' && hasCoords && (
         <div
           ref={canvasRef}
-          className="nv-map-stage"
+          className={`nv-map-stage${dragging ? ' is-dragging' : ''}`}
+          style={{ cursor: dragging ? 'grabbing' : 'grab' }}
           onPointerDown={onCanvasPointerDown}
           onPointerMove={onCanvasPointerMove}
           onPointerUp={onCanvasPointerUp}
           onPointerCancel={onCanvasPointerUp}
+          onDoubleClick={(e) => {
+            if ((e.target as HTMLElement).closest('button, select, input, .nv-map-popover')) return;
+            zoomAtClientPoint(1.6, e.clientX, e.clientY);
+          }}
           onWheel={(e) => {
-            if (!e.ctrlKey && !e.metaKey) return;
             e.preventDefault();
-            setZoom((z) => Math.max(0.5, Math.min(24, Number((z * (e.deltaY < 0 ? 1.18 : 0.85)).toFixed(2)))));
+            const step = Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * 0.0022);
+            zoomAtClientPoint(step, e.clientX, e.clientY);
           }}
         >
           <svg
             className="nv-map-svg"
             viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-            preserveAspectRatio="none"
+            preserveAspectRatio="xMidYMid meet"
             role="img"
             aria-label={`Offline coordinate map showing ${visiblePlotted.length} ${visiblePlotted.length === 1 ? 'location' : 'locations'}`}
           >
@@ -516,60 +550,72 @@ export function MapLayout({ def, rows, known, canEdit, label }: Props) {
         </div>
       )}
 
-      {groups.length === 0 && unplaced.length === 0 && (
+      {mode === 'map' && !hasCoords && (
         <EmptyState
           icon="pin"
-          title={nearAnchor ? 'No notes within this radius' : 'Nothing to map'}
-          line={nearAnchor ? `Try widening the distance from ${nearAnchor.row.title}.` : 'No note here names a place yet.'}
+          title="No coordinates to plot yet"
+          line="Add lat and lng coordinates or a known city name to view notes on the map, or switch to Places list."
         />
       )}
 
-      {shown.map((g) => (
-        <section key={g.place.toLowerCase()} className="sv-section-group" aria-label={`${g.place}, ${g.rows.length} ${g.rows.length === 1 ? 'note' : 'notes'}`}>
-          <h2 className="sv-section-head">
-            <span>{g.place}</span>
-            <span className="sv-count">{g.rows.length}</span>
-          </h2>
-          <ul className="sv-list" role="list">
-            {g.rows.map((r) => {
-              const km = distanceByPath.get(r.path);
-              const kmNote = nearAnchor && km !== undefined && r.path !== nearAnchor.row.path
-                ? `${km < 1 ? '<1' : Math.round(km)} km`
-                : nearAnchor && r.path !== nearAnchor.row.path
-                  ? (() => {
-                      const pt = parseCoords(r.props, def.placeProp);
-                      return pt ? `${Math.round(haversineKm(nearAnchor.coords, pt))} km` : null;
-                    })()
-                  : null;
-              return (
-                <li key={r.path} className="nv-map-list-item">
-                  <ListLine def={def} row={r} known={known} canEdit={canEdit} label={label} />
-                  {kmNote && <span className="nv-map-dist-pill">{kmNote}</span>}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-      {groups.length > limit && (
-        <button type="button" className="sv-more sv-more-wide" onClick={() => setLimit((n) => n + FIRST.table)}>
-          Show {Math.min(FIRST.table, groups.length - limit)} more places
-        </button>
-      )}
-      {unplaced.length > 0 && (
-        <section className="sv-section-group" aria-label={`No place named, ${unplaced.length} ${unplaced.length === 1 ? 'note' : 'notes'}`}>
-          <h2 className="sv-section-head">
-            <span>No place named</span>
-            <span className="sv-count">{unplaced.length}</span>
-          </h2>
-          <ul className="sv-list" role="list">
-            {unplaced.map((r) => (
-              <li key={r.path}>
-                <ListLine def={def} row={r} known={known} canEdit={canEdit} label={label} />
-              </li>
-            ))}
-          </ul>
-        </section>
+      {mode === 'list' && (
+        <>
+          {groups.length === 0 && unplaced.length === 0 && (
+            <EmptyState
+              icon="pin"
+              title={nearAnchor ? 'No notes within this radius' : 'Nothing to map'}
+              line={nearAnchor ? `Try widening the distance from ${nearAnchor.row.title}.` : 'No note here names a place yet.'}
+            />
+          )}
+
+          {shown.map((g) => (
+            <section key={g.place.toLowerCase()} className="sv-section-group" aria-label={`${g.place}, ${g.rows.length} ${g.rows.length === 1 ? 'note' : 'notes'}`}>
+              <h2 className="sv-section-head">
+                <span>{g.place}</span>
+                <span className="sv-count">{g.rows.length}</span>
+              </h2>
+              <ul className="sv-list" role="list">
+                {g.rows.map((r) => {
+                  const km = distanceByPath.get(r.path);
+                  const kmNote = nearAnchor && km !== undefined && r.path !== nearAnchor.row.path
+                    ? `${km < 1 ? '<1' : Math.round(km)} km`
+                    : nearAnchor && r.path !== nearAnchor.row.path
+                      ? (() => {
+                          const pt = parseCoords(r.props, def.placeProp);
+                          return pt ? `${Math.round(haversineKm(nearAnchor.coords, pt))} km` : null;
+                        })()
+                      : null;
+                  return (
+                    <li key={r.path} className="nv-map-list-item">
+                      <ListLine def={def} row={r} known={known} canEdit={canEdit} label={label} />
+                      {kmNote && <span className="nv-map-dist-pill">{kmNote}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+          {groups.length > limit && (
+            <button type="button" className="sv-more sv-more-wide" onClick={() => setLimit((n) => n + FIRST.table)}>
+              Show {Math.min(FIRST.table, groups.length - limit)} more places
+            </button>
+          )}
+          {unplaced.length > 0 && (
+            <section className="sv-section-group" aria-label={`No place named, ${unplaced.length} ${unplaced.length === 1 ? 'note' : 'notes'}`}>
+              <h2 className="sv-section-head">
+                <span>No place named</span>
+                <span className="sv-count">{unplaced.length}</span>
+              </h2>
+              <ul className="sv-list" role="list">
+                {unplaced.map((r) => (
+                  <li key={r.path}>
+                    <ListLine def={def} row={r} known={known} canEdit={canEdit} label={label} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
       )}
     </div>
   );

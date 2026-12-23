@@ -116,6 +116,95 @@ export interface Transcript {
   remaining?: number;
 }
 
+export interface AudioOverviewTurn {
+  speaker: 'A' | 'B';
+  text: string;
+}
+
+export interface AudioOverviewJobRequest {
+  title?: string;
+  turns: AudioOverviewTurn[];
+  voiceA?: string;
+  voiceB?: string;
+  format?: 'wav' | 'mp3';
+}
+
+export interface AiJobView {
+  id: string;
+  kind: 'audio_overview' | 'multi_source_synthesis';
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  progress: number;
+  outputMime: string | null;
+  outputBytes: number | null;
+  creditsUsed: number;
+  errorCode: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
+const AUDIO_JOB_MAX_TURNS = 120;
+const AUDIO_JOB_MAX_TURN_CHARS = 4_000;
+const AUDIO_JOB_MAX_TOTAL_CHARS = 30_000;
+const AUDIO_JOB_VOICE_RE = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** Strictly builds the `POST /ai/jobs/audio-overview` request body matching ironleaf-cloud's `z.strictObject`. */
+export function audioOverviewWireBody(req: AudioOverviewJobRequest): Record<string, unknown> {
+  const turns: AudioOverviewTurn[] = [];
+  let totalChars = 0;
+  for (const raw of req.turns) {
+    if (turns.length >= AUDIO_JOB_MAX_TURNS) break;
+    const speaker: 'A' | 'B' = raw.speaker === 'B' ? 'B' : 'A';
+    const trimmed = String(raw.text ?? '').trim().slice(0, AUDIO_JOB_MAX_TURN_CHARS);
+    if (!trimmed) continue;
+    const len = [...trimmed].length;
+    if (totalChars + len > AUDIO_JOB_MAX_TOTAL_CHARS) {
+      const remaining = AUDIO_JOB_MAX_TOTAL_CHARS - totalChars;
+      if (remaining < 20) break;
+      const clipped = [...trimmed].slice(0, remaining).join('').trim();
+      if (clipped) {
+        turns.push({ speaker, text: clipped });
+        totalChars += [...clipped].length;
+      }
+      break;
+    }
+    turns.push({ speaker, text: trimmed });
+    totalChars += len;
+  }
+  if (!turns.length) throw new AiError({ code: 'invalid_request', message: 'There are no dialogue turns to synthesize.' });
+  const title = typeof req.title === 'string' && req.title.trim() ? req.title.trim().slice(0, 200) : undefined;
+  const voiceA = typeof req.voiceA === 'string' && AUDIO_JOB_VOICE_RE.test(req.voiceA.trim()) ? req.voiceA.trim() : undefined;
+  const voiceB = typeof req.voiceB === 'string' && AUDIO_JOB_VOICE_RE.test(req.voiceB.trim()) ? req.voiceB.trim() : undefined;
+  const format = req.format === 'mp3' || req.format === 'wav' ? req.format : undefined;
+  return {
+    ...(title ? { title } : {}),
+    turns,
+    ...(voiceA ? { voiceA } : {}),
+    ...(voiceB ? { voiceB } : {}),
+    ...(format ? { format } : {}),
+  };
+}
+
+function parseAiJobView(raw: unknown): AiJobView {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+  if (!o || typeof o.id !== 'string' || typeof o.status !== 'string') {
+    throw new AiError({ code: 'ai_provider_error' });
+  }
+  const kind = o.kind === 'multi_source_synthesis' ? 'multi_source_synthesis' : 'audio_overview';
+  const status = (['queued', 'running', 'completed', 'failed', 'cancelled'] as const).find((s) => s === o.status) ?? 'failed';
+  return {
+    id: o.id,
+    kind,
+    status,
+    progress: typeof o.progress === 'number' && Number.isFinite(o.progress) ? o.progress : 0,
+    outputMime: typeof o.outputMime === 'string' ? o.outputMime : null,
+    outputBytes: typeof o.outputBytes === 'number' && Number.isFinite(o.outputBytes) ? o.outputBytes : null,
+    creditsUsed: typeof o.creditsUsed === 'number' && Number.isFinite(o.creditsUsed) ? o.creditsUsed : 0,
+    errorCode: typeof o.errorCode === 'string' ? o.errorCode : null,
+    createdAt: typeof o.createdAt === 'string' ? o.createdAt : '',
+    expiresAt: typeof o.expiresAt === 'string' ? o.expiresAt : '',
+  };
+}
+
 /** A WAV recording's length in seconds from its header (`total`: the whole file's size), or null for anything else. */
 export function wavSeconds(b: Uint8Array, total = b.byteLength): number | null {
   if (b.byteLength < 44) return null;
@@ -289,6 +378,45 @@ export class IronleafAiClient {
       .filter((s) => typeof s.text === 'string' && typeof s.start === 'number')
       .map((s) => ({ start: s.start as number, ...(typeof s.end === 'number' ? { end: s.end } : {}), ...(typeof s.speaker === 'string' && s.speaker ? { speaker: s.speaker.slice(0, 40) } : {}), text: String(s.text) }));
     return { text: r.text, segments, credits: Number(r.credits) || 0, ...(typeof r.remaining === 'number' ? { remaining: r.remaining } : {}) };
+  }
+
+  /** Transcribes an audio buffer via `/ai/transcribe`, automatically supplying duration for non-WAV formats
+   *  (`.mp3`, `.m4a`, `.ogg`, `.webm`) so the cloud's strict length check always succeeds. */
+  async transcribeAudioBuffer(
+    audio: Uint8Array,
+    mime: string,
+    o: { purpose?: 'dictation' | 'meeting'; language?: string; seconds?: number; words?: readonly string[]; signal?: AbortSignal } = {},
+  ): Promise<Transcript> {
+    const known =
+      o.seconds && Number.isFinite(o.seconds) && o.seconds > 0
+        ? o.seconds
+        : (wavSeconds(audio.subarray(0, 4096), audio.byteLength) ?? Math.max(1, Math.ceil(audio.byteLength / 16_000)));
+    return this.transcribe(audio, mime, {
+      purpose: o.purpose ?? 'meeting',
+      seconds: known,
+      ...(o.language ? { language: o.language } : {}),
+      ...(o.words ? { words: o.words } : {}),
+      ...(o.signal ? { signal: o.signal } : {}),
+    });
+  }
+
+  /** Enqueues a two-host Audio Overview synthesis job (`POST /ai/jobs/audio-overview`). */
+  async createAudioOverviewJob(req: AudioOverviewJobRequest, signal?: AbortSignal): Promise<AiJobView> {
+    const body = audioOverviewWireBody(req);
+    return parseAiJobView(await this.json('POST', '/ai/jobs/audio-overview', body, signal));
+  }
+
+  /** Polls an async AI job's status and progress (`GET /ai/jobs/:id`). */
+  async getAiJob(jobId: string, signal?: AbortSignal): Promise<AiJobView> {
+    return parseAiJobView(await this.json('GET', `/ai/jobs/${encodeURIComponent(jobId)}`, undefined, signal));
+  }
+
+  /** Downloads a completed AI job's audio output (`GET /ai/jobs/:id/output`). */
+  async downloadAiJobAudio(jobId: string, signal?: AbortSignal): Promise<{ bytes: Buffer; mime: string }> {
+    const res = await this.send('GET', `/ai/jobs/${encodeURIComponent(jobId)}/output`, undefined, { accept: 'audio/mpeg, audio/wav, */*' }, signal);
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const mime = (res.headers.get('content-type') || 'audio/wav').split(';')[0]!.trim();
+    return { bytes, mime };
   }
 
   /** Read aloud: the words as audio (audio/wav, 24 kHz 16-bit mono, which the window plays as it is), and what it

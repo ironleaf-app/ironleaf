@@ -9,6 +9,7 @@ import type { Op } from './store';
 export type Applied = { text: string } | { drop: string };
 
 export function applyOp(current: string | null, op: Exclude<Op, { kind: 'create' }>): Applied {
+  if (op.kind === 'write') return { text: op.text };
   if (op.kind === 'append') return { text: appendUnder(current ?? '', op.lines, op.heading) };
   if (current === null) return { drop: 'The note with that task is no longer there.' };
   const eol = current.includes('\r\n') ? '\r\n' : '\n';

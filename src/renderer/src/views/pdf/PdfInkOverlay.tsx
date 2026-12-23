@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Direct Vector Ink Annotation overlay & toolbar for PDF pages.
-// Captures stylus/pointer strokes with pressure sensitivity, normalizes to [0..1] page space,
-// simplifies with Ramer-Douglas-Peucker, and auto-saves via `window.nv.ink` (with local fallback).
+// Captures high-Hz coalesced stylus/pointer strokes with variable-width calligraphic pressure outlines,
+// palm rejection, hardware tail/barrel eraser support, per-page Undo/Redo, 1-click marked-up PDF export,
+// and Ink -> Markdown recognition.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  buildMarkedUpPdf,
   emptyInkDocument,
   eraseStrokesNear,
   INK_COLOR_LABELS,
+  INK_COLOR_RGB,
   INK_COLOR_TOKENS,
+  markedUpPdfPathFor,
   newInkStrokeId,
   normalizeInkPoint,
-  renderedStrokeWidth,
   sanitizeInkDocument,
   simplifyInkPoints,
-  strokeToSvgPath,
+  strokeOutlineToSvgPath,
   type InkColorToken,
   type InkDocument,
   type InkPoint,
@@ -22,18 +25,70 @@ import {
   type InkTool,
 } from '../../../../shared/ink-annotations';
 import { Icon } from '../../components/Icon';
-import { showError } from '../../state/store';
+import { fileUrl } from '../../lib/resolve';
+import * as A from '../../state/actions';
+import { showError, toast } from '../../state/store';
 
 export type InkActiveTool = InkTool | 'eraser';
 
 interface InkBridge {
   read(sourcePath: string): Promise<InkDocument | null>;
   save(sourcePath: string, doc: InkDocument): Promise<InkDocument>;
+  exportPdf?(sourcePath: string, doc?: InkDocument): Promise<{ ok: boolean; path: string; pagesAnnotated: number; strokeCount: number }>;
+  toMarkdown?(sourcePath: string, pageNumber: number, imagePngBase64?: string): Promise<{ ok: boolean; markdown: string; lines: string[]; source: string }>;
 }
 
 function getInkBridge(): InkBridge | null {
   const nv = typeof window !== 'undefined' ? (window as unknown as { nv?: { ink?: InkBridge } }).nv : undefined;
   return nv?.ink && typeof nv.ink.read === 'function' && typeof nv.ink.save === 'function' ? nv.ink : null;
+}
+
+/** True when a stylus hardware tail or barrel eraser button is pressed (`buttons === 32` or `button === 5`). */
+export function isStylusEraserEvent(ev: { pointerType?: string; buttons?: number; button?: number }): boolean {
+  if (ev.pointerType && ev.pointerType !== 'pen') return false;
+  const buttons = ev.buttons ?? 0;
+  return buttons === 32 || (buttons & 32) !== 0 || ev.button === 5;
+}
+
+/** True when touch input should be ignored so palm/fingers scroll/pinch while stylus writes. */
+export function shouldRejectPalmEvent(
+  ev: { pointerType?: string },
+  state: { penOnly: boolean; penDetected: boolean },
+): boolean {
+  return ev.pointerType === 'touch' && (state.penOnly || state.penDetected);
+}
+
+/** Renders one page's calligraphic ink strokes to an offscreen PNG data URL + raw PNG bytes for OCR / vision AI. */
+async function renderPageInkToPng(strokes: readonly InkStroke[], width = 1200, height = 1600): Promise<{ dataUrl: string; bytes: Uint8Array } | null> {
+  if (typeof document === 'undefined' || !strokes.length) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  for (const stroke of strokes) {
+    const d = strokeOutlineToSvgPath(stroke, width, height);
+    if (!d) continue;
+    const [r, g, b] = INK_COLOR_RGB[stroke.colorToken] ?? INK_COLOR_RGB.ink;
+    ctx.save();
+    ctx.fillStyle = `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
+    if (stroke.tool === 'highlighter') {
+      ctx.globalAlpha = 0.36;
+      ctx.globalCompositeOperation = 'multiply';
+    }
+    if (typeof Path2D !== 'undefined') {
+      ctx.fill(new Path2D(d));
+    }
+    ctx.restore();
+  }
+  const dataUrl = canvas.toDataURL('image/png');
+  const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { dataUrl, bytes };
 }
 
 function localKey(pdfPath: string): string {
@@ -65,25 +120,41 @@ export interface PdfInkState {
   setColor: (color: InkColorToken) => void;
   penWidth: number;
   setPenWidth: (width: number) => void;
+  penOnly: boolean;
+  setPenOnly: (on: boolean) => void;
+  penDetected: boolean;
+  markPenDetected: () => void;
   saving: boolean;
+  exporting: boolean;
+  converting: boolean;
   canUndo: (pageNumber: number) => boolean;
+  canRedo: (pageNumber: number) => boolean;
   addStroke: (pageNumber: number, stroke: InkStroke) => void;
   eraseAt: (pageNumber: number, nx: number, ny: number, radius?: number) => void;
   undoPage: (pageNumber: number) => void;
+  redoPage: (pageNumber: number) => void;
   clearPage: (pageNumber: number) => void;
+  exportMarkedUpPdf: () => Promise<void>;
+  convertPageInkToMarkdown: (pageNumber: number) => Promise<void>;
   totalStrokes: number;
 }
 
-/** Manages loading, editing, per-page undo history, and debounced persistence of PDF ink annotations. */
+/** Manages loading, editing, per-page undo/redo history, palm rejection, PDF export, Ink->Markdown, and persistence. */
 export function usePdfInk(pdfPath: string, canEdit: boolean): PdfInkState {
   const [doc, setDoc] = useState<InkDocument>(() => emptyInkDocument(pdfPath));
   const [tool, setTool] = useState<InkActiveTool>('pen');
   const [color, setColor] = useState<InkColorToken>('ink');
   const [penWidth, setPenWidth] = useState<number>(3.5);
+  const [penOnly, setPenOnly] = useState<boolean>(false);
+  const [penDetected, setPenDetected] = useState<boolean>(false);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [undoDepth, setUndoDepth] = useState<Record<number, number>>({});
+  const [redoDepth, setRedoDepth] = useState<Record<number, number>>({});
 
   const historyRef = useRef<Map<number, InkStroke[][]>>(new Map());
+  const redoRef = useRef<Map<number, InkStroke[][]>>(new Map());
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const docRef = useRef<InkDocument>(doc);
   docRef.current = doc;
@@ -91,7 +162,9 @@ export function usePdfInk(pdfPath: string, canEdit: boolean): PdfInkState {
   useEffect(() => {
     let alive = true;
     historyRef.current.clear();
+    redoRef.current.clear();
     setUndoDepth({});
+    setRedoDepth({});
     setDoc(emptyInkDocument(pdfPath));
 
     const bridge = getInkBridge();
@@ -141,9 +214,11 @@ export function usePdfInk(pdfPath: string, canEdit: boolean): PdfInkState {
   const pushHistory = useCallback((pageNumber: number, prevStrokes: InkStroke[]) => {
     const stack = historyRef.current.get(pageNumber) ?? [];
     stack.push(prevStrokes);
-    if (stack.length > 40) stack.shift();
+    if (stack.length > 50) stack.shift();
     historyRef.current.set(pageNumber, stack);
+    redoRef.current.delete(pageNumber);
     setUndoDepth((d) => ({ ...d, [pageNumber]: stack.length }));
+    setRedoDepth((d) => (d[pageNumber] ? { ...d, [pageNumber]: 0 } : d));
   }, []);
 
   const commitPage = useCallback(
@@ -191,9 +266,35 @@ export function usePdfInk(pdfPath: string, canEdit: boolean): PdfInkState {
       if (!canEdit) return;
       const stack = historyRef.current.get(pageNumber);
       if (!stack || !stack.length) return;
+      const currentStrokes = docRef.current.pages[pageNumber] ?? [];
+      const redoStack = redoRef.current.get(pageNumber) ?? [];
+      redoStack.push(currentStrokes);
+      if (redoStack.length > 50) redoStack.shift();
+      redoRef.current.set(pageNumber, redoStack);
+
       const previous = stack.pop()!;
       setUndoDepth((d) => ({ ...d, [pageNumber]: stack.length }));
+      setRedoDepth((d) => ({ ...d, [pageNumber]: redoStack.length }));
       commitPage(pageNumber, previous, false);
+    },
+    [canEdit, commitPage],
+  );
+
+  const redoPage = useCallback(
+    (pageNumber: number) => {
+      if (!canEdit) return;
+      const redoStack = redoRef.current.get(pageNumber);
+      if (!redoStack || !redoStack.length) return;
+      const currentStrokes = docRef.current.pages[pageNumber] ?? [];
+      const undoStack = historyRef.current.get(pageNumber) ?? [];
+      undoStack.push(currentStrokes);
+      if (undoStack.length > 50) undoStack.shift();
+      historyRef.current.set(pageNumber, undoStack);
+
+      const next = redoStack.pop()!;
+      setUndoDepth((d) => ({ ...d, [pageNumber]: undoStack.length }));
+      setRedoDepth((d) => ({ ...d, [pageNumber]: redoStack.length }));
+      commitPage(pageNumber, next, false);
     },
     [canEdit, commitPage],
   );
@@ -208,7 +309,109 @@ export function usePdfInk(pdfPath: string, canEdit: boolean): PdfInkState {
     [canEdit, commitPage],
   );
 
+  const markPenDetected = useCallback(() => {
+    setPenDetected(true);
+  }, []);
+
+  const exportMarkedUpPdf = useCallback(async () => {
+    if (exporting) return;
+    const currentDoc = docRef.current;
+    const strokeCount = Object.values(currentDoc.pages).reduce((s, l) => s + l.length, 0);
+    if (!strokeCount) {
+      toast('Draw at least one ink stroke before exporting.');
+      return;
+    }
+    setExporting(true);
+    try {
+      const bridge = getInkBridge();
+      if (bridge?.exportPdf) {
+        const res = await bridge.exportPdf(pdfPath, currentDoc);
+        toast(`Saved marked-up PDF to ${res.path}.`, {
+          label: 'Open',
+          run: () => A.openPath(res.path, { where: 'tab' }),
+        });
+        return;
+      }
+
+      // Renderer fallback when preload doesn't yet expose `ink.exportPdf`: build the vector PDF locally.
+      let sourceBytes = new Uint8Array(0);
+      try {
+        const resp = await fetch(fileUrl(pdfPath));
+        if (resp.ok) sourceBytes = new Uint8Array(await resp.arrayBuffer());
+      } catch {
+        // Build standalone annotated vector PDF when source bytes aren't fetchable.
+      }
+      const built = buildMarkedUpPdf(sourceBytes, currentDoc);
+      const outName = markedUpPdfPathFor(pdfPath).split('/').pop() ?? 'marked-up.pdf';
+      if (window.nv?.files?.saveAttachment) {
+        const savedRel = await window.nv.files.saveAttachment(outName, built.bytes, pdfPath);
+        toast(`Exported marked-up PDF: ${savedRel}`, {
+          label: 'Open',
+          run: () => A.openPath(savedRel, { where: 'tab' }),
+        });
+      } else {
+        const blob = new Blob([built.bytes.slice()], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = outName;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        toast(`Downloaded ${outName}.`);
+      }
+    } catch (err) {
+      showError(err);
+    } finally {
+      setExporting(false);
+    }
+  }, [exporting, pdfPath]);
+
+  const convertPageInkToMarkdown = useCallback(
+    async (pageNumber: number) => {
+      if (converting) return;
+      const pageStrokes = docRef.current.pages[pageNumber] ?? [];
+      if (!pageStrokes.length) {
+        toast(`Page ${pageNumber} has no ink strokes to convert yet.`);
+        return;
+      }
+      setConverting(true);
+      try {
+        const rendered = await renderPageInkToPng(pageStrokes);
+        const bridge = getInkBridge();
+        let markdown = '';
+
+        if (bridge?.toMarkdown) {
+          const res = await bridge.toMarkdown(pdfPath, pageNumber, rendered?.dataUrl);
+          markdown = res.markdown;
+        } else if (rendered && window.nv?.files?.saveAttachment && window.nv?.ocr?.copyImageText) {
+          const tempRel = await window.nv.files.saveAttachment(
+            `${pdfPath.split('/').pop()?.replace(/\.pdf$/i, '') || 'page'}-p${pageNumber}-ink.png`,
+            rendered.bytes,
+            pdfPath,
+          );
+          const ocr = await window.nv.ocr.copyImageText(tempRel).catch(() => null);
+          if (ocr?.lines?.length) {
+            markdown = `## Page ${pageNumber} ink notes\n\n${ocr.lines.map((l) => `- ${l}`).join('\n')}`;
+          }
+        }
+
+        if (!markdown.trim()) {
+          markdown = `## Page ${pageNumber} ink notes\n\n- ${pageStrokes.length} ${pageStrokes.length === 1 ? 'ink annotation' : 'ink annotations'} on [[${pdfPath}#page=${pageNumber}]]`;
+        }
+
+        await navigator.clipboard?.writeText(markdown).catch(() => undefined);
+        toast(`Copied Page ${pageNumber} ink notes as Markdown.`);
+      } catch (err) {
+        showError(err);
+      } finally {
+        setConverting(false);
+      }
+    },
+    [converting, pdfPath],
+  );
+
   const canUndo = useCallback((pageNumber: number) => (undoDepth[pageNumber] ?? 0) > 0, [undoDepth]);
+  const canRedo = useCallback((pageNumber: number) => (redoDepth[pageNumber] ?? 0) > 0, [redoDepth]);
 
   const totalStrokes = Object.values(doc.pages).reduce((sum, list) => sum + list.length, 0);
 
@@ -220,12 +423,22 @@ export function usePdfInk(pdfPath: string, canEdit: boolean): PdfInkState {
     setColor,
     penWidth,
     setPenWidth,
+    penOnly,
+    setPenOnly,
+    penDetected,
+    markPenDetected,
     saving,
+    exporting,
+    converting,
     canUndo,
+    canRedo,
     addStroke,
     eraseAt,
     undoPage,
+    redoPage,
     clearPage,
+    exportMarkedUpPdf,
+    convertPageInkToMarkdown,
     totalStrokes,
   };
 }
@@ -248,6 +461,31 @@ export function PdfInkToolbar({
   onClose: () => void;
 }) {
   const pageStrokes = ink.doc.pages[currentPage] ?? [];
+
+  // Keyboard shortcuts for Undo (Ctrl+Z) and Redo (Ctrl+Y / Ctrl+Shift+Z) while in ink mode.
+  useEffect(() => {
+    if (!canEdit) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.matches('input, textarea') || target.isContentEditable)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        if (!ink.canUndo(currentPage)) return;
+        e.preventDefault();
+        ink.undoPage(currentPage);
+      } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+        if (!ink.canRedo(currentPage)) return;
+        e.preventDefault();
+        ink.redoPage(currentPage);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canEdit, currentPage, ink]);
+
+  const palmRejectionOn = ink.penOnly || ink.penDetected;
+
   return (
     <div className="ink-bar" role="toolbar" aria-label="PDF ink tools">
       <div className="ink-group" role="group" aria-label="Drawing tool">
@@ -317,6 +555,19 @@ export function PdfInkToolbar({
         </>
       )}
 
+      <span className="ink-sep" aria-hidden="true" />
+
+      <button
+        type="button"
+        className={`ink-tool-btn${palmRejectionOn ? ' is-active' : ''}`}
+        aria-pressed={palmRejectionOn}
+        title={palmRejectionOn ? 'Palm rejection active: touch scrolls while stylus draws' : 'Enable pen-only mode so fingers scroll while stylus writes'}
+        onClick={() => ink.setPenOnly(!ink.penOnly)}
+      >
+        <Icon name="pencil" size={13} />
+        <span>Pen only</span>
+      </button>
+
       <span className="ink-spacer" />
 
       <span className="ink-status" role="status">
@@ -327,11 +578,22 @@ export function PdfInkToolbar({
         type="button"
         className="ink-tool-btn"
         disabled={!canEdit || !ink.canUndo(currentPage)}
-        title="Undo last ink change on this page"
+        title="Undo last ink change (Ctrl+Z)"
         onClick={() => ink.undoPage(currentPage)}
       >
         <Icon name="undo" size={14} />
         <span>Undo</span>
+      </button>
+
+      <button
+        type="button"
+        className="ink-tool-btn"
+        disabled={!canEdit || !ink.canRedo(currentPage)}
+        title="Redo ink change (Ctrl+Y / Ctrl+Shift+Z)"
+        onClick={() => ink.redoPage(currentPage)}
+      >
+        <Icon name="forward" size={14} />
+        <span>Redo</span>
       </button>
 
       <button
@@ -343,6 +605,30 @@ export function PdfInkToolbar({
       >
         <Icon name="trash" size={14} />
         <span>Clear page</span>
+      </button>
+
+      <span className="ink-sep" aria-hidden="true" />
+
+      <button
+        type="button"
+        className="ink-tool-btn"
+        disabled={ink.converting || pageStrokes.length === 0}
+        title="Convert this page's ink handwriting to Markdown"
+        onClick={() => void ink.convertPageInkToMarkdown(currentPage)}
+      >
+        <Icon name="sparkle" size={14} />
+        <span>{ink.converting ? 'Reading ink…' : 'Ink → Markdown'}</span>
+      </button>
+
+      <button
+        type="button"
+        className="ink-tool-btn"
+        disabled={ink.exporting || ink.totalStrokes === 0}
+        title="Export a marked-up PDF copy with all vector ink annotations baked in"
+        onClick={() => void ink.exportMarkedUpPdf()}
+      >
+        <Icon name="download" size={14} />
+        <span>{ink.exporting ? 'Exporting…' : 'Export marked-up PDF'}</span>
       </button>
 
       <button type="button" className="icon-button" title="Exit ink mode" aria-label="Exit ink mode" onClick={onClose}>
@@ -361,83 +647,137 @@ export interface PdfInkOverlayProps {
   ink: PdfInkState;
 }
 
-/** Transparent SVG vector ink layer stacked directly over one PDF page. */
+/** Transparent SVG calligraphic vector ink layer stacked directly over one PDF page. */
 export function PdfInkOverlay({ pageNumber, width, height, active, canEdit, ink }: PdfInkOverlayProps) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const draftPathRef = useRef<SVGPathElement>(null);
   const pointerIdRef = useRef<number | null>(null);
+  const hardwareErasingRef = useRef<boolean>(false);
+  const draftStrokeRef = useRef<InkStroke | null>(null);
   const draftPointsRef = useRef<InkPoint[]>([]);
-  const [draftStroke, setDraftStroke] = useState<InkStroke | null>(null);
 
   const strokes = ink.doc.pages[pageNumber] ?? [];
   const interactive = active && canEdit;
+  const palmRejection = ink.penOnly || ink.penDetected;
 
-  const pointFromEvent = (e: React.PointerEvent<SVGSVGElement>): InkPoint | null => {
+  const pointFromClient = (clientX: number, clientY: number, pointerType: string, rawPressure: number): InkPoint | null => {
     const svg = svgRef.current;
     if (!svg) return null;
     const rect = svg.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
-    const pressure = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5;
-    return normalizeInkPoint(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height, pressure);
+    const pressure = pointerType === 'pen' && rawPressure > 0 ? rawPressure : 0.5;
+    return normalizeInkPoint(clientX - rect.left, clientY - rect.top, rect.width, rect.height, pressure);
+  };
+
+  const syncDraftDom = (stroke: InkStroke | null) => {
+    const el = draftPathRef.current;
+    if (!el) return;
+    if (!stroke || !stroke.points.length) {
+      el.setAttribute('d', '');
+      return;
+    }
+    el.setAttribute('data-color', stroke.colorToken);
+    el.setAttribute('class', `ink-stroke-fill is-${stroke.tool} is-draft`);
+    el.setAttribute('d', strokeOutlineToSvgPath(stroke, width, height));
   };
 
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!interactive || e.button !== 0) return;
+    if (!interactive) return;
+    if (e.pointerType === 'pen' && !ink.penDetected) {
+      ink.markPenDetected();
+    }
+    // Palm rejection: let fingers scroll/pinch while pen writes.
+    if (shouldRejectPalmEvent(e, { penOnly: ink.penOnly, penDetected: ink.penDetected })) {
+      return;
+    }
+
+    const hwEraser = isStylusEraserEvent(e);
+    if (e.button !== 0 && !hwEraser) return;
+
     e.preventDefault();
     e.stopPropagation();
-    const pt = pointFromEvent(e);
+    const pt = pointFromClient(e.clientX, e.clientY, e.pointerType, e.pressure);
     if (!pt) return;
     pointerIdRef.current = e.pointerId;
+    hardwareErasingRef.current = hwEraser;
     svgRef.current?.setPointerCapture?.(e.pointerId);
 
-    if (ink.tool === 'eraser') {
+    if (ink.tool === 'eraser' || hwEraser) {
       ink.eraseAt(pageNumber, pt[0], pt[1]);
       return;
     }
 
     const widthVal = ink.tool === 'highlighter' ? 18 : ink.penWidth;
     draftPointsRef.current = [pt];
-    setDraftStroke({
+    const draft: InkStroke = {
       id: newInkStrokeId(strokes.map((s) => s.id)),
       tool: ink.tool,
       colorToken: ink.color,
       width: widthVal,
       points: [pt],
       createdAt: Date.now(),
-    });
+    };
+    draftStrokeRef.current = draft;
+    syncDraftDom(draft);
   };
 
   const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!interactive || pointerIdRef.current !== e.pointerId) return;
+    if (shouldRejectPalmEvent(e, { penOnly: ink.penOnly, penDetected: ink.penDetected })) {
+      return;
+    }
     e.preventDefault();
-    const pt = pointFromEvent(e);
-    if (!pt) return;
 
-    if (ink.tool === 'eraser') {
-      ink.eraseAt(pageNumber, pt[0], pt[1]);
+    const nativeEv = e.nativeEvent as PointerEvent;
+    const coalesced = typeof nativeEv.getCoalescedEvents === 'function' ? nativeEv.getCoalescedEvents() : [];
+    const samples = coalesced.length ? coalesced : [nativeEv];
+
+    const erasing = ink.tool === 'eraser' || hardwareErasingRef.current || isStylusEraserEvent(e);
+    if (erasing) {
+      for (const sample of samples) {
+        const pt = pointFromClient(sample.clientX, sample.clientY, sample.pointerType, sample.pressure);
+        if (pt) ink.eraseAt(pageNumber, pt[0], pt[1]);
+      }
       return;
     }
 
+    const draft = draftStrokeRef.current;
+    if (!draft) return;
+
     const pts = draftPointsRef.current;
-    const prev = pts[pts.length - 1];
-    if (prev && Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) < 0.0012) return;
-    const nextPts = [...pts, pt];
-    draftPointsRef.current = nextPts;
-    setDraftStroke((cur) => (cur ? { ...cur, points: nextPts } : null));
+    let added = false;
+    for (const sample of samples) {
+      const pt = pointFromClient(sample.clientX, sample.clientY, sample.pointerType, sample.pressure);
+      if (!pt) continue;
+      const prev = pts[pts.length - 1];
+      if (prev && Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) < 0.0009) continue;
+      pts.push(pt);
+      added = true;
+    }
+    if (!added) return;
+
+    // Direct SVG DOM path update during drag — avoids full React tree re-render on every pointermove!
+    draft.points = pts;
+    syncDraftDom(draft);
   };
 
   const finishStroke = (e: React.PointerEvent<SVGSVGElement>) => {
     if (pointerIdRef.current !== e.pointerId) return;
     pointerIdRef.current = null;
+    hardwareErasingRef.current = false;
     try {
       svgRef.current?.releasePointerCapture?.(e.pointerId);
     } catch {
       // Ignore if pointer capture already ended.
     }
-    if (!draftStroke) return;
-    const simplified = simplifyInkPoints(draftPointsRef.current, 0.0018);
-    const finalized: InkStroke = { ...draftStroke, points: simplified };
+    const draft = draftStrokeRef.current;
+    draftStrokeRef.current = null;
+    const rawPoints = draftPointsRef.current;
     draftPointsRef.current = [];
-    setDraftStroke(null);
+    syncDraftDom(null);
+    if (!draft || !rawPoints.length) return;
+    const simplified = simplifyInkPoints(rawPoints, 0.0014);
+    const finalized: InkStroke = { ...draft, points: simplified };
     if (finalized.points.length) {
       ink.addStroke(pageNumber, finalized);
     }
@@ -445,12 +785,10 @@ export function PdfInkOverlay({ pageNumber, width, height, active, canEdit, ink 
 
   if (!interactive && !strokes.length) return null;
 
-  const rendered = draftStroke ? [...strokes, draftStroke] : strokes;
-
   return (
     <svg
       ref={svgRef}
-      className={`pdfv-ink-overlay${interactive ? ' is-active' : ' is-passive'}${interactive && ink.tool === 'eraser' ? ' is-eraser' : ''}`}
+      className={`pdfv-ink-overlay${interactive ? ' is-active' : ' is-passive'}${interactive && ink.tool === 'eraser' ? ' is-eraser' : ''}${interactive && palmRejection ? ' is-pen-only' : ''}`}
       width={width}
       height={height}
       viewBox={`0 0 ${Math.max(1, width)} ${Math.max(1, height)}`}
@@ -461,18 +799,15 @@ export function PdfInkOverlay({ pageNumber, width, height, active, canEdit, ink 
       onPointerUp={finishStroke}
       onPointerCancel={finishStroke}
     >
-      {rendered.map((stroke) => (
+      {strokes.map((stroke) => (
         <path
           key={stroke.id}
-          className={`ink-stroke is-${stroke.tool}`}
+          className={`ink-stroke-fill is-${stroke.tool}`}
           data-color={stroke.colorToken}
-          d={strokeToSvgPath(stroke, width, height)}
-          strokeWidth={renderedStrokeWidth(stroke, width)}
-          fill="none"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d={strokeOutlineToSvgPath(stroke, width, height)}
         />
       ))}
+      <path ref={draftPathRef} className="ink-stroke-fill is-draft" d="" />
     </svg>
   );
 }

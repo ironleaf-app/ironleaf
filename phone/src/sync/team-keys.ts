@@ -5,8 +5,8 @@
 //   - team envelope: { v: 1, kind: 'team', epoch, name, history: [{ epoch, key }] }
 //   - TeamKeyRing: seals with current epoch, decrypts with any epoch (newest first), slots from epoch 1 key.
 
-import { concat, fromBase64, fromUtf8, own, toBase64, utf8 } from './bytes';
-import { hkdf, KEY_BYTES, open, seal, SyncCryptoError, Tampered, VaultKeys } from './crypto';
+import { concat, fromBase64, fromBase64Flex, fromUtf8, own, random, toBase64, toBase64Url, utf8 } from './bytes';
+import { hkdf, KEY_BYTES, NONCE_BYTES, open, seal, SyncCryptoError, Tampered, VaultKeys } from './crypto';
 
 const WRAP_VERSION = 0x01;
 
@@ -244,6 +244,90 @@ export class TeamKeyRing {
       if (n !== 'Unknown PC') return n;
     }
     return name;
+  }
+
+  /** Derives the AES-256-GCM subkey for an encrypted Team Channel at a specific key epoch. */
+  private async channelKey(epoch: number, channelId: string): Promise<CryptoKey> {
+    const vk = ringKey(this.ring, epoch);
+    const raw = await hkdf(vk, utf8(channelId), 'ironleaf-team-channel/msg/v1');
+    return subtle().importKey('raw', own(raw), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  }
+
+  private channelAad(teamId: string, channelId: string, epoch: number): Uint8Array<ArrayBuffer> {
+    return utf8(`ironleaf-team-channel/msg/v1|${this.vaultId}|${teamId}|${channelId}|${epoch}`);
+  }
+
+  /** Seals a Team Channel message under the current epoch key for POST /teams/:teamId/channels/:channelId/messages. */
+  async sealChannelMessage(
+    teamId: string,
+    channelId: string,
+    body: string,
+    nonceBytes: Uint8Array = random(NONCE_BYTES),
+  ): Promise<{ nonce: string; ciphertext: string; keyEpoch: number }> {
+    if (nonceBytes.length !== NONCE_BYTES) throw new SyncCryptoError('Bad nonce length.');
+    const epoch = this.epoch;
+    const key = await this.channelKey(epoch, channelId);
+    const plain = utf8(JSON.stringify({ v: 1, body }));
+    const ct = new Uint8Array(
+      await subtle().encrypt(
+        { name: 'AES-GCM', iv: own(nonceBytes), additionalData: this.channelAad(teamId, channelId, epoch), tagLength: 128 },
+        key,
+        plain,
+      ),
+    );
+    return {
+      nonce: toBase64Url(nonceBytes),
+      ciphertext: toBase64Url(ct),
+      keyEpoch: epoch,
+    };
+  }
+
+  /** Decrypts a Team Channel message using its keyEpoch (falling back across older/newer epochs in the ring). */
+  async openChannelMessage(
+    teamId: string,
+    channelId: string,
+    payload: { keyEpoch: number; nonce: string; ciphertext: string },
+  ): Promise<string> {
+    if (!payload.ciphertext || !payload.nonce) throw new Tampered('channel message');
+    let nonceBytes: Uint8Array<ArrayBuffer>;
+    let cipherBytes: Uint8Array<ArrayBuffer>;
+    try {
+      nonceBytes = fromBase64Flex(payload.nonce);
+      cipherBytes = fromBase64Flex(payload.ciphertext);
+    } catch {
+      throw new Tampered('channel message');
+    }
+    if (nonceBytes.length !== NONCE_BYTES || cipherBytes.length < 16) throw new Tampered('channel message');
+
+    const epochs: number[] = [];
+    if (Number.isSafeInteger(payload.keyEpoch) && this.ring.keys[String(payload.keyEpoch)]) {
+      epochs.push(payload.keyEpoch);
+    }
+    const allEpochs = Object.keys(this.ring.keys)
+      .map(Number)
+      .filter((e) => Number.isSafeInteger(e) && !epochs.includes(e))
+      .sort((a, b) => b - a);
+    epochs.push(...allEpochs);
+
+    for (const epoch of epochs) {
+      try {
+        const key = await this.channelKey(epoch, channelId);
+        const plain = new Uint8Array(
+          await subtle().decrypt(
+            { name: 'AES-GCM', iv: own(nonceBytes), additionalData: this.channelAad(teamId, channelId, epoch), tagLength: 128 },
+            key,
+            own(cipherBytes),
+          ),
+        );
+        const raw = fromUtf8(plain);
+        try {
+          const parsed = JSON.parse(raw) as { body?: unknown };
+          if (typeof parsed?.body === 'string') return parsed.body;
+        } catch {}
+        return raw;
+      } catch {}
+    }
+    throw new Tampered('channel message');
   }
 }
 

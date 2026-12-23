@@ -18,11 +18,60 @@ import { folderOfPath } from './paths';
 /** The folder inside a notebook's folder that holds what it makes, and its sources list. */
 export const NOTEBOOK_FOLDER = 'Notebook';
 export const SOURCES_NOTE = 'Sources.md';
-/** Default retrieval budget for Notebook Q&A (raised from 8 / 12,000 for deeper multi-source synthesis). */
+/** Default retrieval budget for Notebook Q&A (safe baseline for smaller / local models). */
 export const NOTEBOOK_DEFAULT_CHUNKS = 16;
 export const NOTEBOOK_DEFAULT_CHARS = 24000;
+/** Expanded retrieval budget for large-context cloud models (e.g., Claude / Gemini). */
+export const NOTEBOOK_LARGE_CHUNKS = 48;
+export const NOTEBOOK_LARGE_CHARS = 96000;
 /** What the assistant says when the sources don't answer the question: said, never guessed past. */
 export const NOTEBOOK_REFUSAL = 'The ticked sources don’t say.';
+
+export interface NotebookContextBudget {
+  limit: number;
+  maxChars: number;
+  studioMaxChars: number;
+}
+
+const LOCAL_OR_SMALL_MODEL_RE = /\b(?:ollama|local|llama|mistral|qwen|phi|gemma|codellama|starcoder|vicuna|orca|tinyllama|smollm)\b|[:/-](?:[1-9]|1[0-4])b\b/i;
+const LARGE_CONTEXT_MODEL_RE = /\b(?:claude|gemini|sonnet|opus|haiku|gpt-4\.1|gpt-5|o3|o4)\b/i;
+const MID_CLOUD_MODEL_RE = /\b(?:gpt-4|o1|ironleaf)\b/i;
+
+/** Resolves a safe dynamic chunk & character budget from configured model capability (cloud large-context vs local). */
+export function resolveNotebookContextBudget(
+  modelName: string | null | undefined,
+  opts?: { limit?: number; maxChars?: number; contextWindow?: number; isLocal?: boolean },
+): NotebookContextBudget {
+  let limit = NOTEBOOK_DEFAULT_CHUNKS;
+  let maxChars = NOTEBOOK_DEFAULT_CHARS;
+  let studioMaxChars = NOTEBOOK_DEFAULT_CHARS;
+
+  const ctxWin = typeof opts?.contextWindow === 'number' && Number.isFinite(opts.contextWindow) ? opts.contextWindow : 0;
+  const name = (modelName ?? '').trim();
+
+  if (opts?.isLocal || (name && LOCAL_OR_SMALL_MODEL_RE.test(name))) {
+    limit = NOTEBOOK_DEFAULT_CHUNKS;
+    maxChars = NOTEBOOK_DEFAULT_CHARS;
+    studioMaxChars = NOTEBOOK_DEFAULT_CHARS;
+  } else if (ctxWin >= 180_000 || (name && LARGE_CONTEXT_MODEL_RE.test(name))) {
+    limit = NOTEBOOK_LARGE_CHUNKS;
+    maxChars = NOTEBOOK_LARGE_CHARS;
+    studioMaxChars = NOTEBOOK_LARGE_CHARS;
+  } else if (ctxWin >= 100_000 || (name && MID_CLOUD_MODEL_RE.test(name))) {
+    limit = 32;
+    maxChars = 48_000;
+    studioMaxChars = 48_000;
+  }
+
+  if (typeof opts?.limit === 'number' && Number.isFinite(opts.limit)) {
+    limit = Math.max(1, Math.min(64, Math.round(opts.limit)));
+  }
+  if (typeof opts?.maxChars === 'number' && Number.isFinite(opts.maxChars)) {
+    maxChars = Math.max(2000, Math.min(128_000, Math.round(opts.maxChars)));
+    studioMaxChars = maxChars;
+  }
+  return { limit, maxChars, studioMaxChars };
+}
 
 /** Why a project's folder opens as the project's workspace instead of the plain notebook (10.0 papercuts): one line,
  *  naming the project and where its questions and Studio went. */
@@ -31,11 +80,17 @@ export function projectNotebookWords(projectName: string): string {
   return `${name} keeps its notebook in its workspace: the sources, questions and Studio are in Ask and Studio below.`;
 }
 
-/** Files a notebook reads besides notes: PDFs, text, audio recordings and the documents Ironleaf reads itself (src/main/doc-text.ts). */
-export const SOURCE_EXTS = new Set(['md', 'pdf', 'txt', 'text', 'csv', 'tsv', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'mp3', 'wav', 'm4a', 'webm', 'ogg']);
+/** Image extensions supported as OCR-backed multimodal Notebook sources. */
+export const IMAGE_SOURCE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp']);
+
+/** Files a notebook reads besides notes: PDFs, text, images (via local OCR), audio recordings and documents Ironleaf reads itself (src/main/doc-text.ts). */
+export const SOURCE_EXTS = new Set(['md', 'pdf', 'txt', 'text', 'csv', 'tsv', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'mp3', 'wav', 'm4a', 'webm', 'ogg', 'png', 'jpg', 'jpeg', 'webp']);
 
 export const extOf = (path: string) => (/\.([^./]+)$/.exec(path)?.[1] ?? '').toLowerCase();
-export const isSourcePath = (path: string) => SOURCE_EXTS.has(extOf(path));
+/** OCR sidecar files (`photo.png.ocr.txt` / `.ocr.json`) feed their parent image/PDF rather than listing as separate sources. */
+export const isOcrSidecarPath = (path: string) => /\.ocr\.(?:txt|json)$/i.test(path);
+export const isSourcePath = (path: string) => !isOcrSidecarPath(path) && SOURCE_EXTS.has(extOf(path));
+export const isImageSourcePath = (path: string) => IMAGE_SOURCE_EXTS.has(extOf(path));
 
 /** Where a notebook keeps its own files, for a folder ("" is the top of the notes). */
 export const notebookDir = (folder: string) => (folder ? `${folder}/${NOTEBOOK_FOLDER}` : NOTEBOOK_FOLDER);
@@ -106,7 +161,7 @@ export function readSources(text: string): SourcesChoice {
 
 // ── Passages ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type SourceKind = 'note' | 'pdf' | 'doc' | 'audio';
+export type SourceKind = 'note' | 'pdf' | 'doc' | 'audio' | 'image';
 
 export interface Chunk {
   /** Stable for the file: "<path>#<n>". */
@@ -1034,6 +1089,93 @@ export function mindMapCanvas(reply: unknown, given: readonly Chunk[]): MindMapC
     node.y = Math.round(node.y);
   }
   return { nodes, edges };
+}
+
+export interface MindMapConceptBranch {
+  id: string;
+  label: string;
+  color?: string;
+  leaves: string[];
+}
+
+export interface MindMapConcepts {
+  topic: string;
+  branches: MindMapConceptBranch[];
+  /** Deduplicated clickable concept labels (topic, branches, and leaves) in display order. */
+  allConcepts: string[];
+}
+
+function cleanConceptText(raw: string): string {
+  return String(raw ?? '')
+    .replace(/\s*\((?:\[\[[^\]]*\]\](?:,\s*)?)+\)\s*$/g, '')
+    .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2')
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/[*_`~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Extracts clickable concept branches and leaves from a saved Mind Map `.canvas` JSON file for interactive Q&A. */
+export function extractMindMapConcepts(canvasText: string): MindMapConcepts {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(canvasText);
+  } catch {
+    return { topic: '', branches: [], allConcepts: [] };
+  }
+  const canvas = obj(parsed);
+  const rawNodes = arr(canvas.nodes).map((n) => obj(n));
+  const rawEdges = arr(canvas.edges).map((e) => obj(e));
+  const nodeMap = new Map<string, { id: string; text: string; color?: string }>();
+  for (const n of rawNodes) {
+    const id = str(n.id, 80);
+    const text = cleanConceptText(str(n.text, 240));
+    if (!id || !text) continue;
+    const color = str(n.color, 16) || undefined;
+    nodeMap.set(id, { id, text, color });
+  }
+  if (!nodeMap.size) return { topic: '', branches: [], allConcepts: [] };
+
+  const childrenOf = new Map<string, string[]>();
+  const hasParent = new Set<string>();
+  for (const e of rawEdges) {
+    const from = str(e.fromNode, 80);
+    const to = str(e.toNode, 80);
+    if (!from || !to || !nodeMap.has(from) || !nodeMap.has(to)) continue;
+    const list = childrenOf.get(from) ?? [];
+    if (!list.includes(to)) list.push(to);
+    childrenOf.set(from, list);
+    hasParent.add(to);
+  }
+
+  const rootNode = nodeMap.get('topic') ?? [...nodeMap.values()].find((n) => !hasParent.has(n.id)) ?? [...nodeMap.values()][0]!;
+  const branchIds = childrenOf.get(rootNode.id) ?? [...nodeMap.keys()].filter((id) => id !== rootNode.id);
+  const seen = new Set<string>();
+  const allConcepts: string[] = [];
+  const remember = (label: string) => {
+    const key = label.toLowerCase();
+    if (!label || seen.has(key)) return;
+    seen.add(key);
+    allConcepts.push(label);
+  };
+  remember(rootNode.text);
+
+  const branches: MindMapConceptBranch[] = [];
+  for (const bid of branchIds.slice(0, 12)) {
+    const bNode = nodeMap.get(bid);
+    if (!bNode) continue;
+    remember(bNode.text);
+    const leafIds = childrenOf.get(bid) ?? [];
+    const leaves: string[] = [];
+    for (const lid of leafIds.slice(0, 10)) {
+      const lNode = nodeMap.get(lid);
+      if (!lNode) continue;
+      leaves.push(lNode.text);
+      remember(lNode.text);
+    }
+    branches.push({ id: bNode.id, label: bNode.text, ...(bNode.color ? { color: bNode.color } : {}), leaves });
+  }
+  return { topic: rootNode.text, branches, allConcepts };
 }
 
 // ── Find sources (the former host app's browser search, through the hand-off to the former host app)

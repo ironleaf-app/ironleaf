@@ -548,6 +548,8 @@ export function App() {
       document.documentElement.dataset.palette = prefs.palette;
       // The look from the gallery (3.1; src/shared/looks.ts): its fonts, corners and dark ground.
       document.documentElement.dataset.look = prefs.look;
+      if (prefs.look === 'ironleaf' && prefs.palette === 'bright') document.documentElement.dataset.ironleafLight = '1';
+      else delete document.documentElement.dataset.ironleafLight;
       document.documentElement.style.setProperty('--accent-base', prefs.accent);
       // Ironleaf's leaf has its own dark twin (leaf-300, the brand palette); any other colour is lightened in Dark.
       const leaf = prefs.accent.toLowerCase() === LEAF_ACCENT;

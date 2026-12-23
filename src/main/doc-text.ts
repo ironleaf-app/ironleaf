@@ -20,15 +20,66 @@ export const TEXT_EXTS = new Set(['md', 'markdown', 'txt', 'text', 'csv', 'tsv',
 export const OFFICE_EXTS = new Set(['docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'potx', 'ppsx', 'odt', 'ods', 'odp']);
 /** Read by the former host app when Ironleaf runs inside it. */
 export const BRIDGE_EXTS = new Set(['doc', 'xls', 'ppt', 'rtf', 'msg', 'eml']);
+/** Images readable when local OCR sidecar or OCR text is available. */
+export const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp']);
 
-export type TextKind = 'text' | 'office' | 'pdf' | 'bridge' | 'none';
+export type TextKind = 'text' | 'office' | 'pdf' | 'bridge' | 'image' | 'none';
 export function textKindOf(ext: string, bridge: boolean): TextKind {
   const e = ext.toLowerCase();
   if (TEXT_EXTS.has(e)) return 'text';
   if (OFFICE_EXTS.has(e)) return 'office';
   if (e === 'pdf') return 'pdf';
+  if (IMAGE_EXTS.has(e)) return 'image';
   if (bridge && BRIDGE_EXTS.has(e)) return 'bridge';
   return 'none';
+}
+
+/** Reads an optional sibling OCR sidecar file (`<file>.ocr.txt`, `<file> (ocr).md`, or `<file> (ocr).json`) if present. */
+export async function readOcrSidecar(abs: string): Promise<string | null> {
+  const candidates = [`${abs}.ocr.txt`, `${abs} (ocr).md`, `${abs} (ocr).json`, `${abs}.ocr.json`];
+  for (const file of candidates) {
+    let raw: string;
+    try {
+      raw = await fsp.readFile(file, 'utf8');
+    } catch {
+      continue;
+    }
+    if (!raw.trim()) continue;
+    if (file.endsWith('.json')) {
+      try {
+        const parsed = JSON.parse(raw) as { text?: unknown; lines?: unknown; pages?: Record<string, unknown> };
+        if (parsed.pages && typeof parsed.pages === 'object') {
+          const parts = Object.keys(parsed.pages)
+            .map(Number)
+            .filter((n) => Number.isFinite(n) && n >= 1)
+            .sort((a, b) => a - b)
+            .map((p) => {
+              const list = Array.isArray(parsed.pages![String(p)]) ? (parsed.pages![String(p)] as unknown[]) : [];
+              const lines = list
+                .map((item) => (typeof item === 'string' ? item : item && typeof item === 'object' && typeof (item as { text?: unknown }).text === 'string' ? (item as { text: string }).text : ''))
+                .map((s) => s.trim())
+                .filter(Boolean);
+              return lines.length ? `\fpage ${p}\n${lines.join('\n')}` : '';
+            })
+            .filter(Boolean);
+          if (parts.length) return parts.join('\n');
+        }
+        if (typeof parsed.text === 'string' && parsed.text.trim()) return parsed.text.trim();
+        if (Array.isArray(parsed.lines)) {
+          const lines = parsed.lines
+            .map((item) => (typeof item === 'string' ? item : item && typeof item === 'object' && typeof (item as { text?: unknown }).text === 'string' ? (item as { text: string }).text : ''))
+            .map((s) => s.trim())
+            .filter(Boolean);
+          if (lines.length) return lines.join('\n');
+        }
+      } catch {
+        continue;
+      }
+      continue;
+    }
+    return raw.replace(/\r\n?/g, '\n').trim();
+  }
+  return null;
 }
 
 // ── A small zip reader ────────────────────────────────────────────────────────────────────────────────────────────
@@ -480,6 +531,8 @@ export interface ReadOptions {
   pdf: PdfReader | null;
   /** Inside the former host app: its document reader. */
   bridge?: (abs: string) => Promise<string | null>;
+  /** Optional local OCR provider returning extracted text (with `\fpage N` markers for PDFs). */
+  readOcr?: (abs: string) => Promise<string | null> | string | null;
   maxChars?: number;
   limits?: Pick<typeof FILE_INDEX_LIMITS, 'textBytes' | 'docBytes' | 'pages'>;
 }
@@ -492,6 +545,17 @@ export async function readFileText(abs: string, ext: string, size: number, o: Re
   const limits = o.limits ?? FILE_INDEX_LIMITS;
   const kind = textKindOf(ext, !!o.bridge);
   if (kind === 'none') return { state: 'name' };
+  if (kind === 'image') {
+    if (size > limits.docBytes) return { state: 'big' };
+    try {
+      const ocrText = (await o.readOcr?.(abs)) ?? (await readOcrSidecar(abs));
+      if (!ocrText || !ocrText.trim()) return { state: 'name' };
+      const cut = ocrText.length > max;
+      return { state: 'text', text: cut ? ocrText.slice(0, max) : ocrText, cut };
+    } catch {
+      return { state: 'name' };
+    }
+  }
   if (size > (kind === 'text' ? limits.textBytes : limits.docBytes)) return { state: 'big' };
   let text: string | null;
   try {
@@ -501,8 +565,19 @@ export async function readFileText(abs: string, ext: string, size: number, o: Re
       if (kind === 'text') text = plainText(buf, ext.toLowerCase());
       else if (kind === 'office') text = await officeText(buf, ext, max);
       else {
-        if (!o.pdf) return { state: 'name' };
+        if (!o.pdf) {
+          const ocrFallback = (await o.readOcr?.(abs)) ?? (await readOcrSidecar(abs));
+          if (ocrFallback && ocrFallback.trim()) {
+            const cut = ocrFallback.length > max;
+            return { state: 'text', text: cut ? ocrFallback.slice(0, max) : ocrFallback, cut };
+          }
+          return { state: 'name' };
+        }
         text = await o.pdf.read(new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)), limits.pages, max);
+        if (!text.replace(/^\f.*$/gm, '').trim()) {
+          const ocrFallback = (await o.readOcr?.(abs)) ?? (await readOcrSidecar(abs));
+          if (ocrFallback && ocrFallback.trim()) text = ocrFallback;
+        }
       }
     }
   } catch (err) {

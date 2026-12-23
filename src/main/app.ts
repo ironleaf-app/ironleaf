@@ -53,16 +53,19 @@ import { createPhoneRecordings, type PhoneRecordings } from './phone-recordings'
 import { registerSpeakerEngine } from './meeting-speakers';
 import { registerBackup } from './backup';
 import { DEFAULT_API, registerSync, type SyncService } from './sync/service';
-import { syncAccount } from './sync/account';
+import { onSyncAccountChange, syncAccount } from './sync/account';
+import { ironleafAi } from './ironleaf-ai';
 import { personalPublication } from './teams/space-publication';
 import { teamActivity } from './teams/activity';
 import { registerTeams } from './teams/service';
 import { TeamChannelsService } from './teams/channels';
+import { TeamEventsClient } from './teams/events-client';
 import { registerTeamChannelsIpc } from './ipc/team-channels';
 import { NotificationCenter } from './notifications';
 import { registerNotificationsIpc } from './ipc/notifications';
 import { registerInkStickiesIpc } from './ipc/ink-stickies';
 import { registerShareLinksIpc } from './ipc/share-links';
+import { registerBinderIpc } from './ipc/binder';
 import { commentsFileFor, readComments as parseNoteComments } from '../shared/comments';
 import { inSpace, readSpaceStyle, readTeamNoticePath, spaceMounts, writeSpaceStyle, writeTeamNoticePath } from './teams/space-paths';
 import { parseJoinLink } from './teams/join-proof';
@@ -2609,11 +2612,66 @@ null. */
     if (fresh && by !== 'restored') await rules.afterCreate(rel, 'arrived').catch((e) => host.log?.(`Rules: ${String(e)}`));
   }
   /* wave B2 */ let aiFields: AiFieldsService | null = null;
-  /* wave B */ const rules = new RulesService({ root: () => vault?.root ?? null, index, write: (rel, text, base) => writeNote(rel, text, undefined, base), readFresh: async (rel) => { const v = vault; if (!v) return undefined; try { return (await v.any(rel)) ? await v.read(rel) : undefined; } catch (e) { if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return undefined; throw e; } }, appendInEditor, openDaily: () => openDailyNote(), fromTemplate: (t, title) => noteFromTemplate(t, { title, dateFormat: settings.raw.prefs.dateFormat, timeFormat: settings.raw.prefs.timeFormat, now: new Date() }), templatesFolder: () => settings.raw.prefs.templatesFolder });
+  let teamChannels: TeamChannelsService | null = null;
+  let teamEventsClient: TeamEventsClient | null = null;
+  let detachTeamEventsAccount: (() => void) | null = null;
+  /* wave B */ const rules = new RulesService({
+    root: () => vault?.root ?? null,
+    index,
+    write: (rel, text, base) => writeNote(rel, text, undefined, base),
+    readFresh: async (rel) => {
+      const v = vault;
+      if (!v) return undefined;
+      try {
+        return (await v.any(rel)) ? await v.read(rel) : undefined;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return undefined;
+        throw e;
+      }
+    },
+    appendInEditor,
+    openDaily: () => openDailyNote(),
+    fromTemplate: (t, title) => noteFromTemplate(t, { title, dateFormat: settings.raw.prefs.dateFormat, timeFormat: settings.raw.prefs.timeFormat, now: new Date() }),
+    templatesFolder: () => settings.raw.prefs.templatesFolder,
+    postChannelRecap: async (entry) => {
+      if (!teamChannels) throw new Error('Team Channels are not ready yet.');
+      const sent = await teamChannels.sendMessage({
+        channelId: entry.channelId,
+        body: entry.body,
+        kind: 'recap',
+        meetingPath: entry.trigger === 'meeting-ended' ? entry.notePath : undefined,
+      });
+      return { messageId: sent.id };
+    },
+    undoChannelRecap: async (channelId, messageId) => {
+      if (!teamChannels || !messageId) return false;
+      return teamChannels.deleteMessage({ channelId, messageId });
+    },
+  });
+  const recentMeetingRuleFires = new Map<string, number>();
+  const fireMeetingEndedRule = async (rel: string, summary?: string): Promise<void> => {
+    const cleanRel = rel.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!cleanRel || !/\.md$/i.test(cleanRel)) return;
+    const now = Date.now();
+    const prev = recentMeetingRuleFires.get(cleanRel.toLowerCase()) ?? 0;
+    if (now - prev < 15_000) return;
+    recentMeetingRuleFires.set(cleanRel.toLowerCase(), now);
+    let effectiveSummary = summary?.trim();
+    if (!effectiveSummary && vault) {
+      const content = index.content(cleanRel) ?? (await vault.read(cleanRel).catch(() => null));
+      if (content) {
+        const fallbackTitle = cleanRel.split('/').pop()?.replace(/\.md$/i, '') || 'Meeting';
+        const parsed = readMeeting({ path: cleanRel, title: fallbackTitle, props: index.get(cleanRel)?.props ?? {}, content });
+        effectiveSummary = parsed.summary?.trim() || undefined;
+      }
+    }
+    await rules.onMeetingEnded(cleanRel, effectiveSummary).catch((e) => host.log?.(`Rules: ${String(e)}`));
+  };
   /* wave B */ const journal = new JournalService({ root: () => vault?.root ?? null, index, dailyPath: (d) => dailyPath(d), openDaily: (d) => openDailyNote(d), write: (rel, text) => writeNote(rel, text) });
   // Shared spaces (10.0 item 26, src/main/shared-spaces.ts): the household's spaces and one space's home.
   const spaces = new SharedSpacesService({ root: () => vault?.root ?? null, index });
   function decorateTeamView(view: import('./teams/view').TeamsView, core: import('./teams/core').TeamsCore) {
+    teamEventsClient?.setTeam(view.team?.id ?? null);
     if (!vault || !view.team) return view;
     const mounts = spaceMounts(host.dataDir, vault.root);
     const legacy = syncService?.team.current();
@@ -4652,6 +4710,7 @@ reminders. */
       handle, vault: requireVault, index, prefs: () => settings.raw.prefs, dailyFolder: () => settings.raw.dailyFolder, records: recordModel, movePath: (from, to, updateLinks) => movePath(from, to, updateLinks), indexFile, refreshFiles, changed: notifyChanged, filesChanged, requireCreate, editProject: (rel, edit, version) => editProject(rel, edit, version), moduleSuggestion: (item) => recordModules.inboxBill(item), fileToModule: (item) => recordModules.fileInboxBill(item), receiptSuggestion: (item) => recordModules.inboxReceipt(item), fileReceipt: (item) => recordModules.fileInboxReceipt(item), moduleRecordSuggestions: async (item) => [...(await personalFiling.suggestions(item)), ...(await lifeFiling.suggestions(item))], fileToModuleRecord: async (item, target) => (await personalFiling.file(item, target)) ?? (await lifeFiling.file(item, target)),
       // Folding one area into another (9 Nov 2026): its backup and lock, the bills tidy-up's way.
       dataDir: host.dataDir, device: thisPc, appVersion: host.version ?? app.getVersion(),
+      onEmailFiled: (rel, meta) => void rules.onEmailFiled(rel, meta).catch((e) => host.log?.(`Rules: ${String(e)}`)),
       // The front door's mail (t243): Gmail and Outlook through the former host app's connection, never a
       // new one.
       ...(host.mail ? { mail: host.mail } : {}) };
@@ -5883,6 +5942,57 @@ reminders. */
         }
       },
       reranker: () => meaningReranker,
+      transcribeAudio: async (absPath, ext) => {
+        const mimeByExt: Record<string, string> = {
+          mp3: 'audio/mpeg',
+          wav: 'audio/wav',
+          m4a: 'audio/mp4',
+          ogg: 'audio/ogg',
+          webm: 'audio/webm',
+        };
+        const mime = mimeByExt[ext.toLowerCase()] ?? 'audio/mpeg';
+        const bytes = new Uint8Array(await fsp.readFile(absPath));
+        if (!bytes.byteLength) return null;
+        if (models.transcribe) {
+          const r = (await models.transcribe(bytes, mime, undefined, { purpose: 'meeting' }).catch(() => null)) as
+            | { text?: unknown; segments?: unknown }
+            | null;
+          if (r && typeof r.text === 'string' && r.text.trim()) {
+            if (Array.isArray(r.segments) && r.segments.length) {
+              const lines = r.segments
+                .map((raw) => {
+                  const s = raw && typeof raw === 'object' ? (raw as { start?: unknown; text?: unknown }) : null;
+                  if (!s || typeof s.text !== 'string' || !s.text.trim()) return '';
+                  const total = Math.max(0, Math.floor(typeof s.start === 'number' && Number.isFinite(s.start) ? s.start : 0));
+                  const mm = String(Math.floor(total / 60)).padStart(2, '0');
+                  const ss = String(total % 60).padStart(2, '0');
+                  return `[${mm}:${ss}] ${s.text.trim()}`;
+                })
+                .filter(Boolean);
+              if (lines.length) return lines.join('\n');
+            }
+            return r.text.trim();
+          }
+        }
+        const hosted = ironleafAi();
+        if (!hosted) return null;
+        return hosted.transcribeAudioBuffer(bytes, mime, { purpose: 'meeting' });
+      },
+      synthesizeAudioOverview: async ({ title, lines, voices, format, onProgress }) => {
+        const hosted = ironleafAi();
+        if (!hosted || !lines.length) return null;
+        const firstVoice = voices[0] || lines[0]!.voice;
+        const secondVoice = voices[1] || lines.find((l) => l.voice !== firstVoice)?.voice || '';
+        const turns = lines
+          .map((line, idx) => ({
+            speaker: (secondVoice ? line.voice === secondVoice : idx % 2 === 1 ? true : false) ? ('B' as const) : ('A' as const),
+            text: line.text.trim(),
+          }))
+          .filter((t) => t.text.length > 0);
+        if (!turns.length) return null;
+        return hosted.synthesizeAudioOverview({ title, turns, format }, { onProgress });
+      },
+      onAudioProgress: (info) => send('notebook:audio-progress', info),
       deleteFile: async (rel) => {
         const v = requireVault();
         try {
@@ -6294,6 +6404,7 @@ reminders. */
         return rel;
       },
       ...(testPiece >= 2 && testPiece <= 120 ? { pieceSeconds: testPiece } : {}),
+      onMeetingEnded: (rel, summary) => fireMeetingEndedRule(rel, summary),
       // The extra far-side capture (m6, a call on any output): its contained child runs as a utility process, so a
       // crash there is an exit — never the app or the recording. Off Windows the manager reports it absent.
       extra: {
@@ -6329,6 +6440,7 @@ reminders. */
       },
       plan: async () => (testTranscript ? { ready: true, route: 'service' } : (models.transcribeStatus?.() ?? { ready: false, route: '' })),
       notify: () => send('phone-recordings:ready', null),
+      onMeetingEnded: (rel, summary) => fireMeetingEndedRule(rel, summary),
     });
     handle('phone-recordings:take', async () => {
       await requireCreate();
@@ -6442,7 +6554,7 @@ reminders. */
 
     const cloudBase = () => (!app.isPackaged && process.env.IRONLEAF_CLOUD_API) || syncAccount().apiBase?.() || DEFAULT_API;
     const cloudToken = () => syncAccount().getAccessToken().catch(() => null);
-    const teamChannels = new TeamChannelsService({
+    const channelService = new TeamChannelsService({
       vaultRoot: () => vault?.root ?? null,
       spaceFolder: (teamId) => {
         if (!vault) return null;
@@ -6458,6 +6570,7 @@ reminders. */
           name: me?.name || syncAccount().displayName?.() || 'You',
         };
       },
+      deviceId: () => syncAccount().deviceId?.(),
       teamCrypto: async (teamId) => {
         const tv = teamsService?.core.view().vaults.find((v) => v.hasKey);
         if (!tv || !syncService) return null;
@@ -6472,7 +6585,9 @@ reminders. */
         await writeNote(rel, content);
       },
       onChanged: () => void notificationCenter.list().then((v) => send('notifications:changed', v)).catch(() => undefined),
+      onEvent: (ev) => send('team-channels:event', ev),
     });
+    teamChannels = channelService;
     const notificationCenter = new NotificationCenter({
       vaultRoot: () => vault?.root ?? null,
       dataDir: host.dataDir,
@@ -6480,7 +6595,7 @@ reminders. */
       getNotes: () => (vault ? index.allMeta().map((meta) => ({ meta, content: index.content(meta.path) ?? '' })) : []),
       meName: () => teamsService?.core.view().members.find((m) => m.me)?.name || syncAccount().displayName?.() || '',
       spaceFolders: () => (vault ? spaceMounts(host.dataDir, vault.root).map((m) => m.folder) : []),
-      getUnreadChannels: () => teamChannels.unreadSummaries(),
+      getUnreadChannels: () => channelService.unreadSummaries(),
       getExistingNotices: () => noticesView().items,
       markLegacyRead: (id) => {
         const own = id ? reminders.get(id) : undefined;
@@ -6495,7 +6610,31 @@ reminders. */
       cloudApiBase: cloudBase,
       cloudToken,
     });
-    registerTeamChannelsIpc(handle, teamChannels);
+    teamEventsClient = new TeamEventsClient({
+      apiBase: cloudBase,
+      token: cloudToken,
+      deviceId: () => syncAccount().deviceId?.(),
+      onMessage: async (ev) => {
+        await channelService.ingestLiveMessageEvent(ev);
+      },
+      onNotification: async () => {
+        const view = await notificationCenter.list().catch(() => null);
+        if (view) send('notifications:changed', view);
+      },
+      onPresence: (teamId, members) => {
+        send('team-presence:changed', { teamId, members });
+      },
+      log: (m) => host.log?.(m),
+    });
+    teamEventsClient.setTeam(teamsService?.core.view().team?.id ?? null);
+    detachTeamEventsAccount = onSyncAccountChange(() => {
+      const activeTeamId = teamsService?.core.view().team?.id ?? null;
+      teamEventsClient?.setTeam(activeTeamId);
+    });
+    registerTeamChannelsIpc(handle, channelService, {
+      getPresence: (teamId) => teamEventsClient?.presenceFor(teamId) ?? [],
+      setPresence: (update) => teamEventsClient?.setPresence(update),
+    });
     registerNotificationsIpc(handle, notificationCenter, (view) => send('notifications:changed', view));
     registerInkStickiesIpc(handle, {
       vaultRoot: () => vault?.root ?? null,
@@ -6526,6 +6665,10 @@ reminders. */
         omniIndex?.upsertComments(rel, data);
       },
       vaultRoot: () => vault?.root ?? null,
+    });
+    registerBinderIpc(handle, {
+      vaultRoot: () => vault?.root ?? null,
+      canEdit: () => mayEditTeamPath(''),
     });
 
     // Settings › Connect an AI and What agents did (src/main/agent-access.ts).
@@ -7829,7 +7972,12 @@ reminders. */
   const openAtSetup = (vault as unknown as { root: string } | null)?.root;
   if (openAtSetup) resumeScanWords(openAtSetup);
   const scanner = registerScan({
-    filed: (rel, pages) => void readScanWords(rel, pages),
+    filed: (rel, pages) => {
+      void readScanWords(rel, pages);
+      const folder = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+      const title = path.posix.basename(rel).replace(/\.[^.]+$/, '');
+      void rules.onScanFiled(rel, { folder, title }).catch((e) => host.log?.(`Rules: ${String(e)}`));
+    },
     words: (rel) => {
       if (scanReading.has(rel.toLowerCase())) return { state: 'reading', text: '' };
       const text = ocrStore ? ocrFileText(ocrStore.get(rel)) : null;
@@ -8338,6 +8486,10 @@ place. */
       backup?.stop();
       void syncService?.stop();
       clearTimeout(teamActivityTimer);
+      detachTeamEventsAccount?.();
+      detachTeamEventsAccount = null;
+      teamEventsClient?.close();
+      teamEventsClient = null;
       teamsService?.stop();
       secrets.clearClipboardNow();
       privateNotes.close();

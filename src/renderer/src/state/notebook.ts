@@ -101,6 +101,8 @@ interface NotebookExtendedBridge {
   deleteChat?(folder: string, id: string): Promise<boolean>;
   addUrl?(folder: string, url: string): Promise<NotebookUrlImportResult>;
   audioUrl?(scriptPath: string, opts?: { synthesize?: boolean; format?: 'wav' | 'mp3' }): Promise<NotebookAudioInfo>;
+  indexAudio?(relPath: string): Promise<{ path: string; chunks: number; transcribed: boolean }>;
+  onAudioProgress?(cb: (info: { scriptPath: string; progress: number; status: string }) => void): () => void;
 }
 
 function notebookBridge(): NotebookExtendedBridge | undefined {
@@ -303,6 +305,8 @@ export interface AudioPlayerSnapshot {
   playing: boolean;
   paused: boolean;
   loading: boolean;
+  statusText: string;
+  fallbackNotice: string | null;
   speed: AudioPlaybackSpeed;
   currentTime: number;
   duration: number;
@@ -321,6 +325,8 @@ const INITIAL_PLAYER: AudioPlayerSnapshot = {
   playing: false,
   paused: false,
   loading: false,
+  statusText: '',
+  fallbackNotice: null,
   speed: 1,
   currentTime: 0,
   duration: 0,
@@ -337,6 +343,20 @@ let playerTimings: AudioTurnTiming[] = [];
 let audioElement: HTMLAudioElement | null = null;
 let speechSessionId = 0;
 let speechVoicesCache: [SpeechSynthesisVoice | null, SpeechSynthesisVoice | null] = [null, null];
+let progressSubscribed = false;
+
+function ensureAudioProgressListener(): void {
+  if (progressSubscribed) return;
+  const api = notebookBridge();
+  if (!api?.onAudioProgress) return;
+  progressSubscribed = true;
+  api.onAudioProgress((info) => {
+    if (playerState.loading && playerState.path === info.scriptPath) {
+      const pct = info.progress > 0 && info.progress < 100 ? ` (${Math.round(info.progress)}%)` : '';
+      updatePlayer({ statusText: `Generating two-host audio briefing…${pct}` });
+    }
+  });
+}
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
@@ -465,21 +485,27 @@ function speakFromTurn(startIndex: number): void {
   enqueue(clampedStart);
 }
 
-async function startSpeechFallback(path: string, lines: ScriptLine[], voices: string[], fromIndex = 0): Promise<void> {
+async function startSpeechFallback(
+  path: string,
+  lines: ScriptLine[],
+  voices: string[],
+  fromIndex = 0,
+  notice = 'Using local computer speech.',
+): Promise<void> {
   if (typeof speechSynthesis === 'undefined') {
     toast('Reading aloud isn’t available on this PC.');
-    updatePlayer({ loading: false, playing: false, paused: false });
+    updatePlayer({ loading: false, statusText: '', playing: false, paused: false, fallbackNotice: null });
     return;
   }
   if (!lines.length) {
     toast('This note has no lines to read (each line starts with a name in bold, like **Alex:**).');
-    updatePlayer({ loading: false, playing: false, paused: false });
+    updatePlayer({ loading: false, statusText: '', playing: false, paused: false, fallbackNotice: null });
     return;
   }
   const available = await voicesSoon();
   if (!available.length) {
     toast('This PC has no voices for reading aloud. Add one in Windows Settings › Time & language › Speech.');
-    updatePlayer({ loading: false, playing: false, paused: false });
+    updatePlayer({ loading: false, statusText: '', playing: false, paused: false, fallbackNotice: null });
     return;
   }
   speechVoicesCache = pickVoices(available);
@@ -488,21 +514,45 @@ async function startSpeechFallback(path: string, lines: ScriptLine[], voices: st
     path,
     mode: 'speech',
     loading: false,
+    statusText: '',
+    fallbackNotice: notice,
     lines,
     voices,
     hasAudioFile: false,
     duration: lines.length,
   });
+  toast(notice);
   speakFromTurn(fromIndex);
 }
 
-/** Starts an Audio Briefing: plays generated .wav/.mp3 via <audio> when present, else falls back to two-voice speech. */
+/** Checks whether the user is signed into a paid Ironleaf AI plan that supports cloud audio briefings. */
+async function canSynthesizeInCloud(): Promise<boolean> {
+  try {
+    const view = await window.nv?.ironleafAi?.view?.();
+    if (!view) return false;
+    return view.status === 'ready' && view.usage?.abilities?.speak !== false;
+  } catch {
+    return false;
+  }
+}
+
+/** Starts an Audio Briefing: plays generated .wav/.mp3 via <audio> (synthesizing in Ironleaf Cloud when signed in),
+ *  falling back cleanly to browser two-voice speechSynthesis only when offline or on a free local-only plan. */
 export async function startAudioBriefing(path: string, opts?: { synthesize?: boolean }): Promise<void> {
+  ensureAudioProgressListener();
   const prevSpeed = playerState.speed;
   stopReading();
-  updatePlayer({ path, loading: true, speed: prevSpeed });
 
-  const info = await fetchAudioBriefingInfo(path, opts);
+  const shouldSynthesize = opts?.synthesize !== undefined ? opts.synthesize : await canSynthesizeInCloud();
+  updatePlayer({
+    path,
+    loading: true,
+    statusText: shouldSynthesize ? 'Generating two-host audio briefing…' : 'Loading audio briefing…',
+    fallbackNotice: null,
+    speed: prevSpeed,
+  });
+
+  const info = await fetchAudioBriefingInfo(path, { synthesize: shouldSynthesize });
   const lines = info.lines;
   const voices = info.voices;
   playerTimings = estimateTurnTimings(lines);
@@ -532,7 +582,7 @@ export async function startAudioBriefing(path: string, opts?: { synthesize?: boo
     el.addEventListener('loadedmetadata', syncFromAudio);
     el.addEventListener('timeupdate', syncFromAudio);
     el.addEventListener('play', () => {
-      if (audioElement === el) updatePlayer({ playing: true, paused: false, loading: false });
+      if (audioElement === el) updatePlayer({ playing: true, paused: false, loading: false, statusText: '', fallbackNotice: null });
     });
     el.addEventListener('pause', () => {
       if (audioElement === el && !el.ended) updatePlayer({ playing: false, paused: true });
@@ -551,13 +601,15 @@ export async function startAudioBriefing(path: string, opts?: { synthesize?: boo
     el.addEventListener('error', () => {
       if (audioElement !== el) return;
       teardownAudioElement();
-      void startSpeechFallback(path, lines, voices, playerState.activeTurnIndex);
+      void startSpeechFallback(path, lines, voices, playerState.activeTurnIndex, 'Audio file could not be played. Using local computer speech.');
     });
 
     updatePlayer({
       path,
       mode: 'audio',
       loading: false,
+      statusText: '',
+      fallbackNotice: null,
       playing: true,
       paused: false,
       lines,
@@ -575,7 +627,17 @@ export async function startAudioBriefing(path: string, opts?: { synthesize?: boo
     }
   }
 
-  await startSpeechFallback(path, lines, voices, 0);
+  const fallbackReason = shouldSynthesize
+    ? 'Offline or cloud audio unavailable. Using local computer speech.'
+    : 'Using local computer speech (sign in to Ironleaf AI for two-host audio).';
+  await startSpeechFallback(path, lines, voices, 0, fallbackReason);
+}
+
+/** Triggers automatic transcription & indexing for an audio recording dropped into a notebook. */
+export async function indexDroppedAudioSource(relPath: string): Promise<{ path: string; chunks: number; transcribed: boolean }> {
+  const api = notebookBridge();
+  if (!api?.indexAudio) return { path: relPath, chunks: 0, transcribed: false };
+  return api.indexAudio(relPath);
 }
 
 /** Pauses playback right at the current audio time or spoken dialogue turn. */
