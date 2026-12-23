@@ -6,6 +6,12 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 5.1.1 — 2026-12-23
+
+- Elevated rich architectural glass headers across Today, Projects, Tasks, Notes Binder, Research Notebooks, Meetings, People, Team Spaces, Rules and Stickies: deep forest-emerald and obsidian frosted-glass banners with sculpted translucent stat tiles, luminous inlays, and crisp high-contrast typography in both Light and Dark themes.
+- Refined sidebar active accents, Today calendar header alignment, and smooth tactile card hover transitions while keeping note pages calm and focused.
+- Added a quiet, once-only GitHub star prompt for free Community desktop users after several days of use (never shown to paid or managed accounts, never interrupts recordings or dialogs, and permanently dismissible).
+
 ## 5.1.0 — 2026-12-23
 
 - Enterprise 2030 visual overhaul: Warm Archival Paper light mode and neutral Carbon Graphite dark mode, compact architectural workspace headers, streamlined 240px sidebar, crisp tabular typography, and unified surface depth across every view.
