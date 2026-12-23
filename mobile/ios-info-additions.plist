@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merge these keys into ios/App/App/Info.plist after running `npm run add:ios`. -->
+<plist version="1.0">
+<dict>
+  <!-- Keep meeting recordings active while the screen locks and deliver APNs team alerts -->
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>audio</string>
+    <string>remote-notification</string>
+  </array>
+
+  <!-- Privacy usage descriptions required for App Store review -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Ironleaf uses the microphone to record meeting audio offline and sync it end-to-end encrypted to your PC.</string>
+
+  <key>NSFaceIDUsageDescription</key>
+  <string>Ironleaf uses Face ID to unlock your encrypted local notes vault on this device.</string>
+
+  <key>NSCameraUsageDescription</key>
+  <string>Ironleaf uses the camera to scan pairing codes and capture documents into your vault.</string>
+
+  <!-- Standard TLS & vault AES-GCM qualify as exempt under Apple export rules when documented -->
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+
+  <!-- Custom deep-link schemes for iOS Home Screen widgets, Shortcuts, and push alerts -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.kaitiaki_it.ironleaf</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>ironleaf</string>
+        <string>neuralvault</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>

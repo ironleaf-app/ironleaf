@@ -22,6 +22,14 @@ import {
   type TeamChannel,
   type TeamChannelLiveEvent,
 } from '../../shared/team-channels';
+import {
+  embedAttachmentsInBody,
+  extractAttachmentsFromBody,
+  getMessageAttachments,
+  sanitizeAttachmentMetaList,
+  type ChannelAttachmentMeta,
+  type ChannelMessageWithAttachments,
+} from '../../shared/team-huddles';
 import { readMeeting } from '../../shared/work-meetings';
 import { hkdf, NONCE_BYTES, open, seal, SEAL_OVERHEAD, TAG_BYTES } from '../sync/crypto';
 import { ringKey, type Ring } from '../sync/team-keys';
@@ -149,6 +157,7 @@ interface SealedPayload {
   body: string;
   kind?: ChannelMessageKind;
   meetingPath?: string;
+  attachments?: ChannelAttachmentMeta[];
 }
 
 interface ReadStateFile {
@@ -258,11 +267,13 @@ export function openChannelPayload(
     try {
       const parsed = JSON.parse(plain) as Partial<SealedPayload>;
       if (parsed && typeof parsed.body === 'string') {
+        const attachments = sanitizeAttachmentMetaList(parsed.attachments);
         return {
           v: 1,
           body: parsed.body,
           ...(parsed.kind ? { kind: parsed.kind } : {}),
           ...(parsed.meetingPath ? { meetingPath: parsed.meetingPath } : {}),
+          ...(attachments ? { attachments } : {}),
         };
       }
     } catch {
@@ -563,13 +574,21 @@ export class TeamChannelsService {
     }
   }
 
-  private async readLocalChannelFile(filePath: string, teamId: string): Promise<{ channel: TeamChannel; messages: ChannelMessage[] } | null> {
+  private async readLocalChannelFile(filePath: string, teamId: string): Promise<{ channel: TeamChannel; messages: ChannelMessageWithAttachments[] } | null> {
     try {
       const raw = await fsp.readFile(filePath, 'utf8');
       const slug = slugifyChannelName(path.basename(filePath, '.md'));
       const parsed = parseChannelMarkdown(raw, { id: slug, slug, name: slug, teamId });
-      const lastMessageAt = parsed.messages.reduce((max, m) => Math.max(max, m.createdAt), 0);
-      for (const m of parsed.messages) this.trackMessageId(parsed.channel.id, m.id);
+      const messages: ChannelMessageWithAttachments[] = parsed.messages.map((m) => {
+        const extracted = extractAttachmentsFromBody(m.body);
+        return {
+          ...m,
+          body: extracted.body,
+          ...(extracted.attachments ? { attachments: extracted.attachments } : {}),
+        };
+      });
+      const lastMessageAt = messages.reduce((max, m) => Math.max(max, m.createdAt), 0);
+      for (const m of messages) this.trackMessageId(parsed.channel.id, m.id);
       return {
         channel: {
           id: parsed.channel.id,
@@ -581,7 +600,7 @@ export class TeamChannelsService {
           lastMessageAt,
           source: 'local',
         },
-        messages: parsed.messages,
+        messages,
       };
     } catch {
       return null;
@@ -591,18 +610,22 @@ export class TeamChannelsService {
   private async writeLocalChannelFile(
     teamId: string,
     channel: Pick<TeamChannel, 'id' | 'slug' | 'name' | 'topic'>,
-    messages: readonly ChannelMessage[],
+    messages: readonly ChannelMessageWithAttachments[],
   ): Promise<void> {
     const dir = this.channelsDir(teamId);
     if (!dir) return;
     await fsp.mkdir(dir, { recursive: true });
     const filePath = path.join(dir, safeChannelFileName(channel.slug || channel.id));
     const tmp = `${filePath}.${process.pid}.${randomUUID().slice(0, 6)}.tmp`;
-    await fsp.writeFile(tmp, serializeChannelMarkdown(channel, messages), 'utf8');
+    const serializedMessages: ChannelMessage[] = messages.map((m) => {
+      const atts = getMessageAttachments(m);
+      return atts.length > 0 ? { ...m, body: embedAttachmentsInBody(m.body, atts) } : m;
+    });
+    await fsp.writeFile(tmp, serializeChannelMarkdown(channel, serializedMessages), 'utf8');
     await fsp.rename(tmp, filePath);
   }
 
-  private async findLocalChannel(channelId: string, teamId: string): Promise<{ filePath: string; channel: TeamChannel; messages: ChannelMessage[] } | null> {
+  private async findLocalChannel(channelId: string, teamId: string): Promise<{ filePath: string; channel: TeamChannel; messages: ChannelMessageWithAttachments[] } | null> {
     const dir = this.channelsDir(teamId);
     if (!dir) return null;
     await this.ensureDefaultLocalChannel(teamId);
@@ -758,7 +781,7 @@ export class TeamChannelsService {
   }
 
   /** Decodes a cloud `ChannelMessageOut` row cleanly using `nonce`, `ciphertext`, and `keyEpoch`. */
-  decodeCloudRow(row: CloudChannelMessageRow, teamId: string, crypto: ChannelCryptoMaterial | null): ChannelMessage {
+  decodeCloudRow(row: CloudChannelMessageRow, teamId: string, crypto: ChannelCryptoMaterial | null): ChannelMessageWithAttachments {
     const id = String(row.id);
     this.trackMessageId(row.channelId, row.id);
     const createdAt = parseTimestampMs(row.createdAt) ?? 0;
@@ -773,6 +796,7 @@ export class TeamChannelsService {
     let body = typeof row.body === 'string' ? row.body : '';
     let kind: ChannelMessageKind = row.kind ?? 'message';
     let meetingPath = row.meetingPath;
+    let attachments: ChannelAttachmentMeta[] | undefined;
     let encrypted = false;
 
     if (deletedAt) {
@@ -784,6 +808,7 @@ export class TeamChannelsService {
         body = opened.body;
         if (opened.kind) kind = opened.kind;
         if (opened.meetingPath) meetingPath = opened.meetingPath;
+        if (opened.attachments?.length) attachments = opened.attachments;
       } else {
         body = '[Encrypted message: verify this device to unlock]';
       }
@@ -805,6 +830,7 @@ export class TeamChannelsService {
       ...(typeof row.pinned === 'boolean' ? { pinned: row.pinned } : {}),
       kind,
       ...(meetingPath ? { meetingPath } : {}),
+      ...(attachments?.length ? { attachments } : {}),
       ...(encrypted ? { encrypted: true } : {}),
     };
   }
@@ -914,17 +940,21 @@ export class TeamChannelsService {
     parentId?: string | null;
     kind?: ChannelMessageKind;
     meetingPath?: string;
-  }): Promise<ChannelMessage> {
+    attachments?: ChannelAttachmentMeta[];
+  }): Promise<ChannelMessageWithAttachments> {
     const teamId = this.activeTeamId(input.teamId);
     const body = String(input.body ?? '').trim();
-    if (!body) throw new Error('Type a message before sending.');
+    const attachments = sanitizeAttachmentMetaList(input.attachments);
+    if (!body && (!attachments || attachments.length === 0)) {
+      throw new Error('Type a message or attach a file before sending.');
+    }
     const me = this.me();
     const createdAt = this.now();
     const localId = randomUUID();
     const crypto = teamId !== 'local' ? await this.d.teamCrypto?.(teamId).catch(() => null) : null;
     const hasMentions = textHasMentions(body);
 
-    let msg: ChannelMessage = {
+    let msg: ChannelMessageWithAttachments = {
       id: localId,
       channelId: input.channelId,
       parentId: input.parentId ?? null,
@@ -935,6 +965,7 @@ export class TeamChannelsService {
       kind: input.kind ?? 'message',
       ...(hasMentions ? { hasMentions: true } : {}),
       ...(input.meetingPath ? { meetingPath: input.meetingPath } : {}),
+      ...(attachments?.length ? { attachments } : {}),
       ...(crypto ? { encrypted: true } : {}),
     };
 
@@ -944,6 +975,7 @@ export class TeamChannelsService {
           body,
           kind: input.kind ?? 'message',
           ...(input.meetingPath ? { meetingPath: input.meetingPath } : {}),
+          ...(attachments?.length ? { attachments } : {}),
         });
         const numericParent = input.parentId ? parsePositiveInt(input.parentId) : null;
         const senderDeviceId = this.senderDeviceId();
@@ -1007,7 +1039,7 @@ export class TeamChannelsService {
     const local = await this.findLocalChannel(input.channelId, teamId);
     const prev = local?.messages.find((m) => m.id === input.messageId);
 
-    let updated: ChannelMessage = prev
+    let updated: ChannelMessageWithAttachments = prev
       ? { ...prev, body, editedAt, updatedAt: editedAt, ...(hasMentions ? { hasMentions: true } : { hasMentions: false }) }
       : {
           id: input.messageId,
@@ -1027,10 +1059,12 @@ export class TeamChannelsService {
     const numericId = parsePositiveInt(input.messageId);
     if (this.cloud?.editMessage && teamId !== 'local' && crypto && numericId !== null) {
       try {
+        const existingAttachments = getMessageAttachments(updated);
         const sealed = sealChannelPayload(crypto, teamId, input.channelId, {
           body,
           kind: updated.kind ?? 'message',
           ...(updated.meetingPath ? { meetingPath: updated.meetingPath } : {}),
+          ...(existingAttachments.length ? { attachments: existingAttachments } : {}),
         });
         const res = await this.cloud.editMessage(teamId, input.channelId, numericId, {
           nonce: sealed.nonce,

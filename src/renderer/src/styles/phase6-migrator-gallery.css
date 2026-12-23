@@ -1,0 +1,466 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Phase 6 styles: 1-Click Zero-Loss Workspace Migrators (Notion, OneNote, Markdown vault)
+   and Curated 1-Click Offline Plugin Gallery.
+   Strictly uses Ironleaf CSS custom properties only: zero colour literals, zero raw px
+   spacing or shadows, zero 999px radii, zero !important. */
+
+/* ── 1. Enterprise 2030 1-Click Workspace Migrators (ImportView.tsx) ─────────────────────────────── */
+
+.mg-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-block-end: var(--space-5);
+}
+
+.mg-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--r-4);
+  background: var(--e2030-banner-bg);
+  border: 1px solid var(--e2030-banner-border);
+  box-shadow: var(--e2030-banner-shadow);
+  color: var(--e2030-banner-ink);
+}
+
+.mg-banner-eyebrow {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--e2030-banner-accent);
+  letter-spacing: 0.02em;
+}
+
+.mg-banner-title {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  color: var(--e2030-banner-ink);
+  letter-spacing: -0.015em;
+}
+
+.mg-banner-sub {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--e2030-banner-ink-soft);
+  max-inline-size: 62ch;
+}
+
+.mg-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr));
+  gap: var(--space-3);
+}
+
+.mg-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  box-shadow: var(--e2030-card-shadow);
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.mg-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--e2030-card-hover-shadow);
+}
+
+.mg-card.is-active {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 4%, var(--bg-raised));
+}
+
+.mg-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.mg-card-mark {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  flex: none;
+  border-radius: var(--r-2);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border: 1px solid var(--accent-line);
+}
+
+.mg-card-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.mg-card-format {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.mg-card-desc {
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--text-muted);
+  flex: 1;
+}
+
+.mg-card-features {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--fs-caption);
+  color: var(--text);
+}
+
+.mg-card-features li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mg-card-features svg {
+  color: var(--accent-text);
+  flex: none;
+}
+
+.mg-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border-soft);
+}
+
+/* Dry-run preview & result report card */
+
+.mg-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--e-2);
+}
+
+.mg-preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.mg-preview-title {
+  margin: 0;
+  font-size: var(--fs-card);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.mg-preview-source {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  word-break: break-all;
+}
+
+.mg-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.2rem, 1fr));
+  gap: var(--space-2);
+}
+
+.mg-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  border: 1px solid var(--border-soft);
+}
+
+.mg-stat-val {
+  font-size: var(--fs-section);
+  font-weight: 600;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-stat-lbl {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.mg-target-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.mg-target-label {
+  font-size: var(--fs-small);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.mg-target-input {
+  flex: 1;
+  min-inline-size: 12rem;
+}
+
+.mg-samples {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--r-2);
+  background: var(--bg-side);
+  border: 1px solid var(--border-soft);
+}
+
+.mg-samples-head {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.mg-samples-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  color: var(--text);
+}
+
+.mg-warnings {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-2);
+  background: var(--amber-bg);
+  color: var(--amber-tx);
+  font-size: var(--fs-caption);
+}
+
+.mg-preview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.mg-result-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-3);
+  background: var(--green-bg);
+  color: var(--green-tx);
+  border: 1px solid var(--accent-line);
+}
+
+.mg-result-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+}
+
+.mg-result-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.mg-result-sub {
+  font-size: var(--fs-small);
+}
+
+/* ── 2. Curated 1-Click Offline Plugin Gallery (PluginGalleryPanel.tsx) ──────────────────────────── */
+
+.pg-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-block-start: var(--space-5);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--border);
+}
+
+.pg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.pg-title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--fs-card);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.pg-sub {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.pg-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pg-search {
+  max-inline-size: 24rem;
+}
+
+.pg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr));
+  gap: var(--space-3);
+}
+
+.pg-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--r-3);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  box-shadow: var(--e-1);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.pg-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--e2030-card-shadow);
+}
+
+.pg-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pg-card-title-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.pg-card-name {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.pg-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.pg-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  background: var(--slate-bg);
+  color: var(--slate-tx);
+}
+
+.pg-status.is-installed {
+  background: var(--green-bg);
+  color: var(--green-tx);
+}
+
+.pg-card-summary {
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.pg-highlights {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  flex: 1;
+}
+
+.pg-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border-soft);
+}
+
+.pg-perms {
+  font-size: var(--fs-caption);
+  color: var(--text-faint);
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pg-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+
+.pg-empty {
+  padding: var(--space-5);
+  border-radius: var(--r-3);
+  border: 1px dashed var(--border-strong);
+  text-align: center;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}

@@ -1,0 +1,721 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Phase 6 styles: Encrypted Channel Huddles (frosted architectural emerald bar, speaking ring,
+   expandable screen-share stage, auto-notes strip) and Drag-and-Drop Encrypted Channel File Sharing
+   (frosted drop zone, queued chips, decrypted image thumbnails, lightbox, and encrypted file cards).
+   Strictly uses Ironleaf design tokens only: zero colour literals, zero raw px spacing,
+   zero raw box-shadows, zero 999px pill radii, zero !important declarations. */
+
+/* ── Left Sidebar Live Huddle Badge ─────────────────────────────────────────────────────────────── */
+
+.tc-channel-huddle-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--r-1);
+  border: 1px solid color-mix(in oklab, var(--tone-ok) 36%, transparent);
+  background: color-mix(in oklab, var(--tone-ok) 14%, var(--bg-raised));
+  color: color-mix(in oklab, var(--tone-ok) 84%, var(--text-strong));
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.tc-huddle-live-dot {
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border-radius: 50%;
+  background: var(--tone-ok);
+  flex: none;
+  animation: nv-pulse var(--nv-pulse) ease-in-out infinite;
+}
+
+/* ── Channel Header Huddle Trigger Button ───────────────────────────────────────────────────────── */
+
+.tc-huddle-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--tone-ok) 32%, var(--border));
+  border-radius: var(--r-2);
+  background: color-mix(in oklab, var(--tone-ok) 8%, var(--bg-raised));
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.tc-huddle-trigger:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--tone-ok) 15%, var(--bg-raised));
+  border-color: color-mix(in oklab, var(--tone-ok) 48%, var(--border));
+}
+
+.tc-huddle-trigger.is-live {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.tc-huddle-trigger.is-live .tc-huddle-live-dot {
+  background: var(--on-primary);
+}
+
+.tc-huddle-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ── Frosted Architectural Emerald Huddle Bar ───────────────────────────────────────────────────── */
+
+.ch-huddle-dock {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-block-end: 1px solid color-mix(in oklab, var(--tone-ok) 26%, var(--border));
+  background: color-mix(in oklab, var(--tone-ok) 7%, var(--glass));
+  backdrop-filter: blur(12px);
+}
+
+.ch-huddle-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.ch-huddle-identity {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.ch-huddle-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  border: 1px solid color-mix(in oklab, var(--tone-ok) 40%, transparent);
+  background: color-mix(in oklab, var(--tone-ok) 16%, var(--bg-raised));
+  color: color-mix(in oklab, var(--tone-ok) 85%, var(--text-strong));
+  font-size: var(--fs-xs);
+  font-weight: 650;
+}
+
+.ch-huddle-title {
+  font-size: var(--fs-small);
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.ch-huddle-timer {
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ch-huddle-count {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ch-huddle-enc {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* ── Participant Avatars & Live Speaking Ring ───────────────────────────────────────────────────── */
+
+.ch-huddle-roster {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ch-huddle-peer {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2) var(--space-0) var(--space-1);
+  border-radius: var(--r-2);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ch-huddle-peer.is-speaking {
+  border-color: var(--tone-ok);
+  background: color-mix(in oklab, var(--tone-ok) 12%, var(--bg-raised));
+}
+
+.ch-huddle-avatar-wrap {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.ch-huddle-peer.is-speaking .ch-huddle-avatar-wrap {
+  outline: 2px solid var(--tone-ok);
+  outline-offset: 2px;
+}
+
+.ch-huddle-peer-name {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-strong);
+  max-inline-size: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ch-huddle-peer-flag {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.ch-huddle-peer-flag.is-muted {
+  color: var(--red-tx);
+}
+
+.ch-huddle-peer-flag.is-sharing {
+  color: var(--tone-ok);
+}
+
+/* ── Huddle Action Controls ─────────────────────────────────────────────────────────────────────── */
+
+.ch-huddle-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ch-huddle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.ch-huddle-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.ch-huddle-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ch-huddle-btn.is-active {
+  background: color-mix(in oklab, var(--tone-ok) 16%, var(--bg-raised));
+  border-color: color-mix(in oklab, var(--tone-ok) 50%, var(--border));
+  color: color-mix(in oklab, var(--tone-ok) 85%, var(--text-strong));
+}
+
+.ch-huddle-btn.is-muted {
+  background: var(--red-bg);
+  border-color: color-mix(in oklab, var(--danger) 35%, transparent);
+  color: var(--red-tx);
+}
+
+.ch-huddle-btn.is-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.ch-huddle-btn.is-leave {
+  background: var(--red-bg);
+  border-color: color-mix(in oklab, var(--danger) 40%, transparent);
+  color: var(--red-tx);
+}
+
+.ch-huddle-btn.is-leave:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-ink);
+}
+
+/* ── Notice & Auto-Notes Capture Strip ──────────────────────────────────────────────────────────── */
+
+.ch-huddle-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-2);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+}
+
+.ch-huddle-notes-panel {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--tone-ok) 24%, var(--border));
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+}
+
+.ch-huddle-notes-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ch-huddle-notes-input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.ch-huddle-bullets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.ch-huddle-bullet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+
+.ch-huddle-bullet-remove {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+/* ── Expandable Screen-Share Stage ──────────────────────────────────────────────────────────────── */
+
+.ch-screen-stage {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-3);
+  background: var(--bg-sunken);
+  box-shadow: var(--e-1);
+}
+
+.ch-screen-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.ch-screen-stage-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ch-screen-video {
+  inline-size: 100%;
+  max-block-size: 14rem;
+  border-radius: var(--r-2);
+  background: var(--bg-side);
+  object-fit: contain;
+}
+
+.ch-screen-stage.is-expanded .ch-screen-video {
+  max-block-size: 26rem;
+}
+
+/* ── Post-Huddle Meeting Recap Ribbon ───────────────────────────────────────────────────────────── */
+
+.ch-recap-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-block-end: 1px solid color-mix(in oklab, var(--tone-ok) 30%, var(--border));
+  background: color-mix(in oklab, var(--tone-ok) 9%, var(--bg-raised));
+  font-size: var(--fs-caption);
+  color: var(--text-strong);
+}
+
+.ch-recap-ribbon-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ch-recap-ribbon-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ch-sr-audio {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── Drag-and-Drop Frosted Overlay & Queued Attachments ─────────────────────────────────────────── */
+
+.tc-main {
+  position: relative;
+}
+
+.tc-drop-overlay {
+  position: absolute;
+  inset: var(--space-3);
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--tone-ok);
+  border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--tone-ok) 10%, var(--glass));
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.tc-drop-card {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border: 1px solid color-mix(in oklab, var(--tone-ok) 32%, var(--border));
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  box-shadow: var(--e-2);
+  color: var(--text-strong);
+  text-align: center;
+}
+
+.tc-drop-card strong {
+  font-size: var(--fs-body);
+  font-weight: 650;
+}
+
+.tc-drop-card span {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.tc-hidden-file-input {
+  display: none;
+}
+
+.tc-queue-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) 0;
+  background: var(--bg-soft);
+  border-block-start: 1px solid var(--border);
+}
+
+.tc-queue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 16rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  font-size: var(--fs-caption);
+  color: var(--text-strong);
+}
+
+.tc-queue-thumb {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--r-1);
+  object-fit: cover;
+  flex: none;
+  border: 1px solid var(--border);
+}
+
+.tc-queue-meta {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.tc-queue-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-queue-size {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-queue-remove {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.35rem;
+  block-size: 1.35rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex: none;
+}
+
+.tc-queue-remove:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.tc-attach-btn {
+  flex: none;
+  align-self: flex-end;
+}
+
+/* ── Inline Decrypted Message Attachments (Images + File Cards) ─────────────────────────────────── */
+
+.tc-att-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+}
+
+.tc-att-image-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  box-shadow: var(--e-1);
+  max-inline-size: 17rem;
+}
+
+.tc-att-image-btn {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.tc-att-image-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tc-att-image-thumb {
+  display: block;
+  max-inline-size: 16rem;
+  max-block-size: 11rem;
+  object-fit: cover;
+  border-radius: var(--r-2);
+}
+
+.tc-att-image-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.tc-att-image-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+}
+
+.tc-att-file-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-raised);
+  box-shadow: var(--e-1);
+  max-inline-size: 24rem;
+}
+
+.tc-att-file-icon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.1rem;
+  block-size: 2.1rem;
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  border: 1px solid var(--border-soft);
+  color: var(--accent-text);
+  flex: none;
+}
+
+.tc-att-file-info {
+  display: grid;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+.tc-att-file-name {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-att-file-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-att-file-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+/* ── Decrypted Image Lightbox Modal ─────────────────────────────────────────────────────────────── */
+
+.tc-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+}
+
+.tc-lightbox-scrim {
+  position: fixed;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: var(--overlay);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+
+.tc-lightbox-dialog {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: var(--space-3);
+  max-inline-size: 86vw;
+  max-block-size: 86vh;
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--e-3);
+}
+
+.tc-lightbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.tc-lightbox-title {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.tc-lightbox-title strong {
+  font-size: var(--fs-small);
+  font-weight: 650;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-lightbox-title span {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.tc-lightbox-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tc-lightbox-img {
+  display: block;
+  max-inline-size: 80vw;
+  max-block-size: 72vh;
+  border-radius: var(--r-2);
+  object-fit: contain;
+  background: var(--bg-soft);
+}

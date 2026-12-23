@@ -169,6 +169,11 @@ import './styles/premium-31-waveC.css';
 /* 3.2 dialogs */ import './styles/fix-32-dialogs.css';
 /* Ironleaf AI 3.2 */ import './styles/premium-32-ai.css';
 import './styles/biz-local-ai.css';
+// Phase 6 Enterprise 5.2.0 feature layers: Huddles, Live Copilot, Visual Columns/Synced Blocks/Inline Ink/Stickies, Migrators & Plugin Gallery.
+import './styles/phase6-huddles.css';
+import './styles/phase6-copilot.css';
+import './styles/phase6-editor-stickies.css';
+import './styles/phase6-migrator-gallery.css';
 import './styles/kit.css';
 // No holes from pairing (t300): the gate's stack and minutes layouts, last so they settle the grids.
 import './styles/t300-no-holes.css';

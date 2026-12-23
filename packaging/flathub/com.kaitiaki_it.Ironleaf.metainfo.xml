@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.kaitiaki_it.Ironleaf</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+  <name>Ironleaf</name>
+  <summary>Plain Markdown notes, binder notebooks, tasks, meetings, and team spaces</summary>
+
+  <developer id="com.kaitiaki_it">
+    <name>Kaitiaki IT Pty Ltd</name>
+  </developer>
+
+  <description>
+    <p>
+      Ironleaf is a local-first workspace that stores every note, meeting, project, task, and binder notebook
+      as plain Markdown files directly on your computer.
+    </p>
+    <p>Key capabilities include:</p>
+    <ul>
+      <li>Tactile 4-column Split-Pane Binder with coloured section tabs, subpages, and plain Markdown storage</li>
+      <li>One-click zero-loss migrators for Notion exports, OneNote notebooks, and Markdown vaults</li>
+      <li>Curated offline first-party Plugin Gallery with sandboxed Plugin API v2 extensions</li>
+      <li>On-device meeting recording, speaker diarisation, semantic search, and PDF ink annotations</li>
+      <li>Optional end-to-end encrypted sync, Team Spaces, encrypted Team Channels, and mobile companion</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">com.kaitiaki_it.Ironleaf.desktop</launchable>
+
+  <url type="homepage">https://ironleaf.kaitiaki-it.com</url>
+  <url type="bugtracker">https://github.com/ironleaf-app/ironleaf/issues</url>
+  <url type="vcs-browser">https://github.com/ironleaf-app/ironleaf</url>
+  <url type="help">https://ironleaf.kaitiaki-it.com/docs</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Ironleaf Today dashboard and workspace overview</caption>
+      <image type="source" width="1600" height="1000">https://ironleaf.kaitiaki-it.com/screenshots/today-5.2.0.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Tactile Split-Pane Binder and live Markdown editor</caption>
+      <image type="source" width="1600" height="1000">https://ironleaf.kaitiaki-it.com/screenshots/binder-5.2.0.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>One-click Notion and OneNote workspace migrators</caption>
+      <image type="source" width="1600" height="1000">https://ironleaf.kaitiaki-it.com/screenshots/migrator-5.2.0.png</image>
+    </screenshot>
+  </screenshots>
+
+  <categories>
+    <category>Office</category>
+    <category>Utility</category>
+  </categories>
+
+  <keywords>
+    <keyword>markdown</keyword>
+    <keyword>notes</keyword>
+    <keyword>binder</keyword>
+    <keyword>tasks</keyword>
+    <keyword>meetings</keyword>
+    <keyword>projects</keyword>
+    <keyword>knowledge-base</keyword>
+  </keywords>
+
+  <provides>
+    <binary>ironleaf</binary>
+  </provides>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="5.2.0" date="2026-12-23">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v5.2.0</url>
+      <description>
+        <p>Enterprise 2030 flagship release introducing:</p>
+        <ul>
+          <li>One-click zero-loss migrators for Notion (.zip and folders), OneNote (.mht and .html with Binder section tabs), and Markdown vaults</li>
+          <li>Curated offline first-party Plugin Gallery in Settings with 8 audited productivity, meeting, writing, and practice plugins</li>
+          <li>Capacitor 7 native iOS and Android mobile wrapper bridge with biometric lock, lock-screen recording wake support, Share Sheet inbox, and deep links</li>
+          <li>Enterprise Windows Azure Trusted Signing, Flathub Flatpak packaging, and updated WinGet manifests</li>
+        </ul>
+      </description>
+    </release>
+    <release version="4.0.0" date="2026-12-14">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v4.0.0</url>
+      <description>
+        <p>Client practice kit for accounting firms, local AI search, and team spaces.</p>
+      </description>
+    </release>
+  </releases>
+</component>

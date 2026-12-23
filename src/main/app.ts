@@ -59,8 +59,11 @@ import { personalPublication } from './teams/space-publication';
 import { teamActivity } from './teams/activity';
 import { registerTeams } from './teams/service';
 import { TeamChannelsService } from './teams/channels';
+import { TeamHuddlesService } from './teams/huddles';
 import { TeamEventsClient } from './teams/events-client';
 import { registerTeamChannelsIpc } from './ipc/team-channels';
+import { registerLiveCopilotIpc } from './ipc/live-copilot';
+import { registerMigrateGalleryIpc } from './ipc/migrate-gallery';
 import { NotificationCenter } from './notifications';
 import { registerNotificationsIpc } from './ipc/notifications';
 import { registerInkStickiesIpc } from './ipc/ink-stickies';
@@ -6404,6 +6407,13 @@ reminders. */
         return rel;
       },
       ...(testPiece >= 2 && testPiece <= 120 ? { pieceSeconds: testPiece } : {}),
+      cloudStreamChunk: {
+        apiBase: () => (!app.isPackaged && process.env.IRONLEAF_CLOUD_API) || syncAccount().apiBase?.() || DEFAULT_API,
+        getAccessToken: () => syncAccount().getAccessToken().catch(() => null),
+        deviceId: () => syncAccount().deviceId?.(),
+        hasAi: () => syncAccount().hasEntitlement?.('ai') === true,
+        fetch: (url, init) => net.fetch(String(url), init as RequestInit) as Promise<Response>,
+      },
       onMeetingEnded: (rel, summary) => fireMeetingEndedRule(rel, summary),
       // The extra far-side capture (m6, a call on any output): its contained child runs as a utility process, so a
       // crash there is an exit — never the app or the recording. Off Windows the manager reports it absent.
@@ -6425,6 +6435,28 @@ reminders. */
       },
     };
     registerRecorder(recorderDeps);
+    registerLiveCopilotIpc(handle, {
+      getOmniIndex: () => omniIndex,
+      listNotes: () =>
+        vault
+          ? index.allMeta().map((m) => ({
+              path: m.path,
+              title: m.title,
+              label: m.label,
+              tags: m.tags,
+              props: m.props,
+              content: index.content(m.path),
+            }))
+          : [],
+      cloud: {
+        apiBase: () => (!app.isPackaged && process.env.IRONLEAF_CLOUD_API) || syncAccount().apiBase?.() || DEFAULT_API,
+        getAccessToken: () => syncAccount().getAccessToken().catch(() => null),
+        deviceId: () => syncAccount().deviceId?.(),
+        hasAi: () => syncAccount().hasEntitlement?.('ai') === true,
+        fetch: (url, init) => net.fetch(String(url), init as RequestInit) as Promise<Response>,
+      },
+      log: (m) => host.log?.(m),
+    });
 
     // Meetings recorded on the phone app (src/main/phone-recordings.ts, Ironleaf 4.0): once sync has brought a phone
     // recording and its note, and speech can be written down here (the plan's hosted voice, else the person's own
@@ -6610,6 +6642,45 @@ reminders. */
       cloudApiBase: cloudBase,
       cloudToken,
     });
+    const huddlesService = new TeamHuddlesService({
+      vaultRoot: () => vault?.root ?? null,
+      spaceFolder: (teamId) => {
+        if (!vault) return null;
+        const mounts = spaceMounts(host.dataDir, vault.root);
+        const match = teamId ? mounts.find((m) => m.team === teamId) : mounts[0];
+        return match?.folder ?? null;
+      },
+      currentTeamId: () => teamsService?.core.view().team?.id ?? null,
+      me: () => {
+        const me = teamsService?.core.view().members.find((m) => m.me);
+        return {
+          id: me?.accountId || syncAccount().accountId?.() || 'local-user',
+          name: me?.name || syncAccount().displayName?.() || 'You',
+        };
+      },
+      teamCrypto: async (teamId) => {
+        const tv = teamsService?.core.view().vaults.find((v) => v.hasKey);
+        if (!tv || !syncService) return null;
+        const ring = await syncService.team.ring(tv.id, teamId);
+        return ring ? { vaultId: tv.id, ring } : null;
+      },
+      sendSignal: (teamId, payload) => teamEventsClient?.sendSignal(teamId, payload) ?? false,
+      apiBase: cloudBase,
+      token: cloudToken,
+      writeNote: async (rel, content) => {
+        await requireCreate();
+        await writeNote(rel, content);
+      },
+      noteExists: async (rel) => Boolean(index.content(rel)),
+      pickSavePath: async (defaultFileName) => {
+        const res = await showSave({ defaultPath: defaultFileName });
+        return res.canceled ? null : res.filePath || null;
+      },
+      openSavedFile: async (absPath) => {
+        await shell.openPath(absPath);
+      },
+      onHuddleEvent: (ev) => send('teams:huddle-event', ev),
+    });
     teamEventsClient = new TeamEventsClient({
       apiBase: cloudBase,
       token: cloudToken,
@@ -6624,6 +6695,9 @@ reminders. */
       onPresence: (teamId, members) => {
         send('team-presence:changed', { teamId, members });
       },
+      onHuddle: (ev) => {
+        huddlesService.ingestLiveHuddleEvent(ev);
+      },
       log: (m) => host.log?.(m),
     });
     teamEventsClient.setTeam(teamsService?.core.view().team?.id ?? null);
@@ -6634,6 +6708,7 @@ reminders. */
     registerTeamChannelsIpc(handle, channelService, {
       getPresence: (teamId) => teamEventsClient?.presenceFor(teamId) ?? [],
       setPresence: (update) => teamEventsClient?.setPresence(update),
+      huddles: huddlesService,
     });
     registerNotificationsIpc(handle, notificationCenter, (view) => send('notifications:changed', view));
     registerInkStickiesIpc(handle, {
@@ -6642,6 +6717,18 @@ reminders. */
       ocrLang: () => settings.raw.prefs.ocrLang ?? '',
       canEdit: () => mayEditTeamPath(''),
       onVaultChanged: (rel) => notifyChanged([rel]),
+      openStickyWindow: (place) => void popouts?.pop(place),
+      handleWithSender: (ch, fn) => handle(ch, fn, { sender: true }),
+      setStickyAlwaysOnTop: (sender, pinned) => popouts?.setAlwaysOnTop(sender as WebContents, pinned) ?? pinned,
+      toggleStickyAlwaysOnTop: (sender) => popouts?.toggleAlwaysOnTop(sender as WebContents) ?? true,
+      openInMainWindow: (rel) => {
+        if (win && !win.isDestroyed()) {
+          if (win.isMinimized()) win.restore();
+          win.show();
+          win.focus();
+          win.webContents.send(CHANNEL('note:show'), rel);
+        }
+      },
     });
     registerShareLinksIpc(handle, {
       apiBase: cloudBase,
@@ -6669,6 +6756,28 @@ reminders. */
     registerBinderIpc(handle, {
       vaultRoot: () => vault?.root ?? null,
       canEdit: () => mayEditTeamPath(''),
+    });
+    registerMigrateGalleryIpc(handle, {
+      vaultRoot: () => vault?.root ?? null,
+      plugins,
+      canEdit: () => mayEditTeamPath(''),
+      pickSource: async (kind, mode) => {
+        const filters =
+          kind === 'notion'
+            ? [{ name: 'Notion export (.zip)', extensions: ['zip'] }]
+            : kind === 'onenote'
+              ? [{ name: 'OneNote pages (.mht, .mhtml, .html)', extensions: ['mht', 'mhtml', 'html', 'htm'] }]
+              : undefined;
+        const props: ('openFile' | 'openDirectory')[] = mode === 'file' ? ['openFile'] : ['openDirectory'];
+        const res = await showOpen({
+          properties: props,
+          ...(mode === 'file' && filters ? { filters } : {}),
+        });
+        return res.canceled || !res.filePaths[0] ? null : res.filePaths[0];
+      },
+      onVaultChanged: () => {
+        if (vault) void refreshFiles(vault).then(() => notifyChanged([])).catch(() => {});
+      },
     });
 
     // Settings › Connect an AI and What agents did (src/main/agent-access.ts).

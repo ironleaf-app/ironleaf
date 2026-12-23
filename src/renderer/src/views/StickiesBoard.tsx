@@ -5,6 +5,7 @@
 // and 1-click conversion to a full note or task.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isStickyPopout, stickyPopoutPath } from '../../../shared/popout';
 import {
   isStickyPath,
   parseStickyMarkdown,
@@ -25,6 +26,7 @@ import { docs } from '../state/docs';
 import { openEntity } from '../state/entityNav';
 import { showError, toast, useApp } from '../state/store';
 import type { TabState } from '../state/workspace';
+import { StickyPopoutView } from './StickyPopoutView';
 import { ViewHeader } from './ViewHeader';
 
 const CHECKLIST_LINE_RE = /^([ \t]*[-*+][ \t]+)\[([ xX])\]([ \t]*)(.*)$/;
@@ -142,8 +144,10 @@ export function StickiesBoard({ tab }: { tab?: TabState } = {}) {
   const [busy, setBusy] = useState(false);
   const saveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
+  const stickyPopout = isStickyPopout(POPOUT) ? POPOUT : null;
   const singlePopoutPath =
-    (POPOUT?.type === 'stickies' && POPOUT.path && isStickyPath(POPOUT.path) ? POPOUT.path : null) ??
+    (stickyPopout ? stickyPopoutPath(stickyPopout) : null) ??
+    (POPOUT && !isStickyPopout(POPOUT) && POPOUT.type === 'stickies' && POPOUT.path && isStickyPath(POPOUT.path) ? POPOUT.path : null) ??
     (tab?.path && isStickyPath(tab.path) ? tab.path : null);
 
   const loadStickies = useCallback(async () => {
@@ -289,6 +293,26 @@ export function StickiesBoard({ tab }: { tab?: TabState } = {}) {
     try {
       // Opens in compact colored sticky mode inside the dedicated pop-out window.
       await open({ type: 'stickies', path: sticky.path });
+    } catch (err) {
+      showError(err);
+    }
+  };
+
+  const handlePinToDesktop = async (sticky: StickyNote) => {
+    const stickiesBridge = (window.nv as unknown as {
+      stickies?: { pinWindow?: (input: { id: string; color?: StickyColor; alwaysOnTop?: boolean }) => Promise<unknown> };
+    })?.stickies;
+    try {
+      if (stickiesBridge && typeof stickiesBridge.pinWindow === 'function') {
+        await stickiesBridge.pinWindow({ id: sticky.slug, color: sticky.color, alwaysOnTop: true });
+        return;
+      }
+      const open = window.nv?.popout?.open;
+      if (open) {
+        await open({ kind: 'sticky', id: sticky.slug, color: sticky.color, alwaysOnTop: true });
+        return;
+      }
+      openEntity({ kind: 'note', path: sticky.path, title: sticky.slug }, { where: 'tab' });
     } catch (err) {
       showError(err);
     }
@@ -514,6 +538,17 @@ export function StickiesBoard({ tab }: { tab?: TabState } = {}) {
         <div className="st-card-foot">
           <span className="st-card-date">{formatStickyDate(sticky.updated)}</span>
           <div className="st-card-convert">
+            {!compactPopout && (
+              <button
+                type="button"
+                className="st-action-btn st-pin-desktop-btn"
+                title="Pin as a floating always-on-top desktop sticky window"
+                onClick={() => void handlePinToDesktop(sticky)}
+              >
+                <Icon name="pin" size={12} />
+                <span>Pin to desktop</span>
+              </button>
+            )}
             {canEdit && (
               <>
                 <button
@@ -541,6 +576,17 @@ export function StickiesBoard({ tab }: { tab?: TabState } = {}) {
       </article>
     );
   };
+
+  // Dedicated floating desktop sticky window when opened via ?popout=sticky:<id>.
+  if (stickyPopout) {
+    return (
+      <StickyPopoutView
+        stickyId={stickyPopout.id}
+        initialColor={stickyPopout.color && (STICKY_COLORS as readonly string[]).includes(stickyPopout.color) ? (stickyPopout.color as StickyColor) : undefined}
+        initialAlwaysOnTop={stickyPopout.alwaysOnTop}
+      />
+    );
+  }
 
   // Compact colored sticky pop-out mode when opened in its own floating window.
   if (singlePopoutPath) {

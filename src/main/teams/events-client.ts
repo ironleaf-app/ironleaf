@@ -6,6 +6,7 @@
 // channel message events & cloud notifications without requiring page refreshes.
 
 import type { TeamPresenceMember, TeamPresenceStatus } from '../../shared/team-channels';
+import type { HuddleLiveEvent, HuddleParticipant, HuddleSignalType } from '../../shared/team-huddles';
 import type { CloudChannelMessageRow } from './channels';
 
 export interface EventsSocketLike {
@@ -52,6 +53,7 @@ export interface TeamEventsClientDeps {
   onMessage?: (event: IncomingCloudMessageEvent) => Promise<void> | void;
   onNotification?: (event: IncomingCloudNotificationEvent) => Promise<void> | void;
   onPresence?: (teamId: string, members: TeamPresenceMember[]) => void;
+  onHuddle?: (event: HuddleLiveEvent) => Promise<void> | void;
   log?: (message: string) => void;
   initialBackoffMs?: number;
   maxBackoffMs?: number;
@@ -80,6 +82,127 @@ function toPresenceMember(raw: unknown): TeamPresenceMember | null {
     inMeeting: activeRoom ? /^meeting(?::|$)|^in-meeting$/i.test(activeRoom) : false,
     connections: typeof o.connections === 'number' && Number.isFinite(o.connections) ? o.connections : 1,
     updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : new Date().toISOString(),
+  };
+}
+
+function toHuddleParticipant(raw: unknown): HuddleParticipant | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const accountId =
+    typeof o.accountId === 'string' && o.accountId.trim()
+      ? o.accountId.trim()
+      : typeof o.userId === 'string' && o.userId.trim()
+        ? o.userId.trim()
+        : '';
+  if (!accountId) return null;
+  const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim() : 'Teammate';
+  return {
+    accountId,
+    name,
+    muted: Boolean(o.muted),
+    screenSharing: Boolean(o.screenSharing),
+    ...(typeof o.speaking === 'boolean' ? { speaking: o.speaking } : {}),
+    joinedAt: typeof o.joinedAt === 'string' && o.joinedAt.trim() ? o.joinedAt : new Date().toISOString(),
+  };
+}
+
+function parseHuddleSignalType(raw: unknown): HuddleSignalType | null {
+  if (raw === 'offer' || raw === 'answer' || raw === 'ice') return raw;
+  return null;
+}
+
+function parseHuddleFrame(teamId: string, frame: Record<string, unknown>): HuddleLiveEvent | null {
+  const frameType = typeof frame.type === 'string' ? frame.type : '';
+  const action = typeof frame.action === 'string' ? frame.action : '';
+  const normalizedKind =
+    frameType === 'huddle.joined' || (frameType === 'huddle' && action === 'joined')
+      ? 'huddle.joined'
+      : frameType === 'huddle.left' || (frameType === 'huddle' && action === 'left')
+        ? 'huddle.left'
+        : frameType === 'huddle.state' || (frameType === 'huddle' && action === 'state')
+          ? 'huddle.state'
+          : frameType === 'huddle.signal' || (frameType === 'huddle' && action === 'signal')
+            ? 'huddle.signal'
+            : null;
+  if (!normalizedKind) return null;
+
+  const frameTeam = typeof frame.teamId === 'string' && frame.teamId.trim() ? frame.teamId.trim() : teamId;
+  const channelId = typeof frame.channelId === 'string' ? frame.channelId.trim() : '';
+  if (!channelId) return null;
+
+  if (normalizedKind === 'huddle.joined') {
+    const participant = toHuddleParticipant(frame.participant ?? frame);
+    if (!participant) return null;
+    return {
+      type: 'huddle.joined',
+      teamId: frameTeam,
+      channelId,
+      participant,
+      ...(typeof frame.startedAt === 'string' && frame.startedAt ? { startedAt: frame.startedAt } : {}),
+    };
+  }
+
+  if (normalizedKind === 'huddle.left') {
+    const accountId =
+      typeof frame.accountId === 'string' && frame.accountId.trim()
+        ? frame.accountId.trim()
+        : typeof frame.userId === 'string' && frame.userId.trim()
+          ? frame.userId.trim()
+          : '';
+    if (!accountId) return null;
+    return {
+      type: 'huddle.left',
+      teamId: frameTeam,
+      channelId,
+      accountId,
+    };
+  }
+
+  if (normalizedKind === 'huddle.state') {
+    const accountId =
+      typeof frame.accountId === 'string' && frame.accountId.trim()
+        ? frame.accountId.trim()
+        : typeof frame.userId === 'string' && frame.userId.trim()
+          ? frame.userId.trim()
+          : '';
+    if (!accountId) return null;
+    const stateObj =
+      frame.state && typeof frame.state === 'object' ? (frame.state as Record<string, unknown>) : frame;
+    return {
+      type: 'huddle.state',
+      teamId: frameTeam,
+      channelId,
+      accountId,
+      ...(typeof stateObj.muted === 'boolean' ? { muted: stateObj.muted } : {}),
+      ...(typeof stateObj.screenSharing === 'boolean' ? { screenSharing: stateObj.screenSharing } : {}),
+      ...(typeof stateObj.speaking === 'boolean' ? { speaking: stateObj.speaking } : {}),
+    };
+  }
+
+  const fromUserId =
+    typeof frame.fromUserId === 'string' && frame.fromUserId.trim()
+      ? frame.fromUserId.trim()
+      : typeof frame.fromAccountId === 'string' && frame.fromAccountId.trim()
+        ? frame.fromAccountId.trim()
+        : '';
+  const toUserId =
+    typeof frame.toUserId === 'string' && frame.toUserId.trim()
+      ? frame.toUserId.trim()
+      : typeof frame.toAccountId === 'string' && frame.toAccountId.trim()
+        ? frame.toAccountId.trim()
+        : '';
+  const signalType = parseHuddleSignalType(frame.signalType ?? frame.kind);
+  if (!fromUserId || !toUserId || !signalType) return null;
+  return {
+    type: 'huddle.signal',
+    teamId: frameTeam,
+    channelId,
+    fromUserId,
+    ...(typeof frame.fromName === 'string' && frame.fromName.trim() ? { fromName: frame.fromName.trim() } : {}),
+    toUserId,
+    signalType,
+    payload: frame.payload,
+    ...(typeof frame.ts === 'string' && frame.ts ? { ts: frame.ts } : {}),
   };
 }
 
@@ -176,6 +299,35 @@ export class TeamEventsClient {
     if (update.status) this.localPresence.status = update.status;
     if (update.activeRoom !== undefined) this.localPresence.activeRoom = update.activeRoom;
     this.pushPresence();
+  }
+
+  /** Relays an outbound WebRTC huddle signal frame over the active team events WebSocket. */
+  sendSignal(
+    teamId: string,
+    payload: { channelId: string; toUserId: string; signalType: HuddleSignalType; payload: unknown },
+  ): boolean {
+    const sock = this.socket;
+    if (!sock || sock.readyState !== 1) return false;
+    const cleanTeam = typeof teamId === 'string' ? teamId.trim() : '';
+    if (!cleanTeam || (this.teamId && cleanTeam !== this.teamId)) return false;
+    const channelId = typeof payload.channelId === 'string' ? payload.channelId.trim() : '';
+    const toUserId = typeof payload.toUserId === 'string' ? payload.toUserId.trim() : '';
+    if (!channelId || !toUserId) return false;
+    try {
+      sock.send(
+        JSON.stringify({
+          type: 'huddle.signal',
+          teamId: cleanTeam,
+          channelId,
+          toUserId,
+          signalType: payload.signalType,
+          payload: payload.payload,
+        }),
+      );
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Permanently closes the client and cancels all timers. */
@@ -431,6 +583,12 @@ export class TeamEventsClient {
           notification: frame.notification as IncomingCloudNotificationEvent['notification'],
         }),
       ).catch(() => undefined);
+      return;
+    }
+
+    const huddleEvent = parseHuddleFrame(teamId, frame);
+    if (huddleEvent) {
+      void Promise.resolve(this.d.onHuddle?.(huddleEvent)).catch(() => undefined);
     }
   }
 }

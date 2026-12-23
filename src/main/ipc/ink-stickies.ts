@@ -15,6 +15,7 @@ import {
   type InkDocument,
 } from '../../shared/ink-annotations';
 import { isOcrImage, OCR_LIMITS } from '../../shared/ocr';
+import { cleanStickyId, stickyPopoutPath, type StickyPopoutPlace } from '../../shared/popout';
 import { isPrivatePath } from '../../shared/private';
 import {
   isStickyColor,
@@ -43,6 +44,16 @@ export interface InkStickiesIpcDeps {
   onVaultChanged?: (relPath: string) => void;
   /** Optional vision AI converter turning a page's rendered ink PNG into clean Markdown. */
   visionInkToMarkdown?: (pngBytes: Uint8Array, pageNumber: number) => Promise<string | null>;
+  /** Optional pop-out controller opening a floating always-on-top desktop sticky note window. */
+  openStickyWindow?: (place: StickyPopoutPlace) => void;
+  /** Optional always-on-top setter for a sender pop-out window. */
+  setStickyAlwaysOnTop?: (sender: unknown, pinned: boolean) => boolean;
+  /** Optional always-on-top toggle for a sender pop-out window. */
+  toggleStickyAlwaysOnTop?: (sender: unknown) => boolean;
+  /** Optional sender-aware IPC handle registrar (`handle(ch, fn, { sender: true })`). */
+  handleWithSender?: (channel: string, fn: (event: { sender: unknown }, ...args: unknown[]) => unknown) => void;
+  /** Optional callback bringing a sticky note forward inside the main Ironleaf window. */
+  openInMainWindow?: (relPath: string) => void;
 }
 
 export interface ExportMarkedUpPdfResult {
@@ -388,6 +399,60 @@ export function registerInkStickiesIpc(handle: IpcHandle, deps: InkStickiesIpcDe
       }
       throw err;
     }
+  });
+
+  handle(
+    'stickies:pin-window',
+    async (raw: unknown): Promise<{ ok: true; id: string; path: string; color?: StickyColor; alwaysOnTop: boolean }> => {
+      const o = typeof raw === 'string' ? { id: raw } : asObj(raw);
+      const id = cleanStickyId(o.id ?? o.path);
+      if (!id) throw new Error('Invalid sticky note identifier.');
+      const rel = stickyPopoutPath(id);
+      let color: StickyColor | undefined = isStickyColor(o.color) ? o.color : undefined;
+      const alwaysOnTop = o.alwaysOnTop !== false;
+
+      const root = deps.vaultRoot();
+      if (!color && root) {
+        try {
+          const target = resolveSafeVaultRel(path.resolve(root), rel);
+          await verifyNoSymlinkEscape(path.resolve(root), target.abs);
+          const rawMd = await fsp.readFile(target.abs, 'utf8');
+          color = parseStickyMarkdown(rel, rawMd).color;
+        } catch {
+          // Leave default colour if file is not yet on disk.
+        }
+      }
+
+      const place: StickyPopoutPlace = { kind: 'sticky', id, ...(color ? { color } : {}), alwaysOnTop };
+      deps.openStickyWindow?.(place);
+      return { ok: true, id, path: rel, ...(color ? { color } : {}), alwaysOnTop };
+    },
+  );
+
+  const onToggleTop = (sender: unknown, pinned?: unknown): { ok: true; alwaysOnTop: boolean } => {
+    if (typeof pinned === 'boolean') {
+      const next = deps.setStickyAlwaysOnTop ? deps.setStickyAlwaysOnTop(sender, pinned) : pinned;
+      return { ok: true, alwaysOnTop: next };
+    }
+    const next = deps.toggleStickyAlwaysOnTop ? deps.toggleStickyAlwaysOnTop(sender) : true;
+    return { ok: true, alwaysOnTop: next };
+  };
+
+  if (deps.handleWithSender) {
+    deps.handleWithSender('stickies:toggle-on-top', (event, pinned?: unknown) => onToggleTop(event?.sender, pinned));
+  } else {
+    handle('stickies:toggle-on-top', async (pinned?: unknown) => onToggleTop(null, pinned));
+  }
+
+  handle('stickies:open-in-main', async (rawPath: unknown): Promise<{ ok: true; path: string }> => {
+    const root = requireRoot(deps);
+    const id = cleanStickyId(rawPath);
+    const relCandidate = id ? stickyPopoutPath(id) : String(rawPath ?? '');
+    const { rel, abs } = resolveSafeVaultRel(root, relCandidate);
+    if (!isStickyPath(rel)) throw new Error('Sticky notes must live inside Inbox/Stickies.');
+    await verifyNoSymlinkEscape(root, abs);
+    deps.openInMainWindow?.(rel);
+    return { ok: true, path: rel };
   });
 
   // ── Cross-Platform Copy Text From Image ──────────────────────────────────────────────────────────────────────────

@@ -16,6 +16,8 @@ import { fileUrl, resolveFile } from '../lib/resolve';
 import { BLOCKED_REMOTE_FILE, isRemoteFileSource } from '../../../shared/remote-file';
 import { revealField, revealShow } from './flash';
 /* wave D */ import { sketchWidget } from './sketchBlock';
+/* phase 6 */ import { isVisualColumnMarker, parseVisualColumns, VisualColumnsWidget } from './columnsVisual';
+/* phase 6 */ import { syncedBlockWidget } from './syncedBlockWidget';
 import { embedFillsParagraph } from './markdown-ext';
 import { QueryBlockWidget, WAVE_B_BLOCKS } from './queryBlock'; // wave B
 import { BulletWidget, CalcBlockWidget, CalloutFoldWidget, CalloutTitleWidget, ChartWidget, CheckboxWidget, ColumnDividerWidget, EmbedWidget, HiddenBlockWidget, ImageWidget, MathWidget, MentionWidget, MermaidWidget, RuleWidget, TableWidget, TaskBlockWidget, TextWidget } from './widgets';
@@ -456,23 +458,39 @@ function buildBlocks(state: EditorState, ctx: PreviewContext): DecorationSet {
     const shown = revealTouches(state, from, to) || (marksShow(state) && state.selection.ranges.some((r) => !r.empty && r.from <= to && r.to >= from));
     if (!shown) out.push(Decoration.replace({ block: true, widget: new HiddenBlockWidget('repeat-title') }).range(from, to));
   }
-  // Page columns' dividers (8.8 round 2): each marker of a finished block hidden behind its divider, the file
-  // keeping its markers. An unfinished block's markers stay as quiet words while they are typed.
+  // Visual side-by-side editable multi-column blocks (Phase 6) + raw-edit dividers (8.8 round 2): when the caret
+  // sits outside a finished column block, draw the side-by-side CSS Grid widget with inline-editable panes and
+  // draggable ratio handles; when the caret enters the block ("Edit raw markdown"), show the labelled dividers.
+  const visualColumnRanges: { from: number; to: number }[] = [];
   const dividers = new Map<number, { label: string; actions: boolean; count: number }>();
   {
     // No column markers, no column work (fnv3 F25): the whole-note parse is skipped on ordinary notes.
-    const text = doc.toString().includes('<!-- columns') ? doc.toString() : '';
+    const raw = doc.toString();
+    const text = raw.includes('<!-- columns') ? raw : '';
     const lines = text ? text.split('\n') : [];
+    for (const vb of text ? parseVisualColumns(text) : []) {
+      const from = doc.line(vb.start + 1).from;
+      const to = doc.line(vb.end + 1).to;
+      if (!onLines(state, from, to)) {
+        out.push(Decoration.replace({ block: true, widget: new VisualColumnsWidget(vb, ctx.path) }).range(from, to));
+        visualColumnRanges.push({ from, to });
+      }
+    }
     for (const b of text ? parseColumns(text) : []) {
+      const from = doc.line(b.start + 1).from;
+      const to = doc.line(b.end + 1).to;
+      if (visualColumnRanges.some((r) => from >= r.from && to <= r.to)) continue;
       dividers.set(b.start + 1, { label: columnDividerLabel(0, b.count), actions: true, count: b.count });
       columnSeparators(lines, b).forEach((s, i) => dividers.set(s + 1, { label: columnDividerLabel(i + 1, b.count), actions: false, count: b.count }));
       dividers.set(b.end + 1, { label: 'End of columns', actions: false, count: b.count });
     }
   }
+  const inVisualColumns = (from: number, to: number) => visualColumnRanges.some((r) => from >= r.from && to <= r.to);
   syntaxTree(state).iterate({
     enter: (node) => {
       const name = node.name;
       if (fm && node.to <= fm.to && name !== 'Document') return false;
+      if (name !== 'Document' && inVisualColumns(node.from, node.to)) return false;
       switch (name) {
         case 'Table': {
           // Tables inside quotes and lists stay as Markdown (their > and indents belong to the quote or list).
@@ -511,7 +529,7 @@ function buildBlocks(state: EditorState, ctx: PreviewContext): DecorationSet {
           // unfinished block's markers stay as quiet words while they are typed.
           const first = doc.lineAt(node.from);
           const last = doc.lineAt(node.to);
-          if (first.number === last.number && isColumnMarker(doc.sliceString(first.from, last.to))) {
+          if (first.number === last.number && (isColumnMarker(doc.sliceString(first.from, last.to)) || isVisualColumnMarker(doc.sliceString(first.from, last.to)))) {
             const d = dividers.get(first.number);
             if (d) {
               out.push(Decoration.replace({ block: true, widget: new ColumnDividerWidget(d.label, d.actions, d.count) }).range(first.from, last.to));
@@ -529,7 +547,15 @@ function buildBlocks(state: EditorState, ctx: PreviewContext): DecorationSet {
           const m = /^!\[\[([^[\]\n]+)\]\]$/.exec(text);
           if (m && doc.lineAt(node.to).number === line.number && !onLines(state, line.from, line.to)) {
             const link = parseWikilink(m[1]);
-            /* wave D */ out.push(Decoration.replace({ block: true, widget: sketchWidget(link.target, ctx.path, ctx.version()) ?? new EmbedWidget(link.target, link.heading ?? '', link.alias ?? '', ctx.path, true, ctx.version()) }).range(line.from, line.to));
+            /* wave D + phase 6 */ out.push(
+              Decoration.replace({
+                block: true,
+                widget:
+                  sketchWidget(link.target, ctx.path, ctx.version()) ??
+                  syncedBlockWidget(link.target, link.heading ?? '', ctx.path, ctx.version()) ??
+                  new EmbedWidget(link.target, link.heading ?? '', link.alias ?? '', ctx.path, true, ctx.version()),
+              }).range(line.from, line.to),
+            );
           }
           return false;
         }

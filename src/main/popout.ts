@@ -8,7 +8,20 @@
 import { BrowserWindow, screen, shell, type WebContents } from 'electron';
 import { promises as fsp, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { cleanPopouts, onSomeScreen, popoutQuery, type PopoutBounds, type PopoutPlace, type PopoutSaved } from '../shared/popout';
+import {
+  cleanPopouts,
+  isStickyPopout,
+  onSomeScreen,
+  popoutKey,
+  popoutQuery,
+  STICKY_POPOUT_DEFAULT_HEIGHT,
+  STICKY_POPOUT_DEFAULT_WIDTH,
+  STICKY_POPOUT_MIN_HEIGHT,
+  STICKY_POPOUT_MIN_WIDTH,
+  type PopoutBounds,
+  type PopoutPlace,
+  type PopoutSaved,
+} from '../shared/popout';
 import { areaFor, fitToWorkArea } from '../shared/window-bounds';
 
 export interface PopoutDeps {
@@ -142,41 +155,96 @@ export class PopoutWindows {
     }
   }
 
+  /** Sets always-on-top pinning for an open pop-out window (used by floating desktop sticky windows). */
+  setAlwaysOnTop(contents: WebContents, pinned: boolean): boolean {
+    for (const o of this.open.values()) {
+      if (o.win.isDestroyed() || o.win.webContents !== contents) continue;
+      if (typeof o.win.setAlwaysOnTop === 'function') o.win.setAlwaysOnTop(pinned, 'floating');
+      if (isStickyPopout(o.place)) {
+        o.place = { ...o.place, alwaysOnTop: pinned };
+        this.keep();
+      }
+      return typeof o.win.isAlwaysOnTop === 'function' ? o.win.isAlwaysOnTop() : pinned;
+    }
+    return false;
+  }
+
+  /** Toggles always-on-top pinning for an open pop-out window and returns the resulting pinned state. */
+  toggleAlwaysOnTop(contents: WebContents): boolean {
+    for (const o of this.open.values()) {
+      if (o.win.isDestroyed() || o.win.webContents !== contents) continue;
+      const current =
+        typeof o.win.isAlwaysOnTop === 'function'
+          ? o.win.isAlwaysOnTop()
+          : isStickyPopout(o.place)
+            ? o.place.alwaysOnTop !== false
+            : false;
+      return this.setAlwaysOnTop(contents, !current);
+    }
+    return false;
+  }
+
   /** A place in its own window (one already showing it comes forward instead). */
   pop(place: PopoutPlace, bounds?: PopoutBounds): BrowserWindow {
     // A pop-out opening means the app is not on its way out (the main window closed and came back: keep the list again).
     this.quitting = false;
+    const key = popoutKey(place);
+    const sticky = isStickyPopout(place);
     for (const o of this.open.values()) {
-      if (!o.win.isDestroyed() && o.place.type === place.type && (o.place.path ?? '') === (place.path ?? '')) {
+      if (!o.win.isDestroyed() && popoutKey(o.place) === key) {
         if (o.win.isMinimized()) o.win.restore();
+        if (sticky && place.alwaysOnTop !== undefined && typeof o.win.setAlwaysOnTop === 'function') {
+          o.win.setAlwaysOnTop(place.alwaysOnTop, 'floating');
+          o.place = { ...o.place, ...place };
+          this.keep();
+        }
         o.win.show();
         o.win.focus();
         return o.win;
       }
     }
     // A new one sits a step down and right of the last, so two never hide each other.
-    const last = [...this.open.values()].filter((o) => !o.win.isDestroyed()).pop()?.win.getNormalBounds();
-    const place2 = bounds ?? (last ? { x: last.x + 32, y: last.y + 32, width: last.width, height: last.height } : undefined);
+    // Floating sticky windows cascade at sticky dimensions (320×360) rather than inheriting a 900×1000 note size.
+    const liveSameKind = [...this.open.values()].filter((o) => !o.win.isDestroyed() && isStickyPopout(o.place) === sticky);
+    const last = (liveSameKind.length ? liveSameKind : [...this.open.values()].filter((o) => !o.win.isDestroyed())).pop()?.win.getNormalBounds();
+    const defaultSize = sticky
+      ? { width: STICKY_POPOUT_DEFAULT_WIDTH, height: STICKY_POPOUT_DEFAULT_HEIGHT }
+      : { width: 900, height: 1000 };
+    const place2 =
+      bounds ??
+      (last
+        ? {
+            x: last.x + (sticky ? 28 : 32),
+            y: last.y + (sticky ? 28 : 32),
+            width: sticky ? STICKY_POPOUT_DEFAULT_WIDTH : last.width,
+            height: sticky ? STICKY_POPOUT_DEFAULT_HEIGHT : last.height,
+          }
+        : undefined);
     // Its corner on a screen that is there now, else wherever the system puts a new window.
     const areas = screen.getAllDisplays().map((d) => d.workArea);
     const reachable = !!place2 && onSomeScreen(place2, areas);
     // Never past the screen's usable area (3.1.1): a size kept from a bigger screen, or the first 900x1000 on a laptop.
-    const asked = place2 ? { ...(reachable ? { x: place2.x, y: place2.y } : {}), width: place2.width, height: place2.height } : { width: 900, height: 1000 };
+    const asked = place2 ? { ...(reachable ? { x: place2.x, y: place2.y } : {}), width: place2.width, height: place2.height } : defaultSize;
     const fit = areas.length ? fitToWorkArea(asked, !('x' in asked) ? [screen.getPrimaryDisplay().workArea] : areas) : null;
     // 3.2: at the work area's edge the step clamps back onto the last pop-out; wrap to the top-left instead.
     const area = last && fit && fit.x === last.x && fit.y === last.y && fit.width === last.width && fit.height === last.height ? (areaFor(last, areas) ?? areas[0]) : null;
     const openAt = area && place2 ? fitToWorkArea({ x: area.x, y: area.y, width: place2.width, height: place2.height }, areas) : fit;
+    const pinned = sticky ? place.alwaysOnTop !== false : false;
     const win = new BrowserWindow({
       ...(openAt ? { ...(openAt.placed ? { x: openAt.x, y: openAt.y } : {}), width: openAt.width, height: openAt.height } : asked),
-      minWidth: 420,
-      minHeight: 360,
+      minWidth: sticky ? STICKY_POPOUT_MIN_WIDTH : 420,
+      minHeight: sticky ? STICKY_POPOUT_MIN_HEIGHT : 360,
       show: false,
-      title: 'Ironleaf',
+      title: sticky ? 'Sticky note · Ironleaf' : 'Ironleaf',
       backgroundColor: '#ffffff',
+      ...(sticky ? { alwaysOnTop: pinned, skipTaskbar: false, maximizable: false, fullscreenable: false } : {}),
       ...(this.deps.icon ? { icon: this.deps.icon } : {}),
       autoHideMenuBar: true,
       webPreferences: this.deps.webPreferences(this.deps.preload),
     });
+    if (sticky && typeof win.setAlwaysOnTop === 'function') {
+      win.setAlwaysOnTop(pinned, 'floating');
+    }
     win.removeMenu();
     const entry: Open = { win, place, ready: null };
     this.open.set(win.id, entry);

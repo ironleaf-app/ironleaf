@@ -1,0 +1,769 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Phase 6 styles: Visual Side-by-Side Editable Multi-Column Blocks, Live Inline-Editable Synced Blocks,
+   Inline Freehand Stylus Ink in Notes, and Always-On-Top Floating Desktop Sticky Note Windows.
+   Strictly uses Ironleaf design tokens only (zero colour literals, zero raw px spacing,
+   zero raw shadows, zero 999px, zero !important). */
+
+/* ── 1. Visual Side-by-Side Editable Multi-Column Blocks (columnsVisual.ts) ─────────────────────── */
+
+.nv-vcols {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--bg-soft) 65%, var(--bg));
+  transition: border-color 140ms ease;
+}
+
+.nv-vcols:hover,
+.nv-vcols:focus-within,
+.nv-vcols.is-resizing {
+  border-color: var(--border-strong);
+}
+
+.nv-vcols-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.nv-vcols:hover .nv-vcols-bar,
+.nv-vcols:focus-within .nv-vcols-bar,
+.nv-vcols.is-resizing .nv-vcols-bar {
+  opacity: 1;
+}
+
+.nv-vcols-ratio-badge {
+  margin-inline-end: auto;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-1);
+  background: var(--slate-bg);
+  color: var(--slate-tx);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.nv-vcols-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nv-vcols-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-strong);
+}
+
+.nv-vcols-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.nv-vcols-grid {
+  display: grid;
+  grid-template-columns: var(--nv-vcols-template, minmax(0, 1fr) auto minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+.nv-vcols-pane {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  transition: border-color 120ms ease;
+}
+
+.nv-vcols-pane:hover {
+  border-color: var(--border-strong);
+}
+
+.nv-vcols-pane.is-editing {
+  border-color: var(--accent-line);
+  box-shadow: var(--e-1);
+}
+
+.nv-vcols-preview {
+  min-block-size: 3.5rem;
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+
+.nv-vcols-preview > :first-child {
+  margin-block-start: 0;
+}
+
+.nv-vcols-preview > :last-child {
+  margin-block-end: 0;
+}
+
+.nv-vcols-placeholder {
+  color: var(--text-faint);
+  font-size: var(--fs-small);
+  font-style: italic;
+}
+
+.nv-vcols-editor {
+  display: none;
+  inline-size: 100%;
+  min-block-size: 4.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-text);
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  field-sizing: content;
+  resize: vertical;
+  outline: none;
+}
+
+.nv-vcols-pane.is-editing .nv-vcols-preview {
+  display: none;
+}
+
+.nv-vcols-pane.is-editing .nv-vcols-editor {
+  display: block;
+}
+
+.nv-vcols-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 0.75rem;
+  border-radius: var(--r-1);
+  color: var(--text-faint);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.nv-vcols-divider:hover,
+.nv-vcols-divider:focus-visible,
+.nv-vcols.is-resizing .nv-vcols-divider {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.nv-vcols-divider-grip {
+  display: inline-grid;
+  place-items: center;
+  opacity: 0.4;
+  transition: opacity 120ms ease;
+}
+
+.nv-vcols:hover .nv-vcols-divider-grip,
+.nv-vcols.is-resizing .nv-vcols-divider-grip {
+  opacity: 1;
+}
+
+@media (max-width: 720px) {
+  .nv-vcols-grid {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+  .nv-vcols-divider {
+    display: none;
+  }
+}
+
+/* ── 2. Live Inline-Editable Synced Blocks (syncedBlockWidget.ts) ──────────────────────────────── */
+
+.cm-nv-embed.is-synced.nv-sync-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+  padding: var(--space-3);
+  border: 1.5px solid var(--accent-line);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--r-3);
+  background: color-mix(in oklab, var(--accent) 5%, var(--bg-raised));
+  box-shadow: var(--e-1);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.cm-nv-embed.is-synced.nv-sync-card.is-editing {
+  border-color: var(--accent);
+  background: var(--bg-raised);
+  box-shadow: var(--e-2);
+}
+
+.nv-sync-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-end: 0;
+}
+
+.nv-sync-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.nv-sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--r-2);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+}
+
+.nv-sync-icon {
+  display: inline-grid;
+  place-items: center;
+  color: var(--accent);
+}
+
+.nv-sync-usage {
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.nv-sync-card .nv-sync-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.nv-sync-card:hover .nv-sync-actions,
+.nv-sync-card:focus-within .nv-sync-actions,
+.nv-sync-card.is-editing .nv-sync-actions {
+  opacity: 1;
+}
+
+.nv-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nv-sync-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-strong);
+}
+
+.nv-sync-btn.is-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.nv-sync-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.nv-sync-preview {
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+
+.nv-sync-preview > :first-child {
+  margin-block-start: 0;
+}
+
+.nv-sync-preview > :last-child {
+  margin-block-end: 0;
+}
+
+.nv-sync-edit-wrap {
+  display: none;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.nv-sync-card.is-editing .nv-sync-preview {
+  display: none;
+}
+
+.nv-sync-card.is-editing .nv-sync-edit-wrap {
+  display: flex;
+}
+
+.nv-sync-editor {
+  inline-size: 100%;
+  min-block-size: 4.75rem;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  color: var(--text-strong);
+  font-family: var(--font-text);
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  field-sizing: content;
+  resize: vertical;
+  outline: none;
+}
+
+.nv-sync-editor:focus {
+  border-color: var(--accent);
+}
+
+.nv-sync-edit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.nv-sync-status {
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* ── 3. Inline Freehand Stylus Ink in Notes (sketchBlock.ts) ───────────────────────────────────── */
+
+.nv-sketch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.nv-sketch-inline-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+}
+
+.nv-sketch-stage {
+  display: none;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.nv-sketch.is-inline-drawing .nv-sketch-art {
+  display: none;
+}
+
+.nv-sketch.is-inline-drawing .nv-sketch-stage {
+  display: flex;
+}
+
+.nv-sketch-ink-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+}
+
+.nv-sketch-ink-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.nv-sketch-ink-sep {
+  inline-size: 1px;
+  block-size: 1.1rem;
+  background: var(--border);
+  margin-inline: var(--space-0);
+}
+
+.nv-sketch-ink-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nv-sketch-ink-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.nv-sketch-ink-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+}
+
+.nv-sketch-ink-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.nv-sketch-swatch {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  padding: 0;
+  border: 2px solid var(--bg-raised);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.nv-sketch-swatch[data-ink-colour='ink'] {
+  background: var(--draw-ink);
+}
+
+.nv-sketch-swatch[data-ink-colour='green'] {
+  background: var(--draw-green);
+}
+
+.nv-sketch-swatch[data-ink-colour='blue'] {
+  background: var(--draw-blue);
+}
+
+.nv-sketch-swatch[data-ink-colour='orange'] {
+  background: var(--draw-orange);
+}
+
+.nv-sketch-swatch[data-ink-colour='red'] {
+  background: var(--draw-red);
+}
+
+.nv-sketch-swatch.is-active {
+  outline: 2px solid var(--text-strong);
+  outline-offset: 1px;
+}
+
+.nv-sketch-canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 17.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.nv-sketch-canvas.is-eraser {
+  cursor: cell;
+}
+
+/* ── 4. Floating Always-On-Top Desktop Sticky Note Window (StickyPopoutView.tsx) ───────────────── */
+
+.sp-window[data-color='amber'],
+.sp-window [data-color='amber'] {
+  --sp-tint: var(--tone-due);
+  --sp-soft: var(--amber-bg);
+  --sp-tx: var(--amber-tx);
+}
+
+.sp-window[data-color='leaf'],
+.sp-window [data-color='leaf'] {
+  --sp-tint: var(--tone-ok);
+  --sp-soft: var(--green-bg);
+  --sp-tx: var(--green-tx);
+}
+
+.sp-window[data-color='blue'],
+.sp-window [data-color='blue'] {
+  --sp-tint: var(--tone-meet);
+  --sp-soft: var(--blue-bg);
+  --sp-tx: var(--blue-tx);
+}
+
+.sp-window[data-color='rose'],
+.sp-window [data-color='rose'] {
+  --sp-tint: var(--tone-late);
+  --sp-soft: var(--red-bg);
+  --sp-tx: var(--red-tx);
+}
+
+.sp-window[data-color='slate'],
+.sp-window [data-color='slate'] {
+  --sp-tint: var(--slate-tx);
+  --sp-soft: var(--slate-bg);
+  --sp-tx: var(--slate-tx);
+}
+
+.sp-window {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100vh;
+  block-size: 100vh;
+  box-sizing: border-box;
+  border-block-start: 4px solid var(--sp-tint);
+  background: color-mix(in oklab, var(--sp-tint) 14%, var(--bg-raised));
+  color: var(--text-strong);
+}
+
+.sp-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid color-mix(in oklab, var(--sp-tint) 26%, var(--border));
+  background: color-mix(in oklab, var(--sp-tint) 20%, var(--bg-raised));
+  flex: none;
+}
+
+.sp-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sp-swatch {
+  inline-size: 0.95rem;
+  block-size: 0.95rem;
+  padding: 0;
+  border: 2px solid var(--bg-raised);
+  border-radius: 50%;
+  background: var(--sp-tint);
+  cursor: pointer;
+}
+
+.sp-swatch.is-active {
+  outline: 2px solid var(--text-strong);
+  outline-offset: 1px;
+}
+
+.sp-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sp-icon-btn,
+.sp-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--sp-tint) 28%, var(--border));
+  border-radius: var(--r-2);
+  background: color-mix(in oklab, var(--bg-raised) 72%, transparent);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sp-icon-btn {
+  padding: var(--space-1);
+}
+
+.sp-icon-btn:hover,
+.sp-pin-btn:hover {
+  background: var(--bg-raised);
+  border-color: var(--border-strong);
+}
+
+.sp-pin-btn.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.sp-content {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  overflow-y: auto;
+}
+
+.sp-title {
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  line-height: 1.35;
+  outline: none;
+}
+
+.sp-title::placeholder,
+.sp-body::placeholder {
+  color: var(--text-muted);
+}
+
+.sp-body {
+  flex: 1 1 auto;
+  inline-size: 100%;
+  min-block-size: 8rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-text);
+  font-size: var(--fs-small);
+  line-height: 1.55;
+  resize: none;
+  outline: none;
+}
+
+.sp-checklist {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sp-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-family: var(--font-text);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--text-strong);
+  cursor: pointer;
+}
+
+.sp-check-row input[type='checkbox'] {
+  margin-block-start: var(--space-0);
+  accent-color: var(--sp-tint);
+  flex: none;
+}
+
+.sp-check-row.is-done .sp-check-text {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.sp-text-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-text);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  text-align: start;
+  cursor: text;
+}
+
+.sp-text-gap {
+  block-size: 0.35rem;
+}
+
+.sp-mode-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-block-start: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--sp-tint) 24%, var(--border));
+  border-radius: var(--r-1);
+  background: color-mix(in oklab, var(--bg-raised) 60%, transparent);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sp-mode-btn:hover {
+  background: var(--bg-raised);
+  color: var(--text-strong);
+}
+
+.sp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-block-start: 1px solid color-mix(in oklab, var(--sp-tint) 20%, var(--border));
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  flex: none;
+}
+
+.sp-empty {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.st-pin-desktop-btn {
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+}
+
+/* Focus visibility */
+.nv-vcols-btn:focus-visible,
+.nv-vcols-divider:focus-visible,
+.nv-sync-btn:focus-visible,
+.nv-sketch-ink-btn:focus-visible,
+.nv-sketch-swatch:focus-visible,
+.sp-swatch:focus-visible,
+.sp-icon-btn:focus-visible,
+.sp-pin-btn:focus-visible,
+.sp-mode-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

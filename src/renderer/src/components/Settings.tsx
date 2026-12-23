@@ -37,6 +37,7 @@ import * as W from '../state/workspace';
 import { savePrefs, setState, showError, toast, useApp, usePrefs } from '../state/store';
 import { ensurePlugins, refreshPlugins, usePlugins } from '../state/plugins';
 import { pluginPermissionWords, type PluginView } from '../../../shared/plugins';
+import { PluginGalleryPanel } from './PluginGalleryPanel';
 import { confirm } from './Dialogs';
 import { ViewHeader } from '../views/ViewHeader';
 import { Icon, type IconName } from './Icon';
@@ -1564,6 +1565,7 @@ function PluginsGroup() {
           Open plugins folder
         </button>
       </Row>
+      <PluginGalleryPanel />
     </>
   );
 }

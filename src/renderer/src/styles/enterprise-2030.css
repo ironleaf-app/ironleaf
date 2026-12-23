@@ -2095,6 +2095,32 @@
   color: var(--e2030-banner-ink);
 }
 
+.app .st-head .st-filter-chip {
+  background: var(--e2030-banner-btn-bg);
+  border-color: var(--e2030-banner-btn-border);
+  color: var(--e2030-banner-ink-soft);
+}
+
+.app .st-head .st-filter-chip:hover {
+  background: var(--e2030-banner-btn-hover);
+  color: var(--e2030-banner-ink);
+}
+
+.app .st-head .st-filter-chip.is-active {
+  background: var(--e2030-banner-cta-bg);
+  border-color: var(--e2030-banner-cta-bg);
+  color: var(--e2030-banner-cta-ink);
+}
+
+.app .st-grid {
+  grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr));
+}
+
+.app .st-card-date,
+.app .st-action-btn {
+  white-space: nowrap;
+}
+
 .app .st-card {
   border-radius: var(--r-3);
   box-shadow: var(--e2030-card-shadow);
