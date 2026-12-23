@@ -8,10 +8,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { CLIENT_TYPE, dayDue as dueWords, chaseEmail, chaseWithNew, chaseWithReceived, clientDeadlines, deadlineWords, looksLikeTfn, movedDeadline, requestTo, outstanding, paydaySuperWords, readClient, shortDay, type ChaseRow } from '../../../../shared/client-practice';
 import { typeOfNote } from '../../../../shared/note-types';
+import { isPersonNote } from '../../../../shared/tasks';
 import { Icon } from '../../components/Icon';
+import { hoverProps } from '../../components/LinkParts';
 import * as A from '../../state/actions';
 import { clientMeetings, clientTasks, getReadyFor, useOpenTasks } from '../../state/clients';
 import { getNoteTypes } from '../../state/noteTypes';
+import { openPersonByName } from '../../state/peek';
 import { usePerson } from '../../state/person';
 import { todayIso } from '../../state/starterTemplates';
 import { showError, toast, useApp, usePrefs } from '../../state/store';
@@ -41,9 +44,30 @@ function ClientParts({ path, text, canEdit, onChangeText }: { path: string; text
   const dates = useMemo(() => clientDeadlines(client, today), [client, today]);
   const meetings = useMemo(() => clientMeetings(client, notes).slice(0, 5), [client, notes]);
   const open = useMemo(() => (tasks ? clientTasks(client, tasks, byPath) : []), [client, tasks, byPath]);
+  const contacts = useMemo(() => {
+    const out: { name: string; role: string }[] = [];
+    const seen = new Set<string>();
+    const add = (raw: string, role = '') => {
+      const name = raw.replace(/^\[\[|\]\]$/g, '').replace(/\|.*$/, '').trim();
+      if (!name || seen.has(name.toLowerCase())) return;
+      seen.add(name.toLowerCase());
+      out.push({ name, role });
+    };
+    for (const c of client.contacts) add(c.name, c.role);
+    if (client.contact) add(client.contact);
+    return out;
+  }, [client.contacts, client.contact]);
+  const personPathByName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const n of notes) {
+      if (isPersonNote(n.path, n.props as Record<string, unknown>)) map.set(n.title.toLowerCase(), n.path);
+    }
+    return map;
+  }, [notes]);
   const waiting = outstanding(client.documents);
   const [allDates, setAllDates] = useState(false);
   const [asking, setAsking] = useState('');
+  const [draftBusy, setDraftBusy] = useState(false);
   const mail = useRef<HTMLDialogElement>(null);
   const tfn = looksLikeTfn(text);
 
@@ -89,6 +113,24 @@ function ClientParts({ path, text, canEdit, onChangeText }: { path: string; text
           <Icon name="sparkle" size={14} /> Get ready
         </button>
       </div>
+      {contacts.length > 0 && (
+        <div className="cl-contacts" aria-label="Contacts">
+          {contacts.map((c) => (
+            <button
+              key={c.name}
+              type="button"
+              className="pill outline cl-contact-pill"
+              {...hoverProps(personPathByName.get(c.name.toLowerCase()), path)}
+              title={`Everything about ${c.name}${c.role ? ` (${c.role})` : ''} (Ctrl+click: in a new tab)`}
+              onClick={(e) => void openPersonByName(c.name, A.whereOf(e))}
+            >
+              <Icon name="person" size={12} />
+              <span>{c.name}</span>
+              {c.role && <span className="cl-contact-role">{c.role}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="cl-panel-grid">
         <div className="cl-part-box" aria-labelledby={`cl-dates-${path}`}>
           <h3 id={`cl-dates-${path}`} className="cl-part-h">
@@ -168,7 +210,7 @@ function ClientParts({ path, text, canEdit, onChangeText }: { path: string; text
               {meetings.map((m) => (
                 <li key={m.path} className="cl-row">
                   <span className="cl-day">{typeof m.props?.date === 'string' ? shortDay(m.props.date.slice(0, 10), today) : 'No date'}</span>
-                  <button type="button" className="cl-link" onClick={() => A.openPath(m.path, { where: 'current' })}>
+                  <button type="button" className="cl-link" {...hoverProps(m.path, path)} onClick={(e) => A.openPath(m.path, { where: A.whereOf(e) })}>
                     {m.title}
                   </button>
                 </li>
@@ -185,9 +227,18 @@ function ClientParts({ path, text, canEdit, onChangeText }: { path: string; text
                     type="checkbox"
                     aria-label={`Done: ${readWords(t.words)}`}
                     disabled={!canEdit}
-                    onChange={() => void window.nv.tasks.tick(t.path, t.line, t.text, true).then((r) => toast(r.words), showError)}
+                    onChange={() =>
+                      void window.nv.tasks.tick(t.path, t.line, t.text, true).then(
+                        (r) =>
+                          toast(r.words, {
+                            label: 'Undo',
+                            run: () => void window.nv.tasks.tick(t.path, t.line, r.line.replace(/^\s*(?:[-*+]|\d{1,9}[.)])\s+\[[^\]]\]\s+/, ''), false).catch(showError),
+                          }),
+                        showError,
+                      )
+                    }
                   />
-                  <button type="button" className="cl-link" title={`In ${t.title}`} onClick={() => A.openAtLine(t.path, t.line)}>
+                  <button type="button" className="cl-link" title={`In ${t.title}`} onClick={(e) => A.openAtLine(t.path, t.line, A.whereOf(e))}>
                     {readWords(t.words)}
                   </button>
                   {t.due && <span className="cl-day">{dueWords(t.due, today).words}</span>}
@@ -213,6 +264,30 @@ function ClientParts({ path, text, canEdit, onChangeText }: { path: string; text
           <button type="button" className="button" onClick={() => mail.current?.close()}>
             Close
           </button>
+          {window.nv?.connect?.mailDraft && (
+            <button
+              type="button"
+              className="button"
+              disabled={draftBusy}
+              title="Save an unsent draft in your Outlook Drafts folder (never sent automatically)"
+              onClick={() => {
+                const emailAddr = client.email || client.contacts.find((c) => c.email)?.email || '';
+                setDraftBusy(true);
+                void window.nv.connect
+                  .mailDraft({
+                    to: emailAddr ? [emailAddr] : [],
+                    subject: request.subject,
+                    body: request.body,
+                  })
+                  .then((res) => {
+                    toast(res.words);
+                  }, showError)
+                  .finally(() => setDraftBusy(false));
+              }}
+            >
+              <Icon name="mail" size={14} /> {draftBusy ? 'Saving draft…' : 'Save Outlook draft'}
+            </button>
+          )}
           <button
             type="button"
             className="button primary"

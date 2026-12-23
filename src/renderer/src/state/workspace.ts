@@ -9,7 +9,7 @@ import { tabTarget, tabTargetEqual } from './tabSync';
 
 // 'type': a note type's page (state/noteTypes.ts), its path "type:<id>" (never a file).
 // 'notebook': a folder as a notebook (views/NotebookView.tsx; 21 Oct 2026), its path "notebook:<folder>".
-export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' | 'home' | 'projects' | 'templates' | 'bin' | 'private' | 'assets' | 'review' | 'timeline' | 'tasks' | 'team' | 'type' | 'notebook' | 'records' | 'drawing' | 'loose' | 'area' | 'inbox' | 'people' | 'secrets' | 'locked' | 'module' | 'meetings' | 'dashboards' | 'bookmarks' | 'import' | 'settings' | 'versions' | 'abilities' | 'changes' | 'tidy' | 'shared-spaces' | 'shared-space' | 'project-file' | 'tag' | 'empty' /* wave D */ | 'highlights' | 'reading' | 'scan';
+export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' | 'home' | 'projects' | 'templates' | 'bin' | 'private' | 'assets' | 'review' | 'timeline' | 'tasks' | 'team' | 'type' | 'notebook' | 'records' | 'drawing' | 'loose' | 'area' | 'inbox' | 'people' | 'secrets' | 'locked' | 'module' | 'meetings' | 'dashboards' | 'bookmarks' | 'import' | 'settings' | 'versions' | 'abilities' | 'changes' | 'tidy' | 'shared-spaces' | 'shared-space' | 'project-file' | 'tag' | 'empty' /* wave D */ | 'highlights' | 'reading' | 'scan' | 'binder' | 'stickies' | 'rules';
 // 'area': an area of life's page (views/AreaPage.tsx; Wave 4), its path "area:<id>#<kind>"; 'inbox': the Inbox
 // (views/InboxPage.tsx); 'people': People and Organisations (views/PeoplePage.tsx); 'module': a life module's page
 // (Wave 5; views/modules/registry.ts), its path "module:<id>#<part>".
@@ -24,6 +24,18 @@ export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' 
 export type LeftPanel = 'home' | 'files' | 'search';
 export type RightPanel = 'backlinks' | 'outgoing' | 'outline' | 'tags' | 'local-graph' | 'related' | 'chat' | 'autolink';
 
+export interface TabNavParams {
+  line?: number;
+  endLine?: number;
+  heading?: string;
+  nodeId?: string;
+  threadId?: string;
+  date?: string;
+  filter?: string;
+  projectTab?: string;
+  nonce?: number;
+}
+
 export interface TabState {
   id: string;
   type: ViewType;
@@ -32,6 +44,8 @@ export interface TabState {
   pinned?: boolean;
   /** The page's own tab (a project's Overview, Key dates…): in history, so Back returns to the tab it was on. */
   section?: string;
+  /** Pane-scoped transient navigation parameters (target line, canvas card, comment thread, date, filter). */
+  navParams?: TabNavParams;
   /** Earlier and later places in this tab (for Back and Forward). */
   back: Place[];
   forward: Place[];
@@ -44,6 +58,8 @@ export interface Place {
   mode?: ViewMode;
   /** The page's own tab showing then (t255, 13 Nov 2026: the tab is in the page's history). */
   section?: string;
+  /** Pane-scoped navigation parameters forwarded when opening this place. */
+  navParams?: TabNavParams;
 }
 
 export interface Group {
@@ -77,7 +93,14 @@ export interface Workspace {
   recent: string[];
   /** The calm shell's one-time change has been made to this layout (see CALM and restore). */
   calm?: number;
+  /** Stacked sliding-sheet tabs mode (default false). */
+  stackedTabs?: boolean;
+  /** Linked proportional scrolling across split panes showing the same note path (default false). */
+  linkedScroll?: boolean;
 }
+
+/** Alias for callers that refer to the root workspace snapshot as WorkspaceState. */
+export type WorkspaceState = Workspace;
 
 /**
  * Ironleaf Calm (20 Oct 2026): the first time this version opens a saved layout, the assistant's side starts closed and
@@ -86,7 +109,7 @@ export interface Workspace {
  */
 export const CALM = 1;
 
-export type Where = 'current' | 'tab' | 'right' | 'down';
+export type Where = 'current' | 'tab' | 'right' | 'down' | 'beside';
 
 let counter = 0;
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -188,11 +211,30 @@ function placeOf(tab: TabState): Place {
 function showIn(tab: TabState, place: Place, mode?: ViewMode): TabState {
   // The same page asked at another of its own tabs (a link naming a tab): that tab, kept for Back.
   if (tab.type === place.type && tab.path === place.path) {
-    if (place.section !== undefined && place.section !== tab.section) return { ...tab, mode: mode ?? tab.mode, section: place.section, back: [...tab.back, placeOf(tab)].slice(-50), forward: [] };
+    if (place.section !== undefined && place.section !== tab.section) {
+      return {
+        ...tab,
+        mode: mode ?? tab.mode,
+        section: place.section,
+        ...(place.navParams !== undefined ? { navParams: place.navParams } : {}),
+        back: [...tab.back, placeOf(tab)].slice(-50),
+        forward: [],
+      };
+    }
+    if (place.navParams !== undefined) return { ...tab, ...(mode ? { mode } : {}), navParams: place.navParams };
     return mode ? { ...tab, mode } : tab;
   }
   const back = tab.type === 'empty' ? tab.back : [...tab.back, placeOf(tab)].slice(-50);
-  return { ...tab, type: place.type, path: place.path, mode: mode ?? (place.type === tab.type ? tab.mode : undefined), section: place.section, back, forward: [] };
+  return {
+    ...tab,
+    type: place.type,
+    path: place.path,
+    mode: mode ?? (place.type === tab.type ? tab.mode : undefined),
+    section: place.section,
+    navParams: place.navParams,
+    back,
+    forward: [],
+  };
 }
 
 /** One of the page's own tabs opened (t255, 13 Nov 2026): in history when the person chose it, so Back
@@ -202,6 +244,13 @@ export function setTabSection(ws: Workspace, tabId: string, section: string | un
   if (!found || found.tab.section === section) return ws;
   if (!push) return updateTab(ws, tabId, { section });
   return updateTab(ws, tabId, { section, back: [...found.tab.back, placeOf(found.tab)].slice(-50), forward: [] });
+}
+
+/** Sets pane-scoped navigation parameters on a tab without affecting other panes or tab history. */
+export function setTabNavParams(ws: Workspace, tabId: string, navParams: TabNavParams | undefined): Workspace {
+  const found = findTab(ws, tabId);
+  if (!found) return ws;
+  return updateTab(ws, tabId, { navParams });
 }
 
 /**
@@ -219,9 +268,46 @@ export function onePane(ws: Workspace): Workspace {
 }
 
 export function open(ws: Workspace, place: Place, where: Where = 'current', mode?: ViewMode): Workspace {
+  // Opening beside (e.g. a Notebook citation opened next to the Notebook): keeps the active pane visible even in
+  // tabless mode, reusing another pane when one already exists or opening a split to the right otherwise.
+  if (where === 'beside') {
+    const here = activeGroup(ws);
+    const otherGroups = groups(ws.root).filter((g) => g.id !== here.id);
+    const want = tabTarget(place);
+    if (want) {
+      for (const g of otherGroups) {
+        const existing = g.tabs.find((t) => tabTargetEqual(want, tabTarget(t)));
+        if (!existing) continue;
+        let next = ws;
+        if (mode !== undefined && existing.mode !== mode) next = updateTab(next, existing.id, { mode });
+        if (place.section !== undefined && existing.section !== place.section) next = setTabSection(next, existing.id, place.section);
+        if (place.navParams !== undefined) next = setTabNavParams(next, existing.id, place.navParams);
+        const updatedGroup = findGroup(next, g.id) ?? g;
+        armRestore(existing.id);
+        return { ...setGroup(next, { ...updatedGroup, active: existing.id }), activeGroup: g.id };
+      }
+    }
+    const other = otherGroups[0];
+    if (other) {
+      const targetTab = other.tabs.find((t) => t.id === other.active) ?? other.tabs[0];
+      if (targetTab && !targetTab.pinned) {
+        const nextTab = showIn(targetTab, place, mode);
+        if (nextTab !== targetTab) disarmRestore(targetTab.id);
+        return { ...setGroup(ws, { ...other, tabs: other.tabs.map((t) => (t.id === targetTab.id ? nextTab : t)), active: nextTab.id }), activeGroup: other.id };
+      }
+      const tab: TabState = { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) };
+      const at = other.tabs.findIndex((t) => t.id === other.active);
+      const tabs = [...other.tabs];
+      tabs.splice(at + 1, 0, tab);
+      return { ...setGroup(ws, { ...other, tabs, active: tab.id }), activeGroup: other.id };
+    }
+    const tab: TabState = { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) };
+    return splitWith(ws, here.id, 'row', tab);
+  }
   // One page at a time (tabs off; Polish round 2, ITEMS 2): opening a note, a meeting or a project from a page
   // replaces the page on show in the one pane. An old split is closed first, and no opening here (current, a new
-  // tab, or beside) makes a new split by itself: a split is only ever the person's own Split command.
+  // tab, or right/down) makes a new split by itself: a split is only ever the person's own Split command (except
+  // explicit 'beside' above, which keeps a Notebook visible beside its cited source).
   if (!tabsShown) {
     ws = onePane(ws);
     where = 'current';
@@ -229,7 +315,7 @@ export function open(ws: Workspace, place: Place, where: Where = 'current', mode
   const group = activeGroup(ws);
   const current = group.tabs.find((t) => t.id === group.active) ?? group.tabs[0];
   if (where === 'right' || where === 'down') {
-    const tab: TabState = { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}) };
+    const tab: TabState = { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) };
     return splitWith(ws, group.id, where === 'right' ? 'row' : 'column', tab);
   }
   // One tab per target (t73, 9 Nov 2026, the strip on the vault: three Tasks tabs, two Projects -
@@ -246,7 +332,8 @@ export function open(ws: Workspace, place: Place, where: Where = 'current', mode
           if (!tabsShown && g.active !== t.id) continue;
           const switched = mode !== undefined && t.mode !== mode ? updateTab(ws, t.id, { mode }) : ws;
           const sectored = place.section !== undefined && t.section !== place.section ? setTabSection(switched, t.id, place.section) : switched;
-          return activate(sectored, g.id, t.id);
+          const withParams = place.navParams !== undefined ? setTabNavParams(sectored, t.id, place.navParams) : sectored;
+          return activate(withParams, g.id, t.id);
         }
       }
     }
@@ -266,7 +353,7 @@ export function open(ws: Workspace, place: Place, where: Where = 'current', mode
     return { ...setGroup(ws, { ...group, tabs: group.tabs.map((t) => (t.id === spare.id ? next : t)), active: spare.id }), activeGroup: group.id };
   }
   // A new tab, after the active one.
-  const tab: TabState = { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}) };
+  const tab: TabState = { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) };
   const at = group.tabs.findIndex((t) => t.id === group.active);
   const tabs = [...group.tabs];
   tabs.splice(at + 1, 0, tab);
@@ -412,12 +499,12 @@ export function navigate(ws: Workspace, tabId: string, delta: -1 | 1): Workspace
     if (!place) return ws;
     // Back and Forward (state/pageScroll.ts) restore where the person was.
     armRestore(tabId);
-    return updateTab(ws, tabId, { type: place.type, path: place.path, mode: place.mode, section: place.section, back: tab.back.slice(0, -1), forward: [placeOf(tab), ...tab.forward].slice(0, 50) });
+    return updateTab(ws, tabId, { type: place.type, path: place.path, mode: place.mode, section: place.section, navParams: undefined, back: tab.back.slice(0, -1), forward: [placeOf(tab), ...tab.forward].slice(0, 50) });
   }
   const place = tab.forward[0];
   if (!place) return ws;
   armRestore(tabId);
-  return updateTab(ws, tabId, { type: place.type, path: place.path, mode: place.mode, section: place.section, forward: tab.forward.slice(1), back: [...tab.back, placeOf(tab)].slice(-50) });
+  return updateTab(ws, tabId, { type: place.type, path: place.path, mode: place.mode, section: place.section, navParams: undefined, forward: tab.forward.slice(1), back: [...tab.back, placeOf(tab)].slice(-50) });
 }
 
 /** Moves a tab within its group or into another group, before `index` (the end when undefined). */
@@ -477,6 +564,37 @@ export function resize(ws: Workspace, splitId: string, sizes: number[]): Workspa
     return { ...node, children: node.children.map(walk) };
   };
   return { ...ws, root: walk(ws.root) };
+}
+
+/** Enables or disables stacked sliding-sheet tabs across tab groups (pure). */
+export function setStackedTabs(ws: Workspace, on: boolean): Workspace {
+  const next = Boolean(on);
+  if (Boolean(ws.stackedTabs) === next) return ws;
+  return { ...ws, stackedTabs: next };
+}
+
+/** Toggles stacked sliding-sheet tabs (pure). */
+export function toggleStackedTabs(ws: Workspace): Workspace {
+  return setStackedTabs(ws, !ws.stackedTabs);
+}
+
+/** Enables or disables linked proportional scrolling across split panes showing the same path (pure). */
+export function setLinkedScroll(ws: Workspace, on: boolean): Workspace {
+  const next = Boolean(on);
+  if (Boolean(ws.linkedScroll) === next) return ws;
+  return { ...ws, linkedScroll: next };
+}
+
+/** Toggles linked split-pane scrolling (pure). */
+export function toggleLinkedScroll(ws: Workspace): Workspace {
+  return setLinkedScroll(ws, !ws.linkedScroll);
+}
+
+/** Computes the proportional target scrollTop for a sibling pane (clamped to [0, dstMax]). */
+export function linkedScrollTop(srcTop: number, srcMax: number, dstMax: number): number {
+  if (!Number.isFinite(srcTop) || !Number.isFinite(srcMax) || !Number.isFinite(dstMax) || srcMax <= 0 || dstMax <= 0) return 0;
+  const ratio = Math.min(1, Math.max(0, srcTop / srcMax));
+  return Math.round(ratio * dstMax);
 }
 
 /** A file or folder moved or was renamed: tabs (and their history) follow it. */
@@ -539,7 +657,7 @@ export function removed(ws: Workspace, exists: (path: string) => boolean): Works
  */
 export function withoutPrivate(ws: Workspace): Workspace {
   const keep = (p?: string) => !p || !isPrivatePath(p);
-  const clean = (t: TabState): TabState => ({ ...t, ...(keep(t.path) ? {} : { type: 'empty' as const, path: undefined, mode: undefined }), back: t.back.filter((pl) => keep(pl.path)), forward: t.forward.filter((pl) => keep(pl.path)) });
+  const clean = (t: TabState): TabState => ({ ...t, ...(keep(t.path) ? {} : { type: 'empty' as const, path: undefined, mode: undefined, navParams: undefined }), back: t.back.filter((pl) => keep(pl.path)), forward: t.forward.filter((pl) => keep(pl.path)) });
   const walk = (node: PaneNode): PaneNode => (node.kind === 'split' ? { ...node, children: node.children.map(walk) } : { ...node, tabs: node.tabs.map(clean) });
   return { ...ws, root: walk(ws.root), closed: ws.closed.filter((t) => keep(t.path)).map(clean), recent: ws.recent.filter((p) => keep(p)) };
 }
@@ -631,5 +749,7 @@ export function restore(raw: unknown): Workspace | null {
     closed: Array.isArray(ws.closed) ? ws.closed.filter(okTab).slice(0, 20) : [],
     recent: Array.isArray(ws.recent) ? ws.recent.filter((p): p is string => typeof p === 'string').slice(0, 40) : [],
     calm: CALM,
+    ...(ws.stackedTabs === true ? { stackedTabs: true } : {}),
+    ...(ws.linkedScroll === true ? { linkedScroll: true } : {}),
   };
 }

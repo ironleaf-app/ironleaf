@@ -71,11 +71,9 @@ test('note foot: one Linked list, not three tabs and not three sections', () => 
   assert.ok(src.includes('MAX_GROUPS') && src.includes('foot-showall'), 'a long list shows six, then Show-all');
 });
 
-test('peek: a project peek summarises — three rows a group, then Show all', () => {
-  const src = comp('Peek.tsx');
-  const host = src.slice(src.indexOf('export function PeekHost'));
-  assert.ok(host.includes('shownAtFirst={3}'), 'the peek shows three rows per group');
-  assert.ok(host.includes('Open full page'), 'Open full page stays the door to the whole page');
+test('connected rows summarise — Show all stays for long groups', () => {
+  const src = comp('ConnectedRows.tsx');
+  assert.ok(src.includes('shownAtFirst'), 'ConnectedGroupList supports capped initial rows');
   assert.ok(src.includes('Show all'), 'Show all stays for the rest');
 });
 

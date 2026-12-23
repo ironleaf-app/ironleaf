@@ -6,11 +6,11 @@
 
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
-  Free notes, tasks, projects and meetings for Windows and Linux. Version 3.2.0, open source, every update free.
+  Free notes, tasks, projects and meetings for Windows and Linux. Version 5.0.0, open source, every update free.
 </p>
 
 <p align="center">
-  <a href="https://github.com/ironleaf-app/ironleaf/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ironleaf-app/ironleaf?label=release&color=8b4ee6"></a>
+  <a href="https://github.com/ironleaf-app/ironleaf/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ironleaf-app/ironleaf?label=release&color=357553"></a>
   <a href="LICENSE"><img alt="Licence: AGPL-3.0-or-later" src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-252A31"></a>
   <img alt="Windows and Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-5D6570">
   <a href="https://github.com/ironleaf-app/ironleaf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ironleaf-app/ironleaf/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -20,7 +20,7 @@
   <a href="#download"><b>Download</b></a> ·
   <a href="https://ironleaf.kaitiaki-it.com/#film">Watch the film</a> ·
   <a href="https://ironleaf.kaitiaki-it.com/">Website</a> ·
-  <a href="#whats-new-in-32-and-31">What's new</a> ·
+  <a href="#whats-new-in-50">What's new</a> ·
   <a href="https://github.com/ironleaf-app/ironleaf/discussions">Community</a>
 </p>
 
@@ -136,7 +136,8 @@ All 17: Health, Family, Money, Papers, House, Cars, Trips, Goals, Lists, Career,
 ## AI, your way
 
 - The assistant answers with sources and works across enabled packs. With approval on, you edit the fields before anything is applied.
-- Bring your own key: Anthropic, OpenAI, Google Gemini, Ollama or any OpenAI-compatible endpoint. A local model keeps everything on your PC. Ironleaf works with no model too.
+- Built-in Australian AI (Ironleaf AI, running on Claude in Australia) is included on Standard, Plus, Pro and Teams plans with a clear monthly allowance and meter in Settings.
+- Bring your own key on every plan, Community included: Anthropic, OpenAI, Google Gemini, Ollama or any OpenAI-compatible endpoint. A local model keeps everything on your PC. Ironleaf works with no model too.
 - Pack actions run locally, even with no model set up.
 - Other AI apps can read and, if you allow, change notes over MCP. It starts off and read-only when on, and private notes and secrets stay out. See the [MCP setup and tool reference](docs/MCP.md).
 
@@ -159,14 +160,14 @@ The window runs sandboxed with context isolation and no Node. Requests must come
 
 </details>
 
-## What's new in 3.2 and 3.1
+## What's new in 5.0
 
-- 3.2 is a finish pass: about 170 faults fixed across every page in light and dark, on small and very wide windows.
-- 3.2 tasks: Late, This week and Done filter the board, and the counts agree.
-- 3.2 layout: pages keep tiles, filters and columns with a side panel open, and wide tables scroll inside the note.
-- 3.1 brings a new look on every page: raised cards, role colours and eight looks in light and dark.
-- 3.1 Today: day numbers as ways in, plus Plan my day, Shut down, the story of the day and resurfaced highlights.
-- 3.1 writing and planning: comments, outline mode, mind maps, citations, sketches, repeating tasks, sub-tasks, a focus timer, timelines and dashboards.
+- **One connected search and navigation:** Quick Open and Full Search now find notes, whiteboard cards, comment threads, people, accounting clients by entity or ABN, projects, meetings, tags, PDFs, scanned images and notebooks, with consistent click, tab, side-by-side split and pop-out rules everywhere.
+- **Notebooks upgraded with Web, YouTube & Audio sources and Audio Briefings:** Hybrid keyword-and-meaning search, persistent Markdown Q&A chats, Slide Deck / Timeline / FAQ / Study Guide outputs, and a two-speaker Audio Briefing player with "Ask the hosts".
+- **Team Channels, Notifications & Live Whiteboards:** End-to-end encrypted `#channels` and threaded chat in Team Spaces (turn any message into a task or decision in one click), a unified Notification Center, live multi-person co-editing on whiteboards and boards, and one-click Join and record meetings with live captions and Outlook drafts.
+- **Binder, PDF Ink, Synced Audio, Blocks & Automations:** Colour-tabbed Notebook Binder over plain Markdown folders, direct vector ink annotations on PDFs, synced audio playback with live line highlighting, Linux & cross-platform OCR, floating Sticky Notes, block drag/turn-into handles, page breadcrumbs, stacked sliding tabs, linked split scrolling, offline coordinate pin map, 6-trigger / 5-action Automations with Undo, and Plugin API v2.
+- **Paid-only Share Links & Phone Web App:** Zero-knowledge encrypted Share Links with optional passcode, expiry and guest comments, plus an installable away-from-home Phone web app (on paid Sync/Teams plans) with Team Spaces and automatic PC meeting write-up. Community stays free and 100% local on your PC (with free home Wi-Fi capture).
+- **Outlook, Google & Accounting Client Practice Kit (from 4.0):** Two-way Outlook and Google Calendar & Microsoft To Do sync, saving Outlook emails with attachments into client folders, 2026-27 ATO and super deadlines, document chases, and one-click practice setup.
 
 Full list in [CHANGELOG.md](CHANGELOG.md).
 
@@ -182,7 +183,7 @@ Good tools, different jobs. Ironleaf is for notes that turn into work.
 | Account needed | No | Usually not | Yes |
 | Runs on | Windows, Linux | Varies | Web, desktop, mobile |
 
-No Mac or phone app. Your notes are plain files, so another Markdown app on your phone can read them.
+On paid Sync and Teams plans, an installable end-to-end encrypted phone web app syncs your notes, tasks and recordings away from home. On the free plan, everything stays local on your PC with free home Wi-Fi capture.
 
 ## Bring your notes
 
@@ -194,7 +195,7 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows | Windows 10 and 11, 64-bit installer from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Windows | Windows 10 and 11, 64-bit installer from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest), or install via winget: `winget install KaitiakiIT.Ironleaf`. |
 | Linux | AppImage for 64-bit distributions. Make it executable, then open it. |
 
 On first start, pick an empty folder for a new vault or open Markdown you already have. Installed copies update themselves inside the app.

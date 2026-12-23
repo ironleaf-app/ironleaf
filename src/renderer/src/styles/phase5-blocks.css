@@ -1,0 +1,708 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Phase 5B styles: Block Handles & Turn-Into Gutter, Nested Page-Tree Breadcrumbs,
+   Multi-Trigger Automations Page, and Zero-Knowledge Share Link Dialog.
+   Strictly uses Ironleaf design tokens only (zero colour literals, zero raw px spacing,
+   zero raw shadows, zero !important). */
+
+/* ── 1. Block Handles & Drag-to-Reorder Gutter (blockHandles.ts) ────────────────────────────────── */
+
+.cm-nv-block-gutter {
+  min-inline-size: 1.5rem;
+  user-select: none;
+}
+
+.cm-nv-block-gutter .cm-gutterElement {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.cm-nv-block-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-faint);
+  font-size: var(--fs-caption);
+  line-height: 1;
+  letter-spacing: -0.08em;
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.cm-editor:hover .cm-nv-block-handle.is-active,
+.cm-nv-block-gutter .cm-gutterElement:hover .cm-nv-block-handle,
+.cm-nv-block-handle:hover,
+.cm-nv-block-handle:focus-visible,
+.cm-nv-block-handle.menu-open,
+.cm-nv-block-handle.is-dragging {
+  opacity: 1;
+}
+
+.cm-nv-block-handle:hover,
+.cm-nv-block-handle.menu-open {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+  border-color: var(--border);
+}
+
+.cm-nv-block-handle:active,
+.cm-nv-block-handle.is-dragging {
+  cursor: grabbing;
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+.cm-nv-block-handle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.cm-line.cm-nv-block-drop-before {
+  border-block-start: 2px solid var(--accent);
+}
+
+.cm-line.cm-nv-block-drop-after {
+  border-block-end: 2px solid var(--accent);
+}
+
+/* ── 2. Nested Page-Tree Breadcrumbs & Subpages (PageBreadcrumbs.tsx) ───────────────────────────── */
+
+.p5-breadcrumbs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  margin-block-end: var(--space-2);
+  border-block-end: 1px solid var(--border-soft);
+}
+
+.p5-bc-trail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.p5-bc-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.p5-bc-item {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.p5-bc-sep {
+  color: var(--text-faint);
+  font-size: var(--fs-caption);
+  user-select: none;
+}
+
+.p5-bc-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.p5-bc-crumb:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.p5-bc-crumb:focus-visible,
+.p5-bc-subpage-btn:focus-visible,
+.p5-bc-child-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.p5-bc-current {
+  padding: var(--space-0) var(--space-1);
+  color: var(--text-strong);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}
+
+.p5-bc-subpage-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.p5-bc-subpage-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+  border-color: var(--border-strong);
+}
+
+.p5-bc-children {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.p5-bc-children-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.p5-bc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.p5-bc-child-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.p5-bc-child-chip:hover {
+  background: var(--sel);
+  border-color: var(--border-strong);
+  color: var(--text-strong);
+}
+
+/* ── 3. Multi-Trigger Automations Page (RulesPage.tsx) ──────────────────────────────────────────── */
+
+.p5-rules-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-inline-size: 62rem;
+  margin: 0 auto;
+  padding: var(--space-6);
+  box-sizing: border-box;
+}
+
+.p5-rules-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.p5-rules-head-copy {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  flex: 1 1 20rem;
+}
+
+.p5-rules-head-copy h1,
+.p5-rules-head-copy p {
+  margin: 0;
+}
+
+.p5-rules-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.p5-rules-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.p5-rules-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.p5-rules-builder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  box-shadow: var(--e-1);
+}
+
+.p5-rules-builder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.p5-rules-builder-head h2 {
+  margin: 0;
+}
+
+.p5-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: var(--space-5);
+}
+
+.p5-rules-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.p5-rules-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.p5-rules-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.p5-rules-hint {
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.p5-rules-vars {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.p5-rules-vars-label {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.p5-rules-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  color: var(--text-strong);
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+.p5-rules-error {
+  margin: 0;
+  color: var(--red-tx);
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+.p5-rules-builder-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.p5-rules-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.p5-rules-section h2 {
+  margin: 0;
+}
+
+.p5-rules-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.p5-rules-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.p5-rules-empty-card p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.p5-rules-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.p5-rule-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.p5-rule-card.is-off {
+  opacity: 0.6;
+}
+
+.p5-rule-icon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  flex: none;
+  border-radius: var(--r-2);
+  background: var(--bg-soft);
+  color: var(--accent-text);
+}
+
+.p5-rule-copy {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.p5-rule-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.p5-rule-words {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.p5-rule-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.p5-rules-log {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  display: flex;
+  flex-direction: column;
+}
+
+.p5-rules-log-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  font-size: var(--fs-small);
+}
+
+.p5-rules-log-row + .p5-rules-log-row {
+  border-block-start: 1px solid var(--border-soft);
+}
+
+.p5-rules-log-row.is-undone {
+  color: var(--text-faint);
+}
+
+.p5-rules-log-time {
+  flex: none;
+  font-size: var(--fs-caption);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.p5-rules-log-words {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── 4. Zero-Knowledge Share Link Dialog (ShareLinkDialog.tsx) ──────────────────────────────────── */
+
+.p5-share-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--overlay);
+}
+
+.p5-share-backdrop-dismiss {
+  position: fixed;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.p5-share-dialog {
+  position: relative;
+  z-index: 1;
+  inline-size: min(34rem, 100%);
+  max-block-size: 85vb;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  background: var(--bg-raised);
+  box-shadow: var(--e-3);
+}
+
+.p5-share-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.p5-share-head-copy {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.p5-share-head h2 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-section);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.p5-share-sub {
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.p5-share-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--r-2);
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text);
+  font-size: var(--fs-small);
+}
+
+.p5-share-banner.is-warn {
+  background: var(--amber-bg);
+  color: var(--amber-tx);
+  border-color: var(--border);
+}
+
+.p5-share-banner.is-error {
+  background: var(--red-bg);
+  color: var(--red-tx);
+  border-color: var(--border);
+}
+
+.p5-share-banner-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.p5-share-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  background: var(--bg-soft);
+}
+
+.p5-share-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.p5-share-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.p5-share-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.p5-share-field.is-grow {
+  flex: 1 1 14rem;
+}
+
+.p5-share-create-btn {
+  flex: none;
+}
+
+.p5-share-url-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  background: var(--sel);
+}
+
+.p5-share-url-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.p5-share-url-input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+}
+
+.p5-share-active {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.p5-share-active-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.p5-share-active-head h3 {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.p5-share-empty {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.p5-share-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.p5-share-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  flex-wrap: wrap;
+}
+
+.p5-share-item-meta {
+  display: grid;
+  gap: var(--space-0);
+  min-inline-size: 0;
+}
+
+.p5-share-item-title {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.p5-share-item-details {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.p5-share-item-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}

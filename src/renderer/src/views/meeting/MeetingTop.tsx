@@ -10,7 +10,7 @@ import { Icon } from '../../components/Icon';
 import { initials, personHue } from '../../lib/projectLook';
 import { saveNoteFact } from '../../lib/noteFacts';
 import { docs } from '../../state/docs';
-import { useApp } from '../../state/store';
+import { showError, toast, useApp } from '../../state/store';
 import { dismissAutoTitle, undoAutoTitle, useAutoTitleUndo } from '../../state/recorder';
 import { useWork } from '../../state/workModules';
 import { EditorContext, Inline, InlineDate } from '../project/Inline';
@@ -64,6 +64,16 @@ export function MeetingTop({ path, canEdit }: { path: string; canEdit: boolean; 
     saveNoteFact(path, { type: 'meeting', page: true }, fact, v, v.trim() ? words : emptyWords);
   const rawProject = Array.isArray(props?.project) ? props.project.map(String).join(', ') : String(props?.project ?? '');
   const projectPath = A.projectPathByName(meeting.project || rawProject);
+  const postRecap = () => {
+    void window.nv?.teamChannels
+      ?.postRecap({ channelId: 'general', meetingPath: path })
+      .then(() => {
+        toast('Posted meeting recap to #general.', {
+          label: 'Open channel',
+          run: () => A.openTeam('channels:general'),
+        });
+      }, showError);
+  };
 
   return (
     <section className="mt-top" aria-label="About this meeting">
@@ -205,6 +215,11 @@ export function MeetingTop({ path, canEdit }: { path: string; canEdit: boolean; 
             <span className="mt-yield-bar" aria-label={`${counts.total - counts.open} of ${counts.total} done`}>
               <span style={{ ['--p' as string]: Math.round(((counts.total - counts.open) / counts.total) * 100) }} />
             </span>
+          )}
+          {canEdit && window.nv?.teamChannels && (
+            <button type="button" className="button small" onClick={postRecap} title="Post decisions and open actions to Team channels">
+              <Icon name="hash" size={12} /> Post recap to channel
+            </button>
           )}
         </div>
       )}

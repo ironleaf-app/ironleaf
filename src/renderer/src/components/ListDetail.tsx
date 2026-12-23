@@ -15,7 +15,7 @@ import { openRecordPage, peek } from '../state/peek';
 import { useApp } from '../state/store';
 import { Icon } from './Icon';
 import { usePanesMark } from '../lib/panesMark';
-import { actionWords, ConnectedGroupList, TYPE_ICONS } from './Peek';
+import { actionWords, ConnectedGroupList, TYPE_ICONS } from './ConnectedRows';
 
 /** The note's opening words: its first plain paragraph (no properties, headings, lists, tasks or quotes), cut at a
  *  sentence near 280 characters, so the detail reads a line or two of prose, never the note's markup run together. */

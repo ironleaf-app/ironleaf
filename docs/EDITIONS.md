@@ -1,43 +1,41 @@
-# Ironleaf editions: the open-core line
+# Ironleaf editions and plans
 
-Ironleaf is **open core**. Everything a person needs is free and open source (AGPL-3.0-or-later) and always will be.
-Kaitiaki IT earns its living from what organisations need on top: running Ironleaf for many people, centrally, with
-support and on licence terms their lawyers accept.
+Ironleaf is **open core**. Everything a person needs on their own computer is free and open source
+(AGPL-3.0-or-later) and always will be. Kaitiaki IT earns its living from hosted services (encrypted sync,
+Australian-hosted AI, team spaces) and from what organisations need on top: central administration, governance,
+support and commercial licensing.
 
-The rule that decides where a feature goes: **if one person needs it on their own computer, it is Community.** If it
-only makes sense when an organisation manages many people (shared infrastructure, central control, compliance), it
-can be commercial. Nothing that is free today becomes paid later.
+The rule that decides where a feature goes: **if one person needs it on their own computer, it is Community.** Paid
+plans cover hosted infrastructure (sync, built-in AI, team collaboration) and organisational governance. Nothing that
+is free today becomes paid later.
 
-## The split
+## Editions and plans
 
-| Capability | Community (AGPL, free) | Teams / Enterprise (commercial) | Where the code lives | Why there |
+| Capability | Community (Free, AGPL) | Standard / Plus / Pro | Teams | Enterprise |
 | --- | --- | --- | --- | --- |
-| Notes, links, graph, canvases, tasks, templates, search by meaning, OCR, recording, import, export | ✓ all of it | ✓ | open core | the product itself |
-| AI with your own key (Anthropic, OpenAI, Gemini, Ollama, any OpenAI-compatible) | ✓ | ✓ | open core | personal use |
-| MCP server (stdio and local URL), Read only / Read and write | ✓ | ✓ | open core | personal use |
-| Sync folder (OneDrive, Dropbox, any folder), git backup | ✓ | ✓ | open core | personal use |
-| Self-update (signed latest.json) | ✓ | ✓ | open core | personal use |
-| **Managed policy** (registry / ProgramData / /etc): allowed AI providers, organisation-provided AI connections, no personal keys, MCP allowed and highest level, update channel / origin / off, ask-before-changes forced on | ✓ honoured | ✓ | open core (`src/main/policy.ts`) | Policy is how IT deploys any app. Honouring it costs nothing, and keeping the enforcement hooks in core means an enterprise build is a module, not a fork. |
-| Edition and licence detection (offline signed licence file) | ✓ (always Community without a licence) | ✓ | open core (`src/main/edition.ts`) | Transparent: anyone can read what a licence does (it tells the enterprise module what was bought; it never gates a Community feature) |
-| Extension point for the enterprise module (SSO, team vaults, audit sink interfaces) | ✓ interfaces + no-op | ✓ implementation | interfaces in open core (`src/main/enterprise.ts`); implementation in the private `ironleaf-enterprise` repo, published as `@ironleaf/enterprise` | a stable seam keeps the commercial code out of the AGPL tree and out of every fork |
-| **Shared / team vaults** with a sync server (real-time, conflict-free, per-folder permissions) | – | ✓ | client in this app (Settings › Teams, on Ironleaf Sync); the server is hosted by Kaitiaki IT. Self-hosting is planned for Enterprise and available on request | shared infrastructure only organisations need |
-| **SSO** (OIDC and SAML; Zitadel, Entra ID, Okta, Google) | – | ✓ | `ironleaf-enterprise` | identity is an organisation concern |
-| **Central admin console** (people, seats, policies, team vaults, licence) | – | ✓ | server product | runs on the organisation's side |
-| **Managed AI connections** with company keys and endpoints delivered securely (not just the policy-file form) | policy form ✓ (key from an environment variable) | ✓ keys fetched per user after SSO, rotated centrally | policy in core; key delivery in `ironleaf-enterprise` + server | the open form is enough for small sites; secure key distribution needs the server |
-| **MCP and AI governance**: which AI apps may connect (by client identity), per-group levels, read-only enforcement, audit log of every AI read and change, export to SIEM | basic on/off and highest level via policy ✓; local "What agents did" with Undo ✓ | ✓ allow-lists, per-group rules, audit export | hooks + `audit()` events in core; rules, retention and export in `ironleaf-enterprise` | the decision points are in core so the module never patches them |
-| **Private notes / DLP rules** (labels that never leave the machine, block sending tagged notes to AI, redact patterns) | personal Private notes and secret scanning ✓ | ✓ organisation-wide rules, enforced and audited | rules engine in `ironleaf-enterprise`, applied through core hooks | central rules are an organisation need |
-| **Managed deployment**: MSI, Intune / GPO templates (ADMX for the policy keys), update channel pinning, offline/internal update server | policy keys documented ✓; internal update origin via policy ✓ | ✓ MSI, ADMX/ADML, signed channel builds, mirror tooling, deployment guide | packaging in `ironleaf-enterprise`; mirror tooling may be open | packaging and support for fleets |
-| **Support SLA**, security advisories in advance, named contact | community issues | ✓ | contract | service |
-| **Commercial licence** (no AGPL obligations) for organisations that cannot accept the AGPL or want to embed Ironleaf | – | ✓ | contract (made possible by the CLA) | dual licensing |
+| Notes, links, graph, whiteboards, dashboards, tasks, meetings, packs, client practice kit, search by meaning, OCR, recording, import, export | ✓ all of it | ✓ | ✓ | ✓ |
+| AI with your own key (Anthropic, OpenAI, Gemini, Ollama, any OpenAI-compatible) | ✓ | ✓ | ✓ | ✓ |
+| MCP server (stdio and local URL), Read only / Read and write | ✓ | ✓ | ✓ | ✓ |
+| Folder sync (OneDrive, Dropbox, any folder), git backup | ✓ | ✓ | ✓ | ✓ |
+| Self-update (signed `latest.json`) | ✓ | ✓ | ✓ | ✓ |
+| **Managed policy** (registry / `ProgramData` / `/etc`): allowed AI providers, managed connections, no personal keys, MCP caps, update channel/origin, ask-before-changes forced on | ✓ honoured | ✓ | ✓ | ✓ |
+| **Ironleaf Sync** (end-to-end encrypted cloud sync across devices; server never sees note names or contents) | – | ✓ | ✓ | ✓ |
+| **Built-in Australian AI** (Ironleaf AI hosted on Claude in Australia, monthly allowance and usage meter in Settings) | – | ✓ | ✓ | ✓ |
+| **E2EE Team Spaces & live co-editing** (shared encrypted spaces, real-time co-editing with offline catch-up, viewer/editor/owner roles, Team home) | – | – | ✓ | ✓ |
+| **SSO & organisation controls** (OIDC / SAML sign-in, central team management, organisation policy, opt-in audit upload) | – | – | ✓ | ✓ |
+| **Self-hosted server & deployment** (self-hosted sync/team server, internal update mirror, MSI / Intune / ADMX templates) | – | – | – | ✓ |
+| **Commercial licence** (no AGPL obligations), governance / DLP / SIEM export, named contact and SLA | – | – | – | ✓ |
 
-Teams is the self-serve tier (team vaults, SSO, basic admin, standard support). Enterprise adds governance, DLP,
-audit export, managed deployment, the commercial licence and an SLA.
+- **Community (Free):** The full desktop app under AGPL-3.0-or-later, no account required.
+- **Standard / Plus / Pro:** Adds end-to-end encrypted Ironleaf Sync and built-in Australian AI (with increasing monthly allowances and storage) while keeping BYOK and Ollama available.
+- **Teams:** Self-serve collaboration for firms and teams — E2EE Team Spaces, live co-editing, role permissions, SSO, team policy and audit upload, powered by the client in this repository (`src/main/sync/`, `src/main/teams/`) and Ironleaf Cloud.
+- **Enterprise:** Commercial dual licence (made possible by [CLA.md](../CLA.md)), self-hosting options, fleet deployment tooling, extended governance/audit export, and support SLA.
 
-## How the seams work
+## How the open-core seams work
 
-### Edition (`src/main/edition.ts`)
+### Edition and signed licence (`src/main/edition.ts`)
 
-- Default: **Community**. No licence file means Community, quietly, with every feature.
+- Default: **Community**. No licence file means Community, quietly, with every local feature unlocked.
 - A licence is a JWT signed with Kaitiaki IT's Ed25519 key (alg `EdDSA`), verified **offline** with the public key
   embedded in the app (`LICENCE_PUBLIC_KEY_PEM`; a placeholder in source, replaced at release). Issuer
   `https://kaitiaki-it.com/ironleaf`, audience `ironleaf-desktop`. Claims: `org`, `seats`, `edition`
@@ -48,10 +46,9 @@ audit export, managed deployment, the commercial licence and an SLA.
   words on the About page.
 - **Signed out, nothing is sent.** Ironleaf makes no account or licence calls until someone signs in.
 - **Signed in, the app checks in with Ironleaf Cloud** (`https://ironleaf.kaitiaki-it.com/api/v1`) at start and about
-  once a day while online: `GET /me` (the account and what it has bought), `POST /devices` (registers this PC) and
-  `POST /licence` (a fresh signed licence for this account and PC, `src/main/account/licence.ts`). With no answer
-  the licence already in force stays until it expires. Signing out stops these calls. Seat counts for an
-  organisation are a contract matter (the admin console reports them where an organisation uses SSO).
+  once a day while online: `GET /me` (the account and plan), `POST /devices` (registers this PC) and
+  `POST /licence` (a fresh signed licence for this account and PC, `src/main/account/licence.ts`). With no answer the
+  licence already in force stays until it expires. Signing out stops these calls.
 - Licences are issued with `tools/licence-issue.mjs --key <private.pem> --org … --seats … --edition … --days …`.
   The private key is never in a repository.
 
@@ -101,33 +98,19 @@ Enforcement hooks (each one line at the existing decision point):
 The window shows **"Managed by your organisation"** with what is fixed at the top of Settings › AI, Connect an AI
 and General (`ManagedNotice.tsx`, reading `window.nvManaged`).
 
-### Enterprise module (`src/main/enterprise.ts`)
+### Teams, Sync and Audit (`src/main/sync/`, `src/main/teams/`, `src/main/enterprise.ts`)
 
-If a package `@ironleaf/enterprise` is installed beside the app, Ironleaf loads it at start and calls its
-`createEnterprise(ctx)` with the edition, the policy, the data folder and a logger. It returns any of:
-
-```ts
-interface EnterpriseModule {
-  id: string; version: string;
-  sso?: SsoProvider;            // signIn(), signOut(), current(): { subject, name, email?, groups? }
-  teamVaults?: TeamVaultProvider; // list(), open(id) → local folder, changed(id, rel)
-  audit?: AuditSink;            // write({ at, kind, actor, target?, outcome?, detail? }), flush()
-  stop?(): void;
-}
-```
-
-Absent, broken or throwing: the no-op Community module, and Ironleaf carries on. Core emits audit events through
-`audit()`; the Community sink drops them. A development build may load a module from a path with
-`IRONLEAF_ENTERPRISE_MODULE`; an installed copy ignores it.
-
-The module is commercial and lives in the private `ironleaf-enterprise` repository. Because the interfaces are in
-core, the module never patches core code, and core never imports it statically (the open build has no dependency on
-it).
+- **Ironleaf Sync and Teams** live directly in the open-core desktop client (`src/main/sync/` for encrypted vault sync
+  and live CRDT co-editing; `src/main/teams/` for team spaces, membership, invitations, team policy and opt-in audit
+  event upload).
+- **`src/main/enterprise.ts`** provides the internal audit event bus (`audit()`, `addAuditSink()`) used by Teams'
+  audit upload and by any optional custom enterprise extension an organisation loads locally (with a safe no-op
+  Community default when none is present).
 
 ## Licensing model
 
-- Code: AGPL-3.0-or-later. Contributions come in under the CLA (CLA.md), so Kaitiaki IT can also offer the same
-  code under a commercial licence.
-- Name and logo: trademarks (TRADEMARKS.md). Forks rename.
-- Commercial licence: for organisations that cannot accept AGPL terms, or that ship Ironleaf inside their own
-  products. It includes the enterprise module and support.
+- **Code:** AGPL-3.0-or-later ([LICENSE](../LICENSE)). Contributions come in under [CLA.md](../CLA.md), so Kaitiaki
+  IT can also offer the same code under a commercial licence.
+- **Name and logo:** Trademarks of Kaitiaki IT Pty Ltd ([TRADEMARKS.md](../TRADEMARKS.md)). Forks must rename.
+- **Commercial licence:** For organisations that cannot accept AGPL terms, need self-hosting, or wish to deploy
+  Ironleaf under bespoke enterprise terms with an SLA.

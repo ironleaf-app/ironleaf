@@ -261,6 +261,55 @@ export class WindowsOcrEngine implements OcrEngine {
   }
 }
 
+/**
+ * Tries the primary recogniser (Windows.Media.Ocr on Windows), falling back to a secondary recogniser (bundled
+ * Tesseract on Linux, macOS, or Windows copies without OCR language packs) whenever the primary is unavailable.
+ */
+export class FallbackOcrEngine implements OcrEngine {
+  private chosen: OcrEngine | null = null;
+  constructor(
+    private readonly primary: OcrEngine,
+    private readonly fallback: OcrEngine,
+  ) {}
+
+  private async pick(): Promise<{ engine: OcrEngine; avail: OcrAvailability }> {
+    if (this.chosen) return { engine: this.chosen, avail: { ok: true } };
+    const p = await this.primary.available().catch((): OcrAvailability => ({ ok: false, reason: 'no-ocr' }));
+    if (p.ok) {
+      this.chosen = this.primary;
+      return { engine: this.primary, avail: p };
+    }
+    const f = await this.fallback.available().catch((): OcrAvailability => ({ ok: false, reason: 'no-ocr' }));
+    if (f.ok) {
+      this.chosen = this.fallback;
+      return { engine: this.fallback, avail: f };
+    }
+    return { engine: this.primary, avail: p.reason !== 'not-windows' ? p : f };
+  }
+
+  async available(): Promise<OcrAvailability> {
+    this.chosen = null;
+    return (await this.pick()).avail;
+  }
+
+  async languages(): Promise<OcrLanguage[]> {
+    const { engine, avail } = await this.pick();
+    return avail.ok ? engine.languages() : [];
+  }
+
+  async readImage(abs: string, lang: string): Promise<OcrRead> {
+    const { engine, avail } = await this.pick();
+    if (!avail.ok) throw new Error(avail.reason);
+    return engine.readImage(abs, lang);
+  }
+
+  async readPdfPage(abs: string, page: number, lang: string): Promise<OcrRead> {
+    const { engine, avail } = await this.pick();
+    if (!avail.ok) throw new Error(avail.reason);
+    return engine.readPdfPage(abs, page, lang);
+  }
+}
+
 // ── What was read, kept ─────────────────────────────────────────────────────────────────────────────────────────────
 
 const STORE_VERSION = 1;

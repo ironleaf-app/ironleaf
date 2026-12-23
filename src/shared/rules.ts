@@ -1,55 +1,292 @@
-// Rules and buttons (3.1 wave B, #4). Two small rules, local only, with an off switch and an activity log:
+// Rules and buttons (3.1 wave B, #4; expanded Phase 5B).
+// Multi-trigger local automations engine with an off switch, activity journal, and Undo:
 //
-//   when a task tagged #x is ticked  → add a line to [[a note]]   ("{{task}}", "{{date}}" and "{{note}}" filled in)
-//   when a note is made in folder F  → apply template T            (only while the note is still empty)
+// Triggers (6):
+//   task-ticked       when a task tagged #x is ticked
+//   note-made         when a note is created in folder F
+//   property-changed  when frontmatter property K changes to V (or any value)
+//   meeting-ended     when a meeting recording finishes its write-up
+//   email-filed       when an Outlook/IMAP email is filed to a folder/client
+//   scan-filed        when a scanned page is filed into a folder
 //
-// and ```button blocks in notes, one setting a line:
+// Actions (5):
+//   append-line (legacy alias: add-line)  append a line to a target note
+//   apply-template                        apply a template to the triggering note
+//   set-property                          update a frontmatter property on the triggering note
+//   add-task                              append a `- [ ] ...` task to a target note (default Inbox/Tasks.md)
+//   post-channel-recap                    record/post a summary entry into a Team Channel
 //
-//   label: Plan my week          run: command templates          open: [[Weekly plan]]
-//   template: Weekly review      task: Ring the plumber          to: [[Home]]   (where task: adds it; today's note when not said)
-//
-// No AI step. Pure: main/rules.ts runs the rules on writes, lib/buttonBlock.ts draws and presses buttons. Tests in
-// tests/rules-31.test.mjs.
+// and ```button blocks in notes, one setting a line.
+// No AI step. Pure: main/rules.ts runs the rules on events, lib/buttonBlock.ts draws and presses buttons.
+// Tests in tests/rules-31.test.mjs, tests/rules-safe-31.test.mjs, and tests/phase5-blocks-rules-shares.test.mjs.
 
 import { TASK_LINE } from './markdown';
-import { changeProps, frontMatterRange } from './frontmatter';
+import { changeProps, frontMatterRange, readProps } from './frontmatter';
 import { parseDocument, isMap } from 'yaml';
 
-export type Rule =
-  | { id: string; when: 'task-ticked'; tag: string; then: 'add-line'; note: string; line: string }
-  | { id: string; when: 'note-made'; folder: string; then: 'apply-template'; template: string };
+export const RULE_TRIGGERS = [
+  'task-ticked',
+  'note-made',
+  'property-changed',
+  'meeting-ended',
+  'email-filed',
+  'scan-filed',
+] as const;
+
+export type RuleTriggerKind = (typeof RULE_TRIGGERS)[number];
+
+export const RULE_ACTIONS = [
+  'append-line',
+  'apply-template',
+  'set-property',
+  'add-task',
+  'post-channel-recap',
+] as const;
+
+export type RuleActionKind = (typeof RULE_ACTIONS)[number];
+/** Legacy alias `'add-line'` is preserved alongside `'append-line'` for full backwards compatibility. */
+export type RuleThenKind = RuleActionKind | 'add-line';
+
+export type RuleTrigger =
+  | { when: 'task-ticked'; tag: string }
+  | { when: 'note-made'; folder: string }
+  | { when: 'property-changed'; propKey: string; propValue?: string }
+  | { when: 'meeting-ended'; folder?: string }
+  | { when: 'email-filed'; folder?: string }
+  | { when: 'scan-filed'; folder?: string };
+
+export type RuleAction =
+  | { then: 'add-line' | 'append-line'; note: string; line: string }
+  | { then: 'apply-template'; template: string }
+  | { then: 'set-property'; setKey: string; setValue: string }
+  | { then: 'add-task'; taskText: string; taskTarget?: string }
+  | { then: 'post-channel-recap'; channelId: string; recapTemplate?: string };
+
+export type Rule = { id: string; enabled?: boolean; name?: string } & RuleTrigger & RuleAction;
+
+export type RuleUndoStep =
+  | { kind: 'restore-note'; path: string; before: string | null; after: string }
+  | { kind: 'channel-recap'; channelId: string; messageId?: string };
+
+export interface RuleLogEntry {
+  id?: string;
+  at: number;
+  rule: string;
+  words: string;
+  trigger?: RuleTriggerKind;
+  action?: RuleThenKind;
+  targetPath?: string;
+  undo?: RuleUndoStep;
+  undoneAt?: number;
+}
 
 export interface RulesFile {
   on: boolean;
   rules: Rule[];
-  log: { at: number; rule: string; words: string }[];
+  log: RuleLogEntry[];
 }
 
 export const EMPTY_RULES: RulesFile = { on: true, rules: [], log: [] };
 export const LOG_MAX = 60;
+export const DEFAULT_TASK_TARGET = 'Inbox/Tasks.md';
+
+export const TRIGGER_LABELS: Record<RuleTriggerKind, string> = {
+  'task-ticked': 'Task with tag is ticked',
+  'note-made': 'Note is created in folder',
+  'property-changed': 'Property changes',
+  'meeting-ended': 'Meeting write-up finishes',
+  'email-filed': 'Email is filed',
+  'scan-filed': 'Scan is filed',
+};
+
+export const ACTION_LABELS: Record<RuleActionKind, string> = {
+  'append-line': 'Append a line to a note',
+  'apply-template': 'Apply a template',
+  'set-property': 'Set a property',
+  'add-task': 'Add a task',
+  'post-channel-recap': 'Post a Team Channel recap',
+};
 
 const S = (v: unknown, max = 200) => String(v ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, max);
+const stripWiki = (v: string) => v.replace(/^\[\[|\]\]$/g, '').trim();
+const stripSlashes = (v: string) => v.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').trim();
+
+const VALID_TRIGGERS = new Set<string>(RULE_TRIGGERS);
+const VALID_ACTIONS = new Set<string>([...RULE_ACTIONS, 'add-line']);
+
+function cleanTrigger(o: Record<string, unknown>): RuleTrigger | null {
+  const when = S(o.when, 40);
+  if (!VALID_TRIGGERS.has(when)) return null;
+  if (when === 'task-ticked') {
+    const tag = S(o.tag, 60).replace(/^#/, '').toLowerCase();
+    return tag ? { when: 'task-ticked', tag } : null;
+  }
+  if (when === 'note-made') {
+    const folder = stripSlashes(S(o.folder, 200));
+    return folder ? { when: 'note-made', folder } : null;
+  }
+  if (when === 'property-changed') {
+    const propKey = S(o.propKey ?? o.key, 80);
+    if (!propKey) return null;
+    const propValue = S(o.propValue ?? o.value, 200);
+    return propValue ? { when: 'property-changed', propKey, propValue } : { when: 'property-changed', propKey };
+  }
+  if (when === 'meeting-ended') {
+    const folder = stripSlashes(S(o.folder, 200));
+    return folder ? { when: 'meeting-ended', folder } : { when: 'meeting-ended' };
+  }
+  if (when === 'email-filed') {
+    const folder = stripSlashes(S(o.folder ?? o.client, 200));
+    return folder ? { when: 'email-filed', folder } : { when: 'email-filed' };
+  }
+  if (when === 'scan-filed') {
+    const folder = stripSlashes(S(o.folder, 200));
+    return folder ? { when: 'scan-filed', folder } : { when: 'scan-filed' };
+  }
+  return null;
+}
+
+function cleanAction(o: Record<string, unknown>, when: RuleTriggerKind): RuleAction | null {
+  let thenRaw = S(o.then, 40);
+  // Preserve legacy shorthand where `then` was omitted for task-ticked / note-made.
+  if (!thenRaw) {
+    if (when === 'task-ticked') thenRaw = 'add-line';
+    else if (when === 'note-made') thenRaw = 'apply-template';
+  }
+  if (!VALID_ACTIONS.has(thenRaw)) return null;
+
+  if (thenRaw === 'add-line' || thenRaw === 'append-line') {
+    const note = stripWiki(S(o.note, 200));
+    if (!note) return null;
+    const fallbackLine = when === 'task-ticked' ? '- {{task}} ({{date}})' : '- {{title}} ({{date}})';
+    return {
+      then: thenRaw === 'append-line' ? 'append-line' : 'add-line',
+      note,
+      line: S(o.line, 300) || fallbackLine,
+    };
+  }
+  if (thenRaw === 'apply-template') {
+    const template = S(o.template, 300);
+    return template ? { then: 'apply-template', template } : null;
+  }
+  if (thenRaw === 'set-property') {
+    const setKey = S(o.setKey ?? o.property ?? o.targetKey, 80);
+    const setValue = S(o.setValue ?? o.targetValue, 300);
+    return setKey ? { then: 'set-property', setKey, setValue } : null;
+  }
+  if (thenRaw === 'add-task') {
+    const taskText = S(o.taskText ?? o.task, 300);
+    if (!taskText) return null;
+    const taskTarget = stripWiki(S(o.taskTarget ?? o.target, 200));
+    return taskTarget ? { then: 'add-task', taskText, taskTarget } : { then: 'add-task', taskText };
+  }
+  if (thenRaw === 'post-channel-recap') {
+    const channelId = S(o.channelId ?? o.channel, 160);
+    if (!channelId) return null;
+    const recapTemplate = S(o.recapTemplate ?? o.message, 500);
+    return recapTemplate ? { then: 'post-channel-recap', channelId, recapTemplate } : { then: 'post-channel-recap', channelId };
+  }
+  return null;
+}
+
+function cleanUndo(raw: unknown): RuleUndoStep | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const u = raw as Record<string, unknown>;
+  if (u.kind === 'restore-note' && typeof u.path === 'string' && typeof u.after === 'string') {
+    const before = u.before === null ? null : typeof u.before === 'string' ? u.before : null;
+    return { kind: 'restore-note', path: u.path, before, after: u.after };
+  }
+  if (u.kind === 'channel-recap' && typeof u.channelId === 'string') {
+    return {
+      kind: 'channel-recap',
+      channelId: S(u.channelId, 160),
+      ...(typeof u.messageId === 'string' && u.messageId ? { messageId: S(u.messageId, 160) } : {}),
+    };
+  }
+  return undefined;
+}
 
 export function cleanRules(raw: unknown): RulesFile {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const rules: Rule[] = [];
   for (const x of Array.isArray(r.rules) ? r.rules : []) {
     const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+    const trigger = cleanTrigger(o);
+    if (!trigger) continue;
+    const action = cleanAction(o, trigger.when);
+    if (!action) continue;
     const id = S(o.id, 40) || Math.random().toString(36).slice(2, 8);
-    if (o.when === 'task-ticked' && S(o.tag) && S(o.note)) rules.push({ id, when: 'task-ticked', tag: S(o.tag, 60).replace(/^#/, '').toLowerCase(), then: 'add-line', note: S(o.note).replace(/^\[\[|\]\]$/g, ''), line: S(o.line, 300) || '- {{task}} ({{date}})' });
-    else if (o.when === 'note-made' && S(o.folder) && S(o.template)) rules.push({ id, when: 'note-made', folder: S(o.folder).replace(/^\/+|\/+$/g, ''), then: 'apply-template', template: S(o.template, 300) });
+    const name = S(o.name, 100);
+    const rule: Rule = {
+      id,
+      ...(o.enabled === false ? { enabled: false } : {}),
+      ...(name ? { name } : {}),
+      ...trigger,
+      ...action,
+    };
+    rules.push(rule);
   }
   const log = (Array.isArray(r.log) ? r.log : [])
     .map((l) => (l && typeof l === 'object' ? (l as Record<string, unknown>) : {}))
     .filter((l) => typeof l.at === 'number')
-    .map((l) => ({ at: l.at as number, rule: S(l.rule, 40), words: S(l.words, 300) }))
+    .map((l): RuleLogEntry => {
+      const undo = cleanUndo(l.undo);
+      const trigger = typeof l.trigger === 'string' && VALID_TRIGGERS.has(l.trigger) ? (l.trigger as RuleTriggerKind) : undefined;
+      const action = typeof l.action === 'string' && VALID_ACTIONS.has(l.action) ? (l.action as RuleThenKind) : undefined;
+      return {
+        ...(typeof l.id === 'string' && l.id ? { id: S(l.id, 60) } : {}),
+        at: l.at as number,
+        rule: S(l.rule, 40),
+        words: S(l.words, 300),
+        ...(trigger ? { trigger } : {}),
+        ...(action ? { action } : {}),
+        ...(typeof l.targetPath === 'string' && l.targetPath ? { targetPath: S(l.targetPath, 400) } : {}),
+        ...(undo ? { undo } : {}),
+        ...(typeof l.undoneAt === 'number' ? { undoneAt: l.undoneAt } : {}),
+      };
+    })
     .slice(-LOG_MAX);
   return { on: r.on !== false, rules: rules.slice(0, 100), log };
 }
 
+function triggerWords(r: Rule): string {
+  switch (r.when) {
+    case 'task-ticked':
+      return `When a task tagged #${r.tag} is ticked`;
+    case 'note-made':
+      return `When a note is made in “${r.folder}”`;
+    case 'property-changed':
+      return r.propValue
+        ? `When “${r.propKey}” changes to “${r.propValue}”`
+        : `When “${r.propKey}” changes`;
+    case 'meeting-ended':
+      return r.folder ? `When a meeting ends in “${r.folder}”` : 'When a meeting write-up finishes';
+    case 'email-filed':
+      return r.folder ? `When an email is filed to “${r.folder}”` : 'When an email is filed';
+    case 'scan-filed':
+      return r.folder ? `When a scan is filed in “${r.folder}”` : 'When a scan is filed';
+  }
+}
+
+function actionWords(r: Rule): string {
+  switch (r.then) {
+    case 'add-line':
+    case 'append-line':
+      return `add a line to “${r.note}”`;
+    case 'apply-template':
+      return `apply “${r.template.split('/').pop()?.replace(/\.md$/i, '')}”`;
+    case 'set-property':
+      return `set “${r.setKey}” to “${r.setValue}”`;
+    case 'add-task':
+      return `add a task to “${r.taskTarget || DEFAULT_TASK_TARGET}”`;
+    case 'post-channel-recap':
+      return `post a recap to #${r.channelId}`;
+  }
+}
+
 /** A rule in plain words. */
 export function ruleWords(r: Rule): string {
-  return r.when === 'task-ticked' ? `When a task tagged #${r.tag} is ticked, add a line to “${r.note}”` : `When a note is made in “${r.folder}”, apply “${r.template.split('/').pop()?.replace(/\.md$/i, '')}”`;
+  return `${triggerWords(r)}, ${actionWords(r)}`;
 }
 
 const TAG = /(^|[\s(])#([\p{L}\p{N}_/-]+)/gu;
@@ -86,10 +323,67 @@ export function newlyTicked(before: string, after: string): { words: string; tag
   return out;
 }
 
-/** The line a rule adds, filled in: in one pass, the task's words as written ("$&" or "{{date}}" in them stay). */
-export function fillRuleLine(line: string, v: { task: string; date: string; note: string }): string {
-  const plain = v.task.replace(/\s*#[\p{L}\p{N}_/-]+/gu, '').replace(/\s{2,}/g, ' ').trim();
-  return line.replace(/\{\{(task|date|note)\}\}/g, (_m, k: string) => (k === 'task' ? plain : k === 'date' ? v.date : `[[${v.note}]]`));
+function propValueToString(v: unknown): string | null {
+  if (v === undefined || v === null) return null;
+  if (Array.isArray(v)) return v.map((x) => String(x ?? '').trim()).filter(Boolean).join(', ');
+  if (typeof v === 'boolean' || typeof v === 'number') return String(v);
+  return String(v).trim();
+}
+
+export interface PropertyChange {
+  key: string;
+  from: string | null;
+  to: string | null;
+}
+
+/** Detects frontmatter properties whose value changed between `before` and `after`. */
+export function changedProperties(before: string, after: string): PropertyChange[] {
+  const prevProps = readProps(before);
+  const nextProps = readProps(after);
+  const prevByLower = new Map<string, { key: string; value: string | null }>();
+  const nextByLower = new Map<string, { key: string; value: string | null }>();
+
+  for (const [k, v] of Object.entries(prevProps)) prevByLower.set(k.toLowerCase(), { key: k, value: propValueToString(v) });
+  for (const [k, v] of Object.entries(nextProps)) nextByLower.set(k.toLowerCase(), { key: k, value: propValueToString(v) });
+
+  const keys = new Set<string>([...prevByLower.keys(), ...nextByLower.keys()]);
+  const out: PropertyChange[] = [];
+  for (const lk of keys) {
+    const prev = prevByLower.get(lk);
+    const next = nextByLower.get(lk);
+    const fromVal = prev?.value ?? null;
+    const toVal = next?.value ?? null;
+    if (fromVal !== toVal) {
+      out.push({ key: next?.key ?? prev?.key ?? lk, from: fromVal, to: toVal });
+    }
+  }
+  return out;
+}
+
+export interface RuleTemplateVars {
+  task?: string;
+  date: string;
+  note: string;
+  title?: string;
+  folder?: string;
+  value?: string;
+  summary?: string;
+}
+
+/** The line/text a rule fills in: single-pass substitution so literal tokens inside values stay intact. */
+export function fillRuleLine(line: string, v: RuleTemplateVars): string {
+  const plainTask = (v.task ?? '').replace(/\s*#[\p{L}\p{N}_/-]+/gu, '').replace(/\s{2,}/g, ' ').trim();
+  const title = (v.title ?? v.note).trim();
+  return line.replace(/\{\{(task|date|note|title|folder|value|summary)\}\}/g, (_m, k: string) => {
+    if (k === 'task') return plainTask;
+    if (k === 'date') return v.date;
+    if (k === 'note') return `[[${v.note}]]`;
+    if (k === 'title') return title;
+    if (k === 'folder') return v.folder ?? '';
+    if (k === 'value') return v.value ?? '';
+    if (k === 'summary') return v.summary ?? title;
+    return '';
+  });
 }
 
 /** A note's words with one line added at the end (3.1 wave B2: the one append a rule makes, on disk or in the editor). */

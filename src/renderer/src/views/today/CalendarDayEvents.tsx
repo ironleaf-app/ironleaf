@@ -4,34 +4,50 @@
 
 import { useEffect, useState } from 'react';
 import { eventNow, eventTime, type CalendarEvent } from '../../../../shared/calendar';
+import { parseMeetingJoinUrl } from '../../../../shared/meeting-join';
+import { Icon } from '../../components/Icon';
 
-export function useCalendarDays(from: string, to: string): Record<string, number> {
-  const [days, setDays] = useState<Record<string, number>>({});
+export function useCalendarDays(from: string, to: string, excludeIds?: ReadonlySet<string>): Record<string, number> {
+  const [events, setEvents] = useState<CalendarEvent[] | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const off = window.nv.connect?.onChanged?.(() => setTick((n) => n + 1));
+    return () => {
+      off?.();
+    };
+  }, []);
   useEffect(() => {
     let live = true;
     window.nv.calendar.range(from, to).then(
       (r) => {
         if (!live) return;
-        setDays(r.connected ? calendarDayCounts(r.events, from, to) : {});
+        setEvents(r.connected ? r.events : null);
       },
-      () => live && setDays({}),
+      () => live && setEvents(null),
     );
     return () => {
       live = false;
     };
-  }, [from, to]);
-  return days;
+  }, [from, to, tick]);
+  return events ? calendarDayCounts(events, from, to, excludeIds) : {};
 }
 
 /**
  * Each day's count of events, every day an event is on counted (3.1 round 5): the day's card lists every event that
  * overlaps it, so an event from 23:00 Friday to 01:00 Saturday, or a three-day all-day event, counts on each of its
  * days. Counted by start day only, the hero said 0 Meetings beside a card showing one. Days are local; an event ending
- * exactly at midnight is not on the next day, as the calendar reads it (src/shared/ics.ts).
+ * exactly at midnight is not on the next day, as the calendar reads it (src/shared/ics.ts). Events already linked to
+ * a meeting note on that day (`excludeIds`) are not double-counted alongside the note.
  */
-export function calendarDayCounts(events: readonly Pick<CalendarEvent, 'start' | 'end' | 'allDay'>[], from: string, to: string): Record<string, number> {
+export function calendarDayCounts(
+  events: readonly (Pick<CalendarEvent, 'start' | 'end' | 'allDay'> & { id?: string })[],
+  from: string,
+  to: string,
+  excludeIds?: ReadonlySet<string>,
+): Record<string, number> {
   const out: Record<string, number> = {};
   for (const e of events) {
+    if (excludeIds && e.id && excludeIds.has(e.id)) continue;
     let first: string;
     let last: string;
     if (e.allDay) {
@@ -77,9 +93,24 @@ export interface TakeNotes {
   open(e: CalendarEvent, day: string): void;
 }
 
-export function CalendarDayEvents({ day, notes }: { day: string; notes?: TakeNotes }) {
+export function CalendarDayEvents({
+  day,
+  notes,
+  joinAndRecordEvent,
+}: {
+  day: string;
+  notes?: TakeNotes;
+  joinAndRecordEvent?: (e: CalendarEvent, day: string) => void | Promise<void>;
+}) {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [now, setNow] = useState(Date.now());
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const off = window.nv.connect?.onChanged?.(() => setTick((n) => n + 1));
+    return () => {
+      off?.();
+    };
+  }, []);
   useEffect(() => {
     let live = true;
     window.nv.calendar.range(day, day).then(
@@ -91,31 +122,47 @@ export function CalendarDayEvents({ day, notes }: { day: string; notes?: TakeNot
       live = false;
       clearInterval(t);
     };
-  }, [day]);
+  }, [day, tick]);
   if (!events.length) return null;
   return (
     <ul className="cal-ev-list" aria-label="From your calendars">
-      {events.map((e) => (
-        <li key={e.id} className={`cal-ev is-${eventNow(e, now)}${e.free ? ' is-free' : ''}`}>
-          <span className="cal-ev-time">{eventTime(e, day)}</span>
-          <span className="cal-ev-main">
-            <span className="cal-ev-title">{e.title}</span>
-            {(e.location || e.calendar) && <span className="cal-ev-where">{[e.location, e.calendar].filter(Boolean).join(' · ')}</span>}
-          </span>
-          {e.meetingLink && (
-            <a className="cal-ev-join" href={e.meetingLink} target="_blank" rel="noreferrer">
-              Join
-            </a>
-          )}
-          {/* Today's booked meetings (4.0): a meeting note linked to the event, with its title, time and who is
-              invited; the note already made opens instead. */}
-          {notes && day === isoToday() && !e.allDay && !e.free && (notes.noted.has(e.id) || notes.canEdit) && (
-            <button type="button" className="cal-ev-notes" onClick={() => notes.open(e, day)} title={notes.noted.has(e.id) ? 'Open the meeting note made from this event' : 'A meeting note for this event, with its time and who is invited'}>
-              {notes.noted.has(e.id) ? 'Open notes' : 'Take notes'}
-            </button>
-          )}
-        </li>
-      ))}
+      {events.map((e) => {
+        const join = parseMeetingJoinUrl({ meetingLink: e.meetingLink, location: e.location });
+        const canJoinAndRecord = !!join && !!joinAndRecordEvent && !e.allDay && !e.free && !!notes?.canEdit;
+        return (
+          <li key={e.id} className={`cal-ev is-${eventNow(e, now)}${e.free ? ' is-free' : ''}`}>
+            <span className="cal-ev-time">{eventTime(e, day)}</span>
+            <span className="cal-ev-main">
+              <span className="cal-ev-title">{e.title}</span>
+              {(e.location || e.calendar) && <span className="cal-ev-where">{[e.location, e.calendar].filter(Boolean).join(' · ')}</span>}
+            </span>
+            {canJoinAndRecord ? (
+              <button
+                type="button"
+                className="button small primary p3-join-rec"
+                title={`Open ${join.label} and start recording into the meeting note`}
+                onClick={() => void joinAndRecordEvent?.(e, day)}
+              >
+                <Icon name="mic" size={12} />
+                <span>Join and record</span>
+              </button>
+            ) : (
+              e.meetingLink && (
+                <a className="cal-ev-join" href={e.meetingLink} target="_blank" rel="noreferrer">
+                  Join
+                </a>
+              )
+            )}
+            {/* Today's booked meetings (4.0): a meeting note linked to the event, with its title, time and who is
+                invited; the note already made opens instead. */}
+            {notes && day === isoToday() && !e.allDay && !e.free && (notes.noted.has(e.id) || notes.canEdit) && (
+              <button type="button" className="cal-ev-notes" onClick={() => notes.open(e, day)} title={notes.noted.has(e.id) ? 'Open the meeting note made from this event' : 'A meeting note for this event, with its time and who is invited'}>
+                {notes.noted.has(e.id) ? 'Open notes' : 'Take notes'}
+              </button>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

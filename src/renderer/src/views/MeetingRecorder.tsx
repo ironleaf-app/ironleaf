@@ -10,6 +10,7 @@ import { isPrivatePath } from '../../../shared/private';
 import { clockWords, isBusy, jobsForNote, lengthWords, mergeTranscript } from '../../../shared/recorder';
 import { parseSpeakerDisplay, shownWho, speakerNum } from '../../../shared/meeting-speakers';
 import { Icon } from '../components/Icon';
+import { LiveCaptionStrip } from '../components/LiveCaptionStrip';
 import { SpeakerNames, speakerAvatarText, speakerHue, useSpeakerSuggestions } from '../components/SpeakerNames';
 import { isEnterKey } from '../lib/enterKey';
 import * as A from '../state/actions';
@@ -404,6 +405,8 @@ function LiveCard({ v, job, canEdit }: { v: LiveView; job: JobView | null; canEd
           </button>
         </span>
       </div>
+
+      {!starting && <LiveCaptionStrip notePath={v.note} variant="header" maxTurns={1} />}
 
       {!starting && (
         <div className="mr-wave-row">

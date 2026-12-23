@@ -28,6 +28,7 @@ import { ViewHeader } from '../ViewHeader';
 import { boxToPdf, CSS_PER_POINT, findAll, ocrPageText, pageText, pdfToBox, scaleFor, stepZoom, toScreen, viewportMatrix, ZOOM_STEPS, type Box, type Match, type Zoom } from './geometry';
 import { FindBar, HighlightCard, HighlightsPanel, SelectionBar, Thumbs } from './PdfParts';
 import { PdfPage, type PageHandle, type PageMatch } from './PdfPage';
+import { PdfInkOverlay, PdfInkToolbar, usePdfInk } from './PdfInkOverlay';
 import { holdPdf, pageTextContent, releasePdf, type PdfDestination, type PdfDocument } from './pdfDoc';
 import { selectedParts, type SelectedPart } from './selection';
 import { useHighlights } from './useHighlights';
@@ -94,6 +95,8 @@ export function PdfView({ tab }: { tab: TabState }) {
   const [flash, setFlash] = useState<string | null>(null);
   const [lastColour, setLastColour] = useState<PdfColour>('yellow');
   const [clip, setClip] = useState(false);
+  const [inkMode, setInkMode] = useState(false);
+  const ink = usePdfInk(path, hl.canEdit);
   // A PDF without words of its own: null (not one), 'pending' (its words are being read), 'ready' (they can be
   // selected and searched), 'unavailable' (they won't come: no recogniser, or they couldn't be read).
   const [scanOcr, setScanOcr] = useState<null | 'pending' | 'ready' | 'unavailable'>(null);
@@ -529,9 +532,9 @@ export function PdfView({ tab }: { tab: TabState }) {
     else handles.current.delete(index);
   }, []);
 
-  // Selected words: the bar; a click on a highlight: its card. In clip mode the pages report boxes instead.
+  // Selected words: the bar; a click on a highlight: its card. In clip or ink mode the pages handle pointers instead.
   const afterPointer = (e: React.MouseEvent) => {
-    if (clip || (e.target as Element).closest('.pdfv-link')) return;
+    if (clip || inkMode || (e.target as Element).closest('.pdfv-link')) return;
     root.current?.querySelectorAll('.pdfv-text.selecting').forEach((el) => el.classList.remove('selecting'));
     const x = e.clientX;
     const y = e.clientY;
@@ -701,6 +704,8 @@ export function PdfView({ tab }: { tab: TabState }) {
       window.getSelection()?.removeAllRanges();
     } else if (e.key === 'Escape' && clip) {
       setClip(false);
+    } else if (e.key === 'Escape' && inkMode) {
+      setInkMode(false);
     } else if (!mod && (e.key === 'Home' || e.key === 'End')) {
       e.preventDefault();
       goTo(e.key === 'Home' ? 0 : pages.length - 1);
@@ -808,15 +813,42 @@ export function PdfView({ tab }: { tab: TabState }) {
             aria-label="Clip a picture"
             aria-pressed={clip}
             disabled={!hl.canEdit}
-            onClick={() => setClip((c) => !c)}
+            onClick={() => {
+              setClip((c) => {
+                const next = !c;
+                if (next) setInkMode(false);
+                return next;
+              });
+            }}
           >
             <Icon name="scissors" size={16} />
+          </button>
+          <button
+            type="button"
+            className={`pdfv-hl-toggle${inkMode ? ' is-active' : ''}`}
+            title={hl.canEdit ? (inkMode ? 'Exit ink mode' : 'Draw ink annotations on pages') : 'Ink annotations need a vault that can be changed.'}
+            aria-label="Ink"
+            aria-pressed={inkMode}
+            disabled={!hl.canEdit}
+            onClick={() => {
+              setInkMode((on) => {
+                const next = !on;
+                if (next) setClip(false);
+                return next;
+              });
+            }}
+          >
+            <Icon name="pencil" size={16} />
+            <span className="pdfv-hl-count">Ink</span>
           </button>
           <button className={`pdfv-hl-toggle${panel ? ' is-active' : ''}`} title={panel ? 'Hide highlights' : 'Show highlights'} aria-pressed={panel} onClick={() => (remember('panel', !panel), setPanel(!panel))}>
             <Icon name="highlight" size={16} />
             {hl.list.length > 0 && <span className="pdfv-hl-count">{hl.list.length}</span>}
           </button>
         </div>
+      )}
+      {doc && inkMode && (
+        <PdfInkToolbar ink={ink} currentPage={current + 1} canEdit={hl.canEdit} onClose={() => setInkMode(false)} />
       )}
       {find && (
         <FindBar
@@ -848,7 +880,7 @@ export function PdfView({ tab }: { tab: TabState }) {
           className="pdfv-scroll"
           onScroll={onScroll}
           onMouseDown={(e) => {
-            if (clip || (e.target as Element).closest('.pdfv-link')) return;
+            if (clip || inkMode || (e.target as Element).closest('.pdfv-link')) return;
             // While dragging out a selection, the words' end stretches over the page so the selection doesn't jump.
             (e.target as Element).closest('.pdfv-page')?.querySelector('.pdfv-text')?.classList.add('selecting');
           }}
@@ -870,25 +902,34 @@ export function PdfView({ tab }: { tab: TabState }) {
           ) : (
             <div className="pdfv-pages" style={{ paddingTop: PAD, paddingBottom: PAD, gap: GAP, paddingInline: SIDE }}>
               {sizes.map((s, i) => (
-                <PdfPage
-                  key={i}
-                  path={path}
-                  doc={doc}
-                  index={i}
-                  scale={scales[i]}
-                  width={s.w}
-                  height={s.h}
-                  live={i >= live[0] && i <= live[1]}
-                  visible={i >= seen[0] && i <= seen[1]}
-                  highlights={highlightsByPage.get(i) ?? NO_HIGHLIGHTS}
-                  flash={flash}
-                  matches={byPage.get(i) ?? NO_MATCHES}
-                  register={register}
-                  onDestination={onDestination}
-                  clip={clip && hl.canEdit}
-                  onClip={onClip}
-                  ocr={ocrLayers[i] ?? null}
-                />
+                <div key={i} className="pdfv-page-slot">
+                  <PdfPage
+                    path={path}
+                    doc={doc}
+                    index={i}
+                    scale={scales[i]}
+                    width={s.w}
+                    height={s.h}
+                    live={i >= live[0] && i <= live[1]}
+                    visible={i >= seen[0] && i <= seen[1]}
+                    highlights={highlightsByPage.get(i) ?? NO_HIGHLIGHTS}
+                    flash={flash}
+                    matches={byPage.get(i) ?? NO_MATCHES}
+                    register={register}
+                    onDestination={onDestination}
+                    clip={clip && hl.canEdit}
+                    onClip={onClip}
+                    ocr={ocrLayers[i] ?? null}
+                  />
+                  <PdfInkOverlay
+                    pageNumber={i + 1}
+                    width={s.w}
+                    height={s.h}
+                    active={inkMode}
+                    canEdit={hl.canEdit}
+                    ink={ink}
+                  />
+                </div>
               ))}
             </div>
           )}

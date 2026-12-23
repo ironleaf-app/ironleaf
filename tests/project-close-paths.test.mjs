@@ -60,7 +60,7 @@ test('every named path routes through the one mechanism', () => {
   // The side panel, the Projects home (Mark done and both boards), the canvas (card status and portfolio drags)
   // and the peek (a project record status).
   assert.ok(text('src/renderer/src/panels/Navigator.tsx').includes('askClose'), 'the side panel asks first');
-  for (const rel of ['src/renderer/src/views/ProjectsHome.tsx', 'src/renderer/src/views/CanvasView.tsx', 'src/renderer/src/components/Peek.tsx']) {
+  for (const rel of ['src/renderer/src/views/ProjectsHome.tsx', 'src/renderer/src/views/CanvasView.tsx']) {
     assert.ok(text(rel).includes('useProjectCloser') || text(rel).includes('requestDone'), `${rel} asks through the shared hook`);
   }
   // The assistant's tools never close silently: the open tasks come back in plain words.

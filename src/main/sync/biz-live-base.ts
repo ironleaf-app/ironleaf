@@ -7,8 +7,9 @@ import { ringKey } from './team-keys';
 
 const MAX_BASE = 8 * 1024 * 1024;
 export const markdownNote = (rel: string, size: number) => /\.md$/i.test(rel) && size <= MAX_BASE;
+export const structuredLiveFile = (rel: string, size: number) => /\.(?:canvas|view\.json)$/i.test(rel) && size <= MAX_BASE;
 export const commentSidecarNote = (rel: string) => /^\.(?:neuralvault|ironleaf)\/comments\/(.+\.md)\.json$/i.exec(rel)?.[1];
-export const hasTextBase = (rel: string, size: number) => markdownNote(rel, size) || (size <= MAX_BASE && !!commentSidecarNote(rel));
+export const hasTextBase = (rel: string, size: number) => markdownNote(rel, size) || structuredLiveFile(rel, size) || (size <= MAX_BASE && !!commentSidecarNote(rel));
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 export function noteText(bytes: Buffer): string | null {

@@ -39,6 +39,7 @@ import { TeamHomeTab } from '../components/teams/TeamHomeTab';
 import { TeamInviteDialog } from '../components/teams/TeamInviteDialog';
 import { TeamPeopleTab, type TeamDeviceInfo } from '../components/teams/TeamPeopleTab';
 import { TeamSettingsTab } from '../components/teams/TeamSettingsTab';
+import { TeamChannels } from './team/TeamChannels';
 import { errorMessage } from '../lib/errors';
 import * as A from '../state/actions';
 import { useLiveActivity } from '../state/biz-live';
@@ -46,7 +47,7 @@ import { showError, toast, useApp } from '../state/store';
 import type * as W from '../state/workspace';
 import { ViewHeader } from './ViewHeader';
 
-type TeamTabId = 'home' | 'people' | 'settings';
+type TeamTabId = 'home' | 'channels' | 'people' | 'settings';
 
 const DISMISSED_KEY = 'nv.team.gettingStarted.closed';
 
@@ -110,6 +111,8 @@ export function TeamPage({ tab }: { tab: W.TabState }) {
   const { changes } = useLiveActivity();
 
   const [section, setSection] = useState<TeamTabId>('home');
+  const [channelUnread, setChannelUnread] = useState(0);
+  const [initialChannelId, setInitialChannelId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
 
@@ -162,7 +165,20 @@ export function TeamPage({ tab }: { tab: W.TabState }) {
     if (!team) return;
     if (tab.path === 'join') setAnotherMode('join');
     else if (tab.path === 'start') setAnotherMode('start');
+    else if (tab.path === 'channels') setSection('channels');
+    else if (tab.path?.startsWith('channels:')) {
+      setInitialChannelId(tab.path.slice('channels:'.length) || null);
+      setSection('channels');
+    }
   }, [team?.id, tab.path]);
+
+  useEffect(() => {
+    if (!team) return;
+    void window.nv.teamChannels?.list(team.id).then(
+      (list) => setChannelUnread(list.reduce((sum, ch) => sum + (ch.unread || 0), 0)),
+      () => undefined,
+    );
+  }, [team?.id]);
 
   useEffect(() => {
     if (team && !team.canAdmin && section === 'settings') {
@@ -737,6 +753,7 @@ export function TeamPage({ tab }: { tab: W.TabState }) {
 
   const tabs: (readonly [TeamTabId, string, (number | null)?])[] = [
     ['home', 'Home'],
+    ['channels', 'Channels', channelUnread > 0 ? channelUnread : null],
     ['people', 'People', peopleCount],
     ...(team.canAdmin ? ([['settings', 'Settings']] as const) : []),
   ];
@@ -955,7 +972,15 @@ export function TeamPage({ tab }: { tab: W.TabState }) {
 
           <PageTabs<TeamTabId> tabs={tabs} value={section} onChange={setSection} label="Team sections" />
 
-          <div role="tabpanel" aria-label={section === 'home' ? 'Home' : section === 'people' ? 'People' : 'Settings'}>
+          <div role="tabpanel" aria-label={section === 'home' ? 'Home' : section === 'channels' ? 'Channels' : section === 'people' ? 'People' : 'Settings'}>
+            {section === 'channels' && (
+              <TeamChannels
+                teamId={team.id}
+                members={view.members}
+                initialChannelId={initialChannelId}
+                onUnreadChange={setChannelUnread}
+              />
+            )}
             {section === 'home' && (
               <>
                 {view.pinnedNotice && (

@@ -30,29 +30,38 @@ export interface PickerMore {
 interface PickerProps {
   placeholder: string;
   items(query: string): PickerItem[];
-  /** shift: Shift held; mod: Ctrl (Cmd on a Mac) held. */
-  onPick(item: PickerItem, event: { shift: boolean; mod: boolean }): void;
-  /** Shown as the last row when it returns something, e.g. "Make a note called …". Shift+Enter picks it. */
+  /** shift: Shift held; mod: Ctrl (Cmd on a Mac) held; alt: Alt held. */
+  onPick(item: PickerItem, event: { shift: boolean; mod: boolean; alt: boolean }): void;
+  /** Shown as the last row when it returns something, e.g. "Make a note called …". Shift+Enter picks it unless shiftCreatesExtra is false. */
   extraRow?(query: string): { label: string; run(): void } | null;
+  /** Whether Shift+Enter jumps straight to extraRow (default true; set false when Shift+Enter opens the selected item in a pop-out). */
+  shiftCreatesExtra?: boolean;
+  /** Called whenever the typed query changes (for async omni suggestions). */
+  onQueryChange?(query: string): void;
   footer?: ReactNode;
   more?: PickerMore;
   onClose(): void;
 }
 
 /** The keyboard-first list behind the quick switcher, the command list and the pickers. */
-export function Picker({ placeholder, items, onPick, extraRow, footer, more, onClose }: PickerProps) {
+export function Picker({ placeholder, items, onPick, extraRow, shiftCreatesExtra = true, onQueryChange, footer, more, onClose }: PickerProps) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const [found, setFound] = useState<{ query: string; items: PickerItem[] }>({ query: '', items: [] });
   const listId = useId();
   const list = useRef<HTMLDivElement>(null);
+  const onQueryRef = useRef(onQueryChange);
+  onQueryRef.current = onQueryChange;
   const own = items(query);
   const moreItems = more && found.query === query.trim() ? found.items : [];
   const results = [...own, ...moreItems];
   const extra = extraRow?.(query) ?? null;
   const count = results.length + (extra ? 1 : 0);
 
-  useEffect(() => setSelected(0), [query]);
+  useEffect(() => {
+    setSelected(0);
+    onQueryRef.current?.(query);
+  }, [query]);
   useEffect(() => setSelected((i) => Math.min(i, Math.max(0, count - 1))), [count]);
   // Rows found a moment after typing stops (the list's own rows stay where they are).
   useEffect(() => {
@@ -75,8 +84,8 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
   }, [query]);
   const hoverRow = usePickerHover(list, '.picker-row.selected', selected, setSelected);
 
-  const choose = (index: number, shift: boolean, mod: boolean) => {
-    if (index < results.length) onPick(results[index], { shift, mod });
+  const choose = (index: number, shift: boolean, mod: boolean, alt = false) => {
+    if (index < results.length) onPick(results[index], { shift, mod, alt });
     else extra?.run();
   };
 
@@ -108,7 +117,7 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
                 setSelected((s) => (count ? (s - 1 + count) % count : 0));
               } else if (e.key === 'Enter' && count) {
                 e.preventDefault();
-                choose(e.shiftKey && extra ? results.length : selected, e.shiftKey, e.ctrlKey || e.metaKey);
+                choose(shiftCreatesExtra && e.shiftKey && extra ? results.length : selected, e.shiftKey, e.ctrlKey || e.metaKey, e.altKey);
               }
             }}
           />
@@ -118,7 +127,7 @@ export function Picker({ placeholder, items, onPick, extraRow, footer, more, onC
             <Fragment key={item.id}>
               {item.section && (i === 0 || results[i - 1].section !== item.section) && <div className="picker-heading">{item.section}</div>}
               {more && i === own.length && <div className="picker-heading">{more.title}</div>}
-              <button role="option" tabIndex={-1} id={`${listId}-${i}`} aria-selected={i === selected} className={`picker-row${i === selected ? ' selected' : ''}${item.sub ? ' has-sub' : ''}`} title={typeof item.label === 'string' ? (item.detail ? `${item.label} — ${item.detail}` : item.label) : undefined} onMouseMove={() => hoverRow(i)} onClick={(e) => choose(i, e.shiftKey, e.ctrlKey || e.metaKey)}>
+              <button role="option" tabIndex={-1} id={`${listId}-${i}`} aria-selected={i === selected} className={`picker-row${i === selected ? ' selected' : ''}${item.sub ? ' has-sub' : ''}`} title={typeof item.label === 'string' ? (item.detail ? `${item.label} — ${item.detail}` : item.label) : undefined} onMouseMove={() => hoverRow(i)} onClick={(e) => choose(i, e.shiftKey, e.ctrlKey || e.metaKey, e.altKey)}>
                 {item.lead ?? (item.icon && <Icon name={item.icon} size={15} className="picker-icon" />)}
                 {item.sub ? (
                   <span className="picker-two">

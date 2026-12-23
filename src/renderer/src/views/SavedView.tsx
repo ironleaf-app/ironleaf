@@ -10,6 +10,7 @@ import type { PropValue } from '../../../shared/frontmatter';
 import { isBasePath, readViewFile, writeViewFile } from '../../../shared/base-file';
 import { columnLabel, filterWords, knownViewProps, LAYOUT_PHRASE, LAYOUT_WORDS, propWords, runView, sourceWords, suggestDisplay, viewName, viewPropertyKind, viewRelation, withViewProperty, VIEW_PROPERTY_KINDS, type ViewDef, type ViewPropertyKind, isKanban } from '../../../shared/views';
 import { Icon } from '../components/Icon';
+import { LivePresenceBadges } from '../components/BizLiveNotes';
 import { errorMessage } from '../lib/errors';
 import { linkTarget } from '../lib/links';
 import { docs } from '../state/docs';
@@ -212,6 +213,7 @@ export function SavedView({ tab }: { tab: W.TabState }) {
               </select>
             )} {text === null ? 'Opening…' : subtitle}</>}
         actions={<div className="sv-tools">
+          <LivePresenceBadges path={path} />
           {canEdit && !kanban && (
             <button type="button" className="sv-tool" onClick={() => newNote({})} title="A new note in this view">
               <Icon name="filePlus" size={14} />

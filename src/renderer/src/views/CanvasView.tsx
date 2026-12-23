@@ -46,6 +46,7 @@ import {
   type PortfolioGroupBy,
 } from '../../../shared/project-canvas';
 import { confirm, prompt } from '../components/Dialogs';
+import { LivePresenceBadges } from '../components/BizLiveNotes';
 import { fileIcon, Icon } from '../components/Icon';
 import { openMenu, type MenuItem } from '../components/Menu';
 import { PageHead } from '../components/PageHead';
@@ -606,7 +607,8 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
           // A doc's canvas opens on the doc and its sections, at a size their words can be read.
           const docCards = b.neuralvault?.kind === 'doc' ? b.nodes.filter((n) => n.neuralvault?.part === 'doc' || n.neuralvault?.part === 'section') : [];
           const docCard = docCards.find((n) => n.neuralvault?.part === 'doc');
-          const selectedCard = b.nodes.find((n) => n.id === initialCard);
+          const targetCard = tab.navParams?.nodeId ?? initialCard;
+          const selectedCard = b.nodes.find((n) => n.id === targetCard);
           if (selectedCard) {
             setSelected(new Set([selectedCard.id]));
             fitTo([selectedCard]);
@@ -774,14 +776,15 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
     setView(viewFor(bounds(nodes), s, maxZoom), eased);
   }
 
-  // Asked again for a card while open (3.1 links3, #25: a note's context opens its canvas at its card): picked, in view.
+  // Asked again for a card while open (3.1 links3, #25 or pane-scoped navParams.nodeId): picked, in view.
   useEffect(() => {
-    const card = initialCard ? boardRef.current?.nodes.find((n) => n.id === initialCard) : undefined;
+    const targetCard = tab.navParams?.nodeId ?? initialCard;
+    const card = targetCard ? boardRef.current?.nodes.find((n) => n.id === targetCard) : undefined;
     if (!card) return;
     setSelected(new Set([card.id]));
     fitTo([card], true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialCard]);
+  }, [initialCard, tab.navParams?.nodeId, tab.navParams?.nonce]);
 
   /** A doc's canvas, first seen: the doc's card centred near the top and its sections under it, all of it when that can
    *  be read, else at 78% (words still readable) centred on the doc's card. */
@@ -3183,6 +3186,7 @@ export function CanvasView({ tab, onRead, initialCard }: { tab: TabState; onRead
           }
           actions={
             <div className="wb-head-actions">
+              <LivePresenceBadges path={path} />
               <div className="wb-head-tools">
                 <button
                   type="button"

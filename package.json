@@ -1,6 +1,6 @@
 {
   "name": "ironleaf",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "private": true,
   "productName": "Ironleaf",
   "description": "Ironleaf: a standalone notes app. Plain Markdown notes on your PC with links, a graph and canvases, and an MCP server so any AI can connect.",
@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@earendil-works/pi-ai": "0.87.1",
+    "@noble/hashes": "^2.5.0",
     "@replit/codemirror-vim": "^6.4.0",
     "d3-force": "^3.0.1",
     "echarts": "^6.1.0",

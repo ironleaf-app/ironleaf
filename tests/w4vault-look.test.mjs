@@ -246,7 +246,7 @@ test('send is primary wherever it sends, never coral', () => {
 });
 
 test('Tomorrow stays warn, never coral', () => {
-  const peek = read('components/Peek.tsx');
+  const peek = read('components/ConnectedRows.tsx');
   assert.ok(peek.includes(`if (days === 1) return { words: 'Tomorrow', tone: open ? 'warn' : 'none' }`), 'Tomorrow is not warn');
 });
 

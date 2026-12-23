@@ -17,15 +17,24 @@ import { isProjectText } from '../shared/project-file';
 import { isPrivatePath } from '../shared/private';
 import { ID_DIR } from '../shared/vault-home';
 import {
+  MAX_PLUGIN_COMMANDS,
   PLUGIN_ID,
   PLUGIN_MANIFEST,
   PLUGIN_SCRIPT,
+  PLUGIN_SETTINGS_FILE,
   PLUGINS_DIR,
+  defaultPluginSettings,
+  manifestCommands,
   parsePluginManifest,
+  sanitizePluginCardBlock,
+  sanitizePluginText,
+  validatePluginSettingValue,
+  validatePluginSettings,
   type PluginCardView,
   type PluginCommandView,
   type PluginManifest,
   type PluginPermission,
+  type PluginSettingValue,
   type PluginToast,
   type PluginView,
 } from '../shared/plugins';
@@ -60,12 +69,19 @@ interface Allowed {
   at: number;
 }
 
+interface RuntimeCommand {
+  id: string;
+  title: string;
+  description?: string;
+  run(): Promise<void>;
+}
+
 interface Runtime {
   manifest: PluginManifest;
   folder: string;
   hash: string;
-  command?: { id: string; title: string; run(): Promise<void> };
-  card?: { run(): Promise<{ title?: unknown; lines?: unknown }> };
+  commands: Map<string, RuntimeCommand>;
+  card?: { run(): Promise<Record<string, unknown>> };
 }
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
@@ -205,6 +221,7 @@ const BOOTSTRAP = String.raw`(function (bridge) {
   };
 
   const handlers = create(null);
+  const commandHandlers = create(null);
   const say = (...a) => {
     let t = '';
     for (let i = 0; i < a.length; i++) t += (i ? ' ' : '') + Str(a[i]);
@@ -214,16 +231,28 @@ const BOOTSTRAP = String.raw`(function (bridge) {
     listNotes: async () => ask('listNotes', []),
     readNote: async (rel) => ask('readNote', [typeof rel === 'string' ? rel : null]),
     writeNote: async (rel, text) => ask('writeNote', [typeof rel === 'string' ? rel : null, typeof text === 'string' ? text : Str(text ?? '')]),
+    getSetting: (key) => {
+      if (typeof key !== 'string') return undefined;
+      const raw = send('getSetting', 0, key);
+      if (!raw) return undefined;
+      try {
+        const parsed = parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed.value : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     toast: (text) => {
       if (typeof text === 'string') send('toast', 0, text);
     },
     addCommand: (def, fn) => {
       const d = def && typeof def === 'object' ? def : {};
       const id = d.id;
-      const title = d.title;
-      const r = send('addCommand', 0, stringify({ id: typeof id === 'string' ? id : null, title: typeof title === 'string' ? title : null, handler: typeof fn === 'function' }));
+      const title = typeof d.title === 'string' ? d.title : typeof d.name === 'string' ? d.name : null;
+      const description = typeof d.description === 'string' ? d.description : null;
+      const r = send('addCommand', 0, stringify({ id: typeof id === 'string' ? id : null, title, description, handler: typeof fn === 'function' }));
       if (r) throw refused(r);
-      handlers.command = fn;
+      commandHandlers[trim(id)] = fn;
     },
     setCard: (fn) => {
       const r = send('setCard', 0, typeof fn === 'function' ? 'handler' : '');
@@ -236,10 +265,11 @@ const BOOTSTRAP = String.raw`(function (bridge) {
   G.exports = mod.exports;
   G.console = { log: say, info: say, warn: say, error: say, debug: say };
 
-  // A card, as words only: its title and up to six lines.
+  // A card, as words and declarative row fields only: title, optional subtitle, up to 6 lines, and up to 24 rows.
   const cardOf = (c) => {
-    if (c === null || c === undefined) return { title: null, lines: [] };
+    if (c === null || c === undefined) return { title: null, subtitle: null, lines: [], rows: null };
     const title = c.title;
+    const subtitle = c.subtitle;
     const raw = c.lines;
     const lines = [];
     if (isArray(raw)) {
@@ -249,16 +279,40 @@ const BOOTSTRAP = String.raw`(function (bridge) {
         if (typeof l === 'string' && trim(l)) define(lines, lines.length, { value: l, writable: true, enumerable: true, configurable: true });
       }
     }
-    return { title: typeof title === 'string' ? title : null, lines };
+    const rawRows = c.rows;
+    let rows = null;
+    if (isArray(rawRows)) {
+      rows = [];
+      const rn = rawRows.length;
+      for (let i = 0; i < rn && rows.length < 24; i++) {
+        const item = rawRows[i];
+        if (item && typeof item === 'object') {
+          const row = create(null);
+          if (typeof item.label === 'string') row.label = item.label;
+          if (typeof item.value === 'string') row.value = item.value;
+          if (typeof item.path === 'string') row.path = item.path;
+          if (typeof item.badge === 'string') row.badge = item.badge;
+          define(rows, rows.length, { value: row, writable: true, enumerable: true, configurable: true });
+        }
+      }
+    }
+    return {
+      title: typeof title === 'string' ? title : null,
+      subtitle: typeof subtitle === 'string' ? subtitle : null,
+      lines,
+      rows,
+    };
   };
   // activate(api), a command or a card, run here and awaited here: Ironleaf only hears done (with the card's words) or
   // failed (with why), so it never waits on anything of the plugin's.
   const ready = P.resolve();
-  const run = (kind, id) => {
+  const run = (kind, id, arg) => {
     let fn;
     if (kind === 'activate') {
       const ex = mod.exports;
       fn = ex === null || ex === undefined ? undefined : ex.activate;
+    } else if (kind === 'command') {
+      fn = typeof arg === 'string' && arg ? commandHandlers[arg] : undefined;
     } else fn = handlers[kind];
     if (typeof fn !== 'function') return 'none';
     const failed = (e) => {
@@ -282,7 +336,7 @@ const BOOTSTRAP = String.raw`(function (bridge) {
 
   return (what, a, b, c) => {
     try {
-      if (what === 'run') return run(a, b);
+      if (what === 'run') return run(a, b, c);
       if (what === 'settle') return settle(a, b, c);
       if (what === 'describe') return describe(a);
       return '';
@@ -367,12 +421,12 @@ class PluginSandbox {
     if (failed !== null) throw new Error(startWords(failed));
   }
 
-  /** Runs activate(api), the command or the card in the sandbox; resolves with the card's JSON ('' for the others). */
-  invoke(kind: 'activate' | 'command' | 'card', missing: string): Promise<string> {
+  /** Runs activate(api), a command (by id) or the card in the sandbox; resolves with the card's JSON ('' for the others). */
+  invoke(kind: 'activate' | 'command' | 'card', missing: string, arg?: string): Promise<string> {
     const id = ++this.seq;
     return new Promise<string>((resolve, reject) => {
       this.runs.set(id, { resolve, reject });
-      const r = this.call('run', kind, id);
+      const r = this.call('run', kind, id, arg);
       if (r !== 'ok') {
         this.runs.delete(id);
         reject(new Error(r === 'none' ? missing : 'It couldn’t be reached.'));
@@ -393,6 +447,8 @@ export class PluginManager {
   private startErrors = new Map<string, string>();
   private undos = new Map<string, { pluginId: string; pluginName: string; path: string; before: string; after: string }>();
   private saving: Promise<void> = Promise.resolve();
+  private vaultSettingsRoot: string | null = null;
+  private vaultSettings: Record<string, Record<string, PluginSettingValue>> = {};
 
   constructor(private readonly host: PluginHost) {}
 
@@ -448,6 +504,103 @@ export class PluginManager {
   dir(): string | null {
     const root = this.host.vaultRoot();
     return root ? path.join(root, ID_DIR, PLUGINS_DIR) : null;
+  }
+
+  /** Per-vault plugin settings file (.neuralvault/plugin-settings.json), or null when no vault is open. */
+  private settingsFile(): string | null {
+    const root = this.host.vaultRoot();
+    return root ? path.join(root, ID_DIR, PLUGIN_SETTINGS_FILE) : null;
+  }
+
+  /** Loads per-vault plugin settings from .neuralvault/plugin-settings.json if not yet loaded for this vault. */
+  private async ensureVaultSettings(): Promise<void> {
+    const root = this.host.vaultRoot();
+    if (root === this.vaultSettingsRoot) return;
+    this.vaultSettingsRoot = root;
+    this.vaultSettings = {};
+    const file = this.settingsFile();
+    if (!file) return;
+    const raw = await this.readText(file);
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+      const next: Record<string, Record<string, PluginSettingValue>> = {};
+      for (const [pluginId, vals] of Object.entries(parsed as Record<string, unknown>).slice(0, 200)) {
+        if (!PLUGIN_ID.test(pluginId) || !vals || typeof vals !== 'object' || Array.isArray(vals)) continue;
+        const clean: Record<string, PluginSettingValue> = {};
+        for (const [k, v] of Object.entries(vals as Record<string, unknown>).slice(0, 64)) {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+          if (typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) {
+            clean[k] = v;
+          }
+        }
+        next[pluginId] = clean;
+      }
+      this.vaultSettings = next;
+    } catch {
+      // Malformed file: fall back cleanly to schema defaults.
+    }
+  }
+
+  /** Atomically persists validated per-vault plugin settings into .neuralvault/plugin-settings.json. */
+  private async writeVaultSettings(): Promise<void> {
+    const file = this.settingsFile();
+    if (!file) throw new Error('Open a vault first.');
+    await this.host.canWrite();
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    await fsp.writeFile(tmp, JSON.stringify(this.vaultSettings, null, 2), 'utf8');
+    await fsp.rename(tmp, file);
+  }
+
+  /** Finds a plugin's validated manifest from the active runtime or the plugins folder. */
+  private async readManifestFor(id: string): Promise<PluginManifest | null> {
+    const active = this.runtime.get(id);
+    if (active) return active.manifest;
+    const dir = this.dir();
+    if (!dir) return null;
+    const views = await this.scan();
+    const v = views.find((x) => x.id === id && !x.error);
+    if (!v) return null;
+    const text = await this.readText(path.join(dir, v.folder, PLUGIN_MANIFEST));
+    if (!text) return null;
+    try {
+      const parsed = parsePluginManifest(JSON.parse(text) as unknown);
+      return parsed.ok ? parsed.manifest : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Reads a plugin's effective settings (validated persisted values merged over schema defaults). */
+  async getSettings(pluginId: string): Promise<Record<string, PluginSettingValue>> {
+    await this.ensureVaultSettings();
+    const manifest = await this.readManifestFor(pluginId);
+    if (!manifest) throw new Error('That plugin isn’t in the plugins folder.');
+    const base = defaultPluginSettings(manifest.settings);
+    const persisted = this.vaultSettings[pluginId];
+    if (!persisted || !manifest.settings?.length) return base;
+    for (const field of manifest.settings) {
+      if (Object.prototype.hasOwnProperty.call(persisted, field.key)) {
+        const checked = validatePluginSettingValue(field, persisted[field.key]);
+        if (checked.ok) base[field.key] = checked.value;
+      }
+    }
+    return base;
+  }
+
+  /** Validates and persists a plugin's typed settings per-vault in .neuralvault/plugin-settings.json. */
+  async saveSettings(pluginId: string, values: unknown): Promise<Record<string, PluginSettingValue>> {
+    await this.ensureVaultSettings();
+    const manifest = await this.readManifestFor(pluginId);
+    if (!manifest) throw new Error('That plugin isn’t in the plugins folder.');
+    const checked = validatePluginSettings(manifest.settings, values, this.vaultSettings[pluginId]);
+    if (!checked.ok) throw new Error(checked.error);
+    this.vaultSettings[pluginId] = checked.values;
+    await this.writeVaultSettings();
+    this.sendChanged();
+    return { ...checked.values };
   }
 
   /** Saving finished (the tests wait for it). */
@@ -514,7 +667,20 @@ export class PluginManager {
       }
       for (const folder of entries.slice(0, 200)) {
         const broken = (id: string, name: string, manifest: PluginManifest | null, error: string): PluginView => ({
-          folder, id, name, version: manifest?.version ?? '', description: manifest?.description ?? '', permissions: manifest?.permissions ?? [], on: false, allowed: false, hasCommand: !!manifest?.command, hasCard: !!manifest?.card, error,
+          folder,
+          id,
+          name,
+          version: manifest?.version ?? '',
+          description: manifest?.description ?? '',
+          permissions: manifest?.permissions ?? [],
+          on: false,
+          allowed: false,
+          hasCommand: manifest ? manifestCommands(manifest).length > 0 : false,
+          hasCard: !!manifest?.card,
+          ...(manifest?.commands ? { commands: manifest.commands } : {}),
+          ...(manifest?.settings ? { settingsSchema: manifest.settings } : {}),
+          ...(manifest?.apiVersion ? { apiVersion: manifest.apiVersion } : {}),
+          error,
         });
         const manifestText = await this.readText(path.join(dir, folder, PLUGIN_MANIFEST));
         if (manifestText === null) {
@@ -554,7 +720,22 @@ export class PluginManager {
           changed = true;
         }
         const started = this.startErrors.get(manifest.id);
-        out.push({ folder, id: manifest.id, name: manifest.name, version: manifest.version, description: manifest.description, permissions: manifest.permissions, on, allowed, hasCommand: !!manifest.command, hasCard: !!manifest.card, ...(started ? { error: started } : {}) });
+        out.push({
+          folder,
+          id: manifest.id,
+          name: manifest.name,
+          version: manifest.version,
+          description: manifest.description,
+          permissions: manifest.permissions,
+          on,
+          allowed,
+          hasCommand: manifestCommands(manifest).length > 0,
+          hasCard: !!manifest.card,
+          ...(manifest.commands ? { commands: manifest.commands } : {}),
+          ...(manifest.settings ? { settingsSchema: manifest.settings } : {}),
+          ...(manifest.apiVersion ? { apiVersion: manifest.apiVersion } : {}),
+          ...(started ? { error: started } : {}),
+        });
       }
     }
     for (const [id, r] of [...this.runtime]) {
@@ -615,9 +796,12 @@ export class PluginManager {
     if (root !== this.root) {
       this.runtime.clear();
       this.startErrors.clear();
+      this.vaultSettingsRoot = null;
+      this.vaultSettings = {};
       this.root = root;
     }
     if (!root) return;
+    await this.ensureVaultSettings();
     if (!inPlace) {
       await this.ensureExample();
     }
@@ -717,17 +901,26 @@ export class PluginManager {
     // never runs. Only "import", then spaces, then "(" or a comment can start one (a script can't make code from words),
     // so this rarely stops anything else.
     if (/\bimport\s*[(/<-]/.test(scriptText)) throw new Error('Its script can’t load other code (it uses import).');
-    const box: { command?: Runtime['command']; card?: Runtime['card'] } = {};
+    await this.ensureVaultSettings();
+    const box: { commands: Map<string, RuntimeCommand>; card?: Runtime['card'] } = { commands: new Map() };
     const api = this.apiFor(manifest);
     const sandbox: PluginSandbox = new PluginSandbox((method, callId, data) => this.fromPlugin(manifest, api, box, sandbox, method, callId, data));
     sandbox.runScript(scriptText, `${id}/${PLUGIN_SCRIPT}`, this.host.scriptTimeoutMs ?? 5000);
     await this.withTimeout(sandbox.invoke('activate', 'Its script needs activate(api).'), this.host.callTimeoutMs ?? 15000, 'Starting');
-    this.runtime.set(id, { manifest, folder: v.folder, hash, ...(box.command ? { command: box.command } : {}), ...(box.card ? { card: box.card } : {}) });
+    this.runtime.set(id, { manifest, folder: v.folder, hash, commands: box.commands, ...(box.card ? { card: box.card } : {}) });
   }
 
   /** What a plugin's script asked for through its sandbox's bridge, in words and JSON: answered with '' when done, or
    *  with what went wrong (the sandbox throws those words to the script). A note read or written is answered later. */
-  private fromPlugin(manifest: PluginManifest, api: PluginNotesApi, box: { command?: Runtime['command']; card?: Runtime['card'] }, sandbox: PluginSandbox, method: string, callId: number, data: string): string {
+  private fromPlugin(
+    manifest: PluginManifest,
+    api: PluginNotesApi,
+    box: { commands: Map<string, RuntimeCommand>; card?: Runtime['card'] },
+    sandbox: PluginSandbox,
+    method: string,
+    callId: number,
+    data: string,
+  ): string {
     switch (method) {
       case 'log':
         this.say(`Plugin ${manifest.name}: ${data.slice(0, 500)}`);
@@ -737,20 +930,35 @@ export class PluginManager {
         if (t) this.toast({ words: t });
         return '';
       }
+      case 'getSetting': {
+        const key = data.trim();
+        const field = manifest.settings?.find((f) => f.key === key);
+        if (!field) return '';
+        const saved = this.vaultSettings[manifest.id]?.[key];
+        const checked = saved !== undefined ? validatePluginSettingValue(field, saved) : null;
+        const value = checked?.ok ? checked.value : field.default;
+        return JSON.stringify({ value });
+      }
       case 'addCommand': {
         const d = parseObject(data);
         const cid = typeof d.id === 'string' ? d.id.trim() : '';
         const ctitle = typeof d.title === 'string' ? d.title.trim().slice(0, 60) : '';
+        const cdesc = typeof d.description === 'string' ? d.description.trim().slice(0, 160) : '';
         if (!PLUGIN_ID.test(cid) || !ctitle) return 'A command is { id, title }.';
         if (d.handler !== true) return 'A command needs its handler.';
-        if (box.command && box.command.id !== cid) return 'A plugin adds one command.';
-        box.command = {
+        if (!box.commands.has(cid) && box.commands.size >= MAX_PLUGIN_COMMANDS) {
+          return `A plugin can add at most ${MAX_PLUGIN_COMMANDS} commands.`;
+        }
+        const manifestDesc = manifest.commands?.find((c) => c.id === cid)?.description;
+        const description = cdesc || manifestDesc;
+        box.commands.set(cid, {
           id: cid,
           title: ctitle,
+          ...(description ? { description } : {}),
           run: async () => {
-            await sandbox.invoke('command', 'That command isn’t on now.');
+            await sandbox.invoke('command', 'That command isn’t on now.', cid);
           },
-        };
+        });
         return '';
       }
       case 'setCard':
@@ -818,9 +1026,10 @@ export class PluginManager {
   /** A plugin's palette command run (guarded: a crash is logged and answered in words, never thrown out). */
   async runCommand(pluginId: string, commandId: string): Promise<{ ok: boolean; words: string }> {
     const r = this.runtime.get(pluginId);
-    if (!r?.command || r.command.id !== commandId) return { ok: false, words: 'That command isn’t on now.' };
+    const cmd = r?.commands.get(commandId);
+    if (!r || !cmd) return { ok: false, words: 'That command isn’t on now.' };
     try {
-      await this.withTimeout(Promise.resolve().then(() => r.command!.run()), this.host.callTimeoutMs ?? 15000, 'That command');
+      await this.withTimeout(Promise.resolve().then(() => cmd.run()), this.host.callTimeoutMs ?? 15000, 'That command');
       return { ok: true, words: '' };
     } catch (e) {
       this.say(`Plugin ${r.manifest.name}: couldn’t run its command (${words(e)})`);
@@ -828,29 +1037,66 @@ export class PluginManager {
     }
   }
 
-  /** Every switched-on plugin's Home card now (a crashed card arrives failed, so Home says so). */
+  /** Every switched-on plugin's Home/Today card now (a crashed card arrives failed, so Home says so). */
   async cards(): Promise<PluginCardView[]> {
     const out: PluginCardView[] = [];
     for (const [id, r] of [...this.runtime]) {
       if (!r.card) continue;
-      const title = r.manifest.card?.title ?? r.manifest.name;
+      const fallbackTitle = r.manifest.card?.title ?? r.manifest.name;
       try {
         const c = await this.withTimeout(Promise.resolve().then(() => r.card!.run()), this.host.callTimeoutMs ?? 15000, 'That card');
-        const lines = Array.isArray(c?.lines) ? [...(c.lines as unknown[])].filter((l): l is string => typeof l === 'string' && !!l.trim()).map((l) => l.trim().slice(0, 200)).slice(0, 6) : [];
-        out.push({ pluginId: id, pluginName: r.manifest.name, cardId: r.manifest.card?.id ?? 'card', title: typeof c?.title === 'string' && c.title.trim() ? c.title.trim().slice(0, 60) : title, lines, failed: false });
+        const rawLines = Array.isArray(c?.lines)
+          ? [...(c.lines as unknown[])].map((l) => sanitizePluginText(l, 200)).filter(Boolean).slice(0, 6)
+          : [];
+        if (Array.isArray(c?.rows)) {
+          const block = sanitizePluginCardBlock(c, fallbackTitle);
+          const lines = rawLines.length > 0
+            ? rawLines
+            : block.rows.slice(0, 6).map((row) => (row.value ? `${row.label}: ${row.value}` : row.label));
+          out.push({
+            pluginId: id,
+            pluginName: r.manifest.name,
+            cardId: r.manifest.card?.id ?? 'card',
+            title: block.title,
+            ...(block.subtitle ? { subtitle: block.subtitle } : {}),
+            lines,
+            rows: block.rows,
+            failed: false,
+          });
+        } else {
+          const cleanTitle = sanitizePluginText(c?.title, 60) || fallbackTitle;
+          const cleanSubtitle = sanitizePluginText(c?.subtitle, 160);
+          out.push({
+            pluginId: id,
+            pluginName: r.manifest.name,
+            cardId: r.manifest.card?.id ?? 'card',
+            title: cleanTitle,
+            ...(cleanSubtitle ? { subtitle: cleanSubtitle } : {}),
+            lines: rawLines,
+            failed: false,
+          });
+        }
       } catch (e) {
         this.say(`Plugin ${r.manifest.name}: couldn’t draw its card (${words(e)})`);
-        out.push({ pluginId: id, pluginName: r.manifest.name, cardId: r.manifest.card?.id ?? 'card', title, lines: [], failed: true });
+        out.push({ pluginId: id, pluginName: r.manifest.name, cardId: r.manifest.card?.id ?? 'card', title: fallbackTitle, lines: [], failed: true });
       }
     }
     return out;
   }
 
-  /** Every switched-on plugin's palette command now. */
+  /** Every switched-on plugin's palette commands now. */
   commands(): PluginCommandView[] {
     const out: PluginCommandView[] = [];
     for (const [id, r] of this.runtime) {
-      if (r.command) out.push({ pluginId: id, pluginName: r.manifest.name, commandId: r.command.id, title: r.command.title });
+      for (const cmd of r.commands.values()) {
+        out.push({
+          pluginId: id,
+          pluginName: r.manifest.name,
+          commandId: cmd.id,
+          title: cmd.title,
+          ...(cmd.description ? { description: cmd.description } : {}),
+        });
+      }
     }
     return out;
   }

@@ -414,9 +414,8 @@ export const COMMANDS: Command[] = [
   { id: 'people', name: 'Open People and organisations', icon: 'people', run: () => void import('./life').then((l) => l.openPeople()) },
   { id: 'tags', name: 'Manage tags (rename, merge, take off)', icon: 'tag', run: () => void import('./life').then((l) => l.openLife({ kind: 'tags' })) },
   { id: 'areas', name: 'Areas of life: organise, rename, reorder', icon: 'layers', run: () => void import('./life').then(async (l) => l.openLife({ kind: (await import('./areas')).getAreas() ? 'areas' : 'migration' })) },
-  // Left More for the palette (8 Nov 2026, the quiet More): shared spaces open from here, and packs are
-  // chosen in Settings › Packs (each switched-on pack also answers to its own name below).
-  { id: 'shared-spaces', name: 'Open Shared spaces', icon: 'people', run: () => A.openSharedSpaces() },
+  // Legacy household bot spaces only exist in host-app (embedded) mode; standalone Ironleaf uses Ironleaf Teams.
+  { id: 'shared-spaces', name: 'Open Shared spaces', icon: 'people', when: () => (getState().settings?.about?.host ?? getState().settings?.host) === 'embedded', run: () => A.openSharedSpaces() },
   { id: 'packs', name: 'Choose packs…', icon: 'layers', run: () => openModal({ kind: 'settings', section: 'packs' }) },
   { id: 'bin', name: 'Open the Bin', icon: 'trash', run: () => A.openBin() },
   { id: 'import', name: 'Import: emails, PDFs, CSV spreadsheets, notes and folders', icon: 'download', run: () => A.openImport() },
@@ -508,6 +507,11 @@ export const COMMANDS: Command[] = [
   { id: 'reading-list', name: 'Open the reading list', icon: 'newspaper', run: () => A.openReading() },
   { id: 'follow-feed', name: 'Follow a site’s feed…', icon: 'newspaper', run: () => A.openReading() },
   { id: 'scan-page', name: 'Scan a page…', icon: 'receipt', run: () => A.openScanner() },
+  { id: 'binder', name: 'Open notebook binder', icon: 'book', run: () => A.openBinder() },
+  { id: 'stickies', name: 'Open sticky notes', icon: 'notes', run: () => A.openStickies() },
+  { id: 'rules-page', name: 'Open rules and automations', icon: 'sparkle', run: () => A.openRules() },
+  { id: 'toggle-stacked-tabs', name: 'Toggle stacked tabs', icon: 'layers', run: () => setWorkspace((ws) => W.toggleStackedTabs(ws)) },
+  { id: 'toggle-linked-scroll', name: 'Toggle linked pane scrolling', icon: 'link', run: () => setWorkspace((ws) => W.toggleLinkedScroll(ws)) },
   { id: 'insert-sketch', name: 'Sketch (a drawing in this note)', icon: 'pencil', editor: true, run: ed((v) => void import('../editor/sketchBlock').then((m) => m.insertSketch(v))) },
   /* end wave D */
   { id: 'weekly-tidy', name: 'Open the weekly tidy', icon: 'sparkle', run: () => A.openTidy() },

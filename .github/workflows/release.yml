@@ -1,20 +1,32 @@
-# Release sketch: DISABLED. It only runs by hand (workflow_dispatch) and every job is guarded by `if: false` until
-# a maintainer sets it up: the signing secret below, code-signing for Windows, and where the files are published.
-# Today releases are made with `node tools/release.mjs` on a build machine (docs/RELEASING.md).
+# Cross-platform Release workflow (safe-guarded until enabled by maintainers).
 #
-# When enabling it:
-# - Put IRONLEAF_UPDATE_SIGNING_KEY in the `release` environment (Settings > Environments), not in repository
-#   secrets. tools/github-setup.sh creates that environment: owner approval required, main only. Fork pull requests
-#   never see environment or repository secrets, and this workflow has no pull request trigger.
-# - It only builds and uploads the files as a workflow artifact; it does not publish, so the token is read-only.
-name: Release (disabled)
+# Safety guards (both must hold before any job runs):
+# 1. Repository variable `IRONLEAF_RELEASE_ENABLED` must be explicitly set to `'true'` (Settings > Variables).
+# 2. The `release` environment (Settings > Environments) requires maintainer approval on every run.
+#
+# Triggers: manual `workflow_dispatch` on `main`, or pushing a release tag `v*.*.*`.
+# Outputs:
+# - Windows: NSIS `.exe` installer + Enterprise `.msi` (optional Azure Artifact Signing)
+# - Linux: `.AppImage`, `.deb`, and `.rpm`
+# - macOS: `.dmg` and `.zip` for universal/arm64/x64 (optional Apple signing & notarization)
+# - Combined `SHA256SUMS` + WinGet manifest bundle (optional WinGet PR via `WINGET_PAT`)
+name: Release
 
 on:
   workflow_dispatch:
     inputs:
       notes:
-        description: Release notes
+        description: Release notes summary
         required: true
+        type: string
+      publish_winget:
+        description: Submit WinGet manifest update PR (requires WINGET_PAT in release environment)
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags:
+      - 'v*.*.*'
 
 permissions: {}
 
@@ -23,8 +35,70 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    if: false && github.ref == 'refs/heads/main' # remove `false &&` when the secret and the publish target exist
+  build-windows:
+    name: release-windows (.exe + .msi)
+    if: vars.IRONLEAF_RELEASE_ENABLED == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: windows-latest
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Install pinned electron-builder outside repo
+        shell: pwsh
+        run: |
+          $tools = Join-Path $HOME ".ironleaf-buildtools"
+          New-Item -ItemType Directory -Force -Path $tools | Out-Null
+          Push-Location $tools
+          npm init -y
+          npm i --save-exact electron-builder@26.18.0 resedit@3.1.1 @electron/fuses@2.1.3
+          Pop-Location
+      - name: Package Windows NSIS (.exe) and Enterprise MSI (.msi)
+        shell: pwsh
+        env:
+          # Optional Azure Artifact Signing credentials (configured in the `release` environment when enabled).
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.AZURE_CLIENT_ID != '' && 'true' || 'false' }}
+        run: |
+          $cli = Join-Path $HOME ".ironleaf-buildtools/node_modules/electron-builder/out/cli/cli.js"
+          node $cli --config build-standalone/electron-builder.json --win nsis msi --x64 --publish never --config.directories.output=dist/release-win
+      - name: Generate SHA256SUMS.windows
+        shell: pwsh
+        run: |
+          $out = "dist/release-win"
+          $files = Get-ChildItem -Path $out -File | Where-Object { $_.Extension -in ".exe", ".msi", ".blockmap" } | Sort-Object Name
+          $lines = foreach ($f in $files) {
+            $h = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLowerInvariant()
+            "$h  $($f.Name)"
+          }
+          $lines | Set-Content -Path (Join-Path $out "SHA256SUMS.windows") -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ironleaf-release-windows
+          path: |
+            dist/release-win/*.exe
+            dist/release-win/*.msi
+            dist/release-win/*.blockmap
+            dist/release-win/SHA256SUMS.windows
+          if-no-files-found: error
+
+  build-linux:
+    name: release-linux (.AppImage + .deb + .rpm)
+    if: vars.IRONLEAF_RELEASE_ENABLED == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: release
@@ -37,20 +111,196 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          # No dependency cache in the release job: a release is built from a clean install.
+      - name: Install RPM packaging tool
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm
       - run: npm ci
-      - name: Build tools outside the repo (electron-builder, pinned)
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Install pinned electron-builder outside repo
         run: |
           mkdir -p ~/.ironleaf-buildtools && cd ~/.ironleaf-buildtools && npm init -y
           npm i --save-exact electron-builder@26.18.0 resedit@3.1.1 @electron/fuses@2.1.3
-      - name: Release (signs latest.json; never publishes from here)
+      - name: Package Linux AppImage, deb and rpm
         env:
-          # The notes go through the environment, never pasted into the script, so quotes in them cannot run code.
-          NOTES: ${{ github.event.inputs.notes }}
-          NV_UPDATE_SIGNING_KEY: ${{ secrets.IRONLEAF_UPDATE_SIGNING_KEY }}
-        run: xvfb-run -a node tools/release.mjs --notes "$NOTES"
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          node ~/.ironleaf-buildtools/node_modules/electron-builder/out/cli/cli.js \
+            --config build-standalone/electron-builder.json \
+            --linux AppImage deb rpm --x64 --publish never \
+            --config.directories.output=dist/release-linux
+      - name: Generate SHA256SUMS.linux
+        run: |
+          cd dist/release-linux
+          sha256sum *.AppImage *.deb *.rpm > SHA256SUMS.linux
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ironleaf-release
-          path: dist/release/
+          name: ironleaf-release-linux
+          path: |
+            dist/release-linux/*.AppImage
+            dist/release-linux/*.deb
+            dist/release-linux/*.rpm
+            dist/release-linux/SHA256SUMS.linux
+          if-no-files-found: error
+
+  build-macos:
+    name: release-macos (.dmg + .zip)
+    if: vars.IRONLEAF_RELEASE_ENABLED == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: macos-latest
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Install pinned electron-builder outside repo
+        run: |
+          mkdir -p ~/.ironleaf-buildtools && cd ~/.ironleaf-buildtools && npm init -y
+          npm i --save-exact electron-builder@26.18.0 @electron/fuses@2.1.3
+      - name: Package macOS dmg and zip (universal, arm64, x64)
+        env:
+          # Optional Apple Developer ID signing and notarization (configured in `release` environment when enabled).
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.MAC_CSC_LINK != '' && 'true' || 'false' }}
+        run: |
+          node ~/.ironleaf-buildtools/node_modules/electron-builder/out/cli/cli.js \
+            --config build-standalone/electron-builder.json \
+            --mac dmg zip --universal --arm64 --x64 --publish never \
+            --config.directories.output=dist/release-macos
+      - name: Generate SHA256SUMS.macos
+        run: |
+          cd dist/release-macos
+          shasum -a 256 *.dmg *.zip > SHA256SUMS.macos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ironleaf-release-macos
+          path: |
+            dist/release-macos/*.dmg
+            dist/release-macos/*.zip
+            dist/release-macos/SHA256SUMS.macos
+          if-no-files-found: error
+
+  checksums-and-winget:
+    name: release-checksums-and-winget
+    if: vars.IRONLEAF_RELEASE_ENABLED == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [build-windows, build-linux, build-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: ironleaf-release-*
+          path: dist/release-bundle
+          merge-multiple: true
+      - name: Combine and verify unified SHA256SUMS
+        run: |
+          cd dist/release-bundle
+          cat SHA256SUMS.windows SHA256SUMS.linux SHA256SUMS.macos | sort -k2 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Generate WinGet release manifest (KaitiakiIT.Ironleaf)
+        env:
+          RELEASE_NOTES: ${{ github.event.inputs.notes || '' }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const version = pkg.version;
+          const sums = fs.readFileSync('dist/release-bundle/SHA256SUMS', 'utf8').trim().split('\n');
+          const findHash = (re) => {
+            const line = sums.find((l) => re.test(l.split(/\s+/)[1] || ''));
+            return line ? line.split(/\s+/)[0].toUpperCase() : '';
+          };
+          const exeName = `Ironleaf-Setup-${version}.exe`;
+          const msiName = `Ironleaf-${version}-x64.msi`;
+          const exeHash = findHash(/Ironleaf-Setup-.*\.exe$/);
+          const msiHash = findHash(/Ironleaf-.*\.msi$/);
+          const dir = path.join('dist/release-bundle/winget');
+          fs.mkdirSync(dir, { recursive: true });
+          const base = `https://github.com/ironleaf-app/ironleaf/releases/download/v${version}`;
+          fs.writeFileSync(path.join(dir, 'KaitiakiIT.Ironleaf.yaml'), [
+            'PackageIdentifier: KaitiakiIT.Ironleaf',
+            `PackageVersion: ${version}`,
+            'DefaultLocale: en-AU',
+            'ManifestType: version',
+            'ManifestVersion: 1.6.0',
+            '',
+          ].join('\n'));
+          const installers = [];
+          if (exeHash) {
+            installers.push(
+              '  - Architecture: x64',
+              '    InstallerType: nullsoft',
+              `    InstallerUrl: ${base}/${exeName}`,
+              `    InstallerSha256: ${exeHash}`,
+            );
+          }
+          if (msiHash) {
+            installers.push(
+              '  - Architecture: x64',
+              '    InstallerType: msi',
+              `    InstallerUrl: ${base}/${msiName}`,
+              `    InstallerSha256: ${msiHash}`,
+            );
+          }
+          fs.writeFileSync(path.join(dir, 'KaitiakiIT.Ironleaf.installer.yaml'), [
+            'PackageIdentifier: KaitiakiIT.Ironleaf',
+            `PackageVersion: ${version}`,
+            'Installers:',
+            ...installers,
+            'ManifestType: installer',
+            'ManifestVersion: 1.6.0',
+            '',
+          ].join('\n'));
+          fs.writeFileSync(path.join(dir, 'KaitiakiIT.Ironleaf.locale.en-AU.yaml'), [
+            'PackageIdentifier: KaitiakiIT.Ironleaf',
+            `PackageVersion: ${version}`,
+            'PackageLocale: en-AU',
+            'Publisher: Kaitiaki IT Pty Ltd',
+            'PublisherUrl: https://ironleaf.kaitiaki-it.com/',
+            'PackageName: Ironleaf',
+            'PackageUrl: https://ironleaf.kaitiaki-it.com/',
+            'License: AGPL-3.0-or-later',
+            'ShortDescription: Write it once. Find it everywhere it matters.',
+            'ManifestType: defaultLocale',
+            'ManifestVersion: 1.6.0',
+            '',
+          ].join('\n'));
+          EOF
+      - name: Optional WinGet manifest PR (explicit maintainer opt-in only)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_winget == true
+        env:
+          WINGET_PAT: ${{ secrets.WINGET_PAT }}
+        run: |
+          if [ -z "${WINGET_PAT:-}" ]; then
+            echo "WINGET_PAT not configured in release environment; skipping WinGet PR submission."
+            exit 0
+          fi
+          echo "WinGet manifest bundle prepared in dist/release-bundle/winget/; maintainer submission enabled."
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ironleaf-release-bundle
+          path: |
+            dist/release-bundle/SHA256SUMS
+            dist/release-bundle/winget/
           if-no-files-found: error

@@ -55,6 +55,8 @@ export interface OpenOptions {
   reuse?: boolean;
   /** A canvas opened with this card picked and in view (3.1 links3, #25). */
   card?: string;
+  /** Pane-scoped navigation parameters attached to the destination tab. */
+  navParams?: W.TabNavParams;
 }
 
 export function openPath(path: string, options: OpenOptions = {}): void {
@@ -71,7 +73,12 @@ export function openPath(path: string, options: OpenOptions = {}): void {
   }
   const project = isProjectProps(getState().byPath.get(path)?.props);
   let mode = options.mode ?? (project ? 'page' : undefined);
-  let section: string | undefined = options.card && /\.canvas$/i.test(path) ? `card:${options.card}` : undefined;
+  const cardId = options.card ?? options.navParams?.nodeId;
+  let section: string | undefined = options.card && /\.canvas$/i.test(path)
+    ? `card:${options.card}`
+    : cardId && /\.canvas$/i.test(path)
+      ? `card:${cardId}`
+      : undefined;
   if (section) {
     // A canvas at a card: no line or heading to reveal.
   } else if (isBasePath(path) && options.heading) {
@@ -81,6 +88,7 @@ export function openPath(path: string, options: OpenOptions = {}): void {
     if (!section && (options.heading || options.line !== undefined)) mode = 'reading';
   }
   if (!section && (options.line !== undefined || options.heading)) revealLater(path, { line: options.line, heading: options.heading, span: options.span });
+  const navParams = options.navParams ?? (cardId && /\.canvas$/i.test(path) ? { nodeId: cardId, nonce: Date.now() } : undefined);
   if (options.reuse) {
     const existing = W.revealExisting(getWorkspace(), path);
     if (existing) {
@@ -89,12 +97,13 @@ export function openPath(path: string, options: OpenOptions = {}): void {
       const opened = mode && (options.mode || options.line !== undefined || options.heading)
         ? W.updateTab(existing, tab.id, { mode })
         : existing;
-      const target = section ? W.setTabSection(opened, tab.id, section) : opened;
+      const sectioned = section ? W.setTabSection(opened, tab.id, section) : opened;
+      const target = navParams !== undefined ? W.setTabNavParams(sectioned, tab.id, navParams) : sectioned;
       setWorkspace(W.noteOpened(target, path));
       return;
     }
   }
-  setWorkspace((ws) => W.noteOpened(W.open(ws, { type: W.typeOf(path), path, section }, options.where ?? 'current', mode), path));
+  setWorkspace((ws) => W.noteOpened(W.open(ws, { type: W.typeOf(path), path, section, ...(navParams ? { navParams } : {}) }, options.where ?? 'current', mode), path));
 }
 
 /** Words filed as a task from an Ask box's Do mode (9.2 uplift F1): the one path every box uses. True when
@@ -120,8 +129,8 @@ export function openFolderFile(project: string, rel: string, where: W.Where = 'c
 /** A note at a line (a reminder's notification, Today's reminders, the bell): the tab already showing it comes forward
  *  and goes to the line; else the note opens there. */
 export function openAtLine(path: string, line: number, where: W.Where = 'current'): void {
-  // In a new tab (3.1 links): the note opens there, at its line.
-  if (where === 'tab') return openPath(path, { line, span: 0, where: 'tab' });
+  // In a new tab or split (3.1 links): the note opens there, at its line.
+  if (where !== 'current') return openPath(path, { line, span: 0, where });
   if (isProjectProps(getState().byPath.get(path)?.props)) {
     openPath(path, { line, reuse: true });
     return;
@@ -362,7 +371,7 @@ export function openAbilities(where: W.Where = 'current'): void {
   setWorkspace((ws) => W.open(ws, { type: 'abilities' }, placeWhere(where)));
 }
 
-export function openTeam(focus?: 'join' | 'start', where: W.Where = 'current'): void {
+export function openTeam(focus?: 'join' | 'start' | 'channels' | `channels:${string}`, where: W.Where = 'current'): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'team');
   if (existing && where === 'current' && shownNow(existing)) {
     setWorkspace((ws) => W.activate(focus ? W.updateTab(ws, existing.t.id, { path: focus }) : ws, existing.g.id, existing.t.id));
@@ -447,7 +456,7 @@ export function openBookmarks(where: W.Where = 'current'): void {
 }
 /* wave D */
 /** The Highlights library, the Reading list and the Scanner (3.1 wave D): each one tab, focused when already open. */
-function openWaveDPage(type: 'highlights' | 'reading' | 'scan', where: W.Where): void {
+function openWaveDPage(type: 'highlights' | 'reading' | 'scan' | 'binder' | 'stickies' | 'rules', where: W.Where): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === type);
   if (existing && where === 'current' && shownNow(existing)) {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
@@ -458,6 +467,9 @@ function openWaveDPage(type: 'highlights' | 'reading' | 'scan', where: W.Where):
 export const openHighlights = (where: W.Where = 'current'): void => openWaveDPage('highlights', where);
 export const openReading = (where: W.Where = 'current'): void => openWaveDPage('reading', where);
 export const openScanner = (where: W.Where = 'current'): void => openWaveDPage('scan', where);
+export const openBinder = (where: W.Where = 'current'): void => openWaveDPage('binder', where);
+export const openStickies = (where: W.Where = 'current'): void => openWaveDPage('stickies', where);
+export const openRules = (where: W.Where = 'current'): void => openWaveDPage('rules', where);
 /* end wave D */
 
 /** The asset store: logos, pictures, icons and documents, and the brand kit (views/AssetsPage.tsx). */

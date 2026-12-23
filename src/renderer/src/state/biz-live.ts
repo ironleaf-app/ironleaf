@@ -158,7 +158,7 @@ function send(path: string, room: Room, before: string, after: string) {
 
 export const liveDocs = {
   hold(path: string, getText: Room['getText'], apply: Room['apply']): void {
-    if (!api() || !/\.md$/i.test(path) || isPrivatePath(path) || rooms.has(path)) return;
+    if (!api() || !/\.(?:md|canvas|view\.json)$/i.test(path) || isPrivatePath(path) || rooms.has(path)) return;
     initialise();
     const room: Room = { lease: crypto.randomUUID(), revision: -1, pending: Promise.resolve(), sending: 0, opening: false, getText, apply, cursors: none, readOnly: false, accessRemoved: false, connected: false, composing: new Set() };
     rooms.set(path, room);

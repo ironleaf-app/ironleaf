@@ -70,18 +70,21 @@ function foldedSection(label: string, icon: IconName, rows: MenuItem[]): MenuIte
  *  plus rows (shared/more-fit.ts picks biggest-first so the menu never scrolls at 709px high); everything
  *  still answers in Ctrl+K by its own name, and the bar's folded rows and the pins keep their sections above
  *  when there are any. */
-function moreItems(prefs: ReturnType<typeof usePrefs>, canEdit: boolean, pinItems: MenuItem[], folded: MenuItem[], packItems: MenuItem[], kindSubmenu: MenuItem[], foldedIds: readonly string[]): MenuItem[] {
+function moreItems(prefs: ReturnType<typeof usePrefs>, canEdit: boolean, pinItems: MenuItem[], folded: MenuItem[], packItems: MenuItem[], kindSubmenu: MenuItem[], foldedIds: readonly string[], inHost: boolean): MenuItem[] {
   const areas = getAreas();
   const areaRows: MenuItem[] = (areas?.areas ?? []).filter((area) => !area.hidden).map((area) => ({ label: area.name, icon: area.icon as IconName, run: () => openArea(area.id) }));
   const pagesRows: MenuItem[] = [
     ...(shows(prefs, 'ribbon:timeline') ? [{ label: 'Timeline', icon: 'timeline' as const, run: () => A.openTimeline() }] : []),
-    { label: 'Shared spaces', icon: 'people', run: () => A.openSharedSpaces() },
+    ...(inHost ? [{ label: 'Shared spaces', icon: 'people' as const, run: () => A.openSharedSpaces() }] : []),
     { label: 'People and organisations', icon: 'people', run: () => openPeople() },
     { label: 'Tags', icon: 'tag', run: () => openLife({ kind: 'tags' }) },
     { label: areas ? 'Areas of life' : 'Organise by area of life…', icon: 'layers', run: () => openLife({ kind: areas ? 'areas' : 'migration' }) },
     ...(areaRows.length ? foldedSection('Open an area', 'layers', areaRows) : []),
     /* wave D */ { label: 'Highlights', icon: 'highlight', run: () => A.openHighlights() },
     /* wave D */ { label: 'Reading list', icon: 'newspaper', run: () => A.openReading() },
+    { label: 'Binder', icon: 'book', run: () => A.openBinder() },
+    { label: 'Sticky notes', icon: 'notes', run: () => A.openStickies() },
+    { label: 'Rules and automations', icon: 'sparkle', run: () => A.openRules() },
     { label: 'What Ironleaf can do', icon: 'sparkle', run: () => A.openAbilities() },
   ];
   const makeRows: MenuItem[] = [
@@ -292,6 +295,7 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
   const f = useFrame();
   const prefs = usePrefs();
   const canEdit = useApp((s) => s.canEdit);
+  const inHost = useApp((s) => (s.settings?.about?.host ?? s.settings?.host) === 'embedded');
   const bookmarks = useBookmarks();
   const pinned: MenuItem[] = bookmarks.filter((b): b is Extract<(typeof bookmarks)[number], { type: 'file' | 'folder' }> => b.type === 'file' || b.type === 'folder').slice(0, 5).map((b) => ({ label: b.title ?? (b.type === 'file' ? A.titleOf(b.path) : A.nameOf(b.path)), icon: b.type === 'folder' ? 'folder' as const : 'pin' as const, run: () => A.openPath(b.path) }));
   // Meetings already has its own row. Other packs switched on share the space left by the core places.
@@ -321,7 +325,7 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
   const foldedHere = overflow.some((p) => p.current) || (fold >= 3 && f.projects.current) || (fold >= 2 && ((showTasks && f.tasks.current) || (f.meetingsOn && f.meetings.current))) || (fold >= 1 && (f.notes.current || f.people.current));
   // What More shows (visible rows only): the eight, then the four quiet groups for the fold math to count.
   const eightShown = 3 + (shows(prefs, 'ribbon:graph') ? 1 : 0) + (shows(prefs, 'ribbon:template') ? 1 : 0) + (shows(prefs, 'ribbon:assets') ? 1 : 0) + (shows(prefs, 'ribbon:private') ? 1 : 0) + (shows(prefs, 'ribbon:commands') ? 1 : 0);
-  const pagesShown = 5 + (shows(prefs, 'ribbon:timeline') ? 1 : 0) + Number(getAreas()?.areas.some((area) => !area.hidden) ?? false);
+  const pagesShown = 4 + (inHost ? 1 : 0) + (shows(prefs, 'ribbon:timeline') ? 1 : 0) + Number(getAreas()?.areas.some((area) => !area.hidden) ?? false);
   const makeShown = 5 + (shows(prefs, 'ribbon:daily') ? 1 : 0) + (shows(prefs, 'ribbon:canvas') ? 1 : 0);
   const findShown = 1 + (shows(prefs, 'ribbon:recovery') ? 1 : 0);
   const packsShown = packItems.length + (kindSubmenu.length ? 1 : 0) + 1;
@@ -345,14 +349,14 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
       const next = nextMoreFold(moreGroups, foldedIds);
       if (!next) return;
       const ids = [...foldedIds, next];
-      openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, ids), { flyout: true });
+      openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, ids, inHost), { flyout: true });
       fitMore(anchor, ids);
     }));
   };
   const openMore = (anchor: HTMLElement): void => {
     const foldedIds = moreFoldToFit({ available: Math.min(560, window.innerHeight - 8 - minPopupTop()), pinned: pinned.length, folded: folded.length, eight: eightShown, groups: moreGroups });
     // 3.2: More flies out to the right of the bar, over the page, never over the bar's rows.
-    openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, foldedIds), { flyout: true });
+    openMenu(anchor, moreItems(prefs, canEdit, pinned, folded, packItems, kindSubmenu, foldedIds, inHost), { flyout: true });
     fitMore(anchor, foldedIds);
   };
   return (

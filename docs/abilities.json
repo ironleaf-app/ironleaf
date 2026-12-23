@@ -677,6 +677,30 @@
       "words": "Every highlight from notes, PDFs, books and clips, by colour, source and tag."
     },
     {
+      "id": "notebook-binder",
+      "group": "write",
+      "title": "Notebook binder",
+      "words": "Notebooks with coloured section tabs, pages and nested subpages over your plain Markdown folders."
+    },
+    {
+      "id": "sticky-notes",
+      "group": "write",
+      "title": "Sticky notes",
+      "words": "Quick coloured sticky notes you can pop out into a floating window or turn into tasks and full notes."
+    },
+    {
+      "id": "rules-automations",
+      "group": "projects",
+      "title": "Rules and automations",
+      "words": "When-then automations across tasks, new notes, property changes, meetings, filed emails and scans, with one-click Undo."
+    },
+    {
+      "id": "stacked-tabs",
+      "group": "write",
+      "title": "Stacked tabs and linked scrolling",
+      "words": "Slide multiple notes side by side as stacked sheets and link scroll positions across split panes."
+    },
+    {
       "id": "reading-list",
       "group": "capture",
       "title": "Reading list",

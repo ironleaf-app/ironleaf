@@ -1,18 +1,14 @@
 # Ironleaf Individual Contributor Licence Agreement
 
-<!--
-Maintainer note (not part of the agreement): draft for legal review. Adapted from the Apache Software Foundation
-Individual Contributor License Agreement v2.2, with a clause added so that Kaitiaki IT may also license contributions
-under licences other than the AGPL (needed for the commercial edition, see docs/EDITIONS.md). To be reviewed by a
-lawyer, the ABN added after the company name, and an entity (corporate) version prepared alongside it.
--->
-
-Thank you for your interest in Ironleaf, a project of **Kaitiaki IT Pty Ltd**, Melbourne,
+Thank you for your interest in Ironleaf, a project of **Kaitiaki IT Pty Ltd** (ABN 84 697 963 492), Melbourne,
 Australia ("Kaitiaki IT", "we"). To clarify the intellectual property licence granted with Contributions from any
 person or entity, Kaitiaki IT must have a Contributor Licence Agreement ("Agreement") signed by each Contributor,
 indicating agreement to the licence terms below. This licence is for your protection as a Contributor as well as
 the protection of Kaitiaki IT and the users of Ironleaf; it does not change your rights to use your own
 Contributions for any other purpose.
+
+If you are contributing on behalf of an employer or legal entity, please contact **legal@kaitiaki-it.com** to
+execute a companion Corporate Contributor Licence Agreement.
 
 You accept and agree to the following terms and conditions for Your present and future Contributions submitted to
 Kaitiaki IT. Except for the licence granted herein to Kaitiaki IT and recipients of software distributed by

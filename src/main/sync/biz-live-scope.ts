@@ -78,7 +78,7 @@ export class NoteSyncScope {
       versionSeen: (change, meta) => {
         const rel = meta.path;
         if (!meta.deleted) this.live.synced(rel, meta.sha);
-        if (!/\.md$/i.test(rel) || rel.startsWith('.') || isPrivatePath(rel)) return;
+        if (!/\.(?:md|canvas|view\.json)$/i.test(rel) || rel.startsWith('.') || isPrivatePath(rel)) return;
         this.activity.record({ seq: change.seq, path: rel, at: change.at, deleted: meta.deleted === true,
           who: typeof meta.author === 'string' ? meta.author.slice(0, 80) : change.device === this.options.device ? 'You' : 'Another PC' });
         if (change.device === this.options.device) this.activity.read(rel);

@@ -661,24 +661,39 @@
 /* The looks gallery (3.1, 10 Dec 2026; src/shared/looks.ts, Settings › Look). Each look's light colours are its
    palette's own (the .look-mini selectors on the palette blocks above draw them in the gallery's cards); here is
    each look's dark ground, the same token set as Dark's own, every pair reading as Dark does (tests/looks-gallery-31).
-   Ironleaf's dark is Dark itself: its card copies Dark's grounds so the preview is the real thing. */
-.look-mini[data-mini='dark'][data-look='ironleaf'] {
-  --bg: #141a2e;
-  --bg-side: #0f1526;
-  --bg-soft: #171e33;
-  --bg-raised: #1b2235;
-  --bg-hover: #232c47;
-  --bg-sunken: #101524;
-  --bg-active: #2a3350;
-  --bg-code: #1b2235;
-  --border: #2a3350;
-  --border-soft: #232c47;
-  --border-strong: #3d4356;
-  --sel: #2a3350;
-  --text: #c6ccd8;
-  --text-strong: #ffffff;
-  --text-muted: #a9aec2;
-  --text-faint: #8b93a8;
+   Ironleaf's dark ground is Graphite Iron (#15181C / #1C2026 / #252A31, matching the Ironleaf brand palette). */
+.look-mini[data-mini='dark'][data-look='ironleaf'],
+:root[data-theme='dark'][data-look='ironleaf'] {
+  --bg: #15181c;
+  --bg-side: #111418;
+  --bg-soft: #181c21;
+  --bg-raised: #1c2026;
+  --bg-hover: #252a31;
+  --bg-sunken: #0f1215;
+  --bg-active: #2c323b;
+  --bg-code: #1c2026;
+  --border: #2c323b;
+  --border-soft: #252a31;
+  --border-strong: #363c45;
+  --sel: #2c323b;
+  --text: #dcd9d0;
+  --text-strong: #f5f2ea;
+  --text-muted: #a3a9b2;
+  --text-faint: #848b95;
+  --text-ink: #f5f2ea;
+  --text-caption: #a3a9b2;
+  --rail-ink: #f5f2ea;
+  --rail-muted: #a3a9b2;
+  --rail-faint: #848b95;
+  --on-ink: #15181c;
+  --on-primary: #15181c;
+  --hero-1: #1c2026;
+  --hero-2: #111418;
+  --glass: rgba(28, 32, 38, 0.72);
+  --graph-link: #363c45;
+  --canvas-grid: #252a31;
+  --canvas-card-border: #363c45;
+  --scroll: #363c45;
 }
 .look-mini[data-mini='dark'][data-look='paper'],
 :root[data-theme='dark'][data-look='paper'] {

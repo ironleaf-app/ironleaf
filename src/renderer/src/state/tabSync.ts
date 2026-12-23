@@ -46,6 +46,9 @@ export function placeName(type: string): string | undefined {
     case 'highlights': return 'Highlights';
     case 'reading': return 'Reading list';
     case 'scan': return 'Scanner';
+    case 'binder': return 'Binder';
+    case 'stickies': return 'Sticky notes';
+    case 'rules': return 'Rules';
     /* end wave D */
     case 'review': return 'Weekly review';
     case 'changes': return 'Changes waiting';

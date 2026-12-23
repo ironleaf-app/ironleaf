@@ -6,6 +6,20 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 5.0.0 — 2026-12-23
+
+- One search finds everything across your workspace: notes, whiteboard cards, comment threads, people (even without their own note), accounting clients by entity or ABN, projects, meetings, tags, PDFs, scanned images and notebooks.
+- Clicking anything now behaves the same way everywhere: plain click opens here, Ctrl/Cmd opens a new tab, Alt opens side by side, and Shift pops out a window.
+- Notebooks upgrade to hybrid keyword-and-meaning search, accept web articles, YouTube videos (with captions) and audio recordings as sources, save Q&A chats in plain Markdown, and add Slide Deck, Timeline, FAQ, Study Guide and playable two-speaker Audio Briefing outputs with "Ask the hosts".
+- Private Team Channels and threaded chat inside Team Spaces, with clickable note/person links and one-click Make task, Log decision and Post meeting recap actions.
+- Real Notification Center in the bell aggregating overdue and due-today tasks, upcoming ATO/client deadlines, comment mentions, pending phone meeting write-ups and team updates.
+- Live multi-person co-editing extends beyond text notes to whiteboards and task boards, with live peer presence badges.
+- One-click Join and record from calendar meeting links (Teams, Google Meet, Zoom, Webex), live caption strip while recording, and optional Outlook Draft creation for client follow-ups and document chases.
+- Tactile Notebook Binder view (Notebooks, coloured section tabs, pages and nested subpages over plain Markdown folders), direct pen/highlighter ink annotations on PDFs, synced audio playback with live line highlighting, cross-platform Copy text from image (including Linux OCR), and floating coloured Sticky Notes.
+- Block drag handles with move, duplicate and turn-into menus, nested page breadcrumbs with + Subpage, stacked sliding tabs and linked split-pane scrolling, an offline interactive coordinate pin map with Near here filtering, expanded 6-trigger / 5-action Automations with one-click Undo, and Plugin API v2 (multiple commands, typed settings and safe declarative cards).
+- Paid-only encrypted Share Links with optional passcode, expiry and guest comments synced back to the note, plus installable away-from-home Phone web app (for paid Sync/Teams plans) with Team Spaces and automatic PC write-up of phone-recorded meetings.
+- Upgraded Chrome, Edge and Firefox Web Clipper with Read-Later and one-click page highlighting, canonical Ironleaf Graphite dark look, macOS/deb/rpm/msi packaging setups, and P0 fixes for comment anchors, client calendar deadlines, scanner straightening and highlights filtering.
+
 ## 4.0.0 — 2026-12-14
 
 - Outlook and Google Calendar connect both ways: your meetings show in Today with Take notes, and a task or meeting goes on your calendar in one step.

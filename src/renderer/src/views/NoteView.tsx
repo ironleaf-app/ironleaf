@@ -52,9 +52,11 @@ import type { MenuItem } from '../components/Menu';
 import { PageError, PageLoading, Skel } from '../components/PageStates';
 import { NoteFields } from '../components/NoteFields';
 import { NotePageTop } from '../components/NotePageTop';
+import { PageBreadcrumbs } from '../components/PageBreadcrumbs';
 import { PageConnections } from '../components/PageConnections';
 import { ReadingView } from '../components/ReadingView';
 import { ShareButton } from '../components/ShareButton';
+import { ShareLinkDialog } from '../components/ShareLinkDialog';
 import { PublishedMark } from '../components/PublishedMark';
 import { NoteEditor } from '../editor/NoteEditor';
 import { headerFor } from '../editor/tabCache';
@@ -80,6 +82,8 @@ import { getNoteTypes } from '../state/noteTypes';
 import { reviewSuggestions } from '../state/suggestions';
 import '../styles/w2b.css';
 /* wave A */ import { WaveANoteParts } from '../components/WaveANoteParts';
+import { parseSyncedAudioMarks, timestampFromText } from '../../../shared/synced-audio';
+import { SyncedAudioBar } from '../components/SyncedAudioBar';
 
 /** A dated head without its stamp ("2026-11-05 Supplier call" → "Supplier call"): the file keeps its date,
  *  the head shows the words (5 Nov 2026, the plan: no raw ISO anywhere). Daily notes keep DailyHead. */
@@ -285,6 +289,8 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const [attempt, setAttempt] = useState(0);
   const [addKey, setAddKey] = useState(0);
   useEffect(() => setAddKey(0), [path]);
+  const [shareLinkOpen, setShareLinkOpen] = useState(false);
+  useEffect(() => setShareLinkOpen(false), [path]);
   const [dictateSaid, setDictateSaid] = useState<string | null>(null);
   const recState = useRecorder();
   const isRecordingHere = recState.live.note === path && isBusy(recState.live);
@@ -299,10 +305,79 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   // note's name wasn't ready to type. InlineTitle uses it up as it takes the focus.
   const titleFocus = useMemo(() => A.hasTitleFocus(path), [path]);
   const readingScroll = useRef<HTMLDivElement>(null);
+  const noteMainRef = useRef<HTMLDivElement>(null);
+  const syncedAudio = useMemo(() => (text !== null && !isPrivate && !isProject ? parseSyncedAudioMarks(text) : null), [text, isPrivate, isProject]);
+  const [audioSeek, setAudioSeek] = useState<{ seconds: number; nonce: number } | null>(null);
+  useEffect(() => setAudioSeek(null), [path]);
+  useEffect(() => {
+    const container = noteMainRef.current;
+    if (!container || !syncedAudio?.audioRef) return;
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || target.closest('.sa-bar, button, a, input, textarea, select')) return;
+      const doc = document as Document & {
+        caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+        caretRangeFromPoint?: (x: number, y: number) => Range | null;
+      };
+      let node: Node | null = null;
+      let offset = 0;
+      const pos = doc.caretPositionFromPoint?.(e.clientX, e.clientY);
+      if (pos) {
+        node = pos.offsetNode;
+        offset = pos.offset;
+      } else {
+        const range = doc.caretRangeFromPoint?.(e.clientX, e.clientY);
+        if (range) {
+          node = range.startContainer;
+          offset = range.startOffset;
+        }
+      }
+      if (node && node.nodeType === Node.TEXT_NODE) {
+        const txt = node.textContent ?? '';
+        for (const m of txt.matchAll(/\[(\d{1,3}:\d{2}(?::\d{2})?)\]/g)) {
+          const start = m.index ?? 0;
+          const end = start + m[0].length;
+          if (offset >= start && offset <= end) {
+            const sec = timestampFromText(m[0]);
+            if (sec !== null) {
+              setAudioSeek({ seconds: sec, nonce: Date.now() });
+              return;
+            }
+          }
+        }
+      }
+      const own = target.textContent?.trim() ?? '';
+      if (own.length <= 16) {
+        const sec = timestampFromText(own);
+        if (sec !== null) setAudioSeek({ seconds: sec, nonce: Date.now() });
+      }
+    };
+    container.addEventListener('click', onClick);
+    return () => container.removeEventListener('click', onClick);
+  }, [syncedAudio?.audioRef]);
   // Reading's scrollbar stays quiet until hovered or scrolling (lib/quietScroll.ts); the editor marks its
   // own scroller (editor/NoteEditor.tsx), so every view of a note and a doc behaves the one way.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the scroller element changes with the mode
   useEffect(() => quietScroll(readingScroll.current), [mode, path]);
+
+  // Pane-scoped comment-thread jump (tab.navParams.threadId): opens the comments panel and focuses that thread.
+  const navThreadId = tab.navParams?.threadId;
+  const navNonce = tab.navParams?.nonce;
+  useEffect(() => {
+    if (!navThreadId || isPrivate) return;
+    let alive = true;
+    void import('../state/comments').then((c) => {
+      if (!alive) return;
+      c.openCommentsPanel(path, navThreadId);
+      void c.loadComments(path).then((data) => {
+        if (!alive) return;
+        if (data.threads.some((t) => t.id === navThreadId && t.resolved)) c.setShowResolved(true);
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [path, navThreadId, navNonce, isPrivate]);
 
   // The note's text for the title, properties, Reading mode and the outline (shared with the editor).
   useEffect(() => {
@@ -562,9 +637,10 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
       <span>{accessWords}</span>
     </p>
   ) : null;
-  const head = text !== null && isDoc ? (mode === 'source' ? <LiveNotePeople path={path} /> : <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}`}>{accessNotice}{docHead}<LiveNotePeople path={path} />{fields}</div>) : text !== null && (
+  const head = text !== null && isDoc ? (mode === 'source' ? <LiveNotePeople path={path} /> : <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}`}>{accessNotice}{!isPrivate && <PageBreadcrumbs path={path} title={pageTitle} canEdit={canEdit && mode !== 'reading'} />}{docHead}<LiveNotePeople path={path} />{fields}</div>) : text !== null && (
     <div className={`note-head${prefsNow.readableWidth ? ' readable' : ''}${isDaily ? ' w2b-is-daily' : ''}`}>
       {accessNotice}
+      {mode !== 'source' && !isPrivate && <PageBreadcrumbs path={path} title={pageTitle} canEdit={canEdit && mode !== 'reading'} />}
       {/* The page's top (components/NotePageTop.tsx): cover, icon and type, above the title; Reading shows it too. */}
       {mode !== 'source' && <NotePageTop path={path} text={text} canEdit={canEdit && mode !== 'reading'} onChange={applyText} />}
       {dailyWords ? <DailyHead title={A.titleOf(path)} /> : prefsNow.inlineTitle && <InlineTitle path={path} full={displayTitle(path, (noteEntry?.props ?? {}) as Record<string, unknown>)} canEdit={canEdit} autoFocus={titleFocus && focused} onDone={() => focusBodyStart(tab.id)} />}
@@ -626,6 +702,7 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
   const pagePublish: MenuItem = { label: 'Publish as a website…', icon: 'globe', run: () => openModal({ kind: 'publish', source: { kind: 'page', path } }) };
   const noteOverflowMenu = (): MenuItem[] => {
     const over = overflowMenuItems(headerOverflowHidden(tab.id), {
+      'share-link': () => ({ label: 'Share encrypted link…', icon: 'link', run: () => setShareLinkOpen(true) }),
       'share': () => ({ label: 'Share', submenu: shareMenuItems(path, { publish: pagePublish }) }),
       'design': () => ({ label: 'Design with AI…', icon: 'palette', run: () => openModal({ kind: 'design', path }) }),
       'private': () => ({ label: 'Private note: encrypted, opened only here', icon: 'lock', disabled: true }),
@@ -676,6 +753,19 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
             </span>
           </>
         )}
+        {!isPrivate && (
+          <button
+            type="button"
+            className="icon-button"
+            data-overflow="share-link"
+            data-overflow-order={8}
+            title="Share encrypted link"
+            aria-label="Share encrypted link"
+            onClick={() => setShareLinkOpen(true)}
+          >
+            <Icon name="link" size={16} />
+          </button>
+        )}
         {!isPrivate && <DesignButton path={path} overflow="design" overflowOrder={12} />}
         {!isPrivate && <ShareButton path={path} overflow="share" overflowOrder={11} publish={pagePublish} />}
         <button
@@ -695,7 +785,16 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
       {/* Published (9.0 w122publish): the sites this page is in, with a link and unpublish. */}
       {!isPrivate && <PublishedMark path={path} />}
       <div className="nv-note-layout">
-        <div className="nv-note-main">
+        <div ref={noteMainRef} className="nv-note-main">
+          {syncedAudio?.audioRef && (
+            <SyncedAudioBar
+              notePath={path}
+              audioRef={syncedAudio.audioRef}
+              marks={syncedAudio.marks}
+              onJumpLine={jumpRail}
+              seekRequest={audioSeek}
+            />
+          )}
           {text === null ? (
             <div style={{ padding: '24px 56px 48px', maxWidth: 880, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
               {failed ? (
@@ -750,6 +849,9 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
             own toggle stands down (the View menu still opens it). */}
         {text !== null && !isPrivate && railVisible && <ContextRail path={path} text={text} canEdit={canEdit} onChangeText={applyText} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} onJump={jumpRail} onToggleTask={toggleTask} onTag={openTag} strip={!isDaily} isDoc={isDoc} onOpenChange={setRailOpen} hideShut={fitRight === 'hidden'} />}
       </div>
+      {shareLinkOpen && !isPrivate && (
+        <ShareLinkDialog path={path} title={pageTitle} markdown={text ?? ''} onClose={() => setShareLinkOpen(false)} />
+      )}
       </>
       )}
     </div>

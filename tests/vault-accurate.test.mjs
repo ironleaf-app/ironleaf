@@ -28,7 +28,7 @@ after(() => rmSync(work, { recursive: true, force: true }));
 test('C3: Connected and Home read a project health from one source (effective, not raw)', () => {
   // A project stored "on track" with the person's own steps late is not on track (projectLook.ts
   // effectiveHealth): Home shows "At risk". Connected must show the same, not the raw "on track".
-  const peek = readFileSync(path.join(root, 'src/renderer/src/components/Peek.tsx'), 'utf8');
+  const peek = readFileSync(path.join(root, 'src/renderer/src/components/ConnectedRows.tsx'), 'utf8');
   // The project branch must weigh late/due like Home (effectiveHealth), not the raw fact alone.
   const branch = peek.slice(peek.indexOf("r.type === 'project'"), peek.indexOf("r.type === 'project'") + 800);
   assert.ok(

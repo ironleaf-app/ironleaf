@@ -112,6 +112,13 @@ export function drawnLine(line: string): boolean {
   if (!solid) return false;
   const letters = (solid.match(/[\p{L}\p{N}]/gu) ?? []).length;
   if (letters < solid.length * 0.5) return true;
+  // ASCII box frames (+-- ... --+, single-box | ... | with no interior pipe) and multi-arrow flow diagrams
+  // ([Client] ---> Gateway ---> [DB], Client --> Auth Service --> Database). Ordinary Markdown tables and prose stay.
+  const trimmed = line.trim();
+  if (/^\+[-=]{2,}.*[-=]{2,}\+$/.test(trimmed)) return true;
+  if (/^\|[^|]+\|$/.test(trimmed)) return true;
+  if (/\[[^\]]+\]\s*(?:<-{1,}|-{1,}>|={2,}>|<={2,}).*(?:<-{1,}|-{1,}>|={2,}>|<={2,})\s*\[[^\]]+\]/.test(trimmed)) return true;
+  if (/^(?:\[[^\]]+\]|[\p{L}\p{N}_-]+)(?:\s+(?:<-{2,}|-{2,}>|={2,}>|<={2,})\s+(?:\[[^\]]+\]|[\p{L}\p{N}_ -]{1,30})){2,}$/u.test(trimmed)) return true;
   // Runs of the same sign (||, ~~~~, ___, ###, ===) with few words round them are a drawing too.
   const runs = solid.match(/([|/\\_~=#+^<>*-])\1{2,}|\|[^|\p{L}]*\|/gu) ?? [];
   return runs.join('').length >= solid.length * 0.25;

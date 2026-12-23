@@ -27,6 +27,7 @@ import {
   googleInsert,
   googlePatch,
   graphCalendarList,
+  graphCreateDraft,
   graphCreateEvent,
   graphDeleteEvent,
   graphEvents,
@@ -762,6 +763,57 @@ export class ConnectService {
     const bytes = await graphMailRaw(this.caller('microsoft'), id);
     if (bytes.byteLength > MAX_MAIL_BYTES) throw new Error('That email is over 25 MB, so it wasn’t saved. Save its attachments from Outlook instead.');
     return bytes;
+  }
+
+  /** Creates a Draft only in Outlook (`POST /me/messages` — never sends). Falls back cleanly to copy when
+   *  Microsoft 365 isn't connected or only holds read-only `Mail.Read` access. */
+  async createMailDraft(input: {
+    to?: unknown;
+    subject?: unknown;
+    body?: unknown;
+  }): Promise<{ ok: true; id: string; webLink?: string; words: string } | { ok: false; fallback: 'copy'; words: string }> {
+    await this.load();
+    const subject = typeof input.subject === 'string' ? input.subject.trim().slice(0, 250) : '';
+    const body = typeof input.body === 'string' ? input.body.slice(0, 60_000) : '';
+    const to = Array.isArray(input.to)
+      ? input.to.filter((x): x is string => typeof x === 'string' && x.includes('@')).map((x) => x.trim())
+      : typeof input.to === 'string' && input.to.includes('@')
+        ? input.to.split(/[,;\s]+/).filter((x) => x.includes('@'))
+        : [];
+    if (!subject && !body.trim()) {
+      return { ok: false, fallback: 'copy', words: 'Add a subject or message first.' };
+    }
+    if (!this.connected('microsoft')) {
+      return {
+        ok: false,
+        fallback: 'copy',
+        words: 'Microsoft 365 isn’t connected. Use Copy to paste this email into Outlook.',
+      };
+    }
+    try {
+      const created = await graphCreateDraft(this.caller('microsoft'), { to, subject, body });
+      return {
+        ok: true,
+        id: created.id,
+        ...(created.webLink ? { webLink: created.webLink } : {}),
+        words: 'Saved to your Outlook Drafts folder. Nothing was sent.',
+      };
+    } catch (err) {
+      const status = err instanceof ConnectError ? err.status : 0;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (status === 401 || status === 403 || /access|permission|scope|denied|forbidden|mail\.read/i.test(msg)) {
+        return {
+          ok: false,
+          fallback: 'copy',
+          words: 'Your Microsoft 365 connection has read-only mail access (Mail.Read), so it can’t save drafts yet. Use Copy to paste this email instead.',
+        };
+      }
+      return {
+        ok: false,
+        fallback: 'copy',
+        words: `${msg} Use Copy to paste this email instead.`,
+      };
+    }
   }
 }
 
