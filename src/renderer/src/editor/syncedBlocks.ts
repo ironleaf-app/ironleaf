@@ -10,6 +10,7 @@ import { docs } from '../state/docs';
 import { getState, loadFiles, showError, toast } from '../state/store';
 import { trashPath } from '../state/actions';
 import { insertBlock } from './commands';
+import { notifySyncedBlockUpdated } from './syncedBlockWidget';
 
 /** The selected words made into a synced block, replaced by its reference (with Undo putting them back). */
 export async function makeSyncedBlock(view: EditorView): Promise<void> {
@@ -73,4 +74,30 @@ export async function insertSyncedBlock(view: EditorView): Promise<void> {
   });
   if (!id) return;
   insertBlock(view, syncRefFor(id), undefined, view.state.selection.main.from !== view.state.selection.main.to);
+}
+
+/** Copies the `![[Synced blocks/...]]` embed reference for a synced block path. */
+export async function copySyncedBlockRef(sourcePath: string): Promise<string | null> {
+  if (!isSyncedPath(sourcePath)) return null;
+  const ref = syncRefFor(sourcePath);
+  try {
+    await navigator.clipboard?.writeText(ref);
+    toast(`Copied ${ref}`);
+    return ref;
+  } catch (err) {
+    showError(err);
+    return null;
+  }
+}
+
+/** Saves edited Markdown straight back to a synced block's source file and broadcasts to every open note. */
+export async function saveSyncedBlockSource(sourcePath: string, nextBody: string): Promise<void> {
+  if (!isSyncedPath(sourcePath)) return;
+  const content = makeSyncedFile(sourcePath, nextBody);
+  notifySyncedBlockUpdated(sourcePath, nextBody.replace(/\s+$/, ''));
+  if (docs.text(sourcePath) !== undefined) {
+    await docs.writeThrough(sourcePath, content, 'synced-block-edit', { quietSync: true });
+    return;
+  }
+  await window.nv.notes.write(sourcePath, content);
 }

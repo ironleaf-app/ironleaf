@@ -5,13 +5,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { displayTitle } from '../../../../shared/markdown';
 import { isMeetingNote } from '../../../../shared/meetings';
+import { isBusy, mergeTranscript } from '../../../../shared/recorder';
 import { meetingDayLabel, meetingActionCounts, meetingPhase, readMeeting, type PrepPack } from '../../../../shared/work-meetings';
 import { Icon } from '../../components/Icon';
+import { LiveMeetingCopilot, toggleCopilot, useCopilotBadgeCount, useCopilotOpen } from '../../components/LiveMeetingCopilot';
 import { initials, personHue } from '../../lib/projectLook';
 import { saveNoteFact } from '../../lib/noteFacts';
 import { docs } from '../../state/docs';
 import { showError, toast, useApp } from '../../state/store';
-import { dismissAutoTitle, undoAutoTitle, useAutoTitleUndo } from '../../state/recorder';
+import { dismissAutoTitle, jobFor, undoAutoTitle, useAutoTitleUndo, useRecorder } from '../../state/recorder';
 import { useWork } from '../../state/workModules';
 import { EditorContext, Inline, InlineDate } from '../project/Inline';
 import { RecordScope } from '../../components/RecordScope';
@@ -20,6 +22,7 @@ import { openPersonByName } from '../../state/peek';
 import * as A from '../../state/actions';
 import { calendarName, connectedOf, putOnCalendar, useConnections } from '../../state/connections';
 import '../../styles/people-meetings.css';
+import '../../styles/phase6-copilot.css';
 
 function useNoteText(path: string): string {
   const [text, setText] = useState(() => docs.text(path) ?? '');
@@ -55,6 +58,16 @@ export function MeetingTop({ path, canEdit }: { path: string; canEdit: boolean; 
   const wantPrep = isMeeting && phase === 'before' && (meeting?.people.length ?? 0) > 0;
   const { data: prep, refreshing: prepRefreshing } = useWork<PrepPack>('meetings', 'prep', [path], wantPrep);
   const autoTitle = useAutoTitleUndo(path);
+  const rec = useRecorder();
+  const activeJob = jobFor(rec, path);
+  const isRecordingHere = isBusy(rec.live) && rec.live.note === path;
+  const liveTurnCount = useMemo(
+    () => (activeJob ? mergeTranscript(activeJob.pieces).length : 0),
+    [activeJob],
+  );
+  const showCopilotControls = isRecordingHere || liveTurnCount > 0;
+  const copilotOpen = useCopilotOpen(path);
+  const copilotBadgeCount = useCopilotBadgeCount(path);
   // 4.0: a meeting made in Ironleaf onto the person's Outlook or Google calendar (once on, the same button changes it).
   const calendars = connectedOf(useConnections());
   const editor = useMemo(() => ({ path, canEdit, known: { people: [], tags: [] as string[] }, edit: async () => false }), [path, canEdit]);
@@ -153,6 +166,23 @@ export function MeetingTop({ path, canEdit }: { path: string; canEdit: boolean; 
               </button>
             );
           })}
+        {showCopilotControls && (
+          <button
+            type="button"
+            className={`p6-copilot-toggle${copilotOpen ? ' is-open' : ''}`}
+            aria-pressed={copilotOpen}
+            title="Toggle live meeting copilot"
+            onClick={() => toggleCopilot(path)}
+          >
+            <Icon name="sparkle" size={12} />
+            <span>Live copilot</span>
+            {copilotBadgeCount > 0 && (
+              <span className="p6-copilot-badge" aria-label={`${copilotBadgeCount} spotted`}>
+                {copilotBadgeCount}
+              </span>
+            )}
+          </button>
+        )}
         {phase === 'after' && (counts.total > 0 || meeting.decisions.length > 0 || meeting.questions.length > 0) && canEdit && window.nv?.teamChannels && (
           <button type="button" className="button small mt-top-recap-btn" onClick={postRecap} title="Post decisions and open actions to Team channels">
             <Icon name="hash" size={12} /> Post recap to channel
@@ -222,6 +252,9 @@ export function MeetingTop({ path, canEdit }: { path: string; canEdit: boolean; 
             </span>
           )}
         </div>
+      )}
+      {showCopilotControls && (
+        <LiveMeetingCopilot notePath={path} canEdit={canEdit} noteText={text} attendees={meeting.people} />
       )}
     </section>
   );

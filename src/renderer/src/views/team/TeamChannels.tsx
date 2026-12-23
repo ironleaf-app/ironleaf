@@ -4,7 +4,7 @@
 // pin toggle + Pinned filter, inline edit/delete, 1:1 Direct Messages section, live @Person / [[Note]]
 // composer autocomplete, channel search, live presence dots, and selectable Make-task / Log-decision targets.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 import type { TeamsMemberView } from '../../../../main/teams/view';
 import { memberTone, personInitials } from '../../../../shared/biz-team-helpers';
 import {
@@ -15,12 +15,26 @@ import {
   type TeamChannel,
   type TeamPresenceMember,
 } from '../../../../shared/team-channels';
-import { Icon } from '../../components/Icon';
+import {
+  formatFileSize,
+  getMessageAttachments,
+  isImageMime,
+  MAX_CHANNEL_ATTACHMENT_BYTES,
+  mergeHuddleEvent,
+  type ActiveHuddle,
+  type ChannelAttachmentDownloadResult,
+  type ChannelAttachmentMeta,
+  type HuddleLiveEvent,
+} from '../../../../shared/team-huddles';
+import { fileIcon, Icon } from '../../components/Icon';
+import { pastedPictureName } from '../../lib/attach';
 import { isEnterKey } from '../../lib/enterKey';
 import { openEntity } from '../../state/entityNav';
 import { refreshNotifications } from '../../state/notifications';
 import { showError, toast, useApp } from '../../state/store';
 import '../../styles/phase3-hub.css';
+import '../../styles/phase6-huddles.css';
+import { ChannelHuddleBar, getHuddlesBridge } from './ChannelHuddleBar';
 
 export const CHANNEL_QUICK_REACTIONS = ['👍', '✅', '🔥', '👀', '🎉', '❤️'] as const;
 
@@ -194,6 +208,156 @@ interface AutocompleteOption {
   presence?: 'meeting' | 'away' | 'online' | 'offline';
 }
 
+interface QueuedAttachment {
+  id: string;
+  file: File;
+  name: string;
+  mime: string;
+  sizeBytes: number;
+  isImage: boolean;
+  previewUrl?: string;
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? '').replace(/^data:[^,]*,/, ''));
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read that file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function MessageAttachments({
+  teamId,
+  channelId,
+  attachments,
+  decryptedCache,
+  onDecrypted,
+  onOpenLightbox,
+  onSaveAttachment,
+}: {
+  teamId?: string;
+  channelId: string;
+  attachments: readonly ChannelAttachmentMeta[];
+  decryptedCache: Record<string, ChannelAttachmentDownloadResult>;
+  onDecrypted: (res: ChannelAttachmentDownloadResult) => void;
+  onOpenLightbox: (att: ChannelAttachmentMeta, dataUrl: string) => void;
+  onSaveAttachment: (att: ChannelAttachmentMeta, openAfterSave: boolean) => void;
+}) {
+  const bridge = useMemo(() => getHuddlesBridge(), []);
+  const requestedRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!bridge.downloadAttachment) return;
+    let alive = true;
+    for (const att of attachments) {
+      if (!att.isImage) continue;
+      if (decryptedCache[att.id]?.dataUrl || requestedRef.current.has(att.id)) continue;
+      requestedRef.current.add(att.id);
+      void bridge
+        .downloadAttachment({
+          teamId,
+          channelId,
+          attachmentId: att.id,
+          name: att.name,
+          mime: att.mime,
+          keyEpoch: att.keyEpoch,
+        })
+        .then((res) => {
+          if (alive && res) onDecrypted(res);
+        })
+        .catch(() => {
+          requestedRef.current.delete(att.id);
+        });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [attachments, bridge, channelId, decryptedCache, onDecrypted, teamId]);
+
+  if (attachments.length === 0) return null;
+
+  return (
+    <div className="tc-att-grid" aria-label="Encrypted message attachments">
+      {attachments.map((att) => {
+        const decrypted = decryptedCache[att.id];
+        if (att.isImage) {
+          return (
+            <div key={att.id} className="tc-att-image-card">
+              {decrypted?.dataUrl ? (
+                <button
+                  type="button"
+                  className="tc-att-image-btn"
+                  title={`Zoom ${att.name}`}
+                  aria-label={`View full size image ${att.name}`}
+                  onClick={() => onOpenLightbox(att, decrypted.dataUrl!)}
+                >
+                  <img className="tc-att-image-thumb" src={decrypted.dataUrl} alt={att.name} />
+                </button>
+              ) : (
+                <div className="tc-att-image-placeholder">
+                  <Icon name="lock" size={13} />
+                  <span>Decrypting image...</span>
+                </div>
+              )}
+              <div className="tc-att-image-foot">
+                <span className="tc-att-file-meta">
+                  <span className="tc-queue-name">{att.name}</span>
+                  <span>·</span>
+                  <span>{formatFileSize(att.sizeBytes)}</span>
+                </span>
+                <button
+                  type="button"
+                  className="button small quiet"
+                  title={`Save ${att.name}`}
+                  onClick={() => onSaveAttachment(att, false)}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div key={att.id} className="tc-att-file-card">
+            <span className="tc-att-file-icon" aria-hidden="true">
+              <Icon name={fileIcon(att.name)} size={16} />
+            </span>
+            <div className="tc-att-file-info">
+              <span className="tc-att-file-name" title={att.name}>
+                {att.name}
+              </span>
+              <span className="tc-att-file-meta">
+                <span>{formatFileSize(att.sizeBytes)}</span>
+                <span>·</span>
+                <Icon name="lock" size={10} />
+                <span>Encrypted</span>
+              </span>
+            </div>
+            <div className="tc-att-file-actions">
+              <button
+                type="button"
+                className="button small quiet"
+                onClick={() => onSaveAttachment(att, false)}
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                className="button small"
+                onClick={() => onSaveAttachment(att, true)}
+              >
+                Open
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function TeamChannels({
   teamId,
   members = [],
@@ -208,11 +372,19 @@ export function TeamChannels({
   const notes = useApp((s) => s.notes);
   const canEdit = useApp((s) => s.canEdit);
   const api = window.nv.teamChannels;
+  const huddleBridge = useMemo(() => getHuddlesBridge(), []);
 
   const [channels, setChannels] = useState<TeamChannel[]>([]);
   const [selectedId, setSelectedId] = useState<string>(initialChannelId || 'general');
   const [messages, setMessages] = useState<ChannelMessage[]>([]);
   const [presence, setPresence] = useState<TeamPresenceMember[]>([]);
+  const [huddles, setHuddles] = useState<ActiveHuddle[]>([]);
+  const [joinedHuddleChannelId, setJoinedHuddleChannelId] = useState<string | null>(null);
+  const [huddleJoinTrigger, setHuddleJoinTrigger] = useState<{ channelId: string; nonce: number } | null>(null);
+  const [queuedFiles, setQueuedFiles] = useState<QueuedAttachment[]>([]);
+  const [dragOver, setDragOver] = useState(false);
+  const [decryptedCache, setDecryptedCache] = useState<Record<string, ChannelAttachmentDownloadResult>>({});
+  const [lightbox, setLightbox] = useState<{ att: ChannelAttachmentMeta; dataUrl: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState('');
@@ -250,8 +422,13 @@ export function TeamChannels({
   const [acIndex, setAcIndex] = useState(0);
 
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepthRef = useRef(0);
+  const queuedRef = useRef<QueuedAttachment[]>([]);
   const streamEndRef = useRef<HTMLDivElement | null>(null);
-  const meAccountId = useMemo(() => members.find((m) => m.me)?.accountId ?? null, [members]);
+  const meMember = useMemo(() => members.find((m) => m.me) ?? null, [members]);
+  const meAccountId = meMember?.accountId ?? null;
+  const meDisplayName = meMember?.name || meMember?.email || 'You';
 
   const presenceLookup = useMemo(() => {
     const byId = new Map<string, TeamPresenceMember>();
@@ -540,6 +717,67 @@ export function TeamChannels({
     };
   }, [api, teamId]);
 
+  // Load and subscribe to live Encrypted Channel Huddles across the team.
+  useEffect(() => {
+    let alive = true;
+    const effectiveTeam = teamId || 'local';
+    if (huddleBridge.listHuddles) {
+      void huddleBridge
+        .listHuddles(teamId)
+        .then((list) => {
+          if (alive && Array.isArray(list)) setHuddles(list);
+        })
+        .catch(() => undefined);
+    }
+    const off = huddleBridge.onHuddleEvent?.((ev) => {
+      if (effectiveTeam !== 'local' && ev.teamId !== effectiveTeam && ev.teamId !== 'local') return;
+      setHuddles((prev) => mergeHuddleEvent(prev, ev));
+    });
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, [huddleBridge, teamId]);
+
+  // Revoke queued file preview URLs on unmount.
+  useEffect(() => {
+    queuedRef.current = queuedFiles;
+  }, [queuedFiles]);
+
+  useEffect(() => {
+    return () => {
+      for (const item of queuedRef.current) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+    };
+  }, []);
+
+  // Close image lightbox on Escape.
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightbox(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightbox]);
+
+  const handleLocalHuddleEvent = useCallback((ev: HuddleLiveEvent) => {
+    setHuddles((prev) => mergeHuddleEvent(prev, ev));
+  }, []);
+
+  const handleDecrypted = useCallback((res: ChannelAttachmentDownloadResult) => {
+    setDecryptedCache((prev) => ({ ...prev, [res.attachmentId]: res }));
+  }, []);
+
+  const huddlesByChannel = useMemo(() => {
+    const map = new Map<string, ActiveHuddle>();
+    for (const h of huddles) {
+      if (h.participants.length > 0) map.set(h.channelId, h);
+    }
+    return map;
+  }, [huddles]);
+
   const publicChannels = useMemo(() => channels.filter((c) => !isDmChannel(c)), [channels]);
   const dmChannels = useMemo(() => channels.filter((c) => isDmChannel(c)), [channels]);
 
@@ -624,19 +862,196 @@ export function TeamChannels({
     });
   };
 
+  const enqueueFiles = useCallback((rawFiles: FileList | File[]) => {
+    const incoming = Array.from(rawFiles);
+    if (incoming.length === 0) return;
+    const accepted: QueuedAttachment[] = [];
+    for (const file of incoming) {
+      if (file.size === 0) {
+        toast(`Skipped empty file ${file.name || 'attachment'}.`);
+        continue;
+      }
+      if (file.size > MAX_CHANNEL_ATTACHMENT_BYTES) {
+        toast(`${file.name || 'That file'} is larger than 25 MB.`);
+        continue;
+      }
+      const mime = file.type || 'application/octet-stream';
+      const isPastedGeneric = !file.name || file.name === 'image.png' || file.name === 'blob';
+      const name = isPastedGeneric && mime.startsWith('image/')
+        ? pastedPictureName(mime.split('/')[1]?.replace('jpeg', 'jpg') || 'png')
+        : file.name || 'attachment';
+      const image = isImageMime(mime, name);
+      const previewUrl = image ? URL.createObjectURL(file) : undefined;
+      accepted.push({
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        name,
+        mime,
+        sizeBytes: file.size,
+        isImage: image,
+        ...(previewUrl ? { previewUrl } : {}),
+      });
+    }
+    if (accepted.length > 0) {
+      setQueuedFiles((prev) => [...prev, ...accepted]);
+    }
+  }, []);
+
+  const removeQueuedFile = useCallback((id: string) => {
+    setQueuedFiles((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
+  }, []);
+
+  const handleSaveAttachment = useCallback(
+    async (att: ChannelAttachmentMeta, openAfterSave: boolean) => {
+      if (!activeChannel) return;
+      try {
+        if (huddleBridge.saveAttachment) {
+          const res = await huddleBridge.saveAttachment({
+            teamId,
+            channelId: activeChannel.id,
+            attachmentId: att.id,
+            name: att.name,
+            mime: att.mime,
+            keyEpoch: att.keyEpoch,
+            openAfterSave,
+          });
+          if (!res.savedPath) return;
+          toast(
+            res.opened
+              ? `Opened ${att.name}.`
+              : `Saved ${att.name} to ${res.relativePath || res.savedPath}.`,
+          );
+          return;
+        }
+        const cached = decryptedCache[att.id];
+        if (cached?.dataUrl) {
+          const a = document.createElement('a');
+          a.href = cached.dataUrl;
+          a.download = att.name;
+          a.click();
+          toast(`Downloaded ${att.name}.`);
+          return;
+        }
+        toast('Encrypted attachment storage is not available right now.');
+      } catch (err) {
+        showError(err);
+      }
+    },
+    [activeChannel, decryptedCache, huddleBridge, teamId],
+  );
+
+  const handleMainDragEnter = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (!canEdit || !e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setDragOver(true);
+  }, [canEdit]);
+
+  const handleMainDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (!canEdit || !e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  }, [canEdit]);
+
+  const handleMainDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (!canEdit || !e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragOver(false);
+  }, [canEdit]);
+
+  const handleMainDrop = useCallback(
+    (e: DragEvent<HTMLDivElement>) => {
+      if (!canEdit) return;
+      e.preventDefault();
+      dragDepthRef.current = 0;
+      setDragOver(false);
+      if (e.dataTransfer?.files?.length) {
+        enqueueFiles(e.dataTransfer.files);
+      }
+    },
+    [canEdit, enqueueFiles],
+  );
+
+  const handleComposerPaste = useCallback(
+    (e: ClipboardEvent<HTMLTextAreaElement>) => {
+      if (!canEdit) return;
+      const files: File[] = [];
+      if (e.clipboardData?.files?.length) {
+        files.push(...Array.from(e.clipboardData.files));
+      } else if (e.clipboardData?.items?.length) {
+        for (const item of Array.from(e.clipboardData.items)) {
+          if (item.kind === 'file') {
+            const f = item.getAsFile();
+            if (f) files.push(f);
+          }
+        }
+      }
+      if (files.length > 0) {
+        e.preventDefault();
+        enqueueFiles(files);
+      }
+    },
+    [canEdit, enqueueFiles],
+  );
+
   const handleSend = async (parentId?: string) => {
     const text = (parentId ? threadDraft : draft).trim();
-    if (!text || !activeChannel || sending) return;
+    const filesToSend = parentId ? [] : queuedFiles;
+    if ((!text && filesToSend.length === 0) || !activeChannel || sending) return;
     setSending(true);
     try {
-      const sent = await api.send({
+      const uploadedAttachments: ChannelAttachmentMeta[] = [];
+      for (const item of filesToSend) {
+        if (!huddleBridge.uploadAttachment) {
+          throw new Error('Encrypted file uploads are not wired yet.');
+        }
+        const bytesBase64 = await fileToBase64(item.file);
+        const uploaded = await huddleBridge.uploadAttachment({
+          teamId,
+          channelId: activeChannel.id,
+          fileName: item.name,
+          mime: item.mime,
+          bytesBase64,
+        });
+        uploadedAttachments.push(uploaded);
+        if (uploaded.isImage) {
+          setDecryptedCache((prev) => ({
+            ...prev,
+            [uploaded.id]: {
+              attachmentId: uploaded.id,
+              name: uploaded.name,
+              mime: uploaded.mime,
+              sizeBytes: uploaded.sizeBytes,
+              sha256: uploaded.sha256,
+              bytesBase64,
+              dataUrl: `data:${uploaded.mime === 'image/jpg' ? 'image/jpeg' : uploaded.mime};base64,${bytesBase64}`,
+            },
+          }));
+        }
+      }
+
+      const sendPayload: Parameters<typeof api.send>[0] & { attachments?: ChannelAttachmentMeta[] } = {
         teamId,
         channelId: activeChannel.id,
         body: text,
         parentId: parentId ?? null,
-      });
-      if (parentId) setThreadDraft('');
-      else setDraft('');
+        ...(uploadedAttachments.length > 0 ? { attachments: uploadedAttachments } : {}),
+      };
+      const sent = await api.send(sendPayload);
+      if (parentId) {
+        setThreadDraft('');
+      } else {
+        setDraft('');
+        for (const item of filesToSend) {
+          if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+        }
+        setQueuedFiles([]);
+      }
       setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
       if (!parentId) {
         requestAnimationFrame(() => streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
@@ -805,6 +1220,7 @@ export function TeamChannels({
         <ul className="tc-channel-list">
           {publicChannels.map((ch) => {
             const active = activeChannel?.id === ch.id;
+            const liveHuddle = huddlesByChannel.get(ch.id);
             return (
               <li key={ch.id}>
                 <button
@@ -815,6 +1231,16 @@ export function TeamChannels({
                 >
                   <Icon name="hash" size={14} />
                   <span className="tc-channel-name">{ch.slug || ch.name}</span>
+                  {liveHuddle && (
+                    <span
+                      className="tc-channel-huddle-badge"
+                      title={`Live huddle: ${liveHuddle.participants.length} active`}
+                    >
+                      <span className="tc-huddle-live-dot" aria-hidden="true" />
+                      <Icon name="audio" size={11} />
+                      <span>{liveHuddle.participants.length}</span>
+                    </span>
+                  )}
                   {ch.encrypted && (
                     <span className="tc-channel-lock" title="End-to-end encrypted">
                       <Icon name="lock" size={11} />
@@ -898,6 +1324,7 @@ export function TeamChannels({
                 const contactName = dmDisplayName(ch);
                 const p = presenceForPerson(null, contactName);
                 const st = presenceState(p);
+                const liveHuddle = huddlesByChannel.get(ch.id);
                 return (
                   <li key={ch.id}>
                     <button
@@ -908,6 +1335,16 @@ export function TeamChannels({
                     >
                       <span className={`tc-presence-dot is-${st}`} title={presenceLabel(p)} aria-hidden="true" />
                       <span className="tc-channel-name">{contactName}</span>
+                      {liveHuddle && (
+                        <span
+                          className="tc-channel-huddle-badge"
+                          title={`Live huddle: ${liveHuddle.participants.length} active`}
+                        >
+                          <span className="tc-huddle-live-dot" aria-hidden="true" />
+                          <Icon name="audio" size={11} />
+                          <span>{liveHuddle.participants.length}</span>
+                        </span>
+                      )}
                       {ch.encrypted && (
                         <span className="tc-channel-lock" title="End-to-end encrypted">
                           <Icon name="lock" size={11} />
@@ -947,7 +1384,27 @@ export function TeamChannels({
         )}
       </aside>
 
-      <div className="tc-main">
+      <div
+        className="tc-main"
+        onDragEnter={handleMainDragEnter}
+        onDragOver={handleMainDragOver}
+        onDragLeave={handleMainDragLeave}
+        onDrop={handleMainDrop}
+      >
+        {dragOver && (
+          <div className="tc-drop-overlay" aria-live="polite">
+            <div className="tc-drop-card">
+              <Icon name="lock" size={20} />
+              <strong>
+                {activeChannel && isDmChannel(activeChannel)
+                  ? `Drop to encrypt and share with ${dmDisplayName(activeChannel)}`
+                  : `Drop to encrypt and share in #${activeChannel?.slug || 'general'}`}
+              </strong>
+              <span>Files are encrypted on this device before upload.</span>
+            </div>
+          </div>
+        )}
+
         <header className="tc-head">
           <div className="tc-head-copy">
             <h3>
@@ -970,6 +1427,31 @@ export function TeamChannels({
           </div>
 
           <div className="tc-head-tools">
+            {activeChannel && joinedHuddleChannelId !== activeChannel.id && (
+              <button
+                type="button"
+                className={`tc-huddle-trigger${huddlesByChannel.has(activeChannel.id) ? ' is-live' : ''}`}
+                onClick={() =>
+                  setHuddleJoinTrigger((prev) => ({
+                    channelId: activeChannel.id,
+                    nonce: (prev?.nonce ?? 0) + 1,
+                  }))
+                }
+              >
+                {huddlesByChannel.has(activeChannel.id) ? (
+                  <>
+                    <span className="tc-huddle-live-dot" aria-hidden="true" />
+                    <span>Join huddle</span>
+                  </>
+                ) : (
+                  <>
+                    <Icon name="audio" size={13} />
+                    <span>Start huddle</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <div className="tc-search-wrap">
               <Icon name="search" size={13} />
               <input
@@ -1012,6 +1494,19 @@ export function TeamChannels({
             )}
           </div>
         </header>
+
+        <ChannelHuddleBar
+          teamId={teamId}
+          activeChannel={activeChannel}
+          channels={channels}
+          huddles={huddles}
+          members={members}
+          meAccountId={meAccountId ?? 'local-user'}
+          meName={meDisplayName}
+          joinTrigger={huddleJoinTrigger}
+          onJoinedChannelChange={setJoinedHuddleChannelId}
+          onLocalHuddleEvent={handleLocalHuddleEvent}
+        />
 
         <div className="tc-stream" role="log" aria-label="Channel messages">
           {loading ? (
@@ -1208,7 +1703,20 @@ export function TeamChannels({
                         </div>
                       </form>
                     ) : (
-                      <MessageBody body={msg.body} />
+                      <>
+                        {msg.body && <MessageBody body={msg.body} />}
+                        {activeChannel && getMessageAttachments(msg).length > 0 && (
+                          <MessageAttachments
+                            teamId={teamId}
+                            channelId={activeChannel.id}
+                            attachments={getMessageAttachments(msg)}
+                            decryptedCache={decryptedCache}
+                            onDecrypted={handleDecrypted}
+                            onOpenLightbox={(att, dataUrl) => setLightbox({ att, dataUrl })}
+                            onSaveAttachment={(att, openAfterSave) => void handleSaveAttachment(att, openAfterSave)}
+                          />
+                        )}
+                      </>
                     )}
                     {(reactionEntries.length > 0 || replyTotal > 0) && (
                       <div className="tc-msg-footer">
@@ -1305,6 +1813,35 @@ export function TeamChannels({
         )}
 
         <div className="tc-composer-wrap">
+          {queuedFiles.length > 0 && (
+            <div className="tc-queue-strip" aria-label="Files queued to encrypt and share">
+              {queuedFiles.map((item) => (
+                <div key={item.id} className="tc-queue-chip">
+                  {item.previewUrl ? (
+                    <img className="tc-queue-thumb" src={item.previewUrl} alt="" />
+                  ) : (
+                    <Icon name={fileIcon(item.name)} size={15} />
+                  )}
+                  <div className="tc-queue-meta">
+                    <span className="tc-queue-name" title={item.name}>
+                      {item.name}
+                    </span>
+                    <span className="tc-queue-size">{formatFileSize(item.sizeBytes)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="tc-queue-remove"
+                    title={`Remove ${item.name}`}
+                    aria-label={`Remove ${item.name}`}
+                    onClick={() => removeQueuedFile(item.id)}
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           {acTrigger && acOptions.length > 0 && (
             <div className="tc-autocomplete" role="listbox" aria-label={acTrigger.kind === 'mention' ? 'Mention a person' : 'Link a note'}>
               <div className="tc-autocomplete-head">
@@ -1342,14 +1879,36 @@ export function TeamChannels({
               void handleSend();
             }}
           >
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="tc-hidden-file-input"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={(e) => {
+                if (e.target.files?.length) enqueueFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              className="iconbtn tc-attach-btn"
+              title="Attach file"
+              aria-label="Attach file"
+              disabled={!canEdit || sending}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Icon name="paperclip" size={15} />
+            </button>
             <textarea
               ref={composerRef}
               className="input tc-composer-input"
               rows={2}
               placeholder={
                 activeChannel && isDmChannel(activeChannel)
-                  ? `Message ${dmDisplayName(activeChannel)} (type @ or [[ to link)`
-                  : `Message #${activeChannel?.slug || 'general'} (type @ or [[ to link)`
+                  ? `Message ${dmDisplayName(activeChannel)} (type @ or [[ to link, or drop files)`
+                  : `Message #${activeChannel?.slug || 'general'} (type @ or [[ to link, or drop files)`
               }
               aria-label={
                 activeChannel && isDmChannel(activeChannel)
@@ -1358,6 +1917,7 @@ export function TeamChannels({
               }
               value={draft}
               disabled={!canEdit || sending}
+              onPaste={handleComposerPaste}
               onChange={(e) => {
                 const next = e.target.value;
                 setDraft(next);
@@ -1399,7 +1959,7 @@ export function TeamChannels({
             <button
               type="submit"
               className="button primary tc-send-btn"
-              disabled={!canEdit || sending || !draft.trim()}
+              disabled={!canEdit || sending || (!draft.trim() && queuedFiles.length === 0)}
             >
               <Icon name="send" size={14} />
               <span>Send</span>
@@ -1427,7 +1987,18 @@ export function TeamChannels({
                 <strong className="tc-msg-author">{activeThreadRoot.authorName}</strong>
                 <span className="tc-msg-time">{formatMessageTime(activeThreadRoot.createdAt)}</span>
               </div>
-              <MessageBody body={activeThreadRoot.body} />
+              {activeThreadRoot.body && <MessageBody body={activeThreadRoot.body} />}
+              {activeChannel && getMessageAttachments(activeThreadRoot).length > 0 && (
+                <MessageAttachments
+                  teamId={teamId}
+                  channelId={activeChannel.id}
+                  attachments={getMessageAttachments(activeThreadRoot)}
+                  decryptedCache={decryptedCache}
+                  onDecrypted={handleDecrypted}
+                  onOpenLightbox={(att, dataUrl) => setLightbox({ att, dataUrl })}
+                  onSaveAttachment={(att, openAfterSave) => void handleSaveAttachment(att, openAfterSave)}
+                />
+              )}
             </div>
             {activeThreadReplies.map((reply) => (
               <div key={reply.id} className="tc-thread-reply">
@@ -1435,7 +2006,18 @@ export function TeamChannels({
                   <strong className="tc-msg-author">{reply.authorName}</strong>
                   <span className="tc-msg-time">{formatMessageTime(reply.createdAt)}</span>
                 </div>
-                <MessageBody body={reply.body} />
+                {reply.body && <MessageBody body={reply.body} />}
+                {activeChannel && getMessageAttachments(reply).length > 0 && (
+                  <MessageAttachments
+                    teamId={teamId}
+                    channelId={activeChannel.id}
+                    attachments={getMessageAttachments(reply)}
+                    decryptedCache={decryptedCache}
+                    onDecrypted={handleDecrypted}
+                    onOpenLightbox={(att, dataUrl) => setLightbox({ att, dataUrl })}
+                    onSaveAttachment={(att, openAfterSave) => void handleSaveAttachment(att, openAfterSave)}
+                  />
+                )}
               </div>
             ))}
           </div>
@@ -1470,6 +2052,43 @@ export function TeamChannels({
             </button>
           </form>
         </aside>
+      )}
+
+      {lightbox && (
+        <div className="tc-lightbox" role="dialog" aria-modal="true" aria-label={lightbox.att.name}>
+          <button
+            type="button"
+            className="tc-lightbox-scrim"
+            aria-label="Close image preview"
+            onClick={() => setLightbox(null)}
+          />
+          <div className="tc-lightbox-dialog">
+            <div className="tc-lightbox-head">
+              <div className="tc-lightbox-title">
+                <strong>{lightbox.att.name}</strong>
+                <span>{formatFileSize(lightbox.att.sizeBytes)} · Encrypted image</span>
+              </div>
+              <div className="tc-lightbox-actions">
+                <button
+                  type="button"
+                  className="button small"
+                  onClick={() => void handleSaveAttachment(lightbox.att, false)}
+                >
+                  Save copy
+                </button>
+                <button
+                  type="button"
+                  className="iconbtn"
+                  aria-label="Close image preview"
+                  onClick={() => setLightbox(null)}
+                >
+                  <Icon name="close" size={15} />
+                </button>
+              </div>
+            </div>
+            <img className="tc-lightbox-img" src={lightbox.dataUrl} alt={lightbox.att.name} />
+          </div>
+        </div>
       )}
     </section>
   );

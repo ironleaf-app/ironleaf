@@ -371,7 +371,7 @@ test('the main side: each piece written down by the host app (stubbed), refusals
       },
     },
   });
-  assert.deepEqual(r.status(), { transcribe: true, systemAudio: false, pieceSeconds: 20 });
+  assert.deepEqual(r.status(), { transcribe: true, systemAudio: false, pieceSeconds: M.LIVE_CHUNK_SECONDS });
   assert.deepEqual(await handlers['recorder:transcribe'](wav(), 'audio/wav'), { text: 'Morning all.', segments: [{ start: 0, text: 'Morning all.' }, { start: 3.2, text: 'Shall we?', speaker: 'A' }] });
   assert.equal(got[0].mime, 'audio/wav');
   // A refused key maps to plain words with what to do, and its kind (5 Nov 2026, s2-recorder-survives).

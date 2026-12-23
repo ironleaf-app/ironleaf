@@ -12,7 +12,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, copyFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trimOrtCommon, trimOrtDist } from './ort-ship.mjs';
@@ -281,6 +281,81 @@ async function packageLinux() {
  *      are stamped in pure JavaScript by tools/release-after-pack.cjs, and the one step that would want Wine,
  *      writing the uninstaller, by tools/release-uninstaller.cjs;
  *  (3) a portable zip of the unpacked app, when no installer could be built. latest.json says so (kind). */
+/** Opt-in Enterprise Windows Authenticode signing (Azure Trusted Signing or EV/OV PFX).
+ *  Returns `'azure' | 'pfx' | null`. Always returns `null` for `--version` / `--test-identity` test builds
+ *  and when signing env vars are unset so unsigned community builds keep working identically. */
+function windowsSigningMode() {
+  if (testBuild) return null;
+  if (
+    (process.env.AZURE_SIGNING_ENDPOINT ?? '').trim() &&
+    (process.env.AZURE_SIGNING_ACCOUNT ?? '').trim() &&
+    (process.env.AZURE_SIGNING_CERT_PROFILE ?? '').trim()
+  ) {
+    return 'azure';
+  }
+  if ((process.env.WIN_CSC_LINK ?? '').trim()) return 'pfx';
+  return null;
+}
+
+/** Signs a Windows `.exe` (app binary or NSIS installer) on Windows hosts when enterprise signing is configured. */
+async function signWindowsBinary(targetExe) {
+  const mode = windowsSigningMode();
+  if (!mode || process.platform !== 'win32' || !existsSync(targetExe)) return false;
+  const timestampUrl = process.env.AZURE_SIGNING_TIMESTAMP_URL || 'http://timestamp.acs.microsoft.com';
+  const signtool = (process.env.WINDOWS_SIGNTOOL ?? 'signtool.exe').trim();
+
+  if (mode === 'azure') {
+    const metadataPath = path.join(tmpdir(), `ironleaf-acs-${process.pid}-${Date.now()}.json`);
+    const meta = {
+      Endpoint: process.env.AZURE_SIGNING_ENDPOINT.trim(),
+      CodeSigningAccountName: process.env.AZURE_SIGNING_ACCOUNT.trim(),
+      CertificateProfileName: process.env.AZURE_SIGNING_CERT_PROFILE.trim(),
+      ...(process.env.AZURE_SIGNING_CORRELATION_ID ? { CorrelationId: process.env.AZURE_SIGNING_CORRELATION_ID } : {}),
+    };
+    writeFileSync(metadataPath, JSON.stringify(meta, null, 2), 'utf8');
+    try {
+      const dlib = (process.env.AZURE_SIGNING_DLIB ?? '').trim();
+      const r = dlib && existsSync(dlib)
+        ? await runQuiet(signtool, ['sign', '/v', '/fd', 'SHA256', '/tr', timestampUrl, '/td', 'SHA256', '/dlib', dlib, '/dmdf', metadataPath, targetExe])
+        : await runQuiet(process.env.AZURE_SIGNING_PWSH || 'powershell', [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            'Invoke-TrustedSigning -Endpoint $env:AZURE_SIGNING_ENDPOINT -CodeSigningAccountName $env:AZURE_SIGNING_ACCOUNT -CertificateProfileName $env:AZURE_SIGNING_CERT_PROFILE -Files $args[0] -FileDigest SHA256 -TimestampRfc3161 $args[1] -TimestampDigest SHA256',
+            '--',
+            targetExe,
+            timestampUrl,
+          ]);
+      if (!r.ok) fail(`Azure Trusted Signing failed for ${path.basename(targetExe)}:\n${r.out.trim().split('\n').slice(-20).join('\n')}`);
+      console.log(`release: signed ${path.basename(targetExe)} with Microsoft Azure Trusted Signing.`);
+      return true;
+    } finally {
+      rmSync(metadataPath, { force: true });
+    }
+  }
+
+  const pfxLink = process.env.WIN_CSC_LINK.trim();
+  const pfxPassword = process.env.WIN_CSC_KEY_PASSWORD ?? '';
+  let pfxPath = pfxLink;
+  let tempPfx = false;
+  if (!existsSync(pfxLink)) {
+    pfxPath = path.join(tmpdir(), `ironleaf-csc-${process.pid}-${Date.now()}.pfx`);
+    writeFileSync(pfxPath, Buffer.from(pfxLink, 'base64'));
+    tempPfx = true;
+  }
+  try {
+    const args = ['sign', '/fd', 'SHA256', '/tr', timestampUrl, '/td', 'SHA256', '/f', pfxPath];
+    if (pfxPassword) args.push('/p', pfxPassword);
+    args.push(targetExe);
+    const r = await runQuiet(signtool, args);
+    if (!r.ok) fail(`PFX code signing failed for ${path.basename(targetExe)}:\n${r.out.trim().split('\n').slice(-20).join('\n')}`);
+    console.log(`release: signed ${path.basename(targetExe)} with EV/OV PFX certificate.`);
+    return true;
+  } finally {
+    if (tempPfx) rmSync(pfxPath, { force: true });
+  }
+}
+
 async function packageWindows() {
   const started = Date.now();
   const config = builderConfig('win');
@@ -294,7 +369,13 @@ async function packageWindows() {
     console.error(`release: the Windows builder ${host} did not finish (${remote.words}); building the installer here instead.`);
   }
   const local = await runQuiet(process.execPath, [builderCli, '--projectDir', stageDir, '--config', config, '--win', 'nsis', '--x64', '--publish', 'never'], { env: builderEnv(wineStandIn()) });
-  if (local.ok && existsSync(built)) return { ok: true, ms: Date.now() - started, kind: 'nsis', built };
+  if (local.ok && existsSync(built)) {
+    const unpackedExe = path.join(workDir, 'win', 'win-unpacked', 'Ironleaf.exe');
+    await signWindowsBinary(unpackedExe);
+    const signedInstaller = await signWindowsBinary(built);
+    const signNote = signedInstaller ? `, signed (${windowsSigningMode()})` : '';
+    return { ok: true, ms: Date.now() - started, kind: `nsis${signNote}`, built };
+  }
   console.error('release: the Windows installer did not build on this machine:\n' + local.out.trim().split('\n').slice(-25).join('\n'));
   // The portable zip: the unpacked app (win-unpacked) zipped. No installer, no Start menu entry, no in-place upgrade.
   const unpacked = path.join(workDir, 'win', 'win-unpacked');
@@ -367,6 +448,17 @@ async function remoteWindowsBuild(host, configFile, back) {
       'popd',
       ':build',
       `node "%NV_BUILDTOOLS%\\node_modules\\electron-builder\\out\\cli\\cli.js" --projectDir "${there('app')}" --config "${there('builder.json')}" --win nsis --x64 --publish never`,
+      'if errorlevel 1 exit /b %errorlevel%',
+      // Opt-in enterprise signing on the Windows build host when Azure Trusted Signing or EV/OV PFX env vars are set there.
+      ...(windowsSigningMode() === 'azure'
+        ? [
+            `set "AZURE_SIGNING_ENDPOINT=${process.env.AZURE_SIGNING_ENDPOINT}"`,
+            `set "AZURE_SIGNING_ACCOUNT=${process.env.AZURE_SIGNING_ACCOUNT}"`,
+            `set "AZURE_SIGNING_CERT_PROFILE=${process.env.AZURE_SIGNING_CERT_PROFILE}"`,
+            `set "AZURE_SIGNING_TIMESTAMP_URL=${process.env.AZURE_SIGNING_TIMESTAMP_URL || 'http://timestamp.acs.microsoft.com'}"`,
+            `powershell -NoProfile -NonInteractive -Command "Invoke-TrustedSigning -Endpoint $env:AZURE_SIGNING_ENDPOINT -CodeSigningAccountName $env:AZURE_SIGNING_ACCOUNT -CertificateProfileName $env:AZURE_SIGNING_CERT_PROFILE -Files @('${there('out', 'win-unpacked', 'Ironleaf.exe')}','${there('out', NAMES.windows.versioned)}') -FileDigest SHA256 -TimestampRfc3161 $env:AZURE_SIGNING_TIMESTAMP_URL -TimestampDigest SHA256"`,
+          ]
+        : []),
       'exit /b %errorlevel%',
       '',
     ].join('\r\n'),

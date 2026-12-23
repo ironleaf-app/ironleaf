@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
-  Free notes, tasks, projects and meetings for Windows and Linux. Version 5.1.1, open source, every update free.
+  Free notes, tasks, projects and meetings for Windows and Linux. Version 5.2.0, open source, every update free.
 </p>
 
 <p align="center">

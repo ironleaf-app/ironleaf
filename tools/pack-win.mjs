@@ -5,6 +5,7 @@
 // folder.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MEANING_MODEL_DIR, RERANK_MODEL_DIR, SPEAKER_MODEL_DIR, trimOrtCommon, trimOrtDist } from './ort-ship.mjs';
@@ -82,4 +83,78 @@ const ort = trimOrtDist(path.join(app, 'node_modules', 'onnxruntime-web', 'dist'
 // The scan reader (3.1, row #6): its three LSTM builds and Node sources only (tools/tesseract-ship.mjs).
 if (existsSync(path.join(app, 'node_modules', 'tesseract.js'))) trimTesseract(path.join(app, 'node_modules'));
 trimOrtCommon(path.join(app, 'node_modules', 'onnxruntime-common'));
+
+// Opt-in Enterprise Windows Authenticode signing (Azure Trusted Signing or EV/OV PFX).
+// No-op when signing environment variables are unset, so unsigned community builds work identically.
+function signWindowsExeIfConfigured(targetExe) {
+  const timestampUrl = process.env.AZURE_SIGNING_TIMESTAMP_URL || 'http://timestamp.acs.microsoft.com';
+  const azureEndpoint = (process.env.AZURE_SIGNING_ENDPOINT ?? '').trim();
+  const azureAccount = (process.env.AZURE_SIGNING_ACCOUNT ?? '').trim();
+  const azureProfile = (process.env.AZURE_SIGNING_CERT_PROFILE ?? '').trim();
+  const pfxLink = (process.env.WIN_CSC_LINK ?? '').trim();
+
+  if (azureEndpoint && azureAccount && azureProfile) {
+    const metadataPath = path.join(tmpdir(), `ironleaf-acs-${process.pid}.json`);
+    const meta = {
+      Endpoint: azureEndpoint,
+      CodeSigningAccountName: azureAccount,
+      CertificateProfileName: azureProfile,
+      ...(process.env.AZURE_SIGNING_CORRELATION_ID ? { CorrelationId: process.env.AZURE_SIGNING_CORRELATION_ID } : {}),
+    };
+    writeFileSync(metadataPath, JSON.stringify(meta, null, 2), 'utf8');
+    try {
+      const dlib = (process.env.AZURE_SIGNING_DLIB ?? '').trim();
+      const signtool = (process.env.WINDOWS_SIGNTOOL ?? 'signtool.exe').trim();
+      if (dlib && existsSync(dlib)) {
+        execFileSync(
+          signtool,
+          ['sign', '/v', '/fd', 'SHA256', '/tr', timestampUrl, '/td', 'SHA256', '/dlib', dlib, '/dmdf', metadataPath, targetExe],
+          { stdio: 'inherit' },
+        );
+      } else {
+        const ps = process.env.AZURE_SIGNING_PWSH || 'powershell';
+        execFileSync(
+          ps,
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            'Invoke-TrustedSigning -Endpoint $env:AZURE_SIGNING_ENDPOINT -CodeSigningAccountName $env:AZURE_SIGNING_ACCOUNT -CertificateProfileName $env:AZURE_SIGNING_CERT_PROFILE -Files $args[0] -FileDigest SHA256 -TimestampRfc3161 $args[1] -TimestampDigest SHA256',
+            '--',
+            targetExe,
+            timestampUrl,
+          ],
+          { stdio: 'inherit' },
+        );
+      }
+      console.log(`pack-win: signed ${path.basename(targetExe)} with Microsoft Azure Trusted Signing.`);
+    } finally {
+      rmSync(metadataPath, { force: true });
+    }
+    return;
+  }
+
+  if (pfxLink) {
+    const signtool = (process.env.WINDOWS_SIGNTOOL ?? 'signtool.exe').trim();
+    const pfxPassword = process.env.WIN_CSC_KEY_PASSWORD ?? '';
+    let pfxPath = pfxLink;
+    let tempPfx = false;
+    if (!existsSync(pfxLink)) {
+      pfxPath = path.join(tmpdir(), `ironleaf-csc-${process.pid}.pfx`);
+      writeFileSync(pfxPath, Buffer.from(pfxLink, 'base64'));
+      tempPfx = true;
+    }
+    try {
+      const args = ['sign', '/fd', 'SHA256', '/tr', timestampUrl, '/td', 'SHA256', '/f', pfxPath];
+      if (pfxPassword) args.push('/p', pfxPassword);
+      args.push(targetExe);
+      execFileSync(signtool, args, { stdio: 'inherit' });
+      console.log(`pack-win: signed ${path.basename(targetExe)} with EV/OV PFX certificate.`);
+    } finally {
+      if (tempPfx) rmSync(pfxPath, { force: true });
+    }
+  }
+}
+
+signWindowsExeIfConfigured(path.join(out, 'Ironleaf.exe'));
 console.log(`pack-win: dist/Ironleaf (${copied} packages, ${Math.round(size(out) / 1048576)} MB; meaning runner: ${ort.kept.join(', ')}; meaning: ${MEANING_MODEL_DIR}, ${RERANK_MODEL_DIR})`);

@@ -6,6 +6,15 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 5.2.0 — 2026-12-23
+
+- Encrypted Team Channel Huddles and file sharing: start a 1-click peer-to-peer encrypted voice and screen-share Huddle inside any Team Channel, with live speaking indicators, automatic Markdown meeting notes saved to the team space on leave, and drag-and-drop or clipboard-pasted end-to-end encrypted images and files.
+- Real-time word-by-word live captions and Live Meeting Copilot: fast 3.5-second streaming captions with speaker labels during meetings, plus a calm collapsible Copilot drawer that surfaces spotted decisions, actions, open questions and relevant vault notes in real time with one-click Add to note.
+- Visual editable multi-column layouts and live inline synced blocks: side-by-side 2-to-4 column page layouts with draggable column-ratio dividers and inline-editable synced blocks showing live note usage counts while staying 100% plain Markdown on disk.
+- Freehand stylus ink inside any note and floating desktop Sticky Notes: draw with tapered pressure ink, highlighter, eraser, palm rejection and Ink-to-Markdown directly inline inside embedded note sketches, and pin any Sticky Note as a compact always-on-top coloured desktop window.
+- One-click workspace migrators and curated Plugin Gallery: dry-run previewed Notion (.zip or folder), OneNote (.mht, .html or section folders with Binder tab colours) and Markdown vault importers, plus an offline curated 1-click Plugin Gallery inside Settings.
+- Native mobile and enterprise distribution readiness: Capacitor 7 iOS and Android wrapper for the Phone Companion (lock-screen audio, biometric unlock, Share Sheet and deep links), plus opt-in Windows Trusted Signing, Flathub and WinGet 5.2.0 packaging.
+
 ## 5.1.1 — 2026-12-23
 
 - Elevated rich architectural glass headers across Today, Projects, Tasks, Notes Binder, Research Notebooks, Meetings, People, Team Spaces, Rules and Stickies: deep forest-emerald and obsidian frosted-glass banners with sculpted translucent stat tiles, luminous inlays, and crisp high-contrast typography in both Light and Dark themes.

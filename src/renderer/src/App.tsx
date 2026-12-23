@@ -14,6 +14,8 @@ import { PublishDialog } from './components/PublishDialog';
 import { DesignDialog } from './components/DesignDialog';
 import { RecordingPill } from './components/RecordingPill';
 import { CommunityStarToast } from './components/CommunityStarToast';
+import { isStickyPopout } from '../../shared/popout';
+import { StickyPopoutView } from './views/StickyPopoutView';
 import { DictationBar, PushToTalkListener } from './components/DictationBar';
 import { FocusTimer } from './components/tasks/FocusTimer';
 import { TaskDialogs } from './components/tasks/TaskDialogs';
@@ -282,7 +284,7 @@ export function App() {
   }, [pageNow.id, pageNow.type, pageNow.path, frameless]);
   // A pop-out says what it shows as you move about in it (3.1 wave C): it comes back on that page after a restart.
   useEffect(() => {
-    if (!POPOUT || pageNow.type === 'empty') return;
+    if (!POPOUT || isStickyPopout(POPOUT) || pageNow.type === 'empty') return;
     void api.popout.report({ type: pageNow.type, ...(pageNow.path ? { path: pageNow.path } : {}) }, tabTitle(pageNow)).catch(() => undefined);
   }, [pageNow.id, pageNow.type, pageNow.path]);
   // One strip (one product, 9 Nov 2026): the view reports its tabs for the one above — opening, closing, active.
@@ -746,6 +748,10 @@ export function App() {
         <DialogHost />
       </>
     );
+  }
+
+  if (isStickyPopout(POPOUT)) {
+    return <StickyPopoutView stickyId={POPOUT.id} initialAlwaysOnTop={POPOUT.alwaysOnTop} />;
   }
 
   // --left-dock (8.7 final polish, 30 Oct 2026, the reviewer: Search and the palette sit over the page area):

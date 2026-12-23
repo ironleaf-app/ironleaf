@@ -5,8 +5,9 @@
 // exports and pairing.
 
 import { useEffect, useRef, useState } from 'react';
+import type { MigrateDryRunReport, MigrateImportResult, MigratorKind } from '../../../shared/migrate-apps';
 import type { FileKind as SourceKind } from '../../../shared/pairing/types';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { openMenu } from '../components/Menu';
 import { ImportDialog } from '../components/VaultHome';
 import { PairDialog } from '../components/PairedSources';
@@ -32,6 +33,75 @@ const readText = (f: File): Promise<string> => new Promise((resolve, reject) => 
   r.readAsText(f);
 });
 
+interface MigrateAppsBridge {
+  pickSource(kind: MigratorKind, mode: 'file' | 'folder'): Promise<string | null>;
+  preview(req: { kind: MigratorKind; sourcePath: string; targetFolder?: string }): Promise<MigrateDryRunReport>;
+  run(req: { kind: MigratorKind; sourcePath: string; targetFolder?: string }): Promise<MigrateImportResult>;
+}
+
+function migrateAppsBridge(): MigrateAppsBridge | undefined {
+  return (window.nv as unknown as { migrateApps?: MigrateAppsBridge } | undefined)?.migrateApps;
+}
+
+const MIGRATOR_CARDS: {
+  kind: MigratorKind;
+  title: string;
+  format: string;
+  icon: IconName;
+  description: string;
+  features: string[];
+  fileLabel?: string;
+  folderLabel: string;
+}[] = [
+  {
+    kind: 'notion',
+    title: 'Import from Notion',
+    format: '.zip export or extracted folder',
+    icon: 'layers',
+    description: 'Opens nested Notion exports directly, cleans filenames, converts CSV databases into Markdown tables with frontmatter, and rewrites internal links and images.',
+    features: [
+      'Strips Notion suffix codes from notes and folders',
+      'Converts CSV databases with row subpage links',
+      'Skips identical files on repeat imports',
+    ],
+    fileLabel: 'Choose .zip export',
+    folderLabel: 'Choose folder',
+  },
+  {
+    kind: 'onenote',
+    title: 'Import from OneNote',
+    format: '.mht, .html, or notebook folder',
+    icon: 'book',
+    description: 'Decodes OneNote archives and embedded images into Attachments, converts checklists and tables, and maps sections into coloured Binder tabs.',
+    features: [
+      'Extracts embedded images cleanly into Attachments',
+      'Preserves headings, checklists, callouts, and tables',
+      'Creates coloured Binder section tabs automatically',
+    ],
+    fileLabel: 'Choose .mht or .html',
+    folderLabel: 'Choose folder',
+  },
+  {
+    kind: 'markdown-vault',
+    title: 'Import Markdown vault',
+    format: '.md notes and wikilinks',
+    icon: 'folder',
+    description: 'Copies a folder of Markdown notes, wikilinks, tags, and attachments into this vault with a full dry-run preview before writing.',
+    features: [
+      'Keeps folder hierarchy, wikilinks, and attachments',
+      'Dry-run count preview before importing',
+      'Deduplicates unchanged files automatically',
+    ],
+    folderLabel: 'Choose vault folder',
+  },
+];
+
+const MIGRATOR_LABELS: Record<MigratorKind, string> = {
+  notion: 'Notion export',
+  onenote: 'OneNote notebook',
+  'markdown-vault': 'Markdown vault',
+};
+
 export function ImportView({ tab }: { tab: W.TabState }) {
   const vault = useApp((s) => s.vault);
   const canEdit = useApp((s) => s.canEdit);
@@ -40,6 +110,12 @@ export function ImportView({ tab }: { tab: W.TabState }) {
   const [dialog, setDialog] = useState<null | 'folder' | 'apps' | 'all'>(null);
   const [pair, setPair] = useState<SourceKind | null>(null);
   const [over, setOver] = useState(false);
+  const [migratingKind, setMigratingKind] = useState<MigratorKind | null>(null);
+  const [preview, setPreview] = useState<MigrateDryRunReport | null>(null);
+  const [targetFolder, setTargetFolder] = useState('');
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importResult, setImportResult] = useState<MigrateImportResult | null>(null);
   const mdPick = useRef<HTMLInputElement>(null);
   const mailPick = useRef<HTMLInputElement>(null);
   const pdfPick = useRef<HTMLInputElement>(null);
@@ -64,6 +140,70 @@ export function ImportView({ tab }: { tab: W.TabState }) {
     const v: LastImport = { source, where, paths: made, at: Date.now() };
     saveLastImport(vault?.path, v);
     setLast(v);
+  };
+  const startMigrator = async (kind: MigratorKind, mode: 'file' | 'folder') => {
+    if (!canEdit) return;
+    const api = migrateAppsBridge();
+    if (!api) {
+      if (kind === 'notion') setPair('notion');
+      else setDialog('folder');
+      return;
+    }
+    setMigratingKind(kind);
+    setPreviewBusy(true);
+    setImportResult(null);
+    try {
+      const picked = await api.pickSource(kind, mode);
+      if (!picked) {
+        setPreviewBusy(false);
+        return;
+      }
+      const report = await api.preview({ kind, sourcePath: picked });
+      setPreview(report);
+      setTargetFolder(report.targetFolder);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setPreviewBusy(false);
+    }
+  };
+  const refreshMigrationPreview = async () => {
+    const api = migrateAppsBridge();
+    if (!api || !preview) return;
+    setPreviewBusy(true);
+    try {
+      const report = await api.preview({
+        kind: preview.kind,
+        sourcePath: preview.sourcePath,
+        targetFolder: targetFolder.trim() || undefined,
+      });
+      setPreview(report);
+      setTargetFolder(report.targetFolder);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setPreviewBusy(false);
+    }
+  };
+  const executeMigration = async () => {
+    const api = migrateAppsBridge();
+    if (!api || !preview || !canEdit) return;
+    setImportBusy(true);
+    try {
+      const res = await api.run({
+        kind: preview.kind,
+        sourcePath: preview.sourcePath,
+        targetFolder: targetFolder.trim() || undefined,
+      });
+      setImportResult(res);
+      setPreview(null);
+      done(res.importedPaths, res.targetFolder, MIGRATOR_LABELS[res.kind]);
+      toast(`Imported ${res.importedPaths.length === 1 ? '1 note' : `${res.importedPaths.length} notes`} into ${res.targetFolder}.`);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setImportBusy(false);
+    }
   };
   const csv = (picked?: { name: string; text: string }) => void importCsv({ picked, onDone: done }).catch(showError);
   const md = async (files: File[]) => {
@@ -110,6 +250,171 @@ export function ImportView({ tab }: { tab: W.TabState }) {
         <div className="nv-page im-page">
           <h1 className="w4a-title">Import</h1>
         <p className="vsub">Bring outside stuff in. You see where each bit goes first, and you can undo it.</p>
+        <section className="mg-section" aria-labelledby="mg-heading">
+          <div className="mg-banner">
+            <span className="mg-banner-eyebrow">One-click workspace migrators</span>
+            <h2 id="mg-heading" className="mg-banner-title">Switch from Notion, OneNote, or a Markdown vault with zero loss</h2>
+            <p className="mg-banner-sub">
+              Every migration runs a fast dry-run preview first so you see exact counts of notes, databases, sections, attachments, and rewritten links before writing a single file.
+            </p>
+          </div>
+          <div className="mg-cards" role="list" aria-label="One-click workspace migrators">
+            {MIGRATOR_CARDS.map((card) => (
+              <article
+                key={card.kind}
+                role="listitem"
+                className={`mg-card${migratingKind === card.kind && preview ? ' is-active' : ''}`}
+                data-migrator={card.kind}
+              >
+                <div className="mg-card-head">
+                  <span className="mg-card-mark" aria-hidden="true">
+                    <Icon name={card.icon} size={18} />
+                  </span>
+                  <div>
+                    <h3 className="mg-card-title">{card.title}</h3>
+                    <div className="mg-card-format">{card.format}</div>
+                  </div>
+                </div>
+                <p className="mg-card-desc">{card.description}</p>
+                <ul className="mg-card-features">
+                  {card.features.map((feat) => (
+                    <li key={feat}>
+                      <Icon name="check" size={13} />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mg-card-actions">
+                  {card.fileLabel && (
+                    <button
+                      type="button"
+                      className="btn pri small"
+                      disabled={!canEdit || previewBusy || importBusy}
+                      onClick={() => void startMigrator(card.kind, 'file')}
+                    >
+                      {card.fileLabel}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={card.fileLabel ? 'btn small' : 'btn pri small'}
+                    disabled={!canEdit || previewBusy || importBusy}
+                    onClick={() => void startMigrator(card.kind, 'folder')}
+                  >
+                    {card.folderLabel}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+          {preview && (
+            <div className="mg-preview" role="region" aria-label="Migration dry-run preview">
+              <div className="mg-preview-head">
+                <div>
+                  <h3 className="mg-preview-title">Dry-run preview: {MIGRATOR_LABELS[preview.kind]}</h3>
+                  <div className="mg-preview-source">{preview.sourceName}</div>
+                </div>
+                <button
+                  type="button"
+                  className="btn small quiet"
+                  disabled={importBusy}
+                  onClick={() => setPreview(null)}
+                >
+                  Close preview
+                </button>
+              </div>
+              <div className="mg-stats">
+                <div className="mg-stat">
+                  <span className="mg-stat-val">{preview.noteCount}</span>
+                  <span className="mg-stat-lbl">Notes</span>
+                </div>
+                <div className="mg-stat">
+                  <span className="mg-stat-val">{preview.databaseCount}</span>
+                  <span className="mg-stat-lbl">Databases</span>
+                </div>
+                <div className="mg-stat">
+                  <span className="mg-stat-val">{preview.sectionCount}</span>
+                  <span className="mg-stat-lbl">Sections</span>
+                </div>
+                <div className="mg-stat">
+                  <span className="mg-stat-val">{preview.attachmentCount}</span>
+                  <span className="mg-stat-lbl">Attachments</span>
+                </div>
+                <div className="mg-stat">
+                  <span className="mg-stat-val">{preview.rewrittenLinks}</span>
+                  <span className="mg-stat-lbl">Rewritten links</span>
+                </div>
+                {preview.duplicateSkipped > 0 && (
+                  <div className="mg-stat">
+                    <span className="mg-stat-val">{preview.duplicateSkipped}</span>
+                    <span className="mg-stat-lbl">Duplicates skipped</span>
+                  </div>
+                )}
+              </div>
+              <div className="mg-target-row">
+                <label className="mg-target-label" htmlFor="mg-target-folder">Target folder in vault</label>
+                <input
+                  id="mg-target-folder"
+                  className="input mg-target-input"
+                  value={targetFolder}
+                  onChange={(e) => setTargetFolder(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={previewBusy || importBusy}
+                  onClick={() => void refreshMigrationPreview()}
+                >
+                  {previewBusy ? 'Checking…' : 'Update preview'}
+                </button>
+              </div>
+              {preview.samplePaths.length > 0 && (
+                <div className="mg-samples">
+                  <div className="mg-samples-head">Sample destination paths</div>
+                  <ul className="mg-samples-list">
+                    {preview.samplePaths.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {preview.warnings.length > 0 && (
+                <div className="mg-warnings">
+                  {preview.warnings.join(' ')}
+                </div>
+              )}
+              <div className="mg-preview-foot">
+                <span className="setting-hint">
+                  Nothing has been written yet. Duplicate files with identical content are skipped automatically.
+                </span>
+                <button
+                  type="button"
+                  className="btn pri"
+                  disabled={!canEdit || importBusy || previewBusy}
+                  onClick={() => void executeMigration()}
+                >
+                  {importBusy ? 'Importing…' : `Import into ${targetFolder.trim() || preview.targetFolder}`}
+                </button>
+              </div>
+            </div>
+          )}
+          {importResult && (
+            <div className="mg-result-banner" role="status">
+              <div className="mg-result-words">
+                <span className="mg-result-title">
+                  {MIGRATOR_LABELS[importResult.kind]} imported into {importResult.targetFolder}
+                </span>
+                <span className="mg-result-sub">
+                  {importResult.importedPaths.length} notes, {importResult.createdAttachments.length} attachments, {importResult.createdSections.length} Binder sections, {importResult.rewrittenLinks} rewritten links
+                  {importResult.duplicateSkipped > 0 ? `, ${importResult.duplicateSkipped} unchanged duplicates skipped` : ''}.
+                </span>
+              </div>
+              <button type="button" className="btn small" onClick={() => setImportResult(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
+        </section>
         <section className="fr-import-apps" aria-labelledby="fr-import-apps-h">
           <header className="fr-import-apps-head">
             <h2 id="fr-import-apps-h">From the app you use now</h2>

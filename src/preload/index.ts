@@ -52,6 +52,10 @@ import type {
   TeamPresenceMember,
   TeamPresenceStatus,
 } from '../shared/team-channels';
+import type { ChannelAttachmentMeta, ChannelMessageWithAttachments } from '../shared/team-huddles';
+import type { CopilotAnalyzeRequest, CopilotAnalyzeResponse } from '../shared/live-copilot';
+import type { MigrateDryRunReport, MigrateImportResult, MigratorKind } from '../shared/migrate-apps';
+import type { GalleryPluginStatus } from '../shared/plugin-gallery';
 import type { RemindersView } from '../main/reminders';
 import type { DueView } from '../main/hub';
 import type { TidyLine, TidyNeed, TidyProposal, TidyStatus } from '../main/weekly-tidy';
@@ -780,8 +784,15 @@ const api = {
     list: (teamId?: string) => invoke<TeamChannel[]>('team-channels:list', teamId),
     create: (input: { teamId?: string; name: string; topic?: string }) => invoke<TeamChannel>('team-channels:create', input),
     messages: (channelId: string, opts?: { teamId?: string; parentId?: string }) => invoke<ChannelMessage[]>('team-channels:messages', channelId, opts),
-    send: (input: { teamId?: string; channelId: string; body: string; parentId?: string | null; kind?: ChannelMessage['kind']; meetingPath?: string }) =>
-      invoke<ChannelMessage>('team-channels:send', input),
+    send: (input: {
+      teamId?: string;
+      channelId: string;
+      body: string;
+      parentId?: string | null;
+      kind?: ChannelMessage['kind'];
+      meetingPath?: string;
+      attachments?: ChannelAttachmentMeta[];
+    }) => invoke<ChannelMessageWithAttachments>('team-channels:send', input),
     edit: (input: { teamId?: string; channelId: string; messageId: string; body: string }) =>
       invoke<ChannelMessage>('team-channels:edit', input),
     delete: (input: { teamId?: string; channelId: string; messageId: string }) =>
@@ -818,6 +829,8 @@ const api = {
     status: () => invoke<RecorderStatus>('recorder:status'),
     prepare: () => invoke<RecorderStatus>('recorder:prepare'),
     transcribe: (audio: Uint8Array, mime: string, hints?: string[]) => invoke<Transcribed | TranscribeFailure>('recorder:transcribe', audio, mime, hints),
+    transcribeChunk: (audio: Uint8Array, mime: string, hints?: string[], tail?: string) =>
+      invoke<Transcribed | TranscribeFailure>('recorder:transcribe-chunk', audio, mime, hints, tail),
     notes: (note: string, input: { title: string; date: string; transcript: string; people: string[]; me?: string; speakers?: SpeakersForPrompt }, requestId?: string) => invoke<{ notes: MeetingNotes | null; error?: string }>('recorder:notes', note, input, requestId),
     minutes: (note: string, input: { title: string; date: string; transcript: string; people: string[]; me?: string; attendees?: string[]; speakers?: SpeakersForPrompt }, requestId?: string) => invoke<{ minutes: MeetingMinutes | null; error?: string; partial?: true }>('recorder:minutes', note, input, requestId),
     /** Stops the notes or minutes ask with this id (its wait aborts and says it was stopped). */
@@ -840,6 +853,10 @@ const api = {
     extraStop: () => invoke<void>('recorder:extra-stop'),
     onExtraAudio: (fn: (audio: ExtraAudio) => void) => subscribe<ExtraAudio>('recorder:extra-audio', fn),
     onExtraState: (fn: (state: { capturing: boolean; device: string; died?: boolean }) => void) => subscribe<{ capturing: boolean; device: string; died?: boolean }>('recorder:extra-state', fn),
+  },
+  /** Live meeting copilot (src/main/ipc/live-copilot.ts). */
+  copilot: {
+    analyze: (req: CopilotAnalyzeRequest) => invoke<CopilotAnalyzeResponse>('copilot:analyze', req),
   },
   /** Meetings recorded on the phone app, written up here (src/main/phone-recordings.ts): the ones ready now (each taken
    *  by this PC), one finished (written up or not), what waits and why, and a word when sync brought new ones. */
@@ -1104,12 +1121,18 @@ PC). */
   ink: {
     read: (sourcePath: string) => invoke<InkDocument>('ink:read', sourcePath),
     save: (sourcePath: string, doc: InkDocument) => invoke<InkDocument>('ink:save', sourcePath, doc),
+    toMarkdown: (sourcePath: string, pageNumber: number, imagePngBase64?: string) =>
+      invoke<{ ok: true; path: string; page: number; markdown: string; lines: string[]; source: 'vision' | 'ocr' | 'summary' }>('ink:toMarkdown', sourcePath, pageNumber, imagePngBase64),
   },
   stickies: {
     list: () => invoke<StickyNote[]>('stickies:list'),
     create: (input: { text?: string; color?: StickyColor; pinned?: boolean }) => invoke<StickyNote>('stickies:create', input),
     save: (relPath: string, patch: { text?: string; color?: StickyColor; pinned?: boolean }) => invoke<StickyNote>('stickies:save', relPath, patch),
     delete: (relPath: string) => invoke<boolean>('stickies:delete', relPath),
+    pinWindow: (input: { id?: string; path?: string; color?: StickyColor; alwaysOnTop?: boolean }) =>
+      invoke<{ ok: true; id: string; path: string; color?: StickyColor; alwaysOnTop: boolean }>('stickies:pin-window', input),
+    toggleOnTop: (pinned?: boolean) => invoke<{ ok: true; alwaysOnTop: boolean }>('stickies:toggle-on-top', pinned),
+    openInMain: (relPath: string) => invoke<{ ok: true; path: string }>('stickies:open-in-main', relPath),
   },
   shares: {
     create: (input: { notePath: string; allowComments?: boolean; expiresInDays?: ShareExpiryDays; passcode?: string }) =>
@@ -1187,6 +1210,18 @@ PC). */
     saveSettings: (id: string, values: Record<string, unknown>) => invoke<Record<string, string | number | boolean>>('plugins:save-settings', id, values),
     undo: (id: string) => invoke<string>('plugins:undo', id),
     openFolder: () => invoke<void>('plugins:open-folder'),
+  },
+  /** Curated 1-click offline Plugin Gallery (src/main/ipc/migrate-gallery.ts). */
+  pluginGallery: {
+    list: () => invoke<GalleryPluginStatus[]>('gallery:list'),
+    install: (id: string) => invoke<{ ok: true; plugin: GalleryPluginStatus; plugins: PluginView[] }>('gallery:install', id),
+    uninstall: (id: string) => invoke<{ ok: true; plugins: PluginView[] }>('gallery:uninstall', id),
+  },
+  /** 1-Click Zero-Loss Workspace Migrators for Notion, OneNote, and Markdown vaults. */
+  migrateApps: {
+    pickSource: (kind: MigratorKind, mode: 'file' | 'folder') => invoke<string | null>('migrate-apps:pick-source', kind, mode),
+    preview: (req: { kind: MigratorKind; sourcePath: string; targetFolder?: string }) => invoke<MigrateDryRunReport>('migrate-apps:preview', req),
+    run: (req: { kind: MigratorKind; sourcePath: string; targetFolder?: string }) => invoke<MigrateImportResult>('migrate-apps:run', req),
   },
   /** The bell's notices (inside the former host app; empty on its own). */
   /* wave C */

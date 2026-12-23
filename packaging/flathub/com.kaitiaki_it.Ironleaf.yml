@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Flathub Flatpak manifest for Ironleaf 5.2.0
+id: com.kaitiaki_it.Ironleaf
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '24.08'
+separate-locales: false
+command: ironleaf
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-documents
+  - --filesystem=home:ro
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
+
+modules:
+  - name: ironleaf
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/main /app/bin /app/share/applications /app/share/metainfo /app/share/icons/hicolor/512x512/apps
+      - chmod +x Ironleaf-5.2.0.AppImage
+      - ./Ironleaf-5.2.0.AppImage --appimage-extract
+      - cp -r squashfs-root/* /app/main/
+      - rm -rf squashfs-root
+      - install -Dm644 com.kaitiaki_it.Ironleaf.metainfo.xml /app/share/metainfo/com.kaitiaki_it.Ironleaf.metainfo.xml
+      - install -Dm644 /app/main/resources/app/resources/icon.png /app/share/icons/hicolor/512x512/apps/com.kaitiaki_it.Ironleaf.png
+      - |
+        cat <<'EOF' > /app/share/applications/com.kaitiaki_it.Ironleaf.desktop
+        [Desktop Entry]
+        Type=Application
+        Name=Ironleaf
+        GenericName=Notes and Workspace
+        Comment=Plain Markdown notes with binder notebooks, tasks, meetings, projects, and team spaces
+        Exec=ironleaf %U
+        Icon=com.kaitiaki_it.Ironleaf
+        Terminal=false
+        Categories=Office;Utility;
+        MimeType=x-scheme-handler/ironleaf;x-scheme-handler/neuralvault;
+        StartupWMClass=ironleaf
+        Keywords=markdown;notes;tasks;meetings;projects;knowledge;
+        EOF
+      - |
+        cat <<'EOF' > /app/bin/ironleaf
+        #!/bin/sh
+        exec zypak-wrapper /app/main/ironleaf --enable-features=UseOzonePlatform --ozone-platform-hint=auto "$@"
+        EOF
+      - chmod +x /app/bin/ironleaf
+    sources:
+      - type: file
+        url: https://github.com/ironleaf-app/ironleaf/releases/download/v5.2.0/Ironleaf-5.2.0.AppImage
+        sha256: 0000000000000000000000000000000000000000000000000000000000000000
+        only-arches:
+          - x86_64
+      - type: file
+        path: com.kaitiaki_it.Ironleaf.metainfo.xml

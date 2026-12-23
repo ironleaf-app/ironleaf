@@ -64,12 +64,61 @@ export interface Transcriber {
   needsSetup?: boolean;
 }
 
+/** Live streaming caption cadence (seconds): progressive chunks emit every 3.5 s instead of 20 s. */
+export const LIVE_CHUNK_SECONDS = 3.5;
+/** Live streaming caption cadence in milliseconds. */
+export const LIVE_PREVIEW_MS = 3_500;
+/** Overlap window (seconds) retained across live streaming chunks for clean word-boundary continuity. */
+export const LIVE_OVERLAP_SECONDS = 0.6;
+/** Full-fidelity post-recording batch length (seconds) preserved for crash recovery and final transcription passes. */
+export const FINAL_PIECE_SECONDS = PIECE_SECONDS;
+/** Max length of the X-Transcript-Tail continuity header sent to Ironleaf Cloud /api/v1/ai/transcribe-chunk. */
+export const MAX_TRANSCRIPT_TAIL_CHARS = 240;
+/** Max audio payload (bytes) eligible for the fast live chunk endpoint (~12 s of 16 kHz mono WAV). */
+const MAX_LIVE_CHUNK_BYTES = 400_000;
+/** Tight timeout (ms) for fast live streaming chunks so captions never stall behind slow networks. */
+const LIVE_CHUNK_TIMEOUT_MS = 15_000;
 /** The most one piece may be (the former host app's speech services take 4 MB: two minutes at 16 kHz). */
 export const MAX_PIECE_BYTES = 4 * 1024 * 1024;
 /** How long one piece may take to be written down. */
 const PIECE_TIMEOUT_MS = 90_000;
 /** The most of one recording kept on disk (a whole working day). */
 const MAX_RECORDING_BYTES = 2 * 1024 * 1024 * 1024;
+
+/** Optional Ironleaf Cloud streaming chunk config (`/api/v1/ai/transcribe-chunk`) with `X-Transcript-Tail`. */
+export interface CloudChunkConfig {
+  /** Cloud API base URL (either bare origin or `/api/v1`). */
+  apiBase(): string;
+  /** Current access token, or null when signed out. */
+  getAccessToken(): Promise<string | null>;
+  /** Registered device id when present. */
+  deviceId?(): string | undefined;
+  /** Whether the account plan includes Ironleaf Cloud AI. */
+  hasAi?(): boolean | Promise<boolean>;
+  /** Optional fetch implementation (defaults to global fetch). */
+  fetch?: typeof fetch;
+}
+
+/** Sanitises trailing live transcript context into a safe single-line HTTP header value. */
+export function sanitizeTranscriptTail(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const clean = raw
+    .replace(/[\r\n\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/[^\x20-\x7e]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (clean.length <= MAX_TRANSCRIPT_TAIL_CHARS) return clean;
+  const tail = clean.slice(clean.length - MAX_TRANSCRIPT_TAIL_CHARS);
+  const firstSpace = tail.indexOf(' ');
+  return (firstSpace > 0 && firstSpace < 24 ? tail.slice(firstSpace + 1) : tail).trim();
+}
+
+/** Builds the Ironleaf Cloud `/api/v1/ai/transcribe-chunk` URL cleanly from either an origin or `/api/v1` base. */
+export function cloudChunkEndpoint(apiBase: string): string {
+  const base = String(apiBase ?? '').trim().replace(/\/+$/, '');
+  if (!base) return '';
+  return /\/api\/v1$/i.test(base) ? `${base}/ai/transcribe-chunk` : `${base}/api/v1/ai/transcribe-chunk`;
+}
 
 /** The former host app's answer for a piece checked: its words, and its timed segments when it gave
 them. */
@@ -121,6 +170,10 @@ export interface RecorderDeps {
   systemAudio?: boolean;
   /** A development build's screen tests may cut shorter pieces (NV_TEST_PIECE_SECONDS). */
   pieceSeconds?: number;
+  /** Optional live streaming caption cadence override (seconds); defaults to LIVE_CHUNK_SECONDS (3.5 s). */
+  liveChunkSeconds?: number;
+  /** Optional Ironleaf Cloud `/api/v1/ai/transcribe-chunk` fast streaming path with `X-Transcript-Tail`. */
+  cloudStreamChunk?: CloudChunkConfig;
   /** How long one piece may take to be written down (tests shorten it; the product leaves the 90 s rule). */
   pieceTimeoutMs?: number;
   /** Where recordings are kept while they record and until they are written up (Ironleaf's own data). */
@@ -165,21 +218,85 @@ function files(dataDir: string, id: string) {
 
 export function registerRecorder(d: RecorderDeps) {
   let testAt = 0;
+  let rollingTail = '';
   const systemAudio = d.platform === 'win32' || !!d.systemAudio;
-  const pieceSeconds = d.pieceSeconds ?? PIECE_SECONDS;
+  const pieceSeconds = d.pieceSeconds ?? d.liveChunkSeconds ?? LIVE_CHUNK_SECONDS;
   // The extra far-side capture (m6): its own manager, its own channels below; nothing else here knows it.
   const extra = d.extra ? createExtraLoopback({ platform: d.platform, here: d.extra.here, fork: d.extra.fork, send: d.extra.send }) : null;
   const status = (): RecorderStatus => ({
-    transcribe: !!d.transcribe || !!d.testLines,
+    transcribe: !!d.transcribe || !!d.testLines || !!d.cloudStreamChunk,
     systemAudio,
     pieceSeconds,
     ...(extra ? { extra: extra.status().available } : {}),
   });
 
+  function updateRollingTail(text: string): void {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (!clean || clean === '[inaudible]') return;
+    rollingTail = sanitizeTranscriptTail(rollingTail ? `${rollingTail} ${clean}` : clean);
+  }
+
+  async function tryCloudStreamChunk(
+    audio: Uint8Array,
+    mime: string,
+    hints: readonly string[],
+    tail: string,
+    signal: AbortSignal,
+  ): Promise<Transcribed | null> {
+    const cloud = d.cloudStreamChunk;
+    if (!cloud || audio.byteLength > MAX_LIVE_CHUNK_BYTES) return null;
+    const endpoint = cloudChunkEndpoint(cloud.apiBase());
+    if (!endpoint) return null;
+    if (cloud.hasAi) {
+      const allowed = await Promise.resolve(cloud.hasAi()).catch(() => false);
+      if (!allowed) return null;
+    }
+    const token = await cloud.getAccessToken().catch(() => null);
+    if (!token) return null;
+    const doFetch = cloud.fetch ?? globalThis.fetch;
+    if (typeof doFetch !== 'function') return null;
+
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(), Math.min(d.pieceTimeoutMs ?? PIECE_TIMEOUT_MS, LIVE_CHUNK_TIMEOUT_MS));
+    try {
+      const form = new FormData();
+      form.append('purpose', 'meeting');
+      form.append('language', 'en');
+      form.append('mimeType', mime);
+      if (hints.length) form.append('words', JSON.stringify(hints));
+      const ext = /wav/.test(mime) ? 'wav' : /mpeg|mp3/.test(mime) ? 'mp3' : /mp4|m4a/.test(mime) ? 'm4a' : 'webm';
+      form.append('audio', new Blob([audio as BlobPart], { type: mime }), `chunk.${ext}`);
+
+      const cleanTail = sanitizeTranscriptTail(tail);
+      const device = cloud.deviceId?.();
+      const res = await doFetch(endpoint, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: 'application/json',
+          ...(device ? { 'x-ironleaf-device': device } : {}),
+          ...(cleanTail ? { 'X-Transcript-Tail': cleanTail } : {}),
+        },
+        body: form,
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      const body = await res.json().catch(() => null);
+      return cleanTranscribed(body);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+    }
+  }
+
   async function freshStatus(): Promise<RecorderStatus> {
     const s = status();
     if (d.testLines && !d.transcribe) return { ...s, transcriber: { ready: true, where: 'service' } };
-    if (!d.transcribe) return { ...s, transcriber: { ready: false, words: 'No transcription connection is set up yet.', needsSetup: true } };
+    if (!d.transcribe && !d.cloudStreamChunk) return { ...s, transcriber: { ready: false, words: 'No transcription connection is set up yet.', needsSetup: true } };
     if (!d.transcribeStatus) return s;
     try {
       const t = cleanTranscriber(await Promise.race([d.transcribeStatus(), new Promise((ok) => setTimeout(() => ok(null), 8000))]));
@@ -189,7 +306,12 @@ export function registerRecorder(d: RecorderDeps) {
     }
   }
 
-  async function transcribe(audio: unknown, mime: unknown, hints: unknown): Promise<Transcribed | TranscribeFailure> {
+  async function transcribe(
+    audio: unknown,
+    mime: unknown,
+    hints: unknown,
+    opts?: { mode?: 'live' | 'final'; tail?: string },
+  ): Promise<Transcribed | TranscribeFailure> {
     if (!(audio instanceof Uint8Array) || audio.byteLength < 44) return { error: 'That part of the recording didn’t arrive whole.', kind: 'other' };
     if (audio.byteLength > MAX_PIECE_BYTES) return { error: 'That part of the recording was too long to write down in one go.', kind: 'other' };
     const type = typeof mime === 'string' && /^audio\/[a-z0-9.+-]+$/i.test(mime) ? mime : 'audio/wav';
@@ -223,6 +345,17 @@ export function registerRecorder(d: RecorderDeps) {
       const stood = cleanTranscribed(next);
       return stood ? kept(stood) : { text: '' };
     }
+    const isFinalPass = opts?.mode === 'final';
+    if (!isFinalPass && d.cloudStreamChunk) {
+      const cloudStop = new AbortController();
+      const cloudTail = typeof opts?.tail === 'string' ? opts.tail : rollingTail;
+      const streamed = await tryCloudStreamChunk(audio, type, hintWords, cloudTail, cloudStop.signal);
+      if (streamed) {
+        const cleaned = kept(streamed);
+        updateRollingTail(cleaned.text);
+        return cleaned;
+      }
+    }
     if (!d.transcribe) return { error: 'Add a transcription connection in Settings › AI to have recordings written down. The recording is kept in the note.', kind: 'other' };
     let timer: NodeJS.Timeout | undefined;
     // A piece given up as late aborts the server call with it (13 Nov 2026, t259: the race moved on but the slow
@@ -242,7 +375,10 @@ export function registerRecorder(d: RecorderDeps) {
       if (raw && typeof raw === 'object' && (raw as { plain?: unknown }).plain === true && typeof (raw as { error?: unknown }).error === 'string') return { error: String((raw as { error: string }).error).slice(0, 300), kind: 'other' };
       if (raw && typeof raw === 'object' && typeof (raw as { error?: unknown }).error === 'string') return refused(String((raw as { error: string }).error));
       const heard = cleanTranscribed(raw);
-      return heard ? kept(heard) : { error: 'The speech service’s answer couldn’t be read.', kind: 'other' };
+      if (!heard) return { error: 'The speech service’s answer couldn’t be read.', kind: 'other' };
+      const cleaned = kept(heard);
+      if (!isFinalPass) updateRollingTail(cleaned.text);
+      return cleaned;
     } catch (err) {
       const words = scrubTranscribeError(err instanceof Error ? err.message : String(err)).replace(/^Error:\s*/, '').slice(0, 300);
       const code = typeof (err as { code?: unknown })?.code === 'string' ? String((err as { code: string }).code) : '';
@@ -480,6 +616,7 @@ export function registerRecorder(d: RecorderDeps) {
     // recording waits for its finish first (another meeting may still record; a retry of the same id may re-begin).
     const same = (await list()).find((j) => j.phase === 'recording' && j.id !== job.id && (j.vault ?? '') === (job.vault ?? '') && j.note === job.note);
     if (same) throw new Error('This meeting is already being recorded. Finish it first.');
+    rollingTail = '';
     await writeJob({ ...job, phase: 'recording', pieces: [] });
     return (await readJob(job.id)) ?? job;
   }
@@ -510,6 +647,7 @@ export function registerRecorder(d: RecorderDeps) {
       const p = patch && typeof patch === 'object' ? (patch as Record<string, unknown>) : {};
       const merged = cleanJob({ ...job, ...p, id: job.id });
       if (!merged) return job;
+      if (merged.phase === 'done' || merged.phase === 'stopped') rollingTail = '';
       await writeJob(merged);
       return readJob(id);
     });
@@ -568,6 +706,7 @@ export function registerRecorder(d: RecorderDeps) {
   }
 
   async function discard(id: string): Promise<void> {
+    rollingTail = '';
     await inTurn(id, () => fsp.rm(files(d.dataDir, id).dir, { recursive: true, force: true }));
     queues.delete(id);
   }
@@ -577,9 +716,19 @@ export function registerRecorder(d: RecorderDeps) {
     d.prepare?.();
     return status();
   });
-  d.handle('recorder:transcribe', async (audio: unknown, mime: unknown, hints: unknown) => {
+  d.handle('recorder:transcribe', async (audio: unknown, mime: unknown, hints: unknown, opts: unknown) => {
     await d.requireCreate();
-    return transcribe(audio, mime, hints);
+    const o = opts && typeof opts === 'object' ? (opts as { mode?: unknown; tail?: unknown }) : null;
+    const mode = o?.mode === 'final' ? 'final' : o?.mode === 'live' ? 'live' : undefined;
+    const tail = typeof o?.tail === 'string' ? o.tail : undefined;
+    return transcribe(audio, mime, hints, mode || tail !== undefined ? { ...(mode ? { mode } : {}), ...(tail !== undefined ? { tail } : {}) } : undefined);
+  });
+  d.handle('recorder:transcribe-chunk', async (audio: unknown, mime: unknown, hints: unknown, tail: unknown) => {
+    await d.requireCreate();
+    return transcribe(audio, mime, hints, {
+      mode: 'live',
+      ...(typeof tail === 'string' ? { tail } : {}),
+    });
   });
   d.handle('recorder:notes', async (note: unknown, input: unknown, requestId: unknown) => {
     await d.requireCreate();
@@ -631,7 +780,7 @@ export function registerRecorder(d: RecorderDeps) {
   d.handle('recorder:extra-stop', async (): Promise<void> => {
     await extra?.stop();
   });
-  return { status, begin, append, update, list, speech, keep, discard, readJob };
+  return { status, begin, append, update, list, speech, keep, discard, readJob, transcribe };
 }
 
 /** Electron's parts the permissions need (handed in by app.ts). */

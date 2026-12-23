@@ -2,6 +2,14 @@
 // Settings › Teams' window API (the preload hands it to the window as `window.nv.teams`). No Node here: only the IPC
 // calls service.ts answers.
 import type { CompanySignIn, InviteResult, InviteRole, SpaceStyle, TeamsView } from './view';
+import type {
+  ActiveHuddle,
+  ChannelAttachmentDownloadResult,
+  ChannelAttachmentMeta,
+  ChannelAttachmentSaveResult,
+  HuddleLiveEvent,
+  HuddleSignalType,
+} from '../../shared/team-huddles';
 
 type Invoke = <T>(channel: string, ...args: unknown[]) => Promise<T>;
 type Subscribe = <T>(channel: string, callback: (payload: T) => void) => () => void;
@@ -30,5 +38,24 @@ export function teamsApi(invoke: Invoke, subscribe: Subscribe) {
     rotate: (id: string) => invoke<TeamsView>('iteams:rotate', id),
     uploadNow: () => invoke<TeamsView>('iteams:upload-now'),
     onChange: (fn: (view: TeamsView) => void) => subscribe<TeamsView>('iteams:changed', fn),
+    listHuddles: (teamId?: string) => invoke<ActiveHuddle[]>('teams:huddle-list', teamId),
+    joinHuddle: (input: { teamId?: string; channelId: string; muted?: boolean; screenSharing?: boolean }) =>
+      invoke<ActiveHuddle>('teams:huddle-join', input),
+    leaveHuddle: (input: { teamId?: string; channelId: string }) =>
+      invoke<{ ok: boolean }>('teams:huddle-leave', input),
+    updateHuddleState: (input: { teamId?: string; channelId: string; muted?: boolean; screenSharing?: boolean; speaking?: boolean }) =>
+      invoke<{ ok: boolean }>('teams:huddle-state', input),
+    sendHuddleSignal: (input: { teamId?: string; channelId: string; toUserId: string; signalType: HuddleSignalType; payload: unknown }) =>
+      invoke<{ sent: boolean }>('teams:huddle-signal', input),
+    saveHuddleRecap: (input: { teamId?: string; channelName: string; noteMarkdown: string }) =>
+      invoke<{ path: string }>('teams:huddle-save-recap', input),
+    onHuddleEvent: (fn: (event: HuddleLiveEvent) => void) =>
+      subscribe<HuddleLiveEvent>('teams:huddle-event', fn),
+    uploadAttachment: (input: { teamId?: string; channelId: string; fileName: string; mime: string; bytesBase64: string }) =>
+      invoke<ChannelAttachmentMeta>('teams:channel-attach-upload', input),
+    downloadAttachment: (input: { teamId?: string; channelId: string; attachmentId: string; name: string; mime: string; keyEpoch?: number }) =>
+      invoke<ChannelAttachmentDownloadResult>('teams:channel-attach-download', input),
+    saveAttachment: (input: { teamId?: string; channelId: string; attachmentId: string; name: string; mime: string; keyEpoch?: number; openAfterSave?: boolean }) =>
+      invoke<ChannelAttachmentSaveResult>('teams:channel-attach-save', input),
   };
 }
