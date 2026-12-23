@@ -43,6 +43,7 @@ import { useRecorder } from '../state/recorder';
 import { MeetingMinutes } from './MeetingMinutes';
 import { MeetingRecorder } from './MeetingRecorder';
 import { MeetingTop } from './meeting/MeetingTop';
+import { NoteRibbon } from './note/NoteRibbon';
 import { noteEditorHost } from './note/editorHost';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -813,6 +814,18 @@ export function NoteView({ tab, focused }: { tab: W.TabState; focused: boolean }
       <SaveNoticeBar path={path} tabId={tab.id} />
       {/* Published (9.0 w122publish): the sites this page is in, with a link and unpublish. */}
       {!isPrivate && <PublishedMark path={path} />}
+      {mode !== 'reading' && canEdit && text !== null && (
+        <NoteRibbon
+          getView={() => editorFor(tab.id)?.view() ?? null}
+          wikilinks={prefsNow.wikilinks}
+          dictating={!!dictateSaid}
+          onDictate={() => {
+            const editor = editorFor(tab.id);
+            if (!editor) return;
+            void dictate(editorTarget(() => editor.view(), () => editor.focus()), setDictateSaid, undefined, isPrivate ? { windowsOnly: true } : undefined);
+          }}
+        />
+      )}
       <div className="nv-note-layout">
         <div ref={noteMainRef} className="nv-note-main">
           {syncedAudio?.audioRef && (

@@ -987,84 +987,88 @@
   --g31-area-rest: #8b93a7;
 }
 
-/* Enterprise 2030 flagship elevation, hairline, architectural glass banner, and canonical Ironleaf tokens
-   (Archival Alabaster Light & Carbon Graphite Dark with Forest Emerald). All literal colours, gradients, and
-   shadow recipes live here so downstream stylesheets remain strictly token-driven. */
+/* Enterprise 2030 flagship elevation, Look-tinted chrome, and dynamic architectural glass banner tokens.
+   Every banner gradient, glow, border, primary button, calendar pill, topbar wash, and active rail accent
+   derives dynamically from the active Look, Palette, and Accent (--accent) via oklch & color-mix so switching
+   Looks (Ironleaf, Dusk, Harbour, Library, Lagoon, Paper, Forest, Studio) or picking any of the 14 palettes or
+   19 accents transforms the entire app immediately in both Light and Dark modes. */
 :root {
   --e2030-surface-2: var(--bg-soft);
   --e2030-accent-soft: var(--accent-soft);
-  --e2030-accent-hover: color-mix(in oklab, var(--primary) 86%, black);
+  --e2030-accent-hover: color-mix(in oklab, var(--accent) 85%, black);
   --e2030-card-shadow: 0 1px 2px rgba(20, 23, 28, 0.04), 0 8px 24px -10px rgba(20, 23, 28, 0.08);
   --e2030-card-hover-shadow: 0 2px 8px rgba(20, 23, 28, 0.06), 0 14px 32px -12px rgba(20, 23, 28, 0.13);
   --e2030-btn-shadow: 0 1px 1px rgba(20, 23, 28, 0.04);
-  --e2030-pri-shadow: 0 1px 2px rgba(20, 23, 28, 0.12);
-  --e2030-pri-hover-shadow: 0 4px 12px -4px rgba(31, 106, 72, 0.28), 0 1px 2px rgba(20, 23, 28, 0.10);
+  --e2030-pri-shadow: 0 1px 2px rgba(20, 23, 28, 0.14);
+  --e2030-pri-hover-shadow: 0 4px 14px -4px color-mix(in oklab, var(--accent) 38%, transparent), 0 1px 2px rgba(20, 23, 28, 0.10);
   --e2030-seg-shadow: 0 1px 2px rgba(20, 23, 28, 0.07);
   --e2030-popover-shadow: 0 4px 12px rgba(20, 23, 28, 0.07), 0 20px 44px -16px rgba(20, 23, 28, 0.16);
-  --e2030-rail-active-bg: #ffffff;
-  --e2030-rail-active-border: rgba(31, 106, 72, 0.20);
 
-  /* Architectural Glass Hero Banners — Deep Forest-Emerald & Carbon-Slate executive surfaces */
+  /* Look-harmonized Enterprise Window Chrome (Topbar, Sidebar Crown, Formatting Ribbon, Active Rail) */
+  --e2030-crown-shadow: inset 0 2px 0 var(--accent);
+  --e2030-topbar-bg: color-mix(in oklab, var(--accent) 8.5%, var(--bg-side));
+  --e2030-topbar-border: color-mix(in oklab, var(--accent) 22%, var(--border));
+  --e2030-side-bg: linear-gradient(180deg, color-mix(in oklab, var(--accent) 8.5%, var(--bg-side)) 0%, var(--bg-side) 14rem);
+  --e2030-ribbon-bg: color-mix(in oklab, var(--accent) 4.5%, var(--bg-raised));
+  --e2030-ribbon-border: color-mix(in oklab, var(--accent) 16%, var(--border));
+  --e2030-rail-active-bg: color-mix(in oklab, var(--accent) 10%, var(--bg-raised));
+  --e2030-rail-active-border: color-mix(in oklab, var(--accent) 28%, transparent);
+
+  /* Dynamic Architectural Glass Banner Stops — derived live from var(--accent) for EVERY Look & Palette */
+  --e2030-b-deep: color-mix(in oklab, var(--accent) 30%, #0b0e14);
+  --e2030-b-mid: color-mix(in oklab, var(--accent) 46%, #111622);
+  --e2030-b-tail: color-mix(in oklab, var(--accent) 16%, #090c12);
+  --e2030-b-room-deep: color-mix(in oklab, var(--accent) 27%, #0b0e15);
+  --e2030-b-room-mid: color-mix(in oklab, var(--accent) 41%, #101521);
+  --e2030-b-glow-hi: color-mix(in oklab, var(--accent) 42%, transparent);
+  --e2030-b-glow-mid: color-mix(in oklab, var(--accent) 12%, transparent);
+  --e2030-b-glow-lo: color-mix(in oklab, var(--accent) 32%, transparent);
+
   --e2030-banner-bg:
-    radial-gradient(58% 145% at 94% -12%, rgba(52, 168, 115, 0.28) 0%, rgba(52, 168, 115, 0.07) 44%, transparent 72%),
-    radial-gradient(48% 125% at 4% 114%, rgba(24, 112, 78, 0.26) 0%, transparent 66%),
-    linear-gradient(135deg, #0e2820 0%, #143b2e 48%, #0d1815 100%);
+    radial-gradient(58% 145% at 94% -12%, var(--e2030-b-glow-hi) 0%, var(--e2030-b-glow-mid) 44%, transparent 72%),
+    radial-gradient(48% 125% at 4% 114%, var(--e2030-b-glow-lo) 0%, transparent 66%),
+    linear-gradient(135deg, var(--e2030-b-deep) 0%, var(--e2030-b-mid) 48%, var(--e2030-b-tail) 100%);
   --e2030-banner-today:
-    radial-gradient(62% 140% at 92% -10%, rgba(52, 168, 115, 0.30) 0%, rgba(52, 168, 115, 0.08) 42%, transparent 72%),
-    radial-gradient(50% 125% at 6% 112%, rgba(28, 118, 82, 0.28) 0%, transparent 65%),
-    linear-gradient(135deg, #0e2820 0%, #143b2e 48%, #0d1815 100%);
+    radial-gradient(62% 140% at 92% -10%, var(--e2030-b-glow-hi) 0%, var(--e2030-b-glow-mid) 42%, transparent 72%),
+    radial-gradient(50% 125% at 6% 112%, var(--e2030-b-glow-lo) 0%, transparent 65%),
+    linear-gradient(135deg, var(--e2030-b-deep) 0%, var(--e2030-b-mid) 48%, var(--e2030-b-tail) 100%);
   --e2030-banner-project:
-    radial-gradient(58% 145% at 94% -12%, rgba(62, 188, 130, 0.27) 0%, rgba(40, 148, 112, 0.08) 44%, transparent 72%),
-    radial-gradient(46% 120% at 4% 112%, rgba(30, 102, 118, 0.24) 0%, transparent 66%),
-    linear-gradient(132deg, #0e2523 0%, #143632 50%, #0d171b 100%);
+    radial-gradient(58% 145% at 94% -12%, var(--e2030-b-glow-hi) 0%, var(--e2030-b-glow-mid) 44%, transparent 72%),
+    radial-gradient(46% 120% at 4% 112%, var(--e2030-b-glow-lo) 0%, transparent 66%),
+    linear-gradient(132deg, var(--e2030-b-deep) 0%, var(--e2030-b-room-mid) 50%, var(--e2030-b-tail) 100%);
   --e2030-banner-project-warn:
-    radial-gradient(56% 145% at 94% -12%, rgba(235, 168, 72, 0.22) 0%, rgba(235, 168, 72, 0.05) 45%, transparent 72%),
-    radial-gradient(48% 120% at 6% 112%, rgba(30, 110, 82, 0.24) 0%, transparent 66%),
-    linear-gradient(132deg, #12241f 0%, #1d3129 50%, #131718 100%);
+    radial-gradient(56% 145% at 94% -12%, rgba(235, 168, 72, 0.24) 0%, rgba(235, 168, 72, 0.06) 45%, transparent 72%),
+    radial-gradient(48% 120% at 6% 112%, var(--e2030-b-glow-lo) 0%, transparent 66%),
+    linear-gradient(132deg, var(--e2030-b-room-deep) 0%, color-mix(in oklab, var(--e2030-b-mid) 78%, #362712) 50%, var(--e2030-b-tail) 100%);
   --e2030-banner-project-bad:
-    radial-gradient(56% 145% at 94% -12%, rgba(236, 112, 92, 0.22) 0%, rgba(236, 112, 92, 0.05) 45%, transparent 72%),
-    radial-gradient(48% 120% at 6% 112%, rgba(30, 110, 82, 0.22) 0%, transparent 66%),
-    linear-gradient(132deg, #171f1d 0%, #242626 50%, #131518 100%);
+    radial-gradient(56% 145% at 94% -12%, rgba(236, 112, 92, 0.24) 0%, rgba(236, 112, 92, 0.06) 45%, transparent 72%),
+    radial-gradient(48% 120% at 6% 112%, var(--e2030-b-glow-lo) 0%, transparent 66%),
+    linear-gradient(132deg, var(--e2030-b-room-deep) 0%, color-mix(in oklab, var(--e2030-b-mid) 76%, #3a1919) 50%, var(--e2030-b-tail) 100%);
   --e2030-banner-room:
-    radial-gradient(56% 160% at 94% -16%, rgba(52, 168, 115, 0.26) 0%, rgba(52, 168, 115, 0.06) 44%, transparent 72%),
-    radial-gradient(44% 130% at 4% 116%, rgba(28, 98, 78, 0.22) 0%, transparent 66%),
-    linear-gradient(135deg, #0e261f 0%, #14362c 50%, #0d1718 100%);
-  --e2030-banner-tasks:
-    radial-gradient(56% 160% at 94% -15%, rgba(52, 168, 115, 0.26) 0%, rgba(52, 168, 115, 0.06) 44%, transparent 72%),
-    radial-gradient(44% 130% at 4% 115%, rgba(44, 118, 148, 0.20) 0%, transparent 66%),
-    linear-gradient(135deg, #0e2420 0%, #14342f 50%, #0d161a 100%);
-  --e2030-banner-notes:
-    radial-gradient(56% 160% at 94% -15%, rgba(58, 178, 122, 0.26) 0%, rgba(58, 178, 122, 0.06) 44%, transparent 72%),
-    radial-gradient(44% 130% at 4% 115%, rgba(26, 102, 74, 0.24) 0%, transparent 66%),
-    linear-gradient(135deg, #0e261e 0%, #14372b 50%, #0d1616 100%);
-  --e2030-banner-notebook:
-    radial-gradient(56% 160% at 94% -15%, rgba(48, 184, 158, 0.27) 0%, rgba(48, 184, 158, 0.07) 44%, transparent 72%),
-    radial-gradient(44% 130% at 4% 115%, rgba(30, 104, 122, 0.24) 0%, transparent 66%),
-    linear-gradient(135deg, #0d2424 0%, #133637 50%, #0d161b 100%);
-  --e2030-banner-meeting:
-    radial-gradient(56% 160% at 94% -15%, rgba(84, 172, 224, 0.22) 0%, rgba(84, 172, 224, 0.05) 44%, transparent 72%),
-    radial-gradient(46% 130% at 4% 115%, rgba(34, 118, 92, 0.24) 0%, transparent 66%),
-    linear-gradient(135deg, #0f2326 0%, #153439 50%, #0d161c 100%);
-  --e2030-banner-team:
-    radial-gradient(60% 145% at 92% -12%, rgba(52, 168, 115, 0.29) 0%, rgba(52, 168, 115, 0.07) 44%, transparent 72%),
-    radial-gradient(48% 125% at 6% 112%, rgba(28, 114, 82, 0.26) 0%, transparent 65%),
-    linear-gradient(135deg, #0e271f 0%, #14392e 48%, #0d1619 100%);
+    radial-gradient(56% 160% at 94% -16%, var(--e2030-b-glow-hi) 0%, var(--e2030-b-glow-mid) 44%, transparent 72%),
+    radial-gradient(44% 130% at 4% 116%, var(--e2030-b-glow-lo) 0%, transparent 66%),
+    linear-gradient(135deg, var(--e2030-b-room-deep) 0%, var(--e2030-b-room-mid) 50%, var(--e2030-b-tail) 100%);
+  --e2030-banner-tasks: var(--e2030-banner-room);
+  --e2030-banner-notes: var(--e2030-banner-room);
+  --e2030-banner-notebook: var(--e2030-banner-project);
+  --e2030-banner-meeting: var(--e2030-banner-project);
+  --e2030-banner-team: var(--e2030-banner-today);
 
-  --e2030-banner-border: rgba(127, 224, 176, 0.18);
-  --e2030-banner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(9, 26, 19, 0.18), 0 18px 40px -18px rgba(9, 28, 20, 0.42);
+  --e2030-banner-accent: oklch(from var(--accent) max(l, 0.78) min(c, 0.16) h);
+  --e2030-banner-accent-soft: color-mix(in oklab, var(--e2030-banner-accent) 18%, transparent);
+  --e2030-banner-accent-border: color-mix(in oklab, var(--e2030-banner-accent) 42%, transparent);
+  --e2030-banner-border: color-mix(in oklab, var(--e2030-banner-accent) 26%, transparent);
+  --e2030-banner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(8, 12, 20, 0.18), 0 18px 40px -18px color-mix(in oklab, var(--accent) 28%, rgba(8, 12, 20, 0.52));
   --e2030-banner-ink: #ffffff;
-  --e2030-banner-ink-soft: rgba(236, 247, 241, 0.88);
-  --e2030-banner-ink-muted: rgba(206, 228, 217, 0.78);
-  --e2030-banner-accent: #7fe0b0;
-  --e2030-banner-accent-soft: rgba(127, 224, 176, 0.16);
-  --e2030-banner-accent-border: rgba(127, 224, 176, 0.34);
+  --e2030-banner-ink-soft: rgba(242, 245, 250, 0.88);
+  --e2030-banner-ink-muted: rgba(214, 222, 234, 0.78);
 
   --e2030-banner-tile: rgba(255, 255, 255, 0.08);
   --e2030-banner-tile-hover: rgba(255, 255, 255, 0.14);
-  --e2030-banner-tile-active: rgba(127, 224, 176, 0.18);
+  --e2030-banner-tile-active: color-mix(in oklab, var(--e2030-banner-accent) 20%, rgba(255, 255, 255, 0.06));
   --e2030-banner-tile-zero: rgba(255, 255, 255, 0.04);
   --e2030-banner-tile-border: rgba(255, 255, 255, 0.14);
-  --e2030-banner-tile-border-hover: rgba(255, 255, 255, 0.26);
+  --e2030-banner-tile-border-hover: rgba(255, 255, 255, 0.28);
   --e2030-banner-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 14px -6px rgba(0, 0, 0, 0.28);
   --e2030-banner-tile-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 20px -8px rgba(0, 0, 0, 0.36);
 
@@ -1072,15 +1076,15 @@
   --e2030-banner-btn-hover: rgba(255, 255, 255, 0.17);
   --e2030-banner-btn-border: rgba(255, 255, 255, 0.18);
   --e2030-banner-btn-border-hover: rgba(255, 255, 255, 0.30);
-  --e2030-banner-pri: #34b87a;
-  --e2030-banner-pri-hover: #42c989;
-  --e2030-banner-pri-ink: #041b11;
-  --e2030-banner-pri-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px -4px rgba(8, 36, 24, 0.45);
+  --e2030-banner-pri: oklch(from var(--accent) clamp(0.56, l, 0.70) c h);
+  --e2030-banner-pri-hover: oklch(from var(--e2030-banner-pri) calc(l + 0.06) c h);
+  --e2030-banner-pri-ink: oklch(from var(--e2030-banner-pri) calc(0.16 + 0.84 * clamp(0, (0.68 - l) * 1000, 1)) 0 0);
+  --e2030-banner-pri-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px -4px color-mix(in oklab, var(--accent) 44%, rgba(0, 0, 0, 0.5));
 
-  --e2030-banner-seg-bg: rgba(7, 19, 15, 0.42);
-  --e2030-banner-seg-active: rgba(255, 255, 255, 0.17);
+  --e2030-banner-seg-bg: rgba(7, 10, 16, 0.42);
+  --e2030-banner-seg-active: rgba(255, 255, 255, 0.18);
   --e2030-banner-seg-border: rgba(255, 255, 255, 0.16);
-  --e2030-banner-input-bg: rgba(7, 19, 15, 0.46);
+  --e2030-banner-input-bg: rgba(7, 10, 16, 0.46);
 
   --e2030-banner-late: #ffaba0;
   --e2030-banner-due: #ffe082;
@@ -1095,67 +1099,53 @@
   --e2030-banner-warn-border: rgba(255, 190, 122, 0.36);
 
   --e2030-banner-ring-track: rgba(255, 255, 255, 0.16);
-  --e2030-banner-ring-inner: #0f2924;
+  --e2030-banner-ring-inner: var(--e2030-b-deep);
   --e2030-banner-cal-bg: rgba(255, 255, 255, 0.08);
   --e2030-banner-cal-border: rgba(255, 255, 255, 0.15);
   --e2030-banner-cal-hover: rgba(255, 255, 255, 0.14);
-  --e2030-banner-cal-ring: inset 0 0 0 1.5px #7fe0b0;
+  --e2030-banner-cal-ring: inset 0 0 0 1.5px var(--e2030-banner-accent);
 }
 :root[data-theme='dark'] {
   --e2030-surface-2: var(--bg-active);
   --e2030-accent-soft: var(--accent-soft);
-  --e2030-accent-hover: color-mix(in oklab, var(--primary) 88%, white);
+  --e2030-accent-hover: color-mix(in oklab, var(--accent) 88%, white);
   --e2030-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 28px -14px rgba(0, 0, 0, 0.54);
   --e2030-card-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 10px rgba(0, 0, 0, 0.38), 0 16px 36px -14px rgba(0, 0, 0, 0.68);
   --e2030-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.26);
   --e2030-pri-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
-  --e2030-pri-hover-shadow: 0 4px 14px -4px rgba(52, 168, 115, 0.30), 0 1px 2px rgba(0, 0, 0, 0.40);
+  --e2030-pri-hover-shadow: 0 4px 14px -4px color-mix(in oklab, var(--accent) 36%, transparent), 0 1px 2px rgba(0, 0, 0, 0.40);
   --e2030-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.34);
   --e2030-popover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.48), 0 24px 56px -16px rgba(0, 0, 0, 0.72);
-  --e2030-rail-active-bg: #171d22;
-  --e2030-rail-active-border: rgba(52, 168, 115, 0.26);
 
-  /* Carbon Graphite Dark Mode — Elevated Graphite-Emerald Architectural Glass */
-  --e2030-banner-bg:
-    radial-gradient(58% 145% at 94% -12%, rgba(52, 168, 115, 0.25) 0%, rgba(52, 168, 115, 0.06) 44%, transparent 72%),
-    radial-gradient(48% 125% at 4% 114%, rgba(24, 102, 72, 0.22) 0%, transparent 66%),
-    linear-gradient(135deg, #0d221b 0%, #133328 48%, #0e1518 100%);
-  --e2030-banner-today:
-    radial-gradient(62% 140% at 92% -10%, rgba(52, 168, 115, 0.27) 0%, rgba(52, 168, 115, 0.07) 42%, transparent 72%),
-    radial-gradient(50% 125% at 6% 112%, rgba(24, 106, 74, 0.24) 0%, transparent 65%),
-    linear-gradient(135deg, #0d221b 0%, #133429 48%, #0e1518 100%);
-  --e2030-banner-project:
-    radial-gradient(58% 145% at 94% -12%, rgba(62, 188, 130, 0.25) 0%, rgba(40, 148, 112, 0.07) 44%, transparent 72%),
-    radial-gradient(46% 120% at 4% 112%, rgba(28, 96, 112, 0.22) 0%, transparent 66%),
-    linear-gradient(132deg, #0d201f 0%, #13312e 50%, #0e151a 100%);
-  --e2030-banner-room:
-    radial-gradient(56% 160% at 94% -16%, rgba(52, 168, 115, 0.24) 0%, rgba(52, 168, 115, 0.06) 44%, transparent 72%),
-    radial-gradient(44% 130% at 4% 116%, rgba(24, 94, 74, 0.20) 0%, transparent 66%),
-    linear-gradient(135deg, #0d211b 0%, #133128 50%, #0e1518 100%);
-  --e2030-banner-tasks:
-    radial-gradient(56% 160% at 94% -15%, rgba(52, 168, 115, 0.24) 0%, rgba(52, 168, 115, 0.06) 44%, transparent 72%),
-    radial-gradient(44% 130% at 4% 115%, rgba(40, 112, 140, 0.18) 0%, transparent 66%),
-    linear-gradient(135deg, #0d201d 0%, #13302b 50%, #0e151a 100%);
-  --e2030-banner-notes:
-    radial-gradient(56% 160% at 94% -15%, rgba(58, 178, 122, 0.24) 0%, rgba(58, 178, 122, 0.06) 44%, transparent 72%),
-    radial-gradient(44% 130% at 4% 115%, rgba(24, 96, 70, 0.22) 0%, transparent 66%),
-    linear-gradient(135deg, #0d211a 0%, #133227 50%, #0e1516 100%);
-  --e2030-banner-notebook:
-    radial-gradient(56% 160% at 94% -15%, rgba(48, 184, 158, 0.25) 0%, rgba(48, 184, 158, 0.06) 44%, transparent 72%),
-    radial-gradient(44% 130% at 4% 115%, rgba(28, 98, 116, 0.22) 0%, transparent 66%),
-    linear-gradient(135deg, #0c2020 0%, #123132 50%, #0e151a 100%);
-  --e2030-banner-meeting:
-    radial-gradient(56% 160% at 94% -15%, rgba(84, 172, 224, 0.20) 0%, rgba(84, 172, 224, 0.05) 44%, transparent 72%),
-    radial-gradient(46% 130% at 4% 115%, rgba(30, 108, 86, 0.22) 0%, transparent 66%),
-    linear-gradient(135deg, #0e1f22 0%, #142f34 50%, #0e151b 100%);
-  --e2030-banner-team:
-    radial-gradient(60% 145% at 92% -12%, rgba(52, 168, 115, 0.26) 0%, rgba(52, 168, 115, 0.06) 44%, transparent 72%),
-    radial-gradient(48% 125% at 6% 112%, rgba(24, 104, 76, 0.24) 0%, transparent 65%),
-    linear-gradient(135deg, #0d221b 0%, #133329 48%, #0e1518 100%);
+  --e2030-topbar-bg: color-mix(in oklab, var(--accent) 10%, var(--bg-side));
+  --e2030-topbar-border: color-mix(in oklab, var(--accent) 24%, var(--border));
+  --e2030-side-bg: linear-gradient(180deg, color-mix(in oklab, var(--accent) 10%, var(--bg-side)) 0%, var(--bg-side) 14rem);
+  --e2030-ribbon-bg: color-mix(in oklab, var(--accent) 6%, var(--bg-raised));
+  --e2030-ribbon-border: color-mix(in oklab, var(--accent) 20%, var(--border));
+  --e2030-rail-active-bg: color-mix(in oklab, var(--accent) 14%, var(--bg-raised));
+  --e2030-rail-active-border: color-mix(in oklab, var(--accent) 32%, transparent);
 
-  --e2030-banner-border: rgba(127, 224, 176, 0.20);
+  /* Dark Mode — Elevated Dynamic Architectural Glass derived from active Look & Accent */
+  --e2030-b-deep: color-mix(in oklab, var(--accent) 24%, var(--hero-2, #0d1118));
+  --e2030-b-mid: color-mix(in oklab, var(--accent) 38%, var(--hero-1, #141a24));
+  --e2030-b-tail: color-mix(in oklab, var(--accent) 14%, var(--hero-2, #0c1016));
+  --e2030-b-room-deep: color-mix(in oklab, var(--accent) 22%, var(--hero-2, #0d1118));
+  --e2030-b-room-mid: color-mix(in oklab, var(--accent) 34%, var(--hero-1, #141a24));
+  --e2030-b-glow-hi: color-mix(in oklab, var(--accent) 34%, transparent);
+  --e2030-b-glow-mid: color-mix(in oklab, var(--accent) 10%, transparent);
+  --e2030-b-glow-lo: color-mix(in oklab, var(--accent) 26%, transparent);
+
+  --e2030-banner-border: color-mix(in oklab, var(--e2030-banner-accent) 24%, transparent);
   --e2030-banner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.42), 0 20px 44px -18px rgba(0, 0, 0, 0.72);
-  --e2030-banner-ring-inner: #0e2420;
+  --e2030-banner-ring-inner: var(--e2030-b-deep);
+}
+
+/* Studio monochrome Look: high-contrast titanium-silver primary CTA inside dark monolith banners */
+:root[data-look='studio'] {
+  --e2030-banner-pri: #e4e9f0;
+  --e2030-banner-pri-hover: #f3f6fa;
+  --e2030-banner-pri-ink: #111418;
+  --e2030-banner-accent: #cfd7e3;
 }
 
 /* Ironleaf Light (Enterprise 2030 Archival Precision): Warm Archival Alabaster canvas, Calm Warm Stone rail,

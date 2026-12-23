@@ -70,10 +70,10 @@
 /* ── 2. Flagship Desktop Shell: Calm 240px Sidebar & 46px Top Header ─────────────────────────────── */
 
 .app .sidebar.left.side {
-  background: var(--bg-side);
-  border-right: 1px solid var(--border);
+  background: var(--e2030-side-bg);
+  border-right: 1px solid var(--e2030-topbar-border);
   padding: var(--space-2) var(--space-3) var(--space-2);
-  box-shadow: none;
+  box-shadow: var(--e2030-crown-shadow);
 }
 
 .app .side .vault {
@@ -95,17 +95,17 @@
   color: var(--text-strong);
 }
 
-/* Crisp Forest Emerald primary "+ New" button — zero white/neon glow halo. */
+/* Crisp Look-accented primary "+ New" button — always transforms with the chosen Look & Accent. */
 .app .side .btn.places-action {
   height: 2.125rem;
   min-height: 2.125rem;
   margin: 0 0 var(--space-3);
   padding: 0 var(--space-3);
   border-radius: var(--r-2);
-  border: 1px solid var(--primary);
-  background: var(--primary);
+  border: 1px solid var(--accent);
+  background: var(--accent);
   background-image: none;
-  color: var(--on-primary);
+  color: var(--on-accent);
   font-size: var(--fs-ui);
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -215,13 +215,14 @@
   border-right: 1px solid var(--border);
 }
 
-/* Sleek 46px Topbar seamless with canvas */
+/* Enterprise OneNote-inspired Look-tinted Header Bar with unified top accent crown */
 .app .main .topbar {
   min-height: var(--header-h);
   padding-block: 0;
   padding-inline: var(--space-4);
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
+  background: var(--e2030-topbar-bg);
+  border-bottom: 1px solid var(--e2030-topbar-border);
+  box-shadow: var(--e2030-crown-shadow);
 }
 
 .app .topbar .navbtn {
@@ -229,12 +230,13 @@
   height: 1.875rem;
   border-radius: var(--r-2);
   color: var(--text-muted);
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .app .topbar .navbtn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-strong);
+  background: var(--bg-raised);
+  color: var(--accent-text, var(--accent));
+  box-shadow: var(--e2030-btn-shadow);
 }
 
 .app .topbar .crumb {
@@ -252,43 +254,58 @@
   height: 2rem;
   padding: 0 var(--space-2) 0 var(--space-3);
   gap: var(--space-2);
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  border: 1px solid var(--e2030-topbar-border);
   border-radius: var(--r-2);
-  box-shadow: none;
+  box-shadow: var(--e2030-btn-shadow);
   color: var(--text-muted);
   font-size: var(--fs-small);
   font-weight: 500;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .app .topbar .top-search > svg {
   width: 0.9375rem;
   height: 0.9375rem;
-  color: var(--text-faint);
+  color: var(--accent-text, var(--accent));
 }
 
 .app .topbar .top-search:hover {
   background: var(--bg-raised);
-  border-color: var(--border-strong);
-  box-shadow: var(--e2030-btn-shadow);
+  border-color: var(--accent-line);
+  box-shadow: var(--e2030-card-shadow);
   color: var(--text-strong);
 }
 
 .app .topbar .top-search:hover > svg {
-  color: var(--accent-text, var(--accent));
+  color: var(--accent);
 }
 
 .app .topbar .top-search kbd {
   height: 1.25rem;
   padding: 0 var(--space-1);
-  background: var(--bg-raised);
+  background: var(--bg-soft);
   border: 1px solid var(--border);
   border-bottom-width: 1px;
   border-radius: var(--r-1);
   color: var(--text-muted);
   font-size: var(--fs-xs);
   font-weight: 500;
+}
+
+.app .topbar .right .btn.quiet {
+  padding-inline: var(--space-2);
+  height: 1.875rem;
+  border: 1px solid transparent;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.app .topbar .right .btn.quiet:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--e2030-topbar-border);
+  color: var(--text-strong);
+  box-shadow: var(--e2030-btn-shadow);
 }
 
 /* ── 3. Crisp Buttons, Segmented Controls & Zero Glow Halos ─────────────────────────────────────── */
@@ -314,10 +331,10 @@
 }
 
 .app :is(.btn, .button):is(.pri, .primary) {
-  background: var(--primary);
+  background: var(--accent);
   background-image: none;
-  border-color: var(--primary);
-  color: var(--on-primary);
+  border-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
   box-shadow: var(--e2030-pri-shadow);
 }
@@ -840,7 +857,47 @@
 
 .app .td-view .td-head.nv-today-head .td-areas {
   margin-top: var(--space-2);
+  gap: var(--space-1);
   mask-image: none;
+}
+
+.app .td-view .td-head.nv-today-head .td-areas > button {
+  height: 1.75rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--e2030-banner-btn-border);
+  border-radius: var(--r-2);
+  background: var(--e2030-banner-btn);
+  color: var(--e2030-banner-ink-soft);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  backdrop-filter: blur(8px);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.app .td-view .td-head.nv-today-head .td-areas > button svg {
+  color: var(--e2030-banner-ink-muted);
+}
+
+.app .td-view .td-head.nv-today-head .td-areas > button:hover {
+  background: var(--e2030-banner-btn-hover);
+  border-color: var(--e2030-banner-btn-border-hover);
+  color: var(--e2030-banner-ink);
+}
+
+.app .td-view .td-head.nv-today-head .td-areas > button:hover svg {
+  color: var(--e2030-banner-ink);
+}
+
+.app .td-view .td-head.nv-today-head .td-areas > button.on {
+  background: var(--e2030-banner-pri);
+  border-color: var(--e2030-banner-pri);
+  color: var(--e2030-banner-pri-ink);
+  font-weight: 600;
+  box-shadow: var(--e2030-banner-pri-shadow);
+}
+
+.app .td-view .td-head.nv-today-head .td-areas > button.on svg {
+  color: var(--e2030-banner-pri-ink);
 }
 
 .app .td-view .td-head.nv-today-head .td-areas > button:last-child {
@@ -2130,6 +2187,89 @@
 .app .st-card:hover {
   box-shadow: var(--e2030-card-hover-shadow);
   transform: translateY(-1px);
+}
+
+/* 6d-ii. Look Gallery mini-window accent crown */
+.app .look-mini {
+  border-top: 2px solid var(--lk-accent-ink);
+}
+
+/* 6d-iii. Enterprise OneNote-style Note Formatting & Insert Ribbon */
+.app .nv-note-ribbon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  padding: var(--space-1) var(--space-4);
+  background: var(--e2030-ribbon-bg);
+  border-bottom: 1px solid var(--e2030-ribbon-border);
+  user-select: none;
+}
+
+.app .nv-note-ribbon.is-collapsed {
+  justify-content: flex-end;
+  padding-block: var(--space-0);
+  background: transparent;
+  border-bottom-color: var(--border-soft);
+}
+
+.app .nv-ribbon-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0);
+}
+
+.app .nv-ribbon-sep {
+  inline-size: 1px;
+  block-size: 1.15rem;
+  margin-inline: var(--space-1);
+  background: var(--border);
+  flex: none;
+}
+
+.app .nv-ribbon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding-inline: var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.app .nv-ribbon-btn:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--border);
+  color: var(--text-strong);
+  box-shadow: var(--e2030-btn-shadow);
+}
+
+.app .nv-ribbon-btn:hover:not(:disabled) svg {
+  color: var(--accent-text, var(--accent));
+}
+
+.app .nv-ribbon-btn.is-pill {
+  padding-inline: var(--space-2);
+}
+
+.app .nv-ribbon-btn.is-accent {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-text, var(--accent));
+}
+
+.app .nv-ribbon-spacer {
+  flex: 1 1 auto;
 }
 
 /* 6e. Rules & Automations */
