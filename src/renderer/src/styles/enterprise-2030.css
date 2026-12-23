@@ -1531,9 +1531,116 @@
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-/* ── 7. Reduced Motion Respect ───────────────────────────────────────────────────────────────────── */
+/* ── 7. Non-Intrusive Community GitHub Star Card ─────────────────────────────────────────────────── */
+
+.app .star-prompt {
+  position: fixed;
+  inset-inline-end: var(--space-5);
+  inset-block-end: var(--space-5);
+  z-index: 42;
+  inline-size: min(21rem, calc(100vw - 2 * var(--space-4)));
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  box-shadow: var(--e2030-card-shadow);
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  color: var(--text);
+  animation: star-prompt-in 180ms ease-out;
+}
+
+@keyframes star-prompt-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.app .star-prompt-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.app .star-prompt-mark {
+  flex: 0 0 auto;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--r-2);
+  background: var(--e2030-accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+}
+
+.app .star-prompt-copy {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.app .star-prompt-title {
+  margin: 0;
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  color: var(--text-strong);
+  line-height: 1.3;
+}
+
+.app .star-prompt-body {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.app .star-prompt-close {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: var(--space-1);
+  border-radius: var(--r-2);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.app .star-prompt-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.app .star-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.app .star-prompt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.app .star-prompt-later {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+/* ── 8. Reduced Motion Respect ───────────────────────────────────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
+  .app .star-prompt {
+    animation: none;
+  }
   .app :is(
     .btn,
     .button,
