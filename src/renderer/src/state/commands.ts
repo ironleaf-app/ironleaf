@@ -406,7 +406,7 @@ export const COMMANDS: Command[] = [
   // Settings search read these same commands, so they lose the double too).
   { id: 'weekly-review', name: 'Start the weekly review', icon: 'review', run: () => A.openWeeklyReview() },
   { id: 'changes', name: 'Open Changes waiting', icon: 'review', run: () => A.openChanges() },
-  { id: 'timeline', name: 'Open the Timeline', icon: 'timeline', run: () => A.openTimeline() },
+  { id: 'timeline', name: 'Open the Timeline', keywords: 'timeline roadmap schedule gantt dates', icon: 'timeline', run: () => A.openTimeline() },
   // Tasks (views/TasksView.tsx; 21 Oct 2026, gap G24): every tick-box in the notes.
   { id: 'tasks', name: 'Open Tasks (every tick-box in your notes)', icon: 'task', run: () => A.openTasks() },
   // The vault as a life OS (Wave 4): the Inbox, people's cards, tags and the areas of life.
@@ -417,8 +417,8 @@ export const COMMANDS: Command[] = [
   // Legacy household bot spaces only exist in host-app (embedded) mode; standalone Ironleaf uses Ironleaf Teams.
   { id: 'shared-spaces', name: 'Open Shared spaces', icon: 'people', when: () => (getState().settings?.about?.host ?? getState().settings?.host) === 'embedded', run: () => A.openSharedSpaces() },
   { id: 'packs', name: 'Choose packs…', icon: 'layers', run: () => openModal({ kind: 'settings', section: 'packs' }) },
-  { id: 'bin', name: 'Open the Bin', icon: 'trash', run: () => A.openBin() },
-  { id: 'import', name: 'Import: emails, PDFs, CSV spreadsheets, notes and folders', icon: 'download', run: () => A.openImport() },
+  { id: 'bin', name: 'Open the Bin', keywords: 'bin trash deleted restore', icon: 'trash', run: () => A.openBin() },
+  { id: 'import', name: 'Import: emails, PDFs, CSV spreadsheets, notes and folders', keywords: 'open import migrate notion evernote onenote markdown csv', icon: 'download', run: () => A.openImport() },
   // Export everything (31 Oct 2026: portable export to prove no lock-in): the palette opens the same Settings
   // place, so the private tick, warning, progress and Cancel are one implementation.
   { id: 'export-everything', name: 'Export everything as a zip (notes, files and tables)', icon: 'download', run: () => A.openSettings('backups') },
@@ -447,7 +447,7 @@ export const COMMANDS: Command[] = [
   { id: 'secrets-scan', name: 'Find secrets in notes', icon: 'search', run: () => A.openLocked('scan') },
   { id: 'secrets-activity', name: 'Who read what: the audit trail', icon: 'history', run: () => A.openLocked('activity') },
   { id: 'privacy-settings', name: 'Who reads each level (Privacy and secrets)', icon: 'lock', run: () => openModal({ kind: 'settings', section: 'privacy' }) },
-  { id: 'assets', name: 'Open your assets', icon: 'assets', run: () => A.openAssets() },
+  { id: 'assets', name: 'Open your assets', keywords: 'files and assets images pdfs media attachments gallery', icon: 'assets', run: () => A.openAssets() },
   { id: 'brand-kit', name: 'Open your brand kit', icon: 'palette', run: () => void import('../views/assets/insert').then((m) => m.openBrandKit()) },
   { id: 'insert-asset', name: 'Insert a picture or file from your assets', icon: 'assets', editor: true, run: (c) => c.view && c.path && void import('../views/assets/insert').then((m) => m.insertFromAssets(c.view!, c.path!)) },
   { id: 'dictate', name: 'Dictate', hotkey: 'Alt+Shift+D', icon: 'mic', when: () => getState().canEdit && !!window.nv.dictation?.available && prefs().dictation, run: (c) => {
@@ -500,11 +500,11 @@ export const COMMANDS: Command[] = [
   // In the former host app's window the bar is gone (one product step 2): Files opens Notes, whose rail
   // carries the folders.
   { id: 'files', name: 'Show your files', icon: 'files', run: () => (inVaultView() ? openTypePage('note') : setPanel('left', 'files')) },
-  { id: 'bookmarks', name: 'Show bookmarks', icon: 'bookmark', run: () => A.openBookmarks() },
+  { id: 'bookmarks', name: 'Show bookmarks', keywords: 'open bookmarks pinned favourites favorites saved', icon: 'bookmark', run: () => A.openBookmarks() },
   /* wave D */
-  { id: 'highlights', name: 'Open highlights', icon: 'highlight', run: () => A.openHighlights() },
+  { id: 'highlights', name: 'Open highlights', keywords: 'highlights quotes clippings readwise', icon: 'highlight', run: () => A.openHighlights() },
   { id: 'book-highlights', name: 'Bring in book highlights…', icon: 'book', run: () => A.openHighlights() },
-  { id: 'reading-list', name: 'Open the reading list', icon: 'newspaper', run: () => A.openReading() },
+  { id: 'reading-list', name: 'Open the reading list', keywords: 'reading list articles rss feeds web', icon: 'newspaper', run: () => A.openReading() },
   { id: 'follow-feed', name: 'Follow a site’s feed…', icon: 'newspaper', run: () => A.openReading() },
   { id: 'scan-page', name: 'Scan a page…', icon: 'receipt', run: () => A.openScanner() },
   { id: 'binder', name: 'Open Binder', keywords: 'binder sections tabs pages subpages split', icon: 'book', run: () => A.openBinder() },

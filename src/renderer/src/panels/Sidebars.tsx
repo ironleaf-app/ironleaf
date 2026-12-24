@@ -8,7 +8,7 @@
 
 import { useEffect, useRef } from 'react';
 import { drawerWidth, maxDockedWidth, SIDE_LIMITS, type Side } from '../../../shared/layout-fit';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { LinksPanel } from '../components/LinksPanel';
 import * as A from '../state/actions';
 import { editorFor, setWorkspace, useWorkspace } from '../state/layout';
@@ -25,13 +25,6 @@ import { Places, PlacesFoot, Rail } from './Places';
 import { StudioSectionsPanel } from './StudioSectionsPanel';
 
 // Bookmarks are a page, never a side panel (9.2 uplift F105: the panel file and its entries are gone).
-const LEFT: { id: LeftPanel; icon: IconName; label: string }[] = [
-  { id: 'home', icon: 'vault', label: 'Your notes' },
-  { id: 'files', icon: 'files', label: 'Files' },
-  { id: 'search', icon: 'search', label: 'Search' },
-];
-
-
 
 function Resizer({ side, start, drawer }: { side: Side; start: number; drawer: boolean }) {
   return (
@@ -120,7 +113,6 @@ export function LeftSidebar({ width, drawer = false }: { width: number; drawer?:
   const filesMode = useStudioFilesMode();
   useDrawerEscape(drawer);
   const panel = ws.left.panel;
-  const label = panel === 'files' ? (filesMode === 'sections' ? 'Sections' : 'Files') : LEFT.find((t) => t.id === panel)?.label;
   // Folded to the icon rail (8.7 wave 1): the same places as icons, never resized.
   const rail = !!ws.left.rail && panel === 'home';
   // Another folder of notes open (not the vault): the way back to the vault stays in sight, whichever panel shows.
@@ -148,16 +140,25 @@ export function LeftSidebar({ width, drawer = false }: { width: number; drawer?:
         </>
       ) : (
         <>
-          <div className="side-title">
-            <button className="side-title-back" onClick={() => setWorkspace((w) => ({ ...w, left: { ...w.left, panel: 'home' } }))} title="Back to Today, Inbox and Projects">
-              <Icon name="back" size={13} />
-              <span>{label}</span>
-            </button>
-            <button className="places-hide" title={drawer ? 'Close (Esc)' : 'Hide the left side'} aria-label="Hide the left side" onClick={() => hideSide('left')}>
-              <Icon name="sidebarLeft" size={15} />
-            </button>
-            {away}
+          <div className="studio-nav-head drag">
+            <span className="studio-nav-title">Ironleaf</span>
+            <div className="studio-nav-head-actions">
+              <button
+                type="button"
+                className="studio-nav-new"
+                title="Create new note, meeting, project, or canvas"
+                aria-label="New"
+                onClick={(e) => void import('../state/noteTypes').then((m) => m.openNewDoor(e.currentTarget))}
+              >
+                <Icon name="plus" size={14} />
+                <span>New</span>
+              </button>
+              <button className="places-hide" title={drawer ? 'Close (Esc)' : 'Hide navigator (Ctrl+\\)'} aria-label="Hide the left side" onClick={() => hideSide('left')}>
+                <Icon name="sidebarLeft" size={15} />
+              </button>
+            </div>
           </div>
+          {away}
           <StudioNavSwitch panel={panel} filesMode={filesMode} />
           <div className="side-body">
             {panel === 'files' && (filesMode === 'sections' ? <StudioSectionsPanel /> : <FileExplorer />)}

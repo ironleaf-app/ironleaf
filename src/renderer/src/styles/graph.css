@@ -28,7 +28,7 @@
 .lg-rest { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); padding: 6px 6px var(--space-0); border-top: 1px solid rgba(255, 255, 255, 0.1); color: #c3ccde; font-size: var(--fs-small); cursor: pointer; }
 .lg-legend input[type='checkbox'].switch { width: 34px; height: 20px; }
 .lg-legend input[type='checkbox'].switch::after { top: 3px; left: 3px; width: 14px; height: 14px; }
-.lg-legend input[type='checkbox'].switch:checked { background: var(--accent-base, #357553); }
+.lg-legend input[type='checkbox'].switch:checked { background: var(--accent); }
 .lg-legend input[type='checkbox'].switch:checked::after { transform: translateX(14px); }
 
 /* The selection card (8 Nov 2026, the no-wait clicks): the picked note's name, area and link
@@ -37,7 +37,7 @@
 .lg-card-title { color: #edf1f9; font-size: var(--fs-reading); font-weight: 600; line-height: 1.35; overflow-wrap: break-word; }
 .lg-card-sub { margin-top: var(--space-0); color: #9aa5b8; font-size: var(--fs-caption); }
 .lg-card-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
-.lg-card-open { flex: none; padding: 5px var(--space-3); border: 0; border-radius: var(--r-2); background: var(--accent-base, #357553); color: #fff; font: inherit; font-size: var(--fs-small); font-weight: 600; cursor: pointer; }
+.lg-card-open { flex: none; padding: 5px var(--space-3); border: 0; border-radius: var(--r-2); background: var(--accent); color: var(--on-accent); font: inherit; font-size: var(--fs-small); font-weight: 600; cursor: pointer; }
 .lg-card-open:hover { filter: brightness(1.1); }
 .lg-card-centre { flex: none; padding: 5px var(--space-3); border: 0; border-radius: var(--r-2); background: transparent; color: #c3ccde; font: inherit; font-size: var(--fs-small); font-weight: 500; cursor: pointer; }
 .lg-card-centre:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }

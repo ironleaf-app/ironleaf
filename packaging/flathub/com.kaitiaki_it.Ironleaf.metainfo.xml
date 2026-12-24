@@ -69,6 +69,17 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="6.1.0" date="2026-12-24">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.1.0</url>
+      <description>
+        <p>Ironleaf 6.1.0 Unified Studio Shell polish release:</p>
+        <ul>
+          <li>Streamlined 6-mode Activity Rail and unified 40px Navigator header and footer across Places, Sections, and Files</li>
+          <li>Responsive Research Notebook with Sources / Ask / Studio split-pane tabs and inline source filtering</li>
+          <li>Unified floating menus, upgraded Media Viewer with zoom toggle, and 100% Look-harmonized checkboxes and focus rings across Light and Dark themes</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.0.0" date="2026-12-24">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.0.0</url>
       <description>

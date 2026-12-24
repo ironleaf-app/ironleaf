@@ -711,10 +711,10 @@
   --red-tx: #f29d8b;
   --blue-bg: rgba(121, 189, 240, 0.14);
   --blue-tx: #8cc8f5;
-  --focus: #34a873;
-  --focus-ring: #34a873;
+  --focus: var(--accent);
+  --focus-ring: var(--accent);
   --workspace-surface: #14181e;
-  --workspace-selection: rgba(52, 168, 115, 0.14);
+  --workspace-selection: var(--accent-soft);
   --workspace-line: rgba(255, 255, 255, 0.08);
   --workspace-ink: #171b21;
   --workspace-paper: #eef1f5;
@@ -1058,7 +1058,7 @@
   --e2030-banner-accent-soft: color-mix(in oklab, var(--e2030-banner-accent) 18%, transparent);
   --e2030-banner-accent-border: color-mix(in oklab, var(--e2030-banner-accent) 42%, transparent);
   --e2030-banner-border: color-mix(in oklab, var(--e2030-banner-accent) 26%, transparent);
-  --e2030-banner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(8, 12, 20, 0.18), 0 18px 40px -18px color-mix(in oklab, var(--accent) 28%, rgba(8, 12, 20, 0.52));
+  --e2030-banner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 3px rgba(8, 12, 20, 0.16), 0 10px 24px -14px rgba(8, 12, 20, 0.34);
   --e2030-banner-ink: #ffffff;
   --e2030-banner-ink-soft: rgba(242, 245, 250, 0.88);
   --e2030-banner-ink-muted: rgba(214, 222, 234, 0.78);
@@ -1121,7 +1121,7 @@
   --e2030-banner-seg-bg: rgba(7, 10, 16, 0.42);
   --e2030-banner-seg-active: rgba(255, 255, 255, 0.18);
   --e2030-banner-seg-border: rgba(255, 255, 255, 0.16);
-  --e2030-banner-input-bg: rgba(7, 10, 16, 0.46);
+  --e2030-banner-input-bg: rgba(255, 255, 255, 0.11);
 
   --e2030-banner-late: #ffaba0;
   --e2030-banner-due: #ffe082;
@@ -1173,7 +1173,7 @@
   --e2030-b-glow-lo: color-mix(in oklab, var(--accent) 26%, transparent);
 
   --e2030-banner-border: color-mix(in oklab, var(--e2030-banner-accent) 24%, transparent);
-  --e2030-banner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.42), 0 20px 44px -18px rgba(0, 0, 0, 0.72);
+  --e2030-banner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.36), 0 12px 26px -14px rgba(0, 0, 0, 0.56);
   --e2030-banner-ring-inner: var(--e2030-b-deep);
 
   /* Ironleaf 6.0 Studio Workbench dark-mode chrome tokens */
@@ -1256,10 +1256,10 @@
   --red-tx: #a83724;
   --blue-bg: rgba(43, 124, 184, 0.10);
   --blue-tx: #1f5f91;
-  --focus: #1f6a48;
-  --focus-ring: #1f6a48;
+  --focus: var(--accent);
+  --focus-ring: var(--accent);
   --workspace-surface: #f5f2ec;
-  --workspace-selection: rgba(31, 106, 72, 0.09);
+  --workspace-selection: var(--accent-soft);
   --workspace-line: rgba(20, 23, 28, 0.085);
   --e-1: 0 1px 2px rgba(20, 23, 28, 0.04);
   --e-2: 0 1px 2px rgba(20, 23, 28, 0.04), 0 8px 24px -10px rgba(20, 23, 28, 0.08);

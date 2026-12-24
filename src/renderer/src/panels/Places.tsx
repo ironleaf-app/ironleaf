@@ -405,19 +405,20 @@ export function Places({ drawer = false, switchBar }: { drawer?: boolean; switch
   };
   return (
     <>
-      <div className="vault" title="Double-click to fold the bar to icons" onDoubleClick={() => { closeMenu(); setRail(true); }}>
-        <span className="mark" aria-hidden="true"><VaultMark size={38} /></span>
+      <div className="vault studio-nav-head drag" title="Double-click to fold the bar to icons" onDoubleClick={() => { closeMenu(); setRail(true); }}>
         <div className="brand-words">
           <BrandWordmark />
         </div>
-        <button className="places-hide" title={drawer ? 'Close (Esc)' : 'Hide the left side'} aria-label="Hide the left side" onClick={() => hideSide('left')}>
-          <Icon name="sidebarLeft" size={16} />
-        </button>
+        <div className="studio-nav-head-actions">
+          <button className="btn pri places-action" disabled={!canEdit} title="Create new note, meeting, project, or canvas" onClick={(e) => openNewDoor(e.currentTarget)}>
+            <Icon name="plus" size={14} />
+            <span>New</span>
+          </button>
+          <button className="places-hide" title={drawer ? 'Close (Esc)' : 'Hide navigator (Ctrl+\\)'} aria-label="Hide the left side" onClick={() => hideSide('left')}>
+            <Icon name="sidebarLeft" size={15} />
+          </button>
+        </div>
       </div>
-      <button className="btn pri places-action" disabled={!canEdit} onClick={(e) => openNewDoor(e.currentTarget)}>
-        <Icon name="plus" size={16} />
-        <span>New</span>
-      </button>
       {switchBar}
       <nav className="places-list" aria-label="Places" ref={navRef} data-fold={fold}>
         {showToday && <Row row={f.today} />}

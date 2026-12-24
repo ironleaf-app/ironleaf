@@ -98,7 +98,7 @@ export function StudioSectionsPanel() {
 
   const activeNotebook = useMemo(() => {
     if (!tree.notebooks.length) return null;
-    return tree.notebooks.find((n) => n.id === selectedNotebookId) ?? tree.notebooks[0];
+    return tree.notebooks.find((n) => n.id === selectedNotebookId) ?? tree.notebooks.find((n) => n.pageCount > 0) ?? tree.notebooks[0];
   }, [tree.notebooks, selectedNotebookId]);
 
   const activeSection: BinderSection | null = useMemo(() => {

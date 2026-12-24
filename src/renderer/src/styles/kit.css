@@ -127,7 +127,7 @@ app). */
 .trow.compact { padding: var(--space-2) 0; }
 .trow.compact .t { font-size: var(--fs-small); font-weight: 600; line-height: 18px; }
 .check { width: 20px; height: 20px; border-radius: var(--r-1); border: 1.5px solid var(--border-strong); flex: none; background: var(--bg-raised); padding: 0; cursor: pointer; }
-.check.done { background: var(--green-tx); border-color: var(--green-tx); color: #fff; font-size: var(--fs-caption); display: grid; place-items: center; }
+.check.done { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); display: grid; place-items: center; }
 :root[data-theme='dark'] .check.done { color: #141a2e; }
 /* A row's title wraps whole words and grows, never cut mid-word (t249: the Projects home row ending
    "late-opening rost" — titles a person must read wrap whole, two lines fine; the t207 clip-without-dots

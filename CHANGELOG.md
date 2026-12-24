@@ -6,6 +6,14 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 6.1.0 — 2026-12-24
+
+- Unified Studio Workbench Shell: streamlined the far-left Activity Rail to 6 distinct workspace modes (eliminating duplicated sidebar items), unified the 40px Navigator header and account footer across Places, Sections, and Files with zero duplicate logos, and docked compact Split Pane search cleanly beside pane actions.
+- Responsive Research Notebook in Split Pane: replaced overlapping split columns with an automatic Sources / Ask / Studio tab switcher when narrow, plus an inline source filter bar for large multi-hundred-source vaults.
+- Unified floating menus and Media Viewer: rebuilt the + New, More, context, and Account menus under one shared Studio menu design with grouped actions and shortcut hints, and upgraded the image viewer with 100% / Fit zoom controls on a gallery surface.
+- Complete Look and focus-ring harmony: removed remaining hardcoded green checkboxes, focus rings, Inbox chips, Graph switches, and dark-on-dark banner headings so every screen, split pane, dialog, and control matches the active Look across Light and Dark themes.
+- Full-vault polish: prevented Today and Projects date stamps from wrapping, aligned Meetings project strips, auto-selected the first populated notebook in Binder and Sections, and expanded Ctrl+K command keywords.
+
 ## 6.0.0 — 2026-12-24
 
 - Ironleaf 6.0 Studio Workbench: complete desktop architecture overhaul with a slim 46px Look-tinted far-left Activity Rail, collapsible Contextual Navigator, browser-style multi-tabs enabled by default, one-click side-by-side Split Pane, and an upgraded Right Inspector dock with pinned Outline, Connections Graph, Links, and AI Chat.

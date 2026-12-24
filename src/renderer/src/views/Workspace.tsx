@@ -328,14 +328,14 @@ function TabStrip({
         }
       }}
     >
-      {/* Top-left Navigator toggle: always 1 click away from the window tab bar (Ctrl+\). */}
-      {edges.top && edges.left && (
+      {/* Top-left Navigator toggle: shown when Navigator is collapsed so it's always 1 click away (Ctrl+\). */}
+      {edges.top && edges.left && fitLeft !== 'docked' && (
         <button
           type="button"
-          className={`tab-strip-show-left${fitLeft === 'docked' ? ' is-active' : ''}`}
-          title={fitLeft === 'docked' ? 'Hide navigator (Ctrl+\\)' : 'Show navigator (Ctrl+\\)'}
-          aria-label={fitLeft === 'docked' ? 'Hide navigator' : 'Show navigator'}
-          aria-pressed={fitLeft === 'docked'}
+          className="tab-strip-show-left"
+          title="Show navigator (Ctrl+\)"
+          aria-label="Show navigator"
+          aria-pressed={false}
           onClick={() => toggleSide('left')}
         >
           <Icon name="sidebarLeft" size={16} />
@@ -405,14 +405,13 @@ function TabStrip({
       <div className="tab-ergo-controls">
         <button
           type="button"
-          className={`tab-ergo-btn tab-split-btn${!alone ? ' is-active' : ''}`}
+          className="tab-ergo-btn tab-split-btn"
           aria-label="Split pane side by side"
-          title="Split right (open two pages side by side)"
+          title="Split pane right"
           data-action="split-right"
           onClick={() => setWorkspace((w) => W.split(W.activate(w, group.id), group.id, 'row'))}
         >
-          <Icon name="splitRight" size={14} />
-          <span className="tab-split-label">Split</span>
+          <Icon name="splitRight" size={15} />
         </button>
         {!alone && (
           <button
@@ -427,17 +426,19 @@ function TabStrip({
             <Icon name="link" size={14} />
           </button>
         )}
-        <button
-          type="button"
-          className={`tab-ergo-btn${stackedTabs ? ' is-active' : ''}`}
-          aria-pressed={stackedTabs}
-          aria-label={stackedTabs ? 'Disable stacked tabs' : 'Enable stacked tabs'}
-          title={stackedTabs ? 'Stacked tabs on: click for standard tabs' : 'Stack tabs as sliding vertical-spine sheets'}
-          data-action="toggle-stacked-tabs"
-          onClick={() => setWorkspace((ws) => W.toggleStackedTabs(ws))}
-        >
-          <Icon name="layers" size={14} />
-        </button>
+        {(group.tabs.length > 1 || stackedTabs) && (
+          <button
+            type="button"
+            className={`tab-ergo-btn${stackedTabs ? ' is-active' : ''}`}
+            aria-pressed={stackedTabs}
+            aria-label={stackedTabs ? 'Disable stacked tabs' : 'Enable stacked tabs'}
+            title={stackedTabs ? 'Stacked tabs on: click for standard tabs' : 'Stack tabs as sliding vertical-spine sheets'}
+            data-action="toggle-stacked-tabs"
+            onClick={() => setWorkspace((ws) => W.toggleStackedTabs(ws))}
+          >
+            <Icon name="layers" size={14} />
+          </button>
+        )}
       </div>
       {edges.top && edges.right && (
         <button
