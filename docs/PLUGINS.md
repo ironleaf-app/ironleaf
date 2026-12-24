@@ -104,7 +104,7 @@ module.exports.activate = async (api) => {
 };
 ```
 
-Then switch it on in Settings › Packs, and open Today, which is Home. The count is made afresh each time Today opens.
+Then switch it on in Settings › Packs, and open Today. The count is made afresh each time Today opens.
 
 ## What this door does not open yet
 

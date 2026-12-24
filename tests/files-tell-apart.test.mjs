@@ -10,7 +10,7 @@ const look = (dir) => {
   const seen = new Map();
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const at = path.join(dir, e.name);
-    const module = e.isDirectory() ? (['index.ts', 'index.tsx'].some((f) => fs.existsSync(path.join(at, f))) ? e.name : '') : /\.(tsx?|mjs)$/.test(e.name) && !e.name.endsWith('.d.ts') ? e.name.replace(/\.\w+$/, '') : '';
+    const module = e.isDirectory() ? (fs.readdirSync(at).some((f) => f === 'index.ts' || f === 'index.tsx') ? e.name : '') : /\.(tsx?|mjs)$/.test(e.name) && !e.name.endsWith('.d.ts') ? e.name.replace(/\.\w+$/, '') : '';
     if (module) {
       const key = module.toLowerCase();
       if (seen.has(key)) twins.push(`${dir}: ${seen.get(key)} and ${e.name}`);

@@ -45,5 +45,5 @@ test('a new welcome never overwrites a note someone wrote', () => {
 });
 
 test('the readme names the command keys the app uses', () => {
-  assert.ok(read('README.md').includes('every command (Ctrl+K)'), 'Ctrl+K, as the app and the note say');
+  assert.ok(read('README.md').includes('Press Ctrl+K and type'), 'Ctrl+K, as the app and the note say');
 });

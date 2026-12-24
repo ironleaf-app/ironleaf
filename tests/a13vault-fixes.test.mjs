@@ -124,7 +124,7 @@ test('G5-G7: no bare `${n} <plural>` counts anywhere a person reads or hears', (
         lines.forEach((line, i) => {
           if (!/\$\{[^}]*\.length[^}]*\} [a-z]+s\b/.test(line)) return;
           if (/plural\(|countWords\(|some\(|===\s*1|!==\s*1|> 1|>= 2|=== 0/.test(line)) return;
-          if (allow.some(([f, bit]) => p.endsWith(f) && line.includes(bit))) return;
+          if (allow.some(([f, bit]) => p.replaceAll(path.sep, '/').endsWith(f) && line.includes(bit))) return;
           bad.push(`${path.relative(root, p)}:${i + 1}: ${line.trim().slice(0, 100)}`);
         });
       }
