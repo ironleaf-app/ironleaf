@@ -20,7 +20,7 @@ const MAX_SETS = 40;
 const MAX_ENTRIES = 30;
 /** Above this many characters one file's words are refused (a set is reviewed, not a library moved). */
 const MAX_BODY = 512_000;
-/** Settled sets older than this are pruned (their files landed or were left; the history is in File recovery). */
+/** Settled sets older than this are pruned (their files landed or were left; the history is in Earlier versions). */
 const SETTLED_DAYS = 30;
 
 /** Who may ask through the bridge, in the person's words (null when unknown; src/main/app.ts asks as these names). */

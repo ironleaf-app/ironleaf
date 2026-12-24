@@ -9,7 +9,7 @@
 // Pure: no files, no Node. The main side (src/main/life.ts) writes the cards and merges two into one; the window draws
 // them (views/PeoplePage.tsx, the peek).
 
-import { dayLabel, isoDay, readDay } from './days';
+import { isoDay, readDay } from './days';
 import { connectedTo, isOpen, personOpenItems, type RecordModel, type VaultRecord } from './records';
 import { sameRecordName } from './record-match';
 
@@ -27,38 +27,6 @@ export interface PersonAction {
   path: string;
   line?: number;
   date?: string;
-}
-
-/** One thing on a person's timeline: a meeting, a finished promise either way, a note, or a project. */
-export interface PersonTimelineEntry {
-  kind: 'meeting' | 'action' | 'note' | 'project';
-  id: string;
-  title: string;
-  path?: string;
-  line?: number;
-  /** YYYY-MM-DD when it has a day (a meeting's day, a promise's due day). */
-  date?: string;
-  /** A promise's side: yours to do for them, or theirs to do for you. */
-  side?: 'you owe' | 'they owe';
-  /** A promise finished (t12, 8 Nov 2026: the Timeline keeps finished promises; open ones live only under
-   *  You owe / Owes you, never twice). */
-  done?: boolean;
-}
-
-/** Everything with a person as one timeline (10.0 papercuts): dated first, newest first (what's next on top), then the
- *  notes and projects with no day, by name. Open promises stay out (t12, 8 Nov 2026 — they already read under You
- *  owe / Owes you); finished ones read here. */
-export function personTimeline(card: Pick<PersonCard, 'meetings' | 'doneItems' | 'notes' | 'projects'>): PersonTimelineEntry[] {
-  const dated: PersonTimelineEntry[] = [];
-  const undated: PersonTimelineEntry[] = [];
-  const put = (e: PersonTimelineEntry) => (e.date ? dated : undated).push(e);
-  for (const m of card.meetings) put({ kind: 'meeting', id: m.id, title: m.title, ...(m.path ? { path: m.path } : {}), ...(m.date ? { date: m.date } : {}) });
-  for (const a of card.doneItems) put({ kind: 'action', id: a.id, title: a.title, path: a.path, ...(a.line !== undefined ? { line: a.line } : {}), ...(a.date ? { date: a.date } : {}), side: a.side, done: true });
-  for (const n of card.notes) undated.push({ kind: 'note', id: n.id, title: n.title, ...(n.path ? { path: n.path } : {}) });
-  for (const p of card.projects) undated.push({ kind: 'project', id: p.id, title: p.title, ...(p.path ? { path: p.path } : {}) });
-  dated.sort((a, b) => b.date!.localeCompare(a.date!) || a.title.localeCompare(b.title));
-  undated.sort((a, b) => a.title.localeCompare(b.title));
-  return [...dated, ...undated];
 }
 
 export interface PersonCard {
@@ -675,22 +643,6 @@ export function cardText(s: { name: string; type: 'person' | 'org'; role?: strin
   if (named.length) lines.push(`Named in ${named.join(', ')}.`, '');
   lines.push('## About', '', '', '## Notes', '', '');
   return lines.join('\n');
-}
-
-/**
- * A next meeting's day in words (Polish round 4, 29 Oct 2026): "today", "tomorrow", else the day itself
- * ("Fri 30 Oct"). A future day is never called today, and a past day keeps its own date.
- */
-export function nextMeetingWords(iso: string, today: string): string {
-  const dayNumber = (s: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? Math.round(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000) : null; };
-  const [a, b] = [dayNumber(iso), dayNumber(today)];
-  if (a === null || b === null) return iso;
-  if (a === b) return 'today';
-  if (a === b + 1) return 'tomorrow';
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)!;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const todayParts = /^(\d{4})-(\d{2})-(\d{2})/.exec(today);
-  return dayLabel(d, todayParts ? new Date(Number(todayParts[1]), Number(todayParts[2]) - 1, Number(todayParts[3])) : d);
 }
 
 export type PeopleFilter = 'all' | 'owes-you' | 'you-owe' | 'recent';

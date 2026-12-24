@@ -1,29 +1,24 @@
 // A project's workspace in the window (24 Oct 2026, Workstream 1 part D; src/shared/project-workspace.ts has the rules):
 // the project read as records, the person's workspace file read and written (kept in the vault, so every PC shows the
 // same), each change made in a view sent to the main side as one project edit (with Undo), and a click on a record
-// opening it in the peek with everything connected to it (part B's state/peek.ts) — editing stays deliberate.
+// opening what it names (state/openRef.ts): editing stays deliberate.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ProjectEdit } from '../../../shared/project-file';
 import type { ConnectedAction } from '../../../shared/project-hub';
 import type { RecordRef, RecordType } from '../../../shared/records';
-import { readWorkspace, writeWorkspace, type WorkspaceFile } from '../../../shared/project-workspace';
-import { notesOfProject, projectRecords, vaultRecords, type RecordNote, type WsRecord } from '../../../shared/workspace-records';
-import type { ProjectEditResult, ProjectFiles, ProjectView } from '../../../shared/types';
+import { notesOfProject, vaultRecords, type RecordNote, type WsRecord } from '../../../shared/workspace-records';
 import { notebookTabPath } from '../../../shared/notebook';
 import { plural } from '../../../shared/words';
 import { revealItem } from '../views/timeline/reveal';
-import { errorMessage } from '../lib/errors';
 import * as A from './actions';
-import { docs } from './docs';
-import { bookmarksRenamed } from './bookmarks';
 import { getWorkspace, setWorkspace } from './layout';
-import { peek } from './peek';
-import { getState, loadFiles, loadNotes, showError, toast, useApp } from './store';
+import { openRef } from './openRef';
+import { getState, showError, toast, useApp } from './store';
 import * as W from './workspace';
 import { useCatalogue } from './vaultFiles';
 import { useAreas } from './areas';
-import { projectCatalogue, vaultFileRecords, withCatalogue } from '../../../shared/file-views';
+import { vaultFileRecords } from '../../../shared/file-views';
 
 /** The notes as records read them. */
 export function recordNotes(): RecordNote[] {
@@ -57,198 +52,8 @@ export function projectInFolder(folder: string): string | null {
 
 // ── The workspace file ───────────────────────────────────────────────────────────────────────────────────────────────
 
-const files = new Map<string, WorkspaceFile>();
-const saving = new Map<string, number>();
-
-/** A project's workspace file (null until read; read again when the vault changes elsewhere). */
-export function useWorkspaceFile(project: string): [WorkspaceFile | null, (next: WorkspaceFile) => void] {
-  const [file, setFile] = useState<WorkspaceFile | null>(() => files.get(project) ?? null);
-  const revision = useApp((s) => s.revision);
-  useEffect(() => {
-    let live = true;
-    // While a save waits, the copy in hand is the newest.
-    if (saving.has(project)) return;
-    window.nv.workspace.load(project).then(
-      (text) => {
-        if (!live) return;
-        const w = readWorkspace(text, project);
-        files.set(project, w);
-        setFile(w);
-      },
-      // A failed read stays unloaded (W5-2): never an empty workspace a save could write over the real one.
-      (e) => {
-        if (!live) return;
-        setFile(null);
-        showError(e);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [project, revision]);
-  const save = useCallback(
-    (next: WorkspaceFile) => {
-      files.set(project, next);
-      setFile(next);
-      window.clearTimeout(saving.get(project));
-      saving.set(
-        project,
-        window.setTimeout(() => {
-          // Held as "saving" until the file is written, so a read in between never brings back the older one.
-          window.nv.workspace
-            .save(project, writeWorkspace(next))
-            .catch(showError)
-            .finally(() => window.setTimeout(() => saving.delete(project), 400));
-        }, 350),
-      );
-    },
-    [project],
-  );
-  return [file, save];
-}
 
 // ── The project, read as records ─────────────────────────────────────────────────────────────────────────────────────
-
-export interface ProjectData {
-  view: ProjectView | null;
-  files: ProjectFiles | null | undefined;
-  records: WsRecord[];
-  error: string;
-  /** One change made in a view (or several, from a drop): sent one at a time, each with Undo. */
-  edit(edits: ProjectEdit[], words?: string): Promise<boolean>;
-  reload(): void;
-}
-
-export function useProjectData(path: string): ProjectData {
-  const revision = useApp((s) => s.revision);
-  const notes = useApp((s) => s.notes);
-  const canEdit = useApp((s) => s.canEdit);
-  const [view, setView] = useState<ProjectView | null>(null);
-  const [folder, setFolder] = useState<ProjectFiles | null | undefined>(undefined);
-  const [error, setError] = useState('');
-  const pathRef = useRef(path);
-  pathRef.current = path;
-  const versionRef = useRef('');
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-
-  const load = useCallback(() => {
-    const asked = pathRef.current;
-    return window.nv.projects.view(asked).then(
-      (v) => {
-        if (asked !== pathRef.current) return;
-        versionRef.current = v.version;
-        setView(v);
-        setError('');
-      },
-      (e) => asked === pathRef.current && setError(errorMessage(e)),
-    );
-  }, []);
-  useEffect(() => void load(), [path, revision]);
-  useEffect(() => {
-    const asked = path;
-    window.nv.projects.files(asked).then(
-      (f) => asked === pathRef.current && setFolder(f),
-      () => asked === pathRef.current && setFolder(null),
-    );
-  }, [path, view?.project.folder]);
-  // The project's actions written in its meetings and notes (the connected vault), as the Overview counts them.
-  const [connected, setConnected] = useState<{ path: string; list: ConnectedAction[] } | null>(null);
-  useEffect(() => {
-    const asked = path;
-    window.nv.records.attention(asked).then(
-      (a) => asked === pathRef.current && setConnected({ path: asked, list: a?.elsewhere ?? [] }),
-      () => asked === pathRef.current && setConnected({ path: asked, list: [] }),
-    );
-  }, [path, revision]);
-
-  // The files kept with the project in Ironleaf (its Files folder), with what Ironleaf knows of each: versions,
-  // where it came from, a line on what it says (src/shared/file-views.ts).
-  const projectDir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-  const catalogue = useCatalogue(projectDir || undefined);
-  const records = useMemo(() => {
-    if (!view) return [];
-    const all = recordNotes();
-    const mine = notesOfProject(path, view.project.name, all);
-    // Files in the project's folder that Ironleaf keeps itself are counted once (from its own Files below).
-    const listed = folder?.exists ? folder.groups.flatMap((g) => g.files).slice(0, 400) : [];
-    const own = projectRecords({ path, project: view.project, props: view.props, notes: mine, files: listed, logs: view.logs, connected: connected?.path === path ? connected.list : [], today: new Date() });
-    return withCatalogue(own, projectCatalogue(catalogue.items, path), { path, name: view.project.name });
-  }, [view, folder, notes, path, connected, catalogue.items]);
-
-  const applyResult = async (r: ProjectEditResult) => {
-    versionRef.current = r.view.version;
-    if (r.moves.length) {
-      for (const [from, to] of r.moves) {
-        await docs.renamed(from, to);
-        setWorkspace((ws) => W.renamed(ws, from, to));
-        bookmarksRenamed(from, to);
-      }
-      pathRef.current = r.view.path;
-      void Promise.all([loadNotes(), loadFiles()]);
-    }
-    setView(r.view);
-  };
-  const edit = useCallback(
-    (edits: ProjectEdit[], words?: string) => {
-      if (!canEdit || !edits.length) return Promise.resolve(false);
-      const run = queue.current.then(async () => {
-        const redoAll = () => {
-          queue.current = queue.current
-            .then(async () => {
-              for (let i = 0; i < edits.length; i++) {
-                try {
-                  const r = await window.nv.projects.redo(pathRef.current);
-                  await applyResult(r);
-                } catch (err) {
-                  showError(err);
-                  break;
-                }
-              }
-              toast(`Redid ${edits.length === 1 ? 'the change' : `all ${edits.length} changes`}.`);
-            })
-            .catch(() => undefined);
-        };
-        // The batch's Undo queues behind later edits — one reverse walk, said once, Redo offered back.
-        const undoAll = () => {
-          queue.current = queue.current
-            .then(async () => {
-              for (let i = edits.length - 1; i >= 0; i--) {
-                try {
-                  const r = await window.nv.projects.undo(pathRef.current);
-                  await applyResult(r);
-                } catch (err) {
-                  showError(err);
-                  break;
-                }
-              }
-              toast(`Undid ${edits.length === 1 ? 'the change' : `all ${edits.length} changes`}.`, { label: 'Redo', run: redoAll });
-            })
-            .catch(() => undefined);
-        };
-        const ok = await runEditBatch({
-          edits,
-          words,
-          apply: async (e) => {
-            const r = await window.nv.projects.edit(pathRef.current, e, versionRef.current);
-            await applyResult(r);
-            return r.words;
-          },
-          rollbackOne: async () => {
-            const r = await window.nv.projects.undo(pathRef.current);
-            await applyResult(r);
-          },
-          undoAll,
-        });
-        if (!ok) void load();
-        return ok;
-      });
-      queue.current = run.catch(() => undefined);
-      return run;
-    },
-    [canEdit],
-  );
-  return { view, files: folder, records, error, edit, reload: () => void load() };
-}
 
 /** A record written in a meeting or note (the connected vault's): its tick, on its own line there. False when it can't. */
 export async function setElsewhere(r: WsRecord, field: string, value: unknown): Promise<boolean> {
@@ -353,7 +158,7 @@ export function useVaultRecords(o: { files?: boolean } = {}): { records: WsRecor
 
 const PEEK_TYPE: Partial<Record<WsRecord['kind'], RecordType>> = { action: 'action', milestone: 'milestone', workstream: 'workstream', meeting: 'meeting', file: 'file', person: 'person', risk: 'risk', decision: 'decision', note: 'note' };
 
-/** A record in the record model's terms (src/shared/records.ts), for the peek. */
+/** A record in the record model's terms (src/shared/records.ts), to open it by. */
 export function recordRef(r: WsRecord): RecordRef | null {
   const type = PEEK_TYPE[r.kind];
   if (!type) return null;
@@ -374,7 +179,7 @@ export function openRecord(r: WsRecord, e?: { ctrlKey?: boolean; metaKey?: boole
   const tab = !!(e?.ctrlKey || e?.metaKey);
   const ref = recordRef(r);
   if (ref && !tab) {
-    peek(ref, { title: r.title, type: ref.type });
+    openRef(ref, { title: r.title, type: ref.type });
     return;
   }
   openRecordPlace(r, tab ? 'tab' : 'current');

@@ -188,7 +188,7 @@ export function insertReminder(view: EditorView): void {
     toast('This line already reminds. Choose its pill to change it.');
     return;
   }
-  const task = /^(\s*)(?:([-*+]|\d{1,9}[.)])\s+)?(\[[ xX]\]\s+)?(.*?)\s*$/.exec(line.text)!;
+  const task = /^(\s*)(?:([-*+]|\d{1,9}[.)])\s+)?(\[[^\]]\]\s+)?(.*?)\s*$/.exec(line.text)!;
   const indent = task[1];
   const words = task[4];
   const head = task[3] ? `${indent}${task[2] ?? '-'} ${task[3]}` : `${indent}${task[2] ?? '-'} [ ] `;

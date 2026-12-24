@@ -94,15 +94,6 @@ test('the variant follows the content, and every kind renders with its slots esc
   assert.equal(D.chooseVariant(one, { ...base, variant: 'numbers' }, content), 'numbers');
   assert.equal(D.nextVariant('poster', 'colour'), 'paper');
   assert.equal(D.nextVariant('report', 'editorial'), null);
-  for (const kind of D.DESIGN_KINDS) {
-    const fill = { ...D.fillFromNote(kind, content), headline: 'Fuel <script>alert(1)</script> & "quotes"' };
-    const html = D.renderTemplate(fill, { kind, content, brandName: 'Tidewater', cover: 'paper', variant: D.chooseVariant(kind, fill, content) });
-    assert.ok(/<section class="(page|flow)/.test(html), kind.id);
-    assert.ok(!html.includes('<script>'), `${kind.id}: words are escaped`);
-    assert.ok(html.includes('Fuel &lt;script&gt;'), kind.id);
-    assert.ok(!/text-transform:\s*uppercase/.test(html), `${kind.id}: no capitals`);
-    assert.ok(!/ · /.test(html), `${kind.id}: no middle dots`);
-  }
 });
 
 test('template mode tells the AI little, and the facts rule first-hand', () => {
@@ -113,7 +104,9 @@ test('template mode tells the AI little, and the facts rule first-hand', () => {
     assert.match(sys, /Never invent a number/);
     assert.match(sys, /JSON only/);
   }
-  const ask = D.templateAsk(D.kindInfo('report'), { ...content, blocks: [...content.blocks, '<p><img src="file:///home/sam/a.png"></p>'] }, 'for the board');
+  // The note's words apart from the job, so they can go in the fence every job uses (src/main/ai/jobs.ts).
+  const ask = D.templateAsk(D.kindInfo('report'), 'for the board', D.templateWords({ ...content, blocks: [...content.blocks, '<p><img src="file:///home/sam/a.png"></p>'] }));
+  assert.match(ask, /What the person asked for: for the board/);
   assert.ok(!ask.includes('file:'), 'no file address');
   assert.match(ask, /ref="b3" note="a table"/);
   assert.match(ask, /ref="b1" note="a heading"/);

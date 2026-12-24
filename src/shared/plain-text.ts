@@ -23,7 +23,3 @@ export function plainText(text: string | null | undefined): string {
   return s.replace(/\s+/g, ' ').trim();
 }
 
-/** Whether words carry any Markdown mark plainText would take off (a check, and the tests). */
-export function hasMarks(text: string | null | undefined): boolean {
-  return plainText(text) !== String(text ?? '').replace(/\s+/g, ' ').trim();
-}

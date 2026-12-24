@@ -20,7 +20,7 @@ import { cascadeForLine, isDormantOwned, keptProjectContents, projectLive } from
 
 export interface TasksHost {
   index: VaultIndex;
-  /** Settings › General › Templates folder: its notes are templates, never the person's work. */
+  /** Settings › Notes and files › Templates folder: its notes are templates, never the person's work. */
   templatesFolder(): string;
   /** Writes a note as every save does. */
   write(rel: string, text: string): Promise<void>;

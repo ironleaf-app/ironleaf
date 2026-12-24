@@ -177,7 +177,7 @@ function findDuplicates(notes: TidyNote[], vectors?: (path: string) => readonly 
       key: `duplicate\n${pair}`,
       kind: 'duplicate',
       title: `Two notes called ${keep.title || shortName(keep.path)}`,
-      detail: `Merge ${dropName} into ${keepName}. ${why ? `${why} ` : ''}${dropName} moves to the Bin, and the kept note holds every line of both.`,
+      detail: `Merge ${dropName} into ${keepName}. ${why ? `${why} ` : ''}${dropName} moves to Recently deleted, and the kept note holds every line of both.`,
       paths: [keep.path, drop.path],
       action: { op: 'merge', keep: keep.path, drop: drop.path },
     });
@@ -341,7 +341,7 @@ function findEmpty(notes: TidyNote[], ctx: TidyPlanContext): TidyItem[] {
       key: `empty\n${n.path}`,
       kind: 'empty',
       title: `${shortName(n.path)} is empty`,
-      detail: 'Move it to the Bin. It stays there 30 days, and Undo brings it straight back.',
+      detail: 'Move it to Recently deleted. It stays there 30 days, and Undo brings it straight back.',
       paths: [n.path],
       action: { op: 'bin', path: n.path },
     });
@@ -381,7 +381,7 @@ function findThin(notes: TidyNote[], ctx: TidyPlanContext): TidyItem[] {
       key: `thin\n${n.path}`,
       kind: 'thin',
       title: `${shortName(n.path)} is almost empty`,
-      detail: 'Move it to the Bin. It stays there 30 days, and Undo brings it straight back.',
+      detail: 'Move it to Recently deleted. It stays there 30 days, and Undo brings it straight back.',
       paths: [n.path],
       action: { op: 'bin', path: n.path },
     });
@@ -425,7 +425,7 @@ function findStaleReminders(notes: TidyNote[], ctx: TidyPlanContext): TidyItem[]
         id: '',
         key: `stale-reminder\n${n.path}\n${r.text}\n${r.due}`,
         kind: 'stale-reminder',
-        title: `A reminder in ${shortName(n.path)} is long overdue`,
+        title: `A reminder in ${shortName(n.path)} has been late for a while`,
         detail: `“${r.text}” was due ${when}. Mark it done.`,
         paths: [n.path],
         action: { op: 'tick', path: n.path, line: r.line, text: r.text, due: r.due },
@@ -528,7 +528,7 @@ export function tidyApplyWords(action: TidyAction): string {
     case 'unlink':
       return 'Remove link';
     case 'bin':
-      return 'Move to the Bin';
+      return 'Move to Recently deleted';
     case 'move':
       return 'Move';
     case 'tick':

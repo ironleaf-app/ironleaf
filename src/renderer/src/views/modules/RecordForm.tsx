@@ -1,15 +1,14 @@
-// A record's form (Wave 5 part a): every field a module's record has, each with its own kind of input — words, money, a
-// number, a day, one of a few choices, a yes or no, a number kept in Secrets, files to keep with it — in one calm dialog
-// that says what is wrong in plain words beside the field. One form for every module's records (a bill, an account, a
-// budget, a payment, a document), so they all look and behave the same.
+// A record's form: one slip of paper for every kind of record a pack keeps (a bill, a supplier, a server).
+// `openRecordForm` asks; the first mounted host draws it.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon, type IconName } from '../../components/Icon';
+import { isoOf } from '../../../../shared/capture';
+import { joinNames } from '../../../../shared/words';
+import type { IconName } from '../../components/Icon';
+import { Btn, Field, PickOne, Slip, Switch, Tool } from '../../desk/kit/parts';
 import { errorMessage } from '../../lib/errors';
-import { useEscape } from '../../lib/useEscape';
-import { closeTours } from '../../state/moduleFills';
-import { isEnterKey } from '../../lib/enterKey';
+import { useLeaving } from '../../lib/useLeaving';
 
 export type FormKind = 'text' | 'money' | 'number' | 'date' | 'choice' | 'toggle' | 'segment' | 'secret' | 'files' | 'vendor';
 
@@ -27,57 +26,14 @@ export interface RecordFormField {
   wide?: boolean;
   /** Shown only when this says so (a CV's version only for a CV). */
   show?(values: FormValues): boolean;
-  /** Words that let the person type a choice of their own ("Something else…"). */
+  /** A choice that also takes words of the person's own ("Something else"). */
   own?: boolean;
 }
 export type FormValues = Record<string, string | boolean | string[]>;
 
-/** A vendor name, typed (9.2 uplift F48): a real picker, not a native select whose type-ahead silently lands on
- *  the first prefix match. An exact name uses that vendor; near matches are one-tap picks; anything else is an
- *  explicit new vendor, said as such before anything is made. */
-function VendorPick({ id, options, value, onPick, bad, hintId, inputRef }: { id: string; options: string[]; value: string; onPick(name: string): void; bad: boolean; hintId?: string; inputRef(el: HTMLInputElement | null): void }) {
-  const names = options.filter(Boolean);
-  const [text, setText] = useState(value);
-  const trimmed = text.trim();
-  const exact = names.find((o) => o.toLowerCase() === trimmed.toLowerCase());
-  const near = !exact && trimmed ? names.filter((o) => o.toLowerCase().includes(trimmed.toLowerCase())).slice(0, 5) : [];
-  const type = (next: string) => {
-    setText(next);
-    const t = next.trim();
-    onPick(names.find((o) => o.toLowerCase() === t.toLowerCase()) ?? next);
-  };
-  const take = (name: string) => {
-    setText(name);
-    onPick(name);
-  };
-  return (
-    <>
-      <div className="rf-input-wrap">
-        <input ref={inputRef} id={id} type="text" autoComplete="off" value={text} placeholder="Their name" onChange={(e) => type(e.target.value)} aria-invalid={bad || undefined} aria-describedby={hintId} />
-      </div>
-      {trimmed &&
-        (exact ? (
-          <p className="rf-hint">Uses {exact}.</p>
-        ) : near.length ? (
-          <p className="rf-hint">
-            <span>Did you mean…</span>{' '}
-            {near.map((o) => (
-              <button key={o} type="button" className="text-button" onClick={() => take(o)}>
-                {o}
-              </button>
-            ))}{' '}
-            <span>…or a new vendor “{trimmed}”.</span>
-          </p>
-        ) : (
-          <p className="rf-hint">A new vendor “{trimmed}”.</p>
-        ))}
-    </>
-  );
-}
-
 export interface RecordFormSpec {
   title: string;
-  icon: IconName;
+  icon?: IconName;
   line?: string;
   fields: RecordFormField[];
   ok: string;
@@ -86,11 +42,16 @@ export interface RecordFormSpec {
 }
 
 let current: RecordFormSpec | null = null;
+let hosts: number[] = [];
+let last = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
+const listen = (fn: () => void) => {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+};
+
 export function openRecordForm(spec: RecordFormSpec): void {
-  // A tour left open would sit dimmed behind the form with its Close unreachable: it goes first (p14, 4 Nov 2026).
-  closeTours();
   current = spec;
   emit();
 }
@@ -99,59 +60,43 @@ const closeForm = () => {
   emit();
 };
 
-// One host draws the form, whichever page mounted first (the module's page, or Today's part).
-let owner = 0;
-let next = 1;
-
 export function RecordFormHost() {
-  const [me] = useState(() => next++);
+  const [me] = useState(() => ++last);
   useEffect(() => {
-    if (!owner) owner = me;
+    hosts = [...hosts, me];
+    emit();
     return () => {
-      if (owner === me) owner = 0;
+      hosts = hosts.filter((h) => h !== me);
+      emit();
     };
   }, [me]);
-  const spec = useSyncExternalStore(
-    (fn) => {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
-    },
-    () => current,
-  );
-  if (!spec || (owner && owner !== me)) return null;
-  return createPortal(<FormDialog key={spec.title} spec={spec} />, document.body);
+  const mine = useSyncExternalStore(listen, () => hosts[0] === me);
+  const held = useLeaving(useSyncExternalStore(listen, () => current), 160);
+  if (!mine || !held.value) return null;
+  return createPortal(<FormSlip key={held.value.title} spec={held.value} open={!held.leaving} />, document.getElementById('root') ?? document.body);
 }
 
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const OWN = '\u0000own';
+const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+const start = (f: RecordFormField) => f.value ?? (f.kind === 'toggle' ? false : f.kind === 'files' ? [] : f.kind === 'choice' || f.kind === 'segment' ? (f.options?.[0] ?? '') : '');
 
-function FormDialog({ spec }: { spec: RecordFormSpec }) {
-  const [values, setValues] = useState<FormValues>(() => Object.fromEntries(spec.fields.map((f) => [f.key, f.value ?? (f.kind === 'toggle' ? false : f.kind === 'files' ? [] : f.kind === 'choice' || f.kind === 'segment' ? (f.options?.[0] ?? '') : '')])));
+function FormSlip({ spec, open }: { spec: RecordFormSpec; open: boolean }) {
+  const [values, setValues] = useState<FormValues>(() => Object.fromEntries(spec.fields.map((f) => [f.key, start(f)])));
   const [problem, setProblem] = useState<{ key?: string; words: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [shown, setShown] = useState<Record<string, boolean>>({});
-  const [ownChoice, setOwnChoice] = useState<Record<string, boolean>>({});
-  const first = useRef<HTMLInputElement | null>(null);
-  useEscape(() => !busy && closeForm());
-  useEffect(() => {
-    const opener = document.activeElement;
-    first.current?.focus();
-    return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
   const set = (key: string, v: string | boolean | string[]) => {
     setValues((x) => ({ ...x, [key]: v }));
     if (problem?.key === key) setProblem(null);
   };
-  const visible = spec.fields.filter((f) => !f.show || f.show(values));
-  const go = async () => {
+  const fields = spec.fields.filter((f) => !f.show || f.show(values));
+  const needed = fields.filter((f) => f.required);
+
+  const go = async (e: FormEvent) => {
+    e.preventDefault();
     if (busy) return;
-    for (const f of visible) {
+    for (const f of fields) {
       const v = values[f.key];
-      if (f.required && (typeof v === 'string' ? !v.trim() : Array.isArray(v) ? !v.length : false)) return setProblem({ key: f.key, words: `${f.label} is needed.` });
+      if (f.required && (typeof v === 'string' ? !v.trim() : Array.isArray(v) && !v.length)) return setProblem({ key: f.key, words: `${f.label} is needed.` });
       if ((f.kind === 'money' || f.kind === 'number') && typeof v === 'string' && v.trim() && !Number.isFinite(Number(v.replace(/[$,\s]/g, '')))) return setProblem({ key: f.key, words: `${f.label} should be a number, like 89.95.` });
     }
     setBusy(true);
@@ -164,168 +109,142 @@ function FormDialog({ spec }: { spec: RecordFormSpec }) {
       setBusy(false);
     }
   };
-  let firstSet = false;
-  const ref = (el: HTMLInputElement | null) => {
-    if (!firstSet && el) {
-      first.current = el;
-      firstSet = true;
-    }
-  };
+
   return (
-    <div className="overlay rf-overlay" onMouseDown={() => !busy && closeForm()}>
-      <div
-        className="dialog rf-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="rf-dialog-title"
-        onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (isEnterKey(e) && (e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type !== 'checkbox') {
-            e.preventDefault();
-            void go();
-          }
-        }}
-      >
-        <header className="rf-head">
-          <span className="rf-mark" aria-hidden="true">
-            <Icon name={spec.icon} size={18} />
-          </span>
-          <div>
-            <h2 id="rf-dialog-title">{spec.title}</h2>
-            {spec.line && <p className="rf-line">{spec.line}</p>}
-          </div>
-        </header>
-        <div className="rf-grid">
-          {visible.map((f) => {
-            const v = values[f.key];
-            const bad = problem?.key === f.key;
-            const id = `rf-${f.key}`;
-            return (
-              <div key={f.key} className={`rf-field kind-${f.kind}${f.wide ? ' is-wide' : ''}${bad ? ' is-bad' : ''}`}>
-                <label htmlFor={id} className="rf-label">
-                  {f.label}
-                  {f.required && <span className="rf-req" aria-hidden="true"> *</span>}
-                </label>
-                {f.kind === 'toggle' ? (
-                  <button type="button" id={id} role="switch" aria-checked={v === true} className={`rf-switch${v === true ? ' is-on' : ''}`} onClick={() => set(f.key, v !== true)}>
-                    <span className="rf-knob" />
-                    <span className="rf-switch-words">{v === true ? 'Yes' : 'No'}</span>
-                  </button>
-                ) : f.kind === 'segment' ? (
-                  <div className="seg rf-seg" role="radiogroup" aria-label={f.label}>
-                    {(f.options ?? []).map((o) => (
-                      <button key={o} type="button" role="radio" aria-checked={v === o} className={v === o ? 'on' : ''} onClick={() => set(f.key, o)}>
-                        {o}
-                      </button>
-                    ))}
-                  </div>
-                ) : f.kind === 'choice' && !ownChoice[f.key] ? (
-                  <div className="rf-select-wrap">
-                    <select
-                      id={id}
-                      value={String(v ?? '')}
-                      onChange={(e) => {
-                        if (e.target.value === '\u0000own') {
-                          setOwnChoice((o) => ({ ...o, [f.key]: true }));
-                          set(f.key, '');
-                        } else set(f.key, e.target.value);
-                      }}
-                    >
-                      {(f.options ?? []).map((o) => (
-                        <option key={o} value={o}>
-                          {f.optionLabels?.[o] ?? o}
-                        </option>
-                      ))}
-                      {f.own && <option value={'\u0000own'}>Something else…</option>}
-                    </select>
-                    <Icon name="chevronDown" size={12} className="rf-select-icon" />
-                  </div>
-                ) : f.kind === 'vendor' ? (
-                  <VendorPick id={id} options={f.options ?? []} value={String(v ?? '')} onPick={(name) => set(f.key, name)} bad={bad} hintId={f.hint ? `${id}-hint` : undefined} inputRef={ref} />
-                ) : f.kind === 'files' ? (
-                  <div className="rf-files">
-                    <button
-                      type="button"
-                      className="button small"
-                      onClick={async () => {
-                        const picked = await window.nv.recmod.pickFiles(`Choose files for ${spec.title.toLowerCase()}`).catch(() => []);
-                        if (picked.length) set(f.key, [...(Array.isArray(v) ? v : []), ...picked].slice(0, 10));
-                      }}
-                    >
-                      <Icon name="paperclip" size={13} /> Choose files…
-                    </button>
-                    {Array.isArray(v) && v.length > 0 && (
-                      <ul className="rf-file-list">
-                        {v.map((p) => (
-                          <li key={p}>
-                            <Icon name="file" size={12} />
-                            <span>{p.split(/[\\/]/).pop()}</span>
-                            <button type="button" className="icon-button small" aria-label={`Leave out ${p.split(/[\\/]/).pop()}`} onClick={() => set(f.key, (v as string[]).filter((x) => x !== p))}>
-                              <Icon name="close" size={11} />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ) : (
-                  <div className={`rf-input-wrap${f.kind === 'money' ? ' is-money' : ''}`}>
-                    {f.kind === 'money' && <span className="rf-prefix">$</span>}
-                    <input
-                      ref={ref}
-                      id={id}
-                      type={f.kind === 'date' ? 'date' : f.kind === 'secret' && !shown[f.key] ? 'password' : 'text'}
-                      inputMode={f.kind === 'money' ? 'decimal' : f.kind === 'number' ? 'numeric' : undefined}
-                      autoComplete="off"
-                      spellCheck={f.kind === 'text'}
-                      value={String(v ?? '')}
-                      placeholder={f.placeholder ?? (f.kind === 'money' ? '0.00' : '')}
-                      max={f.kind === 'date' ? '2099-12-31' : undefined}
-                      onChange={(e) => set(f.key, e.target.value)}
-                      aria-invalid={bad || undefined}
-                      aria-describedby={f.hint ? `${id}-hint` : undefined}
-                    />
-                    {f.kind === 'secret' && (
-                      <button type="button" className="icon-button small rf-eye" aria-label={shown[f.key] ? 'Hide it' : 'Show it'} title={shown[f.key] ? 'Hide it' : 'Show it'} onClick={() => setShown((s) => ({ ...s, [f.key]: !s[f.key] }))}>
-                        <Icon name="eye" size={13} />
-                      </button>
-                    )}
-                    {f.kind === 'date' && !v && (
-                      <button type="button" className="rf-today" onClick={() => set(f.key, todayIso())}>
-                        Today
-                      </button>
-                    )}
-                  </div>
-                )}
-                {f.hint && (
-                  <p id={`${id}-hint`} className="rf-hint">
-                    {f.kind === 'secret' && <Icon name="lock" size={11} />} {f.hint}
-                  </p>
-                )}
-                {bad && <p className="rf-problem">{problem!.words}</p>}
-              </div>
-            );
-          })}
+    <Slip open={open} wide={spec.fields.length > 5} name={spec.title} className="pw-form" onClose={() => open && !busy && closeForm()}>
+      <form className="d-slip-in" noValidate onSubmit={(e) => void go(e)}>
+        <h2>{spec.title}</h2>
+        {spec.line && <p className="d-slip-say">{spec.line}</p>}
+        <div className="d-form">
+          {fields.map((f) => (
+            <div key={f.key} data-wide={f.wide || undefined}>
+              <FormField f={f} value={values[f.key]} onChange={(v) => set(f.key, v)} problem={problem?.key === f.key ? problem.words : undefined} of={spec.title} />
+            </div>
+          ))}
         </div>
-        {problem && !problem.key && (
-          <p className="rf-problem rf-problem-all" role="alert">
-            <Icon name="warning" size={13} /> {problem.words}
-          </p>
-        )}
-        <div className="dialog-actions rf-actions">
-          <button type="button" className="button" disabled={busy} onClick={closeForm}>
-            Cancel
-          </button>
-          <button type="button" className="button primary" disabled={busy} onClick={() => void go()}>
-            {busy ? 'Saving…' : spec.ok}
-          </button>
+        <div className="d-slip-acts pw-foot">
+          {problem && !problem.key ? (
+            <p className="d-said d-late" role="alert">{problem.words}</p>
+          ) : (
+            needed.length > 0 && needed.length < fields.length && <p className="d-said">Only {joinNames(needed.map((f) => `“${f.label}”`))} {needed.length > 1 ? 'are' : 'is'} needed.</p>
+          )}
+          <Btn kind="quiet" disabled={busy} onClick={closeForm}>Cancel</Btn>
+          <Btn type="submit" kind="main" disabled={busy}>{busy ? 'Saving…' : spec.ok}</Btn>
         </div>
-      </div>
-    </div>
+      </form>
+    </Slip>
   );
 }
 
-/** A form's value as words, a number (money and numbers: "$1,234.50" → 1234.5), a day, or a yes. */
+function FormField({ f, value, onChange, problem, of }: { f: RecordFormField; value: FormValues[string]; onChange(v: FormValues[string]): void; problem?: string; of: string }) {
+  const [own, setOwn] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const id = useId();
+  const words = typeof value === 'string' ? value : '';
+  const files = Array.isArray(value) ? value : [];
+  const help = problem ? <span id={`${id}-help`} className="d-late" role="alert">{problem}</span> : f.hint ? <span id={`${id}-help`}>{f.hint}</span> : undefined;
+  const said = { 'aria-invalid': !!problem || undefined, 'aria-required': f.required || undefined, 'aria-describedby': help ? `${id}-help` : undefined };
+  /** Several controls under one name: not a label, which would press the first of them. */
+  const group = (body: ReactNode) => <div className="d-field"><span id={id}>{f.label}</span>{body}{help && <small>{help}</small>}</div>;
+
+  if (f.kind === 'toggle') return group(<Switch on={value === true} name={f.label} onChange={onChange} />);
+  if (f.kind === 'segment') return group(<PickOne name={f.label} value={words} onChange={onChange} of={(f.options ?? []).map((o) => ({ id: o, label: f.optionLabels?.[o] ?? o }))} />);
+  if (f.kind === 'vendor') return group(<VendorPick name={f.label} options={f.options ?? []} value={words} onPick={onChange} said={said} />);
+  if (f.kind === 'files')
+    return group(
+      <>
+        {files.map((p) => (
+          <div key={p} className="pw-with">
+            <span>{fileName(p)}</span>
+            <Tool icon="close" name={`Leave out ${fileName(p)}`} onClick={() => onChange(files.filter((x) => x !== p))} />
+          </div>
+        ))}
+        <div>
+          <Btn
+            onClick={async () => {
+              const picked = await window.nv.recmod.pickFiles(`Choose files for ${of.toLowerCase()}`).catch(() => []);
+              if (picked.length) onChange([...files, ...picked].slice(0, 10));
+            }}
+          >
+            {files.length ? 'Choose more' : 'Choose files'}
+          </Btn>
+        </div>
+      </>,
+    );
+  if (f.kind === 'choice' && !own)
+    return (
+      <Field name={f.label} help={help}>
+        <select
+          className="d-box"
+          {...said}
+          value={words}
+          onChange={(e) => {
+            if (e.target.value === OWN) setOwn(true);
+            onChange(e.target.value === OWN ? '' : e.target.value);
+          }}
+        >
+          {(f.options ?? []).map((o) => <option key={o} value={o}>{f.optionLabels?.[o] ?? (o || 'None')}</option>)}
+          {f.own && <option value={OWN}>Something else</option>}
+        </select>
+      </Field>
+    );
+
+  const box = (
+    <input
+      className="d-box"
+      {...said}
+      autoFocus={own}
+      aria-label={f.kind === 'date' || f.kind === 'secret' ? f.label : undefined}
+      type={f.kind === 'date' ? 'date' : f.kind === 'secret' && !seen ? 'password' : 'text'}
+      inputMode={f.kind === 'money' ? 'decimal' : f.kind === 'number' ? 'numeric' : undefined}
+      autoComplete="off"
+      spellCheck={f.kind === 'text'}
+      value={words}
+      placeholder={f.placeholder ?? (f.kind === 'money' ? '0.00' : undefined)}
+      max={f.kind === 'date' ? '2099-12-31' : undefined}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+  if (f.kind === 'date') return group(<div className="pw-with">{box}{!words && <Btn kind="quiet" onClick={() => onChange(isoOf(new Date()))}>Today</Btn>}</div>);
+  if (f.kind === 'secret') return group(<div className="pw-with">{box}<Tool icon="eye" name={seen ? 'Hide it' : 'Show it'} aria-pressed={seen} onClick={() => setSeen(!seen)} /></div>);
+  return <Field name={f.label} help={help}>{box}</Field>;
+}
+
+/** A supplier's name, typed: an exact one is used as it is, near ones are a press away, and anything else is said to be
+ *  new before it is made. */
+function VendorPick({ name, options, value, onPick, said }: { name: string; options: string[]; value: string; onPick(name: string): void; said: object }) {
+  const [text, setText] = useState(value);
+  const names = options.filter(Boolean);
+  const typed = text.trim();
+  const same = (o: string) => o.toLowerCase() === typed.toLowerCase();
+  const exact = names.find(same);
+  const near = exact || !typed ? [] : names.filter((o) => o.toLowerCase().includes(typed.toLowerCase())).slice(0, 5);
+  const take = (next: string) => {
+    setText(next);
+    onPick(names.find((o) => o.toLowerCase() === next.trim().toLowerCase()) ?? next);
+  };
+  return (
+    <>
+      <input className="d-box" {...said} aria-label={name} autoComplete="off" spellCheck={false} value={text} placeholder="Their name" onChange={(e) => take(e.target.value)} />
+      {typed && (
+        <small role="status">
+          {exact ? (
+            `Uses ${exact}.`
+          ) : near.length ? (
+            <>
+              Did you mean{' '}
+              {near.map((o) => <button key={o} type="button" className="d-link" onClick={() => take(o)}>{o}</button>)}? Otherwise “{typed}” is a new supplier.
+            </>
+          ) : (
+            `“${typed}” is a new supplier.`
+          )}
+        </small>
+      )}
+    </>
+  );
+}
+
+/** A form's value as words, a number (money and numbers: "$1,234.50" → 1234.5), or files. */
 export const valueWords = (v: FormValues, k: string): string => (typeof v[k] === 'string' ? (v[k] as string).trim() : '');
 export const valueNumber = (v: FormValues, k: string): number | null => {
   const s = valueWords(v, k).replace(/[$,\s]/g, '');

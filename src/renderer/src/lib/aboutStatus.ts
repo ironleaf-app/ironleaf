@@ -1,4 +1,4 @@
-// The update card on Settings › About and updates (20 Nov 2026), as data: for each place the update can be at
+// The update card on Settings › About (20 Nov 2026), as data: for each place the update can be at
 // (src/main/update-check.ts's UpdateState, plus the page's own "a check is running" and "that check got no answer"),
 // the words, the one primary button and what it does, the quieter second button, and the progress bar. No React and
 // no window here, so every stage is checked (tests/about-status.test.mjs); components/about/AboutPage.tsx draws it.
@@ -122,11 +122,3 @@ export function updateDownloadHint(state: UpdateState): string {
   return 'Choose Update now to download an available in-app update.';
 }
 
-/** The one line the sidebar and the palette say about updates, or '' when there is nothing to say. */
-export function updateNudge(state: UpdateState | null): { words: string; dot: boolean } {
-  const a = state?.available;
-  if (!state || !a || (!state.enabled && state.stage === 'idle')) return { words: '', dot: false };
-  if (state.stage === 'ready') return { words: `Ironleaf ${a.version} is ready: restart to update`, dot: true };
-  if (state.stage === 'downloading' || state.stage === 'verifying') return { words: `Downloading Ironleaf ${a.version}`, dot: false };
-  return { words: `Ironleaf ${a.version} is available`, dot: !a.dismissed };
-}

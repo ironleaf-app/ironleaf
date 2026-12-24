@@ -81,7 +81,7 @@ import { typeFolder } from '../shared/module-records';
 import { moduleInfo, moduleOn, partOn, type ModuleSwitches } from '../shared/life-modules';
 import { MODULE_TOOLS, moduleToolDef, partForTool, type ModuleToolDef, type ModuleToolResult } from '../shared/module-tools';
 import '../shared/life-tools';
-import { levelLabel, refusal, type AgentId, type Level } from '../shared/sensitivity';
+import { type Level } from '../shared/sensitivity';
 import type { Gate } from './agent-gate';
 import { HealthStore, type HealthStoreStatus, type KeyProtector } from './health-store';
 import type { VaultIndex } from './indexer';
@@ -166,7 +166,7 @@ export interface LogNoteOffer {
  *  null when the tool isn't one of its own. The person asking is ctx.gate undefined. */
 export interface ModuleDelegate {
   call(name: string, args: Record<string, unknown>, ctx: { gate?: Gate }): Promise<ModuleToolResult | null>;
-  rules?(): string;
+  rules?(pack?: string): string;
 }
 
 export class Modules {
@@ -601,18 +601,20 @@ export class Modules {
     return this.tools().some((t) => t.name === name);
   }
 
-  /** The rules an assistant is told while a module is on. */
-  rules(): string {
-    return [this.on('health') ? HEALTH_RULES : '', this.on('family') ? FAMILY_RULES : '', this.delegate?.rules?.() ?? ''].filter(Boolean).join('\n');
+  /** The rules an assistant is told while a module is on: one pack's, or every pack's. */
+  rules(pack?: string): string {
+    const wants = (id: 'health' | 'family') => this.on(id) && (!pack || pack === id);
+    return [wants('health') ? HEALTH_RULES : '', wants('family') ? FAMILY_RULES : '', this.delegate?.rules?.(pack) ?? ''].filter(Boolean).join('\n');
   }
 
   /** May this asker have a module's records at its level? Refused in words (and in the audit trail) when not. */
   private allow(asker: Asker, level: Level, item: string, action: 'read' | 'changed'): string {
     if ('person' in asker) return 'you';
     const g = asker.gate;
-    if (!this.d.sensitivity.allows(g.who, level)) {
+    const why = this.d.sensitivity.refusal(g.who, level, g.name, g.to);
+    if (why) {
       this.d.sensitivity.audit({ who: g.who, whoName: g.name, action: 'refused', item, level, detail: action === 'changed' ? 'to change it' : 'to read it' });
-      throw new Error(refusal(level, g.name));
+      throw new Error(why);
     }
     return g.name;
   }
@@ -941,9 +943,5 @@ good. */
   }
 }
 
-/** The level a module's records carry (for words in the window). */
-export const moduleLevelWords = (id: string) => levelLabel(moduleInfo(id)?.level ?? 'open');
-
 /** An agent id for the former host app's own asks (the former host app itself, or one of a chat bot's
 bots). */
-export const askerName = (who: AgentId) => (who === 'neuralspark' ? 'Another app' : who === 'neuralbot' ? 'Chat bot' : who.startsWith('bot:') ? `Chat bot (${who.slice(4)})` : who);

@@ -77,7 +77,6 @@ test('the words after: changes, notes, and notes left alone', () => {
 
 test('wired: the command, the panel, preview/apply/undo in main with file recovery and the guarded write', () => {
   assert.ok(read('src/renderer/src/state/commands.ts').includes("name: 'Find and replace in all notes'"));
-  assert.ok(read('src/renderer/src/App.tsx').includes('<FindReplacePanel'));
   const app = read('src/main/app.ts');
   for (const h of ["handle('replace:preview'", "handle('replace:apply'", "handle('replace:undo'"]) assert.ok(app.includes(h), h);
   const apply = app.slice(app.indexOf("handle('replace:apply'"), app.indexOf("handle('replace:undo'"));

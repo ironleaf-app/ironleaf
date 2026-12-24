@@ -1,0 +1,39 @@
+// Every page of the app that is always there, by the names it goes by.
+
+import type { ViewType } from '../../state/workspace';
+
+/** Every place, by its name and by what else people call it. The first eight have openers; the rest are commands. */
+export const PLACES: readonly [id: string, name: string, ...called: string[]][] = [
+  ['today', 'Today', 'home', 'my day'],
+  ['inbox', 'Inbox'],
+  ['tasks', 'Tasks', 'to do', 'todo list', 'todos'],
+  ['notes', 'Notes', 'all notes'],
+  ['projects', 'Projects'],
+  ['people', 'People', 'contacts', 'organisations', 'clients', 'crm'],
+  ['meetings', 'Meetings'],
+  ['graph', 'Map', 'graph'],
+  ['abilities', 'Index', 'help', 'features', 'everything it can do'],
+  ['settings', 'Settings', 'preferences', 'options'],
+  ['search', 'Find', 'search', 'search everything', 'find in notes'],
+  ['templates', 'Templates'],
+  ['rules-page', 'Rules', 'automations'],
+  ['bin', 'Recently deleted', 'bin', 'trash', 'deleted notes'],
+  ['assets', 'Files and pictures', 'files', 'pictures', 'assets', 'attachments', 'images'],
+  ['bookmarks', 'Bookmarks'],
+  ['highlights', 'Highlights'],
+  ['reading-list', 'Reading list'],
+  ['timeline', 'Timeline', 'gantt', 'roadmap', 'schedule'],
+  ['dashboards', 'Dashboards'],
+  ['stickies', 'Sticky notes', 'stickies'],
+  ['binder', 'Write as a book', 'binder'],
+  ['private', 'Locked', 'private notes'],
+  ['weekly-review', 'Weekly review'],
+  ['changes', 'Changes'],
+  ['weekly-tidy', 'Tidy up'],
+  ['shared-spaces', 'Shared spaces'],
+  ['scan-page', 'Scan a page'],
+];
+export const SHEET: Partial<Record<string, ViewType>> = { abilities: 'index', search: 'find', templates: 'templates', 'rules-page': 'rules', bin: 'bin', bookmarks: 'bookmarks', highlights: 'highlights', 'reading-list': 'reading', timeline: 'timeline', dashboards: 'dashboards', stickies: 'stickies', binder: 'binder', 'weekly-review': 'review', changes: 'changes', 'weekly-tidy': 'tidy', 'shared-spaces': 'shared-spaces', 'scan-page': 'scan' };
+export const OPENERS = new Set(PLACES.slice(0, 8).map(([id]) => id));
+/** Commands that only open one of them, so the line doesn't offer the same page twice. */
+export const SAME = new Set([...PLACES.map(([id]) => id), 'home', 'rules']);

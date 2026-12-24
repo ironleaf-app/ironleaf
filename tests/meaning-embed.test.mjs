@@ -137,8 +137,8 @@ test('the model embeds: 384-wide unit vectors, deterministic, threads tried then
     },
   });
   assert.deepEqual(await flaky.start(), { ok: true });
-  const want = cpus().length > 1 ? Math.min(4, cpus().length) : 1;
-  assert.deepEqual(threadsSeen, want > 1 ? [want, 1] : [1], 'threaded tried first, single when threads fail');
+  const want = Math.min(4, Math.max(1, Math.floor(cpus().length / 2)));
+  assert.deepEqual(threadsSeen, want > 1 ? [want, 1] : [1], 'half the processor tried first, single when threads fail');
   assert.equal(flaky.threadsUsed, 1, 'then single when threads fail');
   const dead = new M.MeaningEmbedder({ modelDir, factory: async () => { throw new Error('no runner'); } });
   assert.match((await dead.start()).words, /would not start/, 'plain words when nothing runs');

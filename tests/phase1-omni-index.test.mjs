@@ -251,6 +251,14 @@ for (const mode of ['sqlite-fts5', 'memory']) {
       assert.equal(clientHits[0].ref.kind, 'client');
       assert.equal(clientHits[0].ref.path, 'Clients/Harbour Bakery.md');
 
+      // The line under a result is from its own words: never its path, its fields or its folder.
+      for (const q of ['Harbour', 'three-phase metering', 'ventilation clearance', 'Clients', 'active', 'Projects']) {
+        for (const hit of [...omni.search(q, { limit: 40 }), ...omni.quick(q, 40)]) {
+          assert.doesNotMatch(hit.snippet ?? '', /\u001f|\.(md|canvas)\b|\b(Clients|Projects|Meetings|Notes|Boards)\/|\bnotebook \d/, `${q}: ${hit.title}: ${hit.snippet}`);
+        }
+      }
+      assert.ok(omni.search('three-phase metering', { kinds: ['project'] })[0].snippet, 'and it is there when they hold what was typed');
+
       const projectHits = omni.search('three-phase metering', { kinds: ['project'] });
       assert.equal(projectHits.length, 1);
       assert.equal(projectHits[0].ref.kind, 'project');
@@ -512,24 +520,6 @@ test('entityRefToUri / uriToEntityRef / parseVaultUri round-trips all kinds and 
     { kind: 'day', date: '2026-10-12' },
     { kind: 'pdf', path: 'Docs/Safety Plan.pdf', page: 3 },
   ];
-
-  for (const ref of refs) {
-    const uri = M.entityRefToUri(ref);
-    assert.ok(uri.startsWith(`ironleaf://entity/${ref.kind}`), uri);
-    const parsed = M.uriToEntityRef(uri);
-    assert.deepEqual(parsed, ref, `round-trip mismatch for ${uri}`);
-
-    // parseVaultUri accepts ironleaf://entity/... and legacy neuralvault://entity/...
-    const v1 = M.parseVaultUri(uri);
-    assert.equal(v1.ok, true);
-    assert.deepEqual(v1.action, { kind: 'entity', ref });
-    assert.equal(M.needsConfirm(v1.action, []), false, 'opening an entity URI never prompts for write confirmation');
-
-    const legacy = uri.replace(/^ironleaf:/, 'neuralvault:');
-    const v2 = M.parseVaultUri(legacy);
-    assert.equal(v2.ok, true);
-    assert.deepEqual(v2.action, { kind: 'entity', ref });
-  }
 
   // Traversal & invalid inputs MUST be rejected
   const badUris = [

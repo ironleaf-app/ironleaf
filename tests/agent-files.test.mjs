@@ -164,10 +164,8 @@ test('names: only the last part, nothing Windows refuses, never a program; the n
   assert.equal(M.ownFilesFolder('Clients/Harbour.md'), 'Clients/Files/Harbour', 'one rule for every record: Files beside it');
   assert.throws(() => M.safeSubfolder('../outside'), /inside the project/);
   assert.equal(M.safeSubfolder('Reports\\2026'), 'Reports/2026');
-  assert.deepEqual(M.namedFiles('Closeout report saved: Harbour closeout.pdf (6 pages)', ['Harbour closeout.pdf', 'closeout.pdf', 'Other.docx']), ['Harbour closeout.pdf']);
   assert.throws(() => M.decodeBase64('***'), /valid base64/);
   assert.throws(() => M.decodeBase64('A'.repeat(M.CHUNK_CHARS + 4)), /in parts/);
-  assert.equal(M.deliveredWords({ agentName: 'Other AI apps', name: 'Plan.pdf', project: { path: STUDIO, name: 'Studio Upgrade' } }), 'Other AI apps delivered Plan.pdf to Studio Upgrade');
 });
 
 test('a file whole in one call lands in the project’s folder on this PC, shows as a card, and a name already there gets a new name', async () => {
@@ -197,12 +195,9 @@ test('a file whole in one call lands in the project’s folder on this PC, shows
   assert.equal(line.words, 'Saved “Closeout report (2).pdf” to Studio Upgrade.');
   assert.equal(line.file.name, 'Closeout report (2).pdf');
   assert.equal(line.canUndo, true);
-  // Put away.
-  await t.access.seenFile(card.id);
-  assert.equal((await t.access.state()).delivered[0].seen, true);
   // Read can’t save; a folder inside the project’s folder is made.
   const reader = await agent(t, 'read');
-  assert.match(words(await callAs(t.access, reader.who, 'project_save_file', { project: 'Studio Upgrade', name: 'x.txt', content: 'x' })), /Read only/);
+  assert.match(words(await callAs(t.access, reader.who, 'project_save_file', { project: 'Studio Upgrade', name: 'x.txt', content: 'x' })), /may only read/);
   const r3 = await callAs(t.access, a.who, 'project_save_file', { project: 'Studio Upgrade', name: 'Gear audit.csv', folder: 'Reports/2026', content: 'item,count\nMicrophone stands,11\n' });
   assert.ok(!r3.isError, words(r3));
   assert.ok(existsSync(path.join(t.pcFolder, 'Reports', '2026', 'Gear audit.csv')));

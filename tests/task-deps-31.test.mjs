@@ -83,5 +83,4 @@ test('marks written and taken off the plain way', () => {
   assert.equal(D.setWaitsOn('- [ ] Paint ⛔ a,b', []), '- [ ] Paint');
   assert.deepEqual(D.ensureTaskId('- [ ] Paint', () => 'x1'), { line: '- [ ] Paint 🆔 x1', id: 'x1' });
   assert.equal(D.ensureTaskId('- [ ] Paint 🆔 have').id, 'have');
-  assert.equal(D.holdsUp('Redo 🆔 kitchen', [{ text: 'Paint ⛔ kitchen', done: false }, { text: 'Sand ⛔ kitchen', done: true }]), 1);
 });

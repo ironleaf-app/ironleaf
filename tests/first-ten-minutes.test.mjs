@@ -17,25 +17,6 @@ const walk = (dir, out = []) => {
   return out;
 };
 
-test('the setup card counts its steps honestly: five small steps', () => {
-  // t156, 9 Nov 2026: the fifth row (Start from a template, 8.8) came after the lead was written — the lead said
-  // four while five rows followed. The lead names five now, as listed.
-  const home = read('src/renderer/src/views/HomeView.tsx');
-  assert.ok(home.includes('Five small steps'), 'five steps, as listed');
-  assert.ok(!home.includes('Four small steps'), 'no wrong count is left');
-});
-
-test('the first step writes here; capture stays one click below', () => {
-  const home = read('src/renderer/src/views/HomeView.tsx');
-  const write = home.indexOf('Write your first note');
-  const capture = home.indexOf('Capture from anywhere');
-  assert.ok(write > 0 && capture > write, 'write first, capture second');
-  assert.ok(/onClick=\{\(\) => void A\.newNote\(\)\}>New note</.test(home), 'New note makes the note');
-  for (const kept of ['>Capture</button>', '>Packs</button>', '>Open</button>', '>Start</button>']) {
-    assert.ok(home.includes(kept), 'still one click: ' + kept);
-  }
-});
-
 test('packs are called Packs everywhere a person reads (Settings › Modules is gone)', () => {
   const bad = [];
   for (const f of walk(path.join(root, 'src'))) {

@@ -88,31 +88,6 @@ export function longDay(iso: string, todayIso: string): string {
   return `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTH_NAMES[d.getMonth()]}${d.getFullYear() !== dateOf(todayIso).getFullYear() ? ` ${d.getFullYear()}` : ''}`;
 }
 
-/** "Tue 20 Oct": a day in a list. */
-export function shortDay(iso: string, todayIso: string): string {
-  const d = dateOf(iso);
-  return `${DAY_NAMES[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0, 3)}${d.getFullYear() !== dateOf(todayIso).getFullYear() ? ` ${d.getFullYear()}` : ''}`;
-}
-
-/** "October", "October 2027": the month above the calendar. */
-export function monthWords(iso: string, todayIso: string): string {
-  const d = dateOf(iso);
-  return `${MONTH_NAMES[d.getMonth()]}${d.getFullYear() !== dateOf(todayIso).getFullYear() ? ` ${d.getFullYear()}` : ''}`;
-}
-
-/** How near a day is, as people say it: Today, Yesterday, Tomorrow, "Last Tuesday" (this past week), "Thursday" (the
- *  coming week); null further off (the long day says it). */
-export function nearWords(iso: string, todayIso: string): string | null {
-  const n = daysApart(todayIso, iso);
-  if (n === 0) return 'Today';
-  if (n === -1) return 'Yesterday';
-  if (n === 1) return 'Tomorrow';
-  const name = DAY_NAMES[dateOf(iso).getDay()];
-  if (n < 0 && n >= -6) return `Last ${name}`;
-  if (n > 0 && n <= 6) return name;
-  return null;
-}
-
 /** A day in a due line (5 Nov 2026, the plan: the one reader, short form for messages — Today,
  *  Tomorrow, Yesterday, else "Mon 19 Oct" with no countdown). */
 export function dueDayWords(iso: string, todayIso: string): string {
@@ -384,14 +359,6 @@ export function groupDue(tasks: DueTask[], reminders: ReminderItem[], now: numbe
 
 const words = (e: DueEntry) => (e.kind === 'reminder' ? e.item.text : e.item.words);
 
-/** What is due on one day (another day chosen in the strip): its reminders, ticked or not, and its dated tasks. */
-export function dueOn(tasks: DueTask[], reminders: ReminderItem[], iso: string): DueEntry[] {
-  const out: DueEntry[] = [];
-  for (const r of reminders) if (isoOf(r.due) === iso) out.push({ kind: 'reminder', key: r.key, day: iso, item: r });
-  for (const t of tasks) if (t.due === iso) out.push({ kind: 'task', key: t.key, day: iso, item: t });
-  return out.sort((a, b) => sortAt(a) - sortAt(b) || words(a).localeCompare(words(b)));
-}
-
 // ── The days a note mentions ─────────────────────────────────────────────────────────────────────────────────────────
 
 /** Properties about the note's own life (made, saved, changed): a day there isn't the note being about that day. */
@@ -493,7 +460,7 @@ export interface HubNoteRef {
 
 export interface HubDay {
   date: string;
-  /** That day's note (Settings › Daily notes): where it is, and whether it is written yet. */
+  /** That day's note (Settings › Today and calendars): where it is, and whether it is written yet. */
   daily: { path: string; exists: boolean };
   meetings: HubMeeting[];
   /** Made on the day, changed on the day (and not made then), linked to the day (properties or words naming it, or a
@@ -515,7 +482,7 @@ export interface HubDayInput {
   daily: { path: string; exists: boolean };
   /** Notes that link to the day's note. */
   linkedToDaily: readonly string[];
-  /** Left out: the templates folder, and notes left out of search (Settings › Files and links). */
+  /** Left out: the templates folder, and notes left out of search (Settings › Notes and files). */
   skip(path: string): boolean;
   /** Notes the person opened (their recent list): a pack's record lists only when opened (5 Nov 2026,
    *  "your notes are yours": machine-made and machine-touched records stay out of Made and Changed). */
@@ -638,11 +605,6 @@ export function firstWords(template: string, typed: string): { text: string; cur
 
 // ── New meeting ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A new meeting note for a day: typed a meeting, dated, with the headings meeting actions read (src/shared/meetings.ts). */
-export function meetingNoteText(iso: string, todayIso: string): string {
-  return ['---', 'type: meeting', `date: ${iso}`, 'attendees: []', '---', `**When:** ${longDay(iso, todayIso)}`, '', '## Agenda', '- ', '', '## Notes', '', '', '## Actions', '- [ ] ', ''].join('\n');
-}
-
 /**
  * A meeting's name under its own day, without the date the day already shows (20 Oct 2026: "2026-10-20 Site walk with
  * Dave" sat under Tuesday 20 October): a leading or trailing date naming that day — 2026-10-20, 20 Oct 2026 — goes, with
@@ -661,7 +623,7 @@ export function meetingName(iso: string): string {
   return `Meeting ${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`;
 }
 
-// ── What Today shows (Settings › Appearance › Interface) ─────────────────────────────────────────────────────────────
+// ── What Today shows (Settings › Look › Interface) ─────────────────────────────────────────────────────────────
 
 /**
  * What is hidden on Today. Home folded into Today (20 Oct 2026): someone who chose Home keeps what they chose there —

@@ -38,19 +38,6 @@ export function bounds(rects: Rect[]): Rect {
 
 export const intersects = (a: Rect, b: Rect) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 
-export function anchor(n: Rect, side: Side): Point {
-  switch (side) {
-    case 'top':
-      return { x: n.x + n.width / 2, y: n.y };
-    case 'bottom':
-      return { x: n.x + n.width / 2, y: n.y + n.height };
-    case 'left':
-      return { x: n.x, y: n.y + n.height / 2 };
-    default:
-      return { x: n.x + n.width, y: n.y + n.height / 2 };
-  }
-}
-
 /** The side of `n` that faces a point (for lines written without sides). */
 export function facing(n: Rect, p: Point): Side {
   const cx = n.x + n.width / 2;

@@ -22,7 +22,7 @@ export const isBoxDone = (mark: string): boolean => mark === 'x' || mark === 'X'
 export function readHealthTone(health: unknown): 'bad' | 'warn' | 'ok' | null {
   const h = String(health ?? '').toLowerCase();
   if (!h.trim()) return null;
-  if (/\b(off track|off|red|critical|block(?:ed|s|ers)?|overdue)\b/.test(h)) return 'bad';
+  if (/\b(off track|off|red|critical|block(?:ed|s|ers)?|late|overdue)\b/.test(h)) return 'bad';
   if (/\b(at risk|risks?|risky|amber|warn(?:ing|ed|s)?|watch(?:ing|ed|es)?)\b/.test(h)) return 'warn';
   if (/\b(on track|track(?:ing|ed)?|green|good|ok(?:ay)?)\b/.test(h)) return 'ok';
   return null;

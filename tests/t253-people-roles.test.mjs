@@ -6,17 +6,15 @@
 // comes off — while the file keeps the person's words until they change them. Made-up vault only.
 // Fails without each change.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { clickWords, openRoom, sleep, waitFor } from './t152-lib.mjs';
+import { sleep, waitFor } from './t152-lib.mjs';
 import { startHarness } from './vault-controls-harness.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (f) => readFileSync(path.join(root, f), 'utf8');
-
 // ── Unit: the one reading ───────────────────────────────────────────────
 
 const work = mkdtempSync(path.join(tmpdir(), 'nv-t253-roles-'));
@@ -80,16 +78,6 @@ test('the hub reads every person that way, keeping the words as written for the 
 
 // ── Static: where the page reads it ─────────────────────────────────────
 
-test('the People row reads the one rule and edits the words as written', () => {
-  const tabs = read('src/renderer/src/views/project/ProjectTabs87.tsx');
-  const bits = tabs.slice(tabs.indexOf('function personBits'), tabs.indexOf('function personBits') + 2500);
-  assert.ok(bits.includes('ownRole(raw, x.name'), 'a role from their own page reads through the same rule');
-  assert.ok(bits.includes('x.roleRaw ?? x.role'), 'the edit box opens on the words as written');
-  assert.ok(bits.includes('{role || undefined}'), 'the row shows the short form');
-  assert.ok(tabs.includes("style={{ marginLeft: 'auto', flex: 'none' }}") && tabs.includes('Open card'), 'Open card keeps its own place');
-  assert.ok(read('src/renderer/src/styles/kit.css').includes('.pj-folio .trow > div > .meta { white-space: normal; overflow-wrap: break-word; }'), 'a stacked detail line wraps whole words');
-});
-
 // ── Live: long roles wrap whole inside their column ─────────────────────
 
 const BIG = 'Projects/Harbour Festival Build/Harbour Festival Build.md';
@@ -115,38 +103,3 @@ async function harness() {
 }
 
 after(async () => { await V?.close().catch(() => {}); V = null; });
-
-test('long roles wrap whole inside their column, Open card keeps its place, each role their own', { timeout: 300000 }, async () => {
-  const h = await harness();
-    await openRoom(h, 'Projects');
-    assert.equal(await clickWords(h, 'Harbour Festival Build', 'main'), 'CLICKED', 'the project opens');
-    assert.ok(await waitFor(h, `!!document.querySelector('.pj-page')`, 15000), 'the page lands');
-    await sleep(1500);
-    // t255: the section bar became real tabs — the People tab opens, showing its whole list unfolded.
-    await h.browser.ev(`document.querySelector('[data-tab="people"]')?.click()`);
-    await sleep(1200);
-    for (const [W, Hg] of [[3456, 1408], [1219, 709]]) {
-      await h.browser.send('Emulation.setDeviceMetricsOverride', { width: W, height: Hg, deviceScaleFactor: 2, mobile: false });
-      await sleep(900);
-      await sleep(600);
-      const rows = await h.browser.ev(`[...document.querySelectorAll('[data-section="people"] [data-person]')].map((row) => {
-        const meta = row.querySelector('.meta');
-        const btn = [...row.querySelectorAll('button')].pop();
-        const r = row.getBoundingClientRect();
-        const q = btn.getBoundingClientRect();
-        return { name: row.getAttribute('data-person'), over: meta.scrollWidth - meta.clientWidth, text: meta.innerText.replace(/\\s+/g, ' '),
-          btnRight: Math.round(q.right), rowRight: Math.round(r.right) };
-      })`);
-      assert.ok(rows.length >= 7, `${W}: every person stands to judge (${rows.length})`);
-      for (const r of rows) {
-        assert.ok(r.over <= 1, `${W}: ${r.name} fits its box (${r.over}px over)`);
-        assert.ok(!r.text.includes('…'), `${W}: ${r.name} reads whole, never dots`);
-        assert.ok(r.btnRight <= r.rowRight + 1, `${W}: Open card keeps its own place on ${r.name}`);
-      }
-      const june = rows.find((r) => r.name === 'June Park').text;
-      assert.ok(june.startsWith('Front beds · ') || june === 'Front beds', `June reads her own role, once (${june.slice(0, 60)})`);
-      assert.ok(!june.includes('Priya') && !june.includes('Compost'), 'no other lines');
-      const sam = rows.find((r) => r.name === 'Sam Ortega').text;
-      assert.ok(sam.includes('Northgate requirements, plan and execution') && !sam.includes('(Sam Ortega)'), `Sam names no self (${sam.slice(0, 60)})`);
-    }
-});

@@ -68,6 +68,6 @@ test('wired: the editor’s paste, Ctrl+Shift+V, the setting (found by Settings 
   assert.ok(setup.includes('notePlainPasteKey(event)'), 'Ctrl+Shift+V is heard');
   assert.ok(setup.indexOf('pasteTitledLink(view') < setup.indexOf('htmlToMarkdown(html)'), 'before rich paste');
   assert.ok(read('src/main/app.ts').includes("handle('web:title', (url: unknown) => pageTitle(url))"));
-  assert.ok(read('src/renderer/src/components/Settings.tsx').includes('<Row title="Name pasted links"'));
+  assert.ok(/name="Name pasted links"/.test(read('src/renderer/src/desk/sheets/settings/Writing.tsx')));
   assert.ok(read('src/renderer/src/lib/settingsSearch.ts').includes("title: 'Name pasted links'"));
 });

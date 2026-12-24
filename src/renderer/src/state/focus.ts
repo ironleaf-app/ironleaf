@@ -18,16 +18,11 @@ export function useFocus(): FocusClock | null {
   );
 }
 
-export function focusNow(): FocusClock | null {
-  return clock;
-}
-
-/** A focus started on a task (one already running is stopped first, its time kept). */
+/** A focus started on a task (one already running is stopped first, its time kept). The strip that appears says so. */
 export async function startTaskFocus(task: FocusTask, minutes: number): Promise<void> {
   if (clock) await stopFocus();
   clock = startFocus(task, minutes, Date.now());
   emit();
-  toast(`Focus on “${task.words}” for ${minutesWords(clock.minutes)}.`);
 }
 
 export function togglePause(): void {

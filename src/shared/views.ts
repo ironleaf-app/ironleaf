@@ -24,8 +24,6 @@ export const LAYOUTS: ViewLayout[] = ['table', 'cards', 'list', 'board', 'calend
 /** Every layout the engine reads (the rooms draw LAYOUTS, which is all of them). */
 export const ALL_LAYOUTS: ViewLayout[] = ['table', 'cards', 'list', 'board', 'calendar', 'gallery', 'timeline', 'chart', 'map'];
 export const LAYOUT_WORDS: Record<ViewLayout, string> = { table: 'Table', board: 'Board', calendar: 'Calendar', cards: 'Cards', list: 'List', gallery: 'Gallery', timeline: 'Timeline', chart: 'Chart', map: 'Map' };
-/** A layout as words in a sentence ("shows every note as cards"). */
-export const LAYOUT_PHRASE: Record<ViewLayout, string> = { table: 'a table', board: 'a board', calendar: 'a calendar', cards: 'cards', list: 'a list', gallery: 'a gallery', timeline: 'a timeline', chart: 'a chart', map: 'a map' };
 /** Layouts that show the chosen properties (`columns`) and can be split into groups (`sectionBy`). */
 export const usesColumns = (layout: ViewLayout): boolean => layout === 'table' || layout === 'cards' || layout === 'list' || layout === 'gallery';
 
@@ -57,7 +55,6 @@ export interface ViewSort {
 
 export const VIEW_PROPERTY_KINDS = ['text', 'number', 'date', 'checkbox', 'relation'] as const;
 export type ViewPropertyKind = (typeof VIEW_PROPERTY_KINDS)[number];
-export const VIEW_PROPERTY_WORDS: Record<ViewPropertyKind, string> = { text: 'Text', number: 'Number', date: 'Date', checkbox: 'Checkbox', relation: 'Linked records' };
 
 export interface ViewDef {
   version: 1;
@@ -126,23 +123,12 @@ export const FORMULA_PREFIX = 'formula.';
 export const isFormulaKey = (key: string): boolean => key.startsWith(FORMULA_PREFIX);
 export const formulaKey = (name: string): string => `${FORMULA_PREFIX}${name}`;
 export const formulaName = (key: string): string => key.slice(FORMULA_PREFIX.length);
-/** The view's formula columns' keys, in the order they were made. */
-export const formulaKeys = (def: ViewDef): string[] => Object.keys(def.formulas ?? {}).map(formulaKey);
 
 /** A rollup column's key: rollup.<name>. */
 export const ROLLUP_PREFIX = 'rollup.';
 export const isRollupKey = (key: string): boolean => key.startsWith(ROLLUP_PREFIX);
 export const rollupKey = (name: string): string => `${ROLLUP_PREFIX}${name}`;
 export const rollupName = (key: string): string => key.slice(ROLLUP_PREFIX.length);
-/** The view's rollup columns' keys, in the order they were made. */
-export const rollupKeys = (def: ViewDef): string[] => Object.keys(def.rollups ?? {}).map(rollupKey);
-
-/** A view’s own key (a field, a formula or a rollup): a property with the same key would hide behind it (9.5 O3). */
-export const isReservedViewKey = (key: string): boolean => isField(key);
-
-/** A property’s key made safe for a view: one matching the view’s own keeps its words with a suffix, beside the
- *  built-in, instead of hiding behind it (9.5 O3). Anything else stays as it was. */
-export const safeViewPropKey = (key: string): string => (isReservedViewKey(key) ? `${key} (property)` : key);
 
 /** How a rollup adds its linked records up: their total, how many, their average, smallest, largest, or the list. */
 export type RollupOp = 'sum' | 'count' | 'average' | 'min' | 'max' | 'list';
@@ -319,11 +305,6 @@ function readSorts(v: unknown): ViewSort[] {
 export function sortsOf(def: Pick<ViewDef, 'sort' | 'sorts'>): ViewSort[] {
   if (def.sorts?.length) return [...def.sorts];
   return def.sort ? [{ ...def.sort }] : [];
-}
-
-/** An order in words ("Name, A to Z"), for the note naming a view's further orders. */
-export function sortWords(s: ViewSort, label: (key: string) => string = propWords): string {
-  return `${label(s.prop)}, ${s.dir === 'desc' ? 'Z to A' : 'A to Z'}`;
 }
 
 /** A view with its first order changed: the further orders stay, minus any order on the same property. */
@@ -511,27 +492,11 @@ export const isViewPath = (path: string | undefined): boolean => !!path && (path
 /** "Views/Reading list.view.json" → "Reading list" (and "Projects.base" → "Projects"). */
 export const viewName = (path: string): string => (path.split('/').pop() ?? path).replace(/\.(?:view\.json|base)$/i, '');
 
-/**
- * A view whose folder was renamed or moved, showing the folder where it is now (null: it doesn't show that folder), so a
- * renamed folder never leaves a view empty.
- */
-export function followFolder(def: ViewDef, from: string, to: string): ViewDef | null {
-  const value = def.source.kind === 'folder' ? def.source.value : undefined;
-  if (!value || !from || (value !== from && !value.startsWith(`${from}/`))) return null;
-  return { ...def, source: { kind: 'folder', value: to + value.slice(from.length) } };
-}
-
 /** What the view shows, in words ("Notes in Meetings", "Notes tagged #client", "Every note"). */
 export function sourceWords(source: ViewSource): string {
   if (source.kind === 'folder') return source.value ? `Notes in ${source.value}` : 'Every note';
   if (source.kind === 'tag') return `Notes tagged #${source.value}`;
   return 'Every note';
-}
-
-/** A filter in words, for its chip ("Status is “Done”", "Matches price > 10"). */
-export function filterWords(def: ViewDef, f: ViewFilter): string {
-  if (f.op === 'matches') return `Matches ${f.value ?? ''}`.trim();
-  return `${columnLabel(def, f.prop)} ${FILTER_WORDS[f.op]}${!noValueOp(f.op) && f.value ? ` “${f.value}”` : ''}`;
 }
 
 // ── Values ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1149,34 +1114,6 @@ export function shiftIso(iso: string, days: number): string {
 }
 
 // ── Timeline ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-export interface TimelineSpan {
-  row: ViewRow;
-  /** The first day (2026-10-24) and the last day; a day without an end ends when it starts. */
-  start: string;
-  end: string;
-}
-
-/** A row's span on a timeline (null when it has no start day); a backwards range shows as its start day. */
-export function timelineSpan(row: ViewRow, dateProp: string | undefined, endProp?: string, ref: Date = new Date()): { start: string; end: string } | null {
-  const start = dateProp ? readDate(valueOf(row, dateProp), ref)?.iso : undefined;
-  if (!start) return null;
-  const end = endProp ? readDate(valueOf(row, endProp), ref)?.iso : undefined;
-  return { start, end: end && end >= start ? end : start };
-}
-
-/** Rows with a start day, earliest first, and those without one. */
-export function placeOnTimeline(rows: readonly ViewRow[], dateProp: string | undefined, endProp?: string, ref: Date = new Date()): { spans: TimelineSpan[]; undated: ViewRow[] } {
-  const spans: TimelineSpan[] = [];
-  const undated: ViewRow[] = [];
-  for (const row of rows) {
-    const span = timelineSpan(row, dateProp, endProp, ref);
-    if (span) spans.push({ row, ...span });
-    else undated.push(row);
-  }
-  spans.sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end) || collator.compare(a.row.title, b.row.title));
-  return { spans, undated };
-}
 
 // ── Charts ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 

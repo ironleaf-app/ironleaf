@@ -6,13 +6,6 @@
 
 import type { Project } from './project-file';
 import { alike, connectedActionsOf, matchWorkstream, projectActions, projectMilestones, workstreams, type ConnectedAction, type HubAction, type ItemRef } from './project-hub';
-import { ymd, dayFrom } from './timeline';
-
-export type PlanZoom = 'week' | 'month' | 'quarter';
-export const PLAN_ZOOMS: PlanZoom[] = ['week', 'month', 'quarter'];
-export const PLAN_ZOOM_WORDS: Record<PlanZoom, string> = { week: 'Week', month: 'Month', quarter: 'Quarter' };
-/** Pixels a day takes at each zoom. */
-export const PLAN_PPD: Record<PlanZoom, number> = { week: 34, month: 9, quarter: 3 };
 
 export interface PlanItem {
   id: string;
@@ -138,47 +131,4 @@ export function planOf(p: Project, today: number, me = '', connected: ConnectedA
 
 // ── The scale ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** The days the timeline shows at a zoom: the plan's span with room either side, starting on a week, month or quarter. */
-export function planRange(plan: Pick<Plan, 'from' | 'to'>, zoom: PlanZoom, today: number): { from: number; to: number } {
-  const pad = zoom === 'week' ? 4 : zoom === 'month' ? 14 : 30;
-  let from = Math.min(plan.from, today) - pad;
-  let to = Math.max(plan.to, today) + pad;
-  if (zoom === 'week') from -= (ymd(from).weekday + 6) % 7;
-  else {
-    const { y, m } = ymd(from);
-    from = dayFrom(y, zoom === 'quarter' ? m - (m % 3) : m, 1);
-  }
-  // At least a screen's worth.
-  const least = zoom === 'week' ? 35 : zoom === 'month' ? 120 : 365;
-  if (to - from < least) to = from + least;
-  return { from, to };
-}
-
-export interface PlanTick {
-  day: number;
-  label: string;
-  major: boolean;
-}
-
-/** The scale's marks: days under weeks, weeks under months, months under quarters. */
-export function planTicks(from: number, to: number, zoom: PlanZoom): { minor: PlanTick[]; major: PlanTick[] } {
-  const minor: PlanTick[] = [];
-  const major: PlanTick[] = [];
-  for (let d = from; d <= to; d++) {
-    const { y, m, d: dd, weekday } = ymd(d);
-    if (zoom === 'week') {
-      minor.push({ day: d, label: String(dd), major: weekday === 1 });
-      if (weekday === 1) major.push({ day: d, label: `${dd} ${MONTHS[m]}${m === 0 && dd <= 7 ? ` ${y}` : ''}`, major: true });
-    } else if (zoom === 'month') {
-      if (weekday === 1) minor.push({ day: d, label: String(dd), major: false });
-      if (dd === 1) major.push({ day: d, label: `${MONTHS[m]}${m === 0 ? ` ${y}` : ''}`, major: true });
-    } else {
-      if (dd === 1) minor.push({ day: d, label: MONTHS[m], major: m % 3 === 0 });
-      if (dd === 1 && m % 3 === 0) major.push({ day: d, label: `Q${m / 3 + 1} ${y}`, major: true });
-    }
-  }
-  return { minor, major };
-}
 

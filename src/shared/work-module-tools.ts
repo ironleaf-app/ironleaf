@@ -24,5 +24,3 @@ export interface WorkToolDef {
 }
 
 export const WORK_TOOLS: WorkToolDef[] = [...MEETING_TOOLS, ...WEEKLY_TOOLS, ...SITE_TOOLS, ...VENDOR_TOOLS];
-export const WORK_TOOL_NAMES = WORK_TOOLS.map((t) => t.name);
-export const isWorkTool = (name: string) => WORK_TOOL_NAMES.includes(name);

@@ -22,25 +22,6 @@ after(() => rmSync(work, { recursive: true, force: true }));
 const vaultDir = () => mkdtempSync(path.join(tmpdir(), 'nv-lock-vault-'));
 const lock = (dir, app, extra = {}) => new L.VaultLock(dir, { app, pid: 1000 + Math.floor(Math.random() * 50000), ...extra });
 
-test('the first app writes; the second sees who has it and reads only', async () => {
-  const dir = vaultDir();
-  try {
-    const spark = lock(dir, 'neuralspark', { pid: 1111, alive: () => true });
-    assert.deepEqual((await spark.acquire()).held, false);
-    const vault = lock(dir, 'neuralvault', { pid: 2222, alive: () => true });
-    const seen = await vault.acquire();
-    assert.equal(seen.held, true, 'only one writes at a time');
-    assert.equal(seen.lock.app, 'neuralspark');
-    assert.match(L.holderWords(seen.lock, 'neuralvault'), /Another app has your vault open/);
-    assert.throws(() => L.assertWritable({ held: true, lock: seen.lock }, 'neuralvault'), /Another app has your vault open/);
-    // Reading is never gated by the lock.
-    writeFileSync(path.join(dir, 'Note.md'), '# Mine\n');
-    assert.equal(readFileSync(path.join(dir, 'Note.md'), 'utf8'), '# Mine\n');
-    await spark.release();
-    await vault.release();
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});
-
 test('a crash never leaves a stale lock: a lock whose app is gone is taken over', async () => {
   const dir = vaultDir();
   try {
@@ -75,29 +56,6 @@ test('release only lets go of its own lock, and garbage never blocks', async () 
     assert.ok(!existsSync(path.join(dir, '.neuralvault', 'writer.json')), 'the holder letting go clears it');
     writeFileSync(path.join(dir, '.neuralvault', 'writer.json'), '{not json');
     assert.equal((await vault.acquire()).held, false, 'a torn lock file never blocks the vault');
-    await vault.release();
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});
-
-test('when both are started, nothing is lost or doubled', async () => {
-  const dir = vaultDir();
-  try {
-    const spark = lock(dir, 'neuralspark', { pid: 1111, alive: () => true });
-    await spark.acquire();
-    const vault = lock(dir, 'neuralvault', { pid: 2222, alive: () => true });
-    const seen = await vault.acquire();
-    assert.equal(seen.held, true);
-    // The writer's words land once.
-    writeFileSync(path.join(dir, 'Shared.md'), 'from the host app\n');
-    // The reader's write is refused before it touches the disk, so it can neither overwrite nor double.
-    assert.throws(() => L.assertWritable(seen, 'neuralvault'), /read only|has your vault open/);
-    assert.equal(readFileSync(path.join(dir, 'Shared.md'), 'utf8'), 'from the host app\n');
-    await spark.release();
-    // Once the other app is gone, this one writes again without losing anything.
-    assert.equal((await vault.acquire()).held, false);
-    L.assertWritable({ held: false }, 'neuralvault');
-    writeFileSync(path.join(dir, 'Shared.md'), 'from the host app\nfrom Ironleaf\n');
-    assert.equal(readFileSync(path.join(dir, 'Shared.md'), 'utf8'), 'from the host app\nfrom Ironleaf\n');
     await vault.release();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

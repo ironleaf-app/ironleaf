@@ -16,10 +16,3 @@ test('template names stay free even within one minute (F70)', () => {
   const src = read('src/renderer/src/state/templates.ts');
   assert.ok(src.includes('for (let i = 2; taken.has(name.toLowerCase()); i++)'), 'the default counts up until free');
 });
-
-test('into-the-note offers to open the note (F96)', () => {
-  const src = read('src/renderer/src/panels/ChatPanel.tsx');
-  assert.ok(src.includes('Open the note to edit first'), 'one plain message');
-  assert.ok(src.includes("label: 'Open the note'"), 'plus a button that opens it');
-  assert.doesNotMatch(src, /Live Preview or Source/, 'no editor-mode names');
-});

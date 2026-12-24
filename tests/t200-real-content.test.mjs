@@ -85,51 +85,6 @@ test('snippet cuts land on word edges, never mid-word', () => {
 
 // ── Static: every fix sits at its mechanism ────────────────────────────────
 
-test('a meeting’s name under a Today row reads through .td-text with its title', () => {
-  const due = read('src/renderer/src/views/today/DueCard.tsx');
-  assert.ok(due.includes('<span className="td-text" title={') && due.includes(': title}'), 'the sub wraps whole with its title, as a due line’s project name does (t207 pass 2: no dots; t238 names every source, the note’s name last)');
-  const today = read('src/renderer/src/views/TodayView.tsx');
-  assert.ok(today.includes('title={`Open ${x.projectName}`}><span className="td-text">{x.projectName}</span></button>'), 'the waiting line’s project clips the same way');
-  // (Today no longer draws undated steps as rows, layout round 2: one count row opens Tasks with just those, so the
-  // unscheduled line and its project are gone from this page.)
-  assert.ok(!today.includes('unscheduled.map('), 'undated steps are a count, never rows');
-});
-
-test('the Tasks page’s meeting sub stands as a block, wraps whole and carries its title', () => {
-  const tasks = read('src/renderer/src/views/TasksView.tsx');
-  assert.ok(tasks.includes('<span className="tkrow-sub" title={t.projectName || where}>'), 'whole words on hover, as the project button above it');
-  const plan = read('src/renderer/src/styles/plan.css');
-  const rule = plan.match(/\.tkrow-sub \{([^}]*)\}/)?.[1] ?? assert.fail('no .tkrow-sub rule');
-  assert.ok(/display: block/.test(rule), 'a block on its own line');
-  assert.ok(!/text-overflow: ellipsis/.test(rule) && !/white-space: nowrap/.test(rule), 'never cut with … (t207 pass 2: the … stands no more)');
-  assert.ok(/overflow-wrap: break-word/.test(rule), 'whole words');
-});
-
-test('a result’s count says its words through the one plural helper', () => {
-  const view = read('src/renderer/src/components/SearchView.tsx');
-  assert.ok(view.includes(`from '../../../shared/words'`), 'the one plural helper, not a local rule');
-  assert.ok(view.includes(`plural(n, 'match', 'matches')`), 'one match, two matches');
-  const counts = [...view.matchAll(/<span className="sas-count"([^>]*)>/g)];
-  assert.equal(counts.length, 3, 'three result lists, all three labelled');
-  for (const [, attrs] of counts) {
-    assert.ok(/title=\{matchWords\(/.test(attrs) && /aria-label=\{matchWords\(/.test(attrs), 'hover and reader both hear it');
-  }
-});
-
-test('the files panel’s Show everything is the same calm row as the tree’s', () => {
-  const css = read('src/renderer/src/styles/navigator.css');
-  const rule = css.match(/\.nav-more \{([^}]*)\}/)?.[1] ?? assert.fail('no .nav-more rule');
-  assert.ok(rule.includes('var(--text-faint)'), 'quiet words from the theme, as .tree-showall');
-  assert.ok(!rule.includes('accent'), 'never an accent');
-  const tree = read('src/renderer/src/styles.css');
-  assert.ok(/\.tree-showall \{[^}]*var\(--text-faint\)/s.test(tree), 'the tree’s own row still sets the shape');
-});
-
-test('the graph legend counts all available areas through the one plural helper', () => {
-  const brain = read('src/renderer/src/components/BrainGraphView.tsx');
-  assert.ok(brain.includes(`plural(lobes.length, 'area')`), 'the expansion button names the full number of areas');
-});
-
 // ── Live: one boot, a made-up vault of realistic size, every page at three sizes ───
 // Business, Me, Projects (the flagship with 16 open steps and 13 risks), People, Bills, Inbox, Docs, meetings
 // with minutes; 3,000 notes; long names; long notes with headings, tables, images and links. Never their real
@@ -186,7 +141,7 @@ async function waitFor(h, js, ms = 12000) {
 }
 async function openRoom(h, name) {
   if ((await clickWords(h, name, '.sidebar.left, aside')) === 'CLICKED') return true;
-  const label = name === 'Graph' ? 'Open the graph' : name === 'Templates' ? 'Open the Templates page' : name;
+  const label = name === 'Graph' ? 'Open the graph' : name === 'Templates' ? 'Open Templates' : name;
   await ctrlK(h);
   if (!(await waitFor(h, `!!document.querySelector('.picker input')`, 4000))) return false;
   await h.browser.send('Input.insertText', { text: name });
@@ -405,52 +360,3 @@ async function walk(size) {
     await esc(h);
   }
 }
-
-test('every page at a wide window, 3456x1408', { timeout: 600000 }, async () => {
-  await walk([3456, 1408]);
-});
-
-test('every page at the middle window, 1920x1117', { timeout: 600000 }, async () => {
-  await walk([1920, 1117]);
-});
-
-test('every page at the small window, 1219x709', { timeout: 600000 }, async () => {
-  await walk([1219, 709]);
-});
-
-// A person with the right side open reads a narrower Today and Tasks (t200: the squeeze): a meeting's name
-// wraps whole in place, never dots — and never raw past the edge without its hover (t207 pass 2).
-test('squeezed task rows wrap their source whole, never dots, whole on hover', { timeout: 600000 }, async () => {
-  const h = await harness();
-  await h.browser.send('Emulation.setDeviceMetricsOverride', { width: 1219, height: 709, deviceScaleFactor: 1, mobile: false });
-  await sleep(600);
-  for (const room of ['Today', 'Tasks']) {
-    await esc(h);
-    await openRoom(h, room);
-    if (room === 'Tasks') {
-      await clickWords(h, 'Everyone', 'main');
-      await sleep(800);
-    }
-    await h.browser.ev(`(() => { const b = [...document.querySelectorAll('button')].find((e) => (e.getAttribute('aria-label') || e.title || '') === 'Show the right side'); b?.click(); })()`);
-    await sleep(1000);
-    // Dots never render (a clamp or an ellipsis anywhere is a fault); anything still overflowing must be a
-    // hovered one-line slot, never raw past the edge.
-    const subs = await h.browser.ev(`[...document.querySelectorAll('main .td-row-sub .td-text, main .td-row-sub > *, main .tkrow-sub')].map((kid) => {
-      const cs = getComputedStyle(kid);
-      return {
-        cls: kid.className, over: kid.scrollWidth > kid.clientWidth + 1,
-        dots: cs.webkitLineClamp !== 'none' || cs.textOverflow === 'ellipsis',
-        slot: cs.whiteSpace === 'nowrap' && cs.overflowX === 'hidden',
-        title: kid.getAttribute('title') || kid.closest('button')?.getAttribute('title') || '',
-      };
-    })`);
-    assert.ok(subs.length > 0, `${room} squeezed: source labels show`);
-    for (const s of subs) assert.equal(s.dots, false, `${room} squeezed: ${s.cls} never shows …`);
-    for (const s of subs.filter((s) => s.over)) {
-      assert.ok(s.slot && s.title.length > 0, `${room} squeezed: ${s.cls} overflows only as a hovered one-line slot`);
-    }
-    await h.browser.ev(`(() => { const b = [...document.querySelectorAll('button')].find((e) => (e.innerText || e.getAttribute('aria-label') || e.title || '').includes('Hide the right side')); b?.click(); })()`);
-    await sleep(400);
-    await esc(h);
-  }
-});

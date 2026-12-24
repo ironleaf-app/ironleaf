@@ -1,7 +1,7 @@
 // The Vault's MCP-only tools (20 Nov 2026, standalone, workstream B). The agent catalogue (src/shared/agent-access.ts,
 // agent-full.ts, agent-reach.ts) already covers notes, projects, tasks, canvases, templates, assets, meetings and
 // records; these fill the rest of what a person can do in Ironleaf: links and backlinks, the graph around a note, tags,
-// properties, the meaning search, related notes, people, reminders, bookmarks, ticking a task and File recovery's
+// properties, the meaning search, related notes, people, reminders, bookmarks, ticking a task and the earlier versions'
 // versions. Carried out in src/main/mcp-tools.ts, through the same gate (Private notes never reached, changes listed in
 // What agents did with Undo). Pure: the definitions only.
 
@@ -93,7 +93,7 @@ export const MCP_EXTRA_TOOLS: AgentToolDef[] = [
     title: 'A note’s earlier versions',
     level: 'read',
     readOnly: true,
-    description: 'The earlier versions File recovery keeps of a note, newest first: each with its id, when it was kept and its size. Read one with note_version_read.',
+    description: 'The earlier versions kept of a note, newest first: each with its id, when it was kept and its size. Read one with note_version_read.',
     input: { path: PATH },
     required: ['path'],
   },

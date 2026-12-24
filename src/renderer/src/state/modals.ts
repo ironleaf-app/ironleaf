@@ -2,35 +2,37 @@
 
 import { useSyncExternalStore } from 'react';
 import type { SiteSource } from '../../../shared/site-publish';
+import { focusLine } from '../desk/lineFocus';
 
 export type DashboardActionRequest =
   | { kind: 'edit'; canvas: string; card: string }
   | { kind: 'run'; pack: string; name: string; args?: Record<string, unknown> };
 
 export type Modal =
-  | { kind: 'dashboard'; initialFile?: string; target?: string }
   | { kind: 'dashboard-action'; request: DashboardActionRequest }
   | { kind: 'switcher' }
   | { kind: 'palette' }
-  /** The search window (components/SearchModal.tsx; 8.7 w2c): one search, opened from anywhere by requestSearch. */
-  | { kind: 'search'; query?: string }
   | { kind: 'settings'; section?: string; row?: string }
   | { kind: 'recovery'; path?: string }
   | { kind: 'slides'; path: string }
   | { kind: 'new-project'; template?: string }
   | { kind: 'move-vault'; from?: 'settings' }
+  /** How a pack works (desk/sheets/packs/Tour.tsx). */
+  | { kind: 'pack-tour'; id: string }
   /** Reviewing a flashcards note's cards (components/ReviewCards.tsx; notebook mode). */
   | { kind: 'review-cards'; path: string }
   /** Starting from a template (8.8, components/StarterPicker.tsx): the ten starters, in a folder the person names. */
   | { kind: 'starter-picker'; template?: string }
-  /** Setting up for a business (setups, components/BizSetupPicker.tsx): the nine ready-made starts. */
+  /** Setting up for a business (setups, components/BizSetupPicker.tsx): the ready-made starts. */
   | { kind: 'biz-setup'; setup?: string }
   /** Publish as a website (9.0 w122publish, components/PublishDialog.tsx): a kept site, or a new one from a source. */
   | { kind: 'publish'; siteId?: string; source?: SiteSource }
   /** Names Windows cannot keep (components/NamesDialog.tsx): the plan, asked once, with one Undo. */
   | { kind: 'names' }
+  /** Links a note could have (desk/sheets/note/Links.tsx). */
+  | { kind: 'links'; path: string }
   /** Find and replace across the notes (3.1, components/FindReplacePanel.tsx): each change shown, one Undo. */
-  | { kind: 'replace'; find?: string }
+  | { kind: 'replace' }
   /** The Design studio (22 Nov 2026, components/DesignDialog.tsx): a note designed into a finished PDF by AI. */
   | { kind: 'design'; path: string }
   /** Find assistant work (components/AssistantWork.tsx): read what an assistant saved and bring in what the person ticks. */
@@ -40,11 +42,23 @@ export type Modal =
   | null;
 
 let modal: Modal = null;
+let opener: Element | null = null;
 const listeners = new Set<() => void>();
 
 export function openModal(next: Modal): void {
+  const page = globalThis.document;
+  if (next && !modal) opener = page?.activeElement ?? null;
+  const closed = !!modal && !next;
   modal = next;
   for (const fn of listeners) fn();
+  if (closed && page) requestAnimationFrame(() => giveBack(page.activeElement));
+}
+
+/** A window that has closed gives the keyboard back to what opened it, on the sheet in front. Not when another window
+ *  has opened since, or when something else (a page the window opened) already has the keyboard. */
+function giveBack(active: Element | null): void {
+  if (modal || (active && active !== active.ownerDocument.body && !active.closest('[inert]'))) return;
+  if (opener?.isConnected && opener.closest('[data-front]')) (opener as HTMLElement).focus({ preventScroll: true });
 }
 
 export function closeModal(): void {
@@ -68,27 +82,11 @@ export function useModal(): Modal {
   );
 }
 
-/** Search requests (8.7 w2c: a query to run, from a tag click, a bookmark, Home's Find): the search window opens with
- *  it, and the search in the left panel follows it too, so whichever the person sees shows the same words. */
-let searchRequest: { query: string; at: number } | null = null;
-const searchListeners = new Set<() => void>();
-
-/** One search, one window (8.7 w2c round 3: it opened off to the left too, docked as the left panel beside the
- *  centred window): callers ask here and open nothing else; the palette is the shape (a centred window, no panel). */
+/** Searching from anywhere: with words, the sheet of everything that says them; with none, the line to type them. */
 export function requestSearch(query: string): void {
-  searchRequest = { query, at: Date.now() };
-  for (const fn of searchListeners) fn();
-  openModal({ kind: 'search', query });
-}
-
-export function useSearchRequest(): { query: string; at: number } | null {
-  return useSyncExternalStore(
-    (fn) => {
-      searchListeners.add(fn);
-      return () => searchListeners.delete(fn);
-    },
-    () => searchRequest,
-  );
+  const words = query.trim();
+  if (!words) return focusLine('', true);
+  void import('./layout').then((l) => import('./workspace').then((w) => l.setWorkspace((ws) => w.open(ws, { type: 'find', path: `find:${words}` }))));
 }
 
 /** A door into Settings naming its row (4 Nov 2026, the 14 doors): asked here, taken once by the Settings page,

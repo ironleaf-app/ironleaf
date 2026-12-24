@@ -2,7 +2,9 @@
 // Main-process IPC registrar for the Live Meeting Copilot (`copilot:analyze`).
 // Runs instant local vault search (via OmniIndex or notes list) + deterministic offline signal
 // spotting, and optionally enriches with Ironleaf Cloud `/api/v1/ai/meeting-copilot` on paid AI plans.
-// Never sends private notes to the cloud and falls back cleanly when offline or on Community.
+// What goes there passes the privacy gate first, as every job's words do (src/main/ai/jobs.ts `give`): a meeting whose
+// note is closed to AI, or kept to models on this computer, is helped on this computer alone. It falls back cleanly when
+// offline or on Community.
 
 import {
   extractContextKeywords,
@@ -19,12 +21,16 @@ import {
   type LiveTranscriptTurn,
   type VaultContextCandidate,
 } from '../../shared/live-copilot';
+import type { LeftOut } from '../../shared/ai-jobs';
 import { isPrivatePath } from '../../shared/private';
+import type { Jobs } from '../ai/jobs';
 import type { OmniIndex } from '../omni-index';
 
 export type LiveCopilotIpcHandle = (channel: string, fn: (...args: any[]) => unknown) => void;
 
 export interface LiveCopilotCloudConfig {
+  /** The one door for jobs: what of the meeting may go, made safe to send. */
+  give: Jobs['give'];
   /** Ironleaf Cloud API base URL (e.g. `https://api.ironleaf.com.au/api/v1` or origin). */
   apiBase(): string;
   /** Current bearer access token, or null when signed out. */
@@ -49,10 +55,14 @@ export interface LiveCopilotNoteSnapshot {
 export interface LiveCopilotIpcDeps {
   /** Unified OmniIndex getter for fast local vault context retrieval. */
   getOmniIndex?: () => OmniIndex | null;
-  /** Direct vault notes snapshot used to enrich task/risk counts or as fallback when OmniIndex is unready. */
+  /** One note as it stands, for how much is still to do in it. */
+  noteAt?: (path: string) => LiveCopilotNoteSnapshot | null;
+  /** Every note, read only while the index isn't ready: it is too slow to do each time somebody speaks. */
   listNotes?: () => LiveCopilotNoteSnapshot[];
   /** Optional Ironleaf Cloud AI config for `/api/v1/ai/meeting-copilot` enrichment. */
   cloud?: LiveCopilotCloudConfig;
+  /** How long between two questions to Ironleaf's own service about one meeting (30 seconds unless said). */
+  cloudEveryMs?: number;
   /** Timeout (ms) for optional cloud enrichment so live UI never stalls (default 6000 ms). */
   cloudTimeoutMs?: number;
   /** Optional diagnostic logger. */
@@ -133,18 +143,13 @@ function mapOmniKind(kind: string): VaultContextCandidate['kind'] | null {
 }
 
 function buildLocalVaultCandidates(recentText: string, notePath: string, deps: LiveCopilotIpcDeps): VaultContextCandidate[] {
-  const notesList = deps.listNotes?.() ?? [];
-  const noteMap = new Map<string, LiveCopilotNoteSnapshot>();
-  for (const n of notesList) {
-    if (!n.path || isPrivatePath(n.path)) continue;
-    noteMap.set(n.path.replace(/\\/g, '/').toLowerCase(), n);
-  }
-
   const byKey = new Map<string, VaultContextCandidate>();
   const omni = deps.getOmniIndex?.() ?? null;
+  const ready = !!omni && omni.status().ready;
   const { terms, phrases } = extractContextKeywords(recentText);
+  if (!terms.length) return [];
 
-  if (omni && omni.status().ready && terms.length) {
+  if (ready) {
     const queries = [...phrases.slice(0, 3), terms.slice(0, 5).join(' '), ...terms.slice(0, 4)];
     const uniqueQueries = [...new Set(queries.map((q) => q.trim()).filter(Boolean))].slice(0, 6);
     for (const q of uniqueQueries) {
@@ -159,7 +164,7 @@ function buildLocalVaultCandidates(recentText: string, notePath: string, deps: L
         const kind = mapOmniKind(hit.ref.kind);
         if (!kind) continue;
         const key = hitPath ? `${kind}:${hitPath.toLowerCase()}` : `${kind}:${hit.title.toLowerCase()}`;
-        const snap = hitPath ? noteMap.get(hitPath.toLowerCase()) : undefined;
+        const snap = hitPath ? deps.noteAt?.(hitPath) : undefined;
         const counts = snap?.content ? countOpenCounts(snap.content) : { openTasks: 0, openRisks: 0 };
         const existing = byKey.get(key);
         if (!existing || hit.score > (existing.baseScore ?? 0)) {
@@ -180,8 +185,7 @@ function buildLocalVaultCandidates(recentText: string, notePath: string, deps: L
     }
   }
 
-  // Always include matching notes from `listNotes` (handles unready OmniIndex and enriches projects/clients).
-  for (const n of notesList) {
+  for (const n of ready ? [] : (deps.listNotes?.() ?? [])) {
     const rel = n.path.replace(/\\/g, '/');
     if (!rel || isPrivatePath(rel)) continue;
     if (notePath && rel.toLowerCase() === notePath.toLowerCase()) continue;
@@ -288,14 +292,19 @@ function parseCloudSignals(raw: unknown): Partial<LiveCopilotSignals> | null {
   return { decisions, actions, questions, figures };
 }
 
+/** When each meeting was last asked about, so talk going on for an hour isn't sent every few seconds. */
+const asked = new Map<string, number>();
+
 async function fetchCloudEnrichment(
+  notePath: string,
   turns: readonly LiveTranscriptTurn[],
   local: LiveCopilotSignals,
-  vaultHints: readonly { title: string; kind: string }[],
+  vaultHits: readonly { title: string; kind: string; path?: string }[],
   deps: LiveCopilotIpcDeps,
-): Promise<Partial<LiveCopilotSignals> | null> {
+): Promise<{ signals: Partial<LiveCopilotSignals> | null; left?: LeftOut } | null> {
   const cloud = deps.cloud;
-  if (!cloud) return null;
+  // With no note to ask the gate about, nobody can say the meeting may go.
+  if (!cloud || !notePath) return null;
   const endpoint = cloudCopilotEndpoint(cloud.apiBase());
   if (!endpoint) return null;
   if (cloud.hasAi) {
@@ -311,6 +320,23 @@ async function fetchCloudEnrichment(
 
   const doFetch = cloud.fetch ?? globalThis.fetch;
   if (typeof doFetch !== 'function') return null;
+  const now = Date.now();
+  if (now - (asked.get(notePath) ?? 0) < (deps.cloudEveryMs ?? 30_000)) return null;
+  asked.set(notePath, now);
+
+  // Its words go turn by turn below, so the block a job would get stays empty.
+  const { given, left } = cloud.give('live-meeting', [{ path: notePath, words: '', needed: true }], 'cloud');
+  if (!given) return { signals: null, left: left() };
+  const said = (words: string) => given.clean(words);
+  const body = JSON.stringify({
+    turns: recentTurns.map((t) => ({ at: t.at, ...(t.who ? { who: given.name(t.who) } : {}), text: said(t.text) })),
+    existing: {
+      decisions: local.decisions.map((d) => said(d.text)),
+      actions: local.actions.map((a) => said(a.text)),
+      questions: local.questions.map((q) => said(q.text)),
+    },
+    vaultHints: vaultHits.filter((h) => !!h.path && given.may(h.path)).slice(0, 5).map((h) => ({ title: given.name(h.title), kind: h.kind })),
+  });
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), deps.cloudTimeoutMs ?? DEFAULT_CLOUD_TIMEOUT_MS);
@@ -324,23 +350,15 @@ async function fetchCloudEnrichment(
         accept: 'application/json',
         ...(device ? { 'x-ironleaf-device': device } : {}),
       },
-      body: JSON.stringify({
-        turns: recentTurns.map((t) => ({ at: t.at, ...(t.who ? { who: t.who } : {}), text: t.text })),
-        existing: {
-          decisions: local.decisions.map((d) => d.text),
-          actions: local.actions.map((a) => a.text),
-          questions: local.questions.map((q) => q.text),
-        },
-        vaultHints: vaultHints.slice(0, 5),
-      }),
+      body,
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) return { signals: null, left: left() };
     const parsed = await res.json().catch(() => null);
-    return parseCloudSignals(parsed);
+    return { signals: parseCloudSignals(parsed), left: left() };
   } catch (err) {
     deps.log?.(`Live copilot cloud enrichment skipped: ${err instanceof Error ? err.message : String(err)}`);
-    return null;
+    return { signals: null, left: left() };
   } finally {
     clearTimeout(timeout);
   }
@@ -383,21 +401,8 @@ export async function analyzeMeetingCopilot(
     limit: vaultLimit,
   });
 
-  let merged = localSignals;
-  let usedCloud = false;
-
-  if (!isPrivatePath(notePath) && deps.cloud) {
-    const cloudSignals = await fetchCloudEnrichment(
-      turns,
-      localSignals,
-      vaultHits.map((h) => ({ title: h.title, kind: h.kind })),
-      deps,
-    );
-    if (cloudSignals) {
-      merged = mergeCopilotSignals(localSignals, cloudSignals);
-      usedCloud = true;
-    }
-  }
+  const cloud = await fetchCloudEnrichment(notePath, turns, localSignals, vaultHits, deps);
+  const merged = cloud?.signals ? mergeCopilotSignals(localSignals, cloud.signals) : localSignals;
 
   return {
     decisions: merged.decisions,
@@ -405,7 +410,8 @@ export async function analyzeMeetingCopilot(
     questions: merged.questions,
     figures: merged.figures,
     vaultHits,
-    usedCloud,
+    usedCloud: !!cloud?.signals,
+    ...(cloud?.left ? { left: cloud.left } : {}),
   };
 }
 

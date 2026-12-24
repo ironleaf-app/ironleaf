@@ -79,7 +79,6 @@ test('open a project, Tasks, and Inbox with 200 items: each under a second', asy
     const projectMs = await med(() => {
       index.relations();
       O.parseProject(index.content(flagship), flagship);
-      O.oneTask.dupNoteWords(files, new Date(NOW));
     });
     // Opening Tasks: the service's whole view.
     const tasks = new O.TasksService({ index, templatesFolder: () => 'Templates', write: async () => {}, now: () => NOW });

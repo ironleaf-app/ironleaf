@@ -16,8 +16,6 @@
 // any usual way). Pure: no files, no Node, no DOM.
 
 import { GOAL_CATEGORIES, GOAL_STATUSES, HABIT_STATUSES, REVIEW_MOODS } from './life-records';
-import { defaultRecordView, type RecordViewDef } from './record-views';
-import type { WsRecord } from './workspace-records';
 import type { WorkToolDef } from './work-module-tools';
 import { addToDay, cleanCell, dayWords, daysFrom, findByName, isYes, join, knownWord, linkName, plural, readDay, readNumber, readTable, refusedWords, sectionAt, sectionWords, str, todayOf, whenWords, type TableSpec } from './personal-records';
 
@@ -462,34 +460,6 @@ export function newReviewText(s: WeekSummary, r: { mood?: string; wins?: string;
 }
 
 // ── Records for the views ────────────────────────────────────────────────────────────────────────────────────────────
-
-export function goalRecords(m: GoalsModel): WsRecord[] {
-  const out: WsRecord[] = [];
-  for (const g of m.goals) {
-    out.push({ id: `${g.path}::goal`, kind: 'goal', title: g.name, path: g.path, fields: { category: g.category || null, status: g.status, started: g.started, by_day: g.by, progress: g.progress === null ? null : Math.round(g.progress * 100), current: g.current, target_value: g.targetValue, unit: g.unit || null, pace: g.pace, next: g.next?.title ?? null, milestones: g.milestones.length }, links: [], ref: { at: 'note', path: g.path } });
-    for (const ms of g.milestones) out.push({ id: `${g.path}::milestone:${ms.row}`, kind: 'milestone', title: ms.title || `Milestone ${ms.row + 1}`, path: g.path, fields: { goal: g.name, due: ms.due, done: ms.done, reached: ms.doneOn }, links: [`${g.path}::goal`], ref: { at: 'table', heading: 'Milestones', row: ms.row, cols: {} } });
-  }
-  for (const h of m.habits) out.push({ id: `${h.path}::habit`, kind: 'habit', title: h.name, path: h.path, fields: { goal: h.goal || null, days_a_week: h.perWeek, status: h.status, streak: h.streak, best: h.best, this_week: h.thisWeek, total: h.total }, links: h.goalPath ? [`${h.goalPath}::goal`] : [], ref: { at: 'note', path: h.path } });
-  for (const r of m.reviews) out.push({ id: `${r.path}::greview`, kind: 'greview', title: `Week of ${r.week}`, path: r.path, fields: { week: r.week, mood: r.mood || null }, links: [], ref: { at: 'note', path: r.path } });
-  return out;
-}
-
-export const GOAL_EDITABLE: Record<string, string[]> = {
-  goal: ['category', 'status', 'started', 'by_day', 'current', 'target_value', 'unit'],
-  milestone: ['title', 'due', 'done'],
-  habit: ['goal', 'days_a_week', 'status'],
-  greview: ['mood'],
-};
-
-export function goalSectionViews(section: string): RecordViewDef[] {
-  const v = (kinds: WsRecord['kind'][], layout: RecordViewDef['layout'], title: string, patch: Partial<RecordViewDef> = {}): RecordViewDef => ({ ...defaultRecordView(kinds, layout, title), scope: 'vault', showDone: true, ...patch });
-  if (section === 'goals')
-    return [
-      v(['goal'], 'board', 'Goals by status', { groupBy: 'status', fields: ['category', 'by_day', 'progress', 'next'], groupOrder: [...GOAL_STATUSES] }),
-      v(['milestone'], 'timeline', 'Milestones', { dateField: 'due', fields: ['goal'], filters: [{ field: 'due', op: 'not-empty' }] }),
-    ];
-  return [];
-}
 
 // ── The agent tools ──────────────────────────────────────────────────────────────────────────────────────────────────
 

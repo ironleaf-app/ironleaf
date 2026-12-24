@@ -5,7 +5,7 @@
 
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
-import { readTypes, resolveTypes, typesForAssistant, TYPES_FILE, writeTypes, type TypeContext } from '../shared/note-types';
+import { readTypes, TYPES_FILE, writeTypes } from '../shared/note-types';
 
 const MAX_BYTES = 512 * 1024;
 
@@ -34,7 +34,3 @@ export async function writeTypesFile(root: string, text: unknown): Promise<void>
   await fsp.rename(temp, file);
 }
 
-/** The vault's types in a few lines for the assistant (its folders as this vault has them). */
-export async function typesWords(root: string, ctx: TypeContext): Promise<string> {
-  return typesForAssistant(resolveTypes(readTypes(await readTypesFile(root)).config, ctx));
-}

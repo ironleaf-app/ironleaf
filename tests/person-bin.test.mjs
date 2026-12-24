@@ -44,7 +44,7 @@ test('delete for good removes one item from the Bin, and says nothing else went 
     assert.equal(typeof bin.forget, 'function', 'the Bin forgets one item for good (Recently deleted’s Delete now)');
     const r = await bin.forget(b.id);
     assert.equal(r.forgotten, true);
-    assert.deepEqual((await bin.list()).map((x) => x.id), [a.id], 'only that item left the Bin');
+    assert.deepEqual((await bin.list()).map((x) => x.id), [a.id], 'only that item left Recently deleted');
     assert.ok(!existsSync(path.join(dir, '.neuralvault', 'bin', b.id)), 'its files are gone for good');
     assert.deepEqual(await bin.forget('no-such-id'), { forgotten: false }, 'forgetting what is not there says so');
   } finally {
@@ -138,14 +138,14 @@ test('every word a person reads about a vault delete names Recently deleted or t
   const bulk = actions.slice(actions.indexOf('export async function trashPaths'), actions.indexOf('async function bringBack'));
   assert.ok(bulk.includes('Recently deleted'), 'the bulk delete says Recently deleted');
   const back = actions.slice(actions.indexOf('async function bringBack'), actions.indexOf('export async function duplicatePath'));
-  assert.ok(/bin\.call|restore/.test(back), 'Undo restores from the Bin, with its Files');
+  assert.ok(/bin\.call|restore/.test(back), 'Undo restores from Recently deleted, with its Files');
   assert.ok(read('src/renderer/src/state/commands.ts').includes('is in Recently deleted'), 'the merged note says Recently deleted');
-  assert.ok(read('src/renderer/src/views/NotesPage.tsx').includes('Moved to Recently deleted'), 'the notes page says Recently deleted');
+  assert.ok(read('src/renderer/src/desk/sheets/Library.tsx').includes('moved to Recently deleted'), 'the notes page says Recently deleted');
   // Recently deleted says plainly when something really is gone.
-  const binView = read('src/renderer/src/views/BinView.tsx');
+  const binView = read('src/renderer/src/desk/sheets/Bin.tsx');
   assert.ok(/toast\([^;]*gone for good/.test(binView), 'delete for good and emptying say so in a toast');
   // The same words everywhere else a vault delete is said.
-  assert.ok(read('src/renderer/src/views/modules/work/VendorsPage.tsx').includes('Recently deleted'), 'the packs say Recently deleted');
+  assert.ok(read('src/renderer/src/desk/sheets/packs/pw/parts.tsx').includes('moved to Recently deleted'), 'the packs say Recently deleted');
   assert.ok(read('src/renderer/src/state/docKind.ts').includes('Recently deleted'), 'project/doc converts say Recently deleted');
   assert.ok(read('src/renderer/src/lib/settingsSearch.ts').includes('Recently deleted either way'), 'Settings says Recently deleted');
   assert.ok(read('src/main/docs.ts').includes('in Recently deleted'), 'the convert result says Recently deleted');

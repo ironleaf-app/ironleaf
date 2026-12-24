@@ -1,4 +1,4 @@
-// Where a project's files are (docs/PROJECTS-DESIGN.md "Files stay where they are"): a folder on this PC (its `folder`
+// Where a project's files are (docs/PROJECTS.md "Files stay where they are"): a folder on this PC (its `folder`
 // property), or a folder on a remote computer the former host app connects to (4.9.5). A project the former host app
 // made from a remote workspace names its computer and folder in its key, written by the former host app's runtime:
 //
@@ -63,8 +63,6 @@ export function projectWhere(p: Pick<Project, 'folder' | 'key' | 'name' | 'summa
   if (!remote) return null;
   return { kind: 'remote', computer: remote.computer, path: remote.path, computerName: computerNameOf(p), folderName: folderNameOf(remote.path) };
 }
-
-export const isRemoteProject = (p: Pick<Project, 'folder' | 'key' | 'name' | 'summary'>) => projectWhere(p)?.kind === 'remote';
 
 /**
  * The project's folder as the window passes it around (to the viewer, a file's link): a path on this PC, or for a remote

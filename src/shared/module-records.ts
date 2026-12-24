@@ -14,7 +14,7 @@
 // stays exactly where it is, still typed, still at its level, and comes back when it is turned on again.
 //
 // Which modules there are and whether each is on is src/shared/life-modules.ts (the person's switches, Settings ›
-// Modules); this file is what a module made of records holds: its note types, its folder inside its area, its pages, its
+// Packs); this file is what a module made of records holds: its note types, its folder inside its area, its pages, its
 // level, its agent tools and when it is worth offering. Pure: no files, no Node, no DOM (the former host app uses it
 // through tools/build-embedded.mjs).
 

@@ -1,5 +1,5 @@
 // Full control (src/shared/agent-full.ts lists the tools): what an agent at the fourth level may do beyond Jobs, carried
-// out through the same steps as the person's own: notes through the normal write (File recovery keeps the versions),
+// out through the same steps as the person's own: notes through the normal write (Earlier versions keeps what was there),
 // moves through the move that keeps links, projects through the project page's edit (its history names the agent),
 // templates, canvases, assets, meetings and the weekly review through the code their pages use. Each change
 // says what it did for "What agents did", with Undo where it can be taken back. Private notes are refused here as on
@@ -64,7 +64,7 @@ export interface FullHost {
   /** A move or rename with links brought up to date. */
   move(from: string, to: string): Promise<{ path: string; linksUpdated: number }>;
   makeFolder(rel: string): Promise<void>;
-  /** A note, file or folder to Recently deleted (File recovery keeps copies of notes). */
+  /** A note, file or folder to Recently deleted (Earlier versions keeps copies of notes). */
   trashPath(rel: string): Promise<void>;
   templateNote(template: string, name: string, folder: string, project?: string): Promise<string>;
   templateCreate(group: 'notes' | 'projects' | 'reports', name: string, content?: string): Promise<string>;
@@ -579,7 +579,7 @@ async function executeFullTool(k: FullKit, name: string, a: Record<string, unkno
       if (!rel) throw new Error('The top of the library can’t be deleted.');
       if (!(await h.isFolder(rel))) throw new Error(`There is no folder ${rel}. Delete a note with note_delete.`);
       await h.trashPath(rel);
-      return { text: `Deleted the folder ${rel} (to Recently deleted; File recovery keeps copies of its notes).`, done: { words: `Deleted the folder ${quote(rel)} (to Recently deleted).` } };
+      return { text: `Deleted the folder ${rel} (to Recently deleted; Earlier versions keeps copies of its notes).`, done: { words: `Deleted the folder ${quote(rel)} (to Recently deleted).` } };
     }
     case 'note_set_properties': {
       const rel = k.existingNote(a.path);

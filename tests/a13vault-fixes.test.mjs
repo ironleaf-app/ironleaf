@@ -54,65 +54,19 @@ test('G1: one due list — overdue or within ahead, just-paid never due, soonest
   );
 });
 
-test('G1: bills as head figures — late, today, within ahead; nothing while Money loads', () => {
-  const bills = [bill({ name: 'Late', next: '2026-10-30', days: -3, overdue: true }), bill({ name: 'Today', next: TODAY, days: 0 }), bill({ name: 'Week', next: '2026-11-05', days: 3 })];
-  assert.deepEqual(F.billsHeadCounts(bills, 7, TODAY), { late: 1, today: 1, week: 1 });
-  assert.deepEqual(F.billsHeadCounts(null, 7, TODAY), { late: 0, today: 0, week: 0 }, 'not loaded yet: nothing, like Due');
-  assert.equal(F.billsKeepWelcome(bills, 7, TODAY), true);
-  assert.equal(F.billsKeepWelcome([], 7, TODAY), false);
-  assert.equal(F.billsKeepWelcome(null, 7, TODAY), false);
-});
-
 test('G1: the brief counts the same list, so its bills never escape the figures', () => {
   const money = { currency: 'AUD', today: TODAY, remindDays: 7, bills: [bill({ name: 'Harbour Internet', next: '2026-10-30', days: -3, overdue: true }), bill({ name: 'Gym', next: '2026-11-05', days: 3 })], over: [], prices: [] };
   const brief = B.buildBrief({ now: new Date(2026, 10, 2, 8, 30).getTime(), calendar: null, meetingNotes: {}, due: null, projects: null, decks: [], found: [], foundState: 'off', prefs: B.NO_PREFS, money });
   const kinds = brief.items.filter((i) => i.kind === 'bill').map((i) => i.title);
-  assert.ok(kinds.some((t) => t.includes('Harbour Internet is overdue')), 'the overdue bill lines up');
-  const counts = F.billsHeadCounts(money.bills, money.remindDays, money.today);
-  assert.equal(counts.late, 1, 'and the figures count it late too');
+  assert.ok(kinds.some((t) => t.includes('Harbour Internet is late')), 'the overdue bill lines up');
 });
 
 test('G1: Today feeds bills into the welcome/all-clear guards (the figures line is one sentence now)', () => {
-  const src = read('src/renderer/src/views/TodayView.tsx');
-  // 5 Nov 2026, the day's shape: the figures line is one sentence now (late, today, meetings — a bill is said
-  // in its own card, never beside the day's shape), so bills feed the welcome/all-clear guards, not figures.
-  assert.ok(src.includes('billsHeadCounts(finance.bills, finance.remindDays, finance.today)'), 'the head counts bills');
-  assert.ok(src.includes('billsHead.late') && src.includes('billsHead.today'), 'late and today carry bills');
-  assert.ok(src.includes('billsKeepWelcome(finance.bills, finance.remindDays, finance.today)'), 'bills keep “Nothing on you yet” away');
-  assert.ok(src.includes('billsHead.late === 0 && billsHead.today === 0'), 'bills keep “All clear” away');
   const brief = read('src/shared/brief.ts');
   assert.ok(brief.includes('billsDue(money.bills, money.remindDays, money.today)'), 'the brief reads the same due list');
-  const home = read('src/renderer/src/views/HomeView.tsx');
-  assert.ok(home.includes('billsDue(f.bills, f.remindDays, f.today)'), 'the Bills card reads the same due list');
-});
-
-// ── G2: Money never stutters ────────────────────────────────────────────────────────────────────────────────────
-
-test('G2: Looking ahead says the line, then the deed — the target page keeps its title', () => {
-  const src = read('src/renderer/src/views/modules/RecordModulePage.tsx');
-  assert.ok(src.includes('>See the next 90 days</button>'), 'the button names the deed');
-  assert.ok(!src.includes('{forecastHeadline(f.forecast, cur)}. <button type="button" className="text-button" onClick={() => openModule(\'finance\', \'lookahead\')}>Next 90 days</button>'), 'no bare repeat after the line');
-  assert.ok(src.includes('title="Next 90 days"'), 'the target page keeps its title');
-  const line = F.forecastHeadline({ events: [{ name: 'Power', amount: 120, date: '2026-11-05' }], totalOut: 443, totalIn: 0, tightest: null }, 'AUD');
-  assert.ok(line.includes('going out in the next 90 days'), 'the line itself is untouched');
-});
-
-// ── G3: one rule for zeros on every Projects filter ────────────────────────────────────────────────────────────
-
-test('G3: every filter hides its zero — no Finished special case', () => {
-  const src = noComments(read('src/renderer/src/views/ProjectsHome.tsx'));
-  assert.doesNotMatch(src, /f\.id !== 'done'/, 'the done special case is gone');
-  assert.ok(src.includes('{showCount(n) ? <span className="n">{n}</span> : null}'), 'one zero rule for all five, through the shared helper (H1)');
 });
 
 // ── G4: one writing for the key ────────────────────────────────────────────────────────────────────────────────
-
-test('G4: the header chip and its tooltip read the shared formatter', () => {
-  const src = read('src/renderer/src/views/ViewHeader.tsx');
-  assert.ok(src.includes("formatHotkey('Mod+K')"), 'routed through the formatter, like the Keys catalogue');
-  assert.ok(!src.includes('<kbd>Ctrl'), 'no hardcoded key chip');
-  assert.ok(!src.includes('(Ctrl+K)'), 'no hardcoded tooltip either (a Mac reads its own keys)');
-});
 
 test('G4: no space-form key anywhere a person reads', () => {
   const bad = [];
@@ -141,33 +95,23 @@ test('G5-G7: the one helper reads right with one and with many', () => {
 });
 
 test('G5: the audit export counts entries, never lines', () => {
-  const src = read('src/renderer/src/views/SecretsView.tsx');
+  const src = read('src/renderer/src/desk/sheets/locked/Activity.tsx');
   assert.ok(src.includes("plural(rows.length, 'entry', 'entries')"), 'entries with the one helper');
   assert.ok(!src.includes('lines to'), 'no lines count left');
 });
 
 test('G6: emptying one item removes the one item, never all 1', () => {
-  const src = read('src/renderer/src/views/BinView.tsx');
-  assert.ok(src.includes('the ${plural(asking.entries.length, \'item\')}'), 'one reads as the 1 item');
-  assert.ok(src.includes('all ${plural(asking.entries.length, \'item\')}'), 'many read as all N items');
-  assert.ok(src.includes('empty(asking.entries)'), 'the action uses the same entries as the confirmation');
-});
-
-test('G7: one ticked capture tells screen readers 1 capture ticked', () => {
-  const src = read('src/renderer/src/views/InboxPage.tsx');
-  assert.ok(src.includes("plural(selected.length, 'capture', 'captures')"), 'the toolbar name reads right aloud');
-  assert.ok(!src.includes('${selected.length} captures ticked'), 'no bare plural left');
-  const notes = read('src/renderer/src/views/NotesPage.tsx');
-  assert.ok(notes.includes("plural(selected.length, 'note', 'notes')"), 'Notes ticks the same way (the same toolbar, the same rule)');
+  const src = read('src/renderer/src/desk/sheets/Bin.tsx');
+  assert.ok(src.includes('one ? `Delete “${one}” for good?` : `Delete all ${these.length} for good?`'), 'one is asked by its name, many by their number');
+  assert.ok(src.includes('for (const g of these) if (await forGood(g))'), 'what goes is what was asked about');
 });
 
 test('G5-G7: no bare `${n} <plural>` counts anywhere a person reads or hears', () => {
   // The same class as G5-G7: a .length count followed by a plural noun, with no helper and no singular branch on
   // its line. Allowed: the helper (plural/countWords), a singular guard (=== 1, > 1), and the three documented
   // safe lines below (state words with no noun, a pill with no noun, a puzzle size that is never one).
-  const allow = [
-    ['LayoutDashboard.tsx', '} yes, ${'], // "3 yes, 1 no": counts of states, no noun ("1 yes" reads right).
-    ['RecordModulePage.tsx', 'this week'], // "2 this week": a pill with no noun, like "1 ticked".
+  const allow = [ // "3 yes, 1 no": counts of states, no noun ("1 yes" reads right).
+    ['today/Also.tsx', '${cap(many('], // Said in words, on a line reached only past one.
     ['puzzles.ts', 'letters.'], // A puzzle's answer length (crossword/word length, never one).
   ];
   const bad = [];
@@ -179,7 +123,7 @@ test('G5-G7: no bare `${n} <plural>` counts anywhere a person reads or hears', (
         const lines = noComments(readFileSync(p, 'utf8')).split('\n');
         lines.forEach((line, i) => {
           if (!/\$\{[^}]*\.length[^}]*\} [a-z]+s\b/.test(line)) return;
-          if (/plural\(|countWords\(|===\s*1|!==\s*1|> 1|>= 2|=== 0/.test(line)) return;
+          if (/plural\(|countWords\(|some\(|===\s*1|!==\s*1|> 1|>= 2|=== 0/.test(line)) return;
           if (allow.some(([f, bit]) => p.endsWith(f) && line.includes(bit))) return;
           bad.push(`${path.relative(root, p)}:${i + 1}: ${line.trim().slice(0, 100)}`);
         });

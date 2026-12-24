@@ -96,9 +96,8 @@ import {
 } from '../shared/publications';
 import { isPublicationTool, PUBLICATION_TOOLS } from '../shared/publication-tools';
 import { checkPuzzle, makeCrossword, makeDailyWord, makeSudoku, makeWordSearch, readClueLines, readSolveTime, seedOf, solveTimeWords, type Puzzle } from '../shared/puzzles';
-import { refusal } from '../shared/sensitivity';
 import { setNoteProp } from '../shared/views';
-import { gateIndex, type Gate } from './agent-gate';
+import { gateIndex, levelRefusal, type Gate } from './agent-gate';
 import type { EditionPrinter, PrinterInfo } from './edition-print';
 import type { VaultIndex } from './indexer';
 
@@ -1241,8 +1240,8 @@ export class Publications {
 
   // ── The agents' tools ──────────────────────────────────────────────────────────────────────────────────────────
 
-  rules(): string {
-    return this.on() ? PUBLICATION_RULES : '';
+  rules(pack?: string): string {
+    return this.on() && (!pack || pack === 'publications') ? PUBLICATION_RULES : '';
   }
 
   toolsOn() {
@@ -1260,8 +1259,8 @@ export class Publications {
     const by = gate ? `agent:${gate.name}` : 'you';
     try {
       const all = this.read(index);
-      if (gate && !all.pubs.length && this.read().pubs.length) return { text: refusal('family', gate.name), isError: true };
-      if (tool.write && gate && !gate.allowsLevel('family')) return { text: refusal('family', gate.name), isError: true };
+      if (gate && !all.pubs.length && this.read().pubs.length) return { text: levelRefusal(gate, 'family'), isError: true };
+      if (tool.write && gate && !gate.allowsLevel('family')) return { text: levelRefusal(gate, 'family'), isError: true };
       const pub = () => this.pick(all.pubs, args.publication);
       switch (name) {
         case 'publication_production_board':

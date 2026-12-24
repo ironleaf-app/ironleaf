@@ -31,32 +31,6 @@ const notes = [
 const typeOf = (p) => (p.startsWith('People/') ? 'person' : 'meeting');
 const nameOf = (id) => ({ person: 'Person', meeting: 'Meeting' })[id] ?? id;
 
-test('kind siblings hide beside their relation and show orphaned', () => {
-  assert.deepEqual(R.shownProps({ people: ['[[Ava Chen]]'], 'people kind': 'works with', status: 'Open' }), ['people', 'status']);
-  assert.deepEqual(R.shownProps({ 'people kind': 'works with' }), ['people kind'], 'orphaned, it shows so it can go');
-  assert.deepEqual(R.shownProps({ People: ['[[Ava Chen]]'], 'People Kind': 'about' }), ['People'], 'in any case');
-  assert.deepEqual(R.shownProps({ kind: 'sweet' }), ['kind'], 'a bare kind is not a sibling');
-  // The app's own speaker-names map is machinery, never a row; a person's own "speakers" is theirs and shows (break-it 1).
-  assert.deepEqual(R.shownProps({ 'neuralvault-speaker-names': { '': { spk1: 'Sam' } }, speakers: 'Jo and Sam', status: 'Open' }), ['speakers', 'status']);
-});
-
-test('removing or renaming a relation takes its kinds with it, as written', () => {
-  assert.deepEqual(R.cascadeKeysForRemove({ people: ['[[Ava]]'], 'people kind': 'works with' }, 'people'), ['people', 'people kind']);
-  assert.deepEqual(R.cascadeKeysForRemove({ People: ['[[Ava]]'], 'People Kind': 'about' }, 'people'), ['People', 'People Kind'], 'as written, in any case');
-  assert.deepEqual(R.cascadeKeysForRemove({ people: ['[[Ava]]'] }, 'people'), ['people'], 'no sibling, just itself');
-  assert.deepEqual(R.cascadeKeysForRemove({}, 'people'), [], 'nothing there, nothing to do');
-  assert.deepEqual(R.cascadeRenamesFor({ people: ['[[Ava]]'], 'people kind': 'works with' }, 'people', 'attendees'), [
-    { from: 'people', to: 'attendees' },
-    { from: 'people kind', to: 'attendees kind' },
-  ]);
-  // End to end on the text, as the Properties panel writes it.
-  const text = '---\npeople:\n  - "[[Ava Chen]]"\npeople kind: works with\nstatus: Open\n---\n\nWords.\n';
-  const removed = F.changeProps(text, (doc) => {
-    for (const k of R.cascadeKeysForRemove(F.readProps(text), 'people')) doc.delete(k);
-  });
-  assert.deepEqual(Object.keys(F.readProps(removed)), ['status'], 'both gone, the rest untouched');
-});
-
 test('a Properties edit plans the other side through the one seam every writer uses', async () => {
   const disk = new Map([
     ['Meetings/Standup.md', '---\npeople:\n  - "[[Ava Chen]]"\npeople kind: works with\n---\n\nWords.\n'],
@@ -88,7 +62,7 @@ test('a Properties edit plans the other side through the one seam every writer u
   assert.deepEqual(S.planSyncAfterWrite({ path: 'Meetings/Standup.md', title: 'Standup' }, before, kinded, by), []);
   // Taking the panel's relation off (both keys, as it now writes) unlinks cleanly.
   const cleared = F.changeProps(after, (doc) => {
-    for (const k of R.cascadeKeysForRemove(F.readProps(after), 'people')) doc.delete(k);
+    for (const k of ['people', 'people kind']) doc.delete(k);
   });
   const drop = S.planSyncAfterWrite({ path: 'Meetings/Standup.md', title: 'Standup' }, after, cleared, by);
   assert.ok(drop.length >= 1, 'the other sides lose the way back');
@@ -105,11 +79,11 @@ test('mismatch words name the wrong kind in plain words, capped', () => {
   assert.ok(!/DSH|DeepSeek|pi-ai/i.test(words), 'no engine names in product words');
 });
 
-test('wiring: the Properties panel and the view writer share the kind helpers, with no second sync', () => {
-  const props = readFileSync(path.join(root, 'src/renderer/src/components/Properties.tsx'), 'utf8');
-  for (const fn of ['shownProps(', 'cascadeKeysForRemove(', 'cascadeRenamesFor(', 'mismatchWords(']) assert.ok(props.includes(fn), `Properties.tsx shares ${fn}`);
-  assert.ok(props.includes('field-note'), 'mismatches read under the field, in the shared words');
-  assert.ok(props.includes('path?: string'), 'the panel takes the note path for its kind checks');
+test('the note’s fields and a view keep a relation’s kinds with it, with no second sync', () => {
+  const fields = readFileSync(path.join(root, 'src/renderer/src/components/NoteFields.tsx'), 'utf8');
+  assert.match(fields, /if \(sib\) renameKey\(doc, sib, kindKeyFor\(to\)\);/, 'renamed with it');
+  assert.match(fields, /doc\.delete\(key\);\s+if \(sib\) doc\.delete\(sib\);/, 'removed with it');
+  assert.ok(fields.includes('mismatchWords('), 'and a link to the wrong kind is said');
   const views = readFileSync(path.join(root, 'src/renderer/src/state/savedViews.ts'), 'utf8');
   assert.ok(views.includes('kindSiblingOf('), 'taking a relation off takes its kinds with it');
   assert.ok(!views.includes('planRelationSync'), 'still no second sync of its own: the main seam writes back');

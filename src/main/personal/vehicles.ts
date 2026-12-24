@@ -159,7 +159,7 @@ export function makeVehicles(w: WorkModules): PersonalPart {
     },
     rules: () => 'Cars: use vehicle_list, vehicle_due (rego, insurance and service by day or km), vehicle_fuel_trend (fuel or energy use between full tanks or charges, spend by month) and vehicle_distance (trips and kilometres per financial year, for tax time); add a vehicle with vehicle_add; log a fill-up with vehicle_fuel_add, a trip with vehicle_trip_add, a service with vehicle_service_add and a renewal with vehicle_renewed only with the numbers and days the person gave (never guess an odometer, litres, a cost, kilometres or a day).',
     async inbox(item) {
-      const m = await model();
+      const m = await w.same('vehicles', () => model());
       const words = itemWords(item);
       const live = m.vehicles.filter((v) => v.status !== 'Sold');
       let v = namedIn(words, live, (x) => [x.name, x.rego, `${x.make} ${x.model}`, x.model]);

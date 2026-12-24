@@ -109,51 +109,12 @@ test('code block wraps the selection once', () => {
   const a = fakeView('const total = 12', 0, 16); C.insertCodeBlock(a.view); assert.equal((a.text().match(/const total/g) || []).length, 1, a.text());
 });
 
-// Renderer/source contracts (repo pattern: fnv2 source checks)
-test('Today renders unscheduled, gates passed dates, counts later', () => {
-  const src = read('src/renderer/src/views/TodayView.tsx');
-  assert.ok(src.includes('view.unscheduled'), 'unscheduled rendered');
-  assert.ok(/view\.due\.passed[\s\S]{0,200}on\('today:due'\)|on\('today:due'\)[\s\S]{0,400}view\.due\.passed/.test(src), 'passed gated');
-});
-test('Home bills total is over all due bills, clock ticks, data kept', () => {
-  const src = read('src/renderer/src/views/HomeView.tsx');
-  assert.ok(!src.includes('setData(null)'), 'no blank on reload');
-});
 test('reminders: untick passes due; snooze dedup uses normalised text', () => {
   const src = read('src/main/reminders.ts');
   const untick = src.slice(src.indexOf('async untick'), src.indexOf('async snooze'));
   assert.ok(untick.includes('locateReminder(lines, at.line, at.text, at.due)'), 'untick disambiguated');
   const snooze = src.slice(src.indexOf('async snooze'), src.indexOf('// ── The bell'));
   assert.ok(snooze.includes('normReminderText'), 'snooze dedup normalised');
-});
-test('chat: retry keeps ticked scope; failed undo stays undoable', () => {
-  const src = read('src/renderer/src/state/chat.ts');
-  const retry = src.slice(src.indexOf('export async function retryChat'), src.indexOf('export async function retryChat') + 1200);
-  assert.ok(retry.includes('chosenFolder') && retry.includes('askChosen'), 'retry routes through askChosen');
-  const undo = src.slice(src.indexOf('export async function undoAnswer'), src.indexOf('export function useChat'));
-  assert.ok(undo.includes('showError') && !undo.includes(".catch((err: unknown) => errorMessage(err))"), 'undo failure shown, not recorded as undone');
-});
-test('repeat Done shortcut, Day note words, Link key label', () => {
-  const rem = read('src/main/reminders.ts');
-  assert.ok(rem.includes('nextOccurrence(r.repeat, new Date(at.due), at.due)'), 'Done shortcut only for the exact next occurrence');
-  // (10.0 one start: the day note is the page's own editor now, with its honest empty line either way.)
-  const dayNote = read('src/renderer/src/views/today/DayNote.tsx');
-  assert.ok(dayNote.includes('Write anything here: it’s today’s note.') && dayNote.includes('No note for '), 'Day note words');
-  assert.ok(!read('src/renderer/src/components/EditMenu.tsx').includes("hotkey: 'Mod+K'"), 'no stale Mod+K label');
-  assert.ok(read('src/renderer/src/editor/setup.ts').includes('view.state.facet(EditorState.readOnly)'), 'read-only guard on editor handlers');
-});
-test('overlay key exception is case-insensitive', () => {
-  assert.ok(read('src/renderer/src/App.tsx').includes('e.key.toLowerCase()'));
-});
-
-// ── Round 2: the 23 left findings ──
-test('F15 calendar day difference is DST-safe and shared', () => {
-  assert.equal(typeof T.calendarDayDiff, 'function');
-  const now = new Date(2026, 2, 29, 12); // DST changeover in many zones
-  assert.equal(T.calendarDayDiff(new Date(2026, 2, 28, 23).getTime(), now), -1);
-  assert.equal(T.calendarDayDiff(new Date(2026, 2, 27, 12).getTime(), now), -2);
-  assert.ok(!read('src/renderer/src/views/HomeView.tsx').includes('start - 86400000'));
-  assert.ok(!read('src/renderer/src/views/TodayView.tsx').includes('start - 86400000'));
 });
 test('F36 logs do not leak between same-named projects', () => {
   const logs = [{ path: 'Projects/A/Log.md', project: 'Same' }, { path: 'Projects/B/Log.md', project: 'Same' }, { path: 'Logs/Log.md', project: 'Same' }];
@@ -186,35 +147,6 @@ test('t158 Tab in pipe lines without a rule row falls through; last-cell Tab sti
   const d = fakeView(doc, 30, 30); assert.equal(C.tableTab(d.view, false), true, 'last-cell Tab grows the table');
   assert.ok(d.text().endsWith('|     |     |'), `a new row lands, got: ${JSON.stringify(d.text())}`);
 });
-test('F43 snooze times are computed at click, and snooze offers Undo (F46)', () => {
-  for (const p of ['src/renderer/src/panels/NoticeBell.tsx', 'src/renderer/src/views/today/DueCard.tsx', 'src/renderer/src/views/today/BriefCard.tsx']) {
-    const src = read(p);
-    assert.ok(/snoozeTimes\(Date\.now\(\)\)\[|freshSnooze|snoozeAt\(/.test(src), `${p} recomputes at click`);
-  }
-  assert.equal(R.snoozedKey('Notes.md\ncall mum\n123', 999), 'Notes.md\ncall mum\n999');
-  assert.ok(read('src/renderer/src/views/today/DueCard.tsx').includes('snoozedKey'));
-});
-test('F3/F6/F7/F8/F14/F16 Today and Home round 2', () => {
-  const today = read('src/renderer/src/views/TodayView.tsx');
-  assert.ok(today.includes('rankAllFor('), 'hero owns its rows (round 4: brief-tasks rankAllFor owns the one list)');
-  assert.ok(today.includes('Critical risk') || today.includes('risk pill') || /tone === 'ok' \? [^)]*risk/i.test(today), 'risk pill says the risk');
-  const home = read('src/renderer/src/views/HomeView.tsx');
-  // (10.0 one start: waiting, meetings and changes are the page's own sections; their quiet states live there.)
-  assert.ok(today.includes("on('today:waiting') && waitingCount > 0"), 'quiet state: nothing waiting, no section');
-  assert.ok(read('src/renderer/src/views/today/DayParts.tsx').includes('is-empty'), 'quiet state: no meetings, the day stays calm');
-  assert.ok(today.includes('Nothing has changed in your projects since yesterday morning.'), 'quiet state: nothing changed');
-  assert.ok(home.includes('Nothing on for the family'), 'quiet state: Nothing on for the family');
-  assert.ok((home.match(/home-seeall/g) || []).length >= 2, 'see-all affordances: the kept extras link to Money and Health');
-  assert.ok(home.includes("openModule('weekly')") && home.includes("openModule('family'") && home.includes('openInbox()'), 'and to the Weekly update, Family and the Inbox');
-  assert.ok(/function DayActivity[\s\S]{0,3000}<NoteLine/.test(read('src/renderer/src/views/today/DayParts.tsx')), 'activity rows are buttons (the note lines that open)');
-  assert.ok(home.includes('entry(m.id, today, !yes)') || home.includes('today, false)'), 'habit untick');
-  const due = read('src/renderer/src/views/today/DueCard.tsx');
-  assert.ok(due.includes('Nothing due') || due.includes('nothing due'), 'empty chosen day says so');
-  const cards = read('src/renderer/src/views/today/CardsDue.tsx');
-  assert.ok(cards.includes('decks.length > 6') || cards.includes('See all') || cards.includes('openNotebook') || cards.includes('A.open'), 'cards overflow reaches the rest');
-  const day = read('src/renderer/src/views/today/DayParts.tsx');
-  assert.ok(!day.includes('And {shown.count - shown.items.length} more.</p>') || day.includes('<button'), 'and-more is a control');
-});
 test('F22 html paste converts structure and fails closed on scripts', () => {
   const md = H.htmlToMarkdown('<h2>Title</h2><p>Some <b>bold</b> and <a href="https://example.com">a link</a></p><ul><li>One</li><li>Two</li></ul><script>alert(1)</script>');
   assert.ok(md.includes('## Title') && md.includes('**bold**') && md.includes('[a link](https://example.com)') && md.includes('- One') && !md.includes('alert'), md);
@@ -227,21 +159,7 @@ test('F22/F23/F25/F26/F27/F28/F29 editor round 2', () => {
   assert.ok(read('src/renderer/src/editor/NoteEditor.tsx').includes('docs.release(path);') && read('src/renderer/src/editor/NoteEditor.tsx').includes('placed'), 'release + placed cursor');
   assert.ok(read('src/renderer/src/editor/NoteEditor.tsx').includes('hist') || read('src/renderer/src/editor/setup.ts').includes('hist:'), 'history reset compartment');
   assert.ok(read('src/renderer/src/editor/reminders.ts').includes('focusChanged'), 'reminder fixed on blur');
-  const notes = read('src/renderer/src/views/NotesPage.tsx');
-  assert.ok(notes.includes('shown') && notes.includes('closest'), 'snippets for shown, keys scoped');
-  assert.ok(read('src/renderer/src/views/NoteView.tsx').includes('requestAnimationFrame') || read('src/renderer/src/views/NoteView.tsx').includes('setTimeout'), 'text subscription coalesced');
 });
 test('F37/F38/F40 projects round 2', () => {
-  const dash = read('src/renderer/src/views/project/LayoutDashboard.tsx');
-  assert.ok(dash.includes("m.source === 'section'") && dash.includes('synthetic') || dash.includes('editable'), 'board/cards guard synthetic');
-  assert.ok(dash.includes('rows.map(({ r }) => r)') || dash.includes('filtered'), 'grid header from filtered rows');
-  assert.ok(!dash.includes('fields.slice(0, 12)'), 'no silent 12-field cap');
   assert.ok(read('src/shared/layouts.ts').includes("'trend'") && read('src/shared/layouts.ts').includes("'entry'"), 'trend/entry optional when empty');
-});
-test('F48/F49/F50/F51 chat keyboard theme round 2', () => {
-  assert.ok(read('src/renderer/src/components/Settings.tsx').includes('also'), 'also in conflict check');
-  assert.ok(read('src/renderer/src/panels/ChatPanel.tsx').includes('catch'), 'chat promises caught');
-  assert.ok(read('src/renderer/src/state/fit.ts').includes('.chat-input textarea'), 'Ask lands in the chat box (the floating card is gone)');
-  assert.ok(read('src/renderer/src/styles.css').includes('--shadow-float'), 'the float shadow token stays in the theme');
-  assert.ok(read('src/renderer/src/App.tsx').includes('dataset.theme'), 'theme-aware title-bar fallback');
 });

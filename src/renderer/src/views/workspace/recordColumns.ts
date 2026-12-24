@@ -4,7 +4,7 @@
 // (src/shared/record-views.ts); this only reads and patches RecordViewDef.
 
 import type { PropKind } from '../../../../shared/frontmatter';
-import { fieldLabel, type FieldInfo, type FieldType, type RecordViewDef } from '../../../../shared/record-views';
+import { fieldLabel, type FieldType, type RecordViewDef } from '../../../../shared/record-views';
 import { cleanFormulaName, cleanRollupName, formulaKey, formulaName, isFormulaKey, isRollupKey, rollupKey, rollupName, summaryChoices, type RollupDef, type SummaryKind } from '../../../../shared/views';
 
 /** A record column's heading: a formula's or rollup's own name, else the field's label. */
@@ -149,12 +149,4 @@ export function withRecordSummary(def: RecordViewDef, key: string, how: SummaryK
   if (how) summaries[key] = how;
   else delete summaries[key];
   return { summaries: Object.keys(summaries).length ? summaries : undefined };
-}
-
-/** Formula and rollup columns as field entries (for the Fields panel and menus), after the real fields. */
-export function computedFieldEntries(def: RecordViewDef): FieldInfo[] {
-  return [
-    ...Object.keys(def.formulas ?? {}).map((n) => ({ key: formulaKey(n), label: n, type: 'text' as FieldType, values: [] })),
-    ...Object.keys(def.rollups ?? {}).map((n) => ({ key: rollupKey(n), label: n, type: 'text' as FieldType, values: [] })),
-  ];
 }

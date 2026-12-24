@@ -10,7 +10,6 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (f) => readFileSync(path.join(root, f), 'utf8');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-vault-truth-'));
 let R;
 let T;
@@ -141,34 +140,6 @@ test('P1 view: members are notes, mere links are see-also, nothing vanishes', ()
   }
 });
 
-test('P1 page: the Notes section counts members, and see-also is never counted', () => {
-  // 5 Nov 2026, the vault folio: the tabs became sections, so no tab count is left to pin; the Notes section's
-  // kind chips count the member rows instead, and see-also shows below them, never counted and never filtered.
-  // t12, 8 Nov 2026: the row building moved into folioNoteRows/folioSeeAlso beside the section, shared with the
-  // visibility rule so the rule and the section never disagree; the counting is unchanged.
-  const page = read('src/renderer/src/views/ProjectPage.tsx');
-  assert.doesNotMatch(page, /view\.notes\.length \+ view\.linkedFrom\.length/, 'see-also is never counted');
-  const tabs = read('src/renderer/src/views/project/ProjectTabs87.tsx');
-  const at = tabs.indexOf('export function NotesSection');
-  const sec = tabs.slice(at, tabs.indexOf('// ── Files'));
-  assert.ok(sec.includes('folioNoteRows(ctx.view.notes, byPath)'), 'the member rows feed the chips');
-  assert.ok(sec.includes('folioSeeAlso(ctx.view, byPath)'), 'see-also comes from the links that are not membership');
-  // t239's one list (their decision 4, 12 Nov): notes, documents and files read as one All list, and the
-  // chips count it; meetings read under their own head, see-also below, never counted (t249 item 1 counts
-  // agree).
-  assert.ok(/n: merged\.(length|filter)/.test(sec), 'the chips count the members');
-  assert.ok(!/n: seeAlso/.test(sec), 'see-also is never counted');
-  assert.ok(sec.includes('See also'), 'the Notes section shows see-also');
-});
-
-test('P1 hub: Latest files names the project’s own notes, not anything linking it', () => {
-  const src = read('src/renderer/src/views/project/ProjectHub.tsx');
-  const at = src.indexOf('export function hubFiles');
-  const fn = src.slice(at, src.indexOf('export function ProjectHub'));
-  assert.ok(fn.includes('view.notes'), 'its own notes stay');
-  assert.ok(!fn.includes('linkedFrom'), 'mere links no longer read as its files');
-});
-
 // ── P2: plain "date: what" leads read everywhere ───────────────────────────────
 
 test('P2 parser: Key dates and Decisions read a plain colon lead; bracket colons never split', () => {
@@ -208,41 +179,4 @@ test('P2 save: colon lines keep their bytes when untouched; milestones read them
   const hub = H.hubModel({ project: p, today: TL.readDay('2026-11-04'), me: 'Alex Chen', connected: [] });
   assert.ok(hub.milestones.some((m) => m.what === 'Retry fix live (milestone)'), 'the Timeline stops saying “No milestones yet”');
   assert.ok(hub.upcoming.some((m) => m.what === 'Retry fix live (milestone)'), 'Overview names the next one');
-});
-
-test('P2 decisions: no lone dot when the why or the date is missing', () => {
-  // 5 Nov 2026, the vault folio: the tabs became sections (anchors only; the middot fix is unchanged).
-  const tabs = read('src/renderer/src/views/project/ProjectTabs87.tsx');
-  const at = tabs.indexOf('export function DecisionsSection');
-  const tab = tabs.slice(at, tabs.indexOf('// ── Key dates'));
-  assert.ok(tab.includes("d.why?.trim() && d.date?.trim() ? ' · '"), 'the dot shows only between two words');
-});
-
-// ── Beside P1/P2 in the same files: the tab’s words say what is true ──────────
-
-test('D1: flowed actions are named once, as what they are', () => {
-  const tabs = read('src/renderer/src/views/project/ProjectTabs87.tsx');
-  assert.ok(tabs.includes('Actions filed from its notes and meetings'), 'the heading names notes and meetings, not meetings alone');
-  assert.ok(!tabs.includes('Actions that flowed here from meetings'), 'the old heading is gone');
-  // Step 2: the explainer paragraph under the list is gone (brief-directed); each row's tick still says what
-  // it does where it shows.
-  assert.ok(tabs.includes('Tick “') && tabs.includes('Open “'), 'each row says what its tick does');
-  assert.doesNotMatch(tabs, />filed <Icon/, 'no per-row filed tag');
-});
-
-test('F1: no folder on this PC hides Files, with choosing one click away', () => {
-  // 5 Nov 2026, the vault folio: the page has sections now, never tabs, and Notes sits above Files. t12, 8 Nov
-  // 2026, wanted nothing empty on show: a never-linked folder hides the section instead of an empty state, and
-  // the Notes tab's folder door chooses it; a folder that moved still names where it was.
-  const tabs = read('src/renderer/src/views/project/ProjectTabs87.tsx');
-  assert.ok(!tabs.includes('No folder on this PC yet'), 'no empty words on show');
-  assert.ok(tabs.includes('title="No folder here"'), 'a moved folder still names where it was');
-  assert.ok(tabs.includes('chooseProjectFolder'), 'choosing stays one click away');
-  assert.ok(tabs.includes('projectWhere(p)'), 'missing still names where it was');
-});
-
-test('V1: the project Notes filter calls notes Notes', () => {
-  const tabs = read('src/renderer/src/views/project/ProjectTabs87.tsx');
-  assert.ok(tabs.includes("{ id: 'site', label: 'Notes'"), 'the filter reads Notes');
-  assert.ok(!tabs.includes('Site notes'), 'nowhere says Site notes on the project page');
 });

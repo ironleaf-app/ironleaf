@@ -8,6 +8,7 @@ import { StateField, type EditorState, type Extension, type Range } from '@codem
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { formatStamp, lineLink, mediaLabel, mediaOf, playerUrl, STAMP, stampSeconds, type Media } from '../../../shared/media-embed';
 import { fileUrl, resolveFile } from '../lib/resolve';
+import { inRoom } from './room';
 import { toast } from '../state/store';
 
 const FILE_MEDIA = /\.(mp3|m4a|wav|ogg|oga|flac|aac|opus|mp4|webm|mov|m4v|ogv)$/i;
@@ -168,13 +169,13 @@ class PlayerWidget extends WidgetType {
     return other.media.url === this.media.url;
   }
   updateDOM(dom: HTMLElement) {
-    dom.dataset.line = String(this.line);
+    (dom.firstElementChild as HTMLElement).dataset.line = String(this.line);
     return true;
   }
   toDOM() {
     const el = drawPlayer(this.media);
     el.dataset.line = String(this.line);
-    return el;
+    return inRoom(el);
   }
   ignoreEvent() {
     return true;

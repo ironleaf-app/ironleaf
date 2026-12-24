@@ -64,4 +64,3 @@ export function recordModulesApi(invoke: <T>(channel: string, ...args: unknown[]
   };
 }
 
-export type RecordModulesApi = ReturnType<typeof recordModulesApi>;

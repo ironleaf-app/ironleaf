@@ -1,7 +1,7 @@
 // Calendar links in the standalone app (3.1, 9 Dec 2026; src/shared/ics.ts): the person's iCal links and .ics files,
 // kept on this PC (Ironleaf's data folder, never the vault: a private calendar link is as good as a password), each
 // fetched by this process every 15 minutes with a short wait and no cookies, its last good copy kept so a dropped
-// connection never empties Today. Read only. Settings › Home cards › Calendars adds and removes them.
+// connection never empties Today. Read only. Settings › Today and calendars › Calendars adds and removes them.
 
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';

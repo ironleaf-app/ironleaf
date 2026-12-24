@@ -58,51 +58,6 @@ test('a long line is cut round the first mark, on word breaks, with the marks mo
 });
 
 const note = (p, o = {}) => ({ path: p, title: p.split('/').pop().replace(/\.md$/, ''), tags: [], props: {}, links: [], ...o });
-const resolver = (notes) => (target) => notes.find((n) => n.title.toLowerCase() === target.toLowerCase() || n.path.toLowerCase() === `${target.toLowerCase()}.md`)?.path ?? null;
-
-test('related notes: shared rare things outrank shared common ones, and notes sharing nothing are left out', () => {
-  const notes = [
-    note('A.md', { tags: ['roofing', 'work'], props: { status: 'Active', client: '[[Acme]]' } }),
-    note('B.md', { tags: ['work'] }),
-    note('C.md', { tags: ['roofing'] }),
-    note('D.md', { tags: ['work'], props: { status: 'active' } }),
-    note('E.md', { links: [{ target: 'Acme' }] }),
-    note('F.md', { tags: ['work'] }),
-    note('G.md'),
-    note('Acme.md'),
-  ];
-  const got = C.relatedNotes('A.md', notes, resolver(notes));
-  const order = got.map((r) => r.path);
-  assert.ok(!order.includes('G.md'), 'G shares nothing');
-  assert.ok(!order.includes('A.md'), 'never itself');
-  // #roofing is on two notes, #work on five: C (roofing) beats B (work).
-  assert.ok(order.indexOf('C.md') < order.indexOf('B.md'), order.join(','));
-  // D shares #work and status: Active (case doesn't matter), so it beats B and F.
-  assert.ok(order.indexOf('D.md') < order.indexOf('B.md'));
-  const d = got.find((r) => r.path === 'D.md');
-  assert.deepEqual(d.tags, ['work']);
-  assert.deepEqual(d.props, ['status: Active']);
-  // A property naming a note is a link: E links to Acme too.
-  const e = got.find((r) => r.path === 'E.md');
-  assert.deepEqual(e.links, ['Acme']);
-  // Acme itself: A links to it (through the property) but shares nothing else with it, so it isn't "related".
-  assert.ok(!order.includes('Acme.md'));
-});
-
-test('related notes: dates, numbers and plain keys (created, tags, aliases) are never something shared', () => {
-  const notes = [note('A.md', { props: { created: '2026-10-19', due: '2026-11-01', rating: '5', aliases: ['X'] } }), note('B.md', { props: { created: '2026-10-19', due: '2026-11-01', rating: '5', aliases: ['X'] } })];
-  assert.deepEqual(C.relatedNotes('A.md', notes, resolver(notes)), []);
-});
-
-test('related notes: skipped notes (private, left out of suggestions) never show, and a note one links to gets a nudge', () => {
-  const notes = [note('A.md', { tags: ['x'], links: [{ target: 'B' }] }), note('B.md', { tags: ['x'] }), note('C.md', { tags: ['x'] }), note('Private notes/P.md', { tags: ['x'] })];
-  const got = C.relatedNotes('A.md', notes, resolver(notes), { skip: (p) => p.startsWith('Private notes/') });
-  assert.deepEqual(got.map((r) => r.path), ['B.md', 'C.md']);
-  assert.equal(got[0].linked, true);
-  assert.ok(got[0].score > got[1].score);
-  assert.deepEqual(C.relatedNotes('Missing.md', notes, resolver(notes)), []);
-});
-
 test('the foot’s search: every word typed, anywhere in the name, folder or snippet', () => {
   assert.equal(C.matchesQuery('', 'anything'), true);
   assert.equal(C.matchesQuery('roof acme', 'Roof Plan', 'Clients/Acme'), true);

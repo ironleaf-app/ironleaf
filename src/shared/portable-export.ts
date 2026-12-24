@@ -5,7 +5,7 @@
 // Health store stay out unless the person ticks "Include my private notes" (then decrypted, only after unlocking, with
 // a clear warning). Pure: the main side (src/main/portable-export.ts) lists files and writes the zip.
 
-import { csvCell, toCsv } from './csv';
+import { toCsv } from './csv';
 import { isMachineProp } from './frontmatter';
 
 export interface PortableNote {
@@ -264,8 +264,6 @@ export function healthTables(db: HealthTableInput): PortableTable[] {
 export function tableCsv(t: PortableTable): string {
   return toCsv([t.headers.map((h) => h), ...t.rows]);
 }
-
-export const csvCellOf = csvCell;
 
 /** A zip-safe export file name ("Harbour Cafe export 2026-10-31.zip"). */
 export function exportFileName(vaultName: string, day: string, project?: string): string {

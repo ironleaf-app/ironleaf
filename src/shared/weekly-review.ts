@@ -14,7 +14,7 @@ export interface ReviewSource {
   /** The project file: its path and text now. */
   path: string;
   text: string;
-  /** The file as it was when the week began (the last review's copy, else File recovery's), and when that was. */
+  /** The file as it was when the week began (the last review's copy, else Earlier versions'), and when that was. */
   before?: string | null;
   beforeTime?: number | null;
   /** The former host app's task notes (Activity/) and the project's other notes (meetings…), with when each last changed. */
@@ -197,16 +197,16 @@ export function draftReview(sources: ReviewSource[], { now = new Date(), days = 
       if ((pastDue && daysBetween(due!, today) > 7) || overdue.length >= 3) {
         if (rank < 2) {
           to = 'off track';
-          why = pastDue ? `It was due ${dayWords(due!, now)} and isn’t done.` : `${overdue.length} next steps are overdue.`;
+          why = pastDue ? `It was due ${dayWords(due!, now)} and isn’t done.` : `${overdue.length} next steps are late.`;
         }
       } else if (pastDue || late >= 1 || (overdue.length >= 1 && openHigh)) {
         if (rank < 1) {
           to = 'at risk';
-          why = pastDue ? `It was due ${dayWords(due!, now)}.` : `${overdue.length === 1 ? `${quote(overdue[0].step.what)} is` : `${overdue.length} steps are`} overdue.`;
+          why = pastDue ? `It was due ${dayWords(due!, now)}.` : `${overdue.length === 1 ? `${quote(overdue[0].step.what)} is` : `${overdue.length} steps are`} late.`;
         }
       } else if (rank >= 1 && !overdue.length && ticked.length >= 1 && !openHigh && !(due && due.getTime() < today.getTime())) {
         to = 'on track';
-        why = `Nothing is overdue and ${ticked.length === 1 ? 'a step was' : `${ticked.length} steps were`} done this week.`;
+        why = `Nothing is late and ${ticked.length === 1 ? 'a step was' : `${ticked.length} steps were`} done this week.`;
       }
       if (to) prop('health', { words: `Health: ${cap(p.health) || 'not set'} → ${cap(to)}`, why, value: to, accept: true });
       // Each overdue step: moved to the coming Friday (the person picks the day; off unless chosen).
@@ -223,7 +223,7 @@ export function draftReview(sources: ReviewSource[], { now = new Date(), days = 
     const activityCount = (src.activity ?? []).filter((x) => x.modified >= fromMs).length;
     if (activityCount) bits.push(`${activityCount} ${activityCount === 1 ? 'task' : 'tasks'} done for you`);
     if (files.length) bits.push(`${files.length} ${files.length === 1 ? 'file' : 'files'} changed`);
-    if (bits.length && overdue.length) bits.push(`${overdue.length} ${overdue.length === 1 ? 'step' : 'steps'} overdue`);
+    if (bits.length && overdue.length) bits.push(`${overdue.length} ${overdue.length === 1 ? 'step' : 'steps'} late`);
     if (bits.length) prop('update', { words: 'Add this week’s update', value: `Week to ${dayWords(today, now)}: ${bits.join('; ')}.`, accept: true });
 
     const quiet = !changed.length && !slipped.length && !chase.length;

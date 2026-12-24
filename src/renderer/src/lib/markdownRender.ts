@@ -10,20 +10,22 @@ import createMarkdownIt, { type MarkdownIt, type StateBlock, type StateCore, typ
 import footnote from 'markdown-it-footnote';
 import { isBoxDone } from '../../../shared/finished';
 import { frontMatterRange } from '../../../shared/frontmatter';
-import { isNotATag, maskCode, parseWikilink } from '../../../shared/markdown';
+import { isNotATag, maskCode, parseWikilink, partWords } from '../../../shared/markdown';
 import { dueChipTone, taskChips } from '../../../shared/note-task';
 import { CALLOUT_TYPES, calloutKind } from './callouts';
+import { isDrawnFile } from './drawnFile';
 import { COLOUR_CLOSE, COLOUR_OPEN } from './highlights';
 import { fileUrl, isAudio, isImage, isPdf, isVideo, resolveAny, resolveFile } from './resolve';
 import { BLOCKED_REMOTE_FILE, isRemoteFileSource } from '../../../shared/remote-file';
 import { isViewPath } from '../../../shared/views';
+import { dayWords } from '../desk/words';
 
 export type RenderEnv = {
   /** The note being shown (for links relative to it). */
   from?: string;
   /** Tick-boxes can be clicked (Reading mode of the note itself, not previews). */
   interactive?: boolean;
-  /** The note's properties shown as the text they are (Settings › Editor › Properties in notes: As text). */
+  /** The note's properties shown as the text they are (Settings › Writing › Properties in notes: As text). */
   propertiesAsText?: boolean;
   /** The day due spans read against (tests pin it; the window reads now). */
   now?: Date;
@@ -33,7 +35,7 @@ export type RenderEnv = {
 };
 
 /**
- * Settings › Editor › Show single line breaks: off by default (strict), lines join until a blank line, as Markdown does;
+ * Settings › Writing › Show single line breaks: off by default (strict), lines join until a blank line, as Markdown does;
  * on, one Enter starts a new line in Reading too, as it does in the editor.
  */
 let breaks = true;
@@ -70,8 +72,21 @@ export function iconSvg(name: string, size = 16): string {
 }
 
 /** Comments (%%…%%) and the properties block become blank lines, so every line keeps its number. */
+/** In a table's row, the bar in [[note|name]] is the link's, not the end of its cell. */
+function barsInLinks(text: string): string {
+  if (!/^[ \t]*\|.*\[\[[^\]\n]*\|/m.test(text)) return text;
+  let out = '';
+  let last = 0;
+  for (const m of maskCode(text).matchAll(/^[ \t]*\|.*$/gm)) {
+    const end = m.index + m[0].length;
+    out += text.slice(last, m.index) + text.slice(m.index, end).replace(/\[\[[^\]\n]*\]\]/g, (link) => link.replace(/(?<!\\)\|/g, '\\|'));
+    last = end;
+  }
+  return out + text.slice(last);
+}
+
 function prepare(source: string, propertiesAsText = false): string {
-  let text = source;
+  let text = barsInLinks(source);
   const fm = frontMatterRange(text);
   // The properties: left out (they show above the note), or as a block of their text (same lines, so places still match).
   if (fm && propertiesAsText) {
@@ -287,6 +302,17 @@ function calloutRule(state: StateCore): void {
 /** Tick-boxes: list items that start with [ ] or [x]. A task's due day reads as the same chip words Live shows
  *  (10.0 third round F9, one reader for both modes): the written span becomes a reading-due span, the written
  *  words kept on hover. */
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A table's cell that holds a day alone, said: "13 Mar 2027". */
+export const sayCell = (cell: string): string => (ISO_DAY.test(cell.trim()) ? dayWords(cell.trim()) : cell);
+
+function cellRule(state: StateCore): void {
+  state.tokens.forEach((t, i) => {
+    const only = t.type === 'inline' && state.tokens[i - 1]?.type === 'td_open' && t.children?.length === 1 ? t.children[0] : null;
+    if (only?.type === 'text') only.content = sayCell(only.content);
+  });
+}
+
 function taskRule(state: StateCore): void {
   const tokens = state.tokens;
   const lines = state.src.split('\n');
@@ -415,6 +441,7 @@ function makeRenderer(): MarkdownIt {
   md.block.ruler.before('fence', 'nv_math_block', mathBlockRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
   md.core.ruler.push('nv_callouts', calloutRule);
   md.core.ruler.push('nv_tasks', taskRule);
+  md.core.ruler.push('nv_cells', cellRule);
   md.core.ruler.push('nv_lines', lineRule);
 
   const rules = md.renderer.rules;
@@ -424,7 +451,7 @@ function makeRenderer(): MarkdownIt {
     // A link reads as the note's name, never its path (5 Nov 2026, the audit: Reading showed "People/Alex Chen"
     // where Live Preview chips "Alex Chen"); the address stays the full target.
     const name = target.includes('/') ? target.slice(target.lastIndexOf('/') + 1) : target;
-    const label = alias ?? (heading ? (target ? `${name} › ${heading.replace(/^\^/, '')}` : heading.replace(/^\^/, '')) : name);
+    const label = alias ?? (!heading && ISO_DAY.test(name) ? dayWords(name) : heading ? (target ? `${name}${partWords(heading)}` : heading.replace(/^\^/, '')) : name);
     const resolved = target ? resolveAny(target, env?.from) : env?.from ?? null;
     const href = target + (heading ? `#${heading}` : '');
     return `<a class="internal-link${resolved ? '' : ' is-unresolved'}" data-href="${esc(href)}" href="#">${esc(label)}</a>`;
@@ -441,6 +468,7 @@ function makeRenderer(): MarkdownIt {
     if (file && isVideo(file)) return `<video class="nv-embed-video" controls preload="metadata" src="${esc(fileUrl(file))}"${dims}></video>`;
     // A view over notes (21 Oct 2026): filled in by hydrate() once the page is on screen.
     if (file && isViewPath(file)) return `<span class="nv-embed nv-embed-view" data-path="${esc(file)}" data-part="${esc(heading ?? '')}"></span>`;
+    if (file && isDrawnFile(file)) return `<a class="internal-link nv-embed nv-embed-drawn" data-href="${esc(target)}" data-path="${esc(file)}" href="#"></a>`;
     return `<span class="nv-embed nv-embed-note" data-target="${esc(target)}" data-heading="${esc(heading ?? '')}" data-from="${esc(env?.from ?? '')}"></span>`;
   };
   rules.nv_math_inline = (tokens, idx) => katex.renderToString(tokens[idx].content, { throwOnError: false, displayMode: false });

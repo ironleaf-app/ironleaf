@@ -252,12 +252,6 @@ export function bibParts(ref: Reference): BibParts {
   return { authors: nameList(ref.authors), year: ref.year || 'n.d.', title: ref.title, container: ref.container, rest, link: ref.doi ? `https://doi.org/${ref.doi.replace(/^https?:\/\/doi\.org\//, '')}` : safeLink(ref.url) };
 }
 
-/** One reference as plain words. */
-export function bibEntry(ref: Reference): string {
-  const p = bibParts(ref);
-  return [`${p.authors ? `${p.authors} ` : ''}(${p.year}).`, p.title && `${p.title}.`, p.container && `${p.container}${p.rest ? ',' : '.'}`, p.rest && `${p.rest}.`, p.link].filter(Boolean).join(' ');
-}
-
 /** The works a text cites, in bibliography order (by first author, then year), and the keys not found. */
 export function bibliography(text: string, lib: ReadonlyMap<string, Reference>): { refs: Reference[]; missing: string[] } {
   const keys = citedKeys(text);

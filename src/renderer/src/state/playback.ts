@@ -1,6 +1,6 @@
 // A moment of a meeting's recording played from a link ("[[Recording – Supplier call….m4a#12:03|12:03]]", as the
 // meeting recorder writes beside each decision; 22 Oct 2026): the meeting's own player plays from there when it is on
-// screen (views/MeetingPlayback.tsx registers itself), else the recording opens in its tab at that moment
+// screen (desk/sheets/meeting/Sound.tsx registers itself), else the recording opens in its tab at that moment
 // (views/MediaView.tsx takes the time waiting for it).
 
 type Player = (seconds: number) => void;

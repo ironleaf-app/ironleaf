@@ -126,7 +126,7 @@ export function personalRecords(w: WorkModules, spec: RecordsSpec) {
       gone = r.gone;
       return r.text;
     });
-    return `Took ${gone ? `“${gone}”` : `the ${t.one}`} out. It is kept in the note’s history (File recovery).`;
+    return `Took ${gone ? `“${gone}”` : `the ${t.one}`} out. It is kept in the note’s history (Earlier versions).`;
   };
 
   /** Words added under a record's Notes. */

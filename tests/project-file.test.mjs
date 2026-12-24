@@ -1,8 +1,8 @@
-// node --test tests/project-file.test.mjs — a project's file (src/shared/project-file.ts; docs/PROJECTS-DESIGN.md): every
+// node --test tests/project-file.test.mjs — a project's file (src/shared/project-file.ts; docs/PROJECTS.md): every
 // fact read back as written, hand-written headings and lines understood, the person's properties, notes and other
 // sections kept word for word, the former host app's key for the project's folder.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -212,13 +212,6 @@ test('the open project briefed: summary, next, risks, pages, capped short (seams
   const many = { ...P.emptyProject('Big'), next: Array.from({ length: 7 }, (_, i) => ({ done: false, what: `Step ${i + 1}` })), risks: Array.from({ length: 5 }, (_, i) => ({ what: `Risk ${i + 1}` })) };
   assert.match(P.projectContext(many, Array.from({ length: 10 }, (_, i) => `Page ${i + 1}`)), /Step 5; and 2 more\nRisks: Risk 1; Risk 2; Risk 3; and 2 more\nPages: Page 1; Page 2; Page 3; Page 4; Page 5; Page 6; Page 7; Page 8; and 2 more/);
   assert.ok(!P.projectContext(p, []).includes('Sign the lease') && !P.projectContext(p, []).includes('Paint late'), 'done steps and closed risks stay out');
-});
-
-test('the side chat briefs the open project from it, withheld past its level (seams O5 wiring)', () => {
-  const ai = readFileSync(path.join(root, 'src/main/ai.ts'), 'utf8');
-  assert.ok(ai.includes('projectContext(p, [...docs, ...linked])'), 'projectWords briefs summary, next, risks and pages');
-  assert.ok(ai.includes('g && !g.sees(openProject)'), 'a project past the side chat’s level is withheld, like an open note');
-  assert.ok(ai.includes("g.note(openProject, 'read', 'the project open beside the side chat')"), 'the briefing is logged as a read');
 });
 
 // A date in an owner tail is never a person (p16-owner-tail, 4 Nov 2026: "Retry the failed payment twice — Priya

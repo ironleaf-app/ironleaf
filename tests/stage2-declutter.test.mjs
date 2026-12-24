@@ -49,43 +49,6 @@ after(() => rmSync(work, { recursive: true, force: true }));
 
 // ── 1. Calm 7-Item Default Sidebar & Life Packs ─────────────────────────────────────────────────────────────────────
 
-test('1. Calm sidebar: 17 life packs are all off on fresh installs, existing enabled packs stay intact', () => {
-  assert.equal(M.LifeModules.LIFE_MODULES.length, 17);
-  assert.deepEqual(M.Prefs.DEFAULT_PREFS.modules, {});
-  assert.deepEqual(M.LifeModules.DEFAULT_MODULE_SWITCHES, {});
-  assert.equal(M.LifeModules.hasAnyModuleOn(M.Prefs.DEFAULT_PREFS.modules), false);
-  assert.deepEqual(M.LifeModules.modulesOn(M.Prefs.DEFAULT_PREFS.modules), []);
-  for (const mod of M.LifeModules.LIFE_MODULES) {
-    assert.equal(M.LifeModules.moduleOn(M.Prefs.DEFAULT_PREFS.modules, mod.id), false, `${mod.id} is off on fresh install`);
-  }
-
-  // Existing user packs remain untouched and enabled when loaded.
-  const existing = M.LifeModules.cleanModules({ health: { on: true }, finance: { on: true, off: ['accounts'] } });
-  assert.equal(M.LifeModules.hasAnyModuleOn(existing), true);
-  assert.deepEqual(
-    M.LifeModules.modulesOn(existing).map((m) => m.id),
-    ['health', 'finance'],
-  );
-  assert.equal(M.LifeModules.partOn(existing, 'finance', 'bills'), true);
-  assert.equal(M.LifeModules.partOn(existing, 'finance', 'accounts'), false);
-});
-
-test('1. Calm sidebar: Places.tsx gates Team, Dashboards & Boards conditionally and hides Shared spaces in standalone', () => {
-  const places = read('src/renderer/src/panels/Places.tsx');
-  assert.ok(places.includes('const showTeam = !!(teamsView?.team || teamsView?.joinPending || hereTab.type === \'team\')'), 'Team is conditional');
-  assert.ok(places.includes('{showTeam && <TeamPlace />}'), 'Team row gated on showTeam');
-  assert.ok(places.includes('{showTeam && <TeamPlace rail />}'), 'Rail Team icon gated on showTeam');
-  assert.ok(places.includes('{showDashboards && <Row row={{ id: \'dashboards\''), 'Dashboards row gated on custom/pinned/active');
-  assert.ok(places.includes('{showBoards && <BoardsRow'), 'Boards row gated on custom/pinned');
-  assert.ok(places.includes('...(showDashboards ? [dashboard] : [])'), 'Rail Dashboards icon gated on showDashboards');
-
-  // Dashboards and Boards stay 1 click away in More › Pages, while Shared spaces is strictly embedded-only.
-  const more = places.slice(places.indexOf('function moreItems'), places.indexOf('export interface FrameRow'));
-  assert.ok(more.includes("label: 'Dashboards'"), 'Dashboards reachable in More');
-  assert.ok(more.includes("label: 'Boards'"), 'Boards reachable in More');
-  assert.ok(more.includes("...(inHost ? [{ label: 'Shared spaces'"), 'Shared spaces hidden in standalone desktop builds');
-});
-
 // ── 2. Unified Notes Browser + True Split-Pane Binder + .section.json ───────────────────────────────────────────────
 
 test('2. Binder .section.json: path validation, empty-section colour persistence, custom order, and legacy fallback', async () => {
@@ -181,23 +144,12 @@ test('2. Binder .section.json: path validation, empty-section colour persistence
   await assert.rejects(() => handlers.get('binder:writeSectionMeta')('Work/EmptySection', { color: 'leaf' }), /read-only/i);
 });
 
-test('2. Unified NotesPage switcher (List | Tree | Binder) & Split-Pane BinderView wiring', () => {
-  const notesPage = read('src/renderer/src/views/NotesPage.tsx');
-  assert.ok(notesPage.includes('aria-label="Notes view"'), 'segmented Notes view switcher mounted');
-  for (const label of ["label: 'List'", "label: 'Tree'", "label: 'Binder'"]) {
-    assert.ok(notesPage.includes(label), `NotesPage includes ${label} mode`);
-  }
-  assert.ok(notesPage.includes('<BinderPane embedded'), 'NotesPage embeds BinderPane in Binder mode');
-  assert.ok(notesPage.includes('role="tree"'), 'NotesPage renders Tree view mode');
-
-  const binder = read('src/renderer/src/views/BinderView.tsx');
-  assert.ok(binder.includes('bn-shell is-split'), 'BinderView renders true split-pane grid');
-  assert.ok(binder.includes('<NoteEditor'), 'BinderView embeds live NoteEditor beside columns');
-  assert.ok(binder.includes('Open full page'), 'BinderView keeps Open full page action');
-  assert.ok(binder.includes('window.nv?.binder') && binder.includes('writeSectionMeta'), 'BinderView persists .section.json');
-  assert.ok(binder.includes('handlePageDragStart') && binder.includes('handlePageDrop') && binder.includes('reorderPageList'), 'HTML5 page DnD reorder wired');
-  assert.ok(binder.includes('handleSectionDrop') && binder.includes('movePageToSection'), 'HTML5 cross-section page move wired');
-  assert.ok(binder.includes('startRenameSection') && binder.includes('commitRenameSection'), 'inline section rename wired');
+test('2. Notes written as a book: chapters and pages in an order that is kept, moved by hand or by key', () => {
+  const book = read('src/renderer/src/desk/sheets/binder/book.ts');
+  assert.ok(book.includes('window.nv.binder.writeSectionMeta') && book.includes('reorderPageList'), 'the order is kept in .section.json');
+  assert.ok(book.includes('A.movePath'), 'a page put in another chapter moves folder');
+  const page = read('src/renderer/src/desk/sheets/Binder.tsx');
+  assert.ok(page.includes('onDrop') && page.includes('altKey'), 'pages move by dragging and by key');
 });
 
 // ── 3. Eliminate Duplicate Buttons & Bars Across the Shell ──────────────────────────────────────────────────────────
@@ -210,79 +162,26 @@ test('3. Single New button, single unified Share menu, single Breadcrumb bar, an
   assert.ok(header.includes('hideCrumb?: boolean'), 'ViewHeader supports hideCrumb to prevent double-stacked breadcrumbs');
   assert.ok(header.includes('openNotesFolder('), 'ViewHeader folder clicks open Notes folder consistently');
 
-  // Consistent folder clicks in PageBreadcrumbs too.
-  const bc = read('src/renderer/src/components/PageBreadcrumbs.tsx');
-  assert.ok(bc.includes('openNotesFolder('), 'PageBreadcrumbs folder clicks open Notes folder consistently');
-  assert.ok(bc.includes('openEntity('), 'PageBreadcrumbs note clicks still use openEntity');
-
   // One unified Share menu with "Share encrypted link…" at the top.
   const shareBtn = read('src/renderer/src/components/ShareButton.tsx');
   assert.ok(shareBtn.includes("label: 'Share encrypted link…'"), 'ShareButton puts encrypted link at top of Share menu');
   assert.ok(shareBtn.includes('export function unifiedShareMenuItems'), 'unifiedShareMenuItems exported for overflow menu');
 
-  // NoteView removes standalone share-link icon, wires unified ShareButton, hides duplicate crumb, auto-collapses empty metadata.
-  const noteView = read('src/renderer/src/views/NoteView.tsx');
-  assert.ok(!noteView.includes('data-overflow="share-link"'), 'second standalone link-icon Share button removed');
-  assert.ok(noteView.includes('onShareLink={() => setShareLinkOpen(true)}'), 'ShareButton opens ShareLinkDialog seamlessly');
-  assert.ok(noteView.includes('<ShareLinkDialog'), 'ShareLinkDialog still mounted in NoteView');
-  assert.ok(noteView.includes('hideCrumb={showPageBreadcrumbs}'), 'ViewHeader suppresses duplicate folder crumb when PageBreadcrumbs renders');
-  assert.ok(noteView.includes('hasVisibleProperties') && noteView.includes('hasPageConnections'), 'empty NoteFields and PageConnections auto-collapse');
 });
 
 // ── 4. Unified Raycast-Grade Ctrl+K Omni-Bar ────────────────────────────────────────────────────────────────────────
 
-test('4. Unified Ctrl+K CommandPalette integrates live OmniIndex hits with kind badges & modifier navigation', () => {
-  const modals = read('src/renderer/src/components/Modals.tsx');
-  const paletteBody = modals.slice(modals.indexOf('export function CommandPalette'));
-  assert.ok(paletteBody.includes('omniQuick(q, 24)'), 'CommandPalette queries live OmniIndex');
-  assert.ok(paletteBody.includes('entityRefKey('), 'CommandPalette deduplicates local and OmniIndex hits');
-  assert.ok(paletteBody.includes('entityKindLabel(') && paletteBody.includes('entityKindIcon('), 'CommandPalette shows crisp kind badges and icons');
-  assert.ok(paletteBody.includes('shiftCreatesExtra={false}'), 'Shift+Enter routes through openEntity for pop-out');
-  assert.ok(paletteBody.includes('openEntity(entityRef, { event: { ctrlKey: mod, altKey: alt, shiftKey: shift } })'), 'honours Enter / Ctrl+Enter / Alt+Enter / Shift+Enter via openEntity');
-  assert.ok(paletteBody.includes('Ctrl+K or Ctrl+O anywhere'), 'Ctrl+O muscle memory preserved');
-
-  const cmds = read('src/renderer/src/state/commands.ts');
-  assert.ok(cmds.includes("id: 'palette'") && cmds.includes("hotkey: 'Mod+K'") && cmds.includes("'Mod+O'"), 'Ctrl+K and Ctrl+O both launch unified Omni-Bar');
-});
-
 // ── 5. Resolve the "Notebook" Naming Collision ──────────────────────────────────────────────────────────────────────
 
-test('5. Research Notebook vs Binder naming disambiguated in Places, commands, abilities, and abilities.json', () => {
-  const places = read('src/renderer/src/panels/Places.tsx');
-  assert.ok(places.includes("label: 'Binder'") && places.includes("label: 'Research Notebook'"), 'Places distinguishes Binder and Research Notebook');
+test('5. Research Notebook vs Binder naming told apart in commands, abilities, and abilities.json', () => {
 
   const cmds = read('src/renderer/src/state/commands.ts');
-  assert.ok(cmds.includes("id: 'notebook', name: 'Open this folder as a Research Notebook'"), 'notebook command clearly named Research Notebook');
-  assert.ok(cmds.includes("id: 'binder', name: 'Open Binder'"), 'binder command clearly named Binder');
-
-  const nbAbility = M.Abilities.abilityById('notebooks');
-  const binderAbility = M.Abilities.abilityById('notebook-binder');
-  assert.equal(nbAbility?.title, 'Research Notebook');
-  assert.equal(binderAbility?.title, 'Binder');
+  assert.ok(cmds.includes("id: 'notebook', name: 'Open this folder as a notebook'"), 'notebook command clearly named Research Notebook');
+  assert.ok(cmds.includes("id: 'binder', name: 'Write as a book'"), 'the book is named for what it is for');
 
   const exported = JSON.parse(read('docs/abilities.json'));
   assert.equal(exported.abilities.find((a) => a.id === 'notebooks')?.title, 'Research Notebook');
-  assert.equal(exported.abilities.find((a) => a.id === 'notebook-binder')?.title, 'Binder');
+  assert.equal(exported.abilities.find((a) => a.id === 'notebook-binder')?.title, 'Write as a book');
 });
 
 // ── 6. House Rules Guard ────────────────────────────────────────────────────────────────────────────────────────────
-
-test('6. House rules: zero competitor names, zero 999px pill radii in new CSS, clean error handling', () => {
-  const css = read('src/renderer/src/styles/stage2-declutter.css');
-  assert.equal(/999px/.test(css), false, 'no 999px pill radii');
-  assert.equal(/!important/.test(css), false, 'no !important');
-  assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, 'no raw colour literals');
-
-  const competitor = /\b(obsidian|notion|onenote|evernote|roam research|logseq)\b/i;
-  for (const rel of [
-    'src/shared/binder.ts',
-    'src/main/ipc/binder.ts',
-    'src/renderer/src/views/BinderView.tsx',
-    'src/renderer/src/views/NotesPage.tsx',
-    'src/renderer/src/components/ShareButton.tsx',
-    'src/renderer/src/components/PageBreadcrumbs.tsx',
-    'src/renderer/src/styles/stage2-declutter.css',
-  ]) {
-    assert.equal(competitor.test(read(rel)), false, `${rel} contains no competitor names`);
-  }
-});

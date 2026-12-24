@@ -10,6 +10,10 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// How the prompts put in words from notes. The app hands them the fence every job uses (src/main/ai/jobs.ts); here a
+// plain stand-in, so the prompts themselves can be read.
+const PLAIN = { fence: (words, o) => `<${o.from}>\n${words}\n</${o.from}>`, name: (words) => words };
+
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-meeting-minutes-'));
 let M, Mt, F, R, Sp;
@@ -146,7 +150,7 @@ test('figures fill the properties when they already hold some; discussion merges
 });
 
 test('the question asked: the meeting, the people, the transcript; never inventing', () => {
-  const q = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, transcript: '[0:00] Hello.' });
+  const q = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, transcript: '[0:00] Hello.' }, PLAIN);
   assert.match(q, /^Meeting: Cart fix\nDate: 2026-11-05\nPeople the person keeps notes on: Priya Nair, Alex Chen/);
   assert.match(M.MINUTES_SYSTEM, /Only what the transcript says: never add/);
   assert.match(M.MINUTES_SYSTEM, /empty whenever the owner isn't clear/, 'nobody guessed (m4 fault 2: blank when unclear)');
@@ -253,10 +257,10 @@ test('p7: an action owned by "You" gets the person’s name, else not assigned',
 });
 
 test('p7: the question names the meeting’s people and the recorder, and tells the voice', () => {
-  const q = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, attendees: ['Priya Nair', 'Alex Chen'], me: 'Jo Tran', transcript: '[0:00] Hello.' });
+  const q = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, attendees: ['Priya Nair', 'Alex Chen'], me: 'Jo Tran', transcript: '[0:00] Hello.' }, PLAIN);
   assert.match(q, /People at the meeting: Priya Nair, Alex Chen/);
   assert.match(q, /The person keeping these notes is Jo Tran/);
-  const bare = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, transcript: '[0:00] Hello.' });
+  const bare = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, transcript: '[0:00] Hello.' }, PLAIN);
   assert.ok(!bare.includes('People at the meeting:'), 'no list, no line');
   assert.match(M.MINUTES_SYSTEM, /Minutes never say "You"/);
   assert.match(M.MINUTES_SYSTEM, /third person/);
@@ -307,7 +311,7 @@ test('chunked asks back as one: figures capped, each decision and action once, t
 
 test('speakers: the minutes name each voice, and a numbered voice never owns an action', () => {
   const marks = [{ id: 'spk1', side: 'pc', clipAt: 0, clipLen: 6 }];
-  const q = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, transcript: '[0:00] Speaker 1: hello.', speakers: { marks, names: {} } });
+  const q = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, transcript: '[0:00] Speaker 1: hello.', speakers: { marks, names: {} } }, PLAIN);
   assert.match(q, /Speaker 1 \(not named\)/);
   assert.match(q, /never invent a name/);
   assert.match(M.MINUTES_SYSTEM, /never invent a name for it/);
@@ -319,7 +323,7 @@ test('speakers: the minutes name each voice, and a numbered voice never owns an 
 // the numbered voice is named in the ask and the existing minutes ride for the merged whole.
 test('speakers with existing: one ask carries the voices and the note\u2019s minutes', () => {
   const marks = [{ id: 'spk1', side: 'pc', clipAt: 0, clipLen: 6 }];
-  const q = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, transcript: '[0:00] Speaker 1: hello.', speakers: { marks, names: { spk1: 'Priya Nair' } }, existing: { decisions: ['Ship the retry first'] } });
+  const q = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, transcript: '[0:00] Speaker 1: hello.', speakers: { marks, names: { spk1: 'Priya Nair' } }, existing: { decisions: ['Ship the retry first'] } }, PLAIN);
   assert.match(q, /Priya Nair/);
   assert.match(q, /Already there/);
   assert.match(q, /Ship the retry first/);
@@ -350,7 +354,7 @@ test('n4: the minutes keep loose due words as words, exact days as dates', () =>
     { what: 'Check the totals', who: 'Mia', when: 'Friday' },
     { what: 'Confirm the council booking', who: 'Noah', due: '2026-11-09' },
   ]);
-  const asked = M.minutesPrompt({ title: 'Mill call', date: friday, people: PEOPLE, transcript: '[0:00] You: Morning all.', existing: held });
+  const asked = M.minutesPrompt({ title: 'Mill call', date: friday, people: PEOPLE, transcript: '[0:00] You: Morning all.', existing: held }, PLAIN);
   assert.ok(asked.includes('Check the totals — Mia (by Friday)'), 'loose words ride as words');
   assert.ok(asked.includes('Confirm the council booking — Noah (due 2026-11-09)'), 'a date rides as a date');
 });
@@ -366,7 +370,7 @@ test('n4: a named voice reaches the ask and owns its action; Make again picks na
   assert.deepEqual(marks.map((m) => m.id), ['spk2'], 'the voice rebuilt from the transcript labels');
   const shown = Sp.shownLines(lines, { spk2: 'Noah Patel' });
   assert.equal(shown[0].who, 'Noah Patel', 'the ask hears the voice in its name');
-  const q = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, transcript: '[0:19] Speaker 2: I’ll book the council inspection.', speakers: { parts: [{ marks, names: { spk2: 'Noah Patel' } }] } });
+  const q = M.minutesPrompt({ title: 'Cart fix', date: '2026-11-05', people: PEOPLE, transcript: '[0:19] Speaker 2: I’ll book the council inspection.', speakers: { parts: [{ marks, names: { spk2: 'Noah Patel' } }] } }, PLAIN);
   assert.match(q, /Speaker 2 is Noah Patel/, 'the voice named in the ask');
   // Changed 6 Nov 2026 (ff3d: two mixed clusters named, the Discussion then gave Mia's and Noah's work to the
   // cluster names): a named voice's name is used only where the words fit that person, never wherever the
@@ -516,10 +520,10 @@ test('m7: what the note holds rides along with the ask', () => {
   assert.deepEqual(held.topics, [{ heading: 'Cart retry', words: ['The retry fails on Fridays.', 'Friday failures still hit the retry.'] }]);
   assert.ok(M.hasMinutesExisting(held), 'there is something to merge against');
   assert.ok(!M.hasMinutesExisting({}), 'an empty note merges nothing');
-  const asked = M.minutesPrompt({ title: 'Cart retry standup', date: '2026-11-06', people: PEOPLE, transcript: '[0:00] You: Morning all.', existing: held });
+  const asked = M.minutesPrompt({ title: 'Cart retry standup', date: '2026-11-06', people: PEOPLE, transcript: '[0:00] You: Morning all.', existing: held }, PLAIN);
   assert.ok(asked.includes('Already there (decisions):') && asked.includes('ahead of receipts review'), 'the ask carries the note’s lines');
   assert.ok(asked.includes('Never drop an existing point, job, question or word'), 'the ask says to keep every point, job and question');
-  assert.ok(!M.minutesPrompt({ title: 'Cart retry standup', date: '2026-11-06', people: PEOPLE, transcript: '[0:00] You: Morning all.' }).includes('Already there'), 'no existing, no merge');
+  assert.ok(!M.minutesPrompt({ title: 'Cart retry standup', date: '2026-11-06', people: PEOPLE, transcript: '[0:00] You: Morning all.' }, PLAIN).includes('Already there'), 'no existing, no merge');
 });
 
 // m7-minutes-last fault 2 (6 Nov 2026, the minutes said totals "were reviewed" when nobody said that was

@@ -77,7 +77,7 @@ Everything in `dist/release/` (git-ignored):
 | `Ironleaf-<version>.AppImage`, `Ironleaf-Setup-<version>.exe` | The same files, kept by version. |
 | `Ironleaf-Setup-<version>.exe.blockmap` | The installer's block map: the in-app updater downloads only the blocks that changed. |
 | `latest.json` | `{"version","date","notes","windows":{"file","size","sha256","versioned","blockmap"},"linux":{...,"blockMapSize"}}`: the website and the app read it. |
-| `versions.json` | `{"versions":[{"version","date","notes","sizes":{"linux","windows"}}]}`, newest first: every release. Settings › About and updates shows it as the version history, merged with the `CHANGELOG.md` the app was built with. |
+| `versions.json` | `{"versions":[{"version","date","notes","sizes":{"linux","windows"}}]}`, newest first: every release. Settings › About shows it as the version history, merged with the `CHANGELOG.md` the app was built with. |
 | `Ironleaf-<version>.notes.txt` | The notes as plain text. |
 
 `dist/release-work/` holds the intermediate folders and can be deleted at any time.
@@ -147,7 +147,7 @@ would replace it. It takes about a minute.
 
 Setting up a Windows PC as a builder:
 
-1. Settings › System › Optional features › add **OpenSSH Server**; start the `sshd` service and set it to automatic.
+1. In Windows, Settings › System › Optional features › add **OpenSSH Server**; start the `sshd` service and set it to automatic.
 2. Put the build machine's public key in `C:\ProgramData\ssh\administrators_authorized_keys` (administrator accounts) or
    `%USERPROFILE%\.ssh\authorized_keys`, and add a `Host` entry in the build machine's `~/.ssh/config`.
 3. Install Node.js (the script expects `C:\Program Files\nodejs`). `tar` and `scp` come with Windows.
@@ -316,7 +316,7 @@ SHA-256 and runs it. 3.0.2 to 3.0.5 signed in with a plan read the paid folder; 
 
 ## The version history (versions.json)
 
-The app's Settings › About and updates lists every release with its notes. Two sources, merged by
+The app's Settings › About lists every release with its notes. Two sources, merged by
 `src/shared/version-history.ts`: `CHANGELOG.md`, bundled into the app at build time, and `versions.json` in the
 public download folder, which carries release notes only (a development build reads
 `NV_UPDATE_ORIGIN`). Each publish (`tools/release-versions.mjs`) reads the folder's own `versions.json`, adds or

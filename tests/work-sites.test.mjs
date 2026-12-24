@@ -299,13 +299,15 @@ test('main side: through a gate, notices said once, and switched off nothing sho
     decide: (who, rel, name) => L.decide(store, who, rel, sens.level(rel), name),
     useGrant: () => false,
     allows: (who, level) => L.allows(store, who, level),
+    refusal: (who, level, name) => (L.allows(store, who, level) ? null : L.refusal(level, name)),
+    keptHere: () => null,
     audit: () => {},
   };
-  const bot = await w.callTool('device_find', {}, M.makeGate(sens, 'neuralbot', 'Chat bot'));
+  const bot = await w.callTool('device_find', {}, M.makeGate(sens, 'neuralbot', 'Chat bot', 'outside app'));
   assert.match(bot.text, /No equipment yet\.\n2 site or device notes are at a level Chat bot isn’t allowed/);
-  const spark = await w.callTool('device_find', { query: 'PX-1001' }, M.makeGate(sens, 'neuralspark', 'the host app'));
+  const spark = await w.callTool('device_find', { query: 'PX-1001' }, M.makeGate(sens, 'neuralspark', 'the host app', 'outside app'));
   assert.match(spark.text, /Till 1: POS at Harbour Central/);
-  const added = await w.callTool('device_add', { kind: 'Printer', site: 'Depot', serial: 'PR-5' }, M.makeGate(sens, 'neuralspark', 'the host app'));
+  const added = await w.callTool('device_add', { kind: 'Printer', site: 'Depot', serial: 'PR-5' }, M.makeGate(sens, 'neuralspark', 'the host app', 'outside app'));
   assert.match(added.text, /Added Printer PR-5 to Sites at Depot\. \[Work\/Sites and Equipment\/Equipment\/Printer PR-5\.md\]/);
   // Switched off: no tools, no notices, the tool says so, every note as it was.
   switches.now = { sites: { on: false } };

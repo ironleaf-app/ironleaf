@@ -84,7 +84,6 @@ test('sensitivity: folder itself, merged grants, bot money default, audit and fr
   const store = S.parseSensitivity({ folders: { Health: 'health' }, access: { 'bot:a': ['health'] } });
   assert.equal(S.folderLevel(store, 'Health').level, 'health');
   assert.ok(!S.accessOf(S.emptyStore(), 'neuralbot').includes('personal'), 'Personal stays the person’s choice for bots');
-  assert.equal(S.frontLevel('\n---\nsensitivity: personal # mine\n---\n'), 'personal');
   assert.equal(S.frontValue('---\ntype: [[Bill]]\n---\n', 'type'), 'bill');
   const csv = S.auditCsv([{ at: 0, who: 'you', whoName: 'You', action: 'read', item: '=cmd', detail: 'a\rb' }]);
   assert.match(csv, /'=cmd/);

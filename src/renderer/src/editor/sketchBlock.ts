@@ -32,23 +32,6 @@ import { getState, toast } from '../state/store';
 
 export type InlineInkTool = 'pen' | 'highlighter' | 'eraser';
 
-export interface InlineSketchCmd {
-  action: 'activate' | 'config' | 'convert' | 'clear';
-  file?: string;
-  tool?: InlineInkTool;
-  colour?: NamedColour;
-  width?: number;
-}
-
-const INLINE_SKETCH_CMD_EVENT = 'nv-inline-sketch-cmd';
-const pendingInlineAutoOpen = new Map<string, { tool?: InlineInkTool; colour?: NamedColour; width?: number }>();
-
-/** Broadcasts a live command from the Studio Draw ribbon to mounted inline sketch canvases. */
-export function dispatchInlineSketchCmd(cmd: InlineSketchCmd): void {
-  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
-  window.dispatchEvent(new CustomEvent<InlineSketchCmd>(INLINE_SKETCH_CMD_EVENT, { detail: cmd }));
-}
-
 export interface InlineInkSwatch {
   colour: NamedColour;
   label: string;
@@ -90,7 +73,7 @@ export function loadInlineSketchState(rawText: string): InlineSketchState {
   return { elements: parsed.elements, highlighters, extra, version: parsed.version };
 }
 
-/** Serializes an `InlineSketchState` back to portable `.nvdraw` JSON compatible with `DrawingView`. */
+/** Serializes an `InlineSketchState` back to portable `.nvdraw` JSON a drawing opens. */
 export function serializeInlineSketchState(state: InlineSketchState): string {
   const validIds = new Set(state.elements.map((e) => e.id));
   const keptHl = [...state.highlighters].filter((id) => validIds.has(id));
@@ -288,7 +271,7 @@ function drawElementOnCanvas(
     }
     case 'text': {
       ctx.fillStyle = fill;
-      ctx.font = `${el.size}px Geist, system-ui, sans-serif`;
+      ctx.font = `${el.size}px 'Source Serif', Georgia, serif`;
       ctx.textBaseline = 'top';
       el.text.split('\n').forEach((line, idx) => {
         ctx.fillText(line, el.x, el.y + idx * el.size * 1.3);
@@ -827,43 +810,6 @@ export class SketchWidget extends WidgetType {
 
     // A double-click on the drawing preview enters inline draw mode directly.
     art.addEventListener('dblclick', () => setInlineDrawMode(true));
-
-    // Listen for live Draw ribbon commands (tool, ink colour, stroke width, clear, convert).
-    const onRibbonCmd = (ev: Event) => {
-      if (!box.isConnected) {
-        window.removeEventListener(INLINE_SKETCH_CMD_EVENT, onRibbonCmd);
-        return;
-      }
-      const cmd = (ev as CustomEvent<InlineSketchCmd>).detail;
-      if (!cmd) return;
-      if (cmd.file && cmd.file !== this.file) return;
-      if (cmd.tool) activeTool = cmd.tool;
-      if (cmd.colour) activeColour = cmd.colour;
-      if (typeof cmd.width === 'number') activeWidth = cmd.width;
-      if (cmd.action === 'activate') {
-        setInlineDrawMode(true);
-        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      } else if (cmd.action === 'config') {
-        syncToolbarState();
-      } else if (cmd.action === 'clear' && drawingMode) {
-        clearBtn.click();
-      } else if (cmd.action === 'convert') {
-        if (!drawingMode) setInlineDrawMode(true);
-        convertBtn.click();
-      }
-    };
-    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      window.addEventListener(INLINE_SKETCH_CMD_EVENT, onRibbonCmd);
-    }
-
-    const autoCfg = pendingInlineAutoOpen.get(this.file);
-    if (autoCfg) {
-      pendingInlineAutoOpen.delete(this.file);
-      if (autoCfg.tool) activeTool = autoCfg.tool;
-      if (autoCfg.colour) activeColour = autoCfg.colour;
-      if (typeof autoCfg.width === 'number') activeWidth = autoCfg.width;
-      setInlineDrawMode(true);
-    }
     return box;
   }
   ignoreEvent() {
@@ -876,36 +822,6 @@ export function sketchWidget(target: string, from: string | undefined, version: 
   if (!/\.nvdraw$/i.test(target.split('#')[0])) return null;
   const file = resolveFile(target.split('#')[0], from);
   return file && isDrawingPath(file) ? new SketchWidget(file, version) : null;
-}
-
-/** Inserts a live inline stylus drawing canvas directly inside the active note (without splitting away). */
-export async function insertInlineSketch(
-  view: EditorView,
-  opts?: { tool?: InlineInkTool; colour?: NamedColour; width?: number },
-): Promise<void> {
-  const note = A.activePath();
-  if (!note || !/\.md$/i.test(note)) {
-    toast('Open a note first, then draw inline on it.');
-    return;
-  }
-  // If this note already has a mounted inline sketch widget, engage it right away instead of creating duplicates.
-  const existing = view.dom.querySelector<HTMLElement>('.nv-sketch');
-  if (existing) {
-    dispatchInlineSketchCmd({ action: 'activate', tool: opts?.tool, colour: opts?.colour, width: opts?.width });
-    return;
-  }
-  const folder = note.includes('/') ? note.slice(0, note.lastIndexOf('/')) : '';
-  const title = (note.split('/').pop() ?? 'Note').replace(/\.md$/i, '');
-  try {
-    const rel = await window.nv.files.create(folder, `${title} ink`, '.nvdraw', newDrawingText());
-    pendingInlineAutoOpen.set(rel, opts ?? { tool: 'pen', colour: 'ink', width: 4.5 });
-    const line = view.state.doc.lineAt(view.state.selection.main.head);
-    const embed = `![[${linkTarget(rel, note)}]]`;
-    const insert = line.text.trim() ? `\n\n${embed}\n` : `${embed}\n`;
-    view.dispatch({ changes: { from: line.to, to: line.to, insert }, selection: { anchor: line.to + insert.length } });
-  } catch (err) {
-    toast(errorMessage(err) || 'The inline ink canvas wasn’t made.');
-  }
 }
 
 /** "Sketch": a new drawing beside the note, embedded on a line of its own below the caret, opened beside it to draw. */

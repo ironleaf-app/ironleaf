@@ -5,14 +5,7 @@
 // through the relations' own reading (src/shared/relation-links.ts): by path first, so a rename never breaks them.
 // New links are always [[links]]; plain names still resolve, by title, for old notes. Pure.
 
-import { linkWords } from './markdown';
 import { bracketTargets, resolveRelation, type LinkedNote } from './relation-links';
-
-/** Whether a value carries a typed [[link]] (one a rename cannot break when it names a path). */
-export const isTypedLink = (value: string): boolean => /\[\[[^[\]\n]+\]\]/.test(String(value ?? ''));
-
-/** A name as people see it: a [[link]] reads as its name, plain words as written. */
-export const displayName = (value: string): string => linkWords(String(value ?? '')).replace(/\s+/g, ' ').trim();
 
 /** A person's note for a name: typed [[links]] first (by path, rename-proof), else the name read as a title for
  *  old notes. Null: nobody by that name. */
@@ -32,5 +25,3 @@ export function questionPeople(q: { askedBy?: string; owner?: string }, notes: r
   return { askedBy: q.askedBy?.trim() ? personPathOf(q.askedBy, notes) : null, owner: q.owner?.trim() ? personPathOf(q.owner, notes) : null };
 }
 
-/** A task owner's person note (its `— [[Name]]` tail, or its plain name for old notes). */
-export const ownerPathOf = (owner: string, notes: readonly LinkedNote[]): string | null => (String(owner ?? '').trim() ? personPathOf(owner, notes) : null);

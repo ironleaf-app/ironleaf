@@ -91,7 +91,7 @@ before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const entry = path.join(work, 'entry.ts');
   const from = (f) => JSON.stringify(path.join(root, f));
-  writeFileSync(entry, [`export { docs } from ${from('src/renderer/src/state/docs.ts')};`].join('\n'));
+  writeFileSync(entry, [`export { docs, isMovedTo } from ${from('src/renderer/src/state/docs.ts')};`].join('\n'));
   // The toast actions' dynamic import (state/actions.ts) is stood in for: opening tabs is not under test, and the
   // real module pulls the window's asset imports with it. The empty-note cleanup (state/writeFirst.ts, called from
   // docs release()) reaches actions the same dynamic way, so it is stood in at the same seam (5 Nov 2026, vault
@@ -310,6 +310,52 @@ test('a save that found the file mid-move is not left stranded: it lands at the 
   assert.equal(disk.get('S/New.md').text, 'one\ntwo\n', 'the words typed are saved where the note now is');
   docs.forget('S/New.md');
   writes.length = 0;
+});
+
+test('while a note is being renamed its words wait for the new name, and its page is never taken for gone', async () => {
+  const D = M.docs;
+  seed('Untitled.md', '');
+  await D.acquire('Untitled.md');
+  writes.length = 0;
+  let land;
+  const renaming = D.moving('Untitled.md', async () => {
+    await new Promise((ends) => (land = ends));
+    const was = disk.get('Untitled.md');
+    disk.delete('Untitled.md');
+    disk.set('Grinder settings.md', was);
+    await D.renamed('Untitled.md', 'Grinder settings.md');
+  });
+  D.update('Untitled.md', 'Start at eleven clicks.', 'editor');
+  const saving = D.flush('Untitled.md');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(writes, [], 'nothing goes to the name being left');
+  assert.equal(D.holds('Untitled.md'), true, 'its page stays though a list may already lack it');
+  assert.deepEqual(D.stranded(new Set()), [], 'and it is not called missing');
+  land();
+  await renaming;
+  await saving;
+  assert.deepEqual(writes.map((w) => w.path), ['Grinder settings.md'], 'the words land once, under the new name');
+  assert.equal(disk.get('Grinder settings.md').text, 'Start at eleven clicks.');
+  assert.equal(M.isMovedTo('Untitled.md', 'Grinder settings.md'), true, 'the same page under another name');
+  assert.equal(M.isMovedTo('Grinder settings.md', 'Other.md'), false);
+  assert.equal(D.holds('Grinder settings.md'), false, 'saved: an ordinary page again');
+  D.release('Grinder settings.md');
+});
+
+test('a rename that fails lets the words save where they are', async () => {
+  const D = M.docs;
+  seed('Stays.md', 'One.');
+  await D.acquire('Stays.md');
+  writes.length = 0;
+  const failing = D.moving('Stays.md', async () => {
+    await new Promise((r) => setTimeout(r, 10));
+    throw new Error('That name is taken.');
+  });
+  D.update('Stays.md', 'One. Two.', 'editor');
+  await assert.rejects(failing, /That name is taken/);
+  await D.flush('Stays.md');
+  assert.deepEqual(writes.map((w) => [w.path, w.text]), [['Stays.md', 'One. Two.']]);
+  D.release('Stays.md');
 });
 
 test('before a delete everything open under it is saved; after it, let go; a failed delete keeps saving', async () => {

@@ -41,22 +41,6 @@ export function kitsOf(index: KitIndex): NamedBrandKit[] {
   return isEmptyKit(index.brand) ? [] : [{ ...index.brand, id: kitId(index.brand.name) }];
 }
 
-/** The kit covering what nothing else chooses: the default, else the first kit, else none. */
-export function defaultKitOf(index: KitIndex): NamedBrandKit | null {
-  const kits = kitsOf(index);
-  return kits.find((k) => k.id === index.brandDefault) ?? kits[0] ?? null;
-}
-
-/** One kit by its id, else null. */
-export function kitById(index: KitIndex, id: string): NamedBrandKit | null {
-  return kitsOf(index).find((k) => k.id === id) ?? null;
-}
-
-/** A link or path as the project it names: the alias dropped, the name without folders or .md. */
-function projectTarget(raw: unknown): string {
-  const t = String(Array.isArray(raw) ? raw[0] : raw ?? '').trim().replace(/^\[\[|\]\]$/g, '');
-  return t.split('|')[0].split('#')[0].replace(/\\/g, '/').split('/').pop()!.replace(/\.md$/i, '').replace(/_/g, ' ').trim();
-}
 
 /** Every project a `project:` property names, in order (one name or a list of them). */
 function projectTargets(raw: unknown): string[] {
@@ -92,31 +76,6 @@ export function projectsForNote(note: KitNote, projects: readonly { path: string
     if (hit && !out.some((o) => samePath(o, hit))) out.push(hit);
   }
   return out;
-}
-
-/**
- * The project a note belongs to (its project file's path, as the vault lists it): the note itself when it is a
- * project, else the project whose folder holds it (the deepest owned folder wins), else the one its `project:`
- * property names. Null when it belongs to none.
- */
-export function projectForNote(note: KitNote, projects: readonly { path: string; name: string }[]): string | null {
-  const path = norm(note.path);
-  if (projects.some((p) => samePath(p.path, path)) || isProjectProps(note.props)) return path;
-  const owned = projects
-    .filter((p) => projectOwnsFolder(p.path) && path.toLowerCase().startsWith(`${norm(p.path).slice(0, norm(p.path).lastIndexOf('/')).toLowerCase()}/`))
-    .sort((a, b) => b.path.length - a.path.length);
-  if (owned[0]) return norm(owned[0].path);
-  const target = projectTarget(note.props?.project ?? note.props?.projects);
-  if (!target) return null;
-  return projectNamed(projects, target);
-}
-
-/** Which areas and projects chose one kit (their ids and project paths, as the index keeps them). */
-export function usesOfKit(index: KitIndex, id: string): { areas: string[]; projects: string[] } {
-  return {
-    areas: Object.entries(index.brandAreas ?? {}).filter(([, v]) => v === id).map(([a]) => a),
-    projects: Object.entries(index.brandProjects ?? {}).filter(([, v]) => v === id).map(([p]) => p),
-  };
 }
 
 /**

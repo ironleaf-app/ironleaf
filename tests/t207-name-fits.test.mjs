@@ -23,7 +23,7 @@ test('every typed note name fits through the one helper and says the line', () =
   assert.ok(commands.includes('fitTypedName(name)'), 'extracted selections fit the prompted name');
   assert.ok(commands.includes(LINE), 'the moved toast says the line when shortened');
   const form = read('src/renderer/src/views/saved/FormDialog.tsx');
-  assert.ok(form.includes('fitTypedName(clean)'), 'form notes fit the typed name');
+  assert.ok(form.includes('fitTypedName(typed)'), 'form notes fit the typed name');
   assert.ok(form.includes(LINE), 'the added toast says the line when shortened');
 });
 

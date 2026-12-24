@@ -114,15 +114,6 @@ export function dictateStep(state: DictateState, event: DictateEvent, tuning: ty
   return { state: s, effects: fx };
 }
 
-/** Words into what is already there: joined with a space unless the box is empty or already ends with one. */
-export function dictateJoin(base: string, addition: string): string {
-  const b = base || '';
-  const a = addition || '';
-  if (!a) return b;
-  if (!b || /\s$/.test(b)) return b + a;
-  return b + ' ' + a;
-}
-
 /** 16-bit mono PCM samples (clipped, never wrapped). */
 export function pcm16Of(samples: ArrayLike<number>): Uint8Array {
   const out = new Uint8Array(samples.length * 2);

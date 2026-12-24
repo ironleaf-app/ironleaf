@@ -18,10 +18,7 @@ export const CLOUD_ORIGIN = 'https://ironleaf.kaitiaki-it.com';
 export const API_PATH = '/api/v1';
 export const DEFAULT_API_BASE = CLOUD_ORIGIN + API_PATH;
 
-// ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-// │ PLACEHOLDERS — REPLACE when the Zitadel app exists (see docs in the report: a Native app, PKCE, in the Ironleaf  │
-// │ Cloud project). Until then sign-in says it is not set up in this build; the rest of Ironleaf is unaffected.     │
-// └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+// Both of these are public by design: a desktop app holds no secret. A build without them says sign-in is not set up.
 /** The Native (PKCE, no secret) app's Client ID in Zitadel. */
 export const CLIENT_ID = '400405198184448002';
 /** The Ironleaf Cloud project's Resource ID in Zitadel: the access token is minted for it (the API audience). */

@@ -1,5 +1,5 @@
 // Every link Ironleaf writes for the person (a dropped or pasted file, a suggestion, [[ completions, Link to a note,
-// a moved selection): what it names follows Settings › Files and links › New links name, and how it is written follows
+// a moved selection): what it names follows Settings › Notes and files › New links name, and how it is written follows
 // Write new links as [[Note name]] (else a Markdown link).
 
 import { encodeLinkPath } from '../../../shared/markdown';

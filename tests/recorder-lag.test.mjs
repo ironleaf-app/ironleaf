@@ -174,6 +174,6 @@ test('the window sends together, and Stop says how far along from the first mome
   const progressAt = finish.indexOf("phase: 'transcribing'");
   const drainAt = Math.max(finish.indexOf('.drain()'), finish.indexOf('queues.get(id) ?? Promise.resolve()'));
   assert.ok(progressAt > 0 && drainAt > 0 && progressAt < drainAt, 'the transcribing count is set before the live backlog is waited for');
-  const view = read('src/renderer/src/views/MeetingRecorder.tsx');
-  assert.match(view, /Writing down the rest of the meeting/, 'the card says what it is doing with how far along');
+  const view = read('src/renderer/src/desk/sheets/meeting/Head.tsx');
+  assert.match(view, /Writing down the last of what was said/, 'the note says what it is doing with how far along');
 });

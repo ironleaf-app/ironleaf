@@ -20,7 +20,7 @@ before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const src = (p) => JSON.stringify(path.join(root, p));
   const one = path.join(work, 'one.ts');
-  writeFileSync(one, `export { dupNoteWords, findMatchingLines, findMatchingSteps, isNearKey, isSameKey, lineKeyOf, stepKeyOf } from ${src('src/shared/one-task.ts')};\n`);
+  writeFileSync(one, `export { findMatchingLines, findMatchingSteps, isNearKey, isSameKey, lineKeyOf, stepKeyOf } from ${src('src/shared/one-task.ts')};\n`);
   await build({ input: one, platform: 'node', output: { file: path.join(work, 'one.mjs'), format: 'esm' }, logLevel: 'silent' });
   O = await import(pathToFileURL(path.join(work, 'one.mjs')).href);
   const two = path.join(work, 'two.ts');
@@ -111,8 +111,6 @@ test('the tick cascade closes near twins too, and nothing else', () => {
 });
 
 test('Today draws the step once with its folded sources under it', () => {
-  const view = read('src/renderer/src/views/TodayView.tsx');
-  assert.ok(view.includes('x.sources') && view.includes("s.kind !== 'project'"), 'due, waiting and unscheduled rows name folded lines under the project');
   const main = read('src/main/today.ts');
   assert.ok(main.includes('keptStepSources('), 'the main side works out which lines fold into which step');
   const fold = read('src/main/hub.ts');

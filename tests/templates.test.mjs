@@ -174,7 +174,7 @@ test('the Templates page: grouped Notes · Projects · Reports, each saying what
   const by = (name) => list.find((t) => t.name === name);
   assert.deepEqual([by('Meeting notes').group, by('IT rollout').group, by('Progress report').group, by('Monthly update').group], ['notes', 'projects', 'reports', 'reports']);
   assert.equal(by('Progress report').kind, 'report');
-  assert.equal(by('Progress report').usedFor, 'Used when you make a progress report from a project’s page');
+  assert.equal(by('Progress report').usedFor, 'Used when you write a progress report from a project’s page');
   assert.match(by('Portfolio update').usedFor, /update across all projects/);
   assert.equal(by('Daily note').usedFor, 'Used for today’s note (Ctrl+Shift+D)');
   assert.equal(by('IT rollout').usedFor, 'Offered when you make a new project');

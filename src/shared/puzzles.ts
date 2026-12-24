@@ -639,8 +639,6 @@ export function checkDailyWord(p: DailyWord): string[] {
 // ── Any puzzle ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type Puzzle = Crossword | Sudoku | WordSearch | DailyWord;
-export const PUZZLE_KINDS = ['crossword', 'sudoku', 'wordsearch', 'dailyword'] as const;
-export type PuzzleKind = (typeof PUZZLE_KINDS)[number];
 
 export function checkPuzzle(p: Puzzle): string[] {
   if (p.kind === 'crossword') return checkCrossword(p);

@@ -19,7 +19,6 @@ export class PortableCancelled extends Error {
     super(PORTABLE_CANCELLED);
   }
 }
-export const isPortableCancel = (err: unknown) => err instanceof PortableCancelled || (err instanceof Error && err.message === PORTABLE_CANCELLED);
 
 export interface PortableFile {
   rel: string;
@@ -197,7 +196,7 @@ export interface PortableServiceDeps {
   health(): Promise<HealthTableInput | null>;
 }
 
-/** Settings › Backups and sync › Export everything, the palette and a project's Export this project. One export at a
+/** Settings › Backup and sync › Export everything, the palette and a project's Export this project. One export at a
  *  time; cancel sets the flag the packing loop reads, so a cancelled export leaves no half file. */
 export function registerPortableExport(d: PortableServiceDeps): { cancel(): void } {
   let running = false;

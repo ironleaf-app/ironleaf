@@ -17,7 +17,7 @@ const PLAIN_AT_END = new RegExp(
   `${WEEKDAY},?\\s+(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)(?:\\s+(?:of\\s+)?${MONTH}(?:,?\\s+\\d{4})?)?|(?:next\\s+|this\\s+)?${WEEKDAY}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?:,?\\s+\\d{4})?|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?|tomorrow|today|tonight|in\\s+\\d+\\s+(?:days?|weeks?)`,
   'i',
 );
-const CANONICAL_DUE = /(?:📅|🗓️?)\s*\d{4}-\d{2}-\d{2}|\[?due::?\s*\d{4}-\d{2}-\d{2}|@due\(\s*\d{4}-\d{2}-\d{2}/i;
+const CANONICAL_DUE = /(?:📅|🗓️?)\s*\d{4}-\d{2}-\d{2}|\[due::?\s*\d{4}-\d{2}-\d{2}\]?|due::?\s*\d{4}-\d{2}-\d{2}|@due\(\s*\d{4}-\d{2}-\d{2}\s*\)?/i;
 
 const stripLink = (s: string) =>
   s
@@ -71,18 +71,6 @@ export function dueChipWords(iso: string, ref: Date = new Date()): string {
   return `${wd} ${d.getDate()} ${mo}${d.getFullYear() !== ref.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/\[\[|\]\]/g, '').replace(/\s+/g, ' ').trim();
-
-/** Whether a name is the person's own (their whole name, or their first name alone). */
-export function isOwnName(name: string | null | undefined, ownNames: readonly string[]): boolean {
-  if (!name) return false;
-  const n = norm(stripLink(name));
-  if (!n) return false;
-  return ownNames.some((own) => {
-    const o = norm(own);
-    return !!o && (n === o || n === o.split(' ')[0]);
-  });
-}
 
 /**
  * A task line's owner and day, with where each is written., the format project files and meetings write, read by
@@ -161,7 +149,8 @@ export function taskChips(line: string, ref: Date = new Date(), ownNames: readon
       // span or a bare weekday on its own weekday names no known day, and a part of a day straight
       // after a figureless day ("by Thursday morning") makes the whole phrase loose, never half read.
       const partAfter = PART_OF_DAY_RE.test(text.slice(m.index + m[0].length));
-      const loose = looseDayWords(phrase.replace(/^\(/, ''), ref) || (partAfter && !/\d/.test(phrase));
+      // A ticked line's "Thursday" was a Thursday that has been: read from today it would name the next one.
+      const loose = looseDayWords(phrase.replace(/^\(/, ''), ref) || ((partAfter || parsed.done) && !/\d/.test(phrase));
       if (day && !loose) {
         due = isoDay(day);
         plain = true;
@@ -265,18 +254,4 @@ export const SELECTION_ACTIONS = [
   { id: 'reply', label: 'Draft a reply', hint: 'Ask the assistant to draft a reply', ask: 'Draft a reply to this, in my voice, ready to send:' },
   { id: 'actions', label: 'Turn into actions', hint: 'Ask the assistant for the actions in it', ask: 'Turn this into clear actions, each with who does it and by when where it says:' },
 ] as const;
-export type SelectionActionId = (typeof SELECTION_ACTIONS)[number]['id'];
 
-/** The slash menu's coverage (8.0 section E): what a busy person adds, each with plain words and an icon name. */
-export const SLASH_COVERAGE = [
-  { id: 'task', label: 'Task', icon: 'task' },
-  { id: 'heading', label: 'Heading', icon: 'heading' },
-  { id: 'table', label: 'Table', icon: 'table' },
-  { id: 'callout', label: 'Callout', icon: 'note' },
-  { id: 'meeting', label: 'Meeting notes', icon: 'people' },
-  { id: 'decision', label: 'Decision', icon: 'check' },
-  { id: 'date', label: 'Date', icon: 'calendar' },
-  { id: 'person', label: 'Person', icon: 'person' },
-  { id: 'file', label: 'File', icon: 'file' },
-  { id: 'chart', label: 'Chart', icon: 'chart' },
-] as const;

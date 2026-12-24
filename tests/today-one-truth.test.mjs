@@ -26,7 +26,6 @@ before(async () => {
   };
   T = await bundle('t', ['src/shared/today.ts', 'src/shared/project-file.ts']);
   HUB = await bundle('hub', ['src/shared/hub.ts']);
-  BT = await bundle('bt', ['src/shared/brief-tasks.ts']);
   FIN = await bundle('fin', ['src/shared/finance.ts']);
   INBOX = await bundle('inbox', ['src/shared/inbox.ts']);
   TASKS = await bundle('tasks', ['src/shared/tasks.ts']);
@@ -187,15 +186,6 @@ test('the top five rank steps and own note lines as one list', () => {
   const known = ['Mia Tran', 'Theo Calder', 'Priya Shah', 'Jo Park'];
   const own = [...g.overdue, ...g.today, ...g.week, ...g.later, ...g.stale].filter((e) => T.isOwnText(ownerText(e), d.me, NOW, known));
   const projectSteps = [...d.due.overdue, ...d.due.today, ...d.due.soon, ...d.due.later, ...d.due.stale].filter((x) => x.kind === 'step');
-  const five = BT.topFiveFor(projectSteps, own, NOW, 5).map((w) => (w.kind === 'step' ? w.step.what : ownerText(w.entry)));
-  assert.deepEqual(five, ['Patch the server', 'Pay the cleaner', 'File the BAS', 'Order flour', 'Ice the showcase cake'], 'latest first by day, steps and notes together');
-  const fromTexts = BT.topFiveFromProjectTexts(
-    Object.entries(FILES).map(([p, text]) => ({ path: p, text, modified: 0 })),
-    NOW,
-    undefined,
-    known,
-  ).map((w) => (w.kind === 'step' ? w.step.what : ownerText(w.entry)));
-  assert.deepEqual(fromTexts, five, 'the files read straight through the same rank give the same five');
   assert.equal(T.isOwnText('File the Smithers form — Smithers', d.me, NOW, known), true, 'a stranger’s mention is never debt, against the known list');
   assert.equal(T.isOwnText('File the Smithers form — Smithers', d.me, NOW), false, 'without the list every name reads as before');
 });

@@ -184,23 +184,6 @@ test('connections are added, changed and removed, and a key is never written to 
   service.stop();
 });
 
-test('reasoning levels map to their wire values', () => {
-  const conn = P.toConnection({ id: 'c', name: 'C', kind: 'custom', baseURL: 'https://x.example/v1', api: 'openai-completions', noAuth: false, models: [
-    { id: 'a', reasoningEfforts: { off: 'none', low: 'low', xhigh: 'high' } },
-    { id: 'b', reasoningEfforts: false },
-    { id: 'c', reasoningEfforts: { off: null, high: 'high' } },
-  ] });
-  const a = P.toPiModel(conn, 'a');
-  assert.equal(a.reasoning, true);
-  assert.deepEqual(a.thinkingLevelMap, { off: 'none', minimal: null, low: 'low', medium: null, high: null, xhigh: 'high', max: null });
-  assert.equal(P.toPiModel(conn, 'b').reasoning, false);
-  const c = P.toPiModel(conn, 'c');
-  assert.equal('off' in c.thinkingLevelMap, false, 'a declared off with no value is left out: send nothing');
-  assert.deepEqual(P.levelsOf(conn, 'a'), ['off', 'low', 'xhigh']);
-  assert.equal(P.toPiModel(conn, 'unknown').maxTokens, 4096, 'a model typed by hand takes the connection’s defaults');
-  assert.equal(P.toPiModel(conn, 'unknown').reasoning, false);
-});
-
 test('a reply streams through pi-ai for each format', async () => {
   const port = await startServer();
   const service = await serviceAt(path.join(work, 'p3'), port, { 'c-chat': 'key-chat', 'c-resp': 'key-resp', 'c-claude': 'key-claude', 'c-gemini': 'key-gemini' });
@@ -248,31 +231,6 @@ test('a reply streams through pi-ai for each format', async () => {
   }
 });
 
-// Claude counts its thinking against max_tokens, and Sonnet 5.5 and Opus 5.5 think by default: at the old 8192 ceiling a
-// designed handout came back cut off (24 Nov 2026). An ask's room gets the thinking's room on top, within the model's
-// own ceiling; other formats send what was asked, within theirs.
-test('Claude gets room to think on top of what an ask asked for', async () => {
-  const port = await startServer();
-  const service = await serviceAt(path.join(work, 'p-room'), port, { 'c-chat': 'key-chat', 'c-claude': 'key-claude' });
-  try {
-    const sent = async (choice, maxTokens) => {
-      seen.length = 0;
-      const r = await service.stream(choice, 'Be brief.', [{ role: 'user', text: 'Say hello.' }], { signal: AbortSignal.timeout(15000), ...(maxTokens ? { maxTokens } : {}) });
-      assert.ok(!r.error, r.error);
-      const b = seen[0].body;
-      return b.max_tokens ?? b.max_completion_tokens;
-    };
-    assert.equal(P.toPiModel(P.toConnection({ id: 'a', name: 'A', kind: 'anthropic', baseURL: 'http://127.0.0.1:1/v1', api: 'anthropic-messages', models: [{ id: 'x' }] }), 'x').maxTokens, 64000, 'a Claude model with no stated ceiling may write 64K');
-    assert.equal(await sent({ provider: 'c-claude', model: 'claude-x' }), 64000, 'no ask cap: the model’s whole ceiling');
-    assert.equal(await sent({ provider: 'c-claude', model: 'claude-x' }, 4000), 4000 + P.THINKING_ROOM, 'a short ask still leaves room for thinking');
-    assert.equal(await sent({ provider: 'c-claude', model: 'claude-x' }, 60000), 64000, 'never past the model’s ceiling');
-    assert.equal(await sent({ provider: 'c-chat', model: 'chat-1' }, 16000), 4096, 'another format: what was asked, within its ceiling');
-    assert.equal(await sent({ provider: 'c-chat', model: 'chat-1' }, 1000), 1000);
-  } finally {
-    service.stop();
-  }
-});
-
 // A picture attached in the chat goes to a model that sees pictures as a picture; one that can't gets pi-ai's note
 // instead; the model list says which see pictures.
 test('an attached picture goes as a picture to a model that sees pictures', async () => {
@@ -313,8 +271,10 @@ test('what the person is told when a model can’t answer', async () => {
     assert.equal(refused.stopReason, 'error');
     assert.match(refused.error, /401|key/i, refused.error);
     assert.ok(!/NeuralSpark/.test(missing.error + refused.error));
-    assert.deepEqual(service.effectiveChoice({ provider: 'c-gone', model: 'x' }), { provider: 'c-chat', model: 'chat-1' }, 'a choice whose connection is gone falls back to the first connection that can answer');
-    assert.deepEqual(service.effectiveChoice({ provider: 'c-resp', model: 'resp-x9' }), { provider: 'c-chat', model: 'chat-1' }, 'a typo’d model falls back too, never streams with guessed limits');
+    // A gone choice used to fall back to the next connection: their notes went to a company they hadn't picked.
+    assert.equal(service.effectiveChoice({ provider: 'c-gone', model: 'x' }), null, 'a choice whose connection is gone stands for nothing');
+    assert.equal(service.effectiveChoice({ provider: 'c-resp', model: 'resp-x9' }), null, 'nor does a model that isn’t there: never streamed with guessed limits');
+    assert.deepEqual(service.effectiveChoice(null), { provider: 'c-chat', model: 'chat-1' }, 'someone who never chose gets the first connection that can answer');
     assert.deepEqual(service.effectiveChoice({ provider: 'c-resp', model: 'resp-1' }), { provider: 'c-resp', model: 'resp-1' }, 'a model that exists is used');
     assert.deepEqual(await service.test('c-chat', 'chat-x9'), { ok: false, words: 'chat-x9 is not one of Test completions’s models here. Its models: chat-1.' }, 'testing a gone model says so');
     assert.deepEqual(await service.test('c-nope', 'x'), { ok: false, words: 'That connection is no longer here.' });
@@ -380,23 +340,21 @@ test('speech is written down by the connection the person chose, and says plainl
   }
 });
 
-test('one ask’s effort wins over the choice’s, offered or not sent', async () => {
+test('how hard one ask thinks wins over the choice’s own setting', async () => {
   const port = await startServer();
   const service = await serviceAt(path.join(work, 'p-effort'), port, { 'c-chat': 'key-chat' });
   try {
-    const ask = (choice, effort) => service.stream(choice, 'Be brief.', [{ role: 'user', text: 'Say hello.' }], { signal: AbortSignal.timeout(15000), ...(effort ? { effort } : {}) });
-    seen.length = 0;
-    await ask({ provider: 'c-chat', model: 'chat-1' }, 'low');
-    assert.equal(seen[0].body.reasoning_effort, 'low', 'the ask’s low goes as its wire value');
-    seen.length = 0;
-    await ask({ provider: 'c-chat', model: 'chat-1', reasoning: 'low' }, 'xhigh');
-    assert.equal(seen[0].body.reasoning_effort, 'high', 'the ask’s effort wins over the choice’s');
-    seen.length = 0;
-    await ask({ provider: 'c-chat', model: 'chat-1' });
-    const baseline = seen[0].body.reasoning_effort;
-    seen.length = 0;
-    await ask({ provider: 'c-chat', model: 'chat-1' }, 'medium');
-    assert.equal(seen[0].body.reasoning_effort, baseline, 'not offered: as if no effort was named');
+    const sent = async (choice, think) => {
+      seen.length = 0;
+      await service.stream(choice, 'Be brief.', [{ role: 'user', text: 'Say hello.' }], { signal: AbortSignal.timeout(15000), ...(think ? { think } : {}) });
+      return seen[0].body.reasoning_effort;
+    };
+    const plain = { provider: 'c-chat', model: 'chat-1' };
+    assert.equal(await sent(plain, 'quick'), 'none', 'quick is the least this model has, in the service’s own word');
+    assert.equal(await sent(plain, 'deep'), 'high', 'deep is the most it has');
+    assert.equal(await sent({ ...plain, reasoning: 'low' }), 'low', 'the person’s own setting, when the ask says nothing');
+    assert.equal(await sent({ ...plain, reasoning: 'low' }, 'deep'), 'high', 'the ask wins');
+    assert.equal(await sent(plain), undefined, 'neither said: left to the model');
   } finally {
     service.stop();
   }

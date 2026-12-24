@@ -3,7 +3,7 @@
 // context, never facts from other areas of life. Made-up notes only. Fails first (C2: global role
 // leaks).
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -67,10 +67,6 @@ test('C2: in a work context, a person reads by their work role, not a health rol
   const row = personRowFor(m, ws.id, sam.id);
   assert.ok(row.contextWords.includes('Owner'), `work context says Owner (got ${JSON.stringify(row.contextWords)})`);
   assert.ok(!row.contextWords.includes('Patient'), 'work context never says the health role');
-  // The renderer must draw the context words, not the global fact (Peek.tsx rowMeta).
-  const peek = readFileSync(path.join(root, 'src/renderer/src/components/Peek.tsx'), 'utf8');
-  const personBranch = peek.slice(peek.indexOf("r.type === 'person'"), peek.indexOf("r.type === 'person'") + 600);
-  assert.ok(!personBranch.includes("facts.find((f) => f.key === 'role')"), `peek person rows read the context, not the global role fact (got ${JSON.stringify(personBranch.slice(0, 200))})`);
 });
 
 test('in a health context, the same person reads by their health role', () => {

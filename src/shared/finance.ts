@@ -518,42 +518,10 @@ export function financeModel(notes: readonly FinanceNote[], today: Date = new Da
 export function isJustPaid(b: Pick<Bill, 'paid' | 'days'>, today: string): boolean {
   return !!b.paid && b.paid >= addDays(today, -7) && b.days !== null && b.days > 7;
 }
-/** A bill's front matter as a door that reads files directly has it (a bill note's props, or a Bills-table row's
- *  cells as `billsRowProps` shapes them): the raw values, read here, never re-read there. */
-export interface BillNoteProps {
-  due?: unknown;
-  paid?: unknown;
-  cycle?: unknown;
-  autopay?: unknown;
-  status?: unknown;
-}
-/** A bill note's due reading from its raw props (t129, 9 Nov 2026: the former host app's morning brief read the
- *  written day with its own window while Vault rolls cycles on, so the two briefs disagreed): the cycle-aware
- *  next day, days from today, whether overdue, and the paid day — exactly what `billsDue` counts on. Doors
- *  that read files directly call this, then `billsDue`, and show the same bills Vault shows. */
-export function billDueOf(props: BillNoteProps, today: string): Pick<Bill, 'next' | 'days' | 'overdue' | 'paid'> {
-  const anchor = readIsoDay(props.due);
-  const paid = readIsoDay(props.paid);
-  const { next, overdue } = nextDue({ anchor, cycle: readCycle(props.cycle), paid, autopay: yes(props.autopay), status: str(props.status) || 'Active' }, today);
-  return { next, days: next ? daysFrom(today, next) : null, overdue, paid };
-}
 /** Every bill the person still owes soon: overdue or due within ahead, just-paid left out, soonest first. */
 export function billsDue<T extends Pick<Bill, 'next' | 'days' | 'overdue' | 'paid'>>(bills: readonly T[], remindDays: number, today: string): T[] {
   const ahead = Math.max(7, remindDays);
   return bills.filter((b) => b.next && b.days !== null && (b.overdue || b.days <= ahead) && !isJustPaid(b, today)).sort((a, b) => (a.next ?? '').localeCompare(b.next ?? ''));
-}
-/** Bills due as head figures: overdue, today and within ahead count (week carries to ahead, so every bill the brief
- *  shows is counted and the hero never says All clear above one). Null (Money not loaded yet): nothing. */
-export function billsHeadCounts(bills: readonly Pick<Bill, 'next' | 'days' | 'overdue' | 'paid'>[] | null, remindDays: number, today: string): { late: number; today: number; week: number } {
-  if (!bills) return { late: 0, today: 0, week: 0 };
-  const due = billsDue(bills, remindDays, today);
-  const ahead = Math.max(7, remindDays);
-  return { late: due.filter((b) => b.overdue || (b.days ?? 0) < 0).length, today: due.filter((b) => !b.overdue && b.days === 0).length, week: due.filter((b) => !b.overdue && b.days !== null && b.days >= 1 && b.days <= ahead).length };
-}
-/** Whether bills keep "Nothing on you yet" away: any overdue, today or within-ahead bill is on the person. */
-export function billsKeepWelcome(bills: readonly Pick<Bill, 'next' | 'days' | 'overdue' | 'paid'>[] | null, remindDays: number, today: string): boolean {
-  const c = billsHeadCounts(bills, remindDays, today);
-  return c.late + c.today + c.week > 0;
 }
 
 // ── The next 90 days: what is coming, what is expected in, and whether a new cost fits (30 Oct 2026, 8.3 wave 1) ────
@@ -676,16 +644,6 @@ export function financeForecast(model: Pick<FinanceModel, 'bills' | 'accounts' |
 export function forecastWeekRange(w: Pick<ForecastWeek, 'start' | 'end'>): string {
   const day = (iso: string) => `${Number(iso.slice(8, 10))} ${SHORT_MONTHS[Number(iso.slice(5, 7)) - 1]}`;
   return w.start.slice(0, 7) === w.end.slice(0, 7) ? `${Number(w.start.slice(8, 10))} to ${day(w.end)}` : `${day(w.start)} to ${day(w.end)}`;
-}
-
-/** The Money first screen's looking-ahead line: what goes out, what is expected in, and the tightest week. Null when
- *  there is nothing to look ahead at yet. */
-export function forecastHeadline(fc: Pick<FinanceForecast, 'events' | 'totalOut' | 'totalIn' | 'tightest'>, currency: string): string | null {
-  if (!fc.events.length) return null;
-  const bits = [`${moneyWords(fc.totalOut, currency)} going out in the next 90 days`];
-  if (fc.totalIn) bits.push(`${moneyWords(fc.totalIn, currency)} expected in`);
-  if (fc.tightest) bits.push(`tightest week ${forecastWeekRange(fc.tightest)}${fc.tightest.balance !== null ? `, ending at ${moneyWords(fc.tightest.balance, currency)}` : ''}`);
-  return bits.join(' · ');
 }
 
 export function biggestOut(events: readonly ForecastEvent[]): ForecastEvent | undefined {
@@ -946,8 +904,6 @@ export function learnedCategories(spending: readonly Spend[]): Map<string, strin
   for (const s of spending) if (s.category && s.category !== 'Other') out.set(merchantKey(s.what), s.category);
   return out;
 }
-
-export const CATEGORIES = SPEND_CATEGORIES;
 
 // ── A bank's CSV ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1388,7 +1344,7 @@ export function spendingOverUsual(model: Pick<FinanceModel, 'months' | 'thisMont
  *  title, but by hand is how it is paid, not that it was). */
 export function billDueWords(b: Pick<Bill, 'name' | 'amount' | 'next' | 'days' | 'overdue' | 'autopay'>, currency: string, today: string): { title: string; detail: string } {
   const amount = b.amount !== null ? moneyWords(b.amount, currency) : 'No amount written';
-  if (b.overdue && b.next) return { title: `${b.name} is overdue`, detail: `${amount} was due ${dueWords(b.next, today)}${b.autopay ? ' (autopay, not confirmed)' : ', not paid yet; you pay it by hand'}` };
+  if (b.overdue && b.next) return { title: `${b.name} is late`, detail: `${amount} was due ${dueWords(b.next, today)}${b.autopay ? ' (autopay, not confirmed)' : ', not paid yet; you pay it by hand'}` };
   if (b.next && b.days !== null) {
     const when = b.days === 0 ? 'due today' : b.days === 1 ? 'due tomorrow' : `due in ${b.days} days`;
     return { title: `${b.name} is ${when}`, detail: `${amount} on ${dueWords(b.next, today)}${b.autopay ? ' (autopay)' : ', you pay it by hand'}` };

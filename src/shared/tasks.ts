@@ -21,7 +21,7 @@ import { isProjectProps, parseProject } from './project-file';
 import { readClockTime } from './clock';
 import { formatMark, parseReminderLine } from './reminders';
 import { dueWords } from './meeting-notes';
-import { AGENDA_HEADING, isMeetingNote, notePeople, sameWhat } from './meetings';
+import { AGENDA_HEADING, isMeetingNote, notePeople } from './meetings';
 import { splitLineIdentity } from './one-task';
 import type { TaskSource } from './unified-tasks';
 import { heldBack, readTaskPlan } from './task-plan';
@@ -681,14 +681,6 @@ export function meetingTaskLine(a: { what: string; who?: string; due?: string })
   const words = who ? `${what} — ${who}` : what;
   if (!due) return `- [ ] ${words}`;
   return `- [ ] ${words}${who ? ' ·' : ' —'} by ${dueWords(due)}`;
-}
-
-/** Whether a note already holds this task (10.0 item 19: filing twice files once): an open or done tick box with the
- *  same words, capitals and punctuation aside (the meetings' own sameWhat). */
-export function hasTaskLike(content: string, what: string, ref: Date = new Date()): boolean {
-  const want = sameWhat(what);
-  if (!want) return false;
-  return findAllTasks(content, ref).some((t) => sameWhat(t.words) === want || sameWhat(t.text) === want);
 }
 
 /** A task with a day turned into a reminder at its time (9:00 am when none was written, said so by the reminders): the

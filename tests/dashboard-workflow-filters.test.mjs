@@ -5,6 +5,23 @@ import { test } from 'node:test';
 import { clickExact, waitFor } from './t152-lib.mjs';
 import { startHarness } from './vault-controls-harness.mjs';
 
+/** Opened by its name, from the line. */
+async function open(h, name) {
+  assert.ok(await waitFor(h, `!!document.querySelector('.d-app')`), 'the desk opened');
+  for (const type of ['keyDown', 'keyUp']) await h.browser.send('Input.dispatchKeyEvent', { type, key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 });
+  await h.browser.send('Input.insertText', { text: name });
+  assert.ok(await waitFor(h, `!![...document.querySelectorAll('[role=option]')].find((o) => o.innerText.includes(${JSON.stringify(name)}))`), 'the line finds it');
+  await h.browser.ev(`[...document.querySelectorAll('[role=option]')].find((o) => o.innerText.includes(${JSON.stringify(name)})).click()`);
+  assert.ok(await waitFor(h, `document.querySelector('[data-front] h1')?.innerText === ${JSON.stringify(name)}`), 'its page opened');
+}
+
+/** Starts the window again, and waits for the new one. */
+async function again(h) {
+  await h.browser.ev(`void (window.__before = true)`);
+  await h.browser.send('Page.reload');
+  assert.ok(await waitFor(h, `!window.__before && !!document.querySelector('.d-sheet[data-front]')`, 30000), 'the window started again');
+}
+
 test('dashboard cards share their week and canvas keeps the selection', { timeout: 90000 }, async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
@@ -40,12 +57,10 @@ Flag: On track
 `);
   await h.services.rescanAll();
   await h.services.invoke('settings:update', [{ prefs: { modules: { weekly: { on: true } } } }]);
-  await h.browser.send('Page.reload');
-  assert.ok(await waitFor(h, `!!document.querySelector('.sidebar.left')`), 'workspace opened');
-  assert.equal(await clickExact(h, 'Dashboards', '.sidebar.left'), 'CLICKED');
-  assert.equal(await clickExact(h, 'Open dashboard', 'main'), 'CLICKED');
+  await again(h);
+  await open(h, 'Workshop dashboard');
 
-  const dateInputs = `[...document.querySelectorAll('.dashboard-reader input[type=date]')]`;
+  const dateInputs = `[...document.querySelectorAll('[data-front] article input[type=date]')]`;
   assert.ok(await waitFor(h, `${dateInputs}.length === 2`), 'both live Weekly cards opened');
   const date = '2026-01-19';
   await h.browser.ev(`(() => {
@@ -56,12 +71,15 @@ Flag: On track
   })()`);
   const selectedWeek = `${dateInputs}.length === 2 && ${dateInputs}.every(input => input.value === ${JSON.stringify(date)})`;
   assert.ok(await waitFor(h, selectedWeek), 'the second card uses the selected week');
-  assert.ok(await waitFor(h, `[...document.querySelectorAll('.dashboard-reader .dash-workflow')]
+  assert.ok(await waitFor(h, `[...document.querySelectorAll('[data-front] article')]
     .filter(card => card.innerText.includes('Panels arrived at the workshop.')).length === 2`), 'both cards load the selected week’s source');
 
-  assert.equal(await clickExact(h, 'Open canvas', '.dashboard-heading'), 'CLICKED');
-  assert.ok(await waitFor(h, `!!document.querySelector('.canvas-view')`), 'the canvas opened');
-  assert.equal(await clickExact(h, 'View dashboard', '.canvas-view'), 'CLICKED');
+  await h.browser.ev(`document.querySelector('[data-front] button[aria-label="More"]').click()`);
+  assert.ok(await waitFor(h, `!!document.querySelector('[role=menuitem]')`), 'its menu opened');
+  await h.browser.ev(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.innerText.includes('Open as a canvas')).click()`);
+  assert.ok(await waitFor(h, `document.querySelectorAll('[data-front] .cv-board input[type=date]').length === 2`), 'the canvas draws the same cards');
+  assert.ok(await waitFor(h, `[...document.querySelectorAll('[data-front] .cv-board input[type=date]')].every((d) => d.value === ${JSON.stringify(date)})`), 'and at the same week');
+  assert.equal(await clickExact(h, 'Dashboard view', '[data-front]'), 'CLICKED');
   assert.ok(await waitFor(h, selectedWeek), 'the selected week survives the round trip');
 });
 
@@ -82,17 +100,15 @@ test('the dashboard count and action card follow a meeting linked to the project
     dashboardPanel: 'Next actions', dashboardTitle: 'Next actions', dashboardGroupTitle: 'Joinery', dashboardSource: { kind: 'project', value: project },
   }] }));
   await h.services.rescanAll();
-  await h.browser.send('Page.reload');
-  assert.ok(await waitFor(h, `!!document.querySelector('.sidebar.left')`), 'workspace opened');
-  assert.equal(await clickExact(h, 'Dashboards', '.sidebar.left'), 'CLICKED');
-  assert.equal(await clickExact(h, 'Open dashboard', 'main'), 'CLICKED');
-  const action = `document.querySelector('.dashboard-reader .dash-project-items')`;
-  const count = (n) => `[...document.querySelectorAll('.dashboard-metric')].some(e => e.innerText.includes('Open project actions') && e.querySelector('strong')?.textContent === '${n}')`;
-  assert.ok(await waitFor(h, `${action}?.innerText.includes('Order the timber') && ${count(2)}`), 'both project and meeting actions are counted');
+  await again(h);
+  await open(h, 'Joinery dashboard');
+  const action = `document.querySelector('[data-front] article[aria-label="Next actions"]')`;
+  const count = (n) => `document.querySelector('[data-front]').innerText.includes('${n} in Joinery')`;
+  assert.ok(await waitFor(h, `${action}?.innerText.includes('Order the timber') && ${count('Two open tasks')}`), 'both project and meeting actions are counted');
   const linked = await h.services.invoke('records:attention', [project]);
   const source = [...linked.mine, ...linked.waiting, ...linked.unassigned].find((row) => row.path === meeting);
   assert.ok(source?.task, 'the linked action is still owned by the meeting');
   await h.browser.ev(`window.nv.tasks.tick(${JSON.stringify(meeting)},${source.line},${JSON.stringify(source.task)},true)`);
   await h.browser.ev(`window.__nvVaultChanged([${JSON.stringify(meeting)}])`);
-  assert.ok(await waitFor(h, `${count(1)} && !${action}?.innerText.includes('Order the timber')`), 'both dashboard surfaces react to the same completed meeting action');
+  assert.ok(await waitFor(h, `${count('One open task')} && !${action}?.innerText.includes('Order the timber')`), 'both dashboard surfaces react to the same completed meeting action');
 });

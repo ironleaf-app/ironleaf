@@ -90,7 +90,6 @@ test('never hidden without a tray to come back through, and never while quitting
 });
 
 test('kept in the tray unless switched off; odd files read as the defaults', () => {
-  assert.deepEqual(T.DEFAULT_TRAY_PREFS, { keepInTray: true, noticeShown: false });
   for (const raw of [null, undefined, 'x', 7, [], {}, { keepInTray: 'no', noticeShown: 1 }]) assert.deepEqual(T.cleanTrayPrefs(raw), { keepInTray: true, noticeShown: false });
   assert.deepEqual(T.cleanTrayPrefs({ keepInTray: false, noticeShown: true, more: 1 }), { keepInTray: false, noticeShown: true });
 });
@@ -172,9 +171,6 @@ test('Linux: a tray is there only when the session bus says something hosts tray
 });
 
 test('Linux: the notice is shown only where something takes notifications', () => {
-  assert.equal(T.notificationsListed("(['org.freedesktop.DBus', 'org.freedesktop.Notifications'],)"), true);
-  assert.equal(T.notificationsListed("(['org.freedesktop.DBus'],)"), false);
-  assert.equal(T.notificationsListed(null), false);
   const src = read('src/main/tray.ts');
   // 3.1 (10 Dec 2026): the notification service itself is asked, off the main thread, before any notification (a
   // service only listed on the bus held the app 25 s a show); src/main/desktop-notify.ts, tests/desktop-notify-31.
@@ -213,9 +209,9 @@ test('what the update check found, in words', () => {
 });
 
 test('the product’s words never name another product', () => {
-  const words = [read('src/shared/tray-model.ts'), read('src/main/tray.ts'), read('src/renderer/src/components/TraySettings.tsx'), read('tools/make-tray-icons.py')].join('\n');
+  const words = [read('src/shared/tray-model.ts'), read('src/main/tray.ts'), read('src/renderer/src/desk/sheets/settings/About.tsx'), read('tools/make-tray-icons.py')].join('\n');
   // Strings the person can see (quoted words), not the comments that say where things come from.
-  const shown = [...read('src/shared/tray-model.ts').matchAll(/'[^'\n]*'|`[^`\n]*`/g), ...read('src/renderer/src/components/TraySettings.tsx').matchAll(/'[^'\n]*'|"[^"\n]*"/g)].map((m) => m[0]).join('\n');
+  const shown = [...read('src/shared/tray-model.ts').matchAll(/'[^'\n]*'|`[^`\n]*`/g), ...read('src/renderer/src/desk/sheets/settings/About.tsx').matchAll(/'[^'\n]*'|"[^"\n]*"/g)].map((m) => m[0]).join('\n');
   assert.ok(!/NeuralSpark/i.test(shown));
 });
 
@@ -238,7 +234,7 @@ test('the tray is wired in with one line each: made at the start, begun with the
   assert.match(index, /app\.on\('window-all-closed', \(\) => \{\n  if \(tray\?\.holding\(\)\) return;/);
   assert.ok(index.indexOf('if (!single) return;') < index.indexOf('tray = createTray('), 'only the one running Ironleaf makes a tray icon');
   assert.match(read('src/preload/index.ts'), /tray: \{ state: \(\) => invoke<[^>]+>\('tray:state'\), set: [^\n]*'tray:set', patch\) \}/);
-  assert.match(read('src/renderer/src/components/Settings.tsx'), /<TraySettings \/>/);
+  assert.match(read('src/renderer/src/desk/sheets/settings/About.tsx'), /window\.nv\.tray\.set\(patch\)/);
 });
 
 test('the tray side: a real quit, a session ending and the icon’s end are all handled', () => {

@@ -36,8 +36,6 @@ export const UPDATE_ORIGIN = 'https://ironleaf.kaitiaki-it.com';
 export const LEGACY_UPDATE_ORIGIN = 'https://neuralvault.kaitiaki-it.com';
 /** The sites read for latest.json, in order. */
 export const UPDATE_ORIGINS = [UPDATE_ORIGIN, LEGACY_UPDATE_ORIGIN] as const;
-export const LATEST_URL = `${UPDATE_ORIGIN}/download/latest.json`;
-export const DOWNLOAD_PAGE = `${UPDATE_ORIGIN}/download/`;
 const PAID_UPDATE_PATH = '/api/v1/updates';
 /** Official release files: the GitHub release of each version (<GITHUB_RELEASES>/v<version>/<file>). */
 export const GITHUB_RELEASES = 'https://github.com/ironleaf-app/ironleaf/releases/download';

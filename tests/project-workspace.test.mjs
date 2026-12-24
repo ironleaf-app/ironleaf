@@ -277,38 +277,8 @@ test('charts count by a field, add up numbers, and draw a number over time', () 
 test('sections are made from what the project holds, and the person’s choices win', () => {
   const input = gardenInput();
   const recs = R.projectRecords(input);
-  // "Today" is the fixture's day, so the overdue count never moves with the calendar (31 Oct 2026: a due date of
-  // 30 Oct turned overdue at midnight and the count went to 2).
-  const sections = W.resolveWorkspace(recs, input.project, null, {}, TODAY);
-  const ids = sections.filter((s) => !s.hidden).map((s) => s.id);
-  assert.deepEqual(ids, ['overview', 'plan', 'actions', 'meetings', 'risks', 'people', 'files', 'updates', 'notes', 'ask']);
-  const plan = sections.find((s) => s.id === 'plan');
-  assert.deepEqual(plan.views.map((v) => [v.title, v.layout]), [['Workstreams', 'gallery'], ['Milestones', 'timeline']]);
-  assert.equal(sections.find((s) => s.id === 'actions').alert, 1, 'one overdue action flagged in the outline');
-  assert.equal(sections.find((s) => s.id === 'actions').count, 3);
-  assert.equal(sections.find((s) => s.id === 'files').views[0].groupBy, 'purpose');
   // A plain project with only actions: meetings, people, risks wait hidden until wanted.
   const bare = P.parseProject('---\ntype: project\n---\n# Shed\n\n## What’s next\n\n- [ ] Paint it\n');
-  const bareSections = W.resolveWorkspace(R.projectRecords({ path: 'Shed.md', project: bare, today: TODAY }), bare, null);
-  assert.deepEqual(bareSections.filter((s) => !s.hidden).map((s) => s.id), ['overview', 'actions', 'files', 'notes', 'ask']);
-  // A new project of a kind shows its kind's sections, empty ones saying what they are for.
-  const fresh = W.resolveWorkspace([], bare, W.emptyWorkspace('Shed.md', 'site'));
-  assert.deepEqual(fresh.filter((s) => !s.hidden).map((s) => s.id).slice(0, 4), ['overview', 'plan', 'actions', 'people']);
-  assert.ok(fresh.find((s) => s.id === 'plan').empty);
-  // The person's order, pin, hidden, rename and own section; written and read back.
-  let file = W.emptyWorkspace(input.path);
-  file = W.moveSection(file, sections, 'files', 'plan');
-  file = W.pinSection(file, 'risks', true);
-  file = W.hideSection(file, sections, 'updates', true);
-  file = W.renameSection(file, 'actions', 'To do');
-  const made = W.addCustomSection(file, 'Overdue by owner', { ...V.defaultRecordView(['action'], 'table'), filters: [{ field: 'due_group', op: 'is', value: 'Overdue' }] });
-  file = made.file;
-  const again = W.readWorkspace(W.writeWorkspace(file), input.path);
-  assert.deepEqual(again, file);
-  const mine = W.resolveWorkspace(recs, input.project, again).filter((s) => !s.hidden);
-  assert.deepEqual(mine.map((s) => s.id).slice(0, 4), ['risks', 'overview', 'files', 'plan']);
-  assert.equal(mine.find((s) => s.id === 'actions').title, 'To do');
-  assert.ok(mine.some((s) => s.id === made.id && s.custom));
   assert.equal(W.workspaceFileOf('Projects/Hillside/Hillside.md'), '.neuralvault/workspaces/Projects » Hillside » Hillside.json');
   // A hand-broken file opens as a fresh workspace, not an error.
   assert.deepEqual(W.readWorkspace('{nope', 'X.md'), W.emptyWorkspace('X.md'));
@@ -376,14 +346,6 @@ test('dragging a record somewhere does what it means there, and nothing where it
   assert.equal(W.dropPlan(empty, van2, { record: day2 }, TODAY).edits[0].body, '### Before\n\n- [ ] Order the signs\n\n### On the day\n- [ ] Book the van', 'onto an empty phase: under its heading');
 });
 
-test('a new record from a section is one line added where that kind lives', () => {
-  const input = gardenInput();
-  assert.deepEqual(W.addRecordEdit(input.project, 'action', '  Buy seedlings '), { kind: 'add', list: 'next', item: { what: 'Buy seedlings' } });
-  assert.deepEqual(W.addRecordEdit(input.project, 'milestone', 'Harvest', TODAY), { kind: 'add', list: 'dates', item: { what: 'Harvest', when: '2026-10-24' } });
-  assert.deepEqual(W.addRecordEdit(input.project, 'risk', 'Frost', TODAY), { kind: 'add', list: 'risks', item: { what: 'Frost', status: 'Open' } });
-  assert.equal(W.addRecordEdit(input.project, 'meeting', 'x'), null);
-});
-
 test('vault-wide records gather every project’s, and people once each across projects', () => {
   const a = gardenInput();
   const b = { path: 'Projects/Bakery/Bakery.md', project: P.parseProject('---\ntype: project\n---\n# Bakery\n\n## People\n\n- **Ana Ruiz** — Baker\n\n## What’s next\n\n- [ ] Order flour — Ana Ruiz\n'), notes: [], today: TODAY };
@@ -422,20 +384,4 @@ test('a table numbered in its first column is named by the next, and other table
   assert.equal(today[0].fields.why, 'Card expired');
   assert.equal(today[0].fields.what, undefined);
   assert.equal(W.recordEdit(p, today[0], 'title', 'Call the bank today').body.split('\n')[2], '| 1 | Call the bank today | Card expired |');
-  const sections = W.resolveWorkspace(recs, p, null);
-  const view = sections.find((s) => s.id === 'table:Today').views[0];
-  const run = V.runRecordView(recs, view, TODAY);
-  assert.deepEqual([run.rows.length, run.hidden], [2, 0]);
-});
-
-test('a tracker charts the measure it has a start or target for', () => {
-  const log1 = L.parseLog('---\ntype: log\nfields: [Pain]\n---\n## 2026-10-20\n- Pain: 2\n\n## 2026-10-21\n- Pain: 3\n', TODAY);
-  log1.path = 'a.md';
-  const log2 = L.parseLog('---\ntype: log\nfields: [Weight]\n---\n## 2026-10-21\n- Weight: 101\n', TODAY);
-  log2.path = 'b.md';
-  const p = P.parseProject('---\ntype: project\nlayout: fitness\n---\n# Fit\n');
-  const recs = R.projectRecords({ path: 'F.md', project: p, logs: [log1, log2], today: TODAY });
-  const log = W.resolveWorkspace(recs, p, null, { start_weight: 104 }).find((s) => s.id === 'log');
-  assert.equal(log.views[0].chart.measure, 'weight');
-  assert.equal(W.resolveWorkspace(recs, p, null).find((s) => s.id === 'log').views[0].chart.measure, 'pain');
 });

@@ -82,6 +82,15 @@ const docOf = (path: string): Doc | undefined => {
   }
   return undefined;
 };
+/** Whether a note open at one path is the one now at another: it was renamed or moved, and nothing else was opened there. */
+export const isMovedTo = (from: string, to: string): boolean => from !== to && !open.has(from) && docOf(from)?.path === to;
+/** Moves this window is making now, by the name being left. Until one ends, what is typed waits to be saved under the
+ *  new name, and the old name's file is not taken for gone. */
+const moves = new Map<string, Promise<void>>();
+const moveOf = (path: string): Promise<void> | undefined => {
+  for (const [from, ends] of moves) if (path === from || path.startsWith(`${from}/`)) return ends;
+  return undefined;
+};
 const saveListeners = new Set<() => void>();
 const textListeners = new Set<TextListener>();
 // The notice last handed out for each document (docs.notice): one object while it stands.
@@ -300,7 +309,8 @@ export const docs = {
     // since another waiter may have started the next one meanwhile. Before, two waiters both went on after one wait
     // and wrote the same words twice on the same base: the second came back a conflict (an identical copy beside the
     // note) and every later save stopped behind the banner. Nothing below awaits before `doc.saving` is set again.
-    while (doc.saving) await doc.saving;
+    // The same for a move under way: the save waits for the name it will have.
+    for (let busy = doc.saving ?? moveOf(doc.path); busy; busy = doc.saving ?? moveOf(doc.path)) await busy;
     // Let go meanwhile (another vault, a delete): nothing to save here any more.
     if (open.get(doc.path) !== doc) return null;
     // A conflict or a missing file waits for the person's choice (their words are already kept); never auto-saved over.
@@ -427,11 +437,32 @@ export const docs = {
     return !!doc && (doc.text !== doc.disk || doc.error !== undefined || doc.conflict !== undefined || doc.missing === true);
   },
 
+  /** Whether a page stays though its file is not in the list just read: it has words only the window holds, or it is
+   *  being given another name. */
+  holds(path: string): boolean {
+    return !!moveOf(path) || this.hasUnsaved(path);
+  },
+
+  /** Moves a file (or a folder) with nothing saved to the old name meanwhile. The work ends by calling `renamed`. */
+  async moving<T>(from: string, work: () => Promise<T>): Promise<T> {
+    const job = work();
+    const ends = job.then(
+      () => undefined,
+      () => undefined,
+    );
+    moves.set(from, ends);
+    try {
+      return await job;
+    } finally {
+      if (moves.get(from) === ends) moves.delete(from);
+    }
+  },
+
   /** Open files with words only the window holds whose file is gone from the list the window just read. */
   stranded(known: Set<string>): string[] {
     const out: string[] = [];
     for (const [path, doc] of open) {
-      if (!known.has(path) && (doc.text !== doc.disk || doc.error !== undefined) && doc.conflict === undefined && !doc.missing) out.push(path);
+      if (!known.has(path) && !moveOf(path) && (doc.text !== doc.disk || doc.error !== undefined) && doc.conflict === undefined && !doc.missing) out.push(path);
     }
     return out;
   },

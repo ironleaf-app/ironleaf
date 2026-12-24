@@ -1,26 +1,19 @@
-// The chat's list of what the assistant did, kept short (18 Oct 2026: the list ran to 40 lines, 32 of them "Looked at
-// the cells of Cafe_Opening_Checklist_MASTER.xlsx …" and "…WexleySt.xlsx …" one after the other). A step about the same
-// thing as one just before it (the same file looked at again, the same words) is counted on that line instead: "Looked
-// at the cells of Cafe_Opening_Checklist_MASTER.xlsx · 12 times". The main side (src/main/ai.ts) and the window
-// (src/renderer/src/state/chat.ts) add steps the same way, so the live list and the finished one read alike.
+// What the assistant did on the way to an answer, kept short: the same thing done again counts on the line it already
+// has, and a finished answer's steps read as one sentence. The main side and the window add steps the same way, so the
+// live list and the finished one say the same.
 
 import type { ChatStep } from './types';
 
-/** How far back a step looks for the same thing (steps of other kinds and the model's words in between are passed over). */
+/** How far back a step looks for the same thing. */
 const LOOK_BACK = 12;
 
 /** What a step is about: its own key when the tool gave one, else its kind and words. */
 export function stepKey(s: ChatStep): string {
-  if (s.packAction) return JSON.stringify(s.packAction);
-  return s.about ? `${s.kind}|${s.about}` : `${s.kind}|${s.words}`;
+  return `${s.kind}|${s.about || s.words}`;
 }
 
-/**
- * The list with one step added. A step about the same thing as one among the last few of its kind (only the model's
- * words or other things looked at in between: reading two workbooks by turns counts each once) adds to that line's count
- * and moves it to the end (the newest step is last, as the list shows it while it works). The model's own words
- * ("say") are never merged.
- */
+/** The list with one step added. A step about the same thing as a recent one adds to that one's count and moves it to
+ *  the end; the assistant's own words are never merged, and nothing is merged across a change it made. */
 export function addStep(list: ChatStep[], step: ChatStep): ChatStep[] {
   if (step.kind === 'say') return step.words ? [...list, step] : list;
   const key = stepKey(step);
@@ -28,59 +21,47 @@ export function addStep(list: ChatStep[], step: ChatStep): ChatStep[] {
     const s = list[i];
     if (s.kind === 'say') continue;
     seen++;
-    if (stepKey(s) === key) {
-      const merged: ChatStep = { ...step, times: (s.times ?? 1) + (step.times ?? 1) };
-      return [...list.slice(0, i), ...list.slice(i + 1), merged];
-    }
-    // A write (or a move) is progress: nothing before it merges with what comes after.
+    if (stepKey(s) === key) return [...list.slice(0, i), ...list.slice(i + 1), { ...step, times: (s.times ?? 1) + (step.times ?? 1) }];
     if (s.kind === 'write' || s.kind === 'move') break;
   }
   return [...list, step];
 }
 
-/** The words a step shows: with how many times it was done when more than once. */
-export function stepWords(s: ChatStep): string {
-  return s.times && s.times > 1 ? `${s.words} · ${s.times} times` : s.words;
-}
+const often = (n: number) => (n === 2 ? 'twice' : `${n} times`);
 
-/** How a folded line counts each kind ("2 searches · 2 reads"). Only reads get a verb; the rest count plainly. */
-const FOLD_NOUN: Record<string, [string, string]> = { search: ['search', 'searches'], read: ['read', 'reads'], list: ['list', 'lists'], write: ['change', 'changes'], move: ['move', 'moves'], pc: ['folder', 'folders'], error: ['error', 'errors'] };
-const FOLD_ORDER = ['search', 'read', 'list', 'write', 'move', 'pc', 'error'];
+/** The words a step shows, with how many times when more than once. */
+export const stepWords = (s: ChatStep): string => (s.times && s.times > 1 ? `${s.words}, ${often(s.times)}` : s.words);
 
-/**
- * The finished list folded to one line (5 Nov 2026, v8-vault-assistant: it folded to a bare "4 steps", hiding the
- * "knows your notes" evidence one click away). Three or fewer read as one line of their words; more fold to their
- * kinds ("Read 3 notes", "2 searches · 2 reads"); long jobs keep the count beside the kinds. The model's thinking
- * aloud never counts: it shows live only.
- */
+const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+const DID: [ChatStep['kind'], (n: number) => string][] = [
+  ['search', (n) => (n === 1 ? 'searched once' : `searched ${often(n)}`)],
+  ['read', (n) => `read ${many(n, 'note')}`],
+  ['list', (n) => `looked through ${many(n, 'list')}`],
+  ['pc', (n) => `looked in ${many(n, 'folder')} on this PC`],
+  ['write', (n) => `made ${many(n, 'change')}`],
+  ['move', (n) => `moved ${many(n, 'note')}`],
+  ['error', (n) => `${many(n, 'thing')} didn’t work`],
+];
+const joined = (parts: string[]) => (parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
+const sentence = (s: string) => s.charAt(0).toLocaleUpperCase('en-AU') + s.slice(1);
+
+/** A finished answer's steps in one line: their own words when there are one or two, what they came to when there are
+ *  more ("Searched twice, read 3 notes and made 1 change"). Thinking aloud isn't counted. */
 export function foldSteps(steps: ChatStep[]): string {
-  const shown = steps.filter((s) => s.kind !== 'say');
-  if (!shown.length) return '';
-  if (shown.length <= 3) return shown.map(stepWords).join(' · ');
-  const n = (kind: string) => shown.filter((s) => s.kind === kind).reduce((t, s) => t + (s.times ?? 1), 0);
-  const total = shown.reduce((t, s) => t + (s.times ?? 1), 0);
-  const kinds = FOLD_ORDER.filter((k) => n(k) > 0);
-  if (kinds.length === 1 && kinds[0] === 'read') return `Read ${n('read')} ${n('read') === 1 ? 'note' : 'notes'}`;
-  const parts = kinds.map((k) => {
-    const c = n(k);
-    const [one, many] = FOLD_NOUN[k] ?? ['step', 'steps'];
-    return `${c} ${c === 1 ? one : many}`;
-  });
-  return total > 6 ? `${total} steps · ${parts.join(' · ')}` : parts.join(' · ');
+  const did = steps.filter((s) => s.kind !== 'say');
+  if (did.length <= 2) return did.map((s, i) => (i ? `then ${stepWords(s).charAt(0).toLocaleLowerCase('en-AU')}${stepWords(s).slice(1)}` : stepWords(s))).join(', ');
+  const count = (kind: ChatStep['kind']) => did.reduce((n, s) => (s.kind === kind ? n + (s.times ?? 1) : n), 0);
+  return sentence(joined(DID.flatMap(([kind, say]) => (count(kind) ? [say(count(kind))] : []))));
 }
 
-/**
- * A move in titles (5 Nov 2026, v8-vault-assistant: steps printed raw full paths, three wrapped lines of them).
- * "Moved Supplier quote harbour to Harbourline Cart Fix · Notes": the note by its title, its new folder by its tail
- * (the top folder is the person's own shelf, never said). Staying in its folder is a rename, not a move.
- */
+/** A move in titles: the note by its name, and the folder it went to. Staying in its folder is a new name. */
 export function moveWords(from: string, to: string): string {
-  const title = (p: string) => String(p).split('/').pop()!.replace(/\.md$/i, '');
-  const dir = (p: string) => (String(p).includes('/') ? String(p).slice(0, String(p).lastIndexOf('/')) : '');
-  const fromTitle = title(from);
-  const toTitle = title(to);
-  if (dir(from) === dir(to)) return `Renamed ${fromTitle} to ${toTitle}`;
-  const tail = dir(to).split('/').filter(Boolean);
-  if (!tail.length) return `Moved ${fromTitle} to the top of your notes`;
-  return `Moved ${fromTitle} to ${tail.slice(1).join(' · ') || tail[0]}`;
+  const title = (p: string) => p.split('/').pop()!.replace(/\.md$/i, '');
+  const dir = (p: string) => p.split('/').slice(0, -1);
+  if (dir(from).join('/') === dir(to).join('/')) return `Renamed ${title(from)} to ${title(to)}`;
+  const folder = dir(to);
+  if (!folder.length) return `Moved ${title(from)} to the top of your notes`;
+  // A project is known by its name, not by the folder all projects are in.
+  if (folder.length > 1 && folder[0] === 'Projects') folder.shift();
+  return `Moved ${title(from)} to ${folder.slice(-2).join(' / ')}`;
 }

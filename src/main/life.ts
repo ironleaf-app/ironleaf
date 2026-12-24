@@ -4,7 +4,6 @@
 // in (src/main/app.ts hands them over): notes written and indexed as every change is, things moved with the app's own
 // move so every link is brought up to date, projects changed through the project page's own edit.
 
-import { ASSISTANT_FOLDER, isAssistantLine } from '../shared/assistant-work';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,18 +20,19 @@ import { isProjectProps, parseProject, safeName, type ProjectEdit } from '../sha
 import { connectedTo, isOpen, type PersonItems, type RecordModel, type RecordPeek, type VaultRecord } from '../shared/records';
 import { relinkPropsInText } from '../shared/relation-links';
 import { removeTag, renameTag, tagUses, type TagUse } from '../shared/tags';
-import { DOCS_FOLDER, isDocNote, newDocText } from '../shared/doc-file';
+import { DOCS_FOLDER, newDocText } from '../shared/doc-file';
 import { docFactsToMore, NO_FACTS, sameDocument } from '../shared/doc-versions';
 import { attachmentName, readEmailFile, senderAddress, type EmailDoc } from '../shared/email-file';
 import { meetingDay } from '../shared/hub';
 import { isMeetingNote } from '../shared/meetings';
 import { emailAttachmentsFor, emailFileStem, emailNoteText, fieldsOf, findEmailById, isEmailProps, matchPersonByAddress, strangerName, strangerOrg, type EmailFields } from '../shared/email-note';
 import { dueWords, isoOf } from '../shared/finance';
-import { buildFileUser, cleanFilingTitle, filedLineWords, INBOX_FILE_SYSTEM, isFinishedTarget, isPrivateTarget, isUntitledNoteTitle, parseFileProposals, reminderLineFor, splitSureUnsure, trimFileVault, type FileProposal, type FileVault } from '../shared/inbox-file';
+import { cleanFilingTitle, isFinishedTarget, isPrivateTarget, isUntitledNoteTitle, reminderLineFor } from '../shared/inbox-file';
 import { appendReminderLine, REMINDER_HOME } from '../shared/reminders';
 import { isPrivatePath } from '../shared/private';
 import { isFinished } from '../shared/finished';
 import type { NoteMeta } from '../shared/types';
+import type { Job, Source } from './ai/jobs';
 import type { VaultIndex } from './indexer';
 import { foldState, planAreaFold, runAreaFold, undoAreaFold, type FoldWork } from './area-fold';
 import { readTypesFile } from './note-types';
@@ -70,9 +70,8 @@ export interface LifeDeps {
   /** An item filed into one of those records (a line added to it; a file kept with `keepWith`), or null when the module
    *  isn't one of them. */
   fileToModuleRecord?(item: InboxItem, target: FilingTarget): Promise<{ words: string; paths: string[]; keepWith?: string } | null>;
-  /** The connected model, asked for JSON (null when none is set up); and whether the assistant may read a note. */
-  askJson?(system: string, user: string): Promise<{ reply: unknown; error?: string }>;
-  assistantMay?(rel: string): boolean;
+  /** The one door for jobs (src/main/ai/jobs.ts): what the organiser can't place is read by the connected model. */
+  job?: Job;
   /** Where full backups go (the app's own data folder; a vault-local fallback when missing, like the tidy-ups). */
   dataDir?: string;
   device?: { id: string; name: string };
@@ -425,40 +424,39 @@ export function registerLife(d: LifeDeps): LifeApi {
   }
 
   /** What the things the vault itself can't place are about (26 Oct 2026): the connected model reads each one's name and
-   *  opening lines (only notes the assistant may read; the rest by name) beside every area's own words, and says the area
-   *  it belongs in and why, or none. Nothing is moved by this: the preview shows the reason, and the person moves it. */
+   *  opening lines (one closed to it isn't named either) beside every area's own words, and says the area it belongs in
+   *  and why, or none. Nothing is moved by this: the preview shows the reason, and the person moves it. */
   async function readUnsure(plan: MigrationPlan, areas: Area[]): Promise<Map<string, { area: string; why: string }> | null> {
-    if (!d.askJson) return null;
+    if (!d.job) return null;
     const unsure = plan.units.filter((u) => u.sure !== 'sure').slice(0, 80);
     if (!unsure.length) return null;
     const v = d.vault();
-    const items: { path: string; kind: string; name: string; text?: string }[] = [];
-    for (const u of unsure) {
-      const file = u.folder ? (index.allMeta().find((m) => m.path.startsWith(`${u.path}/`) && isProjectProps(m.props))?.path ?? '') : u.path;
-      let text = '';
-      if (file && /\.md$/i.test(file) && (d.assistantMay?.(file) ?? false)) {
-        try {
-          text = (await v.read(file)).replace(/^---[\s\S]*?\n---\s*/, '').replace(/\s+/g, ' ').slice(0, 420);
-        } catch {}
-      }
-      items.push({ path: u.path, kind: u.kind, name: u.title, ...(text ? { text } : {}) });
+    const sources: Source[] = [];
+    for (const [i, u] of unsure.entries()) {
+      // A folder is read by its project's note, and is as closed as the folder itself when it has none.
+      const file = u.folder ? (index.allMeta().find((m) => m.path.startsWith(`${u.path}/`) && isProjectProps(m.props))?.path ?? u.path) : u.path;
+      const text = /\.md$/i.test(file) ? (await v.read(file).catch(() => '')).replace(/^---[\s\S]*?\n---\s*/, '').replace(/\s+/g, ' ').slice(0, 420) : '';
+      sources.push({ path: file, id: `i${i + 1}`, title: u.path, words: [`${u.title} (${u.kind})`, text].filter(Boolean).join('\n') });
     }
     const live = areas.filter((a) => !a.quiet);
-    const system = [
-      'You place the things in a person’s notes into their areas of life. Each area has its name and what it holds, in the person’s own words.',
-      'For each item choose the ONE area it is about, judged by what it is (a home server or game server is the home and its devices; a job’s projects, sites and colleagues are work; their own company is business), or null when it is unclear.',
-      'Reply with JSON only: {"items":[{"path":"…","area":"<area id or null>","why":"<at most 8 plain words>"}]}.',
-    ].join(' ');
-    const user = JSON.stringify({ areas: live.map((a) => ({ id: a.id, name: a.name, holds: a.about })), items });
-    const r = await d.askJson(system, user);
-    if (r.error || !r.reply || typeof r.reply !== 'object') return null;
-    const list = (r.reply as { items?: unknown }).items;
-    if (!Array.isArray(list)) return null;
+    const { reply } = await d.job({
+      kind: 'areas',
+      sources,
+      system: [
+        'You place the things in a person’s notes into their areas of life. Each area has its name and what it holds, in the person’s own words.',
+        'Each item is a block with its id: where it is, its name, what kind of thing it is and its opening words. For each item choose the ONE area it is about, judged by what it is (a home server or game server is the home and its devices; a job’s projects, sites and colleagues are work; their own company is business), or null when it is unclear.',
+        'Reply with JSON only: {"items":[{"id":"i1","area":"<area id or null>","why":"<at most 8 plain words>"}]}.',
+      ].join(' '),
+      user: (given) => [given.fence(live.map((a) => `${a.id}: ${a.name}. ${a.about}`.trim()).join('\n'), { from: 'The person’s areas of life', kind: 'file' }), given.all, 'Place each item.'].join('\n\n'),
+      shape: (r) => ((r as { items?: unknown } | null)?.items instanceof Array ? (r as { items: { id?: unknown; area?: unknown; why?: unknown }[] }).items : null),
+      timeoutMs: 120_000,
+      maxTokens: 5000,
+    });
     const out = new Map<string, { area: string; why: string }>();
-    for (const x of list as { path?: unknown; area?: unknown; why?: unknown }[]) {
-      const path = String(x?.path ?? ''), area = String(x?.area ?? '');
-      if (!unsure.some((u) => u.path === path) || !live.some((a) => a.id === area)) continue;
-      out.set(path, { area, why: `Read as ${String(x?.why ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || `about ${live.find((a) => a.id === area)!.name}`}` });
+    for (const x of reply ?? []) {
+      const u = unsure[Number(/^i(\d+)$/.exec(String(x?.id ?? ''))?.[1]) - 1];
+      const area = live.find((a) => a.id === x?.area);
+      if (u && area) out.set(u.path, { area: area.id, why: `Read as ${String(x.why ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || `about ${area.name}`}` });
     }
     return out;
   }
@@ -970,11 +968,11 @@ export function registerLife(d: LifeDeps): LifeApi {
 
   // ── The Inbox ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  async function inboxItems(): Promise<InboxItem[]> {
+  async function inboxItems(shared = false): Promise<InboxItem[]> {
     const v = d.vault();
     const out: InboxItem[] = [];
     if (await v.exists(INBOX_NOTE)) out.push(...inboxLines(await v.read(INBOX_NOTE)));
-    const { files } = await v.listAll();
+    const { files } = await v.listAll(shared);
     for (const f of files) {
       // An email's attachments sit under Inbox/Attachments (t243): beside their email, never items of their own.
       if (!f.rel.toLowerCase().startsWith(`${INBOX_FOLDER.toLowerCase()}/`) || /^inbox\/done\//i.test(f.rel) || /^inbox\/attachments\//i.test(f.rel)) continue;
@@ -999,9 +997,7 @@ export function registerLife(d: LifeDeps): LifeApi {
       .map((m) => {
         const p = parseProject(index.content(m.path) ?? '', m.path);
         const folder = String(m.props?.folder ?? '').replace(/\\/g, '/').split('/').filter(Boolean).pop();
-        // A line on each project for the model (Nov 2026 filing): the summary's first line, else nothing.
-        const about = p.summary.split('\n').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean)[0]?.slice(0, 140) ?? '';
-        return { path: m.path, name: m.label || p.name || m.title, ...(folder ? { folderName: folder } : {}), people: [p.owner, ...p.people.map((x) => x.name)].filter((x): x is string => !!x), tags: m.tags, status: p.status, modified: m.mtime, about, area: areaOf(m, areas, pl)?.id };
+        return { path: m.path, name: m.label || p.name || m.title, ...(folder ? { folderName: folder } : {}), people: [p.owner, ...p.people.map((x) => x.name)].filter((x): x is string => !!x), tags: m.tags, status: p.status, modified: m.mtime, area: areaOf(m, areas, pl)?.id };
       });
     const model = d.records();
     const people = [...model.records.values()].filter((r) => (r.type === 'person' || r.type === 'org') && r.page).map((r) => ({ name: r.title, path: r.path, names: r.names ?? [], area: areaOf({ path: r.path, props: index.get(r.path)?.props }, areas, pl)?.id }));
@@ -1013,15 +1009,15 @@ export function registerLife(d: LifeDeps): LifeApi {
       return text !== undefined && text !== null && isEmptyNote(text);
     };
     // Never a home, from every door (Nov 2026 filing): a note still named Untitled, one with no words,
-    // or a day's own note (the daily folder was already left out; the other two fell through to the model).
+    // or a day's own note.
     const notes = metas
       .filter((m) => !known.has(m.path) && !/^inbox(\/|\.md$)/i.test(m.path) && !/^private notes\//i.test(m.path) && !(pl.templatesFolder && m.path.toLowerCase().startsWith(`${pl.templatesFolder.toLowerCase()}/`)) && !(pl.dailyFolder && m.path.toLowerCase().startsWith(`${pl.dailyFolder.toLowerCase()}/`)) && !isUntitledNoteTitle(m.title) && !noWords(m.path))
-      .map((m) => ({ title: m.title, path: m.path, area: areaOf(m, areas, pl)?.id, mtime: m.mtime, doc: isDocNote(m.path, m.props) }));
+      .map((m) => ({ title: m.title, path: m.path, area: areaOf(m, areas, pl)?.id }));
     return { config, areas, projects, people, notes, resolve: (t: string) => index.resolveAny(t, INBOX_NOTE) };
   }
 
   handle('inbox:list', async () => {
-    const items = await inboxItems();
+    const items = await inboxItems(true);
     const ctx = await filingContext();
     const suggestions: Record<string, InboxSuggestion[]> = {};
     for (const it of items) suggestions[it.id] = suggestFiling(it, { projects: ctx.projects, people: ctx.people, notes: ctx.notes, areas: ctx.areas.map((a) => ({ id: a.id, name: a.name })), resolve: ctx.resolve });
@@ -1106,69 +1102,12 @@ export function registerLife(d: LifeDeps): LifeApi {
     return { items, suggestions };
   });
 
-  /** The vault as the filing model sees it: projects with a line on each, people, docs and areas
-   *  (private, Untitled, empty and daily notes left out; long lists trimmed to docs first, then newest). */
-  function fileVaultOf(ctx: Awaited<ReturnType<typeof filingContext>>): FileVault {
-    return trimFileVault({
-      projects: ctx.projects.map((p) => ({ path: p.path, name: p.name, status: p.status, modified: p.modified, ...(p.about ? { about: p.about } : {}) })),
-      people: ctx.people.map((p) => ({ name: p.name, path: p.path })),
-      notes: ctx.notes.filter((n) => !n.path.startsWith(`${ASSISTANT_FOLDER}/`)).map((n) => ({ title: n.title, path: n.path, ...(n.doc ? { doc: true as const } : {}), modified: n.mtime })),
-      areas: ctx.areas.map((a) => ({ id: a.id, name: a.name })),
-    });
-  }
-
-  /** What the filer has already seen (5 Nov 2026, update walk; Nov 2026 break: the same guard, one
-   *  list now): only captures that arrive after the filer's first run file themselves; what was already
-   *  waiting stays for the person, with model homes on their buttons but filed nowhere. The first run
-   *  marks, never files. Kept beside the auto journals, where 10.1.2 never looks. */
+  /** What filing did, for its Undo, beside the vault's other journals. */
   const AUTO_DIR = '.neuralvault/journal';
-  const SEEN_FILE = `${AUTO_DIR}/inbox-auto-seen.json`;
-  async function loadAutoSeen(): Promise<{ seen: Set<string>; firstRun: boolean }> {
-    try {
-      const parsed = JSON.parse(await fsp.readFile(abs(SEEN_FILE), 'utf8')) as { ids?: unknown };
-      if (Array.isArray(parsed?.ids)) return { seen: new Set(parsed.ids.filter((x): x is string => typeof x === 'string')), firstRun: false };
-    } catch { /* missing or unreadable: the first run */
-    }
-    return { seen: new Set<string>(), firstRun: true };
-  }
-  async function markAutoSeen(items: InboxItem[], seen: Set<string>): Promise<void> {
-    const next = [...seen, ...items.map((i) => i.id).filter((id) => !seen.has(id))].slice(-1000);
-    await fsp.mkdir(path.dirname(abs(SEEN_FILE)), { recursive: true }).catch(() => undefined);
-    await fsp.writeFile(abs(SEEN_FILE), `${JSON.stringify({ ids: next })}\n`).catch(() => undefined);
-  }
 
-  /** The model's proposed homes for what's waiting, asked once for the whole batch (never per keystroke),
-   *  on the helper route (d.askJson). Null with no model, or when the assistant may not read the Inbox
-   *  (Nov 2026 break: every other model read honours the level; filing is no exception): the page works
-   *  from simple matching instead. `order` leads the batch with what matters first (the filer leads with
-   *  what it has not seen). `asked` names what was sent, so only proposed captures count as seen. `ms`
-   *  says how long the ask took, so a slow batch shows itself. */
-  async function proposeHomes(order?: (a: InboxItem, b: InboxItem) => number): Promise<{ items: InboxItem[]; proposals: Record<string, FileProposal[]>; model: boolean; asked: string[]; ms: number }> {
-    // A task an assistant brought in (src/shared/assistant-work.ts) waits for the person: never filed by itself, and
-    // its words, which can be work-confidential, never sent to a model.
-    const items = (await inboxItems()).filter((i) => i.kind === 'line' && !isAssistantLine(i.text));
-    const empty: Record<string, FileProposal[]> = {};
-    for (const i of items) empty[i.id] = [];
-    if (!d.askJson) return { items, proposals: empty, model: false, asked: [], ms: 0 };
-    if (d.assistantMay && !d.assistantMay(INBOX_NOTE)) return { items, proposals: empty, model: false, asked: [], ms: 0 };
-    if (!items.length) {
-      const { seen } = await loadAutoSeen();
-      await markAutoSeen([], seen);
-      return { items, proposals: empty, model: false, asked: [], ms: 0 };
-    }
-    const ctx = await filingContext();
-    const vault = fileVaultOf(ctx);
-    const batch = (order ? [...items].sort(order) : items).slice(0, 20);
-    const t0 = Date.now();
-    const r = await d.askJson(INBOX_FILE_SYSTEM, buildFileUser(batch, vault)).catch(() => null);
-    const ms = Date.now() - t0;
-    if (!r || r.error || !r.reply) return { items, proposals: empty, model: false, asked: [], ms };
-    return { items, proposals: parseFileProposals(r.reply, items, vault), model: true, asked: batch.map((i) => i.id), ms };
-  }
-
-  /** Whether a line's exact words are still waiting in the Inbox note (Nov 2026 break: a capture
-   *  edited while it files itself is left alone, never filed on stale words; by its words, not its
-   *  id, because two captures with the same words change ids when one files). */
+  /** Whether a line's exact words are still waiting in the Inbox note: one edited while it is being filed is left alone,
+   *  never filed on stale words (by its words, not its id, because two captures with the same words change ids when one
+   *  files). */
   async function lineStillThere(item: Pick<InboxItem, 'text'>): Promise<boolean> {
     try {
       const v = d.vault();
@@ -1181,115 +1120,7 @@ export function registerLife(d: LifeDeps): LifeApi {
 
   interface AutoJournalEntry { id: string; text: string; words: string; dest: string | null; before: string | null; created: string | null; step: string | null; project: string | null; name: string; reminder: string | null; madeText?: string | null; movedFrom?: string | null; movedTo?: string | null; linkLines?: string[] | null; alsoMoved?: { from: string; to: string }[] | null; docLine?: { project: string; line: string; more: string[] } | null; noteLink?: { note: string; line: string } | null }
 
-  /** Sure captures filed straight there (lines only; notes and files stay for the person). One journal entry
-   *  per capture, one Undo for the batch. Nothing deleted, nothing into private or finished. */
-  inboxHandle('inbox:auto-file', async () => {
-    await d.requireCreate();
-    await pruneAutoJournals();
-    const v = d.vault();
-    const autoSeen = await loadAutoSeen();
-    const { items, proposals, model, asked, ms } = await proposeHomes((a, b) => Number(autoSeen.seen.has(a.id)) - Number(autoSeen.seen.has(b.id)));
-    if (!model) return { filed: [], proposals, model, words: '', undo: null as string | null, ms };
-    const ctx = await filingContext();
-    const { sure } = splitSureUnsure(items, proposals);
-    const fresh = autoSeen.firstRun ? [] : sure.filter(({ id }) => !autoSeen.seen.has(id));
-    const filed: { id: string; name: string }[] = [];
-    const journal: AutoJournalEntry[] = [];
-    const changed: string[] = [];
-    for (const { id, target } of fresh.slice(0, 20)) {
-      const item = items.find((x) => x.id === id);
-      if (!item || item.kind !== 'line') continue;
-      if (isPrivateTarget({ path: target.path ?? '' }) || isFinishedTarget(target, fileVaultOf(ctx))) continue;
-      if (!(await lineStillThere(item))) continue;
-      try {
-        if (target.kind === 'project') {
-          const p = ctx.projects.find((x) => x.path === target.path);
-          if (!p || isFinished(p.status)) continue;
-          // A plain line the model read as work files as a next step too (Nov 2026 filing: step true).
-          if (item.task || target.step === true) {
-            const what = itemStep(item);
-            const before = await v.read(p.path);
-            await d.editProject(p.path, { kind: 'add', list: 'next', item: { what, done: false } }, '');
-            await removeLine(item);
-            journal.push({ id, text: item.text, words: item.words, dest: p.path, before, created: null, step: what, project: p.path, name: p.name, reminder: null });
-            changed.push(p.path);
-            filed.push({ id, name: p.name });
-          } else {
-            const log = projectLogPath(p.path, p.name);
-            const before = (await v.exists(log)) ? await v.read(log) : null;
-            const text = before ?? newLogText(p.name);
-            await v.write(log, appendUnder(text, itemLines(item), 'Log'));
-            await d.indexFile(v, log);
-            await removeLine(item);
-            journal.push({ id, text: item.text, words: item.words, dest: log, before, created: before ? null : log, step: null, project: null, name: p.name, reminder: null });
-            changed.push(log);
-            filed.push({ id, name: p.name });
-          }
-        } else if (target.kind === 'person' || target.kind === 'note') {
-          const dest = target.path!;
-          if (isPrivatePath(dest)) continue;
-          if (!(await v.exists(dest))) continue;
-          const before = await v.read(dest);
-          await v.write(dest, appendUnder(before, itemLines(item), 'Notes'));
-          await d.indexFile(v, dest);
-          await removeLine(item);
-          journal.push({ id, text: item.text, words: item.words, dest, before, created: null, step: null, project: null, name: target.name, reminder: null });
-          changed.push(dest);
-          filed.push({ id, name: target.name });
-        } else if (target.kind === 'area') {
-          // A sure new note or doc files itself the way the page's File… files it (Nov 2026 filing):
-          // the model's title names it (else the capture's first words), a doc through the Docs folder
-          // in the new-doc shape, a free name always so nothing is overwritten.
-          const docHome = target.type === 'doc';
-          const area = ctx.areas.find((x) => x.id === target.area);
-          if (!docHome && !area) continue;
-          const areaType = docHome ? 'doc' : await safeAreaType(target.type ?? (item.task ? 'task' : 'note'));
-          const title = cleanFilingTitle(target.title) || itemTitle(item);
-          const folder = docHome ? DOCS_FOLDER : `${area!.folder}/${await typeFolder(areaType)}`;
-          const rel = await freePlace(folder, `${title}.md`);
-          const text = docHome ? newDocText({ name: title, summary: item.words, today: dayWords() }) : itemNoteText(item, areaType);
-          await v.create(rel, text);
-          await d.indexFile(v, rel);
-          await removeLine(item);
-          journal.push({ id, text: item.text, words: item.words, dest: rel, before: null, created: rel, step: null, project: null, name: title, reminder: null, madeText: text });
-          changed.push(rel);
-          filed.push({ id, name: title });
-        } else if (target.kind === 'reminder') {
-          // A sure reminder files straight to the one home (Nov 2026 review: the prompt's "reminder" came to
-          // nothing); a moment that can't be told stays in the Inbox, and the rest still file.
-          const r = reminderLineFor(item.words, target.when, new Date());
-          if (!r) continue;
-          const before = (await v.exists(REMINDER_HOME)) ? await v.read(REMINDER_HOME) : null;
-          await v.write(REMINDER_HOME, appendReminderLine(before, r.line));
-          await d.indexFile(v, REMINDER_HOME);
-          await removeLine(item);
-          journal.push({ id, text: item.text, words: item.words, dest: REMINDER_HOME, before, created: before ? null : REMINDER_HOME, step: null, project: null, name: 'Reminders', reminder: r.line });
-          changed.push(REMINDER_HOME);
-          filed.push({ id, name: 'Reminders' });
-        }
-      } catch {
-        // One capture that won't file stays in the Inbox; the rest still file.
-      }
-    }
-    let undo: string | null = null;
-    if (journal.length) {
-      undo = `inbox-auto-${Date.now().toString(36)}`;
-      await writeWhole(abs(`${AUTO_DIR}/${undo}.json`), JSON.stringify({ at: new Date().toISOString(), journal }, null, 2));
-    }
-    if (changed.length) {
-      d.changed([INBOX_NOTE, ...changed]);
-      d.filesChanged();
-    }
-    const remaining = (await inboxItems()).filter((i) => i.kind === 'line');
-    const unsure: Record<string, FileProposal[]> = {};
-    for (const i of remaining) unsure[i.id] = proposals[i.id] ?? [];
-    // The first run's everything waiting is old, so it all counts as seen; later runs count only what
-    // was proposed, so the 21st new capture still files in its turn (Nov 2026 break).
-    await markAutoSeen(autoSeen.firstRun ? items : items.filter((i) => asked.includes(i.id)), autoSeen.seen);
-    return { filed, proposals: unsure, model, words: filed.length ? filedLineWords(filed) : '', undo, ms };
-  });
-
-  /** One Undo for what filed itself: the lines back in the Inbox, the destinations as they were —
+  /** One Undo for what a tap filed: the lines back in the Inbox, the destinations as they were —
    *  except what the person changed since, which stays and is named (Nov 2026 break: a made log was
    *  rewritten whole, wiping later words, and a changed destination came back doubled with no word). */
   inboxHandle('inbox:undo-auto', async (id: unknown) => {
@@ -1466,9 +1297,8 @@ export function registerLife(d: LifeDeps): LifeApi {
     return { words: back ? `Put ${back === 1 ? 'it' : `${back} captures`} back in the Inbox.${keptWords}${stayedWords}` : `Nothing could be put back.${keptWords}${stayedWords}` };
   });
 
-  /** Old self-filing journals pruned (Nov 2026 break: one file per batch, kept for good). Older than
-   *  30 days is gone, like Recently deleted; undoing it then says it can't be undone any more. The
-   *  filer's seen list is not a journal and stays, however old (its name matches the journal shape). */
+  /** Old filing journals pruned (one file per tap, else kept for good). Older than 30 days is gone, like Recently
+   *  deleted; undoing it then says it can't be undone any more. */
   async function pruneAutoJournals(): Promise<void> {
     let list: string[] = [];
     try {
@@ -1477,7 +1307,7 @@ export function registerLife(d: LifeDeps): LifeApi {
       return;
     }
     const now = Date.now();
-    for (const f of list.filter((x) => `${AUTO_DIR}/${x}` !== SEEN_FILE && /^inbox-auto-[a-z0-9]+\.json$/.test(x))) {
+    for (const f of list.filter((x) => /^inbox-auto-[a-z0-9]+\.json$/.test(x))) {
       try {
         const st = await fsp.stat(abs(`${AUTO_DIR}/${f}`));
         if (now - st.mtimeMs > 30 * 86400000) await fsp.unlink(abs(`${AUTO_DIR}/${f}`));

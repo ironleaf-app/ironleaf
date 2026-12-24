@@ -1,7 +1,7 @@
 // The assistant's suggested changes drawn in the note (19 Oct 2026, 5.0.0: "AI edits you approve"; state/suggestions.ts
 // keeps them). A change inside a line shows its words: the ones going struck through in a soft red, the ones coming in a
 // soft green beside them. A change of whole lines shows the lines going struck through and the lines coming in as a block
-// below them. Each has Keep and Discard at its end; one the person has typed over says "Out of date" and can only be
+// below them. Each has Keep and Rub out at its end; one the person has typed over says "Out of date" and can only be
 // discarded. Properties hidden above the note (Live Preview) show their change as a block where the note's words start.
 
 import { Facet, StateEffect, StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
@@ -31,7 +31,7 @@ function button(label: string, cls: string, title: string, run: () => void): HTM
   return b;
 }
 
-/** Keep and Discard (or "Out of date" and Discard) for one change. */
+/** Keep and Rub out (or "Out of date" and Rub out) for one change. */
 function actions(path: string, h: Hunk, current: boolean): HTMLElement {
   const box = document.createElement('span');
   box.className = `cm-nv-sg-actions${current ? ' is-current' : ''}${h.stale ? ' is-stale' : ''}`;
@@ -43,7 +43,7 @@ function actions(path: string, h: Hunk, current: boolean): HTMLElement {
     said.title = 'You changed this part of the note since it was suggested, so it can only be discarded.';
     box.append(said);
   } else box.append(button('Keep', 'cm-nv-sg-keep', 'Keep this change (Alt+Enter)', () => keepSuggestion(path, h.id)));
-  box.append(button('Discard', 'cm-nv-sg-discard', 'Discard this change (Alt+Backspace)', () => discardSuggestion(path, h.id)));
+  box.append(button('Rub out', 'cm-nv-sg-discard', 'Rub out this change (Alt+Backspace)', () => discardSuggestion(path, h.id)));
   return box;
 }
 
@@ -69,7 +69,7 @@ class AddedWords extends WidgetType {
   }
 }
 
-/** Keep and Discard at the end of a change inside a line. */
+/** Keep and Rub out at the end of a change inside a line. */
 class Actions extends WidgetType {
   constructor(
     readonly path: string,
@@ -159,7 +159,7 @@ function build(path: string, state: EditorState): DecorationSet {
     if (h.to > doc.length) return;
     const current = i === entry.current;
     const cls = `${h.stale ? ' is-stale' : ''}${current ? ' is-current' : ''}`;
-    // Out of date: what it would have put in, greyed, with Discard where it was.
+    // Out of date: what it would have put in, greyed, with Rub out where it was.
     if (h.stale) {
       const at = Math.min(h.from, doc.length);
       if (hunkLook(h) === 'lines') out.push(Decoration.widget({ widget: new Block(path, h, current, trimBreaks(h.insert), null), block: true, side: 1 }).range(state.doc.lineAt(at).to));

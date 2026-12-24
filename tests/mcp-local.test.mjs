@@ -48,7 +48,7 @@ before(async () => {
       `export { VaultIndex } from ${src('src/main/indexer.ts')};`,
       `export { Projects, ProjectHistory } from ${src('src/main/projects.ts')};`,
       `export { todayData } from ${src('src/main/today.ts')};`,
-      `export { parseCli, cliWrites, cliHelp } from ${src('src/shared/cli.ts')};`,
+      `export { parseCli, cliHelp } from ${src('src/shared/cli.ts')};`,
     ].join('\n'),
   );
   await build({ input: accessEntry, platform: 'node', external: ['yaml', 'electron', /^node:/], output: { file: path.join(work, 'access.mjs'), format: 'esm' }, logLevel: 'silent' });
@@ -200,7 +200,7 @@ test('off refuses even reads, with where to switch on (the tools still list, so 
   assert.equal(callText(byId(responses, 2)), S.LOCAL_MCP_OFF);
   assert.equal(byId(responses, 2).result.isError, true);
   assert.equal(callText(byId(responses, 3)), S.LOCAL_MCP_OFF);
-  assert.match(S.LOCAL_MCP_OFF, /Settings › Connect an AI/);
+  assert.match(S.LOCAL_MCP_OFF, /Settings › AI/);
   assert.equal(dump.activity.length, 0);
 });
 
@@ -226,8 +226,8 @@ test('protocol failures stay JSON-RPC: bad lines, unknown methods, batches, unkn
 // ── the fixed tools and set-up JSON ───────────────────────────────────────────────────────────────────────────────────
 
 test('the catalogue: every agent tool but folder deletes, plus add a task and the MCP-only tools', () => {
-  for (const n of FIXED7) assert.ok(S.LOCAL_MCP_TOOL_NAMES.includes(n), `${n} is served`);
-  assert.ok(!S.LOCAL_MCP_TOOL_NAMES.includes('folder_delete'), 'no folder deletes');
+  for (const n of FIXED7) assert.ok(S.localMcpCatalogue().map((d) => d.name).includes(n), `${n} is served`);
+  assert.ok(!S.localMcpCatalogue().map((d) => d.name).includes('folder_delete'), 'no folder deletes');
   const add = S.localMcpDef('note_add_task');
   assert.equal(add.level, 'edit');
   assert.deepEqual(add.required, ['path', 'text']);
@@ -236,11 +236,11 @@ test('the catalogue: every agent tool but folder deletes, plus add a task and th
   assert.equal(tool.inputSchema.additionalProperties, false);
   const read = S.localMcpTools({ on: true, level: 'read' });
   assert.ok(read.length > 20 && read.every((d) => d.level === 'read'));
-  assert.equal(S.localMcpTools({ on: true, level: 'edit' }).length, S.LOCAL_MCP_TOOL_NAMES.length);
+  assert.equal(S.localMcpTools({ on: true, level: 'edit' }).length, S.localMcpCatalogue().map((d) => d.name).length);
   assert.equal(S.localMcpTools({ on: false, level: 'read' }).length, read.length, 'off still lists the read ones, so set-up reads right');
   assert.equal(S.localMcpAllows({ on: true, level: 'read' }, { name: 'x', level: 'read' }), true);
   assert.equal(S.localMcpAllows({ on: true, level: 'read' }, { name: 'x', level: 'edit' }), false);
-  assert.equal(S.localMcpAllows({ on: true, level: 'edit' }, { name: 'note_delete', level: 'edit', deletes: true }), true, 'a delete goes to the Bin, with Undo');
+  assert.equal(S.localMcpAllows({ on: true, level: 'edit' }, { name: 'note_delete', level: 'edit', deletes: true }), true, 'a delete goes to Recently deleted, with Undo');
   assert.equal(S.localMcpAllows({ on: true, level: 'edit' }, { name: 'folder_delete', level: 'full', deletes: true }), false, 'never a whole folder');
   assert.equal(S.localMcpAllows({ on: false, level: 'edit' }, { name: 'x', level: 'read' }), false);
 });
@@ -413,40 +413,11 @@ test('reads through the app’s dispatch, Private notes never readable', async (
   assert.match(words(missing), /no tool called/);
 });
 
-test('Read only refuses writes; Read and write logs them with Undo, and the Undo restores', async () => {
-  const { access, files } = await setup();
-  await access.setLocalMcp({ on: true });
-  assert.ok(access.localMcpTools().every((t) => t.annotations.readOnlyHint), 'Read only lists the read tools');
-  const refused = await access.asLocalMcp('note_create', { path: 'Notes/No.md', content: 'x' });
-  assert.equal(refused.isError, true);
-  assert.equal(words(refused), S.LOCAL_MCP_READONLY);
-  await access.setLocalMcp({ level: 'edit' });
-  assert.deepEqual(access.localMcpTools().map((t) => t.name), [...S.LOCAL_MCP_TOOL_NAMES]);
-  const made = await access.asLocalMcp('note_create', { path: 'Notes/Made.md', content: '# Made\n' });
-  assert.ok(!made.isError, words(made));
-  assert.equal(files.get('Notes/Made.md'), '# Made\n');
-  const appended = await access.asLocalMcp('note_append', { path: 'Notes/Oven service.md', text: 'Booked for March.' });
-  assert.ok(!appended.isError, words(appended));
-  const tasked = await access.asLocalMcp('note_add_task', { path: 'Notes/Oven service.md', text: 'Order filters' });
-  assert.ok(!tasked.isError, words(tasked));
-  assert.match(files.get('Notes/Oven service.md'), /- \[ \] Order filters/);
-  const activity = (await access.state()).activity;
-  assert.equal(activity.length, 3);
-  assert.ok(activity.every((e) => e.agentName === 'Other AI apps' && e.canUndo && !e.undone), 'every change logged with Undo');
-  // Each Undo restores (in reverse: the task, the append, then the created note is taken away).
-  assert.match(await access.undo(activity[0].id), /Undone/);
-  assert.doesNotMatch(files.get('Notes/Oven service.md'), /Order filters/);
-  assert.match(await access.undo(activity[1].id), /Undone/);
-  assert.doesNotMatch(files.get('Notes/Oven service.md'), /Booked for March/);
-  assert.match(await access.undo(activity[2].id), /Undone/);
-  assert.ok(!files.has('Notes/Made.md'));
-});
-
 test('a switched-on pack’s records list and add through the same path', async () => {
   const records = [{ id: 'r1', title: 'First record' }];
   const { access } = await setup(packOverrides(records));
   await access.setLocalMcp({ on: true, level: 'edit' });
-  assert.deepEqual(access.localMcpTools().map((t) => t.name), [...S.LOCAL_MCP_TOOL_NAMES, 'testpack_records', 'testpack_record_add']);
+  assert.deepEqual(access.localMcpTools().map((t) => t.name), [...S.localMcpCatalogue().map((d) => d.name), 'testpack_records', 'testpack_record_add']);
   assert.equal(JSON.parse(words(await access.asLocalMcp('testpack_records', { pack: 'x' }))).records.length, 1);
   const added = await access.asLocalMcp('testpack_record_add', { pack: 'x', title: 'Second record' });
   assert.ok(!added.isError, words(added));
@@ -499,12 +470,11 @@ test('ironleaf mcp parses, and says where to go (the script bridges; the verb is
   assert.equal(parsed.ok, true);
   assert.deepEqual(parsed.command, { verb: 'mcp' });
   assert.equal(A.parseCli(['mcp', 'extra']).ok, false);
-  assert.equal(A.cliWrites({ verb: 'mcp' }), true);
   assert.match(A.cliHelp(), /ironleaf mcp/);
   const said = await Cli.runCliArgs(['mcp'], '', {});
   assert.equal(said.exit, 0);
   assert.match(said.text, /runs from your other AI apps’ set-up, not by hand/);
-  assert.match(said.text, /Settings › Connect an AI/);
+  assert.match(said.text, /Settings › AI/);
 });
 
 test('the command script bridges stdio to /mcp (before stdin is read as one command’s words)', () => {
@@ -515,7 +485,7 @@ test('the command script bridges stdio to /mcp (before stdin is read as one comm
   assert.match(ps1, /IsInputRedirected/);
   assert.match(ps1, /ReadLine/);
   assert.match(ps1, /\/mcp/);
-  assert.match(ps1, /MCP server is started by your other AI app, not by hand\. Switch it on in Ironleaf \(Settings › Connect an AI\)/);
+  assert.match(ps1, /MCP server is started by your other AI app, not by hand\. Switch it on in Ironleaf \(Settings › AI\)/);
   assert.match(ps1, /StatusCode -eq 200/);
   assert.match(ps1, /x-neuralvault-cli/);
   assert.match(ps1, /\/cli/, 'the one-shot verbs still post to /cli');

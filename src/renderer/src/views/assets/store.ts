@@ -1,21 +1,21 @@
-// The Assets page's shared state: the asset listing (read from the main side, again whenever files or notes change),
-// which part of the store is shown, the search, the order, the view and the asset selected. Kept outside the page so the
-// command list (Open your brand kit), the picker in notes and the page all see the same thing.
+// What the files page shows: the listing (read from the main side, again whenever files or notes change), which part of
+// it, the search, the order and the file chosen. Kept outside the page so the commands (Open your brand kit), the picker
+// in notes and the page all see the same thing.
 
 import { useSyncExternalStore } from 'react';
 import type { AssetEntry, AssetKind, AssetListing, AssetSort } from '../../../../shared/assets';
 import { errorMessage } from '../../lib/errors';
 
-export type Section = { kind: 'all' } | { kind: 'brand' } | { kind: 'attachments' } | { kind: 'type'; type: AssetKind } | { kind: 'collection'; name: string } | { kind: 'tag'; tag: string } | { kind: 'area'; id: string; name: string };
+export type Section = { kind: 'all' } | { kind: 'brand' } | { kind: 'attachments' } | { kind: 'collection'; name: string } | { kind: 'tag'; tag: string } | { kind: 'area'; id: string; name: string };
 
 export interface AssetsState {
   listing: AssetListing | null;
   error: string | null;
   section: Section;
+  kind: AssetKind | 'all';
   selected: string | null;
   query: string;
   sort: AssetSort;
-  view: 'grid' | 'list';
 }
 
 function remembered<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -38,10 +38,10 @@ let state: AssetsState = {
   listing: null,
   error: null,
   section: { kind: 'all' },
+  kind: 'all',
   selected: null,
   query: '',
-  sort: remembered('nv-assets-sort', ['recent', 'name', 'size', 'kind'] as const, 'recent'),
-  view: remembered('nv-assets-view', ['grid', 'list'] as const, 'list'),
+  sort: remembered('nv-assets-sort', ['recent', 'name', 'size'] as const, 'recent'),
 };
 const listeners = new Set<() => void>();
 
@@ -52,7 +52,6 @@ export function getAssets(): AssetsState {
 export function setAssets(patch: Partial<AssetsState>): void {
   state = { ...state, ...patch };
   if (patch.sort) remember('nv-assets-sort', patch.sort);
-  if (patch.view) remember('nv-assets-view', patch.view);
   for (const fn of listeners) fn();
 }
 

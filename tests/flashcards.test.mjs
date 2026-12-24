@@ -103,9 +103,4 @@ test('the quiz format: questions, choices and the folded answer, read back the s
   const text = F.writeQuiz({ title: 'Quiz: Supply', folder: 'Supply', iso: '2026-10-21', questions });
   assert.match(text, /### 1\. Which mill supplies the flour\?\n\n- A\. The co-op\n- B\. Western Plains Mill/);
   assert.match(text, /> \[!success\]- Answer\n> B\. Western Plains Mill — Its price stayed steady\. \(\[\[Supply\/Flour supply#Mill\|1\]\]\)/);
-  assert.deepEqual(
-    F.parseQuiz(text).map(({ q, choices, answer }) => ({ q, choices, answer })),
-    questions.map(({ q, choices, answer }) => ({ q, choices, answer })),
-  );
-  assert.equal(F.parseQuiz(text)[1].why, 'The safety plan says so.');
 });

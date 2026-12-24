@@ -73,12 +73,12 @@ test('the changed words read the way the card and the toast say them', () => {
 
 test('a folder binned or restored says its name and how many notes went with it', () => {
   const base = { turnId: 't', made: 0, changed: 0, moved: 0, paths: [] };
-  assert.equal(S.changeWords({ ...base, binnedFolders: [{ title: 'Receipts', notes: 5 }], paths: [] }), 'Moved the folder “Receipts” with 5 notes to the Bin');
-  assert.equal(S.changeWords({ ...base, binnedFolders: [{ title: 'Receipts', notes: 1 }], paths: [] }), 'Moved the folder “Receipts” with 1 note to the Bin');
-  assert.equal(S.changeWords({ ...base, binnedFolders: [{ title: 'Empty', notes: 0 }], paths: [] }), 'Moved the folder “Empty” to the Bin');
+  assert.equal(S.changeWords({ ...base, binnedFolders: [{ title: 'Receipts', notes: 5 }], paths: [] }), 'Moved the folder “Receipts” with 5 notes to Recently deleted');
+  assert.equal(S.changeWords({ ...base, binnedFolders: [{ title: 'Receipts', notes: 1 }], paths: [] }), 'Moved the folder “Receipts” with 1 note to Recently deleted');
+  assert.equal(S.changeWords({ ...base, binnedFolders: [{ title: 'Empty', notes: 0 }], paths: [] }), 'Moved the folder “Empty” to Recently deleted');
   assert.equal(S.changeWords({ ...base, changed: 1, paths: ['Notes/Kept.md'], restoredFolders: [{ title: 'Receipts', notes: 5 }] }), 'Changed 1 note, restored the folder “Receipts” with 5 notes');
   assert.equal(S.changeWords({ ...base, restoredFolders: [{ title: 'Receipts', notes: 5 }] }), 'Restored the folder “Receipts” with 5 notes');
-  assert.equal(S.changeWords({ ...base, binned: 1, paths: [] }), 'Moved 1 note to the Bin', 'a note still reads as a note');
+  assert.equal(S.changeWords({ ...base, binned: 1, paths: [] }), 'Moved 1 note to Recently deleted', 'a note still reads as a note');
 });
 
 test('a changed list reads through the same core: the one change describer (seams O7)', () => {
@@ -96,59 +96,6 @@ test('a changed list reads through the same core: the one change describer (seam
   assert.equal(S.describeChangedList([{ path: 'Notes/A.md', before: null }]), S.changeWords({ turnId: 't', made: 1, changed: 0, moved: 0, paths: ['Notes/A.md'] }), 'the list entry and the count path are one core');
 });
 
-test('only links to the answer’s sources gain a numbered chip', () => {
-  const html = '<p>See <a class="internal-link" data-href="Shop" href="#">Shop</a> and <a class="internal-link" data-href="Elsewhere" href="#">Elsewhere</a>.</p>';
-  assert.equal(S.citeAnswer(html, ['Shop', 'Mill']), '<p>See <a class="internal-link" data-href="Shop" href="#">Shop</a><i class="cite">1</i> and <a class="internal-link" data-href="Elsewhere" href="#">Elsewhere</a>.</p>');
-  const amp = '<p><a class="internal-link" data-href="Salt &amp; Mill" href="#">Salt &amp; Mill</a></p>';
-  assert.ok(S.citeAnswer(amp, ['Salt & Mill']).includes('<i class="cite">1</i>'), 'a title with & still matches');
-});
-
-test('the panel suggests questions for a project, a note, projects kept, or none yet', () => {
-  assert.ok(S.suggestQuestions({ title: 'Shop', type: 'project', hasProjects: true })[0].includes('Shop'), 'the project by name');
-  assert.ok(S.suggestQuestions({ title: 'Sync', type: 'meeting', hasProjects: true })[0].includes('Sync'), 'the note by name');
-  assert.equal(S.suggestQuestions({ hasProjects: true }).length, 4, 'projects kept');
-  assert.equal(S.suggestQuestions({ hasProjects: false })[0], S.ASK_SETUP, 'setting up from a folder first');
-  assert.equal(S.shortDate(new Date(2026, 9, 12, 10).getTime()), '12 Oct', 'the short date');
-});
-
-test('the search window is the mock-up’s modal: input, filter strip, answer with sources, marked rows', () => {
-  const view = read('src/renderer/src/components/SearchView.tsx');
-  const modal = read('src/renderer/src/components/SearchModal.tsx');
-  for (const cls of ['smodal', 'sin', 'filters', 'aians', 'sres', 'srow2', 'cite', 'srcrow']) assert.ok(view.includes(cls) || modal.includes(cls), cls);
-  assert.ok(view.includes('window.nv.ai.chat'), 'the answer comes from the helper’s real model');
-  assert.ok(view.includes('Best matches · ${sorted.length}'), 'best matches with the count');
-  assert.ok(modal.includes("kind: 'search'") || modal.includes('SearchModal'), 'opened as the search window');
-});
-
-test('Best matches keeps no heading when no note matched (9.0 w123ocr round 2: Best matches · 0 sat above the picture results)', () => {
-  const view = read('src/renderer/src/components/SearchView.tsx');
-  assert.ok(view.includes('sorted.length > 0'), 'the heading shows only with matches');
-  assert.ok(view.indexOf('sorted.length > 0') < view.indexOf('Best matches · ${sorted.length}'), 'the guard comes first');
-});
-
-test('the last search comes back selected, so typing replaces it (9.0 w123ocr round 2: restored words landed unselected and the next search appended to them — "totalrepairs")', () => {
-  const view = read('src/renderer/src/components/SearchView.tsx');
-  const at = view.indexOf(`state.load<{ query?: string }>('search')`);
-  assert.ok(at > 0, 'the last search is brought back');
-  const end = view.indexOf('}, []);', at);
-  const sel = view.indexOf('input.current?.select()', at);
-  assert.ok(sel > at && sel < end, 'brought-back words are selected');
-  assert.ok(view.slice(at, end).includes('if (q) return q'), 'words already typed are left alone');
-});
-
-test('nothing today’s search could do is lost in the new search', () => {
-  const view = read('src/renderer/src/components/SearchView.tsx');
-  for (const kept of ['match-case', 'OPERATORS', 'rememberSearch', 'bookmark', 'setPick', 'libraryToo', 'allCollapsed', 'commandHits', 'useFileHits', 'FileIndexLine', 'useSearchRequest', 'Match capitals', 'ctrlKey']) assert.ok(view.includes(kept), kept);
-});
-
-test('the filter strip is the mock-up’s: sort, title, person, project, date, with kind under More', () => {
-  const view = read('src/renderer/src/components/SearchView.tsx');
-  for (const drop of ["'Sort'", "'Title'", "'Titles only'", "'Person'", "'Project'", "'Date'"]) assert.ok(view.includes(drop), drop);
-  assert.ok(view.includes('More search tools') && view.includes('Only one kind'), 'kind and the rest under More');
-  assert.ok(view.includes('Best matches · ${sorted.length}'), 'one flat Best matches list with the count');
-  assert.ok(!view.includes('grouped'), 'no kind groups in the way');
-});
-
 test('titles-only leaves hits whose title holds the query’s plain words', () => {
   const now = Date.now();
   const a = hit('Notes/Cool-room service log.md', [], now);
@@ -163,40 +110,9 @@ test('the suggestions read whole: short questions, never clipped mid-sentence', 
   assert.ok(S.suggestQuestions({ hasProjects: true }).every((s) => s.length <= 30), 'projects kept');
   assert.ok(S.suggestQuestions({ title: 'Sync', type: 'meeting', hasProjects: true }).slice(1).every((s) => s.length <= 25), 'a note');
   assert.ok(S.suggestQuestions({ title: 'Shop', type: 'project', hasProjects: true }).slice(1).every((s) => s.length <= 25), 'a project');
-  const css = read('src/renderer/src/styles.css');
-  assert.ok(!/\.chat-suggestion \{[^}]*text-overflow/.test(css), 'no ellipsis clipping the panel chips');
-});
-
-test('Ask opens the side chat panel, the one place to ask', () => {
-  const chat = read('src/renderer/src/state/chat.ts');
-  const fit = read('src/renderer/src/state/fit.ts');
-  assert.ok(chat.includes("showSide('right', 'chat')"), 'asking opens the side chat, not a card');
-  assert.ok(!chat.includes('openAskFloat'), 'no floating card to open');
-  assert.ok(fit.includes("showSide('right', 'chat')"), 'the header and Ctrl+J open the side chat');
-  assert.ok(fit.includes('.chat-input textarea'), 'and land in its message box');
-  assert.ok(!read('src/renderer/src/views/Workspace.tsx').includes('<AskFloat'), 'no card mounted beside the page');
-  assert.ok(chat.includes('draftInChat') && chat.includes("showSide('right', 'chat')"), 'drafts still open the side chat');
-  const panel = read('src/renderer/src/panels/ChatPanel.tsx');
-  for (const part of ['Copy', 'Into the note', 'Save as note']) assert.ok(panel.includes(part), part);
-});
-
-test('the page is drawn once: one view per group, and the page fills its column', () => {
-  const ws = read('src/renderer/src/views/Workspace.tsx');
-  assert.equal((ws.match(/<NoteView/g) || []).length, 1, 'one note view mounting');
-  const css = read('src/renderer/src/styles.css');
-  const page = css.match(/\.pj-page \{[^}]*\}/);
-  assert.ok(page && page[0].includes('flex: 1') && !page[0].includes('height: 100%'), 'the project page fills its column without a percentage height');
-});
-
-test('the group foot keeps the guard alone: no bar or card keys to share', () => {
-  const ws = read('src/renderer/src/views/Workspace.tsx');
-  assert.ok(ws.includes('<PageGuard key={tab.id}'), 'the guard stays keyed per tab');
-  assert.ok(!ws.includes('<AskBar') && !ws.includes('<AskFloat'), 'no bar or card beside it to share a key');
 });
 
 test('one search, one window: no caller docks the left panel beside the centred window', () => {
-  const modal = read('src/renderer/src/components/SearchModal.tsx');
-  assert.ok(modal.includes('className="overlay"') && modal.includes('smodal sas-modal'), 'the window, centred like the palette');
   const hits = [];
   const walk = (dir) => {
     for (const e of readdirSync(path.join(root, dir), { withFileTypes: true })) {
@@ -216,42 +132,8 @@ test('one search, one window: no caller docks the left panel beside the centred 
   assert.deepEqual(hits, [], 'callers ask and open nothing else (the window is the one way in)');
 });
 
-test('the palette is joined to the search: pages beside commands, and a way into full search', () => {
-  const modals = read('src/renderer/src/components/Modals.tsx');
-  const picker = read('src/renderer/src/components/Picker.tsx');
-  assert.ok(picker.includes('section'), 'the list groups rows under headings');
-  assert.ok(modals.includes("'Pages'") && modals.includes("'Commands'"), 'commands and pages side by side');
-  assert.ok(modals.includes('Search inside notes for'), 'typed words jump into the full search');
-});
-
-test('the Ask bar is gone; Ask, Find and Do live in the header bar’s panel', () => {
-  assert.throws(() => read('src/renderer/src/components/AskBar.tsx'), 'the bar file is deleted');
-  assert.ok(!read('src/renderer/src/views/Workspace.tsx').includes('<AskBar'), 'never mounted');
-  const modals = read('src/renderer/src/components/Modals.tsx');
-  for (const mode of ["'ask'", "'find'", "'do'"]) assert.ok(modals.includes(mode), `the palette keeps ${mode}`);
-  // 9.2 uplift F1: Do files through the one A.fileTaskText (which calls capture.save).
-  assert.ok(modals.includes('A.fileTaskText('), 'Do files a task the way the bar did');
-});
-
-test('every answer shows its sources, and every change shows Undo on its card and in a toast', () => {
-  const chat = read('src/renderer/src/panels/ChatPanel.tsx');
-  const state = read('src/renderer/src/state/chat.ts');
-  assert.ok(chat.includes('From · {m.sources.length}') && chat.includes('srcrow'), 'the From block with source rows');
-  assert.ok(chat.includes('Undo') && chat.includes('undoAnswer'), 'Undo on the change card');
-  // 9.2 uplift F33/F156: the toast lives in runAnswer now (answerId, same answer).
-  assert.ok(state.includes('undoAnswer(answerId)') && state.includes("label: 'Undo'"), 'the toast undoes the same answer');
-  assert.ok(chat.includes('nb-chip') && chat.includes('openPassage'), 'cited passages open from the chat');
-});
-
 test('the notebook keeps its strict ticked-sources asking inside the new rails', () => {
-  const nb = read('src/renderer/src/views/NotebookView.tsx');
-  for (const kept of ['.state(', '.choose(', '.ask(', '.make(', 'Only ticked sources are read', 'Sources · {ticked} ticked', 'Make from these sources', 'Made · {outputs.length}']) assert.ok(nb.includes(kept), kept);
+  const nb = ['Columns.tsx', 'Side.tsx', 'thread.ts'].map((f) => read(`src/renderer/src/desk/sheets/notebook/${f}`)).join('\n');
+  for (const kept of ['.state(', '.choose(', '.ask(', '.make(', 'Tick at least one source first.']) assert.ok(nb.includes(kept), kept);
   assert.ok(!/deepseek/i.test(nb), 'no DeepSeek model anywhere near the helper');
-});
-
-test('the new styles use only the theme tokens, and plain words', () => {
-  const css = read('src/renderer/src/styles/search-ask-87.css');
-  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css), 'no hex colours outside the tokens');
-  assert.ok(!/creme|cream|beige/i.test(css), 'no cream anywhere');
-  for (const f of ['src/renderer/src/components/SearchView.tsx', 'src/renderer/src/components/SearchModal.tsx', 'src/renderer/src/panels/ChatPanel.tsx', 'src/renderer/src/views/NotebookView.tsx', 'src/shared/search-ask-87.ts']) assert.ok(!/deepseek|pi-ai/i.test(read(f)), `no engine names in ${f}`);
 });

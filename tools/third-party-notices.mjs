@@ -12,7 +12,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // What the app imports (src/**) and what the release stages beside it. Electron (MIT) ships its own notices for
 // Chromium, Node.js and their dependencies (LICENSE and LICENSES.chromium.html beside the program).
 export const ROOTS = [
-  '@earendil-works/pi-ai', 'd3-force', 'echarts', 'jose', 'onnxruntime-web', 'yaml', 'pptxgenjs', 'docx', 'exceljs', 'jszip',
+  '@earendil-works/pi-ai', 'd3-force', 'd3-contour', 'yjs', 'echarts', 'jose', 'onnxruntime-web', 'yaml', 'pptxgenjs', 'docx', 'exceljs', 'jszip',
   'react', 'react-dom', 'katex', 'markdown-it', 'markdown-it-footnote', 'mermaid', 'ssh2',
   '@codemirror/autocomplete', '@codemirror/commands', '@codemirror/lang-markdown', '@codemirror/lang-yaml', '@codemirror/language',
   '@codemirror/language-data', '@codemirror/search', '@codemirror/state', '@codemirror/view', '@lezer/highlight', '@lezer/common', '@lezer/markdown',

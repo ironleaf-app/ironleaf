@@ -361,10 +361,9 @@ test('one short word suggests nothing; filing from the row contains the same as 
 });
 
 test('the assistant is taught containment: an email or file stays with its project', () => {
-  const agent = readFileSync(path.join(root, 'src/main/agent.ts'), 'utf8');
-  assert.ok(agent.includes('An email or file stays with its project'), 'the assistant keeps arrivals contained');
-  assert.ok(agent.includes('never a companion note ("Summary", "Notes on'), 'the assistant never scatters companion notes');
-  assert.ok(agent.includes('linked to that document with [[its title]], not a new note'), 'changes become Tasks linked to the document');
+  const guides = readFileSync(path.join(root, 'src/main/ai/guides.ts'), 'utf8');
+  assert.ok(guides.includes('An email or a file stays with its project.'), 'the assistant keeps arrivals contained');
+  assert.ok(guides.includes('never a copy of it in a note'), 'what it asks for is a task linked to it, never a second note');
 });
 
 test('Done keeps an email’s attachments with it; mail saves through the connection', async () => {

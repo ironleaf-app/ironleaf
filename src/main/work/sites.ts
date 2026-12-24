@@ -192,7 +192,7 @@ export function makeSites(w: WorkModules): WorkPart {
         return removeTableRow(body, row);
       }),
     );
-    return `Took ${gone || 'the row'} out of ${t.name.toLowerCase()}. It is kept in the note’s history (File recovery).`;
+    return `Took ${gone || 'the row'} out of ${t.name.toLowerCase()}. It is kept in the note’s history (Earlier versions).`;
   };
 
   const moveDevice = async (rel: unknown, to: unknown): Promise<string> => {

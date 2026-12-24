@@ -959,12 +959,6 @@ export function volumeByMuscle(db: HealthDb, iso: string): { muscle: string; set
   return [...counts].map(([muscle, sets]) => ({ muscle, sets })).sort((a, b) => b.sets - a.sets);
 }
 
-/** A session's line: "4 exercises · 14 sets · 52 min". */
-export function sessionLine(x: Session): string {
-  const sets = x.exercises.reduce((a, e) => a + e.sets.filter((st) => st.kind !== 'warm-up').length, 0);
-  return [x.exercises.length ? `${x.exercises.length} exercise${x.exercises.length === 1 ? '' : 's'}` : '', sets ? `${sets} set${sets === 1 ? '' : 's'}` : '', x.minutes ? `${x.minutes} min` : '', x.effort ? `effort ${x.effort}/10` : ''].filter(Boolean).join(' · ');
-}
-
 /** A set in words: "60 kg × 8", "45 s", "5 km". */
 export function setWords(st: WorkSet): string {
   const parts: string[] = [];

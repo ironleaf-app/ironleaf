@@ -195,9 +195,11 @@ function gateFor(c, store, who, name) {
     decide: (w, rel, n) => L.decide(store, w, rel, sens.level(rel), n),
     useGrant: () => false,
     allows: (w, level) => L.allows(store, w, level),
+    refusal: (w, level, name) => (L.allows(store, w, level) ? null : L.refusal(level, name)),
+    keptHere: () => null,
     audit: () => {},
   };
-  return M.makeGate(sens, who, name);
+  return M.makeGate(sens, who, name, 'outside app');
 }
 
 test('break: words in odd places stay notes, never fold', () => {
@@ -457,7 +459,7 @@ test('break: a full disk at the moves fails plainly, then carries on and ends ri
   const standin = { list: (...a) => realBin.list(...a), put: async (...a) => (++n === 2 ? Promise.reject(Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })) : realBin.put(...a)) };
   const err = await M.systemMove.runMovePhase(c.w, 'moves', { bin: standin }).then(() => '', (e) => e.message);
   assert.match(err, /disk is full/, 'says the disk is full in plain words');
-  assert.match(err, /already in the Bin/, 'says what moved so far');
+  assert.match(err, /already in Recently deleted/, 'says what moved so far');
   assert.doesNotMatch(err, /ENOSPC/, 'never the error code');
   const st = await systems.ops['move-state']();
   assert.equal(st.interrupted, true, 'the move says it did not finish');
@@ -622,7 +624,7 @@ test('break: a crash inside the Bin loses nothing', async () => {
   rmSync(path.join(c.dir, rel));
   c.index.delete?.(rel);
   const items = await c.bin.list();
-  assert.ok(items.some((i) => i.path === rel), 'the note is listed in the Bin again');
+  assert.ok(items.some((i) => i.path === rel), 'the note is listed in Recently deleted again');
   const r = await c.bin.restore(id);
   assert.equal(r.restored, rel, 'it comes back where it was');
   assert.equal(c.read(rel), words, 'word for word');

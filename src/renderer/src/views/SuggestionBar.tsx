@@ -1,9 +1,8 @@
-// The bar at the top of a note with the assistant's suggested changes waiting in it (19 Oct 2026, 5.0.0: "Ironleaf's
-// assistant suggests 3 changes · Keep all · Discard all · Next ›"). The changes themselves show in the note, each with
-// Keep and Discard (editor/suggestions.ts). In Reading, Review switches to editing to see them.
+// What the assistant has pencilled into this note, said once above it. The changes themselves stand in the words, each to
+// keep or rub out where it is.
 
 import { keysFor } from '../editor/keysFor';
-import { Icon } from '../components/Icon';
+import { Btn } from '../desk/kit/parts';
 import { discardAllSuggestions, keepAllSuggestions, moveSuggestion, useSuggestions, useSuggestionsUnknown } from '../state/suggestions';
 
 export function SuggestionBar({ path, reading, canEdit, onReview }: { path: string; reading: boolean; canEdit: boolean; onReview(): void }) {
@@ -14,30 +13,19 @@ export function SuggestionBar({ path, reading, canEdit, onReview }: { path: stri
   const stale = entry.hunks.filter((h) => h.stale).length;
   const next = keysFor('suggestion-next');
   return (
-    <div className="suggestion-bar nv-protected" role="region" aria-label="Suggested changes">
-      <Icon name="sparkle" size={14} />
-      <span className="suggestion-bar-words">
-        Ironleaf’s assistant suggests {n === 1 ? 'a change' : `${n} changes`}
-        {stale > 0 && <span className="suggestion-bar-stale"> · {stale === n ? (n === 1 ? 'out of date' : 'all out of date') : `${stale} out of date`}</span>}
-        {unknown && <span className="suggestion-bar-stale"> · couldn’t tell the assistant what still waits</span>}
-      </span>
-      {canEdit && n > stale && (
-        <button className="suggestion-bar-button primary" title="Keep every change that is still in date" onClick={() => keepAllSuggestions(path)}>
-          Keep all
-        </button>
-      )}
-      <button className="suggestion-bar-button" title="Discard every change: the note stays as it is" onClick={() => discardAllSuggestions(path)}>
-        Discard all
-      </button>
+    <div className="n-bar nv-protected" data-pencil role="region" aria-label="Suggested changes">
+      <p>
+        {n === 1 ? 'One change is' : `${n} changes are`} waiting in pencil.
+        {stale > 0 && <span> {stale === n ? (n === 1 ? 'It is out of date.' : 'All are out of date.') : `${stale} out of date.`}</span>}
+        {unknown && <span> The assistant couldn’t be told what still waits.</span>}
+      </p>
       {reading ? (
-        <button className="suggestion-bar-button" title="See each change in the note" onClick={onReview}>
-          Review ›
-        </button>
+        <Btn kind="quiet" title="See each change in the note" onClick={onReview}>Look through them</Btn>
       ) : (
-        <button className="suggestion-bar-button" title={`Go to the next change${next ? ` (${next})` : ''}`} onClick={() => moveSuggestion(path, 1)}>
-          Next ›
-        </button>
+        <Btn kind="quiet" title={`Go to the next change${next ? ` (${next})` : ''}`} onClick={() => moveSuggestion(path, 1)}>Next</Btn>
       )}
+      <Btn kind="quiet" title="The note stays as it is" onClick={() => discardAllSuggestions(path)}>Rub {n === 1 ? 'it' : 'all'} out</Btn>
+      {canEdit && n > stale && <Btn kind="main" title="Keep every change that is still in date" onClick={() => keepAllSuggestions(path)}>Keep {n === 1 ? 'it' : 'all'}</Btn>}
     </div>
   );
 }

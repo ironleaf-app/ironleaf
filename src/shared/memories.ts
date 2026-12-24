@@ -16,8 +16,6 @@
 // no Node, no DOM.
 
 import { ALBUM_KINDS, CREATIVE_KINDS, CREATIVE_STATUSES } from './life-records';
-import { defaultRecordView, type RecordViewDef } from './record-views';
-import type { WsRecord } from './workspace-records';
 import type { WorkToolDef } from './work-module-tools';
 import { fileVersion } from './file-records';
 import { dayWords, daysFrom, findByName, join, knownWord, linkName, namesOf, plural, readDay, readTable, refusedWords, sectionAt, str, todayOf, whenWords, type TableSpec } from './personal-records';
@@ -298,25 +296,6 @@ export function newCreativeText(i: { kind?: string; occasion?: string; people?: 
 }
 
 // ── Records for the views ────────────────────────────────────────────────────────────────────────────────────────────
-
-export function memoryRecords(m: MemoriesModel): WsRecord[] {
-  const out: WsRecord[] = [];
-  for (const a of m.albums) out.push({ id: `${a.path}::album`, kind: 'album', title: a.name, path: a.path, fields: { album_kind: a.kind, date: a.date, end: a.end, place: a.place || null, people: a.people.join(', ') || null, photos: a.photos.length - a.videos, videos: a.videos || null }, links: [], ref: { at: 'note', path: a.path } });
-  for (const c of m.creative) out.push({ id: `${c.path}::creative`, kind: 'creative', title: c.name, path: c.path, fields: { creative_kind: c.kind, occasion: c.occasion || null, status: c.status, due: c.due, people: c.people.join(', ') || null, versions: c.versions.length || null }, links: c.albumPath ? [`${c.albumPath}::album`] : [], ref: { at: 'note', path: c.path } });
-  return out;
-}
-
-export const MEMORY_EDITABLE: Record<string, string[]> = {
-  album: ['album_kind', 'date', 'end', 'place'],
-  creative: ['creative_kind', 'occasion', 'status', 'due'],
-};
-
-export function memorySectionViews(section: string): RecordViewDef[] {
-  const v = (kinds: WsRecord['kind'][], layout: RecordViewDef['layout'], title: string, patch: Partial<RecordViewDef> = {}): RecordViewDef => ({ ...defaultRecordView(kinds, layout, title), scope: 'vault', showDone: true, ...patch });
-  if (section === 'creative') return [v(['creative'], 'board', 'From idea to shared', { groupBy: 'status', groupOrder: [...CREATIVE_STATUSES], fields: ['creative_kind', 'due', 'people'] })];
-  if (section === 'albums') return [v(['album'], 'timeline', 'Albums through the years', { dateField: 'date', endField: 'end', fields: ['place'] })];
-  return [];
-}
 
 // ── The agent tools ──────────────────────────────────────────────────────────────────────────────────────────────────
 

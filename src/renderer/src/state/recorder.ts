@@ -76,6 +76,7 @@ import {
   type RecState,
   type TranscriptLine,
 } from '../../../shared/recorder';
+import { underHeading } from '../../../shared/live-copilot';
 import type { RecorderStatus, TranscribeFailure, Transcribed, Transcriber } from '../../../main/meeting-recorder';
 import {
   autoVoiceNames,
@@ -228,6 +229,9 @@ export async function addTimedNote(note: string, text: string, elapsedSec?: numb
         const rest = cur.slice(at);
         const nextHead = rest.search(/\n##[ \t]+/);
         const end = nextHead >= 0 ? at + nextHead : cur.length;
+        // In the order things were said: before the first note with a later time.
+        const later = [...cur.slice(at, end).matchAll(/^- \*\*((?:\d+:)?\d+:\d\d)\*\* /gm)].find((t) => t[1].split(':').reduce((sum, n) => sum * 60 + Number(n), 0) > sec);
+        if (later) return `${cur.slice(0, at + later.index)}${line}\n${cur.slice(at + later.index)}`;
         const before = cur.slice(0, end).replace(/\s+$/, '');
         return `${before}\n${line}\n${cur.slice(end).replace(/^\n*/, '\n')}`;
       }
@@ -239,6 +243,9 @@ export async function addTimedNote(note: string, text: string, elapsedSec?: numb
     return false;
   }
 }
+
+/** Puts a line at the end of one part of a meeting's note, making the part when it isn't there. */
+export const addToMeeting = (note: string, heading: string, line: string): Promise<void> => changeNote(note, (text) => underHeading(text, heading, line));
 
 /** Bookmarks the current moment during a live recording (key B or button) and writes it into the meeting note. */
 export async function bookmarkMoment(label = 'Bookmark'): Promise<number | null> {
@@ -626,7 +633,7 @@ export async function startRecording(note: string): Promise<void> {
     session = s;
     const micName = mic?.getAudioTracks()[0]?.label ?? '';
     const transcriber = (await window.nv.recorder.status().catch(() => status)).transcriber;
-    if (transcriber && !transcriber.ready) notices.push(`It isn’t being written down as it goes: ${transcriber.words ?? 'no speech service is set up yet (Settings › Capture › Voice and meetings).'} The recording is kept in the note.`);
+    if (transcriber && !transcriber.ready) notices.push(`It isn’t being written down as it goes: ${transcriber.words ?? 'no speech service is set up yet (Settings › AI).'} The recording is kept in the note.`);
     setLive({ sources: pc ? (mic ? 'mic+pc' : 'pc') : 'mic', micName, notice: notices.join(' '), canTranscribe: status.transcribe && transcriber?.ready !== false, transcriber });
     step({ type: 'started' });
     // The call playing where Chromium cannot hear: the extra capture tries too (never awaited — the meeting records
@@ -947,11 +954,6 @@ export function mergeJobVoices(id: string, from: string, to: string): string {
   return mergeVoiceWords(from, to, next[to]);
 }
 
-/** Whether a job's naming has a step back. */
-export function jobSpeakerUndoable(id: string): boolean {
-  return (namesPast.get(id)?.length ?? 0) > 0;
-}
-
 /** A job's naming one step back (false: nothing to undo). */
 export function undoJobSpeakers(id: string): boolean {
   const j = jobs.get(id);
@@ -1049,8 +1051,9 @@ function send(id: string, piece: RecPiece, wav: Uint8Array): Promise<void> {
   askedAt.set(key, Date.now());
   const run = async () => {
     if (!jobs.has(id) || cancelled.has(id)) return;
-    const hints = hintsFor(jobs.get(id) ?? { note: '', title: '' } as RecJob);
-    const ask = () => window.nv.recorder.transcribe(wav, 'audio/wav', hints).catch((err): TranscribeFailure => ({ error: plainError(err), kind: transcribeErrorKind(plainError(err), typeof (err as { code?: unknown })?.code === 'string' ? String((err as { code: string }).code) : '') }));
+    const job = jobs.get(id)!;
+    const hints = hintsFor(job);
+    const ask = () => window.nv.recorder.transcribe(wav, 'audio/wav', hints, job.note).catch((err): TranscribeFailure => ({ error: plainError(err), kind: transcribeErrorKind(plainError(err), typeof (err as { code?: unknown })?.code === 'string' ? String((err as { code: string }).code) : '') }));
     let r: Transcribed | TranscribeFailure = await ask();
     if ('error' in r && r.kind === 'other') {
       await new Promise((ok) => setTimeout(ok, 1500));
@@ -1381,7 +1384,7 @@ export async function stopRecording(): Promise<void> {
 // ── Finishing a recording ────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The People notes' names (for links in the notes). */
-function peopleNames(): string[] {
+export function peopleNames(): string[] {
   const p = prefs();
   return notesOfType(getState().notes, 'person', getNoteTypes(), p.templatesFolder).map((n) => A.titleOf(n.path));
 }
@@ -1603,6 +1606,7 @@ async function writeUp(id: string, canTranscribe: boolean): Promise<void> {
   ].filter((p) => p.marks.length);
   let notes: MeetingNotes | null = null;
   let why = '';
+  let leftOut = '';
   let me: string | undefined;
   // Plain words plus the setup button on the card (9.2 uplift F74): no engine or key names.
   if (!canTranscribe) why = 'To write it down, add a transcription connection first.';
@@ -1623,6 +1627,7 @@ async function writeUp(id: string, canTranscribe: boolean): Promise<void> {
       const attendees = notePeople(current, getState().byPath.get(j.note)?.props ?? {});
       const r = await window.nv.recorder.notes(j.note, { title: j.title, date: j.date, transcript: all, people, ...(attendees.length ? { attendees } : {}), ...(me ? { me } : {}), ...(speakerParts.length ? { speakers: { parts: speakerParts } } : {}) });
       notes = r.notes;
+      leftOut = r.left?.words ?? '';
       if (!notes) why = r.error ?? 'The notes couldn’t be made.';
     } catch (err) {
       why = plainError(err);
@@ -1663,7 +1668,7 @@ async function writeUp(id: string, canTranscribe: boolean): Promise<void> {
     const noteDate = j.date;
     await changeNote(j.note, (text) => {
       const start = rel ? dropTranscriptPart(text, rel) : text;
-      const empty = !canTranscribe ? 'Not written down: writing a recording down needs speech set up (Settings › Capture › Voice and meetings).' : missed ? 'Not written down yet: Try again in the meeting’s card above.' : undefined;
+      const empty = !canTranscribe ? 'Not written down: writing a recording down needs speech set up (Settings › AI).' : missed ? 'Not written down yet: Try again in the meeting’s card above.' : undefined;
       const r = applyMeetingNotes(start, notes, { transcript: noteLines, length, people, date: noteDate, recording: recordingLine, timeLink, ...(me ? { me } : {}), ...(part ? { part } : {}), ...(empty ? { empty } : {}) });
       added = r.added;
       // This recording's names into the note's properties (an older version ignores them; a re-recorded part's old
@@ -1710,12 +1715,14 @@ async function writeUp(id: string, canTranscribe: boolean): Promise<void> {
   }
   const reason = j.pieces.filter((p) => p.status === 'failed').at(-1)?.error?.replace(/[.\s]*$/, '') ?? '';
   const shortLine = shortOthers && kept ? otherSideShortWords() : '';
-  const tail = [lines.length && missed ? `${missedWords(missed)} couldn’t be written down${reason ? ` (${reason})` : ''}: Try again once that’s sorted.` : !lines.length && missed ? 'The recording is safe in the note: Try again once that’s sorted.' : '', shortLine, namesUnsaved, trashed ? 'The recording went to Recently deleted (Settings › Capture › Voice and meetings).' : ''].filter(Boolean).join(' ');
+  const tail = [lines.length && missed ? `${missedWords(missed)} couldn’t be written down${reason ? ` (${reason})` : ''}: Try again once that’s sorted.` : !lines.length && missed ? 'The recording is safe in the note: Try again once that’s sorted.' : '', shortLine, namesUnsaved, leftOut, trashed ? 'The recording went to Recently deleted (Settings › AI).' : ''].filter(Boolean).join(' ');
   const failedNotes = !notes && lines.length > 0 && canTranscribe;
-  const words = notes ? `${notesWords(notes, added)} ${tail}`.trim() : failedNotes ? `The transcript is in the note, but the notes couldn’t be made: ${why} ${tail}`.trim() : `${why}${kept && !missed ? ' The recording is in the note.' : ''} ${tail}`.trim();
-  const phase = failedNotes ? 'error' : 'done';
-  const canRetry = failedNotes || missed > 0;
-  setJob(id, { phase, words, canRetry, canSetup: !canTranscribe, attachment: trashed ? null : rel, trashed });
+  // With no AI connected nothing went wrong: the transcript is what was asked for.
+  const noAi = failedNotes && getState().settings?.ai.ready === false;
+  const words = notes ? `${notesWords(notes, added)} ${tail}`.trim() : noAi ? `The transcript is in the note. With an AI connected, the summary, decisions and tasks can be written up from it too. ${tail}`.trim() : failedNotes ? `The transcript is in the note, but the notes couldn’t be made: ${why} ${tail}`.trim() : `${why}${kept && !missed ? ' The recording is in the note.' : ''} ${tail}`.trim();
+  const phase = failedNotes && !noAi ? 'error' : 'done';
+  const canRetry = (failedNotes && !noAi) || missed > 0;
+  setJob(id, { phase, words, canRetry, canSetup: !canTranscribe || noAi, attachment: trashed ? null : rel, trashed });
   if (canRetry) await window.nv.recorder.update(id, { phase, words, attachment: trashed ? null : rel, trashed }).catch(() => undefined);
   // Written up in full: its folder on this PC isn't needed any more (the recording is among the notes).
   else await window.nv.recorder.discard(id).catch(() => undefined);

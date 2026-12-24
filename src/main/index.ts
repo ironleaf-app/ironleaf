@@ -71,7 +71,7 @@ app.on('open-url', (event, url) => {
 // it was started for to this one, which listens for it (src/main/external.ts).
 // Australian English for the app's own words, dates and date pickers; must run before the app is ready.
 app.commandLine.appendSwitch('lang', 'en-AU');
-// "Ironleaf mcp" (Settings › Connect an AI): a stdio bridge to the Ironleaf running here, never a second window.
+// "Ironleaf mcp" (Settings › AI): a stdio bridge to the Ironleaf running here, never a second window.
 const mcpBridge = isMcpCommand(process.argv, app.isPackaged);
 if (mcpBridge) {
   app.dock?.hide();

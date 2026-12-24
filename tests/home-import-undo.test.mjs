@@ -66,10 +66,10 @@ test('the plan says what comes; one Undo takes it all back', async () => {
     assert.deepEqual(done.undoable, { notes: 14, files: 0 }, 'one Undo takes all back');
     assert.deepEqual(notesIn(v, src.plan.into).length, 14, 'all there');
     const back = await H.undoHomeImport(v, done.batchId, { trash: testBin(v) });
-    assert.equal(back.notes, 14, 'all 14 to the Bin');
+    assert.equal(back.notes, 14, 'all 14 to Recently deleted');
     assert.deepEqual(notesIn(v, src.plan.into), [], 'the folder stands empty');
-    assert.deepEqual(notesIn(v, `Bin/${src.plan.into}`).length, 14, 'recoverable from the Bin');
-    assert.match(back.words, /14 notes.*Bin/i, 'said in words');
+    assert.deepEqual(notesIn(v, `Bin/${src.plan.into}`).length, 14, 'recoverable from Recently deleted');
+    assert.match(back.words, /14 notes to Recently deleted/, 'said in words');
     const again = await H.undoHomeImport(v, done.batchId, { trash: testBin(v) });
     assert.equal(again.notes, 0, 'one Undo: a second takes back nothing');
   } finally {
@@ -78,12 +78,11 @@ test('the plan says what comes; one Undo takes it all back', async () => {
 });
 
 test('the import dialogs offer Undo after bringing notes in', () => {
-  const home = readFileSync(path.join(root, 'src/renderer/src/components/VaultHome.tsx'), 'utf8');
-  assert.ok(home.includes('undoImport(step.summary.batchId!)'), 'the folder/vault dialog undoes its run');
-  const weekly = readFileSync(path.join(root, 'src/renderer/src/views/modules/work/WeeklyPage.tsx'), 'utf8');
-  assert.ok(weekly.includes('A.trashPaths(done.created)'), 'the weekly dialog takes its weeks back to the Bin');
-  const pairs = readFileSync(path.join(root, 'src/renderer/src/components/PairedSources.tsx'), 'utf8');
-  assert.ok(pairs.includes('undoPair(summary.pairId)') && pairs.includes('undoPair(p.id)'), 'paired imports undo from the dialog and the list');
+  const ways = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/import/ways.ts'), 'utf8');
+  assert.ok(ways.includes('undoImport(id)'), 'a folder or a file brought in goes back');
+  const weekly = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/packs/weekly/Slips.tsx'), 'utf8');
+  assert.ok(weekly.includes('A.trashPaths(r.created)'), 'the weekly dialog takes its weeks back to Recently deleted');
+  assert.ok(ways.includes('undoPair(s.pairId)') && readFileSync(path.join(root, 'src/renderer/src/desk/sheets/settings/InAndOut.tsx'), 'utf8').includes('undoPair(p.id)'), 'paired imports undo from the dialog and the list');
 });
 
 test('five hundred notes import and undo whole, the take-back record staying small (b6 break job)', async () => {
@@ -100,7 +99,7 @@ test('five hundred notes import and undo whole, the take-back record staying sma
     const one = path.join(v, src.plan.into, 'Note 1.md');
     writeFileSync(one, `${readFileSync(one, 'utf8')}\nTheir own line.\n`);
     const back = await H.undoHomeImport(v, done.batchId, { trash: testBin(v) });
-    assert.equal(back.notes, 500, 'all 500 to the Bin');
+    assert.equal(back.notes, 500, 'all 500 to Recently deleted');
     assert.ok(readFileSync(path.join(v, 'Bin', src.plan.into, 'Note 1.md'), 'utf8').includes('Their own line.'), 'their line rides along, recoverable');
     assert.deepEqual(notesIn(v, src.plan.into), [], 'the folder stands empty');
   } finally {

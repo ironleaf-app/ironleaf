@@ -35,4 +35,3 @@ export function publicationsApi(invoke: <T>(channel: string, ...args: unknown[])
   };
 }
 
-export type PublicationsApi = ReturnType<typeof publicationsApi>;

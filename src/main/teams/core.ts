@@ -538,7 +538,7 @@ export class TeamsCore {
   // ── Admin console basics ──────────────────────────────────────────────────────────────────────────────────────────
 
   private async act(fn: (teamId: string) => Promise<unknown>): Promise<TeamsView> {
-    if (!this.selected || !this.detail) throw new Error('Open Settings › Teams once you’re in a team.');
+    if (!this.selected || !this.detail) throw new Error('Open Settings › Account and plan once you’re in a team.');
     await fn(this.selected);
     return this.refresh();
   }
@@ -645,7 +645,7 @@ export class TeamsCore {
     const here = this.d.sync?.current();
     if (this.d.sync && !here) throw new Error('Open the notes folder to share first.');
     if (this.d.sync?.mount) spaceFolder(n);
-    else if (here?.on) throw new Error('These notes already sync. Turn sync off in Settings › Backups and sync first, or open another notes folder.');
+    else if (here?.on) throw new Error('These notes already sync. Turn sync off in Settings › Backup and sync first, or open another notes folder.');
     const me = this.needKeys();
     const id = randomUUID();
     const { ring, envelope } = newTeamVault(id, n);
@@ -664,7 +664,7 @@ export class TeamsCore {
     const row = this.rows.find((r) => r.id === id);
     if (!row) throw new Error('That shared vault isn’t in your team.');
     const ring = this.holdsCurrent(row);
-    if (!ring) throw new Error('Verify this PC and the shared vault in Settings › Teams first.');
+    if (!ring) throw new Error('Verify this PC and the shared vault in Settings › Account and plan first.');
     if (this.d.sync && !this.d.sync.current()) throw new Error('Open an empty notes folder (or the one to fill) first.');
     await this.mount(row.id, this.names.get(row.id) ?? 'Shared space', ring);
     return this.refresh();

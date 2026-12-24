@@ -104,7 +104,7 @@ export function makeHouse(w: WorkModules): PersonalPart {
       const out: WorkNotice[] = [];
       if (partOn(sw, 'house', 'maintenance'))
         for (const j of m.due.filter((x) => x.days !== null && x.days <= 0))
-          out.push({ key: `house-job:${j.path}:${j.nextDue}`, kind: 'house', title: `${j.name} ${j.days === 0 ? 'is due today' : 'is overdue'}`, body: [jobWords(j, m.today), j.lastDone && `last done ${dayWords(j.lastDone, m.today)}`, j.who].filter(Boolean).join(' · '), path: j.path });
+          out.push({ key: `house-job:${j.path}:${j.nextDue}`, kind: 'house', title: `${j.name} ${j.days === 0 ? 'is due today' : 'is late'}`, body: [jobWords(j, m.today), j.lastDone && `last done ${dayWords(j.lastDone, m.today)}`, j.who].filter(Boolean).join(' · '), path: j.path });
       if (partOn(sw, 'house', 'warranties'))
         for (const a of m.warranties.filter((x) => (x.warrantyDays ?? -1) >= 0))
           out.push({ key: `house-warranty:${a.path}:${a.warranty}`, kind: 'house', title: `${a.name}’s warranty ends ${a.warrantyDays === 0 ? 'today' : `in ${a.warrantyDays} days`}`, body: [a.room, a.serial && `serial ${a.serial}`, warrantyWords(a, m.today)].filter(Boolean).join(' · '), path: a.path });
@@ -143,7 +143,7 @@ export function makeHouse(w: WorkModules): PersonalPart {
     },
     rules: () => 'House: use home_info (address, rooms, utilities, printer and network notes; passwords are in Secrets, never in an answer), home_appliance_find (model, serial, warranty, manuals, service history) and home_maintenance_due (with the claim or extend steps when a warranty is near its end); add with home_appliance_add and home_maintenance_add, add a season’s jobs with home_seasonal_pack, and mark a job done with home_maintenance_done, only with what the person gave (never guess a serial, a price or a day).',
     async inbox(item) {
-      const m = await model();
+      const m = await w.same('house', () => model());
       const words = itemWords(item);
       const a = namedIn(words, m.appliances, (x) => [x.name, `${x.make} ${x.model}`, x.model, x.serial]);
       if (a) return { target: { kind: 'module', module: 'house', type: 'appliance', path: a.path, name: a.name, label: item.kind === 'line' ? `Add to the ${a.name}’s notes` : `Keep with the ${a.name}` }, why: /manual|guide|instructions/i.test(words) ? `Its manual: ${a.name}` : /receipt|invoice|warranty/i.test(words) ? `Its receipt or warranty: ${a.name}` : `Names ${a.name}` };

@@ -2,8 +2,6 @@
 // End-to-end Meeting Hub pure helpers: safe HTTPS video call URL extraction (`parseMeetingJoinUrl`)
 // and plain-English follow-up & client document chase email draft builders.
 
-import type { ChaseRow, Client } from './client-practice';
-import { requestTo, shortDay } from './client-practice';
 
 export type MeetingPlatform = 'teams' | 'meet' | 'zoom' | 'webex';
 
@@ -21,31 +19,7 @@ export interface MeetingJoinSource {
   description?: string | null;
 }
 
-export interface EmailDraft {
-  to: string[];
-  subject: string;
-  body: string;
-}
 
-export interface FollowUpMeetingInput {
-  title: string;
-  date?: string;
-  attendees?: readonly string[];
-  attendeeEmails?: readonly string[];
-  summary?: string;
-  decisions?: readonly string[];
-  actions?: readonly { text: string; owner?: string; due?: string; done?: boolean }[];
-  from?: string;
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
-
-function dayWords(iso?: string): string {
-  const s = String(iso ?? '').trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
-  const [y, m, d] = s.split('-').map(Number);
-  return m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${d} ${MONTHS[m - 1]} ${y}` : '';
-}
 
 function classifyMeetingUrl(rawUrl: string): MeetingJoinInfo | null {
   const trimmed = rawUrl.trim().replace(/[),.;\]>"']+$/g, '');
@@ -101,109 +75,4 @@ export function parseMeetingJoinUrl(event: MeetingJoinSource | null | undefined)
   return null;
 }
 
-function cleanEmails(list: readonly string[] | undefined): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of list ?? []) {
-    const email = String(raw ?? '').trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || seen.has(email)) continue;
-    seen.add(email);
-    out.push(email);
-  }
-  return out;
-}
 
-/** Builds a clean plain-English follow-up email draft from a meeting's summary, decisions, and open actions. */
-export function buildFollowUpDraft(meeting: FollowUpMeetingInput): EmailDraft {
-  const title = String(meeting.title ?? '').trim() || 'Our meeting';
-  const when = dayWords(meeting.date);
-  const to = cleanEmails([
-    ...(meeting.attendeeEmails ?? []),
-    ...(meeting.attendees ?? []).filter((a) => a.includes('@')),
-  ]);
-  const names = (meeting.attendees ?? [])
-    .map((a) => a.replace(/<[^>]+>/g, '').trim())
-    .filter((a) => a && !a.includes('@'));
-  const greeting = names.length === 1 ? `Hi ${names[0]!.split(/\s+/)[0]},` : 'Hi everyone,';
-  const subject = when ? `Follow-up: ${title} (${when})` : `Follow-up: ${title}`;
-
-  const lines: string[] = [
-    greeting,
-    '',
-    when ? `Thanks for meeting on ${when}. Here is a quick recap of ${title}.` : `Thanks for meeting. Here is a quick recap of ${title}.`,
-  ];
-
-  const summary = String(meeting.summary ?? '').replace(/\s+/g, ' ').trim();
-  if (summary) lines.push('', summary);
-
-  const decisions = (meeting.decisions ?? []).map((d) => String(d).trim()).filter(Boolean);
-  if (decisions.length) {
-    lines.push('', 'Decisions:');
-    for (const d of decisions) lines.push(`- ${d}`);
-  }
-
-  const actions = (meeting.actions ?? []).filter((a) => !a.done && String(a.text ?? '').trim());
-  if (actions.length) {
-    lines.push('', 'Next steps:');
-    for (const a of actions) {
-      const owner = String(a.owner ?? '').trim();
-      const due = dayWords(a.due);
-      const tail = [owner, due ? `by ${due}` : ''].filter(Boolean).join(', ');
-      lines.push(`- ${a.text.trim()}${tail ? ` (${tail})` : ''}`);
-    }
-  }
-
-  lines.push('', 'Please reply if anything needs adjusting.', '', meeting.from?.trim() ? `Kind regards,\n${meeting.from.trim()}` : 'Kind regards,');
-  return { to, subject, body: lines.join('\n') };
-}
-
-/** Builds a clean plain-English client document chase email draft (`to`, `subject`, `body`). */
-export function buildDocumentChaseDraft(
-  client: Pick<Client, 'name' | 'contact' | 'email' | 'contacts'>,
-  chaseItems: readonly Pick<ChaseRow, 'name' | 'asked' | 'done'>[],
-  opts: { today?: string; from?: string; practice?: string } = {},
-): EmailDraft {
-  const waiting = chaseItems.filter((item) => !item.done && String(item.name ?? '').trim());
-  const contactEmail = client.email || client.contacts.find((c) => c.email)?.email || '';
-  const to = cleanEmails([contactEmail]);
-  const recipient = requestTo(client as Client) || client.contact || client.name;
-  const first = recipient.split(/\s+/)[0] || 'there';
-  const today = opts.today ?? '';
-  const docCount = waiting.length === 1 ? '1 document' : `${waiting.length} documents`;
-  const subject =
-    waiting.length > 0
-      ? `${client.name}: ${docCount} still to come`
-      : `${client.name}: all documents received`;
-
-  const sign = [opts.from?.trim(), opts.practice?.trim()].filter(Boolean).join('\n');
-  const closing = sign ? `Thank you,\n${sign}` : 'Thank you.';
-
-  if (!waiting.length) {
-    return {
-      to,
-      subject,
-      body: `Hi ${first},\n\nThanks, everything we asked for has come in.\n\n${closing}`,
-    };
-  }
-
-  const bullets = waiting.map((item) => {
-    const askedLabel = item.asked && /^\d{4}-\d{2}-\d{2}$/.test(item.asked) && today ? ` (asked ${shortDay(item.asked, today)})` : '';
-    return `- ${item.name.trim()}${askedLabel}`;
-  });
-
-  const body = [
-    `Hi ${first},`,
-    '',
-    `Thanks for your help so far. To keep ${client.name} moving, we still need:`,
-    '',
-    ...bullets,
-    '',
-    'Reply with them attached or upload them to your shared folder. Let us know if anything is tricky to locate.',
-    '',
-    'Please do not send tax file numbers by email.',
-    '',
-    closing,
-  ].join('\n');
-
-  return { to, subject, body };
-}

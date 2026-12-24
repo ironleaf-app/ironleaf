@@ -1,164 +1,131 @@
-// Reviewing flashcards (21 Oct 2026, notebook mode; the format and spacing rule are in src/shared/flashcards.ts): the
-// cards due today one at a time, the question, then the answer on Space, then how well it was known (Again, Hard, Good,
-// Easy, or the keys 1 to 4), each grade written into the note's properties at once so nothing is lost if the window
-// closes. A card answered Again comes back once more before the end. Opened from the notebook, from Today's "Cards to
-// review", and from a flashcards note's ⋯ menu.
+// Going over flashcards (the format and when each comes back: shared/flashcards.ts): the question, its answer on Space,
+// then how well it was known, kept in the card's own note at once. A card answered Again comes back once before the end.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { GRADES, schedule, type Card, type Grade, type ReviewState } from '../../../shared/flashcards';
 import { isoOf } from '../../../shared/hub';
+import { Btn, Slip, Wait } from '../desk/kit/parts';
+import { LeftOut } from '../desk/sheets/notebook/LeftOut';
+import { inWords, OnDesk } from '../desk/sheets/places/parts';
+import { some } from '../desk/sheets/today/say';
 import { errorMessage } from '../lib/errors';
 import { renderMarkdown, wikilinkFromClick } from '../lib/markdownRender';
-import { useEscape } from '../lib/useEscape';
 import * as A from '../state/actions';
 import { showError } from '../state/store';
-import { Icon } from './Icon';
 
-/** "in 3 days" for a grade's button. */
-function gapWords(next: ReviewState, today: string): string {
-  if (next.due <= today) return 'again today';
-  return next.days === 1 ? 'tomorrow' : `in ${next.days} days`;
-}
+/** Today's handful come from many notes, and each says which. */
+type Asked = Card & { from?: string };
 
 export function ReviewCards({ path, onClose }: { path: string; onClose(): void }) {
-  const [deck, setDeck] = useState<{ title: string; cards: Card[]; review: Record<string, ReviewState> } | null>(null);
-  const [queue, setQueue] = useState<Card[]>([]);
+  const [deck, setDeck] = useState<{ title: string; cards: Asked[]; review: Record<string, ReviewState> } | null>(null);
+  const [left, setLeft] = useState<Asked[]>([]);
   const [shown, setShown] = useState(false);
   const [done, setDone] = useState(0);
-  const [failed, setFailed] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState('');
   const again = useRef(new Set<string>());
+  const keeping = useRef(false);
+  const slip = useRef<HTMLDivElement>(null);
   const today = isoOf(new Date());
-  const box = useRef<HTMLDivElement>(null);
-  useEscape(onClose);
+  const card = left[0];
+  const from = card?.from ?? path;
 
-  const start = (all: boolean) =>
+  const start = (every?: boolean) =>
     window.nv.notebook.deck(path).then(
       (d) => {
+        again.current.clear();
         setDeck(d);
-        setQueue(all ? d.cards : d.cards.filter((c) => d.due.includes(c.id)));
+        setLeft(every ? d.cards : d.cards.filter((c) => d.due.includes(c.id)));
         setShown(false);
         setDone(0);
-        again.current = new Set();
       },
-      (e) => setFailed(errorMessage(e)),
+      (err) => setWrong(errorMessage(err)),
     );
-  useEffect(() => void start(false), [path]);
-  useEffect(() => box.current?.focus(), [deck !== null]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a slip is about one note
+  useEffect(() => void start(), []);
+  // The keys are always on what comes next.
+  useEffect(() => slip.current?.querySelector<HTMLElement>('[data-first] button')?.focus(), [card, shown, deck, wrong]);
 
-  const card = queue[0];
-  const grade = (g: Grade) => {
-    if (!card || !shown || busy) return;
-    setBusy(true);
-    // Today's handful (3.1): each card graded in its own note.
-    const from = (card as Card & { from?: string }).from;
-    window.nv.notebook
-      .grade(from ?? path, from ? card.id.slice(from.length + 1) : card.id, g)
-      .then((state) => {
-        setDeck((d) => (d ? { ...d, review: { ...d.review, [card.id]: state } } : d));
-        // Again: once more at the end of this sitting (not round and round).
-        const back = g === 'again' && !again.current.has(card.id);
-        if (back) again.current.add(card.id);
-        setQueue((q) => [...q.slice(1), ...(back ? [card] : [])]);
-        setDone((n) => n + 1);
-        setShown(false);
-      }, showError)
-      .finally(() => setBusy(false));
+  const grade = async (how: Grade) => {
+    if (keeping.current) return;
+    keeping.current = true;
+    try {
+      const next = await window.nv.notebook.grade(from, card.from ? card.id.slice(card.from.length + 1) : card.id, how);
+      const back = how === 'again' && !again.current.has(card.id);
+      if (back) again.current.add(card.id);
+      setDeck((d) => d && { ...d, review: { ...d.review, [card.id]: next } });
+      setLeft((l) => [...l.slice(1), ...(back ? [card] : [])]);
+      setDone((n) => n + 1);
+      setShown(false);
+    } catch (err) {
+      showError(err);
+    }
+    keeping.current = false;
   };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!box.current?.contains(document.activeElement) && document.activeElement !== document.body) return;
-      if ((e.key === ' ' || e.key === 'Enter') && !shown && card) {
-        e.preventDefault();
-        setShown(true);
-        return;
-      }
-      const g = GRADES.find((x) => x.key === e.key);
-      if (g && shown) {
-        e.preventDefault();
-        grade(g.grade);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-  const follow = (e: React.MouseEvent) => {
-    const target = wikilinkFromClick(e);
-    if (target === null) return;
+  const onKeyDown = (e: KeyboardEvent) => {
+    const how = shown && card && !e.repeat && GRADES.find((g) => g.key === e.key);
+    if (how) void grade(how.grade);
+  };
+  const follow = (e: MouseEvent) => {
+    const to = wikilinkFromClick(e);
+    if (to === null) return;
     e.preventDefault();
     onClose();
-    void A.openLink(target, (card as (Card & { from?: string }) | undefined)?.from ?? path, 'tab');
+    void A.openLink(to, from, 'tab');
   };
-  const previews = useMemo(() => (card && deck ? GRADES.map((g) => ({ ...g, next: schedule(deck.review[card.id], g.grade, today) })) : []), [card?.id, deck, today]);
-  const nextDue = deck ? Object.values(deck.review).map((r) => r.due).filter((d) => d > today).sort()[0] : undefined;
+  const back = (how: Grade) => {
+    const next = schedule(deck!.review[card.id], how, today);
+    return next.due <= today ? 'today' : next.days === 1 ? 'tomorrow' : `in ${next.days} days`;
+  };
+  const words = (text: string) => <div className="markdown" onClick={follow} dangerouslySetInnerHTML={{ __html: renderMarkdown(text, { from }) }} />;
+  const nextDue = Object.values(deck?.review ?? {}).map((r) => r.due).filter((d) => d > today).sort()[0];
 
   return (
-    <div className="overlay" onMouseDown={onClose}>
-      <div className="dialog nb-review" role="dialog" aria-label={`Review ${deck?.title ?? 'flashcards'}`} tabIndex={-1} ref={box} onMouseDown={(e) => e.stopPropagation()}>
-        <header className="nb-review-head">
-          <Icon name="layers" size={16} />
-          <h2>{deck?.title ?? 'Flashcards'}</h2>
-          {card && (
-            <span className="nb-review-count">
-              {done + 1} of {done + queue.length}
-            </span>
-          )}
-          <button className="icon-button" title="Close (Esc)" aria-label="Close" onClick={onClose}>
-            <Icon name="close" size={15} />
-          </button>
-        </header>
-        {failed ? (
-          <p className="nb-error">{failed}</p>
-        ) : !deck ? (
-          <div className="view-loading" />
-        ) : !card ? (
-          <div className="nb-review-end">
-            <Icon name="check" size={22} />
-            <h3>{done ? `All done for today: ${done} ${done === 1 ? 'card' : 'cards'} reviewed.` : 'Nothing is due today.'}</h3>
-            <p>{nextDue ? `The next cards come back on ${new Date(`${nextDue}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}.` : deck.cards.length || path === '*today' ? '' : 'This note has no cards yet.'}</p>
-            <div className="dialog-actions">
-              {deck.cards.length > 0 && path !== '*today' && (
-                <button className="button" onClick={() => void start(true)}>
-                  Go through them all anyway
-                </button>
-              )}
-              <button className="button primary" onClick={onClose}>
-                Done
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="nb-card" onClick={follow}>
-              {(card as Card & { from?: string }).from && (
-                <button className="nb-card-from" onClick={() => (onClose(), A.openPath((card as Card & { from: string }).from, { where: 'tab' }))}>
-                  <Icon name="file" size={12} />
-                  {(card as Card & { from: string }).from.split('/').pop()!.replace(/\.md$/i, '')}
-                </button>
-              )}
-              <div className="nb-card-q markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(card.q, { from: (card as Card & { from?: string }).from ?? path }) }} />
+    <OnDesk>
+      <Slip onClose={onClose} name={deck?.title ?? 'Flashcards'}>
+        <div ref={slip} className="d-slip-in rd-card" onKeyDown={onKeyDown}>
+          {!deck ? (
+            <>
+              <h2>Flashcards</h2>
+              {wrong ? <p className="sl-wrong" role="alert">{wrong}</p> : <Wait lines={3} name="Reading the cards" />}
+              {wrong && <div className="d-slip-acts" data-first><Btn kind="main" onClick={onClose}>Close</Btn></div>}
+            </>
+          ) : card ? (
+            <>
+              <header>
+                <span>{deck.title}</span>
+                <span>{done + 1} of {done + left.length}</span>
+              </header>
+              {words(card.q)}
               {shown ? (
-                <div className="nb-card-a markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(card.a, { from: (card as Card & { from?: string }).from ?? path }) }} />
+                <>
+                  <div className="rd-answer" role="status">
+                    {words(card.a)}
+                    {card.from && <button type="button" className="d-link" onClick={() => (onClose(), A.openPath(card.from!, { where: 'tab' }))}>{A.titleOf(card.from)}</button>}
+                  </div>
+                  <p className="d-said" id="rd-how">How well did you know it? Press 1 to 4.</p>
+                  <div className="rd-grades" role="group" aria-labelledby="rd-how">
+                    {GRADES.map((g) => (
+                      <span key={g.grade} data-first={g.grade === 'good' || undefined}><Btn aria-keyshortcuts={g.key} onClick={() => void grade(g.grade)}>{g.label}<small>{back(g.grade)}</small></Btn></span>
+                    ))}
+                  </div>
+                </>
               ) : (
-                <button className="button primary nb-show" onClick={() => setShown(true)}>
-                  Show the answer <kbd>Space</kbd>
-                </button>
+                <div className="d-slip-acts" data-first><Btn kind="main" onClick={() => setShown(true)}>Show the answer</Btn></div>
               )}
-            </div>
-            {shown && (
-              <div className="nb-grades" role="group" aria-label="How well did you know it?">
-                {previews.map((g) => (
-                  <button key={g.grade} className={`nb-grade g-${g.grade}`} disabled={busy} onClick={() => grade(g.grade)}>
-                    <b>{g.label}</b>
-                    <small>{gapWords(g.next, today)}</small>
-                    <kbd>{g.key}</kbd>
-                  </button>
-                ))}
+            </>
+          ) : (
+            <>
+              <h2>{done ? 'That is all of them for today' : deck.cards.length || path === '*today' ? 'No card is due today' : 'There are no cards in this note yet'}</h2>
+              {(done > 0 || nextDue) && <p className="d-slip-say">{done > 0 && `You went over ${some(done, 'card', 'cards')}.`} {nextDue && `The next come back on ${inWords(nextDue)}.`}</p>}
+              <div className="d-slip-acts">
+                {deck.cards.length > 0 && path !== '*today' && <Btn kind="quiet" onClick={() => void start(true)}>Go over them all anyway</Btn>}
+                <span data-first><Btn kind="main" onClick={onClose}>Done</Btn></span>
               </div>
-            )}
-          </>
-        )}
-      </div>
-    </div>
+            </>
+          )}
+          <LeftOut path={path} />
+        </div>
+      </Slip>
+    </OnDesk>
   );
 }

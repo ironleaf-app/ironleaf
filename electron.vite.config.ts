@@ -13,7 +13,8 @@ const CSP = [
   // Pictures, PDFs, sound and video among the notes are shown from the notes folder itself (file:).
   "img-src 'self' data: blob: file:",
   "media-src 'self' blob: file:",
-  "frame-src file:",
+  // A PDF among the notes (file:), and pages shown sandboxed at their own address (src/main/frame-files.ts).
+  "frame-src file: nv-frame:",
   "font-src 'self' data:",
   "connect-src 'self'",
   "object-src 'none'",

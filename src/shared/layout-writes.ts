@@ -1,4 +1,4 @@
-// Project layouts, written by the assistant (21 Oct 2026; docs/LAYOUTS.md is the contract: a project picks a layout —
+// Project layouts, written by the assistant (21 Oct 2026; docs/PROJECTS.md is the contract: a project picks a layout —
 // programme, site, register, fitness, wellbeing or venture — or composes blocks, and its page reads front matter,
 // Markdown tables, tick-box lines and log notes). and have it done right, for any kind of work: "it's still corporate
 // but the ability to adapt". Nothing here knows anyone's topics: a log is written from its own fields and entries, a
@@ -14,7 +14,7 @@
 //Nothing here ever drops a line it doesn't understand: text before, between and after what it writes stays as written.
 
 import { isMap } from 'yaml';
-import { changeProps, frontMatterRange, readProps, type PropValue } from './frontmatter';
+import { changeProps, readProps, type PropValue } from './frontmatter';
 import { readDay } from './days';
 import { appendLogEntry as appendLog, BLOCK_TYPES, LAYOUT_IDS, layoutOf as layoutOfProps, newLogNote, parseBlocks, parseLog, SECTION_TABLES, type LayoutId, type LogNote } from './layouts';
 
@@ -127,11 +127,6 @@ function sections(lines: string[]): { heading: string; start: number; end: numbe
   }
   return out;
 }
-/** Where the body starts (after the properties). */
-function bodyStart(text: string): number {
-  const fm = frontMatterRange(text);
-  return fm ? text.slice(0, fm.to).split('\n').length - (text.slice(0, fm.to).endsWith('\n') ? 1 : 0) : 0;
-}
 const eolOf = (text: string) => (text.includes('\r\n') ? '\r\n' : '\n');
 const linesOf = (text: string) => text.replace(/\r\n/g, '\n').split('\n');
 const join = (lines: string[], eol: string) => lines.join('\n').replace(/\n/g, eol);
@@ -144,7 +139,7 @@ export function findSection(text: string, heading: string): { heading: string; s
 
 // ── Tables ──
 
-/** A Markdown table row's cells ("\|" kept inside a cell). */
+/** A Markdown table row's cells ("\|" kept inside a cell, and so is the bar of a [[note|name]]). */
 export function splitRow(line: string): string[] {
   let s = line.trim();
   if (s.startsWith('|')) s = s.slice(1);
@@ -155,6 +150,10 @@ export function splitRow(line: string): string[] {
     if (s[i] === '\\' && s[i + 1] === '|') {
       cur += '\\|';
       i++;
+    } else if (s.startsWith('[[', i) && /^\[\[[^\]\n]*\]\]/.test(s.slice(i))) {
+      const link = s.slice(i, s.indexOf(']]', i) + 2);
+      cur += link.replace(/(?<!\\)\|/g, '\\|');
+      i += link.length - 1;
     } else if (s[i] === '|') {
       cells.push(cur.trim());
       cur = '';
@@ -779,9 +778,6 @@ export function missingFacts(before: string, after: string): string[] {
 export function headingsOf(text: string): string[] {
   return sections(linesOf(text)).map((s) => s.heading);
 }
-
-/** Where the body starts in a note's lines (after its properties). Exported for the tools' own checks. */
-export const bodyLine = (text: string) => bodyStart(text);
 
 // For the former host app's built copy (tools/build-embedded.mjs → its desktop plugin's layout-writes.mjs): the log
 // reading it finds logs with, from the dashboards' module, so both apps read a log the same way.

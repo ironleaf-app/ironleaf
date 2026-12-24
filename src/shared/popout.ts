@@ -68,7 +68,7 @@ export function cleanStickyId(raw: unknown): string | null {
   if (stickyPrefix) s = stickyPrefix[1]!;
   else if (s.includes('/')) return null;
   else s = s.replace(/\.md$/i, '');
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(s)) return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,120}$/u.test(s)) return null;
   return s;
 }
 
@@ -83,16 +83,6 @@ export function stickyPopoutPath(idOrPlace: string | StickyPopoutPlace): string 
 export function popoutKey(place: PopoutPlace): string {
   if (isStickyPopout(place)) return `sticky\n${place.id.toLowerCase()}`;
   return `${place.type}\n${place.path ?? ''}`;
-}
-
-/** Clamps a floating sticky window's bounds to safe desktop dimensions (min 240×220, default 320×360). */
-export function clampStickyBounds(bounds?: Partial<PopoutBounds>): PopoutBounds {
-  const finite = (n: unknown, fallback: number) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : fallback);
-  const width = Math.max(STICKY_POPOUT_MIN_WIDTH, Math.min(1600, finite(bounds?.width, STICKY_POPOUT_DEFAULT_WIDTH)));
-  const height = Math.max(STICKY_POPOUT_MIN_HEIGHT, Math.min(1600, finite(bounds?.height, STICKY_POPOUT_DEFAULT_HEIGHT)));
-  const x = finite(bounds?.x, 0);
-  const y = finite(bounds?.y, 0);
-  return { x, y, width, height };
 }
 
 const cleanPlace = (v: unknown): PopoutPlace | null => {

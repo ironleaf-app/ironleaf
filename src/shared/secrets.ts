@@ -3,7 +3,7 @@
 // masked, with a fingerprint the main side matches again before it moves anything.
 
 import type { SecretKind } from './secret-scan';
-import type { AgentId, Level, LevelFrom } from './sensitivity';
+import type { AgentId, KeptHere, Level, LevelFrom, PrivacyHealth } from './sensitivity';
 
 export type SecretType = SecretKind | 'other';
 
@@ -122,6 +122,8 @@ export interface FolderRow {
   notes: number;
   /** The level this area of life would usually have (Health → Health), offered as a suggestion. */
   suggested?: Level;
+  /** Only a model on the person's own computer may read what is in it. */
+  hereOnly: boolean;
 }
 
 export interface TypeRow {
@@ -138,6 +140,10 @@ export interface PrivacyState {
   /** How many notes, files and assets carry each level (from the index and the file). */
   counts: Record<Level, number>;
   privateNotes: { exists: boolean; unlocked: boolean; count: number; migrated?: { at: string; notes: number } };
+  /** The levels only a model on the person's own computer may read (folders say so in their own rows). */
+  hereOnlyLevels: Level[];
+  /** Whether the vault's privacy file reads, and what Ironleaf uses when it doesn't. */
+  health: PrivacyHealth;
 }
 
 export interface LevelOfView {
@@ -146,6 +152,8 @@ export interface LevelOfView {
   folder?: string;
   /** Who may read it now ("The side chat", "the former host app"…), for the picker's line. */
   readers: string[];
+  /** Kept to models on the person's own computer, and by which choice: its level, or a folder it is in. */
+  keptHere?: KeptHere;
 }
 
 export interface MigrationNote {

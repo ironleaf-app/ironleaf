@@ -24,7 +24,6 @@ before(async () => {
     `export * as M from ${src('src/shared/meetings.ts')};`,
     `export * as P from ${src('src/shared/people.ts')};`,
     `export { buildRecordModel } from ${src('src/shared/records.ts')};`,
-    `export * as R from ${src('src/shared/note-rail.ts')};`,
     `export * as NP from ${src('src/shared/note-page.ts')};`,
     `export * as PA from ${src('src/shared/paths.ts')};`,
     `export * as T from ${src('src/shared/today.ts')};`,
@@ -54,13 +53,6 @@ test('item 1: a YAML date (midnight UTC) is taken as that calendar day, never sh
   assert.equal(mia.nextMeeting.date, '2026-10-30', 'the people cards keep the written day, not the day before in Melbourne');
 });
 
-test('item 1: next meeting words are today, tomorrow, then the day itself', () => {
-  assert.equal(P.nextMeetingWords('2026-10-29', TODAY), 'today');
-  assert.equal(P.nextMeetingWords('2026-10-30', TODAY), 'tomorrow');
-  assert.equal(P.nextMeetingWords('2026-11-03', TODAY), 'Tue 3 Nov');
-  assert.equal(P.nextMeetingWords('2026-10-20', TODAY), 'Tue 20 Oct', 'a past day is never called today');
-});
-
 test('item 2: only lines that read as an action (a verb and a thing to do) are offered', () => {
   const text = [
     '## Register',
@@ -83,25 +75,6 @@ test('item 2: only lines that read as an action (a verb and a thing to do) are o
   assert.equal(M.looksLikeAction('Tessaly: eight questions. None answered yet'), false, 'a statement, not a job');
 });
 
-test('item 2: the actions card shows on meeting notes only', () => {
-  const panel = read('src/renderer/src/views/MeetingActions.tsx');
-  assert.match(panel, /if \(!ctx\.meeting\) return null;/, 'a plain note never gets the card, even in a project');
-  assert.doesNotMatch(panel, /ctx\.projects\.length > 0 \? found/, 'having a project no longer brings the card up');
-});
-
-test('item 3: People in it are people linked to, @mentioned, and people linked from it', () => {
-  const notes = [
-    { path: 'Notes/Plan.md', title: 'Plan', props: {}, links: [{ target: 'People/Sam' }] },
-    { path: 'People/Sam.md', title: 'Sam Okafor', props: { type: 'person' }, links: [] },
-    { path: 'People/Priya.md', title: 'Priya Shah', props: { type: 'person' }, links: [{ target: 'Notes/Plan' }] },
-    { path: 'People/Mia.md', title: 'Mia Tran', props: { type: 'person' }, links: [] },
-    { path: 'Notes/Other.md', title: 'Other', props: {}, links: [{ target: 'Notes/Plan' }] },
-  ];
-  const resolve = (target) => notes.find((n) => n.path.replace(/\.md$/i, '') === target.replace(/\.md$/i, '') || n.title === target)?.path ?? null;
-  const rail = R.noteRail({ path: 'Notes/Plan.md', text: '# Plan\n\nAsk @Mia Tran about the quote.', notes, backlinkPaths: ['People/Priya.md', 'Notes/Other.md'], resolve, ref: new Date(2026, 9, 29) });
-  assert.deepEqual(rail.people.map((p) => p.title), ['Mia Tran', 'Priya Shah', 'Sam Okafor'], 'linked to, @mentioned and linked from, each once, by name');
-});
-
 test('item 4: reading view never shows the title twice; the file keeps its heading', () => {
   const text = '---\ntype: note\n---\n# Gallery Fit-out Action Register and Timeline\n\nBody words.\n';
   const shown = NP.stripTitleHeading(text, 'Gallery Fit-out Action Register and Timeline');
@@ -115,28 +88,4 @@ test('item 4: reading view never shows the title twice; the file keeps its headi
     '---\r\ntype: note\r\n---\r\n\r\n\r\n- [ ] Read this ^proof\r\n',
     'interactive reading hides the duplicate heading while keeping the exact task and block line',
   );
-  const view = read('src/renderer/src/views/NoteView.tsx');
-  assert.match(view, /stripTitleHeading/, 'reading view uses it');
-});
-
-test('item 5: the path bar shows at most the last two parts whole, ellipsis only at the start', () => {
-  assert.deepEqual(PA.pathParts(['Work', 'Projects', 'Marlowe Gallery Fit-out (Tessaly Studio)', 'Notes']), ['…', 'Marlowe Gallery Fit-out (Tessaly Studio)', 'Notes']);
-  assert.deepEqual(PA.pathParts(['Projects', 'Notes']), ['Projects', 'Notes'], 'two parts are shown whole, with no ellipsis');
-  assert.deepEqual(PA.pathParts(['Notes']), ['Notes']);
-  assert.deepEqual(PA.pathParts([]), []);
-  const header = read('src/renderer/src/views/ViewHeader.tsx');
-  assert.match(header, /pathParts\(/, 'the path bar uses it');
-});
-
-test('item 6: Next for you is always the person\'s own action; key dates stay in the day lists', () => {
-  const item = (what, offset, kind = 'step', extra = {}) => ({ id: what, project: 'p', projectName: 'Alpha', version: 'v', kind, what, others: false, when: '', offset, tone: 'none', ...extra });
-  const due = {
-    overdue: [],
-    today: [item('Jay Lu back from travel', 0, 'date'), item('Send Bettina the Tessaly points', 0)],
-    soon: [item('Alpha is due', 2, 'project')],
-    later: [],
-  };
-  assert.equal(T.pickNextForYou(due).what, 'Send Bettina the Tessaly points', 'a key date today is something to know, not the next thing to do');
-  assert.equal(T.pickNextForYou({ overdue: [], today: [item('Jay Lu back from travel', 0, 'date')], soon: [], later: [] }), null, 'with only a key date, nothing is picked');
-  assert.deepEqual(T.rankNextForYou([item('Jay Lu back from travel', 0, 'date'), item('Reply to Bettina', 1)]).map((x) => x.what), ['Reply to Bettina'], 'key dates and project deadlines never rank as actions');
 });

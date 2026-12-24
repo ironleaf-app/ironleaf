@@ -1,584 +1,220 @@
-// Publish as a website (9.0 w122publish): the dialog. What goes in (one page, a project, a folder, a tag or chosen
-// pages), the preview (what is left out and why, and the site itself before the first publish), and where it goes
-// (a folder the person chooses, and, inside the former host app, its Publish destinations). Plain words
-// throughout, no em dashes, and every publish says what it did.
+// Notes published as a website, a question at a time: what goes in it, how it looks (with what stays out, and why), and
+// where it goes: a folder, and one of the places on the web that are set up on this PC. A site is kept, so it can be
+// published again or taken down.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { isProjectProps } from '../../../shared/project-file';
 import type { SiteDef, SiteSource } from '../../../shared/site-publish';
 import { plural } from '../../../shared/words';
-import { isProjectProps } from '../../../shared/project-file';
-import { errorMessage } from '../lib/errors';
+import { Btn, Field, PickOne, Tool, Wait } from '../desk/kit/parts';
+import { Ask } from '../desk/sheets/places/Ask';
+import { called } from '../desk/sheets/places/parts';
+import { some } from '../desk/sheets/today/say';
 import { fuzzyFilter } from '../lib/fuzzy';
-import { useEscape } from '../lib/useEscape';
+import * as A from '../state/actions';
 import { docs } from '../state/docs';
-import { getState, toast, useApp } from '../state/store';
+import { getState, showError, toast, useApp } from '../state/store';
+import { confirm } from './Dialogs';
 import { pick, pickFile } from './Pickers';
 
-type Step = 'what' | 'preview' | 'where';
+type Kind = SiteSource['kind'];
 type Draft = Pick<SiteDef, 'name' | 'description' | 'source'>;
+type Built = { included: { path: string; title: string }[]; excluded: { path: string; title: string; reason: string }[]; url: string; warnings: string[] };
+type Host = Awaited<ReturnType<Window['nv']['site']['hosts']>>['hosts'][number];
 
-const KINDS: { id: SiteSource['kind']; label: string }[] = [
-  { id: 'page', label: 'One page' },
-  { id: 'project', label: 'A project' },
-  { id: 'folder', label: 'A folder' },
-  { id: 'tag', label: 'A tag' },
-  { id: 'list', label: 'Chosen pages' },
-];
+const KINDS: { id: Kind; label: string }[] = [{ id: 'page', label: 'One note' }, { id: 'project', label: 'A project' }, { id: 'folder', label: 'A folder' }, { id: 'tag', label: 'A tag' }, { id: 'list', label: 'Some notes' }];
+const NONE: Record<Kind, SiteSource> = { page: { kind: 'page', path: '' }, project: { kind: 'project', path: '' }, folder: { kind: 'folder', folder: '' }, tag: { kind: 'tag', tag: '' }, list: { kind: 'list', paths: [] } };
+const chosen = (s: SiteSource) => (s.kind === 'list' ? s.paths.length > 0 : s.kind === 'folder' ? true : s.kind === 'tag' ? !!s.tag : !!s.path);
+const sourceWords = (s: SiteSource) => (s.kind === 'folder' ? s.folder.replaceAll('/', ' / ') || 'All your notes' : s.kind === 'tag' ? s.tag && `#${s.tag}` : s.kind === 'list' ? '' : s.path && A.titleOf(s.path));
+const nameFrom = (s: SiteSource) => (!chosen(s) ? '' : s.kind === 'list' ? called(A.titleOf(s.paths[0])) : s.kind === 'folder' ? s.folder.split('/').pop() || 'My notes' : s.kind === 'tag' ? s.tag : called(A.titleOf(s.path)));
 
-const titleOf = (rel: string): string => getState().byPath.get(rel)?.label ?? getState().byPath.get(rel)?.title ?? rel.split('/').pop()!.replace(/\.md$/i, '');
-const projectPaths = (): string[] => getState().notes.filter((n) => isProjectProps(n.props)).map((n) => n.path);
-const notePaths = (): string[] => getState().notes.filter((n) => n.path.endsWith('.md')).map((n) => n.path);
-const tagList = (): string[] => [...new Set(getState().notes.flatMap((n) => n.tags ?? []))].sort((a, b) => a.localeCompare(b));
-
-function defaultName(source: SiteSource): string {
-  if (source.kind === 'page' || source.kind === 'project') return titleOf(source.path);
-  if (source.kind === 'folder') return source.folder ? (source.folder.split('/').pop() ?? source.folder) : 'My notes';
-  if (source.kind === 'tag') return `#${source.tag}`;
-  return source.paths.length === 1 ? titleOf(source.paths[0]) : 'Chosen pages';
+/** What goes in, asked for by its kind. */
+async function choose(s: SiteSource): Promise<SiteSource | null> {
+  const { notes, folders } = getState();
+  if (s.kind === 'folder') {
+    const id = await pick({ placeholder: 'Which folder?', items: (q) => fuzzyFilter(['', ...folders], q, (f) => f || 'all your notes').map((f) => ({ id: `in:${f}`, label: f ? f.replaceAll('/', ' / ') : 'All your notes', icon: 'folder' })) });
+    return id === null ? null : { kind: 'folder', folder: id.slice(3) };
+  }
+  if (s.kind === 'tag') {
+    const tags = [...new Set(notes.flatMap((n) => n.tags ?? []))].sort((a, b) => a.localeCompare(b));
+    const tag = await pick({ placeholder: 'Which tag?', items: (q) => fuzzyFilter(tags, q.trim().replace(/^#/, ''), (t) => t).map((t) => ({ id: t, label: t, icon: 'hash' })) });
+    return tag === null ? null : { kind: 'tag', tag };
+  }
+  const paths = notes.filter((n) => n.path.endsWith('.md') && (s.kind !== 'project' || isProjectProps(n.props)) && !(s.kind === 'list' && s.paths.includes(n.path))).map((n) => n.path);
+  const path = await pickFile(s.kind === 'project' ? 'Which project?' : 'Which note?', paths, A.titleOf);
+  return !path ? null : s.kind === 'list' ? { kind: 'list', paths: [...s.paths, path] } : { kind: s.kind, path };
 }
 
-function sourceReady(source: SiteSource): boolean {
-  if (source.kind === 'list') return source.paths.length > 0;
-  if (source.kind === 'tag') return !!source.tag.trim();
-  if (source.kind === 'page' || source.kind === 'project') return !!source.path;
-  return true;
-}
-
-interface Resolved {
-  included: { path: string; title: string }[];
-  excluded: { path: string; title: string; reason: string }[];
-  words: string;
-}
-
-export function PublishDialog({ siteId, source: initialSource, onClose }: { siteId?: string; source?: SiteSource; onClose(): void }) {
-  const [step, setStep] = useState<Step>('what');
-  const [site, setSite] = useState<SiteDef | null>(null);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [source, setSource] = useState<SiteSource>(initialSource ?? { kind: 'page', path: '' });
-  const [named, setNamed] = useState(false);
-  const [review, setReview] = useState<{ draft: Draft; resolved: Resolved; preview?: { url: string; warnings: string[] } }>();
-  const [previewing, setPreviewing] = useState(false);
-  const [folder, setFolder] = useState('');
-  const [hosts, setHosts] = useState<{ available: boolean; hosts: { id: string; name: string; free: string; help: string; keys: { id: string; label: string; secret: boolean }[]; connected: boolean | null; account: string }[]; last: string } | null>(null);
-  const [hostSel, setHostSel] = useState('');
-  const [settings, setSettings] = useState<Record<string, unknown>>({});
-  const [options, setOptions] = useState<{ accounts: { id: string; label: string; needsSignIn: boolean }[]; accountId: string; repositories: { fullName: string; private: boolean }[]; computers: { id: string; label: string; address: string }[]; starting: boolean } | null>(null);
-  const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ words: string; url: string } | null>(null);
-  const [ask, setAsk] = useState<{ title: string; text: string; confirm: string; cancel: string } | null>(null);
-  const [feedback, setFeedback] = useState<{ words: string; error?: boolean }>();
-  const reportError = (err: unknown) => setFeedback({ words: errorMessage(err), error: true });
-  const close = () => { if (!busy) onClose(); };
-  useEscape(close);
-  // The pickers read the notes, folders and tags as they are now.
-  void useApp((s) => s.revision);
-  void useApp((s) => s.filesRevision);
-
-  // A kept site opens as itself; a new one starts from what asked (a page, a project, the palette).
+/** One of the places on the web: signed in to, then what it needs to know. */
+function Place({ host, settings, set, onIn }: { host: Host; settings: Record<string, unknown>; set(k: string, v: string): void; onIn(): Promise<void> }) {
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  const [options, setOptions] = useState<Awaited<ReturnType<Window['nv']['site']['options']>> | null>(null);
+  const text = (k: string) => (typeof settings[k] === 'string' ? (settings[k] as string) : '');
+  const load = useCallback((account?: string) => void window.nv.site.options(host.id, account).then(setOptions, showError), [host.id]);
   useEffect(() => {
-    if (!siteId) {
-      if (initialSource && sourceReady(initialSource)) {
-        setName(defaultName(initialSource));
-        setNamed(false);
-      }
-      return;
-    }
-    window.nv.site
-      .list()
-      .then((sites) => {
-        const found = sites.find((s) => s.id === siteId);
-        if (!found) {
-          toast('That site isn’t kept any more.');
-          onClose();
-          return;
-        }
-        setSite(found);
-        setName(found.name);
-        setNamed(true);
-        setDescription(found.description);
-        setSource(found.source);
-        setFolder(found.folder);
-        setHostSel(found.host?.id ?? '');
-        setSettings(found.host?.settings ?? {});
-      })
-      .catch(reportError);
-    // Once, on open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [siteId]);
-  useEffect(() => {
-    window.nv.site.hosts().then(setHosts, () => setHosts({ available: false, hosts: [], last: '' }));
-  }, []);
-
-  // The name follows the choice until the person writes their own.
-  useEffect(() => {
-    if (!named && sourceReady(source)) setName(defaultName(source));
-  }, [source, named]);
-
-  const draft = useMemo<Draft>(() => ({ name: name.trim() || 'Published notes', description: description.trim(), source }), [name, description, source]);
-  const currentReview = review?.draft === draft ? review : undefined;
-  const preview = currentReview?.preview;
-  const resolved = currentReview?.resolved;
-  const changeStep = (next: Step) => {
-    setFeedback(undefined);
-    setStep(next);
-  };
-
-  const toPreview = async () => {
-    if (!sourceReady(source) || previewing) return;
-    setFeedback(undefined);
-    setReview(undefined);
-    setDone(null);
-    setAsk(null);
-    setPreviewing(true);
-    try {
-      await docs.settle();
-      const result = await window.nv.site.resolve(draft);
-      if (!result.included.length) {
-        setReview({ draft, resolved: result });
-        reportError(result.excluded.length ? `Nothing can be published. ${result.excluded[0].reason}` : 'Nothing is chosen.');
-        return;
-      }
-      const built = await window.nv.site.preview(draft);
-      setReview({ draft, resolved: built, preview: { url: built.url, warnings: built.warnings } });
-      setStep('preview');
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setPreviewing(false);
-    }
-  };
-
-  const chooseFolder = async () => {
-    setFeedback(undefined);
-    try {
-      const picked = await window.nv.site.pickFolder();
-      if (picked) setFolder(picked);
-    } catch (err) {
-      reportError(err);
-    }
-  };
-
-  const saveFirst = async (): Promise<SiteDef | null> => {
-    try {
-      await docs.settle();
-      const saved = await window.nv.site.save({ ...(site ? { id: site.id } : {}), name: name.trim() || 'Published notes', description: description.trim(), source, folder, accent: site?.accent ?? '', host: hostSel ? { id: hostSel, settings } : null });
-      setSite(saved);
-      return saved;
-    } catch (err) {
-      reportError(err);
-      return null;
-    }
-  };
-
-  const publishNow = async () => {
-    if (busy || !preview) return;
-    setFeedback(undefined);
-    setBusy(true);
-    try {
-      const saved = await saveFirst();
-      if (!saved) return;
-      const r = await window.nv.site.publish(saved.id);
-      if (!r) return;
-      setDone({ words: r.words, url: r.host?.url ?? '' });
-      setSite(r.site);
-      setFolder(r.site.folder);
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const unpublishNow = async (confirm: boolean) => {
-    const id = site?.id;
-    if (!id || busy) return;
-    setFeedback(undefined);
-    setBusy(true);
-    try {
-      const r = await window.nv.site.unpublish(id, confirm);
-      if ('ask' in r) {
-        setAsk(r.ask);
-        return;
-      }
-      setAsk(null);
-      setFeedback({ words: r.words });
-      const sites = await window.nv.site.list();
-      setSite(sites.find((s) => s.id === id) ?? null);
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const pickers: Record<SiteSource['kind'], () => void> = {
-    page: () => void pickFile('Publish which page?', notePaths(), titleOf).then((p) => p && setSource({ kind: 'page', path: p })),
-    project: () => {
-      const projects = projectPaths();
-      if (!projects.length) {
-        setFeedback({ words: 'No projects yet.' });
-        return;
-      }
-      void pickFile('Publish which project?', projects, titleOf).then((p) => p && setSource({ kind: 'project', path: p }));
-    },
-    folder: () =>
-      void pick({
-        placeholder: 'Publish which folder?',
-        items: (q) =>
-          fuzzyFilter(['', ...getState().folders], q, (f) => f || 'every note').map((f) => ({ id: `folder:${f}`, label: f || 'Every note in the vault', detail: f || undefined })),
-        footer: <span>↑↓ to move · Enter to choose · Esc to cancel</span>,
-      }).then((id) => id !== null && setSource({ kind: 'folder', folder: id.slice('folder:'.length) })),
-    tag: () => {
-      const tags = tagList();
-      if (!tags.length) {
-        toast('No tags yet. Tag some notes first.');
-        return;
-      }
-      void pick({
-        placeholder: 'Publish which tag?',
-        items: (q) => fuzzyFilter(tags, q.trim().replace(/^#/, ''), (t) => t).map((t) => ({ id: t, label: `#${t}` })),
-        footer: <span>↑↓ to move · Enter to choose · Esc to cancel</span>,
-      }).then((id) => id !== null && setSource({ kind: 'tag', tag: id }));
-    },
-    list: () => void pickFile('Add which page?', notePaths().filter((p) => !(source.kind === 'list' && source.paths.includes(p))), titleOf).then((p) => p && setSource({ kind: 'list', paths: [...(source.kind === 'list' ? source.paths : []), p] })),
-  };
-
-  const sourceWords = (): string => {
-    if (source.kind === 'page' || source.kind === 'project') return source.path ? titleOf(source.path) : 'Not chosen';
-    if (source.kind === 'folder') return source.folder || 'Every note in the vault';
-    if (source.kind === 'tag') return source.tag ? `#${source.tag}` : 'Not chosen';
-    return source.paths.length ? `${plural(source.paths.length, 'page')}` : 'None yet';
-  };
-
-  const host = hosts?.hosts.find((h) => h.id === hostSel) ?? null;
-  const loadOptions = (accountId?: string) => {
-    if (!hostSel) return;
-    window.nv.site.options(hostSel, accountId ?? (typeof settings.accountId === 'string' ? settings.accountId : undefined)).then(setOptions, reportError);
-  };
-  useEffect(() => {
-    if (hostSel === 'github' || hostSel === 'ssh') loadOptions();
-    else setOptions(null);
-    // When the destination changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hostSel]);
-
-  const connect = async () => {
-    if (!host) return;
-    setFeedback(undefined);
-    setBusy(true);
-    try {
-      const keys: Record<string, string> = {};
-      for (const k of host.keys) keys[k.id] = keyDrafts[k.id]?.trim() ?? '';
-      const r = await window.nv.site.connect(host.id, keys);
-      if (r.connected) {
-        setHosts(await window.nv.site.hosts());
-        setKeyDrafts({});
-        setFeedback({ words: `Connected to ${host.name}${r.account ? ` as ${r.account}` : ''}.` });
-      }
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const set = (k: string, v: unknown) => setSettings((s) => ({ ...s, [k]: v }));
-
+    if (host.connected !== false && (host.id === 'github' || host.id === 'ssh')) load(text('accountId') || undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once a place
+  }, [host.id, host.connected]);
+  const box = (k: string, name: string, more: { placeholder?: string; type?: string } = {}) => <Field name={name}><input className="d-box" value={text(k)} spellCheck={false} autoComplete="off" {...more} onChange={(e) => set(k, e.target.value)} /></Field>;
+  const pickFrom = (k: string, name: string, of: { id: string; label: string }[], then?: (v: string) => void, none = 'Choose') => (
+    <Field name={name}>
+      <select className="d-box" value={text(k)} onChange={(e) => (set(k, e.target.value), then?.(e.target.value))}>
+        <option value="">{none}</option>
+        {of.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </select>
+    </Field>
+  );
+  if (host.connected === false)
+    return (
+      <>
+        <p className="d-said">{host.help}</p>
+        {host.keys.map((k) => <Field key={k.id} name={k.label}><input className="d-box" type={k.secret ? 'password' : 'text'} value={keys[k.id] ?? ''} spellCheck={false} autoComplete="off" onChange={(e) => setKeys((d) => ({ ...d, [k.id]: e.target.value }))} /></Field>)}
+        {host.keys.length > 0 && <p><Btn onClick={() => void window.nv.site.connect(host.id, Object.fromEntries(host.keys.map((k) => [k.id, keys[k.id]?.trim() ?? '']))).then((r) => void (r.connected && onIn()), showError)}>Connect {host.name}</Btn></p>}
+      </>
+    );
   return (
-    <div className="overlay" onMouseDown={close}>
-      <div className="dialog publish-dialog" role="dialog" aria-modal="true" aria-label="Publish as a website" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="publish-head">
-          <h2>{site?.publishedAt ? `Publish “${site.name}”` : 'Publish as a website'}</h2>
-          <button type="button" className="icon-button" aria-label="Close" disabled={busy} onClick={close}>
-            ×
-          </button>
-        </div>
-        <nav className="publish-steps" aria-label="Publishing steps">
-          {(['what', 'preview', 'where'] as Step[]).map((s, i) => (
-            <button key={s} type="button" aria-current={step === s ? 'step' : undefined}
-              disabled={busy || previewing || (s !== 'what' && !preview)}
-              className={`publish-step${step === s ? ' is-on' : ''}`} onClick={() => changeStep(s)}>
-              {i + 1}. {s === 'what' ? 'What goes in' : s === 'preview' ? 'Preview' : 'Where it goes'}
-            </button>
-          ))}
-        </nav>
-        {feedback && <p className="publish-feedback" data-error={Boolean(feedback.error)} role={feedback.error ? 'alert' : 'status'}>{feedback.words}</p>}
+    <>
+      {box('name', 'Its name there')}
+      {host.id === 'netlify' && box('password', 'A password to open it (paid Netlify plans)', { type: 'password' })}
+      {host.id === 'github' && (
+        <>
+          {pickFrom('accountId', 'Account', (options?.accounts ?? []).map((a) => ({ id: a.id, label: `${a.label}${a.needsSignIn ? ' (sign in again)' : ''}` })), (v) => (set('repository', ''), load(v)))}
+          {pickFrom('repository', 'Repository', (options?.repositories ?? []).map((r) => ({ id: r.fullName, label: `${r.fullName}${r.private ? ' (private)' : ''}` })))}
+          {box('newRepository', 'Or a new one', { placeholder: 'my-site' })}
+        </>
+      )}
+      {host.id === 'ssh' && (
+        <>
+          {pickFrom('computer', 'Computer', options?.computers ?? [])}
+          {box('folder', 'Folder on it', { placeholder: '/var/www/my-site' })}
+          {pickFrom('server', 'Web server', [{ id: 'nginx', label: 'Nginx' }, { id: 'apache', label: 'Apache' }, { id: 'caddy', label: 'Caddy' }], undefined, 'None yet')}
+          {box('address', 'Its web address, when it has one', { placeholder: 'https://…' })}
+        </>
+      )}
+    </>
+  );
+}
 
-        {step === 'what' && (
-          <div className="publish-body">
-            <label className="publish-field">
-              <span className="publish-label">Site name</span>
-              <input value={name} disabled={previewing} spellCheck={false} maxLength={80} placeholder="My baking" onChange={(e) => (setName(e.target.value), setNamed(true))} />
-            </label>
-            <label className="publish-field">
-              <span className="publish-label">Description (for the home page)</span>
-              <input value={description} disabled={previewing} spellCheck={true} maxLength={300} placeholder="Cakes worth making." onChange={(e) => setDescription(e.target.value)} />
-            </label>
-            <div className="publish-field">
-              <span className="publish-label">What goes in</span>
-              <div className="segmented">
-                {KINDS.map((k) => (
-                  <button key={k.id} type="button" className={source.kind === k.id ? 'active' : ''} aria-pressed={source.kind === k.id} disabled={previewing} onClick={() => setSource(k.id === 'page' ? { kind: 'page', path: '' } : k.id === 'project' ? { kind: 'project', path: '' } : k.id === 'folder' ? { kind: 'folder', folder: '' } : k.id === 'tag' ? { kind: 'tag', tag: '' } : { kind: 'list', paths: [] })}>
-                    {k.label}
-                  </button>
-                ))}
-              </div>
-              <div className="publish-choice">
-                <button type="button" className="button" disabled={previewing} onClick={() => { setFeedback(undefined); pickers[source.kind](); }}>
-                  {source.kind === 'list' ? 'Add a page…' : 'Choose…'}
-                </button>
-                <span className="publish-choice-words">{sourceWords()}</span>
-              </div>
-              {source.kind === 'list' && !!source.paths.length && (
-                <ul className="publish-list">
-                  {source.paths.map((p) => (
-                    <li key={p}>
-                      <span>{titleOf(p)}</span>
-                      <button type="button" className="text-button subtle" disabled={previewing} aria-label={`Take ${titleOf(p)} out`} onClick={() => setSource({ kind: 'list', paths: source.paths.filter((x) => x !== p) })}>
-                        Take out
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <p className="hint">Private notes, secrets, health and marked pages never publish. The preview names what stays out.</p>
-            <div className="publish-foot">
-              <span role="status">{previewing ? 'Building the preview…' : resolved ? `${plural(resolved.included.length, 'page')}${resolved.excluded.length ? `, ${resolved.excluded.length} left out` : ''}` : ''}</span>
-              <button type="button" className="button primary" disabled={!sourceReady(source) || previewing || (!!siteId && !site)} onClick={() => void toPreview()}>
-                Preview…
-              </button>
-            </div>
-          </div>
+export function PublishDialog({ siteId, source: first, onClose }: { siteId?: string; source?: SiteSource; onClose(): void }) {
+  const [step, setStep] = useState<'what' | 'look' | 'where' | 'done'>('what');
+  const [site, setSite] = useState<SiteDef | null>(null);
+  const [source, setSource] = useState<SiteSource>(first ?? NONE.page);
+  /** Its name, until the person writes one, is the name of what goes in. */
+  const [named, setNamed] = useState<string | null>(null);
+  const [description, setDescription] = useState('');
+  const [built, setBuilt] = useState<{ of: Draft; is: Built } | null>(null);
+  const [folder, setFolder] = useState('');
+  const [hosts, setHosts] = useState<Host[] | null>(null);
+  const [hostId, setHostId] = useState('');
+  const [settings, setSettings] = useState<Record<string, unknown>>({});
+  const [said, setSaid] = useState({ words: '', url: '' });
+  useApp((s) => s.revision);
+
+  const readHosts = useCallback(() => window.nv.site.hosts().then((h) => setHosts(h.available ? h.hosts : []), () => setHosts([])), []);
+  useEffect(() => void readHosts(), [readHosts]);
+  useEffect(() => {
+    if (!siteId) return;
+    window.nv.site.list().then((all) => {
+      const s = all.find((x) => x.id === siteId);
+      if (!s) return toast('That website isn’t kept any more.'), onClose();
+      setSite(s);
+      setNamed(s.name);
+      setDescription(s.description);
+      setSource(s.source);
+      setFolder(s.folder);
+      setHostId(s.host?.id ?? '');
+      setSettings(s.host?.settings ?? {});
+    }, showError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  }, [siteId]);
+
+  const name = named ?? nameFrom(source);
+  const draft = useMemo<Draft>(() => ({ name: name.trim() || 'My notes', description: description.trim(), source }), [name, description, source]);
+  const is = built?.of === draft ? built.is : null;
+  const host = hosts?.find((h) => h.id === hostId);
+  const live = !!site?.publishedAt;
+
+  const look = async () => {
+    await docs.settle();
+    const found = await window.nv.site.resolve(draft);
+    if (!found.included.length) throw new Error(found.excluded.length ? `Nothing here can be published. ${found.excluded[0].reason}` : 'There is nothing in it yet.');
+    setBuilt({ of: draft, is: await window.nv.site.preview(draft) });
+    setStep('look');
+  };
+  const publish = async () => {
+    await docs.settle();
+    const kept = await window.nv.site.save({ ...(site ? { id: site.id } : {}), ...draft, folder, accent: site?.accent ?? '', host: hostId ? { id: hostId, settings } : null });
+    setSite(kept);
+    const r = await window.nv.site.publish(kept.id);
+    if (!r) return;
+    setSite(r.site);
+    setFolder(r.site.folder);
+    setSaid({ words: r.words, url: r.host?.url ?? '' });
+    setStep('done');
+  };
+  const takeDown = async () => {
+    let r = await window.nv.site.unpublish(site!.id, false);
+    if ('ask' in r) {
+      if (!(await confirm(r.ask.title, { message: r.ask.text, ok: r.ask.confirm, danger: true }))) return;
+      r = await window.nv.site.unpublish(site!.id, true);
+    }
+    if ('ask' in r) return;
+    onClose();
+    toast(r.words);
+  };
+  const again = (s: SiteSource) => void choose(s).then((next) => next && setSource(next));
+
+  if (step === 'done')
+    return (
+      <Ask title={`“${draft.name}” is published`} say={said.words} more={<Btn onClick={() => void window.nv.site.open(site!.id).catch(showError)}>Open the one in the folder</Btn>} onClose={onClose}>
+        {said.url && <p><button type="button" className="d-link" onClick={() => window.open(said.url, '_blank', 'noopener')}>{said.url}</button></p>}
+      </Ask>
+    );
+  if (step === 'look' && is)
+    return (
+      <Ask wide className="sl-site" title="This is how it looks" say={`${some(is.included.length, 'page', 'pages', true)}. ${is.excluded.length ? `${some(is.excluded.length, 'stays', 'stay', true)} out.` : 'Nothing is left out.'}`} ok="Choose where it goes" onGo={() => setStep('where')} more={<Btn kind="quiet" onClick={() => setStep('what')}>Back</Btn>} onClose={onClose}>
+        {is.excluded.length > 0 && (
+          <details className="pl-more">
+            <summary>What stays out</summary>
+            <ul className="pl-names">{is.excluded.map((e) => <li key={e.path}>{e.title}<small>{e.reason}</small></li>)}</ul>
+          </details>
         )}
-
-        {step === 'preview' && (
-          <div className="publish-body is-preview">
-            {resolved && (
-              <div className="publish-leftout">
-                <div className="publish-label">Left out ({resolved.excluded.length})</div>
-                {resolved.excluded.length ? (
-                  <ul>
-                    {resolved.excluded.slice(0, 8).map((e) => (
-                      <li key={e.path}>
-                        {e.title}: {e.reason}
-                      </li>
-                    ))}
-                    {resolved.excluded.length > 8 && <li>And {resolved.excluded.length - 8} more…</li>}
-                  </ul>
-                ) : (
-                  <p className="hint">Nothing left out.</p>
-                )}
-              </div>
-            )}
-            {preview?.warnings.map((w) => (
-              <p key={w} className="publish-warn">
-                {w}
-              </p>
+        {is.warnings.map((w) => <p key={w} className="d-said">{w}</p>)}
+        {/* Held apart, so its pages never reach the app; its links to the web still open outside. */}
+        <iframe title="The website" src={is.url} sandbox="allow-scripts allow-popups" />
+      </Ask>
+    );
+  if (step === 'where')
+    return (
+      <Ask title="Where does it go?" say={hosts?.length ? 'It is always written to a folder on this PC. It can go on the web as well.' : 'It is written to a folder on this PC, ready to put anywhere.'} ok={live ? 'Publish it again' : 'Publish it'} onGo={host?.connected === false ? undefined : publish} more={<><Btn kind="quiet" onClick={() => setStep('look')}>Back</Btn>{live && <Btn kind="danger" onClick={() => void takeDown().catch(showError)}>Take it down</Btn>}</>} onClose={onClose}>
+        <p className="sl-chosen"><span><small>Folder</small>{folder || 'Asked when you publish'}</span><Btn onClick={() => void window.nv.site.pickFolder().then((f) => f && setFolder(f), showError)}>{folder ? 'Change' : 'Choose'}</Btn></p>
+        {!hosts ? <Wait lines={2} name="Looking for places on the web" /> : hosts.length > 0 && (
+          <div className="sl-ways" role="radiogroup" aria-label="On the web">
+            {[{ id: '', name: 'Not on the web', free: 'The website stays in its folder.', connected: null, account: '' }, ...hosts].map((h) => (
+              <label key={h.id}>
+                <input type="radio" name="host" checked={hostId === h.id} onChange={() => (setHostId(h.id), setSettings(h.id ? { name: draft.name } : {}))} />
+                <b>{h.name}</b>
+                <span>{h.free}</span>
+                {h.connected && <small>Connected{h.account ? ` as ${h.account}` : ''}</small>}
+              </label>
             ))}
-            {/* Sandboxed so the site's pages can never reach the app; popups stay on so its web links still open outside. */}
-            <div className="publish-frame-wrap">{preview && <iframe title="The site’s preview" src={preview.url} className="publish-frame" sandbox="allow-scripts allow-popups" />}</div>
-            <div className="publish-foot">
-              <button type="button" className="button" onClick={() => changeStep('what')}>
-                Back
-              </button>
-              <button type="button" className="button primary" disabled={!preview} onClick={() => changeStep('where')}>
-                Where it goes…
-              </button>
-            </div>
           </div>
         )}
-
-        {step === 'where' && (
-          <div className="publish-body">
-            <div className="publish-field">
-              <span className="publish-label">Folder (always: the finished site, opened straight from here)</span>
-              <div className="publish-choice">
-                <button type="button" className="button" disabled={busy} onClick={() => void chooseFolder()}>
-                  {folder ? 'Change…' : 'Choose…'}
-                </button>
-                <span className="publish-choice-words">{folder || 'Asked when you publish'}</span>
-              </div>
-            </div>
-            <div className="publish-field">
-              <span className="publish-label">Also on the web</span>
-              {!hosts ? (
-                <p className="hint">Reading destinations…</p>
-              ) : !hosts.available ? (
-                <p className="hint">No web destination is set up on this PC.</p>
-              ) : (
-                <>
-                  <div className="publish-hosts" role="radiogroup" aria-label="Where on the web">
-                    <label className={`publish-host${!hostSel ? ' is-on' : ''}`}>
-                      <input type="radio" name="publish-host" checked={!hostSel} onChange={() => (setHostSel(''), setSettings({}))} />
-                      <span>
-                        <b>Folder only</b>
-                        <i>The site stays in its folder.</i>
-                      </span>
-                    </label>
-                    {hosts.hosts.map((h) => (
-                      <label key={h.id} className={`publish-host${hostSel === h.id ? ' is-on' : ''}`}>
-                        <input type="radio" name="publish-host" checked={hostSel === h.id} onChange={() => (setHostSel(h.id), setSettings({ name: name.trim() }))} />
-                        <span>
-                          <b>{h.name}</b>
-                          <i>
-                            {h.free} {h.connected ? (h.account ? `Connected as ${h.account}.` : 'Connected.') : h.connected === false ? 'Not connected.' : ''}
-                          </i>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                  {host && host.connected === false && !!host.keys.length && (
-                    <div className="publish-connect">
-                      <p className="hint">{host.help}</p>
-                      {host.keys.map((k) => (
-                        <label key={k.id} className="publish-field">
-                          <span className="publish-label">{k.label}</span>
-                          <input type={k.secret ? 'password' : 'text'} value={keyDrafts[k.id] ?? ''} spellCheck={false} autoComplete="off" onChange={(e) => setKeyDrafts((d) => ({ ...d, [k.id]: e.target.value }))} />
-                        </label>
-                      ))}
-                      <button type="button" className="button" disabled={busy} onClick={() => void connect()}>
-                        {busy ? 'Checking…' : `Connect ${host.name}`}
-                      </button>
-                    </div>
-                  )}
-                  {host && host.connected !== false && (
-                    <div className="publish-settings">
-                      <label className="publish-field">
-                        <span className="publish-label">Site name there</span>
-                        <input value={typeof settings.name === 'string' ? settings.name : ''} spellCheck={false} maxLength={60} onChange={(e) => set('name', e.target.value)} />
-                      </label>
-                      {hostSel === 'netlify' && (
-                        <label className="publish-field">
-                          <span className="publish-label">Password (paid Netlify plans only, else left open)</span>
-                          <input type="password" value={typeof settings.password === 'string' ? settings.password : ''} autoComplete="off" onChange={(e) => set('password', e.target.value)} />
-                        </label>
-                      )}
-                      {hostSel === 'github' && (
-                        <>
-                          <label className="publish-field">
-                            <span className="publish-label">Account</span>
-                            <select value={typeof settings.accountId === 'string' ? settings.accountId : (options?.accountId ?? '')} onChange={(e) => (set('accountId', e.target.value), set('repository', ''), loadOptions(e.target.value))}>
-                              <option value="">Choose…</option>
-                              {(options?.accounts ?? []).map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.label}
-                                  {a.needsSignIn ? ' (sign in again)' : ''}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="publish-field">
-                            <span className="publish-label">Repository</span>
-                            <select value={typeof settings.repository === 'string' ? settings.repository : ''} onChange={(e) => set('repository', e.target.value)}>
-                              <option value="">Choose…</option>
-                              {(options?.repositories ?? []).map((r) => (
-                                <option key={r.fullName} value={r.fullName}>
-                                  {r.fullName}
-                                  {r.private ? ' (private)' : ''}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="publish-field">
-                            <span className="publish-label">Or a new repository</span>
-                            <input value={typeof settings.newRepository === 'string' ? settings.newRepository : ''} spellCheck={false} maxLength={90} placeholder="my-site" onChange={(e) => set('newRepository', e.target.value)} />
-                          </label>
-                        </>
-                      )}
-                      {hostSel === 'ssh' && (
-                        <>
-                          <label className="publish-field">
-                            <span className="publish-label">Computer</span>
-                            <select value={typeof settings.computer === 'string' ? settings.computer : ''} onChange={(e) => set('computer', e.target.value)}>
-                              <option value="">Choose…</option>
-                              {(options?.computers ?? []).map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.label}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="publish-field">
-                            <span className="publish-label">Folder on that computer</span>
-                            <input value={typeof settings.folder === 'string' ? settings.folder : ''} spellCheck={false} placeholder="/var/www/my-site" onChange={(e) => set('folder', e.target.value)} />
-                          </label>
-                          <label className="publish-field">
-                            <span className="publish-label">Web server</span>
-                            <select value={typeof settings.server === 'string' ? settings.server : ''} onChange={(e) => set('server', e.target.value)}>
-                              <option value="">None yet</option>
-                              <option value="nginx">Nginx</option>
-                              <option value="apache">Apache</option>
-                              <option value="caddy">Caddy</option>
-                            </select>
-                          </label>
-                          <label className="publish-field">
-                            <span className="publish-label">Web address (when it has one)</span>
-                            <input value={typeof settings.address === 'string' ? settings.address : ''} spellCheck={false} placeholder="https://…" onChange={(e) => set('address', e.target.value)} />
-                          </label>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-            {ask ? (
-              <div className="publish-ask">
-                <div className="publish-label">{ask.title}</div>
-                <p>{ask.text}</p>
-                <div className="publish-foot">
-                  <button type="button" className="button" onClick={() => setAsk(null)}>
-                    {ask.cancel}
-                  </button>
-                  <button type="button" className="button danger" disabled={busy} onClick={() => void unpublishNow(true)}>
-                    {busy ? 'Unpublishing…' : ask.confirm}
-                  </button>
-                </div>
-              </div>
-            ) : done ? (
-              <div className="publish-done">
-                <p role="status">{done.words}</p>
-                {done.url && (
-                  <p>
-                    <button type="button" className="text-button" onClick={() => window.open(done.url, '_blank', 'noopener')}>
-                      {done.url}
-                    </button>
-                  </p>
-                )}
-                <div className="publish-foot">
-                  {site?.publishedAt && (
-                    <button type="button" className="button" onClick={() => window.nv.site.open(site.id).catch(reportError)}>
-                      Open the folder’s site
-                    </button>
-                  )}
-                  <button type="button" className="button primary" onClick={onClose}>
-                    Done
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="publish-foot">
-                <button type="button" className="button" disabled={busy} onClick={() => changeStep('preview')}>
-                  Back
-                </button>
-                <span className="publish-foot-actions">
-                  {site?.publishedAt && (
-                    <button type="button" className="button danger" disabled={busy} onClick={() => void unpublishNow(false)}>
-                      Unpublish…
-                    </button>
-                  )}
-                  <button type="button" className="button primary" disabled={busy || !preview || (!!hostSel && host?.connected === false)} onClick={() => void publishNow()}>
-                    {busy ? 'Publishing…' : site?.publishedAt ? 'Republish' : 'Publish'}
-                  </button>
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+        {host && <Place key={host.id} host={host} settings={settings} set={(k, v) => setSettings((s) => ({ ...s, [k]: v }))} onIn={readHosts} />}
+      </Ask>
+    );
+  return (
+    <Ask title={site ? `What goes on “${site.name}”?` : 'What goes on the website?'} say="Private notes, secrets and health never go on it. You see all of it before anything is published." ok="See how it looks" onGo={chosen(source) && (!siteId || site) ? look : undefined} onClose={onClose}>
+      <PickOne<Kind> name="What goes in" of={KINDS} value={source.kind} onChange={(k) => (setSource(NONE[k]), k !== 'folder' && again(NONE[k]))} />
+      {source.kind === 'list' ? (
+        <>
+          <ul className="pl-names">{source.paths.map((p) => <li key={p} className="sl-chosen"><span>{called(A.titleOf(p))}</span><Tool icon="close" size={14} name={`Take “${A.titleOf(p)}” out`} onClick={() => setSource({ kind: 'list', paths: source.paths.filter((x) => x !== p) })} /></li>)}</ul>
+          <p><Btn onClick={() => again(source)}>Add a note</Btn></p>
+        </>
+      ) : <p className="sl-chosen"><span>{sourceWords(source) || 'Nothing chosen yet'}</span><Btn data-first={chosen(source) ? undefined : ''} onClick={() => again(source)}>{sourceWords(source) ? 'Change' : 'Choose'}</Btn></p>}
+      <Field name="Its name"><input className="d-box" value={name} maxLength={80} spellCheck={false} placeholder="My notes" onChange={(e) => setNamed(e.target.value)} /></Field>
+      <Field name="A line about it" help="Under the name, on the first page."><input className="d-box" value={description} maxLength={300} spellCheck onChange={(e) => setDescription(e.target.value)} /></Field>
+      {source.kind === 'list' && source.paths.length > 0 && <p className="d-said">{plural(source.paths.length, 'note')} so far.</p>}
+    </Ask>
   );
 }

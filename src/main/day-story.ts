@@ -21,7 +21,7 @@ export interface DayStoryDeps {
   root(): string | null;
   /** One day's hub (Hub.day). */
   day(iso: string): HubDay;
-  /** The day's note's place (Settings › Daily notes). */
+  /** The day's note's place (Settings › Today and calendars). */
   dailyPath(day: Date): string;
   now?(): number;
   log?(message: string): void;

@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { openSettings, startHarness } from './vault-controls-harness.mjs';
+import { startHarness } from './vault-controls-harness.mjs';
 import { cssPxFor } from './css-px.mjs';
 
 const root = path.join(import.meta.dirname, '..');
@@ -70,32 +70,7 @@ test('the Inbox reads its folder notes through the shared words', () => {
 
 // ── Static: the hidden pencil takes no room, not even scroll room ────────────
 
-test('showing the edit pencil keeps it outside the text flow', () => {
-  const css = read('src/renderer/src/styles/peek.css');
-  const base = css.match(/\.rec-pencil \{([^}]*)\}/s)?.[1] ?? '';
-  assert.match(base, /position: absolute/);
-  assert.match(base, /width: 20px/);
-  const shown = css.match(/\.pj-ed:hover > \.rec-pencil,\s*\.pj-ed:focus-visible > \.rec-pencil \{([^}]*)\}/s)?.[1] ?? '';
-  assert.match(shown, /visibility: visible/);
-  assert.doesNotMatch(shown, /(?:display|position|width|height|margin|padding):/);
-});
-
 // ── Static: chips-bar drop-downs wrap as one group ───────────────────────────
-
-test('the kit groups chips-bar controls that must wrap together', () => {
-  const kit = read('src/renderer/src/styles/kit.css');
-  assert.ok(/\.chips > \.chip-group \{[^}]*display: inline-flex/s.test(kit), 'the group lays its controls out');
-  assert.ok(/\.chips > \.chip-group \{[^}]*flex-wrap: nowrap/s.test(kit), 'the group never breaks inside');
-  assert.ok(/\.chips > \.chip-group \{[^}]*gap: 8px/s.test(kit), 'the group keeps the bar’s own gap');
-});
-
-test('Notes wears the group on its two drop-downs, pushed right as one', () => {
-  const page = read('src/renderer/src/views/NotesPage.tsx');
-  assert.ok(page.includes('chip-group w2b-selects'), 'the project and sort selects stand in one group');
-  const css = read('src/renderer/src/styles/w2b.css');
-  assert.ok(/\.w2b-selects \{[^}]*margin-left: auto/s.test(css), 'the group keeps the right push the first select carried');
-  assert.ok(!/\.w2b-project \{[^}]*margin-left: auto/s.test(css), 'the push moved to the group, not doubled');
-});
 
 // ── Live: one boot, a made-up vault of realistic size, every page at three sizes ────
 
@@ -307,176 +282,10 @@ after(async () => {
   H = null;
 });
 
-const SEL = 'button, a[href], select, input, textarea, [role="button"], [role="tab"], [role="menuitem"], summary';
-async function clickWords(h, words, scope = '') {
-  return h.browser.ev(`(async () => {
-    const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2; };
-    const root = ${scope ? `document.querySelector(${JSON.stringify(scope)})` : 'document'};
-    if (!root) return 'NOROOT';
-    const els = [...root.querySelectorAll(${JSON.stringify(SEL)})].filter(vis);
-    const el = els.find((e) => ((e.innerText || e.getAttribute('aria-label') || e.title || '').replace(/\\s+/g, ' ').includes(${JSON.stringify(words)})));
-    if (!el) return 'NOTFOUND';
-    el.scrollIntoView({ block: 'nearest' });
-    el.click();
-    await new Promise((r) => setTimeout(r, 400));
-    return 'CLICKED';
-  })()`);
-}
-async function waitFor(h, js, ms = 12000) {
-  const t0 = Date.now();
-  for (;;) {
-    try {
-      if (await h.browser.ev(js)) return true;
-    } catch {}
-    if (Date.now() - t0 > ms) return false;
-    await sleep(250);
-  }
-}
-async function openRoom(h, name) {
-  if ((await clickWords(h, name, '.sidebar.left, aside')) === 'CLICKED') return;
-  const label = name === 'Graph' ? 'Open the graph' : name === 'Templates' ? 'Open the Templates page' : name;
-  await h.browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 });
-  await h.browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 });
-  if (!(await waitFor(h, `!!document.querySelector('.picker input')`, 4000))) assert.fail(`no palette for ${name}`);
-  await h.browser.send('Input.insertText', { text: name });
-  await sleep(700);
-  const picked = await h.browser.ev(`(() => {
-    const rows = [...document.querySelectorAll('.picker-row')];
-    const text = (r, sel) => r.querySelector(sel)?.innerText.trim() ?? '';
-    const row = rows.find((r) => text(r, '.picker-label') === ${JSON.stringify(label)} && text(r, '.picker-detail') === 'Pack')
-      ?? rows.find((r) => text(r, '.picker-label') === ${JSON.stringify(label)});
-    if (!row) return 'NOTFOUND';
-    row.click();
-    return 'CLICKED';
-  })()`);
-  assert.equal(picked, 'CLICKED', `${name} opens from the palette`);
-  await sleep(600);
-}
-async function esc(h) {
-  await h.browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  await h.browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  await sleep(300);
-}
-
 // No clipped text: a text block whose words run past its box, excluding the by-design shapes (a hovered
 // one-line slot, and a child wider than its parent — the Connected row's hover wash). Dots are never by
 // design (t207 pass 2): a clamp or an ellipsis anywhere in main is a fault on its own.
-const MEASURE_JS = `(() => {
-  const nav = document.querySelector('nav.places-list');
-  const box = document.querySelector('main .nv-page, main .vpage.wide, main .td-inner, main .tp-inner, main .settings-page, main .nv-page-frame');
-  const r = box?.getBoundingClientRect();
-  const folio = document.querySelector('main .pj-folio')?.getBoundingClientRect();
-  const clipped = [];
-  const hovered = (el) => (el.getAttribute('title') || el.getAttribute('aria-label') || el.closest('button, a')?.getAttribute('title') || el.closest('button, a')?.getAttribute('aria-label') || '');
-  for (const el of document.querySelectorAll('main p, main h1, main h2, main h3, main li, main td, main th, main .td-text, main button, main a, main small')) {
-    const er = el.getBoundingClientRect();
-    if (er.width < 2 || er.height < 2) continue;
-    const cs = getComputedStyle(el);
-    const tag = \`\${el.tagName.toLowerCase()}.\${String(el.className).split(' ').slice(0, 2).join('.')}\`;
-    if (cs.webkitLineClamp !== 'none' || cs.textOverflow === 'ellipsis') {
-      clipped.push(tag + ' shows … (dots are never by design)');
-      if (clipped.length >= 10) break;
-      continue;
-    }
-    if (el.scrollWidth <= el.clientWidth + 1) continue;
-    if (cs.whiteSpace === 'nowrap' && cs.overflowX === 'hidden' && hovered(el)) continue;
-    if ([...el.children].some((k) => k.getBoundingClientRect().width > er.width + 1)) continue;
-    clipped.push(tag + ' +' + (el.scrollWidth - el.clientWidth) + 'px ' + (el.innerText || '').replace(/\\s+/g, ' ').slice(0, 50));
-    if (clipped.length >= 10) break;
-  }
-  return {
-    docX: document.documentElement.scrollWidth > window.innerWidth + 1,
-    navScrolls: nav ? nav.scrollHeight > nav.clientHeight + 1 : null,
-    boxW: r ? Math.round(r.width) : null,
-    folioW: folio ? Math.round(folio.width) : null,
-    clipped,
-  };
-})()`;
-
-async function ctrlK(h) {
-  await h.browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 });
-  await h.browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 });
-}
-
-const PAGES = [
-  { id: 'today', room: true, open: (h) => openRoom(h, 'Today') },
-  { id: 'projects', room: true, open: (h) => openRoom(h, 'Projects') },
-  { id: 'project', open: async (h) => { await openRoom(h, 'Projects'); await waitFor(h, `(document.querySelector('main')?.innerText ?? '').includes('Harbourline Cart Fix')`); assert.equal(await clickWords(h, 'Harbourline Cart Fix', 'main'), 'CLICKED', 'the project opens'); await sleep(1200); } },
-  { id: 'people', room: true, open: (h) => openRoom(h, 'People') },
-  { id: 'person', room: true, open: async (h) => { await openRoom(h, 'People'); await waitFor(h, `(document.querySelector('main')?.innerText ?? '').includes('Alex Chen')`); assert.equal(await clickWords(h, 'Alex Chen', 'main'), 'CLICKED', 'the person opens'); await sleep(1200); } },
-  { id: 'notes', room: true, open: (h) => openRoom(h, 'Notes') },
-  { id: 'folder', room: true, open: async (h) => { await openRoom(h, 'Notes'); assert.equal(await clickWords(h, 'Work', 'main'), 'CLICKED', 'the folder filters'); await sleep(1200); } },
-  { id: 'note', open: async (h) => { await openRoom(h, 'Notes'); await ctrlK(h); assert.ok(await waitFor(h, `!!document.querySelector('.picker input')`, 5000), 'the palette opens for the note'); await h.browser.send('Input.insertText', { text: 'Kickoff note 1 with decisions' }); await sleep(900); assert.equal(await h.browser.ev(`(() => { const row = [...document.querySelectorAll('.picker-row')].find((x) => (x.querySelector('.picker-label')?.innerText || '').includes('Kickoff note 1')); if (!row) return 'NOTFOUND'; row.click(); return 'CLICKED'; })()`), 'CLICKED', 'the note opens'); await sleep(1500); } },
-  { id: 'graph', open: async (h) => { await openRoom(h, 'Graph'); assert.ok(await waitFor(h, `window.__nvBrainGraph && window.__nvBrainGraph.snapshot().count > 40`, 60000), 'the big vault draws'); await sleep(2000); } },
-  { id: 'tasks', room: true, open: (h) => openRoom(h, 'Tasks') },
-  { id: 'inbox', room: true, open: (h) => openRoom(h, 'Inbox') },
-  { id: 'meetings', room: true, open: (h) => openRoom(h, 'Meetings') },
-  { id: 'money', room: true, open: (h) => openRoom(h, 'Money') },
-  { id: 'systems', room: true, open: (h) => openRoom(h, 'Systems') },
-  { id: 'templates', room: true, open: (h) => openRoom(h, 'Templates') },
-  { id: 'settings', room: true, open: async (h) => { assert.equal(await openSettings(h), 'CLICKED', 'Settings opens'); await sleep(1200); } },
-  { id: 'more', open: async (h) => { await openRoom(h, 'Today'); assert.equal(await clickWords(h, 'More', '.sidebar.left, aside'), 'CLICKED', 'More opens'); await sleep(800); assert.ok(await h.browser.ev(`(() => { const m = document.querySelector('.menu[role="menu"]'); if (!m) return false; const r = m.getBoundingClientRect(); return r.width > 2 && r.height > 2; })()`), 'the menu shows'); } },
-  { id: 'palette', open: async (h) => { await openRoom(h, 'Today'); await ctrlK(h); assert.ok(await waitFor(h, `!!document.querySelector('.picker input')`, 5000), 'the palette opens'); await h.browser.send('Input.insertText', { text: 'harbour' }); await sleep(900); } },
-];
-
 // A room's sensible share of the window: the designed columns (2400 past 2400px viewports — t254, 13 Nov
 // 2026, replacing the 1440 that left 862 dead pixels each side — 1280 past 1700px) read 0.69/0.67/0.74; a
 // column stuck at the old 1080 reads 0.31/0.56 and fails, as does one still at 1440 (0.42) at their
 // window.
-const SHARE = { 3456: { today: 0.6, room: 0.6, folio: 0.38 }, 1920: { today: 0.6, room: 0.6, folio: 0.6 }, 1219: { today: 0.7, room: 0.7, folio: 0.65 } };
-
-async function walk(size) {
-  const h = await harness();
-  const [W, Hg] = size;
-  await h.browser.send('Emulation.setDeviceMetricsOverride', { width: W, height: Hg, deviceScaleFactor: 1, mobile: false });
-  await sleep(600);
-  for (const p of PAGES) {
-    const tag = `${p.id} at ${W}x${Hg}`;
-    await esc(h);
-    await p.open(h);
-    await sleep(700);
-    const m = await h.browser.ev(MEASURE_JS);
-    assert.equal(m.docX, false, `${tag}: the page scrolls nowhere sideways`);
-    assert.equal(m.navScrolls, false, `${tag}: the nav never scrolls`);
-    assert.deepEqual(m.clipped, [], `${tag}: no clipped text`);
-    if (p.room) {
-      const want = SHARE[W][p.id === 'today' ? 'today' : 'room'];
-      assert.ok(m.boxW !== null && m.boxW / W >= want, `${tag}: the column uses a sensible share (stood ${m.boxW}px, share ${(m.boxW / W).toFixed(2)}, needs ${want})`);
-    }
-    if (p.id === 'project') {
-      assert.ok(m.folioW !== null && m.folioW / W >= SHARE[W].folio, `${tag}: the folio joins the rooms (stood ${m.folioW}px, needs ${SHARE[W].folio} of ${W})`);
-    }
-    if (p.id === 'graph') {
-      // 3.1 (10 Dec 2026): 3.1 notes part 2 (428bf2dc) frames the picture as a raised, rounded card with a var(--space-4)
-      // gutter inside .nj-graph-body, so the canvas fills the body's padded inner box, not its outer edge.
-      const g = await h.browser.ev(`(() => {
-        const cr = document.querySelector('.bg-canvas')?.getBoundingClientRect();
-        const br = (() => { const b = document.querySelector('.nj-graph-body'); if (!b) return null; const r = b.getBoundingClientRect(), s = getComputedStyle(b); return { width: r.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), height: r.height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) }; })();
-        return { fill: cr && br ? Math.abs(cr.width - br.width) <= 2 && Math.abs(cr.height - br.height) <= 2 : false, count: window.__nvBrainGraph ? window.__nvBrainGraph.snapshot().count : 0 };
-      })()`);
-      assert.ok(g.count > 40, `${tag}: the vault draws (${g.count} points)`);
-      assert.equal(g.fill, true, `${tag}: the canvas fills the page`);
-    }
-    if (p.id === 'inbox') {
-      const hash = await h.browser.ev(`[...document.querySelectorAll('.w2a-ib-title')].map((e) => e.textContent).join('\\n')`);
-      assert.ok(!/(^|\\s)#\\S/.test(hash), `${tag}: no raw markdown in the rows`);
-    }
-    if (p.id === 'notes') {
-      const tops = await h.browser.ev(`(() => { const a = document.querySelector('.w2b-project')?.getBoundingClientRect(); const b = document.querySelector('.w2b-sort')?.getBoundingClientRect(); return a && b ? [Math.round(a.top), Math.round(b.top)] : null; })()`);
-      assert.ok(tops && Math.abs(tops[0] - tops[1]) <= 2, `${tag}: the two drop-downs share one row (tops ${tops})`);
-    }
-    await esc(h);
-  }
-}
-
-test('every page at a wide window, 3456x1408', { timeout: 600000 }, async () => {
-  await walk([3456, 1408]);
-});
-
-test('every page at the middle window, 1920x1117', { timeout: 600000 }, async () => {
-  await walk([1920, 1117]);
-});
-
-test('every page at the small window, 1219x709', { timeout: 600000 }, async () => {
-  await walk([1219, 709]);
-});

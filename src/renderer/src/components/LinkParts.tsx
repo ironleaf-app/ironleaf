@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 import * as A from '../state/actions';
-import { openPersonByName } from '../state/peek';
+import { openPersonByName } from '../state/openRef';
 import { getState, toast } from '../state/store';
 import { hoverLink } from './HoverPreview';
 import { whereOf, wordParts } from '../lib/openRules';
@@ -26,28 +26,6 @@ export function PersonLink({ name, children, className = '' }: { name: string; c
       title={`Everything about ${shown}`}
     >
       {children ?? shown}
-    </button>
-  );
-}
-
-/** Several people in a line ("Ana, Ben, Cy"), each a link. */
-export function PeopleLinks({ names }: { names: readonly string[] }) {
-  const list = names.map((n) => n.trim()).filter(Boolean);
-  return (
-    <span className="ln-list">
-      {list.map((n, i) => (
-        <PersonLink key={`${n}:${i}`} name={n} />
-      ))}
-    </span>
-  );
-}
-
-/** A day (ISO) that opens Today on that day. */
-export function DayLink({ iso, children, title }: { iso: string; children: ReactNode; title?: string }) {
-  if (!/^\d{4}-\d{2}-\d{2}/.test(iso)) return <>{children}</>;
-  return (
-    <button type="button" className="ln-link" onClick={(e: Ev) => (e.stopPropagation(), A.openDay(iso.slice(0, 10), whereOf(e)))} onKeyDown={stopKeys} title={title ?? 'Open this day in Today'}>
-      {children}
     </button>
   );
 }

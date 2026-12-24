@@ -9,10 +9,6 @@ export const ASSISTANT_FOLDER = 'Assistant work';
 export const assistantTail = (name: string): string => ' — from your assistant ' + name.replace(/\s+/g, ' ').trim();
 /** How the first test version ended them; still recognised. */
 export const OLD_ASSISTANT_TAIL = ' — from Hermes';
-export const isAssistantLine = (text: string): boolean => {
-  const line = text.trimEnd();
-  return line.endsWith(OLD_ASSISTANT_TAIL) || / — from your assistant \S.*$/u.test(line);
-};
 
 /** How private a level is, for "never below the folder's": Open, then Work-confidential, then the three about a
  *  person's own life, which are each as strict as the others. */

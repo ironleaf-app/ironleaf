@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Document } from 'yaml';
 import { changeProps, readProps } from '../../../shared/frontmatter';
-import { COVER_COLOURS, LINE_ICONS, PAGE_TYPES, pageType, readCover, readIcon, type CoverColour, type PageIcon } from '../../../shared/note-page';
+import { COVER_COLOURS, LINE_ICONS, PAGE_TYPES, readCover, readIcon, type CoverColour, type PageIcon } from '../../../shared/note-page';
 import { pageTypeChoices, pageTypeFor } from '../state/noteTypes';
 import { fileUrl, resolveFile } from '../lib/resolve';
 import { getState, showError, toast } from '../state/store';
@@ -25,9 +25,8 @@ function RoomPill({ path }: { path: string }) {
   const room = roomOfPath(path);
   if (!room) return null;
   return (
-    <button type="button" className="page-type ln-room" title={`Open it in ${room.name} (Ctrl+click: in a new tab)`} onClick={(e) => void openInRoom(path, whereOf(e))}>
-      <Icon name="forward" size={13} />
-      <span>Open in {room.name}</span>
+    <button type="button" className="n-type" title={`Open it in ${room.name}`} onClick={(e) => void openInRoom(path, whereOf(e))}>
+      In {room.name}
     </button>
   );
 }
@@ -44,20 +43,15 @@ const EMOJI = ['📝', '📌', '💡', '📚', '📎', '🗂️', '📅', '🧭'
 
 const titleOf = (p: string) => (p.split('/').pop() ?? p).replace(/\.[^.]+$/, '');
 
-/** The type's line icon (one the app draws), for the chip and for links to typed notes. */
-export function typeIcon(id: string | null): IconName {
-  return (pageType(id)?.icon ?? 'file') as IconName;
-}
-
-/** The icon a note wears, drawn at a size (an emoji as text, a line icon in its soft square). */
+/** The icon a note wears, drawn at a size (an emoji as text, or one of our line drawings). */
 export function PageIconMark({ icon, size }: { icon: PageIcon; size: number }) {
   return icon.kind === 'emoji' ? (
-    <span className="page-icon-emoji" style={{ fontSize: size }} aria-hidden="true">
+    <span className="n-emoji" style={{ fontSize: size }} aria-hidden="true">
       {icon.text}
     </span>
   ) : (
-    <span className="page-icon-line" style={{ width: size * 1.3, height: size * 1.3 }} aria-hidden="true">
-      <Icon name={icon.name} size={Math.round(size * 0.72)} />
+    <span className="n-drawn" aria-hidden="true">
+      <Icon name={icon.name} size={Math.round(size * 0.92)} />
     </span>
   );
 }
@@ -97,26 +91,27 @@ function IconPicker({ anchor, current, onPick, onClose }: { anchor: HTMLElement;
   }, [anchor, onClose]);
   const typedIcon = readIcon(typed);
   return createPortal(
-    <div ref={ref} className="page-icon-picker" style={{ left: pos.x, top: pos.y }} role="dialog" aria-label="Choose an icon">
-      <div className="page-picker-label">Emoji</div>
-      <div className="page-picker-grid">
+    <div ref={ref} className="n-pick" style={{ left: pos.x, top: pos.y }} role="dialog" aria-label="Choose an icon">
+      <h4>Emoji</h4>
+      <div className="n-pick-grid">
         {EMOJI.map((e) => (
-          <button key={e} className={`page-picker-cell${current?.kind === 'emoji' && current.text === e ? ' is-current' : ''}`} title={e} onClick={() => onPick(e)}>
-            <span className="page-icon-emoji">{e}</span>
+          <button key={e} type="button" aria-pressed={current?.kind === 'emoji' && current.text === e} aria-label={e} onClick={() => onPick(e)}>
+            <span className="n-emoji">{e}</span>
           </button>
         ))}
       </div>
-      <div className="page-picker-label">Line icons</div>
-      <div className="page-picker-grid">
+      <h4>Drawings</h4>
+      <div className="n-pick-grid">
         {PAGE_ICONS.map((n) => (
-          <button key={n} className={`page-picker-cell${current?.kind === 'line' && current.name === n ? ' is-current' : ''}`} title={n} onClick={() => onPick(n)}>
-            <Icon name={n} size={17} />
+          <button key={n} type="button" aria-pressed={current?.kind === 'line' && current.name === n} aria-label={n} onClick={() => onPick(n)}>
+            <Icon name={n} size={19} />
           </button>
         ))}
       </div>
-      <div className="page-picker-foot">
+      <div className="n-pick-own">
         <input
-          className="page-picker-input"
+          autoFocus
+          aria-label="Type or paste an emoji"
           value={typed}
           placeholder="Type or paste an emoji"
           spellCheck={false}
@@ -126,12 +121,12 @@ function IconPicker({ anchor, current, onPick, onClose }: { anchor: HTMLElement;
           }}
         />
         {typedIcon?.kind === 'emoji' && (
-          <button className="page-picker-use" onClick={() => onPick(typedIcon.text)}>
+          <button type="button" className="d-btn" onClick={() => onPick(typedIcon.text)}>
             Use {typedIcon.text}
           </button>
         )}
         {current && (
-          <button className="page-picker-remove" onClick={() => onPick(null)}>
+          <button type="button" className="d-btn" data-kind="quiet" onClick={() => onPick(null)}>
             Remove
           </button>
         )}
@@ -173,7 +168,7 @@ export function NotePageTop({ path, text, canEdit, onChange }: TopProps) {
   const coverMenu = (at: HTMLElement) => {
     const items: MenuItem[] = [
       { heading: 'Cover' },
-      ...COVER_COLOURS.map((c) => ({ label: COLOUR_NAME[c], icon: 'palette' as IconName, checked: cover?.kind === 'colour' && cover.colour === c, run: () => set('cover', c) })),
+      ...COVER_COLOURS.map((c) => ({ label: COLOUR_NAME[c], dot: c, checked: cover?.kind === 'colour' && cover.colour === c, run: () => set('cover', c) })),
       { separator: true },
       {
         label: 'Picture from the vault…',
@@ -204,76 +199,38 @@ export function NotePageTop({ path, text, canEdit, onChange }: TopProps) {
   // Its sensitivity (Wave 4): read from the words as they are now, and set in them like the cover and the type.
   const live: LiveNote = { props, set: (level) => set('sensitivity', level) };
   const open = plainlyOpen(path, live);
-  const tools = canEdit && (!cover || !icon || !type || open);
+
+  const offers = (at: HTMLElement) =>
+    openMenu(at, [
+      ...(cover ? [] : [{ label: 'Cover…', icon: 'image' as IconName, run: () => requestAnimationFrame(() => coverMenu(at)) }]),
+      ...(icon ? [] : [{ label: 'Icon…', icon: 'smile' as IconName, run: () => setPicking(at) }]),
+      ...(type && type.id !== 'note' ? [] : [{ label: 'Kind of note…', icon: 'tag' as IconName, run: () => requestAnimationFrame(() => typeMenu(at)) }]),
+      { label: 'Field…', icon: 'properties' as IconName, run: () => window.dispatchEvent(new CustomEvent('nv-add-field', { detail: path })) },
+      ...(open ? [{ label: 'Who may see it…', icon: 'lock' as IconName, run: () => pickLevel(at, path, live) }] : []),
+    ]);
 
   return (
-    <div className={`page-top${cover ? ' has-cover' : ''}${icon ? ' has-icon' : ''}`}>
-      {tools && (
-        <div className="page-tools">
-          {!cover && (
-            <button className="page-tool" onClick={(e) => coverMenu(e.currentTarget)}>
-              <Icon name="image" size={13} />
-              <span>Add cover</span>
-            </button>
-          )}
-          {!icon && (
-            <button className="page-tool" onClick={(e) => setPicking(e.currentTarget)}>
-              <Icon name="sparkle" size={13} />
-              <span>Add icon</span>
-            </button>
-          )}
-          {!type && (
-            <button className="page-tool" onClick={(e) => typeMenu(e.currentTarget)}>
-              <Icon name="tag" size={13} />
-              <span>Add type</span>
-            </button>
-          )}
-          {open && (
-            <button className="page-tool" onClick={(e) => pickLevel(e.currentTarget, path, live)}>
-              <Icon name="lock" size={13} />
-              <span>Set sensitivity</span>
-            </button>
-          )}
-        </div>
-      )}
+    <div className="n-top">
       {cover && (
-        <div className={`page-cover${cover.kind === 'colour' ? ` is-${cover.colour}` : ' is-picture'}`}>
+        <div className="n-cover" data-cover={cover.kind === 'colour' ? cover.colour : undefined}>
           {pictureUrl && <img className={loaded === pictureUrl ? 'is-loaded' : ''} src={pictureUrl} alt="" draggable={false} onLoad={() => setLoaded(pictureUrl)} />}
-          {canEdit && (
-            <button className="page-cover-change" onClick={(e) => coverMenu(e.currentTarget)}>
-              <Icon name="image" size={13} />
-              <span>Change cover</span>
-            </button>
-          )}
+          {canEdit && <button type="button" className="d-btn" onClick={(e) => coverMenu(e.currentTarget)}>Change cover</button>}
         </div>
       )}
-      {icon && (
-        <div className="page-icon-row">
-          {canEdit ? (
-            <button className="page-icon" title="Change icon" onClick={(e) => setPicking(e.currentTarget)}>
-              <PageIconMark icon={icon} size={40} />
+      <div className="n-top-row">
+        {icon &&
+          (canEdit ? (
+            <button type="button" className="n-icon" title="Change icon" onClick={(e) => setPicking(e.currentTarget)}>
+              <PageIconMark icon={icon} size={26} />
             </button>
           ) : (
-            <span className="page-icon">
-              <PageIconMark icon={icon} size={40} />
-            </span>
-          )}
-        </div>
-      )}
-      {type &&
-        (canEdit ? (
-          <button className={`page-type${type.color ? ` nt-${type.color}` : ''}`} title="Change type" onClick={(e) => typeMenu(e.currentTarget)}>
-            <Icon name={type.icon as IconName} size={13} />
-            <span>{type.name}</span>
-          </button>
-        ) : (
-          <span className={`page-type${type.color ? ` nt-${type.color}` : ''}`}>
-            <Icon name={type.icon as IconName} size={13} />
-            <span>{type.name}</span>
-          </span>
-        ))}
-      <RoomPill path={path} />
-      <LevelChip path={path} live={live} />
+            <span className="n-icon"><PageIconMark icon={icon} size={26} /></span>
+          ))}
+        {type && type.id !== 'note' && (canEdit ? <button type="button" className="n-type" title="Change what kind of note this is" onClick={(e) => typeMenu(e.currentTarget)}>{type.name}</button> : <span className="n-type">{type.name}</span>)}
+        <RoomPill path={path} />
+        <LevelChip path={path} live={live} />
+        {canEdit && <button type="button" className="n-more" title="Add a cover, an icon, a kind or a field" aria-label="Add a cover, an icon, a kind or a field" onClick={(e) => offers(e.currentTarget)}><Icon name="plus" size={13} /></button>}
+      </div>
       {picking && (
         <IconPicker
           anchor={picking}

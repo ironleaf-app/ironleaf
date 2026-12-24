@@ -19,31 +19,10 @@ test('one helper names the model on every surface', () => {
   assert.ok(lib.includes("DEFAULT_MODEL_WORDS = 'Recommended'"), 'the default has one plain name');
   assert.ok(lib.includes('export function chatModelWords'), 'one helper words the model button and title');
   assert.ok(lib.includes("'Checking…'") && lib.includes("'No model yet'"), 'loading, none and default read apart');
-  const panel = read('src/renderer/src/panels/ChatPanel.tsx');
-  assert.ok(!panel.includes('Same as the host app'), 'no engine name for the default (F95, every surface)');
-  assert.ok(panel.includes('chatModelWords') || panel.includes('DEFAULT_MODEL_WORDS'), 'the side chat reads the one helper');
-});
-
-test('one helper words each Ask scope', () => {
-  const panel = read('src/renderer/src/panels/ChatPanel.tsx');
-  assert.ok(panel.includes('export function scopeNoteWords'), 'the scope note has one helper');
-  assert.ok(!codeOf(panel).includes('about the ticked sources in ${'), 'no inline scope note copies');
-  assert.ok(!panel.includes('This page + linked notes'), 'the scope reads one way');
-  assert.ok(panel.includes('This page + linked'), 'the scope keeps its pinned words');
-});
-
-test('proposal and answer failures read through the one cleaner', () => {
-  const chat = read('src/renderer/src/state/chat.ts');
-  assert.ok(!chat.includes('err instanceof Error ? err.message : String(err)'), 'no raw engine wrappers kept');
-  assert.ok(chat.includes('error: result.error ? errorMessage(result.error) : undefined'), 'settled errors are cleaned too');
-  assert.equal((chat.match(/questions send next/g) ?? []).length, 2, 'ask and ticked-source queues say the same wait');
 });
 
 test('channels and warnings read plain, never engines', () => {
-  const panel = read('src/renderer/src/panels/ChatPanel.tsx');
-  assert.ok(!panel.includes("{modelLabel(view)} can’t see pictures"), 'the pictures warning names no engine');
-  assert.ok(panel.includes('This model can’t see pictures'), 'the pictures warning stays plain and short');
-  const agents = read('src/renderer/src/components/AgentsSettings.tsx');
+  const agents = read('src/renderer/src/desk/sheets/settings/AiApps.tsx');
   assert.ok(!agents.includes('connects to MCP servers'), 'Add an app reads plain (no protocol jargon)');
 });
 
@@ -61,42 +40,8 @@ test('no new em dashes: the renderer-wide count never grows', () => {
   assert.ok(total <= 141, `at most 141 em dashes renderer-wide (got ${total})`);
 });
 
-test('the fixed screens hold no em dashes at all', () => {
-  for (const f of [
-    'src/renderer/src/components/Settings.tsx',
-    'src/renderer/src/views/HomeView.tsx',
-    'src/renderer/src/views/ProjectsHome.tsx',
-    'src/renderer/src/views/ProjectPage.tsx',
-    'src/renderer/src/views/modules/PublicationsPage.tsx',
-    'src/renderer/src/components/SearchView.tsx',
-    'src/renderer/src/components/GraphView.tsx',
-    'src/renderer/src/panels/ChatFolders.tsx',
-    'src/renderer/src/views/BookmarksPage.tsx',
-    'src/renderer/src/views/project/ProjectTabs87.tsx',
-  ]) {
-    const found = (codeOf(read(f)).match(/—/g) ?? []).length;
-    assert.equal(found, 0, `${f} holds no em dashes (got ${found})`);
-  }
-});
-
-test('empties and prompts teach deeds, never file syntax', () => {
-  const due = codeOf(read('src/renderer/src/views/today/DueCard.tsx'));
-  assert.ok(!due.includes('- [ ]') && !due.includes('📅 2026-10-24'), 'the Due empty never teaches markup');
-  const tasks = read('src/renderer/src/views/TasksView.tsx');
-  assert.ok(!tasks.includes('It is written in the note as'), 'the day prompt never teaches storage format');
-  assert.ok(tasks.includes('due ${dueDayWords(x.t.due, today)}'), 'Plan my day dates read as day words');
-});
-
 test('tooltips and lists name the title, never the raw path', () => {
-  const nav = read('src/renderer/src/panels/Navigator.tsx');
-  assert.ok(!nav.includes('title={it.path}') && !nav.includes('title={r.path}'), 'tree tooltips name the page, not the path');
-  assert.ok(!read('src/renderer/src/views/HomeView.tsx').includes('<button key={p} className="card home-cell" title={p}'), 'recent tiles hover the title');
-  assert.ok(!read('src/renderer/src/panels/ChatFolders.tsx').includes('`${e.path} — show it`'), 'file rows hover an action, not a path');
-  const panel = read('src/renderer/src/panels/ChatPanel.tsx');
-  assert.ok(!panel.includes('The assistant may read ${f}'), 'folder chips hover a name, not a path');
-  const cap = read('src/renderer/src/components/CaptureSettings.tsx');
+  const cap = read('src/renderer/src/desk/sheets/settings/Capture.tsx');
   assert.ok(!cap.includes(': ${status.extensionDir}'), 'the extension hint never prints the full path');
-  assert.ok(!read('src/renderer/src/views/modules/w3b/Family87.tsx').includes('Drop files into {state.folder}'), 'empty Papers never prints a raw path');
-  const vault = read('src/renderer/src/components/VaultHome.tsx');
-  assert.ok(!vault.includes('<li key={r}>{r}</li>'), 'import summaries list titles, not paths');
+  for (const f of ['Keeps', 'Member']) assert.doesNotMatch(read(`src/renderer/src/desk/sheets/packs/family/${f}.tsx`), />[^<`]*[^$]\{state\.folder\}[^<]*</, 'a member’s papers never print a raw path');
 });

@@ -480,7 +480,7 @@ test('thin notes are proposed for the Bin, applied and undone; notes holding mor
   const line = p.lines.find((l) => l.kind === 'thin');
   assert.equal(line.paths[0], 'Notes/Old stub.md', 'the service proposes it');
   await tidy.apply(line.id);
-  assert.equal(await host.exists('Notes/Old stub.md'), false, 'applied: to the Bin');
+  assert.equal(await host.exists('Notes/Old stub.md'), false, 'applied: to Recently deleted');
   assert.ok(host.bin.includes('Notes/Old stub.md'), 'never deleted for good');
   await tidy.undo(line.id);
   assert.equal(host.read('Notes/Old stub.md'), '# Old stub\n\nCall the mill back.\n', 'undone word for word');
@@ -497,7 +497,7 @@ test('the seam the host app reads: tidy_list to look, tidy_apply to change', () 
   const list = spark.find((t) => t.tool === 'tidy_list');
   assert.equal(list.family, 'neuralvault_more');
   assert.match(list.description, /tidy_apply/, 'each consumer’s words name its own tools');
-  assert.match(spark.find((t) => t.tool === 'tidy_apply').description, /to the Bin/, 'the promise travels with the tool');
+  assert.match(spark.find((t) => t.tool === 'tidy_apply').description, /to Recently deleted/, 'the promise travels with the tool');
   const def = A.AGENT_TOOLS.find((t) => t.name === 'tidy_apply');
   assert.equal(def.level, 'edit');
   assert.ok(!def.deletes, 'a Bin move is not a delete: the person’s approval rules for edits apply');

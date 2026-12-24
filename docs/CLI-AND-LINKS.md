@@ -19,7 +19,7 @@ different. A development copy, or a `--test-identity` build (docs/RELEASING.md),
   with `neuralvault mcp` keep working). That folder is
   added to the user's PATH, keeping the PATH's existing type (`REG_EXPAND_SZ`), and Windows is told the PATH changed.
 
-A host that embeds Ironleaf can pass other arguments in `launchArgs`. `unregisterWindows()` removes all of it.
+A host that embeds Ironleaf can pass other arguments in `launchArgs`.
 Ironleaf listens for `second-instance` itself once it is running.
 
 ## The command
@@ -55,10 +55,10 @@ done, `1` when it couldn't be done (the reason goes to stderr), and `2` when the
 - The verbs are the same ones agents use (`AgentAccess.asPerson`: `vault_search`, `note_read`, `note_create`,
   `note_append`), run as the person.
 - Nothing waits for approval, and nothing is logged as an agent's.
-- File recovery keeps every earlier version.
+- Earlier versions keeps what a note said before.
 
 **`mcp` (the Vault as a connector, 31 Oct 2026):** Claude Code, Claude Desktop, Cursor and VS Code on this PC run
-`ironleaf mcp` from their set-up (Settings › Agents › Use the Vault from other AI apps shows the exact JSON for
+`ironleaf mcp` from their set-up (Settings › AI › Set up an app shows the exact JSON for
 each). The script then bridges stdio: each stdin line is one JSON-RPC message, POSTed to `/mcp` on the same local
 connection (same secret and Host checks as `/cli`), each answer line written to stdout. Code: `src/shared/mcp-local.ts`
 (the fixed tools and set-up JSON), `src/main/mcp-local.ts` (the JSON-RPC speaking), `AgentAccess.asLocalMcp` (the same
@@ -88,7 +88,7 @@ and **Cancel** is the default button.
 **Skipping the question:**
 
 - Ticking "Don't ask again for links that …" allows that kind of link from then on.
-- The person can change this in Settings › Files and links › Links from other apps and the command line.
+- The person can change this in Settings › Notes and files › Links that change notes and the command line.
 - The list is kept in `links.json` in Ironleaf's data folder. It starts empty, so every link that changes notes asks.
 
 ## Files from outside the vault

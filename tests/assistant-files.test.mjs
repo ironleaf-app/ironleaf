@@ -29,7 +29,7 @@ before(async () => {
     entry,
     [
       `export * from ${from('src/main/office-edit.ts')};`,
-      `export { AgentTools, runAgent, summarise, undoChanges, agentSystem, TOOLS } from ${from('src/main/agent.ts')};`,
+      `export { AgentTools, summarise, undoChanges, TOOLS } from ${from('src/main/agent.ts')};`,
       `export { VaultIndex } from ${from('src/main/indexer.ts')};`,
       `export { FileIndex } from ${from('src/main/file-index.ts')};`,
       `export { zipEntries } from ${from('src/main/doc-text.ts')};`,
@@ -388,58 +388,6 @@ test('never outside a project’s folder, never on a remote computer, never with
     assert.ok(existsSync(path.join(launch, 'Notes copy.md')));
     assert.ok(trashed.every((t) => t.startsWith(launch)), 'only what it made goes to the Recycle Bin');
     assert.equal(sha(readFileSync(original)), sha(checklist()), 'the original never changed');
-  } finally {
-    files.stop();
-  }
-});
-
-test('the whole conversation, scripted: ask for the launch checklist as a template → found, looked at, saved, linked', async () => {
-  const { host, files, original, launch } = await setUp('conversation');
-  try {
-    const sys = M.agentSystem(null, host.today(), null, []);
-    for (const rule of [/Act on the obvious reading; don't ask what you can tell/, /IS the thing they mean/, /“put it back to default”/, /Site checklist template\.xlsx/, /Never say you can't do something your tools can do/, /with its link exactly as the tool gave it/]) assert.match(sys, rule);
-    for (const name of ['copy_project_file', 'edit_project_file', 'read_spreadsheet']) assert.ok(M.TOOLS.some((t) => t.name === name), `${name} is offered`);
-    assert.ok(!/Read only: it never changes the file\.$/.test(M.TOOLS.find((t) => t.name === 'read_project_file').description), 'reading no longer reads as “can’t change files”');
-    const steps = [];
-    // As the chat wires it (src/main/ai.ts): the tools' steps and the loop's go to the same list.
-    const tools = new M.AgentTools(host, [], (x) => steps.push(x));
-    const asked = [];
-    const toolText = (msgs) => msgs.filter((m) => m.role === 'tool').at(-1)?.text ?? '';
-    // A capable model's moves, read from where the conversation is (as tools/agent-e2e.mjs's scripted model does).
-    const stream = async (messages) => {
-      asked.push(messages.length);
-      const last = toolText(messages);
-      if (asked.length === 1) return { text: '', stopReason: 'stop', toolCalls: [{ id: '1', name: 'search_project_files', arguments: JSON.stringify({ query: 'launch checklist' }) }] };
-      if (asked.length === 2) {
-        const file = /· (Checklist\/Cafe_Opening_Checklist_WexleySt\.xlsx) /.exec(last)[1];
-        return { text: 'Found it.', stopReason: 'stop', toolCalls: [{ id: '2', name: 'read_spreadsheet', arguments: JSON.stringify({ project: 'Wexley St Bakery (Launch)', path: file }) }] };
-      }
-      if (asked.length === 3) {
-        assert.match(last, /A reset clears \(filled in\)/);
-        return { text: '', stopReason: 'stop', toolCalls: [{ id: '3', name: 'edit_project_file', arguments: JSON.stringify({ project: 'Wexley St Bakery (Launch)', path: 'Checklist/Cafe_Opening_Checklist_WexleySt.xlsx', save_as: 'Launch template – Cafe Opening Checklist.xlsx', reset: true }) }] };
-      }
-      const link = /link: (\[.+?\]\(nv-file:[^)]+\))/.exec(last)[1];
-      const text = `Done: I made ${link} in the Checklist folder of Wexley St Bakery (Launch). It's the Wexley St checklist with the owners, dates, statuses, notes and the cafe's details cleared; the phases, tasks, headings and formulas are kept. Your Wexley St copy is untouched.`;
-      return { text, stopReason: 'stop' };
-    };
-    const run = await M.runAgent({
-      messages: [{ role: 'user', text: 'keep it as a template.. make a copy. put it back to default then save it as a Launch template to use on a new one' }],
-      tools,
-      signal: new AbortController().signal,
-      onText: () => {},
-      onStep: (x) => steps.push(x),
-      stream,
-    });
-    assert.equal(run.error, undefined);
-    assert.match(run.text, /^Done: I made \[Launch template – Cafe Opening Checklist\.xlsx\]\(nv-file:[^)]+\) in the Checklist folder/);
-    const tpl = path.join(launch, 'Checklist', 'Launch template – Cafe Opening Checklist.xlsx');
-    assert.ok(existsSync(tpl));
-    assert.equal(sha(readFileSync(original)), sha(checklist()));
-    assert.deepEqual(tools.cards().map((c) => [c.kind, c.entries.map((e) => e.name)]), [['made', ['Launch template – Cafe Opening Checklist.xlsx']]]);
-    assert.deepEqual(steps.filter((x) => x.kind !== 'say').map((x) => x.words), ['Searched the project files for “launch checklist”', 'Looked over every sheet of Cafe_Opening_Checklist_WexleySt.xlsx in Wexley St Bakery (Launch)', 'Saved Launch template – Cafe Opening Checklist.xlsx']);
-    assert.ok(!steps.some((x) => x.kind === 'error'), 'no step failed');
-    assert.deepEqual(listAll(launch), ['Cafe brief.docx', 'Checklist/Cafe_Opening_Checklist_MASTER.xlsx', 'Checklist/Cafe_Opening_Checklist_WexleySt.xlsx', 'Checklist/Launch template – Cafe Opening Checklist.xlsx', 'Floor plan.pdf', 'Notes.md'], 'one new file, nothing else touched');
-    assert.ok(statSync(tpl).size > 0);
   } finally {
     files.stop();
   }

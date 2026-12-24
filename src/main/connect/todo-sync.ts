@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Dated tasks and Microsoft To Do, both ways (4.0, an optional switch in Settings › Microsoft 365 / Outlook): every
+// Dated tasks and Microsoft To Do, both ways (4.0, an optional switch in Settings › Today and calendars): every
 // open task with a due day goes to a To Do list called "Ironleaf", and a tick, a new title or a new day in either
 // place reaches the other. Pure: this works out what to do; src/main/connect/service.ts does it, one step at a time,
 // saving after each, so a sync cut short starts again where it stopped.

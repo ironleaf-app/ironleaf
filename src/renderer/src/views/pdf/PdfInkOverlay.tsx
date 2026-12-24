@@ -24,7 +24,8 @@ import {
   type InkStroke,
   type InkTool,
 } from '../../../../shared/ink-annotations';
-import { Icon } from '../../components/Icon';
+import { openMenu } from '../../components/Menu';
+import { Btn, Pick, PickOne, Tool } from '../../desk/kit/parts';
 import { fileUrl } from '../../lib/resolve';
 import * as A from '../../state/actions';
 import { showError, toast } from '../../state/store';
@@ -443,6 +444,9 @@ export function usePdfInk(pdfPath: string, canEdit: boolean): PdfInkState {
   };
 }
 
+/** Ink on a page is the same by day and by night, as it is in the copy saved with the drawing in it: the paper stays white. */
+const inkOf = (t: InkColorToken) => `rgb(${(INK_COLOR_RGB[t] ?? INK_COLOR_RGB.ink).map((c) => Math.round(c * 255)).join(' ')})`;
+
 const PEN_WIDTHS = [
   { label: 'Fine', value: 2.2 },
   { label: 'Medium', value: 3.5 },
@@ -484,156 +488,28 @@ export function PdfInkToolbar({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [canEdit, currentPage, ink]);
 
-  const palmRejectionOn = ink.penOnly || ink.penDetected;
-
+  const penOnly = ink.penOnly || ink.penDetected;
   return (
-    <div className="ink-bar" role="toolbar" aria-label="PDF ink tools">
-      <div className="ink-group" role="group" aria-label="Drawing tool">
-        <button
-          type="button"
-          className={`ink-tool-btn${ink.tool === 'pen' ? ' is-active' : ''}`}
-          aria-pressed={ink.tool === 'pen'}
-          onClick={() => ink.setTool('pen')}
-        >
-          <Icon name="pencil" size={14} />
-          <span>Pen</span>
-        </button>
-        <button
-          type="button"
-          className={`ink-tool-btn${ink.tool === 'highlighter' ? ' is-active' : ''}`}
-          aria-pressed={ink.tool === 'highlighter'}
-          onClick={() => ink.setTool('highlighter')}
-        >
-          <Icon name="highlight" size={14} />
-          <span>Highlighter</span>
-        </button>
-        <button
-          type="button"
-          className={`ink-tool-btn${ink.tool === 'eraser' ? ' is-active' : ''}`}
-          aria-pressed={ink.tool === 'eraser'}
-          onClick={() => ink.setTool('eraser')}
-        >
-          <Icon name="scissors" size={14} />
-          <span>Eraser</span>
-        </button>
-      </div>
-
-      <span className="ink-sep" aria-hidden="true" />
-
-      <div className="ink-group" role="group" aria-label="Ink colour">
-        {INK_COLOR_TOKENS.map((token) => (
-          <button
-            key={token}
-            type="button"
-            className={`ink-swatch${ink.color === token ? ' is-active' : ''}`}
-            data-color={token}
-            title={INK_COLOR_LABELS[token]}
-            aria-label={`Ink colour ${INK_COLOR_LABELS[token]}`}
-            aria-pressed={ink.color === token}
-            disabled={ink.tool === 'eraser'}
-            onClick={() => ink.setColor(token)}
-          />
-        ))}
-      </div>
-
-      {ink.tool === 'pen' && (
-        <>
-          <span className="ink-sep" aria-hidden="true" />
-          <div className="ink-group" role="group" aria-label="Pen width">
-            {PEN_WIDTHS.map((opt) => (
-              <button
-                key={opt.label}
-                type="button"
-                className={`ink-size-btn${ink.penWidth === opt.value ? ' is-active' : ''}`}
-                aria-pressed={ink.penWidth === opt.value}
-                onClick={() => ink.setPenWidth(opt.value)}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </>
+    <div className="pl-pdf-line" role="toolbar" aria-label="Drawing on it">
+      <PickOne name="Draw with" value={ink.tool} onChange={ink.setTool} of={[{ id: 'pen', label: 'Pen' }, { id: 'highlighter', label: 'Highlighter' }, { id: 'eraser', label: 'Eraser' }]} />
+      {ink.tool !== 'eraser' && (
+        <span className="pl-inks" role="group" aria-label="Ink">
+          {INK_COLOR_TOKENS.map((t) => <button key={t} type="button" title={INK_COLOR_LABELS[t]} aria-label={`Ink: ${INK_COLOR_LABELS[t].toLowerCase()}`} aria-pressed={ink.color === t} style={{ background: inkOf(t) }} onClick={() => ink.setColor(t)} />)}
+        </span>
       )}
-
-      <span className="ink-sep" aria-hidden="true" />
-
-      <button
-        type="button"
-        className={`ink-tool-btn${palmRejectionOn ? ' is-active' : ''}`}
-        aria-pressed={palmRejectionOn}
-        title={palmRejectionOn ? 'Palm rejection active: touch scrolls while stylus draws' : 'Enable pen-only mode so fingers scroll while stylus writes'}
-        onClick={() => ink.setPenOnly(!ink.penOnly)}
-      >
-        <Icon name="pencil" size={13} />
-        <span>Pen only</span>
-      </button>
-
-      <span className="ink-spacer" />
-
-      <span className="ink-status" role="status">
-        {ink.saving ? 'Saving ink...' : pageStrokes.length ? `Page ${currentPage}: ${pageStrokes.length} ${pageStrokes.length === 1 ? 'stroke' : 'strokes'}` : `Page ${currentPage}`}
-      </span>
-
-      <button
-        type="button"
-        className="ink-tool-btn"
-        disabled={!canEdit || !ink.canUndo(currentPage)}
-        title="Undo last ink change (Ctrl+Z)"
-        onClick={() => ink.undoPage(currentPage)}
-      >
-        <Icon name="undo" size={14} />
-        <span>Undo</span>
-      </button>
-
-      <button
-        type="button"
-        className="ink-tool-btn"
-        disabled={!canEdit || !ink.canRedo(currentPage)}
-        title="Redo ink change (Ctrl+Y / Ctrl+Shift+Z)"
-        onClick={() => ink.redoPage(currentPage)}
-      >
-        <Icon name="forward" size={14} />
-        <span>Redo</span>
-      </button>
-
-      <button
-        type="button"
-        className="ink-tool-btn"
-        disabled={!canEdit || pageStrokes.length === 0}
-        title="Clear ink on this page"
-        onClick={() => ink.clearPage(currentPage)}
-      >
-        <Icon name="trash" size={14} />
-        <span>Clear page</span>
-      </button>
-
-      <span className="ink-sep" aria-hidden="true" />
-
-      <button
-        type="button"
-        className="ink-tool-btn"
-        disabled={ink.converting || pageStrokes.length === 0}
-        title="Convert this page's ink handwriting to Markdown"
-        onClick={() => void ink.convertPageInkToMarkdown(currentPage)}
-      >
-        <Icon name="sparkle" size={14} />
-        <span>{ink.converting ? 'Reading ink…' : 'Ink → Markdown'}</span>
-      </button>
-
-      <button
-        type="button"
-        className="ink-tool-btn"
-        disabled={ink.exporting || ink.totalStrokes === 0}
-        title="Export a marked-up PDF copy with all vector ink annotations baked in"
-        onClick={() => void ink.exportMarkedUpPdf()}
-      >
-        <Icon name="download" size={14} />
-        <span>{ink.exporting ? 'Exporting…' : 'Export marked-up PDF'}</span>
-      </button>
-
-      <button type="button" className="icon-button" title="Exit ink mode" aria-label="Exit ink mode" onClick={onClose}>
-        <Icon name="close" size={15} />
-      </button>
+      {ink.tool === 'pen' && <Pick name="How thick" menu={() => PEN_WIDTHS.map((w) => ({ label: w.label, checked: ink.penWidth === w.value, run: () => ink.setPenWidth(w.value) }))}>{PEN_WIDTHS.find((w) => w.value === ink.penWidth)?.label ?? 'Medium'}</Pick>}
+      <span className="d-gap" />
+      <span className="d-count" role="status">{ink.saving ? 'Saving' : ink.converting ? 'Reading your writing' : ink.exporting ? 'Making the copy' : ''}</span>
+      <Tool icon="undo" name="Undo (Ctrl+Z)" disabled={!canEdit || !ink.canUndo(currentPage)} onClick={() => ink.undoPage(currentPage)} />
+      <Tool icon="undo" className="pl-flip" name="Redo (Ctrl+Y)" disabled={!canEdit || !ink.canRedo(currentPage)} onClick={() => ink.redoPage(currentPage)} />
+      <Tool icon="more" name="More for drawing" onClick={(e) => openMenu(e.currentTarget, [
+        { label: 'Turn the writing on this page into words', icon: 'text', disabled: ink.converting || !pageStrokes.length, run: () => void ink.convertPageInkToMarkdown(currentPage) },
+        { label: 'Save a copy of the PDF with the drawing in it', icon: 'download', disabled: ink.exporting || !ink.totalStrokes, run: () => void ink.exportMarkedUpPdf() },
+        { label: 'Only the pen draws, fingers move the page', icon: 'pencil', checked: penOnly, run: () => ink.setPenOnly(!ink.penOnly) },
+        { separator: true },
+        { label: 'Rub out this page', icon: 'trash', danger: true, disabled: !canEdit || !pageStrokes.length, run: () => ink.clearPage(currentPage) },
+      ])} />
+      <Btn kind="quiet" onClick={onClose}>Done</Btn>
     </div>
   );
 }
@@ -676,8 +552,8 @@ export function PdfInkOverlay({ pageNumber, width, height, active, canEdit, ink 
       el.setAttribute('d', '');
       return;
     }
-    el.setAttribute('data-color', stroke.colorToken);
-    el.setAttribute('class', `ink-stroke-fill is-${stroke.tool} is-draft`);
+    el.setAttribute('fill', inkOf(stroke.colorToken));
+    el.toggleAttribute('data-wash', stroke.tool === 'highlighter');
     el.setAttribute('d', strokeOutlineToSvgPath(stroke, width, height));
   };
 
@@ -788,11 +664,13 @@ export function PdfInkOverlay({ pageNumber, width, height, active, canEdit, ink 
   return (
     <svg
       ref={svgRef}
-      className={`pdfv-ink-overlay${interactive ? ' is-active' : ' is-passive'}${interactive && ink.tool === 'eraser' ? ' is-eraser' : ''}${interactive && palmRejection ? ' is-pen-only' : ''}`}
+      className="rd-ink"
+      data-with={interactive ? ink.tool : undefined}
+      data-fingers={palmRejection || undefined}
       width={width}
       height={height}
       viewBox={`0 0 ${Math.max(1, width)} ${Math.max(1, height)}`}
-      aria-label={interactive ? `Ink annotation layer for page ${pageNumber}` : undefined}
+      aria-label={interactive ? `Page ${pageNumber}, to draw on` : undefined}
       aria-hidden={!interactive}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -802,12 +680,12 @@ export function PdfInkOverlay({ pageNumber, width, height, active, canEdit, ink 
       {strokes.map((stroke) => (
         <path
           key={stroke.id}
-          className={`ink-stroke-fill is-${stroke.tool}`}
-          data-color={stroke.colorToken}
+          fill={inkOf(stroke.colorToken)}
+          data-wash={stroke.tool === 'highlighter' ? '' : undefined}
           d={strokeOutlineToSvgPath(stroke, width, height)}
         />
       ))}
-      <path ref={draftPathRef} className="ink-stroke-fill is-draft" d="" />
+      <path ref={draftPathRef} d="" />
     </svg>
   );
 }

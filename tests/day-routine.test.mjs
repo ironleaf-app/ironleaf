@@ -52,7 +52,6 @@ test('the day as time blocks', () => {
   assert.equal(D.planStart(new Date(2026, 11, 9, 10, 7)), 615);
   const b = D.timeBlocks([{ key: 'a', text: 'A ⏱ 1h' }, { key: 'b', text: 'B' }, { key: 'c', text: 'C', minutes: 15 }], 540);
   assert.deepEqual(b, [{ key: 'a', from: 540, to: 600, guessed: false }, { key: 'b', from: 600, to: 630, guessed: true }, { key: 'c', from: 630, to: 645, guessed: false }]);
-  assert.equal(D.clockAt(615), '10:15');
 });
 
 test('Today leaves out what starts later or is for some day, and lists today’s plan under Today', () => {

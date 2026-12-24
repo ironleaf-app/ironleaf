@@ -15,8 +15,8 @@ export const LOCAL_MCP_ID = 'local-mcp';
 export const LOCAL_MCP_NAME = 'Other AI apps';
 
 /** Said to another app when its call cannot go through (plain words for its person, who reads them there). */
-export const LOCAL_MCP_OFF = 'Connect an AI is switched off in Ironleaf (Settings › Connect an AI).';
-export const LOCAL_MCP_READONLY = 'Connect an AI is set to Read only in Ironleaf (Settings › Connect an AI), so AI apps cannot change notes.';
+export const LOCAL_MCP_OFF = 'Other AI apps are switched off in Ironleaf (Settings › AI).';
+export const LOCAL_MCP_READONLY = 'Other AI apps may only read in Ironleaf (Settings › AI), so they cannot change notes.';
 
 /** Add a task: the one fixed tool agents do not have (their tasks go through projects or capture). A tick-box line
  *  appended to a note, like note_append but always a task. Carried out in dispatch (src/main/agent-access.ts). */
@@ -69,9 +69,6 @@ export function localMcpDef(name: string): AgentToolDef | undefined {
 }
 
 const CATALOGUE: ReadonlyMap<string, AgentToolDef> = new Map(localMcpCatalogue().map((d) => [d.name, d]));
-
-/** Kept for older callers: the whole catalogue. */
-export const localMcpFixedDefs = localMcpCatalogue;
 
 /** Whether a tool sits inside a level: Read only serves the read tools; Read and write serves every tool. */
 export function localLevelAllows(level: LocalMcpLevel, def: Pick<AgentToolDef, 'level'>): boolean {
@@ -149,5 +146,3 @@ export const MCP_HTTP_PORT = 47731;
 /** The local URL for a port. */
 export const mcpHttpUrl = (port: number): string => `http://127.0.0.1:${port}/mcp`;
 
-/** Every tool's name, for the record (docs and tests). */
-export const LOCAL_MCP_TOOL_NAMES: readonly string[] = localMcpCatalogue().map((d) => d.name);

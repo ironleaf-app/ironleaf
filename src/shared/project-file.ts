@@ -1,4 +1,4 @@
-// A project's file: the one note that holds a project (docs/PROJECTS-DESIGN.md). Ironleaf's main process, its window
+// A project's file: the one note that holds a project (docs/PROJECTS.md). Ironleaf's main process, its window
 // and the former host app's runtime all read and write projects through this module (the former host app gets a
 // built copy, see tools/build-embedded.mjs), so the two apps can never disagree about the format.
 //
@@ -109,7 +109,7 @@ export interface Project {
   /** The former host app's key for the folder ("local:c:/…"), so the former host app finds the project when it works
 there. */
   key?: string;
-  /** How its page is laid out (docs/LAYOUTS.md; 21 Oct 2026): programme, site, register, fitness, wellbeing, venture. */
+  /** How its page is laid out (docs/PROJECTS.md; 21 Oct 2026): programme, site, register, fitness, wellbeing, venture. */
   layout?: string;
   summary: string;
   /**
@@ -423,7 +423,7 @@ function tableHead(body: string): string[] | null {
   return lines.length >= 2 && cells(lines[1]).every((c) => /^:?-{2,}:?$/.test(c)) ? cells(lines[0]) : null;
 }
 
-// A risks table's columns (docs/LAYOUTS.md: | Risk | Impact | Owner | Status |), found by their names.
+// A risks table's columns (docs/PROJECTS.md: | Risk | Impact | Owner | Status |), found by their names.
 const RISK_COLS = { what: /^(risks?|issues?|risks? (and|&|or) issues?|what|description)$/i, level: /^(impact|level|severity|rating|priority)$/i, owner: /^(owner|who)$/i, status: /^(status|state)$/i };
 const riskCol = (head: string[], re: RegExp) => head.findIndex((h) => re.test(h.trim()));
 const CLOSED_WORD = /^(closed|done|resolved|mitigated)\b/i;
@@ -1245,7 +1245,6 @@ const PARTS: Record<ProjectList, [string, number][]> = {
 };
 const NOUN: Record<ProjectList, string> = { next: 'next step', dates: 'key date', people: 'person', risks: 'risk', decisions: 'decision', updates: 'update', documents: 'document' };
 const FIELD_WORDS: Record<ProjectField, string> = { name: 'name', status: 'status', health: 'health', progress: 'progress', owner: 'owner', started: 'start date', due: 'due date', repository: 'code’s place', summary: 'summary', notes: 'notes', layout: 'layout' };
-export const RISK_LEVELS = ['low', 'medium', 'high'] as const;
 /** The layouts a project can have (src/shared/layouts.ts draws them), by the word written in `layout:`. */
 const LAYOUT_NAMES: Record<string, string> = { programme: 'Programme', site: 'Site or event', register: 'Register', fitness: 'Fitness', wellbeing: 'Wellbeing', venture: 'Venture' };
 export const LISTS = Object.keys(PARTS) as ProjectList[];

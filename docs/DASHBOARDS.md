@@ -1,19 +1,43 @@
-# Build a dashboard
+# Dashboards
 
-Open **Dashboards → Build a dashboard**. Search for projects, budgets, enabled packs, files, folders or tags. Tick sources and move the most important one to the top. Switch between the dashboard outline and the canvas preview to inspect both layouts before you save. The Dashboards library previews your most recently updated board and lists its live sources.
+A dashboard is a page of figures, charts and lists that keeps itself up to date with your notes. It is saved in
+`Dashboards/` as an ordinary JSON Canvas file, so it travels with your notes and other apps can open it.
 
-- **Briefing** gives the first source more room. Use it for a project review supported by a budget and meeting notes.
-- **Comparison** places sources in parallel columns on the canvas. Two projects each have their own status, next actions, and dates and risks.
-- **Sequence** connects sources in the order you choose. Use it to walk from evidence to a project and then to its follow-up.
+## Start one
 
-A project expands into three panels that read its current source. The briefing brings overdue actions, open risks, monthly spending and budget exceptions up front when their sources are present. Follow an overdue action to its exact spot in the project or a budget exception to its payments for this month. Use Back from the payments to return to the dashboard. A note shows its sections and unfinished tasks. A pack can read a summary on demand and open its local action forms. Switches and access settings still apply.
+Type **Dashboards** in the line at the bottom of the window. The page lists the ones you keep, each with its first
+figures on its line, and the ways to start another:
 
-**Open canvas** switches from reading to arranging the same saved board. **Show on canvas** selects and centres a specific panel's card. Move a card, add a connection or add a dashboard source from the canvas background menu. **View dashboard** returns to the corresponding panel when one card is selected. The source index filters the briefing and panels, and connection links take you to the linked panel. Existing canvases also have a reading view. Choose **Save a dashboard copy** to keep the current arrangement in your dashboard library.
+- **New dashboard** opens an empty page.
+- **About one thing** lays one out for you from a project, a folder, a tag, a pack or a saved view.
+- The ready-made ones are filled from your own notes. One that needs something you don't have yet says so.
 
-From a pack header, project menu or a file or folder menu, start a dashboard with that source already selected. Saved dashboards live under `Dashboards/` as JSON Canvas files.
+A folder, a project or a saved view has the same thing in its own menu: **New dashboard about it**.
 
-## Working with an assistant
+## Change it
 
-Ask “Build a comparison dashboard for the two projects” or “Add the Money pack to my planning canvas.” With write access, the assistant can call `dashboard_create` or `dashboard_add_sources` and then inspect the result with `canvas_get`. It sees the source sections in dashboard order and the corresponding card IDs and links. The side chat and local MCP use the same operations. `ironleaf_guide` searches the current feature directory. The tool list on the connection determines which operations are available.
+- **Add a piece** asks what to show, where it comes from and how, and shows you the piece before you keep it.
+- Drag a piece by its grip, or move it with the arrow keys once the grip has the keys.
+- Its menu says how wide it is, makes a copy, or takes it off. Every change is kept as you make it, and Ctrl+Z takes
+  it back.
+- Press a figure or a bar to see the notes and tasks behind it, and open any of them from there.
 
-Suppliers shows the quote comparison, including recorded terms and lead times. Accepting a quote updates its source record. Weekly compares a selected week with the preceding calendar week. Publications uses the same edition production board in the dashboard and the edition studio. Its stage, owner and deadline are saved on the edition note.
+The words at the top narrow every piece at once: the dates, whose, which project, which tag. A piece can be told not
+to follow them.
+
+## Show it
+
+- **Show on a big screen** fills the screen with one page after another.
+- **Print or save as a PDF** puts it on paper as it stands.
+- **Open the app on this page** makes it the first thing you see.
+
+## The older kind
+
+A dashboard made of a pack or a budget is cards on a canvas. It opens as a page you can read, and **Open its cards on
+a canvas** lets you move them about.
+
+## With an assistant
+
+Ask “Make a dashboard comparing the two projects” or “Add my Money figures to the planning one”. With write access the
+assistant uses `dashboard_create` and `dashboard_add_sources`, then reads the result back. The chat in the app and
+other assistants connected through MCP use the same tools. Whatever it makes can be undone.

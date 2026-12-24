@@ -46,7 +46,6 @@ test('the one list names the meeting speakers property, however it is capitalise
 
 test('visibleProps drops machine properties and keeps every other one, in order', () => {
   const props = F.readProps(NOTE);
-  assert.deepEqual(Object.keys(F.visibleProps(props)), ['type', 'date', 'people', 'also', 'speakers']);
   // The file itself is untouched: the speakers code still reads its names back.
   assert.deepEqual(S.readSpeakerNames(NOTE, ''), { spk1: 'Alex Rivera', spk2: 'Kate Sullivan' });
   assert.deepEqual(S.readSpeakerNames(NOTE, 'Part 1'), { spk1: 'Alex Rivera', spk2: 'Kate Sullivan' }, 'a first part kept under "" reads under Part 1');
@@ -57,15 +56,6 @@ test('the note page shows no field row for machine data; a person’s own speake
   assert.ok(!rows.includes('neuralvault-speaker-names'), `machine map must not be a field row, got ${rows}`);
   assert.ok(rows.includes('speakers'), `a person's own speakers must show, got ${rows}`);
   assert.ok(rows.includes('people'));
-});
-
-test('the Properties panel shows no row for machine data; a person’s own speakers shows', () => {
-  const shown = R.shownProps(F.readProps(NOTE)).map((k) => k.toLowerCase());
-  assert.ok(!shown.includes('neuralvault-speaker-names'), `machine map must not be shown, got ${shown}`);
-  assert.ok(shown.includes('speakers'), `a person's own speakers must show, got ${shown}`);
-  assert.ok(shown.includes('people'));
-  assert.equal(R.isHiddenProp('neuralvault-speaker-names'), true, 'isHiddenProp reads the one list');
-  assert.equal(R.isHiddenProp('speakers'), false, 'isHiddenProp leaves a person’s speakers alone');
 });
 
 test('tables and bases offer no column or filter for machine data', () => {

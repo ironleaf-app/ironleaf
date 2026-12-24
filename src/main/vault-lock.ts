@@ -62,11 +62,6 @@ export function holderWords(lock: WriterLock, self: LockApp): string {
   return self === lock.app ? `${other} has your vault open in another window, so this one reads only for now.` : `${other} has your vault open on this PC, so Ironleaf reads only here for now. Your notes still open and export.`;
 }
 
-/** Throws the plain words when the state says another app writes; reading is never gated. */
-export function assertWritable(state: LockState, self: LockApp): void {
-  if (state.held) throw new Error(holderWords(state.lock, self));
-}
-
 export interface VaultLockOpts {
   app: LockApp;
   pid?: number;

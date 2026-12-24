@@ -1,7 +1,7 @@
 // Ironleaf Sync's keys and sealing (docs/SYNC.md § Keys). Node's built-in crypto only: AES-256-GCM with a random 96-bit
 // nonce per sealed item, HKDF-SHA256 for the subkeys, scrypt for the passphrase. No Electron here, so tests drive it.
 
-import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, scrypt as scryptCb } from 'node:crypto';
 
 export const KEY_BYTES = 32;
 export const NONCE_BYTES = 12;
@@ -216,4 +216,3 @@ export function rewrapEnvelope(e: Envelope, vaultKey: Buffer, passphrase: string
   return wrapEnvelope(vaultKey, passphrase, null, o, e.recovery);
 }
 
-export const sameBytes = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b);

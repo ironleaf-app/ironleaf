@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Ironleaf AI as the window knows it (window.nv.ironleafAi, src/main/ironleaf-ai): one shared view read once and kept
-// current by the main side's notices, for Settings › Account and › AI, the assistant panel and the voice panel; the
+// current by the main side's notices, for Settings › AI and Account and plan, the assistant panel and the voice panel; the
 // warnings at 75, 90 and 100 per cent, each shown once; and read aloud (Ironleaf AI's voices with the plan, or this
 // PC's own voice, which always works).
 import { errorMessage } from './errors';
@@ -52,7 +52,6 @@ function warnOnce(v: IronleafAiView): void {
 }
 
 export const openUsage = (): void => openModal({ kind: 'settings', section: 'account' });
-export const openAi = (): void => openModal({ kind: 'settings', section: 'models' });
 
 export async function topUp(): Promise<void> {
   try {
@@ -149,10 +148,19 @@ export async function readAloud(text: string): Promise<void> {
   await readOnPc(words);
 }
 
-/** This PC's own voice (always there, never metered). */
+/** How many voices this PC has. The list comes a moment after it is first asked for. */
+const voices = (): Promise<number> =>
+  new Promise((ok) => {
+    const n = () => speechSynthesis.getVoices().length;
+    if (n()) return ok(n());
+    const late = setTimeout(() => ok(n()), 700);
+    speechSynthesis.addEventListener('voiceschanged', () => (clearTimeout(late), ok(n())), { once: true });
+  });
+
+/** This PC's own voice, never metered. Some PCs have none. */
 async function readOnPc(words: string): Promise<void> {
-  if (typeof speechSynthesis === 'undefined') {
-    toast('This PC has no voice to read with.');
+  if (typeof speechSynthesis === 'undefined' || !(await voices())) {
+    toast('This PC has no voice to read with. Add one in its own speech settings.');
     return;
   }
   speechSynthesis.cancel();

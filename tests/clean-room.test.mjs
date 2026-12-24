@@ -14,7 +14,7 @@ const walk = (dir) => readdirSync(path.join(root, dir)).flatMap((name) => {
 
 test('every asset is listed in ASSETS.md', () => {
   const list = read('ASSETS.md');
-  const assets = [...walk('resources'), ...walk('src/renderer/src/assets')];
+  const assets = [...walk('resources'), ...walk('src/renderer/src/assets'), ...walk('src/renderer/src/desk/fonts')];
   const missing = assets.filter((f) => !list.includes(path.basename(f)));
   assert.deepEqual(missing, [], `Not in ASSETS.md: ${missing.join(', ')}`);
 });

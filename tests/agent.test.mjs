@@ -350,82 +350,6 @@ test('documents on this PC are read by the host app’s readers, in parts; older
   const alone = new M.AgentTools(fakeHost({}).host, [docs], () => {});
   assert.match((await run(alone, 'read_pc_file', { path: path.join(docs, 'Monthly update.docx') })).text, /this kind of document can’t be read here/, 'on its own, a document says why it is not read');
   const msgs = [{ role: 'user', text: 'q' }, ...Array.from({ length: 20 }, (_, i) => ({ role: 'tool', callId: String(i), name: 'read_pc_file', text: 'x'.repeat(5000) }))];
-  const trimmed = M.trimOld(msgs);
-  assert.ok(trimmed.slice(1, 11).every((m) => m.text.length < 1400 && /cut short here/.test(m.text)) && trimmed.slice(11).every((m) => m.text.length === 5000), 'the newest answers stay whole, older ones are cut short');
-});
-
-test('the loop: tools asked for and answered, thinking aloud kept apart, then the answer', async () => {
-  const { host } = fakeHost({ '05 Decisions/Decision Log.md': '# Decision Log\nWe chose the harbour site.' });
-  const tools = new M.AgentTools(host, [], () => {});
-  const seen = [];
-  const steps = [];
-  let text = '';
-  const result = await M.runAgent({
-    messages: [{ role: 'user', text: 'What have I decided lately?' }],
-    tools,
-    signal: new AbortController().signal,
-    onText: (d) => (text += d),
-    onStep: (s, clear) => steps.push({ ...s, clear }),
-    stream: async (messages, onText) => {
-      seen.push(messages);
-      if (seen.length === 1) {
-        onText('Let me look.');
-        return { text: 'Let me look.', stopReason: 'stop', toolCalls: [{ id: 'a', name: 'search_notes', arguments: '{"query":"chose"}' }], replay: { r: 1 } };
-      }
-      onText('You chose the harbour site ([[Decision Log]]).');
-      return { text: 'You chose the harbour site ([[Decision Log]]).', stopReason: 'stop' };
-    },
-  });
-  assert.equal(result.text, 'You chose the harbour site ([[Decision Log]]).');
-  const second = seen[1];
-  assert.deepEqual(second.at(-2), { role: 'assistant', text: 'Let me look.', toolCalls: [{ id: 'a', name: 'search_notes', arguments: '{"query":"chose"}' }], replay: { r: 1 } }, 'the step goes back with its calls and replay');
-  assert.equal(second.at(-1).role, 'tool');
-  assert.match(second.at(-1).text, /Decision Log\.md/);
-  assert.deepEqual(steps[0], { kind: 'say', words: 'Let me look.', clear: true }, 'thinking aloud moves into the steps');
-  const noTools = await M.runAgent({ messages: [{ role: 'user', text: 'hi' }], tools, signal: new AbortController().signal, onText: () => {}, onStep: () => {}, stream: async () => ({ text: '', stopReason: 'error', error: 'This model does not support tools' }) });
-  assert.equal(noTools.noTools, true, 'a model that can’t use tools is answered the plain way');
-  // A reply that only says what it will do carries on, so the job gets done (16 Oct 2026: Muse stopped at a plan).
-  assert.ok(M.announcesWork('I’ll inventory your 11 project folders and set up each one properly in your notes.'));
-  assert.ok(M.announcesWork('Got it. Let me go through each project now.'));
-  // 19 Oct 2026, the real app: the reminder's own promise read as a plan, and the nudge sent it auditing every project.
-  assert.ok(!M.announcesWork('Done. I’ll remind you on Thursday 23 October at 11:00 am.'), 'a reminder’s promise is the answer');
-  assert.ok(!M.announcesWork('I will remind you on Friday at 9:00 am.'));
-  assert.ok(!M.announcesWork('I’ve set up 11 projects: [[Harbour]] and the rest. Shall I write a report?'), 'a summary or a question is an answer');
-  assert.ok(!M.announcesWork('Done. Two projects set up.'));
-  assert.ok(!M.announcesWork('You chose the harbour site ([[Decision Log]]).'));
-  const seenPlan = [];
-  const planned = await M.runAgent({
-    messages: [{ role: 'user', text: 'Set up my projects' }],
-    tools,
-    signal: new AbortController().signal,
-    onText: () => {},
-    onStep: () => {},
-    stream: async (messages) => {
-      seenPlan.push([...messages]);
-      if (seenPlan.length === 1) return { text: 'I’ll set up each project properly in your notes.', stopReason: 'stop' };
-      if (seenPlan.length === 2) return { text: '', stopReason: 'stop', toolCalls: [{ id: 'p', name: 'notes_overview', arguments: '{}' }] };
-      return { text: 'Done: set up your projects.', stopReason: 'stop' };
-    },
-  });
-  assert.equal(planned.text, 'Done: set up your projects.', 'it carried on and finished');
-  assert.match(seenPlan[1].at(-1).text, /^Carry on and do it now/, 'told to carry on');
-  let stubborn = 0;
-  const neverActs = await M.runAgent({ messages: [{ role: 'user', text: 'x' }], tools, signal: new AbortController().signal, onText: () => {}, onStep: () => {}, stream: async () => (stubborn++, { text: 'I’ll do it now.', stopReason: 'stop' }) });
-  assert.deepEqual([stubborn, neverActs.text], [3, 'I’ll do it now.'], 'twice at most, then its words stand');
-  // Once something was changed in the answer, an "I'll…" reply is its answer: no nudge (19 Oct 2026, after a reminder).
-  const changed = new M.AgentTools(fakeHost({}).host, [], () => {});
-  changed.changes.push({ kind: 'made', path: 'Reminders.md', text: '- [ ] ring the plumber ⏰ 2026-10-23 11:00' });
-  let asked = 0;
-  const afterChange = await M.runAgent({ messages: [{ role: 'user', text: 'Remind me to ring the plumber on Thursday at 11am.' }], tools: changed, signal: new AbortController().signal, onText: () => {}, onStep: () => {}, stream: async () => (asked++, { text: 'Set. I’ll keep an eye on the rest of the week too.', stopReason: 'stop' }) });
-  assert.deepEqual([asked, afterChange.text], [1, 'Set. I’ll keep an eye on the rest of the week too.'], 'no carry-on after a change');
-  let calls = 0;
-  const endless = await M.runAgent({ messages: [{ role: 'user', text: 'loop' }], tools, signal: new AbortController().signal, onText: () => {}, onStep: () => {}, stream: async () => ({ text: '', stopReason: 'stop', toolCalls: [{ id: String(++calls), name: 'notes_overview', arguments: '{}' }] }) });
-  // A model that asks for the same look for ever: refused, then stopped, and the person still gets plain words (the last
-  // turn's model here keeps asking for tools, so the words are Ironleaf's own).
-  assert.equal(endless.stopped, 'stuck');
-  assert.equal(endless.error, undefined);
-  assert.match(endless.text, /^I got stuck going over the same things — here's where it got to\./);
-  assert.ok(calls < 20, `stopped early, after ${calls} model turns`);
 });
 
 // Docs (18 Oct 2026): documenting a system makes one doc for the subject and brings that one up to date in place; a
@@ -455,32 +379,13 @@ test('save_doc: one doc per subject, sections changed in place, a dated line in 
 });
 
 test('the assistant is told what goes where: docs for how things are run, projects for work with an end, notes for a quick remember', () => {
-  const words = M.agentSystem(null, 'today', null, []);
-  assert.match(words, /How something is set up, run or done \(a server, a system, a routine, a process, a how-to\) is a doc: one doc per subject, written with save_doc, never a project/);
-  assert.match(words, /A quick "note that…", or a "remember…" with no day or time, is a plain note/);
   assert.ok(M.TOOLS.some((t) => t.name === 'save_doc'));
-});
-
-// 20 Oct 2026 (Ironleaf Calm, note types): "add Sam from Rhino Ovens as a contact" makes a Person in People/ with its
-// type and fields; the vault's own types (renamed, its own folders) come with the words.
-test('note types: a person, meeting, resource or idea is made as its type, in its folder, with the vault’s types listed', () => {
-  const plain = M.agentSystem(null, 'today', null, []);
-  assert.match(plain, /"Add Sam from Rhino Ovens as a contact" is a Person: People\/Sam\.md with type: person and organisation: Rhino Ovens/);
-  assert.doesNotMatch(plain, /The types in these notes/);
-  const words = M.agentSystem(null, 'today', null, [], '', 'Person (type: person) in 03 People/; fields: role, organisation, email, phone');
-  assert.match(words, /The types in these notes:\nPerson \(type: person\) in 03 People\//);
 });
 
 // 19 Oct 2026 (approved reminders: "remember to order flour on Friday"): the old rule ("a note reminds no one… noted,
 // not set as a reminder") is gone. Asked to be reminded, the assistant sets one with set_reminder, says the exact moment
 // in Australian words, and never invents a time (a day alone is 9:00 am, and it says so).
 test('reminders: the rules say set one and say the exact moment, never invent a time', () => {
-  const words = M.agentSystem(null, 'today', null, []);
-  assert.doesNotMatch(words, /reminds no one|not set as a reminder/);
-  assert.match(words, /set a reminder with set_reminder/);
-  assert.match(words, /Never invent a time or day they didn't give/);
-  assert.match(words, /say when it is set for, in your own words/);
-  assert.doesNotMatch(words, /Tell them exactly|for example "I'll remind you/);
   assert.ok(M.TOOLS.some((t) => t.name === 'set_reminder'));
 });
 
@@ -557,7 +462,7 @@ test('set_reminder near-duplicates: Replace or Keep, answered with replace (seam
   assert.equal(tools.changes.length, 1);
   const undone = await M.undoChanges(host, tools.changes);
   assert.match(files.get('Reminders.md'), /Call Priya/, 'one Undo puts the old one back');
-  assert.match(undone, /Undone: 1 change/);
+  assert.match(undone, /^Undone\./);
   // Keep: set as well.
   const k = fakeHost({ 'Reminders.md': '# Reminders\n\n- [ ] Call Priya ⏰ 2026-10-20 09:00\n' });
   k.host.now = () => new Date(2026, 9, 19, 10, 30);
@@ -578,7 +483,6 @@ test('set_reminder near-duplicates: Replace or Keep, answered with replace (seam
   const spec = M.TOOLS.find((t) => t.name === 'set_reminder');
   assert.ok(spec.parameters.properties.replace, 'replace is offered');
   assert.match(spec.description, /replace.*keep both/);
-  assert.match(M.agentSystem(null, 'today', null, []), /replace it or keep both/);
 });
 
 // 19 Oct 2026 (asked for a brand template, it said it could not make PDFs): work beyond notes goes to the former host app
@@ -628,11 +532,6 @@ test('9.2 reorganise: propose shows, write writes', async () => {
 });
 
 test('9.2 voice: answers end plainly unless they wrote, and no owner names leak into examples', () => {
-  const words = M.agentSystem(null, 'today', null, []);
-  assert.match(words, /When you made or changed notes or files, end by saying briefly what you did/);
-  assert.match(words, /A plain answer to a question ends plainly, with no round-up/);
-  assert.doesNotMatch(words, /Launch template/);
-  assert.doesNotMatch(words, /for example "I'll remind you/);
   assert.match(M.TOOLS.find((t) => t.name === 'copy_project_file').description, /never a silent "\(2\)"/);
 });
 
@@ -641,8 +540,6 @@ test('nothing the assistant may do depends on the words of the message (8.0 TR5)
   // answer can be undone.
   assert.equal(M.writeScope, undefined);
   assert.equal(M.writeHeld, undefined);
-  assert.match(M.agentSystem(null, 'today', null, []), /A question is answered, not written up/);
-  assert.match(M.agentSystem(null, 'today', null, []), /Act on their latest message only/);
 });
 
 test('a near-named project is found, not set up twice: one near refused, several listed, a new name goes ahead', async () => {
@@ -683,7 +580,6 @@ test('“the harbour project” with two harbours says which: never the first ma
   const unique = await run(tools, 'project_changes', { project: 'lane' });
   assert.ok(!unique.isError, unique.text);
   assert.match(unique.text, /Harbour Lane/, 'a unique substring still finds its project');
-  assert.deepEqual(M.projectNameMatches('harbour', [{ name: 'Harbour Lane' }, { name: 'Depot' }]), { exact: [], near: [0] });
 });
 
 test('a doc is not made beside a plain note on the same subject', async () => {

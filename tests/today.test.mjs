@@ -82,20 +82,6 @@ test('dates are read as people write them, against today', () => {
   assert.equal(T.readDay('20 Dec', new Date(2027, 0, 5)).year, 2026);
 });
 
-test('a snoozed date moves on a day or a week, written the way the file wrote it', () => {
-  assert.equal(T.snoozeDate('2026-10-17', 1, TODAY), '2026-10-18');
-  assert.equal(T.snoozeDate('17 Oct', 7, TODAY), '24 Oct');
-  assert.equal(T.snoozeDate('17 Oct 2026', 1, TODAY), '18 Oct 2026');
-  assert.equal(T.snoozeDate('17 October', 1, TODAY), '18 October');
-  assert.equal(T.snoozeDate('Oct 24, 2026', 7, TODAY), 'Oct 31, 2026');
-  assert.equal(T.snoozeDate('18/10/2026', 7, TODAY), '25/10/2026');
-  assert.equal(T.snoozeDate('28 Dec', 7, new Date(2026, 11, 27)), '4 Jan 2027', 'a new year is written');
-  // Overdue: from today, so it is never still overdue.
-  assert.equal(T.snoozeDate('by 14 Oct', 1, TODAY), '18 Oct');
-  assert.equal(T.snoozeDate('2026-10-10', 7, TODAY), '2026-10-24');
-  assert.equal(T.snoozeDate('TBC', 1, TODAY), null);
-});
-
 test('due and overdue: steps, key dates and projects’ due dates by day, across projects, with who', () => {
   const d = T.buildToday({ projects: projects(), notes }, TODAY);
   const words = (list) => list.map((x) => `${x.projectName}: ${x.what}${x.who ? ` (${x.who})` : ''} @${x.offset}`);
@@ -207,11 +193,9 @@ test('automations that run today, soonest first; none readable means the section
 
 test('the header line and the quiet All clear', () => {
   const d = T.buildToday({ projects: projects(), notes }, TODAY);
-  assert.deepEqual(T.headline(d.counts).map((h) => h.words), ['1 due today', '1 overdue', '3 at risk', '4 waiting']);
   assert.equal(d.clear, false);
   const calm = T.buildToday({ projects: [{ path: 'Projects/Calm/Calm.md', version: 'v', modified: at(-3), project: P.parseProject('---\ntype: project\nhealth: on track\nowner: Mia\n---\n# Calm\n\n## What’s next\n\n- [ ] Plan next year — Mia · by 30 Nov\n', 'Projects/Calm/Calm.md') }], notes: [] }, TODAY);
   assert.equal(calm.clear, true);
-  assert.deepEqual(T.headline(calm.counts), []);
 });
 
 test('an empty vault: nothing on the person yet, and any one list filling stops saying so', () => {
@@ -306,12 +290,6 @@ test('an activity note counts however its folder capitalises activity (9.5 fourt
   const d = T.buildToday({ projects: projects(), notes: [{ path: 'Projects/Studio Upgrade/activity/fix.md', title: 'fix', mtime: at(0, 8), props: {} }] }, TODAY);
   const g = d.changed.find((x) => x.projectName === 'Studio Upgrade');
   assert.ok(g.lines.some((l) => l.kind === 'activity' && l.what === 'fix'));
-});
-
-test('a quick chore in brackets or with a hyphen still never outranks a deadline (9.5 fourth pass)', () => {
-  const item = (what) => ({ id: what, kind: 'step', what, others: false, when: 'today', offset: 0, tone: 'none', project: 'p', projectName: 'P', version: 'v' });
-  const ranked = T.rankNextForYou([item('[5 min] tidy the desk'), item('Pay the power bill'), item('5-min call to the bank')]).map((x) => x.what);
-  assert.deepEqual(ranked, ['Pay the power bill', '[5 min] tidy the desk', '5-min call to the bank']);
 });
 
 test('changed-since and the automations’ midnight stay on the local day across daylight saving (9.5 fourth pass)', () => {

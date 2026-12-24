@@ -305,24 +305,6 @@ export function tripDates(x: Pick<Trip, 'starts' | 'ends'>, today: string): stri
   return x.ends && x.ends !== x.starts ? `${dayWords(x.starts, today)} – ${dayWords(x.ends, today)}` : dayWords(x.starts, today);
 }
 
-const SMON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const sday = (iso: string) => ({ d: Number(iso.slice(8, 10)), m: SMON[Number(iso.slice(5, 7)) - 1] });
-/** A trip's days short ("10–17 Jan", one day "10 Jan"): for lists and facts. The years stay on the trip's page. */
-export function tripRangeShort(x: Pick<Trip, 'starts' | 'ends'>): string {
-  if (!x.starts) return '';
-  const a = sday(x.starts);
-  if (!x.ends || x.ends === x.starts) return `${a.d} ${a.m}`;
-  const b = sday(x.ends);
-  return x.starts.slice(0, 7) === x.ends.slice(0, 7) ? `${a.d}–${b.d} ${b.m}` : `${a.d} ${a.m} – ${b.d} ${b.m}`;
-}
-/** A trip's days in words ("10 to 17 Jan"): for its title, so it never clips mid-word. */
-export function tripRangeWords(x: Pick<Trip, 'starts' | 'ends'>): string {
-  if (!x.starts) return '';
-  const a = sday(x.starts);
-  if (!x.ends || x.ends === x.starts) return `${a.d} ${a.m}`;
-  const b = sday(x.ends);
-  return x.starts.slice(0, 7) === x.ends.slice(0, 7) ? `${a.d} to ${b.d} ${b.m}` : `${a.d} ${a.m} to ${b.d} ${b.m}`;
-}
 
 /** A booking's "until" in words: a day written as a day reads as one ("Sun 1 Nov"), anything else as written ("08:35"). */
 export function untilWords(until: string, today?: string): string {

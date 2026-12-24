@@ -86,13 +86,14 @@ interface Held {
 
 const held = new Map<string, Held>();
 
-/** Opens a PDF in the notes (shared while anything holds it); give it back with releasePdf. */
-export function holdPdf(path: string): Promise<PdfDocument> {
+/** Opens a PDF in the notes (shared while anything holds it); give it back with releasePdf. One kept somewhere else is
+ *  held by any name of its own, and says how it is read. */
+export function holdPdf(path: string, read = () => window.nv.pdf.bytes(path)): Promise<PdfDocument> {
   let h = held.get(path);
   if (!h) {
     let destroy = () => {};
     const doc = (async () => {
-      const [m, bytes] = await Promise.all([pdfjsFull(), window.nv.pdf.bytes(path)]);
+      const [m, bytes] = await Promise.all([pdfjsFull(), read()]);
       const task = m.getDocument({ data: bytes, isEvalSupported: false });
       destroy = () => void task.destroy().catch(() => {});
       return task.promise;
@@ -133,14 +134,6 @@ export function pageTextContent(path: string, doc: PdfDocument, n: number): Prom
     h.text.set(n, t);
   }
   return t;
-}
-
-/** The file changed on disk: the next opening reads it again. */
-export function forgetPdf(path: string): void {
-  const h = held.get(path);
-  if (!h) return;
-  held.delete(path);
-  if (!h.refs) h.destroy();
 }
 
 /** One page drawn as a picture `width` CSS pixels wide (link previews), or null when it can't be. */

@@ -22,17 +22,6 @@ export interface ActiveHuddle {
   participants: HuddleParticipant[];
 }
 
-export interface HuddleSignalMessage {
-  teamId: string;
-  channelId: string;
-  fromUserId: string;
-  fromName?: string;
-  toUserId: string;
-  signalType: HuddleSignalType;
-  payload: unknown;
-  ts?: string;
-}
-
 export type HuddleLiveEvent =
   | {
       type: 'huddle.joined';
@@ -76,18 +65,6 @@ export interface ChannelAttachmentMeta {
   sha256: string;
   isImage: boolean;
   keyEpoch?: number;
-}
-
-export interface ChannelAttachmentEnvelope {
-  v: 1;
-  /** Base64url-encoded 12-byte random IV (prepended to ciphertext + auth tag in binary form). */
-  iv: string;
-  /** Optional AES-256-GCM encrypted JSON metadata (`ChannelAttachmentMeta`). */
-  metaCiphertext?: string;
-  /** Base64-encoded AES-256-GCM encrypted blob (`iv(12) || ciphertext || authTag(16)`). */
-  blobCiphertext?: string;
-  keyEpoch: number;
-  sizeBytes: number;
 }
 
 export interface ChannelAttachmentDownloadResult {
@@ -136,12 +113,6 @@ export const MAX_CHANNEL_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 /** Strictly safe raster image MIME types allowed inside inline `data:` image previews (never SVG). */
 const SAFE_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
 const SAFE_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif)$/i;
-
-/** Returns true when a MIME type is safe to render inline as a `data:` image thumbnail. */
-export function isSafeDataUrlImageMime(mime: string): boolean {
-  const clean = String(mime ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
-  return SAFE_IMAGE_MIMES.has(clean);
-}
 
 /** Returns true when a file's MIME type (or filename fallback for generic binary MIME) is an inline-safe raster image. */
 export function isImageMime(mime: string, fileName?: string): boolean {

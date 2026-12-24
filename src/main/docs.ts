@@ -281,7 +281,7 @@ export class Docs {
     const now = this.host.content(step.made);
     if (now !== undefined && now !== step.madeText) {
       this.history.delete(path);
-      throw new Error('It was changed since, so it can’t be undone in one go. The earlier versions are in File recovery and Recently deleted.');
+      throw new Error('It was changed since, so it can’t be undone in one go. What was there before is in Earlier versions and Recently deleted.');
     }
     const moves: [string, string][] = [];
     for (const [from, to] of [...step.moves].reverse()) {

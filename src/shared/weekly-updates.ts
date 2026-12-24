@@ -43,6 +43,7 @@
 // files, no Node, no DOM.
 
 import { frontMatterRange, readProps } from './frontmatter';
+import { wikiWords } from './markdown';
 import type { WorkToolDef } from './work-module-tools';
 import { linkName, str, yamlWords } from './work-text';
 
@@ -102,7 +103,6 @@ export interface WeeklyUpdate {
 
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTHS = MONTHS_LONG.map((m) => m.slice(0, 3));
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const pad = (n: number) => String(n).padStart(2, '0');
 export const isoOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const dateOf = (iso: string) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
@@ -120,11 +120,6 @@ export function mondayOf(iso: string): string {
 export const longDay = (iso: string) => {
   const d = dateOf(iso);
   return `${d.getDate()} ${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
-};
-/** "Mon 19 Oct" (the year added when it isn't `thisYear`'s). */
-export const shortDay = (iso: string, thisYear?: number) => {
-  const d = dateOf(iso);
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}${thisYear !== undefined && d.getFullYear() !== thisYear ? ` ${d.getFullYear()}` : ''}`;
 };
 /** "Week of 19 October 2026". */
 export const weekTitle = (week: string) => `Week of ${longDay(week)}`;
@@ -850,12 +845,22 @@ export function metricParts(w: Pick<Workstream, 'metrics'>): { table: Metric[]; 
 }
 export const groupLine = (g: { group: string; metrics: Metric[] }) => `${g.group}: ${g.metrics.filter((m) => m.value !== null).map((m) => `${m.name} ${metricWords(m)}`).join(', ')}.`;
 
+/** Several lines read as one: each is a sentence of its own. */
+export const inSentences = (lines: readonly string[]): string => (lines.length < 2 ? lines.join('') : lines.map((l) => (/[.!?]$/.test(l) ? l : `${l}.`)).join(' '));
+
+/** The update as the person it goes to reads it: no link marks, and what is in the way in sentences. */
+function forReader(u: WeeklyUpdate): WeeklyUpdate {
+  const words = (s: string) => s.replace(/\[\[([^[\]\n]+)\]\]/g, (_m, inner: string) => wikiWords(inner));
+  return { ...u, intro: words(u.intro), sections: u.sections.map((w) => ({ ...w, status: words(w.status), notes: words(w.notes), progress: w.progress.map(words), next: w.next.map(words), blockers: w.blockers.length ? [words(inSentences(w.blockers))] : [] })) };
+}
+
 /**
  * The update as plain text for email or Teams (the format sent today): the week, each workstream numbered with its
  * Status line, what moved as bullets, next steps, its measures (a table's rows as "Measure: value", a group as one line),
  * and "Blockers / Risks:", then the files attached.
  */
-export function weeklyText(u: WeeklyUpdate, opts: { title?: boolean } = {}): string {
+export function weeklyText(update: WeeklyUpdate, opts: { title?: boolean } = {}): string {
+  const u = forReader(update);
   const out: string[] = [];
   if (opts.title !== false) out.push(weekTitle(u.week), '');
   u.sections.forEach((w, i) => {
@@ -894,7 +899,8 @@ const safeColour = (c?: string) => (c && /^#[0-9a-f]{3,8}$/i.test(c) ? c : '#1f2
 const safeFont = (f?: string) => (f && /^[\w\s-]{1,60}$/.test(f) ? f : '');
 
 /** The update laid out as a page (the window prints it to PDF), in the brand kit's colour and font. */
-export function weeklyHtml(u: WeeklyUpdate, brand: ExportBrand = {}, projects: Record<string, { name?: string; health?: string; due?: string }> = {}): string {
+export function weeklyHtml(update: WeeklyUpdate, brand: ExportBrand = {}, projects: Record<string, { name?: string; health?: string; due?: string }> = {}): string {
+  const u = forReader(update);
   const colour = safeColour(brand.colour);
   const font = safeFont(brand.font);
   const flagTone = (f: string) => (f === 'On track' || f === 'Done' ? '#15803d' : f === 'At risk' ? '#b45309' : f === 'Blocked' ? '#b91c1c' : '#475569');
@@ -969,7 +975,8 @@ export function storedZip(files: { name: string; data: Uint8Array }[]): Uint8Arr
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 
 /** The update as a Word document (.docx bytes), its headings in the brand kit's colour and font. */
-export function weeklyDocx(u: WeeklyUpdate, brand: ExportBrand = {}): Uint8Array {
+export function weeklyDocx(update: WeeklyUpdate, brand: ExportBrand = {}): Uint8Array {
+  const u = forReader(update);
   const colour = safeColour(brand.colour).replace('#', '').slice(0, 6).padEnd(6, '0');
   const font = safeFont(brand.font) || 'Calibri';
   const run = (t: string, o: { b?: boolean; size?: number; color?: string } = {}) => `<w:r><w:rPr><w:rFonts w:ascii="${xml(font)}" w:hAnsi="${xml(font)}"/>${o.b ? '<w:b/>' : ''}${o.color ? `<w:color w:val="${o.color}"/>` : ''}${o.size ? `<w:sz w:val="${o.size}"/>` : ''}</w:rPr><w:t xml:space="preserve">${xml(t)}</w:t></w:r>`;

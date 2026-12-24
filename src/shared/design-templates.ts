@@ -12,7 +12,8 @@
 //
 //   templateSystem   what the AI is told in template mode (about 1,200 tokens: the role, the schema, the copy limits
 //                    and the facts rules).
-//   templateAsk      the job: the kind, what the person asked, the note's words in numbered blocks.
+//   templateWords    the note's words in numbered blocks.
+//   templateAsk      the job: the kind, what the person asked, and those words.
 //   readFill         the AI's JSON, parsed, cleaned, clamped and checked: the fill and what is wrong with it.
 //   chooseVariant    the layout variant for a fill, from its content.
 //   renderTemplate   the pages as HTML (sections the page script places, measures and prints).
@@ -129,12 +130,23 @@ Facts (the most important rule):
 const forTheAi = (html: string) => html.replace(/\s(src|href|srcset)="[^"]*"/gi, (_m, a: string) => ` ${a}="(${a === 'href' ? 'link' : 'picture'})"`);
 const TEMPLATE_BLOCK_CHARS = 48_000;
 
-export function templateAsk(kind: DesignKindInfo, content: BrandContent, brief: string, direction = ''): string {
-  const lines = [`Write the words for a ${kind.name.toLowerCase()}.`];
+/** The job: the kind, what the person asked, and the note (`templateWords`, in its fence). */
+export function templateAsk(kind: DesignKindInfo, brief: string, note: string, direction = ''): string {
   const asked = brief.trim();
-  lines.push(asked ? `What the person asked for: ${asked.slice(0, 2000)}` : 'The person asked for nothing more: use your judgement.');
-  if (direction) lines.push(`Art direction: ${direction}`);
-  lines.push('', 'The note:', `Title: ${content.title}`);
+  return [
+    `Write the words for a ${kind.name.toLowerCase()}.`,
+    asked ? `What the person asked for: ${asked.slice(0, 2000)}` : 'The person asked for nothing more: use your judgement.',
+    ...(direction ? [`Art direction: ${direction}`] : []),
+    '',
+    'The note:',
+    note,
+  ].join('\n');
+}
+
+/** What the note says, for the AI: its title and figures, then its words in numbered blocks. They come from the person's
+ *  notes, so they are put in the fence before they go in the ask. */
+export function templateWords(content: BrandContent): string {
+  const lines = [`Title: ${content.title}`];
   if (content.label) lines.push(`Label: ${content.label}`);
   for (const s of content.sub) lines.push(`Subtitle line: ${s}`);
   if (content.figures.length) lines.push(`Key figures: ${content.figures.map((f) => `${f.value} (${f.label})`).join('; ')}`);
@@ -831,72 +843,6 @@ export function trimFill(fill: TemplateFill): TemplateFill {
 
 // ── A fill from the note alone ───────────────────────────────────────────────────────────────────────────────────────
 
-const firstSentence = (s: string, words: number) => clampWords((/^(.+?[.!?])(\s|$)/.exec(s)?.[1] ?? s).trim(), words);
-
-/** A fill made from the note alone, with no AI: its title, its sections by heading, its lists and tables. */
-export function fillFromNote(kind: DesignKindInfo, content: BrandContent): TemplateFill {
-  const sections: TSection[] = [];
-  let cur: TSection | null = null;
-  let intro = '';
-  const firstText = new Map<TSection, string>();
-  const listItems = (html: string) => [...html.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map((m) => plainText(m[1]));
-  for (const [i, b] of content.blocks.entries()) {
-    if (headingOnly(b)) {
-      cur = { title: clampWords(plainText(b), wordLimits.sectionTitle), show: 'text' };
-      sections.push(cur);
-      continue;
-    }
-    const text = plainText(b);
-    if (!cur) {
-      if (!intro && text) intro = text;
-      continue;
-    }
-    if (/<table\b[^>]*\bactions\b/i.test(b)) {
-      // A note's next steps come in as an actions table: its rows are the points (what, who, when).
-      cur.points = [...b.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => [...m[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => plainText(c[1]))).filter((r) => r.length > 1 && r[1]).map((r) => clampWords(r[1], wordLimits.point + 4));
-    } else if (/<table\b/i.test(b)) {
-      cur.blocks = [...(cur.blocks ?? []), `b${i + 1}`];
-      cur.show = 'table';
-    } else if (/<[uo]l\b/i.test(b)) {
-      cur.points = [...(cur.points ?? []), ...listItems(b).map((p) => clampWords(p, wordLimits.point + 4))].slice(0, 4);
-      if (kind.id === 'report' || kind.id === 'proposal') cur.blocks = [...(cur.blocks ?? []), `b${i + 1}`];
-    } else if (kind.id === 'report' || kind.id === 'proposal') {
-      cur.blocks = [...(cur.blocks ?? []), `b${i + 1}`];
-    } else if (!cur.lead) cur.lead = firstSentence(text, wordLimits.lead);
-    if (text && !firstText.has(cur) && !/<(table|[uo]l)\b/i.test(b)) firstText.set(cur, text);
-  }
-  const nextSec = sections.find((s) => /next|action|plan|step/i.test(s.title));
-  const next = (nextSec?.points ?? []).slice(0, 4).map((p) => ({ what: clampWords(p, wordLimits.nextWhat + 8) }));
-  const body = sections.filter((s) => s !== nextSec);
-  const pages = kind.id === 'report' || kind.id === 'proposal';
-  const keep = pages ? body : body.slice(0, kind.id === 'one-pager' ? 3 : 4).map((s) => ({ ...s, blocks: s.blocks?.filter((r) => hasTable(content, [r])).slice(0, 1) }));
-  const figures = content.figures.slice(0, MAX_FIGURES[kind.id]).map((f) => ({ value: f.value, label: clampWords(f.label, wordLimits.figureLabel) }));
-  const findings = body.slice(0, 3).map((s) => ({ title: s.title, text: clampWords(s.lead ?? firstText.get(s) ?? s.points?.[0] ?? '', wordLimits.findingText) })).filter((f) => f.text);
-  const fill: TemplateFill = {
-    headline: clampWords(content.title, wordLimits.headline),
-    label: content.label && content.label !== 'Note' ? content.label : kind.name,
-    dek: intro ? firstSentence(intro, wordLimits.dek) : content.sub[0],
-    figures,
-    findings,
-    sections: keep,
-    next,
-    summary: intro ? { title: clampWords(content.title, wordLimits.headline), text: clampWords(intro, wordLimits.summaryText) } : undefined,
-  };
-  const askSec = body.find((s) => /ask|decision|propos|recommend/i.test(s.title));
-  if (kind.id === 'proposal') fill.decision = firstSentence((askSec && (firstText.get(askSec) ?? askSec.lead)) || intro || content.title, wordLimits.decision);
-  if (kind.id === 'slides') {
-    const ss: TSlide[] = [];
-    if (fill.dek) ss.push({ type: 'statement', headline: clampWords(fill.dek, wordLimits.headline + 3) });
-    if (figures[0]) ss.push({ type: 'number', headline: clampWords(body[0]?.title ?? content.title, wordLimits.headline + 3), figure: figures[0], points: body[0]?.points?.slice(0, 3) });
-    for (const s of body.slice(figures[0] ? 1 : 0, 6)) {
-      const table = s.blocks?.find((r) => hasTable(content, [r]));
-      if (table) ss.push({ type: 'table', headline: s.title, blocks: [table] });
-      else ss.push({ type: 'points', headline: s.title, text: s.lead && !s.points?.length ? s.lead : undefined, points: s.points?.slice(0, 4) });
-    }
-    fill.slides = ss.slice(0, 7);
-  }
-  return fill;
-}
 
 // ── The look ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 

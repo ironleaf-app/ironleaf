@@ -344,7 +344,7 @@ export function addCursor(view: EditorView, dir: -1 | 1): boolean {
 }
 
 /** The table the cursor is in: its lines, cells and where the cursor is. */
-function tableAt(view: EditorView): { start: number; end: number; rows: string[][]; row: number; col: number } | null {
+export function tableAt(view: EditorView): { start: number; end: number; rows: string[][]; row: number; col: number } | null {
   const { state } = view;
   const cursor = state.selection.main.head;
   const line = state.doc.lineAt(cursor);

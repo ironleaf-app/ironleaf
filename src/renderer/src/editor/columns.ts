@@ -3,7 +3,6 @@
 // Phase 6: includes pure multi-column ratio/parsing/editing helpers shared with editor/columnsVisual.ts while
 // keeping zero DOM/asset imports so standalone CodeMirror tests bundle cleanly.
 
-import { EditorSelection } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { buildColumns, columnSeparators, MAX_COLUMNS, MIN_COLUMNS, parseColumns } from '../../../shared/page-columns';
 import { insertBlock } from './commands';
@@ -413,26 +412,3 @@ export function unlayColumnsAt(view: EditorView, at: number | null): void {
   view.focus();
 }
 
-/** Updates column width ratios on the block holding `at`, keeping plain Markdown markers intact. */
-export function setColumnRatiosAt(view: EditorView, at: number | null, ratios: readonly number[]): void {
-  if (at === null) return;
-  const line0 = view.state.doc.lineAt(at).number - 1;
-  const visual = parseVisualColumns(view.state.doc.toString()).find((b) => line0 >= b.start && line0 <= b.end);
-  if (!visual || ratios.length !== visual.count) return;
-  const from = view.state.doc.line(visual.start + 1).from;
-  const to = view.state.doc.line(visual.end + 1).to;
-  const next = buildVisualColumns(visual.columns, ratios);
-  view.dispatch({ changes: { from, to, insert: next }, userEvent: 'input.columns-resize' });
-}
-
-/** Places the caret inside the raw Markdown column block so power users can edit markers directly. */
-export function editRawColumnsAt(view: EditorView, at: number | null): void {
-  if (at === null) return;
-  const line0 = view.state.doc.lineAt(at).number - 1;
-  const visual = parseVisualColumns(view.state.doc.toString()).find((b) => line0 >= b.start && line0 <= b.end);
-  if (!visual) return;
-  const lineNum = Math.min(view.state.doc.lines, visual.start + 2);
-  const anchor = view.state.doc.line(lineNum).from;
-  view.dispatch({ selection: EditorSelection.cursor(anchor), scrollIntoView: true, userEvent: 'select.columns-raw' });
-  view.focus();
-}

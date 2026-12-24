@@ -470,7 +470,6 @@ export const LISTS: RecordModule = {
 
 /** These modules, in the order Settings › Packs shows them. */
 export const LIFE_RECORD_MODULES: RecordModule[] = [MEMORIES, BUSINESS, SYSTEMS, GOALS, LISTS];
-export const LIFE_RECORD_IDS = LIFE_RECORD_MODULES.map((m) => m.id);
 
 /** How many days ahead each says something is coming (a module's options can change it). */
 export const LIFE_RECORD_REMIND: Record<string, number> = { memories: 7, business: 30, systems: 7, goals: 7, lists: 0 };

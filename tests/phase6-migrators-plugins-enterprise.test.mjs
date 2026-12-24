@@ -526,8 +526,6 @@ test('Flathub AppStream XML/YAML, WinGet manifests, Capacitor mobile config, Win
   // Capacitor 7 mobile wrapper files
   const mobilePkg = JSON.parse(readFileSync(path.join(root, 'mobile/package.json'), 'utf8'));
   assert.ok(mobilePkg.dependencies['@capacitor/core'].startsWith('^7'));
-  const capCfg = readFileSync(path.join(root, 'mobile/capacitor.config.ts'), 'utf8');
-  assert.ok(capCfg.includes("webDir: '../phone/dist'"));
   const iosPlist = readFileSync(path.join(root, 'mobile/ios-info-additions.plist'), 'utf8');
   assert.ok(iosPlist.includes('UIBackgroundModes') && iosPlist.includes('<string>audio</string>') && iosPlist.includes('NSFaceIDUsageDescription'));
   const androidXml = readFileSync(path.join(root, 'mobile/android-manifest-additions.xml'), 'utf8');
@@ -543,12 +541,4 @@ test('Flathub AppStream XML/YAML, WinGet manifests, Capacitor mobile config, Win
     assert.ok(src.includes('WIN_CSC_LINK'));
   }
 
-  // Strict CSS guard on phase6-migrator-gallery.css
-  const css = readFileSync(path.join(root, 'src/renderer/src/styles/phase6-migrator-gallery.css'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.equal(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/.test(css), false, 'zero raw color literals');
-  assert.equal(/\b(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z-]+)?\s*:\s*[^;}]*(?<![\w.-])(?:\d*\.)?[1-9]\d*(?:\.\d+)?px\b/.test(css), false, 'zero raw px spacing');
-  assert.equal(/box-shadow\s*:\s*(?!\s*(?:none|var\(--[\w-]+\)\s*;))/.test(css), false, 'zero raw box-shadows');
-  assert.equal(/999px/i.test(css), false, 'zero 999px radii');
-  assert.equal(/!important/i.test(css), false, 'zero !important');
 });

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { esc, sleep, waitFor } from './t152-lib.mjs';
+import { ctrlK, esc, sleep, waitFor } from './t152-lib.mjs';
 import { startHarness } from './vault-controls-harness.mjs';
 import { writeT200Vault } from './t200-vault.mjs';
 
@@ -27,7 +27,7 @@ async function bootPage(h) {
   for (let i = 0; i < 120; i++) {
     await sleep(500);
     try {
-      if (await h.browser.ev(`!!document.querySelector('.app')`)) break;
+      if (await h.browser.ev(`!!document.querySelector('.d-app')`)) break;
     } catch {}
   }
   await sleep(2500);
@@ -39,18 +39,12 @@ after(async () => {
 
 async function runCommand(h, name) {
   await esc(h);
-  await h.browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 });
-  await h.browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 });
-  assert.ok(await waitFor(h, `!!document.querySelector('.picker input')`, 5000), 'the palette opens');
+  await ctrlK(h);
+  assert.ok(await waitFor(h, `document.activeElement?.getAttribute('role') === 'combobox'`, 5000), 'the line opens');
   await h.browser.send('Input.insertText', { text: name });
-  await sleep(1000);
-  const done = await h.browser.ev(`(() => {
-    const row = [...document.querySelectorAll('.picker-row')].find((x) => (x.querySelector('.picker-label')?.innerText.trim() ?? '') === ${JSON.stringify(name)});
-    if (!row) return 'NOTFOUND';
-    row.click();
-    return 'CLICKED';
-  })()`);
-  assert.equal(done, 'CLICKED', `${name} runs`);
+  const row = `[...document.querySelectorAll('.d-found-row')].find((x) => x.innerText.toLowerCase().includes(${JSON.stringify(name.toLowerCase())}) && !/mention|start a note|add a task|write in/i.test(x.innerText))`;
+  assert.ok(await waitFor(h, `!!${row}`, 8000), `${name} is offered (saw ${await h.browser.ev(`document.querySelector('#d-found')?.innerText.slice(0, 300)`)})`);
+  await h.browser.ev(`${row}.click()`);
   await sleep(500);
 }
 
@@ -59,7 +53,8 @@ async function checkView(h, vault, command, title, expectRows) {
   await runCommand(h, command);
   assert.ok(await waitFor(h, `document.title.toLowerCase().includes(${JSON.stringify(title.toLowerCase())})`, 15000), `${vault}: ${command} lands (saw ${await h.browser.ev('document.title')})`);
   await sleep(1000);
-  const main = await h.browser.ev(`(document.querySelector('main').innerText || '').slice(0, 2000)`);
+  assert.equal(await h.browser.ev(`document.activeElement?.tagName`), 'H1', `${vault} ${command}: the keys start from its title`);
+  const main = await h.browser.ev(`(document.querySelector('.d-sheet[data-front]').innerText || '').slice(0, 2000)`);
   for (const re of BAD) assert.ok(!re.test(main), `${vault} ${command}: no failure words (${re})`);
   assert.ok(main.trim().length > 80, `${vault} ${command}: no blank page`);
   assert.ok(main.toLowerCase().includes(title.toLowerCase()), `${vault} ${command}: reads its own title (${title})`);
@@ -74,7 +69,7 @@ test('records views open on a small vault (t260)', { timeout: 300000 }, async ()
   await checkView(h, 'small', 'All actions across projects', 'All actions', true);
   await checkView(h, 'small', 'All meetings', 'All meetings', true);
   await checkView(h, 'small', 'People across projects', 'People', true);
-  await checkView(h, 'small', 'All files: every file, by what it is for', 'All files', false);
+  await checkView(h, 'small', 'All files across projects', 'All files', false);
 });
 
 test('records views open on an empty vault (t260)', { timeout: 300000 }, async () => {

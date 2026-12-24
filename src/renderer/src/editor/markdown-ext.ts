@@ -254,8 +254,28 @@ const HashTag: MarkdownConfig = {
   ],
 };
 
+/** The other marks a tick box can hold ("[/]" under way, "[-]" called off): the parser's own rule knows "[ ]" and "[x]". */
+const OtherTask: MarkdownConfig = {
+  parseBlock: [
+    {
+      name: 'NvTask',
+      leaf: (cx, leaf) =>
+        /^\[[/\-><!?*]\][ \t]/.test(leaf.content) && cx.parentType().name === 'ListItem'
+          ? {
+              nextLine: () => false,
+              finish(at, words) {
+                at.addLeafElement(words, at.elt('Task', words.start, words.start + words.content.length, [at.elt('TaskMarker', words.start, words.start + 3), ...at.parser.parseInline(words.content.slice(3), words.start + 3)]));
+                return true;
+              },
+            }
+          : null,
+      after: 'SetextHeading',
+    },
+  ],
+};
+
 /** Every extension, in the order the parser should try them. */
-export const ironleafMarkdown: MarkdownConfig[] = [Wikilink, FootnoteRef, Highlight, ColourHighlight, InlineComment, BlockComment, InlineMath, BlockMath, HashTag];
+export const ironleafMarkdown: MarkdownConfig[] = [OtherTask, Wikilink, FootnoteRef, Highlight, ColourHighlight, InlineComment, BlockComment, InlineMath, BlockMath, HashTag];
 
 /**
  * Whether an ![[embed]] alone on its line is drawn as a block: only when it is the whole paragraph (Live Preview's

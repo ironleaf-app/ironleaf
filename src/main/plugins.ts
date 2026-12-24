@@ -872,7 +872,7 @@ export class PluginManager {
       try {
         await this.host.trashPath(path.join(dir, v.folder));
       } catch (e) {
-        throw new Error(`“${v.name}” couldn’t be moved to the Bin (${words(e)})`);
+        throw new Error(`“${v.name}” couldn’t be moved to Recently deleted (${words(e)})`);
       }
     }
     for (const [undoId, u] of [...this.undos]) if (u.pluginId === id) this.undos.delete(undoId);

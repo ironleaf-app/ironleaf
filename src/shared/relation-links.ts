@@ -5,7 +5,7 @@
 // both directions stay in sync without the person writing anything twice.
 
 import { normalizeTarget, parseWikilink } from './markdown';
-import { changeProps, isMachineProp, readProps, type PropValue } from './frontmatter';
+import { changeProps, readProps, type PropValue } from './frontmatter';
 
 export interface LinkedNote {
   path: string;
@@ -223,7 +223,6 @@ export function planRelationSync({ source, key, before, after, explicit, propsOf
 
 /** The kinds the picker offers, in plain words. */
 export const LINK_KINDS = ['works with', 'part of', 'about', 'follows up'] as const;
-export type LinkKind = (typeof LINK_KINDS)[number];
 
 /** The sibling property holding a relation's kinds ("people" → "people kind"). */
 export function kindKeyFor(key: string): string {
@@ -279,6 +278,10 @@ export function isStructuralProp(key: string): boolean {
   return /^(type|tags?|aliases?)$/i.test(key.trim());
 }
 
+/** A property that says where a note sits (src/shared/page-tree.ts): the page above does not sit under this one for it,
+ *  so no link is ever written back. */
+const ONE_WAY = /^parent$/i;
+
 /** A relation property changed between two reads of a note's properties (kind siblings skipped). */
 export interface RelationPropChange {
   key: string;
@@ -290,7 +293,7 @@ export interface RelationPropChange {
 export function diffRelationProps(before: Record<string, unknown>, after: Record<string, unknown>): RelationPropChange[] {
   const out: RelationPropChange[] = [];
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (isKindKey(key) || isStructuralProp(key)) continue;
+    if (isKindKey(key) || isStructuralProp(key) || ONE_WAY.test(key.trim())) continue;
     const ownBefore = ownKey(before, key);
     const ownAfter = ownKey(after, key);
     const was = ownBefore ? before[ownBefore] : undefined;
@@ -362,20 +365,6 @@ export function mismatchWords(value: unknown, expected: string | undefined, note
   return found.slice(0, max).map((m) => mismatchSentence(m.title, nameOf(m.actual!), nameOf(expected))).join(' ');
 }
 
-/** Whether a property is the app's own machinery, never a row on any door (6 Nov 2026, break-it 1): the one
- *  list in frontmatter.ts under this door's name, so the two can never drift apart. */
-export function isHiddenProp(key: string): boolean {
-  return isMachineProp(key);
-}
-
-/** Properties shown as their own rows, in order: a kind sibling beside its relation is hidden (shown with its links);
- *  orphaned (no relation beside it), it shows, so it can be taken off. The app's own keeping (frontmatter.ts's one
- *  list, 6 Nov 2026, o3-meeting-page item 1; o6's speaker-names map under it) never shows at all. */
-export function shownProps(props: Record<string, unknown>): string[] {
-  const linked = new Set(Object.keys(props).map((k) => kindKeyFor(k).toLowerCase()));
-  return Object.keys(props).filter((k) => !isMachineProp(k) && !(isKindKey(k) && linked.has(k.toLowerCase())));
-}
-
 // ── Kind siblings kept with their relation (10.0 Endless Tech, v10records) ───────────────────────────────────────
 // One helper for every door that renames or removes a property, so a relation's kinds are never orphaned: the views
 // cell writer and the note Properties use these, and the live fields already cascade the same way.
@@ -383,26 +372,6 @@ export function shownProps(props: Record<string, unknown>): string[] {
 /** A relation's kind sibling as written ("People Kind" for people), when it has one. */
 export function kindSiblingOf(props: Record<string, unknown>, key: string): string | undefined {
   return ownKey(props, kindKeyFor(key));
-}
-
-/** Keys to take off when a property goes: itself and its kind sibling, as written, each when present. */
-export function cascadeKeysForRemove(props: Record<string, unknown>, key: string): string[] {
-  const out: string[] = [];
-  const own = ownKey(props, key);
-  if (own) out.push(own);
-  const sib = kindSiblingOf(props, key);
-  if (sib) out.push(sib);
-  return out;
-}
-
-/** Renames when a property is renamed: itself and its kind sibling following it, as written, each when present. */
-export function cascadeRenamesFor(props: Record<string, unknown>, from: string, to: string): { from: string; to: string }[] {
-  const out: { from: string; to: string }[] = [];
-  const own = ownKey(props, from);
-  if (own) out.push({ from: own, to });
-  const sib = kindSiblingOf(props, from);
-  if (sib) out.push({ from: sib, to: kindKeyFor(to) });
-  return out;
 }
 
 /** A property value with links to moved notes rewritten (headings and aliases kept); plain titles and paths follow too.

@@ -2,7 +2,7 @@
 // timed-caption parsing, portable Markdown source formatting, and audio / meeting transcript source helpers.
 // Zero Node dependencies so this runs in main, renderer and tests alike.
 
-import { dayLabel, extOf, notebookDir, NOTEBOOK_FOLDER } from './notebook';
+import { dayLabel, extOf, notebookDir } from './notebook';
 
 /** Folder inside `<folder>/Notebook` holding imported web and video source notes. */
 export const NOTEBOOK_SOURCES_FOLDER = 'Sources';
@@ -37,29 +37,6 @@ export const isAudioSourcePath = (rel: string): boolean => AUDIO_SOURCE_EXTS.has
 
 /** Vault-relative folder where a notebook saves imported web and YouTube source notes. */
 export const notebookSourcesDir = (folder: string): string => `${notebookDir(folder)}/${NOTEBOOK_SOURCES_FOLDER}`;
-
-/** True when a vault-relative path sits inside any `<folder>/Notebook/Sources/` folder. */
-export function isNotebookSourcesPath(rel: string): boolean {
-  const segs = String(rel ?? '')
-    .replace(/\\/g, '/')
-    .replace(/^\/+/, '')
-    .split('/');
-  for (let i = 0; i < segs.length - 2; i++) {
-    if (segs[i].toLowerCase() === NOTEBOOK_FOLDER.toLowerCase() && segs[i + 1].toLowerCase() === NOTEBOOK_SOURCES_FOLDER.toLowerCase()) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** True when a Markdown note looks like a meeting note or recording transcript. */
-export function isMeetingTranscriptNote(text: string): boolean {
-  const s = String(text ?? '');
-  if (!s.trim()) return false;
-  if (/^type:\s*["']?(?:meeting|meeting-recap|recording|transcript)["']?\s*$/im.test(s)) return true;
-  if (/^#{1,6}\s+transcript\b/im.test(s)) return true;
-  return /\[\d{1,2}:\d{2}(?::\d{2})?\]/.test(s);
-}
 
 const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 

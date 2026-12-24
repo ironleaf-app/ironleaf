@@ -188,8 +188,6 @@ test("Today's Bills due reads list rows; a bill with no due date is never due", 
   assert.ok(due.some((b) => b.name === 'Harbour Credit Card'), "Today's Bills due names the overdue row");
   assert.ok(!due.some((b) => b.name === 'Water'), 'a bill with no due date is never counted as due');
   assert.ok(!m.dueSoon.some((b) => b.name === 'Water'), 'nor in the next-14-days list');
-  // Its row says so in plain words.
-  assert.deepEqual(R.billRowTag(water, m.today), { tone: 'slate', words: 'due date not set' });
 });
 
 test('new bills are rows: the assistant, imports and filed bills add rows, not notes', async () => {
@@ -241,7 +239,7 @@ test('move on a realistic vault: backup first, preview, fold, Undo puts every by
   assert.equal(preview.fold.length, 13, `the 13 frames fold, got ${preview.fold.length}`);
   assert.equal(preview.stay.length, 2, `the 2 written bills stay, got ${preview.stay.length}`);
   assert.match(preview.words.join('\n'), /backup/i, 'the preview says a backup comes first');
-  assert.match(preview.words.join('\n'), /Bin/, 'the preview says folded notes go to the Bin');
+  assert.match(preview.words.join('\n'), /Recently deleted/, 'the preview says folded notes go to Recently deleted');
   const modelBefore = await v.rm.finance();
   assert.equal(modelBefore.bills.length, 15);
   const words = await v.rm.billsMoveRun();
@@ -252,7 +250,7 @@ test('move on a realistic vault: backup first, preview, fold, Undo puts every by
   assert.deepEqual(v.listBills().sort(), ['Power.md', 'Streamly.md'], 'frames folded, written bills stay');
   for (const s of preview.stay) assert.equal(sha(v.read(s.rel)), before[s.rel], `${s.rel} untouched byte for byte`);
   const bin = M.createVaultBin({ root: v.dir });
-  assert.equal((await bin.list()).length, 13, 'folded notes went to the Bin');
+  assert.equal((await bin.list()).length, 13, 'folded notes went to Recently deleted');
   // The Money page after the move lists, counts and links the same bills.
   const modelAfter = await v.rm.finance();
   assert.equal(modelAfter.bills.length, 15, 'every bill still lists');

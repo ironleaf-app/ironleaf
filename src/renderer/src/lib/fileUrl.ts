@@ -1,5 +1,5 @@
 // Where the viewer finds a project's file: on this PC its own address (file://…); on a remote computer its bytes, fetched
-// through the former host app once and kept as an address in this window while it is in use (pictures, PDFs, recordings).
+// once and kept as an address in this window while it is in use (pictures and recordings).
 
 import { useEffect, useState } from 'react';
 import { isRemoteHandle } from '../../../shared/project-folder';
@@ -7,7 +7,6 @@ import { folderFileUrl } from '../views/project/fileModel';
 
 const MIME: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif', ico: 'image/x-icon',
-  pdf: 'application/pdf',
   mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', ogv: 'video/ogg', mkv: 'video/x-matroska',
   mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', oga: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac',
 };
@@ -25,7 +24,7 @@ function keep(key: string, url: string): void {
 }
 
 /** A remote file's address (its bytes asked for once, however many places show it at the same time). */
-export function remoteFileUrl(project: string, file: { rel: string; ext: string; modified: number; size: number }): Promise<string> {
+function remoteFileUrl(project: string, file: { rel: string; ext: string; modified: number; size: number }): Promise<string> {
   const key = `${project}|${file.rel}|${file.modified}|${file.size}`;
   const known = urls.get(key);
   if (known) return Promise.resolve(known);

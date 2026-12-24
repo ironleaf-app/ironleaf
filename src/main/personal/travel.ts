@@ -121,7 +121,7 @@ export function makeTravel(w: WorkModules): PersonalPart {
     },
     rules: () => 'Trips: use travel_trip_list, travel_trip_get (the itinerary day by day, booking references, costs, documents and a passport check), travel_forecast and travel_checklist before leaving; add with travel_trip_add, travel_itinerary_add (from a confirmation the person gave), travel_import_calendar (from a calendar file the person gave) and travel_expense_add, never inventing a reference, a time, a price or a day.',
     async inbox(item) {
-      const m = await model();
+      const m = await w.same('travel', () => model());
       const words = itemWords(item);
       const live = [...m.away, ...m.upcoming];
       let x = namedIn(words, live, (t) => [t.name, t.destination]);

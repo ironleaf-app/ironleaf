@@ -1,10 +1,10 @@
 // The formatting bar: select words in a note (with the mouse or the keys) and a small bar appears just above them, for
-// bold, italic, strike-through, a highlight in one of six colours, code, a link, a heading, a list (bulleted or numbered),
-// a tick-box, a quote and, where
-// the note may go to the assistant, Ask about this (19 Oct 2026, 5.0.0). It waits until the mouse is let go, sits above
-// the words (below them when there is no room above, never over them), and goes on Escape, when the selection goes, and
-// while typing. Alt+F10 (Settings › Keys: "Formatting bar") puts the keys on it: ←/→ move, Enter presses, ↓ opens a
-// button's choices, Esc or Tab goes back to the words. Every button runs the same command as its keys and menus.
+// the marks (bold, italic, strike-through, a highlight in one of six colours, code, a link), for what the line turns into
+// (a heading, a list, a tick-box, a quote), and for what to do with the words: a task, a comment, a rewrite, a question.
+//
+// It waits until the mouse is let go, sits above the words (below them when there is no room above, never over them), and
+// goes on Escape, when the selection goes, and while typing. Alt+F10 puts the keys on it: ←/→ move, Enter presses, ↓
+// opens a button's choices, Esc or Tab goes back to the words. Every button runs the same command as its keys and menus.
 
 import { syntaxTree } from '@codemirror/language';
 import { Facet, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
@@ -20,16 +20,15 @@ import { NOTE_FONTS, NOTE_SIZES } from '../lib/noteFont';
 import { minPopupTop } from '../lib/windowButtons';
 
 export interface FormatBarHost {
-  /** [[links]] or [text](address) for Link (Settings › Editor). */
+  /** [[links]] or [text](address) for Link (Settings › Writing). */
   wikilinks(): boolean;
   /** Puts the selected words in the chat's message box, about this note (left out for a private note). */
   askAbout?(words: string): void;
-  /** The other things selecting words offers (8.0 section E): add to a project, or an Ask choice by its id. */
+  /** The other things selecting words offers: add to a project, or an Ask choice by its id. */
   selectionAction?(action: string, words: string): void;
-  /* wave A */
-  /** Comment on the selected words (3.1 #3; left out where comments can't be kept). */
+  /** Comment on the selected words (left out where comments can't be kept). */
   comment?(view: EditorView): void;
-  /** Writing in place (3.1 #10): the assistant rewrites the selection as a suggested change, by its action id. */
+  /** Writing in place the assistant rewrites the selection as a suggested change, by its action id. */
   write?(view: EditorView, action: string): void;
   /** The writing choices, in order. */
   writeChoices?: readonly { id: string; label: string }[];
@@ -54,6 +53,8 @@ const barFlags = StateField.define<BarFlags>({
     let next = value;
     for (const e of tr.effects) if (e.is(setBar)) next = { ...next, ...e.value };
     if (tr.effects.some((e) => e.is(setBar))) return next;
+    // Finding selects what it found, which is not choosing words.
+    if (tr.isUserEvent('select.search')) return { ...next, dismissed: true };
     // Typing puts it away; a fresh selection brings it back after Escape.
     if (tr.docChanged && (tr.isUserEvent('input.type') || tr.isUserEvent('delete')) && (next.forced || next.dismissed)) next = { ...next, forced: false, dismissed: false };
     else if (tr.selection && next.dismissed && !tr.selection.main.eq(tr.startState.selection.main)) next = { ...next, dismissed: false };
@@ -126,13 +127,13 @@ function highlightColour(state: EditorState): HighlightColour | null {
 
 interface Button {
   id: string;
-  icon: IconName;
+  /** A picture, or `text`: never both, so the row stays short enough for a narrow sheet. */
+  icon?: IconName;
   label: string;
   /** The command with the same job (state/commands.ts), for its keys in the tip. */
   command?: string;
   /** A small arrow beside it opens these choices. */
   menu?: 'highlight' | 'heading' | 'font' | 'ask' | 'write';
-  /** Words beside its icon (the selection offers are named, not icons alone). */
   text?: string;
   run?(view: EditorView, host: FormatBarHost): void;
 }
@@ -145,21 +146,25 @@ const BUTTONS: (Button | 'sep')[] = [
   { id: 'code', icon: 'code', label: 'Code', command: 'inline-code', run: (v) => toggleMark(v, '`') },
   { id: 'link', icon: 'link', label: 'Link', command: 'link', run: (v, h) => insertLink(v, h.wikilinks()) },
   'sep',
-  { id: 'heading', icon: 'heading', label: 'Heading', menu: 'heading' },
-  // 5.2.0: this note's font and text size, kept in its properties.
-  { id: 'font', icon: 'text', label: 'Font and size for this note', menu: 'font' },
-  { id: 'bullets', icon: 'list', label: 'Bulleted list', command: 'bullets', run: toggleBullet },
-  // 5.2.0 ("every tool they should ever need"): a numbered list and a tick-box beside the bulleted list.
-  { id: 'numbers', icon: 'numbered', label: 'Numbered list', command: 'numbers', run: toggleNumbered },
-  { id: 'task', icon: 'task', label: 'Tick-box', command: 'task', run: cycleTask },
-  { id: 'quote', icon: 'quote', label: 'Quote', command: 'quote', run: toggleQuote },
+  { id: 'heading', label: 'Turn the line into…', text: 'Turn into', menu: 'heading' },
+];
+
+/** What a line can be, under "Turn into". */
+const LINES: { label: string; command?: string; is?: string; level?: number; run(view: EditorView): unknown }[] = [
+  { label: 'Heading 1', level: 1, run: (v) => setHeading(v, 1) },
+  { label: 'Heading 2', level: 2, run: (v) => setHeading(v, 2) },
+  { label: 'Heading 3', level: 3, run: (v) => setHeading(v, 3) },
+  { label: 'Plain words', level: 0, run: (v) => setHeading(v, 0) },
+  { label: 'Bulleted list', command: 'bullets', is: 'bullets', run: toggleBullet },
+  { label: 'Numbered list', command: 'numbers', run: toggleNumbered },
+  { label: 'Tick-box', command: 'task', run: cycleTask },
+  { label: 'Quote', command: 'quote', is: 'quote', run: toggleQuote },
 ];
 
 const ASK: Button = {
   id: 'ask',
-  icon: 'sparkle',
   label: 'Ask about this',
-  text: 'Ask about this',
+  text: 'Ask',
   menu: 'ask',
   run: (v, h) => {
     const sel = v.state.selection.main;
@@ -168,12 +173,11 @@ const ASK: Button = {
   },
 };
 
-/** Selecting words offers this too (8.0 section E): a task here (in a meeting or note of a project, that is the project's task). */
+/** Selecting words offers this too: a task here (in a meeting or note of a project, that is the project's task). */
 const MAKE_TASK: Button = {
   id: 'make-task',
-  icon: 'task',
-  label: 'Make a task',
-  text: 'Make a task',
+  label: 'Make a task of it',
+  text: 'Task',
   run: (v) => {
     const sel = v.state.selection.main;
     const words = v.state.sliceDoc(sel.from, sel.to);
@@ -183,18 +187,10 @@ const MAKE_TASK: Button = {
     v.focus();
   },
 };
-/* wave A */
-/** Comment on the selected words (3.1 #3). */
-const COMMENT: Button = { id: 'comment', icon: 'chat', label: 'Comment', text: 'Comment', command: 'comment-add', run: (v, h) => h.comment?.(v) };
-/** Writing in place (3.1 #10): its choices open from the button. */
-const WRITE: Button = { id: 'write', icon: 'pencil', label: 'Rewrite, shorten, fix, translate…', text: 'Write', menu: 'write' };
-
-const HEADINGS = [
-  { level: 1, label: 'Heading 1' },
-  { level: 2, label: 'Heading 2' },
-  { level: 3, label: 'Heading 3' },
-  { level: 0, label: 'Plain text' },
-];
+/** Comment on the selected words. */
+const COMMENT: Button = { id: 'comment', label: 'Comment on it', text: 'Comment', command: 'comment-add', run: (v, h) => h.comment?.(v) };
+/** Writing in place its choices open from the button. */
+const WRITE: Button = { id: 'write', label: 'Rewrite, shorten, fix, translate…', text: 'Rewrite', menu: 'write' };
 
 const tip = (b: Button) => {
   const keys = b.command ? keysFor(b.command) : undefined;
@@ -217,7 +213,7 @@ function createBar(view: EditorView): TooltipView {
   let menu: HTMLElement | null = null;
   let menuFor: HTMLButtonElement | null = null;
 
-  const buttons = [...BUTTONS, 'sep' as const, MAKE_TASK, /* wave A */ ...(host.comment ? [COMMENT] : []), ...(host.write ? [WRITE] : []), ...(host.askAbout ? [ASK] : [])];
+  const buttons = [...BUTTONS, 'sep' as const, MAKE_TASK, ...(host.comment ? [COMMENT] : []), ...(host.write ? [WRITE] : []), ...(host.askAbout ? [ASK] : [])];
   const tops: HTMLButtonElement[] = [];
   for (const b of buttons) {
     if (b === 'sep') {
@@ -235,7 +231,9 @@ function createBar(view: EditorView): TooltipView {
     button.dataset.id = b.id;
     button.title = tip(b);
     button.setAttribute('aria-label', tip(b));
-    button.innerHTML = iconMarkup(b.icon, 16) + (b.text ? `<span class="nv-fb-text">${b.text}</span>` : '');
+    if (b.icon) button.innerHTML = iconMarkup(b.icon, 16);
+    else button.textContent = b.text ?? b.label;
+    if (b.menu && !b.run) button.insertAdjacentHTML('beforeend', iconMarkup('chevronDown', 12));
     if (b.run) {
       button.setAttribute('aria-pressed', 'false');
       button.addEventListener('click', () => {
@@ -282,7 +280,7 @@ function createBar(view: EditorView): TooltipView {
     menu.className = `nv-fb-menu nv-fb-menu-${kind}`;
     menu.setAttribute('role', 'menu');
     const items: HTMLButtonElement[] = [];
-    const add = (label: string, checked: boolean, run: () => void, swatch?: string) => {
+    const add = (label: string, checked: boolean, run: () => void, swatch?: string, keys?: string) => {
       const item = document.createElement('button');
       item.type = 'button';
       item.className = `nv-fb-item${checked ? ' is-checked' : ''}`;
@@ -291,6 +289,7 @@ function createBar(view: EditorView): TooltipView {
       item.tabIndex = -1;
       item.innerHTML = `${swatch ? `<span class="nv-fb-swatch" style="--swatch: var(--hl-${swatch})"></span>` : ''}<span class="nv-fb-item-label"></span>${checked ? iconMarkup('check', 14) : ''}`;
       (item.querySelector('.nv-fb-item-label') as HTMLElement).textContent = label;
+      if (keys) item.append(Object.assign(document.createElement('kbd'), { textContent: keys }));
       item.addEventListener('click', () => {
         run();
         closeMenu(true);
@@ -299,8 +298,7 @@ function createBar(view: EditorView): TooltipView {
       items.push(item);
     };
     if (kind === 'write') {
-      /* wave A */
-      for (const c of host.writeChoices ?? []) add(c.label, false, () => host.write?.(view, c.id));
+        for (const c of host.writeChoices ?? []) add(c.label, false, () => host.write?.(view, c.id));
     } else if (kind === 'ask') {
       const sel = view.state.selection.main;
       const words = view.state.sliceDoc(sel.from, sel.to).trim() || view.state.doc.lineAt(sel.head).text.trim();
@@ -374,9 +372,11 @@ function createBar(view: EditorView): TooltipView {
     } else {
       const line = view.state.doc.lineAt(view.state.selection.main.from).text;
       const level = /^\s{0,3}(#{1,6})\s/.exec(line)?.[1].length ?? 0;
-      for (const h of HEADINGS) add(h.label, level === h.level, () => setHeading(view, h.level));
-      // Each heading's size, at a glance.
-      items.forEach((item, i) => item.classList.add(`is-h${HEADINGS[i].level}`));
+      const on = activeMarks(view.state);
+      for (const l of LINES) add(l.label, l.is ? on.has(l.is) : l.level ? l.level === level : false, () => void l.run(view), undefined, l.command && keysFor(l.command));
+      add('Font and size…', false, () => setTimeout(() => openMenu('font', anchor, true)));
+      // Each heading at its own size.
+      items.forEach((item, i) => LINES[i]?.level && item.classList.add(`is-h${LINES[i].level}`));
     }
     anchor.setAttribute('aria-expanded', 'true');
     menuFor = anchor;
@@ -388,7 +388,7 @@ function createBar(view: EditorView): TooltipView {
     const room = menu.offsetHeight + 12;
     const up = dom.classList.contains('cm-tooltip-above') ? bar.top > room : window.innerHeight - bar.bottom < room;
     menu.classList.add(up ? 'is-up' : 'is-down');
-    // Always wholly in the window and below the window buttons' band (8.6.1): the other way if it runs off, else as
+    // Always wholly in the window and below the window buttons' band: the other way if it runs off, else as
     // tall as the room there is (it scrolls).
     const fit = () => {
       const r = menu!.getBoundingClientRect();
@@ -474,9 +474,9 @@ function createBar(view: EditorView): TooltipView {
       if (!a || !b) return { top: -1e4, bottom: -1e4, left: 0, right: 0 };
       const oneLine = Math.abs(a.top - b.top) < 4;
       const width = dom.offsetWidth || 0;
-      // Kept inside the note's own pane (19 Oct 2026, the real app: words near the note's left edge put half the bar over
-      // the side bar).
+      // Kept inside the note's own sheet.
       const pane = view.scrollDOM.getBoundingClientRect();
+      dom.style.maxWidth = `${pane.width - 16}px`;
       const centred = oneLine ? (a.left + b.right) / 2 - width / 2 : a.left;
       const left = Math.max(pane.left + 8, Math.min(centred, pane.right - width - 8));
       // Its right edge stays the words' own (CodeMirror hides a tooltip whose place is off the side of the note).
@@ -505,6 +505,9 @@ export function focusFormatBar(view: EditorView): boolean {
   return true;
 }
 
+/** The keys are in the words or on the bar itself, not in the find box above them. */
+const holdsKeys = (view: EditorView, el: EventTarget | null): boolean => el instanceof Element && (view.contentDOM.contains(el) || (view.dom.contains(el) && !!el.closest('.nv-format-bar')));
+
 /** Tracks the mouse (the bar waits until it is let go) and where the keys are (the bar goes when they leave the note). */
 const watcher = ViewPlugin.fromClass(
   class {
@@ -513,8 +516,7 @@ const watcher = ViewPlugin.fromClass(
       view.dom.addEventListener('focusin', this.focusIn);
       view.dom.addEventListener('focusout', this.focusOut);
       view.contentDOM.addEventListener('mousedown', this.down);
-      // A note's editor is kept while its tab is away (editor/NoteEditor.tsx): coming back, the bar follows where the
-      // keys are now, not where they were.
+      // A note's editor is kept while its sheet is away: coming back, the bar follows where the keys are now.
       queueMicrotask(() => this.set({ focused: view.hasFocus, dragging: false, forced: false }));
     }
     set(flags: Partial<BarFlags>) {
@@ -526,14 +528,15 @@ const watcher = ViewPlugin.fromClass(
     focusIn = () => {
       // CodeMirror can restore focus while mounting a tooltip during an update. Dispatch afterwards.
       queueMicrotask(() => {
-        if (this.view.dom.contains(document.activeElement)) this.set({ focused: true });
+        const has = holdsKeys(this.view, document.activeElement);
+        this.set(has ? { focused: true } : { focused: false, forced: false });
       });
     };
     focusOut = (e: FocusEvent) => {
-      if (e.relatedTarget instanceof Node && this.view.dom.contains(e.relatedTarget)) return;
+      if (holdsKeys(this.view, e.relatedTarget)) return;
       // Leaving the note (another pane, the chat, another window): the bar goes, and comes back with the keys.
       setTimeout(() => {
-        if (!this.view.dom.contains(document.activeElement)) this.set({ focused: false, forced: false });
+        if (!holdsKeys(this.view, document.activeElement)) this.set({ focused: false, forced: false });
       }, 0);
     };
     down = (e: MouseEvent) => {

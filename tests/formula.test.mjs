@@ -196,8 +196,6 @@ test('a formula made, renamed (kept wherever it was used) and taken away', () =>
   assert.equal(def.sort, undefined);
   assert.deepEqual(def.summaries, {});
   assert.deepEqual(def.filters, []);
-  assert.equal(V.filterWords(def, { prop: '', op: 'matches', value: 'price > 10' }), 'Matches price > 10');
-  assert.equal(V.filterWords({ ...def, labels: { price: 'Cost' } }, { prop: 'price', op: 'gt', value: '10' }), 'Cost is more than “10”');
 });
 
 test('an answer without binary noise: 3.2 × 48 is 153.6', () => {

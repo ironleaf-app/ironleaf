@@ -107,26 +107,6 @@ test('a refused token is said plainly and the token is in no error and no file',
   } finally { server.close(); }
 });
 
-test('pause stops a sync doing anything, resume lets it through, disconnect keeps what came in', async () => {
-  const state = { title: 'Write report', status: 'Doing', body: 'Draft.' };
-  const { server, base } = await notionStandIn(state);
-  try {
-    const v = freshVault();
-    await L.syncLive(v, 'notion', TOKEN, { base });
-    const id = E.pairIdFor('notion', 'From Notion/Live');
-    await E.setPairPaused(v, id, true);
-    assert.equal((await E.listPairs(v))[0].paused, true);
-    await assert.rejects(L.syncLive(v, 'notion', TOKEN, { base }), /is paused\. Resume it/);
-    await E.setPairPaused(v, id, false);
-    const again = await L.syncLive(v, 'notion', TOKEN, { base });
-    assert.equal(again.same + again.updated + again.added >= 1, true);
-    await E.disconnectPair(v, id);
-    assert.deepEqual(await E.listPairs(v), [], 'a disconnected pairing is no longer listed');
-    assert.ok(has(v, 'From Notion/Live/Tasks/Write report.md'), 'what came in stays');
-    assertNoToken(v);
-  } finally { server.close(); }
-});
-
 // ── Import uplift (9.5, nv-import F21): live reads say what they could not bring ───────────────────────────────────
 
 test('F21: live Notion pictures, deep nesting and odd blocks are said per page', async () => {

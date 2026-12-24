@@ -1,0 +1,155 @@
+/* Slips of paper: every question that has to be answered first. */
+
+.sl-ask { container: slip / inline-size; }
+
+/* What went wrong, and the other ways on, at the left of the buttons. */
+.sl-wrong { font: 400 var(--f-3)/1.5 var(--prose); color: var(--red); }
+.sl-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-inline-end: auto; }
+.sl-more:has(.d-btn[data-kind='quiet']:first-child) { margin-inline-start: calc(-1 * var(--s-3)); }
+.sl-lines { white-space: pre-wrap; }
+.sl-ask > .d-find { max-width: none; }
+.sl-bar { margin: 0; }
+.sl-wall { max-height: min(56vh, 560px); padding: var(--s-2); margin: 0 calc(-1 * var(--s-2)); overflow: auto; overscroll-behavior: contain; }
+/* What was chosen, and the button that changes it. */
+.sl-chosen { display: flex; align-items: center; gap: var(--s-3); }
+.sl-chosen > :first-child { flex: 1; min-width: 0; font: 400 var(--f-3)/1.45 var(--prose); overflow-wrap: anywhere; }
+.sl-chosen > span > small { display: block; font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-2); }
+/* A choice in the middle of a sentence. */
+.sl-ask > .d-slip-say > .d-pick { margin-inline-end: calc(-1 * var(--s-1)); }
+.sl-tick { display: flex; align-items: flex-start; gap: var(--s-3); font: 400 var(--f-3)/1.45 var(--prose); }
+/* A list too long for its slip turns under its edge. */
+.sl-list { max-height: min(52vh, 560px); margin-inline: calc(-1 * var(--s-3)); padding-inline: var(--s-3); overscroll-behavior: contain; }
+.sl-list > .d-part:first-child { margin-top: 0; }
+.sl-list > .d-part { margin-top: var(--s-5); }
+/* A choice at a row's end keeps its mark: the kit cuts long words off there. */
+.sl-ask .d-aside:has(> .d-pick) { overflow: visible; }
+/* What a slip says is read whole before it is answered. */
+.sl-ask .d-say { max-height: none; }
+
+/* One of a few ways: each says what it is. */
+.sl-ways { display: grid; max-height: min(52vh, 560px); overflow: auto; overscroll-behavior: contain; margin-inline: calc(-1 * var(--s-3)); }
+.sl-ways[data-two] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sl-ways > label { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-content: start; gap: var(--s-0) var(--s-3); padding: var(--s-2) var(--s-3) var(--s-3); border-radius: var(--r); }
+.sl-ways > label:hover { background: var(--wash-2); }
+.sl-ways > label:has(:checked) { background: var(--wash); }
+.sl-ways > label:has(:focus-visible) { outline: 2px solid var(--leaf); outline-offset: -2px; }
+.sl-ways input { appearance: none; grid-row: span 3; width: 17px; height: 17px; margin: var(--s-1) 0 0; border-radius: 50%; border: 1.5px solid var(--ink-4); background: var(--sheet); outline: none; }
+.sl-ways input:checked { border: 5px solid var(--leaf); }
+.sl-ways b { font: 600 var(--f-3)/1.5 var(--head); letter-spacing: -.008em; }
+.sl-ways span { font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); }
+.sl-ways small { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+
+/* Finding one thing by its name. */
+.sl-pick { width: min(620px, calc(100vw - 40px)); margin-top: min(13vh, 130px); }
+.sl-pick > input { display: block; width: 100%; padding: var(--s-4) calc(2 * var(--s-3)); font: 400 var(--f-4)/1.4 var(--prose); color: var(--ink); caret-color: var(--leaf); outline: none; border-bottom: 1px solid var(--rule); }
+.sl-pick > input::placeholder { color: var(--ink-3); }
+.sl-pick > [role='listbox'] { max-height: min(56vh, 520px); padding: var(--s-2) var(--s-3) var(--s-3); }
+.sl-pick h3 { padding: var(--s-3) var(--s-3) var(--s-1); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
+:is(.sl-pick, .sl-finder) [role='option'] { display: flex; align-items: flex-start; gap: var(--s-3); width: 100%; padding: var(--s-2) var(--s-3) var(--s-2); border-radius: var(--r); text-align: start; }
+:is(.sl-pick, .sl-finder) [role='option'][aria-selected='true'] { background: var(--wash); }
+:is(.sl-pick, .sl-finder) [role='option'] > svg { flex: none; margin-top: var(--s-1); color: var(--ink-3); }
+:is(.sl-pick, .sl-finder) [role='option'] > span { flex: 1; min-width: 0; }
+:is(.sl-pick, .sl-finder) b { display: block; font: 450 var(--f-3)/1.45 var(--prose); overflow-wrap: anywhere; }
+:is(.sl-pick, .sl-finder) b + small { display: block; }
+:is(.sl-pick, .sl-finder) small { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+:is(.sl-pick, .sl-finder) [role='option'] > small { flex: none; max-width: 46%; padding-top: var(--s-0); text-align: end; }
+:is(.sl-pick, .sl-finder) p { padding: var(--s-3) var(--s-3); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.sl-pick > footer { padding: var(--s-3) calc(2 * var(--s-3)); border-top: 1px solid var(--rule-2); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+
+/* ── Quick capture: a window of its own that is a slip ── */
+:root[data-window='capture'] body { background: none; }
+.sl-cap { margin: var(--s-6); display: grid; gap: var(--s-3); padding: var(--s-4) var(--s-5); background: var(--sheet); border-radius: var(--r-l); box-shadow: var(--lift-2); }
+.sl-cap[data-over] { outline: 2px dashed var(--leaf); outline-offset: -8px; }
+.sl-cap > textarea { display: block; width: 100%; max-height: 240px; overflow: auto; field-sizing: content; resize: none; font: 400 var(--f-4)/1.55 var(--prose); color: var(--ink); caret-color: var(--leaf); outline: none; }
+.sl-cap > textarea::placeholder { color: var(--ink-3); }
+.sl-cap > footer { display: flex; align-items: center; gap: var(--s-1); margin-inline-start: calc(-1 * var(--s-2)); padding-top: var(--s-3); border-top: 1px solid var(--rule-2); }
+.sl-cap > footer > p { flex: 1; min-width: 0; padding-inline: var(--s-2); }
+.sl-cap > footer > .d-btn { margin-inline-start: var(--s-3); }
+.sl-goes { display: grid; gap: var(--s-1); }
+.sl-with { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); }
+.sl-with > li { display: flex; align-items: center; gap: var(--s-0); font: 400 var(--f-2)/1.4 var(--prose); overflow-wrap: anywhere; }
+.sl-with img { height: 62px; border-radius: var(--r-s); box-shadow: var(--lift-0); }
+.sl-finder { display: grid; gap: var(--s-2); }
+.sl-finder > [role='listbox'] { max-height: 260px; margin-inline: calc(-1 * var(--s-3)); }
+.sl-kept { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; }
+.sl-kept > p { flex: 1; min-width: 0; }
+.sl-kept b { display: block; font: 600 var(--f-4)/1.4 var(--head); letter-spacing: -.008em; }
+.sl-kept small { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.sl-voice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--rule-2); }
+.sl-voice > p { flex: 1; min-width: 0; font: 400 var(--f-3)/1.45 var(--prose); color: var(--ink-2); }
+.sl-voice > time { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.sl-voice > span:first-child { width: 10px; height: 10px; margin: 0 var(--s-2); border-radius: 50%; background: var(--red); scale: calc(1 + var(--loud, 0) * .9); transition: scale 120ms; }
+.sl-voice > [data-still] { opacity: .4; }
+.sl-voice[data-both] > div { flex: 1 1 40%; min-width: 0; font: 400 var(--f-3)/1.5 var(--prose); }
+.sl-voice[data-both] small { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.sl-snip { position: fixed; inset: 0; overflow: hidden; cursor: crosshair; user-select: none; background: var(--desk-2); }
+.sl-snip > img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sl-snip > div { position: absolute; inset: 0; background: color-mix(in srgb, var(--desk-2) 55%, transparent); }
+.sl-snip > [data-part] { inset: auto; background: none; border: 2px solid var(--leaf); outline: 9999px solid color-mix(in srgb, var(--desk-2) 60%, transparent); }
+.sl-snip > p { position: absolute; top: 24px; left: 50%; translate: -50%; width: max-content; padding: var(--s-2) var(--s-4) var(--s-3); border-radius: var(--r-l); background: var(--sheet); box-shadow: var(--lift-2); font: 400 var(--f-3)/1.5 var(--prose); pointer-events: none; }
+
+/* Tasks found in words: each looked over before it is written. */
+.sl-found { max-height: min(54vh, 560px); overflow: auto; overscroll-behavior: contain; margin: calc(-1 * var(--s-1)); padding: var(--s-1); }
+.sl-found > li { display: grid; grid-template-columns: auto minmax(0, 1fr) 150px 156px; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) 0; }
+.sl-found > li[data-off] > .d-box { opacity: .5; }
+
+/* The day: what to choose from on the left, the day as it would go on the right. */
+.sl-plan { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s-5); max-height: min(56vh, 600px); }
+.sl-plan > * { max-height: inherit; }
+.sl-day { overflow: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--s-1); padding-inline-start: var(--s-4); border-inline-start: 1px solid var(--rule); }
+.sl-plan > .d-said { padding-inline-start: var(--s-4); border-inline-start: 1px solid var(--rule); }
+.sl-day > li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: var(--s-2); min-height: calc(var(--long) * 13px); padding: var(--s-1) var(--s-3) var(--s-2); border-radius: var(--r-s); background: var(--wash); font: 400 var(--f-2)/1.4 var(--prose); }
+.sl-day > li[data-over] { background: var(--red-wash); }
+.sl-day time { font: 400 var(--f-1)/1.55 var(--fact); color: var(--ink-3); white-space: nowrap; }
+.sl-fates .d-row { align-items: center; }
+
+/* Two names, one person: what makes them look alike, then the answer. */
+.sl-pairs > li { display: grid; gap: var(--s-1); padding: var(--s-3) 0 var(--s-4); }
+.sl-pairs > li + li { border-top: 1px solid var(--rule-2); }
+.sl-pairs b { font: 600 var(--f-4)/1.4 var(--head); letter-spacing: -.008em; }
+.sl-pairs > li > span { font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.sl-pairs .pl-acts { margin-top: var(--s-2); }
+.sl-areas .d-row-main { cursor: auto; }
+
+/* A secret, shown for a moment. */
+.sl-secret { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.sl-secret > code { flex: 1 1 100%; padding: var(--s-3) var(--s-3) var(--s-3); border-radius: var(--r); background: var(--sheet-2); font: 400 var(--f-3)/1.5 var(--mono); overflow-wrap: anywhere; }
+
+/* A design being made, then its pages. */
+.sl-steps { display: grid; gap: var(--s-1); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-3); }
+.sl-steps > [data-now] { color: var(--ink); }
+:is(.sl-design, .sl-site).d-slip { width: min(1240px, calc(100vw - 40px)); }
+.sl-made { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr); gap: var(--s-5); align-items: start; }
+.sl-pages > button { display: grid; place-items: center; width: 100%; height: min(60vh, 680px); padding: var(--s-4); background: var(--sheet-3); border-radius: var(--r); cursor: zoom-in; }
+.sl-pages > button > img { max-width: 100%; max-height: calc(min(60vh, 680px) - 2 * var(--s-4)); box-shadow: var(--lift-0); }
+.sl-pages > button[data-big] { place-items: start; cursor: zoom-out; }
+.sl-pages > button[data-big] > img { max-width: none; max-height: none; }
+.sl-pages > p { display: flex; justify-content: center; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
+.sl-site iframe { display: block; width: 100%; height: min(58vh, 640px); border: 0; border-radius: var(--r); background: Canvas; box-shadow: var(--lift-0); }
+
+/* A note as slides: one sheet at a time on a bare desk. */
+.d-slip.sl-show { width: 100vw; max-width: none; height: 100vh; max-height: none; border-radius: 0; background: var(--desk) var(--grain); }
+.sl-show-in { display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: var(--s-4); height: 100%; padding: 4vh 4vw var(--s-4); }
+.sl-show-in > .markdown { width: min(100%, calc((92vh - 70px) * 16 / 9)); aspect-ratio: 16 / 9; max-height: 100%; display: grid; align-content: safe center; padding: 5% 8%; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift); font-size: clamp(18px, 1.9vw, 38px); cursor: default; }
+.sl-show-in > .d-none { align-self: center; padding: var(--s-6); background: var(--sheet); border-radius: var(--r-l); box-shadow: var(--lift); }
+.sl-show-in > footer { display: flex; align-items: center; gap: var(--s-2); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.sl-show-in > footer > .d-btn { margin-inline-start: var(--s-3); }
+
+/* A quiet word in the corner of the desk. */
+.sl-star { position: fixed; right: var(--s-5); bottom: calc(var(--line-h) + var(--s-3)); z-index: 40; width: min(340px, calc(100vw - 40px)); display: grid; gap: var(--s-3); padding: var(--s-4) var(--s-5); background: var(--sheet); border-radius: var(--r-l); box-shadow: var(--lift-2); }
+.sl-star p { font: 400 var(--f-3)/1.5 var(--prose); }
+.sl-star > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+.sl-star .d-meter { margin-top: var(--s-2); }
+/* News of an update comes before a favour. */
+#root:has(> .sl-star[data-news]) .sl-star:not([data-news]) { display: none; }
+
+.sl-export { display: grid; gap: var(--s-3); }
+.sl-export > h3 { font: 650 var(--f-4)/1.4 var(--head); letter-spacing: -.012em; }
+.sl-export > .pl-acts { margin: 0; }
+@container slip (width < 700px) {
+  .sl-found > li { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); }
+  .sl-found > li > :nth-child(2) { grid-column: 2 / -1; }
+  .sl-found > li > :nth-child(3) { grid-column: 2; }
+  :is(.sl-plan, .sl-made) { grid-template-columns: minmax(0, 1fr); }
+  .sl-ways[data-two] { grid-template-columns: minmax(0, 1fr); }
+}

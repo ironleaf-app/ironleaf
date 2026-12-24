@@ -129,16 +129,3 @@ test('normalising reads the same task in different capitals and punctuation as o
   assert.equal(T.normalizeTaskWhat('Send the quote.'), T.normalizeTaskWhat('send the quote'));
   assert.notEqual(T.normalizeTaskWhat('Send the quote'), T.normalizeTaskWhat('Send the invoice'));
 });
-
-test('one project fits a person, or none does (never a guess between two)', () => {
-  const projects = [
-    { path: 'Projects/Lighting Upgrade/Lighting Upgrade.md', name: 'Lighting Upgrade', owner: 'Darcy Lin', people: [] },
-    { path: 'Projects/Bakery/Bakery.md', name: 'Bakery', owner: 'Sam Taylor', people: ['Priya Shah'] },
-  ];
-  assert.equal(T.fitProjectForPerson(projects, 'Darcy Lin').name, 'Lighting Upgrade');
-  assert.equal(T.fitProjectForPerson(projects, 'Priya Shah').name, 'Bakery');
-  assert.equal(T.fitProjectForPerson(projects, 'Nobody Here'), null);
-  const two = [...projects, { path: 'Projects/Other/Other.md', name: 'Other', owner: 'Darcy Lin', people: [] }];
-  assert.equal(T.fitProjectForPerson(two, 'Darcy Lin'), null, 'two fitting is no fit');
-  assert.equal(T.fitProjectForPerson(projects, ''), null);
-});

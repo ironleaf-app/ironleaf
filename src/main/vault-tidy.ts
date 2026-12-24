@@ -1,6 +1,6 @@
 // The vault tidy inside the app (t238 vault rebuild step 1, 12 Nov 2026): the same shared core the command
 // line runs (src/shared/vault-tidy.ts), so the app's preview, the copy it tidies and the CLI can never disagree.
-// Behind the Settings › Backups and sync switch (off until turned on): a preview first (a dry run, nothing
+// Behind the Settings › Backup and sync switch (off until turned on): a preview first (a dry run, nothing
 // written), then a run on a copy beside the vault, every changed note's original kept in a dated backup folder,
 // one command putting it all back. The CLI (tools/vault-tidy.mjs) builds this module for its own file work.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';

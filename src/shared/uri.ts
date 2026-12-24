@@ -1,7 +1,7 @@
 // ironleaf:// links (and ironleaf://, the name before the rename, still read) and what Ironleaf is started with (21 Oct 2026, gap G26). A link on a web page, in another app or
 // in a script can open a note, search, or (after the person says yes) make a note or add to one. Every link that would
-// change the notes asks first, unless the person allowed that kind of link without asking (Settings › Files and links ›
-// Links from other apps). Anything not listed here is ignored. Documented in docs/CLI-AND-LINKS.md.
+// change the notes asks first, unless the person allowed that kind of link without asking (Settings › Notes and files ›
+// Links that change notes). Anything not listed here is ignored. Documented in docs/CLI-AND-LINKS.md.
 //
 // Pure: a link read into an action, whether it must ask, the words it asks with, and the files and links in a start's
 // arguments. Shared by the app and the tests.

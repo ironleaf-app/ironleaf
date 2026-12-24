@@ -4,7 +4,6 @@
 // key figures & dates extraction with timestamps, bookmark & decision waveform markers,
 // moment matching, and loose-weekday firming options.
 
-import { addDays, dayLabel, isoDay, readDay } from './days';
 import { parseSpeakerDisplay, shownWho, type SpeakerNames } from './meeting-speakers';
 import { clockSeconds, type TranscriptLine } from './recorder';
 
@@ -118,71 +117,6 @@ export function speakerTalkShares(lines: readonly TranscriptLine[], names: Speak
   }));
 }
 
-export interface KeyFigure {
-  value: string;
-  context: string;
-  at: number;
-}
-
-const FIGURE_PATTERNS = [
-  /(?:A|US|NZ)?\$\d[\d,]*(?:\.\d{1,2})?(?:\s*(?:k|m|million|thousand|plus\s+GST|\+\s*GST))?/gi,
-  /\b\d+(?:\.\d+)?%/g,
-  /\b\d+(?:\.\d+)?\s*(?:mm|cm|m|km|kg|hours?|hrs?|weeks?|months?|days?)\b/gi,
-  /\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\b/gi,
-  /\b(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/gi,
-  /\b(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\b/gi,
-  /\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\b/gi,
-];
-
-/** Extracts consequential figures, money amounts, dates and measurements from the transcript with their exact timestamps. */
-export function extractKeyFigures(lines: readonly TranscriptLine[], limit = 8): KeyFigure[] {
-  const out: KeyFigure[] = [];
-  const seen = new Set<string>();
-  const snapSnippet = (text: string, idx: number, len: number): string => {
-    let start = Math.max(0, idx - 34);
-    let end = Math.min(text.length, idx + len + 46);
-    // Prefer starting after a sentence break if one falls inside the prefix window.
-    const prefix = text.slice(start, idx);
-    const sentBreak = Math.max(prefix.lastIndexOf('. '), prefix.lastIndexOf('? '), prefix.lastIndexOf('! '));
-    if (sentBreak >= 0) {
-      start = start + sentBreak + 2;
-    } else if (start > 0) {
-      const sp = text.indexOf(' ', start);
-      if (sp >= 0 && sp < idx) start = sp + 1;
-    }
-    const suffix = text.slice(idx + len, end);
-    const endBreak = suffix.search(/[.!?](?:\s|$)/);
-    if (endBreak >= 0) {
-      end = idx + len + endBreak + 1;
-    } else if (end < text.length) {
-      const sp = text.lastIndexOf(' ', end);
-      if (sp > idx + len) end = sp;
-    }
-    return text.slice(start, end).replace(/\s+/g, ' ').trim();
-  };
-  for (const l of lines) {
-    const text = l.text || '';
-    const lineSpans: [number, number][] = [];
-    for (const re of FIGURE_PATTERNS) {
-      re.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(text)) !== null) {
-        const from = m.index;
-        const to = m.index + m[0].length;
-        // Skip matches contained within an already-captured wider span on this line (e.g. "the 15th" inside "Tuesday the 15th").
-        if (lineSpans.some(([a, b]) => from >= a && to <= b)) continue;
-        const val = m[0].replace(/\s+/g, ' ').trim();
-        const key = val.toLowerCase();
-        if (!val || seen.has(key)) continue;
-        seen.add(key);
-        lineSpans.push([from, to]);
-        out.push({ value: val, context: snapSnippet(text, from, m[0].length), at: l.at });
-        if (out.length >= limit) return out;
-      }
-    }
-  }
-  return out;
-}
 
 export interface TimelineMarker {
   at: number;
@@ -247,24 +181,4 @@ export function extractDecisionMarkers(decisions: readonly { text: string; raw?:
   return out;
 }
 
-/**
- * Concrete date options for a loose weekday phrase like "Friday" said on a Friday:
- * offers the same-day date and next week's date so one click firms it into a real task date.
- */
-const WEEKDAY_INDEX: Record<string, number> = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
 
-export function firmDateOptions(whenWords: string, ref: Date = new Date()): { label: string; iso: string }[] {
-  const clean = String(whenWords || '').trim().replace(/^(?:by|on|due)\s+/i, '');
-  if (!clean) return [];
-  const wd = WEEKDAY_INDEX[clean.toLowerCase()];
-  if (wd !== undefined && wd === ref.getDay()) {
-    const nextWeek = addDays(ref, 7);
-    return [
-      { label: `Today (${dayLabel(ref, ref)})`, iso: isoDay(ref) },
-      { label: `Next ${dayLabel(nextWeek, ref)}`, iso: isoDay(nextWeek) },
-    ];
-  }
-  const d = readDay(clean, ref);
-  if (!d) return [];
-  return [{ label: dayLabel(d, ref), iso: isoDay(d) }];
-}

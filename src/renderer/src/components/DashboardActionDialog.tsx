@@ -1,116 +1,195 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { dashboardActionChoices, dashboardActionNames, packSource, setDashboardActions } from '../../../shared/dashboard';
-import { moduleInfo } from '../../../shared/life-modules';
-import { readBoardText } from '../../../shared/project-canvas';
-import { errorMessage } from '../lib/errors';
-import { openPath } from '../state/actions';
-import { docs } from '../state/docs';
-import { offerDashboardUndo } from '../state/dashboardBuilder';
-import type { DashboardActionRequest } from '../state/modals';
-import { getState, useApp } from '../state/store';
-import '../styles/search-ask-87.css';
+// What the buttons on a pack's card do: one of the pack's jobs, filled in and done with a way back. And the choosing of
+// which jobs the card has buttons for.
 
-const PackActions = lazy(() => import('../panels/PackActions'));
+import { useEffect, useState } from 'react';
+import { dashboardActionChoices, dashboardActionNames, packSource, setDashboardActions } from '../../../shared/dashboard';
+import { moduleInfo, partOn } from '../../../shared/life-modules';
+import { partForTool } from '../../../shared/module-tools';
+import { readBoardText } from '../../../shared/project-canvas';
+import type { ChatResult } from '../../../shared/types';
+import { Btn, Field, Row, Rows, Slip, Tick, Wait } from '../desk/kit/parts';
+import { Ask } from '../desk/sheets/places/Ask';
+import { Answered } from '../desk/work/Marked';
+import { saidTitle } from '../desk/work/notes';
+import { errorMessage } from '../lib/errors';
+import { wikilinkFromClick } from '../lib/markdownRender';
+import * as A from '../state/actions';
+import { offerDashboardUndo } from '../state/dashboardBuilder';
+import { docs } from '../state/docs';
+import type { DashboardActionRequest } from '../state/modals';
+import { moduleChanged, setModule, useModules } from '../state/modules';
+import { loadNotes, useApp } from '../state/store';
+
+type Asked<K> = { of: Extract<DashboardActionRequest, { kind: K }>; root: string; onClose(): void };
 
 export function DashboardActionDialog({ request, onClose }: { request: DashboardActionRequest; onClose(): void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const id = useId();
-  const rootNow = useApp((state) => state.vault?.path);
-  const canEdit = useApp((state) => state.canEdit);
-  const [root] = useState(rootNow);
-  const [source] = useState(() => {
-    if (request.kind !== 'edit') return;
-    const initial = docs.text(request.canvas);
-    if (initial === undefined) return;
-    const { board, damaged } = readBoardText(initial);
-    if (!damaged) return packSource(board.nodes.find((node) => node.id === request.card));
-  });
-  const pack = request.kind === 'run' ? request.pack : String(source?.value ?? '');
-  const choices = dashboardActionChoices(pack);
-  const action = request.kind === 'run' ? choices.find((tool) => tool.name === request.name) : undefined;
-  const [original] = useState(() => dashboardActionNames(pack, source && 'actions' in source ? source.actions : undefined));
-  const [selected, setSelected] = useState(original);
+  const now = useApp((s) => s.vault?.path);
+  const [root] = useState(now);
+  // It belongs to the notes it was opened on.
+  useEffect(() => void (now !== root && onClose()), [now, root, onClose]);
+  return request.kind === 'run' ? <Job of={request} root={root!} onClose={onClose} /> : <Choose of={request} root={root!} onClose={onClose} />;
+}
+
+// ── One job ──
+
+interface Shape {
+  type?: string;
+  description?: string;
+  enum?: string[];
+}
+const NAMES: Record<string, string> = { did: 'What was done', query: 'Words to look for' };
+const nameOf = (key: string) => NAMES[key] ?? key.charAt(0).toLocaleUpperCase('en-AU') + key.slice(1).replaceAll('_', ' ');
+const boxOf = ({ type, description = '' }: Shape) => (type === 'number' || type === 'integer' ? 'number' : /YYYY-MM-DD/.test(description) ? 'date' : /HH:MM/.test(description) ? 'time' : 'text');
+const valueOf = (f: Shape, words: string) => (f.type === 'boolean' ? words === 'yes' : boxOf(f) === 'number' ? Number(words) : words);
+
+function Job({ of, root, onClose }: Asked<'run'>) {
+  const job = dashboardActionChoices(of.pack).find((t) => t.name === of.name)!;
+  const switches = useModules();
+  const part = partForTool(job.name);
+  const off = part && !partOn(switches, of.pack, part) ? moduleInfo(of.pack)!.parts.find((p) => p.id === part)!.name : null;
+  const canEdit = useApp((s) => s.canEdit);
+  const fields = Object.entries(job.input) as [string, Shape][];
+  const needs = (key: string) => !!job.required?.includes(key);
+  const first = fields.filter(([key]) => needs(key) || of.args?.[key] != null);
+  const rest = first.length ? fields.filter((f) => !first.includes(f)) : [];
+  // One that only looks something up, and needs nothing to do it, answers straight away.
+  const [asking, setAsking] = useState(!job.readOnly || first.length > 0 || !!off);
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(of.args ?? {}).map(([key, v]) => [key, String(v)])));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const changed = original.join() !== selected.join();
-  const packName = moduleInfo(pack)?.name;
+  const [wrong, setWrong] = useState('');
+  const [result, setResult] = useState<ChatResult | null>(null);
 
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  useEffect(() => {
-    if (root !== rootNow) {
-      dialog.current?.close();
-      onClose();
-    }
-  }, [root, rootNow, onClose]);
-
-  function close() {
-    dialog.current?.close();
-    onClose();
-  }
-
-  async function save() {
-    if (!root || request.kind !== 'edit' || !changed || busy || !getState().canEdit || getState().vault?.path !== root) return;
+  const changed = () => {
+    moduleChanged();
+    void loadNotes();
+  };
+  const go = async (what: () => Promise<void>) => {
+    if (busy) return;
     setBusy(true);
-    setError('');
+    setWrong('');
     try {
-      const before = await docs.readThrough(request.canvas);
-      if (getState().vault?.path !== root) return;
-      const { board, damaged } = readBoardText(before);
-      const latest = packSource(board.nodes.find((node) => node.id === request.card));
-      const pins = dashboardActionNames(pack, latest && 'actions' in latest ? latest.actions : undefined);
-      if (damaged || !latest || latest.value !== pack || pins.join() !== original.join()) {
-        throw new Error('This card changed while you were editing. Close and reopen its pinned actions.');
-      }
-      const after = JSON.stringify(setDashboardActions(board, request.card, selected), null, 2);
-      const result = await docs.writeThrough(request.canvas, after, 'dashboard-actions');
-      if (result?.ok === false) throw new Error('The dashboard changed while you were saving.');
-      close();
-      offerDashboardUndo(request.canvas, root, before, after, 'Pinned actions saved.', 'Pinned actions restored.');
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
+      await what();
+    } catch (err) {
+      setWrong(errorMessage(err));
     }
-  }
+    setBusy(false);
+  };
+  const run = () =>
+    go(async () => {
+      const said = Object.entries(values).filter(([, v]) => v.trim());
+      const r = await window.nv.ai.packAction(root, job.name, Object.fromEntries(said.map(([key, v]) => [key, valueOf(job.input[key] as Shape, v)])));
+      if (r.error && !r.changes) throw new Error(r.error);
+      setResult(r);
+      setAsking(false);
+      if (r.changes) changed();
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  useEffect(() => void (!asking && run()), []);
+  const undo = (turn: string) =>
+    go(async () => {
+      const r = await window.nv.ai.undo(turn);
+      if (!r.ok) throw new Error(r.words);
+      setResult({ text: r.words, sources: [] });
+      changed();
+    });
+  const leave = () => !busy && onClose();
+  const open = (path: string) => {
+    onClose();
+    void A.openLink(path, undefined, 'tab');
+  };
+
+  const draw = ([key, f]: [string, Shape]) => {
+    const kind = boxOf(f);
+    const box = { className: 'd-box', required: needs(key), value: values[key] ?? '', onChange: (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value })) };
+    const choices = f.enum ?? (f.type === 'boolean' ? ['yes', 'no'] : null);
+    return (
+      <Field key={key} name={nameOf(key)} help={kind === 'text' || kind === 'number' ? f.description?.replace(/ \(optional[^)]*\)/, '') : undefined}>
+        {choices ? (
+          <select {...box}>
+            <option value="" />
+            {choices.map((c) => <option key={c} value={c}>{nameOf(c)}</option>)}
+          </select>
+        ) : (
+          <input {...box} type={kind} step={kind === 'number' ? 'any' : undefined} />
+        )}
+      </Field>
+    );
+  };
+  const paths = result && !asking ? [...new Set([...(result.changes?.paths ?? []), ...result.sources.map((s) => s.path)])].filter((p) => !result.text.includes(p)).slice(0, 4) : [];
 
   return (
-    <dialog ref={dialog} className="dash-studio dashboard-action-dialog" aria-labelledby={id} onCancel={(e) => {
-      e.preventDefault();
-      if (!busy) close();
-    }}>
-      <header>
-        <div><h2 id={id}>{action?.title ?? 'Pinned actions'}</h2>{packName && <p>{packName}</p>}</div>
-        <button type="button" className="btn" disabled={busy} onClick={close}>Close</button>
-      </header>
-      {request.kind === 'edit' ? (
-        <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <fieldset disabled={busy || !canEdit}>
-            <legend>Show on this card</legend>
-            <DashboardActionOptions pack={pack} selected={selected} onChange={setSelected} />
-          </fieldset>
-          {error && <p role="alert">{error}</p>}
-          <div className="dashboard-action-save"><button type="submit" className="btn pri" disabled={busy || !canEdit || !changed}>Save pinned actions</button></div>
-        </form>
-      ) : action && root ? (
-        <div className="dashboard-action-review">
-          <p>{action.name === 'quote_accept' ? 'Record your decision on the selected quote.' : action.description}</p>
-          <Suspense fallback={<p role="status">Opening action…</p>}>
-            <PackActions root={root} draft={{ name: action.name, args: request.args ?? {} }} formOnly onBusy={setBusy}
-              onOpenSource={(path) => { close(); openPath(path, { where: 'tab' }); }} />
-          </Suspense>
+    <Slip name={job.title} onClose={leave}>
+      <form
+        className="d-slip-in"
+        aria-busy={busy || undefined}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run();
+        }}
+      >
+        <h2>{job.title}</h2>
+        {asking ? (
+          <>
+            <div className="d-form">{(first.length ? first : fields).map(draw)}</div>
+            {rest.length > 0 && <details><summary className="d-link">More, if you like</summary><div className="d-form">{rest.map(draw)}</div></details>}
+          </>
+        ) : result ? (
+          <div
+            role="status"
+            onClick={(e) => {
+              const to = wikilinkFromClick(e);
+              if (to === null) return;
+              e.preventDefault();
+              open(to);
+            }}
+          >
+            <Answered text={result.text} />
+            {paths.map((p) => <p key={p}><button type="button" className="d-link" onClick={() => open(p)}>{saidTitle(A.titleOf(p))}</button></p>)}
+          </div>
+        ) : (
+          !wrong && <Wait lines={3} name="Looking it up" />
+        )}
+        {wrong && <p className="sl-wrong" role="alert">{wrong}</p>}
+        <div className="d-slip-acts">
+          {!asking && fields.length > 0 && <Btn kind="quiet" disabled={busy} onClick={() => setAsking(true)}>{job.readOnly ? 'Look again' : 'Do another'}</Btn>}
+          {!asking && result?.changes && <Btn disabled={busy} onClick={() => void undo(result.changes!.turnId)}>Undo</Btn>}
+          {asking && <Btn kind="quiet" disabled={busy} onClick={leave}>Cancel</Btn>}
+          {!asking ? <Btn kind="main" autoFocus disabled={busy} onClick={leave}>Done</Btn>
+            : off ? <Btn kind="main" disabled={busy || !canEdit} onClick={() => void go(() => setModule(of.pack, true, part))}>Switch on {off}</Btn>
+            : <Btn kind="main" type="submit" disabled={busy || (!job.readOnly && !canEdit)}>{job.readOnly ? 'Look' : job.title}</Btn>}
         </div>
-      ) : <p role="status" className="dashboard-action-review">This action is unavailable. Choose another action from the pack card.</p>}
-    </dialog>
+      </form>
+    </Slip>
   );
 }
 
-export function DashboardActionOptions({ pack, selected, onChange }: { pack: string; selected: readonly string[]; onChange(names: string[]): void }) {
-  return dashboardActionChoices(pack).map((tool) => (
-    <label key={tool.name}>
-      <input type="checkbox" checked={selected.includes(tool.name)} onChange={(e) => {
-        onChange(e.currentTarget.checked ? [...selected, tool.name] : selected.filter((name) => name !== tool.name));
-      }} />
-      <span>{tool.title}</span>
-    </label>
-  ));
+// ── Which jobs have a button ──
+
+function Choose({ of, root, onClose }: Asked<'edit'>) {
+  const canEdit = useApp((s) => s.canEdit);
+  const read = (text: string) => {
+    const { board, damaged } = readBoardText(text);
+    const source = damaged ? undefined : packSource(board.nodes.find((n) => n.id === of.card));
+    const pack = String(source?.value ?? '');
+    return { board, pack, names: dashboardActionNames(pack, (source as { actions?: unknown } | undefined)?.actions) };
+  };
+  const [was] = useState(() => read(docs.text(of.canvas) ?? ''));
+  const [names, setNames] = useState(was.names);
+  const flip = (name: string) => setNames((now) => (now.includes(name) ? now.filter((n) => n !== name) : [...now, name]));
+  const keep = async () => {
+    const before = await docs.readThrough(of.canvas);
+    const now = read(before);
+    if (now.pack !== was.pack || now.names.join() !== was.names.join()) throw new Error('This card changed in the meantime. Close this and open it again.');
+    const after = JSON.stringify(setDashboardActions(now.board, of.card, names), null, 2);
+    if ((await docs.writeThrough(of.canvas, after, 'dashboard-actions'))?.ok === false) throw new Error('The dashboard changed while this was being kept. Try again.');
+    onClose();
+    offerDashboardUndo(of.canvas, root, before, after, 'The card’s buttons are changed.', 'The card’s buttons are back as they were.');
+  };
+  return (
+    <Ask title={`Buttons on the ${moduleInfo(was.pack)?.name ?? 'pack'} card`} say="What you tick is a press away on the card." ok="Keep these" onGo={canEdit && names.join() !== was.names.join() ? keep : undefined} onClose={onClose}>
+      <Rows name="Buttons">
+        {dashboardActionChoices(was.pack).map((t) => <Row key={t.name} name={t.title} tick={<Tick on={names.includes(t.name)} name={t.title} disabled={!canEdit} onChange={() => flip(t.name)} />} onOpen={() => flip(t.name)} />)}
+      </Rows>
+    </Ask>
+  );
 }

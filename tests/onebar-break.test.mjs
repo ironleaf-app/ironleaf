@@ -27,8 +27,3 @@ test('todayCount answers it: the main side reads the one count, 0 until the note
   assert.ok(src.includes('hub.due()'), 'with the hub due');
   assert.ok(src.includes('return 0'), '0 until the notes open');
 });
-
-test('Vault’s own bar reads the same query (never a second count)', () => {
-  const places = read('src/renderer/src/panels/Places.tsx');
-  assert.ok(places.includes('sidebarTodayCount'), 'Places reads the side bar count');
-});

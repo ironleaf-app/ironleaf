@@ -2,7 +2,7 @@
 // The first heading that only repeated the old name was hidden under the page head; after a rename it showed again
 // with the old name, and Enter from the title left the caret at the very top, so the next words ran into "# Old name".
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -34,14 +34,4 @@ test('after properties, with Windows line ends, too', () => {
 
 test('any other first line is left alone', () => {
   for (const text of ['# Something else\nBody', 'Body first\n# Old', '', '## Old\nBody']) assert.equal(N.retitleRepeatLine(text, 'Old', 'New'), text);
-});
-
-test('the title box renames the heading before the move, and puts the caret past the hidden line', () => {
-  const src = readFileSync(path.join(root, 'src/renderer/src/views/NoteView.tsx'), 'utf8');
-  assert.match(src, /retitleRepeatLine\(before, A\.titleOf\(path\), name\)/);
-  assert.ok(src.indexOf('retitleRepeatLine(before') < src.indexOf('await A.renamePath(path, name)'));
-  assert.match(src, /onDone=\{\(\) => focusBodyStart\(tab\.id\)\}/);
-  // Enter moves into the words at once (the rename is saved on leaving the box), and Escape leaves the old name.
-  assert.ok(!/commit\(\)\.then\(onDone\)/.test(src), 'Enter no longer waits for the rename before moving on');
-  assert.match(src, /cancelled\.current = true;\s*setValue\(bareHead\(full\)\);/);
 });

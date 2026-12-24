@@ -46,15 +46,6 @@ test('pinning toggles once, in the order pinned', () => {
   assert.equal(N.isPinned(['a.md'], 'b.md'), false);
 });
 
-test("each row's place is found without scanning the list", () => {
-  const rows = [row('a.md', 'A', 3), row('b.md', 'B', 2), row('c.md', 'C', 1)];
-  const at = N.rowPositions(rows);
-  assert.equal(at.get('a.md'), 0);
-  assert.equal(at.get('b.md'), 1);
-  assert.equal(at.get('c.md'), 2);
-  assert.equal(at.size, 3);
-});
-
 test('ticked rows toggle, and a tag joins the note tags once', () => {
   assert.deepEqual(N.toggleSelected([], 'a.md'), ['a.md']);
   assert.deepEqual(N.toggleSelected(['a.md', 'b.md'], 'a.md'), ['b.md']);

@@ -27,11 +27,12 @@ const POPUPS = new Set([
   'components/LevelPicker.tsx',
   'components/Picker.tsx',
   'capture/CaptureBox.tsx',
-  'components/Settings.tsx',
-  // Rings (t82): the graph's Find suggestions, only while two or more letters are typed.
-  'components/BrainGraphView.tsx',
-  // Team Channels @Person and [[Note]] autocomplete popup, only while typing a trigger.
-  'views/team/TeamChannels.tsx',
+  // What the line at the foot offers while something is typed in it.
+  'desk/Line.tsx',
+  // A cell's own choices, while it is being changed.
+  'desk/sheets/view/CellBox.tsx',
+  // A team message's @Person and [[Note]] offers, only while one is being typed.
+  'desk/sheets/team/Composer.tsx',
 ]);
 
 // Relative paths with forward slashes, as POPUPS lists them, on Windows too.
@@ -56,11 +57,8 @@ test('role=option is only a popup choice', () => {
 });
 
 test('the pages that read as an open menu are plain lists now', () => {
-  const notes = readFileSync(path.join(src, 'views', 'NotesPage.tsx'), 'utf8');
-  assert.match(notes, /nj-list"[^>]*role="list"/, 'the notes list is a list');
-  assert.match(notes, /role="listitem"/, 'its rows are items');
-  const grid = readFileSync(path.join(src, 'views', 'assets', 'AssetGrid.tsx'), 'utf8');
-  assert.match(grid, /as-body[^>]*role="list"/, 'the assets grid is a list');
-  const tags = readFileSync(path.join(src, 'components', 'LifeHost.tsx'), 'utf8');
-  assert.match(tags, /tm-list"[^>]*role="list"/, 'the tags list is a list');
+  const kit = readFileSync(path.join(src, 'desk', 'kit', 'parts.tsx'), 'utf8');
+  assert.match(kit, /return <ul className=\{`d-rows/, 'rows are a list');
+  assert.match(kit, /<li>\s*<div\s+className="d-row"/, 'each one an item');
+  assert.match(readFileSync(path.join(src, 'desk', 'sheets', 'Library.tsx'), 'utf8'), /<Rows /, 'the notes are rows');
 });

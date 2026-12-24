@@ -9,7 +9,7 @@
 // vault links. What was agreed is recorded per item in .neuralvault/pairs/<pair>.json: where the note is, a fingerprint
 // of the source's words ("remote") and of the words written ("local"). Next time, for each item:
 //   - the note is gone from the vault (and not moved elsewhere, which its source-id finds): left out, never brought back;
-//   - the person didn't change it: brought up to date when the source changed (the words before kept in File recovery);
+//   - the person didn't change it: brought up to date when the source changed (the words before kept in Earlier versions);
 //   - the person changed it and the source didn't: kept as it is;
 //   - both changed: kept as it is, and the source's words written beside it as "<name> (from App, day).md", which links
 //     back to it, so the two can be compared ("Show the difference" on the Import screen).
@@ -42,7 +42,7 @@ export const PAIRS_DIR = '.neuralvault/pairs';
 
 /** More new notes than this says so first and waits ("this will add 14 notes, from the check just now"). */
 export const SAYS_FIRST_OVER = 10;
-/** A changed note's words before are kept for Undo up to this size (bigger: File recovery has them, and Undo says so). */
+/** A changed note's words before are kept for Undo up to this size (bigger: Earlier versions has them, and Undo says so). */
 const UNDO_BEFORE_CAP = 262144;
 /** A replaced file's bytes before are kept for Undo up to this size. */
 const UNDO_FILE_CAP = 1048576;
@@ -70,7 +70,7 @@ export interface PairSignal { stopped: boolean }
 export interface ImportOptions {
   /** The vault's daily notes (Ironleaf's settings), for journal pages: folder and file name ("YYYY-MM-DD"). */
   daily?: { folder: string; format: string };
-  /** A note about to change, with its words before (for File recovery). */
+  /** A note about to change, with its words before (for Earlier versions). */
   beforeChange?(rel: string, before: string): void | Promise<void>;
   /** Any file about to be written or made, by its whole path (the former host app keeps it for Rewind). */
   beforeWrite?(abs: string): void | Promise<void>;
@@ -320,32 +320,6 @@ export async function liveSource(vaultRoot: string, read: SourceRead, o: { sourc
 /** A read's signature for the check just now: what the plan showed, so bringing it in with a changed source holds again. */
 export function readCheck(plan: PairPlan, read: SourceRead): string {
   return textHash(JSON.stringify([plan.kind, plan.into, plan.sourceFile, read.items.map((i) => [i.id, i.title, i.folder, textHash(i.body), i.day ?? '', i.files.map((f) => f.key), textHash(JSON.stringify(i.props))]), read.views.map((v) => [v.name, v.folder, textHash(JSON.stringify(v.def))])]));
-}
-
-/** The id of the pair a source and its folder make (its record is .neuralvault/pairs/<id>.json). */
-export const pairIdFor = (kind: SourceKind, into: string): string => pairIdOf(kind, into);
-
-/** What was last agreed with a source (null when it never came in). */
-export async function readPairState(root: string, id: string): Promise<{ into: string; lastRun: string; items: Record<string, { rel: string; remote: string; local: string; merged?: boolean }> } | null> {
-  const s = await loadState(root, id);
-  return s ? { into: s.into, lastRun: s.lastRun, items: s.items } : null;
-}
-
-/**
- * The notes of a pair the person changed since they were last agreed with the source (their words now), for a two-way
- * source to send back: a note only the person changed goes to the source, then the next read brings the source's answer
- * back as agreed (importSource's `pushed`). Notes the person removed, and days combined into their own notes, are not.
- */
-export async function changedHere(root: string, id: string): Promise<{ id: string; rel: string; text: string }[]> {
-  const s = await loadState(root, id);
-  if (!s) return [];
-  const out: { id: string; rel: string; text: string }[] = [];
-  for (const [itemId, it] of Object.entries(s.items)) {
-    if (it.merged) continue;
-    const text = await fsp.readFile(absOf(root, it.rel), 'utf8').catch(() => null);
-    if (text !== null && textHash(text) !== it.local) out.push({ id: itemId, rel: it.rel, text });
-  }
-  return out;
 }
 
 // ── State ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -991,12 +965,12 @@ export async function undoImport(root: string, pairId: string, o: { trash(rel: s
   run.undone = true;
   await writeAtomic(absOf(root, `${PAIRS_DIR}/${state.id}.json`), `${JSON.stringify(state, null, 1)}\n`);
   const bit = (count: number, one: string) => (count === 1 ? `1 ${one}` : `${count.toLocaleString('en-AU')} ${one}s`);
-  const parts = [`${bit(notes, 'note')} to the Bin`];
+  const parts = [`${bit(notes, 'note')} to Recently deleted`];
   if (restored) parts.push(`${bit(restored, 'note')} restored`);
   if (files) parts.push(bit(files, 'file'));
   let words = `Took back ${parts.join(', ')}.`;
   if (left.length) words += ` ${bit(left.length, 'note')} changed since stayed as you left ${left.length === 1 ? 'it' : 'them'}.`;
-  if (tooBig) words += ` ${bit(tooBig, 'note')} ${tooBig === 1 ? 'was' : 'were'} too big to keep: ${o.recoveryWords ?? 'their words before are in File recovery'}.`;
+  if (tooBig) words += ` ${bit(tooBig, 'note')} ${tooBig === 1 ? 'was' : 'were'} too big to keep: ${o.recoveryWords ?? 'their words before are in Earlier versions'}.`;
   return { words, notes, files, restored, left };
 }
 

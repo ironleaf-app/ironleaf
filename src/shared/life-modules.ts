@@ -291,12 +291,12 @@ export const LIFE_MODULES: LifeModule[] = [
     name: 'Suppliers',
     aliases: ['Vendors, Quotes and Contracts', 'Vendors Quotes and Contracts'],
     icon: 'briefcase',
-    words: 'Vendors, quotes, orders and contracts, compared and reminded.',
+    words: 'Suppliers, quotes, orders and contracts, compared and reminded.',
     area: 'work',
     level: 'work',
-    kept: 'Kept as notes in Work › Vendors and Contracts, marked Work-confidential: agents read them only if you allow it.',
+    kept: 'Kept as notes in Work / Vendors and Contracts, marked Work-confidential: agents read them only if you allow it.',
     parts: [
-      { id: 'orders', name: 'Purchase orders', words: 'Orders raised with vendors, from raised to paid.' },
+      { id: 'orders', name: 'Purchase orders', words: 'Orders raised with suppliers, from raised to paid.' },
       { id: 'contracts', name: 'Contracts', words: 'Contracts with their notice and renewal dates.' },
     ],
     offer: { does: 'Switch it on to be told before a quote lapses or a contract ends, and to compare quotes side by side.' },
@@ -421,27 +421,12 @@ export const resolveModule = (id: string): string => MODULE_ALIASES[id] ?? id;
 
 export const moduleInfo = (id: string): LifeModule | undefined => LIFE_MODULES.find((m) => m.id === resolveModule(id));
 
-/** Modules grouped by the area of life each belongs to, as the person's Areas setting says (8.0 R2): the areas in
- *  their order and under their own names, then any area a module names that the setting doesn't have. Used by
- *  Settings › Packs and by Today › Set up your life, so both always agree. */
-export function modulesByArea(mods: readonly LifeModule[], areas: readonly { id: string; name: string }[] | null | undefined, defaults: readonly { id: string; name: string }[] = []): { id: string; name: string; mods: LifeModule[] }[] {
-  const nameOf = (id: string) => areas?.find((a) => a.id === id)?.name ?? defaults.find((a) => a.id === id)?.name ?? id;
-  const order = [...(areas ?? defaults).map((a) => a.id), ...mods.map((m) => m.area)].filter((v, i, a) => a.indexOf(v) === i);
-  return order.map((id) => ({ id, name: nameOf(id), mods: mods.filter((m) => m.area === id) })).filter((g) => g.mods.length);
-}
-
 /** One module's switches as kept: on or off, and its parts that are switched off (every part is on unless listed). */
 export interface ModuleSwitch {
   on: boolean;
   off?: string[];
 }
 export type ModuleSwitches = Record<string, ModuleSwitch>;
-
-/** Fresh-install defaults: all 17 life packs stay off and hidden until explicitly switched on in Settings › Packs. */
-export const DEFAULT_MODULE_SWITCHES: ModuleSwitches = Object.freeze({});
-
-/** Whether any life pack has been explicitly switched on. */
-export const hasAnyModuleOn = (switches: ModuleSwitches | undefined): boolean => LIFE_MODULES.some((m) => moduleOn(switches, m.id));
 
 /** The switches checked (an older or hand-edited file: anything it doesn't understand is left out). */
 export function cleanModules(raw: unknown, current: ModuleSwitches = {}): ModuleSwitches {

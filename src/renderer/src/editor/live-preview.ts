@@ -3,12 +3,14 @@
 // is: for words, the element under the cursor; for blocks (headings, quotes, tables, code), the lines it is on.
 
 import { codeFolding, foldedRanges, foldEffect, foldService, syntaxTree, unfoldEffect } from '@codemirror/language';
-import { EditorSelection, EditorState, StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
+import { EditorSelection, EditorState, Prec, StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { SyntaxNodeRef } from '@lezer/common';
 import { frontMatterRange, propsReadable } from '../../../shared/frontmatter';
 import { readChange } from '../../../shared/doc-file';
-import { parseWikilink } from '../../../shared/markdown';
+import { isBoxDone } from '../../../shared/finished';
+import { parseWikilink, partWords } from '../../../shared/markdown';
+import { dayWords } from '../desk/words';
 import { columnDividerLabel, columnSeparators, isColumnMarker, parseColumns } from '../../../shared/page-columns';
 import { repeatTitleRange } from './repeatTitle';
 import { calloutBlocks, calloutKind } from '../lib/callouts';
@@ -25,7 +27,7 @@ import { BulletWidget, CalcBlockWidget, CalloutFoldWidget, CalloutTitleWidget, C
 /** What Live Preview needs from the note's tab. */
 export interface PreviewContext {
   path: string;
-  /** Settings › Editor › Properties in notes: as text keeps their YAML in Live Preview. */
+  /** Settings › Writing › Properties in notes: as text keeps their YAML in Live Preview. */
   propertiesAsText(): boolean;
   isResolved(target: string): boolean;
   /** Bumped when notes change (embedded notes are drawn again). */
@@ -107,6 +109,28 @@ function calloutFolded(state: EditorState, lineEnd: number): boolean {
 function lineDeco(cls: string) {
   return Decoration.line({ class: cls });
 }
+
+const HELD = Decoration.mark({ class: 'cm-nv-hold' });
+/** A bold word, a link or a highlight stays on the line of the comma after it: hidden marks would let the two part. */
+const holdTogether: Extension = Prec.lowest(
+  ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = this.build(view);
+      }
+      update(u: ViewUpdate) {
+        if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view);
+      }
+      build(view: EditorView): DecorationSet {
+        const out: Range<Decoration>[] = [];
+        for (const { from, to } of view.visibleRanges) for (const m of view.state.sliceDoc(from, to).matchAll(/\S*(?:[*_=~`)>]|\]\])[,.;:!?)’”]+/g)) if (m[0].length < 48) out.push(HELD.range(from + m.index, from + m.index + m[0].length));
+        return Decoration.set(out);
+      }
+    },
+    { decorations: (v) => v.decorations },
+  ),
+);
 
 /** Inline decorations for what is on screen. */
 function buildInline(view: EditorView, ctx: PreviewContext): DecorationSet {
@@ -255,6 +279,11 @@ function buildInline(view: EditorView, ctx: PreviewContext): DecorationSet {
               return false;
             }
             const innerFrom = node.from + 2;
+            // A day's note, said as a day.
+            if (/^(?:.*\/)?\d{4}-\d{2}-\d{2}$/.test(inner)) {
+              replaceWith(Decoration.replace({ widget: new TextWidget(dayWords(inner.slice(-10)), cls, fullTarget) }), node.from, node.to);
+              return false;
+            }
             const pipe = inner.indexOf('|');
             hideRange(node.from, innerFrom);
             const linkMark = Decoration.mark({ class: cls, attributes: attrs });
@@ -263,11 +292,14 @@ function buildInline(view: EditorView, ctx: PreviewContext): DecorationSet {
               markRange(linkMark, innerFrom + pipe + 1, node.to - 2);
             } else {
               const hash = inner.indexOf('#');
-              if (hash > 0) {
+              if (hash > 0 && /^page=\d/.test(inner.slice(hash + 1))) {
+                markRange(linkMark, innerFrom, innerFrom + hash);
+                replaceWith(Decoration.replace({ widget: new TextWidget(partWords(inner.slice(hash + 1)), cls, fullTarget) }), innerFrom + hash, node.to - 2);
+              } else if (hash > 0) {
                 markRange(linkMark, innerFrom, innerFrom + hash);
                 // A block reference's caret ([[Note#^id]]) is the link's mark, not its words (V12, 28 Oct 2026).
                 const caret = inner[hash + 1] === '^' ? 1 : 0;
-                replaceWith(Decoration.replace({ widget: new TextWidget(' › ', `${cls} cm-nv-wikilink-sep`) }), innerFrom + hash, innerFrom + hash + 1 + caret);
+                replaceWith(Decoration.replace({ widget: new TextWidget(' › ', `${cls} cm-nv-wikilink-sep`, fullTarget) }), innerFrom + hash, innerFrom + hash + 1 + caret);
                 markRange(linkMark, innerFrom + hash + 1 + caret, node.to - 2);
               } else if (hash === 0) {
                 hideRange(innerFrom, innerFrom + 1);
@@ -301,8 +333,27 @@ function buildInline(view: EditorView, ctx: PreviewContext): DecorationSet {
             out.push(Decoration.mark({ class: 'cm-nv-tag', attributes: { 'data-tag': doc.sliceString(node.from + 1, node.to) } }).range(node.from, node.to));
             return false;
           case 'FootnoteRef':
-            out.push(Decoration.mark({ class: 'cm-nv-footref' }).range(node.from, node.to));
+            if (touches(state, node.from, node.to)) out.push(Decoration.mark({ class: 'cm-nv-footref' }).range(node.from, node.to));
+            else {
+              // Its number alone, raised; the note at the foot keeps its number without the colon.
+              const foot = node.from === doc.lineAt(node.from).from && doc.sliceString(node.to, node.to + 1) === ':';
+              hideRange(node.from, node.from + 2);
+              markRange(Decoration.mark({ class: 'cm-nv-footref' }), node.from + 2, node.to - 1);
+              hideRange(node.to - 1, node.to + (foot ? 1 : 0));
+            }
             return false;
+          case 'HTMLTag': {
+            // Keys, raised and lowered words: the words as they read, the tags out of sight.
+            const tag = /^<(kbd|sub|sup|u|small)>$/i.exec(doc.sliceString(node.from, node.to))?.[1].toLowerCase();
+            if (!tag) return false;
+            let shut = node.node.nextSibling;
+            while (shut && !(shut.name === 'HTMLTag' && doc.sliceString(shut.from, shut.to).toLowerCase() === `</${tag}>`)) shut = shut.nextSibling;
+            if (!shut || touches(state, node.from, shut.to)) return false;
+            hideRange(node.from, node.to);
+            markRange(Decoration.mark({ tagName: tag }), node.to, shut.from);
+            hideRange(shut.from, shut.to);
+            return false;
+          }
           case 'URL': {
             const parent = node.node.parent?.name;
             if (parent === 'Link' || parent === 'Image') return false;
@@ -322,12 +373,17 @@ function buildInline(view: EditorView, ctx: PreviewContext): DecorationSet {
             if (!touches(state, node.from, node.to)) hideRange(node.from, node.to);
             return false;
           case 'TaskMarker': {
-            const text = doc.sliceString(node.from, node.to);
-            const done = text[1] !== ' ';
+            const mark = doc.sliceString(node.from + 1, node.from + 2);
+            const done = isBoxDone(mark);
             const line = doc.lineAt(node.from);
-            if (done) out.push(lineDeco('cm-nv-task-done').range(line.from));
+            if (done) {
+              out.push(lineDeco('cm-nv-task-done').range(line.from));
+              // Only the words are struck, not the space before them.
+              const words = node.to + /^\s*/.exec(doc.sliceString(node.to, line.to))![0].length;
+              if (words < line.to) out.push(Decoration.mark({ class: 'cm-nv-struck' }).range(words, line.to));
+            }
             const within = marksShow(state) && state.selection.ranges.some((r) => r.from > node.from && r.to < node.to);
-            if (!within) out.push(Decoration.replace({ widget: new CheckboxWidget(done) }).range(node.from, node.to));
+            if (!within) out.push(Decoration.replace({ widget: new CheckboxWidget(mark) }).range(node.from, node.to));
             return false;
           }
           case 'ListMark': {
@@ -336,7 +392,11 @@ function buildInline(view: EditorView, ctx: PreviewContext): DecorationSet {
             const isTask = /^\s*\[.\]/.test(doc.sliceString(node.to + 1, Math.min(line.to, node.to + 6)));
             // A list line (a task, a decision, an item) may run wider than the prose's measure on a wide window (layout
             // round 3: long task and decision lines wrapped to three lines beside an empty screen).
-            out.push(lineDeco(isTask ? 'cm-nv-list-line cm-nv-task-line' : 'cm-nv-list-line').range(line.from));
+            // How deep it sits, so its second line hangs under its first and every level steps in by the same amount.
+            let deep = -1;
+            for (let p = node.node.parent; p; p = p.parent) if (p.name === 'ListItem') deep++;
+            out.push(Decoration.line({ class: isTask ? 'cm-nv-list-line cm-nv-task-line' : 'cm-nv-list-line', attributes: { style: `--deep: ${Math.max(0, deep)}` } }).range(line.from));
+            if (node.from > line.from && /^\s+$/.test(doc.sliceString(line.from, node.from))) out.push(Decoration.mark({ class: 'cm-nv-lead' }).range(line.from, node.from));
             if (onLines(state, node.from, node.to)) return false;
             if (/^[-*+]$/.test(text)) {
               const end = doc.sliceString(node.to, node.to + 1) === ' ' ? node.to + 1 : node.to;
@@ -398,7 +458,10 @@ function buildInline(view: EditorView, ctx: PreviewContext): DecorationSet {
             if (!onLines(state, node.from, node.to)) {
               const marks = node.node.getChildren('CodeMark');
               if (marks[0]) out.push(Decoration.replace({ widget: new TextWidget(lang, 'cm-nv-code-lang') }).range(first.from, first.to));
-              if (marks.length > 1 && last.number !== first.number) hideRange(last.from, last.to);
+              if (marks.length > 1 && last.number !== first.number) {
+                hideRange(last.from, last.to);
+                out.push(lineDeco('is-shut').range(last.from));
+              }
             }
             return false;
           }
@@ -706,7 +769,7 @@ export function livePreview(ctx: PreviewContext): Extension {
     },
     provide: (f) => EditorView.decorations.from(f),
   });
-  return [focusField, focusTracker, blocks, docLayer, inline, calloutFolding, repeatTitleCaret(ctx), EditorView.editorAttributes.of({ class: 'cm-nv-live' })];
+  return [focusField, focusTracker, blocks, docLayer, inline, holdTogether, calloutFolding, repeatTitleCaret(ctx), EditorView.editorAttributes.of({ class: 'cm-nv-live' })];
 }
 
 /** The lines a callout can fold away: from the end of its first line to the end of its last (only "[!kind]-" or "+"). */

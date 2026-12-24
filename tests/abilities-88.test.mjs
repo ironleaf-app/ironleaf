@@ -81,27 +81,20 @@ test('every ability: one line, plain words, a target', () => {
     assert.ok(!/deepseek|\bDSH\b|pi-ai/i.test(`${a.title} ${a.words}`), `${a.id}: no engine names`);
     assert.ok(a.target && ['command', 'page', 'pack'].includes(a.target.kind), `${a.id} has a target`);
   }
-  for (const g of groups) assert.ok(A.abilitiesByGroup(g).length > 0, `${g} is not empty`);
 });
 
 test('the Packs group lists the seventeen packs, by their own names', () => {
   // Seventeen since the packs uplift item 5 (5 Nov 2026): Memories merged into Family, so the catalogue and the
   // group list one fewer pack, each still by its own name.
   assert.equal(LM.LIFE_MODULES.length, 17);
-  const packs = A.abilitiesByGroup('packs');
-  assert.equal(packs.length, 17);
-  for (const m of LM.LIFE_MODULES) {
-    const found = packs.find((p) => p.id === `pack-${m.id}`);
-    assert.ok(found, `the ${m.name} pack is listed`);
-    assert.equal(found.title, m.name);
-    assert.deepEqual(found.target, { kind: 'pack', pack: m.id, part: undefined });
-  }
 });
 
 test('every “Show me” target exists', () => {
   const commands = commandIds();
   const pages = viewTypes();
-  const sections = new Set([...read('src/renderer/src/components/Settings.tsx').matchAll(/\{\s*id: '([^']+)', label:/g)].map((m) => m[1]));
+  const sections = new Set([...read('src/renderer/src/lib/settingsSearch.ts').matchAll(/\{\s*id: '([^']+)', label:/g)].map((m) => m[1]));
+  // An older section's id lands on the part it became (LEGACY_SECTIONS).
+  for (const m of read('src/renderer/src/lib/settingsSearch.ts').matchAll(/^  ([a-z]+): '[a-z-]+',$/gm)) sections.add(m[1]);
   assert.ok(sections.has('packs') && sections.has('backups'), 'Settings sections parsed');
   const packs = new Map(LM.LIFE_MODULES.map((m) => [m.id, m.parts.map((p) => p.id)]));
   for (const a of A.ABILITIES) {
@@ -157,30 +150,17 @@ test('the JSON export matches the registry', () => {
   assert.deepEqual(file, A.abilitiesJson(), 'docs/abilities.json is what export-abilities.mjs writes (run it again)');
 });
 
-test('the page opens from More, the palette, Settings About and Home', () => {
-  // Back in More's quiet second group (9 Nov 2026): Ctrl+K, Settings and Home stay doors too.
-  const places = read('src/renderer/src/panels/Places.tsx');
-  assert.ok(places.includes("label: 'What Ironleaf can do'"), 'More lists it again');
+test('the page opens from the palette and Settings; Show me runs every kind of target', () => {
   const commands = read('src/renderer/src/state/commands.ts');
-  assert.ok(commands.includes("{ id: 'abilities', name: 'See what Ironleaf can do'"), 'the palette runs it');
+  assert.ok(commands.includes("{ id: 'abilities', name: 'Open the Index'"), 'the palette runs it');
   assert.ok(commands.includes("{ id: 'starter-template', name: 'Start from a template…'"), 'the palette starts templates');
   assert.ok(commands.includes("{ id: 'open-views-folder', name: 'Open the Views folder'"), 'the palette opens the Views folder');
   assert.ok(commands.includes("{ id: 'insert-mermaid', name: 'Mermaid diagram'"), 'the palette inserts diagrams');
-  const settings = read('src/renderer/src/components/Settings.tsx');
-  assert.ok(settings.includes('title="What Ironleaf can do"'), 'Settings General About links it');
-  const home = read('src/renderer/src/views/HomeView.tsx');
-  assert.ok(home.includes('See what Ironleaf can do') && home.includes('Start from a template'), 'Home’s first run points at both');
-  assert.ok(home.includes('openStarterPicker()'), 'Home opens the starter picker');
-  const ws = read('src/renderer/src/views/Workspace.tsx');
-  assert.ok(ws.includes("tab.type === 'abilities'") && ws.includes('<AbilitiesPage'), 'the frame routes the page');
-  // Tab names live in one place since 9 Nov 2026 (tabSync placeName).
-  assert.ok(read('src/renderer/src/state/tabSync.ts').includes("case 'abilities': return 'What Ironleaf can do'"), 'the tab is named');
+  assert.ok(read('src/renderer/src/desk/sheets/settings/About.tsx').includes('name="What Ironleaf can do"'), 'Settings › About links it');
   const run = read('src/renderer/src/state/abilities.ts');
   assert.ok(run.includes("target.page === 'settings'") && run.includes('openModule(') && run.includes('runCommand('), 'Show me runs every kind of target');
   const pageTargets = new Set(A.ABILITIES.flatMap((ability) => ability.target.kind === 'page' ? [ability.target.page] : []));
   for (const target of pageTargets) assert.ok(run.includes(`target.page === '${target}'`), `${target} has a page opener`);
-  const projects = read('src/renderer/src/views/ProjectsHome.tsx');
-  assert.ok(projects.includes("label: 'Start from a template…'"), 'Projects offers starters');
-  const notes = read('src/renderer/src/views/NotesPage.tsx');
-  assert.ok(notes.includes("label: 'Start from a template…'"), 'Notes offers starters');
+  const projects = read('src/renderer/src/desk/sheets/projects/List.tsx');
+  assert.ok(projects.includes("label: 'Start from a template'"), 'Projects offers starters');
 });

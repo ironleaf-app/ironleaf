@@ -1,7 +1,7 @@
 // Ironleaf Clipper popup: clip articles, highlights, selections, bookmarks, read-later items and screenshots.
 // States: loading, Ironleaf closed, clipper off, pairing, and ready. Works in Chrome, Edge, and Firefox MV3.
 // Plain words throughout; nothing here reaches past the person's own PC and active tab.
-import { READ_LATER_TAG, resolveReadLaterPlace } from './format.js';
+import { resolveReadLaterPlace } from './format.js';
 
 const app = document.getElementById('app');
 const query = new URLSearchParams(location.search);
@@ -39,19 +39,17 @@ const state = {
   codeError: '',
 };
 
-function head(workspace) {
-  return (
-    `<div class="phead">` +
-    `<img class="mark" src="icons/icon-32.png" alt="Ironleaf" width="28" height="28">` +
-    `<b>Clip to Ironleaf</b>` +
-    `${workspace ? `<span class="vault">${esc(workspace)}</span>` : ''}` +
-    `</div>`
-  );
-}
+const LEAF =
+  '<svg viewBox="0 0 256 256" aria-hidden="true"><path d="M50.56 195.34L13.24 232.66L23.34 242.76L60.66 205.44Z"/>' +
+  '<path d="M42.44 213.56C50.01 126.96 8.00 42.08 99.52 24.76L174.36 10.60L159.94 86.84L72.95 173.83L82.17 183.05L169.16 96.06L245.40 81.64L231.24 156.48C213.92 248.00 129.04 205.99 42.44 213.56Z"/>' +
+  '<path d="M188.13 8.00L248.00 67.87L174.16 81.84Z"/></svg>';
 
-function queuedLine() {
+const top = (vault) => `<div class="top">${LEAF}<span>${vault ? `To ${esc(vault)}` : 'Ironleaf'}</span></div>`;
+
+function waiting() {
   if (!state.queued) return '';
-  return `<div class="queued"><span class="dot"></span><span>${state.queued} clip${state.queued === 1 ? '' : 's'} waiting for Ironleaf</span><button id="flush">Send now</button></div>`;
+  const one = state.queued === 1;
+  return `<div class="waiting"><span>${state.queued} ${one ? 'clip is' : 'clips are'} waiting for Ironleaf.</span><button type="button" class="link" id="flush">Send now</button></div>`;
 }
 
 function wireFlush() {
@@ -59,37 +57,26 @@ function wireFlush() {
   if (flush) flush.onclick = () => send({ kind: 'flush' }).then(boot);
 }
 
-function viewLoading() {
-  app.innerHTML = `${head()}<div class="center"><span class="glyph">◧</span><h2>Finding Ironleaf…</h2><p>Talking to your own PC.</p></div>${queuedLine()}`;
+/** A page with one thing to say, and one thing to press. */
+function plain(title, words, again = true) {
+  app.innerHTML =
+    `${top()}<div class="big"><h1>${title}</h1><p class="words">${words}</p>` +
+    `${again ? '<div class="go"><button type="button" class="btn" id="retry">Try again</button></div>' : ''}</div>${waiting()}`;
+  if (again) document.getElementById('retry').onclick = boot;
   wireFlush();
 }
 
-function viewClosed() {
-  app.innerHTML =
-    `${head()}<div class="center"><span class="glyph">◧</span><h2>Ironleaf is not running</h2>` +
-    `<p>Open Ironleaf and try again. Anything you clip while it is closed is kept and sent when it runs.</p>` +
-    `<div class="btnrow"><button class="btn pri" id="retry">Try again</button></div></div>${queuedLine()}`;
-  document.getElementById('retry').onclick = boot;
-  wireFlush();
-}
-
-function viewOff() {
-  app.innerHTML =
-    `${head()}<div class="center"><span class="glyph">◧</span><h2>The web clipper is off</h2>` +
-    `<p>Switch it on in Ironleaf Settings, under Quick add, then come back.</p>` +
-    `<div class="btnrow"><button class="btn pri" id="retry">Try again</button></div></div>${queuedLine()}`;
-  document.getElementById('retry').onclick = boot;
-  wireFlush();
-}
+const viewLoading = () => plain('Finding Ironleaf…', 'It is on this PC, so this takes a moment.', false);
+const viewClosed = () => plain('Ironleaf isn’t open', 'Open it and try again. Anything you clip while it is closed is kept, and goes in when it opens.');
+const viewOff = () => plain('The web clipper is off', 'Switch it on in Ironleaf: Settings, then Capture. Then come back.');
 
 function viewPair() {
   app.innerHTML =
-    `${head()}<div class="center" style="padding-top:6px"><span class="glyph">⌗</span><h2>Pair this browser</h2>` +
-    `<p>Enter the code shown in <b>Ironleaf Settings</b>, under <b>Quick add</b> and <b>Web clipper</b>. Once only.</p></div>` +
-    `<div class="frow"><input class="input code" id="code" maxlength="9" placeholder="XXXX XXXX" autocomplete="off" spellcheck="false" value="${esc(state.code)}"></div>` +
-    `${state.codeError ? `<p class="said err">${esc(state.codeError)}</p>` : ''}` +
-    `<div class="btnrow"><button class="btn pri" id="pair">Pair</button></div>` +
-    `<p class="hint">Nothing leaves your PC. The code only proves this browser is yours.</p>${queuedLine()}`;
+    `${top()}<div class="big"><h1>Pair this browser</h1>` +
+    `<p class="words">In Ironleaf, open Settings, then <b>Capture</b>, and type the pairing code from there. Once is enough.</p>` +
+    `<input class="box code" id="code" aria-label="Pairing code" maxlength="9" placeholder="XXXX XXXX" autocomplete="off" spellcheck="false" value="${esc(state.code)}">` +
+    `${state.codeError ? `<p class="said" data-tone="err" role="alert">${esc(state.codeError)}</p>` : ''}` +
+    `<div class="go"><button type="button" class="btn" id="pair">Pair</button></div></div>${waiting()}`;
   const input = document.getElementById('code');
   input.focus();
   input.oninput = () => {
@@ -116,24 +103,26 @@ async function pair(code) {
     return;
   }
   state.code = code;
-  state.codeError = res?.error || 'That code is not right. Check it in Ironleaf Settings.';
+  state.codeError = res?.error || 'That code isn’t right. Check it in Ironleaf, under Settings, then Capture.';
   viewPair();
 }
 
+/** What can be taken from a page: its name on the tab, and what pressing the button says. */
+const KINDS = {
+  article: { tab: 'Article', go: 'Clip the article', say: 'The whole page as a clean note, with its pictures.' },
+  highlight: { tab: 'Highlight', go: 'Clip the highlight', say: 'The words you picked, with a link back.' },
+  selection: { tab: 'Selection', go: 'Clip the selection', say: 'Only what is selected on the page.' },
+  bookmark: { tab: 'Bookmark', go: 'Clip the bookmark', say: 'The name, the link, what it is about and its picture.' },
+  screenshot: { tab: 'Picture', go: 'Clip the picture', say: 'A picture of the page as you see it now.' },
+};
+
 function kindTabs() {
-  const kinds = [
-    ['article', 'Article'],
-    ['highlight', 'Highlight'],
-    ['selection', 'Selection'],
-    ['bookmark', 'Bookmark'],
-    ['screenshot', 'Shot'],
-  ];
   const hasSel = !!state.page?.selection?.text?.trim();
-  return `<div class="kindtabs" role="tablist">${kinds
-    .map(
-      ([id, label]) =>
-        `<button role="tab" data-kind="${id}" class="${state.kind === id ? 'on' : ''}" ${(id === 'selection' || id === 'highlight') && !hasSel ? 'disabled title="Select text on the page first"' : ''}>${label}</button>`,
-    )
+  return `<div class="kinds" role="group" aria-label="What to clip">${Object.entries(KINDS)
+    .map(([id, { tab }]) => {
+      const off = (id === 'selection' || id === 'highlight') && !hasSel;
+      return `<button type="button" data-kind="${id}" aria-pressed="${state.kind === id}"${off ? ' disabled title="Select some words on the page first"' : ''}>${tab}</button>`;
+    })
     .join('')}</div>`;
 }
 
@@ -142,7 +131,7 @@ function placeOptions() {
   const projects = state.places?.projects ?? [];
   const def = state.places?.defaultFolder || 'Clippings';
   const rlPlace = resolveReadLaterPlace(state.places);
-  const defaultLabel = state.readLater ? `${rlPlace.path} (Read Later)` : `${def} (default)`;
+  const defaultLabel = state.readLater ? rlPlace.path : def;
   let html = `<option value=""${state.placeValue === '' ? ' selected' : ''}>${esc(defaultLabel)}</option>`;
   if (folders.length) {
     html += `<optgroup label="Folders">${folders
@@ -163,14 +152,6 @@ function placeOptions() {
   return html;
 }
 
-function kindHint() {
-  if (state.kind === 'article') return 'The whole page as a clean article, with its pictures.';
-  if (state.kind === 'highlight') return state.page?.selection?.text ? 'Saves ==highlighted text== with source link into your Highlights Library.' : 'Select text on the page first.';
-  if (state.kind === 'selection') return state.page?.selection ? 'Only what is selected on the page.' : 'Select something on the page first.';
-  if (state.kind === 'bookmark') return 'The title, link, summary and picture.';
-  return 'A picture of the visible page.';
-}
-
 function captureFormValues() {
   const placeEl = document.getElementById('place');
   const tagsEl = document.getElementById('tags');
@@ -180,61 +161,43 @@ function captureFormValues() {
   if (noteEl) state.noteValue = noteEl.value;
 }
 
-function viewReady() {
+/** The page, what to take from it, and where it goes. `on` keeps the keyboard where it was when this is drawn again. */
+function viewReady(on = '') {
   const title = state.page?.title || 'This page';
-  const selText = state.page?.selection?.text?.trim() || '';
-  const rlPlace = resolveReadLaterPlace(state.places);
-  const clipLabel =
-    state.kind === 'highlight'
-      ? 'Clip highlight'
-      : state.readLater
-        ? `Save to Read Later`
-        : state.kind === 'screenshot'
-          ? 'Clip screenshot'
-          : `Clip ${state.kind}`;
-
+  const picked = state.page?.selection?.text?.trim() || '';
+  const kind = KINDS[state.kind];
   app.innerHTML =
-    `${head(state.status?.vault)}<div class="ptitle" title="${esc(title)}">${esc(title)}</div>${kindTabs()}` +
-    `<p class="hint" style="margin:0 0 9px">${kindHint()}</p>` +
-    `${state.kind === 'highlight' && selText ? `<div class="selpreview" title="${esc(selText)}">==${esc(selText)}==</div>` : ''}` +
-    `<label class="toggle-row${state.readLater ? ' on' : ''}" for="read-later">` +
-    `<span class="toggle-copy">` +
-    `<span class="toggle-title">Read later <span class="toggle-pill">#${READ_LATER_TAG}</span></span>` +
-    `<span class="toggle-sub">Files to ${esc(rlPlace.path)} with <code>read_later: true</code></span>` +
-    `</span>` +
-    `<input class="switch" type="checkbox" id="read-later"${state.readLater ? ' checked' : ''}>` +
-    `</label>` +
-    `<div class="frow"><label class="lbl" for="place">Put it in</label><select class="select" id="place">${placeOptions()}</select></div>` +
-    `<div class="frow"><label class="lbl" for="tags">Tags</label><input class="input" id="tags" placeholder="reads, research" autocomplete="off" spellcheck="false" value="${esc(state.tagsValue)}"></div>` +
-    `<div class="frow"><label class="lbl" for="note">Note</label><textarea class="area" id="note" rows="2" placeholder="Why this matters…">${esc(state.noteValue)}</textarea></div>` +
-    `<div class="btnrow">` +
-    `<button class="btn pri" id="clip">${esc(clipLabel)}</button>` +
-    `${selText && state.kind !== 'highlight' ? `<button class="btn sec" id="clip-highlight" title="Save selected text as ==highlight== into Ironleaf Highlights Library">Clip highlight</button>` : ''}` +
-    `</div>` +
-    `${state.said ? `<p class="said ${state.said.tone}">${esc(state.said.words)}</p>` : ''}` +
-    `${queuedLine()}`;
+    `${top(state.status?.vault)}<h1 title="${esc(title)}">${esc(title)}</h1>${kindTabs()}<p class="say">${kind.say}</p>` +
+    `${state.kind === 'highlight' && picked ? `<p class="picked"><mark>${esc(picked)}</mark></p>` : ''}` +
+    `<div class="row"><label for="place">Put it in</label><select class="box" id="place">${placeOptions()}</select></div>` +
+    `<div class="row"><label for="tags">Tags</label><input class="box" id="tags" placeholder="reads, research" autocomplete="off" spellcheck="false" value="${esc(state.tagsValue)}"></div>` +
+    `<div class="row"><label for="note">Your note</label><textarea class="box" id="note" rows="2" placeholder="Why it matters">${esc(state.noteValue)}</textarea></div>` +
+    `<label class="tick" for="read-later"><input type="checkbox" id="read-later"${state.readLater ? ' checked' : ''}><b>Read it later</b>` +
+    `<small>It goes in ${esc(resolveReadLaterPlace(state.places).path)}.</small></label>` +
+    `<div class="go"><button type="button" class="btn" id="clip">${kind.go}</button>` +
+    `${picked && state.kind !== 'highlight' ? '<button type="button" class="link" id="clip-highlight">Clip the highlight</button>' : ''}</div>` +
+    `<div aria-live="polite">${state.said ? `<p class="said" data-tone="${state.said.tone}">${esc(state.said.words)}</p>` : ''}</div>${waiting()}`;
 
-  app.querySelectorAll('[data-kind]').forEach((b) => {
+  for (const b of app.querySelectorAll('[data-kind]')) {
     b.onclick = () => {
       captureFormValues();
       state.kind = b.dataset.kind;
       state.said = null;
-      viewReady();
-    };
-  });
-  const rlInput = document.getElementById('read-later');
-  if (rlInput) {
-    rlInput.onchange = () => {
-      captureFormValues();
-      state.readLater = rlInput.checked;
-      state.said = null;
-      viewReady();
+      viewReady(`[data-kind="${b.dataset.kind}"]`);
     };
   }
+  const later = document.getElementById('read-later');
+  later.onchange = () => {
+    captureFormValues();
+    state.readLater = later.checked;
+    state.said = null;
+    viewReady('#read-later');
+  };
   document.getElementById('clip').onclick = () => clip(state.kind);
-  const hlBtn = document.getElementById('clip-highlight');
-  if (hlBtn) hlBtn.onclick = () => clip('highlight');
+  const highlight = document.getElementById('clip-highlight');
+  if (highlight) highlight.onclick = () => clip('highlight');
   wireFlush();
+  if (on) app.querySelector(on)?.focus();
 }
 
 async function clip(overrideKind = state.kind) {
@@ -247,11 +210,7 @@ async function clip(overrideKind = state.kind) {
   if (btn) btn.disabled = true;
   if (hlBtn) hlBtn.disabled = true;
   state.said = { tone: '', words: 'Clipping…' };
-  const said = document.querySelector('.said');
-  if (said) {
-    said.className = 'said';
-    said.textContent = 'Clipping…';
-  }
+  app.querySelector('[aria-live]').innerHTML = '<p class="said">Clipping…</p>';
   let place = null;
   if (placeRaw.startsWith('folder:')) place = { kind: 'folder', path: placeRaw.slice(7) };
   else if (placeRaw.startsWith('project:')) place = { kind: 'project', path: placeRaw.slice(8) };
@@ -272,7 +231,7 @@ async function clip(overrideKind = state.kind) {
       words: `${res.done.words}${res.flushed ? ` ${res.flushed} waiting clip${res.flushed === 1 ? '' : 's'} sent too.` : ''}`,
     };
   } else if (res?.queued) {
-    state.said = { tone: 'warn', words: 'Kept. It will send when Ironleaf runs.' };
+    state.said = { tone: 'warn', words: 'Kept. It goes in when Ironleaf opens.' };
     state.queued = res.waiting;
   } else {
     state.said = { tone: 'err', words: res?.error || 'The clip could not be saved. Try again.' };
@@ -332,15 +291,15 @@ function demo() {
     viewClosed();
     return;
   }
-  state.status = { vault: 'Harbour Lane' };
+  state.status = { vault: 'Saltbush Roasters' };
   state.places = {
     defaultFolder: 'Clippings',
-    folders: ['Clippings', 'Reading List', 'Inbox', 'Notes/Reading', 'Projects/Store Upgrade'],
-    projects: [{ path: 'Projects/Store Upgrade/Store Upgrade.md', name: 'Store Upgrade' }],
+    folders: ['Clippings', 'Reading List', 'Inbox', 'Notes/Reading', 'Projects/Winter blend launch'],
+    projects: [{ path: 'Projects/Winter blend launch.md', name: 'Winter blend launch' }],
   };
   state.page = {
-    title: 'Harbour tunnel decision due before Christmas',
-    selection: which === 'highlight' ? { text: 'Plain Markdown files outlive every proprietary workspace.', html: '' } : null,
+    title: 'How a slower first crack changes the cup',
+    selection: which === 'highlight' ? { text: 'Stretch the middle of the roast and the sugars have time to catch up.', html: '' } : null,
   };
   state.kind = which === 'highlight' ? 'highlight' : 'article';
   state.readLater = which === 'readlater';

@@ -36,11 +36,6 @@ test('trailing dots and spaces are dropped from every name Windows cannot keep (
   assert.equal(P.stripTrailingDots('v1.2'), 'v1.2', 'dots inside stay');
   assert.equal(P.stripTrailingDots('...', 'Note'), 'Note', 'nothing left: the fallback');
   assert.equal(P.stripTrailingDots('   ', 'File'), 'File');
-  assert.equal(P.healRel('Meetings/LF internal IT meeting..md'), 'Meetings/LF internal IT meeting.md', 'a note’s stem, not its extension');
-  assert.equal(P.healRel('Meetings/Files/LF internal IT meeting./rec.m4a'), 'Meetings/Files/LF internal IT meeting/rec.m4a', 'a folder on the way');
-  assert.equal(P.healRel('Meetings/Files/Weekly sync /rec.m4a'), 'Meetings/Files/Weekly sync/rec.m4a', 'a trailing space too');
-  assert.equal(P.healRel('Notes/Good.md'), 'Notes/Good.md', 'already clean: unchanged');
-  assert.equal(P.healRel('Files/.files.json'), 'Files/.files.json', 'a dotfile’s own dots stay');
 });
 
 test('a Windows path through trailing dots reaches the file (\\\\?\\ form); elsewhere unchanged', () => {

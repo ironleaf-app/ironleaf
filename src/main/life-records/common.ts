@@ -5,7 +5,7 @@
 // this file.
 
 import path from 'node:path';
-import { propValue, readDay, tableWithCell, tableWithoutRow, tableWithRow, type PropSpec, type TableSpec } from '../../shared/personal-records';
+import { propValue, readDay, tableWithCell, tableWithoutRow, type PropSpec, type TableSpec } from '../../shared/personal-records';
 import { setNoteProp } from '../../shared/views';
 import type { VaultIndex } from '../indexer';
 import type { ToolCtx, WorkModules } from '../work-modules';
@@ -63,20 +63,9 @@ export async function setProp(w: WorkModules, rel: string, p: PropSpec, raw: unk
   await w.change(rel, (text) => setNoteProp(text, p.key, value));
 }
 
-/** Several properties at once (already checked), in one write. */
-export async function setProps(w: WorkModules, rel: string, values: Record<string, string | number | string[] | null>): Promise<void> {
-  await w.change(rel, (text) => Object.entries(values).reduce((t, [k, v]) => setNoteProp(t, k, v), text));
-}
-
-export async function setCell(w: WorkModules, rel: string, spec: TableSpec, row: number, shown: string | null, field: string, words: string): Promise<void> {
-  await w.change(rel, (text) => tableWithCell(text, spec, row, shown, field, words));
-}
 /** Several cells of one row, in one write (each checked by the caller). */
 export async function setCells(w: WorkModules, rel: string, spec: TableSpec, row: number, shown: string | null, values: Record<string, string>): Promise<void> {
   await w.change(rel, (text) => Object.entries(values).reduce((t, [k, v], i) => tableWithCell(t, spec, row, i === 0 ? shown : null, k, v), text));
-}
-export async function addRow(w: WorkModules, rel: string, spec: TableSpec, values: Record<string, string>): Promise<void> {
-  await w.change(rel, (text) => tableWithRow(text, spec, values));
 }
 export async function removeRow(w: WorkModules, rel: string, spec: TableSpec, row: number, shown: string | null): Promise<string> {
   let gone = '';

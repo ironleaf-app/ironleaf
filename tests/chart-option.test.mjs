@@ -73,8 +73,3 @@ test('reduced motion draws still, and the chart reads to a screen reader', () =>
   assert.equal(O.chartOption({ type: 'bar' }, months.slice(0, 2), theme, { motion: true }).animation, true);
   assert.equal(O.chartOption({ type: 'bar' }, months.slice(0, 2), theme, { motion: true }).aria.enabled, true);
 });
-
-test('one palette for every pie: the accent first, then steady companions', () => {
-  assert.deepEqual(O.chartPalette('#f2785a').slice(0, 3), ['#f2785a', '#2f6fed', '#0f9e94']);
-  assert.ok(O.chartPalette('#f2785a').length >= 8, 'enough slices for a full chart');
-});

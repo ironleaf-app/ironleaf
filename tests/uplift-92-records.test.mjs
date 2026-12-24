@@ -43,7 +43,7 @@ test('imports, people, links and logs find before they make (F10, F62, F65, F77)
   assert.ok(csv.includes("label: collide.length === 1 ? 'Update it' : 'Update them'"), 'collisions update or keep both (F10)');
   assert.ok(csv.includes('notes.write(at, importedNoteText(n))'), 'updates write the rows in (F10)');
   assert.ok(csv.includes('reuse ?? (await window.nv.files.create'), 'the folder’s view is reused (F10)');
-  assert.ok(read('src/renderer/src/state/peek.ts').includes('already has a page'), 'a person’s page found first (F62)');
+  assert.ok(read('src/renderer/src/state/openRef.ts').includes('already has a page'), 'a person’s page found first (F62)');
   const actions = read('src/renderer/src/state/actions.ts');
   assert.ok(actions.includes('n.title.toLowerCase() === name.toLowerCase()'), 'links near-match before creating (F65)');
   assert.ok(actions.includes("names ${plural(near.length, 'note')}. Which one?"), 'several matches pick (F65; one plural rule, 10.0)');
@@ -61,26 +61,13 @@ test('copies and clashes say so before they happen (F78, F139)', () => {
   assert.ok(dialog.includes('Open it'), 'with Open it (F139)');
 });
 
-test('stable identity from list to write, never first-match (F35, F36, F37)', () => {
-  const inbox = read('src/renderer/src/views/InboxPage.tsx');
+test('stable identity from list to write, never first-match (F35)', () => {
+  const inbox = read('src/renderer/src/desk/sheets/inbox/data.ts');
   assert.ok(inbox.includes('lines[item.from]?.includes(first)'), 'its place when still true (F35)');
   assert.ok(inbox.includes('l.trim() === first.trim()'), 'else its exact line (F35)');
   assert.ok(inbox.includes('x.from === at'), 'refound by place (F35)');
-  const person = read('src/renderer/src/views/PersonPage.tsx');
-  assert.ok(person.includes('whole(lines[item.line])'), 'its place with its whole title (F36)');
-  assert.ok(person.includes('findIndex(whole)'), 'else the whole title found (F36)');
-  assert.ok(person.includes('String.fromCharCode(8212)'), 'tails allowed, prefixes never (F36)');
-  assert.ok(read('src/renderer/src/views/MeetingActions.tsx').includes(':${a.line}:'), 'row keys carry lines (F37)');
 });
 
 test('joins prefer paths and owners never stack (F40, F49, F113)', () => {
-  const notes = read('src/renderer/src/views/NotesPage.tsx');
-  assert.ok(notes.includes('resolveNote(ref, n.path)'), 'project chips resolve by path first (F40)');
-  const vendors = read('src/renderer/src/views/modules/work/VendorsPage.tsx');
-  assert.equal((vendors.match(/sameRecord\(v\.path \|\| null, v\.name, x\.vendorPath, x\.vendor\)/g) ?? []).length, 2, 'both joins prefer paths (F49)');
-  // t249's one view moved the owner writer out of Tasks into the shared setTaskWho (REPORT-t249 item 3):
-  // the row writes through it, and it rebuilds one tail (unit-pinned in vault-editable2).
-  const tasks = read('src/renderer/src/views/TasksView.tsx');
-  assert.ok(tasks.includes('setTaskWho'), 'the owner writes through the shared function (F113)');
   assert.ok(read('src/shared/tasks.ts').includes('`${title} — ${segments}`'), 'one tail rebuilt, owners never stack (F113)');
 });

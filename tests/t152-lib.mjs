@@ -497,7 +497,7 @@ export async function openRoom(h, name) {
     await sleep(700);
     return 'SIDEBAR';
   }
-  const label = name === 'Graph' ? 'Open the graph' : name === 'Templates' ? 'Open the Templates page' : name;
+  const label = name === 'Graph' ? 'Open the graph' : name === 'Templates' ? 'Open Templates' : name;
   await ctrlK(h);
   if (!(await waitFor(h, `!!document.querySelector('.picker input')`, 4000))) return 'NOPALETTE';
   await h.browser.send('Input.insertText', { text: label === name ? name : name });

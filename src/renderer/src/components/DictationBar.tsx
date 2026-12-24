@@ -1,300 +1,105 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Floating dictation bar at the foot of the window (and inside Quick Capture):
-// shows live voice waveform, elapsed time, live words heard, Pause, Done, Cancel,
-// network-drop Retry, and an optional post-dictation Tidy step (note / letter / list)
-// with Original vs Tidied comparison and Keep / Discard.
+// Dictation over the desk: a strip that shows it is listening and the last words heard, then offers to tidy what was
+// said. Also the key held down to talk. Quick Capture draws its own (capture/Dictation.tsx).
 
 import { useEffect, useRef, useState } from 'react';
 import { TIDY_MODES } from '../../../shared/dictate';
-import { clockWords } from '../../../shared/recorder';
-import {
-  activeDictationTarget,
-  cancelDictation,
-  dictate,
-  dictationElapsedMs,
-  dictationLevelsNow,
-  discardTidyDictation,
-  dismissDictation,
-  finishDictation,
-  isDictating,
-  keepTidyDictation,
-  pauseDictation,
-  resumeDictation,
-  retryDictation,
-  runTidyDictation,
-  useDictation,
-} from '../lib/dictation';
 import { isPrivatePath } from '../../../shared/private';
+import { clockWords } from '../../../shared/recorder';
+import { Btn, Tool } from '../desk/kit/parts';
+import { Level } from '../desk/sheets/meeting/Live';
+import { activeDictationTarget, cancelDictation, dictate, dictationElapsedMs, dictationLevelsNow, discardTidyDictation, dismissDictation, finishDictation, isDictating, keepTidyDictation, pauseDictation, resumeDictation, retryDictation, runTidyDictation, useDictation } from '../lib/dictation';
+import { isEnterKey } from '../lib/enterKey';
+import { useWorkspace } from '../state/layout';
 import { getState, prefs } from '../state/store';
 import { activeTab } from '../state/workspace';
-import { useWorkspace } from '../state/layout';
-import { isEnterKey } from '../lib/enterKey';
-import { Icon } from './Icon';
-import '../styles/dictation.css';
 
-const BAR_COUNT = 28;
-
-/** Live voice wave that truly follows the microphone signal (static meter under prefers-reduced-motion). */
-function LiveWave({ paused, active }: { paused: boolean; active: boolean }) {
-  const refs = useRef<(HTMLSpanElement | null)[]>([]);
-  useEffect(() => {
-    if (!active || paused) {
-      for (const el of refs.current) if (el) el.style.setProperty('--dv-h', '0.14');
-      return;
-    }
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    let raf = 0;
-    const tick = () => {
-      const levels = dictationLevelsNow();
-      const offset = Math.max(0, levels.length - BAR_COUNT);
-      if (reduced) {
-        const latest = levels[levels.length - 1] ?? 0;
-        const h = Math.max(0.14, Math.min(1, latest));
-        for (const el of refs.current) if (el) el.style.setProperty('--dv-h', String(h));
-      } else {
-        for (let i = 0; i < BAR_COUNT; i++) {
-          const el = refs.current[i];
-          if (!el) continue;
-          const v = levels[offset + i] ?? 0;
-          const h = Math.max(0.14, Math.min(1, v));
-          el.style.setProperty('--dv-h', String(h));
-        }
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [active, paused]);
-
-  return (
-    <span className="dv-wave" aria-hidden="true">
-      {Array.from({ length: BAR_COUNT }, (_, i) => (
-        <span
-          key={i}
-          className="dv-wave-bar"
-          ref={(el) => {
-            refs.current[i] = el;
-          }}
-        />
-      ))}
-    </span>
-  );
-}
-
-const PHASE_LABEL: Record<string, string> = {
-  starting: 'Opening microphone…',
-  listening: 'Listening',
-  hearing: 'Hearing',
-  writing: 'Writing…',
-  paused: 'Paused',
-  error: 'Line dropped',
-};
-
-/** The last few words heard: enough to see it is listening, on one line. */
-const lastWords = (text: string): string => {
-  const words = text.trim().split(/\s+/);
-  let out = '';
-  while (words.length) {
-    const next = `${words.at(-1)}${out ? ` ${out}` : ''}`;
-    if (next.length > 34) break;
-    out = next;
-    words.pop();
-  }
-  return out;
-};
-
-export function DictationBar({ compact = false }: { compact?: boolean }) {
+/** What is being dictated, with its keys (Enter finishes, Escape calls it off) and its clock. Going to another page puts
+ *  the offer to tidy away. */
+export function useDictationStrip(page: string) {
   const s = useDictation();
-  const ws = useWorkspace();
-  const tabKey = compact ? 'capture' : (activeTab(ws)?.id ?? '');
-  const doneTabRef = useRef<string | null>(null);
-  const [, setTick] = useState(0);
-
-  // Auto-dismiss post-dictation Tidy bar when the person switches to a different note/page.
+  const doneOn = useRef<string | null>(null);
+  const [, tick] = useState(0);
   useEffect(() => {
-    if (s.active || s.phase !== 'done') {
-      doneTabRef.current = null;
-      return;
-    }
-    if (doneTabRef.current === null) {
-      doneTabRef.current = tabKey;
-      return;
-    }
-    if (doneTabRef.current !== tabKey) {
-      dismissDictation();
-    }
-  }, [tabKey, s.active, s.phase]);
-
-  // Tick elapsed clock while active and not paused.
+    if (s.active || s.phase !== 'done') doneOn.current = null;
+    else if (doneOn.current === null) doneOn.current = page;
+    else if (doneOn.current !== page) dismissDictation();
+  }, [page, s.active, s.phase]);
   useEffect(() => {
     if (!s.active || s.phase === 'paused') return;
-    const t = window.setInterval(() => setTick((n) => n + 1), 400);
+    const t = window.setInterval(() => tick((n) => n + 1), 400);
     return () => window.clearInterval(t);
   }, [s.active, s.phase]);
-
-  // Keyboard while dictating: Escape cancels, Enter finishes (IME-safe).
   useEffect(() => {
     if (!s.active && s.phase !== 'done' && s.phase !== 'error') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (s.active) cancelDictation();
-        else if (s.tidy.status !== 'idle') discardTidyDictation();
-        else dismissDictation();
-        return;
-      }
-      if (s.active && isEnterKey(e) && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        finishDictation();
-      }
+      const plainEnter = s.active && isEnterKey(e) && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (e.key !== 'Escape' && !plainEnter) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (plainEnter) finishDictation();
+      else if (s.active) cancelDictation();
+      else if (s.tidy.status !== 'idle') discardTidyDictation();
+      else dismissDictation();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [s.active, s.phase, s.tidy.status]);
+  return s;
+}
 
+const SAYS: Record<string, string> = { starting: 'Opening the microphone', listening: 'Listening', hearing: 'Hearing you', writing: 'Writing it down', paused: 'Paused' };
+/** The end of what was heard, by whole words. */
+const lastWords = (text: string): string => text.trim().split(/\s+/).reduceRight((out, w) => (out.length + w.length > 40 ? out.padEnd(41) : `${w} ${out}`), '').trim();
+const keepFocus = (e: React.MouseEvent) => e.preventDefault();
+
+export function DictationBar() {
+  const s = useDictationStrip(activeTab(useWorkspace())?.id ?? '');
   if (s.phase === 'idle') return null;
-
-  const elapsed = dictationElapsedMs(s);
-  const paused = s.phase === 'paused';
-
-  // Post-dictation Tidy step (only when the person presses a mode, beside the original with Keep & Discard).
-  if (!s.active && s.phase === 'done') {
-    const t = s.tidy;
+  if (s.active) {
+    const paused = s.phase === 'paused';
     return (
-      <div className={`dv-dock${compact ? ' is-compact' : ''}`} role="region" aria-label="Tidy dictation">
-        {t.status === 'ready' && (
-          <div className="dv-tidy-sheet" role="group" aria-label="Compare original and tidied text">
-            <div className="dv-tidy-cols">
-              <div className="dv-tidy-col">
-                <span className="dv-tidy-head">Original</span>
-                <p className="dv-tidy-text is-orig">{t.original}</p>
-              </div>
-              <div className="dv-tidy-col is-new">
-                <span className="dv-tidy-head is-accent">
-                  <Icon name="sparkle" size={12} />
-                  {TIDY_MODES.find((m) => m.id === t.mode)?.label ?? 'Tidied'}
-                </span>
-                <p className="dv-tidy-text">{t.result}</p>
-              </div>
-            </div>
-            <div className="dv-tidy-foot">
-              <button type="button" className="button small" onClick={discardTidyDictation}>
-                Discard
-              </button>
-              <button type="button" className="button small primary" onClick={keepTidyDictation}>
-                <Icon name="check" size={13} /> Keep tidied
-              </button>
-            </div>
-          </div>
-        )}
-        <div className="dv-bar is-done">
-          <span className="dv-done-mark" aria-hidden="true">
-            <Icon name="check" size={14} />
-          </span>
-          <span className="dv-done-label">
-            {t.status === 'working'
-              ? 'Tidying what you dictated…'
-              : t.status === 'error'
-                ? t.error
-                : 'Dictated. Tidy as:'}
-          </span>
-          <span className="dv-tidy-modes" role="group" aria-label="Tidy options">
-            {TIDY_MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className={`button small${t.mode === m.id && t.status !== 'idle' ? ' primary' : ''}`}
-                disabled={t.status === 'working'}
-                title={m.hint}
-                onClick={() => void runTidyDictation(m.id)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </span>
-          <button type="button" className="icon-button dv-close" aria-label="Dismiss" title="Dismiss (Esc)" onClick={dismissDictation}>
-            <Icon name="close" size={13} />
-          </button>
-        </div>
+      <div className="pp-float" role="region" aria-label="Dictation" onMouseDown={keepFocus}>
+        <Level paused={paused} read={dictationLevelsNow} />
+        <p aria-live="polite">{s.error || (s.preview ? lastWords(s.preview) : (SAYS[s.phase] ?? SAYS.listening))}</p>
+        <span>{clockWords(dictationElapsedMs(s))}</span>
+        <Btn kind="quiet" onClick={paused ? resumeDictation : pauseDictation}>{paused ? 'Go on' : 'Pause'}</Btn>
+        <Btn kind="quiet" title="Escape" onClick={cancelDictation}>Call it off</Btn>
+        <Btn kind="main" title="Enter" onClick={finishDictation}>Done</Btn>
       </div>
     );
   }
-
+  if (s.phase !== 'done')
+    return (
+      <div className="pp-float" role="alert">
+        <p>{s.error || 'Some of it couldn’t be written down. The sound is kept.'}</p>
+        {s.failedCount > 0 && <Btn onClick={retryDictation}>Try again</Btn>}
+        <Tool icon="close" name="Put this away" onClick={dismissDictation} />
+      </div>
+    );
+  const t = s.tidy;
+  if (t.status === 'ready')
+    return (
+      <div className="pp-float" data-tidy role="region" aria-label="What you said, tidied">
+        <div className="pp-tidy">
+          <div><small>As you said it</small><p>{t.original}</p></div>
+          <div><small>Tidied</small><p className="d-pencil">{t.result}</p></div>
+        </div>
+        <div className="d-slip-acts">
+          <Btn kind="quiet" onClick={discardTidyDictation}>Leave it as I said it</Btn>
+          <Btn kind="main" onClick={keepTidyDictation}>Keep the tidy one</Btn>
+        </div>
+      </div>
+    );
   return (
-    <div className={`dv-dock${compact ? ' is-compact' : ''}`} role="region" aria-label="Dictation">
-      {(s.error || s.failedCount > 0) && (
-        <div className="dv-alert" role="alert">
-          <Icon name="warning" size={13} />
-          <span className="dv-alert-words">
-            {s.error || 'Some speech could not be written down. The sound is kept.'}
-          </span>
-          {s.failedCount > 0 && (
-            <button type="button" className="button small" onClick={retryDictation}>
-              <Icon name="refresh" size={12} /> Try again
-            </button>
-          )}
-          {!s.active && (
-            <button type="button" className="icon-button dv-close" aria-label="Dismiss" onClick={dismissDictation}>
-              <Icon name="close" size={12} />
-            </button>
-          )}
-        </div>
-      )}
-      {s.active && (
-        <div className={`dv-bar${paused ? ' is-paused' : ''}${s.phase === 'hearing' ? ' is-hearing' : ''}`}>
-          <span className="dv-live-dot" aria-hidden="true" />
-          <LiveWave paused={paused} active={s.active} />
-          <span className="dv-time" aria-label="Elapsed dictation time">
-            {clockWords(elapsed)}
-          </span>
-          <span className="dv-heard" aria-live="polite">
-            {s.preview ? (
-              <span className="dv-heard-text">{lastWords(s.preview)}</span>
-            ) : (
-              <span className="dv-heard-phase">{PHASE_LABEL[s.phase] ?? 'Listening'}</span>
-            )}
-          </span>
-          <span className="dv-acts">
-            <button
-              type="button"
-              className="button small"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={paused ? resumeDictation : pauseDictation}
-              title={paused ? 'Resume dictation' : 'Pause dictation'}
-            >
-              <Icon name={paused ? 'play' : 'pause'} size={12} />
-              {paused ? 'Resume' : 'Pause'}
-            </button>
-            <button
-              type="button"
-              className="button small"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={cancelDictation}
-              title="Cancel dictation (Esc)"
-            >
-              Cancel
-              {!compact && <kbd className="dv-kbd">Esc</kbd>}
-            </button>
-            <button
-              type="button"
-              className="button small primary"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={finishDictation}
-              title="Finish dictation (Enter)"
-            >
-              <Icon name="check" size={12} /> Done
-              {!compact && <kbd className="dv-kbd is-on-primary">↵</kbd>}
-            </button>
-          </span>
-        </div>
-      )}
+    <div className="pp-float" role="region" aria-label="Tidy what you said">
+      <p>{t.status === 'working' ? 'Tidying what you said.' : t.status === 'error' ? t.error : 'Written down. Tidy it as'}</p>
+      {t.status !== 'working' && TIDY_MODES.map((m) => <Btn key={m.id} kind="quiet" title={m.hint} onClick={() => void runTidyDictation(m.id)}>{m.label}</Btn>)}
+      <Tool icon="close" name="Put this away" onClick={dismissDictation} />
     </div>
   );
 }
 
-/** Matches the configured push-to-talk key (AltRight, ControlRight, F8, Alt+Space). */
 function matchesPushToTalk(e: KeyboardEvent, key: string): boolean {
   if (!key) return false;
   if (key === 'Alt+Space') return e.code === 'Space' && e.altKey && !e.ctrlKey && !e.metaKey;

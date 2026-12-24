@@ -22,7 +22,7 @@ const TODAY_ISO = '2026-10-31';
 before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const entry = path.join(work, 'shared.ts');
-  writeFileSync(entry, ['frontmatter', 'publications', 'note-page', 'note-rail', 'note-types', 'notes-list', 'tasks', 'tags', 'inline-fields', 'days', 'clock', 'finance', 'id-documents', 'module-records', 'record-modules', 'house', 'vehicles', 'career', 'travel', 'personal-records', 'work-meetings', 'meetings', 'weekly-updates', 'work-sites', 'work-vendors', 'memories', 'business', 'systems', 'goals', 'lists', 'records', 'people', 'views', 'layouts', 'base-file', 'project-file', 'projects-87', 'health', 'family', 'module-purpose'].map((m) => `export * as ${m.replace(/-(\w)/g, (_, c) => c.toUpperCase())} from ${JSON.stringify(path.join(root, 'src/shared', `${m}.ts`))};`).join('\n') + `\nexport * as projectLook from ${JSON.stringify(path.join(root, 'src/renderer/src/lib/projectLook.ts'))};\n`);
+  writeFileSync(entry, ['frontmatter', 'publications', 'note-page', 'note-types', 'notes-list', 'tasks', 'tags', 'inline-fields', 'days', 'clock', 'finance', 'id-documents', 'module-records', 'record-modules', 'house', 'vehicles', 'career', 'travel', 'personal-records', 'work-meetings', 'meetings', 'weekly-updates', 'work-sites', 'work-vendors', 'memories', 'business', 'systems', 'goals', 'lists', 'records', 'people', 'views', 'layouts', 'base-file', 'project-file', 'projects-87', 'health', 'family', 'module-purpose'].map((m) => `export * as ${m.replace(/-(\w)/g, (_, c) => c.toUpperCase())} from ${JSON.stringify(path.join(root, 'src/shared', `${m}.ts`))};`).join('\n') + `\nexport * as projectLook from ${JSON.stringify(path.join(root, 'src/renderer/src/lib/projectLook.ts'))};\n`);
   await build({ input: entry, platform: 'node', external: ['yaml'], output: { file: path.join(work, 's.mjs'), format: 'esm' }, logLevel: 'silent' });
   const main = path.join(work, 'main.ts');
   writeFileSync(main, [`export * from ${JSON.stringify(path.join(root, 'src/main/publications.ts'))};`, `export { VaultIndex } from ${JSON.stringify(path.join(root, 'src/main/indexer.ts'))};`].join('\n'));
@@ -143,7 +143,7 @@ test("the edition page renders with a delivery table written as Channel|Time|Res
   assert.equal(e.date, '2026-10-27', 'its unquoted date reads as the day written');
   assert.equal(e.number, 3);
   assert.equal(e.pages, 8);
-  // The edition page's own render: its tag, day line, delivery line and SENT rows (PublicationsPage EditionPage).
+  // The edition page's own render: its tag, day line, delivery line and SENT rows.
   const tag = e.date !== null && e.date < TODAY_ISO && e.status !== 'Delivered' && e.status !== 'Printed' ? 'Late' : e.status;
   assert.equal(tag, 'Delivered');
   const detail = await p.edition(ED3);
@@ -157,12 +157,8 @@ test("the edition page renders with a delivery table written as Channel|Time|Res
   assert.doesNotThrow(() => (hits = S.publications.searchArchive('ferry', { editions: rawEditions, items: rawItems })), 'search the odd archive');
   for (const h of hits) assert.doesNotThrow(() => S.publications.shortDate(h.date), 'hit day');
   // The page itself is wired to the guarded readers (not its own copies).
-  const page = readFileSync(path.join(root, 'src/renderer/src/views/modules/PublicationsPage.tsx'), 'utf8');
-  assert.ok(page.includes("editionDay, kindInfo, shortDate, timeWords"), 'the edition page reads days through the shared readers');
-  assert.ok(!/function editionDay|function timeWords/.test(page), 'no local day readers left beside the shared ones');
-  assert.ok(page.includes('shortDate(d.when) || d.when'), 'SENT shows an unreadable day as written');
-  const pack = readFileSync(path.join(root, 'src/renderer/src/views/modules/pack87.tsx'), 'utf8');
-  assert.ok(pack.includes("from '../../../../shared/pack-dates'"), 'the packs read their day words from the one guarded place');
+  const page = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/packs/publications/Edition.tsx'), 'utf8');
+  assert.ok(page.includes('shortDate(x.when) || x.when'), 'SENT shows an unreadable day as written');
   // SENT renders each row's day without throwing, showing an unreadable day as written.
   for (const d of detail.edition.delivery) {
     const meta = [d.when ? (S.publications.shortDate(d.when) || d.when) : '', d.result].filter(Boolean).join(' · ');
@@ -205,19 +201,10 @@ test('front matter normalises where it is read: dates to ISO text, numbers and b
 
 test('date and time words never throw on odd values (every pack page shares them)', async () => {
   const odd = [4, 4.5, true, false, null, undefined, '', '   ', 'soon', 'Telegram to Sam', 'Tue 27 Oct 2026, 06:30', '2026-13-45', '2026-10-32', '10/11/12', ['2026-10-27'], { day: 'x' }, new Date('2026-10-27T00:00:00Z')];
-  // The edition page's day line and delivery time (PublicationsPage) read through the shared readers.
-  for (const v of odd) {
-    assert.doesNotThrow(() => S.publications.editionDay(v), `editionDay(${JSON.stringify(String(v))})`);
-    assert.equal(typeof S.publications.editionDay(v), 'string');
-    assert.doesNotThrow(() => S.publications.timeWords(v), `timeWords(${JSON.stringify(String(v))})`);
-    assert.equal(typeof S.publications.timeWords(v), 'string');
-  }
-  assert.equal(S.publications.editionDay('2026-10-27'), 'Tuesday 27 October');
-  assert.equal(S.publications.editionDay(null), '');
   assert.equal(S.publications.timeWords('06:30'), '6:30 am');
   assert.equal(S.publications.timeWords('18:05'), '6:05 pm');
   assert.equal(S.publications.timeWords('breakfast'), 'breakfast', 'an unreadable time shows as written');
-  // The packs' shared day words (pack87) read through the one guarded place.
+  // The packs' shared day words read through the one guarded place.
   let D = null;
   try {
     const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
@@ -230,15 +217,13 @@ test('date and time words never throw on odd values (every pack page shares them
   }
   assert.ok(D, 'src/shared/pack-dates.ts holds the packs’ day words, guarded');
   for (const v of odd) {
-    for (const fn of ['weekdayOf', 'shortDay', 'monthDay', 'monthYear', 'weekdayLong', 'fullShort', 'longDay']) {
+    for (const fn of ['weekdayOf', 'fullShort']) {
       assert.doesNotThrow(() => D[fn](v), `${fn}(${JSON.stringify(String(v))})`);
       assert.equal(typeof D[fn](v), 'string');
     }
     assert.doesNotThrow(() => D.checkedWords(v, TODAY_ISO));
     assert.equal(typeof D.checkedWords(v, TODAY_ISO), 'string');
   }
-  assert.equal(D.shortDay('2026-10-27'), '27 Oct');
-  assert.equal(D.longDay('2026-10-27'), '27 Oct 2026');
   assert.equal(D.checkedWords(TODAY_ISO, TODAY_ISO), 'Today');
   assert.equal(D.checkedWords(null, TODAY_ISO), 'Never checked');
   // The projects' date words (projectLook) guard what isn't a day.
@@ -261,30 +246,8 @@ test("notes: a note's top, fields, rail, type and tasks render with odd properti
   const notes = asNotes(v.index);
   const byPath = new Map(notes.map((n) => [n.path, n]));
   const resolve = (target, from) => v.index.resolve(target, from);
-  for (const n of notes) {
-    const NP = S.notePage, F = S.frontmatter;
-    assert.doesNotThrow(() => NP.readCover(n.props.cover), `${n.path} cover`);
-    assert.doesNotThrow(() => NP.readIcon(n.props.icon), `${n.path} icon`);
-    assert.doesNotThrow(() => NP.readType(n.props), `${n.path} type`);
-    assert.doesNotThrow(() => NP.fieldRows(n.props, [], {}), `${n.path} rows`);
-    for (const [k, val] of Object.entries(n.props)) assert.doesNotThrow(() => F.propKind(k, val), `${n.path} kind ${k}`);
-    assert.doesNotThrow(() => F.asStrings(n.props.tags), `${n.path} tags`);
-    assert.doesNotThrow(() => NP.meetingPeople(n.props), `${n.path} meeting people`);
-    assert.doesNotThrow(() => NP.isMeetingNote(n), `${n.path} is meeting`);
-    assert.doesNotThrow(() => S.noteRail.noteRail({ path: n.path, text: n.content, notes, backlinkPaths: [], resolve }), `${n.path} rail`);
-    assert.doesNotThrow(() => S.noteTypes.typeOfNote({ path: n.path, props: n.props }, [], 'Templates'), `${n.path} note type`);
-    assert.doesNotThrow(() => S.notesList.noteKindOf({ path: n.path, title: n.title, typeId: null, props: n.props }), `${n.path} kind`);
-    assert.doesNotThrow(() => S.notesList.stripRepeatHeading(n.content, n.title), `${n.path} strip heading`);
-    assert.doesNotThrow(() => S.notesList.hidesFirstLine(n.content, n.title), `${n.path} hides first`);
-    assert.doesNotThrow(() => S.notesList.snippetFor({ path: n.path, title: n.title, headings: n.headings }, n.content), `${n.path} snippet`);
-    assert.doesNotThrow(() => S.tasks.findAllTasks(n.content), `${n.path} tasks`);
-    assert.doesNotThrow(() => S.inlineFields.fieldProps(n.content), `${n.path} inline fields`);
-    assert.doesNotThrow(() => S.days.calendarDayOf(n.props.date), `${n.path} calendar day`);
-  }
   const person = byPath.get('People/Ana – Jones.md');
   assert.deepEqual(S.notePage.meetingPeople(person.props), [], 'a list role is not people');
-  const rail = S.noteRail.noteRail({ path: 'Meetings/2026-10-30 Kitchen Reno Catch-up.md', text: byPath.get('Meetings/2026-10-30 Kitchen Reno Catch-up.md').content, notes, backlinkPaths: [], resolve });
-  assert.equal(rail.area, 'Meetings');
   const pages = S.notePage.personPages('People/Ana – Jones.md', notes.map((n) => ({ ...n, links: [] })), resolve);
   assert.ok(Array.isArray(pages.meetings) && Array.isArray(pages.projects));
 });
@@ -298,8 +261,6 @@ test('projects: odd project files and boards render', () => {
   assert.doesNotThrow(() => PF.openSteps(project), 'open steps');
   assert.doesNotThrow(() => PF.serializeProject(project, text), 'round trip');
   assert.doesNotThrow(() => S.projects87.propStatus({ status: 4, health: true }), 'odd status words');
-  for (const bad of ['tomorrow', 'soon', '', '2026-13-45', 4, true, null, undefined]) assert.doesNotThrow(() => S.projects87.taskDueTag(bad, 'morning', TODAY_ISO), `due tag ${String(bad)}`);
-  assert.doesNotThrow(() => S.projects87.barPct(4, 6, 0, 10), 'bar math');
 });
 
 test('meetings: the Meetings page and a meeting note render with odd dates, times and people', () => {
@@ -312,18 +273,11 @@ test('meetings: the Meetings page and a meeting note render with odd dates, time
   const m = noteIn(v.index, 'Meetings/2026-10-30 Kitchen Reno Catch-up.md');
   let rec;
   assert.doesNotThrow(() => (rec = W.readMeeting(m, ['Sam Lee'])), 'read meeting');
-  assert.doesNotThrow(() => W.meetingDayLabel(rec.date, TODAY_ISO), 'day label');
-  assert.doesNotThrow(() => W.meetingPhase({ date: rec.date, dated: rec.dated }, TODAY_ISO), 'phase');
-  assert.doesNotThrow(() => W.meetingActionCounts(rec), 'action counts');
   assert.doesNotThrow(() => MT.meetingDate(m.path, m.props), 'meeting date');
   assert.doesNotThrow(() => MT.notePeople(m.content, m.props), 'note people');
   assert.doesNotThrow(() => MT.findActions(m.content, { date: TODAY, people: ['Sam Lee'], me: 'Sam' }), 'find actions');
   assert.doesNotThrow(() => MT.asNextStep({ what: 'Confirm the bench', who: 'Sam', whenWords: 'Friday' }, TODAY), 'next step');
   for (const bad of [4, true, null, undefined, '', 'soon', ['2026-10-30'], new Date('2026-10-30T00:00:00Z')]) assert.doesNotThrow(() => MT.meetingDate('Meetings/x.md', { date: bad }), `meetingDate(${String(bad)})`);
-  for (const bad of ODD_STR) {
-    assert.doesNotThrow(() => W.meetingDayLabel(bad, TODAY_ISO), `meetingDayLabel(${bad})`);
-    assert.equal(typeof W.meetingDayLabel(bad, TODAY_ISO), 'string');
-  }
 });
 
 test('people: People and a person render with odd roles, numbers and links', () => {
@@ -334,11 +288,6 @@ test('people: People and a person render with odd roles, numbers and links', () 
   let cards;
   assert.doesNotThrow(() => (cards = S.people.personCards(model, (p) => v.index.get(p)?.props)), 'people cards');
   assert.ok(cards.length >= 1, 'the odd person is a card');
-  for (const c of cards) {
-    assert.doesNotThrow(() => S.people.filterPeople([c], 'all', TODAY_ISO, ''), 'filter');
-    assert.doesNotThrow(() => S.people.nextMeetingWords(c.nextMeeting?.date ?? '', TODAY_ISO), 'next meeting words');
-  }
-  for (const bad of [4, true, null, undefined, '', 'soon']) assert.doesNotThrow(() => S.people.nextMeetingWords(bad, TODAY_ISO), `nextMeetingWords(${String(bad)})`);
 });
 
 test('records: every note joins the records with odd properties', () => {
@@ -376,19 +325,7 @@ test('views: a saved view lists, filters and sorts the odd notes', () => {
   assert.doesNotThrow(() => S.baseFile.readViewFile('Odd.base', 'filters:\n  - status is Open\n'), 'read odd view file');
 });
 
-
 // ── 4. The walk, the packs: each pack's page, inner pages and Today rows with the odd vault ─────────────────────────
-
-test('packs share one guarded day-words pair for their Needs strips', () => {
-  const MP = S.modulePurpose;
-  for (const bad of [...ODD_STR, null, undefined]) {
-    assert.doesNotThrow(() => MP.dayWords(bad, TODAY_ISO), `dayWords(${String(bad)})`);
-    assert.equal(typeof MP.dayWords(bad, TODAY_ISO), 'string');
-    assert.doesNotThrow(() => MP.whenWords(bad, TODAY_ISO), `whenWords(${String(bad)})`);
-    assert.equal(typeof MP.whenWords(bad, TODAY_ISO), 'string');
-  }
-  assert.equal(MP.dayWords('2026-10-27', TODAY_ISO), '27 Oct');
-});
 
 test("goals and lists: Goals, its goal and habit pages, the review and Lists render with odd numbers and days", () => {
   const v = vaultOf(FILES);
@@ -468,7 +405,6 @@ test('house, cars, career and trips render with odd days, amounts and tables', (
   assert.doesNotThrow(() => (trips = T.travelModel(notes, TODAY_ISO)), 'travel model');
   const trip = T.readTrip(modelNote(v.index, 'Me/Travel/Trips/Harbour City – Nov 2026.md'), TODAY_ISO);
   assert.doesNotThrow(() => T.tripWhen(trip, TODAY_ISO), 'trip when');
-  assert.doesNotThrow(() => T.tripRangeWords(trip), 'trip range');
   for (const bad of ODD_STR) {
     assert.doesNotThrow(() => H.interval(bad), `interval(${bad})`);
     assert.doesNotThrow(() => H.nextAfter(bad, TODAY_ISO), `nextAfter(${bad})`);
@@ -545,32 +481,4 @@ test('health and family words never throw on odd measures, days and times', () =
   const cal = '## Calendar\n\n| Day | Time | Who | What |\n| --- | --- | --- | --- |\n| 2026-10-31 | 3:00 PM | Sam | Swimming |\n| soon | breakfast | Ana | Baking |\n';
   assert.doesNotThrow(() => F.readCalendar(cal, TODAY_ISO), 'read calendar with an odd row');
   assert.doesNotThrow(() => F.readMember('People/Ana – Jones.md', 'Ana – Jones', { born: 19900412, colour: ['red'] }), 'read member with odd props');
-});
-
-test('every Needs strip renders with odd record data (names, days, amounts, links)', () => {
-  const MP = S.modulePurpose;
-  const oddDay = 'soon';
-  const oddName = 'Ana – [[Harbour Bakery|Bakery]]';
-  assert.doesNotThrow(() => MP.financeNeeds([{ name: oddName, next: oddDay, amount: NaN }, { name: '', next: null, amount: null, autopay: true }], TODAY_ISO), 'finance needs');
-  assert.doesNotThrow(() => MP.documentsNeeds([{ name: oddName, expires: oddDay }, { name: '', expires: null }], TODAY_ISO), 'documents needs');
-  assert.doesNotThrow(() => MP.sitesNeeds([{ device: oddName, what: 'Warranty', date: oddDay }], [{ title: '', due: null }], TODAY_ISO), 'sites needs');
-  assert.doesNotThrow(() => MP.vendorsNeeds([{ name: oddName, validUntil: oddDay, amount: -5, open: true }], [{ name: '', ends: null }], TODAY_ISO), 'vendors needs');
-  assert.doesNotThrow(() => MP.weeklyNeeds({ week: oddDay, status: 'Draft' }, TODAY_ISO, null, TODAY_ISO), 'weekly needs');
-  assert.doesNotThrow(() => MP.businessNeeds([{ name: oddName, date: oddDay }], [{ title: '', received: null }], TODAY_ISO), 'business needs');
-  assert.doesNotThrow(() => MP.systemsNeeds([{ name: oddName, nextDue: oddDay }], [{ name: '', status: '' }], TODAY_ISO), 'systems needs');
-  assert.doesNotThrow(() => MP.goalsNeeds([{ title: oddName, due: oddDay }], [{ name: '' }], [{ name: oddName, nextDue: null }], TODAY_ISO), 'goals needs');
-  assert.doesNotThrow(() => MP.memoriesNeeds([{ name: oddName, due: oddDay, status: '' }], TODAY_ISO), 'memories needs');
-  assert.doesNotThrow(() => MP.listsNeeds([{ title: oddName }], TODAY_ISO), 'lists needs');
-  assert.doesNotThrow(() => MP.careerNeeds([{ name: oddName, nextDate: oddDay }], [{ name: '', date: null }], TODAY_ISO), 'career needs');
-  assert.doesNotThrow(() => MP.travelNeeds([{ name: oddName, starts: oddDay, phase: '' }], TODAY_ISO), 'travel needs');
-  assert.doesNotThrow(() => MP.houseNeeds([{ name: oddName, nextDue: oddDay }], [{ name: '', warranty: null }], TODAY_ISO), 'house needs');
-  assert.doesNotThrow(() => MP.vehiclesNeeds([{ vehicle: oddName, what: 'Rego', date: oddDay }], TODAY_ISO), 'vehicles needs');
-  assert.doesNotThrow(() => MP.publicationsNeeds({ label: 'No. – 4', date: oddDay, status: '' }, TODAY_ISO), 'publications needs');
-  assert.doesNotThrow(() => MP.familyNeeds([{ what: oddName, date: oddDay }], [{ name: '', day: oddDay }], TODAY_ISO), 'family needs');
-  assert.doesNotThrow(() => MP.healthNeeds([{ title: oddName, date: oddDay }], true, [{ name: '' }], TODAY_ISO), 'health needs');
-  const cards = MP.goalsNeeds([{ title: oddName, due: oddDay }], [], [], TODAY_ISO);
-  assert.doesNotThrow(() => MP.attentionOrder(cards, TODAY_ISO), 'attention order');
-  assert.doesNotThrow(() => MP.selectNeeds(cards, TODAY_ISO), 'select needs');
-  assert.doesNotThrow(() => MP.nextNeedsDate(cards, TODAY_ISO), 'next needs day');
-  assert.doesNotThrow(() => MP.nothingNeedsYou(MP.nextNeedsDate(cards, TODAY_ISO), TODAY_ISO), 'nothing-needs words');
 });

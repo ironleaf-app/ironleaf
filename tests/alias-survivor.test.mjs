@@ -55,7 +55,7 @@ const ALIASES = [
   ['new-view-board', 'new-view'],
   ['new-view-calendar', 'new-view'],
   ['new-view-cards', 'new-view'],
-  ['new-folder', 'files'],
+  ['files', 'toggle-left'],
   ['import-csv', 'import'],
 ];
 
@@ -110,20 +110,9 @@ test('the recents read and write through the alias rule', () => {
   assert.ok(cmds.includes("from '../lib/commandAliases'"), 'the one rule, shared with the keys list');
 });
 
-test('Settings › Keys shows each survivor with its keyed aliases beneath, changeable there', () => {
-  const src = read('src/renderer/src/components/Settings.tsx');
-  const keys = src.slice(src.indexOf('function Keys('), src.indexOf('function Keys(') + 7000);
+test('Settings › Keys shows each survivor with its keyed aliases, changeable there', () => {
+  const keys = read('src/renderer/src/desk/sheets/settings/Keys.tsx');
   assert.ok(keys.includes('listedCommands()'), 'the survivors list once, as before');
-  assert.ok(keys.includes('keyedAliases(COMMANDS, prefs.hotkeys, c.id)'), 'each followed by its aliases with keys now');
-  assert.ok(keys.includes('const c = r.cmd;'), 'a sub-row works on its own alias id');
-  assert.ok(keys.includes("className={`keys-row${r.sub ? ' is-sub' : ''}`}"), 'a sub-row reads as belonging to its survivor');
-  assert.ok(keys.includes('keyedAliases(COMMANDS, prefs.hotkeys, c.id).some(hits)'), 'the filter matches an alias’s own name or keys too');
-  assert.ok(keys.includes('const changed = rows.filter((r) => prefs.hotkeys[r.cmd.id] !== undefined)'), 'the count counts the shown sub-rows with the survivors');
-  assert.ok(read('src/renderer/src/styles.css').includes('.keys-row.is-sub .keys-name'), 'the sub-row steps its name in, its keys in line');
-});
-
-test('the key loop still reads every command, aliases too (an alias key still fires)', () => {
-  const app = read('src/renderer/src/App.tsx');
-  assert.ok(app.includes('for (const cmd of COMMANDS)'), 'every command is heard');
-  assert.ok(app.includes('hotkeyOf(cmd)'), 'by the keys Settings › Keys now shows');
+  assert.ok(keys.includes('keyedAliases(COMMANDS, hotkeys, c.id)'), 'each followed by its aliases with keys now');
+  assert.ok(keys.includes('all.filter((group) => group.some((c) =>'), 'the box matches an alias’s own name or keys too');
 });

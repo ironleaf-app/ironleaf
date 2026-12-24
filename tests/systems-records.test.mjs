@@ -194,9 +194,11 @@ function gateFor(index, store, who, name) {
     decide: (w, rel, n) => L.decide(store, w, rel, sens.level(rel), n),
     useGrant: () => false,
     allows: (w, level) => L.allows(store, w, level),
+    refusal: (w, level, name) => (L.allows(store, w, level) ? null : L.refusal(level, name)),
+    keptHere: () => null,
     audit: () => {},
   };
-  return M.makeGate(sens, who, name);
+  return M.makeGate(sens, who, name, 'outside app');
 }
 
 test('tables: one readable file per kind, one row per line, with a version a person can read', () => {
@@ -309,7 +311,7 @@ test('move on a realistic vault: backup first, preview, fold, Undo puts every by
   assert.ok(preview.fold.length > 100, `most of the 122 fold, got ${preview.fold.length}`);
   assert.ok(preview.stay.length >= 5, `real words stay, got ${preview.stay.length}`);
   assert.match(preview.words.join('\n'), /backup/i, 'the preview says a backup comes first');
-  assert.match(preview.words.join('\n'), /Bin/, 'the preview says folded notes go to the Bin');
+  assert.match(preview.words.join('\n'), /Recently deleted/, 'the preview says folded notes go to Recently deleted');
   // The model before the move, for the same-after comparison.
   const modelBefore = await systems.ops.model();
   assert.equal(modelBefore.machines.length, 4);
@@ -325,7 +327,7 @@ test('move on a realistic vault: backup first, preview, fold, Undo puts every by
   assert.ok(c.listDir('Runbooks').length <= 4, `runbook frames folded, left ${c.listDir('Runbooks').length}`);
   for (const s of preview.stay) assert.equal(sha(c.read(s.rel)), before[s.rel], `${s.rel} untouched byte for byte`);
   const binItems = await c.bin.list();
-  assert.ok(binItems.length >= 110, `folded notes went to the Bin, got ${binItems.length}`);
+  assert.ok(binItems.length >= 110, `folded notes went to Recently deleted, got ${binItems.length}`);
   // The model after the move lists, counts and links the same records.
   const modelAfter = await systems.ops.model();
   assert.equal(modelAfter.machines.length, 4);

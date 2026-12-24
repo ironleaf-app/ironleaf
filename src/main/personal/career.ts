@@ -188,7 +188,7 @@ export function makeCareer(w: WorkModules): PersonalPart {
     },
     rules: () => 'Career: use career_application_list, career_application_get (interviews, timeline, the CV and letter sent) and career_interviews; career_prep puts a prep sheet together and career_outcomes looks back at past hunts and the salaries written; add with career_application_add, career_contact_add and career_interview_add, and move one on with career_set_stage, only with what the person said happened (never guess a day, a salary or an outcome). A CV is a Papers record.',
     async inbox(item) {
-      const m = await model();
+      const m = await w.same('career', () => model());
       const words = itemWords(item);
       const a = namedIn(
         words,

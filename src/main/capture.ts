@@ -47,7 +47,7 @@ export interface CaptureHost {
   /** Files into the asset store (copied), its folders and index kept. */
   addAssets(paths: string[]): Promise<string[]>;
   removeAsset(rel: string): Promise<void>;
-  /** How a link to `rel` is written from the note at `from` (Settings › Files and links). */
+  /** How a link to `rel` is written from the note at `from` (Settings › Notes and files). */
   link(rel: string, from: string): string;
   /** Ironleaf's window, at a note or project. */
   open(target: { note?: string }): Promise<void>;
@@ -207,18 +207,19 @@ export class QuickCapture {
     if (to && !to.isDestroyed()) to.webContents.send(CHANNEL(channel), payload);
   }
 
-  /** The handlers only the capture windows reach (and the main window's few: open the box, its status). */
-  register(handleMain: (channel: string, fn: (...args: any[]) => unknown) => void): void {
+  /** The handlers only the capture windows reach, and the main window's few: open the box, its status, and keeping or
+   *  taking back what is written in the line, which is filed the same way (`ours`: the event is that window's). */
+  register(handleMain: (channel: string, fn: (...args: any[]) => unknown) => void, ours: (event: IpcMainInvokeEvent) => boolean = () => false): void {
     if (this.registered) return;
     this.registered = true;
-    const handle = (name: string, fn: (...args: any[]) => unknown) =>
+    const handle = (name: string, fn: (...args: any[]) => unknown, line = false) =>
       ipcMain.handle(CHANNEL(name), async (event, ...args) => {
-        if (!this.trusted(event)) throw new Error('Request refused.');
+        if (!this.trusted(event) && !(line && ours(event))) throw new Error('Request refused.');
         return fn(...args);
       });
     handle('capture:context', () => this.context());
-    handle('capture:save', (request: unknown) => this.save(request));
-    handle('capture:undo', (id: unknown) => this.undo(id));
+    handle('capture:save', (request: unknown) => this.save(request), true);
+    handle('capture:undo', (id: unknown) => this.undo(id), true);
     handle('capture:open', async (target: unknown) => {
       this.hide();
       if (typeof target === 'string' && target) await this.host.open({ note: target });
@@ -367,8 +368,6 @@ export class QuickCapture {
       toAssets: prefs.captureToAssets,
       key: this.status.on ? keyWords(this.status.key) : '',
       theme: prefs.theme,
-      accent: prefs.accent,
-      palette: prefs.palette,
       dailyName: formatDate('dddd D MMMM'),
       now: Date.now(),
       platform: process.platform,

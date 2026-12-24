@@ -28,9 +28,9 @@ before(async () => {
       `export { registerLife, purposefulCard, purposefulPeek, purposefulHidden, purposefulRelatedSkip } from ${JSON.stringify(path.join(root, 'src/main/life.ts'))};`,
       `export { buildRecordModel, answerPerson, connectedTo, personOpenItems, isOpen, peekOf } from ${JSON.stringify(path.join(root, 'src/shared/records.ts'))};`,
       `export { relatedTo } from ${JSON.stringify(path.join(root, 'src/shared/related.ts'))};`,
-      `export { personCard, personCards, personTimeline, quietBriefPeople, checkInDraft, personQuiet } from ${JSON.stringify(path.join(root, 'src/shared/people.ts'))};`,
+      `export { personCard, personCards, quietBriefPeople, checkInDraft, personQuiet } from ${JSON.stringify(path.join(root, 'src/shared/people.ts'))};`,
       `export { readProps } from ${JSON.stringify(path.join(root, 'src/shared/frontmatter.ts'))};`,
-      `export { parseSensitivity, levelOf, accessOf, allows, decide } from ${JSON.stringify(path.join(root, 'src/shared/sensitivity.ts'))};`,
+      `export { parseSensitivity, levelOf, accessOf, allows, decide, refusal } from ${JSON.stringify(path.join(root, 'src/shared/sensitivity.ts'))};`,
       `export { makeGate, gateIndex } from ${JSON.stringify(path.join(root, 'src/main/agent-gate.ts'))};`,
     ].join('\n'),
   );
@@ -233,8 +233,6 @@ test("a person's own page role stands, even beside a health role", async () => {
 // ── Peek: the person's summary reads through people:card ────
 
 test('Peek: the person summary reads the same filtered card', async () => {
-  const summary = read('src/renderer/src/components/PersonSummary.tsx');
-  assert.ok(summary.includes('window.nv.life.people.card(record.id)'), 'the summary reads people:card, never the raw model');
   const { handlers } = rig();
   const sam = await handlers.get('people:card')('person:sam lee');
   assert.deepEqual(hasHealth([...titles(sam.notes), ...titles(sam.youOweItems), ...titles(sam.owesYouItems)]), [], 'so Peek shows no health content for Sam');
@@ -273,11 +271,13 @@ test("assistant: the side chat's gate keeps health out of person answers", () =>
     stamp: () => 't',
     level: (rel) => L.levelOf(store, rel, metaProps.get(rel)?.props?.sensitivity, metaProps.get(rel)?.props?.type, metaProps.get(rel)?.props?.area).level,
     allows: (who, level) => L.allows(store, who, level),
+    refusal: (who, level, name) => (L.allows(store, who, level) ? null : L.refusal(level, name)),
+    keptHere: () => null,
     decide: (who, rel, name) => L.decide(store, who, rel, s.level(rel), name),
     useGrant: () => false,
     audit: () => {},
   };
-  const g = L.makeGate(s, 'side-chat', 'The side chat');
+  const g = L.makeGate(s, 'side-chat', 'The side chat', 'cloud');
   assert.equal(g.sees('Health/Cardio check-in.md'), false, 'a Health note is not seen');
   assert.equal(g.sees('Health/Walk log.md'), false, 'a note in Health/ is not seen');
   assert.equal(g.sees('Work/Beacon.md'), true, 'a work note is seen');

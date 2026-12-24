@@ -52,34 +52,5 @@ export function suggestInboxHome(item: Pick<InboxItem, 'words' | 'text' | 'links
   return out.slice(0, 3);
 }
 
-/** The one suggestion the Inbox page leads with: the first, when there is one. Its words for the one-click button:
- *  "File to <project>" for a project, "File in <place>" for anything else. */
-export function leadSuggestion(suggestions: readonly InboxSuggestion[]): InboxSuggestion | null {
-  return suggestions[0] ?? null;
-}
-
-/** A reminder home in words, the same on its chip and its one-click button: "Remind Friday at 3pm" (the moment
- *  the model read, in the capture's own words), else "Remind me". */
-export function remindTargetWords(t: Pick<FilingTarget, 'when'>): string {
-  const when = String(t.when ?? '').replace(/\s+/g, ' ').trim();
-  return when ? `Remind ${when}` : 'Remind me';
-}
-
-export function fileToWords(s: InboxSuggestion): string {
-  if (s.target.kind === 'reminder') return remindTargetWords(s.target);
-  return s.target.kind === 'project' ? `File to ${s.target.name}` : `File in ${s.target.name}`;
-}
-
-/** Filing the ticked items where suggested: each item with a lead suggestion and its target, in order. Items with
- *  no suggestion are left out for the person, never guessed at. */
-export function planBulkFile(items: readonly Pick<InboxItem, 'id'>[], suggestionsFor: (id: string) => readonly InboxSuggestion[]): { id: string; target: FilingTarget }[] {
-  const out: { id: string; target: FilingTarget }[] = [];
-  for (const it of items) {
-    const lead = leadSuggestion(suggestionsFor(it.id));
-    if (lead) out.push({ id: it.id, target: lead.target });
-  }
-  return out;
-}
-
 /** Re-exported so the page builds its project list the capture box's way (src/shared/capture.ts CaptureProject). */
 export type { CaptureProject };

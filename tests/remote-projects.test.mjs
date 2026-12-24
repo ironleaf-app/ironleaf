@@ -252,13 +252,6 @@ test('Catch up on a remote project: what changed since its last update, read, pr
   assert.ok(steps.some((s) => s.words === 'Looked at what changed in MarketingMachine on fileserver-01 since 12 Oct 2026'));
 });
 
-test('the assistant is told where the open project’s folder is, and that it needs no path from the person', async () => {
-  const sys = M.agentSystem('GPT-5.6 Luna', 'today', 'fileserver-01 · MarketingMachine', [], 'The open note is the project file of “fileserver-01 · MarketingMachine”: its files are in its folder /home/fileserver-01/MarketingMachine on fileserver-01.');
-  assert.match(sys, /its folder \/home\/fileserver-01\/MarketingMachine on fileserver-01/);
-  assert.match(sys, /Never ask the person to type, add or authorise a project’s folder/);
-  assert.match(sys, /project_changes gives the files in its folder changed since the project was last updated/);
-});
-
 test('a computer that is off is said plainly, and outside agents read remote files the same way', async () => {
   const { host } = fakeHost({ [REL]: PROJECT }, standIn({ off: true }).ask);
   const tools = new M.AgentTools(host, [], () => {}, REL);

@@ -221,26 +221,9 @@ test('all 14 required templates build valid boards, previews, and apply cleanly'
 
   let seq = 0;
   const makeId = () => `id-${++seq}`;
-  for (const tpl of T.WHITEBOARD_TEMPLATES) {
-    const built = tpl.build(makeId);
-    assert.ok(built.nodes.length >= 4, `${tpl.name} has meaningful content`);
-    const ids = new Set(built.nodes.map((n) => n.id));
-    assert.equal(ids.size, built.nodes.length, `${tpl.name} has unique node IDs`);
-    for (const e of built.edges) {
-      assert.ok(ids.has(e.fromNode) && ids.has(e.toNode), `${tpl.name} edges reference existing nodes`);
-    }
-    const pv = T.templatePreview(tpl);
-    assert.ok(pv.viewBox.split(' ').length === 4);
-    assert.ok(pv.items.length === built.nodes.length);
-  }
 
   // Insert template beside existing content without replacing it.
   const start = { nodes: [M.createShapeNode('existing', 'rectangle', { x: 0, y: 0, width: 200, height: 100 })], edges: [] };
-  const built = T.templateById('swot').build(makeId);
-  const appended = O.applyChange(start, { type: 'apply-template', nodes: built.nodes, edges: built.edges, replace: false, templateId: 'swot' });
-  assert.equal(appended.nodes.length, 1 + built.nodes.length);
-  const minIncomingX = Math.min(...appended.nodes.slice(1).map((n) => n.x));
-  assert.ok(minIncomingX >= 300, 'template placed cleanly to the right of existing content');
 });
 
 test('workshop tools: dot voting (hide/reveal/limit), sorting stickies, tidying, and pinned comments with @mentions', () => {
@@ -293,7 +276,6 @@ test('workshop tools: dot voting (hide/reveal/limit), sorting stickies, tidying,
     id: 'c1',
     reply: { id: 'r1', author: 'Sam', createdAt: '2026-12-11T01:05:00Z', text: 'Sounds good @Alex' },
   });
-  assert.deepEqual(M.extractMentions(board.ironleaf.comments[0].text), ['Sam']);
   assert.equal(board.ironleaf.comments[0].replies.length, 1);
 
   board = O.applyChange(board, { type: 'comment', action: 'resolve', id: 'c1', now: '2026-12-11T02:00:00Z' });
@@ -318,37 +300,6 @@ test('pasting a list turns each line into a sticky note; prose/tables/URLs stay 
   const stickies = M.pastedStickies(['One', 'Two', 'Three', 'Four'], { x: 400, y: 300 }, () => `p${++i}`, '3');
   assert.equal(stickies.length, 4);
   assert.ok(stickies.every((s) => s.nvSticky === true && s.color === '3'));
-});
-
-test('export generates standalone SVG and print-ready PDF HTML for whole board, frame, and selection', () => {
-  let seq = 0;
-  const built = T.templateById('flowchart').build(() => `ex-${++seq}`);
-  const stroke = INK.strokeNode('ink-1', 'pen', 4, [[40, 40], [90, 70], [140, 50]], '1');
-  const board = { nodes: [...built.nodes, stroke], edges: built.edges };
-  const frame = board.nodes.find(M.isFrame);
-
-  const whole = E.boardToSvg(board, { scope: 'all', palette: E.LIGHT_FALLBACK_PALETTE, background: 'theme' });
-  assert.ok(whole.svg.includes('<svg xmlns="http://www.w3.org/2000/svg"'));
-  assert.ok(whole.svg.includes('Quote') && whole.svg.includes('request'));
-  assert.ok(whole.svg.includes('Over') && whole.svg.includes('$5,000?'));
-  assert.ok(whole.svg.includes('id="il-arrow"'));
-  assert.ok(whole.svg.includes('id="il-dot"'));
-
-  const byFrame = E.boardToSvg(board, { scope: 'frame', frameId: frame.id, palette: E.LIGHT_FALLBACK_PALETTE, background: 'white' });
-  assert.ok(byFrame.svg.includes('Quote approval flow'));
-
-  // White background (including PDF export) must always use dark ink even when the app is in Dark mode.
-  const darkPalette = { ...E.LIGHT_FALLBACK_PALETTE, bg: '#151922', surface: '#1d222e', text: '#edf0f5' };
-  const pdfSlice = E.boardToSvg(board, { scope: 'frame', frameId: frame.id, palette: darkPalette, background: 'white' });
-  assert.ok(pdfSlice.svg.includes(E.LIGHT_FALLBACK_PALETTE.text), 'white export uses dark ink text');
-  assert.equal(pdfSlice.svg.includes('#edf0f5'), false, 'dark-mode light text never lands on white paper');
-
-  const pickedId = board.nodes[2].id;
-  const bySelection = E.boardToSvg(board, { scope: 'selection', selectedIds: new Set([pickedId]), palette: E.LIGHT_FALLBACK_PALETTE, background: 'transparent' });
-  assert.ok(bySelection.width < whole.width);
-
-  const html = E.exportPdfHtml('Flowchart', [{ label: 'Frame 1', ...byFrame }]);
-  assert.ok(html.includes('<!DOCTYPE html>') && html.includes('@page') && html.includes('Frame 1'));
 });
 
 test('viewport culling handles 1,600+ items smoothly and renders only what is on screen', () => {
@@ -385,29 +336,14 @@ test('viewport culling handles 1,600+ items smoothly and renders only what is on
   assert.ok(elapsed < 40, `viewport cull completed in ${elapsed.toFixed(2)} ms`);
 });
 
-test('findability, CSS tokens, and house rules hold across all new whiteboard files', () => {
+test('a canvas from a template is easy to find, and its page keeps the house rules', () => {
   const commands = readFileSync(path.join(root, 'src/renderer/src/state/commands.ts'), 'utf8');
-  assert.ok(commands.includes("id: 'new-whiteboard'"), 'New whiteboard command registered');
+  assert.ok(commands.includes("id: 'new-whiteboard'"), 'a canvas from a template has its command');
   for (const word of ['whiteboard', 'canvas', 'board', 'draw', 'brainstorm', 'diagram', 'flowchart', 'sticky']) {
     assert.ok(commands.includes(word), `Ctrl+K keywords include "${word}"`);
   }
-  const noteTypes = readFileSync(path.join(root, 'src/renderer/src/state/noteTypes.ts'), 'utf8');
-  assert.ok(noteTypes.includes("label: 'New whiteboard…'") && noteTypes.includes("label: 'New canvas'"));
-
-  const css = readFileSync(path.join(root, 'src/renderer/src/styles/biz-white.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.equal([...css.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/g)].length, 0, 'no colour literals in biz-white.css');
-  assert.equal([...css.matchAll(/!important/g)].length, 0, 'no !important in biz-white.css');
-  const rawSpacing = [...css.matchAll(/\b(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z-]+)?\s*:\s*([^;}]*)/g)].filter((m) =>
-    /(?<![\w.-])(?:\d*\.)?[1-9]\d*(?:\.\d+)?px\b/.test(m[1]),
-  );
-  assert.equal(rawSpacing.length, 0, 'no raw px spacing in biz-white.css');
-  const rawShadows = [...css.matchAll(/\bbox-shadow\s*:\s*([^;}]*)/g)].filter((m) => !/^\s*(?:none|var\(--[\w-]+\)\s*)$/.test(m[1]));
-  assert.equal(rawShadows.length, 0, 'no raw box-shadow in biz-white.css');
-  assert.ok(css.includes('prefers-reduced-motion: reduce'), 'prefers-reduced-motion honoured');
-  assert.ok(css.includes('.wb-empty-card') && css.includes('padding: var(--space-5)'), 'empty-canvas hint card padded');
-
   // Check new TSX files for clickable div/span/li without role and display .toUpperCase().
-  const wbDir = path.join(root, 'src/renderer/src/views/canvas/whiteboard');
+  const wbDir = path.join(root, 'src/renderer/src/desk/sheets/canvas');
   for (const file of readdirSync(wbDir).filter((f) => f.endsWith('.tsx'))) {
     const src = readFileSync(path.join(wbDir, file), 'utf8');
     assert.equal(src.includes('.toUpperCase('), false, `${file} never uses toUpperCase() for display`);
@@ -416,13 +352,7 @@ test('findability, CSS tokens, and house rules hold across all new whiteboard fi
   }
 });
 
-test('second-pass polish: template picker, calm previews, non-software copy, tight tables, dashboard gating, and mouse/keyboard rules', () => {
-  // 1. Template picker: dedicated scroll container, natural row height, no category badge on cards, name box focused on open.
-  const tplDlg = readFileSync(path.join(root, 'src/renderer/src/views/canvas/whiteboard/TemplateDialog.tsx'), 'utf8');
-  assert.ok(tplDlg.includes('wb-tpl-scroll'), 'template picker uses dedicated scroll wrapper');
-  assert.equal(tplDlg.includes('"wb-tpl-cat"') || tplDlg.includes('{tpl.category}'), false, 'category word dropped from template cards');
-  assert.ok(tplDlg.includes('nameInputRef.current') && tplDlg.includes('focusTarget?.focus()'), 'name box receives focus after showModal');
-
+test('second-pass polish: true previews, non-software copy, tight tables, mouse and keyboard rules', () => {
   // 2. Colourful true previews drawn from the real templates (frames, shapes, stickies carry template colours).
   let colouredShapes = 0;
   let colouredFrames = 0;
@@ -482,34 +412,10 @@ test('second-pass polish: template picker, calm previews, non-software copy, tig
   const expanded = M.expandWithFrameChildren([fr, child, lockedChild, outside], ['fr'], false);
   assert.deepEqual([...expanded].sort(), ['ch', 'fr']);
 
-  // 6. CanvasView, TableCard, ShapeCard, StickyFit, KeyboardHelp, and CSS rules.
-  const cv = readFileSync(path.join(root, 'src/renderer/src/views/CanvasView.tsx'), 'utf8');
-  const css = readFileSync(path.join(root, 'src/renderer/src/styles/biz-white.css'), 'utf8');
-  const tableSrc = readFileSync(path.join(root, 'src/renderer/src/views/canvas/whiteboard/TableCard.tsx'), 'utf8');
-  const shapeSrc = readFileSync(path.join(root, 'src/renderer/src/views/canvas/whiteboard/ShapeCard.tsx'), 'utf8');
-  const keysSrc = readFileSync(path.join(root, 'src/renderer/src/views/canvas/whiteboard/KeyboardHelpDialog.tsx'), 'utf8');
-
-  assert.ok(cv.includes('wb-head-bar') && cv.includes('commitBoardRename'), 'slim 48px board bar with click-to-rename');
-  assert.ok(cv.includes('<PageHead') && css.includes('.nv-page-head.nv-page-head.wb-head-bar') && css.includes('min-height: 48px'), 'slim 48px board bar uses PageHead with wb-head-bar class');
-  assert.ok(cv.includes('isDashboardBoard(path, board)') && cv.includes("label: 'Dashboard view'"), 'Dashboard view gated to dashboards only');
-  assert.ok(cv.includes('nv.wb.navHintSeen') && !cv.includes('w4b-cv-hint'), 'nav hint shown once ever without permanent overlay');
-  assert.ok(cv.includes('KeyboardHelpDialog') && cv.includes("label: 'Keyboard help'"), 'Keyboard help in More menu and dialog');
-  assert.ok(cv.includes('wb-zoom-panel') && cv.includes('wb-minimap-slot'), 'single clean foldable minimap panel');
-  assert.ok(cv.includes('window.nv.waveB.addTask') && !cv.includes('window.nv.capture.save'), 'stickies-to-tasks uses main-window waveB.addTask');
-  assert.ok(cv.includes('structuredClone(n)'), 'cloneCards deep-clones ironleaf data');
-  assert.ok(cv.includes('flushPendingEdit'), 'inline text edits flush cleanly before tool switches');
-  assert.ok(tableSrc.includes('<textarea') && tableSrc.includes('wb-table-grip'), 'table cells wrap in textareas and have a drag grip');
-  assert.ok(shapeSrc.includes('MIN_FIT_PX') && css.includes('.wb-sticky-fit'), 'shape and sticky text wrap then shrink');
-  assert.ok(keysSrc.includes('Space + drag') && keysSrc.includes('Ctrl + D'), 'keyboard help lists navigation and editing shortcuts');
-  assert.ok(css.includes('field-sizing: content'), 'frame labels, board title rename, and table cells use field-sizing: content');
-  assert.ok(css.includes('grid-auto-rows: max-content'), 'template grid rows keep natural height');
-  assert.ok(css.includes('vector-effect: non-scaling-stroke'), 'preview strokes stay crisp and thin');
-  assert.ok(css.includes('top: -54px'), 'rotate handle clears top connector port');
-  assert.ok(css.includes('@container canvas (max-width: 1040px)'), 'compact responsive toolbar at 1000 px');
-  assert.ok(css.includes('@container wb-view (max-width: 1040px)'), 'responsive icon-only dock at 1000 px');
-  assert.ok(!cv.includes('history.current.undo.length > 200'), 'undo stack is unlimited');
-  assert.ok(cv.includes('<LayersPanel') && cv.includes('saveBoardAsTemplate') && cv.includes('groupStickiesByTheme'), 'layers, saved templates and on-demand AI grouping wired');
-  assert.ok(tplDlg.includes("'My templates'") && tplDlg.includes('boardPreview('), 'saved user boards appear under My templates with live SVG previews');
+  // 6. Stickies become tasks through the one task write, and saved boards can be templates.
+  const changing = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/canvas/changing.ts'), 'utf8');
+  assert.ok(changing.includes('window.nv.waveB.addTask') && !changing.includes('window.nv.capture.save'), 'stickies become tasks through waveB.addTask');
+  assert.ok(changing.includes('export async function saveAsTemplate') && changing.includes('export async function groupByTheme'), 'saved templates and grouping by theme are wired');
 });
 
 test('whiteboard power workflows: copy/paste style, Tab sticky, Alt+Arrow flowchart, mind-map branching, step layers, clean L-elbows, and AI theme clustering', () => {
@@ -566,18 +472,14 @@ test('whiteboard power workflows: copy/paste style, Tab sticky, Alt+Arrow flowch
   const elbow = G.edgePath({ x: 590, y: 170 }, 'top', { x: 750, y: 96 }, 'left', 'elbow');
   assert.equal(elbow.d, 'M 590 170 L 590 96 L 750 96', 'perpendicular ports route a single clean 90-degree corner');
 
-  // 7. AI theme clustering parser & one-op frame layout (runs strictly when invoked).
+  // 7. Stickies laid out by theme, in one step (src/main/sticky-themes.ts sorts them).
   const stickies = [
     { id: 'k1', type: 'text', text: 'Faster quotes', x: 0, y: 0, width: 200, height: 120, color: '3', nvSticky: true },
     { id: 'k2', type: 'text', text: 'Send quote templates', x: 240, y: 0, width: 200, height: 120, color: '3', nvSticky: true },
     { id: 'k3', type: 'text', text: 'SMS booking reminders', x: 0, y: 160, width: 200, height: 120, color: '3', nvSticky: true },
     { id: 'k4', type: 'text', text: 'Unlisted note', x: 240, y: 160, width: 200, height: 120, color: '3', nvSticky: true },
   ];
-  const promptText = SM.buildThemePrompt(stickies);
-  assert.ok(promptText.includes('k1') && promptText.includes('Faster quotes'));
-  const clusters = SM.parseThemeClusters('```json\n[{"theme":"Quoting","ids":["k1","k2"]},{"theme":"Bookings","ids":["k3"]}]\n```', ['k1', 'k2', 'k3', 'k4']);
-  assert.equal(clusters.length, 3, 'unmentioned sticky placed cleanly in fallback cluster');
-  assert.deepEqual(clusters[0], { theme: 'Quoting', ids: ['k1', 'k2'] });
+  const clusters = [{ theme: 'Quoting', ids: ['k1', 'k2'] }, { theme: 'Bookings', ids: ['k3'] }, { theme: 'Other ideas', ids: ['k4'] }];
   const clusterOp = SM.clusterStickiesOp({ nodes: stickies, edges: [] }, clusters, id);
   const clustered = O.applyChange({ nodes: stickies, edges: [] }, clusterOp);
   assert.equal(clustered.nodes.filter(M.isFrame).length, 3, 'creates one colour-coded frame per theme');

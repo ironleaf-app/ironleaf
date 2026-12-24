@@ -56,11 +56,10 @@ test('nothing is fetched: the reader is pointed at the app’s own copy and cach
   assert.ok(existsSync(data) && statSync(data).size > 2_000_000, 'the English data ships');
   assert.ok(existsSync(path.join(root, 'resources/models/tesseract/SOURCE.md')), 'with its source and licence');
   const app = read('src/main/app.ts');
-  assert.ok(app.includes('filed: (rel, pages) => void readScanWords(rel, pages)'), 'a filed scan is read');
+  assert.ok(/filed: \(rel, pages\) => \{\s+void readScanWords\(rel, pages\);/.test(app), 'a filed scan is read');
   assert.ok(/!settings\.raw\.prefs\.ocrRead \|\| isPrivatePath\(rel\)/.test(app), 'only with Words in pictures and scans on, never a private note');
   assert.ok(app.includes("state: 'words', at: Date.now(), pages: kept"), 'kept as every picture’s words are');
-  const page = read('src/renderer/src/views/ScanPage.tsx');
-  assert.ok(/>\s*<Icon name="copy" size=\{14\} \/> Copy the text\s*</.test(page) && page.includes('navigator.clipboard.writeText(filed.text)'), 'Copy the text');
+  assert.ok(read('src/renderer/src/desk/sheets/Scan.tsx').includes('navigator.clipboard.writeText(filed.text)'), 'its words can be copied');
 });
 
 test('the shipped files are trimmed to what the loader picks, and the reader stays under 20 MB', async () => {

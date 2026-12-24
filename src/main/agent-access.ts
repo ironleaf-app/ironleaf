@@ -1,10 +1,10 @@
 // What other AI apps do in Ironleaf (the vault's tools, the local MCP server and the side chat's catalogue): the tools
-// they call (src/shared/agent-access.ts lists them), Settings › Connect an AI's switch and level, and "What agents did"
+// they call (src/shared/agent-access.ts lists them), Settings › AI's switch and level, and "What agents did"
 // with Undo. The local MCP server (src/main/mcp-local.ts, "ironleaf mcp" and the local URL) calls asLocalMcp; the side
 // chat calls asOwn; the ironleaf command and links call asPerson.
 //
 // Every change goes through the same steps as the person's own: a project through the project page's edit (its history
-// says which agent), a note through the normal write (File recovery keeps its versions). Private notes, settings, saved
+// says which agent), a note through the normal write (Earlier versions keeps what was there). Private notes, settings, saved
 // passwords, keys and the licence are never reachable: no tool reads them, and note paths in the Private notes folder are
 // refused. Kept in Ironleaf's own data (agents.json for Connect an AI's choice, agent-activity.json), never in the notes.
 
@@ -64,8 +64,8 @@ import { kitForNote } from '../shared/brand-kits';
 import { readProps } from '../shared/frontmatter';
 import { answerRecordTool } from '../shared/records';
 import { guardBillFreeText } from '../shared/record-module-tools';
-import { ConsentNeeded, gateAccessHost, type Gate } from './agent-gate';
-import { refusal, type Level } from '../shared/sensitivity';
+import { ConsentNeeded, gateAccessHost, levelRefusal, type Gate } from './agent-gate';
+import type { Level } from '../shared/sensitivity';
 import { renderRowFromTableTexts, splitRowPath, type SystemsTableKind } from '../shared/system-tables';
 import { makeRowResolver } from './life-records/system-tables';
 import { renderBillRowFromTableText, splitBillRow } from '../shared/bills-table';
@@ -85,7 +85,9 @@ import { planNextAdds, plannedEdits, plannedWords, routeNoteTask, updateNoteTask
 import type { TemplateInfo } from '../shared/templates';
 import type { ProjectCard, ProjectView } from '../shared/types';
 import { catalogueFor, nameFor, served, wordsFor, OWN_ASKER, type OwnConsumer } from '../shared/vault-tools';
-import { BODY_MAX, DESCRIPTION_MAX, FILE_MAX, findSkill, readableSkillFile, skillAnswer, skillFilePath, skillFolder, skillName, skillText, skillTitleOf, validName, type Skill } from '../shared/skills';
+import { BODY_MAX, DESCRIPTION_MAX, FILE_MAX, findSkill, readableSkillFile, skillFilePath, skillFolder, skillName, skillText, skillTitleOf, validName, type Skill } from '../shared/skills';
+import { builtInSkills } from '../shared/skills-builtin';
+import { SKILL_FILE_MOST, skillAnswer, skillFileAnswer, type SkillsReach } from './skills';
 import { filterTasks, findAllTasks, setTaskDue, type TaskFilter, type TaskStatus, type TaskWhen, type VaultTask } from '../shared/tasks';
 import type { CalendarToday } from '../shared/calendar';
 import { readDay } from '../shared/today';
@@ -156,10 +158,10 @@ export interface AgentAccessHost {
   embed?(texts: string[]): Promise<number[][] | null>;
   /** Today's calendar (src/main/calendar.ts). */
   calendar?(): Promise<CalendarToday>;
-  /** What the MCP-only tools read (File recovery's versions, bookmarks) and the local URL's view (src/main/mcp-http.ts). */
+  /** What the MCP-only tools read (Earlier versions' versions, bookmarks) and the local URL's view (src/main/mcp-http.ts). */
   mcp?: McpToolsHost & { httpView?(): LocalMcpHttpView | undefined; command?(): string | null };
-  /** Skills (src/main/skills.ts): those in use, built in and the person's own, and where a new one of theirs goes. */
-  skills?: { list(): Skill[]; home(): string };
+  /** Skills (src/main/skills.ts): those in use, the person's own whether they are or not, and where a new one goes. */
+  skills?: SkillsReach;
   /** The weekly tidy (src/main/weekly-tidy.ts): its waiting lines and applying one. */
   tidy?: {
     /** `paths`: the notes (and folder) each line would change, for the agent's gate. */
@@ -196,7 +198,7 @@ interface Caller {
   consumer?: OwnConsumer;
 }
 
-/** What Settings › Connect an AI keeps in agents.json. Anything else an earlier version kept there is left as it is. */
+/** What Settings › AI keeps in agents.json. Anything else an earlier version kept there is left as it is. */
 interface StoreFile {
   localMcp?: LocalMcpSettings;
 }
@@ -385,7 +387,7 @@ export class AgentAccess {
 
   /** One of the verbs agents use, run for the person themself from the ironleaf command or a ironleaf:// link they
    *  allowed (src/main/external.ts): the same note finding and writes, never Private notes, and nothing waiting for
-   *  approval or logged as an agent's (it is their own doing; File recovery keeps every note's earlier version). */
+   *  approval or logged as an agent's (it is their own doing; Earlier versions keeps every note's earlier version). */
   async asPerson(name: string, args: Record<string, unknown>): Promise<ToolResult> {
     if (!PERSON_TOOLS.includes(name)) return text(`There is no command for ${name}.`, true);
     try {
@@ -427,7 +429,7 @@ export class AgentAccess {
     return rel;
   }
 
-  // ── The window: Settings › Connect an AI and What agents did ─────────────────────────────────────────────────────────
+  // ── The window: Settings › AI and What agents did ─────────────────────────────────────────────────────────
 
   async state(): Promise<AgentsState> {
     return {
@@ -453,7 +455,7 @@ export class AgentAccess {
     return () => this.localMcpWatchers.delete(fn);
   }
 
-  /** The person's choice for other AI apps, kept (Settings › Connect an AI). */
+  /** The person's choice for other AI apps, kept (Settings › AI). */
   async setLocalMcp(patch: unknown): Promise<AgentsState> {
     const now = this.localMcpSettings();
     const p = (patch && typeof patch === 'object' ? patch : {}) as Partial<LocalMcpSettings>;
@@ -506,7 +508,7 @@ export class AgentAccess {
     const s = findSkill(this.mcpSkills(), name);
     if (!s) throw new Error(`There is no skill called ${quote(str(name, 80))}.`);
     const task = str(args.task, 4000).trim();
-    const text = `${skillAnswer(s)}${task ? `\n\nThe job: ${task}` : ''}`;
+    const text = `${skillAnswer(s, undefined, 'outside app')}${task ? `\n\nThe job: ${task}` : ''}`;
     return { description: s.description, messages: [{ role: 'user', content: { type: 'text', text } }] };
   }
 
@@ -534,7 +536,7 @@ export class AgentAccess {
 
   /** One call from another AI app on this PC (the local MCP server, "ironleaf mcp" or the local URL): the same
    *  dispatch agents use, through its own gate (Settings › Privacy and secrets: Open and Work until the person changes
-   *  Outside agents), Private notes never reached, File recovery keeping note versions, changes recorded in What
+   *  Outside agents), Private notes never reached, Earlier versions keeping note versions, changes recorded in What
    *  agents did with Undo where supported, and nothing waiting for the person (deletes go to the Bin with Undo; no jobs; a
    *  Family-private photo is refused rather than asked about). */
   async asLocalMcp(name: unknown, rawArgs: unknown): Promise<ToolResult> {
@@ -627,16 +629,6 @@ export class AgentAccess {
   }
 
 
-  /** A delivered file looked at (opened, or put away). */
-  async seenFile(id: unknown): Promise<void> {
-    const e = this.activity.find((x) => x.id === id && !!x.file);
-    if (!e || e.seen) return;
-    e.seen = true;
-    await this.saveActivity();
-    this.changed();
-  }
-
-
   /** Takes back a change an agent made (only on the file as that change left it). */
   async undo(id: unknown): Promise<string> {
     const e = this.activity.find((x) => x.id === id);
@@ -645,7 +637,7 @@ export class AgentAccess {
     await this.host.ready();
     const u = e.undo;
     const content = (rel: string) => this.host.index.content(rel);
-    const since = `${e.agentName}’s change was left as it is, because it was changed since. Earlier versions are in File recovery.`;
+    const since = `${e.agentName}’s change was left as it is, because it was changed since. What it said before is in Earlier versions.`;
     if (u.kind === 'project') {
       if (content(u.file) !== u.after) return since;
       await this.host.undoProject(u.file, { before: u.before, after: u.after }, `Undid ${e.agentName}’s change: ${e.words.replace(/\.$/, '').toLowerCase()}`);
@@ -665,7 +657,7 @@ export class AgentAccess {
       if (u.library) await this.host.files.addedToLibrary(u.library).catch(() => {});
       if (u.note && content(u.note.path) === u.note.after) await this.host.writeNote(u.note.path, u.note.before);
     } else if (u.kind === 'note-deleted') {
-      if (await this.host.notes.exists(u.path)) return 'A note with that name is there now, so the deleted one wasn’t brought back. It is in File recovery.';
+      if (await this.host.notes.exists(u.path)) return 'A note with that name is there now, so the deleted one wasn’t brought back. It is in Earlier versions.';
       await this.host.writeNote(u.path, u.text);
     } else {
       if (!this.host.full) return 'That can’t be undone here.';
@@ -1273,20 +1265,27 @@ export class AgentAccess {
     }
   }
 
-  /** The skill tools (24 Nov 2026, phase 3; src/shared/skills.ts): list, load, read a file, save one of the person's. */
+  /** The skill tools (src/shared/skills.ts): list, load, read a file, save one of the person's. */
   private async skill(rec: Caller, name: string, a: Record<string, unknown>): Promise<{ text: string; done?: Done }> {
     const skills = this.host.skills;
     if (!skills) throw new Error('Skills need the Ironleaf app with notes open.');
     const words = (t: string) => wordsFor(rec.consumer ?? 'mcp', t);
+    const to = callAgent.getStore()?.gate.to;
     const all = skills.list();
+    const waiting = skills.own().filter((o) => o.state !== 'on');
     if (name === 'skills_list') {
-      if (!all.length) return { text: 'There are no skills switched on (Settings › AI › Skills).' };
-      return { text: json({ skills: all.map((s) => ({ name: s.name, description: s.description, from: s.source === 'built-in' ? 'built into Ironleaf' : s.path, ...(s.files.length ? { files: s.files.slice(0, 40) } : {}) })) }) };
+      if (!all.length && !waiting.length) return { text: 'There are no skills switched on (Settings › AI › Skills).' };
+      const off = waiting.length ? { off: waiting.map((o) => o.skill.name), about_off: 'The person’s own, not used until they look them over and switch them on in Settings › AI › Skills.' } : {};
+      return { text: json({ skills: all.map((s) => ({ name: s.name, description: s.description, from: s.source === 'built-in' ? 'built into Ironleaf' : s.path, ...(s.files.length ? { files: s.files.slice(0, 40) } : {}) })), ...off }) };
     }
-    if (name === 'skill_save') return this.skillSave(a, skills.home(), all);
+    if (name === 'skill_save') return this.skillSave(rec, a, skills);
     const s = findSkill(all, a.name);
-    if (!s) throw new Error(`There is no skill called ${quote(str(a.name, 80))}${all.length ? `. The skills: ${all.map((x) => x.name).join(', ')}` : ''}.`);
-    if (name === 'skill_use') return { text: words(skillAnswer(s, nameFor(rec.consumer ?? 'mcp', 'skill_file') ?? 'skill_file')) };
+    if (!s) {
+      const off = waiting.find((o) => o.skill.name === skillName(str(a.name, 200).replace(/^\//, '')));
+      if (off) throw new Error(`The skill ${off.skill.name} is off${off.state === 'changed' ? ': it has changed since the person switched it on' : off.state === 'new' ? ': it is new, and the person hasn’t switched it on yet' : ''}. They can look it over and switch it on in Settings › AI › Skills. Do the job without it, and say so in a line.`);
+      throw new Error(`There is no skill called ${quote(str(a.name, 80))}${all.length ? `. The skills: ${all.map((x) => x.name).join(', ')}` : ''}.`);
+    }
+    if (name === 'skill_use') return { text: words(skillAnswer(s, nameFor(rec.consumer ?? 'mcp', 'skill_file') ?? 'skill_file', to)) };
     const file = skillFilePath(a.file);
     if (!file || !s.files.includes(file)) throw new Error(`The skill ${s.name} has no file ${quote(str(a.file, 200))}${s.files.length ? `: its files are ${s.files.slice(0, 40).join(', ')}` : ''}.`);
     if (!readableSkillFile(file)) throw new Error(`${file} isn’t words (a picture or another kind of file): it can’t be read as text. Skills are words only; nothing in one is ever run.`);
@@ -1301,35 +1300,42 @@ export class AgentAccess {
         if (!abs) throw new Error('That file can’t be reached here.');
         const st = await fsp.stat(abs).catch(() => null);
         if (!st?.isFile()) throw new Error(`${file} isn’t there any more.`);
-        body = (await fsp.readFile(abs, 'utf8')).replace(/\0/g, '');
+        if (st.size > SKILL_FILE_MOST) throw new Error(`${file} is too big to read.`);
+        const data = await fsp.readFile(abs);
+        if (!skills.asSwitchedOn(s, file, data)) throw new Error(`${file} has changed since the person switched the skill ${s.name} on, so it isn’t read and the skill is off. They can look it over and switch it on again in Settings › AI › Skills.`);
+        body = data.toString('utf8').replace(/\0/g, '');
       }
     }
     const cut = body.length > FILE_MAX ? `${body.slice(0, FILE_MAX)}\n\n[The rest is cut.]` : body;
-    return { text: `<skill_file skill="${s.name}" file="${file}">\n${words(cut)}\n</skill_file>` };
+    return { text: skillFileAnswer(s, file, words(cut), to) };
   }
 
-  /** A skill of the person's saved in their notes (a new one in the skills folder, or theirs of that name brought up to date). */
-  private async skillSave(a: Record<string, unknown>, home: string, all: Skill[]): Promise<{ text: string; done?: Done }> {
+  /** A skill of the person's saved in their skills folder, new or brought up to date. An AI wrote it, so it is off until
+   *  the person has read it and switched it on. */
+  private async skillSave(rec: Caller, a: Record<string, unknown>, skills: SkillsReach): Promise<{ text: string; done?: Done }> {
     const nm = skillName(str(a.name, 200));
     if (!validName(nm)) throw new Error('Give the skill a name of a few words (board-report).');
+    if (builtInSkills().some((s) => s.name === nm)) throw new Error(`A skill that came with Ironleaf is already called ${nm}. Save this one under a name of its own, such as my-${nm}.`);
     const description = str(a.description, 2000).replace(/\s+/g, ' ').trim();
     if (!description) throw new Error('Give the skill a description: what it does and when to use it.');
     if (description.length > DESCRIPTION_MAX) throw new Error(`The description is longer than ${DESCRIPTION_MAX} characters: say it in fewer words.`);
     const instructions = str(a.instructions, BODY_MAX).trim();
     if (!instructions) throw new Error('Give the skill’s instructions.');
     if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}/.test(instructions)) throw new Error('That looks like it holds a key or password. Keep those in Secrets, never in a skill.');
-    const mine = all.find((x) => x.name === nm && x.source === 'notes');
-    const rel = mine?.path ?? `${home}/${nm}/SKILL.md`;
+    const mine = skills.own().find((o) => o.skill.name === nm)?.skill;
+    let rel = mine?.path ?? `${skills.home()}/${nm}/SKILL.md`;
+    // Another skill can be kept in a folder of that name. It is never written over.
+    if (!mine) for (let i = 2; await this.host.notes.exists(rel); i++) rel = `${skills.home()}/${nm}-${i}/SKILL.md`;
     if (mine) this.writableNote(rel);
     const text = skillText(nm, description, instructions);
     const before = mine ? (this.host.index.content(rel) ?? (await this.host.notes.read(rel))) : null;
     if (before === text) return { text: `The skill ${nm} is already exactly that (${rel}).` };
     await this.host.writeNote(rel, text);
-    const replaces = !mine && all.some((x) => x.name === nm && x.source === 'built-in');
-    const said = `${mine ? 'Brought up to date' : 'Saved'} the skill ${nm} in ${rel}${replaces ? ', used from now on in place of the built-in skill of that name' : ''}. It is used when a job matches: ${description}`;
+    await skills.cameFrom(rel, rec.consumer ? { by: 'assistant' } : { by: 'app', name: rec.name }, text);
+    const said = `${mine ? 'Brought up to date' : 'Saved'} the skill ${nm} in ${rel}. It isn’t used yet: the person looks it over and switches it on in Settings › AI › Skills. Say so. From then on it is used when a job matches: ${description}`;
     return before === null
-      ? { text: said, done: { words: `Saved the skill ${quote(nm)}.`, note: rel, undo: { kind: 'note-made', path: rel, text } } }
-      : { text: said, done: { words: `Brought the skill ${quote(nm)} up to date.`, note: rel, undo: { kind: 'note-edited', path: rel, before, after: text } } };
+      ? { text: said, done: { words: `Saved the skill ${quote(nm)}. It isn’t used until you look it over and switch it on.`, note: rel, undo: { kind: 'note-made', path: rel, text } } }
+      : { text: said, done: { words: `Brought the skill ${quote(nm)} up to date. It isn’t used until you look it over and switch it on again.`, note: rel, undo: { kind: 'note-edited', path: rel, before, after: text } } };
   }
 
   /** Whether this call's agent may see a vault file (a picture put into a PDF or design): Private notes never. */
@@ -1364,7 +1370,7 @@ export class AgentAccess {
     const kind = designKindInfo(format === 'pptx' ? 'slides' : a.kind);
     if (format === 'docx' && kind.id === 'slides') throw new Error('Slides save as PowerPoint (pptx) or PDF; Word is for a report, one-pager, proposal, handout or poster.');
     const logo = (r?: string) => (r ? url(r) || undefined : undefined);
-    const made = await design({ kind: kind.id, brief: str(a.brief, 2000), title, content, kit: brand, logos: { primary: logo(brand?.logos?.primary), onDark: logo(brand?.logos?.onDark) }, brandName: brand?.name?.trim() ?? '' }, format);
+    const made = await design({ path: rel, kind: kind.id, brief: str(a.brief, 2000), title, content, kit: brand, logos: { primary: logo(brand?.logos?.primary), onDark: logo(brand?.logos?.onDark) }, brandName: brand?.name?.trim() ?? '' }, format);
     const name = `${title} – ${kind.name}.${made.ext}`;
     const temp = path.join(this.host.dataDir, 'agent-uploads', `design_${randomBytes(9).toString('base64url')}.part`);
     await fsp.mkdir(path.dirname(temp), { recursive: true });
@@ -1511,7 +1517,7 @@ export class AgentAccess {
         const rowGiven = str(a.path, 600).trim();
         if (splitRowPath(rowGiven)) {
           const gate = callAgent.getStore()?.gate;
-          if (gate && !gate.allowsLevel('personal')) throw new Error(refusal('personal', gate.name));
+          if (gate && !gate.allowsLevel('personal')) throw new Error(levelRefusal(gate, 'personal'));
           const tables = makeRowResolver(this.host.index).tables();
           const texts: Partial<Record<SystemsTableKind, string>> = {};
           for (const [kind, rel] of Object.entries(tables)) (texts as Record<string, string>)[kind] = this.host.index.content(rel) ?? '';
@@ -1524,7 +1530,7 @@ export class AgentAccess {
         // A Bills list row reads as the note it would be (its page in words, never the whole list).
         if (splitBillRow(rowGiven)) {
           const gate = callAgent.getStore()?.gate;
-          if (gate && !gate.allowsLevel('personal')) throw new Error(refusal('personal', gate.name));
+          if (gate && !gate.allowsLevel('personal')) throw new Error(levelRefusal(gate, 'personal'));
           const table = makeBillRowResolver(this.host.index).table();
           const rendered = table === null ? null : renderBillRowFromTableText(this.host.index.content(table) ?? '', rowGiven);
           if (!rendered) throw new Error(`There is no note ${quote(str(a.path, 200))}. Find its path with vault_search or notes_list.`);

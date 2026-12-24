@@ -122,17 +122,44 @@ function settle(path: string, retried = false): void {
  * Changes put into the note: through its editor when one shows it (one step its Undo takes back), else into the open
  * document; saved straight away, credited to the assistant.
  */
-function put(path: string, list: Hunk[]): boolean {
+function put(path: string, list: Hunk[], back = false): boolean {
   const text = docs.text(path);
   if (text === undefined) return false;
   const fits = list.filter((h) => !h.stale && text.slice(h.from, h.to) === h.old).sort((a, b) => a.from - b.from);
   if (!fits.length) return false;
+  let moved = 0;
+  if (!back) kept.set(path, fits.map((h) => {
+    const from = h.from + moved;
+    moved += h.insert.length - h.old.length;
+    return { ...h, from, to: from + h.insert.length, old: h.insert, insert: h.old };
+  }));
   const view = editorsOf(path)[0]?.view();
   if (view && view.state.doc.toString() === text) view.dispatch({ changes: fits.map((h) => ({ from: h.from, to: h.to, insert: h.insert })), userEvent: 'input.suggestion' });
   else docs.update(path, applyHunks(text, fits), 'suggestion');
-  docs.credit(path, 'assistant');
+  if (!back) docs.credit(path, 'assistant');
   void docs.flush(path);
   return true;
+}
+
+/** What would put each note's own words back in place of the changes kept in it last. */
+const kept = new Map<string, Hunk[]>();
+export const canTakeBack = (path: string): boolean => kept.has(path);
+
+/** The changes kept last taken out again, wherever the note still says what they said. Answers whether any were. */
+export async function takeBackKept(path: string): Promise<boolean> {
+  const back = kept.get(path);
+  if (!back) return false;
+  await docs.acquire(path);
+  try {
+    const done = put(path, back, true);
+    kept.delete(path);
+    if (!done) toast('The note has been written over since, so it stays as it is. Its earlier versions have it as it was.');
+    settle(path);
+    emit();
+    return done;
+  } finally {
+    docs.release(path);
+  }
 }
 
 /** The change a key acts on: the one the cursor is in, else the one Next and Previous are on. */
@@ -151,7 +178,7 @@ export function keepSuggestion(path: string, id?: string): void {
   const text = docs.text(path);
   if (h.stale || text === undefined || text.slice(h.from, h.to) !== h.old) {
     set(path, { ...entry, hunks: entry.hunks.map((x) => (x === h ? { ...x, stale: true, to: x.from } : x)) });
-    toast('That part of the note has changed since, so this suggestion is out of date. Discard it, or ask the assistant again.');
+    toast('That part of the note has changed since, so this suggestion is out of date. Rub it out, or ask the assistant again.');
     return;
   }
   const at = entry.hunks.indexOf(h);
@@ -173,12 +200,12 @@ export function discardSuggestion(path: string, id?: string): void {
 }
 
 /** Every change still in date kept; any out of date stay to be discarded. */
-export function keepAllSuggestions(path: string): void {
+export function keepAllSuggestions(path: string, said = false): void {
   const entry = waiting.get(path);
   if (!entry) return;
   const live = entry.hunks.filter((h) => !h.stale);
   set(path, { ...entry, hunks: entry.hunks.filter((h) => h.stale), current: 0 });
-  if (put(path, live)) toast(live.length === 1 ? 'Kept the suggested change.' : `Kept ${live.length} suggested changes.`);
+  if (put(path, live) && !said) toast(live.length === 1 ? 'Kept the suggested change.' : `Kept ${live.length} suggested changes.`, { label: 'Undo', run: () => void takeBackKept(path) });
   settle(path);
 }
 
@@ -187,7 +214,7 @@ export function keepAllSuggestions(path: string): void {
 export async function keepAllFromChat(path: string): Promise<number> {
   await docs.acquire(path);
   try {
-    keepAllSuggestions(path);
+    keepAllSuggestions(path, true);
     return waiting.get(path)?.hunks.length ?? 0;
   } finally {
     docs.release(path);

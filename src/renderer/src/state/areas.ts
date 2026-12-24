@@ -10,12 +10,11 @@
 //   changeAreas(fn)       a change written to the vault (shown at once; put back if it can't be written)
 
 import { useMemo, useSyncExternalStore } from 'react';
-import { addArea, areaOf, AREA_KINDS, changeArea, countAreas, defaultConfig, homeArea, isQuiet, kindOf, projectFolderOf, projectFolders, readAreas, writeAreas, type Area, type AreaCounts, type AreaItem, type AreaKind, type AreasConfig } from '../../../shared/areas';
+import { areaOf, AREA_KINDS, changeArea, defaultConfig, homeArea, isQuiet, kindOf, projectFolderOf, projectFolders, readAreas, writeAreas, type Area, type AreaItem, type AreaKind, type AreasConfig } from '../../../shared/areas';
 import { isPrivatePath } from '../../../shared/private';
 import { isProjectProps } from '../../../shared/project-file';
-import * as A from './actions';
 import { getWorkspace, setWorkspace } from './layout';
-import { getState, prefs, showError, useApp, usePrefs } from './store';
+import { getState, prefs, useApp, usePrefs } from './store';
 import * as W from './workspace';
 
 let config: AreasConfig | null = null;
@@ -55,7 +54,6 @@ export async function loadAreas(force = false): Promise<void> {
 }
 
 export const getAreas = (): AreasConfig | null => config;
-export const areasProblem = () => problem;
 export function useAreas(): AreasConfig | null {
   return useSyncExternalStore(subscribe, () => config);
 }
@@ -90,22 +88,6 @@ export async function renameArea(id: string, name: string): Promise<void> {
     await window.nv.life.areas.renameFolder(area.folder, folder);
   }
   await changeAreas((c) => changeArea(c, id, { name: trimmed, folder }));
-}
-
-/** A new area; its id. */
-export async function newArea(name: string): Promise<string | null> {
-  try {
-    let id = '';
-    await changeAreas((c) => {
-      const r = addArea(c, { name });
-      id = r.id;
-      return r.config;
-    });
-    return id;
-  } catch (err) {
-    showError(err);
-    return null;
-  }
 }
 
 const placesOf = (p: ReturnType<typeof prefs>) => ({ templatesFolder: p.templatesFolder, assetsFolder: p.assetsFolder });
@@ -153,14 +135,6 @@ export function useAreaItems(): ItemRow[] {
     }
     return out;
   }, [areas, notes, files, p.templatesFolder, p.assetsFolder]);
-}
-
-/** How many of each kind every area holds ('' for none yet). */
-export function useAreaCounts(): Map<string, AreaCounts> {
-  const areas = useAreas();
-  const items = useAreaItems();
-  const p = usePrefs();
-  return useMemo(() => countAreas(items, areas?.areas ?? [], placesOf(p)), [items, areas, p.templatesFolder, p.assetsFolder]);
 }
 
 // ── An area's page ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -235,7 +209,3 @@ export function setPick(page: 'today' | 'search', value: string[] | 'all'): void
   pickListeners.forEach((fn) => fn());
 }
 
-/** Opens the place a row of an area's page names: a note or file. */
-export function openItem(path: string, e?: { ctrlKey?: boolean; metaKey?: boolean }): void {
-  A.openPath(path, { where: e && (e.ctrlKey || e.metaKey) ? 'tab' : 'current' });
-}

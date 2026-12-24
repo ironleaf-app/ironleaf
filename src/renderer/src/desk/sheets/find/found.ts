@@ -1,0 +1,311 @@
+// Everything that says the words, from every place words are kept: notes and the lists in them, documents in a project's
+// folder, pictures and scans, boards, comments, people, and what the app itself can do. One question, one answer, in parts.
+
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { wanted } from '../../../../../shared/areas';
+import { isBillsTablePath } from '../../../../../shared/bills-table';
+import { docChain, type DocNode } from '../../../../../shared/doc-versions';
+import { entityRefKey, type OmniHit } from '../../../../../shared/entity-ref';
+import { filterHits, kindOfHit, metaForSearch, type HitMeta, type SearchFilters, type SearchKind } from '../../../../../shared/search-ask-87';
+import { plainLine, windowSnippet } from '../../../../../shared/snippet';
+import { tableKindOfPath } from '../../../../../shared/system-tables';
+import type { SearchHit } from '../../../../../shared/types';
+import type { MenuItem } from '../../../components/Menu';
+import { fileChainNodes, noteChainNodes } from '../../../lib/docNodes';
+import { isDocPath } from '../../../lib/docPath';
+import { errorMessage } from '../../../lib/errors';
+import * as A from '../../../state/actions';
+import { areaPlaces, quietPath, useAreas, usePick } from '../../../state/areas';
+import { hotkeyOf, listedCommands, rememberSearch, runCommand } from '../../../state/commands';
+import { openEntity } from '../../../state/entityNav';
+import { markRanges, searchWords, showFileHit, showHitInFolder, openHitInProgram, useFileHits } from '../../../state/fileSearch';
+import { useMeaningStatus } from '../../../state/meaningSearch';
+import { fileMenu } from '../../../state/menus';
+import { typeOfPath } from '../../../state/noteTypes';
+import { openOcrHit, useOcrHits } from '../../../state/ocr';
+import { omniSearch } from '../../../state/omni';
+import { getState, useApp } from '../../../state/store';
+import { workCall } from '../../../state/workModules';
+import { saidTitle } from '../../work/notes';
+import { factWords, placeWords, sayWords, sentence } from '../../words';
+
+type Range = [number, number];
+/** A line as read, with the words looked for in it. */
+export interface Said {
+  text: string;
+  ranges: Range[];
+  /** Its line in the note, or where in the document ("page 3"). */
+  line?: number;
+  where?: string;
+}
+export interface Found {
+  key: string;
+  name: string;
+  lines: Said[];
+  facts: string[];
+  /** When it last changed. */
+  at?: number;
+  hint?: string;
+  title?: string;
+  /** The note Nearby shows for it. */
+  note?: string;
+  open(e: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>, line?: number): void;
+  menu?(): MenuItem[];
+}
+export interface FoundPart {
+  id: 'people' | 'notes' | 'near' | 'files' | 'pictures' | 'boards' | 'comments' | 'does';
+  name: string;
+  say?: string;
+  list: Found[];
+}
+
+/** Cut down round the first word looked for, so it is always in sight. */
+const cut = (raw: string, ranges: Range[], line?: number, where?: string): Said => {
+  const plain = plainLine(raw, ranges);
+  return { ...windowSnippet(plain.text, plain.ranges, 210, 70), ...(line === undefined ? {} : { line }), ...(where ? { where } : {}) };
+};
+const PROPERTY = /^([a-z][\w-]*):\s+(\S.*)$/;
+/** A line of a note as it is read: a property in words ("Tags: roaster, maintenance"), and nothing that only repeats the note's own name. */
+const noteLine = (s: SearchHit['snippets'][number], name: string, words: string[]): Said[] => {
+  const prop = s.line < 80 ? PROPERTY.exec(s.text.trim()) : null;
+  if (prop) {
+    const value = prop[2].replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/[[\]{}]/g, '').replace(/(^|[\s,])["']|["'](?=$|[\s,])/g, '$1').trim();
+    const text = `${sentence(prop[1].replace(/[_-]+/g, ' '))}: ${value}`;
+    return [cut(text, markRanges(text, words), s.line)];
+  }
+  const said = cut(s.text, s.ranges, s.line);
+  return said.text.trim().toLocaleLowerCase('en-AU') === name.toLocaleLowerCase('en-AU') ? [] : [said];
+};
+const folderWords = (path: string): string => path.split('/').slice(0, -1).join(' / ');
+const times = (n: number): string[] => (n > 1 ? [`${n} times`] : []);
+
+/** A path to compare a document's versions by. */
+const chainKey = (p: string) => p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\.md$/i, '').toLowerCase();
+/** A document kept as several files reads once, as its latest. One whose latest wasn't found stays, so its words can be. */
+function latestOnly<T>(items: T[], pathOf: (t: T) => string, pool: ReadonlySet<string>, nodesFor: (t: T) => DocNode[]): T[] {
+  if (pool.size < 2) return items;
+  return items.filter((t) => {
+    const nodes = nodesFor(t);
+    const chain = docChain(nodes, pathOf(t));
+    if (chain.latest) return true;
+    let head: DocNode | null | undefined = chain.newer;
+    for (let guard = 0; head && guard < 12; guard++) {
+      const next = docChain(nodes, head.path);
+      if (!next.newer) break;
+      head = next.newer;
+    }
+    return !head || !pool.has(head.project ? `f:${head.project}::${chainKey(head.path)}` : `n:${chainKey(head.path)}`);
+  });
+}
+
+interface ListRow { name: string; path: string; words: string }
+/** A list kept in one note (systems, bills) gives each row that matched as something found in itself. */
+async function withRows(hits: SearchHit[], q: string): Promise<SearchHit[]> {
+  if (/["[\]():/-]/.test(q)) return hits;
+  const [systems, bills] = await Promise.all([
+    hits.some((h) => tableKindOfPath(h.path)) ? workCall<ListRow[]>('systems', 'search-rows', q).catch((): ListRow[] => []) : [],
+    hits.some((h) => isBillsTablePath(h.path)) ? window.nv.recmod.billsSearch(q).catch((): ListRow[] => []) : [],
+  ]);
+  const rows = [...systems, ...bills];
+  if (!rows.length) return hits;
+  const words = q.split(/\s+/).filter((w) => w.length > 1);
+  return hits.flatMap((h) => [
+    h,
+    ...rows.filter((r) => r.path.startsWith(`${h.path}#`)).map((r): SearchHit => {
+      const text = factWords(r.words);
+      return { path: r.path, title: r.name, score: h.score - 0.001, snippets: [{ line: 0, text, ranges: markRanges(text, words) }], matches: 1, mtime: h.mtime };
+    }),
+  ]);
+}
+
+export type Order = 'best' | 'name' | 'lately';
+export interface Looking {
+  query: string;
+  capitals: boolean;
+  filters: SearchFilters;
+  order: Order;
+  /** Templates and the Library's references too. */
+  library: boolean;
+}
+export interface AllFound {
+  parts: FoundPart[];
+  /** Everything the words brought back, before it was narrowed: what the choices offer and count. */
+  hits: SearchHit[];
+  files: number;
+  metaOf(hit: SearchHit): HitMeta;
+  typeOf(path: string): string | undefined;
+  /** Kept back because it is a template or a reference. */
+  leftOut: number;
+  words: string[];
+  busy: boolean;
+  wrong: string;
+}
+
+const KIND_WORDS: Partial<Record<SearchKind, string>> = { projects: 'Project', people: 'Person', meetings: 'Meeting' };
+
+export function useFound({ query, capitals, filters, order, library }: Looking, again: number): AllFound {
+  const q = query.trim();
+  const revision = useApp((s) => s.revision);
+  const byPath = useApp((s) => s.byPath);
+  const meaning = useMeaningStatus();
+  // Asked again as notes are read for their meaning, and once when that is done.
+  const round = meaning ? `${meaning.mode}:${meaning.embedded}:${meaning.busy ? Math.floor(meaning.done / 25) : ''}` : '';
+  const [raw, setRaw] = useState<{ q: string; hits: SearchHit[] }>({ q: '', hits: [] });
+  const [omni, setOmni] = useState<OmniHit[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState('');
+  const asked = capitals && q ? `match-case:(${q})` : q;
+
+  useEffect(() => {
+    rememberSearch(q);
+    if (!q) {
+      setRaw({ q, hits: [] });
+      setOmni([]);
+      setBusy(false);
+      return setWrong('');
+    }
+    let live = true;
+    setBusy(true);
+    setWrong('');
+    const timer = setTimeout(() => {
+      void window.nv.state.save('search', { query: q }).catch(() => undefined);
+      void omniSearch(q, { kinds: ['canvas', 'comment', 'person', 'client'], limit: 15 }).then((r) => live && setOmni(r), () => live && setOmni([]));
+      // Notes with the words in them come at once; the ones close in meaning follow when they have been worked out.
+      let whole = false;
+      void window.nv.index.search(asked, true).then((r) => withRows(r, q)).then((hits) => live && !whole && setRaw({ q, hits }), () => undefined);
+      window.nv.index
+        .search(asked)
+        .then((r) => withRows(r, q))
+        .then((hits) => ((whole = true), live && setRaw({ q, hits })), (e) => live && setWrong(errorMessage(e)))
+        .finally(() => live && setBusy(false));
+    }, 140);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [q, asked, revision, round, again]);
+
+  const fileHits = useFileHits(asked, { limit: 80 });
+  const pictures = useOcrHits(asked, { limit: 12 });
+  const [fileNodes, setFileNodes] = useState<DocNode[]>([]);
+  useEffect(() => {
+    let live = true;
+    void fileChainNodes().then((n) => live && setFileNodes(n));
+    return () => void (live = false);
+  }, [revision]);
+
+  const areas = useAreas();
+  const area = usePick('search');
+  const words = useMemo(() => searchWords(q), [q]);
+  const typeOf = (path: string) => typeOfPath(path)?.id;
+  const metaOf = (h: SearchHit) => metaForSearch(h.path, h.title, typeOf(h.path), byPath.get(h.path)?.props);
+
+  const parts = useMemo<FoundPart[]>(() => {
+    if (!q) return [];
+    const every = filters.kind === 'all';
+    const sorted = <T,>(list: T[], name: (t: T) => string, at: (t: T) => number): T[] =>
+      order === 'best' ? list : list.toSorted((a, b) => (order === 'name' ? name(a).localeCompare(name(b), 'en-AU') : at(b) - at(a)));
+
+    const noteNodes = noteChainNodes();
+    const kept = filterHits(raw.hits.filter((h) => wanted({ path: h.path, props: byPath.get(h.path)?.props }, areas ? area : 'all', areas?.areas ?? [], areaPlaces(), library)), metaOf, typeOf, filters, Date.now(), q);
+    const pool = new Set([...kept.map((h) => `n:${chainKey(h.path)}`), ...fileHits.hits.map((h) => `f:${h.project}::${chainKey(h.rel)}`)]);
+    const hits = filters.kind === 'files' ? [] : sorted(latestOnly(kept, (h) => h.path, pool, () => [...noteNodes, ...fileNodes]), (h) => h.title, (h) => h.mtime);
+    const files = every || filters.kind === 'files' ? sorted(latestOnly(fileHits.hits, (h) => h.rel, pool, (h) => [...noteNodes, ...fileNodes.filter((n) => !n.project || n.project === h.project)]), (h) => h.name, (h) => h.modified) : [];
+
+    const fromNote = (h: SearchHit): Found => {
+      const note = byPath.get(h.path);
+      const kind = KIND_WORDS[kindOfHit(h, typeOf)] ?? (isDocPath(h.path) ? 'Document' : undefined);
+      return {
+        key: h.path,
+        name: saidTitle(h.title, note?.label),
+        lines: h.snippets.flatMap((s) => noteLine(s, h.title, words)).slice(0, 3),
+        facts: [folderWords(h.path.split('#')[0]) || 'Your notes', ...(kind ? [kind] : []), ...times(h.matches)],
+        at: h.mtime,
+        title: h.path,
+        ...(note ? { note: h.path } : {}),
+        open: (e, line) => A.openPath(h.path, { where: A.whereOf(e), ...(line === undefined || h.path.includes('#') ? {} : { line, span: 0 }) }),
+        ...(note ? { menu: () => fileMenu(h.path) } : {}),
+      };
+    };
+    const fromThing = (h: OmniHit): Found => {
+      const say = sayWords(h.snippet ?? '', h.title);
+      return {
+        key: entityRefKey(h.ref),
+        name: h.title,
+        lines: say ? [cut(say, markRanges(say, words))] : [],
+        facts: placeWords(h.subtitle).split(', ').filter((f) => f && f !== h.title),
+        ...(h.ref.path && byPath.has(h.ref.path) ? { note: h.ref.path } : {}),
+        open: (e) => openEntity(h.ref, { event: e }),
+      };
+    };
+    const things = (kinds: string[]) => omni.filter((h) => kinds.includes(h.ref.kind));
+
+    // The same person as a card and as a note is offered once, by the note.
+    const listed = new Set(hits.map((h) => h.path));
+    const people = every || filters.kind === 'people' ? things(['person', 'client']).filter((h) => !h.ref.path || !listed.has(h.ref.path)) : [];
+    const does = every ? listedCommands().filter((c) => q.toLowerCase().split(/\s+/).every((w) => c.name.toLowerCase().includes(w))).slice(0, 6) : [];
+    const exact = does.some((c) => c.name.toLowerCase() === q.toLowerCase());
+    const actions: FoundPart = { id: 'does', name: 'Something to do', list: does.map((c) => ({ key: c.id, name: c.name, lines: [], facts: [], hint: hotkeyOf(c), open: () => runCommand(c.id) })) };
+
+    const all: FoundPart[] = [
+      ...(exact ? [actions] : []),
+      { id: 'people', name: 'People and organisations', list: people.map(fromThing) },
+      { id: 'notes', name: 'Notes', list: hits.filter((h) => !h.meaning).map(fromNote) },
+      { id: 'near', name: 'About the same thing', say: 'These don’t use your words, but they are close in meaning.', list: hits.filter((h) => h.meaning).map(fromNote) },
+      {
+        id: 'files',
+        name: 'Files in your projects',
+        list: files.map((h) => ({
+          key: `${h.project}|${h.rel}`,
+          name: h.name,
+          lines: h.snippets.slice(0, 3).map((s) => cut(s.text, s.ranges, undefined, s.where)),
+          facts: [h.projectName, ...(h.rel.includes('/') ? [folderWords(h.rel)] : []), ...times(h.matches)],
+          at: h.modified,
+          title: h.rel,
+          open: (e) => showFileHit(h, q, A.whereOf(e)),
+          menu: () => [
+            { label: 'Open in its own program', run: () => openHitInProgram(h) },
+            { label: 'Show in its folder', run: () => showHitInFolder(h) },
+            { label: 'Open the project', run: () => A.openPath(h.project) },
+          ],
+        })),
+      },
+      {
+        id: 'pictures',
+        name: 'Pictures and scans',
+        list: !every ? [] : pictures.hits.map((h) => ({
+          key: `${h.path}|${h.page ?? 0}`,
+          name: h.title,
+          lines: h.snippets.slice(0, 3).map((s) => cut(s.text, s.ranges)),
+          facts: [h.kind === 'pdf' ? (h.page ? `Page ${h.page} of the scan` : 'Scan') : 'Picture', folderWords(h.path), ...times(h.matches)].filter(Boolean),
+          at: h.mtime,
+          title: h.path,
+          open: () => openOcrHit(h, q),
+          menu: () => fileMenu(h.path),
+        })),
+      },
+      { id: 'boards', name: 'On canvases', list: every ? things(['canvas']).map(fromThing) : [] },
+      { id: 'comments', name: 'In comments', list: every ? things(['comment']).map(fromThing) : [] },
+      ...(exact ? [] : [actions]),
+    ];
+    return all.filter((p) => p.list.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- typeOf and metaOf read the notes beside the hits
+  }, [q, raw, omni, fileHits.hits, pictures.hits, filters, order, library, areas, area, byPath, fileNodes, words]);
+
+  return {
+    parts,
+    hits: raw.hits,
+    files: fileHits.hits.length,
+    metaOf,
+    typeOf,
+    leftOut: library ? 0 : raw.hits.filter((h) => quietPath(h.path)).length,
+    words,
+    busy: busy || fileHits.busy || pictures.busy || raw.q !== q,
+    wrong,
+  };
+}
+
+/** The words looked for last time, for a sheet opened with none. */
+export const lastWords = (): Promise<string> => window.nv.state.load<{ query?: string }>('search').then((s) => s?.query ?? '', () => '');
+
+export const canAnswer = (): boolean => getState().settings?.ai.ready !== false;

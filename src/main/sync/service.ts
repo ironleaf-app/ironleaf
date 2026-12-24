@@ -31,7 +31,7 @@ interface Prefs {
   vaultId: string | null;
   paused: boolean;
   excluded: string[];
-  /** A team vault (Settings › Teams): the team it belongs to; its keys are a ring (team-keys.ts), not a passphrase. */
+  /** A team vault (Settings › Account and plan): the team it belongs to; its keys are a ring (team-keys.ts), not a passphrase. */
   teamId?: string | null;
 }
 const DEFAULT_PREFS: Prefs = { on: false, vaultId: null, paused: false, excluded: [], teamId: null };
@@ -209,7 +209,7 @@ export interface SyncService {
   opened(vault: Vault | null): Promise<void>;
   stop(): Promise<void>;
   liveComments(rel: string, before: NoteComments, after: NoteComments): void;
-  /** Settings › Teams (src/main/teams/): team vaults sync through this same engine and runner. */
+  /** Settings › Account and plan (src/main/teams/): team vaults sync through this same engine and runner. */
   team: TeamSyncBinding;
 }
 
@@ -222,7 +222,7 @@ export interface TeamSyncBinding {
   rekey(vaultId: string, ring: Ring): Promise<void>;
   /** The ring this PC keeps for a team vault, if any. */
   ring(vaultId: string, teamId?: string): Promise<Ring | null>;
-  /** Settings › Ironleaf Sync looks again. */
+  /** Settings › Backup and sync looks again. */
   changed(): void;
   mount?(id: string, team: string, teamName: string, name: string, ring: Ring): Promise<void>;
   folder?(id: string): string | undefined;
@@ -439,7 +439,7 @@ export function registerSync(d: SyncServiceDeps): SyncService {
     const raw = await keys.getRaw(prefs.vaultId);
     if (!raw) {
       phase = 'error';
-      error = prefs.teamId ? 'This PC doesn’t have the team vault’s key yet. Open Settings › Teams.' : 'Type your sync passphrase on this PC to carry on syncing.';
+      error = prefs.teamId ? 'This PC doesn’t have the team vault’s key yet. Open Settings › Account and plan.' : 'Type your sync passphrase on this PC to carry on syncing.';
       return changed();
     }
     const teamId = prefs.teamId;
@@ -672,7 +672,7 @@ export function registerSync(d: SyncServiceDeps): SyncService {
       async begin(vaultId, teamId, ring) {
         if (!vault) throw new Error('Open your notes first.');
         if (!d.protect.available()) throw new Error('This PC can’t protect the team vault’s key (no system keyring), so it can’t be set up here.');
-        if (prefs.on && prefs.vaultId && prefs.vaultId !== vaultId) throw new Error('These notes already sync. Turn sync off in Settings › Backups and sync first, or open another notes folder.');
+        if (prefs.on && prefs.vaultId && prefs.vaultId !== vaultId) throw new Error('These notes already sync. Turn sync off in Settings › Backup and sync first, or open another notes folder.');
         await begin(vaultId, ring, teamId);
         changed();
       },

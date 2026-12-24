@@ -72,7 +72,6 @@ test('a cough is dropped, a failure listens again, stopping lets go of the micro
 });
 
 test('words join with a space, speech becomes base64 PCM, quiet speech is lifted but silence is left alone', () => {
-  assert.deepEqual([D.dictateJoin('', 'Hello'), D.dictateJoin('Hello', 'there'), D.dictateJoin('Hello ', 'there'), D.dictateJoin('Hello', ''), D.dictateJoin('', '')], ['Hello', 'Hello there', 'Hello there', 'Hello', '']);
   const bytes = D.pcm16Of(Float32Array.from([0, 0.5, -0.5, 1, -1, 2]));
   const v = new DataView(bytes.buffer);
   assert.deepEqual([bytes.length, v.getInt16(0, true), v.getInt16(2, true), v.getInt16(4, true), v.getInt16(6, true), v.getInt16(8, true), v.getInt16(10, true)], [12, 0, 16383, -16384, 32767, -32768, 32767]);
@@ -197,13 +196,8 @@ test('wired: the channels, the three microphones, the private-note rule, and no 
   assert.ok(lib.includes('dictationClean'), 'clean-up per the setting');
   assert.ok(lib.includes('windowsOnly') && lib.includes('no new recipient'), 'a private note keeps Windows voice typing');
   assert.ok(!/https:\/\//.test(lib), 'audio goes only to the host app, never pasted to an address');
-  const note = readFileSync(path.join(root, 'src/renderer/src/views/NoteView.tsx'), 'utf8');
-  const chat = readFileSync(path.join(root, 'src/renderer/src/panels/ChatPanel.tsx'), 'utf8');
   const box = readFileSync(path.join(root, 'src/renderer/src/capture/CaptureBox.tsx'), 'utf8');
-  assert.ok(note.includes('editorTarget(') && note.includes('dictate-words'), 'the note’s microphone dictates and says its state');
-  assert.ok(chat.includes('fieldTarget(') && chat.includes('dictate-words'), 'the chat’s microphone dictates and says its state');
   assert.ok(box.includes('captureApi()') && box.includes('dictate('), 'quick capture dictates through the host app');
   const commands = readFileSync(path.join(root, 'src/renderer/src/state/commands.ts'), 'utf8');
   assert.ok(commands.includes("name: 'Dictate'"), 'the command is Dictate');
-  const settings = readFileSync(path.join(root, 'src/renderer/src/components/Settings.tsx'), 'utf8');
 });

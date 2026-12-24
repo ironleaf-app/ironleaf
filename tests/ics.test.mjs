@@ -152,8 +152,6 @@ test('wired: kept in Ironleaf’s data (never the vault), Today and the strip sh
   const app = read('src/main/app.ts');
   assert.ok(app.includes("new IcsCalendars(path.join(host.dataDir, 'ics-calendars.json')"));
   for (const h of ["handle('ics:add'", "handle('ics:add-file'", "handle('ics:remove'", "handle('ics:refresh'"]) assert.ok(app.includes(h), h);
-  assert.match(read('src/renderer/src/views/TodayView.tsx'), /<CalendarDayEvents day=\{selected\}[ />]/);
-  assert.ok(read('src/renderer/src/views/today/WeekStrip.tsx').includes('th-dot cal'));
-  assert.ok(read('src/renderer/src/components/Settings.tsx').includes('<CalendarLinksSettings />'));
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Calendars.tsx').includes('window.nv.calendar.links'));
   assert.ok(read('src/renderer/src/lib/settingsSearch.ts').includes("title: 'Calendar links'"));
 });

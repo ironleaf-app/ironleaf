@@ -43,7 +43,7 @@ async function start({ waiting, settingsMs = 0, layoutMs = 0 }) {
   start.id = (await H.browser.send('Page.addScriptToEvaluateOnNewDocument', { source })).result.identifier;
   await H.freshView();
 }
-const tabs = () => H.browser.ev(`document.querySelector('.main')?.innerText?.replace(/\\s+/g, ' ') ?? ''`);
+const tabs = () => H.browser.ev(`document.querySelector('[data-front]')?.innerText?.replace(/\\s+/g, ' ') ?? ''`);
 async function aboutShows() {
   for (let i = 0; i < 30; i++) {
     if (/Version history/i.test(await tabs())) return true;

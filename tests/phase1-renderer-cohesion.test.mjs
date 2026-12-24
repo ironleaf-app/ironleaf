@@ -1,10 +1,9 @@
 // node --test tests/phase1-renderer-cohesion.test.mjs — Phase 1B renderer cohesion tests:
-// 1) Topic-scoped change bus classification & subscriber isolation (src/renderer/src/state/topics.ts)
-// 2) Pane-scoped navigation params on workspace tabs (src/renderer/src/state/workspace.ts)
-// 3) Universal EntityRef navigation router for all 15 kinds & modifiers (src/renderer/src/state/entityNav.ts)
-// 4) ConnectedRows extraction, zombie Peek drawer retirement, Quick Open, Omni-Search, and persistent Notebook chats.
+// 1) What a page was opened with, kept on its sheet (src/renderer/src/state/workspace.ts)
+// 2) One way to open any of the fifteen kinds of thing (src/renderer/src/state/entityNav.ts)
+// 3) A research notebook's conversations are kept (src/renderer/src/state/notebook.ts)
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -13,7 +12,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = realpathSync(mkdtempSync(path.join(tmpdir(), 'nv-phase1b-')));
 
-let Topics;
 let W;
 let EntityNav;
 let EntityRefShared;
@@ -72,16 +70,19 @@ before(async () => {
     name: 'phase1b-stubs',
     resolveId(source, importer) {
       if (source === 'react') return stubReact;
+      // Vite gives a file as its words (?raw) or its address (?url); neither matters here.
+      if (/\?(?:raw|url)\b/.test(source)) return `\0file:${source}`;
       if (!importer) return null;
       const norm = importer.replace(/\\/g, '/');
       if (norm.endsWith('/state/entityNav.ts') || norm.endsWith('/state/notebook.ts')) {
         if (source === './actions') return stubActions;
-        if (source === './peek') return stubPeek;
+        if (source === './openRef') return stubPeek;
         if (source === './layout') return stubLayout;
         if (source === './store') return stubStore;
       }
       return null;
     },
+    load: (id) => (id.startsWith('\0file:') ? "export default '';" : null),
   };
 
   const entry = path.join(work, 'entry.ts');
@@ -90,7 +91,6 @@ before(async () => {
   writeFileSync(
     entry,
     [
-      `export * as Topics from ${rendererSrc('state/topics.ts')};`,
       `export * as W from ${rendererSrc('state/workspace.ts')};`,
       `export * as EntityNav from ${rendererSrc('state/entityNav.ts')};`,
       `export * as EntityRefShared from ${sharedSrc('entity-ref.ts')};`,
@@ -106,7 +106,6 @@ before(async () => {
     logLevel: 'silent',
   });
   const mod = await import(pathToFileURL(path.join(work, 'bundle.mjs')).href);
-  Topics = mod.Topics;
   W = mod.W;
   EntityNav = mod.EntityNav;
   EntityRefShared = mod.EntityRefShared;
@@ -116,74 +115,9 @@ before(async () => {
 
 after(() => rmSync(work, { recursive: true, force: true }));
 
-// ── 1. Topic-scoped change bus ───────────────────────────────────────────────────────────────────────────────────
-
-test('classifyChangedPaths routes canvas, view, comment, notebook, scoped md, general md and assets cleanly', () => {
-  assert.deepEqual(Topics.classifyChangedPaths([]), []);
-  assert.deepEqual(Topics.classifyChangedPaths(['Boards/Roadmap.canvas']).sort(), ['canvases', 'files']);
-  assert.deepEqual(Topics.classifyChangedPaths(['Views/Pipeline.view.json']).sort(), ['files', 'views']);
-  assert.deepEqual(Topics.classifyChangedPaths(['Tracker.base']).sort(), ['files', 'views']);
-  assert.deepEqual(Topics.classifyChangedPaths(['.neuralvault/comments/notes__plan.json']), ['comments']);
-  assert.deepEqual(Topics.classifyChangedPaths(['Projects/Alpha/Notebook/Briefing.md']).sort(), ['notebooks', 'notes']);
-  assert.deepEqual(Topics.classifyChangedPaths(['Assets/photo.png', 'Files/contract.pdf']), ['files']);
-  assert.deepEqual(Topics.classifyChangedPaths(['Meetings/2026-10-12 Standup.md']).sort(), ['calendar', 'notes', 'tasks']);
-  assert.deepEqual(Topics.classifyChangedPaths(['Clients/Acme Pty Ltd.md']).sort(), ['clients', 'notes', 'tasks']);
-  assert.deepEqual(Topics.classifyChangedPaths(['People/Sam Patel.md']).sort(), ['notes', 'people', 'tasks']);
-  assert.deepEqual(Topics.classifyChangedPaths(['Projects/Harbour.md']).sort(), ['calendar', 'clients', 'notebooks', 'notes', 'people', 'tasks']);
-});
-
-test('topics store isolates invalidations so unrelated subscribers are not notified', () => {
-  let noteHits = 0;
-  let canvasHits = 0;
-  let commentHits = 0;
-  let multiHits = 0;
-
-  const offNotes = Topics.subscribeTopics(['notes'], () => { noteHits += 1; });
-  const offCanvases = Topics.subscribeTopics(['canvases'], () => { canvasHits += 1; });
-  const offComments = Topics.subscribeTopics(['comments'], () => { commentHits += 1; });
-  const offMulti = Topics.subscribeTopics(['notes', 'tasks'], () => { multiHits += 1; });
-
-  const notesBefore = Topics.topicRevision('notes');
-  const canvasesBefore = Topics.topicRevision('canvases');
-  const commentsBefore = Topics.topicRevision('comments');
-
-  // Asset-only change must NOT bump notes, canvases, or comments.
-  Topics.bumpTopicsForPaths(['Assets/logo.png']);
-  assert.equal(noteHits, 0);
-  assert.equal(canvasHits, 0);
-  assert.equal(commentHits, 0);
-  assert.equal(Topics.topicRevision('notes'), notesBefore);
-
-  // Comment sidecar change notifies ONLY comments subscribers.
-  Topics.bumpTopicsForPaths(['.neuralvault/comments/a.json']);
-  assert.equal(commentHits, 1);
-  assert.equal(noteHits, 0);
-  assert.equal(canvasHits, 0);
-  assert.equal(Topics.topicRevision('comments'), commentsBefore + 1);
-
-  // Canvas change notifies canvases, not notes or comments.
-  Topics.bumpTopicsForPaths(['Boards/Sprint.canvas']);
-  assert.equal(canvasHits, 1);
-  assert.equal(noteHits, 0);
-  assert.equal(commentHits, 1);
-  assert.equal(Topics.topicRevision('canvases'), canvasesBefore + 1);
-
-  // Multi-topic subscriber listening to ['notes', 'tasks'] fires ONCE per batch, not twice.
-  Topics.bumpTopicsForPaths(['Meetings/Sync.md']);
-  assert.equal(noteHits, 1);
-  assert.equal(multiHits, 1);
-  assert.equal(Topics.topicRevision('notes'), notesBefore + 1);
-
-  offNotes();
-  offCanvases();
-  offComments();
-  offMulti();
-});
-
-// ── 2. Pane-scoped navigation params ─────────────────────────────────────────────────────────────────────────────
+// ── 1. Pane-scoped navigation params ─────────────────────────────────────────────────────────────────────────────
 
 test('W.open and W.setTabNavParams preserve pane-scoped navParams across current, tab, beside and split opens', () => {
-  W.showTabs(true);
   let ws = W.defaultWorkspace();
 
   // Open a canvas with a targeted card navParam in current tab.
@@ -216,31 +150,6 @@ test('W.open and W.setTabNavParams preserve pane-scoped navParams across current
 });
 
 // ── 3. Universal entity navigation router ────────────────────────────────────────────────────────────────────────
-
-test('entityKindLabel returns crisp labels for all 15 EntityKind values', () => {
-  const expected = {
-    note: 'Note',
-    person: 'Person',
-    client: 'Client',
-    project: 'Project',
-    meeting: 'Meeting',
-    task: 'Task',
-    canvas: 'Canvas',
-    pdf: 'PDF',
-    view: 'View',
-    notebook: 'Notebook',
-    tag: 'Tag',
-    comment: 'Comment',
-    file: 'File',
-    'folder-file': 'File',
-    day: 'Day',
-  };
-  assert.equal(EntityRefShared.ENTITY_KINDS.length, 15);
-  for (const kind of EntityRefShared.ENTITY_KINDS) {
-    assert.equal(EntityNav.entityKindLabel(kind), expected[kind], `label for ${kind}`);
-    assert.ok(EntityNav.entityKindIcon(kind), `icon for ${kind}`);
-  }
-});
 
 test('resolveEntityPlacement maps plain, Ctrl/Cmd, Alt and Shift modifiers uniformly', () => {
   assert.equal(EntityNav.resolveEntityPlacement(), 'current');
@@ -397,57 +306,10 @@ test('notebook chat persistence helpers fall back cleanly to in-memory store whe
 
 // ── 5. ConnectedRows extraction, zombie Peek retirement & zero broken imports ────────────────────────────────────
 
-test('ConnectedRows extracted, zombie PeekHost removed from App, and zero broken Peek imports remain', () => {
-  const connectedPath = path.join(root, 'src/renderer/src/components/ConnectedRows.tsx');
-  const peekPath = path.join(root, 'src/renderer/src/components/Peek.tsx');
-  const appSrc = readFileSync(path.join(root, 'src/renderer/src/App.tsx'), 'utf8');
-  const noteFootSrc = readFileSync(path.join(root, 'src/renderer/src/components/NoteFoot.tsx'), 'utf8');
-  const listDetailSrc = readFileSync(path.join(root, 'src/renderer/src/components/ListDetail.tsx'), 'utf8');
+test('a canvas opens at the card it was asked for, and a notebook keeps its conversations', () => {
+  const canvasViewSrc = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/canvas/Whole.tsx'), 'utf8');
+  const notebookViewSrc = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/notebook/thread.ts'), 'utf8');
 
-  assert.ok(existsSync(connectedPath), 'ConnectedRows.tsx exists');
-  const connectedSrc = readFileSync(connectedPath, 'utf8');
-  for (const sym of ['export const TYPE_ICONS', 'export function actionWords', 'export function ConnectedRow', 'export function ConnectedGroupList']) {
-    assert.ok(connectedSrc.includes(sym), `ConnectedRows.tsx exports ${sym}`);
-  }
-
-  assert.ok(noteFootSrc.includes("from './ConnectedRows'"), 'NoteFoot imports ConnectedGroupList from ConnectedRows');
-  assert.ok(listDetailSrc.includes("from './ConnectedRows'"), 'ListDetail imports helpers from ConnectedRows');
-  assert.ok(!appSrc.includes('PeekHost'), 'App.tsx no longer mounts dead PeekHost drawer');
-
-  const peekSrc = readFileSync(peekPath, 'utf8');
-  assert.ok(!peekSrc.includes('export function PeekHost'), 'dead PeekHost drawer JSX removed from Peek.tsx');
-  assert.ok(peekSrc.includes("from './ConnectedRows'"), 'Peek.tsx only re-exports from ConnectedRows');
-
-  // Verify zero files in src/renderer/src import PeekHost or import from components/Peek directly.
-  const rendererDir = path.join(root, 'src/renderer/src');
-  const walkTs = (dir) =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) return walkTs(full);
-      return /\.(ts|tsx)$/.test(e.name) ? [full] : [];
-    });
-  const badImports = [];
-  for (const file of walkTs(rendererDir)) {
-    const src = readFileSync(file, 'utf8');
-    if (/from\s+['"][^'"]*\/Peek['"]|PeekHost/.test(src)) {
-      badImports.push(path.relative(root, file));
-    }
-  }
-  assert.deepEqual(badImports, [], `Unexpected stale Peek component imports: ${badImports.join(', ')}`);
-});
-
-test('Quick Open, Omni-Search, App topic bus, NoteView comments & CanvasView card navParams are wired', () => {
-  const appSrc = readFileSync(path.join(root, 'src/renderer/src/App.tsx'), 'utf8');
-  const modalsSrc = readFileSync(path.join(root, 'src/renderer/src/components/Modals.tsx'), 'utf8');
-  const searchSrc = readFileSync(path.join(root, 'src/renderer/src/components/SearchView.tsx'), 'utf8');
-  const noteViewSrc = readFileSync(path.join(root, 'src/renderer/src/views/NoteView.tsx'), 'utf8');
-  const canvasViewSrc = readFileSync(path.join(root, 'src/renderer/src/views/CanvasView.tsx'), 'utf8');
-  const notebookViewSrc = readFileSync(path.join(root, 'src/renderer/src/views/NotebookView.tsx'), 'utf8');
-
-  assert.ok(appSrc.includes('bumpTopicsForPaths(batch)'), 'App wires bumpTopicsForPaths in vaultChanged');
-  assert.ok(modalsSrc.includes('omniQuick') && modalsSrc.includes('entityRefKey') && modalsSrc.includes('openEntity'), 'QuickSwitcher queries omniQuick, deduplicates by entityRefKey, and opens via openEntity');
-  assert.ok(searchSrc.includes('omniSearch') && searchSrc.includes('Canvases &amp; whiteboards') && searchSrc.includes('Comments') && searchSrc.includes('openEntity'), 'SearchView renders omni canvas/comment/entity sections and opens via openEntity');
-  assert.ok(noteViewSrc.includes('tab.navParams?.threadId') && noteViewSrc.includes('openCommentsPanel'), 'NoteView opens CommentsPanel on tab.navParams.threadId');
   assert.ok(canvasViewSrc.includes('tab.navParams?.nodeId'), 'CanvasView focuses node on tab.navParams.nodeId');
   assert.ok(notebookViewSrc.includes('listSavedChats') && notebookViewSrc.includes('saveNotebookChat') && notebookViewSrc.includes('deleteSavedChat'), 'NotebookView persists and switches saved chats');
 });

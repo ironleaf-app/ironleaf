@@ -297,18 +297,17 @@ test('one Undo restores the vault byte for byte', async () => {
   await assert.rejects(() => handlers.get('people:merge-undo')(), /no merge to undo/i, 'one Undo only');
 });
 
-test('People page shows These look like the same person with reasons, preview and one-tap merge', () => {
-  const src = readFileSync(path.join(root, 'src/renderer/src/views/PeoplePage.tsx'), 'utf8');
-  assert.ok(src.includes('These look like the same person'), 'the heading');
+test('People asks whether two names are one person, with reasons, what a merge moves, and one tap', () => {
+  const src = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/People.tsx'), 'utf8');
+  assert.ok(src.includes('One person, or two?') && src.includes('p.why'), 'asked, with the reason');
   assert.ok(src.includes('mergePreviewWords(p.preview)'), 'each pair carries what a merge moves');
-  assert.ok(src.includes('Merge into ${p.keepName}'), 'one tap merges into the kept card');
-  assert.ok(src.includes('Not the same'), 'a pair can be said not the same');
+  assert.ok(src.includes('mergePair(p.keep, p.other)'), 'one tap merges into the kept card');
+  assert.ok(src.includes('notSame(keep, other)'), 'a pair can be said to be two people');
   assert.ok(src.includes('lifeChanged()'), 'saying not the same reads again');
-  assert.ok(!src.includes('—') || src.includes('String.fromCharCode'), 'no em dash in new UI words');
 });
 
 test('Review dialog previews what moves and says every link and mention follows', () => {
-  const src = readFileSync(path.join(root, 'src/renderer/src/components/LifeHost.tsx'), 'utf8');
+  const src = readFileSync(path.join(root, 'src/renderer/src/components/life/People.tsx'), 'utf8');
   assert.ok(src.includes('mergePreviewWords(p.preview)'), 'each pair previews notes, meetings, mentions, links, tasks owned');
   assert.ok(src.includes('every link and mention follows'), 'merging follows links and mentions');
   assert.ok(src.includes('known as list') && src.includes('first name where only one person fits'), 'all four finds are named');

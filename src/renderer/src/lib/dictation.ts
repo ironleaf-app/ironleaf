@@ -29,8 +29,6 @@ import { editorFor, getWorkspace } from '../state/layout';
 import { activeTab } from '../state/workspace';
 import { prefs, toast } from '../state/store';
 
-export const canDictate = () => !!window.nv.dictation?.available && prefs().dictation;
-
 export interface DictationHeard {
   hearing: 'service' | 'windows';
   ready: boolean;
@@ -41,7 +39,7 @@ export interface DictationHeard {
 
 export interface DictateApi {
   start(): Promise<{ started: boolean; words?: string }>;
-  status(): Promise<DictationHeard>;
+  status(note?: string | null): Promise<DictationHeard>;
   prepare(): Promise<unknown>;
   hear(audio: Uint8Array, mime: string, words?: string[]): Promise<{ text: string } | { error: string }>;
   chunk(request: { op: 'begin' | 'chunk' | 'end'; id?: string; route?: string; hear?: string; accent?: string; words?: string[]; audio?: string; last?: boolean }): Promise<
@@ -478,7 +476,7 @@ export async function dictate(
   // A private note keeps Windows voice typing exactly as today: its words gain no new recipient.
   if (!opts?.windowsOnly) {
     try {
-      status = await talk.status();
+      status = await talk.status(target.notePath);
     } catch {
       status = null;
     }

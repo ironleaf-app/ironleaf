@@ -23,7 +23,6 @@ export const billNameKey = (s: string): string => {
 
 /** A bill's row path: its table file plus its slug (`Bills.md#harbour-internet`). Opens its bill page. */
 export const rowSlug = (name: string): string => String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'row';
-export const rowPath = (table: string, name: string): string => `${table}#${rowSlug(name)}`;
 /** Every row's slug in file order (shared slugs numbered: `A B` keeps `a-b`, `A-B` opens `a-b-2`). */
 function slugsOf(rows: BillsRow[]): string[] {
   const claimed = new Set<string>();
@@ -85,7 +84,6 @@ const COLUMNS: Column[] = [
   { head: 'Due', key: 'due' }, { head: 'Category', key: 'category' }, { head: 'Account', key: 'account' }, { head: 'Project', key: 'project' },
   { head: 'Autopay', key: 'autopay' }, { head: 'Status', key: 'status' }, { head: 'Paid', key: 'paid' }, { head: 'Note file', key: 'note' },
 ];
-export const COLUMN_HEADS: string[] = COLUMNS.map((c) => c.head);
 
 export interface BillsRow { name: string; cells: Record<string, string>; note: string | null }
 export interface PriceLine { date: string | null; amount: number; note: string }
@@ -437,7 +435,7 @@ export function resolveBillsConflict(text: string, name: string, keep: number): 
   out.forEach((l, i) => {
     if (!skip.has(i)) pruned.push(l);
   });
-  // A merged section left with nothing under it loses its heading too (history stays in File recovery).
+  // A merged section left with nothing under it loses its heading too (history stays in Earlier versions).
   const final: string[] = [];
   for (let i = 0; i < pruned.length; i++) {
     if (/^## Merged from\b/.test(pruned[i].trim())) {

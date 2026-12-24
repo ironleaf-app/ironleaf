@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Non-intrusive Community corner card asking happy free-edition users for a GitHub star.
-// Never blocks the editor, never steals focus, never appears for paid/Supporter/Team/managed users,
-// and permanently stays quiet once starred or dismissed.
+// A small paper in the corner that asks, once in a long while, for a star on GitHub. It never takes the keys, never
+// shows to anyone who pays or is in a team, and never comes back once answered.
 
 import { useEffect, useState } from 'react';
 import { isoDay } from '../../../shared/days';
@@ -22,7 +21,7 @@ import { useModal } from '../state/modals';
 import { useRecorder } from '../state/recorder';
 import { toast, useApp } from '../state/store';
 import { useAccount } from './account/accountState';
-import { Icon } from './Icon';
+import { Btn } from '../desk/kit/parts';
 
 function readStorage(): StarPromptState {
   try {
@@ -40,7 +39,7 @@ function writeStorage(next: StarPromptState): void {
   }
 }
 
-export function CommunityStarToast({ frameless = false, popout = false }: { frameless?: boolean; popout?: boolean }) {
+export function CommunityStarToast({ popout }: { popout: boolean }) {
   const account = useAccount();
   const noteCount = useApp((s) => s.notes.length);
   const vaultReady = useApp((s) => !!s.vault);
@@ -51,21 +50,21 @@ export function CommunityStarToast({ frameless = false, popout = false }: { fram
 
   // Quietly record one local active calendar day once a vault is open.
   useEffect(() => {
-    if (!vaultReady || frameless || popout) return;
+    if (!vaultReady || popout) return;
     const today = isoDay(new Date());
     setState((prev) => {
       const next = recordActiveDay(prev, today);
       if (next !== prev) writeStorage(next);
       return next;
     });
-  }, [vaultReady, frameless, popout]);
+  }, [vaultReady, popout]);
 
   // Wait 45s after vault load so startup stays serene and uninterrupted.
   useEffect(() => {
-    if (!vaultReady || frameless || popout || settled) return;
+    if (!vaultReady || popout || settled) return;
     const timer = window.setTimeout(() => setSettled(true), STAR_SETTLE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [vaultReady, frameless, popout, settled]);
+  }, [vaultReady, popout, settled]);
 
   const automated = typeof navigator !== 'undefined' && navigator.webdriver === true;
   const visible =
@@ -78,55 +77,27 @@ export function CommunityStarToast({ frameless = false, popout = false }: { fram
       recording: isBusy(recorder.live),
       hasModal: !!modal,
       popout,
-      frameless,
       automated,
     });
 
   if (!visible) return null;
-
-  const onStar = () => {
-    const next = markStarred(state, Date.now());
-    writeStorage(next);
-    setState(next);
-    window.open(STAR_REPO_URL, '_blank', 'noopener,noreferrer');
-    toast('Thank you for supporting Ironleaf on GitHub.');
-  };
-
-  const onLater = () => {
-    const next = markSnoozed(state, Date.now());
-    writeStorage(next);
-    setState(next);
-  };
-
-  const onDismiss = () => {
-    const next = markDismissed(state, Date.now());
-    writeStorage(next);
-    setState(next);
-  };
-
+  const keep = (next: StarPromptState) => (writeStorage(next), setState(next));
   return (
-    <aside className="star-prompt" role="region" aria-label="Support Ironleaf on GitHub">
-      <div className="star-prompt-head">
-        <span className="star-prompt-mark" aria-hidden="true">
-          <Icon name="star" size={15} />
-        </span>
-        <div className="star-prompt-copy">
-          <p className="star-prompt-title">Like this? Help us with a star!</p>
-          <p className="star-prompt-body">Ironleaf is free and open source. A GitHub star helps more people find it.</p>
-        </div>
-        <button type="button" className="star-prompt-close" title="Don't ask again" aria-label="Don't ask again" onClick={onDismiss}>
-          <Icon name="close" size={13} />
-        </button>
-      </div>
-      <div className="star-prompt-actions">
-        <button type="button" className="button primary star-prompt-btn" onClick={onStar}>
-          <Icon name="star" size={13} />
-          <span>Star on GitHub</span>
-        </button>
-        <button type="button" className="button star-prompt-later" onClick={onLater}>
-          Later
-        </button>
-      </div>
+    <aside className="sl-star" aria-label="A star for Ironleaf">
+      <p><b>Enjoying Ironleaf?</b> It is free and open. A star on GitHub helps other people find it.</p>
+      <footer>
+        <Btn kind="quiet" onClick={() => keep(markDismissed(state, Date.now()))}>Don’t ask again</Btn>
+        <Btn kind="quiet" onClick={() => keep(markSnoozed(state, Date.now()))}>Later</Btn>
+        <Btn
+          onClick={() => {
+            keep(markStarred(state, Date.now()));
+            window.open(STAR_REPO_URL, '_blank', 'noopener,noreferrer');
+            toast('Thank you. That helps.');
+          }}
+        >
+          Give it a star
+        </Btn>
+      </footer>
     </aside>
   );
 }

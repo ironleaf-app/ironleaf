@@ -185,8 +185,7 @@ test('wired: kept in Ironleaf’s data (never the vault), events joined with the
   assert.ok(app.includes("new CalDavCalendars(path.join(host.dataDir, 'caldav'), { protect: osProtect"));
   assert.match(app, /calDav\.between\(from, to\)/);
   for (const h of ["handle('caldav:discover'", "handle('caldav:add'", "handle('caldav:remove'", "handle('caldav:set'", "handle('caldav:refresh'"]) assert.ok(app.includes(h), h);
-  assert.ok(read('src/renderer/src/components/Settings.tsx').includes('<CalendarLinksSettings />'));
-  assert.ok(read('src/renderer/src/components/CalendarLinksSettings.tsx').includes('<CalDavSettings'));
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Calendars.tsx').includes('window.nv.calendar.caldav'));
   assert.ok(read('src/renderer/src/lib/settingsSearch.ts').includes("title: 'CalDAV calendars'"));
   // Read only: nothing in it writes to a calendar.
   assert.doesNotMatch(read('src/main/caldav.ts'), /'PUT'|'DELETE'|'MKCALENDAR'|method: 'POST'/);

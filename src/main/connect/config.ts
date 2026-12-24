@@ -43,8 +43,6 @@ export const isPlaceholder = (v: string | undefined): boolean => !v || v.startsW
 export const MICROSOFT_AUTHORITY = 'https://login.microsoftonline.com/common';
 export const MICROSOFT_SCOPES = ['offline_access', 'User.Read', 'Calendars.ReadWrite', 'Tasks.ReadWrite', 'Mail.Read'] as const;
 export const GOOGLE_SCOPES = ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.readonly'] as const;
-/** The loopback path the browser comes back to (the port is free-picked each sign-in). */
-export const REDIRECT_PATH = '/callback';
 
 export interface Endpoints {
   authorize: string;
@@ -113,6 +111,6 @@ export const CALENDAR_NAME: Record<Provider, string> = { microsoft: 'Outlook', g
 /** The plain words for a build that has no app registered for a provider. */
 export function notSetUpWords(provider: Provider): string {
   return provider === 'microsoft'
-    ? 'This copy of Ironleaf isn’t set up to connect to Microsoft 365 yet. If your IT team has its own app for Ironleaf, paste its client ID under Advanced.'
-    : 'This copy of Ironleaf isn’t set up to connect to Google Calendar yet. If you have your own Google app for Ironleaf, paste its client ID and secret under Advanced.';
+    ? 'This copy of Ironleaf isn’t set up to connect to Microsoft 365 yet. If your IT team has its own app for Ironleaf, paste its client ID under More.'
+    : 'This copy of Ironleaf isn’t set up to connect to Google Calendar yet. If you have your own Google app for Ironleaf, paste its client ID and secret under More.';
 }

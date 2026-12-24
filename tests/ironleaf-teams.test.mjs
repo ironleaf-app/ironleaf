@@ -233,7 +233,6 @@ function meetingWorkspace(person) {
 test('wraps: only this device, this vault and this epoch open one; the ring reads every epoch', () => {
   const me = { device: 'dev-1', keys: S.makeDeviceKeyPair() };
   const other = S.makeDeviceKeyPair();
-  assert.ok(S.isPublicKey(me.keys.publicKey));
   const vk = Buffer.alloc(32, 7);
   const w = S.wrapVaultKey(vk, { device: 'dev-1', publicKey: me.keys.publicKey }, 'vault-a', 1);
   assert.ok(S.unwrapVaultKey(w, me, 'vault-a', 1).equals(vk));

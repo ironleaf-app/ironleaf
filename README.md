@@ -6,170 +6,178 @@
 
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
-  Free notes, tasks, projects and meetings for Windows and Linux. Version 6.2.0, open source, every update free.
+  Notes, tasks, meetings and projects for Windows and Linux, kept as plain files on your own PC.<br>
+  Version 7.0.0. Free, open source, and every update is free.
 </p>
 
 <p align="center">
-  <a href="https://github.com/ironleaf-app/ironleaf/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ironleaf-app/ironleaf?label=release&color=357553"></a>
-  <a href="LICENSE"><img alt="Licence: AGPL-3.0-or-later" src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-252A31"></a>
-  <img alt="Windows and Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-5D6570">
+  <a href="https://github.com/ironleaf-app/ironleaf/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ironleaf-app/ironleaf?label=release&color=235b45"></a>
+  <a href="LICENSE"><img alt="Licence: AGPL-3.0-or-later" src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-2b2a26"></a>
+  <img alt="Windows and Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-6b675c">
   <a href="https://github.com/ironleaf-app/ironleaf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ironleaf-app/ironleaf/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 <p align="center">
   <a href="#download"><b>Download</b></a> ·
-  <a href="https://ironleaf.kaitiaki-it.com/#film">Watch the film</a> ·
   <a href="https://ironleaf.kaitiaki-it.com/">Website</a> ·
-  <a href="#whats-new-in-50">What's new</a> ·
+  <a href="#whats-new-in-7">What's new</a> ·
+  <a href="docs/README.md">Guides</a> ·
   <a href="https://github.com/ironleaf-app/ironleaf/discussions">Community</a>
 </p>
 
-<p align="center">
-  <a href="https://ironleaf.kaitiaki-it.com/#film"><img src="docs/images/film/ironleaf-film.jpg" width="100%" alt="Play the 42-second Ironleaf film"></a><br>
-  <sub><b>Ironleaf in 42 seconds.</b> Write it once, tick it once, done everywhere. <a href="https://ironleaf.kaitiaki-it.com/#film">Watch on the website</a> or <a href="https://github.com/ironleaf-app/ironleaf/releases/download/v3.3.0/Ironleaf-film-1080p.mp4">download the MP4</a>.</sub>
-</p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.webp"><img alt="Today in Ironleaf: the day's two meetings, three tasks and the day's own note, side by side on one page" src="docs/images/today-light.webp" width="100%"></picture>
 
-<p align="center">
-  <a href="https://ironleaf.kaitiaki-it.com/"><img src="docs/images/v32/looks.webp" width="100%" alt="The Ironleaf Today page for the made-up Saltbush Roasters coffee roastery, moving through all eight looks in light and dark"></a><br>
-  <sub>Eight looks, light and dark. Every picture is from a made-up coffee roastery.</sub>
-</p>
+<p align="center"><sub>Every picture here is the real app, with the notes of a made-up coffee roastery and an example answer from its assistant.</sub></p>
 
 ## One line, four places
 
-Write a task once in any note and it shows up where you need it:
+Write a task once, in any note, and it shows up where you need it:
 
 ```markdown
-- [ ] Sign off the tile sample — due Fri
+- [ ] Sign off the tile sample — due 2026-12-11
 ```
 
 <table>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/line-meeting-dark.webp"><img alt="The tile sample task in a Saltbush Roasters meeting note, beside the other jobs" src="docs/images/v32/line-meeting-light.webp" width="100%"></picture><br><sub>In the meeting note</sub></td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/line-project-dark.webp"><img alt="The tile sample task on the Harbour Street cafe project page" src="docs/images/v32/line-project-light.webp" width="100%"></picture><br><sub>On the project page</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/line-meeting-dark.webp"><img alt="The tile sample task in the notes of a meeting, under Actions" src="docs/images/line-meeting-light.webp" width="100%"></picture><br><sub>In the meeting it came from</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/line-project-dark.webp"><img alt="The same task among the next steps of the Harbour Street cafe project" src="docs/images/line-project-light.webp" width="100%"></picture><br><sub>On its project</sub></td>
   </tr>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/line-today-dark.webp"><img alt="The tile sample task on Today, due Friday with the day plan" src="docs/images/v32/line-today-light.webp" width="100%"></picture><br><sub>On Today, ready to do</sub></td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/line-tasks-dark.webp"><img alt="The tile sample card on the task board" src="docs/images/v32/line-tasks-light.webp" width="100%"></picture><br><sub>On the task board</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/line-today-dark.webp"><img alt="The same task on Today, on the Friday it is due" src="docs/images/line-today-light.webp" width="100%"></picture><br><sub>On Today, the day it is due</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/line-tasks-dark.webp"><img alt="The same task in the list of every task" src="docs/images/line-tasks-light.webp" width="100%"></picture><br><sub>In the list of every task</sub></td>
   </tr>
 </table>
 
-Tick it in one place and the note ticks too, with Undo. That is the whole idea.
+Tick it in one place and it is ticked in all of them, because there is only one line. That is the whole idea.
 
 ## Take the tour
 
-### Today knows the day
+### A desk, not a dashboard
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/today-dark.webp"><img alt="Today in Ironleaf for Saltbush Roasters with day numbers, meetings and due tasks" src="docs/images/v32/today-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-dark.webp"><img alt="Two notes open side by side as sheets of paper on a desk" src="docs/images/desk-light.webp" width="100%"></picture>
 
-Today shows the day's numbers, meetings and due work. Plan my day sets the list, Shut down closes it.
+Notes are sheets of paper. Open one and it comes to the front, lay another beside it, and close what you have finished
+with. What a note is linked to waits beside it, with why in plain words.
 
-Open the quick switcher (Ctrl+O) or find every command (Ctrl+K).
+### One line to write, find or ask
 
-### Tasks that stay honest
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/line-dark.webp"><img alt="The line at the foot of the window with harbour typed in it, and what Enter would do listed above" src="docs/images/line-light.webp" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/tasks-dark.webp"><img alt="Task board for the made-up Saltbush Roasters, with to do, doing and done columns" src="docs/images/v32/tasks-light.webp" width="100%"></picture>
+Press Ctrl+K and type. The line opens a note, adds a task with its day, changes a setting, writes something down or asks
+the assistant, and it says which before you press Enter.
 
-Board, repeating tasks, start dates, sub-tasks and a focus timer. Late, This week and Done filter the board and the counts agree.
+### A map of how it all links
 
-### Projects with room to think
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/map-dark.webp"><img alt="The map of a hundred and twenty-six notes, gathered into named regions by how they link" src="docs/images/map-light.webp" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/project-dark.webp"><img alt="The Harbour Street cafe project with next steps, dates, risks and decisions" src="docs/images/v32/project-light.webp" width="100%"></picture>
+Linked notes gather into regions, each named after the note at its heart. Press one to see its links, or find the way
+from one note to another. It stays quick with thousands of notes.
 
-List, Gallery, Board and Timeline views, a timeline planner and dashboards. Next steps, people, dates and decisions stay together.
+### Meetings that turn into work
 
-### Meetings that land
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/meeting-dark.webp"><img alt="The notes of a planning meeting, with who was there and the project it belongs to" src="docs/images/meeting-light.webp" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/meeting-dark.webp"><img alt="Harbour Street planning meeting with its tasks, decisions and people" src="docs/images/v32/meeting-light.webp" width="100%"></picture>
+Record a meeting, read back who said what, and draft the minutes. What was agreed becomes tasks and decisions on the
+right project, each one linked to the moment it came from.
 
-Record, read the transcript, draft minutes and keep decisions and actions with owners. Each action shows once, linked back to the meeting.
+### Projects that say where they stand
 
-### Writing that keeps proof
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/project-dark.webp"><img alt="A project page with its next steps, what others owe it, what it is about and what was decided" src="docs/images/project-light.webp" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/note-dark.webp"><img alt="The winter blend recipe note, with a callout, a table and a flow chart" src="docs/images/v32/note-light.webp" width="100%"></picture>
+What is next, who you are waiting on, the dates, the decisions and the money, read from your notes and kept in one file
+you can open anywhere.
 
-Comments with @mentions, outline mode, mind maps, live query blocks, citations and sketches. Plain Markdown files in a folder you choose.
+### Tasks as a list or a board
 
-### Graph of how it links
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.webp"><img alt="Every task as a board with three columns: to do, doing and done" src="docs/images/board-light.webp" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/graph-dark.webp"><img alt="Graph of every Saltbush Roasters note and how they link" src="docs/images/v32/graph-light.webp" width="100%"></picture>
+Every task from every note. Repeats, start dates, reminders, tasks that wait on other tasks, and a filter for what is
+yours.
 
-How notes link, drawn as one map with a local view. Follow a link to the exact passage that made it.
+### Writing with room to think
 
-### Canvas for loose ideas
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/note-dark.webp"><img alt="A recipe note with a callout, a table and links to other notes" src="docs/images/note-light.webp" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/canvas-dark.webp"><img alt="Canvas with the coffee, the cafe and the launch laid out as linked cards" src="docs/images/v32/canvas-light.webp" width="100%"></picture>
+Markdown you can read while you write it: tables, callouts, drawings, maths, diagrams, columns, comments and live lists
+of other notes. Every note is a plain file in a folder you choose.
 
-Lay notes and ideas out by hand. Ink, tidy layouts and live task cards that stay in step.
+### Canvases for loose ideas
 
-### People and journal
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/canvas-dark.webp"><img alt="A canvas with sticky notes, linked cards, a small flow chart and a roster table" src="docs/images/canvas-light.webp" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/people-dark.webp"><img alt="Person card for Mia Tran and a journal page with a prompt and streak" src="docs/images/v32/people-light.webp" width="100%"></picture>
+Cards, notes, stickies, ink and arrows on an open page, saved in the open JSON Canvas format.
 
-People cards built from names already in your notes, with birthdays and contacts. A journal with daily prompts and streaks.
+## An assistant that shows its working
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ask-dark.webp"><img alt="A question about a meeting answered beside the notes of that meeting, with two numbered sources" src="docs/images/ask-light.webp" width="100%"></picture>
+
+Ask about your notes and each fact comes with a number that opens the line it was read from. When it changes a note, the
+change arrives in pencil. Keep it, or rub it out.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pencil-dark.webp"><img alt="A suggested change to a note in pencil, with Keep and Rub out beside it" src="docs/images/pencil-light.webp" width="100%"></picture>
+
+- **Your choice of model.** Your own key for Anthropic, OpenAI, Google Gemini or any OpenAI-compatible service, or a
+  model on your own PC through Ollama. All of these are free to use in Ironleaf.
+- **Ironleaf AI**, running on Claude in Australia, comes with the paid plans, with a monthly allowance you can see.
+- **No AI at all** works too. Nothing in Ironleaf needs it.
+- **You set the limits.** Keep a note, a folder or a whole privacy level away from AI, or only for models on this PC.
+  Ask first makes every change wait for your yes.
+- **Other AI apps** can read your notes over MCP, and change them if you allow it. It is off until you turn it on. See the
+  [MCP guide](docs/MCP.md).
 
 ## Packs for home and work
 
-Switch on only what you need under Settings › Packs. Each keeps its own workspace and files.
+Turn on the ones you need. Each keeps its records as notes in your folder (Health is kept apart, encrypted on your PC), and
+what is due shows on Today.
 
 <table>
   <tr>
-    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/papers-dark.webp"><img alt="Papers pack with licences and what expires next" src="docs/images/v32/papers-light.webp" width="100%"></picture></td>
-    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/money-dark.webp"><img alt="Money pack for Saltbush Roasters with bills and budgets" src="docs/images/v32/money-light.webp" width="100%"></picture></td>
-    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/house-dark.webp"><img alt="House pack for the Saltbush Roasters roastery rooms" src="docs/images/v32/house-light.webp" width="100%"></picture></td>
-    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/trips-dark.webp"><img alt="Trips pack with a Saltbush Roasters origin visit" src="docs/images/v32/trips-light.webp" width="100%"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-money-dark.webp"><img alt="The Money pack: bills due, and what has been spent against the budget this month" src="docs/images/pack-money-light.webp" width="100%"></picture><br><sub>Money</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-trips-dark.webp"><img alt="The Trips pack: a coffee expo planned day by day" src="docs/images/pack-trips-light.webp" width="100%"></picture><br><sub>Trips</sub></td>
   </tr>
   <tr>
-    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/family-dark.webp"><img alt="Family pack calendar for Priya Shah and family" src="docs/images/v32/family-light.webp" width="100%"></picture></td>
-    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/goals-dark.webp"><img alt="Goals pack with Saltbush Roasters milestones" src="docs/images/v32/goals-light.webp" width="100%"></picture></td>
-    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/suppliers-dark.webp"><img alt="Suppliers pack with green bean quotes and orders" src="docs/images/v32/suppliers-light.webp" width="100%"></picture></td>
-    <td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/v32/weekly-dark.webp"><img alt="Weekly pack with one section per workstream" src="docs/images/v32/weekly-light.webp" width="100%"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-goals-dark.webp"><img alt="The Goals pack: three goals with how far along they are, and the habits behind them" src="docs/images/pack-goals-light.webp" width="100%"></picture><br><sub>Goals</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-weekly-dark.webp"><img alt="The Weekly pack: a team update written from what the projects say" src="docs/images/pack-weekly-light.webp" width="100%"></picture><br><sub>Weekly</sub></td>
   </tr>
 </table>
 
-All 17: Health, Family, Money, Papers, House, Cars, Trips, Goals, Lists, Career, Meetings, Weekly, Sites, Suppliers, Business, Systems, Publications. See [all 17 packs in action](docs/PACK-WORKFLOWS.md).
-
 | For | Packs |
 | --- | --- |
-| Daily life | Health, Family, Money, Papers, House, Cars, Trips, Goals, Lists |
-| Work | Career, Meetings, Weekly, Sites, Suppliers, Business, Systems, Publications |
+| Home | Health, Family, Money, Papers, House, Cars, Trips, Goals, Lists |
+| Work | Meetings, Weekly, Sites, Suppliers, Business, Systems, Career, Publications |
 
-## AI, your way
-
-- The assistant answers with sources and works across enabled packs. With approval on, you edit the fields before anything is applied.
-- Built-in Australian AI (Ironleaf AI, running on Claude in Australia) is included on Standard, Plus, Pro and Teams plans with a clear monthly allowance and meter in Settings.
-- Bring your own key on every plan, Community included: Anthropic, OpenAI, Google Gemini, Ollama or any OpenAI-compatible endpoint. A local model keeps everything on your PC. Ironleaf works with no model too.
-- Pack actions run locally, even with no model set up.
-- Other AI apps can read and, if you allow, change notes over MCP. It starts off and read-only when on, and private notes and secrets stay out. See the [MCP setup and tool reference](docs/MCP.md).
+See [all 17 packs](docs/PACKS.md).
 
 ## Privacy and what leaves your PC
 
-Private by default. No account and no usage data.
+No account, and no usage data.
 
 | What | Where it goes |
 | --- | --- |
-| Your notes | Nowhere, unless you send them. Plain files in your folder. |
-| Usage data | None. No notes, file names or activity leave the app. |
-| Update checks | A small signed release list from the website. Downloads come from GitHub and are checked against signed size and SHA-256. |
-| AI requests | Straight to the provider you set, limited by note privacy and chat scope. |
-| MCP and sync | MCP is off until you enable it. Sync is end-to-end encrypted and the server never sees names or contents. |
+| Your notes | Nowhere, unless you send them. They are plain files in your folder. |
+| Usage data | None. |
+| Update checks | A small signed list of releases is read from the website. Updates come from GitHub and are checked against their signed size and SHA-256. |
+| AI requests | Straight to the provider you choose, within the limits you set. |
+| Sync and team spaces | Optional and paid. End-to-end encrypted: the server never sees names or contents. |
+| Team huddles | Voice goes straight between the people in it. A public Google server is asked for each PC's address so they can find each other. |
 
 <details>
-<summary>Hardening in the app</summary>
+<summary>How the app is locked down</summary>
 
-The window runs sandboxed with context isolation and no Node. Requests must come from Ironleaf's own window. Paths cannot leave the notes folder, deletes go to the Recycle Bin, and raw HTML in notes and answers never runs. See the [privacy policy](https://ironleaf.kaitiaki-it.com/privacy/).
+The window runs with context isolation, no Node, and Chromium's sandbox. On Linux, the AppImage has to start without that sandbox where the system blocks unprivileged user namespaces, as recent versions of Ubuntu do. Requests must come from Ironleaf's own window. Paths cannot leave the notes folder, deletes go to the Recycle Bin, and raw HTML in notes and answers never runs. See the [privacy policy](https://ironleaf.kaitiaki-it.com/privacy/).
 
 </details>
 
-## What's new in 5.0
+## What's new in 7
 
-- **One connected search and navigation:** Quick Open and Full Search now find notes, whiteboard cards, comment threads, people, accounting clients by entity or ABN, projects, meetings, tags, PDFs, scanned images and notebooks, with consistent click, tab, side-by-side split and pop-out rules everywhere.
-- **Notebooks upgraded with Web, YouTube & Audio sources and Audio Briefings:** Hybrid keyword-and-meaning search, persistent Markdown Q&A chats, Slide Deck / Timeline / FAQ / Study Guide outputs, and a two-speaker Audio Briefing player with "Ask the hosts".
-- **Team Channels, Notifications & Live Whiteboards:** End-to-end encrypted `#channels` and threaded chat in Team Spaces (turn any message into a task or decision in one click), a unified Notification Center, live multi-person co-editing on whiteboards and boards, and one-click Join and record meetings with live captions and Outlook drafts.
-- **Binder, PDF Ink, Synced Audio, Blocks & Automations:** Colour-tabbed Notebook Binder over plain Markdown folders, direct vector ink annotations on PDFs, synced audio playback with live line highlighting, Linux & cross-platform OCR, floating Sticky Notes, block drag/turn-into handles, page breadcrumbs, stacked sliding tabs, linked split scrolling, offline coordinate pin map, 6-trigger / 5-action Automations with Undo, and Plugin API v2.
-- **Paid-only Share Links & Phone Web App:** Zero-knowledge encrypted Share Links with optional passcode, expiry and guest comments, plus an installable away-from-home Phone web app (on paid Sync/Teams plans) with Team Spaces and automatic PC meeting write-up. Community stays free and 100% local on your PC (with free home Wi-Fi capture).
-- **Outlook, Google & Accounting Client Practice Kit (from 4.0):** Two-way Outlook and Google Calendar & Microsoft To Do sync, saving Outlook emails with attachments into client folders, 2026-27 ATO and super deadlines, document chases, and one-click practice setup.
+- **A new front, made again from nothing.** Sheets on a desk, one line at the foot, and none of the tabs, ribbons and side panels.
+- **A new map**, with names that never overlap and room for thousands of notes.
+- **A new assistant** that writes in pencil, shows where each fact came from and asks first when you want it to.
+- **Every page made again**: Today, Tasks, Projects, Meetings, People, the Inbox, all 17 packs, dashboards, canvases, drawing, the research notebook and the PDF reader.
+- **More room and one look**, light and dark.
+- **Safer.** Words in a clipped web page can't pass as orders, a search can't bin a note, and a damaged privacy file keeps everything closed.
 
-Full list in [CHANGELOG.md](CHANGELOG.md).
+The full list, with what was taken out, is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Where it fits
 
@@ -187,7 +195,7 @@ On paid Sync and Teams plans, an installable end-to-end encrypted phone web app 
 
 ## Bring your notes
 
-Open any folder of Markdown as a vault, or import an export: Markdown folders, HTML and Markdown archives, XML notebook exports, JSON exports from note and outliner apps, and CSV highlight exports. A repeat import makes no copies.
+Open any folder of Markdown, or bring an export in: Markdown folders, HTML and Markdown archives, XML notebook exports, JSON exports from note and outliner apps, and CSV highlight exports. Bringing the same export in twice makes no copies.
 
 ## Download
 
@@ -195,10 +203,10 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows | Windows 10 and 11, 64-bit installer from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest), or install via winget: `winget install KaitiakiIT.Ironleaf`. |
-| Linux | AppImage for 64-bit distributions. Make it executable, then open it. |
+| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-7.0.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | The 64-bit AppImage, `Ironleaf-7.0.0.AppImage`, from the same place. Make it executable, then open it. |
 
-On first start, pick an empty folder for a new vault or open Markdown you already have. Installed copies update themselves inside the app.
+On first start, pick an empty folder for your notes, or open a folder of Markdown you already have. Installed copies update themselves inside the app, and your notes are never moved or changed by an update.
 
 ## Build from source
 
@@ -230,7 +238,7 @@ Ironleaf is better with more people in it, and you don't need to write code.
 
 - **[Ask a question](https://github.com/ironleaf-app/ironleaf/discussions/categories/q-a)** when something isn't clear.
 - **[Share or vote for an idea](https://github.com/ironleaf-app/ironleaf/discussions/categories/ideas)** for what comes next.
-- **[Show what you made](https://github.com/ironleaf-app/ironleaf/discussions/categories/show-and-tell)**: a Home page, a template, a plugin.
+- **[Show what you made](https://github.com/ironleaf-app/ironleaf/discussions/categories/show-and-tell)**: your desk, a template, a plugin.
 - **[Pick a good first issue](https://github.com/ironleaf-app/ironleaf/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)** if you'd like to write code.
 
 ## Contributing

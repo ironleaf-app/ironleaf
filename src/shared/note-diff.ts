@@ -258,12 +258,33 @@ export function wordParts(old: string, insert: string): Part[] {
       { kind: 'add', text: insert },
     ];
   }
-  const out: Part[] = [];
+  // One word that stayed between two that changed goes with them: a phrase out and a phrase in, never a patchwork.
+  const runs: { same: string; gone: string; come: string }[] = [{ same: '', gone: '', come: '' }];
   for (const [kind, text] of ops) {
-    const last = out[out.length - 1];
-    if (last && last.kind === kind) last.text += text;
-    else out.push({ kind, text });
+    let run = runs[runs.length - 1];
+    if (kind === 'same') {
+      if (run.gone || run.come) runs.push((run = { same: '', gone: '', come: '' }));
+      run.same += text;
+    } else run[kind === 'del' ? 'gone' : 'come'] += text;
   }
+  const out: Part[] = [];
+  let was: (typeof runs)[number] | undefined;
+  const put = () => {
+    if (was?.same) out.push({ kind: 'same', text: was.same });
+    if (was?.gone) out.push({ kind: 'del', text: was.gone });
+    if (was?.come) out.push({ kind: 'add', text: was.come });
+  };
+  for (const run of runs) {
+    const between = was && (was.gone || was.come) && (run.gone || run.come) && (run.same.match(/[\p{L}\p{N}_'’]+/gu) ?? []).length < 2;
+    if (between) {
+      was!.gone += run.same + run.gone;
+      was!.come += run.same + run.come;
+    } else {
+      put();
+      was = run;
+    }
+  }
+  put();
   return out;
 }
 
@@ -298,13 +319,3 @@ export function changeRows(before: string, after: string, context = 2): ChangeRo
   return out;
 }
 
-/** Lines added and taken out from one version to the next ("+3 −1"). */
-export function changeCounts(before: string, after: string): { added: number; removed: number } {
-  let added = 0;
-  let removed = 0;
-  for (const [op] of diffSeq(splitLines(before), splitLines(after))) {
-    if (op === 'add') added++;
-    else if (op === 'del') removed++;
-  }
-  return { added, removed };
-}

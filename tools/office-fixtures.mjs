@@ -1,4 +1,4 @@
-// Small Office files for tests and the end-to-end checks (tests/assistant-files.test.mjs, tools/files-e2e.mjs): a cafe
+// Small Office files for tests (tests/assistant-files.test.mjs): a cafe
 // opening's checklist workbook (filled in for one cafe: owners, dates, statuses, notes, the cafe's name and opening date;
 // a title, headings, phases and tasks; formulas, fills, a date format, a merged title, a list to pick from), a Word
 // document and a PowerPoint. Written with a zip writer of their own, nothing shared with the code they check.

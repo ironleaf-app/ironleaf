@@ -1,0 +1,31 @@
+/* The map. Class names start with m-. */
+.m-page { display: flex; flex-direction: column; }
+.m-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); padding: 2px clamp(22px, 3cqi, 40px) var(--s-3); border-bottom: 1px solid var(--rule-2); }
+.m-top > .d-title { font-size: var(--f-6); }
+.m-top > .d-title + .d-lede { margin: 6px 0 0; font-size: var(--f-3); }
+.m-top > .d-find { flex: 0 1 240px; }
+.m-field { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.m-field > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+.m-field > canvas:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--leaf) 55%, transparent); }
+.m-field > :is(.d-none, .d-wait) { margin: var(--s-6) clamp(26px, 5.4cqi, 72px); }
+.m-zoom { position: absolute; left: clamp(14px, 2cqi, 26px); bottom: var(--s-4); display: grid; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-0); }
+.m-said { position: absolute; left: 0; right: 0; bottom: var(--s-5); text-align: center; pointer-events: none; }
+.m-card { position: absolute; top: var(--s-4); right: var(--s-4); width: min(320px, 44cqi); max-height: calc(100% - 2 * var(--s-4)); padding: var(--s-4) 20px 20px; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift); scrollbar-gutter: auto; }
+.m-card > h2 { padding-inline-end: var(--s-5); font: 650 var(--f-5)/1.22 var(--head); letter-spacing: -.018em; overflow-wrap: anywhere; }
+.m-close { position: absolute; top: 12px; right: 10px; }
+.m-facts { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); margin-top: 5px; font: 400 var(--f-1)/1.6 var(--fact); color: var(--ink-3); }
+.m-say { margin-top: var(--s-3); font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); }
+.m-card > .d-btn { margin-top: var(--s-4); }
+.m-card > .d-said { margin-top: var(--s-3); }
+.m-card > h3 { margin-top: var(--s-5); padding-bottom: 7px; border-bottom: 1px solid var(--rule); font: 600 var(--f-3)/1.4 var(--head); }
+.m-card > :is(ul, ol) > li + li { border-top: 1px solid var(--rule-2); }
+.m-card > :is(ul, ol) button { display: block; width: calc(100% + 16px); margin-inline: -8px; padding: 9px 8px 10px; border-radius: var(--r); }
+.m-card > :is(ul, ol) button:hover { background: var(--sheet-2); }
+.m-card > :is(ul, ol) b { display: block; font: 550 var(--f-3)/1.35 var(--head); letter-spacing: -.01em; }
+.m-card > :is(ul, ol) small { display: block; font: 400 var(--f-1)/1.55 var(--fact); color: var(--ink-3); }
+.m-way { margin-top: var(--s-3); border-inline-start: 2px solid var(--leaf); padding-inline-start: var(--s-4); }
+.m-hint { font-size: var(--f-2); }
+@container sheet (width < 640px) {
+  .m-top > .d-lede { flex-basis: 100%; }
+  .m-card { top: auto; bottom: var(--s-3); left: var(--s-3); right: var(--s-3); width: auto; max-height: 52%; }
+}

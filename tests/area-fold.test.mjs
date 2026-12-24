@@ -28,7 +28,6 @@ before(async () => {
       `export * as fewer from ${src('src/shared/fewer-folders.ts')};`,
       `export * as finance from ${src('src/shared/finance.ts')};`,
       `export * as billsTable from ${src('src/shared/bills-table.ts')};`,
-      `export * as graphScope from ${src('src/shared/graph-scope.ts')};`,
       `export * as MD from ${src('src/shared/markdown.ts')};`,
       `export * as P from ${src('src/shared/paths.ts')};`,
       `export * as FM from ${src('src/shared/frontmatter.ts')};`,
@@ -317,12 +316,7 @@ function foldVault(extraFiles = {}, { quiet = ['Health/Notes'], templatesFolder 
       for (const rel of listAll(dir).filter((f) => f.endsWith('.view.json') || f.endsWith('.base'))) {
         try {
           const text = readFileSync(absOf(dir, rel), 'utf8');
-          const { views } = S.BASE.readViewFile(rel, text);
-          let next = text;
-          for (let i = 0; i < Math.max(1, views.length); i++) {
-            const step = S.VIEWS.followFolder(S.BASE.readViewFile(rel, next, i).def, from, to);
-            if (step) next = S.BASE.writeViewFile(rel, next, step, i);
-          }
+          const { text: next } = S.BASE.rebaseViewFolders(rel, text, (folder) => (folder === from || folder.startsWith(`${from}/`) ? to + folder.slice(from.length) : folder));
           if (next !== text) writeFileSync(absOf(dir, rel), next);
         } catch {}
       }
@@ -466,12 +460,8 @@ test('fold Health into Me live: every link still resolves, Me holds it, Today an
   const marathon = S.PROJ.parseProject(w.read('Me/Health/Projects/Marathon/Marathon.md'));
   assert.equal(marathon.name, 'Marathon', 'the project still parses');
   assert.ok(marathon.next.some((s) => s.what.includes('Buy shoes')), 'its steps came with it');
-  // The graph shows Me with Health inside it.
-  for (const m of w.index.allMeta().filter((m) => under(m.path, 'Me/Health'))) assert.equal(S.graphScope.graphAreaOf(m.path), 'Me', `${m.path} graphs in Me`);
-  const items = w.index.allMeta().map((m) => ({ path: m.path, props: m.props ?? {} }));
-  const counts = S.areas.countAreas(items, areasAfter.areas);
-  assert.equal(counts.get('me').total, items.filter((i) => S.areas.areaOf(i, areasAfter.areas)?.id === 'me').length, 'Me counts its new notes');
-  assert.ok(!counts.has('health'), 'no Health cluster left');
+  // Me holds them now, and there is no Health area left.
+  for (const m of w.index.allMeta().filter((m) => under(m.path, 'Me/Health'))) assert.equal(S.areas.areaOf({ path: m.path, props: m.props ?? {} }, areasAfter.areas)?.id, 'me', `${m.path} is in Me`);
   // Today and the bills list still read right.
   assert.deepEqual(dueWords(w), dueBefore, 'Today reads the same open words');
   assert.deepEqual(taskWords(w), taskBefore, 'every task line still reads');
@@ -580,7 +570,5 @@ test('the menu flow is wired: folder menu, Ctrl+K, preview, run, one Undo', () =
   assert.ok(flow.includes('confirm(`Move'), 'the flow asks once, plainly');
   assert.ok(flow.includes('foldRun'), 'the flow runs on yes');
   assert.ok(flow.includes("label: 'Undo'"), 'the message after carries one Undo');
-  const app = read('src/renderer/src/App.tsx');
-  assert.ok(app.includes('bookmarksRenamed(from, to)'), 'bookmarks follow the moves the fold reports');
   assert.ok(!flow.match(/—/), 'no em dashes in the new words');
 });

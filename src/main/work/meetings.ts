@@ -15,13 +15,14 @@ import { projectsFor, sameJob, sameWhat } from '../../shared/meetings';
 import { anyTaskText } from '../../shared/tasks';
 import { inFolder } from '../../shared/paths';
 import { cascadeForLine } from '../one-task';
-import { applyMeetingNotes, MEETING_NOTES_SYSTEM, meetingNotesPrompt, notesWords, readMeetingReply, readTranscript, type MeetingNotes } from '../../shared/meeting-notes';
+import type { LeftOut } from '../../shared/ai-jobs';
+import { applyMeetingNotes, notesWords, readTranscript, type MeetingNotes } from '../../shared/meeting-notes';
 import { lengthWords, transcriptText } from '../../shared/recorder';
 import { isMeetingNote } from '../../shared/meetings';
 import { parseProject } from '../../shared/project-file';
 import { personOpenItems, projectNeeds } from '../../shared/records';
 import { setNoteProp } from '../../shared/views';
-import { ACTIONS_HEADING, addToSection, splitTranscript, AGENDA_HEADING, DECISIONS_HEADING, QUESTIONS_HEADING, findMeeting, followUpDraft, isoOf, lineInAgenda, linkName, meetingDay, meetingProjectLink, meetingsModel, meetingWords, newMeetingText, prepProjectFirst, prepSheetWords, prepWords, readMeeting, readTranscriptText, setTick, transcriptSeconds, type MeetingInput, type MeetingRec, type PrepItem, type PrepPack } from '../../shared/work-meetings';
+import { ACTIONS_HEADING, addToSection, closedPrepWords, splitTranscript, AGENDA_HEADING, DECISIONS_HEADING, QUESTIONS_HEADING, findMeeting, followUpDraft, isoOf, lineInAgenda, linkName, meetingDay, meetingProjectLink, meetingsModel, meetingWords, newMeetingText, prepPaths, prepProjectFirst, prepSheetWords, prepWords, readMeeting, readTranscriptText, setTick, splitPrep, transcriptSeconds, type MeetingInput, type MeetingRec, type PrepItem, type PrepPack } from '../../shared/work-meetings';
 import { answerQuestionLine, questionDecisionLine, questionLine, questionTaskLine, splitQuestionTails } from '../../shared/questions';
 import { questionPeople } from '../../shared/task-links';
 import { withSectionText } from '../../shared/goals';
@@ -29,6 +30,7 @@ import { ownerCompatible } from '../../shared/today-count';
 import { SERIES_CADENCES, WEEKDAYS } from '../../shared/work-modules';
 import { docxText } from '../doc-text';
 import type { VaultIndex } from '../indexer';
+import { askMeetingNotes } from '../meeting-notes-job';
 import type { ToolCtx, WorkModules, WorkNotice, WorkPart } from '../work-modules';
 import { devSwitch } from '../dev-switch';
 
@@ -46,12 +48,12 @@ export function makeMeetings(w: WorkModules): WorkPart {
   const deliver = meetingDelivery(w);
   const isMeeting = (p: string, props: Record<string, unknown>) => isMeetingNote(p, props) && String(props.type ?? '').toLowerCase() !== 'meeting-series' && !/^(project|review|template|weekly-update)$/i.test(String(props.type ?? ''));
 
-  /** The people the vault keeps notes on (People notes' titles). */
-  function people(index: VaultIndex = w.d.index): string[] {
+  /** The people the vault keeps notes on (People notes' titles); for a model, those whose note it may be told of. */
+  function people(index: VaultIndex = w.d.index, may: (path: string) => boolean = () => true): string[] {
     const out = new Set<string>();
     for (const m of index.allMeta()) {
       const type = String(m.props?.type ?? '').toLowerCase();
-      if (type === 'person' || (!type && /(^|\/)People\//.test(m.path))) out.add(m.title);
+      if ((type === 'person' || (!type && /(^|\/)People\//.test(m.path))) && may(m.path)) out.add(m.title);
     }
     return [...out].sort((a, b) => a.localeCompare(b));
   }
@@ -335,13 +337,14 @@ export function makeMeetings(w: WorkModules): WorkPart {
     const m = meetingAt(rel);
     const known = people();
     let notes: MeetingNotes | null = null;
+    let left: LeftOut | undefined;
     let why = '';
-    if (!w.d.askJson) why = 'no assistant is set up';
+    if (!w.d.jobs) why = 'no assistant is set up';
     else {
       try {
-        const { reply, error } = await w.d.askJson(MEETING_NOTES_SYSTEM, meetingNotesPrompt({ title: m.title, date: m.date, people: known, ...(m.people.length ? { attendees: m.people } : {}), transcript: transcriptText(lines) }));
-        notes = error ? null : readMeetingReply(reply, { transcript: lines, date: m.date, ...(m.people.length ? { attendees: m.people } : {}) });
-        if (!notes) why = error ?? 'the assistant’s notes couldn’t be read';
+        const r = await askMeetingNotes(w.d.jobs, { rel, title: m.title, date: m.date, transcript: transcriptText(lines), people: (may) => people(undefined, may), attendees: m.people, read: { transcript: lines, date: m.date, ...(m.people.length ? { attendees: m.people } : {}) } });
+        ({ notes, left } = r);
+        if (!notes) why = r.error ?? 'the assistant’s notes couldn’t be read';
       } catch (e) {
         why = e instanceof Error ? e.message : String(e);
       }
@@ -365,7 +368,7 @@ export function makeMeetings(w: WorkModules): WorkPart {
       added = r.added;
       return r.text;
     });
-    return { words: notes ? `${notesWords(notes, added)} ${again ? 'The transcript was in the note already and stays as it was.' : `The transcript (${lines.length} lines) is folded at the end of the note.`}` : `${again ? 'That transcript is in the note already' : `The transcript (${lines.length} lines) is in the note`}, but the notes couldn’t be made: ${why.replace(/\.$/, '')}. Bring it in again once that’s sorted: the notes are made then, and the transcript isn’t added twice.`, lines: lines.length, notes: !!notes };
+    return { words: notes ? `${notesWords(notes, added)} ${again ? 'The transcript was in the note already and stays as it was.' : `The transcript (${lines.length} lines) is folded at the end of the note.`}${left ? ` ${left.words}` : ''}` : `${again ? 'That transcript is in the note already' : `The transcript (${lines.length} lines) is in the note`}, but the notes couldn’t be made: ${why.replace(/\.$/, '')}. Bring it in again once that’s sorted: the notes are made then, and the transcript isn’t added twice.`, lines: lines.length, notes: !!notes };
   }
 
   // ── The prep pack ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -465,15 +468,30 @@ export function makeMeetings(w: WorkModules): WorkPart {
   }
 
   /** The prep sheet saved into a meeting's note (8.3 wave 1, 30 Oct 2026): the prep pack's items, reworded by the
-   *  person's model when one is set up, from those items only. Made on request, or the evening before. */
+   *  person's model when one is set up, from those items only. Items from notes closed to it join the sheet as they
+   *  were written. Made on request, or the evening before. */
   async function makePrepSheet(rel: string, index: VaultIndex = w.d.index): Promise<string> {
     const pack = await prep(rel, index);
     let words = prepSheetWords(pack);
-    if (w.d.askJson) {
+    const gate = w.d.jobs?.gateFor('prep');
+    if (w.d.jobs && gate) {
       try {
-        const { reply, error } = await w.d.askJson('You write a short meeting prep sheet in plain Australian English. Use only the items given; never add a person, a decision or a date. Reply with JSON {"words": "..."} only.', `Write the prep sheet from these notes:\n\n${words}`);
-        const said = !error && reply && typeof reply === 'object' ? (reply as { words?: unknown }).words : undefined;
-        if (typeof said === 'string' && said.trim().length > 20 && said.length < 8000) words = said.trim();
+        const { open, closed } = splitPrep(pack, gate.sees);
+        const { reply, error } = await w.d.jobs.job({
+          kind: 'prep',
+          sources: [{ path: rel, title: 'What is open for the meeting', words: prepSheetWords(open), needed: true, with: prepPaths(open) }],
+          system: 'You write a short meeting prep sheet in plain Australian English. Use only the items given; never add a person, a decision or a date. Reply with JSON {"words": "..."} only.',
+          user: 'Write the prep sheet from these items.',
+          // One with a gap in it is worse than the pack's own words.
+          whole: true,
+          shape: (r) => {
+            const said = (r as { words?: unknown } | null)?.words;
+            return typeof said === 'string' && said.trim().length > 20 && said.length < 8000 ? said.trim() : null;
+          },
+          timeoutMs: 240_000,
+        });
+        if (reply) words = closed.length ? `${reply}\n\n${closedPrepWords(closed)}` : reply;
+        else w.d.log?.(`meetings prep sheet (${rel}): the model couldn't reword it: ${error}`);
       } catch (e) {
         // The pack's own words are the sheet when no model answers; the failure is still logged.
         w.d.log?.(`meetings prep sheet (${rel}): the model couldn't reword it: ${e instanceof Error ? e.message : String(e)}`);

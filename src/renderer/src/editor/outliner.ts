@@ -406,7 +406,3 @@ export function outliner(path: string, title: () => string): Extension {
   ];
 }
 
-/** Whether the editor is zoomed in to one item (for the command list). */
-export function isZoomed(state: EditorState): boolean {
-  return state.field(outlineField, false)?.zoom != null;
-}

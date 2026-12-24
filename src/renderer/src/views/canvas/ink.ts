@@ -118,13 +118,6 @@ export function strokeNode(id: string, tool: InkTool, size: number, absolute: In
   return node;
 }
 
-/** A stroke's points on the board. */
-export function absolutePoints(n: CanvasNode): InkPoint[] {
-  const d = inkData(n);
-  if (!d) return [];
-  return d.points.map((q) => (q.length === 3 ? [q[0] + n.x, q[1] + n.y, q[2]] : [q[0] + n.x, q[1] + n.y]) as InkPoint);
-}
-
 /** Does the eraser (a circle of `radius` at x, y on the board) touch this stroke? */
 export function inkHit(n: CanvasNode, x: number, y: number, radius: number): boolean {
   const d = inkData(n);

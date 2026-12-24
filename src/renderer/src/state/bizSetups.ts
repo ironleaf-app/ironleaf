@@ -112,7 +112,7 @@ export async function undoBizSetup(made: string[]): Promise<boolean> {
   try {
     for (const path of made) await window.nv.files.trash(path);
     await Promise.all([loadNotes(), loadFiles()]);
-    toast('Undone. The setup files are in the Bin.');
+    toast('Undone. The setup files are in Recently deleted.');
     return true;
   } catch (err) {
     showError(err);

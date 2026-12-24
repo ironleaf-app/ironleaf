@@ -12,7 +12,6 @@ import { parseDue } from './capture';
 import { dayWords } from './days';
 import { cosine } from './vectors';
 import { sameWhat } from './meetings';
-import { namesPerson } from './names';
 // Re-exported for the check's other home (the former host app's vault-docs.mjs matches a hub task's owner tail to
 // a person note with it, as Vault's routeNoteTask does).
 export { namesPerson } from './names';
@@ -105,19 +104,3 @@ export function taskPointerLine(what: string, projectName: string): string {
   return `- ${words} — see [[${name}]]`;
 }
 
-/** A project as fitting needs it: who owns it and who is on it. */
-export interface FitProject {
-  path: string;
-  name: string;
-  owner?: string;
-  people: string[];
-}
-
-/** The one project a person owns or is on (by the hub's own name reading), or null: none fits, or two do and that
- *  is no fit — a task is never filed on a guess. */
-export function fitProjectForPerson(projects: readonly FitProject[], person: string): FitProject | null {
-  const p = String(person ?? '').trim();
-  if (!p) return null;
-  const fits = projects.filter((x) => (x.owner && namesPerson(x.owner, p)) || x.people.some((m) => namesPerson(m, p)));
-  return fits.length === 1 ? fits[0] : null;
-}

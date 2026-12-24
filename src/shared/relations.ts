@@ -17,7 +17,6 @@ import { isDocNote, parseDoc } from './doc-file';
 import { makeProjectOwner } from './one-task';
 
 export type RelationKind = 'link' | 'owns' | 'people' | 'mentions' | 'paired' | 'tags';
-export const RELATION_KINDS: RelationKind[] = ['link', 'owns', 'people', 'mentions', 'paired', 'tags'];
 
 export interface RelationNote {
   path: string;

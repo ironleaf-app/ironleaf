@@ -52,7 +52,7 @@ test('#9 a thin stroke resized with others keeps its shape (no card’s least he
   const shaped = M.I.rescaleInk(line, l);
   assert.ok(Math.abs(shaped.nvInk.points[1][1] - shaped.nvInk.points[0][1]) < 2, 'still a flat underline, not a slash');
   // A stroke resized on its own uses the ink minimum too.
-  assert.match(read('src/renderer/src/views/CanvasView.tsx'), /inkOnly \? INK_MIN : MIN_H/);
+  assert.match(read('src/renderer/src/desk/sheets/canvas/hands.ts'), /these\.every\(isInk\) \? \[INK_MIN, INK_MIN\]/);
 });
 
 test('M6 a stroke is read with at most so many points', () => {
@@ -65,15 +65,15 @@ test('#10 a link dropped on a board that doesn’t decode still names its note',
   assert.equal(M.CR.droppedTarget('[[100% Done]]', '100% Done'), '100% Done');
   assert.equal(M.CR.droppedTarget('[Plan](50%_off.md)', '50%_off.md'), '50%_off.md');
   assert.equal(M.CR.droppedTarget('[Plan](My%20Plan.md)', 'My%20Plan.md'), 'My Plan.md');
-  assert.doesNotMatch(read('src/renderer/src/views/CanvasView.tsx'), /decodeURIComponent\(one\[1\]\)/);
+  assert.match(read('src/renderer/src/desk/sheets/canvas/adding.ts'), /droppedTarget\(text, one\[1\]\)/);
 });
 
 test('#8 #16 a tool change ends a stroke or rub under way; a resting palm never takes the board from the pen', () => {
-  const v = read('src/renderer/src/views/CanvasView.tsx');
-  const setTool = v.slice(v.indexOf('const setTool = '), v.indexOf('const startInk = '));
-  assert.match(setTool, /gesture\.current\?\.cancel\(\);\s*gesture\.current = null;\s*setToolState\(t\)/);
-  assert.match(v, /useEffect\(\(\) => \(\) => gesture\.current\?\.cancel\(\), \[\]\)/, 'and when the board goes');
-  assert.match(v, /pointerType === 'touch' && penSeen\.current\) \{[\s\S]{0,120}if \(!gesture\.current\) startPan\(e\);/);
+  const board = read('src/renderer/src/desk/sheets/canvas/board.ts');
+  assert.match(board, /setTool\(tool: Tool, focus = true\) \{\s*this\.gesture\?\.cancel\(\);/);
+  const hands = read('src/renderer/src/desk/sheets/canvas/hands.ts');
+  assert.match(hands, /penSeen \|\|= e\.pointerType === 'pen'/);
+  assert.match(hands, /if \(isPalm\(e\)\) return c\.gesture \? undefined : pan\(c, e\);/);
 });
 
 test('#13 a page whose corners were dragged into a line, or of no size, never comes out black or throws', () => {

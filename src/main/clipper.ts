@@ -2,7 +2,7 @@
 // to, and what a clip becomes in the notes. Created inside createIronleaf (src/main/app.ts), so it runs the same on its
 // own and inside the former host app (src/main/embed.ts there loads the same module).
 //
-//   - paired once with the code Settings › Quick add › Web clipper shows (kept in clipper.json in Ironleaf's own
+//   - paired once with the code Settings › Capture › Web clipper shows (kept in clipper.json in Ironleaf's own
 //     data with the browsers' tokens, never in the notes); each request after pairing carries its token;
 //   - a web page is refused by its Origin (only the extension's own, or none, is answered) and by its missing token;
 //   - a clip becomes a normal Vault note (src/shared/clipper.ts shapes it) with its source link in front matter and its
@@ -57,7 +57,7 @@ export interface ClipperHost {
   version: string;
   /** The web clipper switched on in Settings. */
   clipperOn(): boolean;
-  /** The extension's folder on this PC (Settings › Get the extension). */
+  /** The extension's folder on this PC (Settings › Capture). */
   extensionDir(): string;
   /** The notes opened when they aren't yet. */
   ready(): Promise<void>;
@@ -81,7 +81,7 @@ export interface ClipperHost {
   /** A saved picture as the note embeds it from the note at `from`: the path it was saved under, in the person's
    *  link form (short names collide across notes: every "Picture.png" would resolve to one file). */
   link(rel: string, from: string): string;
-  /** Where pasted and dropped files go for a note (Settings › Files and links). */
+  /** Where pasted and dropped files go for a note (Settings › Notes and files). */
   attachmentsFor(note: string): string;
   log(message: string): void;
 }

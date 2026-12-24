@@ -4,7 +4,7 @@
 // written into the note through the same write every save uses (indexed, shown in open tabs, kept in file recovery).
 
 import type { VaultIndex } from './indexer';
-import { addDays, buildDay, buildMarks, dateOf, dueOn, groupDue, isIsoDay, isoOf, locateTask, meetingDay, taskDue, taskKey, type DayMark, type DueEntry, type DueGroups, type DueTask, type HubDay } from '../shared/hub';
+import { addDays, buildDay, buildMarks, dateOf, groupDue, isIsoDay, isoOf, locateTask, meetingDay, taskDue, taskKey, type DayMark, type DueGroups, type DueTask, type HubDay } from '../shared/hub';
 import { isNearKey, isSameKey, lineKeyOf, splitLineIdentity } from '../shared/one-task';
 import { isMeetingNote } from '../shared/meetings';
 import { mergeGroups, sourceKindOf, sourceOf, type MergeRow } from '../shared/unified-tasks';
@@ -17,9 +17,9 @@ import { repeatTick } from './task-repeat';
 
 export interface HubHost {
   index: VaultIndex;
-  /** The day's note's place (Settings › Daily notes). */
+  /** The day's note's place (Settings › Today and calendars). */
   dailyPath(day: Date): string;
-  /** Settings › General › Templates folder: its notes are templates, never the person's work. */
+  /** Settings › Notes and files › Templates folder: its notes are templates, never the person's work. */
   templatesFolder(): string;
   /** Every reminder in the notes (src/main/reminders.ts). */
   reminders(): ReminderItem[];
@@ -168,12 +168,6 @@ export class Hub {
   due(): DueView {
     const now = this.now();
     return { now, known: this.kept().known, ...groupDue(this.tasks(), this.reminders(), now) };
-  }
-
-  /** What is due on another day. */
-  dueOn(iso: string): DueEntry[] {
-    if (!isIsoDay(iso)) return [];
-    return dueOn(this.tasks(), this.reminders(), iso);
   }
 
   /** One day's hub. `opened` is the notes the person opened (their recent list): a pack's record lists in Made

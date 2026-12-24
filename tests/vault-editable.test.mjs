@@ -26,7 +26,7 @@ before(async () => {
   writeFileSync(
     entry,
     [
-      `export { recordFactEdit, canEditFact, recordChoices, recordFactText } from ${JSON.stringify(path.join(root, 'src/shared/record-edits.ts'))};`,
+      `export { recordFactEdit, recordFactText } from ${JSON.stringify(path.join(root, 'src/shared/record-edits.ts'))};`,
       `export { parseProject, serializeProject, applyProjectEdit, textVersion } from ${JSON.stringify(path.join(root, 'src/shared/project-file.ts'))};`,
       `export { workstreams } from ${JSON.stringify(path.join(root, 'src/shared/project-hub.ts'))};`,
       `export { readTable, sectionText, setTableCell, setTableLineCell, tableLineCell } from ${JSON.stringify(path.join(root, 'src/shared/layouts.ts'))};`,
@@ -121,7 +121,6 @@ test('a workstream owner edited in the peek writes its cell and shows everywhere
   assert.ok(rec, 'the peek reads the Stalls workstream');
   assert.equal(factOf(rec, 'owner'), 'Alex Chen');
   assert.equal(rec.owner, 'Alex Chen');
-  assert.equal(S.canEditFact(S.parseProject(NOTE, P), rec, 'owner'), true);
   // Against the file as the writer keeps it: only that line changed.
   const base = S.serializeProject(S.parseProject(NOTE, P), NOTE);
   const after = written(base, S.peekOf(modelOf(base), { id: `workstream:${P}#stalls` })?.record, 'owner', 'Priya Nair');
@@ -159,12 +158,10 @@ test('facts with nowhere to write say so instead of guessing', () => {
   assert.ok(rec);
   assert.equal(S.recordFactEdit(p, { ...rec, title: 'No such stream' }, 'owner', 'x'), null);
   assert.equal(S.recordFactEdit(p, rec, 'owner', 'x') !== null, true);
-  assert.equal(S.canEditFact(p, rec, 'owner'), true);
   // A table without that column: no edit (the peek stays read-only there).
   const noProg = NOTE.replace('| Progress |', '| Notes |').replace('| 60%      |', '| ok       |').replace('| 10       |', '| ok       |').replace('|          |', '| ok       |');
   const rec2 = S.peekOf(modelOf(noProg), { id: `workstream:${P}#stalls` })?.record;
   assert.equal(S.recordFactEdit(S.parseProject(noProg, P), rec2, 'progress', '50'), null);
-  assert.equal(S.canEditFact(S.parseProject(noProg, P), rec2, 'progress'), false);
   // A record from a plain note, not a project: not this mechanism.
   assert.equal(S.recordFactEdit(p, { ...rec, project: 'Notes/Random.md' }, 'owner', 'x'), null);
 });
@@ -257,16 +254,6 @@ test('a tick box flips only its box; the line keeps its owner and date', () => {
   assert.equal(n.done, true);
   assert.equal(n.who, 'Alex Chen');
   assert.equal(n.when, '20 Nov 2026');
-});
-
-test('status choices start from the words the person wrote', () => {
-  const p = S.parseProject(NOTE, P);
-  const rec = S.peekOf(modelOf(NOTE), { id: `workstream:${P}#stalls` })?.record;
-  assert.deepEqual(S.recordChoices(p, rec, 'status'), ['In progress', 'Not started', 'At risk']);
-  const ms = S.peekOf(modelOf(NOTE), { id: `milestone:${P}#stall-map-locked-in` })?.record;
-  assert.deepEqual(S.recordChoices(p, ms, 'status'), ['next']);
-  assert.equal(S.recordChoices(p, rec, 'owner'), null);
-  assert.equal(S.recordChoices(p, { ...rec, title: 'No such stream' }, 'status'), null);
 });
 
 test('a Reading cell reads as written, escapes and all', () => {

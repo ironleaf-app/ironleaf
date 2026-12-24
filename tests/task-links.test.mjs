@@ -39,11 +39,7 @@ const NOTES = [
 ];
 
 test('a [[link]] names its person, typed', () => {
-  assert.equal(L.isTypedLink('[[Alex Chen]]'), true);
-  assert.equal(L.isTypedLink('Alex Chen'), false);
   assert.equal(L.personPathOf('[[Alex Chen]]', NOTES), 'People/Alex Chen.md');
-  assert.equal(L.displayName('[[Alex Chen]]'), 'Alex Chen');
-  assert.equal(L.displayName('Alex Chen'), 'Alex Chen');
 });
 
 test('a plain name still resolves, by title, for old notes', () => {
@@ -64,7 +60,6 @@ test('a rename never breaks a typed link', () => {
 test('a question’s asked-by and for resolve to their notes', () => {
   assert.deepEqual(L.questionPeople({ askedBy: '[[Priya Nair]]', owner: 'Alex Chen' }, NOTES), { askedBy: 'People/Priya Nair.md', owner: 'People/Alex Chen.md' });
   assert.deepEqual(L.questionPeople({}, NOTES), { askedBy: null, owner: null });
-  assert.equal(L.ownerPathOf('[[Alex Chen]]', NOTES), 'People/Alex Chen.md');
 });
 
 test('a task’s owner tail [[link]] lands in its people', () => {

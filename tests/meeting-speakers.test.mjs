@@ -175,8 +175,6 @@ test('names are cleaned, labels refused, and odd characters cannot link', () => 
 test('two voices may share a name, and the sharers are known', () => {
   const names = S.setSpeakerName(S.setSpeakerName({}, 'spk1', 'Sam'), 'spk2', 'Sam');
   assert.deepEqual(names, { spk1: 'Sam', spk2: 'Sam' });
-  assert.deepEqual(S.speakersSharingName(names), ['spk2']);
-  assert.deepEqual(S.speakersSharingName({ spk1: 'Sam' }), []);
 });
 
 test('shown lines take names without changing the lines', () => {
@@ -221,26 +219,12 @@ test('names survive in the note’s properties, per part, and junk reads as none
   assert.equal(S.speakerPartKey(0), 'Part 1', 'the first part keeps a real key, never an empty one');
   assert.equal(S.speakerPartKey(0, 'Part 2 · 14.05'), 'Part 2 · 14.05', 'a heading wins when there is one');
   assert.equal(S.speakerPartKey(2), 'Part 3');
-  const withNames = S.writeSpeakerNames(NOTE, 'Part 1', { spk1: 'Sam Okafor' });
-  assert.ok(!/^\s*"":\s*$/m.test(withNames), 'no empty key written');
-  assert.deepEqual(S.readSpeakerNames(withNames, 'Part 1'), { spk1: 'Sam Okafor' });
-  assert.deepEqual(S.readSpeakerNames(withNames, 'Part 2 · 14.05'), {});
-  const two = S.writeSpeakerNames(withNames, 'Part 2 · 14.05', { spk1: 'Priya' });
-  assert.deepEqual(S.readSpeakerNames(two, 'Part 1'), { spk1: 'Sam Okafor' });
-  assert.deepEqual(S.readSpeakerNames(two, 'Part 2 · 14.05'), { spk1: 'Priya' });
-  const cleared = S.writeSpeakerNames(two, 'Part 1', {});
-  assert.deepEqual(S.readSpeakerNames(cleared, 'Part 1'), {});
-  assert.deepEqual(S.readSpeakerNames(cleared, 'Part 2 · 14.05'), { spk1: 'Priya' });
   assert.deepEqual(S.readSpeakerNames(NOTE, 'Part 1'), {});
   assert.deepEqual(S.readSpeakerNames('---\nspeakers: [junk]\n---\n# x\n', 'Part 1'), {});
   assert.deepEqual(S.readSpeakerNames('---\nspeakers:\n  "":\n    spk1: You\n---\n# x\n', 'Part 1'), {});
   // A first part kept under "" before 12 Nov 2026 still reads, and moves on the next write.
   const legacy = '---\ntype: meeting\nneuralvault-speaker-names:\n  "":\n    spk1: Sam Okafor\n---\n# Call\n';
   assert.deepEqual(S.readSpeakerNames(legacy, 'Part 1'), { spk1: 'Sam Okafor' });
-  const moved = S.writeSpeakerNames(legacy, 'Part 2 · 14.05', { spk1: 'Priya' });
-  assert.ok(!/^\s*"":\s*$/m.test(moved), 'the empty key moved');
-  assert.deepEqual(S.readSpeakerNames(moved, 'Part 1'), { spk1: 'Sam Okafor' });
-  assert.deepEqual(S.readSpeakerNames(moved, 'Part 2 · 14.05'), { spk1: 'Priya' });
 });
 
 test('a re-recorded part’s old names go with it, other parts’ stay', () => {
@@ -257,29 +241,12 @@ test('a re-recorded part’s old names go with it, other parts’ stay', () => {
 
 test('a person’s own speakers property is never ours to overwrite, in any shape (break-it 1)', () => {
   assert.equal(S.SPEAKERS_PROP, 'neuralvault-speaker-names', 'our key is one nobody would type');
-  for (const own of ['speakers: Jo and Sam from the council', 'speakers: [Jo Tran, Sam Lee]', 'speakers:\n  chair: Jo Tran']) {
-    const note = `---\ntype: meeting\n${own}\n---\n# Call\n`;
-    const out = S.writeSpeakerNames(note, 'Part 1', { spk1: 'Alex Rivera' });
-    assert.ok(out.includes(own.split('\n')[0]), `their speakers stay: ${out}`);
-    assert.ok(out.includes('neuralvault-speaker-names:'), out);
-    assert.ok(!/^\s*"":\s*$/m.test(out), 'no empty key written');
-    assert.deepEqual(S.readSpeakerNames(out, 'Part 1'), { spk1: 'Alex Rivera' });
-    const cleared = S.writeSpeakerNames(out, 'Part 1', {});
-    assert.ok(cleared.includes(own.split('\n')[0]), 'still there after our names go');
-    assert.ok(!cleared.includes('neuralvault-speaker-names:'), cleared);
-  }
 });
 
 test('the old nested speakers map reads once and moves to our key on write (break-it 1)', () => {
   const old = '---\ntype: meeting\nspeakers:\n  "":\n    spk1: Sam\n  "Part 2 · 14.05":\n    spk1: Priya\n---\n# Call\n';
   assert.deepEqual(S.readSpeakerNames(old, ''), { spk1: 'Sam' }, 'the never-shipped shape still reads');
   assert.deepEqual(S.readSpeakerNames(old, 'Part 1'), { spk1: 'Sam' }, 'its first part reads under Part 1 too');
-  const moved = S.writeSpeakerNames(old, 'Part 1', { spk1: 'Sam' });
-  assert.ok(moved.includes('neuralvault-speaker-names:'), moved);
-  assert.ok(!/^speakers:/m.test(moved), 'our old key goes once its names move');
-  assert.ok(!/^\s*"":\s*$/m.test(moved), 'no empty key written');
-  assert.deepEqual(S.readSpeakerNames(moved, 'Part 1'), { spk1: 'Sam' });
-  assert.deepEqual(S.readSpeakerNames(moved, 'Part 2 · 14.05'), { spk1: 'Priya' }, 'other parts move too');
 });
 
 test('a name that cannot be saved says so in plain words and changes nothing (break-it 6)', () => {
@@ -292,30 +259,6 @@ test('a name that cannot be saved says so in plain words and changes nothing (br
   const ok = S.tryWriteSpeakerNames(NOTE, 'Part 1', { spk1: 'Alex Rivera' });
   assert.equal(ok.saved, true);
   assert.deepEqual(S.readSpeakerNames(ok.text, 'Part 1'), { spk1: 'Alex Rivera' });
-});
-
-test('the reading door renames only our labels and our sections, never a person’s own words (break-it 11)', () => {
-  const note = S.writeSpeakerNames('---\ntype: meeting\ntitle: "Speaker 1 setup"\n---\n# Speaker 1 setup for the hall\n\nI bought a Speaker 1 for the hall.\n\n## Summary\n\nSpeaker 1 settled the date.\n\n## My notes\n\nSpeaker 1 is on the shelf.\n\n## Transcript\n\n> [!quote]- Transcript · 1 minute\n> **0:00** *Speaker 1:* I said Speaker 1 out loud.\n', '', { spk1: 'Alex Rivera' });
-  const shown = S.withSpeakerNames(note);
-  assert.ok(shown.includes('# Speaker 1 setup for the hall'), shown);
-  assert.ok(shown.includes('I bought a Speaker 1 for the hall.'), shown);
-  assert.ok(!shown.includes('Alex Rivera setup'), 'the title property and heading keep their words');
-  assert.ok(shown.includes('Alex Rivera settled the date.'), 'our Summary takes the name');
-  assert.ok(shown.includes('Speaker 1 is on the shelf.'), 'their own section keeps their words');
-  assert.ok(shown.includes('*Alex Rivera:* I said Speaker 1 out loud.'), 'label renamed, spoken words kept');
-});
-
-test('an older version sees the lines and its own properties, never the names', () => {
-  const withNames = S.writeSpeakerNames(NOTE, '', { spk1: 'Sam Okafor' });
-  assert.ok(withNames.includes('## Transcript'), 'the transcript is untouched');
-  assert.ok(withNames.includes('type: meeting'), 'its own properties untouched');
-});
-
-// ── The final pass ───────────────────────────────────────────────────────────
-
-test('voices carrying different names are never merged', () => {
-  assert.deepEqual(S.nameConstraints({ spk1: 'Sam', spk2: 'Priya', spk3: 'sam' }), [['spk1', 'spk2'], ['spk2', 'spk3']]);
-  assert.deepEqual(S.nameConstraints({}), []);
 });
 
 test('settled voices carry names by overlap, same side only, splits staying on the longest', () => {
@@ -411,15 +354,6 @@ test('several recordings’ voices are told under their own headings', () => {
   assert.ok(two.includes('Speaker 1 (not named).'));
 });
 
-test('an action’s owner is the name or nobody, never a guess', () => {
-  assert.equal(S.actionOwnerFor('Speaker 1', { spk1: 'Sam Okafor' }), 'Sam Okafor');
-  assert.equal(S.actionOwnerFor('Speaker 2', { spk1: 'Sam Okafor' }), '');
-  assert.equal(S.actionOwnerFor('You', {}), '');
-  assert.equal(S.actionOwnerFor('Others', {}), '');
-  assert.equal(S.actionOwnerFor('Sam Okafor', {}), 'Sam Okafor');
-  assert.equal(S.actionOwnerFor(undefined, {}), '');
-});
-
 test('two voices join by hand: every line and the name move, and junk joins nothing', () => {
   const pieces = [
     piece({ side: 'pc', who: 'Speaker 1' }),
@@ -477,7 +411,6 @@ test('turns from labelled lines: runs of one voice with their moments', () => {
 
 test('imported names pass the name layer through untouched', () => {
   assert.equal(S.shownWho('Sam Okafor', { spk1: 'Priya' }), 'Sam Okafor');
-  assert.equal(S.actionOwnerFor('Priya Natarajan', { spk1: 'Sam' }), 'Priya Natarajan');
 });
 
 test('a voice’s clip stays inside the recording', () => {

@@ -127,6 +127,24 @@ test('word by word inside a line, or whole when mostly rewritten', () => {
     { kind: 'add', text: 'Completely new words here' },
   ]);
   assert.deepEqual(D.wordParts('', 'new'), [{ kind: 'add', text: 'new' }]);
+  assert.deepEqual(
+    D.wordParts('Nothing ships till Mia signs the cupping sheet twice, two days running.', 'Nothing ships until Mia has signed the cupping sheet on two different days.').map((p) => [p.kind, p.text.trim()]),
+    [
+      ['same', 'Nothing ships'],
+      ['del', 'till Mia signs'],
+      ['add', 'until Mia has signed'],
+      ['same', 'the cupping sheet'],
+      ['del', 'twice, two days running'],
+      ['add', 'on two different days'],
+      ['same', '.'],
+    ],
+    'a word that stayed between two changes goes with them',
+  );
+  for (const [was, now] of [['a b c d', 'a x c y'], ['one two', 'two one'], ['Rye, then oats.', 'Rye and oats, then salt.']]) {
+    const parts = D.wordParts(was, now);
+    assert.equal(parts.filter((p) => p.kind !== 'add').map((p) => p.text).join(''), was);
+    assert.equal(parts.filter((p) => p.kind !== 'del').map((p) => p.text).join(''), now);
+  }
 });
 
 test('the earlier versions view: lines out and in, the rest folded, and the counts', () => {
@@ -141,7 +159,6 @@ test('the earlier versions view: lines out and in, the rest folded, and the coun
     { kind: 'same', text: 'Line 11' },
   ]);
   assert.deepEqual(rows.at(-1), { kind: 'add', text: 'Line 21' });
-  assert.deepEqual(D.changeCounts(a, b), { added: 2, removed: 1 });
   assert.ok(!D.changeRows(a, a).some((r) => r.kind === 'add' || r.kind === 'del'));
 });
 

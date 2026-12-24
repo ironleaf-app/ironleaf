@@ -5,7 +5,6 @@
 // instead of closing silently. The dialog itself is views/project/CloseDialog.tsx; the tools guard in
 // main/agent-access.ts (project_set_field) and main/agent-full.ts (project_archive).
 
-import { isFinished } from './finished';
 import type { Project, ProjectEdit } from './project-file';
 
 /** An open task for the closing dialog: its place in What's next, and its words, owner and day. */
@@ -21,11 +20,6 @@ export function openProjectTasks(p: Project): LooseTask[] {
   return p.next.flatMap((n, index) => (n.done ? [] : [{ index, what: n.what, ...(n.who ? { who: n.who } : {}), ...(n.when ? { when: n.when } : {}) }]));
 }
 
-/** Whether this project asks before it is marked done: open tasks and not already finished. */
-export function asksBeforeDone(p: Project): boolean {
-  return !isFinished(p.status) && p.next.some((n) => !n.done);
-}
-
 /** The words that mark a project done (putting it away as archived or cancelled is its own action, and stays silent). */
 const DONE_WORDS = /^\s*(done|closed|complete|completed|finished)\b/i;
 
@@ -39,11 +33,6 @@ export function wantsDone(edits: ProjectEdit | ProjectEdit[]): boolean {
 /** The dialog's one short line (round 2: the rows below list the tasks, so the lead never does). */
 export function closeAskLead(open: LooseTask[]): string {
   return open.length === 1 ? '1 task is still open. What happened to it?' : `${open.length} tasks are still open. What happened to each?`;
-}
-
-/** The quiet line on a finished project with open tasks: "1 loose end", "5 loose ends". */
-export function looseEndsWords(n: number): string {
-  return `${n} loose end${n === 1 ? '' : 's'}`;
 }
 
 /** A dropped task kept under Decisions: its line as written, the date, and why it is there. Nothing is lost. */

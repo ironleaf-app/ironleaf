@@ -10,22 +10,18 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const settings = () => readFileSync(path.join(root, 'src/renderer/src/components/Settings.tsx'), 'utf8');
-const keysFn = () => {
-  const src = settings();
-  return src.slice(src.indexOf('function Keys('), src.indexOf('function Keys(') + 7000);
-};
+const keysFn = () => readFileSync(path.join(root, 'src/renderer/src/desk/sheets/settings/Keys.tsx'), 'utf8');
 
 test('the changed count counts the shown rows, survivors and alias keys alike', () => {
   const keys = keysFn();
   assert.ok(keys.includes('listedCommands()'), 'the list shows the survivors once');
-  assert.ok(keys.includes('keyedAliases(COMMANDS, prefs.hotkeys, c.id)'), 'each with its keyed aliases beneath');
-  assert.ok(/const changed = rows\.filter\(/.test(keys), 'the count reads the shown rows');
+  assert.ok(keys.includes('keyedAliases(COMMANDS, hotkeys, c.id)'), 'each with its keyed aliases beneath');
+  assert.ok(/const changed = all\.flat\(\)\.filter\(/.test(keys), 'the count reads the rows of the list, never narrowed by the box');
   assert.ok(!/const changed = COMMANDS\.filter\(/.test(keys), 'never every command behind it');
 });
 
 test('a changed row still marks itself where it shows', () => {
   const keys = keysFn();
-  assert.ok(keys.includes('const isChanged = prefs.hotkeys[c.id] !== undefined'), 'each shown row marks its own change');
-  assert.ok(keys.includes('{changed} changed from the default'), 'the count still says what it is');
+  assert.ok(keys.includes('c.id in hotkeys && <Tool'), 'each shown row marks its own change');
+  assert.ok(keys.includes('Put back the {changed} you changed'), 'the count still says what it is');
 });

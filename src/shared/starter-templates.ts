@@ -302,8 +302,6 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
   { id: 'recipes', name: 'Recipe book', words: 'Recipes with time and serves, as cards.', folder: 'Recipes', open: 'Views/Recipe cards.view.json', files: recipesFiles },
 ];
 
-export const STARTER_IDS = STARTER_TEMPLATES.map((t) => t.id);
-
 export const starterById = (id: string): StarterTemplate | undefined => STARTER_TEMPLATES.find((t) => t.id === id);
 
 /** A folder name the person typed, tidied (blank falls back to the template's own). */

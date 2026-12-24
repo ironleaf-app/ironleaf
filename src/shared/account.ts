@@ -6,9 +6,6 @@
 // An account is optional. Notes, search, the graph, the assistant, backups, plugins: none of it ever asks for one.
 // Signing in unlocks the paid cloud products (Sync, Teams) and says thank you to a Supporter.
 
-/** Entitlement keys (Ironleaf Cloud's docs/CONTRACT.md "Products and entitlements"). */
-export type Entitlement = 'supporter' | 'sync' | 'teams' | 'sso' | 'admin' | 'audit' | 'enterprise' | 'commercial-licence' | 'ai' | 'publish';
-
 export interface CloudDevice {
   id: string;
   name: string;

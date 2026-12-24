@@ -14,8 +14,8 @@ import { sourceOf } from '../shared/unified-tasks';
 
 const isProject = (props: Record<string, unknown> | undefined) => isProjectProps(props);
 
-/** Today from the notes as they are now; `daily` is today's note by Settings › Daily notes. `templatesFolder`
- *  is Settings › General › Templates folder (its lines are templates, never a step's sources). */
+/** Today from the notes as they are now; `daily` is today's note by Settings › Today and calendars. `templatesFolder`
+ *  is Settings › Notes and files › Templates folder (its lines are templates, never a step's sources). */
 export function todayData(index: VaultIndex, daily: { path: string; exists: boolean } | undefined, now = new Date(), templatesFolder = '', teamName?: string): TodayData {
   const metas = index.allMeta();
   const projects = metas

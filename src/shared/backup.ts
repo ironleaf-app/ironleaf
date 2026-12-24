@@ -233,10 +233,3 @@ export interface BackupView {
   sync: SyncFolderView;
 }
 
-/** What each one protects, in Settings' own words (one place, so the screen and its tests agree). */
-export const PROTECTS = {
-  git:
-    'Keeps every saved version of your notes in a Git history inside the notes folder, and copies it to the remote you choose. Good for undoing mistakes and for a second copy. It is not encrypted: anyone who can open the remote can read your notes (Private notes stay encrypted). Use a private repository.',
-  sync:
-    'Copies your notes to a folder you pick (OneDrive, Dropbox, a NAS or a USB drive), encrypted on this PC first with your passphrase, so whoever holds that folder sees only scrambled files with scrambled names. They can still see roughly how many files there are and how big. Another PC with the same passphrase syncs both ways. If you forget the passphrase, nobody can open the copy, not even us.',
-} as const;

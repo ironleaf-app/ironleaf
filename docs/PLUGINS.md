@@ -1,11 +1,11 @@
 # Plugins, a first small door
 
 Added 31 Oct 2026. Code: `src/shared/plugins.ts` (manifest, permissions, views), `src/main/plugins.ts` (the manager
-and sandbox), `src/main/plugin-example.ts` (the Word count example), Settings › Plugins, `src/renderer/src/state/plugins.ts`.
+and sandbox), `src/main/plugin-example.ts` (the Word count example), Settings › Packs, `src/renderer/src/state/plugins.ts`.
 
 ## What a plugin is
 
-A folder in the vault's plugins folder (`.neuralvault/plugins/` inside the vault: open it from Settings › Plugins ›
+A folder in the vault's plugins folder (`.neuralvault/plugins/` inside the vault: open it from Settings › Packs ›
 Add your own › Open plugins folder), with two files:
 
 - `plugin.json`, the manifest: its id, name, what it wants.
@@ -34,7 +34,7 @@ and Private notes are never on offer: the API refuses them before a script's cod
 | ---- | ------------ |
 | `await api.listNotes()` | Every note's path (never Private notes). Needs `read-notes`. |
 | `await api.readNote(path)` | A note as written. Needs `read-notes`. |
-| `await api.writeNote(path, text)` | Replace a note that is there (a project's file is refused: change it on the project's page). Needs `write-notes`. Every write shows a toast with Undo, and File recovery keeps the earlier version either way. |
+| `await api.writeNote(path, text)` | Replace a note that is there (a project's file is refused: change it on the project's page). Needs `write-notes`. Every write shows a toast with Undo, and Earlier versions keeps what was there either way. |
 | `api.toast(words)` | Say something in the corner. |
 | `api.addCommand({ id, title }, handler)` | One command in the palette (`handler` can be async). |
 | `api.setCard(handler)` | Home's card: `handler` returns `{ title, lines }` (up to six plain lines), drawn each time Home opens. |
@@ -46,7 +46,7 @@ app is never taken down.
 
 ## On, allowed, removed
 
-- Off until switched on in Settings › Plugins.
+- Off until switched on in Settings › Packs.
 - Switching one on the first time asks for it, with what it wants. A plugin whose folder changed since it was allowed
   goes off and asks again.
 - Remove moves its folder to the Recycle Bin, where it can be brought back.
@@ -104,7 +104,7 @@ module.exports.activate = async (api) => {
 };
 ```
 
-Then switch it on in Settings › Plugins, and open Today, which is Home. The count is made afresh each time Today opens.
+Then switch it on in Settings › Packs, and open Today, which is Home. The count is made afresh each time Today opens.
 
 ## What this door does not open yet
 

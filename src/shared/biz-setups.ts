@@ -28,14 +28,6 @@ export type BizSetupCategory =
   | 'Hospitality and retail'
   | 'Operations';
 
-export const BIZ_SETUP_CATEGORIES: BizSetupCategory[] = [
-  'Finance',
-  'Trades and property',
-  'Client services',
-  'Hospitality and retail',
-  'Operations',
-];
-
 export type BizTeamSize = 'solo' | 'small' | 'growing';
 
 export interface BizSetupParts {
@@ -89,8 +81,6 @@ export const BIZ_SETUPS: BizSetup[] = [
   shopSetup,
   generalSetup,
 ];
-
-export const BIZ_SETUP_IDS = BIZ_SETUPS.map((s) => s.id);
 
 export const bizSetupById = (id: string): BizSetup | undefined => BIZ_SETUPS.find((s) => s.id === id);
 

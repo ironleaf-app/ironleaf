@@ -257,7 +257,7 @@ Use this when the person wants their notes set up, organised, tidied or filed.
 ## Doing a big tidy
 1. Say what you will change before changing much: the folders, what moves where, what merges.
 2. Move and rename with note_move (links keep working), one group at a time.
-3. Never delete to tidy: duplicates merge (keep every line), empty notes go to the Bin only when the person agrees.
+3. Never delete to tidy: duplicates merge (keep every line), empty notes go to Recently deleted only when the person agrees.
 4. The weekly tidy (tidy_list, tidy_apply) already finds duplicates, broken links, empty notes and notes in the wrong
    place: use its lines first.
 5. End with what moved, what merged and what needs their call.
@@ -296,9 +296,10 @@ description: Monthly board report for the bakery. Use when asked for the board r
 ## Saving it
 - skill_save with the name, description and instructions writes Library/Skills/<name>/SKILL.md (or Skills/<name>/ when
   the notes aren't kept by area). Saving again with the same name brings it up to date.
-- A skill with a built-in skill's name is used in its place: that is how they make a built-in their own.
-- Skills can be switched on and off in Settings › AI › Skills.
-- After saving, say in one line when it will be used.
+- A skill needs a name of its own: a built-in skill's name can't be taken. To do a built-in's job their way, save it under
+  another name (my-pdfs); they can switch the built-in one off in the same list.
+- A new or changed skill isn't used until the person looks it over and switches it on in Settings › AI › Skills.
+- After saving, say that in one line, and when it will be used.
 `;
 
 /** The skills built into Ironleaf, by name. */

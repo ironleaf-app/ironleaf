@@ -32,11 +32,9 @@ before(async () => {
       `export * from ${JSON.stringify(path.join(root, 'src/shared/markdown.ts'))};`,
       `export * from ${JSON.stringify(path.join(root, 'src/shared/today.ts'))};`,
       `export * from ${JSON.stringify(path.join(root, 'src/shared/today-count.ts'))};`,
-      `export * from ${JSON.stringify(path.join(root, 'src/shared/brief-tasks.ts'))};`,
       `export * from ${JSON.stringify(path.join(root, 'src/shared/one-task.ts'))};`,
       `export * from ${JSON.stringify(path.join(root, 'src/shared/days.ts'))};`,
       `export * as canvas from ${JSON.stringify(path.join(root, 'src/shared/project-canvas.ts'))};`,
-      `export * as graphLayout from ${JSON.stringify(path.join(root, 'src/shared/graph-layout.ts'))};`,
       `export * as layouts from ${JSON.stringify(path.join(root, 'src/shared/layouts.ts'))};`,
       `export * as areas from ${JSON.stringify(path.join(root, 'src/shared/areas.ts'))};`,
     ].join('\n'),
@@ -125,20 +123,6 @@ test('u3 item 1: Today puts an old step last, counts it apart, says it quietly',
   assert.deepEqual(day.due.overdue.map((x) => x.what), ['Buy hinges']);
   assert.equal(day.counts.stale, 1);
   assert.equal(day.counts.overdue, 1);
-  assert.equal(M.todayDueCount(day), 1, 'the one count counts lately-late steps only');
-  assert.deepEqual(M.headline(day.counts).map((h) => h.words), ['1 overdue', '1 from a while back']);
-  const ranked = M.rankNextForYou([...day.due.overdue, ...day.due.stale]);
-  assert.deepEqual(ranked.map((x) => x.what), ['Buy hinges', 'Rehang the door'], 'fresh leads; stale never does');
-  const onlyStale = M.pickNextForYou({ overdue: [], today: [], soon: [], later: [], stale: day.due.stale });
-  assert.equal(onlyStale?.what, 'Rehang the door', 'with only stale, the day still has a next thing');
-});
-
-test('u3 item 1: the one ranked list puts a stale note line after fresh steps', () => {
-  const step = (what, offset) => ({ id: what, project: 'p', projectName: 'Shed', version: 'v', kind: 'step', what, others: false, when: '', offset, tone: 'none' });
-  const ranked = M.rankAllFor([step('Buy hinges', -1)], [{ kind: 'task', key: 'k', day: '2024-02-01', item: { path: 'N.md', title: 'N', line: 0, words: 'Pay the power bill', due: '2024-02-01' } }], new Date(U3NOW));
-  assert.equal(ranked.length, 2);
-  assert.equal(ranked[0].kind, 'step', 'the fresh step ranks first');
-  assert.equal(ranked[1].kind, 'note', 'the stale note line ranks last');
 });
 
 // ── Item 3: one owner rule with confidence ───────────────────────────────────────────────────────────────────────────
@@ -546,35 +530,6 @@ test('u3 item 7: starting over keeps the damaged bytes first', async () => {
 });
 
 // ── Item 8: graph for vaults without projects ────────────────────────────────────────────────────────────────────────
-
-test('u3 item 8: a vault with no projects still gets a link map', () => {
-  const nodes = [
-    { id: 'Journal/2024-01-01.md', title: '2024-01-01', kind: 'note' },
-    { id: 'Journal/2024-01-02.md', title: '2024-01-02', kind: 'note' },
-    { id: 'Recipes/Soup.md', title: 'Soup', kind: 'note' },
-    { id: 'Daily/2024-01-01.md', title: '2024-01-01', kind: 'note' },
-  ];
-  const links = [
-    { source: 'Journal/2024-01-01.md', target: 'Journal/2024-01-02.md' },
-    { source: 'Journal/2024-01-01.md', target: 'Recipes/Soup.md' },
-  ];
-  assert.deepEqual(M.graphLayout.buildMap(nodes, links), [], 'no projects means no project map');
-  const map = M.graphLayout.buildLinkMap(nodes, links);
-  assert.equal(map.length, 2, 'one column per folder with notes');
-  assert.equal(map[0].folder, 'Journal', 'the busiest folder first');
-  assert.equal(map[0].notes[0].id, 'Journal/2024-01-01.md', 'the busiest note first');
-  assert.equal(map[0].notes[0].links, 2, 'link counts ride along');
-  assert.ok(!map.some((c) => c.folder === 'Daily'), 'Daily stays out, as the Map');
-});
-
-test('u3 item 8: link neighbours read both directions', () => {
-  const links = [
-    { source: 'a.md', target: 'b.md' },
-    { source: 'c.md', target: 'a.md' },
-  ];
-  assert.deepEqual(M.graphLayout.linkNeighbours('a.md', links).sort(), ['b.md', 'c.md'], 'out and in');
-  assert.deepEqual(M.graphLayout.linkNeighbours('zzz.md', links), [], 'a stranger has none');
-});
 
 // ── Item 10: leaving faithfully ─────────────────────────────────────────────────────────────────────────────────────
 

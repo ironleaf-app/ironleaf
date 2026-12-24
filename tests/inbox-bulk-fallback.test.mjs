@@ -48,13 +48,3 @@ test('a link it carries is followed to the note', () => {
   const out = S.suggestInboxHome(item('Read this later', ['Galaxy Tab S12 Ultra']), full);
   assert.ok(out.some((s) => s.target.kind === 'note' && s.target.path === 'Notes/Galaxy Tab S12 Ultra.md'), JSON.stringify(out));
 });
-
-test('filing the ticked files each where suggested and leaves the rest', () => {
-  const byId = {
-    a: [{ target: { kind: 'project', path: 'P.md', name: 'P' }, why: 'Names P' }],
-    b: [],
-  };
-  const plan = S.planBulkFile([{ id: 'a' }, { id: 'b' }], (id) => byId[id]);
-  assert.deepEqual(plan, [{ id: 'a', target: { kind: 'project', path: 'P.md', name: 'P' } }]);
-  assert.deepEqual(S.planBulkFile([], () => []), []);
-});

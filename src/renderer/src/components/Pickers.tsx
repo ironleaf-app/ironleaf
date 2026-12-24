@@ -1,9 +1,11 @@
-// Pickers opened from anywhere (a folder to move into, a note to merge into, a template, a file for a canvas card):
-// the same keyboard-first list as the quick switcher, returning what was picked.
+// Which folder, which note, which file: the list to choose from (components/Picker.tsx), opened from anywhere, giving
+// back what was picked or null.
 
 import { useSyncExternalStore, type ReactNode } from 'react';
+import { called } from '../desk/sheets/places/parts';
 import { fuzzyFilter } from '../lib/fuzzy';
 import { useLeaving } from '../lib/useLeaving';
+import { getState, prefs } from '../state/store';
 import { Picker, type PickerItem } from './Picker';
 
 interface Pending {
@@ -28,8 +30,7 @@ export function pick(options: Omit<Pending, 'resolve' | 'session'>): Promise<str
   });
 }
 
-/** A pick left open when the page changes is cancelled (sweep 058 on: the "What kind of doc?" picker
- *  floated over every later page). The promise settles as a cancel, so its caller simply stops. */
+/** A pick left open when the page changes is a pick not made: its caller simply stops. */
 export function cancelPick(): void {
   if (!current) return;
   const p = current;
@@ -57,20 +58,19 @@ export function PickerHost() {
   const show = held.value;
   if (!show) return null;
   return (
-    <div className="nv-leave-wrap" data-nv-leaving={held.leaving ? 'true' : undefined} inert={held.leaving}>
-      <Picker
-        key={show.session}
-        placeholder={show.placeholder}
-        items={show.items}
-        extraRow={show.extraRow ? (q) => {
-          const row = show.extraRow!(q);
-          return row ? { label: row.label, run: () => { done(null); row.run(); } } : null;
-        } : undefined}
-        footer={show.footer}
-        onPick={(item) => done(item.id)}
-        onClose={() => done(null)}
-      />
-    </div>
+    <Picker
+      key={show.session}
+      leaving={held.leaving}
+      placeholder={show.placeholder}
+      items={show.items}
+      extraRow={show.extraRow && ((q) => {
+        const row = show.extraRow!(q);
+        return row && { label: row.label, run: () => (done(null), row.run()) };
+      })}
+      footer={show.footer}
+      onPick={(item) => done(item.id)}
+      onClose={() => done(null)}
+    />
   );
 }
 
@@ -78,21 +78,21 @@ export function PickerHost() {
 export async function pickFolder(folders: string[], moving?: string): Promise<string | null> {
   const choices = ['', ...folders].filter((f) => !moving || (f !== moving && !f.startsWith(`${moving}/`)));
   const id = await pick({
-    placeholder: 'Move to which folder?',
-    items: (q) =>
-      fuzzyFilter(choices, q, (f) => f || '/').map((f) => ({ id: `folder:${f}`, label: f || 'The top of your notes', detail: f ? undefined : '/' })),
-    footer: <span>↑↓ to move · Enter to choose · Esc to cancel</span>,
+    placeholder: moving ? 'Move to which folder?' : 'Which folder?',
+    items: (q) => fuzzyFilter(choices, q, (f) => f || '/').map((f) => ({ id: `folder:${f}`, label: f ? f.replaceAll('/', ' / ') : 'The top of your notes', icon: 'folder' as const })),
   });
   return id === null ? null : id.slice('folder:'.length);
 }
 
-/** A file among the notes (notes first), for links, merges and canvas cards. */
+/** One of these, the last written first and the templates last, for links, merges and canvas cards. */
 export async function pickFile(placeholder: string, paths: string[], titleOf: (p: string) => string): Promise<string | null> {
+  const templates = `${prefs().templatesFolder}/`;
+  const written = (p: string) => (p.startsWith(templates) ? -1 : getState().byPath.get(p)?.mtime ?? 0);
+  const lately = [...paths].sort((a, b) => written(b) - written(a));
   const id = await pick({
     placeholder,
     items: (q) =>
-      fuzzyFilter(paths, q, (p) => `${titleOf(p)} ${p}`).map((p) => ({ id: p, label: titleOf(p), detail: p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : undefined })),
-    footer: <span>↑↓ to move · Enter to choose · Esc to cancel</span>,
+      fuzzyFilter(lately, q, (p) => `${called(titleOf(p))} ${p}`).map((p) => ({ id: p, label: called(titleOf(p)), detail: p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : undefined })),
   });
   return id;
 }

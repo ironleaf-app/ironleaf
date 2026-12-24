@@ -12,8 +12,6 @@ export const MAX_FILE_BYTES = 4 * 1024 * 1024 * 1024;
 export const CHUNK_CHARS = 600 * 1024;
 /** The piece size agents are told to use (bytes before base64: 450 KB is 600 KB of base64). */
 export const CHUNK_BYTES = (CHUNK_CHARS / 4) * 3;
-/** A file sent in one call: at most this much base64 (else begin, append, finish). */
-export const ONE_CALL_CHARS = CHUNK_CHARS;
 /** Plain text sent in one call (Markdown, CSV…): at most this many characters. */
 export const ONE_CALL_TEXT = 400_000;
 /** An upload not finished within this long is tidied away. */
@@ -122,25 +120,3 @@ export interface DeliveredFile {
   seen: boolean;
 }
 
-/** "Other AI apps delivered Closeout report.pdf to Harbour Lane". */
-export function deliveredWords(f: Pick<DeliveredFile, 'agentName' | 'name' | 'project' | 'note'>): string {
-  const to = f.project ? ` to ${f.project.name}` : f.note ? ` to “${(f.note.split('/').pop() ?? f.note).replace(/\.md$/i, '')}”` : '';
-  return `${f.agentName} delivered ${f.name}${to}`;
-}
-
-/** File names a line of words names that are among `names` (a project's files): each once, longest first. */
-export function namedFiles(words: string, names: string[]): string[] {
-  const low = words.toLowerCase();
-  const out: string[] = [];
-  for (const n of [...new Set(names)].sort((a, b) => b.length - a.length)) {
-    if (n.length < 5 || !/\.[a-z0-9]{2,5}$/i.test(n)) continue;
-    const at = low.indexOf(n.toLowerCase());
-    if (at < 0) continue;
-    // Not inside a longer name already found ("Report (2).pdf" holds "2).pdf"…).
-    if (out.some((o) => o.toLowerCase().includes(n.toLowerCase()))) continue;
-    const before = at === 0 ? ' ' : low[at - 1];
-    if (/[a-z0-9]/i.test(before)) continue;
-    out.push(n);
-  }
-  return out;
-}

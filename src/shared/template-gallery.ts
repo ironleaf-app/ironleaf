@@ -315,16 +315,6 @@ idea:: {{prompt:The idea in a line}}
 
 export const galleryById = (id: string): GalleryTemplate | undefined => GALLERY.find((g) => g.id === id);
 
-/** The template's words without its properties, its fields shown as ‹Name› (for a preview). */
-export function galleryPreview(body: string): string {
-  return body
-    .replace(/^---\n[\s\S]*?\n---\n?/, '')
-    .replace(/\{\{prompt:([^}|]+)(?:\|[^}]*)?\}\}/g, '‹$1›')
-    .replace(/\{\{cursor\}\}/g, '')
-    .replace(/\{\{(date[^}]*|title)\}\}/g, (_m, w: string) => (w === 'title' ? '‹Name›' : '‹date›'))
-    .trim();
-}
-
 /** The gallery filtered by words and kind. */
 export function filterGallery(q: string, kind: GalleryKind | 'all'): GalleryTemplate[] {
   const w = q.trim().toLowerCase();
@@ -358,7 +348,3 @@ export function packEntryPath(name: string): string | null {
   return /\.(md|view\.json)$/i.test(clean) ? clean : null;
 }
 
-/** Whether a pack file comes in (packEntryPath says where). */
-export function packEntryOk(name: string): boolean {
-  return packEntryPath(name) !== null;
-}

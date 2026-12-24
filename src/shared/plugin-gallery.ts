@@ -8,14 +8,6 @@ import type { PluginManifest } from './plugins';
 
 export type PluginGalleryCategory = 'Productivity' | 'Meetings' | 'Writing' | 'Practices';
 
-export const PLUGIN_GALLERY_CATEGORIES: readonly ('All' | PluginGalleryCategory)[] = [
-  'All',
-  'Productivity',
-  'Meetings',
-  'Writing',
-  'Practices',
-];
-
 export interface GalleryPluginEntry {
   id: string;
   name: string;

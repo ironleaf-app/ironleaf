@@ -48,21 +48,8 @@ test('the Templates legend draws chips, not braces', () => {
   assert.doesNotMatch(legend, /<code>\{v\.name\}<\/code>/, 'no raw variable in a code tag');
 });
 
-test('every raw {{ in Settings sits inside a chip', () => {
-  const settings = readFileSync(path.join(root, 'src/renderer/src/components/Settings.tsx'), 'utf8');
-  // A code comment that names a variable (how {{date}} is written) is not shown, so it is not raw in the UI.
-  const bad = settings.split('\n').filter((line) => {
-    const t = line.trim();
-    if (t.startsWith('//') || t.startsWith('/*') || t.startsWith('*')) return false;
-    return /\{\{[A-Za-z]/.test(line) && !line.includes('VarWords') && !line.includes('VarChip');
-  });
-  assert.deepEqual(bad, []);
-});
-
 test('the chip keeps the full name to type on hover', () => {
   const chip = readFileSync(path.join(root, 'src/renderer/src/components/TemplateVar.tsx'), 'utf8');
   assert.match(chip, /title=\{[`'"]Type /, 'hover says what to type');
   assert.match(chip, /tpl-var/, 'the chip has its shared style');
-  const css = readFileSync(path.join(root, 'src/renderer/src/styles/templates.css'), 'utf8');
-  assert.match(css, /\.tpl-var\s*\{/, 'the shared style exists');
 });

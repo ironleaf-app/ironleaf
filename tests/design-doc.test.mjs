@@ -82,7 +82,10 @@ test('the brand kit becomes a whole theme; no kit is quiet and neutral, never Ir
 test('the AI is sent the note’s blocks by number, never a file address', () => {
   const kind = D.kindInfo('one-pager');
   const content = { title: 'Q3 plan', label: 'Note', sub: ['Ops'], figures: [{ value: '$42k', label: 'budget' }], people: [], blocks: ['<h2 class="blk">Why</h2>', '<p>We open <b>three</b> sites.</p>', '<figure><img src="file:///home/sam/Vault/Photos/site.png" alt="Site"></figure>', '<p><a href="file:///home/sam/Vault/Plan.pdf">the plan</a></p>'], confidential: true, foot: 'Ops team' };
-  const ask = D.designAsk(kind, content, 'for the board');
+  // The note's words apart from the job, so they can go in the fence every job uses (src/main/ai/jobs.ts).
+  const designAsk = (k, c, brief) => D.designAsk(k, c, brief, `<note-1>\n${D.designWords(c)}\n</note-1>`);
+  const ask = designAsk(kind, content, 'for the board');
+  assert.ok(!ask.replace(/<note-1>[\s\S]*<\/note-1>/, '').includes('Ops team'), 'nothing of the note is outside its block');
   assert.ok(!ask.includes('file:'), 'no file address');
   assert.ok(!ask.includes('/home/sam'), 'no path on the PC');
   assert.match(ask, /<nv-block ref="b1"><h2/);
@@ -98,20 +101,20 @@ test('the AI is sent the note’s blocks by number, never a file address', () =>
   assert.equal(D.kindInfo('report').words, 'shorten');
   assert.match(report, /Compose each physical page/);
   assert.doesNotMatch(report, /holding every block in order/);
-  const late = D.designAsk(D.kindInfo('report'), { ...content, blocks: ['<p>' + 'old '.repeat(20000) + '</p>', '<p>Latest decision deferred</p>'] }, '');
+  const late = designAsk(D.kindInfo('report'), { ...content, blocks: ['<p>' + 'old '.repeat(20000) + '</p>', '<p>Latest decision deferred</p>'] }, '');
   assert.match(late, /Latest decision deferred/);
   assert.ok(late.length < D.MAX_BLOCK_CHARS + 4000);
   const longRegister = '<table><thead><tr><th>Evidence</th></tr></thead><tbody>' +
     '<tr><td><a href="https://example.com/source">Inspection record</a></td></tr>'.repeat(1800) +
     '<tr><td>Final approval</td></tr></tbody></table>';
-  const registerAsk = D.designAsk(D.kindInfo('report'), { ...content, blocks: ['<p>Review state</p>', longRegister] }, '');
+  const registerAsk = designAsk(D.kindInfo('report'), { ...content, blocks: ['<p>Review state</p>', longRegister] }, '');
   assert.match(registerAsk, /place each full original block/);
   assert.match(registerAsk, /<nv-block ref="b2">Table excerpt: Evidence Inspection record.*Final approval<\/nv-block>/);
   assert.doesNotMatch(registerAsk, /example\.com/);
   assert.match(report, /There is no logo/);
   assert.match(D.designSystem(D.kindInfo('slides'), D.designTheme(null), { logo: false, brandName: '' }), /297 × 167 mm/);
   // A long note is cut at the cap, and the AI is told so.
-  const long = D.designAsk(kind, { ...content, blocks: Array.from({ length: 400 }, (_, i) => `<p>${'word '.repeat(60)}${i}</p>`) }, '');
+  const long = designAsk(kind, { ...content, blocks: Array.from({ length: 400 }, (_, i) => `<p>${'word '.repeat(60)}${i}</p>`) }, '');
   assert.ok(long.length < D.MAX_BLOCK_CHARS + 4000);
   assert.match(long, /Source excerpts in document order/);
   assert.match(long, /<nv-block ref="b400">/);
@@ -132,9 +135,6 @@ test('the AI’s answer is scrubbed of everything that runs or reaches out', () 
   assert.ok(html.startsWith('<style>') && html.endsWith('</section>'));
   assert.equal(D.readDesign('I can’t design this, sorry.'), null);
   assert.equal(D.readDesign('<style>.a{}</style>'), null, 'no section, no layout');
-  assert.ok(D.saysFinished(' Finished. '));
-  assert.ok(!D.saysFinished('<section>finished</section>'));
-  assert.ok(D.saysFinished('Scores: layout 90, hierarchy 91, spacing 89, parts 92, colour 90\nfinished'));
   assert.deepEqual(D.readScores('Scores: layout 82, hierarchy 75, spacing 80, parts 85, colour 88\n<style>'), { layout: 82, hierarchy: 75, spacing: 80, parts: 85, colour: 88, mean: 82 });
   assert.equal(D.readScores('Scores: layout 82, hierarchy 75'), null, 'all five or none');
   assert.ok(D.readDesign('Scores: layout 82, hierarchy 75, spacing 80, parts 85, colour 88\n<style>.a{}</style><section class="page">x</section>').startsWith('<style>'), 'the scores line never reaches the layout');

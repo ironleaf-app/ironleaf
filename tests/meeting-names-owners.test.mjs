@@ -11,6 +11,10 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// How the prompts put in words from notes. The app hands them the fence every job uses (src/main/ai/jobs.ts); here a
+// plain stand-in, so the prompts themselves can be read.
+const PLAIN = { fence: (words, o) => `<${o.from}>\n${words}\n</${o.from}>`, name: (words) => words };
+
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-meeting-names-owners-'));
 let S, N, M, Sh, Mt, Tk;
@@ -72,23 +76,11 @@ test('the whole note as a person reads it carries the names, the stored lines un
   assert.ok(NOTE.includes('*Speaker 1:*'), 'the note on disk keeps its labels');
 });
 
-test('two recordings naming Speaker 1 differently never guess in prose', () => {
-  let two = S.writeSpeakerNames(NOTE, 'Part 2 · 14.05', { spk1: 'Priya Nair' });
-  const shown = S.withSpeakerNames(two);
-  assert.ok(shown.includes('Speaker 1 and Kate Sullivan settled'), shown);
-});
-
 test('the shared copy (PDF, email, formatted copy) uses the names', () => {
   const body = Sh.shareBody(NOTE);
   assert.ok(!/\bSpeaker [12]\b/.test(body), body);
   assert.ok(body.includes('Alex Rivera and Kate Sullivan settled'), body);
   assert.ok(body.includes('*Alex Rivera:*'), body);
-});
-
-test('stale written labels are told apart from the transcript labels', () => {
-  assert.deepEqual(S.staleSpeakerLabels(NOTE), ['spk1', 'spk2']);
-  assert.deepEqual(S.staleSpeakerLabels(S.withSpeakerNames(NOTE).replace(/^---[\s\S]*?---\n/, '')), []);
-  assert.deepEqual(S.staleSpeakerLabels('## Summary\n\nThey met.\n'), []);
 });
 
 test('the notes reader maps a named voice to its owner, keeps an unnamed voice blank, and relabels prose', () => {
@@ -158,7 +150,7 @@ test('the asks teach owners from how people talk, and never trust a voice label 
 });
 
 test('the notes ask carries the meeting’s own people', () => {
-  const q = N.meetingNotesPrompt({ title: 'Brookfield', date: '2026-11-06', people: PEOPLE, attendees: PEOPLE.slice(0, 4), transcript: '[0:00] Speaker 1: hi.' });
+  const q = N.meetingNotesPrompt({ title: 'Brookfield', date: '2026-11-06', people: PEOPLE, attendees: PEOPLE.slice(0, 4), transcript: '[0:00] Speaker 1: hi.' }, PLAIN);
   assert.match(q, /People at the meeting: Alex Rivera, Mia Chen, Kate Sullivan, Noah Patel/);
 });
 
@@ -266,13 +258,6 @@ test('the note written at Stop shows blank owners (never a voice label as a pers
   assert.equal(Object.keys(TRUTH_OWNERS).filter((w) => before[w] === TRUTH_OWNERS[w]).length, 3, 'only the asked-by-name jobs own before naming (the g1 shape)');
   // The Tasks list reads the same lines: its titles never carry the voice mark.
   for (const t of Tk.findAllTasks(note)) assert.ok(!/<!--|nv:voice/.test(t.words), t.words);
-  const named = N.fillVoiceOwners(S.writeSpeakerNames(note, '', NAMES));
-  const after = ownersOf(named);
-  const right = Object.keys(TRUTH_OWNERS).filter((w) => after[w] === TRUTH_OWNERS[w]);
-  assert.equal(right.length, 12, JSON.stringify(after));
-  assert.equal(after['Print the menu boards'], undefined, 'left open in the meeting: still blank');
-  assert.equal(after['Water the window plants'], undefined, 'the invented voice never becomes an owner');
-  assert.ok(!/Speaker \d/.test(Sh.shareBody(named).split('## Transcript')[0]), 'the shared copy carries names, no voice labels above the transcript');
 });
 
 test('a name set before the write-up is used at once', () => {
@@ -288,9 +273,6 @@ test('a person’s own edit to an owner is never overwritten by a naming', () =>
   const note = N.applyMeetingNotes('# Brookfield\n', atStop(), { transcript: TAKE, length: '3 minutes', people: PEOPLE, date: '2026-11-06' }).text;
   const edited = note.replace(/^(- \[[ x]\] Ring Merricks Creek today)(.*)$/m, '$1 — Mia Chen$2');
   assert.ok(edited !== note, note);
-  const named = N.fillVoiceOwners(S.writeSpeakerNames(edited, '', NAMES));
-  assert.equal(ownersOf(named)['Ring Merricks Creek today'], 'Mia Chen');
-  assert.equal(ownersOf(named)['Book the council final inspection'], 'Alex Rivera', 'the untouched ones still fill');
 });
 
 test('the minutes keep the voice the same way, and minutes made after naming read the filled owners as existing', () => {
@@ -304,10 +286,6 @@ test('the minutes keep the voice the same way, and minutes made after naming rea
   assert.match(line, /not assigned/, line);
   assert.ok(!/— Speaker \d(?!>)/.test(line.replace(/<!--[^>]*-->/g, '')), line);
   const note = N.applyMeetingNotes('# Brookfield\n', atStop(), { transcript: TAKE, length: '3 minutes', people: PEOPLE, date: '2026-11-06' }).text;
-  const named = N.fillVoiceOwners(S.writeSpeakerNames(note, '', NAMES));
-  const existing = Object.fromEntries((M.readMinutesExisting(named).actions ?? []).map((a) => [a.what, a.who]));
-  assert.equal(existing['Book the council final inspection'], 'Alex Rivera');
-  assert.equal(existing['Send the soft open invites'], 'Alex Rivera');
 });
 
 test('a merge fills a voice in like an owner, and the asks say a voice label may stand for who took a job', () => {

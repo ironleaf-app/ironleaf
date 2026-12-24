@@ -20,10 +20,6 @@ export type HighlightColour = (typeof HIGHLIGHT_COLOURS)[number]['id'];
 export const COLOUR_OPEN = /^<mark class="nv-(green|blue|pink|purple|orange|yellow)">/;
 export const COLOUR_CLOSE = '</mark>';
 
-export function isHighlightColour(value: string): value is HighlightColour {
-  return HIGHLIGHT_COLOURS.some((c) => c.id === value);
-}
-
 export const openMark = (colour: HighlightColour) => (colour === 'yellow' ? '==' : `<mark class="nv-${colour}">`);
 export const closeMark = (colour: HighlightColour) => (colour === 'yellow' ? '==' : COLOUR_CLOSE);
 

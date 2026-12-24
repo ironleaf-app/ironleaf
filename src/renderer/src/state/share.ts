@@ -108,14 +108,6 @@ export async function designInputFor(path: string, kind: DesignKind, brief: stri
   return { path, kind, brief, title: src.title, content, kit, logos: { primary: logo(kit?.logos?.primary), onDark: logo(kit?.logos?.onDark) }, brandName: kit?.name?.trim() ?? '' };
 }
 
-/**
- * The note as its branded document (5 Nov 2026): one finished HTML page set in the person's brand kit (or clean and
- * unbranded without one), printed in a window nobody sees. Export to PDF, Save as PDF and Email it all print this.
- */
-export async function brandHtmlFor(path: string, title: string, text: string): Promise<string> {
-  return (await brandHtmlAndKit(path, title, text)).html;
-}
-
 /** A meeting or project note (its properties, or its words when they haven't been read yet): its PDF may be kept with it. */
 export function isKeepNote(path: string, text: string): boolean {
   const props = getState().byPath.get(path)?.props ?? readProps(text);
@@ -153,7 +145,7 @@ export async function keepWithNote(notePath: string, pdfFile: string): Promise<v
       toast('That PDF is already on its way in.');
       return;
     }
-    toast(`Kept with ${A.displayName(notePath)}.`, { label: 'Show', run: () => void import('./peek').then((P) => P.peek({ type: 'file', path: rel }, { title: rel.split('/').pop(), type: 'file' })) });
+    toast(`Kept with ${A.displayName(notePath)}.`, { label: 'Show', run: () => void import('./openRef').then((P) => P.openRef({ type: 'file', path: rel }, { title: rel.split('/').pop(), type: 'file' })) });
   } catch (err) {
     showError(err);
   }

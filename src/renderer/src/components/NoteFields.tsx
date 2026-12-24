@@ -12,12 +12,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Document } from 'yaml';
 import { asStrings, changeProps, isMachineProp, propKind, propsReadable, readProps, type PropKind, type PropValue } from '../../../shared/frontmatter';
 import { inlineFields, setInlineField } from '../../../shared/inline-fields';
-import { factKind, fieldRows, isEmptyValue, linkOf, linksOnly, type FieldKindHint, type FieldLink, type FieldRow } from '../../../shared/note-page';
+import { factKind, fieldRows, isEmptyValue, keyWords, linkOf, linksOnly, type FieldKindHint, type FieldLink, type FieldRow } from '../../../shared/note-page';
 import { DatePill } from './plan/DatePill';
 import { OwnerChip } from './plan/OwnerChip';
 import { StatusPill } from './plan/StatusPill';
 import { readDate, shortDate, statusReading } from '../lib/projectLook';
-import { Progress } from '../views/project/parts';
+import { Meter } from '../desk/kit/parts';
 import { linkTargetType, notesOfType, typeOfNote } from '../../../shared/note-types';
 import { addLink, isKindKey, isStructuralProp, kindKeyFor, LINK_KINDS, linkFor, looksLikeRelation, mismatchWords, onlyKindShown, pickerPool, pickRefusal, readLinkKinds, relationTargets, resolveRelation, setLinkKind } from '../../../shared/relation-links';
 import { getNoteTypes, pageTypeFor, typeOfPath } from '../state/noteTypes';
@@ -26,7 +26,6 @@ import { resolveNote } from '../lib/resolve';
 import { getState, loadFiles, prefs, showError, toast, useApp } from '../state/store';
 import { Icon } from './Icon';
 import { openMenu } from './Menu';
-import { typeIcon } from './NotePageTop';
 import { pick } from './Pickers';
 import { KIND_ICON, KIND_NAME, ListEditor, renameKey, retypeValue, setValue, TextEditor } from './Properties';
 import { isEnterKey } from '../lib/enterKey';
@@ -42,21 +41,8 @@ interface Props {
   addKey?: number;
 }
 
-const OPEN_KEY = 'nv.noteFields.open';
-const recallOpen = () => {
-  try {
-    return localStorage.getItem(OPEN_KEY) === '1';
-  } catch {
-    return false;
-  }
-};
-const rememberOpen = (open: boolean) => {
-  try {
-    localStorage.setItem(OPEN_KEY, open ? '1' : '0');
-  } catch {
-    // Kept for this time only.
-  }
-};
+/** How many facts a card shows before it says how many more. */
+const FIRST = 8;
 
 /** A field's editor kind: what its value is, or (still empty) what the note's type says it holds. */
 function kindOf(row: FieldRow): PropKind {
@@ -74,8 +60,7 @@ export function LinkChip({ link, from, onOpen, kind, onKind }: { link: FieldLink
   const resolved = notePath ? { path: notePath, type: noteType } : null;
   const name = link.alias ?? link.target.split('/').pop()!;
   const chip = (
-    <button className={`field-link${resolved ? '' : ' is-missing'}`} title={resolved ? `Open ${name} (Ctrl+click: in a new tab)` : `${name} isn’t written yet: open to start it`} onClick={(e) => onOpen(link.target, e.ctrlKey || e.metaKey)}>
-      <Icon name={resolved ? typeIcon(resolved.type) : 'file'} size={12} />
+    <button type="button" className={`field-link${resolved ? '' : ' is-missing'}`} title={resolved ? `Open ${name} (Ctrl+click: beside this)` : `${name} isn’t written yet: open to start it`} onClick={(e) => onOpen(link.target, e.ctrlKey || e.metaKey)}>
       <span>{name}</span>
     </button>
   );
@@ -165,7 +150,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
   }, [text, props]);
   const type = pageTypeFor(path, props);
   // Folded to one quiet line, opened in place (t7-note-window, 8 Nov 2026): shut unless left open.
-  const [open, setOpen] = useState(recallOpen);
+  const [open, setOpen] = useState(false);
   const [focusIn, setFocusIn] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newKey, setNewKey] = useState('');
@@ -178,21 +163,19 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // "Add property" from the note's menu opens the fields to add into.
-    if (addKey) {
-      setAdding(true);
-      setOpen(true);
-      rememberOpen(true);
-    }
+    if (addKey) setAdding(true);
   }, [addKey]);
-  useEffect(() => setKeep(null), [path]);
+  useEffect(() => {
+    setKeep(null);
+    setOpen(false);
+  }, [path]);
   useEffect(() => setEditingFact(null), [path]);
 
   // A field just added (from "Add <field>"): its editor takes the focus once it is drawn.
   useEffect(() => {
     if (!focusKey) return;
     const row = root.current?.querySelector(`[data-field="${CSS.escape(focusKey)}"]`);
-    const field = row?.querySelector<HTMLElement>('textarea, input, button.prop-check');
+    const field = row?.querySelector<HTMLElement>('textarea, input');
     if (field) {
       field.focus();
       setFocusKey(null);
@@ -318,14 +301,10 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
   // Reading shows only what has a value; editing offers the rest (the shared rules, tests/note-page.test.mjs).
   const rows = fieldRows(props, type?.fields ?? [], readOnly ? {} : { editing: focusIn || adding, active: focusIn || adding, keep });
   if (readOnly && !rows.length && !inline.length) return null;
-  // The fold line counts what opening shows: valued rows and the note's inline fields, never the offers.
-  const count = rows.filter((r) => r.show !== 'add').length + inline.length;
-  const countWords = count === 0 ? 'No properties' : `${count} ${count === 1 ? 'property' : 'properties'}`;
-  const toggle = () =>
-    setOpen((was) => {
-      rememberOpen(!was);
-      return !was;
-    });
+  // A long card shows its first eight and says how many more; anything being worked on is always shown.
+  const long = rows.length > FIRST + 1 && !open && !adding && !focusIn;
+  const shownRows = long ? rows.slice(0, FIRST) : rows;
+  const hidden = rows.length - shownRows.length;
 
   /** Adds a field (empty) and keeps it in sight; its editor takes the focus unless the person has clicked elsewhere. */
   const addField = (key: string, hint?: FieldKindHint, focus = true) => {
@@ -374,20 +353,14 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false);
       }}
     >
-      <button className="note-fields-fold" aria-expanded={open} title={open ? 'Fold the properties away' : 'Show the properties'} onClick={toggle}>
-        <Icon name="chevron" size={11} className={`tree-chevron${open ? ' open' : ''}`} />
-        <span>{countWords}</span>
-      </button>
-      {open && (
-        <>
-      {rows.map((row) => {
+      {shownRows.map((row) => {
         const { key, value } = row;
         if (row.show === 'add')
           return (
             <button key={`add-${key}`} className="field-row field-offer" data-field={key} onMouseDown={(e) => e.preventDefault()} onClick={() => addField(key, row.hint)}>
               <span className="field-key">
                 <Icon name="plus" size={12} />
-                <span>Add {key}</span>
+                <span>Add {keyWords(key)}</span>
               </span>
             </button>
           );
@@ -467,7 +440,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
                     return <DatePill words={ms !== null ? shortDate(ms) + (time ? ` ${time}` : '') : iso} tone="none" />;
                   })()
                 : fact === 'progress'
-                  ? <Progress value={Number(value)} tone="none" />
+                  ? <Meter done={Number(value)} of={100} say={`${Number(value)}%`} />
                   : <OwnerChip name={String(value)} size="small" />;
           return readOnly ? (
             <span className="field-fact" title={fact === 'date' ? String(value) : undefined}>{shown}</span>
@@ -478,7 +451,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
           );
         })();
         return (
-          <div key={key} className="field-row" data-field={key}>
+          <div key={key} className="field-row" data-field={key} data-long={String(value ?? '').length > 44 || undefined}>
             {renaming === key ? (
               <input
                 className="field-key-input"
@@ -498,7 +471,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
             ) : (
               <button
                 className="field-key"
-                title={readOnly ? key : `${key} · ${KIND_NAME[kind]}: change, rename or remove`}
+                title={readOnly ? key : `${KIND_NAME[kind]}. Change it, rename it or take it off`}
                 disabled={readOnly}
                 onDoubleClick={() => !readOnly && setRenaming(key)}
                 onClick={(e) =>
@@ -516,15 +489,14 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
                   ])
                 }
               >
-                <Icon name={KIND_ICON[kind]} size={12} className="field-kind" />
-                <span>{key}</span>
+                <span>{keyWords(key)}</span>
               </button>
             )}
             <div className="field-value">
               {factNode ??
                 (kind === 'tags' || kind === 'aliases' || kind === 'list' ? (
                   <div className="field-list-wrap">
-                    <ListEditor items={asStrings(value)} kind={kind} readOnly={readOnly} onChange={(v) => apply((doc) => setValue(doc, key, v))} onOpenTag={onOpenTag} chip={kind === 'list' ? chipFor(key, asStrings(value), kinds) : undefined} />
+                    <ListEditor name={keyWords(key).toLowerCase()} items={asStrings(value)} kind={kind} readOnly={readOnly} onChange={(v) => apply((doc) => setValue(doc, key, v))} onOpenTag={onOpenTag} chip={kind === 'list' ? chipFor(key, asStrings(value), kinds) : undefined} />
                     {!readOnly && kind === 'list' && offersLink(key, value) && (
                       <button className="field-link-pick" title="Link a note" aria-label={`Link a note to ${key}`} onClick={() => void pickLink(key, value)}>
                         <Icon name="link" size={12} />
@@ -533,7 +505,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
                     )}
                   </div>
                 ) : kind === 'checkbox' ? (
-                  <input type="checkbox" className="prop-check" checked={value === true} disabled={readOnly} onChange={(e) => apply((doc) => setValue(doc, key, e.target.checked))} />
+                  <input type="checkbox" className="d-tick" checked={value === true} disabled={readOnly} onChange={(e) => apply((doc) => setValue(doc, key, e.target.checked))} />
                 ) : kind === 'number' ? (
                   <TextEditor value={String(value ?? '')} readOnly={readOnly} onChange={(v) => apply((doc) => setValue(doc, key, v.trim() === '' ? null : Number.isFinite(Number(v)) ? Number(v) : v))} />
                 ) : (
@@ -547,8 +519,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
       {inline.map(({ key, value, once }) => (
         <div key={`inline:${key}`} className="field-row is-inline-field" data-inline-field={key} title={once ? `Written in the note as “${key}:: …”. Change it here.` : `Written in the note as “${key}:: …” more than once. Change it there.`}>
           <span className="field-key">
-            <Icon name="text" size={12} className="field-kind" />
-            <span>{key}</span>
+            <span>{keyWords(key)}</span>
           </span>
           <div className="field-value field-inline-value">
             {once && !readOnly ? (
@@ -604,8 +575,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
             <span>Add a field</span>
           </button>
         ))}
-        </>
-      )}
+      {hidden > 0 && <button type="button" className="field-add" onClick={() => setOpen(true)}>{hidden} more</button>}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Settings › Teams' IPC (`iteams:*`) and the parts handed to the core (core.ts): the account (sync/account.ts, the
+// Settings › Account and plan' IPC (`iteams:*`) and the parts handed to the core (core.ts): the account (sync/account.ts, the
 // one seam to src/main/account), the cloud, this PC's team key sealed by the operating system, the open notes' sync,
-// the team policy (policy.ts) and the opt-in audit upload (audit-upload.ts). Refreshed when Settings › Teams opens,
+// the team policy (policy.ts) and the opt-in audit upload (audit-upload.ts). Refreshed when Settings › Account and plan opens,
 // when the account changes, and every 15 minutes while signed in with Teams.
 
 import { promises as fsp } from 'node:fs';

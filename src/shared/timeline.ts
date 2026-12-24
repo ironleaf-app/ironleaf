@@ -94,29 +94,6 @@ export function longDay(day: number): string {
   const { y, m, d, weekday } = ymd(day);
   return `${WEEKDAYS[weekday]} ${d} ${MONTHS[m]} ${y}`;
 }
-/** "today", "tomorrow", "in 5 days", "3 days ago". */
-export function relativeDay(day: number, today: number): string {
-  const n = day - today;
-  if (n === 0) return 'today';
-  if (n === 1) return 'tomorrow';
-  if (n === -1) return 'yesterday';
-  return n > 0 ? `in ${n} days` : `${-n} days ago`;
-}
-
-/** A month's full name ("October") for the scale's heads. */
-export function monthName(day: number): string {
-  return MONTH_NAMES[ymd(day).m];
-}
-
-/** A bar's dates as the mock-up writes them ("12 Oct – 20 Nov", "17 – 24 Oct", "29 Oct"). */
-export function barWords(d1: number, d2: number, ref: number = todayDay()): string {
-  const a = ymd(Math.min(d1, d2)), b = ymd(Math.max(d1, d2));
-  const year = (y: number) => (y !== ymd(ref).y ? ` ${y}` : '');
-  if (a.y === b.y && a.m === b.m && a.d === b.d) return `${a.d} ${MONTHS[a.m]}${year(a.y)}`;
-  if (a.y === b.y && a.m === b.m) return `${a.d} – ${b.d} ${MONTHS[b.m]}${year(b.y)}`;
-  if (a.y === b.y) return `${a.d} ${MONTHS[a.m]} – ${b.d} ${MONTHS[b.m]}${year(b.y)}`;
-  return `${a.d} ${MONTHS[a.m]} ${a.y} – ${b.d} ${MONTHS[b.m]} ${b.y}`;
-}
 
 // ── What a project puts on the timeline ───────────────────────────────────────────────────────────────────────────────
 
@@ -288,7 +265,7 @@ export function findProblems(projects: TimelineProject[], today: number): Proble
           counts.late++;
         }
         if (m.day < today) {
-          put(m, { kind: 'overdue', words: `${days(today - m.day)} overdue and not ticked off.` });
+          put(m, { kind: 'overdue', words: `${days(today - m.day)} late and not ticked off.` });
           counts.overdue++;
         }
       } else if (m.kind === 'date' && m.day < today && !dateMet(m.status)) {
@@ -315,28 +292,6 @@ export function atRisk(p: TimelineProject, problems: Problems): boolean {
   return p.marks.some((m) => problems.marks.get(m.id)?.some((x) => x.kind !== 'slipped'));
 }
 
-const STATUS_WORDS: Record<string, string> = { active: 'Doing', planning: 'To do', idea: 'Idea', 'on hold': 'On hold', done: 'Done' };
-
-/** A row's standing line as the mock-up writes it ("At risk · due 20 Nov", "Late · was 24 Oct", "Done · 29 Oct"). */
-export function rowSub(p: TimelineProject, today: number): string {
-  if (p.done) return p.due !== undefined ? `Done · ${shortDay(p.due, today)}` : 'Done';
-  if (p.due !== undefined && p.due < today) return `Late · was ${shortDay(p.due, today)}`;
-  if (!p.marks.length) return 'No dates yet';
-  const h = String(p.health ?? '').toLowerCase();
-  const state = /off|red|critical|blocked/.test(h) ? 'Off track' : /risk|amber|warn|watch/.test(h) ? 'At risk' : (STATUS_WORDS[(p.status ?? '').toLowerCase().trim()] ?? (p.status ? p.status.charAt(0).toUpperCase() + p.status.slice(1) : 'To do'));
-  return p.due !== undefined ? `${state} · due ${shortDay(p.due, today)}` : state;
-}
-
-/** A bar's tint: done green, late red, off track red, at risk amber, doing blue, otherwise slate. */
-export function barTint(p: TimelineProject, today: number): 'slate' | 'green' | 'amber' | 'red' | 'blue' {
-  if (p.done) return 'green';
-  if (p.due !== undefined && p.due < today) return 'red';
-  const h = String(p.health ?? '').toLowerCase();
-  if (/off|red|critical|blocked/.test(h)) return 'red';
-  if (/risk|amber|warn|watch/.test(h)) return 'amber';
-  if ((p.status ?? '').toLowerCase().trim() === 'active') return 'blue';
-  return 'slate';
-}
 
 // ── Scale ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -344,10 +299,6 @@ export type Zoom = 'weeks' | 'months' | 'quarters';
 export const ZOOMS: Zoom[] = ['weeks', 'months', 'quarters'];
 /** Pixels a day takes at each zoom: a week ≈ 170 px, a month ≈ 190 px, a quarter ≈ 200 px. */
 export const PX_PER_DAY: Record<Zoom, number> = { weeks: 24, months: 6.2, quarters: 2.2 };
-
-export const xOf = (day: number, from: number, ppd: number) => (day - from) * ppd;
-/** The day under a point (the middle of the day it falls in). */
-export const dayAt = (x: number, from: number, ppd: number) => from + Math.floor(x / ppd);
 
 const mondayOf = (day: number) => day - ((ymd(day).weekday + 6) % 7);
 const monthStart = (day: number) => {
@@ -411,114 +362,6 @@ export function ticks(from: number, to: number, zoom: Zoom): { minor: Tick[]; ma
 }
 
 // ── Rows ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-export interface Packed {
-  /** Each item's lane (0 is the bar's own line). */
-  lane: Map<string, number>;
-  lanes: number;
-  /** Items that didn't fit any lane, folded into the one shown where they are (its id → theirs). */
-  folded: Map<string, string[]>;
-  /** The ids drawn (folded ones aren't). */
-  shown: string[];
-}
-
-/**
- * Point marks placed in lanes so none sits closer than `gap` px to another in its lane: a fixed one (a bar's start or
- * due date) always on the bar's own line, the rest each in the first lane with room; when every lane is full there, a
- * mark folds into the nearest one drawn (shown as "+2", its words in the card) — never lost.
- */
-export function packMarks(items: { id: string; x: number; fixed?: boolean }[], gap: number, maxLanes = 3): Packed {
-  const lanes: { id: string; x: number }[][] = [[]];
-  const lane = new Map<string, number>();
-  const folded = new Map<string, string[]>();
-  const shown: string[] = [];
-  for (const it of items.filter((i) => i.fixed)) {
-    lanes[0].push(it);
-    lane.set(it.id, 0);
-    shown.push(it.id);
-  }
-  const fits = (l: { x: number }[], x: number) => l.every((o) => Math.abs(o.x - x) >= gap);
-  for (const it of items.filter((i) => !i.fixed).sort((a, b) => a.x - b.x || a.id.localeCompare(b.id))) {
-    let l = lanes.findIndex((list) => fits(list, it.x));
-    if (l < 0 && lanes.length < maxLanes) l = lanes.push([]) - 1;
-    if (l < 0) {
-      // Full: into the nearest mark drawn.
-      let host = lanes[0][0];
-      let hostLane = 0;
-      lanes.forEach((list, k) => list.forEach((o) => (Math.abs(o.x - it.x) < Math.abs(host.x - it.x) ? ((host = o), (hostLane = k)) : null)));
-      (folded.get(host.id) ?? folded.set(host.id, []).get(host.id)!).push(it.id);
-      lane.set(it.id, hostLane);
-      continue;
-    }
-    lanes[l].push(it);
-    lane.set(it.id, l);
-    shown.push(it.id);
-  }
-  // Lanes in use (a first lane holding nothing still counts: it's the bar's line).
-  return { lane, lanes: Math.max(1, lanes.filter((list, k) => k === 0 || list.length).length), folded, shown };
-}
-
-/**
- * Which key-date labels may show (sweep 3, 062: labels overlapped each other and were cut). A label is kept
- * greedily, earliest first, only when its span (from its mark, as wide as its words need, capped) clears
- * every kept label in its own lane or the lanes beside it (labels are one line tall and lanes sit a line
- * apart, so a label in the next lane still collides). The rest stay on hover. `room` caps a span at the
- * next mark in its lane, as before.
- */
-export function labelIds(items: { id: string; x: number; lane: number; words: string; room: number }[]): Set<string> {
-  const kept: { x: number; end: number; lane: number }[] = [];
-  const out = new Set<string>();
-  for (const it of [...items].sort((a, b) => a.x - b.x || a.lane - b.lane)) {
-    const width = Math.min(180, Math.max(52, it.words.length * 6.5 + 22));
-    const span = Math.min(width, it.room);
-    if (span < 52) continue;
-    const end = it.x + span;
-    if (kept.some((k) => Math.abs(k.lane - it.lane) <= 1 && it.x < k.end + 4 && k.x < end + 4)) continue;
-    kept.push({ x: it.x, end, lane: it.lane });
-    out.add(it.id);
-  }
-  return out;
-}
-
-export interface RowLayout {
-  /** The bar from start to due (days and x), when the project has both — or one, and dates past it (open at the other end). */
-  bar?: { d1: number; d2: number; x1: number; x2: number; open: 'none' | 'start' | 'end' };
-  /** Key dates and next steps on the bar's line and the lanes above it. */
-  points: Packed;
-  /** Decisions and updates along the foot of the row. */
-  history: Packed;
-  height: number;
-}
-
-export const ROW = { base: 46, lane: 15, gap: 15, historyGap: 9 };
-
-/** The bar's days: start to due; with one of them, from it to the furthest of the project's other dates. */
-export function barDays(p: TimelineProject): { d1: number; d2: number; open: 'none' | 'start' | 'end' } | undefined {
-  if (p.start !== undefined && p.due !== undefined) return { d1: Math.min(p.start, p.due), d2: Math.max(p.start, p.due), open: 'none' };
-  const others = p.marks.filter((m) => m.kind === 'date' || m.kind === 'next').map((m) => m.day);
-  if (p.start !== undefined) {
-    const end = Math.max(p.start, ...others);
-    return end > p.start ? { d1: p.start, d2: end, open: 'end' } : undefined;
-  }
-  if (p.due !== undefined) {
-    const begin = Math.min(p.due, ...others);
-    return begin < p.due ? { d1: begin, d2: p.due, open: 'start' } : undefined;
-  }
-  return undefined;
-}
-
-/** Where everything in a project's row goes at a scale (x is the middle of each day). */
-export function layoutRow(p: TimelineProject, from: number, ppd: number): RowLayout {
-  const x = (d: number) => xOf(d, from, ppd) + ppd / 2;
-  // The bar's ends hold the bar's own line, so a key date on the due date sits just above it, not hidden under it.
-  const pts = p.marks.filter((m) => m.kind === 'date' || m.kind === 'next' || m.kind === 'start' || m.kind === 'due').map((m) => ({ id: m.id, x: x(m.day), fixed: m.kind === 'start' || m.kind === 'due' }));
-  const hist = p.marks.filter((m) => m.kind === 'decision' || m.kind === 'update').map((m) => ({ id: m.id, x: x(m.day) }));
-  const points = packMarks(pts, ROW.gap, 3);
-  const history = packMarks(hist, ROW.historyGap, 1);
-  const days = barDays(p);
-  const bar = days ? { ...days, x1: x(days.d1), x2: x(days.d2) } : undefined;
-  return { bar, points, history, height: ROW.base + (points.lanes - 1) * ROW.lane };
-}
 
 // ── Showing some, in groups ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -587,7 +430,7 @@ export function groupRows(rows: TimelineProject[], by: GroupBy, sort: SortBy, to
       const d = p.due;
       if (p.done) into('done', 'Done', 9, p);
       else if (d === undefined) into('none', 'No due date', 8, p);
-      else if (d < today) into('over', 'Overdue', 0, p);
+      else if (d < today) into('over', 'Late', 0, p);
       else if (d <= q.to) into('q', `Due this quarter (${q.words})`, 1, p);
       else if (d <= nextQ.to) into('nq', `Due next quarter (${nextQ.words})`, 2, p);
       else into('later', 'Due later', 3, p);
@@ -606,12 +449,6 @@ export function moveEdit(m: Mark, day: number): { kind: 'set'; field: 'started' 
   if (m.kind === 'start' || m.kind === 'due') return { kind: 'set', field: m.kind === 'start' ? 'started' : 'due', value: isoDay(day) };
   if (m.kind === 'date' && typeof m.index === 'number') return { kind: 'change', list: 'dates', index: m.index, item: { when: writeDayLike(day, m.written) } };
   return null;
-}
-
-/** What a move says it did, with Undo beside it: "Moved “Go-live” to Thu 23 Oct 2026." */
-export function moveWords(m: Mark, day: number, projectName: string): string {
-  const what = m.kind === 'due' ? `${projectName}’s due date` : m.kind === 'start' ? `${projectName}’s start` : quote(m.words);
-  return `Moved ${what} to ${longDay(day)}.`;
 }
 
 /** What each kind of mark is called. */

@@ -6,6 +6,7 @@ import { startCompletion, type Completion, type CompletionContext, type Completi
 import { Annotation, StateField, type EditorState, type Extension, type Range, type Text as DocText } from '@codemirror/state';
 import { Decoration, EditorView, hoverTooltip, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { bibliography, bibParts, CITATION, libraryFrom, parseCitation, shortCite, type Reference } from '../../../shared/citations';
+import { inRoom } from './room';
 
 let library: Map<string, Reference> = new Map();
 /** Goes up whenever a work is added, dropped or edited, so a drawn bibliography knows to draw again. */
@@ -204,7 +205,7 @@ class BibWidget extends WidgetType {
     return other.text === this.text && other.version === this.version && other.titled === this.titled;
   }
   toDOM() {
-    return bibliographyList(this.text, this.titled);
+    return inRoom(bibliographyList(this.text, this.titled));
   }
   ignoreEvent() {
     return false;

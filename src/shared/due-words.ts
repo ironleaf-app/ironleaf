@@ -43,7 +43,3 @@ export function formatDue(offset: number | null, target: Date, today: Date, opts
   return { words, tone: 'muted' };
 }
 
-/** "No date" says nothing on a row: whether the words mean a day is missing. */
-export function isNoDate(words: string): boolean {
-  return words === 'No date';
-}

@@ -1,0 +1,81 @@
+// The folders as the contents list them: a pure reading of the vault's files.
+
+import { isMachineryPath, type MachineryCtx } from '../../../shared/fewer-folders';
+
+export interface Leaf {
+  path: string;
+  name: string;
+  /** '' for a note, else its extension ('canvas', 'pdf'…). */
+  ext: string;
+  mtime: number;
+}
+export interface Branch {
+  path: string;
+  name: string;
+  folders: Branch[];
+  files: Leaf[];
+  /** Notes in it, however deep. */
+  notes: number;
+}
+
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+
+export function readTree(files: readonly { rel: string; kind: string; mtime: number }[], folders: readonly string[], o: { all: boolean; hide?: MachineryCtx }): Branch {
+  const root: Branch = { path: '', name: '', folders: [], files: [], notes: 0 };
+  const at = new Map<string, Branch>([['', root]]);
+  const ensure = (path: string): Branch => {
+    const found = at.get(path);
+    if (found) return found;
+    const made: Branch = { path, name: path.split('/').pop()!, folders: [], files: [], notes: 0 };
+    at.set(path, made);
+    ensure(parentOf(path)).folders.push(made);
+    return made;
+  };
+  for (const f of folders) if (!o.hide || !isMachineryPath(f, o.hide)) ensure(f);
+  for (const f of files) {
+    if (!o.all && f.kind !== 'note' && f.kind !== 'canvas' && f.kind !== 'view') continue;
+    if (o.hide && isMachineryPath(f.rel, o.hide)) continue;
+    const file = f.rel.split('/').pop()!;
+    const dot = file.lastIndexOf('.');
+    const name = f.kind === 'view' ? file.replace(/\.(?:view\.json|base)$/i, '') : dot > 0 ? file.slice(0, dot) : file;
+    ensure(parentOf(f.rel)).files.push({ path: f.rel, name, ext: f.kind === 'note' ? '' : f.kind === 'view' ? 'view' : file.slice(dot + 1).toLowerCase(), mtime: f.mtime });
+  }
+  const settle = (b: Branch): number => {
+    // A folder holding only a note of its own name reads as that note.
+    for (let i = b.folders.length - 1; i >= 0; i--) {
+      settle(b.folders[i]);
+      const f = b.folders[i];
+      if (!f.folders.length && f.files.length === 1 && !f.files[0].ext && f.files[0].name.toLowerCase() === f.name.toLowerCase()) {
+        b.folders.splice(i, 1);
+        b.files.push(f.files[0]);
+      }
+    }
+    b.folders.sort(byName);
+    b.files.sort(byName);
+    return (b.notes = b.files.filter((f) => !f.ext).length + b.folders.reduce((n, f) => n + f.notes, 0));
+  };
+  settle(root);
+  return root;
+}
+
+/** One row of the tree as drawn, with how deep it sits. */
+export type TreeRow = { kind: 'folder'; at: Branch; deep: number; open: boolean } | { kind: 'file'; at: Leaf; deep: number } | { kind: 'more'; folder: string; left: number; deep: number };
+
+/** Folders longer than this show their first notes, and the rest on a sheet of their own. */
+export const MANY = 60;
+
+export function treeRows(root: Branch, open: ReadonlySet<string>, top = true): TreeRow[] {
+  const out: TreeRow[] = [];
+  const walk = (b: Branch, deep: number) => {
+    for (const f of b.folders) {
+      const isOpen = open.has(f.path);
+      out.push({ kind: 'folder', at: f, deep, open: isOpen });
+      if (isOpen) walk(f, deep + 1);
+    }
+    for (const f of b.files.slice(0, MANY)) out.push({ kind: 'file', at: f, deep });
+    if (b.files.length > MANY) out.push({ kind: 'more', folder: b.path, left: b.files.length - MANY, deep });
+  };
+  if (top) walk(root, 0);
+  return out;
+}

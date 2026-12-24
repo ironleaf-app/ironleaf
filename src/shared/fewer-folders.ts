@@ -260,6 +260,8 @@ export function isMachineryPath(path: string, ctx: MachineryCtx): boolean {
   // One prepared reading for the whole path (the top and quiet checks share it, never re-read it).
   const p = prepare(ctx);
   const low = lower(c);
+  // A research notebook's own record of what was asked.
+  if (/(?:^|\/)notebook\/chats(?:\/|$)/.test(low)) return true;
   for (const ql of p.quiet) {
     if (low === ql || low.startsWith(`${ql}/`)) return true;
   }
@@ -272,22 +274,3 @@ export function isMachineryPath(path: string, ctx: MachineryCtx): boolean {
   return false;
 }
 
-/** Top folders split into the person's own (shown) and machinery (under Show everything), in the order given. */
-export function splitTopFolders(tops: readonly string[], ctx: MachineryCtx): { shown: string[]; hidden: string[] } {
-  const shown: string[] = [];
-  const hidden: string[] = [];
-  for (const t of tops) (isMachineryTop(t, ctx) ? hidden : shown).push(t);
-  return { shown, hidden };
-}
-
-/** How many files sit under Show everything: hidden files of the kinds the tree draws (notes, canvases and views —
- *  every file when the tree shows all files, as the folder tree's own row filter reads them). Folders are never
- *  counted: they are the structure the count's files appear under, as the Notes rail counts notes, never folders. */
-export function hiddenFileCount(files: readonly { rel: string; kind: string }[], ctx: MachineryCtx, showAllFiles: boolean): number {
-  let n = 0;
-  for (const f of files ?? []) {
-    if (!showAllFiles && f.kind !== 'note' && f.kind !== 'canvas' && f.kind !== 'view') continue;
-    if (isMachineryPath(f.rel, ctx)) n++;
-  }
-  return n;
-}

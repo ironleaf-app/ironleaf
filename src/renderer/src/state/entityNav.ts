@@ -1,16 +1,15 @@
 // Universal entity navigation router: opens any of the 15 canonical EntityRef kinds through one consistent path,
 // honouring unified click/key modifiers (plain = current, Ctrl/Cmd = new tab, Alt = beside split, Shift = pop-out).
 
-import type { EntityKind, EntityRef } from '../../../shared/entity-ref';
+import type { EntityRef } from '../../../shared/entity-ref';
 import { notebookTabPath } from '../../../shared/notebook';
 import { pdfAnchor } from '../../../shared/pdf-highlights';
 import { personTabPath } from '../../../shared/people';
 import type { PopoutPlace } from '../../../shared/popout';
-import type { IconName } from '../components/Icon';
 import { whereOf } from '../lib/openRules';
 import * as A from './actions';
 import { openNotebook } from './notebook';
-import { openPersonByName, openPersonPage } from './peek';
+import { openPersonByName, openPersonPage } from './openRef';
 import * as W from './workspace';
 
 export type EntityPlacement = W.Where | 'popout';
@@ -25,52 +24,6 @@ export interface EntityModifierEvent {
 export interface EntityNavIntent {
   where?: EntityPlacement;
   event?: EntityModifierEvent | null;
-}
-
-const KIND_LABELS: Record<EntityKind, string> = {
-  note: 'Note',
-  person: 'Person',
-  client: 'Client',
-  project: 'Project',
-  meeting: 'Meeting',
-  task: 'Task',
-  canvas: 'Canvas',
-  pdf: 'PDF',
-  view: 'View',
-  notebook: 'Notebook',
-  tag: 'Tag',
-  comment: 'Comment',
-  file: 'File',
-  'folder-file': 'File',
-  day: 'Day',
-};
-
-const KIND_ICONS: Record<EntityKind, IconName> = {
-  note: 'notes',
-  person: 'person',
-  client: 'briefcase',
-  project: 'layers',
-  meeting: 'calendar',
-  task: 'task',
-  canvas: 'canvas',
-  pdf: 'pdf',
-  view: 'views',
-  notebook: 'book',
-  tag: 'tag',
-  comment: 'chat',
-  file: 'file',
-  'folder-file': 'folder',
-  day: 'calendar',
-};
-
-/** Human-readable badge label for an EntityKind. */
-export function entityKindLabel(kind: EntityKind): string {
-  return KIND_LABELS[kind];
-}
-
-/** Line icon for an EntityKind. */
-export function entityKindIcon(kind: EntityKind): IconName {
-  return KIND_ICONS[kind];
 }
 
 /** Resolves where an entity should open from explicit placement or modifier keys. */

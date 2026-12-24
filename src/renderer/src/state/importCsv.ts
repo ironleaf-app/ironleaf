@@ -78,7 +78,7 @@ export async function importCsv(opts: { picked?: { name: string; text: string };
             const s = sample(headings.indexOf(h));
             return { id: h, label: h, detail: s ? `For example “${s.slice(0, 60)}”` : 'Empty in the first rows', icon: 'text' as const };
           }),
-        footer: [narrowWords(headings.length, 60, 'columns'), '↑↓ to move · Enter to choose · Esc to cancel'].filter(Boolean).join(' '),
+        footer: narrowWords(headings.length, 60, 'columns'),
       });
       if (chosen === null || chosen === undefined) return;
       nameColumn = chosen;

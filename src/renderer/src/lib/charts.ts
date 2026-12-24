@@ -1,21 +1,19 @@
-// A chart block drawn in a note (8.0 Phase 5, 28 Oct 2026; src/shared/chart-kit.ts): its notes picked from the index in
-// memory, as a view picks them, the rows of their tables read when the chart counts a table, the figures worked out with
-// the one chart kit and drawn with Apache ECharts (5 Nov 2026, was Mermaid: hover values, a legend that counts, a zoom
-// slider on a long series, grouped axes) in the person's colours, with a line saying what they came from. Drawn
-// each time the note is drawn, so it is always the notes as they are now. Reading (lib/hydrate.ts) and Live Preview
-// (editor/widgets.ts ChartWidget) both use this.
+// A chart block drawn in a note: its notes picked from the index in memory, as a saved view picks them, the rows of their
+// tables read when the chart counts a table, the figures worked out and drawn in the page's own inks, with a line saying
+// what they came from. Drawn each time the note is drawn, so it is always the notes as they are now.
 
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import { DataZoomComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import { chartSelection, readChartBlock, workChart, type ChartBlock, type ChartNote, type ChartPoint } from '../../../shared/chart-kit';
-import { chartOption, chartPalette, type ChartTheme } from '../../../shared/chart-option';
+import { chartOption, type ChartTheme } from '../../../shared/chart-option';
 import { runView } from '../../../shared/views';
 import { docs } from '../state/docs';
 import { viewExclusions } from '../state/savedViews';
 import { getState } from '../state/store';
 import { drawErrorHtml } from './hydrate';
+import { inks } from './inks';
 
 // Per chart type only (5 Nov 2026): notes without charts load none of this (hydrate and the live preview import
 // this file only for a chart block), and ECharts' other charts never ship.
@@ -23,25 +21,11 @@ echarts.use([BarChart, LineChart, PieChart, DataZoomComponent, GridComponent, Le
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** The page's colours for a chart, read from its tokens (as hydrate.ts diagramColours, same accent first). */
+/** The page's inks for a chart. */
 function themeOf(): ChartTheme {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-  const dark = document.documentElement.dataset.theme === 'dark';
-  const accent = v('--accent', '#357553');
-  // The accent at 13% (the --accent-soft token's value): mixed here from the hex, because canvas reads no color-mix.
-  const soft = /^#([0-9a-f]{6})$/i.exec(accent);
-  const accentSoft = soft ? `rgba(${parseInt(soft[1].slice(0, 2), 16)}, ${parseInt(soft[1].slice(2, 4), 16)}, ${parseInt(soft[1].slice(4, 6), 16)}, 0.13)` : 'rgba(53, 117, 83, 0.13)';
-  return {
-    text: v('--text-strong', dark ? '#ececec' : '#141a2e'),
-    muted: v('--text-muted', dark ? '#a3a3a3' : '#565e70'),
-    border: v('--border', dark ? '#3a3a3a' : '#e2e7ee'),
-    surface: v('--bg-raised', dark ? '#262626' : '#ffffff'),
-    accent,
-    accentSoft,
-    font: v('--font-ui', "'Geist', 'Segoe UI', system-ui, sans-serif"),
-    series: chartPalette(accent),
-  };
+  const { ink, ink3, rule, sheet, leaf, fact, steps } = inks();
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(leaf.slice(i, i + 2), 16));
+  return { text: ink, muted: ink3, border: rule, surface: sheet, accent: leaf, accentSoft: `rgba(${r}, ${g}, ${b}, 0.13)`, font: fact, series: steps };
 }
 
 export interface WorkedChart {

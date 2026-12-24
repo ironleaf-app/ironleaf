@@ -52,6 +52,4 @@ test('plain words stay as they are; empty stays empty', () => {
   assert.equal(M.plainText(''), '');
   assert.equal(M.plainText(null), '');
   assert.equal(M.plainText(undefined), '');
-  assert.equal(M.hasMarks('**bold**'), true);
-  assert.equal(M.hasMarks('plain words'), false);
 });

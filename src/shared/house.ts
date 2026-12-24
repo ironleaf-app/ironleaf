@@ -389,12 +389,12 @@ export function houseModel(notes: readonly HouseNote[], today: Date | string = n
   return { homes, appliances, jobs, due, warranties, today: t, remindDays, jobDays, bills: [] };
 }
 
-/** "Due in 5 days (Thu 29 Oct)", "Overdue by 3 days", "Paused". */
+/** "Due in 5 days (Thu 29 Oct)", "3 days late", "Paused". */
 export function jobWords(j: Pick<Job, 'state' | 'days' | 'nextDue'>, today: string): string {
   if (j.state === 'Paused') return 'Paused';
   if (j.state === 'Done') return 'Done';
   if (j.days === null || !j.nextDue) return 'No day yet';
-  if (j.days < 0) return `Overdue by ${plural(-j.days, 'day')}`;
+  if (j.days < 0) return `${plural(-j.days, 'day')} late`;
   return `Due ${whenWords(j.days)}${j.days > 1 ? ` (${dayWords(j.nextDue, today)})` : ''}`;
 }
 
@@ -516,8 +516,10 @@ export function planSeasonalPack(packId: string, today: string, existing: readon
   const pack = SEASONAL_PACKS.find((p) => p.id === packId) ?? SEASONAL_PACKS[0];
   const have = new Set(existing.map((x) => x.toLowerCase()));
   const year = Number(today.slice(0, 4));
-  let start = `${year}-${String(pack.month).padStart(2, '0')}-01`;
-  if (start < today) start = `${year + 1}-${String(pack.month).padStart(2, '0')}-01`;
+  const from = (y: number) => `${y}-${String(pack.month).padStart(2, '0')}-01`;
+  // A season that began within the last couple of months is this one: its jobs start now, not a year away.
+  const began = [from(year), from(year - 1)].find((d) => d <= today && today <= addToDay(d, { days: 75 }));
+  const start = began ? today : from(year) >= today ? from(year) : from(year + 1);
   const jobs: (JobInput & { name: string })[] = [];
   const skipped: string[] = [];
   for (const j of pack.jobs) {
@@ -723,9 +725,6 @@ export const withoutSecrets = (s: string): string => {
   return label && label.length < s.length && /[:=–-]\s*$/.test(s.slice(m.index + m[0].length, m.index + m[0].length + 3)) ? `${label}: ${left}` : s.slice(0, m.index).trim() ? `${s.slice(0, m.index).trim()} ${left}` : left;
 };
 
-export function findJob(m: HouseModel, words: unknown): Job | undefined {
-  return findByName(m.jobs, words, (j) => [j.name]);
-}
 export function findAppliance(m: HouseModel, words: unknown): Appliance | undefined {
   return findByName(m.appliances, words, (a) => [a.name, `${a.make} ${a.model}`.trim(), a.model, a.serial]);
 }

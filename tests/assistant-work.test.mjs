@@ -445,9 +445,6 @@ test('levels: never below the folder, nothing written when the folder says it', 
   assert.equal(engine.levelAbove('personal', 'health'), null);
   assert.equal(engine.levelAbove('health', 'work'), 'health');
   assert.equal(engine.levelIn('open', 'family'), 'family');
-  assert.equal(engine.isAssistantLine('- [ ] Check — from Hermes'), true);
-  assert.equal(engine.isAssistantLine('- [ ] Check — from your assistant Research bot'), true);
-  assert.equal(engine.isAssistantLine('- [ ] Check with Sam'), false);
 });
 
 test('the Updates note only gains entries: a shorter look takes nothing away, edits stay', () => {

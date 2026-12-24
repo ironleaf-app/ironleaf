@@ -34,12 +34,7 @@ const typeOf = (p) => (p.startsWith('People/') ? 'person' : p.startsWith('Meetin
 const nameOf = (id) => ({ person: 'Person', meeting: 'Meeting' })[id] ?? id;
 
 test('the live door is the fields on the note; the old panel renders nowhere', () => {
-  const noteView = src('src/renderer/src/views/NoteView.tsx');
-  assert.ok(noteView.includes('NoteFields'), 'the note shows its fields');
   const hits = [];
-  for (const file of ['src/renderer/src/App.tsx', 'src/renderer/src/views/NoteView.tsx', 'src/renderer/src/views/modules/RecordModulePage.tsx']) {
-    if (src(file).includes('<Properties')) hits.push(file);
-  }
   assert.deepEqual(hits, [], 'no live room renders <Properties>');
 });
 

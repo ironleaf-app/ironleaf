@@ -20,9 +20,15 @@ export interface CardEditorProps {
   from: string;
   /** One line (a fact on a project's canvas): Enter finishes. */
   singleLine?: boolean;
-  onChange?(text: string, contentHeight: number): void;
+  onChange?(text: string, height: number): void;
   onDone(text: string): void;
 }
+
+/** How tall the words are, however tall the box is that they fill. */
+const tall = (v: EditorView) => {
+  const last = v.contentDOM.lastElementChild as HTMLElement | null;
+  return last ? last.offsetTop + last.offsetHeight : v.contentHeight;
+};
 
 export function CardEditor({ source, from, singleLine, onChange, onDone }: CardEditorProps) {
   const parent = useRef<HTMLDivElement>(null);
@@ -87,7 +93,7 @@ export function CardEditor({ source, from, singleLine, onChange, onDone }: CardE
         },
         onChange: (t) => {
           if (notePath && view) docs.update(notePath, t, view);
-          if (view) changed.current?.(t, view.contentHeight);
+          if (view) changed.current?.(t, tall(view));
         },
         dateFormat: () => prefs().dateFormat,
         timeFormat: () => prefs().timeFormat,
@@ -127,7 +133,7 @@ export function CardEditor({ source, from, singleLine, onChange, onDone }: CardE
       // Typing goes straight in, at the end of what's there.
       view.focus();
       view.dispatch({ selection: { anchor: view.state.doc.length } });
-      changed.current?.(text, view.contentHeight);
+      changed.current?.(text, tall(view));
     })();
     return () => {
       alive = false;

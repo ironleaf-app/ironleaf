@@ -124,7 +124,7 @@ export function makeLists(w: WorkModules): PersonalPart {
     const r = S(rel, 1000);
     if (typeof row !== 'number') throw new Error('That item isn’t there any more.');
     const gone = await removeRow(w, r, ITEMS, row, typeof shown === 'string' ? shown : null);
-    return `Took ${gone || 'the item'} off ${titleOf(r)}. It is kept in the note’s history (File recovery).`;
+    return `Took ${gone || 'the item'} off ${titleOf(r)}. It is kept in the note’s history (Earlier versions).`;
   };
 
   /** Every finished item taken off (the shopping that's been got), in one write. */
@@ -133,7 +133,7 @@ export function makeLists(w: WorkModules): PersonalPart {
     const done = l.items.filter((i) => i.state === 'done').sort((a, b) => b.row - a.row);
     if (!done.length) throw new Error(`Nothing on ${l.name} is ${LIST_FLOW[l.kind].done[0].toLowerCase()} yet.`);
     await w.change(l.path, (text) => done.reduce((t, i) => tableWithoutRow(t, ITEMS, i.row, i.title).text, text));
-    return `Took ${done.length === 1 ? done[0].title : `${done.length} finished items`} off ${l.name}. ${done.length === 1 ? 'It is' : 'They are'} kept in the note’s history (File recovery).`;
+    return `Took ${done.length === 1 ? done[0].title : `${done.length} finished items`} off ${l.name}. ${done.length === 1 ? 'It is' : 'They are'} kept in the note’s history (Earlier versions).`;
   };
 
   /** Every item put back to the start (a shopping list used again next week). */
@@ -161,7 +161,7 @@ export function makeLists(w: WorkModules): PersonalPart {
     id: 'lists',
     ops,
     async inbox(item) {
-      const hit = listForInbox(await model(), item);
+      const hit = listForInbox(await w.same('lists', () => model()), item);
       if (!hit) return null;
       return { target: { kind: 'module', module: 'lists', type: 'list', path: hit.list.path, name: hit.list.name, label: `Add to ${hit.list.name}` }, why: `Adds “${hit.title}” to ${hit.list.name}` };
     },

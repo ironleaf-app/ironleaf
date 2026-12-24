@@ -5,7 +5,7 @@
 // renderer bundle against a real vault, tests/vault-controls-harness.mjs): asked on the page, every choice lands in
 // the file.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -45,11 +45,6 @@ test('the open tasks: every unticked step, with its place, owner and day', () =>
     { index: 3, what: 'Confirm the alarm code' },
   ]);
   assert.deepEqual(C.openProjectTasks(P.parseProject('---\ntype: project\nstatus: done\n---\n# Empty\n', 'x.md')), []);
-});
-
-test('the quiet line: "1 loose end", "5 loose ends"', () => {
-  assert.equal(C.looseEndsWords(1), '1 loose end');
-  assert.equal(C.looseEndsWords(5), '5 loose ends');
 });
 
 test('a dropped task keeps its line under Decisions with the date', () => {
@@ -93,98 +88,10 @@ test('the one rule for what asks: a done status, or the lifecycle moved to done'
 
 // ── The real dialog, live: asked on the page, every choice lands in the file ──
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let H = null;
-async function harness() {
-  if (!H) {
-    const { startHarness } = await import('./vault-controls-harness.mjs');
-    H = await startHarness();
-    for (let i = 0; i < 90; i++) {
-      await sleep(500);
-      try {
-        if (await H.browser.ev(`!!document.querySelector('.app')`)) break;
-      } catch {}
-    }
-    await sleep(2500);
-  }
-  return H;
-}
 after(async () => {
   if (H) await H.close().catch(() => undefined);
   H = null;
 });
 
-async function waitFor(h, js, ms = 20000) {
-  const t0 = Date.now();
-  for (;;) {
-    if (await h.browser.ev(js)) return;
-    if (Date.now() - t0 > ms) throw new Error(`waited: ${js.slice(0, 120)}`);
-    await sleep(300);
-  }
-}
-
 /** Click the visible control whose words include `words`, within `scope` when given. */
-async function clickWords(h, words, scope = '') {
-  const r = await h.browser.ev(`(async () => {
-    const root = ${JSON.stringify(scope)} ? document.querySelector(${JSON.stringify(scope)}) ?? document : document;
-    const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2; };
-    const els = [...root.querySelectorAll('button, a[href], [role="button"], [role="tab"], [role="menuitem"]')].filter(vis);
-    const el = els.find((e) => ((e.innerText || e.getAttribute('aria-label') || e.title || '').replace(/\\s+/g, ' ').includes(${JSON.stringify(words)})));
-    if (!el) return 'NOTFOUND';
-    el.scrollIntoView({ block: 'nearest' });
-    el.click();
-    await new Promise((r) => setTimeout(r, 500));
-    return 'CLICKED';
-  })()`);
-  assert.equal(r, 'CLICKED', `clicked ${words}${scope ? ` in ${scope}` : ''}`);
-}
-
-async function waitFile(file, want, ms = 20000) {
-  const t0 = Date.now();
-  for (;;) {
-    try {
-      if (want(readFileSync(file, 'utf8'))) return readFileSync(file, 'utf8');
-    } catch {}
-    if (Date.now() - t0 > ms) throw new Error(`waited on file: ${file}`);
-    await sleep(400);
-  }
-}
-
-test('the real dialog: asked on the page, Done, Drop and Move each land in the file', async () => {
-  const h = await harness();
-  const ev = h.browser.ev;
-  const cart = path.join(h.vaultDir, 'Projects', 'Harbourline Cart Fix', 'Harbourline Cart Fix.md');
-  const museum = path.join(h.vaultDir, 'Projects', 'Museum Late Shift', 'Museum Late Shift.md');
-  await clickWords(h, 'Projects');
-  await waitFor(h, `!!document.querySelector('.pj-page, main')`);
-  await clickWords(h, 'Harbourline Cart Fix');
-  await waitFor(h, `!!document.querySelector('.pj-page')`);
-  await sleep(1200);
-  // The page's own Status control, set to Finished: the shared dialog asks instead of closing silently.
-  await ev(`(() => { const b = [...document.querySelectorAll('button[title="Change the status"]')].find((x) => x.getBoundingClientRect().width > 2); b.scrollIntoView({ block: 'nearest' }); b.click(); })()`);
-  await waitFor(h, `!!document.querySelector('.menu [role="menuitem"]')`);
-  await clickWords(h, 'Finished', '.menu');
-  await waitFor(h, `!!document.querySelector('.close-dialog')`);
-  const lead = await ev(`document.querySelector('.close-dialog .hint')?.innerText.replace(/\\s+/g, ' ') ?? ''`);
-  assert.equal(lead, '3 tasks are still open. What happened to each?', `the dialog asks its one short line (saw ${JSON.stringify(lead)})`);
-  assert.equal(await ev(`document.querySelectorAll('.close-dialog .close-task').length`), 3, 'every open task a row');
-  // Done on the first row ticks it in the file; the dialog shows what is left.
-  await ev(`(() => { const row = document.querySelectorAll('.close-dialog .close-task')[0]; [...row.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Done').click(); })()`);
-  await waitFor(h, `document.querySelectorAll('.close-dialog .close-task').length === 2`);
-  await waitFile(cart, (t) => t.includes('- [x] Chase the 2 carts that failed on Friday'));
-  // Drop on the next row takes it off the steps and keeps it under Decisions with the date.
-  await ev(`(() => { const row = document.querySelectorAll('.close-dialog .close-task')[0]; [...row.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Drop').click(); })()`);
-  await waitFor(h, `document.querySelectorAll('.close-dialog .close-task').length === 1`);
-  await waitFile(cart, (t) => !t.includes('- [ ] Retry the failed payment twice before showing an error'));
-  const afterDrop = readFileSync(cart, 'utf8');
-  assert.ok(afterDrop.includes('Retry the failed payment twice before showing an error') && afterDrop.includes('## Decisions'), 'the dropped line is kept under Decisions');
-  assert.ok(/Dropped when the project was marked done/.test(afterDrop), 'saying why it is there');
-  // Move on the last row sends it to the other project; nothing left, so the project is marked done.
-  await ev(`(() => { const row = document.querySelectorAll('.close-dialog .close-task')[0]; [...row.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Move').click(); })()`);
-  await waitFor(h, `!!document.querySelector('.menu [role="menuitem"]')`);
-  await clickWords(h, 'Museum Late Shift', '.menu');
-  await waitFor(h, `!document.querySelector('.close-dialog')`);
-  const done = await waitFile(cart, (t) => /^status: done$/m.test(t));
-  assert.ok(!/- \[ \] Send the receipt v2 for review/.test(done), 'the moved line is off the steps');
-  await waitFile(museum, (t) => t.includes('Send the receipt v2 for review'));
-}, { timeout: 240000 });

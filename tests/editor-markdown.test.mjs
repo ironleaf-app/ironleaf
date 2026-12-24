@@ -121,8 +121,6 @@ test('several lines: each line on its own, leads kept outside', () => {
 test('highlights in a line: both kinds, none inside code', () => {
   const found = H.highlightsInLine('==a== and <mark class="nv-blue">b</mark> but `==c==` and == d ==');
   assert.deepEqual(found.map((h) => h.colour), ['yellow', 'blue']);
-  assert.equal(H.isHighlightColour('green'), true);
-  assert.equal(H.isHighlightColour('red'), false);
 });
 
 test('the page: callouts as titled boxes, folded when written [!kind]-', () => {
@@ -173,4 +171,12 @@ test('the editor reads our colour tags as a highlight with marks, words inside s
   const other = nodes('A <mark class="nv-red">red</mark> one');
   assert.ok(!other.some((n) => n.startsWith('ColourHighlight')), 'not one of our colours: left as HTML');
   assert.ok(nodes('==plain==').some((n) => n === 'Highlight:==plain=='));
+});
+
+test('a linked name in a table keeps its bar: the cell ends where the cell ends', () => {
+  const html = R.renderMarkdown('| Who | What |\n| --- | --- |\n| [[Priya Nair|Priya]] | Quote the hood |\n| [[Alex Chen\\|Alex]] | Paint |\n', { from: 'a.md' });
+  const cells = [...html.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+  assert.deepEqual(cells, ['Priya', 'Quote the hood', 'Alex', 'Paint']);
+  const code = R.renderMarkdown('```\n| [[a|b]] |\n```\n', { from: 'a.md' });
+  assert.match(code, /\[\[a\|b\]\]/, 'code is left as it is written');
 });

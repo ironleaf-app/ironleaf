@@ -1,10 +1,8 @@
-// Searching inside project files, as the window uses it (src/main/file-index.ts): hits for words typed (the search
-// panel, Open a note, commands, the navigator, a project's Files), the files index's progress, and the file shown from a
-// hit (in the full viewer as a tab, views/FolderFileView.tsx — t239, 12 Nov 2026: a click opens the document itself).
+// Searching inside project files, as the window uses it (src/main/file-index.ts): hits for words typed, the files
+// index's progress, and the file opened from a hit, on its own sheet (desk/sheets/FolderFile.tsx).
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { parseProjectFileHref, type FileHit, type FileIndexStatus } from '../../../shared/file-index';
-import { folderHandle, isRemoteProject } from '../../../shared/project-folder';
 import { parseQuery, type QueryNode } from '../../../shared/query';
 import * as A from './actions';
 import { showError } from './store';
@@ -35,10 +33,10 @@ export function useFileIndexStatus(): FileIndexStatus | null {
   return useSyncExternalStore(watchStatus, () => status);
 }
 
-/** "Reading project files… 34 of 79 · Studio Upgrade", while it reads; '' when it doesn't. */
+/** "Reading project files, 34 of 79: Studio Upgrade" while it reads; '' when it doesn't. */
 export function progressWords(s: FileIndexStatus | null): string {
   if (!s?.on || !s.busy || !s.todo) return '';
-  return `Reading project files… ${Math.min(s.done, s.todo)} of ${s.todo}${s.current ? ` · ${s.current}` : ''}`;
+  return `Reading project files, ${Math.min(s.done, s.todo)} of ${s.todo}${s.current ? `: ${s.current}` : ''}`;
 }
 
 // ── Hits for words typed ──────────────────────────────────────────────────────────────────────────────────────────
@@ -77,61 +75,29 @@ export function useFileHits(query: string, { project, enabled = true, min = 2, l
   return { hits: ready ? hits : [], busy: ready && busy };
 }
 
-// ── The file shown from a hit ─────────────────────────────────────────────────────────────────────────────────────
+// ── The file opened from a hit ────────────────────────────────────────────────────────────────────────────────────
 
-export interface ShownHit {
-  hit: FileHit;
-  /** The hits it came from (← → go through them) and the words searched for (marked in its words). */
-  list: FileHit[];
-  query: string;
+/** The words a file was found by, and the page of it they are on. */
+export interface FoundBy {
+  words: string;
+  page?: string;
 }
-
-let shown: ShownHit | null = null;
-const shownListeners = new Set<() => void>();
-const emitShown = () => shownListeners.forEach((fn) => fn());
-
-/** The words a file was found by, for the viewer to mark (taken once, by the tab that opens for the hit). */
-const fileQueries = new Map<string, string>();
-export function stashFileQuery(project: string, rel: string, query: string): void {
-  if (!query.trim()) return;
-  if (fileQueries.size > 20) fileQueries.delete(fileQueries.keys().next().value!);
-  fileQueries.set(`${project}\n${rel}`, query);
-}
-export function takeFileQuery(project: string, rel: string): string {
+const foundBy = new Map<string, FoundBy>();
+/** Taken once, by the sheet that opens for the hit. */
+export function takeFoundBy(project: string, rel: string): FoundBy {
   const key = `${project}\n${rel}`;
-  const q = fileQueries.get(key) ?? '';
-  fileQueries.delete(key);
-  return q;
+  const by = foundBy.get(key) ?? { words: '' };
+  foundBy.delete(key);
+  return by;
 }
 
-/** Shows a project file found by a search: the file itself in the full viewer as a tab, its searched words marked
- *  where the viewer shows words (t239: a click opens the document, never a window over it). */
-export function showFileHit(hit: FileHit, list: FileHit[] = [hit], query = '', where: 'current' | 'tab' = 'current'): void {
-  void list;
-  stashFileQuery(hit.project, hit.rel, query);
+/** Opens a project file found by a search: the file itself, at the words looked for where it can show them. */
+export function showFileHit(hit: Pick<FileHit, 'project' | 'rel' | 'snippets'>, words = '', where: 'current' | 'tab' = 'current'): void {
+  if (words.trim()) {
+    if (foundBy.size > 20) foundBy.delete(foundBy.keys().next().value!);
+    foundBy.set(`${hit.project}\n${hit.rel}`, { words, page: /^page (\d+)$/.exec(hit.snippets[0]?.where ?? '')?.[1] });
+  }
   A.openFolderFile(hit.project, hit.rel, where);
-}
-
-export function closeFileHit(): void {
-  shown = null;
-  emitShown();
-}
-
-export function stepFileHit(by: number): void {
-  if (!shown || shown.list.length < 2) return;
-  const at = shown.list.findIndex((h) => h.project === shown!.hit.project && h.rel === shown!.hit.rel);
-  shown = { ...shown, hit: shown.list[(at + by + shown.list.length) % shown.list.length] };
-  emitShown();
-}
-
-export function useShownFileHit(): ShownHit | null {
-  return useSyncExternalStore(
-    (fn) => {
-      shownListeners.add(fn);
-      return () => shownListeners.delete(fn);
-    },
-    () => shown,
-  );
 }
 
 export const openHitInProgram = (hit: Pick<FileHit, 'project' | 'rel'>) => void window.nv.projects.openFile(hit.project, hit.rel).catch(showError);
@@ -159,13 +125,23 @@ export function searchWords(query: string): string[] {
   return [...new Set(out)];
 };
 
-/** Where `words` fall in a line, [start, end), joined where they overlap. */
+const LITTLE = /^(?:a|an|and|are|as|at|be|by|do|for|from|i|in|is|it|my|no|of|on|or|so|the|to|up|was|we|with)$/i;
+const LETTER = /[\p{L}\p{N}]/u;
+
+/** Where `words` fall in a line, [start, end), joined where they overlap. A word of one or two letters is marked only
+ *  where it stands alone, and "as" and "the" not at all when something bigger was looked for. */
 export function markRanges(line: string, words: string[]): [number, number][] {
   const lower = line.toLowerCase();
   const out: [number, number][] = [];
-  for (const w of words) {
+  const big = words.filter((w) => !LITTLE.test(w));
+  for (const w of big.length ? big : words) {
     const needle = w.toLowerCase();
-    for (let at = lower.indexOf(needle); at >= 0 && out.length < 40; at = lower.indexOf(needle, at + needle.length)) out.push([at, at + needle.length]);
+    if (!needle) continue;
+    const alone = needle.length < 3;
+    for (let at = lower.indexOf(needle); at >= 0 && out.length < 40; at = lower.indexOf(needle, at + needle.length)) {
+      if (alone && (LETTER.test(lower[at - 1] ?? '') || LETTER.test(lower[at + needle.length] ?? ''))) continue;
+      out.push([at, at + needle.length]);
+    }
   }
   out.sort((a, b) => a[0] - b[0]);
   const merged: [number, number][] = [];
@@ -177,25 +153,8 @@ export function markRanges(line: string, words: string[]): [number, number][] {
   return merged;
 }
 
-/** A link to a project's file (nv-file:…, the assistant's answers): the file shown, as from a search. */
-export async function openProjectFileLink(href: string): Promise<void> {
-  const where = parseProjectFileHref(href);
-  if (!where) return;
-  try {
-    const [view, files] = await Promise.all([window.nv.projects.view(where.project), window.nv.projects.files(where.project)]);
-    const key = where.rel.replace(/\\/g, '/').toLowerCase();
-    const remote = isRemoteProject(view.project);
-    if (remote && files?.problem) throw new Error(files.problem.words);
-    let f = files?.groups.flatMap((g) => g.files).find((x) => x.rel.toLowerCase() === key);
-    // A remote file deeper than the listing goes: shown by its path (the viewer fetches it).
-    if (!f && remote) {
-      const name = where.rel.split('/').pop() ?? where.rel;
-      f = { rel: where.rel.replace(/\\/g, '/'), name, ext: name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '', size: 0, modified: 0 };
-    }
-    const folder = folderHandle(view.project);
-    if (!f || !folder) throw new Error(`${where.rel.split('/').pop()} isn’t in ${view.project.name}’s folder now: it may have moved or been renamed.`);
-    showFileHit({ project: where.project, projectName: view.project.name, folder, ...(remote ? { remoteName: files?.remote?.name } : {}), rel: f.rel, name: f.name, ext: f.ext, size: f.size, modified: f.modified, created: f.created ?? f.modified, state: 'text', score: 0, matches: 0, snippets: [], byName: false });
-  } catch (err) {
-    showError(err);
-  }
+/** A link to a project's file (nv-file:…, in the assistant's answers). */
+export function openProjectFileLink(href: string, where: 'current' | 'tab'): void {
+  const at = parseProjectFileHref(href);
+  if (at) A.openFolderFile(at.project, at.rel, where);
 }

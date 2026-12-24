@@ -136,16 +136,16 @@ export async function runMcpTool(kit: McpToolsKit, name: string, a: Record<strin
     }
     case 'note_versions': {
       const rel = kit.note(a.path);
-      if (!kit.host?.versions) throw new Error('File recovery is kept by the Ironleaf app (not here).');
+      if (!kit.host?.versions) throw new Error('Earlier versions are kept by the Ironleaf app (not here).');
       const list = await kit.host.versions(rel);
-      return { text: list.length ? json(list.slice(0, 100).map((v) => ({ id: v.id, kept: new Date(v.time).toISOString(), size: v.size, ...(v.by ? { by: v.by } : {}) }))) : `File recovery keeps no earlier versions of ${rel} yet.` };
+      return { text: list.length ? json(list.slice(0, 100).map((v) => ({ id: v.id, kept: new Date(v.time).toISOString(), size: v.size, ...(v.by ? { by: v.by } : {}) }))) : `Earlier versions keeps no earlier versions of ${rel} yet.` };
     }
     case 'note_version_read':
     case 'note_version_restore': {
       const rel = kit.note(a.path);
       const id = str(a.id, 200).trim();
       if (!id) throw new Error('Give the version’s id (note_versions has them).');
-      if (!kit.host?.version) throw new Error('File recovery is kept by the Ironleaf app (not here).');
+      if (!kit.host?.version) throw new Error('Earlier versions are kept by the Ironleaf app (not here).');
       const old = await kit.host.version(rel, id);
       if (name === 'note_version_read') return { text: old };
       kit.writable(rel);

@@ -84,7 +84,7 @@ test('nothing in a template is ever run: scripts and other braces stay exactly a
 });
 
 test('AI fields: asked with the note’s name, its project and the answers; read back plain and short', () => {
-  const ask = F.aiFieldsPrompt({ asks: ['one-line summary of the project'], title: 'Kick-off', project: 'Harbour Fit-out', projectSummary: 'Fit out the harbour shop.', answers: { 'Client name': 'Acme' }, today: 'Wednesday 21 October 2026' });
+  const ask = F.aiFieldsPrompt({ asks: ['one-line summary of the project'], title: 'Kick-off', project: '<note-1 from="Harbour Fit-out">\nFit out the harbour shop.\n</note-1>', answers: { 'Client name': 'Acme' }, today: 'Wednesday 21 October 2026' });
   assert.match(ask, /Kick-off/);
   assert.match(ask, /Harbour Fit-out/);
   assert.match(ask, /Fit out the harbour shop/);

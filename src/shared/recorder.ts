@@ -47,8 +47,6 @@ export type RecEvent =
 
 export const IDLE: RecState = { phase: 'idle', id: null, note: null, startedAt: null, pausedAt: null, pausedMs: 0 };
 
-/** The microphone is open (recording or paused). */
-export const isLive = (s: RecState) => s.phase === 'recording' || s.phase === 'paused';
 /** A recording is under way (or starting): a new one must wait for it. */
 export const isBusy = (s: RecState) => s.phase !== 'idle';
 
@@ -128,8 +126,6 @@ export const LOOK_BACK_SECONDS = 4;
 export const TURN_MIN_SECONDS = 4;
 /** A piece shorter than this at the end (a click of Stop) is not sent. */
 export const SHORTEST_SECONDS = 0.6;
-/** Below this loudness (RMS, full scale 1) a piece is silence: never sent. */
-export const SILENT = 0.003;
 
 export interface Piece {
   /** 0 for the first piece, then 1, 2… in order. */
@@ -168,9 +164,6 @@ export function loudness(samples: Float32Array): number {
   for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
   return Math.sqrt(sum / samples.length);
 }
-
-/** Whether a piece is only silence (not worth sending). */
-export const isQuiet = (p: Pick<Piece, 'samples'>) => loudness(p.samples) < SILENT;
 
 /**
  * Collects the sound as it comes and hands back pieces of about `seconds`, each cut at the quietest moment of its last
@@ -1312,7 +1305,9 @@ export function chunkTranscript(transcript: string, max = TRANSCRIPT_CHUNK_CHARS
   if (transcript.length <= max) return [transcript];
   const out: string[] = [];
   let cur = '';
-  for (const line of transcript.split('\n')) {
+  // A paste with no line breaks in it is cut between words.
+  const words = new RegExp(`[^]{1,${max}}(?=\\s|$)|[^]{1,${max}}`, 'g');
+  for (const line of transcript.split('\n').flatMap((l) => (l.length > max ? l.match(words)! : [l]))) {
     if (cur && cur.length + 1 + line.length > max) {
       out.push(cur);
       cur = '';
@@ -1353,36 +1348,6 @@ export function recordingName(title: string, at: Date, ext: string): string {
   return `Recording – ${clean} ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}.${pad(at.getMinutes())}.${ext}`;
 }
 
-/** Filler dropped from a title's hints (articles and the like); names and content words stay. */
-const HINT_FILLER = new Set(['a', 'an', 'the', 'of', 'to', 'for', 'on', 'at', 'in', 'and', 'or', 'vs', 'with', 'from', 'by']);
-
-/**
- * The meeting's own names as hints for the hearing service (r2, Nov 2026: "breakout" for "blackout", "ADM" for the
- * product's name): the attendees first, then the project, then the title's own words — each once however cased, a
- * title word left out when an attendee or the project already says it, capped for the prompt.
- */
-export function transcribeHints(opts: { title?: string; people?: readonly string[]; project?: string }): string[] {
-  const clean = (v: unknown) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const keep = (v: string) => {
-    const low = v.toLowerCase();
-    if (!v || seen.has(low)) return;
-    seen.add(low);
-    out.push(v);
-  };
-  for (const p of opts.people ?? []) keep(clean(p));
-  keep(clean(opts.project));
-  const covered = (w: string) => [...seen].some((s) => s === w || (s.includes(' ') && s.split(' ').includes(w)));
-  for (const w of clean(opts.title).split(/[\s,;:!?()[\]{}"“”‘’]+/).filter(Boolean)) {
-    const low = w.toLowerCase();
-    if (low.length < 3 && !/\d/.test(low)) continue;
-    if (HINT_FILLER.has(low)) continue;
-    if (covered(low)) continue;
-    keep(w);
-  }
-  return out.slice(0, 40);
-}
 
 /**
  * A transcribed piece in English only (18 Nov 2026, t301: the product transcribes English, yet a Teams call kept
@@ -1493,7 +1458,7 @@ export function scrubHintEcho(text: string, hints: readonly string[]): string {
     .trim();
 }
 
-/** Settings › Meeting recordings: what happens to the recording once the notes are made. */
+/** Settings › Capture: what happens to the recording once the notes are made. */
 export type AfterNotes = 'delete' | 'keep';
 
 /**
@@ -1601,7 +1566,7 @@ export function transcribeErrorKind(message: string, code: string): TranscribeEr
   if (/^(ECONNRESET|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED|ENOTFOUND|EPIPE|ENETUNREACH|EHOSTUNREACH)$/.test(code)) return 'offline';
   const words = `${message} ${code}`.toLowerCase();
   if (/fetch failed|network|econnrefused|enotfound|econnreset|etimedout|eai_again|enotconnected|offline|timed? ?out|502|503|504/.test(words) && !/key|quota|credit|billing|401|403|429|unauthor|forbidden/.test(words)) return 'offline';
-  if (/401|403|429|unauthor|forbidden|api[_-]?key|incorrect.*key|invalid.*key|did not accept the key|quota|credit|billing|plan|payment|insufficient|expired|revoked|rate[- ]limit/.test(words)) return 'auth';
+  if (/401|403|429|unauthor|forbidden|api[_-]?key|incorrect.*key|invalid.*key|did(?:n[’']| no)t accept the key|quota|credit|billing|plan|payment|insufficient|expired|revoked|rate[- ]limit/.test(words)) return 'auth';
   if (/couldn’t be reached|took too long to answer/.test(message)) return 'offline';
   return 'other';
 }

@@ -14,12 +14,13 @@ import { withFields } from '../shared/inline-fields';
 import { financeModel, priceHistory, readMoney, type FinanceNote } from '../shared/finance';
 import { typeFolder } from '../shared/module-records';
 import { moduleTypeLevel } from '../shared/module-records';
-import { SENSITIVITY_FILE, emptyStore, levelOf, type SensitivityStore } from '../shared/sensitivity';
+import { SENSITIVITY_FILE, emptyStore, levelOf, readSensitivity, type SensitivityStore } from '../shared/sensitivity';
 import { billNameKey, classifyBillNote, MACHINE_PAID } from '../shared/bills-table';
 import { compareVersions as compareSystemsVersions } from '../shared/system-tables';
 import { dropBillsRows, readBills, billsTableRelFor, writeBills, type BillsWork } from './bills-tables';
 
 export const BILLS_MOVE_FILE = '.neuralvault/bills-move.json';
+
 /** Why folded notes carry in the Bin (resume and Undo find them by it). */
 export const BILLS_MOVE_WHY = 'folded into the Bills list';
 const MOVE_BY = 'Bills tidy-up';
@@ -62,17 +63,14 @@ export interface BillsMoveReceipt {
 
 const andWords = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
-/** The vault's privacy file, for the level each note folds at (a missing or broken file is no markings). */
-async function sensitivityStore(root: string): Promise<SensitivityStore> {
-  const clean = emptyStore();
+/** The vault's privacy file, for the level each note folds at: none is no markings, one that can't be read is null (what
+ *  is marked isn't known, so nothing folds). */
+async function sensitivityStore(root: string): Promise<SensitivityStore | null> {
   try {
-    const v = JSON.parse(await fsp.readFile(path.join(root, ...SENSITIVITY_FILE.split('/')), 'utf8')) as Record<string, unknown>;
-    if (!v || typeof v !== 'object' || Array.isArray(v)) return clean;
-    for (const k of ['folders', 'types', 'items'] as const) if (v[k] && typeof v[k] === 'object' && !Array.isArray(v[k])) (clean as unknown as Record<string, unknown>)[k] = v[k];
-  } catch {
-    // No markings: everything folds at the Money level.
+    return readSensitivity(await fsp.readFile(path.join(root, ...SENSITIVITY_FILE.split('/')), 'utf8'));
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? emptyStore() : null;
   }
-  return clean;
 }
 
 /** Notes on the disk the index could not read (an online-only file whose read failed leaves no trace in the
@@ -144,6 +142,10 @@ export async function planBillsMove(w: BillsWork, bills: FinanceNote[]): Promise
       stay.push({ ...at, why: 'already in the list' });
       continue;
     }
+    if (!store) {
+      stay.push({ ...at, why: 'your privacy settings can’t be read just now' });
+      continue;
+    }
     let level = billsLevel;
     try {
       level = levelOf(store, n.path, n.props.sensitivity, 'bill').level;
@@ -182,7 +184,7 @@ export function billsPreviewWords(plan: BillsMovePlan): string[] {
     `This tidies ${plan.fold.length === 1 ? '1 note' : `${plan.fold.length} notes`} your assistant made into one Bills list you can read.`,
     `${plan.stay.length === 1 ? '1 note holds' : `${plan.stay.length} notes hold`} words you wrote, so ${plan.stay.length === 1 ? 'it stays' : 'they stay'} as notes, untouched.`,
     'Before anything changes, a backup of the whole vault is saved as a zip on this PC.',
-    'Folded notes go to the Bin, and one Undo puts every file back word for word.',
+    'Folded notes go to Recently deleted, and one Undo puts every file back word for word.',
   ];
   if (plan.stalePcs.length) lines.push(staleWords(plan.stalePcs));
   if (plan.unreadable.length) lines.push(unreadableWords(plan.unreadable));
@@ -375,6 +377,7 @@ async function guardMove<T>(fn: () => Promise<T>): Promise<T> {
  *  above; two PCs share only the folder, as the Systems tidy-up does). A lock older than this is a dead
  *  app's, and is taken over. */
 export const BILLS_MOVE_LOCK = '.neuralvault/bills-move.lock';
+
 const LOCK_FRESH_MS = 5 * 60 * 1000;
 
 interface BillsMoveLock { pc: string; name: string; at: number }
@@ -636,8 +639,8 @@ export async function runBillsMovePhase(w: BillsWork, phase: 'backup' | 'tables'
       try {
         item = await bin.put(f.rel, { by: MOVE_BY, why: BILLS_MOVE_WHY });
       } catch (e) {
-        const movedBits = receipt.moved.length ? ` ${receipt.moved.length === 1 ? '1 note is' : `${receipt.moved.length} notes are`} already in the Bin; fix it and carry on, or Undo puts them back.` : ' Nothing moved yet; fix it and carry on.';
-        throw new Error(`Couldn't move “${f.name}” to the Bin (${plainFsError(e)}).${movedBits}`);
+        const movedBits = receipt.moved.length ? ` ${receipt.moved.length === 1 ? '1 note is' : `${receipt.moved.length} notes are`} already in Recently deleted; fix it and carry on, or Undo puts them back.` : ' Nothing moved yet; fix it and carry on.';
+        throw new Error(`Couldn't move “${f.name}” to Recently deleted (${plainFsError(e)}).${movedBits}`);
       }
       w.index.delete?.(f.rel);
       receipt.moved.push({ rel: f.rel, binId: item.id, sha: digest });
@@ -648,7 +651,7 @@ export async function runBillsMovePhase(w: BillsWork, phase: 'backup' | 'tables'
     receipt.skipped = skipped;
     receipt.phase = 'moves';
     await writeReceipt(w, receipt);
-    return 'The notes are in the Bin.';
+    return 'The notes are in Recently deleted.';
   }
   // finish
   const skipped = receipt.skipped ?? [];
@@ -783,14 +786,14 @@ export async function undoBillsMove(w: BillsWork): Promise<string> {
     }
     if (failed.length) {
       const zip = receipt.backup ? ` The backup zip still has everything: ${receipt.backup.zip}.` : '';
-      throw new Error(`${failed.length === 1 ? '1 note had' : `${failed.length} notes had`} already left the Bin, so ${failed.length === 1 ? 'it stays' : 'they stay'} out: ${failed.slice(0, 4).join(', ')}${failed.length > 4 ? ' and others' : ''}.${zip}`);
+      throw new Error(`${failed.length === 1 ? '1 note had' : `${failed.length} notes had`} already left Recently deleted, so ${failed.length === 1 ? 'it stays' : 'they stay'} out: ${failed.slice(0, 4).join(', ')}${failed.length > 4 ? ' and others' : ''}.${zip}`);
     }
     await clearReceipt(w);
     await w.setFinanceSettings({ billsMove: 'deferred' });
     if (!back && kept.length) return kept.length === 1 ? `“${kept[0]}” you changed since stays in the list with your changes. Nothing else moved, so there is nothing to put back.` : `The ${kept.length} bills you changed since stay in the list with your changes. Nothing else moved, so there is nothing to put back.`;
     const base = back === 1 ? 'Put 1 note back where it was, word for word.' : `Put ${back} notes back where they were, word for word.`;
     if (!kept.length) return base;
-    return kept.length === 1 ? `${base} “${kept[0]}” you changed since stays in the list with your changes (its folded copy stays in the Bin).` : `${base} ${kept.length} you changed since stay in the list with your changes (their folded copies stay in the Bin).`;
+    return kept.length === 1 ? `${base} “${kept[0]}” you changed since stays in the list with your changes (its folded copy stays in Recently deleted).` : `${base} ${kept.length} you changed since stay in the list with your changes (their folded copies stay in Recently deleted).`;
   });
 }
 
@@ -817,9 +820,9 @@ export function billsMissingWords(missing: string[], undoable: boolean, backup: 
   if (!missing.length) return [];
   const names = missing.map((r) => `“${r.split('/').pop() ?? r}”`);
   const gone = missing.length === 1 ? `${names[0]} is gone from your notes.` : `${andWords(names)} are gone from your notes.`;
-  if (undoable) return [gone, 'One Undo puts every folded note back word for word. Anything added to the list since may still be in File recovery.'];
+  if (undoable) return [gone, 'One Undo puts every folded note back word for word. Anything added to the list since may still be in Earlier versions.'];
   if (backup && backupExists) return [gone, `The backup from the tidy-up still has everything: ${backup}.`];
-  return [gone, 'The backup is gone too. The list keeps its history (File recovery).'];
+  return [gone, 'The backup is gone too. The list keeps its history (Earlier versions).'];
 }
 
 /** What the Money page shows: offered once, resumable when interrupted, quietly done after. */

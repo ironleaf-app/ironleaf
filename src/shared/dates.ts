@@ -70,7 +70,7 @@ export function formatDate(format: string, d: Date = new Date()): string {
 /** What a template can say, filled in when a note is made from it (the Templates page lists these for people). */
 export const TEMPLATE_VARIABLES: { name: string; words: string }[] = [
   { name: '{{title}}', words: 'the new note’s name' },
-  { name: '{{date}}', words: 'today, as Settings › Editor writes dates' },
+  { name: '{{date}}', words: 'today, as Settings writes dates' },
   { name: '{{time}}', words: 'the time now' },
   { name: '{{project}}', words: 'the project it was made from (left out when there isn’t one)' },
   { name: '{{date+2w}}', words: 'a date from today: +3d, +2w, +1m, +1y (or − for before)' },

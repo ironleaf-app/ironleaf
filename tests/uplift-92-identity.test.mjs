@@ -22,22 +22,9 @@ before(async () => {
 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
-test('project chips resolve once, never a silent title pick (F40)', () => {
-  const src = read('src/renderer/src/views/NotesPage.tsx');
-  assert.ok(src.includes('resolveNote(ref, n.path)'), 'one resolution');
-  assert.ok(src.includes('viaPath ? projects.find((p) => p.path === viaPath) : undefined'), 'path match or nothing');
-  assert.doesNotMatch(src, /toLowerCase\(\) === ref\.toLowerCase\(\)/, 'no title fallback');
-});
-
 test('module rows join by note path through one helper (F49)', () => {
-  const shell = read('src/renderer/src/views/modules/work/WorkShell.tsx');
-  assert.ok(shell.includes('export const sameRecord'), 'one join helper');
-  assert.ok(shell.includes('aPath && bPath ? aPath === bPath'), 'paths when both known');
-  const vendors = read('src/renderer/src/views/modules/work/VendorsPage.tsx');
-  assert.equal((vendors.match(/sameRecord\(v\.path \|\| null, v\.name, x\.vendorPath, x\.vendor\)/g) ?? []).length, 2, 'both joins share it');
-  const weekly = read('src/renderer/src/views/modules/work/WeeklyPage.tsx');
-  assert.match(weekly, /linkedWeeklyProject\(w\.project, view\.projects\)/, 'current workstreams use the shared resolver');
-  assert.match(weekly, /linkedWeeklyProject\(h\.project, view\.projects\)/, 'workstream history uses the shared resolver');
+  assert.ok(read('src/renderer/src/desk/sheets/packs/suppliers/pages.tsx').includes('v.path && x.vendorPath ? x.vendorPath === v.path'), 'a supplier’s quotes, orders and contracts too');
+  for (const page of ['Update', 'Streams']) assert.match(read(`src/renderer/src/desk/sheets/packs/weekly/${page}.tsx`), /linkedWeeklyProject\(/, `${page} uses the shared resolver`);
 });
 
 test('synced blocks reuse identical words, never a 2 copy (F84)', () => {
@@ -63,17 +50,15 @@ test('made-as-type links come from the made note, failures named (F86, F87)', ()
   assert.ok(src.includes('writeLink(made, host, linkTarget(made, host) !== name ? { alias: name } : {})'), '@ links from the made path, aliased (F154)');
 });
 
-test('picker rows carry their query plus a stable file key (F125)', () => {
-  const src = read('src/renderer/src/components/FileHits.tsx');
-  assert.ok(src.includes('byQuery = new Map<string, FileHit[]>()'), 'each query keeps its own answers');
-  assert.ok(src.includes('`${h.project}\\n${h.rel}`'), 'stable file identity');
-  assert.ok(src.includes('encodeURIComponent(q)'), 'the query in the id');
-  assert.doesNotMatch(src, /pf:\$\{i\}|last\.hits\[/, 'no positions into one latest list');
+test('a project file found opens by what it is, never by its place in the list (F125)', () => {
+  const src = read('src/renderer/src/desk/sheets/find/found.ts');
+  assert.ok(src.includes('key: `${h.project}|${h.rel}`'), 'stable file identity');
+  assert.ok(src.includes('open: (e) => showFileHit(h, q, A.whereOf(e))'), 'each row holds its own file and the words it was found by');
 });
 
 test('flow ids are unique even double-clicked (F141)', () => {
   const made = new Set(Array.from({ length: 500 }, () => ids.uniqueId('flow')));
   assert.equal(made.size, 500, '500 ids, 500 different');
   assert.ok([...made].every((id) => id.startsWith('flow-')), 'the prefix kept');
-  assert.ok(read('src/renderer/src/components/CaptureFlowsSettings.tsx').includes("uniqueId('flow')"), 'Add a flow uses it');
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Capture.tsx').includes("uniqueId('flow')"), 'Add a flow uses it');
 });

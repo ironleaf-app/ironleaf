@@ -16,10 +16,9 @@ import type { SkillsView } from '../shared/skills';
 import type { TodayData, TodayFileInput } from '../shared/today';
 import type { MeetingItems, PersonItems, ProjectAttention, RecordPeek, RecordRef, RecordType, VaultRecord } from '../shared/records';
 import type { TemplateGroup, TemplateInfo } from '../shared/templates';
-import type { SplitFocus } from '../shared/split-focus';
 import type { TemplateAnswers } from '../shared/template-fields';
 import type { AssetDetails, AssetKind, AssetListing, AssetPatch, BrandAction, BrandKit, BrandSection, NamedBrandKit } from '../shared/assets';
-import type { AiLinkResult, AppSettings, ChatEvent, ChatOptions, ChatResult, ChatStepEvent, ChatTurn, ModelConnectionInput, ModelsView, CheckedWrite, FileList, GraphData, GraphSnapshot, LineContext, Mention, MoveResult, NoteMeta, OutgoingLink, RelatedNote, SearchHit, SettingsPatch, Snapshot, SnapshotFile, TagCount, VaultChange, VaultInfo, VaultLockView, NoteSuggestionEvent } from '../shared/types';
+import type { AiLinkResult, AppSettings, ChatEvent, ChatOptions, ChatResult, ChatStepEvent, ChatTurn, ChatWaiting, ModelConnectionInput, ModelsView, CheckedWrite, FileList, GraphData, GraphSnapshot, LineContext, Mention, MoveResult, NoteMeta, OutgoingLink, RelatedNote, SearchHit, SettingsPatch, Snapshot, SnapshotFile, TagCount, VaultChange, VaultInfo, VaultLockView, NoteSuggestionEvent } from '../shared/types';
 import type { ItemEdit } from '../shared/project-canvas';
 /* wave A */ import type { CommentMention, NoteComments } from '../shared/comments';
 import type { MeetingAction } from '../shared/meetings';
@@ -72,7 +71,7 @@ import type { CopyImageTextResult } from '../main/ipc/ink-stickies';
 import type { BinderSectionMeta } from '../shared/binder';
 import type { InkDocument } from '../shared/ink-annotations';
 import type { StickyColor, StickyNote } from '../shared/stickies';
-import type { CreateShareResult, ShareExpiryDays, ShareLinkRecord, SyncGuestCommentsResult } from '../shared/share-link';
+import type { CreateShareInput, CreateShareResult, ShareLinkRecord, SyncGuestCommentsResult } from '../shared/share-link';
 import type { RuleLogEntry } from '../shared/rules';
 import type { OmniHit, OmniSearchOptions, OmniStatus } from '../shared/entity-ref';
 import type { NotebookChatSummary, NotebookChatThread } from '../shared/notebook-chats';
@@ -83,7 +82,8 @@ import type { KeepInTouchView } from '../shared/keep-in-touch';
 import type { PopoutPlace } from '../shared/popout';
 /* end wave C */
 import type { Card, ReviewState } from '../shared/flashcards';
-import type { ScriptLine, StudioKind, SourcesChoice } from '../shared/notebook';
+import type { NotebookTalk, ScriptLine, StudioKind, SourcesChoice } from '../shared/notebook';
+import type { Sticky, StickyThemes } from '../shared/sticky-themes';
 import type { ReplacePreview, ReplaceQuery } from '../shared/vault-replace';
 import type { IcsCalendarView } from '../main/ics-calendars';
 import type { ConnectView, MailHit } from '../main/connect/service';
@@ -99,9 +99,9 @@ import type { MeetingMinutes } from '../shared/meeting-minutes';
 import type { ExtraAudio, RecorderStatus, TranscribeFailure, Transcribed } from '../main/meeting-recorder';
 import type { ExtraStartResult, ExtraStatus } from '../main/extra-loopback';
 import type { RecJob } from '../shared/recorder';
-import type { DayMark, DueEntry, HubDay } from '../shared/hub';
+import type { DayMark, HubDay } from '../shared/hub';
 import type { ExternalItem, ExternalState } from '../main/external';
-import type { AuditEntry, Level, SensitivityStore } from '../shared/sensitivity';
+import type { AuditEntry, Level, PrivacyHealth, PutRight, SensitivityStore } from '../shared/sensitivity';
 import type { LevelOfView, LockedStatus, MigrationChoice, MigrationNote, MigrationResult, MoveResult as SecretsMoveResult, PrivacyState, ScanReport, SecretInput, SecretsStatus, SecretView } from '../shared/secrets';
 import type { LooseOpened, LooseWrite } from '../main/loose-files';
 import { lifeApi } from '../shared/life-api';
@@ -114,6 +114,8 @@ import { workModulesApi } from '../shared/work-modules-api';
 import { publicationsApi } from '../shared/publications-api';
 import { sitePublishApi } from '../shared/site-publish-api';
 import type { AgentsState } from '../shared/agent-access';
+import type { LeftOut } from '../shared/ai-jobs';
+import type { MemoryChange, MemoryView } from '../shared/assistant-memory';
 import type { ChangeSet, ChangeSetSummary } from '../shared/change-sets';
 import type { SnippetInfo } from '../shared/css-snippets';
 import type { PluginCardView, PluginCommandView, PluginToast, PluginView } from '../shared/plugins';
@@ -273,8 +275,10 @@ const api = {
     read: (path: string, id: string) => invoke<string>('recovery:read', path, id),
   },
   canvas: {
-    /** Keep a damaged board's bytes in File recovery before starting over (nothing is written into the file). */
+    /** Keep a damaged board's bytes in Earlier versions before starting over (nothing is written into the file). */
     keepDamaged: (path: string) => invoke<boolean>('canvas:keep-damaged', path),
+    /** A board's stickies sorted by theme by the person's AI. Nothing is moved: the board arranges what comes back. */
+    themes: (path: string, stickies: Sticky[]) => invoke<StickyThemes>('canvas:themes', path, stickies),
   },
   /** The Design studio (22 Nov 2026, src/main/design-studio.ts): a note designed into a finished PDF by the person's AI. */
   design: {
@@ -317,7 +321,7 @@ const api = {
     copyIn: (id: string) => invoke<string>('loose:copy-in', id),
   },
   /** The ironleaf command and ironleaf:// links (src/main/external.ts): what the window is asked to do, and
-   *  Settings › Files and links › Links from other apps. */
+   *  Settings › Notes and files › Links that change notes. */
   external: {
     take: () => invoke<ExternalItem[]>('external:take'),
     state: () => invoke<ExternalState>('external:state'),
@@ -339,7 +343,8 @@ const api = {
     graph: () => invoke<GraphData>('index:graph'),
     /** The graph since the generation the window holds: only what moved, or the whole graph. */
     graphSince: (since: number) => invoke<GraphSnapshot>('index:graph-since', since),
-    search: (query: string) => invoke<SearchHit[]>('index:search', query),
+    /** `now`: without waiting for the notes that are only close in meaning. */
+    search: (query: string, now?: boolean) => invoke<SearchHit[]>('index:search', query, now),
     query: (query: string) => invoke<string[]>('index:query', query),
     outgoing: (path: string) => invoke<OutgoingLink[]>('index:outgoing', path),
     tags: () => invoke<TagCount[]>('index:tags'),
@@ -374,8 +379,8 @@ const api = {
     chooseLibrary: () => invoke<string | null>('settings:choose-library'),
   },
   /** Your vaults, your PCs, the move into Documents\Ironleaf, a new vault, Export vault and Import vault
-   *  (Settings › Files and links, Today's card; src/main/vault-home-service.ts). */
-  /** This PC's sync state for the open vault, and its fixes (Settings › Files and links, Today; src/main/vault-sync.ts). */
+   *  (Settings › Notes and files, Today's card; src/main/vault-home-service.ts). */
+  /** This PC's sync state for the open vault, and its fixes (Settings › Notes and files, Today; src/main/vault-sync.ts). */
   sync: {
     status: (fresh?: boolean) => invoke<SyncView | null>('sync:status', !!fresh),
     fix: (id: 'start-onedrive' | 'show-onedrive' | 'keep-here' | 'merge' | 'keep-both' | 'merge-all', copy?: string) => invoke<SyncFixDone>('sync:fix', id, copy),
@@ -396,7 +401,7 @@ const api = {
     undoImport: (id: string) => invoke<{ words: string; notes: number; files: number; restored: number; left: string[] }>('home:import-undo', id),
     onProgress: (cb: (p: ImportProgress) => void) => subscribe('home:progress', cb),
   },
-  /** Notes from another app, paired with where they came from (Settings › Files and links › Import…; src/main/pairing). */
+  /** Notes from another app, paired with where they came from (Settings › Backup and sync › Import; src/main/pairing). */
   pairing: {
     /** `mode`: a file or a folder (the app's usual one when not given); `given`: a development build's checks only. */
     pick: (kind: SourceKind, mode?: 'file' | 'folder', given?: string) => invoke<PairPlan | null>('pair:pick', kind, mode, given),
@@ -415,7 +420,7 @@ const api = {
     /** A large import's progress (F1): the bar listens while bringing in. */
     onProgress: (cb: (p: PairProgress) => void) => subscribe('pair:progress', cb),
   },
-  /** Where the vault is (Settings › Files and links, Today's cards; src/main/vault-place.ts). */
+  /** Where the vault is (Settings › Notes and files, Today's cards; src/main/vault-place.ts). */
   place: {
     status: (fresh?: boolean) => invoke<PlaceStatus>('place:status', !!fresh),
     /** What moving to a place would do (a target's path; null asks with Windows' folder window), or why it can't. */
@@ -444,6 +449,8 @@ const api = {
     setKey: (connectionId: string, key: string | null) => invoke<ModelsView>('models:set-key', connectionId, key),
     /** The models the provider says it has. */
     listRemote: (connectionId: string) => invoke<{ id: string; name: string }[]>('models:list-remote', connectionId),
+    /** Sets the model that does a connection's side jobs: one of its own, false for the chat's, or null to leave it to Ironleaf. */
+    setSmall: (connectionId: string, model: string | false | null) => invoke<ModelsView>('models:set-small', connectionId, model),
     /** Speech-to-text: the connection and model that write recordings and dictation down (null: none). */
     setTranscription: (choice: { connection: string; model: string } | null) => invoke<ModelsView>('models:set-transcription', choice),
     test: (connectionId: string, modelId: string) => invoke<{ ok: boolean; words: string }>('models:test', connectionId, modelId),
@@ -487,10 +494,12 @@ const api = {
     closeReady: () => invoke<void>('app:close-ready'),
   },
   ai: {
-    packPreview: (root: string, path: string, page: number) => invoke<import('../shared/note-passage').NotePage>('ai:pack-preview', root, path, page),
     packAction: (root: string, name: string, args: Record<string, unknown>) => invoke<ChatResult>('ai:pack-action', root, name, args),
-    undoPackAction: (id: string) => invoke<string>('ai:pack-undo', id),
-    applyCatalogueReview: (id: string) => invoke<ChatResult>('ai:catalogue-apply', id),
+    /** What the assistant would like to do, waiting for a yes: every one of them, or these ones as they stand now. */
+    waiting: (ids?: string[]) => invoke<ChatWaiting[]>('ai:waiting', ids),
+    onWaiting: (cb: (list: ChatWaiting[]) => void) => subscribe('ai:waiting', cb),
+    doWaiting: (id: string) => invoke<ChatWaiting | null>('ai:waiting-do', id),
+    leaveWaiting: (id: string) => invoke<ChatWaiting | null>('ai:waiting-leave', id),
     chat: (requestId: string, history: ChatTurn[], options?: ChatOptions) => invoke<ChatResult>('ai:chat', requestId, history, options),
     cancel: (requestId: string) => invoke<void>('ai:chat-cancel', requestId),
     suggestLinks: (path: string, content: string) => invoke<AiLinkResult>('ai:suggest-links', path, content),
@@ -510,7 +519,7 @@ const api = {
    *  written down; `chunk`: one live piece while speaking). */
   dictation: {
     start: () => invoke<{ started: boolean; words?: string }>('dictation:start'),
-    status: () => invoke<{ hearing: 'service' | 'windows'; ready: boolean; route: string; live: string; words?: string }>('dictation:status'),
+    status: (note?: string | null) => invoke<{ hearing: 'service' | 'windows'; ready: boolean; route: string; live: string; words?: string }>('dictation:status', note),
     prepare: () => invoke<{ prepared: boolean }>('dictation:prepare'),
     hear: (audio: Uint8Array, mime: string, words?: string[]) => invoke<{ text: string } | { error: string }>('dictation:hear', audio, mime, words),
     chunk: (request: { op: 'begin' | 'chunk' | 'end'; id?: string; route?: string; hear?: string; accent?: string; words?: string[]; audio?: string; last?: boolean }) =>
@@ -640,6 +649,13 @@ const api = {
     setType: (type: string, level: Level | null) => invoke<PrivacyState>('privacy:set-type', type, level),
     setAccess: (who: string, levels: Level[] | null) => invoke<PrivacyState>('privacy:set-access', who, levels),
     setPhotos: (rule: 'ask' | 'never') => invoke<PrivacyState>('privacy:set-photos', rule),
+    /** "Only a model on my own computer", for a level or for everything in a folder. */
+    setHereOnly: (what: { level: Level } | { folder: string }, on: boolean) => invoke<PrivacyState>('privacy:set-here-only', what, on),
+    /** Whether the vault's privacy file reads, and what is used when it doesn't (also in `state()`). */
+    health: () => invoke<PrivacyHealth>('privacy:health'),
+    /** For a file that couldn't be read. 'again' reads it once more and writes nothing; 'copy' puts this PC's last good
+     *  copy back; 'nothing-marked' opens every note that was marked, so ask first. The old file is kept. */
+    putRight: (how: PutRight) => invoke<PrivacyState>('privacy:put-right', how),
   },
   /** Secrets: the locked store (the same lock as Private notes); values only through reveal, and copy clears itself. */
   secrets: {
@@ -753,7 +769,7 @@ const api = {
     notUseful: (id: string) => invoke<Brief>('brief:not-useful', id),
     usefulAgain: (id: string) => invoke<Brief>('brief:useful-again', id),
   },
-  /** Export everything (31 Oct 2026): one zip saved where chosen, in Settings › Backups and sync and the palette. */
+  /** Export everything (31 Oct 2026): one zip saved where chosen, in Settings › Backup and sync and the palette. */
   portable: {
     exportAll: (o?: { includePrivate?: boolean; file?: string }) => flagUnlockNeeded(invoke<PortableResult | null>('portable:export', o ?? {})),
     previewProject: (project: string) => invoke<{ entries: string[]; token: string }>('portable:preview-project', project),
@@ -774,10 +790,10 @@ const api = {
     syncNow: () => invoke<BackupView>('backup:sync-now'),
     onChange: (fn: (view: BackupView) => void) => subscribe<BackupView>('backup:changed', fn),
   },
-  /** Settings › Ironleaf Sync (src/main/sync/service.ts, docs/SYNC.md). */
+  /** Settings › Backup and sync (src/main/sync/service.ts, docs/SYNC.md). */
   cloudSync: syncApi(invoke, subscribe),
   liveNotes: liveWindow(invoke, subscribe),
-  /** Settings › Teams (src/main/teams/service.ts; Ironleaf Cloud's docs/TEAMS.md). */
+  /** Settings › Account and plan (src/main/teams/service.ts; Ironleaf Cloud's docs/TEAMS.md). */
   teams: teamsApi(invoke, subscribe),
   /** E2EE Team Channels & threaded chat (src/main/teams/channels.ts). */
   teamChannels: {
@@ -828,11 +844,9 @@ const api = {
   recorder: {
     status: () => invoke<RecorderStatus>('recorder:status'),
     prepare: () => invoke<RecorderStatus>('recorder:prepare'),
-    transcribe: (audio: Uint8Array, mime: string, hints?: string[]) => invoke<Transcribed | TranscribeFailure>('recorder:transcribe', audio, mime, hints),
-    transcribeChunk: (audio: Uint8Array, mime: string, hints?: string[], tail?: string) =>
-      invoke<Transcribed | TranscribeFailure>('recorder:transcribe-chunk', audio, mime, hints, tail),
-    notes: (note: string, input: { title: string; date: string; transcript: string; people: string[]; me?: string; speakers?: SpeakersForPrompt }, requestId?: string) => invoke<{ notes: MeetingNotes | null; error?: string }>('recorder:notes', note, input, requestId),
-    minutes: (note: string, input: { title: string; date: string; transcript: string; people: string[]; me?: string; attendees?: string[]; speakers?: SpeakersForPrompt }, requestId?: string) => invoke<{ minutes: MeetingMinutes | null; error?: string; partial?: true }>('recorder:minutes', note, input, requestId),
+    transcribe: (audio: Uint8Array, mime: string, hints: string[] | undefined, note: string) => invoke<Transcribed | TranscribeFailure>('recorder:transcribe', audio, mime, hints, { note }),
+    notes: (note: string, input: { title: string; date: string; transcript: string; people: string[]; me?: string; speakers?: SpeakersForPrompt }, requestId?: string) => invoke<{ notes: MeetingNotes | null; error?: string; left?: LeftOut }>('recorder:notes', note, input, requestId),
+    minutes: (note: string, input: { title: string; date: string; transcript: string; people: string[]; me?: string; attendees?: string[]; speakers?: SpeakersForPrompt }, requestId?: string) => invoke<{ minutes: MeetingMinutes | null; error?: string; partial?: true; left?: LeftOut }>('recorder:minutes', note, input, requestId),
     /** Stops the notes or minutes ask with this id (its wait aborts and says it was stopped). */
     cancel: (requestId: string) => invoke<void>('recorder:cancel', requestId),
     /** A recording kept on disk as it goes (Ironleaf's own data): begun, its sound and speech added, its record
@@ -879,26 +893,27 @@ const api = {
     rerunAppend: (job: string, bytes: Uint8Array) => invoke<void>('speakers:rerun-append', job, bytes),
     rerunEnd: (job: string) => invoke<{ turns: SpeakerTurn[] } | { error: string }>('speakers:rerun-end', job),
   },
-  /** Notebook mode (src/main/notebook.ts): a folder's sources and ticks, cited answers, the Studio's outputs, Find sources
-   *  through the former host app, and flashcard reviews (a deck, a card graded, the decks due for Today, an audio
+  /** Notebook mode (src/main/notebook.ts): a folder's sources and ticks, cited answers, the Studio's outputs, and flashcard reviews (a deck, a card graded, the decks due for Today, an audio
    *  script's lines). */
   notebook: {
     state: (folder: string) => invoke<NotebookState>('notebook:state', folder),
     choose: (folder: string, choice: SourcesChoice) => invoke<NotebookState>('notebook:choose', folder, choice),
     ask: (folder: string, question: string, previous?: string) => invoke<NotebookAnswer>('notebook:ask', folder, question, previous ?? ''),
     make: (folder: string, kind: StudioKind) => invoke<string>('notebook:make', folder, kind),
+    /** What was kept from the model for a page the Studio just made (its path), or null. */
+    leftOut: (path: string) => invoke<LeftOut | null>('notebook:left-out', path),
+    /** The ticked sources handed to a spoken chat, once it says it is ready (`id` is the live session's). `words` is the
+     *  line to show: how much of them it can see. */
+    talk: (folder: string, id: string) => invoke<NotebookTalk>('notebook:talk', folder, id),
     addUrl: (folder: string, url: string) => invoke<{ path: string; title: string; kind: 'web' | 'youtube'; state: NotebookState }>('notebook:addUrl', folder, url),
     audioUrl: (scriptPath: string, opts?: { synthesize?: boolean; format?: 'wav' | 'mp3' }) => invoke<NotebookAudioInfo>('notebook:audioUrl', scriptPath, opts),
     indexAudio: (relPath: string) => invoke<{ path: string; chunks: number; transcribed: boolean }>('notebook:indexAudio', relPath),
     onAudioProgress: (cb: (info: { scriptPath: string; progress: number; status: string }) => void) =>
       subscribe<{ scriptPath: string; progress: number; status: string }>('notebook:audio-progress', cb),
-    saveAnswer: (id: string) => invoke<string>('notebook:save-answer', id),
     chats: (folder: string) => invoke<NotebookChatSummary[]>('notebook:chats', folder),
     loadChat: (folder: string, id: string) => invoke<NotebookChatThread | null>('notebook:loadChat', folder, id),
     saveChat: (folder: string, thread: NotebookChatThread) => invoke<NotebookChatSummary>('notebook:saveChat', folder, thread),
     deleteChat: (folder: string, id: string) => invoke<boolean>('notebook:deleteChat', folder, id),
-    find: (folder: string, topic: string) => invoke<{ id: string }>('notebook:find', folder, topic),
-    findStatus: (id: string) => invoke<{ status: 'working' | 'done' | 'failed'; path?: string; why?: string }>('notebook:find-status', id),
     deck: (path: string) => invoke<{ path: string; title: string; cards: Card[]; due: string[]; review: Record<string, ReviewState> }>('notebook:deck', path),
     grade: (path: string, id: string, grade: 'again' | 'hard' | 'good' | 'easy') => invoke<ReviewState>('notebook:grade', path, id, grade),
     due: () => invoke<DueDeck[]>('notebook:due'),
@@ -912,7 +927,6 @@ const api = {
     day: (iso: string, opened?: readonly string[]) => invoke<HubDay>('hub:day', iso, opened),
     marks: (from: string, to: string) => invoke<Record<string, DayMark>>('hub:marks', from, to),
     due: () => invoke<DueView>('hub:due'),
-    dueOn: (iso: string) => invoke<DueEntry[]>('hub:due-on', iso),
     tick: (path: string, line: number, text: string, done: boolean) => invoke<string>('hub:tick', path, line, text, done),
     start: (iso: string) => invoke<string>('hub:start', iso),
   },
@@ -951,7 +965,7 @@ const api = {
     onRuleAppend: (fn: (p: { id: string; path: string; line: string; until: number }) => void) => subscribe('rules:append', fn),
     ruleAppendClaim: (id: string, ok: boolean) => invoke<void>('rules:append-claim', id, ok),
     /** AI fields (src/main/ai-fields.ts): one note's field filled by the chosen model, on request only. */
-    aiFill: (path: string, field: string, instruction: string) => invoke<{ ok: true; value: string } | { ok: false; words: string }>('ai-fields:fill', path, field, instruction),
+    aiFill: (path: string, field: string, instruction: string) => invoke<{ ok: true; value: string; left?: LeftOut } | { ok: false; words: string }>('ai-fields:fill', path, field, instruction),
     aiFillCancel: () => invoke<void>('ai-fields:cancel'),
     aiModel: () => invoke<{ name: string | null; ready: boolean }>('ai-fields:model'),
   },
@@ -979,6 +993,7 @@ const api = {
     done: (key: string) => invoke<string>('reminders:done', key),
     untick: (key: string) => invoke<string>('reminders:untick', key),
     snooze: (key: string, until: number) => invoke<string>('reminders:snooze', key, until),
+    unsnooze: (key: string, until: number) => invoke<string>('reminders:unsnooze', key, until),
   },
   /** A web page's title for a pasted link (3.1): '' when there is none. Fetched by Ironleaf, with no cookies. */
   webTitle: (url: string) => invoke<string>('web:title', url),
@@ -1072,14 +1087,14 @@ PC). */
   /** Meetings (src/main/reviews.ts): a note's projects and people, the assistant's finds. */
   meetings: {
     context: (note: string) => invoke<MeetingContext | null>('meetings:context', note),
-    findMore: (note: string, text: string) => invoke<{ actions: MeetingAction[]; error?: string }>('meetings:find-more', note, text),
+    findMore: (note: string, text: string) => invoke<{ actions: MeetingAction[]; error?: string; left?: LeftOut }>('meetings:find-more', note, text),
   },
   /** The weekly review: its draft, the assistant's look-over, the person's choices applied, Undo, the Friday notice. */
   reviews: {
     status: () => invoke<{ last: number | null; putOff: number | null }>('reviews:status'),
     putOff: () => invoke<void>('reviews:put-off'),
     draft: () => invoke<ReviewDraft & { last: number | null }>('reviews:draft'),
-    lookOver: (draft: ReviewDraft) => invoke<{ draft: ReviewDraft; error?: string; added: number }>('reviews:look-over', draft),
+    lookOver: (draft: ReviewDraft) => invoke<{ draft: ReviewDraft; error?: string; added: number; left?: LeftOut }>('reviews:look-over', draft),
     apply: (draft: ReviewDraft) => invoke<{ note: string; changes: number; words: string; id: string; outcomes: ReviewOutcome[] }>('reviews:apply', draft),
     /** Undoes a whole review (reviews.apply) by its id. */
     undo: (id: string) => invoke<string>('reviews:undo', id),
@@ -1135,11 +1150,10 @@ PC). */
     openInMain: (relPath: string) => invoke<{ ok: true; path: string }>('stickies:open-in-main', relPath),
   },
   shares: {
-    create: (input: { notePath: string; allowComments?: boolean; expiresInDays?: ShareExpiryDays; passcode?: string }) =>
-      invoke<CreateShareResult>('shares:create', input),
+    create: (input: CreateShareInput) => invoke<CreateShareResult>('shares:create', input),
     list: (notePath?: string) => invoke<ShareLinkRecord[]>('shares:list', notePath),
-    revoke: (id: string) => invoke<{ revoked: boolean }>('shares:revoke', id),
-    syncComments: (id: string) => invoke<SyncGuestCommentsResult>('shares:syncComments', id),
+    revoke: (id: string) => invoke<{ ok: boolean; id: string; token: string }>('shares:revoke', id),
+    syncComments: (link: Pick<ShareLinkRecord, 'id' | 'token' | 'notePath'>) => invoke<SyncGuestCommentsResult>('shares:syncComments', link),
   },
   binder: {
     readSectionMeta: (sectionFolder: string) => invoke<BinderSectionMeta | null>('binder:readSectionMeta', sectionFolder),
@@ -1147,12 +1161,25 @@ PC). */
     writeSectionMeta: (sectionFolder: string, patch: Partial<BinderSectionMeta>) =>
       invoke<BinderSectionMeta>('binder:writeSectionMeta', sectionFolder, patch),
   },
-  /** Skills (Settings › AI › Skills): every skill, on or off, and a skill's whole text to start a copy from. */
+  /** Skills (Settings › AI › Skills). One of the person's is off until they switch it on, and again once it changes. */
   skills: {
+    /** Every skill, on or off, with where it came from, and the SKILL.md files that aren't used. */
     list: () => invoke<SkillsView>('skills:list'),
+    /** One switched on or off. `version`: the row's own, so one that has changed since the list was made is refused. */
+    setOn: (name: string, on: boolean, version: string) => invoke<SkillsView>('skills:set-on', name, on, version),
+    /** A skill's whole text under a name of its own, to start a copy from. */
     text: (name: string) => invoke<string | null>('skills:text', name),
     /** A skill someone published, picked on this PC (its SKILL.md, or a .zip or .skill) and copied into the notes. */
     add: () => invoke<{ name: string; path: string; skipped: string[] } | null>('skills:add'),
+  },
+  /** What the assistant remembers about the person (src/shared/assistant-memory.ts). */
+  memory: {
+    /** Every fact it keeps, and what changed lately, newest first. */
+    view: () => invoke<MemoryView>('memory:view'),
+    /** One fact dropped, by its own words. `change` is what an Undo beside it takes back. */
+    forget: (fact: string) => invoke<{ words: string; change: MemoryChange | null; view: MemoryView }>('memory:forget', fact),
+    /** A change taken back, by its id: one an answer made, or one from the list. `words` says what came of it. */
+    undo: (id: string) => invoke<{ ok: boolean; words: string; view: MemoryView }>('memory:undo', id),
   },
   /** Templates: the Templates page, notes made from one, a note saved as one, new ones, the ready-made ones back. */
   templates: {
@@ -1167,7 +1194,7 @@ PC). */
      *  {{cursor}} was (line and column from 0). */
     make: (template: string, name: string, folder: string, project: string | undefined, answers: TemplateAnswers) => invoke<{ path: string; cursor: { line: number; ch: number } | null }>('templates:make', template, name, folder, project ?? '', answers),
     /** A template's AI fields written by the assistant from the note's name, its project and the answers (or why not). */
-    aiFields: (template: string, info: { title: string; project?: string; answers: Record<string, string>; target?: string }) => invoke<{ fields: Record<string, string>; error?: string }>('templates:ai', template, info),
+    aiFields: (template: string, info: { title: string; project?: string; answers: Record<string, string>; target?: string }) => invoke<{ fields: Record<string, string>; error?: string; left?: LeftOut }>('templates:ai', template, info),
     saveAs: (note: string, name: string, description?: string) => invoke<string>('templates:save-as', note, name, description ?? ''),
     create: (group: TemplateGroup, name: string) => invoke<string>('templates:create', group, name),
   },
@@ -1180,14 +1207,13 @@ PC). */
 
   /** The tray icon and starting at login (src/main/tray.ts): Settings, General, Tray and start-up. */
   tray: { state: () => invoke<import('../shared/tray-model').TrayView>('tray:state'), set: (patch: { keepInTray?: boolean; startAtLogin?: boolean }) => invoke<import('../shared/tray-model').TrayView>('tray:set', patch) },
-  /** Settings › Connect an AI and What agents did (src/main/agent-access.ts). */
+  /** Settings › AI and What agents did (src/main/agent-access.ts). */
   agents: {
     state: () => invoke<AgentsState>('agents:state'),
     localMcp: (patch: { on?: boolean; level?: 'read' | 'edit'; http?: boolean; port?: number }) => invoke<AgentsState>('agents:local-mcp', patch),
     localMcpToken: () => invoke<AgentsState>('agents:local-mcp-token'),
     undo: (activityId: string) => invoke<string>('agents:undo', activityId),
     /** A delivered file opened or put away. */
-    seenFile: (activityId: string) => invoke<void>('agents:seen', activityId),
   },
   /** Style snippets (3.1, src/main/css-snippets.ts): the vault's .neuralvault/snippets/, cleaned to looks only. */
   snippets: {
@@ -1195,10 +1221,10 @@ PC). */
     read: (names: string[]) => invoke<{ name: string; css: string }[]>('snippets:read', names),
     openFolder: () => invoke<boolean>('snippets:open-folder'),
   },
-  /** Plugins, a first small door (src/main/plugins.ts): Settings › Plugins, the palette and Home. */
+  /** Plugins, a first small door (src/main/plugins.ts): Settings › Packs, the palette and Home. */
   plugins: {
     list: () => invoke<PluginView[]>('plugins:list'),
-    /** Settings › Plugins opened: the example present the first time in any vault. */
+    /** Settings › Packs opened: the example present the first time in any vault. */
     ensure: () => invoke<PluginView[]>('plugins:ensure'),
     set: (id: string, on: boolean) => invoke<PluginView[]>('plugins:set', id, on),
     allow: (id: string) => invoke<PluginView[]>('plugins:allow', id),
@@ -1268,8 +1294,8 @@ PC). */
     pluginsChanged: (cb: () => void) => subscribe('plugins:changed', () => cb()),
     /** Something a plugin wants said (with Undo while it is a write just made). */
     pluginsToast: (cb: (t: PluginToast) => void) => subscribe('plugins:toast', cb),
-    /** Show Settings › AI agents (a Windows notice was clicked, or the former host app asked). */
-    /** The former host app asked for a Settings section (Settings › Ironleaf there): 'agents' unless it named another, with its
+    /** Show Settings › AI (a Windows notice was clicked, or the former host app asked). */
+    /** The former host app asked for a Settings section (its own Settings page): 'agents' unless it named another, with its
 row when one was named. */
     agentsShow: (cb: (section?: string, row?: string) => void) =>
       subscribe('agents:show', (payload?: unknown) => {
@@ -1313,10 +1339,6 @@ Step 3 carries a new note too. */
     /** Open Vault's own Settings page for a section (one product step 4): the one Settings' door to a whole
      *  sub-screen (the keyboard editor, plugins, publish), in the view alone, never the window. */
     vaultOpenSettings: (cb: (target: { section: string; row?: string }) => void) => subscribe('vault:open-settings', cb),
-    /** Whether the former host app's window split its main area and which side has focus (one product step 5 part
-     *  3): the chat panel re-scopes from it at once. Part 4 carries the chat side along (its id, title and
-     *  withheld state). To the view alone, never the window. */
-    splitFocus: (cb: (told: SplitFocus) => void) => subscribe('vault:split-focus', cb),
     /** One strip (one product, 9 Nov 2026): show this Vault tab, told by the one above. To the view alone. */
     vaultTabsActivate: (cb: (target: { id: string }) => void) => subscribe('vault:tabs-activate', cb),
     /** One strip: close this Vault tab, told by the one above. To the view alone. */

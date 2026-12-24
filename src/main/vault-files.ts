@@ -56,8 +56,10 @@ import {
   type SourceHow,
   type VersionRow,
 } from '../shared/file-records';
+import type { LeftOut } from '../shared/ai-jobs';
 import { changeRows, type ChangeRow } from '../shared/note-diff';
 import { win32Abs } from '../shared/paths';
+import type { Job } from './ai/jobs';
 import { checkVault, type CheckResult } from './vault-check';
 import { decodeXml, zipEntries, zipRead } from './doc-text';
 import { decodeUtf16be } from './utf16';
@@ -161,13 +163,14 @@ export interface VaultFilesHost {
   dataDir: string;
   /** A file's words (src/main/doc-text.ts readFileText). */
   readText?(abs: string, ext: string, size: number): Promise<{ state: string; text?: string }>;
-  /** A path's sensitivity level, and whether the side chat may read it. */
+  /** A path's sensitivity level, and whether the assistant may read it to sum it up. */
   level?(rel: string): string;
   assistantMay?(rel: string): { ok: true } | { ok: false; why: string };
-  askJson?(system: string, user: string, timeoutMs: number, maxTokens: number): Promise<unknown>;
+  /** The one door for jobs (src/main/ai/jobs.ts): a file summed up in a line. */
+  job?: Job;
   /** Files' levels follow a move (the vault's sensitivity file). */
   levelsMoved?(pairs: [string, string][]): Promise<void>;
-  /** Settings › Files and links. */
+  /** Settings › Notes and files. */
   prefs(): { attachmentsFolder: string; templatesFolder?: string; dailyFolder?: string; filesWithRecord?: boolean };
   setFilesWithRecord?(on: boolean): Promise<void>;
   /** An area's id for a path (null: the vault isn't organised by area). */
@@ -524,7 +527,7 @@ export class VaultFiles {
     return entryOf(await this.readSidecar(folderOf(rel)), baseOf(rel));
   }
 
-  /** Where a note's files go now: beside it (Settings › Files and links says "beside the note"), else the one folder. */
+  /** Where a note's files go now: beside it (Settings › Notes and files says "beside the note"), else the one folder. */
   folderFor(noteRel: string): string {
     const p = this.host.prefs();
     if (p.filesWithRecord !== false && noteRel && isNotePath(noteRel)) return filesFolderFor(noteRel);
@@ -931,31 +934,33 @@ export class VaultFiles {
     return this.info(rel);
   }
 
-  /** "Summarise with the assistant": only for a file the side chat may read (its level), never otherwise. */
-  async summarise(rel: string): Promise<FileInfo> {
-    const may = this.host.assistantMay?.(rel) ?? { ok: false as const, why: 'The assistant isn’t available here.' };
-    if (!may.ok) throw new Error(may.why);
-    if (!this.host.askJson || !this.host.readText) throw new Error('The assistant isn’t available here. Set up a model in Settings › AI.');
+  /** "Summarise with the assistant": only for a file it may read (its level), never otherwise. */
+  async summarise(rel: string): Promise<FileInfo & { left?: LeftOut }> {
+    const may = this.host.assistantMay?.(rel);
+    if (may && !may.ok) throw new Error(may.why);
+    if (!this.host.job || !this.host.readText) throw new Error('The assistant isn’t available here. Set up a model in Settings › AI.');
     const abs = this.abs(rel);
     const st = await fsp.stat(abs);
     const r = await this.host.readText(abs, extOf(rel), st.size).catch(() => ({ state: 'failed' }) as { state: string; text?: string });
     if (!r.text?.trim()) throw new Error('There are no words in it to summarise (a picture or a scan has none here).');
     const words = r.text.replace(/\f(page|slide) (\d+)/g, '\n[$1 $2]\n').slice(0, 14_000);
-    const answer = (await this.host.askJson(
-      'You write one plain sentence (at most 30 words) saying what a file is and what it says, for a list of files. Australian English, no marketing words, no "This document". Answer as JSON: {"summary": "…"}.',
-      `File name: ${baseOf(rel)}\n\nIts words:\n${words}`,
-      45_000,
-      200,
-    )) as { summary?: unknown } | null;
-    const summary = typeof answer?.summary === 'string' ? answer.summary.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
-    if (!summary) throw new Error('The assistant didn’t give a summary. Try again in a moment.');
+    const { reply: summary, error, left } = await this.host.job({
+      kind: 'summary',
+      sources: [{ path: rel, title: baseOf(rel), words, needed: true }],
+      system: 'You write one plain sentence (at most 30 words) saying what a file is and what it says, for a list of files. Australian English, no marketing words, no "This document". Answer as JSON: {"summary": "…"}.',
+      user: 'Say what this file is.',
+      shape: (r) => String((r as { summary?: unknown } | null)?.summary ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) || null,
+      timeoutMs: 45_000,
+      maxTokens: 200,
+    });
+    if (!summary) throw new Error(error ?? 'The assistant didn’t give a summary. Try again in a moment.');
     await this.changeSidecar(folderOf(rel), (s) => {
       const e = entryOf(s, baseOf(rel)) ?? { name: baseOf(rel), version: 1, versions: [] };
       e.summary = summary;
       e.summaryBy = 'assistant';
       s.files[entryKey(e.name)] = e;
     });
-    return this.info(rel);
+    return { ...(await this.info(rel)), ...(left ? { left } : {}) };
   }
 
   private item(rel: string, st: { size: number; mtime: number }, e: FileEntry | undefined, record?: string): CatalogueItem {

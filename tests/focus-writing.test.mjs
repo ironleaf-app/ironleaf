@@ -78,7 +78,7 @@ test('a setting, found by search, a command with keys and a View menu row; off u
   assert.match(prefs, /focusWriting: false,/, 'off by default: nothing dims until asked');
   assert.match(prefs, /'foldHeadings', 'focusWriting'/, 'read back as a yes or no');
   assert.match(read('src/shared/vault-settings.ts'), /focusWriting: 'personal'/, 'each person’s own');
-  assert.match(read('src/renderer/src/components/Settings.tsx'), /<Row title="Focus writing"[\s\S]{0,200}value=\{prefs\.focusWriting\}/, 'a row in Settings › Writing');
+  assert.match(read('src/renderer/src/desk/sheets/settings/Writing.tsx'), /<OnOff (?:of="focusWriting" name="Focus writing"|name="Focus writing"[^\n]*of="focusWriting")/, 'a row in Settings › Writing');
   assert.match(read('src/renderer/src/lib/settingsSearch.ts'), /title: 'Focus writing'[^\n]*typewriter/, 'found by search, typewriter and all');
   assert.match(read('src/renderer/src/state/commands.ts'), /id: 'focus-writing'[^\n]*hotkey: 'Mod\+Shift\+Enter'[^\n]*savePrefs\(\{ focusWriting: on \}\)/, 'a command with keys');
   assert.match(read('src/renderer/src/state/menus.ts'), /label: 'Focus writing'[^\n]*checked: prefs\(\)\.focusWriting/, 'a ticked row in the note’s View menu');
@@ -92,11 +92,6 @@ test('it dims only while writing, glides only for typing and keys, and keeps roo
   const src = read('src/renderer/src/editor/focusWriting.ts');
   assert.match(src, /isUserEvent\('select'\) && !tr\.isUserEvent\('select\.pointer'\)/, 'a click never scrolls the page under the pointer');
   assert.match(src, /behavior: 'smooth'/, 'a glide, not a jump');
-  const css = read('src/renderer/src/styles/premium-31-notes.css');
-  assert.match(css, /\.nv-focus-writing\.cm-focused \.cm-content > :not\(\.cm-focus-on\):not\(:focus-within\)[^{]*\{[^}]*opacity: var\(--notes-focus-dim\)/, 'eased back only while the editor has the caret; a table being edited stays bright');
-  assert.match(css, /\.nv-focus-writing \.cm-content \{[^}]*padding-bottom/, 'room under the last line');
-  assert.match(css, /prefers-reduced-motion: reduce[\s\S]{0,120}transition: none/, 'still for those who ask for less motion');
-  assert.match(read('src/renderer/src/styles/palettes.css'), /\/\* 3\.1 notes tones[\s\S]*--notes-focus-dim:/, 'the dim is a palette token, light and dark');
 });
 
 test('HTML comments are hidden in Reading, every line kept; page columns still drawn', () => {

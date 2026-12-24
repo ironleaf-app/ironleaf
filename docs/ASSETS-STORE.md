@@ -1,13 +1,13 @@
-# The asset store (17 Oct 2026)
+# The asset store
 
 One store for every asset: files, images, logos, SVGs and documents.
 
 ## What it is
 
 A business's logos, photos, icons, PDFs, Word, Excel and PowerPoint files, videos and recordings, kept in the library
-as ordinary files and found on the **Assets** page (the left ribbon, or "Open your assets" in the command list).
+as ordinary files and found on the **Files and pictures** page (type "Files" in the line at the bottom).
 
-- **Where the files are**: the library's Assets folder (Settings › Files and links › "Your assets are kept in", `Assets`
+- **Where the files are**: the library's Assets folder (Settings › Notes and files › "Your assets are kept in", `Assets`
   by default). Files added on the page are copied into a folder per kind: `Assets/Logos`, `Assets/Images`,
   `Assets/Icons`, `Assets/Documents`, `Assets/Video and audio`, `Assets/Other`. The pictures and files pasted or dropped
   into notes (the attachments folder) are shown too, marked "In a note"; they are never moved.
@@ -139,5 +139,5 @@ square; `colours` / `fonts` give the palette and type. Ironleaf's code for the s
   belong to, shown in the details panel and counted on each tile.
 
 Code: `src/shared/assets.ts` (kinds, the index, safe SVGs, colours, where used), `src/shared/brand-kits.ts` (which kit
-a note takes), `src/main/assets.ts` (the store on disk), `src/renderer/src/views/AssetsPage.tsx` and `views/assets/`,
-`styles/assets.css`; tests in `tests/assets.test.mjs`; screens by `tools/shots-assets.mjs`.
+a note takes), `src/main/assets.ts` (the store on disk), `src/renderer/src/desk/sheets/Assets.tsx` and
+`desk/sheets/assets/`; tests in `tests/assets.test.mjs`.

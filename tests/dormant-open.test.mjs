@@ -157,36 +157,8 @@ test('Today names the dormant projects that still hold open work, and nothing el
   }
 });
 
-test('the quiet line says it plainly, in the project page’s own words', () => {
-  assert.equal(typeof M.today.dormantOpenWords, 'function', 'one words helper, so Today and the page say the same');
-  const one = [{ project: KIOSK, projectName: 'Harbour Kiosk', finished: true, open: 3 }];
-  assert.equal(M.today.dormantOpenWords(one), 'Harbour Kiosk still has 3 loose ends');
-  assert.equal(M.today.dormantOpenWords([{ project: MARKET, projectName: 'Night Market', finished: false, open: 1 }]), 'Night Market still has 1 open task');
-  assert.equal(
-    M.today.dormantOpenWords([...one, { project: MARKET, projectName: 'Night Market', finished: false, open: 2 }, { project: COOKBOOK, projectName: 'Cookbook', finished: false, open: 1 }]),
-    'Harbour Kiosk still has 3 loose ends · Night Market still has 2 open tasks · Cookbook still has 1 open task',
-  );
-  assert.equal(
-    M.today.dormantOpenWords([...one, { project: MARKET, projectName: 'Night Market', finished: false, open: 1 }, { project: COOKBOOK, projectName: 'Cookbook', finished: false, open: 1 }, { project: TRAIL, projectName: 'Salt Trail', finished: false, open: 1 }]),
-    'Harbour Kiosk still has 3 loose ends · Night Market still has 1 open task · Cookbook still has 1 open task and 1 more',
-  );
-  assert.equal(M.today.dormantOpenWords([]), '');
-  assert.equal(M.today.dormantOpenCountWords({ finished: true, open: 3 }), '3 loose ends');
-  assert.equal(M.today.dormantOpenCountWords({ finished: false, open: 1 }), '1 open task');
-});
-
-test('Today draws the quiet line, opening one project or choosing between several', () => {
-  const src = read('src/renderer/src/views/TodayView.tsx');
-  assert.ok(src.includes('dormantOpen'), 'Today reads the quiet list');
-  assert.ok(src.includes('dormantOpenWords'), 'in the one words');
-  assert.ok(src.includes('td-quiet-line') && /dormant/i.test(src), 'as one quiet line');
-});
-
 test('an on-hold or idea project page says plainly how many tasks are still open', () => {
   const files = vaultFiles();
   const market = M.projectFile.parseProject(files[MARKET], MARKET);
   assert.equal(M.projectClose.openProjectTasks(market).length, 2, 'both steps still open on the page');
-  const src = read('src/renderer/src/views/ProjectPage.tsx');
-  assert.ok(src.includes('isShelved'), 'the page knows a shelved project from a live one');
-  assert.ok(/whats-next/.test(src), 'the line lands on What’s next');
 });

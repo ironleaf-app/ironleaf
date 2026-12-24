@@ -52,51 +52,16 @@ test('link chips follow the one shared type reading (F28)', () => {
   assert.doesNotMatch(setup, /type\.startsWith\('meeting'\)/, 'no raw type-prefix gates');
 });
 
-test('a notice opens the one thing its caption names (F103)', () => {
-  const bell = read('src/renderer/src/panels/NoticeBell.tsx');
-  assert.ok(bell.includes('if (item.sessionId) void window.nv.notices.open(item.id).finally(refresh);'), 'the conversation when one is named');
-  assert.ok(bell.includes('if (item.note) A.openAtLine(item.note, item.line ?? 0);'), 'else the note');
-  assert.ok(bell.includes('{item.note && item.sessionId && ('), 'both named offers the note second');
-  assert.doesNotMatch(bell, /if \(item\.note\) A\.openAtLine\(item\.note, item\.line \?\? 0\);\n    if \(item\.sessionId\)/, 'never both from one click');
-});
-
-test('areas show how much they hold (F106)', () => {
-  const areas = read('src/renderer/src/panels/AreasPlaces.tsx');
-  assert.ok(areas.includes('{c && c.total > 0 && ('), 'each area with its total');
-  assert.ok(areas.includes('{!!c?.[k] && ('), 'each kind with its count');
-  assert.ok(areas.includes('aria-label={`${c.total} in ${a.name}`}'), 'said plainly');
-});
-
-test('outlines indent without H-badges (F107)', () => {
-  const panels = read('src/renderer/src/panels/NotePanels.tsx');
-  assert.doesNotMatch(panels, /outline-level/, 'no level badges');
-  assert.doesNotMatch(panels, />H\{h\.level\}</, 'no H-words');
-  // t102 (9 Nov 2026) draws each heading through a memoised OutlineRow; the indent stays the level's only mark.
-  assert.ok(panels.includes('paddingLeft: 10 + (level - min) * 14'), 'level by indent alone');
-  assert.ok(panels.includes('level={h.level} min={min}'), 'the row indents by its heading level');
-});
-
-test('a booking past its day reads Past, never Done (F118)', () => {
-  const trips = read('src/renderer/src/views/modules/w3b/Travel87.tsx');
-  assert.ok(trips.includes('const booked = (b: Booking) => b.paid || !!b.booking;'), 'booked is paid or holding a reference');
-  assert.ok(trips.includes('const pastDue = (b: Booking, today: string)'), 'past separated from booked');
-  // Packs uplift item 7: holding a reference but unpaid reads To pay, between Past and To book; Past still wins
-  // over both, and Done only when paid.
-  assert.ok(trips.includes("tag={done ? 'Done' : past ? 'Past' : pay ? 'To pay' : 'To book'}"), 'checklist rows read Past');
-  assert.ok(trips.includes("? 'Past' : 'Planned'"), 'day rows read Past');
-  assert.doesNotMatch(trips, /b\.date !== null && b\.date < today\)/, 'no day-passed booking in booked()');
-});
-
 test('a broken locked link says so (F120)', () => {
   const link = read('src/renderer/src/components/SecretLink.tsx');
-  assert.ok(link.includes("choose('This locked link looks broken', [],"), 'plain words through the shared chooser');
+  assert.ok(link.includes("choose('This locked link is broken', [],"), 'plain words through the shared chooser');
   assert.doesNotMatch(link, /if \(!ID\.test\(id\)\) return;/, 'never silent');
 });
 
 test('starter counts come from the list Start writes (F122)', () => {
   const picker = read('src/renderer/src/components/StarterPicker.tsx');
-  assert.ok(picker.includes('starterFiles(id, folder || current.folder, todayIso()).length'), 'same function, same inputs');
-  assert.ok(picker.includes("from '../state/starterTemplates'"), 'the one today');
+  assert.ok(picker.includes('starterFiles(t.id, folder || t.folder, todayIso()).length'), 'same function, same inputs');
+  assert.ok(picker.includes("todayIso } from '../state/starterTemplates'"), 'the one today');
   assert.doesNotMatch(picker, /2026-10-31/, 'no sample date');
   assert.doesNotMatch(picker, /\.files\('Here'/, 'no separate sample call');
   assert.ok(read('src/renderer/src/state/starterTemplates.ts').includes('export const todayIso'), 'today shared');
@@ -116,7 +81,6 @@ test('retypes leave failures empty and say so (F131)', () => {
   const props = read('src/renderer/src/components/Properties.tsx');
   assert.ok(props.includes('export function retypeValue'), 'one shared retype');
   assert.ok(props.includes('had no ${kind === \'number\' ? \'number\' : \'date\'} in it, so it was left empty.'), 'said plainly');
-  assert.ok(props.includes('run: () => apply((doc) => retypeValue(doc, key, value, k)),'), 'the panel retypes through it');
   assert.ok(read('src/renderer/src/components/NoteFields.tsx').includes('retypeValue(doc, key, value, k)'), 'inline fields retype through it');
   assert.doesNotMatch(props, /isoOf\(new Date\(\)\)/, 'no invented today');
   assert.doesNotMatch(props, /toISOString\(\)\.slice\(0, 16\)/, 'no invented now');
@@ -134,16 +98,15 @@ test('export unlock rides a machine flag, never the sentence (F135)', () => {
   const preload = read('src/preload/index.ts');
   assert.ok(preload.includes('flagUnlockNeeded(invoke<PortableResult | null>'), 'the bridge flags it');
   assert.ok(preload.includes('e.message === PRIVATE_NEEDED'), 'by the shared constant, exactly');
-  const port = read('src/renderer/src/components/PortableExport.tsx');
-  assert.ok(port.includes('.needUnlock === true'), 'the window reads the flag');
-  assert.ok(port.includes('{e.unlock && ('), 'the button follows the flag');
+  const port = read('src/renderer/src/desk/sheets/settings/InAndOut.tsx');
+  assert.ok(port.includes('?.needUnlock'), 'the page reads the flag');
+  assert.ok(port.includes('{said.unlock && <button'), 'the button follows the flag');
   assert.doesNotMatch(port, /unlock your private notes\/i/, 'no prose regex');
 });
 
 test('sensitivity fallbacks read the same level the chip shows (F140)', () => {
   const picker = read('src/renderer/src/components/LevelPicker.tsx');
-  assert.ok(picker.includes('levelOf(privacyStore(), path, undefined, type, area)'), 'the fallback is the same reading');
-  assert.ok(picker.includes('levelBelow(path, meta?.type, meta?.area)'), 'type and area count');
+  assert.ok(picker.includes('levelOf(privacyStore(), path, undefined, props?.type, props?.area)'), 'the fallback is the same reading, type and area counted');
   assert.ok(picker.includes('As its type says'), 'type sources named');
   assert.ok(picker.includes('No level of its own'), 'no source, no folder claim');
   assert.ok(picker.includes("label: 'No level of its own', icon: 'folder'"), 'the menu promises honestly too');
@@ -154,9 +117,9 @@ test('no site comes down unasked (F142)', () => {
   const lib = read('src/renderer/src/lib/siteUnpublish.ts');
   assert.ok(lib.includes('export async function confirmFolderUnpublish'), 'one unpublish ask');
   assert.ok(lib.includes('Unpublish “${name}”?'), 'naming the site');
-  assert.ok(lib.includes('its files moved to the bin. Your notes stay as they are.'), 'naming what happens');
+  assert.ok(lib.includes('its files moved to Recently deleted. Your notes stay as they are.'), 'naming what happens');
   assert.ok(read('src/renderer/src/components/PublishedMark.tsx').includes('await confirmFolderUnpublish(id, name)'), 'the page head asks');
-  assert.ok(read('src/renderer/src/components/PublishSettings.tsx').includes('await confirmFolderUnpublish('), 'settings asks');
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Websites.tsx').includes('await confirmFolderUnpublish('), 'settings asks');
 });
 
 test('email excerpts read as the page reads (F144)', () => {

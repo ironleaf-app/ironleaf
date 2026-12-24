@@ -9,7 +9,6 @@
 // Pure: no files, no Node, no DOM. The window (state/areas.ts), the main side (src/main/life.ts) and the migration
 // assistant share it.
 
-import type { TodayData } from './today';
 import { cleanFileName, inFolder as inDir } from './paths';
 import { isProjectProps } from './project-file';
 
@@ -46,7 +45,6 @@ export interface AreasConfig {
 /** The five kinds inside every area. */
 export const AREA_KINDS = ['projects', 'notes', 'people', 'files', 'assets'] as const;
 export type AreaKind = (typeof AREA_KINDS)[number];
-export const KIND_WORDS: Record<AreaKind, string> = { projects: 'Projects', notes: 'Notes', people: 'People', files: 'Files', assets: 'Assets' };
 /** The folder each kind's new things go in, inside an area (the note types' own home folders). */
 export const KIND_FOLDERS: Record<AreaKind, string> = { projects: 'Projects', notes: 'Notes', people: 'People', files: 'Files', assets: 'Assets' };
 
@@ -288,9 +286,6 @@ export function kindOf(item: { path: string; props?: Record<string, unknown> }):
   return 'files';
 }
 
-export type AreaCounts = Record<AreaKind, number> & { total: number };
-const zero = (): AreaCounts => ({ projects: 0, notes: 0, people: 0, files: 0, assets: 0, total: 0 });
-
 export interface AreaItem {
   path: string;
   props?: Record<string, unknown>;
@@ -314,43 +309,6 @@ export function projectFolderOf(path: string, folders: readonly string[], isProj
   return folders.find((f) => lower.startsWith(`${f.toLowerCase()}/`));
 }
 
-/** How many of each kind every area holds ('' for the things in no area yet). A project's own notes and files are
- *  counted with the project, not again. */
-export function countAreas(items: readonly AreaItem[], areas: readonly Area[], places: AreaPlaces = {}): Map<string, AreaCounts> {
-  const out = new Map<string, AreaCounts>([['', zero()], ...areas.map((a): [string, AreaCounts] => [a.id, zero()])]);
-  for (const it of items) {
-    if (it.project) continue;
-    const a = areaOf(it, areas, places);
-    const c = out.get(a?.id ?? '')!;
-    c[kindOf(it)]++;
-    c.total++;
-  }
-  return out;
-}
-
-/** The areas Today offers as chips, in the person's order: shown in the side bar and holding something (8 Nov 2026,
- *  calm Today: an area with no folder and nothing in it is no choice). Quiet is no bar: a quiet area with notes
- *  still chips, and choosing it shows its things as before. Counts from countChipAreas. */
-export function todayChips(areas: readonly Area[], counts: Map<string, AreaCounts>): Area[] {
-  return areas.filter((a) => !a.hidden && (counts.get(a.id)?.total ?? 0) > 0);
-}
-
-/** How many of each kind every area holds for Today's chips: countAreas, but the templates folder and the asset
- *  store never make an area chip (they are the app's scaffolding, landing in the quiet area by the fallback —
- *  never notes in an area). */
-export function countChipAreas(items: readonly AreaItem[], areas: readonly Area[], places: AreaPlaces = {}): Map<string, AreaCounts> {
-  return countAreas(
-    items.filter((it) => !inDir(it.path, places.templatesFolder ?? '') && !inDir(it.path, places.assetsFolder ?? '')),
-    areas,
-    places,
-  );
-}
-
-/** The things of one area (or of none: id ''), each with its kind, a project's own left out. */
-export function itemsOf<T extends AreaItem>(items: readonly T[], areaIdOrNone: string, areas: readonly Area[], places: AreaPlaces = {}, kind?: AreaKind): T[] {
-  return items.filter((it) => !it.project && (areaOf(it, areas, places)?.id ?? '') === areaIdOrNone && (!kind || kindOf(it) === kind));
-}
-
 /** The folder a new thing of a kind goes in, inside an area ("Work/People"); a note of a type: its type's home folder
  *  inside the area ("Work/Meetings"). */
 export function homeIn(area: Pick<Area, 'folder'>, kindOrTypeFolder: AreaKind | string): string {
@@ -371,57 +329,6 @@ export function areaWords(area: Area): string[] {
 }
 
 // ── Today and search by area ────────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * Today's lines for some areas only: each line kept when `keep` says its project or note is wanted (the quiet area and
- * the areas not chosen left out), and the counts made again from what is left. Today's meetings and anything due
- * today (overdue too) keep through `keepToday` instead: from a kept-out folder they still reach (8 Nov 2026,
- * item 2: a missed meeting or due task hurts more than any noise). The rest stays out.
- */
-export function todayFor(data: TodayData, keep: (path: string) => boolean, keepToday: (path: string) => boolean = keep): TodayData {
-  const due = { overdue: data.due.overdue.filter((x) => keepToday(x.project)), today: data.due.today.filter((x) => keepToday(x.project)), soon: data.due.soon.filter((x) => keep(x.project)), later: (data.due.later ?? []).filter((x) => keep(x.project)), passed: (data.due.passed ?? []).filter((x) => keep(x.project)), stale: (data.due.stale ?? []).filter((x) => keep(x.project)) };
-  const atRisk = data.atRisk.filter((x) => keep(x.project));
-  const waiting = data.waiting.filter((x) => keep(x.project));
-  const unscheduled = (data.unscheduled ?? []).filter((x) => keep(x.project));
-  const changed = data.changed.filter((x) => keep(x.project));
-  const meetings = data.meetings.filter((m) => keepToday(m.path));
-  const docs = data.docs.filter((d) => keep(d.path));
-  const quiet = data.quiet?.filter((x) => keep(x.project));
-  const automations = data.automations ? data.automations.filter((a) => !a.project || keep(a.project)) : null;
-  const projects = new Set([...due.overdue, ...due.today, ...due.soon, ...atRisk, ...waiting, ...unscheduled, ...changed].map((x) => x.project));
-  const counts = {
-    ...data.counts,
-    overdue: due.overdue.length,
-    today: due.today.length,
-    soon: due.soon.length,
-    stale: due.stale.length,
-    atRisk: atRisk.length,
-    waiting: waiting.length,
-    unscheduled: unscheduled.length,
-    // Changed counts what buildToday counts (its lines and its changed files), never its groups.
-    changed: changed.reduce((n, g) => n + g.lines.filter((l) => l.kind !== 'file').length + g.files, 0),
-    meetings: meetings.length,
-    automations: automations?.length ?? 0,
-  };
-  return {
-    ...data,
-    due,
-    atRisk,
-    waiting,
-    unscheduled,
-    changed,
-    meetings,
-    docs,
-    ...(quiet ? { quiet } : {}),
-    automations,
-    projects: Math.min(data.projects, projects.size || data.projects),
-    counts,
-    // Clear reads as buildToday reads it: this week's work still to come doesn't unsettle it. Stale does
-    // (5 Nov 2026, u3 moving-in): old work is still work — quiet, but never hidden behind All clear.
-    clear: !due.overdue.length && !due.today.length && !due.stale.length && !atRisk.length && !waiting.length,
-    nothingOnYou: !due.overdue.length && !due.today.length && !due.soon.length && !due.later.length && !due.stale.length && !waiting.length && !unscheduled.length,
-  };
-}
 
 /** Whether a path is wanted with these areas chosen ('all': every area but the quiet ones; a list of ids, with '' for
  *  the things in no area). Quiet things only when `withQuiet`. */

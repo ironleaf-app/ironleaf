@@ -10,7 +10,7 @@ import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, mar
 import { yamlFrontmatter } from '@codemirror/lang-yaml';
 import { bracketMatching, foldGutter, foldKeymap, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { vimExtension } from './vimMode';
 import { Compartment, EditorSelection, EditorState, StateField, type Extension } from '@codemirror/state';
 import { crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, keymap, lineNumbers, placeholder, rectangularSelection, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
@@ -39,9 +39,11 @@ import { rollRepeatingTask, untickRepeatingIn } from '../../../shared/task-plan'
 import { isoDay } from '../../../shared/days';
 import { SELECTION_ACTIONS } from '../../../shared/note-task';
 import { ironleafMarkdown, nvTags } from './markdown-ext';
+import { findExtension } from './findBar';
 import { calloutCompletions, slashCompletions } from './slash';
 import { propertiesHidden, suggestionsExtension } from './suggestions';
-import { mentionCompletions, typeLinkOptions } from './typeLinks';
+import { placeWords } from '../desk/words';
+import { mentionCompletions, noteOption, tagCompletions, typeLinkOptions } from './typeLinks';
 import { rankNotes } from '../lib/rankedNotes';
 /* wave A */ import { citeCompletions, waveAExtensions, waveAFormatBar } from './waveA';
 
@@ -88,7 +90,7 @@ const highlight = HighlightStyle.define([
   { tag: nvTags.math, class: 'cm-nv-hl-math' },
   { tag: nvTags.tag, class: 'cm-nv-hl-tag' },
   { tag: nvTags.footnote, class: 'cm-nv-hl-footnote' },
-  // Fenced code, coloured as the reading view colours it (lib/hydrate.ts emits the same tok- classes and styles.css
+  // Fenced code, coloured as the reading view colours it (lib/hydrate.ts emits the same tok- classes and write.css
   // paints both, light and dark): one style holds everything, because a fallback style only applies when no main
   // style exists at all (5 Nov 2026, the audit: live code rendered monochrome beside coloured Reading).
   { tag: t.keyword, class: 'tok-keyword' },
@@ -107,14 +109,14 @@ const highlight = HighlightStyle.define([
 ]);
 
 const theme = EditorView.theme({
-  '&': { height: '100%', backgroundColor: 'transparent', color: 'var(--text)' },
+  '&': { height: '100%', backgroundColor: 'transparent', color: 'var(--ink)' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'var(--font-text)', lineHeight: '1.6', overflowX: 'hidden' },
-  '.cm-content': { caretColor: 'var(--accent)', padding: '0 0 45vh' },
-  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--selection) !important' },
-  '.cm-gutters': { backgroundColor: 'transparent', border: 'none', color: 'var(--text-faint)' },
-  '.cm-placeholder': { color: 'var(--text-faint)' },
+  '.cm-scroller': { fontFamily: 'var(--prose)', lineHeight: '1.6', overflowX: 'hidden' },
+  '.cm-content': { caretColor: 'var(--leaf)', padding: '0 0 34vh' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--leaf)', borderLeftWidth: '2px' },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--pick) !important' },
+  '.cm-gutters': { backgroundColor: 'transparent', border: 'none', color: 'var(--ink-4)' },
+  '.cm-placeholder': { color: 'var(--ink-4)' },
 });
 
 /** The inline title and properties sit above the first line, inside the scrolling page (a block at the top). */
@@ -230,19 +232,14 @@ function linkCompletions(host: EditorHost) {
     // lately, linked to most, or near this one.
     const noteOptions: Completion[] = rankNotes(typed, notes, host.path, 120).map(({ note: n, match: hit }) => {
       const insert = linkTarget(n.path, host.path);
-      return {
-        label: hit,
-        detail: hit !== n.title ? `→ ${n.title}` : n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '',
-        type: 'nv-note',
-        apply: finish(hit !== n.title ? `${insert}|${hit}` : insert),
-      };
+      return { ...noteOption(n, hit), apply: finish(hit !== n.title ? `${insert}|${hit}` : insert) };
     });
     const fileOptions: Completion[] = files
       .filter((f) => f.kind !== 'note' && (!query || f.rel.toLowerCase().includes(query)))
       .slice(0, 60)
       .map((f) => {
         const name = f.rel.split('/').pop()!;
-        return { label: name, detail: f.rel.includes('/') ? f.rel.slice(0, f.rel.lastIndexOf('/')) : '', type: 'nv-file', apply: finish(linkTarget(f.rel, host.path)) };
+        return { label: name, detail: f.rel.includes('/') ? placeWords(f.rel.slice(0, f.rel.lastIndexOf('/'))) : '', type: 'nv-file', apply: finish(linkTarget(f.rel, host.path)) };
       });
     const options = [...noteOptions, ...fileOptions];
     if (typed && !notes.some((n) => n.title.toLowerCase() === query)) {
@@ -482,7 +479,7 @@ export function newCompartments(): Compartments {
   return { mode: new Compartment(), gutter: new Compartment(), pairs: new Compartment(), spell: new Compartment(), fold: new Compartment(), focus: new Compartment(), editable: new Compartment(), indent: new Compartment(), hist: new Compartment(), vim: new Compartment() };
 }
 
-/** Tab indents with a tab or spaces, this wide (Settings › Editor). */
+/** Tab indents with a tab or spaces, this wide (Settings › Writing). */
 export const indentExtension = (p: Pick<Prefs, 'indentWithTabs' | 'tabSize'>) => [indentUnit.of(p.indentWithTabs ? '\t' : ' '.repeat(p.tabSize)), EditorState.tabSize.of(p.tabSize)];
 
 // Live Preview hides the properties' YAML (unless shown as text): a suggested change to them is drawn as a block instead.
@@ -525,8 +522,8 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     indentOnInput(),
     highlightActiveLine(),
     caretLineAfterTouch,
-    search({ top: true }),
-    autocompletion({ override: [linkCompletions(host), mentionCompletions(() => host.path), calloutCompletions, slashCompletions({ dateFormat: host.dateFormat, timeFormat: host.timeFormat, insertTemplate: host.insertTemplate, linkToNote: host.linkToNote }), /* wave A */ citeCompletions], icons: false, closeOnBlur: true, maxRenderedOptions: 80 }),
+    findExtension(),
+    autocompletion({ override: [linkCompletions(host), mentionCompletions(() => host.path), tagCompletions, calloutCompletions, slashCompletions({ dateFormat: host.dateFormat, timeFormat: host.timeFormat, insertTemplate: host.insertTemplate, linkToNote: host.linkToNote }), /* wave A */ citeCompletions], icons: false, closeOnBlur: true, maxRenderedOptions: 80 }),
     keymap.of([
       // Tab takes the highlighted suggestion first (t136, 9 Nov 2026: it indented instead, leaving the suggestions
       // open), then moves in tables, then indents the list item itself — a plain indent only when none applies.

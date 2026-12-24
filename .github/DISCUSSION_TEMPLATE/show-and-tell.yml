@@ -1,7 +1,7 @@
 body:
   - type: markdown
     attributes:
-      value: "Show us your Home page, a template, a theme, a plugin or how you use Ironleaf. Everything here is public: check your picture for real names, notes and keys before you post it."
+      value: "Show us your desk, a template, a canvas, a plugin or how you use Ironleaf. Everything here is public: check your picture for real names, notes and keys before you post it."
   - type: textarea
     id: show
     attributes:

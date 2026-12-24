@@ -11,9 +11,8 @@ import { isPrivatePath } from '../../../shared/private';
 import { readDate, shortDate } from '../lib/projectLook';
 import { resolveNote } from '../lib/resolve';
 import { useApp } from '../state/store';
-import { Icon } from './Icon';
 import { LinkChip } from './NoteFields';
-import { openPersonByName } from '../state/peek';
+import { openPersonByName } from '../state/openRef';
 import { whereOf } from '../lib/openRules';
 import { hoverProps } from './LinkParts';
 
@@ -34,9 +33,8 @@ function RefList({ title, refs, onOpen, dated }: { title: string; refs: PageRef[
           const when = dated && r.date ? readDate(r.date) : null;
           return (
             <li key={r.path}>
-              <button className="page-links-row" title="Open (Ctrl+click: in a new tab)" {...hoverProps(r.path)} onClick={(e) => onOpen(r.path, e.ctrlKey || e.metaKey)}>
-                <Icon name={dated ? 'calendar' : 'layers'} size={13} />
-                <span className="page-links-name">{r.title}</span>
+              <button className="page-links-row" title="Open (Ctrl+click: beside this)" {...hoverProps(r.path)} onClick={(e) => onOpen(r.path, e.ctrlKey || e.metaKey)}>
+                <span className="page-links-name">{dated ? r.title.replace(/^\d{4}-\d{2}-\d{2}[ _-]*/, '') || r.title : r.title}</span>
                 {when !== null && <span className="page-links-when">{shortDate(when)}</span>}
               </button>
             </li>
@@ -84,12 +82,10 @@ export function PageConnections({ path, onOpen, onOpenLink }: { path: string; on
     const name = me?.title ?? path.split('/').pop()!.replace(/\.md$/i, '');
     return (
       <div className="page-connections">
-        {/* Everything about them (3.1 links): the person's page — promises, projects, timeline and prep — from their note. */}
-        <button type="button" className="page-links-more ln-everything" title="Their people page (Ctrl+click: in a new tab)" onClick={(e) => void openPersonByName(name, whereOf(e))}>
-          <Icon name="person" size={13} /> Everything about {name}
-        </button>
-        <RefList title={`Meetings with ${name}`} refs={person.meetings} onOpen={onOpen} dated />
+        <RefList title="Meetings" refs={person.meetings} onOpen={onOpen} dated />
         <RefList title="Projects" refs={person.projects} onOpen={onOpen} />
+        {/* Promises, projects, timeline and prep, from their note. */}
+        <button type="button" className="d-link ln-everything" onClick={(e) => void openPersonByName(name, whereOf(e))}>Everything about {name}</button>
       </div>
     );
   }

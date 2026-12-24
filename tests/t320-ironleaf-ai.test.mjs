@@ -2,7 +2,7 @@
 // node --test tests/t320-ironleaf-ai.test.mjs — Ironleaf AI in the real renderer (10 Dec 2026), on the made-up vault,
 // with the window's `ironleafai:*` calls answered by the real service (src/main/ironleaf-ai/service.ts) talking to the
 // stand-in cloud (tests/ironleaf-ai-standin.mjs: made-up answers, no AI, no key, nothing paid):
-// - Settings › Account and plan: the full meter in words ("3,100 of 4,000 credits used, resets 3 Jan"), what the rest
+// - Settings › Account and plan: the meter in words ("3,100 of 4,000 credits used, resets 3 Jan"), what the rest
 //   is worth, recent use, Top up and Change plan opening the cloud's pages;
 // - the assistant: the slim meter from 75% only, the Talk button; a warning shown once (not again after a reload);
 // - an error said in plain words, never its code (read aloud with the allowance used: the after-hours words and Top up);
@@ -85,7 +85,7 @@ async function route(channel, args) {
 async function boot(ai) {
   await H.browser.send('Page.addScriptToEvaluateOnNewDocument', { source: ACCOUNT(ai) });
   await H.browser.send('Page.navigate', { url: `${H.origin}/harness.html` });
-  assert.ok(await waitFor(H, `!!document.querySelector('.app')`, 45000), 'the app boots');
+  assert.ok(await waitFor(H, `!!document.querySelector('.d-app')`, 45000), 'the app boots');
   await sleep(2500);
 }
 
@@ -121,16 +121,17 @@ const ev = (js) => H.browser.ev(js);
 const text = () => ev(`document.body.innerText.replace(/\\s+/g, ' ')`);
 
 async function openAccount() {
-  await clickWords(H, 'Ana Whitlock', '.places-foot');
-  await sleep(300);
-  await ev(`document.querySelector('.acct-menu [data-id="account"]')?.click()`);
-  return waitFor(H, `!!document.querySelector('.ila-meter, .ila-plans')`, 15000);
+  await clickWords(H, 'Settings', '.d-contents');
+  await waitFor(H, `!!document.querySelector('.set-list')`, 15000);
+  await clickWords(H, 'Account and plan', '.set-list');
+  return waitFor(H, `!!document.querySelector('[data-setting="Your plan"]')`, 15000);
 }
 
 async function openAssistant() {
-  if (!(await ev(`!!document.querySelector('.chat-modelfoot')`))) await clickWords(H, 'Show the right side');
-  return waitFor(H, `!!document.querySelector('.chat-modelfoot')`, 10000);
+  if (!(await ev(`!!document.querySelector('[data-front] .a-page')`))) for (const type of ['keyDown', 'keyUp']) await H.browser.send('Input.dispatchKeyEvent', { type, key: 'j', code: 'KeyJ', modifiers: 2, windowsVirtualKeyCode: 74 });
+  return waitFor(H, `!!document.querySelector('[data-front] .a-page')`, 10000);
 }
+const TALK = `[data-front] button[aria-label="Talk out loud"]`;
 
 test('a warning at 75%: shown once, with the meter’s words, and not again after a reload', { timeout: 120000, skip }, async () => {
   assert.ok(await waitFor(H, `document.body.innerText.includes('You’ve used 75% of this month’s Ironleaf AI allowance')`, 15000), 'the 75% warning shows');
@@ -141,32 +142,56 @@ test('a warning at 75%: shown once, with the meter’s words, and not again afte
   assert.ok(!(await text()).includes('You’ve used 75%'), 'once: not again after a reload');
 });
 
-test('Settings › Account and plan: the full meter in words, what the rest is worth, Top up and Change plan', { timeout: 120000, skip }, async () => {
+const USAGE = '[data-setting="AI usage"]';
+
+test('Settings › Account and plan: what is left in words, what the rest is worth, Top up and Change plan', { timeout: 120000, skip }, async () => {
   assert.ok(await openAccount(), 'Account and plan opens');
+  assert.ok(await waitFor(H, `!!document.querySelector('${USAGE} .d-meter')`, 15000), 'the meter is there');
   const m = await ev(`(() => {
-    const s = document.querySelector('.ila-meter');
-    return s && { words: s.innerText.replace(/\\s+/g, ' '), meter: s.querySelector('[role="meter"]')?.getAttribute('aria-valuenow'), rows: s.querySelectorAll('.ila-eq tbody tr').length, recent: s.querySelectorAll('.ila-recent li, .ila-recent tr').length };
+    const s = document.querySelector('${USAGE}'), more = s.nextElementSibling;
+    more.open = true;
+    const words = (e) => e.innerText.replace(/\\s+/g, ' ');
+    return { words: words(s), part: Number(s.querySelector('.d-meter i').style.getPropertyValue('--part')), more: words(more), rows: more.querySelectorAll('tbody tr').length, recent: more.querySelectorAll('li').length };
   })()`);
-  assert.ok(m, 'the meter is there');
   assert.match(m.words, /3,100 of 4,000 credits used, resets 3 Jan/);
-  assert.equal(m.meter, '78');
+  assert.equal(Math.round(m.part * 100), 78);
   assert.equal(m.rows, 6, 'six ways to spend the rest');
-  assert.match(m.words, /about 2 credits.*450 questions/);
+  assert.match(m.more, /about 2 credits.*450 questions/);
   assert.ok(m.recent >= 3, 'recent use listed');
-  assert.ok(!/ai_|_used|credits_/.test(m.words), 'no codes');
-  assert.equal(await clickWords(H, 'Top up: 2,000 credits for A$5', '.ila-meter'), 'CLICKED');
-  assert.ok(await waitFor(H, `true`, 500));
-  await sleep(600);
+  assert.ok(!/ai_|_used|credits_/.test(m.words + m.more), 'no codes');
+  assert.equal(await clickWords(H, 'Top up, A$5…', USAGE), 'CLICKED');
+  await sleep(1100);
   assert.match(opened.at(-1) ?? '', /\/standin-checkout\?product=topup$/, 'Top up opens the cloud’s checkout');
-  assert.equal(await clickWords(H, 'Change plan', '.ila-meter'), 'CLICKED');
+  assert.equal(await clickWords(H, 'Change plan…', USAGE), 'CLICKED');
   await sleep(600);
   assert.match(opened.at(-1) ?? '', /\/account\/$/, 'Change plan opens the site’s account page');
+});
+
+test('Account and plan stays inside its page at 1375, 1920 and 3440, nothing cut short', { timeout: 200000, skip }, async () => {
+  for (const s of SIZES) {
+    await H.browser.send('Emulation.setDeviceMetricsOverride', { width: s.w, height: s.h, deviceScaleFactor: 1, mobile: false });
+    await sleep(1000);
+    assert.ok(await openAccount(), `${s.name}: Account and plan`);
+    const fit = await ev(`(() => {
+      const out = [], page = document.querySelector('[data-front] .d-scroll'), edge = page.getBoundingClientRect();
+      if (page.scrollWidth > page.clientWidth + 1) out.push('the page scrolls sideways');
+      document.querySelector('${USAGE}').nextElementSibling.open = true;
+      for (const e of page.querySelectorAll('${USAGE}, ${USAGE} *, .set-more, .set-more *')) {
+        const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+        if (r.width > 2 && (r.right > edge.right + 1 || r.left < edge.left - 1)) out.push(e.className + ' past the page');
+        if (c.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1) out.push('cut short: ' + e.innerText);
+      }
+      return out;
+    })()`);
+    assert.deepEqual(fit, [], `${s.name}: inside, nothing cut short`);
+  }
+  await H.browser.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
 });
 
 test('the assistant: a slim meter from 75% only; the Talk button with a plan', { timeout: 120000, skip }, async () => {
   assert.ok(await openAssistant(), 'the assistant opens');
   assert.ok(await waitFor(H, `document.querySelector('.ila-slim')?.innerText.includes('3,100 of 4,000 credits used')`), 'the slim line at 78%');
-  assert.ok(await ev(`!!document.querySelector('.chat-talk')`), 'Talk with Ironleaf is offered');
+  assert.ok(await ev(`!!document.querySelector('${TALK}')`), 'talking out loud is offered');
   setUsed(2140);
   await svc.refresh({ force: true });
   await boot(true);
@@ -183,11 +208,11 @@ test('an error in plain words: read aloud with the allowance used says so, with 
   await H.browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'o', code: 'KeyO', modifiers: 2, windowsVirtualKeyCode: 79 });
   await H.browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'o', code: 'KeyO', modifiers: 2, windowsVirtualKeyCode: 79 });
   await sleep(1000);
-  await H.browser.send('Input.insertText', { text: 'Harbourline Cart Fix' });
+  await H.browser.send('Input.insertText', { text: 'Receipts spec' });
   await sleep(1200);
   await H.browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await H.browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  assert.ok(await waitFor(H, `!!document.querySelector('.note-view')`, 15000), 'a note opens');
+  assert.ok(await waitFor(H, `!!document.querySelector('[data-front] .n-page')`, 15000), 'a note opens');
   await sleep(1500);
   await ctrlK(H);
   await H.browser.send('Input.insertText', { text: 'Read aloud' });
@@ -202,24 +227,23 @@ test('an error in plain words: read aloud with the allowance used says so, with 
   await esc(H);
 });
 
-test('the meter and the slim line stay inside their cards at 1375, 1920 and 3440, nothing cut short', { timeout: 200000, skip }, async () => {
+test('the slim line stays inside its card at 1375, 1920 and 3440, nothing cut short', { timeout: 200000, skip }, async () => {
   await boot(true);
   for (const s of SIZES) {
     await H.browser.send('Emulation.setDeviceMetricsOverride', { width: s.w, height: s.h, deviceScaleFactor: 1, mobile: false });
     await sleep(1000);
-    assert.ok(await openAccount(), `${s.name}: Account and plan`);
-    await openAssistant();
+    assert.ok(await openAssistant(), `${s.name}: the assistant opens`);
     await sleep(800);
     const fit = await ev(`(() => {
       const out = [];
       const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; };
-      for (const sel of ['.ila-meter', '.ila-slim', '.ila-cols', '.ila-actions']) for (const e of document.querySelectorAll(sel)) {
+      for (const sel of ['.ila-slim']) for (const e of document.querySelectorAll(sel)) {
         if (!vis(e)) continue;
         const p = e.parentElement.getBoundingClientRect(), r = e.getBoundingClientRect();
         if (r.right > p.right + 1 || r.left < p.left - 1) out.push(sel + ' past its card');
         if (e.scrollWidth > e.clientWidth + 1) out.push(sel + ' scrolls sideways');
       }
-      for (const e of document.querySelectorAll('.ila-meter *, .ila-slim *')) {
+      for (const e of document.querySelectorAll('.ila-slim *')) {
         const c = getComputedStyle(e);
         if (c.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1) out.push('cut short: ' + e.className);
       }
@@ -230,22 +254,30 @@ test('the meter and the slim line stay inside their cards at 1375, 1920 and 3440
   await H.browser.send('Emulation.clearDeviceMetricsOverride');
 });
 
-test('without a plan: one quiet note of what the plans add, once per place; no meter', { timeout: 120000, skip }, async () => {
+test('without a plan: Account says what the plans add and shows no meter, and the cloud is never asked', { timeout: 120000, skip }, async () => {
   svc = service(false, mkdtempSync(path.join(work, 'none-')));
   await svc.load();
   const calls = cloud.state.calls.length;
   await boot(false);
-  await openAssistant();
-  assert.ok(await waitFor(H, `!!document.querySelector('.ila-plans[data-place="assistant"]')`, 10000), 'the assistant says it once');
-  assert.match(await ev(`document.querySelector('.ila-plans[data-place="assistant"]').innerText`), /plans add built-in AI and voice/);
-  assert.equal(await ev(`!!document.querySelector('.ila-slim, .chat-talk')`), false, 'no meter, no Talk');
   assert.ok(await openAccount(), 'Account and plan opens');
-  assert.ok(await waitFor(H, `!!document.querySelector('.ila-plans[data-place="account"]')`, 10000), 'Account says what Standard, Plus and Pro add');
-  assert.match(await ev(`document.querySelector('.ila-plans[data-place="account"]').innerText.replace(/\\s+/g, ' ')`), /Standard.*Plus.*Pro/);
-  assert.equal(await ev(`!!document.querySelector('.ila-meter')`), false, 'no meter');
+  assert.ok(await waitFor(H, `!!document.querySelector('[data-setting="Upgrade"]')`, 10000), 'the plans are there to choose');
+  assert.match(await ev(`document.querySelector('[data-setting="Upgrade"]').innerText.replace(/\\s+/g, ' ')`), /Standard.*Plus.*Pro/);
+  assert.equal(await ev(`!!document.querySelector('${USAGE}')`), false, 'no meter');
   assert.equal(cloud.state.calls.length, calls, 'no plan: the cloud is never asked');
+});
+
+test('without a plan: one quiet note in the assistant of what the plans add, once', { timeout: 120000, skip }, async () => {
+  svc = service(false, mkdtempSync(path.join(work, 'never-told-')));
+  await svc.load();
+  await boot(false);
+  await openAssistant();
+  assert.ok(await waitFor(H, `!!document.querySelector('.ila-plans')`, 10000), 'the assistant says it once');
+  assert.match(await ev(`document.querySelector('.ila-plans').innerText`), /plans add built-in AI and voice/);
+  assert.equal(await ev(`!!document.querySelector('.ila-slim, ${TALK}')`), false, 'no meter, no talking out loud');
+  await ev(`void document.querySelector('.ila-plans').scrollIntoView()`);
+  await sleep(500);
   await boot(false);
   await openAssistant();
   await sleep(1500);
-  assert.equal(await ev(`!!document.querySelector('.ila-plans[data-place="assistant"]')`), false, 'never again: no nagging');
+  assert.equal(await ev(`!!document.querySelector('.ila-plans')`), false, 'never again: no nagging');
 });

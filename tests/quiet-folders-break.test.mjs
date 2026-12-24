@@ -28,7 +28,7 @@ before(async () => {
       `export * as fewer from ${JSON.stringify(path.join(root, 'src/shared/fewer-folders.ts'))};`,
       `export * as prefsMod from ${JSON.stringify(path.join(root, 'src/shared/prefs.ts'))};`,
       `export * as vaultSettings from ${JSON.stringify(path.join(root, 'src/shared/vault-settings.ts'))};`,
-      `export * as living from ${JSON.stringify(path.join(root, 'src/shared/living-graph.ts'))};`,
+      ``,
       '',
     ].join('\n'),
   );
@@ -130,7 +130,6 @@ test('nested: a kept-out folder inside one in view hides only itself; the revers
   assert.equal(F.isQuietPath('Work/Archive/Old plan.md', inner), true);
   assert.equal(F.isQuietPath('Work/Notes/Kick-off.md', inner), false, 'the folder in view still shows around it');
   assert.equal(F.isMachineryTop('Work', inner), false, 'its top still shows');
-  assert.deepEqual(F.splitTopFolders(['Work', 'Archive'], inner).shown, ['Work', 'Archive']);
   // The reverse: keeping the parent out keeps everything under it, with no way to except a child.
   const outer = ctxWith(['Work']);
   assert.equal(F.isQuietPath('Work/Archive/Old plan.md', outer), true, 'a child of a kept-out folder is out of view too');
@@ -194,23 +193,6 @@ test('a due task still answers in Tasks, whatever Today leaves out', () => {
   const paths = tasks.view().tasks.map((t) => t.path);
   assert.ok(paths.includes('Archive/Website refresh.md'), 'Tasks still rows the kept-out task: a due task is never lost, only out of Today');
   assert.ok(paths.includes('Work/Notes/Kick-off.md'), 'real work still rows');
-});
-
-test('the graph hides a kept-out note by default, shows it with Show everything, and never loses the open one', () => {
-  const nodes = [
-    { id: 'Archive/Old plan.md', title: 'Old plan', kind: 'note', quiet: true },
-    { id: 'Work/Notes/Kick-off.md', title: 'Kick-off', kind: 'note' },
-  ];
-  const links = [{ source: 'Work/Notes/Kick-off.md', target: 'Archive/Old plan.md' }];
-  const scoped = LG.livingScope(nodes, links, { store: {} });
-  assert.ok(!scoped.nodes.some((n) => n.id === 'Archive/Old plan.md'), 'kept-out points leave the default view');
-  assert.ok(scoped.nodes.some((n) => n.id === 'Work/Notes/Kick-off.md'), 'real work stays');
-  assert.ok(!scoped.links.length, 'no thread to what is not drawn');
-  const all = LG.livingScope(nodes, links, { store: {}, showRest: true });
-  assert.ok(all.nodes.some((n) => n.id === 'Archive/Old plan.md'), 'Show everything brings it back');
-  const centred = LG.livingScope(nodes, links, { store: {}, forceIds: ['Archive/Old plan.md'] });
-  assert.ok(centred.nodes.some((n) => n.id === 'Archive/Old plan.md'), 'the open note still centres, noise never takes the middle');
-  assert.equal(LG.isAlwaysHiddenGraphPath('Private notes/Quiet.md'), true, 'Private notes never draw, asked for or not');
 });
 
 test('the assistant reads a kept-out note by name, but never lists it among all notes', async () => {

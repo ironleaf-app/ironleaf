@@ -85,6 +85,4 @@ test('the wiring: the rescan deletes through confirmedMissing; the window keeps 
   const rescan = app.slice(app.indexOf('async function rescan(v: Vault)'), app.indexOf('const info = (v: Vault)'));
   assert.match(rescan, /await confirmedMissing\(index\.allMeta\(\)\.map\(\(m\) => m\.path\), present, v\.lastSkipped, \(rel\) => v\.isGone\(rel\)\)/);
   assert.equal(/if \(!present\.has\(meta\.path\)\) \{\s*index\.delete/.test(rescan), false, 'no delete for merely unlisted notes');
-  const win = readFileSync(path.join(root, 'src/renderer/src/App.tsx'), 'utf8');
-  assert.match(win, /setWorkspace\(\(w\) => W\.removed\(w, \(p\) => known\.has\(p\) \|\| docs\.hasUnsaved\(p\)\)\)/, 'a tab with unsaved typing is never closed by a listing');
 });

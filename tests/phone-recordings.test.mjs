@@ -84,7 +84,7 @@ test('nothing is handed on while speech can’t be written down here; the words 
   L.files.add(m.audio);
   assert.deepEqual(await L.w.take(), []);
   assert.equal(L.notes.get(m.note), m.text, 'the note is left as it was');
-  assert.match(L.w.view().words, /A meeting recorded on your phone waits to be written up\. Set up speech in Settings › Capture › Voice and meetings \(No transcription connection is set up yet\)\./);
+  assert.match(L.w.view().words, /A meeting recorded on your phone waits to be written up\. Set up speech in Settings › AI › Transcription \(No transcription connection is set up yet\)\./);
   // The plan gains speech (the account's hosted voice, or the person's own connection): now it goes.
   L.plan.ready = true;
   L.plan.route = 'ironleaf';

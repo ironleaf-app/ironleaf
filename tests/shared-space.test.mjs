@@ -53,15 +53,6 @@ test('the summary: dates, open tasks and who owes what', () => {
   assert.equal(S.summariseSpace('Home/Our planning', NOTES, 'nope').counts.open, 6);
 });
 
-test('the phone words: the head, the sections, every cut named', () => {
-  const words = S.sharedTodayWords(S.summariseSpace('Home/Our planning', NOTES, TODAY), TODAY, 'Monday 2 November 2026');
-  assert.ok(words.startsWith('**Shared today** · Our planning\nMonday 2 November 2026'));
-  for (const bit of ['**Dates**', 'Pay the cleaner', 'overdue', '**Open (6)**', 'Milk', '**Who owes what**', 'Sam owes:', 'For everyone:']) assert.ok(words.includes(bit), bit);
-  assert.ok(!words.includes('[[') && !/—|–/.test(words));
-  const many = S.summariseSpace('Home/Our planning', [{ path: 'Home/Our planning/To do.md', title: 'To do', content: Array.from({ length: 20 }, (_, i) => `- [ ] Job ${i + 1}`).join('\n') }], TODAY);
-  assert.ok(S.sharedTodayWords(many, TODAY, 'Monday 2 November 2026').includes('Plus 10 more in the space.'));
-});
-
 test('the main side lists marked folders and reads one home', async () => {
   const vault = mkdtempSync(path.join(tmpdir(), 'nv-space-vault-'));
   try {
@@ -92,23 +83,20 @@ test('the main side lists marked folders and reads one home', async () => {
   }
 });
 
-test('the wiring: IPC, tabs, Places and the two views', () => {
+test('the wiring: IPC, tabs and the two pages', () => {
   const app = readFileSync(path.join(root, 'src/main/app.ts'), 'utf8');
   assert.ok(app.includes("handle('shared-spaces:list'") && app.includes("handle('shared-spaces:home'") && app.includes('new SharedSpacesService'), 'the main side answers');
   const preload = readFileSync(path.join(root, 'src/preload/index.ts'), 'utf8');
   assert.ok(preload.includes('sharedSpaces:') && preload.includes("'shared-spaces:list'") && preload.includes("'shared-spaces:home'"), 'the window reaches it');
   const workspace = readFileSync(path.join(root, 'src/renderer/src/state/workspace.ts'), 'utf8');
   assert.ok(workspace.includes("'shared-spaces'") && workspace.includes("'shared-space'"), 'both tab types exist');
-  const views = readFileSync(path.join(root, 'src/renderer/src/views/Workspace.tsx'), 'utf8');
-  assert.ok(views.includes('<SharedSpacesHome') && views.includes('<SharedSpacePage'), 'both views render');
+  const sheet = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/Team.tsx'), 'utf8');
+  assert.ok(sheet.includes("tab.type === 'shared-spaces') return <Spaces") && sheet.includes("tab.type === 'shared-space') return <Space "), 'both pages draw');
   const actions = readFileSync(path.join(root, 'src/renderer/src/state/actions.ts'), 'utf8');
   assert.ok(actions.includes('openSharedSpaces') && actions.includes('openSharedSpace'), 'both open');
   const commands = readFileSync(path.join(root, 'src/renderer/src/state/commands.ts'), 'utf8');
   assert.ok(commands.includes("id: 'shared-spaces'") && commands.includes('A.openSharedSpaces()'), 'the palette lists them (8 Nov 2026, the quiet More: out of More)');
-  for (const view of ['SharedSpacesHome.tsx', 'SharedSpacePage.tsx']) {
-    const tsx = readFileSync(path.join(root, 'src/renderer/src/views', view), 'utf8');
-    assert.ok(!/—|–/.test(tsx), `${view}: no em dash in its words`);
-    assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(tsx), `${view}: no hard color, the theme's own`);
-  }
+  const pages = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/team/Spaces.tsx'), 'utf8');
+  assert.ok(!/—|–/.test(pages), 'no dash in their words');
   assert.ok(!['shared-space.css', 'shared-spaces.css'].some((f) => { try { readFileSync(path.join(root, 'src/renderer/src/styles', f), 'utf8'); return true; } catch { return false; } }), 'no new stylesheet: the kit\u2019s own rows, cards and tags');
 });

@@ -206,13 +206,6 @@ test('a new note’s words: its type, its fields ready to fill, values given, an
   assert.equal(T.newTypedNoteText(list[0], { title: 'Untitled' }), '');
 });
 
-test('the assistant’s lines name each type’s type, folder and fields', () => {
-  const words = T.typesForAssistant(types(T.hideType(T.emptyConfig(), ctx, 'idea', true)));
-  assert.match(words, /^Person \(type: person\) in People\/; fields: role, organisation, email, phone$/m);
-  assert.match(words, /Meeting \(type: meeting\) in Meetings\/; fields: date, time, people \(a list\), project \(a \[\[link\]\]\)/);
-  assert.doesNotMatch(words, /Idea|type: note|type: project|type: doc/);
-});
-
 test('one broken properties line leaves the rest readable: the note keeps its type and tags', () => {
   const broken = '---\ntype: person\ntags: [friend]\ncontact: [unclosed\n---\n# Sam\n';
   assert.equal(F.propsReadable(broken), false, 'still shown as text to fix');

@@ -22,19 +22,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (store folders, hidden from the tree). Templates, Assets and the rest stay
 // behind Show everything; only the person's docs and dailies join the list.
 test('notes rows keep docs and dailies out of the machinery hiding', () => {
-  const src = read('src/renderer/src/views/NotesPage.tsx');
-  // The rows memo reads the one shared rule (one window, 9 Nov 2026: the one side bar counts by it too, so the
-  // bar and the page never disagree); the rule lets docs and dailies through and hides anything else machinery.
-  // kindCount already names the kinds for counting — this pins the hiding filter itself.
-  const rowsMemo = src.slice(src.indexOf('const rows = useMemo'), src.indexOf('const hiddenCount'));
-  assert.ok(rowsMemo.includes('notesPageKeepsPath'), 'the rows read the shared rule');
   const shared = read('src/shared/notes-list.ts');
   const rule = shared.slice(shared.indexOf('export function notesPageKeepsPath'), shared.indexOf('export function countsOnNotes'));
   assert.ok(rule.includes('isMachineryPath'), 'machinery still hides the rest');
   assert.ok(rule.includes("'doc'") && rule.includes("'daily'"), 'rows keep the doc and daily kinds out of the hiding');
-  // The hidden count agrees (docs and dailies no longer counted as hidden).
-  const hidden = src.slice(src.indexOf('const hiddenCount'), src.indexOf('const recordCount'));
-  assert.ok(hidden.includes('notesPageKeepsPath'), 'hidden count reads the same rule');
 });
 
 test('docs and daily are the person’s kinds, never records', () => {
@@ -65,43 +56,3 @@ async function harness() {
   return H;
 }
 after(async () => { await H?.close().catch(() => {}); H = null; });
-
-const SEL = 'button, a[href], select, input, textarea, [role="button"], [role="tab"], [role="menuitem"], summary';
-async function clickWords(h, words, scope = '') {
-  return h.browser.ev(`(async () => {
-    const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2; };
-    const root = ${scope ? `document.querySelector(${JSON.stringify(scope)})` : 'document'};
-    if (!root) return 'NOROOT';
-    const els = [...root.querySelectorAll(${JSON.stringify(SEL)})].filter(vis);
-    const el = els.find((e) => ((e.innerText || e.getAttribute('aria-label') || e.title || '').replace(/\\s+/g, ' ').includes(${JSON.stringify(words)})));
-    if (!el) return 'NOTFOUND';
-    el.scrollIntoView({ block: 'nearest' });
-    el.click();
-    await new Promise((r) => setTimeout(r, 400));
-    return 'CLICKED';
-  })()`);
-}
-
-test('docs show under Docs without Show everything', { timeout: 300000 }, async () => {
-  const h = await harness();
-  await h.browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1117, deviceScaleFactor: 1, mobile: false });
-  await sleep(500);
-  assert.equal(await clickWords(h, 'Notes', '.sidebar.left, aside'), 'CLICKED', 'Notes opens from the rail');
-  await sleep(1500);
-  // Docs tab carries a count (before: no count, docs hidden).
-  const docsTab = await h.browser.ev(`(() => {
-    const tabs = [...document.querySelectorAll('main button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 10 && r.height > 10; });
-    const docs = tabs.find((e) => e.innerText.replace(/\\s+/g, ' ').startsWith('Docs'));
-    return docs ? docs.innerText.replace(/\\s+/g, ' ') : null;
-  })()`);
-  assert.ok(docsTab && /\d/.test(docsTab), `Docs tab counts the docs (saw ${JSON.stringify(docsTab)})`);
-  assert.equal(await clickWords(h, 'Docs', 'main'), 'CLICKED', 'Docs filter opens');
-  await sleep(1000);
-  const list = await h.browser.ev(`(() => {
-    const rows = [...document.querySelectorAll('main .w2b-row')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 40 && r.height > 10; });
-    const empty = document.querySelector('main')?.innerText.includes('Nothing matches');
-    return { rows: rows.length, empty: !!empty, text: (document.querySelector('main')?.innerText ?? '').replace(/\\s+/g, ' ').slice(0, 150) };
-  })()`);
-  assert.equal(list.empty, false, `Docs lists the docs, not "Nothing matches" (${list.text})`);
-  assert.ok(list.rows >= 1, `at least one doc row shows (saw ${list.rows})`);
-});

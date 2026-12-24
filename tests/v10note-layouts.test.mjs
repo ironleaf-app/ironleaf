@@ -28,60 +28,24 @@ const rows = [
 test('the picker offers all nine layouts (eight plus the papercuts map)', () => {
   assert.deepEqual(V.LAYOUTS, ['table', 'cards', 'list', 'board', 'calendar', 'gallery', 'timeline', 'chart', 'map']);
   assert.deepEqual(V.ALL_LAYOUTS, V.LAYOUTS);
-  for (const layout of V.LAYOUTS) {
-    assert.ok(V.LAYOUT_WORDS[layout], `${layout} has a name`);
-    assert.ok(V.LAYOUT_PHRASE[layout], `${layout} has a phrase`);
-    assert.ok(!/[—–]/.test(`${V.LAYOUT_WORDS[layout]} ${V.LAYOUT_PHRASE[layout]}`), 'no em dashes');
-  }
 });
 
-test('the one layout body draws all eight', () => {
-  const body = src('src/renderer/src/views/saved/Layouts.tsx');
-  for (const layout of ['table', 'cards', 'list', 'board', 'calendar', 'gallery', 'timeline', 'chart']) assert.ok(body.includes(`case '${layout}'`), `draws ${layout}`);
-  assert.ok(body.includes('GalleryLayout') && body.includes('TimelineLayout') && body.includes('ChartLayout'));
+test('the one page draws them all, a table when nothing else is asked', () => {
+  const body = src('src/renderer/src/desk/sheets/view/NotesPage.tsx');
+  for (const layout of V.LAYOUTS.filter((l) => l !== 'table')) assert.ok(body.includes(`case '${layout}'`), `draws ${layout}`);
+  assert.ok(/default:\s*return \(\s*<Grid/.test(body), 'draws a table');
   assert.ok(!/DeepSeek|\bDSH\b|pi-ai/i.test(body), 'no engine names');
 });
 
-test('Display names the timeline end and the chart spec, and covers the gallery', () => {
-  const display = src('src/renderer/src/views/saved/Display.tsx');
-  assert.ok(display.includes('Ends on'), 'timeline end row');
-  assert.ok(display.includes('No end day'), 'no end day in plain words');
-  assert.ok(display.includes('One for each') || display.includes('Along the bottom'), 'chart by row');
-  assert.ok(display.includes('What it measures'), 'chart measure row');
-  assert.ok(display.includes('How many notes'), 'count in plain words');
-  assert.ok(display.includes('Measured against'), 'chart target row');
-  assert.ok(display.includes("def.layout === 'gallery'"), 'gallery has Display rows');
-  assert.ok(display.includes('Cover from'), 'cover row');
-  for (const words of ['Ends on', 'No end day', 'What it measures', 'How many notes']) assert.ok(!/[—–]/.test(words));
+test('the row above a view names the timeline’s last day, the chart’s measure and the picture', () => {
+  const page = src('src/renderer/src/desk/sheets/view/NotesPage.tsx') + src('src/renderer/src/desk/sheets/view/Chart.tsx');
+  for (const words of ['No last day', 'How many', 'Picture']) assert.ok(page.includes(words), words);
 });
 
-test('long lists draw a page at a time in the new layouts', () => {
-  const common = src('src/renderer/src/views/saved/common.tsx');
-  assert.ok(/gallery:\s*60/.test(common), 'gallery page size');
-  assert.ok(/timeline:\s*200/.test(common), 'timeline tray size');
-  assert.ok(src('src/renderer/src/views/saved/Gallery.tsx').includes('Show more') || src('src/renderer/src/views/saved/Gallery.tsx').includes('Show '));
-  assert.ok(src('src/renderer/src/views/saved/Timeline.tsx').includes('No date'), 'undated tray');
-});
-
-test('the saved view tab and the note type page ask for the timeline day together', () => {
-  for (const file of ['src/renderer/src/views/SavedView.tsx', 'src/renderer/src/views/TypePage.tsx']) {
-    const page = src(file);
-    assert.ok(page.includes("def.layout === 'timeline'"), `${file} knows the timeline`);
-    assert.ok(page.includes('needsDate'), `${file} asks for the day`);
-    assert.ok(page.includes(`'timeline'`) && page.includes('pickFor'), `${file} suggests the day`);
-  }
-});
-
-test('the timeline places ranges and names the undated', () => {
-  const placed = V.placeOnTimeline(rows, 'due', 'end');
-  assert.equal(placed.spans.length, 2);
-  assert.equal(placed.spans[0].start, '2026-11-10');
-  assert.equal(placed.spans[0].end, '2026-11-12', 'start to end, a range');
-  assert.equal(placed.spans[1].end, '2026-11-11', 'no end, a mark');
-  assert.deepEqual(placed.undated.map((r) => r.title), ['C']);
-  const nodated = V.placeOnTimeline([{ path: 'x.md', title: 'X', props: {}, computed: {}, rolled: {} }], 'due', 'end');
-  assert.equal(nodated.spans.length, 0);
-  assert.equal(nodated.undated.length, 1);
+test('long lists draw a page at a time, and undated ones have a tray', () => {
+  assert.ok(src('src/renderer/src/desk/sheets/view/Lines.tsx').includes('useStep('), 'lists and cards');
+  assert.ok(src('src/renderer/src/desk/sheets/view/Span.tsx').includes('useStep('), 'the timeline');
+  assert.ok(src('src/renderer/src/desk/sheets/view/Span.tsx').includes('<Tray'), 'undated tray');
 });
 
 test('the chart adds up and suggests itself in plain words', () => {

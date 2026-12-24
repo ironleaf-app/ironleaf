@@ -9,7 +9,9 @@ const PAIRS = ['**', '__', '~~', '==', '[[', ']]'];
 /** A coloured highlight's tags (src/renderer/src/lib/highlights.ts): <mark class="nv-green"> and </mark> go too. */
 const MARK_TAG = /^(?:<mark(?: class="nv-[a-z]+")?>|<\/mark>)/;
 
-export function plainLine(raw: string, rawRanges: [number, number][]): { text: string; ranges: [number, number][] } {
+export function plainLine(line: string, rawRanges: [number, number][]): { text: string; ranges: [number, number][] } {
+  // The id a link to this very line uses ("… adding it. ^bk-a1b2") is not something the line says.
+  const raw = line.replace(/\s\^[\w-]+\s*$/, '');
   const lead = /^(?:\s*(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?|\s*>\s?|#{1,6}\s+|\s*`{3,}[\w-]*\s?)/.exec(raw)?.[0].length ?? 0;
   // where[i]: the place in the new text of the old text's character i (and of its end, at raw.length).
   const where = new Array<number>(raw.length + 1);
@@ -107,6 +109,16 @@ export function plainLine(raw: string, rawRanges: [number, number][]): { text: s
       for (let k = i; k < end; k++) where[k] = out.length;
       i = end;
       continue;
+    }
+    // A link under another name ([[Winter blend recipe|the blend]]) reads as that name.
+    if (two === '[[') {
+      const shut = raw.indexOf(']]', i + 2);
+      const bar = raw.indexOf('|', i + 2);
+      if (shut > 0 && bar > 0 && bar < shut) {
+        for (let k = i; k <= bar; k++) where[k] = out.length;
+        i = bar + 1;
+        continue;
+      }
     }
     const before = raw[i - 1] ?? ' ';
     const after = raw[i + 1] ?? ' ';

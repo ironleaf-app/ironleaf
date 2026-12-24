@@ -230,14 +230,6 @@ test('thousands of notes stay quick', () => {
   assert.ok(ms < 400, `took ${ms.toFixed(0)} ms`);
 });
 
-test('a renamed or moved folder: views over it (or a folder inside it) follow; others are left alone', () => {
-  const view = (value) => V.defaultView({ kind: 'folder', value });
-  assert.deepEqual(V.followFolder(view('Bakery'), 'Bakery', 'Clients/Bakery').source, { kind: 'folder', value: 'Clients/Bakery' });
-  assert.deepEqual(V.followFolder(view('Bakery/Ideas'), 'Bakery', 'Shop').source, { kind: 'folder', value: 'Shop/Ideas' });
-  assert.equal(V.followFolder(view('Bakery Two'), 'Bakery', 'Shop'), null, 'a folder with a longer name is not inside it');
-  assert.equal(V.followFolder(V.defaultView({ kind: 'tag', value: 'bakery' }), 'Bakery', 'Shop'), null);
-});
-
 test('cards and list: read and written like the rest, a cover suggested from a picture property, groups when asked (21 Oct 2026)', () => {
   const { def } = V.readView(JSON.stringify({ layout: 'cards', columns: ['owner'], cover: 'cover', sectionBy: { prop: 'status', dir: 'desc' } }));
   assert.equal(def.layout, 'cards');
@@ -246,7 +238,6 @@ test('cards and list: read and written like the rest, a cover suggested from a p
   assert.deepEqual(V.readView(V.writeView(def)).def, def);
   assert.equal(V.readView(JSON.stringify({ layout: 'list' })).def.layout, 'list');
   assert.ok(V.usesColumns('cards') && V.usesColumns('list') && V.usesColumns('table') && !V.usesColumns('board'));
-  assert.equal(V.LAYOUT_PHRASE.cards, 'cards');
 
   const pics = [note('Trips/Hobart.md', { cover: 'Pictures/Hobart.jpg', nights: 3 }), note('Trips/Broome.md', { cover: 'sea', nights: 5 })];
   const s = V.suggestDisplay(V.runView(V.defaultView(), pics));
@@ -297,13 +288,6 @@ test('summaries under a column: counts for any column, sums for numbers, first a
 });
 
 test('a property matching a view’s own key keeps its own column beside the built-in (O3)', () => {
-  assert.equal(V.isReservedViewKey('file.tags'), true);
-  assert.equal(V.isReservedViewKey('formula.Total'), true);
-  assert.equal(V.isReservedViewKey('rollup.Count'), true);
-  assert.equal(V.isReservedViewKey('Status'), false);
-  assert.equal(V.isReservedViewKey('File.Title'), false, 'case-sensitive: only the exact key is reserved');
-  assert.equal(V.safeViewPropKey('file.tags'), 'file.tags (property)');
-  assert.equal(V.safeViewPropKey('Status'), 'Status');
   const row = { path: 'DB/Row.md', title: 'Row', folder: 'DB', mtime: 0, tags: ['real'], props: { 'file.tags (property)': 'imported words' } };
   assert.deepEqual(V.valueOf(row, 'file.tags'), ['real'], 'the built-in still reads');
   assert.equal(V.valueOf(row, 'file.tags (property)'), 'imported words', 'the property keeps its own column');

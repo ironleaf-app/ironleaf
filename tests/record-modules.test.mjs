@@ -552,14 +552,16 @@ test('main side: the gate decides what an agent sees, notices are said once, and
     decide: (who, rel, name) => L.decide(store, who, rel, sens.level(rel), name),
     useGrant: () => false,
     allows: (who, level) => L.allows(store, who, level),
+    refusal: (who, level, name) => (L.allows(store, who, level) ? null : L.refusal(level, name)),
+    keptHere: () => null,
     audit: () => {},
   };
-  const bot = await rm.callTool('finance_bills_due', {}, M.makeGate(sens, 'neuralbot', 'Chat bot'));
+  const bot = await rm.callTool('finance_bills_due', {}, M.makeGate(sens, 'neuralbot', 'Chat bot', 'outside app'));
   assert.match(bot.text, /No bills due/);
   assert.match(bot.text, /1 Money record is marked Personal.*Chat bot isn’t allowed/);
-  const spark = await rm.callTool('finance_bills_due', {}, M.makeGate(sens, 'neuralspark', 'the host app'));
+  const spark = await rm.callTool('finance_bills_due', {}, M.makeGate(sens, 'neuralspark', 'the host app', 'outside app'));
   assert.match(spark.text, /Harbour Internet: \$89\.00 due Mon 26 Oct/);
-  const write = await rm.callTool('finance_bill_add', { name: 'Water' }, M.makeGate(sens, 'neuralbot', 'Chat bot'));
+  const write = await rm.callTool('finance_bill_add', { name: 'Water' }, M.makeGate(sens, 'neuralbot', 'Chat bot', 'outside app'));
   assert.match(write.text, /isn’t allowed Personal/, 'a write the gate refuses is never made');
   assert.equal(await rm.callTool('not_mine', {}, null), null);
   // Switched off: no tools, no notices, no pages' data changes; every note still there exactly as it was.
@@ -853,4 +855,29 @@ test('the bell: a module notice is kept with the reminders’ own, said once acr
   r.stop();
   const again = new M.Reminders(host);
   assert.equal(again.post([item]), 0, 'a restart never says it again');
+});
+
+test('a month’s spending stays in one note, wherever that note was moved to', async () => {
+  const files = {
+    '.neuralvault/areas.json': JSON.stringify({ version: 1, areas: [{ id: 'me', name: 'Me', folder: 'Me' }] }),
+    'Paperwork/November money.md': '---\ntype: spending-month\nmonth: 2026-11\n---\n## Spending\n\n| Date | What | Category | Amount | Account |\n| --- | --- | --- | --- | --- |\n| 2026-11-01 | Bakery | Groceries | 12.00 |  |\n',
+  };
+  const { dir, index } = vault(files);
+  const written = new Map(Object.entries(files));
+  const rm = new M.RecordModules({
+    vault: () => ({ root: dir, any: async (rel) => written.has(rel) }),
+    index,
+    prefs: () => ({ templatesFolder: 'Templates', modules: { finance: { on: true } } }),
+    writeNote: async (rel, text) => { written.set(rel, text); index.set(rel, text, 0, text.length); },
+    importFiles: async () => [],
+    pickFiles: async () => [],
+    movePath: async (from, to) => ({ path: to }),
+    post: () => 0,
+    requireCreate: async () => {},
+    now: () => new Date(2026, 10, 5, 10, 0),
+  });
+  const where = await rm.addSpends([{ date: '2026-11-04', what: 'Butcher', category: 'Groceries', amount: 30 }, { date: '2026-12-02', what: 'Fuel', category: 'Transport', amount: 60 }]);
+  assert.deepEqual(where, ['Paperwork/November money.md', 'Me/Finance/Spending/2026-12.md'], 'November goes where November is kept; a new month starts in the pack’s own folder');
+  assert.match(written.get('Paperwork/November money.md'), /2026-11-01 \| Bakery[\s\S]*2026-11-04 \| Butcher/);
+  assert.equal(written.has('Me/Finance/Spending/2026-11.md'), false);
 });

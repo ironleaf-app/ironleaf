@@ -97,7 +97,7 @@ export interface ConnectView {
   chosen: string;
   /** Microsoft only: the To Do switch and how the last sync went. */
   todo?: { on: boolean; at: number | null; words: string; ok: boolean };
-  /** The person's own app (Settings › Advanced): its client ID, and whether a secret is kept (Google). */
+  /** The person's own app (Settings › Today and calendars): its client ID, and whether a secret is kept (Google). */
   own: { clientId: string; hasSecret: boolean };
   /** A sign-in can outlast this run (the protected store is there). */
   persistent: boolean;
@@ -362,7 +362,7 @@ export class ConnectService {
     return this.views();
   }
 
-  /** The person's own app (Settings › Advanced). '' puts back the built-in one. A change of app signs out. */
+  /** The person's own app (Settings › Today and calendars). '' puts back the built-in one. A change of app signs out. */
   async setOwnClient(provider: Provider, clientId: unknown, clientSecret?: unknown): Promise<ConnectView[]> {
     await this.load();
     const raw = typeof clientId === 'string' ? clientId.trim() : '';

@@ -1,115 +1,134 @@
-# Ironleaf design rules
+# Ironleaf's design system
 
-How Ironleaf should look, feel and read, for everyone who changes its screens: people and coding agents alike
-([AGENTS.md](../AGENTS.md)). The ideas come from three places, written here in our own words for a desktop notes app:
-the design principles of Meta's open-source Astryx design system (MIT), Anthropic's frontend-design guidance
-(Apache-2.0) and the Chrome team's Modern Web Guidance (Apache-2.0). Ironleaf uses none of their code or components.
+One way to draw everything in Ironleaf, for people and coding agents ([AGENTS.md](../AGENTS.md)). If a page needs
+something that isn't here, add it here and to the kit first, then use it. Never style round the system.
 
-The bar: every screen looks considered at 1000 px and at 2560 px, in light and dark, and works from the keyboard
-alone. Calm, dense where the work is dense, never decorated for its own sake.
+The picture: **notes are sheets of paper lying on a desk.** Ink on paper, ruled lines, names in a book's type. No tabs,
+panes, ribbons, banners or tiles. The bar: it looks considered at 1000, 1440 and 2560 px, light and dark, and works
+from the keyboard alone.
 
-See [Workspace and document roadmap](UPLIFT.md) for the product benchmarks, the NeuralSpark design principles that
-carry through to Ironleaf, and the design and agent references behind them.
+Everything lives in `src/renderer/src/desk/`: tokens in `css/tokens.css`, parts in `kit/parts.tsx` with
+`css/kit.css`, one file per page in `sheets/`.
 
-## 1. Principles
+## 1. The frame
 
-1. **Closeness shows what belongs together.** Related things sit close; unrelated groups are set apart by space,
-   not by another box. Reach for a border or a card only when space alone cannot carry the grouping.
-2. **Hierarchy comes from type, not from containers.** One clear title per view, then size, weight and colour
-   contrast. If two things on a screen look equally important, one of them is wrong.
-3. **Colour is for meaning, and it is scarce.** Neutral surfaces and text carry the screen; the accent marks the one
-   action or state that matters there; red, amber and green mean danger, caution and done, nothing else.
-4. **Elevation means layering.** A shadow says "this sits above the page" (a menu, a dialog, a dragged card). Cards at
-   rest on the page are flat or carry the hairline `--e-1`, never a heavy shadow.
-5. **Shape follows role.** Radius grows with the size and importance of the thing: tags `--r-1`, controls `--r-2`,
-   cards `--r-3`, hero panels `--r-4`. Not one radius on everything.
-6. **Compose from frames.** A page is a frame (header, reading column, side column) filled with parts that already
-   exist. Before inventing a layout, find the page that already solves it and use its frame.
-7. **Spend boldness in one place.** One memorable element per screen (a big number, the graph, the note itself);
-   everything around it quiet. Before you finish, take one thing away.
+| Part | What it is |
+|---|---|
+| **Contents** | The left column, like a book's contents page. Where you go. Under 1060 px it folds away and opens over the desk. |
+| **Sheets** | A page is a sheet. A link opens the next sheet beside it; when they no longer fit, the earlier ones fold to a spine you can read. |
+| **Nearby** | Spare desk beside a sheet: what a note is linked to, the row under the pointer in a list, what changed lately. A page never stretches to fill a wide window. |
+| **The line** | One line at the foot to write, find or ask. It says what Enter will do before you press it. |
 
-## 2. Tokens
+On a wide desk the spare room holds something useful, never blank paper. A page on its own sits in the middle. A list
+has the note under the pointer beside it, then what that note is linked to. A pack's page stands two abreast, with what
+changed lately beside it. The Index runs in as many columns as fit.
 
-Use tokens, never raw values. They live in `src/renderer/src/styles.css` (scales) and
-`src/renderer/src/styles/palettes.css` (colour, per palette, light and dark).
+`desk/lay.ts` decides widths. Each kind of sheet has a room (`min`, `ideal`, `max`): under its `min` a sheet folds
+rather than squashing. Inside a sheet use **container queries** (`@container sheet (width >= 900px)`), never media
+queries.
 
-| What | Use | Never |
+## 2. Three voices
+
+| Voice | Token | For |
 |---|---|---|
-| Colour | role tokens: `--bg`, `--bg-soft`, `--bg-raised`, `--bg-hover`, `--border`, `--text`, `--text-strong`, `--text-muted`, `--text-faint`, `--accent-*`, `--focus-ring` | a hex or `rgb()` outside `palettes.css` |
-| Type | `--fs-display` 52, `--fs-page` 38, `--fs-section` 20, `--fs-card` 17, `--fs-reading` 16.5, `--fs-body` 15, `--fs-md` 14, `--fs-small` 13, `--fs-caption` 12, `--fs-xs` 11 | a pixel font size |
-| Spacing | `--space-0…7` (below) | a raw pixel padding, margin or gap |
-| Radius | `--r-1` 4, `--r-2` 6, `--r-3` 8, `--r-4` 10 | a raw radius |
-| Elevation | `--e-1` resting hairline, `--e-2` lifted (menus, popovers), `--e-3` dialog | a hand-made `box-shadow` |
-| Fonts | `--font-ui`, `--font-text` | a font family name in a rule |
+| Names | `--head` Besley | titles, names of things, words you press |
+| Prose | `--prose` Source Serif | anything read as a sentence, and what you write |
+| Facts | `--fact` iA Quattro | dates, counts, places, labels, table heads. `--mono` is for code only |
 
-**The spacing scale** (styles.css): `--space-0` 2, `--space-1` 4, `--space-2` 8, `--space-3` 12, `--space-4` 16,
-`--space-5` 24, `--space-6` 36, `--space-7` 64. Pick by relationship, not by eye: 2 and 4 inside a control, 8 and 12
-between related items, 16 and 24 between groups, 36 and 64 around a page. Many older rules still use off-scale pixels
-(6, 10, 14, 18, 20 px); move each onto the nearest step when you touch it, and look at the result. The UI ratchet
-holds the line.
+Eight sizes, `--f-0` 12 to `--f-7` 38. Body prose is `--f-3`, facts `--f-1`, a page's name `--f-7`, a part's name
+`--f-4`. Hierarchy comes from the voice and the size, not from boxes, bold everywhere, capitals or colour.
 
-## 3. Layout and density
+## 3. Space
 
-- **No dead white space.** A wide window gets a second column or a wider grid, never a stretched row, a narrow
-  centred column with empty bands, or a tiny panel in a corner. Check every change at about 2560 px with the
-  assistant panel open.
-- Reading text stays under about 80 characters a line (`--reading`); tools, tables and boards use the room.
-- Use container queries for parts that live in panes of changing width, not window media queries.
-- Nothing cut off with "...": wrap, give the name its room, or show the whole of it on hover.
-- Sticky headers and footers never cover content; the last row of a scroller can always be reached.
+Eight steps: `--s-0` 2, `--s-1` 4, `--s-2` 8, `--s-3` 12, `--s-4` 18, `--s-5` 28, `--s-6` 44, `--s-7` 72.
 
-## 4. Controls and states
+- **Nothing cramped.** A line of a list is at least `--row` (44 px) tall. Parts stand `--s-6` apart, things inside a
+  part `--s-3` or `--s-4`. When it doesn't fit, show less, not smaller.
+- **Nothing empty for its own sake.** Two columns of a spread (`d-spread`) on a wide sheet, one on a narrow one.
+- Prose stays under about 70 characters a line.
+- **Nothing cut off with dots.** Wrap it. If it must stop somewhere, `max-height: 2lh; overflow: hidden`, and
+  `desk/whole.ts` shows all of it while the pointer is on it.
 
-- Native first: `<dialog>` for modals, `popover` for menus and tooltips, `<details>` for disclosure, real `<button>`
-  and `<a>` for anything clickable. A clickable `div` needs a role, a tab stop and keys, and is a last resort.
-- Every control has a visible focus ring (`--focus-ring`), a hover and a pressed state, and a disabled state that
-  says why when it matters.
-- Hover, focus and selection preserve the control’s dimensions, line wrapping and neighbours’ positions. Reserve room for an edit icon or outline from the start. Use colour, an inset ring or a divider that sits outside the selection fill.
-- Every icon-only button has an accessible name (`aria-label` or `title`).
-- Enter submits only when no text is being composed (`event.isComposing`), so people typing in Chinese, Japanese or
-  Korean are not cut off mid-word.
-- Empty states say what to do next. Errors say what happened and how to fix it, in plain words, without apologising.
+## 4. Colour
 
-## 5. Accessibility floor
+Paper and ink carry the page. Colour is a word with a meaning:
 
-WCAG 2.2 AA: text contrast at least 4.5:1 (3:1 for large text and control edges) in every palette; everything
-reachable and usable from the keyboard in a sensible order; names and roles for assistive technology; motion off or
-reduced under `prefers-reduced-motion`; nothing that relies on colour alone.
+| Token | Means |
+|---|---|
+| `--ink`, `--ink-2`, `--ink-3`, `--ink-4` | said, said quietly, a fact, barely there (never words that matter) |
+| `--leaf`, `--wash` | you can press it; you are here; it is chosen |
+| `--red` | late, wrong, or gone for good |
+| `--amber` | soon, or needs a look |
+| `--pencil` | the assistant wrote it and you haven't kept it yet |
+| `--hi-*` | your own highlighter |
 
-## 6. Motion
+No gradients, glows, tinted panels, coloured pills, or icons in coloured circles. A shadow means "this lies on top":
+sheets `--lift`, slips and menus `--lift-2`, a card on the desk `--lift-0`. Corners are 2, 3 or 4 px.
 
-Motion answers a person's action: opening, expanding, moving, confirming. Short (120–200 ms), eased, and never on
-every card or every hover. Prefer view transitions and `@starting-style` over JavaScript animation.
+## 5. The parts
+
+All from `desk/kit/parts.tsx`. There is one of each.
+
+| Part | Use |
+|---|---|
+| `SheetPage` | every page: `title`, `lede` (one sentence of what matters), `acts` (one main button, two others at most), `tools` (small drawings in the head), `menu` (everything else), `room` `'wide'` for tables and boards, `'narrow'` for settings and words |
+| `Part` | a part of a page: its name over a rule, a count, what can be done to all of it |
+| `Rows`, `Row` | every list. `name`, `say` (prose), `facts` (where, whose), `aside` (when or how much), `tick`, `lead`, `menu`, `onNear` (shows it in Nearby), `acts` (buttons that show under the pointer or the keys; with `always`, all the time, for a list that is there for its buttons) |
+| `useMore` | a long list draws 60 rows and the rest as you reach them |
+| `Btn` | words you press. `main` once a page, `quiet` for most, `danger` and `danger-main` for what can't be undone |
+| `Tool` | a drawing you press; its name is always given |
+| `Pick`, `PickOne` | a choice that opens a menu; one of a few in a row |
+| `Find` | a box that narrows what is below it |
+| `Field`, `.d-box`, `.d-form` | forms |
+| `Tick`, `Switch`, `Meter`, `Key` | done or not; on or off; how far along; a key |
+| `.d-table`, `.d-board`, `.d-week`, `.d-state` | a ruled table; lanes of tickets; seven days; a state in words with a small square |
+| `None`, `Wait` | nothing here yet, with the one thing to do about it as its `main` button; ruled lines while it loads |
+| `Slip` | a question on a slip of paper (the platform's own dialog). Its words go in `.d-slip-in`, and its buttons last, in `.d-slip-acts`: `quiet` Cancel, then the `main` one. A long slip scrolls under them |
+
+## 6. Patterns
+
+- **Say numbers, don't tile them.** "Three late. Two for today." in the `lede`, never a row of boxes with big numbers.
+- **Counts agree.** A count is always what you see when you press it.
+- **One main action.** The rest is in the menu, the row's menu (also on right click and the Menu key), or the line.
+- **Lists show the next thing beside them.** Give rows `onNear` with `setGlance(tab.id, { path, line })`.
+- **Change it where it stands.** Edit a name or a date in place before opening a dialog. A dialog is for a question
+  that has to be answered first.
+- **Undo, don't ask.** Do it and offer Undo. Ask first only when it can't be undone.
+- **Pencil.** Whatever the assistant writes is in `--pencil` and the facts voice (`.d-pencil`) with Keep and Rub out
+  beside it, until it is kept. Then it is ink like any other words.
+- **Tick marks.** `[ ]` is an empty box, `[x]` a ticked one, `[/]` half filled, `[-]` a dash. Any other mark is drawn as
+  itself.
+- **What a note is joined to** is one list at its foot: what is above and below it, what links here, what names it
+  without a link, and what is on the same subject.
+- **Motion** says where something came from: a sheet slides in, a slip lands. `transform` and `opacity` only,
+  `--fast` or `--slow`, and none of it under `prefers-reduced-motion`.
 
 ## 7. Words
 
-Plain Australian English, sentence case, active voice. Name things by what people do, not how the system works. A
-button says exactly what happens ("Save as PowerPoint", not "Submit"), and the result uses the same word ("Saved as
-PowerPoint"). One job per piece of text; no filler, no selling.
+- Plain Australian English, sentence case, short. Say what happens: "Move to Recently deleted", not "Delete item?".
+- Call a thing by its name: a day is "Thursday 24 December", never `2026-12-24`; "2 days late", not "overdue".
+- No full stop on a button. No exclamation marks. No "please", "successfully", "oops".
+- Facts stand apart by space, not by dots, bars or dashes between them.
+- One name for each thing, everywhere: Recently deleted (and the button Delete), Bookmark, Tidy up, Earlier versions,
+  Backup and sync, the contents (the list on the left), Open beside, suppliers. A note opens for Writing, Reading or
+  Source. A task is To do, Doing or Done.
+- A folder inside another reads "Work / Clients". A page never repeats its own name in its lists.
+- An error says what happened and what to do next, in the place it happened.
 
-## 8. Tells of a generated, templated look (avoid unless a brief asks)
+## 8. Keyboard and screen readers
 
-- a tracked-out capitals label above every heading;
-- content chopped into identical rounded cards with the same soft shadow;
-- one word of a heading picked out in another colour or italic;
-- a coloured stripe down the side of cards;
-- numbered markers (01, 02, 03) on things that are not a sequence;
-- meta strings joined with middle dots, arrows appended to button text, gradient washes as decoration;
-- fade-and-slide entrances on every section.
+- Everything works without a mouse. Lists walk with the arrows (`Rows` does it), Escape closes or clears, `/` goes to
+  the page's find box.
+- `Ctrl+K` is the line: write, find or ask, every command, and every setting by its name. Over a chat plain words are
+  asked; `Ctrl+O` still opens what they name.
+- Real elements: `button`, `a`, `label`, `table`, `dialog`. One `h1` a page (`SheetPage` draws it).
+- Focus is always visible, and goes somewhere sensible when what had it goes away.
+- Ink on paper is at least 4.5 to 1; `--ink-4` is for marks, not words.
 
-## 9. How a change is checked
+## 9. Before it counts as done
 
-1. `npm run test:fast`: house rules, layout walks and the UI ratchet (`tests/ui-ratchet.test.mjs`).
-2. Modern Web Guidance for the capability you touched (`npx modern-web-guidance search …`).
-3. Look at it: narrow and wide, light and dark, keyboard only. A picture finds what tests miss.
-
-## Designed documents
-
-The design studio uses the following baseline for reports, proposals, handouts, one-pagers, posters and slides. These rules apply before brand styling.
-
-- Start with the audience, the decision or task, and the date of the evidence. For a report, organise by finding or decision. A repeated update belongs once, under the topic it changes. Preserve qualifications and conflicting accounts. Keep an estimate, an approval and a completed purchase distinct.
-- Assign each page a purpose. A short report can open directly with the finding. Add a cover, chart, timeline or appendix when it answers a reader question. Put units, periods and the source of consequential figures beside them.
-- For portrait reports use A4 and a default 16 mm content inset. Use the shared type and spacing scale. Align labels, values and captions to the same grid. Reserve footer space before fitting the body.
-- Keep headings with evidence, figures with captions, and actions with their owner and due date. Divide long tables between rows and repeat the column headings. Use a labelled continuation when a topic needs another sheet. For running text keep three lines on each side of a paragraph break where possible.
-- Let short report sections share a page. Preserve a separately composed cover or closing page, and use the same reading width, heading hierarchy and running footer across continuation pages. The preview and exported PDF use the same pagination.
-- Review the physical pages at export. Check every edge, footer, continuation and final row. A missing source fact stays unknown. Reduce copy, move an intact block or add a page when the content exceeds the available space.
+1. No raw colours, font names or shadows outside `css/tokens.css`; sizes and space from the scales.
+2. Seen at 1000 light, 1440 light and 2560 dark, with real-looking notes, nothing off the page or cut off.
+3. Used once with the keyboard alone, including the menus.
+4. Empty, loading, many (200 rows) and long names all looked at.
+5. `npm run typecheck` and `npm run test:fast` pass. The counts in `tests/ui-ratchet.json` only go down.

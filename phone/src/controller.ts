@@ -825,7 +825,7 @@ export class Controller {
         err instanceof WrongKey
           ? err.message
           : err instanceof SyncHttpError && (err.code === 'device-limit' || err.code === 'device_limit')
-            ? 'This vault has as many devices as the plan allows. Remove one in Settings › Backups and sync on a PC.'
+            ? 'This vault has as many devices as the plan allows. Remove one in Settings › Backup and sync on a PC.'
             : (err as Error).message;
       this.set({ problem: msg, unlocking: null });
     }

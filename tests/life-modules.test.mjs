@@ -233,7 +233,7 @@ test('an assistant gets only the rows it asked for, only with the Health level; 
     }
     return x;
   });
-  const chat = M.makeGate(h.sensitivity, 'side-chat', 'The side chat');
+  const chat = M.makeGate(h.sensitivity, 'side-chat', 'The side chat', 'cloud');
   // Not allowed Health (the default): refused in words, nothing given.
   await assert.rejects(() => h.modules.call({ gate: chat }, 'health_trend', { measure: 'Weight', days: 7 }), /marked Health and The side chat isn’t allowed Health items/);
   await assert.rejects(() => h.modules.call({ gate: chat }, 'health_trend', { measure: 'unspecified measure' }), /marked Health and The side chat isn’t allowed Health items/);
@@ -259,7 +259,7 @@ test('an assistant gets only the rows it asked for, only with the Health level; 
   assert.ok(trail.some((e) => e.action === 'refused' && e.level === 'health' && e.who === 'side-chat'));
   assert.ok(trail.some((e) => e.action === 'read' && /^Health store: Weight, Sun 18 Oct to Sat 24 Oct$/.test(e.item) && e.detail === '7 entries'));
   // A chat bot (not allowed Health) can't log either.
-  const bot = M.makeGate(h.sensitivity, 'bot:coach', 'Chat bot (coach)');
+  const bot = M.makeGate(h.sensitivity, 'bot:coach', 'Chat bot (coach)', 'outside app');
   await assert.rejects(() => h.modules.call({ gate: bot }, 'health_checkin_log', { values: { Weight: 80 } }), /isn’t allowed Health/);
   // A bot given its own Health row logs a check-in, by its name; an unknown measure is said, not made.
   await h.sensitivity.update((s) => {
@@ -547,7 +547,7 @@ test('family tools go through the agent’s gate at Family-private; the person�
   assert.equal(st.members[0].name, 'Mia');
   assert.equal(st.calendar.events[0].what, 'School concert');
   // The side chat isn't allowed Family-private by default: refused, and the trail says so.
-  const chat = M.makeGate(h.sensitivity, 'side-chat', 'The side chat');
+  const chat = M.makeGate(h.sensitivity, 'side-chat', 'The side chat', 'cloud');
   await assert.rejects(() => h.modules.call({ gate: chat }, 'family_events', { from: '2026-10-26', days: 3 }), /marked Family-private and The side chat isn’t allowed Family-private/);
   await assert.rejects(() => h.modules.call({ gate: chat }, 'family_members', {}), /isn’t allowed Family-private/);
   await assert.rejects(() => h.modules.call({ gate: chat }, 'family_event_add', { date: '2026-10-30', what: 'Party' }), /isn’t allowed Family-private/);

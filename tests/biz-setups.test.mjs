@@ -1,5 +1,5 @@
 // node --test tests/biz-setups.test.mjs — business setups and finding things (setups, 11 Dec 2026,
-// src/shared/biz-setups.ts, src/shared/setups/*.ts, src/shared/find-words.ts): the nine ready-made
+// src/shared/biz-setups.ts, src/shared/setups/*.ts): the nine ready-made
 // starts, each making real notes, records and saved views in a folder the person names, using only
 // the app's own formats. No made-up records by default: templates, views, checklists and Start here
 // only, with one Examples folder when asked. Every note's properties read, every view opens over its
@@ -18,17 +18,16 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(path.join(root, f), 'utf8');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-bizsetups-'));
 let B; // src/shared/biz-setups.ts
-let FW; // src/shared/find-words.ts
 let V; // src/shared/views.ts
 let P; // src/shared/project-file.ts
 let F; // src/shared/frontmatter.ts
 before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const entry = path.join(work, 'entry.ts');
-  writeFileSync(entry, ['shared/biz-setups', 'shared/find-words', 'shared/views', 'shared/project-file', 'shared/frontmatter'].map((m, i) => `export * as m${i} from ${JSON.stringify(path.join(root, 'src', `${m}.ts`))};`).join('\n'));
+  writeFileSync(entry, ['shared/biz-setups', 'shared/views', 'shared/project-file', 'shared/frontmatter'].map((m, i) => `export * as m${i} from ${JSON.stringify(path.join(root, 'src', `${m}.ts`))};`).join('\n'));
   await build({ input: entry, platform: 'node', output: { file: path.join(work, 't.mjs'), format: 'esm' }, logLevel: 'silent' });
   const all = await import(pathToFileURL(path.join(work, 't.mjs')).href);
-  [B, FW, V, P, F] = [all.m0, all.m1, all.m2, all.m3, all.m4];
+  [B, V, P, F] = [all.m0, all.m1, all.m2, all.m3];
 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -36,7 +35,7 @@ const TODAY = '2026-12-11';
 const BAD = /[\\:*?"<>|#^\[\]]/;
 
 test('the thirteen setups, each opening its main file', () => {
-  assert.deepEqual(B.BIZ_SETUP_IDS, [
+  assert.deepEqual(B.BIZ_SETUPS.map((s) => s.id), [
     'accounting',
     'bookkeeper',
     'agency',
@@ -191,117 +190,19 @@ test('the general team holds a valid project, and the clinic holds no patient re
   assert.ok(clinic.some((f) => f.path.includes('Jobs board.view.json')), 'a jobs board');
 });
 
-test('finding things: what people call things finds its command, misspellings too', () => {
-  const ids = (q) => FW.findCommandsByWords(q);
-  assert.ok(ids('kanban').includes('new-view-board'), 'kanban finds the board view');
-  assert.ok(ids('kanban').includes('new-board'), 'kanban finds the boards worker too');
-  assert.ok(ids('kanben').includes('new-view-board'), 'a misspelling still finds it');
-  assert.ok(ids('whiteboard').includes('new-whiteboard'), 'whiteboard is known though its worker lands later');
-  assert.ok(ids('team').some((id) => ['open-team', 'shared-spaces'].includes(id)), 'team finds its doors');
-  assert.ok(ids('invite').includes('open-team'), 'invite finds the team door');
-  assert.ok(ids('start a team').includes('start-team'), 'starting a team finds its door');
-  assert.ok(ids('join a team').includes('join-team'), 'joining finds its door');
-  assert.ok(ids('setup').includes('biz-setup'), 'setup finds the setup picker');
-  assert.ok(ids('starter kit').includes('biz-setup'), 'starter kit finds the setup picker');
-  assert.ok(ids('dashboard').includes('dashboards'), 'dashboard finds dashboards');
-  assert.ok(ids('dashboard').includes('build-dashboard'), 'dashboard finds the builder too');
-  assert.ok(ids('what can it do').includes('abilities'), 'what can it do finds the abilities page');
-  assert.ok(ids('help').includes('abilities'), 'help finds the abilities page');
-  assert.ok(ids('features').includes('abilities'), 'features finds the abilities page');
-  assert.ok(ids('sso').includes('account-sign-in'), 'sso signs in');
-  assert.ok(ids('sign in').includes('account-sign-in'), 'sign in signs in');
-  assert.ok(ids('dashboard').includes('dashboards'), 'dashboard finds dashboards');
-  assert.ok(ids('dashbord').includes('dashboards'), 'a misspelling still finds it');
-  assert.ok(ids('calender').includes('new-view-calendar'), 'calender finds the calendar view');
-  assert.ok(ids('gantt').includes('timeline'), 'gantt finds the timeline');
-  assert.ok(ids('crm').includes('people'), 'crm finds people');
-  assert.ok(ids('clients').includes('people'), 'clients finds people');
-  assert.ok(ids('todo').includes('tasks'), 'todo finds tasks');
-  assert.ok(ids('to do').includes('tasks'), 'to do finds tasks');
-  assert.ok(ids('reminder').includes('plan-my-day'), 'reminder plans the day');
-  assert.ok(ids('meeting').includes('meetings'), 'meeting finds meetings');
-  assert.ok(ids('record').includes('record-meeting'), 'record records');
-  assert.ok(ids('forms').includes('new-view'), 'forms come from a view');
-  assert.ok(ids('invoice').includes('starter-template'), 'invoice starts from a setup');
-  assert.ok(ids('backup').includes('export-everything'), 'backup exports');
-  assert.ok(ids('sync').includes('export-everything'), 'sync backs up');
-  assert.ok(ids('share').some((id) => ['shared-spaces', 'publish'].includes(id)), 'share shares');
-  assert.ok(ids('export').includes('export-pdf'), 'export saves a pdf');
-  assert.ok(ids('pdf').includes('open-pdf'), 'pdf opens the reader');
-  assert.ok(ids('import').includes('import'), 'import imports');
-  assert.deepEqual(ids(''), [], 'empty finds nothing');
-  assert.deepEqual(ids('xyzzy-no-such-thing'), [], 'nonsense finds nothing');
-  // Commands owned by other workers wait quietly: known ids pass, missing ones are skipped.
-  const known = ['new-view-board', 'dashboards', 'tasks'];
-  assert.ok(FW.matchFindCommands('kanban dashboard tasks', known).every((id) => known.includes(id)), 'only known ids');
-  assert.deepEqual(FW.matchFindCommands('whiteboard', known), [], 'a missing worker command skips quietly');
-  assert.deepEqual(FW.matchFindCommands('whiteboard', [...known, 'new-whiteboard']), ['new-whiteboard'], 'and lands when it exists');
-});
-
-test('the palette answers to what people call things, first', () => {
-  const modals = read('src/renderer/src/components/Modals.tsx');
-  assert.ok(modals.includes("from '../../../shared/find-words'"), 'the palette reads the words table');
-  assert.ok(modals.includes('matchFindCommands(q,'), 'typed words resolve to commands');
-  assert.ok(modals.includes('synonymRows'), 'synonym rows join the list');
-  // A table match is never dropped when the command exists, and reads above the letter matches.
-  assert.ok(modals.indexOf('...synonymRows,') < modals.indexOf('...matched.map('), 'table matches read first, in the same list');
-  assert.ok(modals.includes('synonymRows.length > 0'), 'table matches stand above Pages');
-  assert.ok(modals.includes('pagesFirst(q, commandRows.map(label), pageRows.map(label))'), 'an exactly-named page still outranks letter matches');
-  const commands = read('src/renderer/src/state/commands.ts');
-  assert.ok(commands.includes("{ id: 'business-setup', name: 'Set up for a business…'"), 'the palette sets up');
-  assert.ok(commands.includes("{ id: 'biz-setup', name: 'Set up for a business…', aliasOf: 'business-setup'"), 'setup answers by the table’s id too');
-  assert.ok(!commands.includes('what-can-do'), 'no What can it do command any more');
-  const words = read('src/shared/find-words.ts');
-  for (const id of ['new-board', 'new-whiteboard', 'open-team', 'start-team', 'join-team', 'biz-setup', 'dashboards']) {
-    assert.ok(words.includes(`command: '${id}'`), `the table names ${id}`);
-  }
-});
-
 test('help words and the About door open the abilities page, never a second page', () => {
   const ws = read('src/renderer/src/state/workspace.ts');
   assert.ok(!ws.includes('biz-what'), 'no page of its own any more');
-  const frame = read('src/renderer/src/views/Workspace.tsx');
-  assert.ok(!frame.includes('biz-what') && !frame.includes('BizWhat'), 'the frame routes nothing to it');
-  const sync = read('src/renderer/src/state/tabSync.ts');
-  assert.ok(!sync.includes('biz-what'), 'no tab name for it');
-  assert.ok(sync.includes("case 'abilities': return 'What Ironleaf can do'"), 'the tab is still named');
   const actions = read('src/renderer/src/state/actions.ts');
   assert.ok(!actions.includes('openBizWhat'), 'no opener for it');
-  const about = read('src/renderer/src/components/about/AboutPage.tsx');
-  assert.ok(about.includes('Open what Ironleaf can do') && about.includes('openAbilities('), 'Help opens the abilities page');
+  const about = read('src/renderer/src/desk/sheets/settings/About.tsx');
+  assert.ok(about.includes('name="What Ironleaf can do"') && about.includes('openAbilities('), 'Help opens the Index');
   assert.ok(!about.includes('openBizWhat'), 'Help opens nothing else');
   const registry = read('src/shared/abilities.ts');
   assert.ok(!registry.includes('what-can-do') && !registry.includes('biz-what'), 'no leftover marks for it');
-  assert.ok(registry.includes("'biz-setup'"), 'the table’s alias is marked not-a-feature');
 });
 
-test('every door sets up: first run, New, Ctrl+K, Settings and Help', () => {
-  assert.ok(read('src/renderer/src/views/HomeView.tsx').includes('Set up for a business'), 'first run offers it');
-  assert.ok(read('src/renderer/src/state/noteTypes.ts').includes("label: 'Set up for a business…'"), 'the New menu offers it');
-  assert.ok(read('src/renderer/src/components/Settings.tsx').includes('title="Set up for a business"'), 'Settings offers it');
-  assert.ok(read('src/renderer/src/lib/settingsSearch.ts').includes("title: 'Set up for a business'"), 'Settings search finds it');
-  const run = read('src/renderer/src/state/bizSetups.ts');
-  assert.ok(run.includes('window.nv.files.create') && run.includes('planBizSetup'), 'the plan is written, existing files skipped');
-  assert.ok(run.includes('window.nv.files.trash') && run.includes('Undo'), 'one press after Start undoes it');
-  assert.ok(run.includes('includeExamples'), 'the tick box reaches the run');
-  const picker = read('src/renderer/src/components/BizSetupPicker.tsx');
-  assert.ok(picker.includes('What you get'), 'plain words, not file paths');
-  assert.ok(picker.includes('Add examples so I can see how it works'), 'the tick box, off by default');
-  assert.ok(picker.includes('const [examples, setExamples] = useState(false)'), 'examples stay out unless asked');
-  assert.ok(picker.includes('planBizSetup(picked,') && picker.includes(', examples,'), 'the tick box reaches the plan and the run');
-  assert.ok(picker.includes('>Set up<') || picker.includes("'Set up'"), 'one solid button sets up');
-  assert.ok(picker.includes('bz-page') && picker.includes('<PageHead') && picker.includes('<BizSetupArt'), 'full-page studio with shared PageHead and bespoke SVG art');
-  assert.ok(picker.includes('Folders') && picker.includes('Templates') && picker.includes('Board & calendar') && picker.includes('Checklists') && picker.includes('Dashboard'), 'visual preview tabs for every part');
-  assert.ok(picker.includes('Business name') && picker.includes('How many people') && picker.includes('Parts to include'), 'three short shaping questions');
-  assert.ok(picker.includes('Undo setup') && picker.includes('bz-home-hero'), 'designed business home screen with safe Undo');
-  assert.ok(!picker.includes('Will be added') && !picker.includes('Already there, left alone'), 'no file-path preview any more');
-  assert.ok(!picker.includes('files} files'), 'no bare file counts');
-  const css = read('src/renderer/src/styles/biz-setups.css');
-  assert.ok(css.includes('@container bz-page (max-width: 840px)'), 'stacks cleanly on narrow viewports');
-  assert.ok(css.includes('@container bz-page (min-width: 2200px)'), 'expands into 5 columns on 3440px ultrawide');
-  assert.ok(css.includes('.bz-card') && css.includes('var(--space-3)'), 'cards use design spacing tokens');
-});
-
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Notes.tsx').includes('name="Set up for a business"'), 'Settings offers it');
 test('every setup includes templates, a live DashboardV2 canvas, Australian dates, and respects shaping options', () => {
   // splitBizSetupPath keeps .canvas, .view.json, and .md extensions intact.
   assert.deepEqual(B.splitBizSetupPath('Accounts/Views/Practice dashboard.canvas'), {
@@ -319,19 +220,6 @@ test('every setup includes templates, a live DashboardV2 canvas, Australian date
     base: 'Start here',
     ext: '.md',
   });
-
-  // Every setup has templates, a live dashboard .canvas, category and highlights.
-  for (const t of B.BIZ_SETUPS) {
-    assert.ok(B.BIZ_SETUP_CATEGORIES.includes(t.category), `${t.id} belongs to a valid category`);
-    assert.ok(t.highlights.length >= 3, `${t.id} lists highlights`);
-    const plan = B.planBizSetup(t.id, t.folder, TODAY, []);
-    assert.ok(plan.files.some((f) => f.path.includes('/Templates/')), `${t.id} includes note templates`);
-    const dash = plan.files.find((f) => f.path.endsWith('.canvas'));
-    assert.ok(dash, `${t.id} includes a live dashboard .canvas`);
-    const parsedDash = JSON.parse(dash.text);
-    assert.equal(parsedDash.dashboardV2?.version, 1, `${t.id} dashboard uses DashboardV2`);
-    assert.ok(Array.isArray(parsedDash.dashboardV2?.widgets) && parsedDash.dashboardV2.widgets.length >= 5, `${t.id} dashboard has live widgets`);
-  }
 
   // Accounting & Bookkeeper mention Australian dates and advise checking with the ATO.
   for (const id of ['accounting', 'bookkeeper']) {
@@ -354,4 +242,12 @@ test('every setup includes templates, a live DashboardV2 canvas, Australian date
   assert.ok(!shaped.files.some((f) => /checklist/i.test(f.path)), 'checklists toggle omits checklists');
   assert.ok(!shaped.files.some((f) => f.path.endsWith('.canvas')), 'dashboard toggle omits dashboard');
   assert.ok(shaped.files.some((f) => f.path.endsWith('.view.json')), 'boards toggle keeps views');
+});
+
+test('every door sets up: Worth trying, New, Settings and its search', () => {
+  assert.ok(read('src/renderer/src/desk/sheets/today/FirstDays.tsx').includes('openBizSetup()'), 'Worth trying offers it');
+  assert.ok(read('src/renderer/src/lib/settingsSearch.ts').includes("title: 'Set up for a business'"), 'Settings search finds it');
+  const run = read('src/renderer/src/state/bizSetups.ts');
+  assert.ok(run.includes('window.nv.files.create') && run.includes('planBizSetup'), 'the plan is written, existing files skipped');
+  assert.ok(run.includes('window.nv.files.trash') && run.includes('Undo'), 'one press after it undoes it');
 });

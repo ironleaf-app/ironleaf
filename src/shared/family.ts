@@ -10,7 +10,7 @@
 //                                      ## Activities  | Who | What | Day | Time | Where | Until |   (each week)
 //                                      ## Events      | Date | Time | Who | What | Where |          (one day)
 //                                      ## Milestones  | Date | Who | Milestone |
-//   <Family>/Rewards/<Title>.md      a reward tracker: a log note (docs/LAYOUTS.md) with one yes/no a day; reward_for,
+//   <Family>/Rewards/<Title>.md      a reward tracker: a log note (docs/PROJECTS.md) with one yes/no a day; reward_for,
 //                                    streak_label, milestones: [7, 14, 30], rewards: {7: …}, claimed: [7]
 //   <Family>/Assets/<Album>/…        photo albums: protected assets (Family-private; an agent needs the person's OK each
 //                                    time it uses one, src/main/agent-gate.ts)

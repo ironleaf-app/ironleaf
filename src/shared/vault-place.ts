@@ -1,4 +1,4 @@
-// Where the vault is (Settings › Files and links › Where your vault is; src/main/vault-place.ts): what the window is told
+// Where the vault is (Settings › Notes and files › Where your vault is; src/main/vault-place.ts): what the window is told
 // about the folder the notes live in, the places it can move to, and a vault found in a synced folder on a new PC.
 
 /** The services that keep a folder the same on every PC signed in to them. */
@@ -122,7 +122,3 @@ export function isOwnNote(rel: string, templatesFolder: string): boolean {
   return true;
 }
 
-/** A vault nobody used yet: nothing in it but the app's own files (or nothing at all). */
-export function isFreshVault(paths: readonly string[], templatesFolder: string): boolean {
-  return paths.every((p) => !isOwnNote(p, templatesFolder));
-}

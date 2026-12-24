@@ -19,6 +19,12 @@ export interface ParsedWikilink {
   alias?: string;
 }
 
+/** What a link to a part of something says after its name: " › Decisions", or ", page 4" in a PDF. */
+export function partWords(part: string): string {
+  const page = /^page=(\d+)/.exec(part);
+  return page ? `, page ${page[1]}` : ` › ${part.replace(/^\^/, '')}`;
+}
+
 /** Splits the inside of a [[...]] link into target, heading and alias. */
 export function parseWikilink(inner: string): ParsedWikilink {
   let rest = inner;
@@ -260,12 +266,6 @@ export function parseFrontMatter(content: string): Record<string, string | strin
     }
   }
   return data;
-}
-
-export function asList(value: string | string[] | undefined): string[] {
-  if (value === undefined) return [];
-  if (Array.isArray(value)) return value;
-  return value.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
 /** Folded for matching: "café" reads as "cafe", so typing without the mark still finds it (9.2). */

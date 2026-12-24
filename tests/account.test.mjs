@@ -34,7 +34,6 @@ before(async () => {
       `export * as edition from ${src('src/main/edition.ts')};`,
       `export * as policy from ${src('src/main/policy.ts')};`,
       `export * as shared from ${src('src/shared/account.ts')};`,
-      `export * as ent from ${src('src/main/account/entitlements.ts')};`,
     ].join('\n'),
   );
   await build({ input: entry, platform: 'node', external: ['electron'], output: { file: path.join(work, 'a.mjs'), format: 'esm', inlineDynamicImports: true }, logLevel: 'silent' });
@@ -484,24 +483,6 @@ test('contract v1: the licence carries this device’s id; a device the cloud dr
     assert.match(r.svc.view().error, /device limit/);
   } finally {
     await r.close();
-  }
-});
-
-test('Sync availability and the Supporter mark follow the licence in force, offline too, and lapse with it', async () => {
-  const fake = await startCloudFake({ entitlements: ['sync', 'supporter'] });
-  try {
-    const r = await rig({ fake });
-    await r.svc.signIn();
-    const edition = r.edition();
-    assert.equal(M.ent.syncAvailable({ edition }), true);
-    assert.equal(M.ent.supporter({ edition }), true);
-    assert.equal(M.ent.syncAvailable({ edition, now: Date.now() + 40 * DAY }), false, 'lapsed: Community');
-    assert.equal(M.ent.syncAvailable({ edition: M.edition.COMMUNITY }), false);
-    fake.state.down = true;
-    await r.svc.sync({ force: true });
-    assert.ok(M.shared.isSupporter(r.svc.view()), 'offline, the licence still says Supporter');
-  } finally {
-    await fake.close();
   }
 });
 

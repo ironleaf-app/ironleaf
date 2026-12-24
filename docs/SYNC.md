@@ -135,7 +135,7 @@ What is synced: every file in the vault except other dot folders (`.git`, `.tras
 (`*.nvtmp`, `~$*`, `Thumbs.db`…), `.neuralvault/writer.json` (this PC's lock) and anything over 2 GiB. `.neuralvault`
 and `.ironleaf` (the vault's settings and state) travel.
 
-## Settings › Backups and sync › Ironleaf Sync
+## Settings › Backup and sync › Ironleaf Sync
 
 Compact, at the top of the Backups and sync page. Off by default. Turning it on needs the account signed in with
 Sync; then **create** a sync vault (passphrase twice, then the recovery key shown once with Copy and "I've kept it") or
@@ -169,5 +169,5 @@ Removing a member means a new `VK` (they may have kept the old one): the server 
 an admin's Ironleaf makes the next epoch's key, wraps it to verified remaining devices and posts it. New changes are sealed
 with the newest key; the engine opens older ones with the earlier keys (`TeamKeyRing`, newest first). Slots stay keyed
 by the first key so the change log and its compare-and-swap carry on; a former member could only test whether a path
-they guess exists. The change log, blobs and the engine's loop are unchanged. Settings › Teams (`src/main/teams/`)
+they guess exists. The change log, blobs and the engine's loop are unchanged. Settings › Account and plan (`src/main/teams/`)
 makes a team space or connects the open library to one, through this same service.

@@ -10,11 +10,11 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(path.join(root, 'src/renderer/src/views/MindMapView.tsx'), 'utf8');
 
 test('opening the map focuses the note’s own branch; Escape still closes it', () => {
-  assert.match(src, /querySelector<HTMLElement>\('\.mm-node \.mm-label'\)\?\.focus\(/);
-  assert.match(src, /if \(e\.key === 'Escape'\) closeMindMap\(\);/);
-  assert.match(src, /<div ref=\{layer\} className="mm-layer" role="dialog"/);
+  assert.match(src, /querySelector<HTMLElement>\('\[data-line="-1"\]'\)\?\.focus\(/);
+  assert.match(src, /e\.key === 'Escape' && closeMindMap\(\)/);
+  assert.match(src, /role="dialog"/);
 });
 
 test('closing it gives focus back: to where it was, else to the note’s words', () => {
-  assert.match(src, /was && was\.isConnected && was !== document\.body \? was : host\?\.querySelector<HTMLElement>\('\.cm-content'\)/);
+  assert.match(src, /was\?\.isConnected && was !== document\.body \? was : page\.querySelector<HTMLElement>\('\.cm-content'\)/);
 });

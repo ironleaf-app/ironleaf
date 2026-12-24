@@ -1,5 +1,5 @@
 // The size of everything in Ironleaf's window (5.0.0, 19 Oct 2026; as the former host app's src/interface-size.cjs):
-// Settings › Appearance › Interface size, and Ctrl + plus, Ctrl + minus and Ctrl + 0 anywhere in the window, as in a
+// Settings › Look › Interface size, and Ctrl + plus, Ctrl + minus and Ctrl + 0 anywhere in the window, as in a
 // browser. Six sizes, never a slider's 1.05: a size people can name ("125%") and get back to. Kept in the preferences
 // in Ironleaf's data on this PC (prefs.zoom), and put back by the main side as the window opens.
 //

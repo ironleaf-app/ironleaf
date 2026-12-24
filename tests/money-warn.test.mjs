@@ -105,7 +105,7 @@ test('money words: one wording for a bill due, spending over usual and a price u
     title: 'Harbour Internet is due in 3 days',
     detail: '$89.00 on Thu 5 Nov, you pay it by hand',
   });
-  assert.deepEqual(F.billDueWords({ name: 'Credit Card', amount: 1284, next: '2026-10-26', days: -7, overdue: true, autopay: false }, 'AUD', TODAY).title, 'Credit Card is overdue');
+  assert.deepEqual(F.billDueWords({ name: 'Credit Card', amount: 1284, next: '2026-10-26', days: -7, overdue: true, autopay: false }, 'AUD', TODAY).title, 'Credit Card is late');
   assert.match(F.billDueWords({ name: 'Telstra', amount: 189, next: '2026-11-05', days: 3, overdue: false, autopay: true }, 'AUD', TODAY).detail, /\(autopay\)/);
   assert.deepEqual(F.spendOverWords({ category: 'Eating out', spent: 320, usual: 125, months: 3, month: '2026-11' }, 'AUD'), {
     title: 'Eating out is well above usual',
@@ -220,7 +220,7 @@ const briefInput = (over = {}) => ({ now: NOW.getTime(), calendar: null, meeting
 test('the brief warns about money early, each line with its action', () => {
   const b = B.buildBrief(briefInput());
   const titles = b.items.map((i) => i.title);
-  assert.deepEqual(titles, ['Credit Card is overdue', 'Harbour Internet is due in 3 days', 'Eating out is well above usual', 'Streamly went up'], 'overdue first, then due soon, spending, price');
+  assert.deepEqual(titles, ['Credit Card is late', 'Harbour Internet is due in 3 days', 'Eating out is well above usual', 'Streamly went up'], 'late first, then due soon, spending, price');
   const [late, due, spend, price] = b.items;
   assert.equal(late.tone, 'bad');
   assert.equal(late.detail, '$1,284 was due Mon 26 Oct, not paid yet; you pay it by hand');

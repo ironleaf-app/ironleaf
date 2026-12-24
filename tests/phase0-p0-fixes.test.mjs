@@ -31,11 +31,9 @@ before(async () => {
       `export * as CP from ${src('src/shared/client-practice.ts')};`,
       `export * as OCR from ${src('src/main/ocr.ts')};`,
       `export * as SCAN_OCR from ${src('src/main/ocr-scan.ts')};`,
-      `export * as W from ${src('src/renderer/src/state/workspace.ts')};`,
       `export * as H from ${src('src/shared/highlights-index.ts')};`,
       `export * as R from ${src('src/shared/resurface.ts')};`,
       `export * as B from ${src('src/shared/book-highlights.ts')};`,
-      `export * as CAL from ${src('src/renderer/src/views/today/CalendarDayEvents.tsx')};`,
       `export * as RULES from ${src('src/main/rules.ts')};`,
       `export * as S from ${src('src/shared/scan.ts')};`,
       `export * as PF from ${src('src/shared/project-file.ts')};`,
@@ -48,7 +46,7 @@ before(async () => {
     output: { file: path.join(work, 'bundle.mjs'), format: 'esm', codeSplitting: false },
     logLevel: 'silent',
   });
-  ({ C, WA, CP, OCR, SCAN_OCR, W, H, R, B, CAL, RULES, S, PF } = await import(pathToFileURL(path.join(work, 'bundle.mjs')).href));
+  ({ C, WA, CP, OCR, SCAN_OCR, H, R, B, RULES, S, PF } = await import(pathToFileURL(path.join(work, 'bundle.mjs')).href));
 });
 
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -111,8 +109,7 @@ test('Bug A: moving or renaming a note or folder carries its comments sidecar; m
     (ch, fn) => handlers.set(ch, fn),
     {
       root: () => vaultDir,
-      askText: async () => ({ text: '' }),
-      sees: () => true,
+      job: async () => ({ reply: null }),
       offer: () => 0,
     },
   );
@@ -179,21 +176,6 @@ test('Bug B: deadlinesInRange filters client ATO/super deadlines cleanly and UI 
   assert.ok(range.some((d) => d.client === 'Harbour Bakery'), 'monthly BAS deadlines included');
   for (let i = 1; i < range.length; i++) assert.ok(range[i - 1].date <= range[i].date, 'sorted by due date');
   assert.equal(CP.deadlinesInRange(clients, '2028-01-01', '2028-01-31').length, 0);
-
-  // Cohesion wiring across ClientsView, ClientPanel, PersonPage, and WeekCalendar.
-  const clientsView = read('src/renderer/src/views/client/ClientsView.tsx');
-  assert.match(clientsView, /where:\s*A\.whereOf\(e\)/);
-  const clientPanel = read('src/renderer/src/views/client/ClientPanel.tsx');
-  assert.match(clientPanel, /A\.openPath\(m\.path,\s*\{\s*where:\s*A\.whereOf\(e\)\s*\}\)/);
-  assert.match(clientPanel, /A\.openAtLine\(t\.path,\s*t\.line,\s*A\.whereOf\(e\)\)/);
-  assert.match(clientPanel, /label:\s*'Undo'/);
-  assert.match(clientPanel, /openPersonByName\(c\.name,\s*A\.whereOf\(e\)\)/);
-  assert.match(clientPanel, /hoverProps/);
-  const personPage = read('src/renderer/src/views/PersonPage.tsx');
-  assert.match(personPage, /A\.whereOf\(e\)/);
-  const weekCal = read('src/renderer/src/views/meetings/WeekCalendar.tsx');
-  assert.match(weekCal, /deadlinesInRange/);
-  assert.match(weekCal, /useClients/);
 });
 
 // ── Bug C: Linux/macOS Vault-wide OCR ────────────────────────────────────────────────────────────────────────────
@@ -299,54 +281,6 @@ test('Bug C: FallbackOcrEngine falls back to TesseractOcrEngine on non-Windows a
   assert.match(app, /new FallbackOcrEngine\(new WindowsOcrEngine\(\),\s*new TesseractOcrEngine\(scanReader/);
 });
 
-// ── Bug D: Notebook openPassage() in tabless mode ────────────────────────────────────────────────────────────────
-
-test('Bug D: W.open(..., "beside") stays split in tabless mode so Notebook citations never close the Notebook', () => {
-  W.showTabs(false);
-  try {
-    let ws = W.defaultWorkspace();
-    ws = W.open(ws, { type: 'notebook', path: 'notebook:Research' }, 'current');
-    assert.equal(W.groups(ws.root).length, 1);
-
-    // Opening a cited note 'beside' in tabless mode must split into 2 panes and keep Notebook visible.
-    ws = W.open(ws, { type: 'note', path: 'Research/Source A.md' }, 'beside');
-    const twoPanes = W.groups(ws.root);
-    assert.equal(twoPanes.length, 2, 'tabless mode keeps 2 panes when opening beside');
-    assert.ok(twoPanes.some((g) => g.tabs.some((t) => t.type === 'notebook' && t.path === 'notebook:Research')), 'Notebook remains open');
-    assert.ok(twoPanes.some((g) => g.tabs.some((t) => t.type === 'note' && t.path === 'Research/Source A.md')), 'cited note opened beside');
-
-    // Opening a second citation 'beside' while Notebook is active reuses the beside pane (still 2 panes, Notebook intact).
-    const nbGroup = twoPanes.find((g) => g.tabs.some((t) => t.type === 'notebook'));
-    ws = { ...ws, activeGroup: nbGroup.id };
-    ws = W.open(ws, { type: 'note', path: 'Research/Source B.md' }, 'beside');
-    const afterSecond = W.groups(ws.root);
-    assert.equal(afterSecond.length, 2, 'second citation reuses the beside pane instead of splitting to 3');
-    assert.ok(afterSecond.some((g) => g.tabs.some((t) => t.type === 'notebook')), 'Notebook still visible');
-    assert.ok(afterSecond.some((g) => g.tabs.some((t) => t.path === 'Research/Source B.md')), 'second citation shown beside');
-  } finally {
-    W.showTabs(true);
-  }
-
-  const nbSrc = read('src/renderer/src/state/notebook.ts');
-  assert.match(nbSrc, /W\.open\(.*'beside'/);
-});
-
-// ── Bug E: Legacy SharedSpacesHome gated behind host/embedded mode ───────────────────────────────────────────────
-
-test('Bug E: legacy Shared spaces UI, command, and Workspace route are gated behind embedded host mode', () => {
-  const places = read('src/renderer/src/panels/Places.tsx');
-  assert.match(places, /inHost\s*=\s*useApp/);
-  assert.match(places, /\.\.\.\(inHost\s*\?\s*\[\{\s*label:\s*'Shared spaces'/);
-
-  const cmds = read('src/renderer/src/state/commands.ts');
-  const block = cmds.slice(cmds.indexOf("id: 'shared-spaces'"), cmds.indexOf("id: 'shared-spaces'") + 320);
-  assert.match(block, /when:\s*\(\)\s*=>.*'embedded'/);
-
-  const workspace = read('src/renderer/src/views/Workspace.tsx');
-  assert.match(workspace, /isEmbedded\s*\?\s*<SharedSpacesHome/);
-  assert.match(workspace, /isEmbedded\s*\?\s*<SharedSpacePage/);
-});
-
 // ── Bug F.1: Highlights & Resurface exclude fences and ASCII diagrams ────────────────────────────────────────────
 
 test('Bug F.1: Highlights library and Resurface exclude fenced code (backticks, tildes, nested) and ASCII diagrams', () => {
@@ -423,26 +357,6 @@ test('Bug F.2: Kindle parser handles BOM, ZWSP lines, backtick-wrapped titles, s
       ['A Long Wrapped Title', 'Ada Lowe', 1],
     ],
   );
-});
-
-// ── Bug F.3: Today hero "Meetings" count ─────────────────────────────────────────────────────────────────────────
-
-test('Bug F.3: calendarDayCounts counts synced events across providers and deduplicates events with meeting notes', () => {
-  const events = [
-    { id: 'caldav-1', start: '2026-12-23T09:00:00+11:00', end: '2026-12-23T10:00:00+11:00', allDay: false },
-    { id: 'ics-2', start: '2026-12-23T11:00:00+11:00', end: '2026-12-23T11:30:00+11:00', allDay: false },
-    { id: 'outlook-3', start: '2026-12-23T14:00:00+11:00', end: '2026-12-23T15:00:00+11:00', allDay: false },
-    { id: 'google-4', start: '2026-12-23', end: '2026-12-24', allDay: true },
-  ];
-  assert.deepEqual(CAL.calendarDayCounts(events, '2026-12-23', '2026-12-23'), { '2026-12-23': 4 });
-  assert.deepEqual(CAL.calendarDayCounts(events, '2026-12-23', '2026-12-23', new Set(['outlook-3'])), { '2026-12-23': 3 });
-
-  const calEventsSrc = read('src/renderer/src/views/today/CalendarDayEvents.tsx');
-  assert.match(calEventsSrc, /window\.nv\.connect\?\.onChanged/);
-  const todaySrc = read('src/renderer/src/views/TodayView.tsx');
-  assert.match(todaySrc, /useCalendarDays\(selected,\s*selected,\s*notedOnSelected\)/);
-  const appSrc = read('src/main/app.ts');
-  assert.match(appSrc, /const icsChanged = \(\) => \{\s*listKept = null;\s*calendarKept = null;\s*rangeKept\.clear\(\);\s*send\('connect:changed', null\);/);
 });
 
 // ── Bug F.4: Rules add-a-line conflict-checked write with stale index ────────────────────────────────────────────

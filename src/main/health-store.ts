@@ -192,7 +192,7 @@ export class HealthStore {
       const now = await this.read();
       const next = cleanDb(JSON.parse(JSON.stringify(await fn(now))));
       if (!this.key) {
-        if (!this.opts.protector.available()) throw new Error('This PC can’t protect the health store’s key (Windows’ protected store isn’t available), so nothing was saved.');
+        if (!this.opts.protector.available()) throw new Error('This PC can’t protect the health store’s key just now, so nothing was saved. On Linux it needs your keyring unlocked.');
         // A new key only for a new store: never beside records (or a key) already on disk.
         if ((await there(path.join(dir, DB_FILE))) || (await there(path.join(dir, KEY_FILE)))) throw new Error('Your health records are here but couldn’t be opened, so nothing was saved.');
         const key = randomBytes(32);

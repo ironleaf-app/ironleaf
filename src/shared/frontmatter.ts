@@ -178,9 +178,3 @@ export function isMachineProp(key: string): boolean {
   return MACHINE_PROP_KEYS.includes(key.trim().toLowerCase());
 }
 
-/** A note's properties with the app's own keeping left out, in the note's own order. */
-export function visibleProps<T extends Record<string, unknown>>(props: T): T {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(props)) if (!isMachineProp(k)) out[k] = v;
-  return out as T;
-}

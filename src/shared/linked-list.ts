@@ -70,4 +70,16 @@ export function mergeLinked(backlinks: LineContext[], unlinked: LineContext[], r
 }
 
 /** How a row is linked, in plain words. */
-export const reasonWords = (r: LinkedReason): string => (r === 'links' ? 'Links here' : r === 'mentions' ? 'Mentions' : 'Related');
+export const reasonWords = (r: LinkedReason): string => (r === 'links' ? 'Links here' : r === 'mentions' ? 'Names it without a link' : 'Related');
+
+/** What two notes share, said once: the strongest thing, in the words a person would use. */
+export function likeWords(r: Pick<RelatedItem, 'reasons'>): string {
+  const first = r.reasons[0] ?? '';
+  if (!first || first === 'Similar meaning') return 'On the same subject';
+  if (first === 'This note links to it') return 'Linked from here';
+  if (first === 'Links to this note') return 'Links here';
+  if (first === 'You link to each other') return 'Each links to the other';
+  const shared = /^Shares words: (.+)$/.exec(first)?.[1].split(', ');
+  if (!shared) return first;
+  return shared.length === 1 ? `Shares the word ${shared[0]}` : `Shares the words ${shared.slice(0, -1).join(', ')} and ${shared[shared.length - 1]}`;
+}

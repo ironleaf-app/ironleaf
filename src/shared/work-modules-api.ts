@@ -14,4 +14,3 @@ export function workModulesApi(invoke: <T>(channel: string, ...args: unknown[]) 
   };
 }
 
-export type WorkModulesApi = ReturnType<typeof workModulesApi>;

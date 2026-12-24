@@ -21,52 +21,12 @@ before(async () => {
       `export * as L from ${JSON.stringify(path.join(root, 'src/shared/life-modules.ts'))};`,
       `export * as P from ${JSON.stringify(path.join(root, 'src/shared/project-file.ts'))};`,
       `export * as F from ${JSON.stringify(path.join(root, 'src/shared/finance.ts'))};`,
-      `export * as T from ${JSON.stringify(path.join(root, 'src/renderer/src/state/moduleFills.ts'))};`,
     ].join('\n'),
   );
   await build({ input: entry, platform: 'node', output: { file: path.join(work, 'kit.mjs'), format: 'esm' }, logLevel: 'silent' });
   ({ L, P, F, T } = await import(pathToFileURL(path.join(work, 'kit.mjs')).href));
 });
 after(() => rmSync(work, { recursive: true, force: true }));
-
-test('R1+R2: Set up your life groups every module under the person’s own area names, in their order', () => {
-  const renamed = [
-    { id: 'me', name: 'My life', folder: 'Me' },
-    { id: 'home', name: 'Household', folder: 'Home' },
-  ];
-  const groups = L.modulesByArea(L.LIFE_MODULES, renamed, []);
-  // Every module is in exactly one group, under the renamed area where it belongs.
-  assert.deepEqual(groups.flatMap((g) => g.mods.map((m) => m.id)).sort(), L.LIFE_MODULES.map((m) => m.id).sort());
-  assert.equal(groups.find((g) => g.id === 'me')?.name, 'My life');
-  assert.ok(groups.find((g) => g.id === 'me')?.mods.some((m) => m.id === 'finance'));
-  assert.equal(groups[0].id, 'me', 'the person’s area order comes first');
-  // Without a setting, the defaults name the groups; a module’s own area still shows.
-  const plain = L.modulesByArea(L.LIFE_MODULES, null, [{ id: 'me', name: 'Me', folder: 'Me' }]);
-  assert.equal(plain.find((g) => g.id === 'me')?.name, 'Me');
-  assert.ok(plain.find((g) => g.id === 'health'));
-});
-
-test('R1: a tour is unseen, then seen for good, then shown again only when asked', () => {
-  const store = new Map();
-  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  try {
-    assert.equal(T.tourSeen('vehicles'), false);
-    T.setTourSeen('vehicles', true);
-    assert.equal(T.tourSeen('vehicles'), true, 'once done it is never shown again');
-    assert.equal(T.tourSeen('finance'), false, 'each module has its own tour');
-    T.setTourSeen('vehicles', false);
-    assert.equal(T.tourSeen('vehicles'), false, 'Show its tour brings it back');
-  } finally {
-    delete globalThis.localStorage;
-  }
-  assert.equal(T.tourSeen('vehicles'), true, 'with no store to remember it, it stays away rather than nagging');
-});
-
-test('R3: the assistant is told one chart kit, never a second way to chart', () => {
-  const agent = readFileSync(path.join(root, 'src/main/agent.ts'), 'utf8');
-  assert.match(agent, /write a \\`\\`\\`chart block/);
-  assert.doesNotMatch(agent, /A chart in a note is a .*mermaid block/);
-});
 
 test('R4: a project’s folder and the host app’s key stay in step, both ways', () => {
   // The former host app’s workspace folder written into the project file: the key follows it.
@@ -105,12 +65,8 @@ test('R5: Bills’ monthly sum is the one sum, by cycle, with paused and amount-
   assert.equal(F.billsMonthlyTotal([{ monthly: 10 }, { monthly: null }, { monthly: 2.5 }]), 12.5);
 });
 
-test('R6: empty views inside a module lead with how it fills itself', () => {
+test('R6: an empty view inside a pack says how the pack fills itself', () => {
   const view = readFileSync(path.join(root, 'src/renderer/src/views/workspace/RecordView.tsx'), 'utf8');
-  assert.match(view, /ModuleFills/, 'the record views read the module they are inside');
-  assert.match(view, /Fills itself\.<\/b> \{fills\}/);
-  const start = readFileSync(path.join(root, 'src/renderer/src/views/modules/publications/StartPublication.tsx'), 'utf8');
-  assert.match(start, /first && fills/, 'a first publication leads with how editions fill themselves');
-  const empty = readFileSync(path.join(root, 'src/renderer/src/components/EmptyState.tsx'), 'utf8');
-  assert.match(empty, /Fills itself\.<\/b> \{fills\}/, 'a module page’s empty place leads the same way');
+  assert.match(view, /useContext\(ModuleFills\)/, 'the record views read the pack they are inside');
+  assert.match(view, /fills && !hideFills/);
 });

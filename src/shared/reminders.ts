@@ -244,12 +244,6 @@ export function reminderLine(text: string, due: Date | number, repeat?: Repeat |
   return `- [ ] ${text.replace(/\s+/g, ' ').trim()} ${formatMark(due, repeat)}`;
 }
 
-/** A meeting action as a reminder line (10.0 item 19, one tap): "- [ ] Send the quote — Sam ⏰ 2026-11-06 09:00". */
-export function meetingReminderLine(what: string, who: string | undefined, due: Date | number): string {
-  const words = `${String(what ?? '').replace(/⏰\uFE0F?/g, '')}${who?.trim() ? ` — ${String(who).replace(/⏰\uFE0F?/g, '')}` : ''}`;
-  return reminderLine(words, due);
-}
-
 /** A reminder line appended where the assistant puts it (10.0 item 19, the same behaviour from the meeting doors as
  *  the side chat's setReminder in src/main/agent.ts): under the tasks already there with no gap, else after a blank
  *  line; a home that isn't there yet starts headed ("# Reminders"). */
@@ -385,9 +379,6 @@ export function nearReminder(notes: { path: string; content: string }[], what: s
 /** Which reminder a notice or Today line means, kept across changes elsewhere in the note (its words normalised, so
  *  duplicates share one fired key and fire once). */
 export const reminderKey = (path: string, r: { text: string; due: number }) => `${path}\n${normReminderText(r.text)}\n${r.due}`;
-
-/** The same reminder's key at another moment (a snoozed reminder's key, so an Undo can snooze it back; fnv3 F46). */
-export const snoozedKey = (key: string, until: number): string => key.replace(/\n[^\n]*$/, `\n${until}`);
 
 /** The line holding a reminder: where it was, else the nearest line with the same words (lines above it changed;
  *  capitals or punctuation aside, still the same). Twins (the same words twice) tell apart by their moment when given

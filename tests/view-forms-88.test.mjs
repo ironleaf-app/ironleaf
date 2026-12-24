@@ -76,8 +76,4 @@ test('each submission is a new record, and a link opens its view’s form', () =
   assert.match(text, /status: Planned/);
   assert.match(text, /bakery/, 'the view’s tag comes with it');
   assert.equal(F.formRefFor('Views/Bakes.view.json'), '[[Views/Bakes.view.json#form]]');
-  assert.equal(F.splitFormLink('Views/Bakes.view.json#form'), 'Views/Bakes.view.json');
-  assert.equal(F.splitFormLink('views/bakes.view.json#Form'), 'views/bakes.view.json');
-  assert.equal(F.splitFormLink('Views/Bakes.view.json'), null);
-  assert.equal(F.splitFormLink('Bakes#form'), 'Bakes');
 });

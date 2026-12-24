@@ -184,13 +184,15 @@ export function changeWords(c: ChatChanges): string {
     c.made ? `made ${n(c.made, one, many)}` : '',
     c.changed ? `changed ${n(c.changed, one, many)}` : '',
     c.moved ? `moved ${n(c.moved, one, many)}` : '',
-    c.binned ? `moved ${n(c.binned, one, many)} to the Bin` : '',
-    c.binnedFolders?.length ? foldered(c.binnedFolders, 'moved', ' to the Bin') : '',
+    c.binned ? `moved ${n(c.binned, one, many)} to Recently deleted` : '',
+    c.binnedFolders?.length ? foldered(c.binnedFolders, 'moved', ' to Recently deleted') : '',
     c.restoredFolders?.length ? foldered(c.restoredFolders, 'restored', '') : '',
     c.filesMade ? `made ${n(c.filesMade, 'file', 'files')}` : '',
     c.filesChanged ? `changed ${n(c.filesChanged, 'file', 'files')}` : '',
   ].filter(Boolean);
-  return parts.length ? parts.join(', ').replace(/^./, (x) => x.toUpperCase()) : 'Changed the notes';
+  const kept = (c.remembered ?? []).map((w) => w.replace(/\.$/, ''));
+  if (!parts.length) return kept.join('. ') || 'Changed the notes';
+  return [parts.join(', ').replace(/^./, (x) => x.toUpperCase()), ...kept].join('. ');
 }
 
 /**
@@ -207,19 +209,6 @@ export function describeChangedList(changed: { path: string; before: string | nu
   const paths = [...seen.keys()];
   const made = [...seen.values()].filter((b) => b === null).length;
   return changeWords({ turnId: '', made, changed: paths.length - made, moved: 0, paths });
-}
-
-// The renderer's escaping (lib/markdownRender.ts esc), matched so cited titles are found in its links.
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-/** Numbered chips after the answer's links to its sources ([[titles]] the model wrote): the n-th source gets chip n.
- *  Links to anything else are left alone. */
-export function citeAnswer(html: string, titles: string[]): string {
-  const numbers = new Map(titles.map((t, i) => [t.toLowerCase(), i + 1]));
-  return html.replace(/<a\b[^>]*\bdata-href="([^"]*)"[^>]*>.*?<\/a>/g, (link, href: string) => {
-    const found = [...numbers].find(([t]) => esc(t) === String(href).toLowerCase() || t === String(href).toLowerCase());
-    return found ? `${link}<i class="cite">${found[1]}</i>` : link;
-  });
 }
 
 /** What the Ask bar suggests depends on where the person is: a project, a note, projects kept, or none yet. Short
@@ -295,33 +284,4 @@ export function dayStarters(day: DayFacts | null, hasProjects: boolean): string[
   }
   for (const s of suggestQuestions({ hasProjects })) if (out.length < 4 && !out.includes(s)) out.push(s);
   return out.slice(0, 4);
-}
-
-/** A hit's date the short way ("12 Oct"), for palette and source rows. */
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export function shortDate(mtime: number): string {
-  const d = new Date(mtime);
-  return `${d.getDate()} ${MON[d.getMonth()]}`;
-}
-
-// ── Walking the results on the keyboard (5 Nov 2026, v5-vault-speed) ────────────────────────────────
-// One order for the keys, the order drawn top to bottom: commands, then notes, then project files, then
-// pictures and scans. Pure, so the speed test proves the order without the window.
-
-/** One row the arrows can land on: what it is and what opens it (a command's id, a note's path, a file or picture key). */
-export interface SearchNavRow {
-  kind: 'command' | 'note' | 'file' | 'pic';
-  id: string;
-}
-
-/** The rows in the order drawn, so the arrows walk what the person sees. */
-export function flattenSearchNav(commands: readonly { id: string }[], notes: readonly { path: string }[], files: readonly { key: string }[], pics: readonly { key: string }[]): SearchNavRow[] {
-  return [...commands.map((c) => ({ kind: 'command' as const, id: c.id })), ...notes.map((n) => ({ kind: 'note' as const, id: n.path })), ...files.map((f) => ({ kind: 'file' as const, id: f.key })), ...pics.map((p) => ({ kind: 'pic' as const, id: p.key }))];
-}
-
-/** The next row after a step: one at a time, wrapping past either end; no rows is nowhere (-1). */
-export function moveSearchNav(length: number, active: number, delta: 1 | -1): number {
-  if (length <= 0) return -1;
-  if (active < 0) return delta > 0 ? 0 : length - 1;
-  return (active + delta + length) % length;
 }

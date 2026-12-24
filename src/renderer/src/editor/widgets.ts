@@ -3,29 +3,32 @@
 
 import { WidgetType, type EditorView } from '@codemirror/view';
 import katex from 'katex';
+import { fillDrawn, isDrawnFile } from '../lib/drawnFile';
 import { drawErrorHtml, drawMermaid, hydrate } from '../lib/hydrate';
-import { iconSvg, renderInline, renderMarkdown, sectionOf } from '../lib/markdownRender';
+import { iconSvg, renderInline, renderMarkdown, sayCell, sectionOf } from '../lib/markdownRender';
 import { fileUrl, isAudio, isImage, isPdf, isVideo, resolveFile, resolveNote } from '../lib/resolve';
 import { docs } from '../state/docs';
 import { toast } from '../state/store';
 import { stripRepeatHeading } from '../../../shared/notes-list';
 import { isViewPath } from '../../../shared/views';
-import { normalizeTarget } from '../../../shared/markdown';
+import { isBoxDone } from '../../../shared/finished';
+import { normalizeTarget, partWords } from '../../../shared/markdown';
 import { isSyncedPath } from '../../../shared/synced-blocks';
 
 export class CheckboxWidget extends WidgetType {
-  constructor(readonly checked: boolean) {
+  constructor(readonly mark: string) {
     super();
   }
   eq(other: CheckboxWidget) {
-    return other.checked === this.checked;
+    return other.mark === this.mark;
   }
   toDOM() {
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.className = 'cm-nv-checkbox';
-    box.checked = this.checked;
-    box.setAttribute('aria-label', this.checked ? 'Done' : 'Not done');
+    box.checked = isBoxDone(this.mark);
+    box.dataset.mark = this.mark;
+    box.setAttribute('aria-label', this.mark === '/' ? 'Doing' : this.mark === '-' ? 'Called off' : box.checked ? 'Done' : 'Not done');
     return box;
   }
   ignoreEvent() {
@@ -52,14 +55,7 @@ export class MentionWidget extends WidgetType {
     chip.className = `cm-nv-wikilink cm-nv-mention is-${this.kind}`;
     chip.dataset.target = this.target;
     chip.title = this.name;
-    const mark = document.createElement('span');
-    mark.className = 'cm-nv-mention-mark';
-    mark.setAttribute('aria-hidden', 'true');
-    // A person's initial; a project's dot and a meeting's square are drawn by the chip's styles.
-    if (this.kind === 'person') mark.textContent = this.name.trim().charAt(0).toUpperCase() || '?';
-    const words = document.createElement('span');
-    words.textContent = this.name;
-    chip.append(mark, words);
+    chip.textContent = this.name;
     return chip;
   }
   ignoreEvent() {
@@ -91,17 +87,23 @@ export class RuleWidget extends WidgetType {
 }
 
 export class TextWidget extends WidgetType {
-  constructor(readonly text: string, readonly cls: string) {
+  /** `target`: the link these words stand for. */
+  constructor(readonly text: string, readonly cls: string, readonly target = '') {
     super();
   }
   eq(other: TextWidget) {
-    return other.text === this.text && other.cls === this.cls;
+    return other.text === this.text && other.cls === this.cls && other.target === this.target;
   }
   toDOM() {
     const span = document.createElement('span');
     span.className = this.cls;
     span.textContent = this.text;
+    if (this.target) span.dataset.target = this.target;
     return span;
+  }
+  /** Words that stand for a link are pressed like any other link. */
+  ignoreEvent() {
+    return !this.target;
   }
 }
 
@@ -235,8 +237,17 @@ export class EmbedWidget extends WidgetType {
       box.appendChild(media);
       return box;
     }
+    if (file && isDrawnFile(file)) {
+      const link = document.createElement('a');
+      link.className = 'internal-link nv-embed-drawn';
+      link.href = '#';
+      link.dataset.href = this.target;
+      void fillDrawn(link, file).then(() => view.requestMeasure());
+      box.append(link);
+      return box;
+    }
     const path = resolveNote(this.target, this.from);
-    const title = (this.target.split('/').pop() ?? this.target) + (this.heading ? ` › ${this.heading.replace(/^\^/, '')}` : '');
+    const title = (this.target.split('/').pop() ?? this.target) + (this.heading ? partWords(this.heading) : '');
     if (!path) {
       box.innerHTML = `<span class="nv-embed-missing">“${title.replace(/</g, '&lt;')}” isn’t written yet.</span>`;
       return box;
@@ -362,7 +373,7 @@ export class TableWidget extends WidgetType {
     rows.slice(2).forEach((row, r) => {
       html += '<tr>';
       cells(row).forEach((c, col) => {
-        html += `<td data-row="${r + 2}" data-col="${col}"${align[col] ? ` style="text-align:${align[col]}"` : ''}>${renderInline(c, { from: this.from })}</td>`;
+        html += `<td data-row="${r + 2}" data-col="${col}"${align[col] ? ` style="text-align:${align[col]}"` : ''}>${renderInline(sayCell(c), { from: this.from })}</td>`;
       });
       html += '</tr>';
     });

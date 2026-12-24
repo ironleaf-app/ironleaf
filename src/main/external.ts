@@ -3,9 +3,9 @@
 // Windows (src/main/windows-entry.ts). The app gives it what it needs; this module keeps the rules:
 //
 //   - a link that would change the notes always asks first ("Make a note from a link?"), unless the person allowed that
-//     kind of link without asking (Settings › Files and links › Links from other apps; kept in links.json in Ironleaf's
+//     kind of link without asking (Settings › Notes and files › Links that change notes; kept in links.json in Ironleaf's
 //     own data). Opening a note and searching never ask, and never change anything;
-//   - the command is the person's own doing at their own terminal, so it runs at once (and File recovery keeps every
+//   - the command is the person's own doing at their own terminal, so it runs at once (and Earlier versions keeps every
 //     note's earlier version);
 //   - both use the same verbs agents use, as the person, and never reach Private notes.
 

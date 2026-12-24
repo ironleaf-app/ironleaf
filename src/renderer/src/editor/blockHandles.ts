@@ -534,7 +534,7 @@ function stripBlockMarkers(lines: string[], kind: BlockKind): string[] {
     return lines.map((l) => l.replace(/^[ \t]{0,3}#{1,6}[ \t]+/, '').replace(/[ \t]+#+[ \t]*$/, ''));
   }
   if (kind === 'list') {
-    return lines.map((l) => l.replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, ''));
+    return lines.map((l) => l.replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[^\]]\][ \t]+)?/, ''));
   }
   return lines.slice();
 }
@@ -762,7 +762,7 @@ function openBlockActionMenu(view: EditorView, anchorEl: HTMLElement, fromLine: 
   const isH1 = block.kind === 'heading' && /^[ \t]{0,3}#[ \t]+/.test(firstLineText);
   const isH2 = block.kind === 'heading' && /^[ \t]{0,3}##[ \t]+/.test(firstLineText);
   const isH3 = block.kind === 'heading' && /^[ \t]{0,3}###[ \t]+/.test(firstLineText);
-  const isTaskList = block.kind === 'list' && /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[[ xX]\]/.test(firstLineText);
+  const isTaskList = block.kind === 'list' && /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[[^\]]\][ \t]/.test(firstLineText);
   const isNumberedList = block.kind === 'list' && !isTaskList && /^[ \t]*\d+[.)][ \t]+/.test(firstLineText);
   const isBulletList = block.kind === 'list' && !isTaskList && !isNumberedList;
 

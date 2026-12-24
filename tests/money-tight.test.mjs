@@ -129,13 +129,12 @@ test('the brief carries the tight sentence below the dues, with its actions', as
   assert.equal(money.tight.title, 'The next 30 days look tight', 'the brief data carries the sentence');
   const b = B.buildBrief(briefInput(money));
   const titles = b.items.map((i) => i.title);
-  assert.deepEqual(titles, ['Credit Card is overdue', 'Harbour Internet is due in 3 days', 'The next 30 days look tight'], 'below the dues, the only other money line');
+  assert.deepEqual(titles, ['Credit Card is late', 'Harbour Internet is due in 3 days', 'The next 30 days look tight'], 'below the dues, the only other money line');
   const tight = b.items.find((i) => i.kind === 'tight');
   assert.equal(tight.tone, 'warn');
   assert.equal(tight.detail, money.tight.detail);
   assert.deepEqual(tight.actions[0], { kind: 'open', label: 'Open', path: 'Me/Finance/Bills/Credit Card.md' });
   assert.match(tight.actions[1].words, /What can I move\?/);
-  assert.equal(B.kindWords('tight'), 'Money');
   // Not useful quiets the sentence and ranks the kind lower after.
   const hidden = B.markNotUseful(B.NO_PREFS, { ...tight, from: B.fromOf(tight) }, NOW.getTime());
   const again = B.buildBrief(briefInput({ ...money, bills: [] }));

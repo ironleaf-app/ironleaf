@@ -457,7 +457,7 @@ export type BrandAction =
 export interface AssetListing extends BrandSection {
   /** The Assets folder in the library. */
   folder: string;
-  /** Where pasted and dropped files go (Settings › Files and links). */
+  /** Where pasted and dropped files go (Settings › Notes and files). */
   attachments: string;
   index: string;
   assets: AssetEntry[];
@@ -752,7 +752,7 @@ export function usesOf(assets: Set<string>, notes: UseNote[], canvases: UseCanva
 }
 
 /** Whether a library path is in the asset store: the Assets folder, an area of life's own Assets folder ("Family/Assets"),
- *  where pasted files go (Settings › Files and links), or a note's Files folder (files kept with their record). */
+ *  where pasted files go (Settings › Notes and files), or a note's Files folder (files kept with their record). */
 export function storeArea(rel: string, assetsFolder: string, attachments: string, areaAssets: readonly string[] = [], withRecord = false): 'store' | 'attachment' | null {
   if (/\.(md|canvas|nvtmp)$/i.test(rel)) return null;
   const folder = assetsFolder.replace(/^\/+|\/+$/g, '');

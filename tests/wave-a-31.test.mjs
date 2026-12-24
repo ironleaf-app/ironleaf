@@ -123,14 +123,15 @@ test('writing in place: the answer is cleaned and placed over the selection, or 
   const to = note.indexOf('\n', from);
   assert.equal(W.placeAnswer(note, from, to, 'spelling', 'The beds were watered daily.'), 'Intro.\n\nThe beds were watered daily.\n');
   assert.equal(W.placeAnswer('- one', 0, 5, 'continue', '- two'), '- one\n- two');
-  assert.match(W.writeAsk('translate', 'Kia ora', 'French'), /into French/);
+  // The passage itself goes in the fence every job uses (src/main/ai/jobs.ts), not in the instruction.
+  assert.match(W.writeAsk('translate', 'French'), /into French/);
   assert.equal(W.isWriteAction('rewrite'), true);
   assert.equal(W.isWriteAction('delete-everything'), false);
 });
 
 test('writing in place: requests go through the app’s chosen model and land as suggested changes', () => {
   const main = readFileSync(path.join(root, 'src/main/waveA.ts'), 'utf8');
-  assert.match(main, /deps\.askText\(WRITE_SYSTEM/);
+  assert.match(main, /deps\.job\(\{ kind: 'write',[^\n]*needed: true[^\n]*system: WRITE_SYSTEM/, 'through the one door for jobs');
   assert.match(main, /deps\.offer\(r, text, after\)/, 'never written over: offered as suggested changes');
   assert.match(main, /isPrivatePath\(r\)/, 'private notes never go to the model');
 });
@@ -205,15 +206,4 @@ test('citations: [@key] citations, short forms and the bibliography', () => {
   const out = B.bibliography(text, lib);
   assert.deepEqual(out.refs.map((r) => r.key), ['lee2019', 'smith2020']);
   assert.deepEqual(out.missing, ['ghost']);
-  assert.equal(B.bibEntry(lib.get('smith2020')), 'Smith, J. and Lee, K. (2020). Composting at Home. Soil Notes, vol. 4, pp. 10–20. https://doi.org/10.1000/soil.4');
-});
-
-test('wave A is joined into the shared registries in marked blocks', () => {
-  const read = (f) => readFileSync(path.join(root, f), 'utf8');
-  assert.match(read('src/renderer/src/state/commands.ts'), /\/\* wave A \*\/ \.\.\.WAVE_A_COMMANDS/);
-  assert.match(read('src/renderer/src/editor/setup.ts'), /\/\* wave A \*\/ waveAExtensions\(host\.path\)/);
-  assert.match(read('src/main/app.ts'), /\/\* wave A \*\/ registerWaveA\(handle/);
-  assert.match(read('src/preload/index.ts'), /\/\* wave A \*\/\n\s+\/\*\* Comments kept beside notes/);
-  const main = read('src/renderer/src/main.tsx');
-  assert.ok(main.indexOf('premium-31-waveA.css') < main.indexOf("'./styles/kit.css'"), 'kit.css still loads last');
 });

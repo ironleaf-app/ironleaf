@@ -1,5 +1,5 @@
 // Week, month and year notes (3.1, 9 Dec 2026; features list item 9): the same pattern as the day note, a level up.
-// Each period has a folder, a name format and a template (Settings › Home cards › Today, beside the day note). The week
+// Each period has a folder, a name format and a template (Settings › Today and calendars › Today, beside the day note). The week
 // note opens from Today's week strip, the month note from the month calendar, and all three from Commands. Templates get
 // {{week}}, {{month}}, {{year}} and {{days}} (links to the period's day notes) on top of the usual {{date}} and {{title}}.
 // No library and no time zones: local days, weeks from Monday (ISO weeks), as the week strip counts them.
@@ -70,6 +70,17 @@ export function periodStubTitle(name: string): Period | null {
   return null;
 }
 
+/** The days a week's note is for, from its name: "Monday 21 to Sunday 27 December". */
+export function weekSpan(name: string): string {
+  const m = /^(\d{4})-W(\d{1,2})$/.exec(String(name ?? '').trim());
+  if (!m) return '';
+  // The first week of a year is the one with 4 January in it.
+  const first = periodStart('week', new Date(Number(m[1]), 0, 4));
+  const from = new Date(first.getFullYear(), first.getMonth(), first.getDate() + (Number(m[2]) - 1) * 7);
+  const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6);
+  return `Monday ${formatDate(from.getMonth() === to.getMonth() ? 'D' : 'D MMMM', from)} to Sunday ${formatDate('D MMMM', to)}`;
+}
+
 // A period note's friendly first heading ('Week 50, 2026' over '2026-W50'), when its body's first line is one:
 // the page then shows that heading once instead of the stub and the heading. Front matter and fences skipped,
 // as the reader's own stripping does. The line number lets Live hide it too.
@@ -132,10 +143,3 @@ export function starterPeriodNote(period: Period, d: Date, dayNote: (day: Date) 
   return fillPeriodVars(head, period, d, dayNote);
 }
 
-/** A period setting tidied: a folder with forward slashes, a format no longer than 60, a template path. */
-export function cleanPeriodSetting(raw: unknown, fallback: PeriodSetting): PeriodSetting {
-  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  const text = (v: unknown, max: number, fb: string) => (typeof v === 'string' && v.length <= max && !/[\u0000-\u001f]/.test(v) ? v.trim() : fb);
-  const folder = text(r.folder, 200, fallback.folder).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-  return { folder: folder.split('/').some((p) => p === '..') ? fallback.folder : folder, format: text(r.format, 60, fallback.format) || fallback.format, template: text(r.template, 300, fallback.template) };
-}

@@ -39,12 +39,11 @@ test('the key’s keeper is named for each operating system', () => {
 });
 
 test('the Health room and the room starts read the platform’s words, never a fixed “Windows”', () => {
-  const health = read('src/renderer/src/views/modules/health/HealthMore.tsx');
+  const health = read('src/renderer/src/desk/sheets/packs/health/Keeps.tsx');
   assert.doesNotMatch(health, /protected by Windows|Windows’ protected store|a Windows notice/);
   assert.match(health, /keyProtectedWords\(window\.nv\.window\.platform, \{ account: true \}\)/);
-  assert.match(read('src/renderer/src/views/modules/RoomStart.tsx'), /keyWordsFor\(info\.kept, window\.nv\.window\.platform\)/);
-  assert.match(read('src/renderer/src/components/ModulesSettings.tsx'), /keyWordsFor\(m\.kept, window\.nv\.window\.platform\)/);
-  assert.doesNotMatch(read('src/renderer/src/components/BackupSettings.tsx'), /encrypted by Windows/);
+  assert.match(read('src/renderer/src/desk/sheets/settings/Packs.tsx'), /keyWordsFor\(m\.kept, window\.nv\.window\.platform\)/);
+  assert.doesNotMatch(read('src/renderer/src/desk/sheets/settings/Backup.tsx'), /encrypted by Windows/);
 });
 
 // A tiny stand-in for the DOM: enough for landingVerdict's questions.
@@ -62,55 +61,30 @@ const el = (classes = [], parent = null) => {
 const doc = { body: { tag: 'body' }, documentElement: { tag: 'html' } };
 doc.body.ownerDocument = doc;
 
-test('a page takes focus from nothing or the side bar, waits out a closing palette, and leaves a person where they are', () => {
+test('a page takes the keys from nothing or the contents, waits out a closing menu, and leaves a person where they are', () => {
   const page = el(['page-top']);
   const inside = el(['btn'], page);
   page.contains = (n) => { for (let x = n; x; x = x.parent) if (x === page) return true; return false; };
   assert.equal(L.landingVerdict(null, page), 'land');
   assert.equal(L.landingVerdict(doc.body, page), 'land');
-  assert.equal(L.landingVerdict(el(['srow'], el(['aside', 'sidebar'])), page), 'land');
+  // From the contents, from the sheet that was in front, and from where typing waits for a page on its way.
+  assert.equal(L.landingVerdict(el(['d-row'], el(['d-contents'])), page), 'land');
+  assert.equal(L.landingVerdict(el(['d-h1'], el(['d-sheet'])), page), 'land');
+  assert.equal(L.landingVerdict(el(['d-ahead']), page), 'land');
+  assert.equal(L.landingVerdict(el(['d-box'], el(['d-line'])), page), 'stay');
   assert.equal(L.landingVerdict(el(['input'], el(['picker-overlay'])), page), 'wait');
   assert.equal(L.landingVerdict(inside, page), 'stay');
-  assert.equal(L.landingVerdict(el(['tab-item'], el(['tab-strip'])), page), 'stay');
+  assert.equal(L.landingVerdict(el(['d-round'], el(['d-band'])), page), 'stay');
   assert.ok(L.OWN_FOCUS.has('note') && L.OWN_FOCUS.has('canvas'), 'notes and canvases keep their own caret rules');
 });
 
-test('every page in a pane lands focus when it opens; the tab strip is one stop with arrows, Enter and Delete', () => {
-  const ws = read('src/renderer/src/views/Workspace.tsx');
-  assert.match(ws, /<PageTop tab=\{tab\} focused=\{focused\}>/);
-  assert.match(ws, /if \(!focused \|\| !root \|\| OWN_FOCUS\.has\(tab\.type\)\) return;\s+return landFocus\(root\);/);
-  assert.match(ws, /role="tablist"\s+aria-label="Open tabs"/);
-  assert.match(ws, /role="tab"\s+aria-selected=\{isActive\}\s+tabIndex=\{tab\.id === stop \? 0 : -1\}/);
-  assert.match(ws, /e\.key === 'ArrowRight' \? at \+ 1 : e\.key === 'ArrowLeft' \? at - 1/);
-  assert.match(ws, /e\.key === 'Enter' \|\| e\.key === ' '/);
-  assert.match(ws, /e\.key === 'Delete' && !tab\.pinned/);
-  // Ctrl+Tab stays the app's own (state/commands.ts): the strip leaves modified keys alone.
-  assert.match(ws, /e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey\) return;/);
+test('the pages laid out are walked with Ctrl and Tab', () => {
   assert.match(read('src/renderer/src/state/commands.ts'), /hotkey: 'Ctrl\+Tab'/);
 });
 
 test('Escape puts a small form away before it leaves Settings, and the comments panel takes and gives back focus', () => {
-  const settings = read('src/renderer/src/components/Settings.tsx');
-  assert.match(settings, /closest\('form, \[role="group"\]'\)\?\.querySelector<HTMLButtonElement>\('\[data-esc-cancel\]:not\(:disabled\)'\);\s+if \(cancel\) return void cancel\.click\(\);/);
-  const caldav = read('src/renderer/src/components/CalendarLinksSettings.tsx');
-  assert.equal((caldav.match(/data-esc-cancel/g) ?? []).length, 2, 'both CalDAV steps cancel on Escape');
-  assert.match(caldav, /if \(wasAdding\.current && !adding && document\.activeElement === document\.body\) addButton\.current\?\.focus\(\);/);
-  const comments = read('src/renderer/src/components/CommentsPanel.tsx');
-  assert.match(comments, /<h2 ref=\{head\} tabIndex=\{-1\}>Comments<\/h2>/);
-  assert.match(comments, /closeCommentsPanel\(\);\s+editorsOf\(path\)\[0\]\?\.view\(\)\?\.focus\(\);/);
-});
-
-test('focus shows on the boxes and tools the sweep found bare', () => {
-  const css = (f) => read(`src/renderer/src/styles/${f}`);
-  assert.match(css('premium-31-shell.css'), /\.app \.searchbox:focus-within \{ outline: 2px solid var\(--focus\)/);
-  assert.match(css('premium-31-waveB.css'), /\.gl-find:focus-within \{[^}]*outline: 2px solid var\(--focus\)/);
-  assert.match(css('premium-31-waveD.css'), /\.wd-field input:focus-visible,\s*\.wd-field select:focus-visible \{[^}]*var\(--focus\)/);
-  assert.match(css('premium-31-ink.css'), /\.cv-ink-swatch:focus-visible \{ outline: 2px solid var\(--focus\)/);
-  assert.match(css('premium-31-notes.css'), /\.tab-item:focus-visible \{ outline: 2px solid var\(--focus\); outline-offset: -2px; \}/);
-});
-
-test('a narrow note never runs under the scroll bar', () => {
-  const notes = read('src/renderer/src/styles/premium-31-notes.css');
-  assert.match(notes, /\.note-view\.readable \.nv-note-main \.cm-content \{ min-width: 0; \}/);
-  assert.match(notes, /@container nvnote \(max-width: 600px\) \{\s*\.w2b-note \.nv-rail\.is-strip \{ width: 40px;/);
+  const settings = read('src/renderer/src/desk/sheets/Settings.tsx');
+  assert.match(settings, /querySelector<HTMLElement>\('\[data-esc-cancel\]'\);[\s\S]{0,80}cancel\.click\(\);\s+requestAnimationFrame\(/, 'and the button that opened it has the keyboard again');
+  const caldav = read('src/renderer/src/desk/sheets/settings/Calendars.tsx');
+  assert.equal((caldav.match(/data-esc-cancel/g) ?? []).length, 2, 'a server and a link both cancel on Escape');
 });

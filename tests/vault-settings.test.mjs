@@ -50,7 +50,7 @@ test('every preference has one home, and the obvious ones are where a person exp
   for (const k of keys) assert.ok(VS.PREF_HOME[k], `${k} has a home`);
   assert.equal(Object.keys(VS.PREF_HOME).length, keys.length, 'nothing classified that isn’t a preference');
   for (const k of ['attachmentsFolder', 'templatesFolder', 'newNoteFolder', 'excluded', 'linkFormat', 'wikilinks', 'snippets', 'captureFlows']) assert.equal(VS.PREF_HOME[k], 'vault', `${k}: the vault's`);
-  for (const k of ['theme', 'palette', 'accent', 'fontSize', 'textFont', 'hotkeys', 'captureKey', 'spellcheck', 'tabSize']) assert.equal(VS.PREF_HOME[k], 'personal', `${k}: the person's`);
+  for (const k of ['theme', 'fontSize', 'textFont', 'hotkeys', 'captureKey', 'spellcheck', 'tabSize']) assert.equal(VS.PREF_HOME[k], 'personal', `${k}: the person's`);
   for (const k of ['zoom', 'recoveryMinutes', 'meetingMic', 'fileSearch']) assert.equal(VS.PREF_HOME[k], 'pc', `${k}: this PC's`);
   for (const k of ['dailyFolder', 'dailyFormat', 'dailyTemplate']) assert.equal(VS.SETTING_HOME[k], 'vault');
   for (const k of ['model', 'library', 'lastVault', 'projectFolders', 'current']) assert.equal(VS.SETTING_HOME[k], 'pc');
@@ -248,7 +248,7 @@ const oldSettings = (prefs, extra = {}) => JSON.stringify({ lastVault: '', recen
 test('the first start moves this PC’s settings to their homes: nothing lost, a backup kept, the window sees the same', async () => {
   const data = dir('userdata');
   const vault = dir('vault');
-  put(path.join(data, 'settings.json'), oldSettings({ fontSize: 19, palette: 'mint', attachmentsFolder: 'Files', hidden: ['today:brief', 'ribbon:graph'], zoom: 1.25, meetingMic: 'mic-1' }));
+  put(path.join(data, 'settings.json'), oldSettings({ fontSize: 19, theme: 'dark', palette: 'mint', attachmentsFolder: 'Files', hidden: ['today:brief', 'ribbon:graph'], zoom: 1.25, meetingMic: 'mic-1' }));
   const s = new ST.SettingsStore(data);
   s.device = () => 'office-id';
   await s.load();
@@ -256,7 +256,8 @@ test('the first start moves this PC’s settings to their homes: nothing lost, a
   assert.ok(existsSync(path.join(data, 'settings.before-shared.json')), 'the settings as they were, kept');
   const personal = VS.docValues(VS.readDoc(readFileSync(path.join(data, 'personal.json'), 'utf8')));
   assert.equal(personal.fontSize, 19);
-  assert.equal(personal.palette, 'mint');
+  assert.equal(personal.theme, 'dark');
+  assert.equal(personal.palette, undefined, 'a choice this version has no use for is left where it was');
   assert.deepEqual(personal.hidden, ['ribbon:graph']);
   assert.equal(personal.zoom, undefined, 'the window’s size stays this PC’s');
   assert.equal(personal.attachmentsFolder, undefined);

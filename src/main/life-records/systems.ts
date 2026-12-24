@@ -33,6 +33,7 @@ import {
 } from '../../shared/systems';
 import { loginsCellOf, loginsOfCell, PATTERN_WORDS, patternForName, readSystemsTable, renderSystemsTable, rowPathIn, splitRowPath, type SystemsTableKind } from '../../shared/system-tables';
 import { setNoteProp } from '../../shared/views';
+import type { Gate } from '../agent-gate';
 import type { VaultIndex } from '../indexer';
 import type { WorkModules, WorkNotice, WorkPart } from '../work-modules';
 import { itemWords, namedIn, remindDaysOption, type PersonalPart } from '../personal/common';
@@ -136,11 +137,14 @@ export function makeSystems(w: WorkModules): PersonalPart {
     }
     return { docs, rels, clash };
   };
-  const model = async (index: VaultIndex = w.d.index, gate: { allowsLevel(level: string): boolean } | null = null): Promise<SystemsModel> => {
+  /** The lists come off the disk, so their rows are asked for as a note would be: the Systems level, and the list's own
+   *  place (a folder kept to models on this computer). */
+  const rowsOpen = (gate: Pick<Gate, 'allowsLevel' | 'sees'> | null | undefined, rels: Record<string, string>) => !gate || (gate.allowsLevel('personal') && Object.values(rels).every((rel) => !rel || gate.sees(rel)));
+  const model = async (index: VaultIndex = w.d.index, gate: Pick<Gate, 'allowsLevel' | 'sees'> | null = null): Promise<SystemsModel> => {
     const notes = await notesOf(w, index, TYPES);
     const { docs, rels } = await tablesOf();
     // Rows read with the notes down the one path (an agent gated below the Systems level reads none).
-    const extra = !gate || gate.allowsLevel('personal') ? rowsAsNotes(docs, rels, notes, (rel) => index.get(rel) !== undefined).notes : [];
+    const extra = rowsOpen(gate, rels) ? rowsAsNotes(docs, rels, notes, (rel) => index.get(rel) !== undefined).notes : [];
     const m = systemsModel([...notes, ...extra], w.today(), { remindDays: await w.remindDays('systems'), plain: plainOf(notes) });
     // A note its row points at keeps the row's path, so a page opened from the row finds it.
     const byNote = new Map<string, string>();
@@ -593,7 +597,7 @@ export function makeSystems(w: WorkModules): PersonalPart {
       for (const [kind, names] of byKind) droppedRows += await dropTableRows(w, kind, names).catch(() => 0);
       if (!movedNotes && !droppedRows) throw new Error('Those notes aren’t there any more.');
       const bits: string[] = [];
-      if (movedNotes) bits.push(movedNotes === 1 ? 'Moved it to the Bin.' : `Moved ${movedNotes} notes to the Bin.`);
+      if (movedNotes) bits.push(movedNotes === 1 ? 'Moved it to Recently deleted.' : `Moved ${movedNotes} notes to Recently deleted.`);
       if (droppedRows) bits.push(droppedRows === 1 ? 'Took it back out of the list.' : `Took ${droppedRows} back out of the lists.`);
       return { words: bits.join(' '), moved: movedNotes + droppedRows };
     },
@@ -612,10 +616,10 @@ export function makeSystems(w: WorkModules): PersonalPart {
         if (at < 0 || at >= lines.length || (typeof shown === 'string' && lines[at].date !== shown)) throw new Error('That health note isn’t there any more.');
         lines.splice(at, 1);
         await writeTable(w, split.kind, { ...doc, logs: { ...doc.logs, [key]: lines } });
-        return 'Took the health note out. It is kept in the list’s history (File recovery).';
+        return 'Took the health note out. It is kept in the list’s history (Earlier versions).';
       }
       await removeRow(w, r, HEALTH_LOG, typeof row === 'number' ? row : -1, typeof shown === 'string' ? shown : null);
-      return 'Took the health note out. It is kept in the note’s history (File recovery).';
+      return 'Took the health note out. It is kept in the note’s history (Earlier versions).';
     },
     'note-words': async (rel, words) => {
       const r = S(rel, 1000);
@@ -692,10 +696,10 @@ export function makeSystems(w: WorkModules): PersonalPart {
         if (at !== null && c.words !== undefined && !S(c.words, 500)) throw new Error('A step needs its words.');
         const made = await promoteToNote(w, row.kind, entry.name);
         await w.change(made, (text) => withSteps(text, { ...(typeof c.at === 'number' ? { at: c.at } : {}), ...(typeof c.words === 'string' ? { words: c.words } : {}), ...(typeof c.add === 'string' ? { add: c.add } : {}), ...(typeof c.remove === 'number' ? { remove: c.remove } : {}) }));
-        return `${typeof c.add === 'string' ? 'Added the step.' : typeof c.remove === 'number' ? 'Took the step out. It is kept in the note’s history (File recovery).' : 'Changed the step.'} It is a note of its own now.`;
+        return `${typeof c.add === 'string' ? 'Added the step.' : typeof c.remove === 'number' ? 'Took the step out. It is kept in the note’s history (Earlier versions).' : 'Changed the step.'} It is a note of its own now.`;
       }
       await w.change(r, (text) => withSteps(text, { ...(typeof c.at === 'number' ? { at: c.at } : {}), ...(typeof c.words === 'string' ? { words: c.words } : {}), ...(typeof c.add === 'string' ? { add: c.add } : {}), ...(typeof c.remove === 'number' ? { remove: c.remove } : {}) }));
-      return typeof c.add === 'string' ? 'Added the step.' : typeof c.remove === 'number' ? 'Took the step out. It is kept in the note’s history (File recovery).' : null;
+      return typeof c.add === 'string' ? 'Added the step.' : typeof c.remove === 'number' ? 'Took the step out. It is kept in the note’s history (Earlier versions).' : null;
     },
     'mark-run': (rel, input) => markRun(rel, input),
     'remove-record': async (rel) => {
@@ -704,13 +708,13 @@ export function makeSystems(w: WorkModules): PersonalPart {
       if (!row) {
         kindOfNote(w, r, kinds, kindErr);
         await (w.d.vault() as unknown as { trash: (rel: string) => Promise<void> }).trash(r);
-        return `Moved ${titleOf(r)} to the Bin.`;
+        return `Moved ${titleOf(r)} to Recently deleted.`;
       }
       const hit = await rowByPath(w, r);
       if (!hit) throw new Error('That record isn’t in the list any more.');
       if (hit.row.note) throw new Error(`${hit.row.name} is a note of its own now. Take it out from its note.`);
       await dropTableRows(w, row.kind, [hit.row.name]);
-      return `Took ${hit.row.name} out of the list. The list keeps its history (File recovery).`;
+      return `Took ${hit.row.name} out of the list. The list keeps its history (Earlier versions).`;
     },
     findings: (rel) => findings(rel),
     'resolve-row': (target) => resolveRowTarget(w, S(target, 200)),
@@ -753,7 +757,7 @@ export function makeSystems(w: WorkModules): PersonalPart {
     id: 'systems',
     ops,
     async inbox(item) {
-      const m = await model();
+      const m = await w.same('systems', () => model());
       const words = itemWords(item);
       const x = namedIn(words, [...m.machines, ...m.services], (r) => [r.name, 'address' in r ? r.address : '']);
       if (x) return { target: { kind: 'module', module: 'systems', type: 'address' in x ? 'machine' : 'service', path: x.path, name: x.name, label: item.kind === 'line' ? `Note on ${x.name}’s health` : `Keep with ${x.name}` }, why: `Names ${x.name}` };
@@ -796,11 +800,13 @@ export function makeSystems(w: WorkModules): PersonalPart {
       let refused = await refusedCount(w, ctx, TYPES);
       // Rows an agent below the Systems level cannot read count as refused too, so its answer says
       // "not allowed" rather than "none".
-      if (ctx.gate && !ctx.gate.allowsLevel('personal')) {
+      if (ctx.gate) {
         try {
           const { docs, rels } = await tablesOf();
-          const notes = await notesOf(w, w.d.index, TYPES);
-          refused += rowsAsNotes(docs, rels, notes, (rel) => w.d.index.get(rel) !== undefined).notes.length;
+          if (!rowsOpen(ctx.gate, rels)) {
+            const notes = await notesOf(w, w.d.index, TYPES);
+            refused += rowsAsNotes(docs, rels, notes, (rel) => w.d.index.get(rel) !== undefined).notes.length;
+          }
         } catch {
           // No lists: nothing refused beyond the notes.
         }

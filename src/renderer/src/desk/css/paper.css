@@ -1,0 +1,27 @@
+/* What is laid out to print hangs beside the window, on <body>: out of sight until it prints, then alone on the paper. */
+.print-root { position: fixed; top: 0; left: -9999px; }
+@media print {
+  html, body { height: auto; overflow: visible; background: none; }
+  body.is-printing > :not(.print-root) { display: none; }
+  .print-root { position: static; }
+}
+
+/* A weekly update: the words of the update, its headings in the colour of the brand it is sent under. */
+.wu-print-root { width: 720px; color: #26302b; font: 400 10.5pt/1.55 var(--prose); }
+.wu-print-root :is(h1, h2, h3, .wu-print-brand, .wu-print-table th) { font-family: var(--head); }
+.wu-print-root [style*='font-family'] :is(h1, h2, h3, .wu-print-brand, .wu-print-table th) { font-family: inherit; }
+.wu-print-head { padding-bottom: 9pt; margin-bottom: 14pt; }
+.wu-print-brand { font-size: 10pt; font-weight: 600; }
+.wu-print-head h1 { margin: 2pt 0; font-size: 21pt; font-weight: 650; line-height: 1.15; letter-spacing: -.022em; }
+.wu-print-meta, .wu-print-project { color: #66716a; font: 400 9pt/1.5 var(--fact); }
+.wu-print-intro { margin-bottom: 14pt; }
+.wu-print-ws { margin-bottom: 16pt; break-inside: avoid; }
+.wu-print-ws h2 { margin-bottom: 4pt; font-size: 13pt; font-weight: 600; line-height: 1.3; }
+.wu-print-ws h3 { margin: 7pt 0 2pt; font-size: 10.5pt; font-weight: 600; }
+.wu-print-ws ul { margin-bottom: 4pt; padding-left: 14pt; list-style: disc; }
+.wu-print-ws p { margin-bottom: 4pt; }
+.wu-print-flag { margin-left: 6pt; font: 400 9pt/1 var(--fact); }
+.wu-print-table { margin: 5pt 0 7pt; min-width: 60%; border-collapse: collapse; }
+.wu-print-table :is(th, td) { padding: 4pt 10pt 4pt 0; border-bottom: 1px solid #d8ddd6; text-align: left; font-size: 9.5pt; }
+.wu-print-table td.num { padding-right: 0; text-align: right; font-family: var(--fact); font-variant-numeric: tabular-nums; }
+@media print { .wu-print-root { width: auto; } }

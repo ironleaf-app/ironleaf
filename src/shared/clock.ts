@@ -44,17 +44,6 @@ export function clockWords(raw: unknown): string {
   return `${t.hours % 12 === 0 ? 12 : t.hours % 12}:${String(t.minutes).padStart(2, '0')} ${t.hours < 12 ? 'am' : 'pm'}`;
 }
 
-/** An ISO day with a time as milliseconds (Home's Upcoming: "2026-10-30" with "3:00 PM" is that day at 3 pm).
- *  Null when either half cannot be read: the caller shows the time as written instead of building a Date. */
-export function dayTimeMs(dayIso: string, raw: unknown): number | null {
-  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof dayIso === 'string' ? dayIso.trim() : '');
-  if (!d) return null;
-  const t = readClockTime(raw);
-  if (!t) return null;
-  const at = new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), t.hours, t.minutes);
-  return at.getMonth() === Number(d[2]) - 1 && at.getDate() === Number(d[3]) ? at.getTime() : null;
-}
-
 /** A time of day in minutes past midnight ("9:30 am" is 570, "14:00" is 840): the one order meetings sort by (Nov 2026
  *  audit: plain string sorts put '9:30 am' after '14:00'). Null when it cannot be read: the caller sorts those last. */
 export function timeMinutes(raw: unknown): number | null {

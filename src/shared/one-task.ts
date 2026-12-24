@@ -16,20 +16,14 @@ import { isBoxDone } from './finished';
 import { taskDue } from './hub';
 import { TASK_LINE, trackFence, type Fence } from './markdown';
 import { AGENDA_HEADING, FILED_MARK, sameWhat } from './meetings';
-import { isProjectText, parseProject, projectOwnsFolder } from './project-file';
+import { parseProject, projectOwnsFolder } from './project-file';
 import { parseReminderLine } from './reminders';
-import { extractAtMentions, isDormantProjectText, isLive, isPerson, ownerOf, projectHead } from './today-count';
+import { extractAtMentions, isPerson, ownerOf } from './today-count';
 
 /** A step as the match needs it: its words and who it names. */
 export interface MatchStep {
   what: string;
   who?: string;
-}
-
-/** A note as the file walk hands it: its path in the library and its text. */
-export interface WalkFile {
-  path: string;
-  text: string;
 }
 
 /** An open tick line found in a note: its line from 0, the words after its box, and those words with its day out. */
@@ -113,16 +107,6 @@ function ownersMatch(x: string, y: string): boolean {
   return isPerson(x, y) && isPerson(y, x);
 }
 
-/** Whether an open note line's words are the same task as an open project step: the same words under sameWhat (empty
- *  words never match) and the owner not differing. The caller checks the note belongs to the step's project. */
-export function isSameTask(step: MatchStep, lineWords: string, now: Date = new Date()): boolean {
-  const key = stepKeyOf(step);
-  if (!key.want) return false;
-  const line = lineKeyOf(lineWords, now);
-  if (!line) return false;
-  return isSameKey(key, line);
-}
-
 /** A step with its match worked out once: its words under sameWhat, and its owner trimmed with its own sameWhat. A
  *  vault has thousands of lines, each read against every step of its project on each read of Tasks and Today; working
  *  the step's side out per pair (p18-big-vault, 4 Nov 2026: sameWhat is five passes over the words) read Today six
@@ -203,18 +187,6 @@ export function ownerNamesKept(oldName: string, newName: string, edits: unknown)
   });
 }
 
-/** A project step by its What's next index (a Done tick's identity): null when it isn't there or is done already. */
-export function projectStepAt(text: string, index: number, fileName = ''): MatchStep | null {
-  let p;
-  try {
-    p = parseProject(String(text ?? ''), fileName);
-  } catch {
-    return null;
-  }
-  const n = Number.isInteger(index) ? p.next[index] : undefined;
-  return n && !n.done ? { what: n.what, ...(n.who ? { who: n.who } : {}) } : null;
-}
-
 /** The open steps' words in a project file, in order (done steps never match: a closed step is not the row). */
 export function openStepsOf(text: string, fileName = ''): MatchStep[] {
   try {
@@ -261,11 +233,6 @@ export function scanTaskLines(text: string, ref: Date = new Date(), ticked = fal
   return out;
 }
 
-/** Every open tick line in a note: the fold's reading. */
-export function scanOpenLines(text: string, ref: Date = new Date()): OpenLine[] {
-  return scanTaskLines(text, ref, false);
-}
-
 /** Which project each note belongs to: its `project` property when it names one (deliberate beats incidental), else
  *  its folder (the deepest OWNED folder holding exactly one project file — projectOwnsFolder, src/shared/project-file.ts;
  *  a folder with two project files in it is nobody's, and a file that doesn't own its folder claims nothing: 5 Nov 2026,
@@ -278,6 +245,11 @@ export function makeProjectOwner(projects: OwnerProject[]): (notePath: string, p
   for (const p of projects) for (const name of p.names) if (name) byName.set(name.toLowerCase(), p.path);
   const folderCount = new Map<string, number>();
   for (const p of projects) folderCount.set(folderOf(p.path), (folderCount.get(folderOf(p.path)) ?? 0) + 1);
+  // A project goes by the folder it is alone in too, unless that name is another project's or the one all are kept in.
+  for (const p of projects) {
+    const dir = folderOf(p.path).split('/').pop()!.toLowerCase();
+    if (dir && folderCount.get(folderOf(p.path)) === 1 && !byName.has(dir) && !/^(?:\d+[\s._-]*)?projects$/.test(dir)) byName.set(dir, p.path);
+  }
   const folders = projects
     .map((p) => ({ dir: folderOf(p.path), path: p.path }))
     .filter((f) => f.dir && folderCount.get(f.dir) === 1 && projectOwnsFolder(f.path))
@@ -376,73 +348,6 @@ export function projectNamesOf(path: string, text: string): string[] {
   const parts = String(path ?? '').split('/');
   const folder = parts.length > 1 ? String(parts[parts.length - 2] ?? '') : '';
   return [title, parts[parts.length - 1]!.replace(/\.md$/i, ''), folder, ...projectAliasesOf(text)].filter(Boolean);
-}
-
-/** The notes that count nowhere (5 Nov 2026, the plan one list): dormant (finished or shelved) project files, and
- *  the notes that belong to one (its folder's notes, its linked notes). The file walk's skip (the former host app's
- *  Needs you, vault lines and the brief read this beside the fold below): their boxes stay in their notes untouched,
- *  and the project page still shows them. */
-export function dormantNotePaths(files: WalkFile[]): Set<string> {
-  const list = Array.isArray(files) ? files : [];
-  const projects: OwnerProject[] = [];
-  const seen = new Set<string>();
-  const texts = new Map<string, string>();
-  for (const f of list) {
-    if (!f || typeof f.path !== 'string' || typeof f.text !== 'string' || seen.has(f.path)) continue;
-    seen.add(f.path);
-    texts.set(f.path, f.text);
-    if (isProjectText(f.text.slice(0, 4000))) {
-      projects.push({ path: f.path, names: projectNamesOf(f.path, f.text) });
-    }
-  }
-  const dormant = new Set(projects.filter((p) => isDormantProjectText(texts.get(p.path) ?? '')).map((p) => p.path));
-  if (!dormant.size) return dormant;
-  const ownerOfNote = makeProjectOwner(projects);
-  for (const [p, text] of texts) {
-    if (dormant.has(p)) continue;
-    if (isProjectText(text.slice(0, 4000))) continue;
-    const owner = ownerOfNote(p, projectPropOf(text));
-    if (owner && dormant.has(owner)) dormant.add(p);
-  }
-  return dormant;
-}
-
-/** Every open note line that is the same task as an open step of the project its note belongs to, as
- *  `path\nwords` (twins share it: both are the task): the file walk's fold (the former host app's Needs you and
- *  vault lines read
- *  this; the brief's five folds through it too). Project files, reminders and done lines never land in it. A note of
- *  no project (a daily note's old copy, a loose line) folds against the live projects' open steps (5 Nov 2026 one
- *  list: copies that match a task elsewhere never count twice); a note of another project still never folds against
- *  this one — other projects' lines stay two rows. Near words fold since t249 (isNearKey), exact before it. */
-export function dupNoteWords(files: WalkFile[], now: Date = new Date()): Set<string> {
-  const ref = now instanceof Date ? now : new Date(now);
-  const list = Array.isArray(files) ? files : [];
-  const projects: { path: string; names: string[]; steps: MatchStep[]; live: boolean }[] = [];
-  const notes: WalkFile[] = [];
-  const seen = new Set<string>();
-  for (const f of list) {
-    if (!f || typeof f.path !== 'string' || typeof f.text !== 'string' || seen.has(f.path)) continue;
-    seen.add(f.path);
-    if (isProjectText(f.text.slice(0, 4000))) {
-      projects.push({ path: f.path, names: projectNamesOf(f.path, f.text), steps: openStepsOf(f.text, f.path), live: isLive(projectHead(f.text.slice(0, 4000)).status) });
-    } else {
-      notes.push(f);
-    }
-  }
-  const ownerOfNote = makeProjectOwner(projects);
-  const byPath = new Map(projects.map((p) => [p.path, stepKeysOf(p.steps)]));
-  const liveSteps = stepKeysOf(projects.filter((p) => p.live).flatMap((p) => p.steps));
-  const out = new Set<string>();
-  for (const n of notes) {
-    const owner = ownerOfNote(n.path, projectPropOf(n.text));
-    const steps = owner ? byPath.get(owner) ?? [] : liveSteps;
-    if (!steps.length) continue;
-    for (const l of scanOpenLines(n.text, ref)) {
-      const key = lineKeyOf(l.words, ref);
-      if (key && steps.some((s) => isSameKey(s, key) || isNearKey(s, key))) out.add(`${n.path}\n${l.words}`);
-    }
-  }
-  return out;
 }
 
 /** The steps a note line matches in its project file, by their What's next index: the open ones when the line is

@@ -1,4 +1,4 @@
-// Projects (docs/PROJECTS-DESIGN.md): every project file in the notes (src/shared/project-file.ts), one project with what
+// Projects (docs/PROJECTS.md): every project file in the notes (src/shared/project-file.ts), one project with what
 // belongs to it (its activity, its other notes, its folder's files live from the PC), and changes written back. The
 // window's Projects home and project pages, and the assistant, use these.
 
@@ -22,7 +22,7 @@ const isProjectMeta = (props: Record<string, unknown>) => isProjectProps(props);
 export class Projects {
   constructor(private index: VaultIndex) {}
 
-  /** Every log note (type: log), read: what layouts chart (docs/LAYOUTS.md). */
+  /** Every log note (type: log), read: what layouts chart (docs/PROJECTS.md). */
   logs(today = new Date()): (LogNote & { path: string })[] {
     const out: (LogNote & { path: string })[] = [];
     for (const meta of this.index.allMeta()) {

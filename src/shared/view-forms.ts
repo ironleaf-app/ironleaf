@@ -13,15 +13,6 @@ export function formRefFor(viewPath: string): string {
   return `[[${viewPath}#form]]`;
 }
 
-/** A link's view when it opens a form (`Views/Bakes.view.json#form`), or null for any other link. */
-export function splitFormLink(target: string): string | null {
-  const hash = target.lastIndexOf('#');
-  if (hash < 0) return null;
-  const fragment = target.slice(hash + 1).replace(/^\^/, '').trim().toLowerCase();
-  const path = target.slice(0, hash).trim();
-  return fragment === 'form' && path ? path : null;
-}
-
 /** The columns a form asks for: the view's properties, hidden ones and worked-out ones left out. */
 export function formKeys(def: ViewDef): string[] {
   const hidden = new Set((def.form?.hidden ?? []).map((h) => h.toLowerCase()));

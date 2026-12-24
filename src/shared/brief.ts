@@ -299,11 +299,6 @@ const noteWords = (title: string, now: number) => {
   if (dayOf(d.getTime()) === dayOf(now)) return 'Today’s note';
   return `the note for ${d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}`;
 };
-/** The plain word for a line's kind, as the card's tag shows it (never the internal name). */
-export function kindWords(kind: string): string {
-  const k = String(kind || '').split(':')[0];
-  return ({ event: 'Meeting', reminder: 'Reminder', task: 'Task', step: 'Project step', project: 'Project', cards: 'Flashcards', bill: 'Bill', spend: 'Spending', price: 'Price', tight: 'Money', person: 'Person', problem: 'Note', found: 'Found' } as Record<string, string>)[k] ?? 'Note';
-}
 const lateDays = (iso: string, now: number) => {
   const [y, m, d] = iso.split('-').map(Number);
   const today = new Date(now);
@@ -575,31 +570,6 @@ export function candidates(input: BriefInput): BriefItem[] {
 /** Where the former host app's line came from, for "Not useful" (a find's source, so one automation can be
 quietened). */
 export const fromOf = (item: Pick<BriefItem, 'source' | 'detail'>) => (item.source === 'neuralspark' ? item.detail.split(' · ').pop() : undefined);
-
-/**
- * A brief line that is one of the person's tasks, however it arrives (4 Nov 2026, p12-today-focus round 3: Vault's
- * Today card carries none — tasks are Next for you's job). On the line's kind, never its shown label, so a step, a
- * task, a reminder and one of the former host app's finds shaped as a task all drop the same way.
- */
-export function isBriefTask(item: Pick<BriefItem, 'kind'>): boolean {
-  const kind = item.kind;
-  if (kind === 'step' || kind === 'task' || kind === 'reminder') return true;
-  if (kind.startsWith('found:')) {
-    const sub = kind.slice('found:'.length);
-    return sub === 'task' || sub === 'tasks' || sub === 'step' || sub === 'steps' || sub === 'reminder' || sub === 'reminders' || sub === 'todo' || sub === 'todos';
-  }
-  return false;
-}
-
-/**
- * The brief as Vault's Today card shows it (round 3): no task rows (Next for you's job) and no meeting rows (the day
- * below shows them). What is left — news, messages, money, the rest — stays in its ranked order, and every dropped
- * row counts in `more` (the lists below hold them). Nothing left: the card has nothing to draw.
- */
-export function todayCardBrief(brief: Brief): Brief {
-  const items = brief.items.filter((i) => i.kind !== 'event' && !isBriefTask(i));
-  return { ...brief, items, more: brief.more + (brief.items.length - items.length) };
-}
 
 /**
  * The brief: every line ranked (its own rank, less what "Not useful" said about its kind), the hidden ones left out,

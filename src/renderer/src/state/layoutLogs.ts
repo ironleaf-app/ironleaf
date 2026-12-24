@@ -1,4 +1,4 @@
-// A log entry added from a project's dashboard (21 Oct 2026, docs/LAYOUTS.md): written into the project's log note in the
+// A log entry added from a project's dashboard (21 Oct 2026, docs/PROJECTS.md): written into the project's log note in the
 // contract's format (src/shared/layouts.ts appendLogEntry), or a new log note made beside the project's file the first
 // time, with Undo. The dashboard redraws from the file the moment it is written (the notes' own change events).
 

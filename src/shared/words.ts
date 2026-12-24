@@ -6,11 +6,6 @@
 /** A count with its noun: "1 item", "2 items", "1 entry", "2 entries". The one plural rule everywhere. */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** A filter or tab count shows only past zero (10.0 fifth round H1, 3 Nov 2026: Projects hid its zeros while People
- *  and the note foot showed theirs — one calmer rule everywhere now, like a badge). A tab with nothing to count
- *  (null) or a missing count stays off too. */
-export const showCount = (n: number | null | undefined): boolean => typeof n === 'number' && n > 0;
-
 /** Names joined as a person lists them (8 Nov 2026, calm list: folded rows name every target): "Fileshare",
  *  "Fileshare and Mediabox", "Fileshare, Mediabox, Plover and Juniper". Empty stays empty. */
 export function joinNames(names: readonly string[]): string {

@@ -74,7 +74,7 @@ export interface OcrLanguage {
 }
 
 export interface OcrStatus {
-  /** Settings › General › Read words in pictures and scans. */
+  /** Settings › Notes and files › Read words in pictures and scans. */
   on: boolean;
   /** Windows' recogniser is on this PC and ready. */
   available: boolean;

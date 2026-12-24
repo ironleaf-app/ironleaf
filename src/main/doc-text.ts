@@ -6,6 +6,7 @@
 // Nothing is written anywhere: these only read.
 
 import { promises as fsp } from 'node:fs';
+import path from 'node:path';
 import { inflateRaw } from 'node:zlib';
 import { Worker } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
@@ -587,6 +588,21 @@ export async function readFileText(abs: string, ext: string, size: number, o: Re
   const cut = text.length > max;
   if (cut) text = text.slice(0, max);
   return { state: text.replace(/^\f.*$/gm, '').trim() ? 'text' : 'empty', text, cut };
+}
+
+/** A document on this PC as words, read the way an attachment is. Why it can't be read is thrown, in words to pass on. */
+export async function documentWords(abs: string, o: ReadOptions): Promise<string> {
+  const name = path.basename(abs);
+  const ext = path.extname(abs).slice(1).toLowerCase();
+  const { size } = await fsp.stat(abs);
+  const r = await readFileText(abs, ext, size, o);
+  if (r.text !== undefined) {
+    if (r.state === 'empty') throw new Error(ext === 'pdf' ? `${name} has no words of its own: it is a scan or pictures.` : `${name} has no words in it.`);
+    return `${r.text.replace(/^\fpage (\d+)$/gm, '[page $1]').replace(/^\f/gm, '')}${r.cut ? '\n(The rest isn’t shown: it is very long.)' : ''}`;
+  }
+  if (r.state === 'failed') throw new Error(r.why === 'protected' ? `${name} is protected with a password.` : r.why === 'Took too long to read.' ? `${name} took too long to read.` : `${name} couldn’t be read: it may be damaged.`);
+  if (r.state === 'big') throw new Error(`${name} is too big to read here (${Math.round(size / 1024 / 1024)} MB).`);
+  throw new Error(BRIDGE_EXTS.has(ext) ? `${name} is an older kind of file that can’t be read here. Save it as a newer Word, Excel or PowerPoint file, or as text.` : `${name} isn’t a kind of file that can be read here.`);
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {

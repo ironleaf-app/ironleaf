@@ -47,13 +47,3 @@ export function triageDay(action: 'snooze' | 'monday' | 'today', today: string):
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 }
 
-/** The keys as the list's hint reads them, in the order a person learns them. */
-export const TASK_KEY_HINTS: { keys: string[]; words: string }[] = [
-  { keys: ['j', 'k'], words: 'move' },
-  { keys: ['x'], words: 'done' },
-  { keys: ['s'], words: 'tomorrow' },
-  { keys: ['m'], words: 'next Monday' },
-  { keys: ['t'], words: 'today' },
-  { keys: ['d'], words: 'pick a day' },
-  { keys: ['Enter'], words: 'open' },
-];

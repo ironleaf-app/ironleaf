@@ -171,8 +171,6 @@ test('no changed notes means no proposals; the page shows twenty and counts the 
   const capped = C.capProposals(out);
   assert.equal(capped.shown.length, 20);
   assert.equal(capped.more, 5);
-  assert.equal(C.moreWords(capped.shown.length, out.length), 'and 5 more');
-  assert.equal(C.moreWords(3, 3), '');
 });
 
 test('proposal keys are steady: the same words from the same note key the same, whatever the day', () => {
@@ -212,16 +210,4 @@ test('a hundred tick boxes across linked notes wait on nothing: only the project
     kept.map((n) => n.path),
     ['Harbour/Own.md'],
   );
-});
-
-test('the banner reads plainly: counts, never dollars, no em dash', () => {
-  const words = C.catchupWords({ proposals: 3, checks: 2, updated: '20 Oct 2026' });
-  assert.match(words, /3 waiting from your notes since 20 Oct 2026/);
-  assert.match(words, /2 need a look/);
-  // 10.0 second round N2: an ISO day renders as day words, never raw.
-  assert.equal(C.catchupWords({ proposals: 1, checks: 1, updated: '2026-11-02' }, new Date(2026, 10, 2, 12, 0)), '1 waiting from your notes since Mon 2 Nov. 1 needs a look.');
-  assert.doesNotMatch(C.catchupWords({ proposals: 1, checks: 0, updated: '2026-11-02' }), /2026-11-02/);
-  assert.equal(C.catchupWords({ proposals: 0, checks: 0 }), 'Caught up. Nothing in your notes waits on this project.');
-  assert.doesNotMatch(words, /—/);
-  assert.doesNotMatch(words, /\$/);
 });

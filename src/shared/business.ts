@@ -255,6 +255,15 @@ export function businessModel(notes: readonly BizNote[], today: Date | string = 
   };
 }
 
+/** Whether a website is checked every day by itself, and if not, why. */
+export interface SiteChecks {
+  daily: boolean;
+  /** It is checked every day once a person has checked it by hand. */
+  ask?: true;
+  words: string;
+}
+
+const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase('en-AU') + s.slice(1);
 export const renewalWords = (r: Renewal, today: string) => `${r.what === 'domain' ? 'Domain' : 'Certificate'} ${r.days < 0 ? `ran out ${whenWords(r.days)}` : r.what === 'domain' ? `renews ${whenWords(r.days)} (${dayWords(r.date, today)})` : `expires ${whenWords(r.days)} (${dayWords(r.date, today)})`}`;
 
 // ── New notes ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -298,7 +307,7 @@ export function pageHashFor(body: string): string {
   return words ? h.toString(16).padStart(8, '0') : '';
 }
 
-/** Whether a website is due its scheduled check: never checked, or last checked before today. */
+/** Whether a website is due its daily check: never checked, or last checked before today. */
 export const websiteCheckDue = (w: Pick<Website, 'checked'>, today: string) => !w.checked || w.checked < today;
 
 /** This week in Business (8.3 wave 1): shipped, owed a reply, due to post, and how the websites are. */
@@ -339,7 +348,7 @@ export function businessWeekWords(m: BusinessModel): string {
     w.postsDue.length ? `Posts due and not out yet: ${w.postsDue.map((p) => p.title || 'a post').join('; ')}.` : 'No posts due.',
     `${plural(w.activeCustomers, 'active customer')}; about ${money(w.monthly)} a month.`,
     m.websites.length ? `Websites: ${w.sitesUp} of ${m.websites.length} up${w.sitesDown.length ? `; down: ${w.sitesDown.map((s) => s.name).join(', ')}` : ''}.` : 'No websites yet.',
-    w.renewals.length ? `Renewals coming: ${w.renewals.map((r) => `${r.site.name} ${renewalWords(r, m.today).toLowerCase()}`).join('; ')}.` : '',
+    w.renewals.length ? `Renewals coming: ${w.renewals.map((r) => `${r.site.name} ${lowerFirst(renewalWords(r, m.today))}`).join('; ')}.` : '',
   ]);
 }
 
@@ -477,7 +486,7 @@ export const BUSINESS_TOOLS: WorkToolDef[] = [
     write: true,
     title: 'Check a website now',
     step: 'Checked a website in Business',
-    description: 'Check one of the business’s websites now (a real visit to its address, read-only): whether it answers, how fast, and its status written into its checks with today’s day. The site by name or address; every site when left out.',
+    description: 'Check one of the business’s websites now (a real visit to its address, read-only): whether it answers, how fast, and its status written into its checks with today’s day. Only a site the person has checked themselves once is visited; for any other this says so. The site by name or address; every site when left out.',
     parameters: { type: 'object', properties: { site: { type: 'string', description: 'The website’s name or address (optional).' } }, additionalProperties: false },
   },
   {
@@ -554,7 +563,7 @@ export function answerBusinessTool(input: BusinessToolInput, name: string, args:
         const last = [...w.checks].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
         return `- ${w.name}${w.url ? ` (${w.url})` : ''}: ${w.status}${w.checked ? `, checked ${dayWords(w.checked, m.today)}` : ''}${last?.note ? ` — ${last.note}` : ''}${w.domainRenews ? `; domain renews ${dayWords(w.domainRenews, m.today)}` : ''}${w.certExpires ? `; certificate expires ${dayWords(w.certExpires, m.today)}` : ''} [${w.path}]`;
       }),
-      m.renewals.length ? `Coming up: ${m.renewals.map((r) => `${r.site.name} ${renewalWords(r, m.today).toLowerCase()}`).join('; ')}.` : '',
+      m.renewals.length ? `Coming up: ${m.renewals.map((r) => `${r.site.name} ${lowerFirst(renewalWords(r, m.today))}`).join('; ')}.` : '',
       refused,
     ]);
   }

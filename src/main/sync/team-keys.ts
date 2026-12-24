@@ -39,7 +39,6 @@ const publicFromRaw = (raw: Buffer): KeyObject => {
   if (raw.length !== 32) throw new SyncCryptoError('A device public key is 32 bytes.');
   return createPublicKey({ key: Buffer.concat([X25519_SPKI, raw]), format: 'der', type: 'spki' });
 };
-export const isPublicKey = (b64: unknown): b64 is string => typeof b64 === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(b64);
 
 const wrapAad = (vaultId: string, epoch: number, deviceId: string) => `ironleaf-sync/vault-key/v1|member|${vaultId}|${epoch}|${deviceId}`;
 const kekOf = (shared: Buffer, eph: Buffer, recipient: Buffer) => hkdf(shared, Buffer.concat([eph, recipient]), 'ironleaf-sync/wrap/v1');

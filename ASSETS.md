@@ -8,20 +8,20 @@ Every file Ironleaf ships that isn't our own code, and every asset of our own, w
 | File | What it is | Source |
 |---|---|---|
 | `resources/icon.png`, `resources/icon.ico`, `resources/icon.icns`, `build-standalone/build/icon.ico` | Ironleaf's app icon (the leaf with its folded corner on the iron tile) for Windows, Linux and macOS | Drawn for Ironleaf by its brand kit (`ironleaf-brand (the brand kit, kept outside this repository)`), copied by `tools/make-icon.py` and `ironleaf-brand/src/build.py` |
-| `build-standalone/build/installerSidebar.bmp`, `uninstallerSidebar.bmp` | The Windows installer's side picture | Drawn by `tools/make-icon.py` from the icon and Geist |
+| `build-standalone/build/installerSidebar.bmp`, `uninstallerSidebar.bmp` | The Windows installer's side picture | Drawn for Ironleaf: the leaf on a sheet of paper, with Besley and Source Serif 4 |
 | `resources/tray/ironleaf-tray-white.ico`, `ironleaf-tray-dark.ico`, `ironleaf-tray-white.png`, `ironleaf-tray-dark.png`, `ironleaf-tray-white@2x.png`, `ironleaf-tray-dark@2x.png` | The tray icon (the leaf alone, one colour) | Drawn for Ironleaf by its brand kit, copied by `tools/make-tray-icons.py` |
 | `extensions/clipper/icons/icon-16.png`, `icon-32.png`, `icon-48.png`, `icon-128.png` | The web clipper's icon in the browser's toolbar | `resources/icon.png`, made smaller |
 | `src/renderer/src/components/Icon.tsx` | Every interface icon | Drawn for Ironleaf (24 × 24 line paths) |
-| `src/renderer/src/assets/ironleaf-mark-tile.svg` | Ironleaf's mark on its tile, at the top of Settings › About and updates | The brand kit's `mark-tile.svg` (kept outside this repository) |
-| `src/renderer/src/assets/sub-vault-flat.svg` | Ironleaf's mark in the F2 Honey Glow family (8.1) | Drawn for Ironleaf (the F2 brand pack) |
-| `tools/review-notes/Attachments/storefront.png` | A picture in the made-up review notes | A copy of Ironleaf's own icon |
 
 ## Fonts
 
 | File | Font | Licence |
 |---|---|---|
-| `src/renderer/src/assets/fonts/geist-latin.woff2`, `geist-mono-latin.woff2` | Geist and Geist Mono (Vercel), the interface type since 8.1 | SIL Open Font License 1.1 (`Geist-OFL.txt`) |
-| `src/renderer/src/assets/fonts/Inter-OFL.txt`, `SourceSerif4-OFL.txt`, `Geist-OFL.txt` | The licences (Inter and Source Serif 4 are no longer in the window; the texts stay with the notices) | — |
+| `src/renderer/src/desk/fonts/besley.woff2`, `besley-italic.woff2` | Besley (The Besley Project Authors), the window's names and headings: the Latin files of `@fontsource-variable/besley`, unchanged | SIL Open Font License 1.1 (`OFL.txt`) |
+| `src/renderer/src/desk/fonts/source-serif.woff2`, `source-serif-italic.woff2` | Source Serif 4 (Adobe), the window's sentences: the Latin files of `@fontsource-variable/source-serif-4`, unchanged | SIL Open Font License 1.1 (`OFL.txt`) |
+| `src/renderer/src/desk/fonts/ia-quattro.woff2`, `ia-quattro-bold.woff2`, `ia-mono.woff2` | iA Writer Quattro and iA Writer Mono (Information Architects), the window's dates, counts, labels and code: the Latin files of `@fontsource/ia-writer-quattro` and `@fontsource/ia-writer-mono`, unchanged | SIL Open Font License 1.1 (`OFL.txt`) |
+| `src/renderer/src/desk/fonts/OFL.txt` | Their licence and copyright lines, shipped beside them | — |
+| `extensions/clipper/fonts/besley.woff2`, `source-serif.woff2`, `ia-quattro.woff2`, `OFL.txt` | The same three fonts and their licence, for the web clipper's popup | SIL Open Font License 1.1 (`OFL.txt`) |
 | `resources/design-fonts/source-serif-4-latin.woff2` | Source Serif 4 (Adobe), the Design studio's serif: headlines and pull quotes on designed pages only, never the app's window | SIL Open Font License 1.1 (`SourceSerif4-OFL.txt`) |
 | `resources/design-fonts/geist-latin.woff2` | Geist (Vercel), the Design studio's sans on designed pages | SIL Open Font License 1.1 (`Geist-OFL.txt`) |
 | `resources/design-fonts/SourceSerif4-OFL.txt`, `Geist-OFL.txt` | The licences, shipped beside the fonts | — |
@@ -52,7 +52,9 @@ Every file Ironleaf ships that isn't our own code, and every asset of our own, w
 | markdown-it, markdown-it-footnote | Reading mode and previews | MIT |
 | katex | Maths | MIT |
 | mermaid (with its dependencies, including cytoscape and dompurify) | Diagrams | MIT (dompurify: MPL-2.0 or Apache-2.0) |
-| d3-force | The graph's layout | ISC |
+| d3-force, d3-contour | The Map: where notes sit, and the lines round each group of them | ISC |
+| yjs | Two people writing in one note, and phones | MIT |
+| echarts | Charts | Apache-2.0 |
 | yaml | Properties (front matter) | ISC |
 | @earendil-works/pi-ai | Model calls when Ironleaf runs on its own (development) | MIT |
 | jose | Verifying Teams/Enterprise licence files and the signature on update descriptions (latest.json.sig) | MIT |

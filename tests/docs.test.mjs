@@ -10,6 +10,8 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** Every word in a text, lower case and with its marks aside. */
+const wordsOf = (text) => (text.match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => w.toLowerCase());
 const work = mkdtempSync(path.join(tmpdir(), 'nv-docs-'));
 let D;
 before(async () => {
@@ -71,7 +73,7 @@ test('a doc reads as its name, about line, summary, sections (headings in code a
   assert.equal(d.changes.length, 2);
   assert.deepEqual([d.changes[0].date, d.changes[0].what], ['18 Oct 2026', 'Added the Access section.']);
   assert.ok(d.changesLine > d.sections[1].line);
-  assert.deepEqual(D.firstLines('- [ ] Ask **Dad**\n| a | b |\n| --- | --- |\nSee [[Server#Ports|the ports]].'), ['• Ask Dad', 'a · b', 'See the ports.']);
+  assert.deepEqual(D.firstLines('- [ ] Ask **Dad**\n| a | b |\n| --- | --- |\nSee [[Server#Ports|the ports]].'), ['• Ask Dad', 'a, b', 'See the ports.']);
 });
 
 test('a doc is changed in place: sections replaced where they are, new ones before Changes, one dated line on top', () => {
@@ -166,9 +168,9 @@ test('a project that is really documentation becomes a doc with every word kept,
   assert.deepEqual(r.merged.map((m) => m.heading), ['Operations', 'Add-ons', 'Server', 'Changes']);
   // Every word of the project's words and its pages is in the doc (headings that became the summary, Changes or a list's
   // own name aside).
-  const have = new Set(D.wordsOf(r.text));
+  const have = new Set(wordsOf(r.text));
   const source = [PROJECT.replace(/^---[\s\S]*?---\n/, '').replace(/## Documentation[\s\S]*?## Notes/, ''), ...PAGES.map((p) => p.text.replace(/^---[\s\S]*?---\n/, ''))].join('\n');
-  const lost = [...new Set(D.wordsOf(source))].filter((w) => !have.has(w) && !['summary', 'updates', 'what', 's'].includes(w));
+  const lost = [...new Set(wordsOf(source))].filter((w) => !have.has(w) && !['summary', 'updates', 'what', 's'].includes(w));
   assert.deepEqual(lost, []);
 });
 
@@ -178,8 +180,8 @@ test('turning a doc into a project keeps its words, with Changes as Updates', ()
   assert.doesNotMatch(p, /type: doc/);
   assert.match(p, /## Summary\n\nThe kids' Java server/);
   assert.match(p, /## Updates\n\n- \*\*18 Oct 2026\*\*/);
-  const have = new Set(D.wordsOf(p));
-  assert.deepEqual([...new Set(D.wordsOf(DOC.replace(/^---[\s\S]*?---\n/, '')))].filter((w) => !have.has(w) && w !== 'changes'), []);
+  const have = new Set(wordsOf(p));
+  assert.deepEqual([...new Set(wordsOf(DOC.replace(/^---[\s\S]*?---\n/, '')))].filter((w) => !have.has(w) && w !== 'changes'), []);
 });
 
 test('links that reached the project or its pages reach the doc, words unchanged for the reader', () => {

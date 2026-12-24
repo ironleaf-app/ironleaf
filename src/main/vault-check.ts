@@ -82,7 +82,7 @@ function commonDir(rels: string[]): string {
 export function thinNotice(thin: { path: string; title: string; words: number }[]): { key: string; kind: string; title: string; body: string; path: string } {
   const key = createHash('sha256').update(thin.map((t) => t.path).sort().join('\n'), 'utf8').digest('hex').slice(0, 12);
   const title = thin.length === 1 ? '1 note holds almost nothing' : `${thin.length} notes hold almost nothing`;
-  return { key: `check:thin:${key}`, kind: 'check', title, body: `${namesWords(thin.map((t) => t.title))}. Nothing was moved: say which to put in the Bin.`, path: thin[0].path };
+  return { key: `check:thin:${key}`, kind: 'check', title, body: `${namesWords(thin.map((t) => t.title))}. Nothing was moved: say which to put in Recently deleted.`, path: thin[0].path };
 }
 
 // ── Names Windows cannot keep: the ask, the telling, and the receipt ──
@@ -851,7 +851,7 @@ export async function checkVault(host: CheckHost, o: { repair: boolean; template
   const l = unique(left);
   const checked = { notes: notes.length, files: files.length, records, links };
   const scope = `Checked ${checked.notes} notes, ${checked.files} files, ${checked.records} file records and ${checked.links} links to files.`;
-  const line = thin.length ? `${thinNotice(thin).title}: ${namesWords(thin.map((t) => t.title))}. Nothing was moved — say which to put in the Bin.` : '';
+  const line = thin.length ? `${thinNotice(thin).title}: ${namesWords(thin.map((t) => t.title))}. Nothing was moved — say which to put in Recently deleted.` : '';
   const words = [
     scope,
     f.length ? `${o.repair ? 'Put right' : 'Would put right'} (${f.length}):\n${f.map((x) => `- ${x}`).join('\n')}` : 'Nothing needed putting right.',

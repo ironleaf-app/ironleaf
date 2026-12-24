@@ -7,7 +7,6 @@
 // needs (bounds, what the pointer is over, moving), a pressure-shaped outline for a stroke, the drawing as SVG (for its
 // card on a canvas and for Export as SVG or PNG) and the undo history.
 
-export const DRAWING_EXT = '.nvdraw';
 export const DRAWING_TYPE = 'neuralvault-drawing';
 export const DRAWING_VERSION = 1;
 export const isDrawingPath = (p: string | undefined | null): boolean => !!p && /\.nvdraw$/i.test(p);
@@ -68,7 +67,6 @@ export interface TextElement {
   colour: DrawColour;
 }
 export type DrawElement = StrokeElement | BoxElement | LineElement | TextElement;
-export type DrawKind = DrawElement['kind'];
 
 export interface Drawing {
   type: typeof DRAWING_TYPE;
@@ -195,7 +193,7 @@ export function parseDrawing(text: string): Drawing & { skipped: number } {
   try {
     raw = JSON.parse(trimmed);
   } catch {
-    throw new DrawingProblem('This drawing’s file can’t be read: it isn’t JSON. Earlier versions of it may be in File recovery.');
+    throw new DrawingProblem('This drawing’s file can’t be read: it isn’t JSON. What it was before may be in Earlier versions.');
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new DrawingProblem('This file isn’t a drawing.');
   const r = raw as Record<string, unknown>;
@@ -243,9 +241,6 @@ export function serializeDrawing(d: Pick<Drawing, 'elements' | 'extra' | 'versio
 
 /** The words of a new, empty drawing. */
 export const newDrawingText = (): string => serializeDrawing(emptyDrawing());
-
-/** The element as it would be read back from the file (numbers rounded as written). */
-export const settled = (el: DrawElement): DrawElement => cleanElement(elementJson(el), new Set())!;
 
 // ── Geometry ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -519,12 +514,6 @@ export function drawingToSvg(elements: DrawElement[], opts: { look?: 'light' | '
 }
 
 // ── On a canvas ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** A drawing on a canvas: an ordinary JSON Canvas file node (whole numbers, as the format asks), so other apps read the
- *  .canvas as they always have and simply show a file there. */
-export function drawingCanvasNode(file: string, at: { x: number; y: number }, id: string, size = { width: 420, height: 300 }): { id: string; type: 'file'; file: string; x: number; y: number; width: number; height: number } {
-  return { id, type: 'file', file, x: Math.round(at.x), y: Math.round(at.y), width: Math.round(size.width), height: Math.round(size.height) };
-}
 
 // ── Undo and redo ─────────────────────────────────────────────────────────────────────────────────────────────────
 

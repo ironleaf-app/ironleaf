@@ -24,9 +24,10 @@ const KNOWN: [RegExp, string][] = [
   [/\bUnknown system error\b/i, 'Something didn’t work just then.'],
 ];
 
-/** Whether a message still looks like engine output (a path, a code, a wrapped error) rather than words. */
+/** Whether a message still looks like engine output (a path, a code, a wrapped error) rather than words. A web address
+ *  is something a person can read and act on. */
 const looksEngine = (words: string): boolean =>
-  /[A-Za-z]:[\\/]|(?:^|[\s("'])\/(?:[\w\-. ]+\/)+[\w\-. ]+|\b[A-Z][A-Za-z]+Error\b|\bError: /.test(words);
+  /[A-Za-z]:[\\/]|(?:^|[\s("'])\/(?:[\w\-. ]+\/)+[\w\-. ]+|\b[A-Z][A-Za-z]+Error\b|\bError: /.test(words.replace(/\bhttps?:\/\/\S+/g, ''));
 
 /** JavaScript and browser failures (a bug's words, never the person's): "Cannot read properties of…", "Failed to
  *  execute…", "…is not a function" (p14-words, 4 Nov 2026: they passed through as written, into toasts). */

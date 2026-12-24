@@ -16,14 +16,6 @@ import { typeOfNote, type NoteType } from './note-types';
 export type NoteKindFilter = 'all' | 'notes' | 'docs' | 'daily' | 'records';
 export type NoteKind = 'note' | 'doc' | 'daily';
 
-export const NOTE_KIND_FILTERS: readonly { id: NoteKindFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'notes', label: 'Notes' },
-  { id: 'docs', label: 'Docs' },
-  { id: 'daily', label: 'Daily' },
-  { id: 'records', label: 'Records' },
-];
-
 /** One note as the Notes page needs it: the index's facts, with its kind and its project resolved by the caller. */
 export interface NoteListNote {
   path: string;
@@ -272,59 +264,6 @@ export function countsOnNotes(
   return notesPageKeepsPath(note.path, kind, record, machinery, false);
 }
 
-/** One folder as the Notes rail shows it: its top folder and count, with its subfolders and theirs. */
-export interface NoteFolder {
-  name: string;
-  /** The path prefix selecting it ('House' or 'House/Appliances'). */
-  prefix: string;
-  count: number;
-  subs: { name: string; prefix: string; count: number }[];
-}
-
-/** The folders a set of rows lives in, most notes first: top folders with their second-level folders under them.
- *  Notes in no folder read as their own top row, so nothing hides. A subfolder holding a single note of its own
- *  name reads as that note (5 Nov 2026, fewer folders): no sub row for it, its note still counted with its top. */
-export function folderChoices(rows: readonly NoteListRow[]): NoteFolder[] {
-  const tops = new Map<string, { name: string; prefix: string; count: number; subs: Map<string, { name: string; prefix: string; count: number; only?: string }> }>();
-  for (const r of rows) {
-    const parts = r.path.split('/');
-    const top = parts.length > 1 ? parts[0] : '';
-    let t = tops.get(top);
-    if (!t) {
-      t = { name: top || 'No folder', prefix: top, count: 0, subs: new Map() };
-      tops.set(top, t);
-    }
-    t.count++;
-    if (parts.length > 2) {
-      const prefix = `${parts[0]}/${parts[1]}`;
-      const sub = t.subs.get(prefix) ?? { name: parts[1], prefix, count: 0, only: r.path };
-      sub.count++;
-      // More than one row, or a row deeper than the sub itself: not a lone namesake.
-      if (sub.count > 1 || r.path !== sub.only || parts.length > 3) sub.only = undefined;
-      else sub.only = r.path;
-      t.subs.set(prefix, sub);
-    }
-  }
-  // The vault's own daily and docs folders are kinds already (the Daily and Docs filters); listing them again as
-  // folders would show the same notes twice, so they stay out of the rail. Notes in no folder show under All notes.
-  return [...tops.values()]
-    .filter((t) => t.prefix !== '' && t.name.toLowerCase() !== 'daily' && t.name.toLowerCase() !== 'docs')
-    .map((t) => ({
-      name: t.name,
-      prefix: t.prefix,
-      count: t.count,
-      subs: [...t.subs.values()]
-        .filter((s) => {
-          if (s.count !== 1 || !s.only) return true;
-          const stem = s.only.split('/').pop()!.replace(/\.md$/i, '');
-          return stem.toLowerCase() !== s.name.toLowerCase();
-        })
-        .map((s) => ({ name: s.name, prefix: s.prefix, count: s.count }))
-        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
-    }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-}
-
 export interface NoteGroup {
   id: 'pinned' | 'today' | 'week' | 'earlier';
   label: string;
@@ -333,10 +272,6 @@ export interface NoteGroup {
 
 /** How the Notes page orders its rows: newest changed first, or by name. */
 export type NoteSort = 'changed' | 'name';
-export const NOTE_SORTS: readonly { id: NoteSort; label: string }[] = [
-  { id: 'changed', label: 'Newest first' },
-  { id: 'name', label: 'Name' },
-];
 
 /** Rows in the page's order: newest changed first (ties by name), or by name. */
 export function sortNoteRows(rows: readonly NoteListRow[], sort: NoteSort = 'changed'): NoteListRow[] {
@@ -364,15 +299,6 @@ export function partitionPinned(rows: readonly NoteListRow[], pinned: readonly s
   for (const r of rows) (order.has(r.path) ? pin : rest).push(r);
   pin.sort((a, b) => order.get(a.path)! - order.get(b.path)!);
   return { pinned: pin, rest };
-}
-
-/** Each row's place in the flat list (path to index), so the window finds a row without scanning. */
-export function rowPositions(rows: readonly NoteListRow[]): Map<string, number> {
-  const out = new Map<string, number>();
-  rows.forEach((r, i) => {
-    if (!out.has(r.path)) out.set(r.path, i);
-  });
-  return out;
 }
 
 /** A bulk selection (paths) with one row ticked or unticked. */
@@ -447,18 +373,6 @@ export function shortWhen(mtime: number, now: Date = new Date()): string {
   }
   if (mins > 0 && mins < 7) return DAYS[d.getDay()];
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
-}
-
-/** The projects in a set of rows, most notes first, for the project filter. */
-export function projectChoices(rows: readonly NoteListRow[]): { path: string; name: string; count: number }[] {
-  const counts = new Map<string, { path: string; name: string; count: number }>();
-  for (const r of rows) {
-    if (!r.project) continue;
-    const had = counts.get(r.project.path);
-    if (had) had.count++;
-    else counts.set(r.project.path, { ...r.project, count: 1 });
-  }
-  return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 const normTitle = (s: string) => s.trim().toLowerCase().replace(/[\s._-]+/g, ' ');

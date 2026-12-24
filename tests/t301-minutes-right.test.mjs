@@ -7,7 +7,7 @@
 // inflections, offering the vault's real term; prep project-first. The real-data run over their transcript and
 // the Teams comparison ride in the report, never here: made-up harbour shop talk only.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -43,7 +43,7 @@ function mainSide(deps = {}) {
   Mr.registerRecorder({
     handle: (ch, fn) => (handlers[ch] = fn),
     requireCreate: async () => {},
-    askJson: async () => ({ reply: null }),
+    job: async () => ({ reply: null }),
     platform: 'linux',
     dataDir,
     saveFile: async (name, file) => {
@@ -220,12 +220,6 @@ test('t301 item 7: empty scaffolding goes with the minutes; anything said stays'
   assert.ok(/^## Agenda$/m.test(kept.text) && /^## Notes$/m.test(kept.text), 'a section holding anything said stays');
 });
 
-test('t301 item 8: the run ends before the save settles - the bar always lands or errors', () => {
-  const mm = readFileSync(path.join(root, 'src/renderer/src/views/MeetingMinutes.tsx'), 'utf8');
-  assert.ok(mm.indexOf('finish(null)') > 0 && mm.indexOf('finish(null)') < mm.indexOf('await docs.flush(path)'), 'the run ends before the save settles');
-  assert.ok(/catch \(err\) \{\s*finish\(\{ phase: 'error'/.test(mm), 'a failure ends in a plain error with a retry');
-});
-
 test('t301 word check: ordinary words and inflections never flag; the vault term is offered', () => {
   const ordinary = W.findUncertain(
     [
@@ -277,14 +271,6 @@ test('t301 prep: this meeting project first, stable either side of the line', ()
     Wm.prepProjectFirst(items, (x) => x.project === 'Projects/EW.md').map((x) => x.what),
     ['Cut the EW quote', 'Send the EW slides', 'Confirm the Northgate rooms', 'Wipe the Brackwater computers'],
   );
-});
-
-test('t301 on screen: the minutes read on the card, the checks as one calm column', () => {
-  const mm = readFileSync(path.join(root, 'src/renderer/src/views/MeetingMinutes.tsx'), 'utf8');
-  assert.ok(mm.includes('className="mm-minutes"'), 'the summary, decisions and actions read on the card');
-  const css = readFileSync(path.join(root, 'src/renderer/src/styles/recorder.css'), 'utf8');
-  assert.ok(/\.mm-list\s*\{[^}]*flex-direction:\s*column/s.test(css), 'the checks read as one calm column');
-  assert.ok(/\.mm-list\s*\{[^}]*max-width:\s*76ch/s.test(css), 'the column caps to a reading width');
 });
 
 test('t301 round2 item 1: said words keep their pronouns; only a label or an owner swaps', () => {

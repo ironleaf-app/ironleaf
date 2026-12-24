@@ -72,8 +72,6 @@ export function decodeBase64(raw: unknown, max = CHUNK_CHARS): Buffer {
   return Buffer.from(padded, 'base64');
 }
 
-export const sha256Hex = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
-
 /** The SHA-256 of a file, read in a stream (a 200 MB file never sits in memory). */
 export function fileSha256(file: string): Promise<string> {
   return new Promise((resolve, reject) => {

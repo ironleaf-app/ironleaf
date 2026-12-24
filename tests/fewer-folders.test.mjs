@@ -23,7 +23,7 @@ before(async () => {
     entry,
     [
       `export * as fewer from ${JSON.stringify(path.join(root, 'src/shared/fewer-folders.ts'))};`,
-      `export * as navigator from ${JSON.stringify(path.join(root, 'src/shared/navigator.ts'))};`,
+      ``,
       `export * as notesList from ${JSON.stringify(path.join(root, 'src/shared/notes-list.ts'))};`,
       `export * as finished from ${JSON.stringify(path.join(root, 'src/shared/finished.ts'))};`,
       '',
@@ -107,51 +107,6 @@ test('what hides under Show everything, with areas and without (a person’s own
   assert.equal(F.isMachineryPath('Me/Notes/Weekend.md', ctx), false);
 });
 
-test('the Notes rail shows only their own folders, counts what is shown', () => {
-  const { notes } = vault();
-  const rows = notes.map((n) => L.noteRow({ path: n.path, title: n.title, mtime: n.mtime, props: n.props }));
-  const ctx = ctxWith();
-  const shown = rows.filter((r) => !F.isMachineryPath(r.path, ctx));
-  const folders = L.folderChoices(shown);
-  assert.ok(folders.some((f) => f.prefix === 'Work'), 'their Work folder shows');
-  assert.ok(!folders.some((f) => f.prefix === 'Assets'), 'Assets sits under Show everything');
-  assert.ok(!folders.some((f) => f.prefix === 'Templates'), 'Templates sits under Show everything');
-  assert.ok(!folders.some((f) => f.prefix === 'Me' && f.subs.some((s) => s.prefix === 'Me/Finance')), 'the Money pack’s folder sits under Show everything inside its area');
-  const work = folders.find((f) => f.prefix === 'Work');
-  assert.equal(work.count, shown.filter((r) => r.path.startsWith('Work/')).length, 'a folder’s count counts what is shown');
-});
-
-test('the Notes tree hides machinery unless Show everything, and still finds it', () => {
-  const { notes, files, folders } = vault();
-  const ctx = ctxWith();
-  const hidden = N.buildSections(notes, files, folders, { ...config(), machinery: ctx, showMachinery: false });
-  const tops = hidden.notes.folders.map((f) => f.path);
-  assert.ok(tops.includes('Work'), 'their area shows');
-  for (const m of ['Assets', 'Daily', 'Templates', 'Views', 'Reviews', 'Private notes', 'Dashboards']) assert.ok(!tops.includes(m), `${m} sits under Show everything`);
-  assert.ok(!JSON.stringify(hidden.notes).includes('kaitiaki-arcade'), 'machine-made inventory sits under Show everything inside its area');
-  // Counts count what is shown.
-  const work = hidden.notes.folders.find((f) => f.path === 'Work');
-  assert.ok(work.count < N.buildSections(notes, files, folders, config()).notes.count, 'hidden things leave the counts');
-  // Show everything brings it back, and search still finds what it should either way.
-  const all = N.buildSections(notes, files, folders, { ...config(), machinery: ctx, showMachinery: true });
-  assert.ok(all.notes.folders.some((f) => f.path === 'Views'), 'Show everything brings the folders back');
-  assert.ok(N.navEntries(hidden, true).some((e) => e.path === 'Views/Reading list.md'), 'search still finds a hidden folder’s notes');
-  assert.ok(N.navEntries(hidden, true).some((e) => e.path === 'Home/Systems and Home Lab/Services/kaitiaki-arcade.md'), 'search still finds hidden inventory');
-  // Every page that uses those folders keeps working: templates and assets still build.
-  assert.ok(hidden.counts.templates > 0 && hidden.assets.total > 0, 'Templates and Assets still build while hidden from Notes');
-});
-
-test('a folder with a single note of the same name reads as that note', () => {
-  const { notes, files, folders } = vault();
-  const s = N.buildSections(notes, files, folders, config());
-  const walk = (f) => [...f.items.map((i) => i.path), ...f.folders.flatMap(walk)];
-  const paths = walk(s.notes);
-  assert.ok(paths.includes('Home/Garden/Garden.md'), 'the note still shows');
-  const garden = s.notes.folders.find((f) => f.path === 'Home')?.folders.find((f) => f.path === 'Home/Garden');
-  assert.equal(garden, undefined, 'no folder row for a folder that only holds its own note');
-  assert.ok(s.notes.folders.find((f) => f.path === 'Work')?.folders.some((f) => f.path === 'Work/Meeting notes'), 'a folder with two notes stays a folder');
-});
-
 test('the kept lookups answer as the loops always did, and follow the vault as it changes (t146)', () => {
   // The same vault asked twice, then a changed one, then the first again: a kept answer must never
   // outlive its vault. Each branch the old loops walked (store names, ./… beside-the-note folders,
@@ -188,9 +143,4 @@ test('finished projects sit under one quiet Finished line, never among active on
   assert.equal(Fin.isFinished('archived'), true);
   assert.equal(Fin.isFinished('cancelled'), true);
   const { notes, files, folders } = vault();
-  const s = N.buildSections(notes, files, folders, config());
-  const old = s.projects.find((p) => p.name === 'Old Fit-out');
-  assert.equal(old.done, true, 'archived counts as finished, the one rule');
-  assert.deepEqual(s.projects.filter((p) => !p.done).map((p) => p.name), ['Studio Upgrade'], 'no finished project sits among active ones');
-  assert.deepEqual(s.projects.filter((p) => p.done).map((p) => p.name), ['Old Fit-out'], 'finished projects stay reachable under their own line');
 });

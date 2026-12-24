@@ -1,11 +1,7 @@
-// Project layouts (21 Oct 2026; docs/LAYOUTS.md is the contract)., then: "it's still corporate but the ability to adapt".
-// So a project's dashboard is made of generic BLOCKS that adapt to whatever the project holds (a status band, a
-// countdown, progress, a timeline, a board, a grid, trends, a streak, the latest log entry with a form to add one,
-// cards), and the six layouts are only presets of blocks. A project can list its own blocks (`blocks: [countdown,
-// board:Pipeline, trend:Weight]`); with neither `layout:` nor `blocks:` the page stays exactly as it was (a quiet
-// suggestion may offer a preset, worked out from the file's structure, never from its topic). Pure (no window, no files):
-// the main side reads the notes and hands them in; the window draws what these return; the assistant (and the former host
-// app's built copy) can use the same helpers to write contract-correct Markdown:
+// Project layouts, as the assistant and other tools read and write them: a project's tables, run sheet and logs as
+// generic blocks (a status band, a countdown, progress, a timeline, a board, a grid, trends, a streak, the latest log
+// entry, cards). The six layouts are presets of blocks, and a project can list its own (`blocks: [countdown,
+// board:Pipeline, trend:Weight]`). docs/PROJECTS.md says how the file is written. Pure: no window, no files.
 //   LAYOUTS, layoutOf, blocksOf, parseBlocks, blockModel, layoutLine, suggestLayout,
 //   parseLog, logsFor, appendLogEntry, newLogNote, logFields,
 //   readTable, addTableRow, runSheet, toggleRunSheetItem, addRunSheetPhase, addRunSheetItem, SECTION_TABLES
@@ -15,7 +11,7 @@
 
 import { readProps } from './frontmatter';
 import { addDays, daysBetween, isoDay, MONTHS, readDay, startOfDay, WEEKDAYS } from './days';
-import { isBoxDone, isFinished } from './finished';
+import { isBoxDone } from './finished';
 import type { Project } from './project-file';
 import { plural } from './words';
 
@@ -919,37 +915,6 @@ function countdownBlock(p: Project, props: Record<string, unknown>, t0: Date, ar
 
 // ── Live workstream rows ─────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A project as the Desk Hub's Workstreams block reads it live: its name, status, health, progress and the person's own next step. */
-export interface LiveProject {
-  name: string;
-  status?: string;
-  health?: string;
-  progress?: number;
-  /** The project's first open task of the person's own (project-hub.ts firstOwnOpen), '' when it has none. */
-  firstOwn?: string;
-}
-
-/** A Workstreams row's name as a project name: a link's words, case and spacing folded. */
-const matchName = (name: string): string => {
-  const t = String(name ?? '').trim();
-  const link = /^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/.exec(t);
-  return (link ? (link[2] ?? link[1]).trim() : t).toLowerCase().replace(/\s+/g, ' ');
-};
-
-/**
- * A Workstreams row read live from its project (p12-close-and-noise C, 4 Nov 2026: the Desk Hub's table went stale
- * because it is typed by hand). When the row's name matches a project, its status (Done when finished, else the
- * health, else the status), progress and next step come from that project — display only, the note's text untouched.
- * Null when no project matches: the person's typed row stays as typed.
- */
-export function liveWorkstream(name: string, projects: LiveProject[]): { status: string; progress?: number; next: string } | null {
-  const want = matchName(name);
-  if (!want) return null;
-  const found = projects.find((x) => matchName(x.name) === want);
-  if (!found) return null;
-  const status = isFinished(found.status) ? 'Done' : found.health?.trim() ? cap(found.health.trim()) : found.status?.trim() ? cap(found.status.trim()) : '';
-  return { status, ...(typeof found.progress === 'number' && Number.isFinite(found.progress) ? { progress: Math.max(0, Math.min(100, Math.round(found.progress))) } : {}), next: (found.firstOwn ?? '').trim() };
-}
 
 function progressBlock(p: Project, props: Record<string, unknown>, arg?: string): ProgressBlock {
   const section =
@@ -1435,47 +1400,6 @@ export function layoutLine(input: LayoutInput): LayoutLine | null {
 
 // ── Suggesting a layout for a project without one (from its structure, never its topic) ──────────────────────────────
 
-export interface LayoutSuggestion {
-  layout: LayoutId;
-  /** Why, from what the file has: "This project has a go-live date and a run sheet". */
-  why: string;
-  score: number;
-}
-
-export function suggestLayout(p: Project, props: Record<string, unknown> = {}, logs: LogNote[] = []): LayoutSuggestion | null {
-  if (layoutOf(props) || parseBlocks(props.blocks).length) return null;
-  const tables = p.extra.filter((x) => !HUB_SECTION.test(x.heading.trim())).map((x) => ({ h: x.heading, t: readTable(x.body), body: x.body }));
-  const fields = logFields(logs);
-  const has = (k: string) => propOf(props, k) !== undefined && text(propOf(props, k)) !== '' && !(k === 'stage' && LIFECYCLE.test(text(propOf(props, k))));
-  const scores: [LayoutId, number, string][] = [];
-  // A date to count to and phases to work through.
-  const phased = tables.find((x) => runSheet(x.body).length >= 2);
-  scores.push(['site', (has('go_live') ? 0.6 : 0) + (phased ? 0.45 : 0) + (has('site_kind') ? 0.2 : 0), has('go_live') && phased ? 'This project has a go-live date and a run sheet in phases' : has('go_live') ? 'This project has a go-live date' : 'This project has a checklist in phases']);
-  // Workstreams: a table with progress per row.
-  const streams = tables.find((x) => x.t && x.t.rows.length >= 2 && column(x.t, PROGRESS_COL) >= 0);
-  scores.push(['programme', (streams ? 0.65 : 0) + (has('sponsor') || has('budget') ? 0.2 : 0) + (p.dates.length >= 4 ? 0.1 : 0), streams ? `This project tracks progress for each row of ${streams.h}` : 'This project has a sponsor and a budget']);
-  // A table with stages: a board.
-  const staged = tables.find((x) => x.t && x.t.rows.length >= 2 && column(x.t, /^stage$/i) >= 0);
-  scores.push(['venture', (staged ? 0.6 : 0) + (has('stage') ? 0.25 : 0), staged ? `${staged.h} has a Stage for each row` : 'This project has a stage']);
-  // A long list with a status or quantity: a register.
-  const long = tables.find((x) => x.t && x.t.rows.length >= 8 && (column(x.t, STAGE_COL) >= 0 || column(x.t, QTY_COL) >= 0));
-  scores.push(['register', (long ? 0.6 : 0) + (has('register_of') ? 0.3 : 0), long ? `${long.h} is a long list with ${column(long.t, QTY_COL) >= 0 ? 'quantities' : 'a status'} for each row` : 'This project is a register']);
-  // Logs: yes/no days make a habit; numbers make a tracker.
-  const yes = fields.filter((f) => f.kind === 'yes').length;
-  const nums = fields.filter((f) => f.kind === 'number').length;
-  const targets = Object.keys(props).some((k) => /^target_/i.test(k));
-  const entries = entriesOf(logs);
-  const daily = yes > 0 && entries.length >= 2 && entries.every((e) => Object.values(e.values).some((v) => v.kind === 'yes'));
-  scores.push(['wellbeing', (has('streak_start') ? 0.6 : 0) + (yes ? 0.55 : 0) + (daily ? 0.15 : 0), yes ? 'This project’s log has yes/no days' : 'This project has a streak start']);
-  scores.push(['fitness', (nums ? 0.5 : 0) + (targets ? 0.25 : 0) + (nums && !yes ? 0.05 : 0) + (has('start') && has('end') && nums ? 0.1 : 0), nums ? 'This project’s log has numbers to chart' : 'This project has targets']);
-  const sorted = scores.sort((a, c) => c[1] - a[1]);
-  const best = sorted[0];
-  if (!best || best[1] < 0.5) return null;
-  // Too close to call: no suggestion (a wrong nudge is worse than none).
-  if (sorted[1] && sorted[1][1] >= 0.5 && best[1] - sorted[1][1] < 0.1) return null;
-  return { layout: best[0], why: best[2], score: Math.min(1, best[1]) };
-}
-
 // ── Contract-correct Markdown for the empty states ───────────────────────────────────────────────────────────────────
 
 /** The table each layout section starts with (exact contract headers). */
@@ -1739,17 +1663,6 @@ export function moveRunSheetItem(body: string, line: number, target: number, aft
   return { body: lines.join(eolOf(src)), line: at };
 }
 
-/** A run sheet's words with a phase's heading renamed (phases as runSheet counts them). */
-export function renameRunSheetPhase(body: string, phase: number, name: string): string {
-  const src = String(body ?? '');
-  const p = runSheet(src)[phase];
-  const words = name.replace(/\s+/g, ' ').trim();
-  if (!p || p.line === undefined || !words) return src;
-  const lines = src.split(/\r?\n/);
-  lines[p.line] = lines[p.line].replace(/^(###\s+).*?(\s*#*\s*)$/, (_, a: string, b: string) => `${a}${words}${b.trim() ? b : ''}`);
-  return lines.join(eolOf(src));
-}
-
 /** A log bullet's field and value, as parseLog reads it ("- Weight: 104.2 kg"); null for a note. */
 function logBullet(item: string): { field: string; value: string } | null {
   const kv = /^(?:\*\*)?([A-Za-z][^:*\[\]]{0,40}?)(?:\*\*)?:(?:\*\*)?\s+(.+)$/.exec(item);
@@ -1812,25 +1725,3 @@ export function setLogValue(source: string, iso: string, field: string, value: s
   return lines.join(eolOf(src));
 }
 
-/** A log's words with one of a day's notes (its free bullets, counted as parseLog reads them) changed, or taken off (null). */
-export function setLogNote(source: string, iso: string, index: number, text: string | null, ref: Date = new Date()): string {
-  const src = String(source ?? '');
-  const lines = src.split(/\r?\n/);
-  let k = 0;
-  for (const [a, b] of logDays(lines, iso, ref))
-    for (let i = a + 1; i < b; i++) {
-      const bl = /^(\s*[-*+]\s+)(.*)$/.exec(lines[i]);
-      const item = bl?.[2].trim() ?? '';
-      if (!bl || !item || logBullet(item)) continue;
-      if (k++ !== index) continue;
-      const t = text === null ? '' : text.replace(/\r?\n/g, ' ').trim();
-      const box = /^\[[^\]]\]\s*/.exec(bl[2])?.[0] ?? '';
-      if (!t) lines.splice(i, 1);
-      else lines[i] = `${bl[1]}${box}${t}`;
-      return lines.join(eolOf(src));
-    }
-  return src;
-}
-
-/** Today's date as the dashboards count it (handy for callers without a clock of their own). */
-export const todayIso = (d: Date = new Date()) => isoDay(d);

@@ -116,22 +116,6 @@ test('upcoming sees key dates written "date: words"', () => {
   assert.deepEqual(h.upcoming.map((m) => m.what), ['Retry fix live', 'Cart fix done']);
 });
 
-test('the countdown: a future due date first, else the next milestone after today, never today itself', () => {
-  const t = TODAY(); // 10 Nov 2026.
-  const make = (due, dates) => P.parseProject(`---\ntype: project\nstatus: active\n${due ? `due: "${due}"\n` : ''}---\n# Counted\n\n## Key dates\n\n| When | What | Status |\n| --- | --- | --- |\n${dates}\n`);
-  // A milestone today (a weekly meeting) is not "0 days": the next one after today counts.
-  const weekly = make('', '| 10 Nov 2026 | Weekly meeting | — |\n| 17 Nov 2026 | Weekly meeting | — |\n| 24 Nov 2026 | Fit-out complete | — |');
-  assert.deepEqual((({ days, label, target }) => ({ days, label, target }))(H.projectCountdown(weekly, t)), { days: 7, label: 'to the next milestone', target: 'milestone' });
-  // A due date in the future wins over a sooner milestone.
-  const withDue = make('2026-12-01', '| 17 Nov 2026 | Weekly meeting | — |');
-  assert.deepEqual((({ days, label, target }) => ({ days, label, target }))(H.projectCountdown(withDue, t)), { days: 21, label: 'to the due date', target: 'due' });
-  // A due date today or past does not count either: the next milestone after today does.
-  const dueToday = make('2026-11-10', '| 10 Nov 2026 | Weekly meeting | — |\n| 17 Nov 2026 | Weekly meeting | — |');
-  assert.equal(H.projectCountdown(dueToday, t).days, 7);
-  // Nothing after today: no countdown.
-  assert.equal(H.projectCountdown(make('', '| 10 Nov 2026 | Weekly meeting | — |'), t), null);
-});
-
 test('the hub of a site: phases, contacts as people, nothing heard from a supplier', () => {
   const { p, props } = load('Riverside Pop-up');
   const h = H.hubModel({ project: p, props, today: TODAY() });
@@ -145,22 +129,6 @@ test('two lines differing on both sides are two things; one inside the other is 
   assert.equal(H.alike('Send signed quote to mill', 'Send signed quote to coop'), false, 'two recipients, never one');
   assert.equal(H.alike('Email the caterer about the final menu', 'Email caterer about final menu'), true);
   assert.equal(H.alike('Send quote', 'Send the quote to the mill'), true, 'fewer words inside more');
-});
-
-test('files grouped by purpose, newest first', () => {
-  const { p } = load('Harbour Street Fit-out');
-  const files = p.documents.map((d) => ({ path: d.path, name: d.path.split('/').pop(), what: d.what }));
-  const g = H.filesByPurpose([...files, { path: 'Photos/site.jpg', name: 'site.jpg', modified: Date.UTC(2026, 10, 9) }], TODAY());
-  const of = (purpose) => g.find((x) => x.purpose === purpose)?.files.map((f) => f.name);
-  assert.deepEqual(of('quotes'), ['Coastline joinery quote v2.pdf']);
-  assert.deepEqual(of('plans'), ['Counter drawing rev C.pdf']);
-  assert.deepEqual(of('reports'), ['Weekly report 2026-11-06.docx']);
-  assert.deepEqual(of('contracts'), ['Coastline SOW signed.pdf']);
-  assert.equal(g.at(-1).purpose, 'other', 'other files last');
-  assert.equal(H.purposeOf('Meeting_Notes_2026-10-12.docx'), 'meetings');
-  assert.equal(H.purposeOf('Devices_Export.xlsx'), 'data');
-  const g2 = H.filesByPurpose([{ path: 'Plans/Status.pdf', name: 'Status.pdf' }, { path: 'Reports/Status.pdf', name: 'Status.pdf' }, { path: 'Plans/Status.pdf', name: 'Status.pdf' }], TODAY());
-  assert.equal(g2.flatMap((x) => x.files).length, 2, 'two folders two files; the same path twice one');
 });
 
 test('a Passed milestone is behind it, never late (9.5 fourth pass)', () => {
@@ -263,11 +231,6 @@ test('the plan: grouped by workstream (or phase), one line each, dependencies, a
   assert.deepEqual(sp.groups.map((g) => g.name), ['Key dates', 'Six weeks out', 'Build week']);
   assert.equal(sp.groups.flatMap((g) => g.items).filter((i) => /^Stand built/.test(i.what)).length, 1);
   assert.equal(sp.deps.length, 1, 'Stock delivered comes after Stand built');
-  // The scale.
-  const range = PL.planRange(sp, 'week', TODAY());
-  assert.equal(T.ymd(range.from).weekday, 1, 'a week starts on a Monday');
-  const ticks = PL.planTicks(range.from, range.to, 'month');
-  assert.ok(ticks.major.some((x) => x.label === 'Dec'));
   assert.equal(PL.matchWorkstream('Meeting about everything', [{ name: 'Northgate', done: false }, { name: 'Westbury', done: false }]), -1);
 });
 

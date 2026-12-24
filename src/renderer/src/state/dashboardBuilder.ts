@@ -2,10 +2,10 @@ import { modulesOn, partOn } from '../../../shared/life-modules';
 import { isPrivatePath } from '../../../shared/private';
 import { isProjectProps } from '../../../shared/project-file';
 import { pick } from '../components/Pickers';
+import { openDashboards } from './actions';
 import { activeTab } from './workspace';
 import { getWorkspace } from './layout';
 import { moduleOfTab } from './module-tabs';
-import { openModal } from './modals';
 import { composeDashboard, type DashboardSource } from '../../../shared/dashboard';
 import { fuzzyFilter } from '../lib/fuzzy';
 
@@ -47,12 +47,16 @@ export async function pickDashboardSource() {
   return composeDashboard([source], 'briefing');
 }
 
-export function buildDashboard(initialFile?: string) {
+/** A dashboard about something, made and opened at once; about nothing in particular, the page they are started from. */
+export async function buildDashboard(from?: string): Promise<void> {
   if (!getState().canEdit) return;
   const tab = activeTab(getWorkspace());
   const pack = moduleOfTab(tab);
-  const source = initialFile ?? (pack ? 'pack:' + pack : tab.type === 'note' || tab.type === 'view' ? tab.path : undefined);
-  openModal({ kind: 'dashboard', initialFile: source });
+  const source = from ?? (pack ? 'pack:' + pack : tab.type === 'note' || tab.type === 'view' ? tab.path : undefined);
+  if (!source) return openDashboards('tab');
+  const { about, start } = await import('../desk/sheets/dashboard/make');
+  const { name, board } = about(source);
+  await start(name, board);
 }
 
 export function offerDashboardUndo(path: string, root: string, before: string, after: string, saved: string, undone: string) {
@@ -62,7 +66,7 @@ export function offerDashboardUndo(path: string, root: string, before: string, a
     try {
       const current = await docs.readThrough(path);
       if (getState().vault?.path !== root) return;
-      if (current !== after) return toast('The dashboard has newer edits. Open File recovery to review previous versions.');
+      if (current !== after) return toast('The dashboard has newer edits. Open Earlier versions to review previous versions.');
       const result = await docs.writeThrough(path, before, 'dashboard-undo');
       if (result?.ok === false) throw new Error('The dashboard changed during Undo.');
       toast(undone);

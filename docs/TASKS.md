@@ -1,7 +1,7 @@
 # Tasks in Ironleaf
 
-A task is any tick-box line in a note. Ironleaf gathers every one of them, open and done, into the Tasks view
-(the side bar's Tasks, or "Open Tasks" in the command list). Nothing is kept anywhere but the notes themselves.
+A task is any tick-box line in a note. Ironleaf gathers every one of them, open and done, onto the Tasks page
+(type "Tasks" in the line at the bottom, or press it in the contents). Nothing is kept anywhere but the notes themselves.
 
 ## Writing a task
 
@@ -11,7 +11,8 @@ A task is any tick-box line in a note. Ironleaf gathers every one of them, open 
 - [x] Book the van
 ```
 
-- `- [ ]` is open; `- [x]` is done (`[-]` and other marks count as done too).
+- `- [ ]` is to do, `- [/]` is under way and `- [x]` is done. `- [-]` is one you dropped, and counts as done. Any other
+  mark another app wrote stays open.
 - `#tags` on the line are the task's own tags; the note's tags count for its tasks as well.
 - A link to a People note (`[[Sam Okafor]]`, or `@Sam` which writes the link) names the person the task is for.
 - A task belongs to the project its note belongs to (the project's folder, or a `project:` property naming it). A
@@ -37,24 +38,23 @@ Words like "by Friday" are not read as a day: written on some earlier day, they 
 Marks other apps add — done (`✅ 2026-10-20`), scheduled (`⏳`), start (`🛫`), made (`➕`), cancelled (`❌`), priority
 (`🔺 ⏫ 🔼 🔽 ⏬`) and repeats (`🔁 every week`) — are kept in the note but left out of the words shown.
 
-## Filters
+## The Tasks page
 
-- **Open / Done / All.**
-- **When:** Any time, Today, Overdue (open and its day has passed), This week (Monday to Sunday of the week today is in),
-  No date.
-- **Project, Person, Tag** (a tag keeps the tags below it: `#work` keeps `#work/clients`), and words to find.
-- **Order:** by due day (soonest first, then by time; no date last), by note, or the notes changed lately first.
+- **Open**, **Late** and **Done**, as a list or as a board of To do, Doing and Done.
+- **Whose:** yours, other people's or everyone's. **Where:** a project, a name or a tag (a tag keeps the tags below it:
+  `#work` keeps `#work/clients`).
+- The list runs by day, soonest first, and what has no day comes last.
 
 ## Ticking, days and reminders
 
-- The box ticks the task in its note (with Undo). A repeating reminder ticked moves on to its next time.
-- The calendar button sets the day (Today, Tomorrow, Next Monday, In a week, or any day), adds a time, or takes the day
-  off, always in the one plain way above.
-- A task with a day can become a reminder: its due mark becomes the reminders' own `⏰ 2026-10-24 15:00` (9:00 am when no
-  time was written), and Ironleaf reminds you then.
-- Overdue tasks and the ones due today and this week show on Today under Due.
+- The box ticks the task in its note, and Undo puts it back. A repeating one ticked writes the next.
+- A task's menu sets its day (Today, Tomorrow, Next Monday, In a week or another day), how far along it is, how
+  pressing, who does it and what it waits on. In the note, press the day at the end of the line.
+- **Remind me** makes a task with a day a reminder: its due mark becomes `⏰ 2026-10-24 15:00` (9 am when no time was
+  written), and Ironleaf reminds you then.
+- What is late or due shows on Today.
 
-## Planning marks (3.1)
+## Planning marks
 
 A task line can carry a few more marks, written in the common community task format so a note reads the same in other
 apps (src/shared/task-plan.ts):
@@ -62,21 +62,19 @@ apps (src/shared/task-plan.ts):
 | Mark | Meaning |
 | --- | --- |
 | `🔁 every week` | Repeats. Also `every weekday`, `every 2 days`, `every Monday`, `every month on the 1st`, and `… when done` to count from the day it is ticked. Ticking it writes the next one on the line above with its days moved on, and marks this one `✅ <today>`. Undo takes the next one away again. |
-| `🛫 2026-12-20` | Starts that day: kept off Today and Late until then (Tasks shows it under Starts later). |
+| `🛫 2026-12-20` | Starts that day: kept off Today and Late until then (Tasks has them under Starting later). |
 | `⏳ 2026-12-09` | Planned for that day. Plan my day writes it; a task planned for today shows under Today even with no due day. |
-| `#someday` | Some day, not now: kept off Today. Tasks has a Someday chip. |
+| `#someday` | Some day, not now: kept off Today. Tasks has them under Some day. |
 | `⏱ 45m` | A rough length (`1h`, `1h30m`). Plan my day adds them up and says when the day is too full. |
 | `[spent:: 25m]` | Time spent. The focus timer adds to it when it ends or is stopped. |
 
 Quick capture reads a repeat in plain words: "Water the plants every Monday" becomes `Water the plants 🔁 every Monday`.
 
-A task row's menu (Tasks, and the ⋯ on Today's rows) has Plan for today, Someday, Starts on…, Repeat…, How long… and
-Start focus. Tasks filters by priority (⏫ 🔼 🔽) as well.
+**Plan my day** shows what is late, due, planned, for some day or without a day. Tick what you will do, say roughly how
+long each takes, and it lays the day out from now and says when that is too much. **Finish the day** ticks what got done
+and moves the rest to tomorrow or some day. Both are in the Tasks page's menu, and typing their names in the line at the
+bottom runs them.
 
-**Plan my day** and **Shut down** sit in Today's header (and the command list). Plan my day offers late, due, planned,
-Someday and loose tasks to tick for today, each with a rough length, and lays the day out as time blocks from now.
-Shut down ticks what got done and moves the rest to tomorrow or Someday.
-
-**Find tasks in this note** (command list; on a selection it reads only the selection) and **Find tasks in pasted
-text** list the jobs the words hold, each to keep, change or drop before any is written under a `## Tasks` heading.
-"Ask AI for more" adds what the assistant finds, unticked.
+**Find tasks in this note** lists the jobs a note's words hold (only the words you chose, when you chose some), and
+**Find tasks in pasted text** does the same for an email or anything else. Keep, change or drop each one before any is
+written under a `## Tasks` heading. **Ask the assistant for more** adds what it finds, without a tick.

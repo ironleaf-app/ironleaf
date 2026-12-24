@@ -33,7 +33,7 @@ export function setSyncAccount(account: SyncAccount | null): void {
   for (const fn of listeners) fn();
 }
 
-/** The account changed (signed in or out, the plan read again): Settings › Ironleaf Sync looks again. */
+/** The account changed (signed in or out, the plan read again): Settings › Backup and sync looks again. */
 export function syncAccountChanged(): void {
   for (const fn of listeners) fn();
 }

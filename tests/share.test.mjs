@@ -150,11 +150,8 @@ test('a private note itself is never shareable', () => {
 });
 
 test('Share sits on every page\u2019s top bar: notes, the project page and the pack shells', () => {
-  assert.ok(read('src/renderer/src/views/NoteView.tsx').includes('ShareButton'), 'a note\u2019s top bar (notes, meetings, any typed note)');
-  assert.ok(read('src/renderer/src/views/ProjectPage.tsx').includes('shareMenuItems'), 'the project page\u2019s Share');
-  assert.ok(read('src/renderer/src/views/modules/pack87.tsx').includes('sharePath'), 'a pack page\u2019s Share (PackShell)');
-  assert.ok(read('src/renderer/src/views/modules/w3b/W3b.tsx').includes('sharePath'), 'a life pack page\u2019s Share (PackHead)');
-  assert.ok(read('src/renderer/src/views/modules/work/WorkShell.tsx').includes('sharePath'), 'a work pack page\u2019s Share (WorkShell)');
+  assert.ok(read('src/renderer/src/desk/sheets/projects/Project.tsx').includes('shareMenuItems'), 'the project page\u2019s Share');
+  assert.ok(read('src/renderer/src/desk/kit/pack.tsx').includes('unifiedShareMenuItems(path)'), 'a record\u2019s page in any pack');
 });
 
 test('the menu has the four ways, in plain words, and the main side saves and drafts them', () => {
@@ -173,12 +170,11 @@ test('every PDF door prints the note’s own kit and names it in plain words in 
   // one words (kitWords), so every door says the same thing; the Brand kit page is the one way to change which is used.
   const share = read('src/renderer/src/state/share.ts');
   const commands = read('src/renderer/src/state/commands.ts');
-  const weekly = read('src/renderer/src/views/modules/work/WeeklyPage.tsx');
+  const weekly = read('src/renderer/src/desk/sheets/packs/weekly/week.ts');
   assert.ok(share.includes('kitForNote('), 'Save as PDF and Email it resolve through the one function');
   assert.ok(commands.includes('brandHtmlAndKit('), 'Export to PDF prints through the shared page and kit');
   assert.ok(weekly.includes('noteKit('), 'the weekly update resolves through the shared kit');
   for (const [file, name] of [[share, 'Save as PDF and Email it'], [commands, 'Export to PDF'], [weekly, 'the weekly update']]) assert.ok(file.includes('kitWords('), `${name} names the kit in the shared words`);
-  assert.ok(share.includes('export async function brandHtmlFor(path: string, title: string, text: string): Promise<string>'), 'brandHtmlFor keeps its call shape (its HTML, from path, title and text)');
 });
 
 test('after a PDF from a meeting or project note, Keep with this note files it and links it, as a new version', () => {

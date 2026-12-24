@@ -59,7 +59,7 @@ export interface PcEntry {
   vault: PcVaultInfo | null;
 }
 
-/** A vault on this PC, for Settings › Files and links › Your vaults. */
+/** A vault on this PC, for Settings › Notes and files › Your vaults. */
 export interface HomeVault {
   path: string;
   name: string;
@@ -137,6 +137,8 @@ export interface ImportPlan {
   bytes: number;
   /** From a .zip. */
   zip: boolean;
+  /** The first few of the notes, by their path there. */
+  sample: string[];
 }
 
 export interface ImportSummary {
@@ -204,9 +206,6 @@ export interface ImportProgress {
 export const PC_FRESH_MS = 45 * 24 * 3600 * 1000;
 
 type PathLike = { join(...p: string[]): string; basename(p: string): string; resolve(...p: string[]): string; relative(a: string, b: string): string; isAbsolute(p: string): boolean };
-
-/** Documents\Ironleaf. */
-export const homeOf = (documents: string, p: PathLike) => p.join(documents, HOME_FOLDER);
 
 const keyOf = (p: PathLike, x: string) => p.resolve(x).replace(/[\\/]+$/, '').toLowerCase();
 export function insideOf(p: PathLike, child: string, parent: string): boolean {

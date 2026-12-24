@@ -1,7 +1,11 @@
-import { usePickerHover } from '../lib/usePickerHover';
+// A list to choose from with the keys: type to narrow it, arrows to walk it, Enter to take one. Behind every "which
+// note", "which folder" and "find a file".
+
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Slip } from '../desk/kit/parts';
+import { OnDesk } from '../desk/sheets/places/parts';
+import { usePickerHover } from '../lib/usePickerHover';
 import { Icon, type IconName } from './Icon';
-import { EmptyState } from './EmptyState';
 
 export interface PickerItem {
   id: string;
@@ -13,151 +17,117 @@ export interface PickerItem {
   lead?: ReactNode;
   /** A second line (where the words were found). */
   sub?: ReactNode;
-  /** The group heading drawn above the first item carrying it (the palette's COMMANDS / PAGES). */
+  /** The heading above the first item that carries it. */
   section?: string;
 }
 
-/** More rows found a moment after typing (project files): under their own heading, after the list's own. */
+/** Rows found a moment after typing, under their own heading after the list's own. */
 export interface PickerMore {
   title: string;
-  /** Only once this many characters are typed. */
+  /** Only once this many letters are typed. */
   min?: number;
   load(query: string): Promise<PickerItem[]>;
-  /** Shown under the heading while it reads, or when it says why there is nothing yet. */
+  /** Said under the heading while it reads, or when it has nothing yet. */
   note?: ReactNode;
 }
 
 interface PickerProps {
   placeholder: string;
   items(query: string): PickerItem[];
-  /** shift: Shift held; mod: Ctrl (Cmd on a Mac) held; alt: Alt held. */
-  onPick(item: PickerItem, event: { shift: boolean; mod: boolean; alt: boolean }): void;
-  /** Shown as the last row when it returns something, e.g. "Make a note called …". Shift+Enter picks it unless shiftCreatesExtra is false. */
+  onPick(item: PickerItem, held: { shift: boolean; mod: boolean; alt: boolean }): void;
+  /** Last in the list when it returns something ("Make a note called …"). Shift+Enter takes it, unless shiftCreatesExtra is false. */
   extraRow?(query: string): { label: string; run(): void } | null;
-  /** Whether Shift+Enter jumps straight to extraRow (default true; set false when Shift+Enter opens the selected item in a pop-out). */
   shiftCreatesExtra?: boolean;
-  /** Called whenever the typed query changes (for async omni suggestions). */
   onQueryChange?(query: string): void;
   footer?: ReactNode;
   more?: PickerMore;
+  /** On its way out, for its fade. */
+  leaving?: boolean;
   onClose(): void;
 }
 
-/** The keyboard-first list behind the quick switcher, the command list and the pickers. */
-export function Picker({ placeholder, items, onPick, extraRow, shiftCreatesExtra = true, onQueryChange, footer, more, onClose }: PickerProps) {
+export function Picker({ placeholder, items, onPick, extraRow, shiftCreatesExtra = true, onQueryChange, footer, more, leaving, onClose }: PickerProps) {
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState(0);
+  const [at, setAt] = useState(0);
   const [found, setFound] = useState<{ query: string; items: PickerItem[] }>({ query: '', items: [] });
   const listId = useId();
   const list = useRef<HTMLDivElement>(null);
-  const onQueryRef = useRef(onQueryChange);
-  onQueryRef.current = onQueryChange;
+  const told = useRef(onQueryChange);
+  told.current = onQueryChange;
   const own = items(query);
-  const moreItems = more && found.query === query.trim() ? found.items : [];
-  const results = [...own, ...moreItems];
+  const rows = [...own, ...(more && found.query === query.trim() ? found.items : [])];
   const extra = extraRow?.(query) ?? null;
-  const count = results.length + (extra ? 1 : 0);
+  const count = rows.length + (extra ? 1 : 0);
 
   useEffect(() => {
-    setSelected(0);
-    onQueryRef.current?.(query);
+    setAt(0);
+    told.current?.(query);
   }, [query]);
-  useEffect(() => setSelected((i) => Math.min(i, Math.max(0, count - 1))), [count]);
-  // Rows found a moment after typing stops (the list's own rows stay where they are).
+  useEffect(() => setAt((i) => Math.min(i, Math.max(0, count - 1))), [count]);
   useEffect(() => {
     const q = query.trim();
-    if (!more || q.length < (more.min ?? 2)) {
-      setFound({ query: q, items: [] });
-      return;
-    }
+    if (!more || q.length < (more.min ?? 2)) return setFound({ query: q, items: [] });
     let live = true;
-    const timer = setTimeout(() => {
-      more.load(q).then(
-        (r) => live && setFound({ query: q, items: r }),
-        () => live && setFound({ query: q, items: [] }),
-      );
-    }, 180);
+    const wait = setTimeout(() => more.load(q).then((r) => live && setFound({ query: q, items: r }), () => live && setFound({ query: q, items: [] })), 180);
     return () => {
       live = false;
-      clearTimeout(timer);
+      clearTimeout(wait);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the words alone decide
   }, [query]);
-  const hoverRow = usePickerHover(list, '.picker-row.selected', selected, setSelected);
-
-  const choose = (index: number, shift: boolean, mod: boolean, alt = false) => {
-    if (index < results.length) onPick(results[index], { shift, mod, alt });
-    else extra?.run();
-  };
-
+  const hover = usePickerHover(list, '[aria-selected="true"]', at, setAt);
+  const take = (i: number, held: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }) => (i < rows.length ? onPick(rows[i], { shift: held.shiftKey, mod: held.ctrlKey || held.metaKey, alt: held.altKey }) : extra?.run());
+  /** What an item is, in more than a few words, goes under its name; a folder or a word or two stands at the right. */
+  const long = (x: ReactNode) => typeof x === 'string' && x.length > 34 && !x.includes('/');
+  const row = (i: number, name: ReactNode, item?: PickerItem) => (
+    <button key={i} type="button" role="option" tabIndex={-1} id={`${listId}-${i}`} aria-selected={i === at} onMouseMove={() => hover(i)} onClick={(e) => take(i, e)}>
+      {item?.lead ?? (item?.icon && <Icon name={item.icon} size={16} />)}
+      <span>
+        <b>{name}</b>
+        {[item?.sub, long(item?.detail) && item!.detail, long(item?.hint) && item!.hint].map((words, k) => words && <small key={k}>{words}</small>)}
+      </span>
+      {item?.detail && !long(item.detail) && <small>{item.detail.replaceAll('/', ' / ')}</small>}
+      {item?.hint && !long(item.hint) && <small>{item.hint}</small>}
+    </button>
+  );
   return (
-    <div className="overlay picker-overlay" onMouseDown={onClose}>
-      <div className="picker" role="dialog" aria-modal="true" aria-label={placeholder} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="picker-input">
-          <Icon name="search" size={16} />
-          <input
-            autoFocus
-            value={query}
-            role="combobox"
-            aria-label={placeholder}
-            aria-controls={listId}
-            aria-expanded="true"
-            aria-autocomplete="list"
-            aria-activedescendant={selected < count ? `${listId}-${selected}` : undefined}
-            placeholder={placeholder}
-            spellCheck={false}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === 'Escape') onClose();
-              else if (e.key === 'ArrowDown' || (e.key === 'n' && e.ctrlKey)) {
-                e.preventDefault();
-                setSelected((s) => (count ? (s + 1) % count : 0));
-              } else if (e.key === 'ArrowUp' || (e.key === 'p' && e.ctrlKey)) {
-                e.preventDefault();
-                setSelected((s) => (count ? (s - 1 + count) % count : 0));
-              } else if (e.key === 'Enter' && count) {
-                e.preventDefault();
-                choose(shiftCreatesExtra && e.shiftKey && extra ? results.length : selected, e.shiftKey, e.ctrlKey || e.metaKey, e.altKey);
-              }
-            }}
-          />
-        </div>
-        <div className="picker-list" id={listId} ref={list} role="listbox" aria-label="Results">
-          {results.map((item, i) => (
+    <OnDesk>
+      <Slip open={!leaving} className="sl-pick" name={placeholder} onClose={onClose}>
+        <input
+          autoFocus
+          value={query}
+          role="combobox"
+          aria-label={placeholder}
+          aria-controls={listId}
+          aria-expanded="true"
+          aria-autocomplete="list"
+          aria-activedescendant={at < count ? `${listId}-${at}` : undefined}
+          placeholder={placeholder}
+          spellCheck={false}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            const step = e.key === 'ArrowDown' || (e.key === 'n' && e.ctrlKey) ? 1 : e.key === 'ArrowUp' || (e.key === 'p' && e.ctrlKey) ? -1 : 0;
+            if (!step && e.key !== 'Enter') return;
+            e.preventDefault();
+            if (step) setAt((i) => (count ? (i + step + count) % count : 0));
+            else if (count) take(shiftCreatesExtra && e.shiftKey && extra ? rows.length : at, e);
+          }}
+        />
+        <div className="d-scroll" id={listId} ref={list} role="listbox" aria-label={placeholder}>
+          {rows.map((item, i) => (
             <Fragment key={item.id}>
-              {item.section && (i === 0 || results[i - 1].section !== item.section) && <div className="picker-heading">{item.section}</div>}
-              {more && i === own.length && <div className="picker-heading">{more.title}</div>}
-              <button role="option" tabIndex={-1} id={`${listId}-${i}`} aria-selected={i === selected} className={`picker-row${i === selected ? ' selected' : ''}${item.sub ? ' has-sub' : ''}`} title={typeof item.label === 'string' ? (item.detail ? `${item.label} — ${item.detail}` : item.label) : undefined} onMouseMove={() => hoverRow(i)} onClick={(e) => choose(i, e.shiftKey, e.ctrlKey || e.metaKey, e.altKey)}>
-                {item.lead ?? (item.icon && <Icon name={item.icon} size={15} className="picker-icon" />)}
-                {item.sub ? (
-                  <span className="picker-two">
-                    <span className="picker-line">
-                      <span className="picker-label">{item.label}</span>
-                      {item.detail && <span className="picker-detail">{item.detail}</span>}
-                    </span>
-                    <span className="picker-sub" title={typeof item.sub === 'string' ? item.sub : undefined}>{item.sub}</span>
-                  </span>
-                ) : (
-                  <>
-                    <span className="picker-label">{item.label}</span>
-                    {item.detail && <span className="picker-detail">{item.detail}</span>}
-                  </>
-                )}
-                {item.hint && <span className="picker-hint">{item.hint}</span>}
-              </button>
+              {item.section && rows[i - 1]?.section !== item.section && <h3>{item.section}</h3>}
+              {more && i === own.length && <h3>{more.title}</h3>}
+              {row(i, item.label, item)}
             </Fragment>
           ))}
-          {more?.note && query.trim().length >= (more.min ?? 2) && <div className="picker-note">{more.note}</div>}
-          {extra && (
-            <button role="option" tabIndex={-1} id={`${listId}-${results.length}`} aria-selected={selected === results.length} className={`picker-row extra${selected === results.length ? ' selected' : ''}`} title={typeof extra.label === 'string' ? extra.label : undefined} onMouseMove={() => hoverRow(results.length)} onClick={() => extra.run()}>
-              <Icon name="filePlus" size={15} className="picker-icon" />
-              <span className="picker-label">{extra.label}</span>
-            </button>
-          )}
-          {!count && <EmptyState size="panel" icon="search" title="Nothing matches" line="Try fewer letters, or another word for it." />}
+          {more?.note && query.trim().length >= (more.min ?? 2) && <p>{more.note}</p>}
+          {extra && row(rows.length, extra.label, { id: '', label: '', icon: 'filePlus' })}
+          {!count && <p>{query.trim() ? 'Nothing is called that.' : 'There is nothing to choose from yet.'}</p>}
         </div>
-        {footer && <div className="picker-footer">{footer}</div>}
-      </div>
-    </div>
+        {footer && <footer>{footer}</footer>}
+      </Slip>
+    </OnDesk>
   );
 }

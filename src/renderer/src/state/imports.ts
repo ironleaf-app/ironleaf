@@ -52,7 +52,7 @@ export async function undoLastImport(vault: string | undefined, v: LastImport): 
     toast('Those notes are already gone, so nothing was undone. The import stays on record.');
     return v;
   }
-  toast(`The import is undone: ${n} ${n === 1 ? 'note went' : 'notes went'} to the Bin.`);
+  toast(`The import is undone: ${n} ${n === 1 ? 'note went' : 'notes went'} to Recently deleted.`);
   const next = { ...v, undone: true };
   saveLastImport(vault, next);
   await loadFiles().catch(() => undefined);

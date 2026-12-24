@@ -9,7 +9,7 @@
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { aiErrorWords, errorInfoOf, warningDue, warnKey, parseLiveMessage, type AiErrorInfo, type AiPurpose, type AiRole, type AiUsage, type IronleafAiView, type LiveMessage, type WarnLevel } from '../../shared/ironleaf-ai';
+import { aiErrorWords, errorInfoOf, warningDue, warnKey, parseLiveMessage, type AiErrorInfo, type AiNext, type AiPurpose, type AiRole, type AiUsage, type IronleafAiView, type LiveMessage, type WarnLevel } from '../../shared/ironleaf-ai';
 import {
   AiError,
   IronleafAiClient,
@@ -186,16 +186,16 @@ export class IronleafAiService {
     return this.emit();
   }
 
-  private words(err: unknown, purpose: AiPurpose): { words: string; code: string; next: string | null } {
+  private words(err: unknown, purpose: AiPurpose): { words: string; code: string; next: AiNext; info: AiErrorInfo } {
     const info: AiErrorInfo = err instanceof AiError ? err.info : { code: 'other' };
     const w = aiErrorWords(info, { purpose, usage: this.usage, now: this.now() });
     if (info.code === 'ai_allowance_used' || info.code === 'ai_paused') void this.refresh({ force: true });
-    return { words: w.words, code: info.code, next: w.next };
+    return { words: w.words, code: info.code, next: w.next, info };
   }
 
   // ── The calls, each with its words ──────────────────────────────────────────────────────────────────────────────
 
-  async chat(req: ChatRequest, o: { signal?: AbortSignal; onText?: (delta: string) => void; onEvent?: () => void }): Promise<{ ok: true; out: ChatOutcome } | { ok: false; words: string; code: string; partial: string; lane?: string }> {
+  async chat(req: ChatRequest, o: { signal?: AbortSignal; onText?: (delta: string) => void; onEvent?: () => void }): Promise<{ ok: true; out: ChatOutcome } | { ok: false; words: string; code: string; partial: string; lane?: string; next?: AiNext; retryAfter?: number }> {
     let partial = '';
     try {
       const out = await this.client.chat(req, { ...o, onText: (t) => ((partial += t), o.onText?.(t)) });
@@ -203,7 +203,7 @@ export class IronleafAiService {
       return { ok: true, out };
     } catch (err) {
       const w = this.words(err, req.role === 'ironleaf-deep' ? 'deep' : 'question');
-      return { ok: false, words: w.words, code: w.code, partial, ...(err instanceof AiError && err.info.lane ? { lane: err.info.lane } : {}) };
+      return { ok: false, words: w.words, code: w.code, partial, next: w.next, ...(w.info.lane ? { lane: w.info.lane } : {}), ...(w.info.retryAfter ? { retryAfter: w.info.retryAfter } : {}) };
     }
   }
 
@@ -392,6 +392,14 @@ export class IronleafAiService {
     const s = typeof id === 'string' ? this.lives.get(id) : undefined;
     if (!s || !(audio instanceof Uint8Array) || audio.byteLength > 256_000 || s.ws.readyState !== 1) return;
     s.ws.send(audio);
+  }
+
+  /** Words for a session that is ready, such as what the talk is about: one message, no longer than the cloud takes. */
+  liveSay(id: unknown, text: unknown): boolean {
+    const s = typeof id === 'string' ? this.lives.get(id) : undefined;
+    if (!s || s.ws.readyState !== 1 || typeof text !== 'string' || !text || text.length > 4000) return false;
+    s.ws.send(JSON.stringify({ type: 'text', text }));
+    return true;
   }
 
   /** Push to talk: the person let go (the cloud may answer now). */

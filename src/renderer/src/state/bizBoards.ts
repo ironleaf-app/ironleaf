@@ -13,8 +13,6 @@ import { getState, loadFiles, showError, toast } from './store';
 import { getWorkspace, setWorkspace } from './layout';
 import * as W from './workspace';
 
-export const BOARD_WORDS = 'board, kanban, cards, columns, workflow, pipeline, sprint';
-
 /** The board the new board opens with its first column's add box focused (read once, then cleared). */
 export const BOARD_FOCUS_KEY = 'biz-board-focus-quick';
 
@@ -73,7 +71,6 @@ export async function newBoard(): Promise<string | null> {
           detail: p.detail,
         }));
       },
-      footer: '↑↓ to move · Enter to make it · Esc to cancel',
     });
     if (!presetId) return null;
     const clean = uniqueBoardName(base, takenBoardNames());

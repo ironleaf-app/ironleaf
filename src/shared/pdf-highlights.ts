@@ -143,11 +143,6 @@ export function highlightShareBlock(h: PdfHighlight, pdfTarget: string, alias: s
   return `> ${quoteWords(h.text) || '…'}\n>\n> — ${link}`;
 }
 
-/** Whether a PDF's pages hold no words at all (a scan): every page blank. */
-export function isScannedPdfText(pages: readonly string[]): boolean {
-  return pages.length > 0 && pages.every((p) => !p.replace(/\s+/g, ''));
-}
-
 /** What the reader says about a scan whose words are still being read. */
 export function scanReadingNotice(): { title: string; body: string } {
   return { title: 'This PDF is a scan.', body: 'Its words are being read and will be selectable and searchable soon.' };

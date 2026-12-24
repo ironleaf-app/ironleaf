@@ -76,16 +76,6 @@ test('merge and actionDone: another owner’s step is another row; its own merge
   assert.equal(groups(OKAFOR).length, 1, 'its own step merges into one row');
   assert.deepEqual(groups(OKAFOR)[0].map((g) => g.source.kind).sort(), ['meeting', 'project'], 'both sources on the one row');
   const a = { what: 'Send the revised plan', who: OKAFOR, done: false };
-  assert.equal(X.actionDone(a, [{ what: 'Send the revised plan', who: REID, done: true }]), false, 'not done when only the other owner’s step is ticked');
-  assert.equal(X.actionDone(a, [{ what: 'Send the revised plan', who: OKAFOR, done: true }]), true, 'done when its own step is ticked');
-  assert.equal(X.actionDone(a, [{ what: 'Send the revised plan', done: true }]), true, 'an ownerless ticked step still counts');
-});
-
-test('prepDistinct: the same words for two owners are two items', () => {
-  const out = S.workMeetings.prepDistinct([{ what: 'Send the revised plan', who: OKAFOR }, { what: 'Send the revised plan', who: REID }, { what: 'Send the revised plan', who: OKAFOR }]);
-  assert.deepEqual(out.map((x) => x.who), [OKAFOR, REID], 'each owner once');
-  const plain = S.workMeetings.prepDistinct([{ what: 'Book the tilers' }, { what: 'Book the tilers' }]);
-  assert.equal(plain.length, 1, 'unnamed retellings still fold');
 });
 
 test('notes and minutes merges: another owner’s fresh action is added, not swallowed', () => {
@@ -139,7 +129,6 @@ function setup(files, switches, now = TODAY, extra = {}) {
   };
   for (const [rel, text] of Object.entries(files)) put(rel, text);
   const P = S.projectFile;
-  const ask = async () => ({ reply: null, error: 'No model is set up yet.' });
   const w = new M.WorkModules({
     vault: () => ({ root: dir, any: async (rel) => existsSync(path.join(dir, rel)) }),
     index,
@@ -158,7 +147,6 @@ function setup(files, switches, now = TODAY, extra = {}) {
     },
     projects: () => index.allMeta().filter((m) => m.props?.type === 'project').map((m) => ({ path: m.path, name: m.title })),
     records: (ix) => (ix ?? index).records({ templatesFolder: 'Templates', today: '2026-11-09' }),
-    askJson: (system, user) => ask(system, user),
     requireCreate: async () => {},
     now: () => now,
     ...extra,

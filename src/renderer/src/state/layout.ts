@@ -1,10 +1,13 @@
-// The live workspace (tabs, splits, sidebars) and the open editors, remembered per folder of notes.
+// The desk as it lies now, the desks before it (Back) and after it (Forward), and the open editors. Remembered per vault.
 
 import { useSyncExternalStore } from 'react';
 import type { EditorView } from '@codemirror/view';
-import { prefs } from './store';
-import { activeTab, defaultWorkspace, groups, open as openPlace, restore, showTabs, withoutPrivate, type ViewType, type Workspace } from './workspace';
+import { isPrivatePath } from '../../../shared/private';
 import { POPOUT } from '../lib/popout';
+import { onNoteMoved } from './noteEvents';
+import { armRestore } from './pageScroll';
+import { getState } from './store';
+import { activeGroup, activeTab, defaultWorkspace, groups, open as openPlace, removed, renamed, restore, withoutPrivate, type TabState, type ViewType, type Workspace } from './workspace';
 
 let ws: Workspace = defaultWorkspace();
 let loaded = false;
@@ -34,33 +37,87 @@ export function useWorkspace(): Workspace {
  * focus ends on the page body either way, and the new page takes it as it always did (the editor, or its heading).
  * A box or editor being typed in keeps its caret unless another kind of page takes its place.
  */
-function releaseLeavingFocus(prev: Workspace, next: Workspace): void {
+function releaseLeavingFocus(next: Workspace): void {
   if (typeof document === 'undefined') return;
   const active = document.activeElement;
-  if (!(active instanceof HTMLElement) || active === document.body || !active.closest('.page-top')) return;
-  // Words being written keep their caret while the same kind of page stays (a rename moves the tab's path with the
-  // caret in the note); they let go only when another kind of page takes the place, as a note going back to a list.
-  // 3.2: a title box being typed in also lets go when the note itself changes (keyboard Back), so its rename saves
-  // before the page goes; the editor keeps its caret, as its path moves with the rename.
+  if (!(active instanceof HTMLElement) || active === document.body) return;
+  const holder = active.closest<HTMLElement>('[data-sheet]');
+  if (!holder) return;
+  const after = groups(next.root).flatMap((g) => g.tabs).find((t) => t.id === holder.dataset.sheet);
+  if (!after || after.type !== holder.dataset.type) return active.blur();
+  // Words being written keep their caret while the same note stays (a rename moves its path with the caret in it); a
+  // title box lets go when the note under it changes, so its rename is saved before the page goes.
   const typing = active.isContentEditable || active.matches('input, textarea, select');
-  const id = active.closest<HTMLElement>('section.group[data-group]')?.dataset.group;
-  if (!id) return;
-  const shown = (w: Workspace) => {
-    const g = groups(w.root).find((x) => x.id === id);
-    return g ? (g.tabs.find((t) => t.id === g.active) ?? g.tabs[0]) : undefined;
-  };
-  const before = shown(prev);
-  const after = shown(next);
-  if (!before) return;
-  if (!after || after.id !== before.id || after.type !== before.type) active.blur();
-  else if (after.path !== before.path && (!typing || !active.closest('.cm-editor'))) active.blur();
+  if ((after.path ?? '') !== (holder.dataset.path ?? '') && (!typing || !active.closest('.cm-editor'))) active.blur();
 }
+
+// ── Back and Forward ────────────────────────────────────────────────────────────────────────────────────────────────
+// The whole desk goes back, not one sheet of it: which sheets lay there, in their order, and which was in front.
+
+interface Desk {
+  tabs: TabState[];
+  active: string;
+}
+const DESKS = 60;
+let past: Desk[] = [];
+let ahead: Desk[] = [];
+let travelling = false;
+
+const deskOf = (w: Workspace): Desk => {
+  const g = activeGroup(w);
+  return { tabs: g.tabs, active: g.active };
+};
+const laid = (d: Desk): Workspace => {
+  const g = activeGroup(ws);
+  return { ...ws, root: { ...g, tabs: d.tabs, active: d.active }, activeGroup: g.id };
+};
+
+function travel(from: Desk[], to: Desk[]): boolean {
+  const desk = from.pop();
+  if (!desk) return false;
+  to.push(deskOf(ws));
+  // A note deleted since is not laid out again.
+  const known = new Set(getState().files.map((f) => f.rel));
+  const next = removed(laid(desk), (p) => known.has(p) || isPrivatePath(p));
+  travelling = true;
+  try {
+    for (const t of desk.tabs) armRestore(t.id);
+    setWorkspace(next);
+  } finally {
+    travelling = false;
+  }
+  return true;
+}
+export const goBack = (): boolean => travel(past, ahead);
+export const goForward = (): boolean => travel(ahead, past);
+export const canGo = (): { back: boolean; forward: boolean } => ({ back: past.length > 0, forward: ahead.length > 0 });
+
+/** Private notes locked: no desk behind or ahead still shows one. */
+export function forgetPrivateDesks(): void {
+  const clean = (d: Desk): Desk | null => {
+    const tabs = d.tabs.filter((t) => !isPrivatePath(t.path));
+    return tabs.length ? { tabs, active: tabs.some((t) => t.id === d.active) ? d.active : tabs[tabs.length - 1].id } : null;
+  };
+  past = past.map(clean).filter((d) => d !== null);
+  ahead = ahead.map(clean).filter((d) => d !== null);
+}
+
+// A note renamed or moved keeps its place on every desk.
+onNoteMoved((from, to) => {
+  const move = (d: Desk): Desk => deskOf(renamed(laid(d), from, to));
+  past = past.map(move);
+  ahead = ahead.map(move);
+});
 
 export function setWorkspace(next: Workspace | ((w: Workspace) => Workspace)): void {
   const value = typeof next === 'function' ? next(ws) : next;
   if (value === ws) return;
   const prev = ws;
-  releaseLeavingFocus(prev, value);
+  releaseLeavingFocus(value);
+  if (loaded && !travelling && value.nav !== prev.nav) {
+    past = [...past.slice(1 - DESKS), deskOf(prev)];
+    ahead = [];
+  }
   ws = value;
   for (const fn of listeners) fn();
   for (const fn of changeListeners) fn(prev, value);
@@ -70,18 +127,11 @@ export function setWorkspace(next: Workspace | ((w: Workspace) => Workspace)): v
   saveTimer = setTimeout(() => void window.nv.state.save('workspace', withoutPrivate(ws)).catch(() => {}), 800);
 }
 
-/** Called on each change the person (or a command) makes, with the layout before and after; not on loading one. */
-export function subscribeWorkspace(fn: (prev: Workspace, next: Workspace) => void): () => void {
-  changeListeners.add(fn);
-  return () => changeListeners.delete(fn);
-}
-
 /** The layout saved for this folder of notes, or a fresh one. */
 export async function loadWorkspace(): Promise<void> {
   loaded = false;
-  // Every vault open (Polish round 3, ITEMS 4): the tabs setting as it stands now decides whether a saved
-  // split comes back as one pane (tabs off) or as it was (tabs on), so it is set before the layout is read.
-  showTabs(prefs().showTabs);
+  past = [];
+  ahead = [];
   if (POPOUT) {
     // A pop-out (3.1 wave C, lib/popout.ts): one page, both sides shut.
     const base = defaultWorkspace();
@@ -106,8 +156,9 @@ export interface NoteEditor {
   path: string;
   view(): EditorView | null;
   getText(): string;
-  /** Turns `phrase` into a link to `title`, trying `line` first. False when the phrase isn't there. */
-  linkPhrase(phrase: string, title: string, line?: number): boolean;
+  /** Turns each phrase into a link to its note, trying its line first, as one change; a note with no phrase to carry
+   *  it goes in a "See also" line at the foot. How many were made. */
+  makeLinks(links: readonly { phrase: string; title: string; target: string; line?: number }[]): number;
   insertAtCursor(text: string): void;
   /** Goes to a line (from 0); with `span`, lights that many more lines after it for a moment (a cited passage). */
   scrollToLine(line: number, span?: number): void;

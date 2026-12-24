@@ -6,7 +6,8 @@
 //                   greys, a type scale and a spacing scale (after Astryx's themes, MIT: a theme is a set of custom
 //                   properties, and the designer uses only those). No kit: a quiet neutral theme, never Ironleaf's own.
 //   designSystem    what the AI is told: the page system, the tokens, the frames to start from, how to design well.
-//   designAsk       the job: what to make, what the person asked, the note's cleaned words in numbered blocks.
+//   designWords     the note's cleaned words in numbered blocks.
+//   designAsk       the job: what to make, what the person asked, and those words.
 //   designFeedback  how it printed, measured (and the pages as pictures, for a model that sees): fix what is wrong.
 //   readDesign      the AI's answer as the document's HTML (its one style and its sections), scrubbed.
 //   designPage      the page the hidden print window opens: the theme, the base styles, the AI's layout and the
@@ -21,6 +22,7 @@
 // font or url() of the AI's own.
 
 import { contrastOf, esc, inkFor, accentOf, type BrandContent } from './brand-document';
+import type { LeftOut } from './ai-jobs';
 import { cleanHex, fromHex, toHex, type BrandKit } from './assets';
 import referenceData from './design-references.json';
 import { designExemplar } from './design-exemplars';
@@ -119,6 +121,8 @@ export interface DesignViewOut {
   formats: DesignFormat[];
   /** Who laid the pages out: Ironleaf's template (the AI wrote the words) or the AI itself. */
   layout?: DesignLayout;
+  /** What of the note the AI wasn't given, for a line beside the pages. */
+  left?: LeftOut;
 }
 
 /** The files a design saves as. */
@@ -460,23 +464,20 @@ export function blocksShown(content: BrandContent): number {
 /** Words a designed page holds at body size beside its title, figures and headings. */
 const WORDS_A_PAGE = 350;
 
-export function designAsk(kind: DesignKindInfo, content: BrandContent, brief: string): string {
-  const lines = [`Design a ${kind.name.toLowerCase()}: ${kind.line} Page ${kind.page.w} × ${kind.page.h} mm.`];
-  const asked = brief.trim();
-  lines.push(asked ? `What the person asked for: ${asked.slice(0, 2000)}` : 'The person asked for nothing more: use your judgement.');
-  lines.push('', `The document:`, `Title: ${content.title}`, `Label: ${content.label}`);
+/** What the note says, for the AI: its title and figures, then its words in numbered blocks. They come from the person's
+ *  notes, so they are put in the fence before they go in the ask. */
+export function designWords(content: BrandContent): string {
+  const lines = [`Title: ${content.title}`, `Label: ${content.label}`];
   for (const s of content.sub) lines.push(`Subtitle line: ${s}`);
   if (content.figures.length) lines.push(`Key figures: ${content.figures.map((f) => `${f.value} (${f.label})`).join('; ')}`);
   for (const p of content.people) lines.push(`${p.label}: ${p.names.join(', ')}`);
   if (content.foot) lines.push(`Footer words: ${content.foot}`);
-  if (content.confidential) lines.push('It is confidential: say so small on the cover and in the footer.');
   lines.push('', 'The blocks:');
   const shown = blocksShown(content);
   if (shown < content.blocks.length) {
     // Include both ends of the record. Late decisions frequently supersede the opening update.
     const count = Math.min(content.blocks.length, 240);
     const allowance = Math.floor(MAX_BLOCK_CHARS / count) - 46;
-    lines.push('Source excerpts in document order. You are seeing only excerpts, but Ironleaf can place each full original block. Return the listed reference as an empty <nv-block ref="bN"></nv-block> to include its complete content, including any links. Use the supporting evidence section for a long table in a report or proposal. Qualify conclusions where the excerpts leave gaps.');
     for (let j = 0; j < count; j++) {
       const i = count === 1 ? 0 : Math.round(j * (content.blocks.length - 1) / (count - 1));
       const block = forTheAi(content.blocks[i]);
@@ -489,6 +490,21 @@ export function designAsk(kind: DesignKindInfo, content: BrandContent, brief: st
     return lines.join('\n');
   }
   for (const [i, b] of content.blocks.slice(0, shown).entries()) lines.push(`<nv-block ref="b${i + 1}">${forTheAi(b)}</nv-block>`);
+  return lines.join('\n');
+}
+
+/** The job: what to make, what the person asked, and the note (`designWords`, in its fence). */
+export function designAsk(kind: DesignKindInfo, content: BrandContent, brief: string, note: string): string {
+  const lines = [`Design a ${kind.name.toLowerCase()}: ${kind.line} Page ${kind.page.w} × ${kind.page.h} mm.`];
+  const asked = brief.trim();
+  lines.push(asked ? `What the person asked for: ${asked.slice(0, 2000)}` : 'The person asked for nothing more: use your judgement.');
+  lines.push('', 'The document:', note);
+  if (content.confidential) lines.push('', 'It is confidential: say so small on the cover and in the footer.');
+  const shown = blocksShown(content);
+  if (shown < content.blocks.length) {
+    lines.push('', 'Source excerpts in document order. You are seeing only excerpts, but Ironleaf can place each full original block. Return the listed reference as an empty <nv-block ref="bN"></nv-block> to include its complete content, including any links. Use the supporting evidence section for a long table in a report or proposal. Qualify conclusions where the excerpts leave gaps.');
+    return lines.join('\n');
+  }
   // The room, said up front: most first drafts that broke ran past the page because the words were never counted.
   const words = content.blocks.slice(0, shown).reduce((n, b) => n + b.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length, 0);
   if (kind.pages && words) {
@@ -528,31 +544,6 @@ export interface DesignReport {
   /** Each page's box on the screen (CSS pixels), for its picture. */
   boxes: { x: number; y: number; w: number; h: number }[];
   pageHeadings?: string[][];
-}
-
-export function designFeedback(report: DesignReport, o: { pictures: boolean; final: boolean; kind: DesignKindInfo }): string {
-  const lines = [`It printed as ${report.pages} ${report.pages === 1 ? 'page' : 'pages'}.${o.pictures ? ' The pages are attached as pictures, in order.' : ''}`];
-  if (o.kind.pages && report.pages !== o.kind.pages) lines.push(`It must be exactly ${o.kind.pages} ${o.kind.pages === 1 ? 'page' : 'pages'}.`);
-  if (report.problems.length) {
-    lines.push('Measured on the printed pages:');
-    for (const p of report.problems.slice(0, 20)) lines.push(`- ${p.page ? `page ${p.page}: ` : ''}${p.words}`);
-  }
-  const broken = report.problems.some((p) => p.kind !== 'contrast' && p.kind !== 'font') || (!!o.kind.pages && report.pages !== o.kind.pages);
-  if (o.pictures) {
-    lines.push(
-      '',
-      'Now judge the printed pages the way Astryx’s design judge does, 0 to 100 on each axis, strictly (a competent but ordinary page is 70; 90 is a page a design studio would be proud of):',
-      '- layout: an intentional page: clear regions, a grid, every edge lining up',
-      '- hierarchy: the squint test: one dominant element, then a clear path for the eye',
-      '- spacing: gaps that grow with grouping, on the rhythm, nothing cramped or stranded',
-      '- parts: the right part for each thing, none of the tells of AI-made design',
-      '- colour: the brand used with intent, one strong emphasis, every word readable',
-      'Start your reply with one line exactly like: Scores: layout 82, hierarchy 75, spacing 80, parts 85, colour 88',
-      broken ? 'Then fix what was measured and what your scores say is weakest, keeping what works, and reply with the whole document.' : 'If every score is 88 or more, reply with that line and the word finished. Otherwise, after that line, reply with the whole improved document: raise the weakest axis first.',
-    );
-  } else if (broken) lines.push('Fix these, keeping what works.');
-  lines.push('The document goes in the same form as before: one <style> element, then the <section> elements.');
-  return lines.join('\n');
 }
 
 const JUDGE_AXES = [
@@ -596,9 +587,6 @@ export const MAX_JUDGED_PAGES = 4;
 
 /** Words the person typed to change the design ("bolder", "landscape", "put the figures first"). */
 export const designChange = (words: string) => `The person looked at it and asks for this change: ${words.trim().slice(0, 2000)}\nMake the change, keep the rest, and reply with the whole document again in the same form.`;
-
-/** Whether the AI said it was finished rather than answering with a document. */
-export const saysFinished = (text: string) => !/<section\b/i.test(text) && /\bfinished\b/i.test(text);
 
 /** The judge's scores from an answer's first line (Scores: layout 82, hierarchy 75, …), or null. */
 export function readScores(text: string): { layout: number; hierarchy: number; spacing: number; parts: number; colour: number; mean: number } | null {

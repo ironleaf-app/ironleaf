@@ -65,47 +65,6 @@ test('a pack record is known by its type: service, runbook, machine, bill and th
 
 const row = (p, extra = {}) => ({ ...S.notesList.noteRow({ path: p, title: p.split('/').pop().replace(/\.md$/, ''), mtime: 10 }), ...extra });
 
-test('All notes leaves pack records out, with their folders counting the same way', () => {
-  const rows = [
-    row('Notes/Weekend.md'),
-    row('Home/Systems and Home Lab/Services/kaitiaki-arcade.md', { record: true }),
-    row('Home/Systems and Home Lab/Services/kaitiaki-connector.md', { record: true }),
-    row('Home/Tech.md'),
-    row('Me/Finance/Bills/Internet.md', { record: true }),
-  ];
-  assert.deepEqual(
-    S.notesList.filterNoteRows(rows).map((r) => r.path),
-    ['Notes/Weekend.md', 'Home/Tech.md'],
-    'records out by default',
-  );
-  assert.equal(S.notesList.filterNoteRows(rows, { includeRecords: true }).length, 5, 'Show everything brings them back');
-  assert.deepEqual(
-    S.notesList.filterNoteRows(rows, { folder: 'Home', query: 'tech' }).map((r) => r.path),
-    ['Home/Tech.md'],
-    'the folder and word filters work on the same rows',
-  );
-  const folders = S.notesList.folderChoices(S.notesList.filterNoteRows(rows));
-  assert.deepEqual(
-    folders.map((f) => [f.prefix, f.count]),
-    [
-      ['Home', 1],
-      ['Notes', 1],
-    ],
-    'folder rows count what All notes shows, or the numbers disagree',
-  );
-  assert.ok(!folders.some((f) => f.prefix === 'Me'), 'a folder of only records is no row while hidden');
-});
-
-test('Notes keeps one quiet Show everything with its count, remembered', () => {
-  const page = read('src/renderer/src/views/NotesPage.tsx');
-  assert.match(page, /Show everything/, 'the one quiet control');
-  assert.match(page, /aria-pressed/, 'a toggle, not a second page');
-  assert.match(page, /nv-notes-show-all/, 'remembered on this PC');
-  assert.match(page, /\.module\b/, 'a record is its type saying so, never a word list');
-  assert.match(page, /includeRecords/, 'the shared filter does the hiding');
-  assert.match(page, /recordCount|recordsHidden|hiddenRecords/, 'its count beside it');
-});
-
 // ── 5. A row's preview is never table headers ─────────────────────────────────────────────────────
 
 test('a preview is never table headers; a note with only a table or nothing to say shows none', () => {
@@ -217,18 +176,6 @@ test('a new machine or service writes only what it holds; headings appear with t
     if (t.id !== 'machine' && t.id !== 'service') continue;
     assert.ok(!/^## /m.test(t.template), `${t.id}: no empty headings in its template`);
   }
-  const machine = S.systems.newMachineText({ kind: 'NAS', role: 'Backups', os: 'Debian', address: '192.168.1.50', location: 'Study', status: '' });
-  assert.ok(!/^## /m.test(machine), 'a new machine: properties, no empty sections');
-  assert.match(machine, /kind: "NAS"/, 'what it holds is still written');
-  assert.doesNotMatch(machine, /status: Up/, 'still not up before any check');
-  const svc = S.systems.newServiceText({ kind: 'Web app', runs_on: 'Office NAS', port: '8000', status: 'Up' });
-  assert.ok(!/^## /m.test(svc), 'a new service: properties, no empty sections');
-  assert.match(svc, /\[\[Office NAS\]\]/, 'its machine still linked');
-  const withLogin = S.systems.withCredential(machine, 'Admin login', 'Ab12Cd34Ef');
-  assert.match(withLogin, /## Credentials\n\n- Admin login: \[locked\]\(secret:Ab12Cd34Ef\)/, 'Credentials appears with the first login');
-  const withHealth = S.personalRecords.tableWithRow(svc, S.systems.HEALTH_LOG, { date: '2026-11-05', status: 'Up', note: 'First check.' });
-  assert.match(withHealth, /## Health log\n\n\| Date \| Status \| Note \|/, 'the health log appears with the first note');
-  assert.match(withHealth, /\| 2026-11-05 \| Up \| First check\. \|/, 'with its row');
 });
 
 // ── 6. On this page appears once ──────────────────────────────────────────────────────────────────
@@ -238,11 +185,4 @@ test('On this page and tags appear once: the rail when open, else the row; hidde
   assert.match(head, /railOpen/, 'the doc head knows the rail');
   assert.match(head, /contents\.length >= 3/, 'hidden on a note with under three headings');
   assert.match(head, /!railOpen &&/, 'never both places at once');
-  const rail = read('src/renderer/src/views/note/ContextRail.tsx');
-  assert.match(rail, /isDoc/, 'the strip stands aside for a doc’s own row');
-  assert.match(rail, /onOpenChange/, 'the rail tells the page when it opens');
-  assert.match(rail, /stripHeads\.length >= 3/, 'the same three-heading rule beside any note');
-  const view = read('src/renderer/src/views/NoteView.tsx');
-  assert.match(view, /railOpen/, 'the note wires the two together');
-  assert.match(view, /isDoc=\{isDoc\}/, 'the rail knows a doc');
 });

@@ -29,7 +29,7 @@ export interface RemindersHost {
   read(rel: string): string | undefined;
   /** Writes a note as the window does (indexed, shown in open tabs, kept in file recovery). */
   write(rel: string, text: string): Promise<void>;
-  /** Settings › General › Templates folder: reminders in templates are a template's, never said. */
+  /** Settings › Notes and files › Templates folder: reminders in templates are a template's, never said. */
   templatesFolder(): string;
   /** The Windows notification (a click opens the note at the line). */
   show(note: { title: string; body: string; path: string; line: number }): void;
@@ -376,6 +376,24 @@ export class Reminders {
     if (!handled) throw new Error('That reminder isn’t in your notes any more.');
     this.readNotices(key);
     return `Snoozed until ${reminderWords(until, this.now())}.`;
+  }
+
+  /** A snooze taken back: the reminder has the time it had, late or not. The extra line a repeating one was given goes. */
+  async unsnooze(key: string, until: number): Promise<string> {
+    const at = this.find(key);
+    if (!at) throw new Error('That reminder isn’t in your notes any more.');
+    let handled = false;
+    await this.edit(at.path, (lines) => {
+      const n = locateReminder(lines, at.line, at.text, until);
+      const r = n < 0 ? null : parseReminderLine(lines[n]);
+      if (!r || r.repeat || r.due !== until) return;
+      handled = true;
+      const above = lines.slice(Math.max(0, n - 3), n).map(parseReminderLine);
+      if (above.some((a) => a?.repeat && a.due === at.due && normReminderText(a.text) === normReminderText(r.text))) lines.splice(n, 1);
+      else lines[n] = moveReminder(lines[n], at.due);
+    });
+    if (!handled) throw new Error('That reminder has been changed since. It keeps its new time.');
+    return 'Put back to the time it had.';
   }
 
   /** A note moved or renamed (or a folder it is in): the bell's notices, fired marks and said-once keys follow it,

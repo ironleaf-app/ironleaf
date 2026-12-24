@@ -5,6 +5,7 @@ import type { EditorView } from '@codemirror/view';
 import type { AssetEntry } from '../../../../shared/assets';
 import { isPrivatePath } from '../../../../shared/private';
 import { shownInPlace, writeLink } from '../../lib/links';
+import { chooseNote } from '../../components/FilesMove';
 import * as A from '../../state/actions';
 import { docs } from '../../state/docs';
 import { editorFor, getWorkspace } from '../../state/layout';
@@ -37,11 +38,9 @@ export function noteTarget(): { path: string; view: EditorView | null } | null {
 
 /** Puts an asset into the note being worked on: at its cursor, or at the end of the last note opened. */
 export async function insertIntoNote(a: AssetEntry): Promise<void> {
-  const target = noteTarget();
-  if (!target) {
-    toast('Open a note first, then insert the asset into it.');
-    return;
-  }
+  const path = noteTarget() ? null : await chooseNote(a.path, 'Which note should it go in?');
+  const target = noteTarget() ?? (path ? { path, view: null } : null);
+  if (!target) return;
   const words = embedFor(a, target.path);
   const title = A.titleOf(target.path);
   try {
@@ -51,7 +50,7 @@ export async function insertIntoNote(a: AssetEntry): Promise<void> {
       const before = sel.from > 0 ? view.state.sliceDoc(sel.from - 1, sel.from) : '\n';
       const insert = `${before === '\n' ? '' : '\n'}${words}\n`;
       view.dispatch({ changes: { from: sel.from, to: sel.to, insert }, selection: { anchor: sel.from + insert.length }, scrollIntoView: true });
-      toast(`Inserted into “${title}”.`);
+      toast(`Put in “${title}”, where you were writing.`);
       return;
     }
     const text = await docs.readThrough(target.path);
@@ -66,7 +65,7 @@ export async function insertIntoNote(a: AssetEntry): Promise<void> {
 export async function copyLink(a: AssetEntry): Promise<void> {
   try {
     await navigator.clipboard.writeText(embedFor(a, noteTarget()?.path));
-    toast('Link copied: paste it into a note.');
+    toast('The link is copied. Paste it into a note.');
   } catch (err) {
     showError(err);
   }
@@ -84,8 +83,8 @@ export async function insertFromAssets(view: EditorView, note = A.activePath()):
   view.focus();
 }
 
-/** The brand kit, on the Assets page. */
+/** The brand kit, on the files page. */
 export function openBrandKit(): void {
-  setAssets({ section: { kind: 'brand' }, selected: null });
   A.openAssets();
+  setAssets({ section: { kind: 'brand' }, selected: null });
 }

@@ -27,7 +27,6 @@ const FILE = 'C:\\Users\\sam\\OneDrive\\Projects\\Plans\\CLAUDE.md';
 const tabsOf = (ws) => W.groups(ws.root).flatMap((g) => g.tabs);
 
 test('a loose tab is found as a loose tab, so opening the file again brings it forward', () => {
-  W.showTabs(true);
   let ws = W.defaultWorkspace();
   ws = W.open(ws, { type: 'loose', path: FILE }, 'current');
   assert.ok(W.revealExisting(ws, FILE, 'loose'), 'found as a loose tab');
@@ -37,10 +36,11 @@ test('a loose tab is found as a loose tab, so opening the file again brings it f
 });
 
 test('the hundreds of tabs a loop made fold to one when the workspace is read', () => {
-  W.showTabs(true);
   let ws = W.defaultWorkspace();
-  for (let i = 0; i < 300; i++) ws = W.open(ws, { type: 'loose', path: i % 2 ? FILE : FILE.toLowerCase() }, 'tab');
   ws = W.open(ws, { type: 'note', path: 'Plans.md' }, 'tab');
+  const group = W.activeGroup(ws);
+  const copies = Array.from({ length: 300 }, (_, i) => ({ ...W.emptyTab(), type: 'loose', path: i % 2 ? FILE : FILE.toLowerCase() }));
+  ws = { ...ws, root: { ...group, tabs: [...group.tabs, ...copies] } };
   assert.ok(tabsOf(ws).length > 300);
   const restored = W.restore(JSON.parse(JSON.stringify(ws)));
   const tabs = tabsOf(restored);

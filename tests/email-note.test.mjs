@@ -49,10 +49,6 @@ test('the note keeps every field, links its sender, and embeds its attachments',
 });
 
 test('facts read back; only email notes are email notes', () => {
-  const facts = N.readEmailFacts({ type: 'email', subject: 'Hi', email_from: 'a@b', project: '[[X]]' });
-  assert.equal(facts.subject, 'Hi');
-  assert.equal(facts.from, 'a@b');
-  assert.equal(facts.project, '[[X]]');
   assert.equal(N.isEmailProps({ type: 'email' }), true);
   assert.equal(N.isEmailProps({ type: 'note' }), false);
   assert.equal(N.isEmailProps(undefined), false);

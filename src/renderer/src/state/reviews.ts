@@ -61,7 +61,7 @@ export function useReviewStanding(revision?: number): ReviewStanding | null {
 }
 
 /**
- * Whether this week's review is due now: past the chosen day and time (Settings › Today and reviews) and not done or put
+ * Whether this week's review is due now: past the chosen day and time (Settings › Today and calendars) and not done or put
  * off since. `reminder: false` ignores the reminder's switch (Today's own line always knows).
  */
 export function isReviewDue(s: ReviewStanding | null, now = new Date(), reminder = true): boolean {
@@ -70,17 +70,3 @@ export function isReviewDue(s: ReviewStanding | null, now = new Date(), reminder
   return reviewDue(now, { on: reminder ? p.weeklyReview : true, day: p.weeklyReviewDay, time: p.weeklyReviewTime }, s.last, s.putOff);
 }
 
-/**
- * Today's review card was on screen (the day, as "YYYY-M-D"): the corner reminder stays away for the rest of that day,
- * so the same offer doesn't follow the person to the next page they open.
- */
-let seenOn = '';
-const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-export function noteReviewSeen(): void {
-  if (seenOn === dayKey()) return;
-  seenOn = dayKey();
-  listeners.forEach((fn) => fn());
-}
-export function reviewSeenToday(): boolean {
-  return seenOn === dayKey();
-}

@@ -2,7 +2,7 @@
 
 Clip the open page into your Ironleaf notes: the whole page as a clean article, a `==highlight==` straight into your Highlights Library, a selection, a bookmark, a Read Later item (`#read-later`), or a screenshot of the visible page. Pick where it lands, add tags and a note.
 
-The extension talks only to your own PC (Ironleaf listening on `127.0.0.1`), paired once with the code in **Ironleaf Settings › Quick add › Web clipper**. When Ironleaf is closed, clips wait locally and send automatically the next time Ironleaf runs.
+The extension talks only to your own PC (Ironleaf listening on `127.0.0.1`), paired once with the code in Ironleaf, under **Settings › Capture › Web clipper**. When Ironleaf is closed, clips wait locally and send automatically the next time Ironleaf runs.
 
 ## Features
 
@@ -12,7 +12,7 @@ The extension talks only to your own PC (Ironleaf listening on `127.0.0.1`), pai
 
 ## Install on Chrome or Edge (unpacked)
 
-1. Open **Ironleaf Settings › Quick add › Web clipper**, and choose **Show the folder**. This folder opens.
+1. In Ironleaf, open **Settings › Capture › Web clipper**, and choose **Show the folder**. This folder opens.
 2. In Chrome, open `chrome://extensions`. In Edge, open `edge://extensions`.
 3. Switch on **Developer mode** (top right in Chrome, left side in Edge).
 4. Choose **Load unpacked** and pick this folder (`manifest.json` is used automatically).
@@ -31,7 +31,8 @@ Firefox uses `manifest.firefox.json` (which sets `browser_specific_settings.geck
 
 - `manifest.json`: Manifest V3 for Chrome and Edge.
 - `manifest.firefox.json`: Manifest V3 for Firefox (`clipper@ironleaf.kaitiaki-it.com`, Firefox 109+).
-- `popup.html`, `popup.css`, `popup.js`: the popup (states: finding Ironleaf, pairing, clipping, Read-Later toggle, Clip Highlight action).
+- `popup.html`, `popup.css`, `popup.js`: the popup. `popup.html?demo=ready` (or `highlight`, `readlater`, `pair`, `offline`) shows it without a browser extension.
+- `fonts/`: Besley, Source Serif and iA Writer Quattro, the same files the app uses, with their licence.
 - `background.js`: the background worker (reads the tab, handles context menus, fetches pictures, sends to Ironleaf, queues offline clips).
 - `content.js`: reads the open page and current text selection on demand only while clipping.
 - `format.js`: pure Markdown highlight (`==text==`) and Read-Later (`#read-later` / Reading List) payload helpers.

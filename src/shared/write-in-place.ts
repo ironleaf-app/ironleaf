@@ -18,17 +18,12 @@ export const WRITE_SYSTEM =
   'You edit a passage of a person’s Markdown note in place. Answer with the new passage only: no preamble, no quotes around it, no explanation. ' +
   'Keep Markdown as it is (links like [[Note]], tags, list markers, tick-boxes, bold). Write in the same language as the passage unless asked to translate. Australian English spelling when writing English.';
 
-/** The words sent to the model for one action over one passage. */
-export function writeAsk(action: WriteActionId, passage: string, language = 'English', title = ''): string {
-  const a = WRITE_ACTIONS.find((x) => x.id === action)!;
-  const ask = a.ask.replace('{language}', language.trim() || 'English');
-  return `${ask}${title ? `\n\nThe note is called “${title}”.` : ''}\n\n<passage>\n${passage}\n</passage>`;
-}
+/** What is asked for one action, after the passage. */
+export const writeAsk = (action: WriteActionId, language = 'English'): string => WRITE_ACTIONS.find((x) => x.id === action)!.ask.replace('{language}', language.trim() || 'English');
 
 /** The model's answer made fit to put in the note: wrappers, fences and a leading "Here is…" line taken off. */
 export function cleanAnswer(text: string): string {
   let t = text.replace(/\r\n/g, '\n').trim();
-  t = t.replace(/^<passage>\s*/i, '').replace(/\s*<\/passage>$/i, '');
   t = t.replace(/^(here(?:'s| is)[^\n]*:)\s*\n+/i, '');
   const fence = /^```[a-z]*\n([\s\S]*?)\n```$/i.exec(t);
   if (fence) t = fence[1];

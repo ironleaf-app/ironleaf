@@ -74,8 +74,6 @@ test('manual checks still give an action without an automatic update notificatio
   const state = base({ enabled: false, available: avail() });
   assert.deepEqual(card(state).secondary, { label: 'Check for updates', action: 'check' });
   assert.equal(card(state).primary.action, 'download');
-  assert.equal(S.updateNudge(state).dot, false);
-  assert.equal(S.updateNudge({ ...state, stage: 'ready' }).dot, true);
 });
 
 test('the automatic download setting describes access and manual checking', () => {
@@ -161,10 +159,6 @@ test('ago and the sidebar nudge', () => {
   assert.equal(S.ago(new Date(NOW - 10_000).toISOString(), NOW), 'just now');
   assert.equal(S.ago(new Date(NOW - 30 * 3600_000).toISOString(), NOW), 'yesterday');
   assert.match(S.ago(new Date(NOW - 6 * 86400_000).toISOString(), NOW), /^on \d+ Nov/);
-  assert.deepEqual(S.updateNudge(base()), { words: '', dot: false });
-  assert.deepEqual(S.updateNudge(base({ available: avail() })), { words: 'Ironleaf 2.0.2 is available', dot: true });
-  assert.equal(S.updateNudge(base({ available: avail({ dismissed: true }) })).dot, false, 'Later quiets the dot');
-  assert.equal(S.updateNudge(base({ available: avail({ dismissed: true }), stage: 'ready' })).dot, true, 'a ready update always shows');
 });
 
 test('announced but not on the site yet: a quiet "not ready to download yet", Check for updates, no website button', () => {
@@ -186,6 +180,6 @@ test('no update words ask for a paid plan', () => {
       for (const words of [c.title, c.detail, c.primary?.label, c.secondary?.label, S.updateDownloadHint(st)]) assert.doesNotMatch(String(words ?? ''), PLAN, String(words));
     }
   }
-  const src = ['src/renderer/src/lib/aboutStatus.ts', 'src/renderer/src/components/about/AboutPage.tsx'].map((p) => readFileSync(path.join(import.meta.dirname, '..', p), 'utf8')).join('\n');
+  const src = ['src/renderer/src/lib/aboutStatus.ts', 'src/renderer/src/desk/sheets/settings/About.tsx'].map((p) => readFileSync(path.join(import.meta.dirname, '..', p), 'utf8')).join('\n');
   assert.doesNotMatch(src, /Updates are included with a paid plan|paid plan/i, 'the About words never mention a plan for updates');
 });

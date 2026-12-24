@@ -3,10 +3,8 @@
 // Also the pages' openers: the Inbox, People and Organisations.
 
 import { useSyncExternalStore } from 'react';
-import { moduleOn } from '../../../shared/life-modules';
 import { getWorkspace, setWorkspace } from './layout';
-import { offerPack } from './modules';
-import { getState, loadNotes, showError, toast } from './store';
+import { loadNotes, showError, toast } from './store';
 import * as W from './workspace';
 
 export type LifeModal =
@@ -35,10 +33,8 @@ export function useLifeModal(): LifeModal {
 }
 
 /** A page there is one of (the Inbox, People): brought forward when open, else opened where asked.
- *  Meetings respects its pack switch (3 Nov 2026, audit f F2): off offers to switch on (5 Nov 2026, h3 dead
- *  buttons: the palette's "Open Meetings" did nothing with the pack off), through the one offer, never silent. */
+ *  Meetings opens whether or not its pack is on: the page works without it. */
 function openOne(type: 'inbox' | 'people' | 'meetings', where: W.Where = 'current'): void {
-  if (type === 'meetings' && !moduleOn(getState().settings?.prefs.modules, 'meetings')) return offerPack('meetings', () => openOne('meetings', where));
   // The list tab only, never a detail tab wearing the same type (9 Nov 2026, t152 every control: a person page is
   // a 'people' tab too, so the People row re-activated it and nobody got back to the list; a meetings part tab
   // would likewise come forward instead of the page).

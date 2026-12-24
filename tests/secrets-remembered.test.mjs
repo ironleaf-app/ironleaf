@@ -301,7 +301,7 @@ test('the settings choices: default until sign-out (8.5), only the named choices
   assert.equal(PF.loadPrefs({ secretsKeepUnlocked: '8h', secretsKeepUnlockedChosen: true }).secretsKeepUnlocked, '8h', 'a time the person picked stays theirs');
   assert.equal(PF.loadPrefs({ secretsKeepUnlocked: '1h', secretsKeepUnlockedChosen: true }).secretsKeepUnlocked, '1h');
   assert.equal(PF.mergePrefs(PF.DEFAULT_PREFS, { secretsLockOnWindowsLock: true }).secretsLockOnWindowsLock, true, 'locking on Windows lock or sleep can be turned on');
-  assert.equal(PF.unlockedPhrase('until-sign-out', 10), 'until you sign out of Windows');
+  assert.equal(PF.unlockedPhrase('until-sign-out', 10), 'until you sign out of this PC');
   assert.equal(PF.unlockedPhrase('8h', 10), 'for 8 hours from when you unlocked');
   assert.equal(PF.unlockedPhrase('strict', 10), 'until 10 minutes with no use have passed');
   assert.equal(PF.unlockedPhrase('strict', 0), 'until Ironleaf closes');

@@ -37,6 +37,10 @@ export function formatHotkey(combo: string): string {
     .join(isMac ? '' : '+');
 }
 
+/** Keys nobody needs for writing or getting about: held with Ctrl, Alt or the Windows key, or a function key. A command
+ *  given a bare Tab or the letter A would take it away from everything else. */
+export const spareKeys = (combo: string): boolean => /(^|\+)(Mod|Ctrl|Alt|Meta)\+/.test(combo) || /^(Shift\+)?F\d+$/.test(combo);
+
 /** The keys pressed, written the same way (for choosing a shortcut in Settings). Null for a modifier on its own. */
 export function comboFromEvent(event: KeyboardEvent): string | null {
   if (['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) return null;

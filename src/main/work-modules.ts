@@ -18,7 +18,6 @@ import { MODULE_OPTIONS_FILE, moduleTypeInputs, readModuleOptions, remindDaysOf,
 import { readTypes, resolveTypes, typeOfNote, type NoteType } from '../shared/note-types';
 import type { ProjectEdit } from '../shared/project-file';
 import type { RecordModel } from '../shared/records';
-import { refusal } from '../shared/sensitivity';
 import { safeName } from '../shared/project-file';
 import { WORK_MODULES } from '../shared/work-modules';
 import { WORK_TOOLS, type WorkToolDef } from '../shared/work-module-tools';
@@ -26,8 +25,10 @@ import type { ModuleToolResult } from '../shared/module-tools';
 import type { RecordModule } from '../shared/module-records';
 import type { ProjectEditResult } from '../shared/types';
 import { DOCS_FOLDER } from '../shared/doc-file';
+import type { Jobs } from './ai/jobs';
 import type { VaultIndex } from './indexer';
-import { gateIndex, type Gate } from './agent-gate';
+import { gateIndex, levelRefusal, type Gate } from './agent-gate';
+import type { SiteWeb } from './life-records/site-check';
 import { readTypesFile } from './note-types';
 import type { Vault } from './vault';
 import { makeMeetings } from './work/meetings';
@@ -79,8 +80,8 @@ export interface WorkModulesDeps {
   projects(): { path: string; name: string }[];
   /** The connected vault for an index (src/shared/records.ts). */
   records(index?: VaultIndex): RecordModel;
-  /** The chat's model asked for JSON (meeting notes from a transcript). */
-  askJson?(system: string, user: string): Promise<{ reply: unknown; error?: string }>;
+  /** The one door for jobs (src/main/ai/jobs.ts): a transcript's notes, a prep sheet's words. */
+  jobs?: Pick<Jobs, 'job' | 'gateFor' | 'room'>;
   requireCreate(): Promise<void>;
   log?(message: string): void;
   now?(): Date;
@@ -91,6 +92,8 @@ export interface WorkModulesDeps {
   /** Health and Fitness's yes/no habits and the days each was answered yes (Goals and Habits shows them on its streak
    *  calendar), when Health and Fitness is on; none otherwise. */
   healthHabits?(): Promise<{ id: string; name: string; days: string[] }[]>;
+  /** Tests: a stand-in for the network a website is visited on (src/main/life-records/site-check.ts). */
+  siteWeb?: SiteWeb;
   /** Send one email through the former host app's mail (Weekly Updates' send, 8.2): the person is asked first there, as
    *  for every send. Absent in standalone Ironleaf, which has no mail of its own. */
   sendMail?(input: { to: string[]; subject: string; text: string }): Promise<{ ok: boolean; words: string }>;
@@ -244,6 +247,22 @@ export class WorkModules {
     return out;
   }
 
+  private asked = new Map<string, { when: string; until: number; answer: Promise<unknown> }>();
+  /** One answer for everyone who asks while no note has changed: every capture in the Inbox is held against a pack's
+   *  records, and the pack is read once for them all, not once for each. For looking only, never before a change. */
+  same<T>(key: string, make: () => Promise<T>): Promise<T> {
+    const now = this.d.index.generation?.();
+    if (now === undefined) return make();
+    const when = `${now}|${this.todayIso()}`;
+    const had = this.asked.get(key);
+    if (had && had.when === when && Date.now() < had.until) return had.answer as Promise<T>;
+    const mine = { when, until: Infinity, answer: make() };
+    this.asked.set(key, mine);
+    // What isn't a note (a pack's options, a record's files) can change without the notes changing: kept a moment only.
+    mine.answer.then(() => (mine.until = Date.now() + 1500), () => this.asked.delete(key));
+    return mine.answer;
+  }
+
   /** A note's text as the index has it now (throws in words when it has gone). */
   noteText(rel: string): string {
     const t = this.d.index.content(rel);
@@ -354,7 +373,7 @@ export class WorkModules {
     if (!def) return null;
     const mod = this.group.modules.find((m) => m.id === def.module)!;
     if (!this.isOn(mod.id)) return { text: `${moduleInfo(resolveModule(mod.id))?.name ?? mod.name} is switched off in Ironleaf (Settings › Packs). Say so; don’t guess.`, isError: true };
-    if (def.write && gate && !gate.allowsLevel(mod.level)) return { text: refusal(mod.level, gate.name), isError: true };
+    if (def.write && gate && !gate.allowsLevel(mod.level)) return { text: levelRefusal(gate, mod.level), isError: true };
     const part = this.parts.find((p) => p.id === mod.id);
     if (!part?.tool) return { text: `There is no tool called ${name}.`, isError: true };
     const gated = gate ? gateIndex(this.d.index, gate) : this.d.index;
@@ -367,10 +386,10 @@ export class WorkModules {
     }
   }
 
-  rules(): string {
+  rules(pack?: string): string {
     const on = this.on();
     return this.parts
-      .filter((p) => on.includes(p.id) && p.rules)
+      .filter((p) => on.includes(p.id) && p.rules && (!pack || p.id === pack))
       .map((p) => p.rules!())
       .filter(Boolean)
       .join(' ');

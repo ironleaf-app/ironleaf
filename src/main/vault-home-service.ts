@@ -4,7 +4,7 @@
 //    the former host app and a chat bot read, so every app on this PC uses the one vault Ironleaf has open;
 //  - a first start on a PC (nothing opened here yet): the vault found in Documents\Ironleaf or a synced place is opened
 //    instead of making a new, empty one beside it;
-//  - Settings › Files and links › Your vaults and Your PCs, the warning when this vault is only on this PC and the other
+//  - Settings › Notes and files › Your vaults and Your PCs, the warning when this vault is only on this PC and the other
 //    PCs use another, the checked move into Documents\Ironleaf (the old folder kept until the person says), a new
 //    vault, Export vault and Import vault.
 
@@ -131,7 +131,7 @@ export function createVaultHomeService(d: HomeServiceDeps) {
     return true;
   }
 
-  // ── Settings › Files and links ──
+  // ── Settings › Notes and files ──
   async function pcs(): Promise<PcEntry[] | null> {
     if (!d.host.pcVaults) return null;
     return within(
@@ -263,7 +263,7 @@ export function createVaultHomeService(d: HomeServiceDeps) {
       await d.settings.forgetVault(plan.from);
       foundCache = null;
       const at = d.vaultRoot() ?? done.path;
-      return { path: at, trashed: false, words: `Your vault is now in ${homeLabel()}, at ${at}, and every file was checked. The old folder is still at ${plan.from}: once you’re happy everything is here, put it in the Bin from Settings › Files and links.` };
+      return { path: at, trashed: false, words: `Your vault is now in ${homeLabel()}, at ${at}, and every file was checked. The old folder is still at ${plan.from}: once you’re happy everything is here, put it in Recently deleted from Settings › Notes and files.` };
     } finally {
       d.moving.set(false);
     }
@@ -282,7 +282,7 @@ export function createVaultHomeService(d: HomeServiceDeps) {
     const there = await fsp.stat(entry.from).then(() => true, () => false);
     if (there) await d.toTrash(entry.from);
     await d.settings.keepOldFolder(null, entry.from);
-    return there ? `The old folder is in the Bin, if you ever need it.` : 'The old folder was already gone.';
+    return there ? `The old folder is in Recently deleted, if you ever need it.` : 'The old folder was already gone.';
   }
 
   // ── A new vault ──

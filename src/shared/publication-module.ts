@@ -1,8 +1,8 @@
 // Publications as a module made of the vault's shared blocks (Wave 6 part a, 24 Oct 2026; module 7 of the catalogue,
 // "Family"): its three record types are note types (src/shared/module-records.ts MODULES, so they show in the types'
 // pages and the peek, and take the Family-private level whether the module is on or off), kept in the Publications area.
-// Its pages, the edition builder and the puzzle engine are its own (src/renderer/src/views/modules/
-// PublicationsPage.tsx); what the records hold and how they are read is src/shared/publications.ts. Pure.
+// Its pages, the edition builder and the puzzle engine are its own (src/renderer/src/
+// desk/sheets/packs/Publications.tsx); what the records hold and how they are read is src/shared/publications.ts. Pure.
 
 import type { RecordModule } from './module-records';
 import { DEFAULT_SECTIONS, EDITION_STATUSES, ITEM_KINDS, sectionsTable, TEMPLATES } from './publications';
@@ -10,7 +10,6 @@ import { DEFAULT_SECTIONS, EDITION_STATUSES, ITEM_KINDS, sectionsTable, TEMPLATE
 /** A new publication's starting sections: the one source is DEFAULT_SECTIONS (9.5: the scaffold named only Front while
  *  every new publication got four, so the two disagreed from the first note). */
 export const PUBLICATION_SECTIONS_TEMPLATE = `## Sections\n\n${sectionsTable(DEFAULT_SECTIONS)}\n`;
-export const PUBLICATION_MODULE = { template: PUBLICATION_SECTIONS_TEMPLATE };
 
 export const PUBLICATIONS: RecordModule = {
   id: 'publications',

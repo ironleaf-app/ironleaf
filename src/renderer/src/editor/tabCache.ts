@@ -16,6 +16,13 @@ export function dropEditorCache(tabId: string): void {
   kept.delete(tabId);
   for (const k of [...heads.keys()]) if (k.startsWith(`${tabId}\n`)) heads.delete(k);
 }
+/** A note under another name keeps its page's top, so its kept editor still stands. */
+export function headerMoved(tabId: string, from: string, to: string): void {
+  const el = heads.get(`${tabId}\n${from}`);
+  if (!el) return;
+  heads.delete(`${tabId}\n${from}`);
+  heads.set(`${tabId}\n${to}`, el);
+}
 export function headerFor(tabId: string, path: string): HTMLElement {
   const key = `${tabId}\n${path}`;
   const had = heads.get(key);

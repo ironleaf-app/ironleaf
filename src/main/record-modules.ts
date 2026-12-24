@@ -38,13 +38,13 @@ import { answerRecordModuleTool, planDocumentRenewed, planMarkPaid, planReceiptA
 import type { ModuleToolResult } from '../shared/module-tools';
 import { EDITABLE, PROPERTY_OF } from '../shared/record-modules';
 import { resolveOne, sameRecordName } from '../shared/record-match';
-import { refusal, secretIdsIn } from '../shared/sensitivity';
+import { secretIdsIn } from '../shared/sensitivity';
 import { setNoteProp } from '../shared/views';
 import { DOCS_FOLDER } from '../shared/doc-file';
 import { parseCsv } from '../shared/csv';
 import type { InboxItem } from '../shared/inbox';
 import type { VaultIndex } from './indexer';
-import { gateIndex, type Gate } from './agent-gate';
+import { gateIndex, levelRefusal, type Gate } from './agent-gate';
 import { readTypesFile } from './note-types';
 import type { Vault } from './vault';
 import { devSwitch } from './dev-switch';
@@ -352,7 +352,7 @@ export class RecordModules {
     if (!hit) throw new Error('That bill isn’t in the list any more.');
     if (hit.row.note) throw new Error(`${hit.row.name} is a note of its own now. Take it out from its note.`);
     await dropBillsRows(this.billsWork(), [hit.row.name]);
-    return `Took ${hit.row.name} out of the list. The list keeps its history (File recovery).`;
+    return `Took ${hit.row.name} out of the list. The list keeps its history (Earlier versions).`;
   }
 
   async addAccount(input: { name: string; institution?: string; kind?: string; holder?: string; number?: string; balance?: number | null }): Promise<string> {
@@ -375,13 +375,21 @@ export class RecordModules {
     return this.newNote(folder, name, newBudgetText(readMoney(amount), /week/i.test(period) ? 'Weekly' : /year/i.test(period) ? 'Yearly' : 'Monthly'));
   }
 
+  /** The note a month's spending is kept in: the pack's own place for it, else the one that says it is that month's,
+   *  wherever the person moved it to, so a month never ends up in two notes. */
+  private async monthNote(month: string): Promise<string> {
+    const here = `${typeFolder('spending-month', await this.areas())}/${month}.md`;
+    if (this.d.index.get(here)) return here;
+    const says = (n: FinanceNote) => (/^\d{4}-\d{2}/.exec(String(n.props.month ?? '')) ?? /\d{4}-\d{2}/.exec(path.posix.basename(n.path)))?.[0];
+    return (await this.notesOf(this.d.index)).finance.find((n) => n.type === 'spending-month' && says(n) === month)?.path ?? here;
+  }
+
   /** Payments added to their months' Spending notes (made as needed), each in date order. A row already there (the
    *  same day, amount and merchant words) is not added again: a retry, a double mark or a later import never doubles
    *  one. A month that fails says so with the rest still written. */
   async addSpends(rows: SpendInput[]): Promise<string[]> {
     this.need('finance');
     await this.d.requireCreate();
-    const folder = typeFolder('spending-month', await this.areas());
     const byMonth = new Map<string, SpendInput[]>();
     for (const r of rows) {
       const date = readIsoDay(r.date);
@@ -394,7 +402,7 @@ export class RecordModules {
     const written: string[] = [];
     const failed: string[] = [];
     for (const [month, list] of byMonth) {
-      const rel = `${folder}/${month}.md`;
+      const rel = await this.monthNote(month);
       try {
         const text = this.d.index.content(rel) ?? (await this.read(rel)) ?? newSpendingText(month);
         const have = new Map<string, number>();
@@ -433,7 +441,7 @@ export class RecordModules {
     let receipt = '';
     const picked = files.filter((f) => path.isAbsolute(f)).slice(0, 20);
     if (picked.length) {
-      const month = `${typeFolder('spending-month', await this.areas())}/${date.slice(0, 7)}.md`;
+      const month = await this.monthNote(date.slice(0, 7));
       const kept = await this.d.importFiles(picked, filesFolderFor(month));
       if (kept[0]) receipt = kept.map((k) => `[[${k}|${path.posix.basename(k)}]]`).join(', ');
     }
@@ -1198,7 +1206,7 @@ export class RecordModules {
     const key = spendDedupeKey(found.date, found.total, found.merchant);
     if (m.spending.some((s) => spendDedupeKey(s.date, s.amount, s.what) === key)) throw new Error(`That receipt is already filed in Money: ${found.merchant}, ${moneyWords(found.total, currencyOf(await this.options()))} on ${found.date}.`);
     const bill = receiptBillMatch(found, m.bills, m.today) ?? undefined;
-    const month = `${typeFolder('spending-month', await this.areas())}/${found.date.slice(0, 7)}.md`;
+    const month = await this.monthNote(found.date.slice(0, 7));
     const kept: string[] = [];
     const back: { at: string; backTo: string }[] = [];
     let receipt = '';
@@ -1420,7 +1428,7 @@ export class RecordModules {
     const tool = RECORD_MODULE_TOOLS.find((t) => t.name === name)!;
     // A new record has no note yet for the gate to check: the agent must be allowed its module's level.
     const level = MODULES.find((m) => m.id === tool.module)?.level;
-    if (tool.write && gate && level && !gate.allowsLevel(level)) return { text: refusal(level, gate.name), isError: true };
+    if (tool.write && gate && level && !gate.allowsLevel(level)) return { text: levelRefusal(gate, level), isError: true };
     try {
       return { text: await this.runTool(name, args ?? {}, gated, gate?.name ?? 'This agent', gate ? (rel) => gate.check(rel, 'changed') : undefined) };
     } catch (e) {
@@ -1429,8 +1437,8 @@ export class RecordModules {
   }
 
   /** The side chat's line about these modules while one is on (src/main/modules.ts adds it to its own rules). */
-  rules(): string {
-    const on = this.on().filter((id) => id === 'finance' || id === 'documents');
+  rules(pack?: string): string {
+    const on = this.on().filter((id) => (id === 'finance' || id === 'documents') && (!pack || id === pack));
     if (!on.length) return '';
     return [
       on.includes('finance') ? 'Money: use finance_bills_due, finance_bill_list and finance_spending for bills, subscriptions, spending and budgets. To move a payment to another category, find it with finance_spending, then use finance_payment_category and read the budget again. Add a bill with finance_bill_add and mark one paid with finance_bill_mark_paid (the account it was paid from when they name one), only with the amount and day the person gave (never guess either). Add an account with finance_account_add and a budget with finance_budget_add; file a receipt read from a photo or PDF with finance_receipt_add; import a bank file sent with the request with finance_csv_import; look ahead and test whether a cost fits with finance_forecast. Account numbers and logins are never written in a note.' : '',
@@ -1536,4 +1544,3 @@ export function registerRecordModules(m: RecordModules, d: Pick<RecordModulesDep
   });
 }
 
-export const recordModuleDeps = { MAX_CSV };

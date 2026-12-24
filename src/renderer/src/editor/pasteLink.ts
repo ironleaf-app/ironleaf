@@ -1,7 +1,7 @@
 // A web address pasted on its own becomes a link named by its page (3.1, 9 Dec 2026; "paste a web address as a titled
 // link"). The address lands at once, as typed; the page's title is fetched by Ironleaf's main process (no cookies, a
 // short wait) and, when it comes and the address is still there untouched, the address becomes [Title](address).
-// Ctrl+Shift+V, a selection, code, a link being written, or Settings › Editor › "Name pasted links" off keep the plain
+// Ctrl+Shift+V, a selection, code, a link being written, or Settings › Writing › "Name pasted links" off keep the plain
 // paste. Pure helpers are exported for tests (tests/paste-link.test.mjs).
 
 import { syntaxTree } from '@codemirror/language';

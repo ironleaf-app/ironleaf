@@ -2,7 +2,6 @@
 // .neuralvault/plugins/word-count/ when the plugins folder is first made (src/main/plugins.ts); off until the person
 // switches it on and allows it to read notes. docs/PLUGINS.md walks through it line by line.
 
-export const EXAMPLE_PLUGIN_ID = 'word-count';
 export const EXAMPLE_PLUGIN_FOLDER = 'word-count';
 
 export const EXAMPLE_PLUGIN_MANIFEST = `{

@@ -350,7 +350,10 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     if (calls.length > 5000) calls.splice(0, 1000);
   };
 
+  /** What was written since the window last asked: it is told, as the app tells it (`told: true`). */
+  const touched = new Set();
   async function rescan(rel) {
+    touched.add(rel);
     const abs = path.join(vaultDir, ...rel.split('/'));
     if (!existsSync(abs) || !statSync(abs).isFile()) {
       index.delete(rel);
@@ -367,7 +370,11 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     index.setFiles(all.files.filter((f) => f.kind !== 'note').map((f) => f.rel));
     const notes = all.files.filter((f) => f.kind === 'note');
     const present = new Set(notes.map((f) => f.rel));
-    for (const meta of index.allMeta()) if (!present.has(meta.path)) index.delete(meta.path);
+    for (const meta of index.allMeta())
+      if (!present.has(meta.path)) {
+        touched.add(meta.path);
+        index.delete(meta.path);
+      }
     for (const f of notes) await rescan(f.rel);
   }
   await rescanAll();
@@ -467,7 +474,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     const step = redo ? undefined : list[list.length - 1];
     if (!step) throw new Error(redo ? 'There’s nothing to redo.' : 'There’s nothing to undo here.');
     const current = index.content(file);
-    if (current !== step.after) throw new Error('The project was changed as a note since, so that can’t be undone here. Its earlier versions are in File recovery.');
+    if (current !== step.after) throw new Error('The project was changed as a note since, so that can’t be undone here. What it was before is in Earlier versions.');
     await writeNote(file, step.before);
     if (!redo) list.pop();
     return { view: projects.view(file), words: step.words, moves: [] };
@@ -768,7 +775,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     return file;
   });
   // A damaged board's bytes, kept before starting over (5 Nov 2026, u3 moving-in: the harness stands in for
-  // File recovery with a map; the app keeps a forced recovery version).
+  // Earlier versions with a map; the app keeps a forced recovery version).
   const damagedKept = new Map();
   on('canvas:keep-damaged', async (rel) => {
     const file = String(rel ?? '');
@@ -898,7 +905,6 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('hub:day', (iso) => hub.day(String(iso ?? '')));
   on('hub:marks', (from, to) => hub.marks(String(from ?? ''), String(to ?? '')));
   on('hub:due', () => hub.due());
-  on('hub:due-on', (iso) => hub.dueOn(String(iso ?? '')));
   on('hub:tick', async (rel, line, text, done) => hub.tick(String(rel), Number(line), String(text ?? ''), done !== false));
   on('hub:start', (iso) => hub.start(String(iso ?? '')));
   // A whole PDF in the notes, for the reader (the app's pdf:bytes handler, same rules): its bytes go to
@@ -930,6 +936,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('tidy:skip', (id) => tidy.skip(String(id)));
   on('tidy:apply-all', () => tidy.applyAll());
   on('tidy:undo', (id) => tidy.undo(String(id)));
+  on('dayStory:past', () => []); // Today's own past days: none here
   on('brief:get', () => brief.brief());
   // Templates and types (the real listTemplates over the test vault, as the app's
   // handler does: the Templates page reads .text/.group/.kind off each row).
@@ -1148,7 +1155,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('notebook:due', () => []);
   on('change-sets:list', () => []);
   on('home:status', () => ({ home: vaultDir, homePlace: { kind: 'local' }, current: { path: vaultDir, id: null, name: path.basename(vaultDir) }, vaults: [], pcs: null, warning: null, oldFolders: [] }));
-  on('place:status', () => ({ library: vaultDir, folder: vaultDir, isLibrary: true, place: { kind: 'local' }, targets: [], onlyHereCard: false, elsewhereCard: false, lostCard: false, adoptable: false }));
+  on('place:status', () => ({ library: vaultDir, folder: vaultDir, isLibrary: true, place: { kind: 'local', name: 'This PC', words: 'Only on this PC' }, targets: [], onlyHereCard: false, elsewhereCard: false, lostCard: false, adoptable: false }));
   on('sync:status', () => null);
   // Settings › Backups and sync (p14, 4 Nov 2026): a stand-in backend of the real BackupView shape (src/shared/backup.ts,
   // src/main/backup.ts) — the real prefs validation, but no git and no sync folder: runs refuse honestly, as the
@@ -1208,6 +1215,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     return backupView();
   });
   on('plugins:list', () => []);
+  on('plugins:commands', () => []);
   on('plugins:ensure', () => []);
   on('plugins:cards', () => []);
   const namesNotice = async () => {
@@ -1240,6 +1248,9 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   // The model and the former host app, honestly stubbed (the app dereferences these; an undefined
   // answer crashes where a refusal runs the honest error path).
   on('ai:chat', () => { throw new Error('No model is set up in the harness.'); });
+  on('ai:waiting', () => []);
+  on('stickies:list', () => []);
+  on('phone-recordings:take', () => []);
   on('ai:attachment-text', () => ({ error: 'No model is set up in the harness.' }));
   on('notebook:ask', () => { throw new Error('No model is set up in the harness.'); });
   on('neuralspark:send', () => ({ opened: false }));
@@ -1341,11 +1352,13 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     for (const f of Object.keys(privacyStore.folders)) if (!tops.has(f)) tops.set(f, 0);
     return {
       rows: privacyRows(),
-      folders: [...tops].map(([folder, notes]) => ({ folder, notes, level: privacyStore.folders[folder] ?? null })).sort((a, b) => a.folder.localeCompare(b.folder)),
+      folders: [...tops].map(([folder, notes]) => ({ folder, notes, level: privacyStore.folders[folder] ?? null, hereOnly: false })).sort((a, b) => a.folder.localeCompare(b.folder)),
       types: [],
       photos: privacyStore.photos,
       counts,
       privateNotes: { exists: false, unlocked: false, count: 0 },
+      hereOnlyLevels: [],
+      health: { state: 'fine', words: '' },
     };
   };
   const privacyLevelOf = (p) => {
@@ -1359,6 +1372,11 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     return { level, from: own ? 'own' : fromFolder ? 'folder' : 'default', ...(fromFolder ? { folder } : {}), readers };
   };
   const privacyPathProblem = (p) => (!p || core.isPrivatePath(p) || p.split('/').some((x) => x === '..' || x.startsWith('.')));
+  on('site:hosts', () => ({ available: false, hosts: [] }));
+  // No other assistant is on this PC.
+  on('assistant-work:find', () => []);
+  on('assistant-work:ssh-hosts', () => []);
+  on('assistant-work:status', () => ({}));
   on('privacy:store', () => ({ ...privacyStore }));
   on('privacy:state', () => privacyState());
   on('privacy:level-of', (p) => privacyLevelOf(typeof p === 'string' ? p : ''));
@@ -1602,6 +1620,11 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     rescan,
     rescanAll,
     damagedKept,
+    takeTouched: () => {
+      const list = opts.told ? [...touched] : [];
+      touched.clear();
+      return list;
+    },
     invoke: async (channel, args) => {
       const fn = handlers.get(channel);
       if (!fn) {
@@ -1661,6 +1684,8 @@ export function stubScript(map) {
   const vaultChanges = new Set();
   window.__nvVaultChanged = (paths) => vaultChanges.forEach((listener) => listener({ paths }));
   window.__nvErrors = [];
+  const fetched = window.fetch.bind(window);
+  window.fetch = (at, ...rest) => (typeof at === 'string' && at.startsWith('file:') ? fetched('/__file?at=' + encodeURIComponent(at)).then((r) => (r.ok ? r : Promise.reject(new TypeError('Failed to fetch')))) : fetched(at, ...rest));
   window.addEventListener('error', (e) => window.__nvErrors.push(String(e.message || e.error || e)));
   window.addEventListener('unhandledrejection', (e) => window.__nvErrors.push('reject: ' + String((e.reason && e.reason.stack) || (e.reason && e.reason.message) || e.reason).slice(0, 800)));
   const __ce = console.error.bind(console);
@@ -1680,6 +1705,7 @@ export function stubScript(map) {
       if (data.code) e.code = data.code;
       throw e;
     }
+    if (data.changed && data.changed.length) setTimeout(() => window.__nvVaultChanged(data.changed), 30);
     return decResult(data.result ?? null);
   };
   // Every node is callable and every child exists (nested namespaces like
@@ -1723,7 +1749,7 @@ export function stubScript(map) {
 }
 
 // ── http server: the bundle + rpc ───────────────────────────────────────────────
-export async function startServer(distDir, services) {
+export async function startServer(distDir, services, folders = []) {
   const get = typeof services === 'function' ? services : () => services;
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
   const map = channelMap();
@@ -1744,13 +1770,22 @@ export async function startServer(distDir, services) {
             // Bytes ride base64-tagged (the mirror of decBytes above): JSON cannot carry what Electron's IPC can.
             const encResult = (v) => (v instanceof Uint8Array ? { __nvBytes: Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('base64') } : Array.isArray(v) ? v.map(encResult) : v && typeof v === 'object' && v.constructor !== Object ? v : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, encResult(x)])) : v);
             res.writeHead(200, { 'content-type': 'application/json' });
-            res.end(JSON.stringify({ ok: true, result: encResult(result ?? null) }));
+            res.end(JSON.stringify({ ok: true, result: encResult(result ?? null), changed: s.takeTouched?.() }));
           } catch (e) {
             res.writeHead(200, { 'content-type': 'application/json' });
             res.end(JSON.stringify({ ok: false, error: e?.message ?? String(e), code: e?.code ?? null }));
           }
         })();
       });
+      return;
+    }
+    // The app's own window is a file, so it may read files; here they are handed over, from the made-up folders only.
+    if (req.method === 'GET' && url.pathname === '/__file') {
+      const at = path.resolve(fileURLToPath(url.searchParams.get('at') ?? ''));
+      const may = folders.some((d) => at.startsWith(path.resolve(d) + path.sep));
+      const there = may && existsSync(at) && statSync(at).isFile();
+      res.writeHead(there ? 200 : 404, { 'content-type': 'application/octet-stream' });
+      res.end(there ? readFileSync(at) : 'no');
       return;
     }
     if (req.method === 'GET' && url.pathname === '/stub.js') {
@@ -1881,7 +1916,7 @@ export async function startHarness(opts = {}) {
   mkdirSync(path.join(work, 'data'), { recursive: true });
   const box = { current: await openServices(vaultDir, path.join(work, 'data'), core, opts) };
   const distDir = await buildRenderer(work);
-  const server = await startServer(distDir, () => box.current);
+  const server = await startServer(distDir, () => box.current, [vaultDir, opts.projectFiles?.folder].filter(Boolean));
   // A browser that will not start closes what is already open, so the file fails and ends instead of hanging.
   const browser = await startBrowser(server.origin).catch((e) => {
     server.close();
@@ -1905,13 +1940,13 @@ export async function startHarness(opts = {}) {
       writeVault(vaultDir);
       box.current = await openServices(vaultDir, path.join(work, 'data'), core, opts);
       // The old page keeps matching until the new one commits (p14: section opens landed on the page being left,
-      // then swept the restored one) — wait for the new boot, not just any .app.
+      // then swept the restored one) — wait for the new boot, not just any window.
       const bootBefore = await browser.ev(`performance.timeOrigin`).catch(() => 0);
       await browser.send('Page.navigate', { url: `${server.origin}/harness.html` });
       for (let i = 0; i < 60; i++) {
         await sleep(500);
         try {
-          if ((await browser.ev(`performance.timeOrigin`)) !== bootBefore && (await browser.ev(`!!document.querySelector('.app')`))) break;
+          if ((await browser.ev(`performance.timeOrigin`)) !== bootBefore && (await browser.ev(`!!document.querySelector('.app, .d-app')`))) break;
         } catch {}
       }
       await sleep(1200);

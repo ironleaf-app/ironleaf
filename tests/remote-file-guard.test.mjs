@@ -63,10 +63,7 @@ test('an answer never fetches a web picture: it shows as a link to open instead;
   assert.match(R.renderMarkdown('![dot](data:image/png;base64,AAAA)', { remoteImages: false }), /<img src="data:image\/png;base64,AAAA"/);
   // A note keeps its web pictures.
   assert.match(R.renderMarkdown('![the chart](https://example.invalid/c.png)'), /<img src="https:\/\/example\.invalid\/c\.png" alt="the chart">/);
-  // The chat's answers ask for it, plain and cited.
-  assert.match(readFileSync(path.join(root, 'src/renderer/src/panels/ChatPanel.tsx'), 'utf8'), /renderMarkdown\(shown, \{ remoteImages: false \}\)/);
   assert.match(readFileSync(path.join(root, 'src/renderer/src/lib/citedAnswer.ts'), 'utf8'), /renderMarkdown\(text, \{ remoteImages: false \}\)/);
-  assert.match(readFileSync(path.join(root, 'src/renderer/src/components/SearchView.tsx'), 'utf8'), /renderMarkdown\(text, \{ remoteImages: false \}\)/, 'and the search helper’s answer');
 });
 
 test('Live Preview draws the placeholder too, before any address is made from the source', () => {

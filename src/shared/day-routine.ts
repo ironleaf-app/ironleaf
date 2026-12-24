@@ -81,9 +81,6 @@ export function planStart(now: Date, dayStarts = 9 * 60): number {
   return Math.max(dayStarts, Math.ceil(m / 15) * 15);
 }
 
-/** "9:30", "14:05". */
-export const clockAt = (min: number) => `${Math.floor(min / 60) % 24}:${String(Math.round(min) % 60).padStart(2, '0')}`;
-
 /** The day as blocks, one after another from `start` (minutes since midnight); a task with no length takes `guess`. */
 export function timeBlocks(items: readonly { key: string; text: string; minutes?: number | null }[], start: number, guess = 30): { key: string; from: number; to: number; guessed: boolean }[] {
   let at = start;

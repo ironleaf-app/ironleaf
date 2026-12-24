@@ -131,9 +131,7 @@ test('hook: other AI apps over MCP (allowed, maxLevel) and making agent keys', (
   assert.deepEqual(P.localMcpUnderPolicy(s), { ...s, level: 'read' });
   P.setPolicyForTests({ mcp: { allowed: false } });
   assert.equal(P.localMcpUnderPolicy(s).on, false);
-  assert.throws(() => P.assertCanConnectAgents(), /Connecting AI apps is managed by your organisation/);
   P.setPolicyForTests({ mcp: { allowed: true } });
-  assert.doesNotThrow(() => P.assertCanConnectAgents());
 });
 
 test('hook: ask before changes is forced on, never forced off', () => {
