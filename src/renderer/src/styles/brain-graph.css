@@ -31,7 +31,7 @@
 .bg-rest { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); padding: 6px 6px var(--space-0); border-top: 1px solid rgba(255, 255, 255, 0.1); color: var(--graph-label); font-size: var(--fs-small); cursor: pointer; }
 .bg-legend input[type='checkbox'].switch { width: 34px; height: 20px; }
 .bg-legend input[type='checkbox'].switch::after { top: 3px; left: 3px; width: 14px; height: 14px; }
-.bg-legend input[type='checkbox'].switch:checked { background: var(--accent-base, #357553); }
+.bg-legend input[type='checkbox'].switch:checked { background: var(--accent); }
 .bg-legend input[type='checkbox'].switch:checked::after { transform: translateX(14px); }
 
 /* Find: a search box on the graph, its matches under it. */
@@ -89,7 +89,7 @@
 .bg-neighbour:focus-visible, .bg-back:focus-visible, .bg-card-open:focus-visible, :is(.bg-card-centre, .bg-more-connections):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .bg-more-connections { align-self: start; }
 .bg-card-actions { flex: none; display: flex; gap: var(--space-2); margin-top: var(--space-2); }
-.bg-card-open { flex: none; padding: 5px var(--space-3); border: 0; border-radius: var(--r-2); background: var(--accent-base, #357553); color: #fff; font: inherit; font-size: var(--fs-small); font-weight: 600; cursor: pointer; }
+.bg-card-open { flex: none; padding: 5px var(--space-3); border: 0; border-radius: var(--r-2); background: var(--accent); color: var(--on-accent); font: inherit; font-size: var(--fs-small); font-weight: 600; cursor: pointer; }
 .bg-card-open:hover { filter: brightness(1.1); }
 :is(.bg-card-centre, .bg-more-connections) { flex: none; padding: 5px var(--space-3); border: 0; border-radius: var(--r-2); background: transparent; color: var(--graph-label); font: inherit; font-size: var(--fs-small); font-weight: 500; cursor: pointer; }
 :is(.bg-card-centre, .bg-more-connections):hover { background: var(--graph-hover); color: #fff; }

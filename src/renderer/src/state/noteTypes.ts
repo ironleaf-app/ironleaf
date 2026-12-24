@@ -41,6 +41,7 @@ import { modulesOn } from '../../../shared/life-modules';
 import { moduleTypeInputs } from '../../../shared/module-records';
 import { getWorkspace, setWorkspace } from './layout';
 import { getState, loadNotes, prefs, showError, toast, useApp, usePrefs } from './store';
+import { openModal } from './modals';
 import { openBizSetup } from './bizSetups';
 import * as W from './workspace';
 
@@ -325,15 +326,25 @@ export async function newNoteOfType(typeId?: string, opts: NewOfType = {}): Prom
  *  same menu: a note (its kind or template chosen inline below), a canvas, a view. Ctrl+N still
  *  writes first, past the door. */
 export function openNewDoor(anchor: HTMLElement): void {
+  const disabled = !getState().canEdit;
   openMenu(anchor, [
-    { label: 'New note…', icon: 'filePlus', run: () => void newNoteDoor() },
-    { label: 'Build a dashboard…', icon: 'grid', run: () => void import('./dashboardBuilder').then(m => m.buildDashboard()) },
-    { label: 'New whiteboard…', icon: 'canvas', run: () => void import('../views/canvas/whiteboard/newWhiteboard').then((m) => m.openNewWhiteboard()) },
-    { label: 'New canvas', icon: 'canvas', run: () => void A.newCanvas() },
-    { label: 'New view', icon: 'views', run: () => void import('./savedViews').then((v) => v.newView()) },
-    { label: 'New kanban board…', icon: 'board', run: () => void import('./bizBoards').then((m) => m.newBoard()) },
+    { heading: 'Create' },
+    { label: 'New note', icon: 'filePlus', hotkey: 'Mod+N', disabled, run: () => void newNoteWriteFirst() },
+    { label: 'New note…', icon: 'template', disabled, run: () => void newNoteDoor() },
+    { label: 'New meeting', icon: 'calendar', disabled, run: () => void newNoteOfType('meeting') },
+    { label: 'New project…', icon: 'layers', disabled, run: () => openModal({ kind: 'new-project' }) },
+    { label: 'New sticky note', icon: 'notes', disabled, run: () => A.openStickies() },
+    { separator: true },
+    { heading: 'Visual & structured' },
+    { label: 'New canvas', icon: 'canvas', disabled, run: () => void A.newCanvas() },
+    { label: 'New whiteboard…', icon: 'canvas', disabled, run: () => void import('../views/canvas/whiteboard/newWhiteboard').then((m) => m.openNewWhiteboard()) },
+    { label: 'New drawing', icon: 'pencil', disabled, run: () => void A.newDrawing() },
+    { label: 'New kanban board…', icon: 'board', disabled, run: () => void import('./bizBoards').then((m) => m.newBoard()) },
+    { label: 'Build a dashboard…', icon: 'grid', disabled, run: () => void import('./dashboardBuilder').then((m) => m.buildDashboard()) },
+    { label: 'New view', icon: 'views', disabled, run: () => void import('./savedViews').then((v) => v.newView()) },
+    { separator: true },
     // Setting up for a business (setups, 11 Dec 2026): folders, templates, views and checklists in one go.
-    { label: 'Set up for a business…', icon: 'briefcase', disabled: !getState().canEdit, run: () => openBizSetup() },
+    { label: 'Set up for a business…', icon: 'briefcase', disabled, run: () => openBizSetup() },
   ]);
 }
 

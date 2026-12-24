@@ -99,9 +99,16 @@ function OtherMedia({ tab }: { tab: TabState }) {
           </button>
         ))}
         {uses && uses.length > 8 && <span className="media-uses-more">and {uses.length - 8} more</span>}
-        <button type="button" className="text-button media-uses-assets" onClick={showInAssets}>
-          <Icon name="image" size={13} /> Show in Assets
-        </button>
+        <div className="media-uses-actions">
+          {isImage(path) && (
+            <button type="button" className="btn quiet media-zoom-btn" onClick={() => setZoomed((z) => !z)} title={zoomed ? 'Fit image to pane' : 'View image at full size'}>
+              <Icon name="search" size={13} /> {zoomed ? 'Fit' : '100%'}
+            </button>
+          )}
+          <button type="button" className="btn quiet media-uses-assets" onClick={showInAssets}>
+            <Icon name="image" size={13} /> Show in Assets
+          </button>
+        </div>
       </div>
       <div className="media-body">
         {isImage(path) ? (

@@ -145,17 +145,12 @@ button.sas-src:hover { background: var(--bg-side); }
    hint's own tone, wrapping whole instead of ever cutting off. */
 .chat .chat-cantread { margin: 0 var(--space-2) 6px; color: var(--text-muted); font-size: var(--fs-caption); line-height: 1.45; overflow-wrap: anywhere; }
 
-/* The notebook's three rails: ticked sources, the cited thread, what the Studio makes. */
-.nb-view .nb-cols { display: flex; gap: 20px; padding: var(--space-1) 32px 32px; }
-.nb-view .nb-pane { border: 0; background: none; box-shadow: none; border-radius: 0; padding: 0; overflow: visible; }
-.nb-view .nb-sources { width: 250px; flex: none; overflow-y: auto; padding-bottom: var(--space-4); }
-.nb-view .nb-ask { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* The notebook's three rails: governed cleanly by notebook.css + enterprise-2030.css grid & compact split tabs. */
 .nb-view .nb-chatbar { display: flex; align-items: center; gap: var(--space-1); padding: 0 0 var(--space-2); margin: 0 0 var(--space-2); border-bottom: 1px solid var(--border); }
 .nb-view .nb-chat-pick { max-width: 65%; min-width: 0; font-size: var(--fs-caption); }
 .nb-view .nb-chat-new { font-size: var(--fs-caption); flex: none; }
 .nb-view .nb-chat-del { flex: none; color: var(--text-muted); }
 .nb-view .nb-chatbar-sp { flex: 1; }
-.nb-view .nb-studio { width: 220px; flex: none; overflow-y: auto; padding-bottom: var(--space-4); }
 .nb-pane-head .nb-add { height: 26px; font-size: var(--fs-caption); margin-left: auto; }
 .nb-view .nb-src-actions { margin: 6px 0 0; }
 .nb-view .nb-src-actions .nb-quiet { font-size: var(--fs-caption); }
@@ -229,11 +224,7 @@ button.sas-src:hover { background: var(--bg-side); }
 .nb-view .nb-head h1 { font-size: var(--fs-section); font-weight: 700; letter-spacing: -0.01em; }
 .nb-view .nb-mark { background: var(--slate-bg); color: var(--slate-tx); }
 
-/* Narrow panes: the notebook's rails stack instead of squeezing. */
-@container (max-width: 860px) {
-  .nb-view .nb-cols { flex-direction: column; }
-  .nb-view .nb-sources, .nb-view .nb-studio { width: auto; overflow-y: visible; }
-}
+/* Compact split-pane switching is handled by .nb-view.is-compact in enterprise-2030.css. */
 
 /* v8-vault-assistant (5 Nov 2026): From rows read on two lines — the title whole on the first, the folder and
    section smaller on the second — so long titles never clip mid-word beside their path. The icon sits with the

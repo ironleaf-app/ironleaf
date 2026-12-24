@@ -122,10 +122,10 @@ export function BinderPane({
   const editorMount = useMemo(() => ({}), []);
   useEffect(() => () => dropEditorCache(binderEditorTabId), [binderEditorTabId]);
 
-  // Keep selected notebook valid as the vault updates.
+  // Keep selected notebook valid as the vault updates; prefer the first non-empty notebook over empty asset/canvas folders.
   const activeNotebook = useMemo(() => {
     if (!tree.notebooks.length) return null;
-    return tree.notebooks.find((n) => n.id === selectedNotebookId) ?? tree.notebooks[0];
+    return tree.notebooks.find((n) => n.id === selectedNotebookId) ?? tree.notebooks.find((n) => n.pageCount > 0) ?? tree.notebooks[0];
   }, [tree.notebooks, selectedNotebookId]);
 
   useEffect(() => {

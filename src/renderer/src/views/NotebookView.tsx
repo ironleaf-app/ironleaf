@@ -222,15 +222,32 @@ function FolderNotebook({ tab, folder }: { tab: TabState; folder: string }) {
   const [failed, setFailed] = useState('');
   const [hostRequest, setHostRequest] = useState<HostPromptRequest | null>(null);
   const [liveTalk, setLiveTalk] = useState<{ open: boolean; turn: ScriptLine | null }>({ open: false, turn: null });
+  const [compact, setCompact] = useState(false);
+  const [activePane, setActivePane] = useState<'sources' | 'ask' | 'studio'>('sources');
+  const viewRef = useRef<HTMLDivElement>(null);
   const reqSeq = useRef(0);
   const asked = useRef(folder);
   asked.current = folder;
+
+  useEffect(() => {
+    const el = viewRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setCompact(w < 960);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [nb !== null]);
 
   const askFromHosts = useCallback((userQuestion: string, turn: ScriptLine | null) => {
     const payload = buildAskHostsPayload({ turn, userQuestion });
     if (!payload.question) return;
     reqSeq.current += 1;
     setHostRequest({ id: reqSeq.current, ...payload });
+    setActivePane('ask');
   }, []);
 
   const askConcept = useCallback((concept: string) => {
@@ -238,11 +255,13 @@ function FolderNotebook({ tab, folder }: { tab: TabState; folder: string }) {
     if (!clean) return;
     reqSeq.current += 1;
     setHostRequest({ id: reqSeq.current, question: `Explain ${clean} based on these sources`, previous: '' });
+    setActivePane('ask');
   }, []);
 
   const openLiveTalk = useCallback((turn: ScriptLine | null = null) => {
     pauseAudioBriefing();
     setLiveTalk({ open: true, turn });
+    setActivePane('ask');
   }, []);
 
   const load = useCallback(
@@ -289,7 +308,7 @@ function FolderNotebook({ tab, folder }: { tab: TabState; folder: string }) {
     activeTurn: liveTalk.turn,
   };
   return (
-    <div className="nb-view">
+    <div ref={viewRef} className={`nb-view${compact ? ' is-compact' : ''}`} data-pane={compact ? activePane : 'all'}>
       {header}
       <header className="nb-head">
         <span className="nb-mark" aria-hidden="true">
@@ -303,6 +322,24 @@ function FolderNotebook({ tab, folder }: { tab: TabState; folder: string }) {
           </p>
         </div>
       </header>
+      {compact && (
+        <div className="nb-compact-tabs" role="tablist" aria-label="Notebook sections">
+          <button type="button" role="tab" aria-selected={activePane === 'sources'} className={`nb-compact-tab${activePane === 'sources' ? ' is-active' : ''}`} onClick={() => setActivePane('sources')}>
+            <Icon name="files" size={14} />
+            <span>Sources</span>
+            <span className="nb-compact-count">{ticked}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={activePane === 'ask'} className={`nb-compact-tab${activePane === 'ask' ? ' is-active' : ''}`} onClick={() => setActivePane('ask')}>
+            <Icon name="chat" size={14} />
+            <span>Ask</span>
+          </button>
+          <button type="button" role="tab" aria-selected={activePane === 'studio'} className={`nb-compact-tab${activePane === 'studio' ? ' is-active' : ''}`} onClick={() => setActivePane('studio')}>
+            <Icon name="sparkle" size={14} />
+            <span>Studio</span>
+            {nb.outputs.length > 0 && <span className="nb-compact-count">{nb.outputs.length}</span>}
+          </button>
+        </div>
+      )}
       <div className="nb-cols">
         <Sources nb={nb} onChange={setNb} />
         <Ask
@@ -334,8 +371,11 @@ function Sources({ nb, onChange }: { nb: NotebookState; onChange(s: NotebookStat
   const [urlBox, setUrlBox] = useState<{ open: boolean; value: string; busy: boolean }>({ open: false, value: '', busy: false });
   const [finding, setFinding] = useState<{ topic: string; open: boolean; id?: string; words?: string }>({ topic: '', open: false });
   const [dropping, setDropping] = useState(false);
-  const own = nb.sources.filter((s) => !s.added);
-  const added = nb.sources.filter((s) => s.added);
+  const [srcQuery, setSrcQuery] = useState('');
+  const needle = srcQuery.trim().toLowerCase();
+  const matchesFilter = (s: NotebookSource) => !needle || s.title.toLowerCase().includes(needle) || s.path.toLowerCase().includes(needle);
+  const own = nb.sources.filter((s) => !s.added && matchesFilter(s));
+  const added = nb.sources.filter((s) => s.added && matchesFilter(s));
   const choice = (sources: NotebookSource[]) => ({ added: sources.filter((s) => s.added).map((s) => s.path), off: sources.filter((s) => !s.ticked).map((s) => s.path) });
   const save = (sources: NotebookSource[]) => {
     // Shown at once; written to the Sources note behind it. A failed write rolls the tick back to what the
@@ -569,8 +609,22 @@ function Sources({ nb, onChange }: { nb: NotebookState; onChange(s: NotebookStat
           {finding.words && <p className="nb-find-words">{finding.words}</p>}
         </form>
       )}
+      {nb.sources.length > 8 && (
+        <div className="nb-src-filter">
+          <Icon name="search" size={13} />
+          <input
+            type="search"
+            value={srcQuery}
+            onChange={(e) => setSrcQuery(e.target.value)}
+            placeholder="Filter sources…"
+            aria-label="Filter sources"
+          />
+        </div>
+      )}
       {nb.sources.length === 0 ? (
         <p className="nb-none">Nothing to read here yet. Add notes, PDFs, audio recordings or web links to start.</p>
+      ) : own.length === 0 && added.length === 0 ? (
+        <p className="nb-none">No sources match “{srcQuery.trim()}”.</p>
       ) : (
         <>
           {own.length > 0 && (

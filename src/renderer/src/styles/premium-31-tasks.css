@@ -318,8 +318,8 @@
 .is-inbox .w2a-ib-title { font-size: var(--fs-body); font-weight: 600; letter-spacing: -.005em; }
 .is-inbox .w2a-ib-filein .chip:not(.on) { background: transparent; }
 .is-inbox .w2a-ib-filein .chip.on {
-  background: color-mix(in oklab, var(--tone-ok) 12%, var(--bg-raised));
-  border-color: color-mix(in oklab, var(--tone-ok) 35%, var(--border));
-  color: color-mix(in oklab, var(--tone-ok) 70%, var(--text));
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-text, var(--accent));
 }
 .ib31-keys { margin-left: auto; font-size: var(--fs-caption); color: var(--text-muted); }

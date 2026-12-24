@@ -670,39 +670,8 @@ button.nb-chip:focus-visible {
   text-align: center;
 }
 
-/* Narrower: the conversation on top at a steady height, sources and Studio side by side under it at their own heights,
-   the whole page scrolling; then everything in one column. */
-@container (max-width: 1040px) {
-  .nb-cols {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: min(600px, 72vh) auto;
-    align-items: start;
-    overflow-y: auto;
-  }
-  .nb-ask {
-    order: -1;
-    grid-column: 1 / -1;
-    height: 100%;
-  }
-  .nb-sources,
-  .nb-studio {
-    min-height: auto;
-    overflow: visible;
-  }
-}
-
-@container (max-width: 640px) {
-  .nb-head {
-    padding: var(--space-3) var(--space-4) var(--space-2);
-  }
-  .nb-cols {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: min(560px, 70vh);
-    grid-auto-rows: auto;
-    padding: 0 var(--space-3) var(--space-4);
-  }
-}
-
+/* Compact split-pane switching is governed cleanly by .nb-view.is-compact (NotebookView.tsx + enterprise-2030.css)
+   so sources, ask, and studio never overlap or clip inside narrow split panes. */
 @container (max-width: 420px) {
   .nb-make {
     grid-template-columns: 1fr;

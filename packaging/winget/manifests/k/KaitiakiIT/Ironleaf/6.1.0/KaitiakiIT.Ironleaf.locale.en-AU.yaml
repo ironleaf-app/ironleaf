@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: KaitiakiIT.Ironleaf
+PackageVersion: 6.1.0
+PackageLocale: en-AU
+Publisher: Kaitiaki IT Pty Ltd
+PublisherUrl: https://github.com/ironleaf-app
+PublisherSupportUrl: https://github.com/ironleaf-app/ironleaf/issues
+PackageName: Ironleaf
+PackageUrl: https://github.com/ironleaf-app/ironleaf
+License: AGPL-3.0-or-later
+LicenseUrl: https://github.com/ironleaf-app/ironleaf/blob/main/LICENSE
+Copyright: Copyright 2026 Kaitiaki IT Pty Ltd
+ShortDescription: Plain Markdown notes, binder notebooks, tasks, meetings, and team spaces.
+Description: |-
+  Ironleaf 6.1 Unified Studio Shell keeps notes, colour-tabbed binder sections, projects, meetings, people, and clients as plain Markdown files on your PC.
+  Includes multi-tabs, side-by-side Split Pane, 4-tab Command Ribbon with inline stylus ink, responsive Research Notebooks, and optional end-to-end encrypted sync and Team Spaces.
+Moniker: ironleaf
+Tags:
+  - notes
+  - markdown
+  - knowledge-base
+  - productivity
+  - binder
+  - accounting
+  - practice-management
+ReleaseNotes: |-
+  Ironleaf 6.1.0 delivers a fully unified Studio Shell: streamlined 6-mode Activity Rail, unified 40px Navigator header and footer across Places, Sections and Files, responsive Research Notebook split-pane tabs with inline source filter, unified floating menus, Media Viewer zoom toggle, and complete Look and focus-ring harmony across Light and Dark themes.
+ReleaseNotesUrl: https://github.com/ironleaf-app/ironleaf/releases/tag/v6.1.0
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0
