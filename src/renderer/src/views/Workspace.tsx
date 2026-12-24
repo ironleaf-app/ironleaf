@@ -28,11 +28,10 @@ import { inVaultView } from '../lib/inWindow';
 import { forgetScroll, noteScroll, placeKey, readScroll, takeRestore } from '../state/pageScroll';
 import { viewMove } from '../lib/viewMove';
 import { landFocus, OWN_FOCUS } from '../lib/pageLanding';
-import { toggleSide, useFit } from '../state/fit';
+import { rightShown, showSide, toggleSide, useFit } from '../state/fit';
 import { tabMenu } from '../state/menus';
 import { placeName } from '../state/tabSync';
 import * as W from '../state/workspace';
-import { showSide } from '../state/fit';
 import { useApp, usePrefs } from '../state/store';
 import { PageBand, ViewHeader } from './ViewHeader';
 // Every route's view loads with its route, not the boot (5 Nov 2026 speed audit item 7: ~6 MB eager). The tab
@@ -199,7 +198,10 @@ function TabStrip({
   stackedTabs: boolean;
   linkedScroll: boolean;
 }) {
-  const fitLeft = useFit().left;
+  const fit = useFit();
+  const ws = useWorkspace();
+  const fitLeft = fit.left;
+  const rightOpen = rightShown(ws) !== 'hidden';
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     strip.current?.querySelector('.tab-item.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -326,9 +328,16 @@ function TabStrip({
         }
       }}
     >
-      {/* The left side hidden: it comes back from here (19 Oct 2026: the strip down the left edge that held it is gone). */}
-      {edges.top && edges.left && fitLeft !== 'docked' && (
-        <button className="tab-strip-show-left" title="Show the left side" aria-label="Show the left side" onClick={() => toggleSide('left')}>
+      {/* Top-left Navigator toggle: always 1 click away from the window tab bar (Ctrl+\). */}
+      {edges.top && edges.left && (
+        <button
+          type="button"
+          className={`tab-strip-show-left${fitLeft === 'docked' ? ' is-active' : ''}`}
+          title={fitLeft === 'docked' ? 'Hide navigator (Ctrl+\\)' : 'Show navigator (Ctrl+\\)'}
+          aria-label={fitLeft === 'docked' ? 'Hide navigator' : 'Show navigator'}
+          aria-pressed={fitLeft === 'docked'}
+          onClick={() => toggleSide('left')}
+        >
           <Icon name="sidebarLeft" size={16} />
         </button>
       )}
@@ -394,6 +403,17 @@ function TabStrip({
       </button>
       <div className="tab-strip-space" />
       <div className="tab-ergo-controls">
+        <button
+          type="button"
+          className={`tab-ergo-btn tab-split-btn${!alone ? ' is-active' : ''}`}
+          aria-label="Split pane side by side"
+          title="Split right (open two pages side by side)"
+          data-action="split-right"
+          onClick={() => setWorkspace((w) => W.split(W.activate(w, group.id), group.id, 'row'))}
+        >
+          <Icon name="splitRight" size={14} />
+          <span className="tab-split-label">Split</span>
+        </button>
         {!alone && (
           <button
             type="button"
@@ -420,7 +440,14 @@ function TabStrip({
         </button>
       </div>
       {edges.top && edges.right && (
-        <button className="tab-side-toggle" title="Show the right side" onClick={() => showSide('right')}>
+        <button
+          type="button"
+          className={`tab-side-toggle${rightOpen ? ' is-active' : ''}`}
+          title={rightOpen ? 'Hide inspector (Outline, Graph, AI chat)' : 'Show inspector (Outline, Graph, AI chat)'}
+          aria-label={rightOpen ? 'Hide inspector' : 'Show inspector'}
+          aria-pressed={rightOpen}
+          onClick={() => (rightOpen ? toggleSide('right') : showSide('right'))}
+        >
           <Icon name="sidebarRight" size={16} />
         </button>
       )}

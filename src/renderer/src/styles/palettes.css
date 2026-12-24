@@ -1073,13 +1073,50 @@
   --e2030-banner-tile-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 20px -8px rgba(0, 0, 0, 0.36);
 
   --e2030-banner-btn: rgba(255, 255, 255, 0.09);
+  --e2030-banner-btn-bg: rgba(255, 255, 255, 0.09);
   --e2030-banner-btn-hover: rgba(255, 255, 255, 0.17);
   --e2030-banner-btn-border: rgba(255, 255, 255, 0.18);
   --e2030-banner-btn-border-hover: rgba(255, 255, 255, 0.30);
   --e2030-banner-pri: oklch(from var(--accent) clamp(0.56, l, 0.70) c h);
   --e2030-banner-pri-hover: oklch(from var(--e2030-banner-pri) calc(l + 0.06) c h);
   --e2030-banner-pri-ink: oklch(from var(--e2030-banner-pri) calc(0.16 + 0.84 * clamp(0, (0.68 - l) * 1000, 1)) 0 0);
+  --e2030-banner-cta-bg: var(--e2030-banner-pri);
+  --e2030-banner-cta-ink: var(--e2030-banner-pri-ink);
   --e2030-banner-pri-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px -4px color-mix(in oklab, var(--accent) 44%, rgba(0, 0, 0, 0.5));
+
+  /* Ironleaf 6.0 Studio Workbench dynamic chrome tokens — transforms EVERY surface on Look / Palette / Accent switch */
+  --studio-rail-w: 46px;
+  --studio-rail-bg: linear-gradient(180deg, color-mix(in oklab, var(--accent) 30%, #0d1218) 0%, color-mix(in oklab, var(--accent) 20%, #0a0d12) 100%);
+  --studio-rail-border: color-mix(in oklab, var(--accent) 28%, rgba(255, 255, 255, 0.09));
+  --studio-rail-ink: rgba(236, 244, 240, 0.72);
+  --studio-rail-ink-active: #ffffff;
+  --studio-rail-hover: rgba(255, 255, 255, 0.11);
+  --studio-rail-active-bg: rgba(255, 255, 255, 0.16);
+  --studio-rail-indicator: oklch(from var(--accent) max(l, 0.72) min(c, 0.18) h);
+  --studio-rail-dot: #ff8c7a;
+  --studio-shell-bg: color-mix(in oklab, var(--accent) 10%, var(--bg-side));
+  --studio-shell-border: color-mix(in oklab, var(--accent) 20%, var(--border));
+  --studio-tab-active-bg: var(--e2030-topbar-bg);
+  --studio-tab-hover-bg: color-mix(in oklab, var(--text) 7%, transparent);
+  --studio-tab-crown: inset 0 2px 0 var(--accent);
+  --studio-nav-bg: color-mix(in oklab, var(--accent) 4%, var(--bg-side));
+  --studio-nav-switch-bg: color-mix(in oklab, var(--text) 6%, var(--bg-side));
+  --studio-sec-tint: var(--accent);
+  --studio-sec-soft: var(--accent-soft);
+  --studio-ribbon-bg: color-mix(in oklab, var(--accent) 4%, var(--bg-raised));
+  --studio-ribbon-head-bg: color-mix(in oklab, var(--accent) 6.5%, var(--bg-side));
+  --studio-ribbon-underline: inset 0 -2px 0 var(--accent);
+  --studio-inspector-bg: color-mix(in oklab, var(--accent) 3.5%, var(--bg-side));
+  --studio-swatch-ring: 0 0 0 2px var(--bg-raised), 0 0 0 3.5px var(--accent);
+  --studio-hl-yellow: #fde68a;
+  --studio-hl-green: #bbf7d0;
+  --studio-hl-blue: #bfdbfe;
+  --studio-hl-pink: #fbcfe8;
+  --studio-ink-ink: #1e242b;
+  --studio-ink-green: #1f6a48;
+  --studio-ink-blue: #2463d8;
+  --studio-ink-orange: #d97706;
+  --studio-ink-red: #c2410c;
 
   --e2030-banner-seg-bg: rgba(7, 10, 16, 0.42);
   --e2030-banner-seg-active: rgba(255, 255, 255, 0.18);
@@ -1138,6 +1175,24 @@
   --e2030-banner-border: color-mix(in oklab, var(--e2030-banner-accent) 24%, transparent);
   --e2030-banner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.42), 0 20px 44px -18px rgba(0, 0, 0, 0.72);
   --e2030-banner-ring-inner: var(--e2030-b-deep);
+
+  /* Ironleaf 6.0 Studio Workbench dark-mode chrome tokens */
+  --studio-rail-bg: linear-gradient(180deg, color-mix(in oklab, var(--accent) 22%, var(--hero-2, #090d12)) 0%, color-mix(in oklab, var(--accent) 12%, #07090d) 100%);
+  --studio-rail-border: color-mix(in oklab, var(--accent) 24%, rgba(255, 255, 255, 0.07));
+  --studio-rail-ink: rgba(224, 234, 240, 0.68);
+  --studio-shell-bg: color-mix(in oklab, var(--accent) 9%, var(--bg-sunken, #0b0e14));
+  --studio-shell-border: color-mix(in oklab, var(--accent) 22%, var(--border));
+  --studio-tab-hover-bg: color-mix(in oklab, var(--text) 9%, transparent);
+  --studio-nav-bg: color-mix(in oklab, var(--accent) 5%, var(--bg-side));
+  --studio-nav-switch-bg: color-mix(in oklab, var(--text) 7%, var(--bg-sunken, #0b0e14));
+  --studio-ribbon-bg: color-mix(in oklab, var(--accent) 5.5%, var(--bg-raised));
+  --studio-ribbon-head-bg: color-mix(in oklab, var(--accent) 8%, var(--bg-side));
+  --studio-inspector-bg: color-mix(in oklab, var(--accent) 4.5%, var(--bg-side));
+  --studio-ink-ink: #e8edf2;
+  --studio-ink-green: #52d497;
+  --studio-ink-blue: #7ab0ff;
+  --studio-ink-orange: #fbbf24;
+  --studio-ink-red: #fb7185;
 }
 
 /* Studio monochrome Look: high-contrast titanium-silver primary CTA inside dark monolith banners */
@@ -1146,6 +1201,7 @@
   --e2030-banner-pri-hover: #f3f6fa;
   --e2030-banner-pri-ink: #111418;
   --e2030-banner-accent: #cfd7e3;
+  --studio-rail-indicator: #ffffff;
 }
 
 /* Ironleaf Light (Enterprise 2030 Archival Precision): Warm Archival Alabaster canvas, Calm Warm Stone rail,

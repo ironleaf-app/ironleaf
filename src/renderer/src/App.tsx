@@ -49,6 +49,7 @@ import { FileHitViewerHost } from './components/FileHits';
 import { errorMessage } from './lib/errors';
 import { matchHotkey } from './lib/hotkeys';
 import { LeftSidebar, RightSidebar } from './panels/Sidebars';
+import { StudioRail } from './panels/StudioRail';
 import * as A from './state/actions';
 import { bookmarksRenamed, loadBookmarks } from './state/bookmarks';
 import { noteMoved } from './state/noteEvents';
@@ -763,6 +764,7 @@ export function App() {
   const leftDocked = fit.left === 'docked' && !noLeft;
   return (
     <div className="app" data-platform={api.window.platform} data-left={frameless ? 'hidden' : fit.left} data-right={right} data-frameless={frameless ? 'true' : undefined} data-popout={POPOUT ? 'true' : undefined} style={{ '--left-dock': leftDocked ? `${fit.leftWidth}px` : '0px' } as React.CSSProperties}>
+      {!noLeft && <StudioRail />}
       {leftDocked && <LeftSidebar width={fit.leftWidth} />}
       <main className="main">
         {lock.mode === 'read-only' && !lockQuiet && lock.words && (

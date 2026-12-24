@@ -6,6 +6,14 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 6.0.0 — 2026-12-24
+
+- Ironleaf 6.0 Studio Workbench: complete desktop architecture overhaul with a slim 46px Look-tinted far-left Activity Rail, collapsible Contextual Navigator, browser-style multi-tabs enabled by default, one-click side-by-side Split Pane, and an upgraded Right Inspector dock with pinned Outline, Connections Graph, Links, and AI Chat.
+- Live Sections and File Tree beside your open note: instant Places / Sections / Files switcher inside the Navigator pane showing colour-tabbed notebook sections (persisted in `.section.json`) and pages live beside your editor without leaving what you are writing.
+- Modern 4-tab Command Ribbon (Write, Insert, Draw, AI & view): compact collapsible ribbon directly above editable notes with highlight colour swatches, visual 2-column blocks, synced blocks, a working Draw stylus ink bar wired straight into inline note sketches and Ink to Markdown, plus one-click Research Notebook, AI chat, Split view, encrypted Share link, and branded PDF export.
+- End-to-end Look and Design System harmony: every single surface — far-left Activity Rail, Navigator pane, multi-tab window shell, 4-tab Command Ribbon, architectural banners, Right Inspector, menus, Ctrl+K Command Palette, dialogs, and Settings — adapts cleanly across all 8 Looks, 14 light palettes, and 19 accents in both Light and Dark themes.
+- Security update: patched Capacitor biometric dependency in the mobile companion wrapper.
+
 ## 5.2.1 — 2026-12-24
 
 - Full Look-aware enterprise design system: every architectural banner, primary button, active sidebar row, calendar highlight, area filter pill, top header bar, and top window crown now adapts dynamically across all 8 Looks (Ironleaf, Paper, Forest, Harbour, Studio, Dusk, Library and Lagoon), all 14 light palettes and all 19 accent colours in both Light and Dark themes.

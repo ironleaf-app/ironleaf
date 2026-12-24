@@ -323,7 +323,7 @@ export const DEFAULT_PREFS: Prefs = {
   chatSuggestions: true,
   askBeforeChanges: true,
   askBeforeChangesChosen: false,
-  showTabs: false,
+  showTabs: true,
   tabsChosen: false,
   statusLine: false,
   hidden: [],
@@ -511,7 +511,6 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
   for (const key of ['home', 'today', 'hoverPreview', 'chatSuggestions', 'askBeforeChanges', 'showTabs', 'statusLine'] as const) if (has(key)) next[key] = bool(p[key], current[key]);
   if (has('askBeforeChangesChosen')) next.askBeforeChangesChosen = p.askBeforeChangesChosen === true;
   if (has('tabsChosen')) next.tabsChosen = p.tabsChosen === true;
-  if (!next.tabsChosen) next.showTabs = false;
   if (has('hidden')) next.hidden = cleanList(p.hidden, current.hidden, (v) => (HIDEABLE.includes(v) ? v : null), 60) as Hideable[];
   if (has('weeklyReview')) next.weeklyReview = bool(p.weeklyReview, current.weeklyReview);
   if (has('weeklyReviewDay')) next.weeklyReviewDay = Math.round(num(p.weeklyReviewDay, 0, 6, current.weeklyReviewDay));
@@ -595,5 +594,7 @@ export function loadPrefs(stored: unknown): Prefs {
   // Asking first follows the default (on again from 20 Nov 2026, 2.0) until the person chooses in Settings: a stored
   // value nobody chose was only a saved default, so it follows the default too; a choice made (the marker) stays.
   if (!prefs.askBeforeChangesChosen) prefs.askBeforeChanges = DEFAULT_PREFS.askBeforeChanges;
+  // Ironleaf 6.0 Studio Workbench: browser-style multi-tabs are on by default unless the person explicitly turned them off.
+  if (!prefs.tabsChosen) prefs.showTabs = DEFAULT_PREFS.showTabs;
   return prefs;
 }

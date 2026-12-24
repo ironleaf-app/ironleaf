@@ -16,11 +16,13 @@ import { panelForRightTab, rightTabOf, type RightTab } from '../../../shared/lay
 import { closeDrawer, fitInput, hideSide } from '../state/fit';
 import { useApp } from '../state/store';
 import { activeTab, type LeftPanel, type RightPanel } from '../state/workspace';
+import { openStudioPlaces, openStudioSections, openStudioTree, useStudioFilesMode } from '../state/studioNav';
 import { ChatPanel } from './ChatPanel';
 import { FileExplorer } from './FileExplorer';
 import { LocalGraphPanel, OutgoingPanel, OutlinePanel, TagsDates, useNoteHasGraphLinks, useNoteText } from './NotePanels';
 import { SearchPanel } from './SearchPanel';
 import { Places, PlacesFoot, Rail } from './Places';
+import { StudioSectionsPanel } from './StudioSectionsPanel';
 
 // Bookmarks are a page, never a side panel (9.2 uplift F105: the panel file and its entries are gone).
 const LEFT: { id: LeftPanel; icon: IconName; label: string }[] = [
@@ -77,12 +79,48 @@ function useDrawerEscape(drawer: boolean) {
   }, [drawer]);
 }
 
+export function StudioNavSwitch({ panel, filesMode }: { panel: LeftPanel; filesMode: 'sections' | 'tree' }) {
+  const active = panel === 'home' ? 'places' : panel === 'files' ? filesMode : 'search';
+  return (
+    <div className="studio-nav-switch" role="tablist" aria-label="Navigator mode">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active === 'places'}
+        className={`studio-nav-tab${active === 'places' ? ' is-active' : ''}`}
+        onClick={openStudioPlaces}
+      >
+        Places
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active === 'sections'}
+        className={`studio-nav-tab${active === 'sections' ? ' is-active' : ''}`}
+        onClick={openStudioSections}
+      >
+        Sections
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active === 'tree'}
+        className={`studio-nav-tab${active === 'tree' ? ' is-active' : ''}`}
+        onClick={openStudioTree}
+      >
+        Files
+      </button>
+    </div>
+  );
+}
+
 export function LeftSidebar({ width, drawer = false }: { width: number; drawer?: boolean }) {
   const ws = useWorkspace();
   const vault = useApp((s) => s.vault);
+  const filesMode = useStudioFilesMode();
   useDrawerEscape(drawer);
   const panel = ws.left.panel;
-  const label = LEFT.find((t) => t.id === panel)?.label;
+  const label = panel === 'files' ? (filesMode === 'sections' ? 'Sections' : 'Files') : LEFT.find((t) => t.id === panel)?.label;
   // Folded to the icon rail (8.7 wave 1): the same places as icons, never resized.
   const rail = !!ws.left.rail && panel === 'home';
   // Another folder of notes open (not the vault): the way back to the vault stays in sight, whichever panel shows.
@@ -105,7 +143,7 @@ export function LeftSidebar({ width, drawer = false }: { width: number; drawer?:
     <aside className={`sidebar left${drawer ? ' is-drawer' : ''}${panel === 'home' ? ' side' : ' places-side'}`} style={{ width }} aria-label="Places and notes">
       {panel === 'home' ? (
         <>
-          <Places drawer={drawer} />
+          <Places drawer={drawer} switchBar={<StudioNavSwitch panel={panel} filesMode={filesMode} />} />
           <PlacesFoot />
         </>
       ) : (
@@ -115,10 +153,14 @@ export function LeftSidebar({ width, drawer = false }: { width: number; drawer?:
               <Icon name="back" size={13} />
               <span>{label}</span>
             </button>
+            <button className="places-hide" title={drawer ? 'Close (Esc)' : 'Hide the left side'} aria-label="Hide the left side" onClick={() => hideSide('left')}>
+              <Icon name="sidebarLeft" size={15} />
+            </button>
             {away}
           </div>
+          <StudioNavSwitch panel={panel} filesMode={filesMode} />
           <div className="side-body">
-            {panel === 'files' && <FileExplorer />}
+            {panel === 'files' && (filesMode === 'sections' ? <StudioSectionsPanel /> : <FileExplorer />)}
             {panel === 'search' && <SearchPanel />}
           </div>
           <PlacesFoot />
@@ -184,30 +226,60 @@ export function RightSidebar({ width, drawer = false }: { width: number; drawer?
         <ChatPanel tab={tab} />
       </div>
       {shown === 'note' && notePath && (
-        <div className="side-body is-stacks" role="tabpanel" id="side-tabpanel-note" aria-labelledby="side-tab-note" ref={body}>
-          <section className="side-stack side-stack-outline" data-stack="outline" aria-label="Outline">
-            <h2 className="side-stack-head">Outline</h2>
-            <OutlinePanel tab={tab} />
-          </section>
-          {hasGraph && (
-            <section className="side-stack" data-stack="graph" aria-label="Connections">
-              <h2 className="side-stack-head">Connections</h2>
-              <LocalGraphPanel tab={tab} />
-            </section>
-          )}
-          <section className="side-stack" data-stack="links" aria-label="Links and dates">
-            <h2 className="side-stack-head">Links and dates</h2>
-            <OutgoingPanel tab={tab} />
-            {panel === 'autolink' ? (
-              <LinksPanel path={notePath} liveText={liveText} revision={revision} editor={() => editorFor(tab.id)} aiNote={settings && !settings.ai.ready ? (settings.ai.note ?? '') : null} onOpen={(p) => A.openPath(p)} />
-            ) : (
-              <button className="side-suggest" onClick={() => setWorkspace((w) => ({ ...w, right: { ...w.right, panel: 'autolink' } }))} title="Suggest links for this note">
-                See suggested links
+        <>
+          <div className="rside-jump-bar" role="navigation" aria-label="Inspector sections">
+            <button
+              type="button"
+              className="rside-jump-pill"
+              onClick={() => body.current?.querySelector('[data-stack="outline"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            >
+              <Icon name="outline" size={13} />
+              <span>Outline</span>
+            </button>
+            {hasGraph && (
+              <button
+                type="button"
+                className="rside-jump-pill"
+                onClick={() => body.current?.querySelector('[data-stack="graph"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              >
+                <Icon name="localGraph" size={13} />
+                <span>Graph</span>
               </button>
             )}
-            <TagsDates path={notePath} />
-          </section>
-        </div>
+            <button
+              type="button"
+              className="rside-jump-pill"
+              onClick={() => body.current?.querySelector('[data-stack="links"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            >
+              <Icon name="link" size={13} />
+              <span>Links</span>
+            </button>
+          </div>
+          <div className="side-body is-stacks" role="tabpanel" id="side-tabpanel-note" aria-labelledby="side-tab-note" ref={body}>
+            <section className="side-stack side-stack-outline" data-stack="outline" aria-label="Outline">
+              <h2 className="side-stack-head">Outline</h2>
+              <OutlinePanel tab={tab} />
+            </section>
+            {hasGraph && (
+              <section className="side-stack" data-stack="graph" aria-label="Connections">
+                <h2 className="side-stack-head">Connections</h2>
+                <LocalGraphPanel tab={tab} />
+              </section>
+            )}
+            <section className="side-stack" data-stack="links" aria-label="Links and dates">
+              <h2 className="side-stack-head">Links and dates</h2>
+              <OutgoingPanel tab={tab} />
+              {panel === 'autolink' ? (
+                <LinksPanel path={notePath} liveText={liveText} revision={revision} editor={() => editorFor(tab.id)} aiNote={settings && !settings.ai.ready ? (settings.ai.note ?? '') : null} onOpen={(p) => A.openPath(p)} />
+              ) : (
+                <button className="side-suggest" onClick={() => setWorkspace((w) => ({ ...w, right: { ...w.right, panel: 'autolink' } }))} title="Suggest links for this note">
+                  See suggested links
+                </button>
+              )}
+              <TagsDates path={notePath} />
+            </section>
+          </div>
+        </>
       )}
       <Resizer side="right" start={width} drawer={drawer} />
     </aside>

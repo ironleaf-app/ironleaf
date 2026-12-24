@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: KaitiakiIT.Ironleaf
+PackageVersion: 6.0.0
+PackageLocale: en-AU
+Publisher: Kaitiaki IT Pty Ltd
+PublisherUrl: https://github.com/ironleaf-app
+PublisherSupportUrl: https://github.com/ironleaf-app/ironleaf/issues
+PackageName: Ironleaf
+PackageUrl: https://github.com/ironleaf-app/ironleaf
+License: AGPL-3.0-or-later
+LicenseUrl: https://github.com/ironleaf-app/ironleaf/blob/main/LICENSE
+Copyright: Copyright 2026 Kaitiaki IT Pty Ltd
+ShortDescription: Plain Markdown notes, binder notebooks, tasks, meetings, and team spaces.
+Description: |-
+  Ironleaf 6.0 Studio Workbench keeps notes, colour-tabbed binder sections, projects, meetings, people, and clients as plain Markdown files on your PC.
+  Includes multi-tabs, side-by-side Split Pane, 4-tab Command Ribbon with inline stylus ink, Research Notebooks, and optional end-to-end encrypted sync and Team Spaces.
+Moniker: ironleaf
+Tags:
+  - notes
+  - markdown
+  - knowledge-base
+  - productivity
+  - binder
+  - accounting
+  - practice-management
+ReleaseNotes: |-
+  Ironleaf 6.0.0 Studio Workbench introduces a Look-tinted far-left Activity Rail, live colour-tabbed Sections and File Tree navigator, multi-tabs with one-click Split Pane, collapsible 4-tab Command Ribbon with inline stylus ink, and an upgraded Right Inspector dock.
+ReleaseNotesUrl: https://github.com/ironleaf-app/ironleaf/releases/tag/v6.0.0
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0
