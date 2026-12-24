@@ -69,6 +69,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="6.0.0" date="2026-12-24">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.0.0</url>
+      <description>
+        <p>Ironleaf 6.0 Studio Workbench release introducing:</p>
+        <ul>
+          <li>Far-left Look-tinted Activity Rail, collapsible Contextual Navigator (Places, colour-tabbed Sections, File tree), and browser-style multi-tabs with one-click Split Pane</li>
+          <li>Collapsible 4-tab Command Ribbon (Write, Insert, Draw, AI &amp; view) with live inline stylus ink and Ink to Markdown</li>
+          <li>Upgraded Right Inspector dock with pinned Outline, Connections Graph, Links, and AI Chat</li>
+          <li>Unified Look and Design System across all 8 Looks, 14 light palettes, and 19 accents in Light and Dark themes</li>
+        </ul>
+      </description>
+    </release>
     <release version="5.2.0" date="2026-12-23">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v5.2.0</url>
       <description>

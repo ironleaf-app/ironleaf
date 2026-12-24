@@ -140,14 +140,14 @@ test('the order someone dragged their sections into is the kinds’ order, and a
   assert.deepEqual(K.movedKinds(moved, 'docs', 'nonsense', true), K.movedKinds(moved, 'docs', 'docs', true));
 });
 
-test('tabs off and the status line off by default; each kept as chosen (29 Oct 2026, SPEC section A)', () => {
-  assert.equal(P.DEFAULT_PREFS.showTabs, false);
+test('tabs on by default in Studio 6.0 and the status line off by default; each kept as chosen', () => {
+  assert.equal(P.DEFAULT_PREFS.showTabs, true);
   assert.equal(P.DEFAULT_PREFS.statusLine, false);
   // A settings file from before (no such keys): the defaults.
   const before = P.loadPrefs({ theme: 'light', hidden: [] });
-  assert.equal(before.showTabs, false);
+  assert.equal(before.showTabs, true);
   assert.equal(before.statusLine, false);
-  const chosen = P.mergePrefs(before, { showTabs: false, statusLine: true });
+  const chosen = P.mergePrefs(before, { showTabs: false, tabsChosen: true, statusLine: true });
   assert.equal(chosen.showTabs, false);
   assert.equal(chosen.statusLine, true);
   assert.equal(P.mergePrefs(chosen, { showTabs: 'yes', statusLine: 1 }).showTabs, false, 'nonsense is ignored');

@@ -10,7 +10,7 @@
 // every place opens from here, its More, or the palette (tests/frame-87.test.mjs guards each one).
 
 import { TeamPlace, useTeamName, useTeams } from '../components/teams/TeamEntry';
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { closeMenu, openMenu, type MenuItem } from '../components/Menu';
 import * as A from '../state/actions';
@@ -334,7 +334,7 @@ function useSidebarExtras() {
   return { bookmarks, hereTab, showTeam, showDashboards, showBoards, customBoards, pinnedBoards };
 }
 
-export function Places({ drawer = false }: { drawer?: boolean } = {}) {
+export function Places({ drawer = false, switchBar }: { drawer?: boolean; switchBar?: ReactNode } = {}) {
   const f = useFrame();
   const prefs = usePrefs();
   const canEdit = useApp((s) => s.canEdit);
@@ -418,6 +418,7 @@ export function Places({ drawer = false }: { drawer?: boolean } = {}) {
         <Icon name="plus" size={16} />
         <span>New</span>
       </button>
+      {switchBar}
       <nav className="places-list" aria-label="Places" ref={navRef} data-fold={fold}>
         {showToday && <Row row={f.today} />}
         <Row row={f.inbox} />

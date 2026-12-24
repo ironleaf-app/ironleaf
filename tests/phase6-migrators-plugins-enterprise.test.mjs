@@ -496,31 +496,32 @@ test('native-bridge provides safe browser PWA fallbacks, parses deep links & Sha
 
 // ── 5. Enterprise Packaging, Windows Signing Hooks & Strict CSS Token Guards ───────────────────────────────────
 
-test('Flathub AppStream XML/YAML, WinGet 5.2.0 manifests, Capacitor mobile config, Windows signing hooks, and CSS token guards are valid', () => {
+test('Flathub AppStream XML/YAML, WinGet manifests, Capacitor mobile config, Windows signing hooks, and CSS token guards are valid', () => {
+  const pkgVersion = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
   // Flathub manifest & AppStream XML
   const flatYml = readFileSync(path.join(root, 'packaging/flathub/com.kaitiaki_it.Ironleaf.yml'), 'utf8');
   assert.ok(flatYml.includes('id: com.kaitiaki_it.Ironleaf'));
   assert.ok(flatYml.includes('org.electronjs.Electron2.BaseApp'));
-  assert.ok(flatYml.includes('Ironleaf-5.2.0.AppImage'));
+  assert.ok(flatYml.includes(`Ironleaf-${pkgVersion}.AppImage`));
 
   const metainfo = readFileSync(path.join(root, 'packaging/flathub/com.kaitiaki_it.Ironleaf.metainfo.xml'), 'utf8');
   assert.ok(metainfo.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
   assert.ok(metainfo.includes('<id>com.kaitiaki_it.Ironleaf</id>'));
   assert.ok(metainfo.includes('<project_license>AGPL-3.0-or-later</project_license>'));
   assert.ok(metainfo.includes('<metadata_license>CC0-1.0</metadata_license>'));
-  assert.ok(metainfo.includes('<release version="5.2.0"'));
+  assert.ok(metainfo.includes(`<release version="${pkgVersion}"`));
   assert.ok(metainfo.includes('<screenshots>'));
   assert.ok(metainfo.includes('<content_rating type="oars-1.1" />'));
   assert.ok(metainfo.includes('</component>'));
 
-  // WinGet 5.2.0 manifests
-  const wingetBase = path.join(root, 'packaging/winget/manifests/k/KaitiakiIT/Ironleaf/5.2.0');
+  // WinGet manifests
+  const wingetBase = path.join(root, 'packaging/winget/manifests/k/KaitiakiIT/Ironleaf', pkgVersion);
   const wgVer = readFileSync(path.join(wingetBase, 'KaitiakiIT.Ironleaf.yaml'), 'utf8');
   const wgLoc = readFileSync(path.join(wingetBase, 'KaitiakiIT.Ironleaf.locale.en-AU.yaml'), 'utf8');
   const wgInst = readFileSync(path.join(wingetBase, 'KaitiakiIT.Ironleaf.installer.yaml'), 'utf8');
-  assert.ok(wgVer.includes('PackageVersion: 5.2.0'));
+  assert.ok(wgVer.includes(`PackageVersion: ${pkgVersion}`));
   assert.ok(wgLoc.includes('License: AGPL-3.0-or-later'));
-  assert.ok(wgInst.includes('Ironleaf-Setup-5.2.0.exe'));
+  assert.ok(wgInst.includes(`Ironleaf-Setup-${pkgVersion}.exe`));
 
   // Capacitor 7 mobile wrapper files
   const mobilePkg = JSON.parse(readFileSync(path.join(root, 'mobile/package.json'), 'utf8'));
