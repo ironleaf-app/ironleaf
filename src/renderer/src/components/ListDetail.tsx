@@ -13,6 +13,7 @@ import { TYPE_WORDS } from '../../../shared/records';
 import { docs } from '../state/docs';
 import { openRecordPage, peek } from '../state/peek';
 import { useApp } from '../state/store';
+import { readDate, shortDate } from '../lib/projectLook';
 import { Icon } from './Icon';
 import { usePanesMark } from '../lib/panesMark';
 import { actionWords, ConnectedGroupList, TYPE_ICONS } from './ConnectedRows';
@@ -161,6 +162,18 @@ export function RecordDetail({ refTo, actions, empty, onOpen, extra }: { refTo: 
         ))}
       </div>
     ) : null;
+  const formatFactValue = (val: string): string => {
+    const trimmed = val.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const ms = readDate(trimmed);
+      if (ms !== null) return shortDate(ms);
+    }
+    return val;
+  };
+  const showProjectSub =
+    !!shown?.projectTitle &&
+    record.type !== 'project' &&
+    shown.projectTitle.trim().toLowerCase() !== record.title.trim().toLowerCase();
   return (
     <article className="nv-detail" aria-label={record.title}>
       <header className="nv-detail-head">
@@ -168,7 +181,7 @@ export function RecordDetail({ refTo, actions, empty, onOpen, extra }: { refTo: 
           <Icon name={TYPE_ICONS[record.type]} size={16} />
         </span>
         <div className="nv-detail-words">
-          <span className="nv-detail-kind">{record.kind ?? TYPE_WORDS[record.type]}{shown?.projectTitle ? ` · ${shown.projectTitle}` : ''}</span>
+          <span className="nv-detail-kind">{record.kind ?? TYPE_WORDS[record.type]}{showProjectSub ? ` · ${shown.projectTitle}` : ''}</span>
           <h2 className="nv-detail-title">{actionWords(record).title}</h2>
         </div>
         <div className="nv-detail-actions">
@@ -183,7 +196,7 @@ export function RecordDetail({ refTo, actions, empty, onOpen, extra }: { refTo: 
           {facts.map((f) => (
             <div key={f.key} className="nv-detail-fact">
               <dt>{f.label}</dt>
-              <dd>{f.value}</dd>
+              <dd>{formatFactValue(f.value)}</dd>
             </div>
           ))}
         </dl>

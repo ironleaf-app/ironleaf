@@ -54,8 +54,10 @@
 
 .nv-stack-deck {
   flex: 1 1 auto;
-  min-block-size: 0;
-  min-inline-size: 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: row;
   align-items: stretch;
@@ -68,41 +70,42 @@
 
 .nv-stack-sheet {
   position: sticky;
-  inset-inline-start: calc(var(--stack-index, 0) * var(--nv-spine-w));
-  inset-inline-end: calc(var(--stack-reverse, 0) * var(--nv-spine-w));
+  left: calc(var(--stack-index, 0) * var(--nv-spine-w));
+  right: calc(var(--stack-reverse, 0) * var(--nv-spine-w));
   flex: 0 0 min(var(--nv-stack-sheet-max), calc(100% - (var(--stack-count, 2) - 1) * var(--nv-spine-w)));
-  min-inline-size: min(var(--nv-stack-sheet-min), 88%);
-  block-size: 100%;
-  min-block-size: 0;
+  min-width: min(var(--nv-stack-sheet-min), 88%);
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: row;
   background: var(--bg);
-  border-inline-start: 1px solid var(--border);
+  border-left: 1px solid var(--border);
   box-shadow: var(--e-2);
   scroll-snap-align: start;
 }
 
 .nv-stack-sheet:first-child {
-  border-inline-start: 0;
+  border-left: 0;
 }
 
 .nv-stack-sheet.is-active {
   z-index: 2;
 }
 
+/* Physical width/height are required here because writing-mode: vertical-rl swaps logical inline/block axes. */
 .nv-stack-spine {
   flex: none;
-  inline-size: var(--nv-spine-w);
-  block-size: 100%;
+  width: var(--nv-spine-w);
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: flex-start;
   gap: var(--space-2);
-  padding-block: var(--space-3);
-  padding-inline: var(--space-1);
+  padding: var(--space-3) var(--space-1);
   border: 0;
-  border-inline-end: 1px solid var(--border);
+  border-right: 1px solid var(--border);
   background: var(--bg-side);
   color: var(--text-muted);
   writing-mode: vertical-rl;
@@ -123,7 +126,7 @@
 .nv-stack-sheet.is-active > .nv-stack-spine {
   background: var(--bg-raised);
   color: var(--text-strong);
-  border-inline-end-color: var(--border-strong);
+  border-right-color: var(--border-strong);
   font-weight: 600;
 }
 
@@ -142,7 +145,7 @@
 }
 
 .nv-stack-spine-title {
-  min-block-size: 0;
+  min-height: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -150,13 +153,20 @@
 
 .nv-stack-content {
   flex: 1 1 auto;
-  min-inline-size: 0;
-  min-block-size: 0;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
   position: relative;
   overflow: hidden;
   background: var(--bg);
+}
+
+/* Stacked sheets are ~46rem wide; hide the slim inline ContextRail so headings/tags never clip under the next sheet. */
+.nv-stack-sheet .nv-rail.is-strip,
+.nv-stack-sheet .nv-rail.is-shut {
+  display: none;
 }
 
 /* ── 3. Interactive offline coordinate map view (views/saved/Map.tsx) ────────────────────────────── */

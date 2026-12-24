@@ -667,15 +667,15 @@ function BoardView({ cards, by, requestDone }: { cards: ProjectCard[]; by: Proje
 
       {picked && (
         <aside className="tb-detail pj-board-detail" aria-label="Selected project">
-          <header className="tb-detail-head">
-            <strong className="pj-board-detail-title">{picked.name}</strong>
-            <button type="button" className="btn small pri" onClick={() => A.openPath(picked.path)}>Open</button>
-            <button type="button" className="icon-button small" aria-label="Close project panel" onClick={() => setPickedPath(null)}>
-              <Icon name="close" size={14} />
-            </button>
-          </header>
-          <div className="tb-detail-record">
-            <RecordDetail refTo={{ path: picked.path, type: 'project' }} />
+          <div className="tb-detail-record is-standalone">
+            <RecordDetail
+              refTo={{ path: picked.path, type: 'project' }}
+              actions={
+                <button type="button" className="icon-button small" aria-label="Close project panel" onClick={() => setPickedPath(null)}>
+                  <Icon name="close" size={14} />
+                </button>
+              }
+            />
           </div>
         </aside>
       )}

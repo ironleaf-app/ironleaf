@@ -3,6 +3,7 @@
 // details change in their note; their note deletes to the Recycle Bin from here.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { spanWords } from '../../../shared/days';
+import { stripDueMarks } from '../../../shared/hub';
 import { TASK_LINE } from '../../../shared/markdown';
 import { checkInDraft, nextMeetingWords, personRecordIdOfTab, personTimeline, type PersonAction, type PersonCard } from '../../../shared/people';
 import { taskDueTag } from '../../../shared/projects-87';
@@ -82,12 +83,13 @@ function ActionCard({ title, items, empty, today, limit, wrap }: { title: string
           // content: a filled Late block beside plain "5 days late" everywhere else): the Tasks page's own
           // words through the one reader, never a tag.
           const tag = x.date ? taskDueTag(x.date, null, today) : null;
+          const cleanTitle = stripDueMarks(x.title);
           return (
             <div key={x.id} className="trow">
-              <button type="button" className={`check${isDone ? ' done' : ''}`} disabled={!canEdit} aria-label={`Done: ${x.title}`} onClick={() => { const on = !isDone; void tickAction(x, on).then(() => setDone((s) => { const n = new Set(s); if (on) n.add(x.id); else n.delete(x.id); return n; })).catch(showError); }}>
+              <button type="button" className={`check${isDone ? ' done' : ''}`} disabled={!canEdit} aria-label={`Done: ${cleanTitle}`} onClick={() => { const on = !isDone; void tickAction(x, on).then(() => setDone((s) => { const n = new Set(s); if (on) n.add(x.id); else n.delete(x.id); return n; })).catch(showError); }}>
                 {isDone ? '✓' : null}
               </button>
-              <button type="button" className={`w2b-link t${wrap ? '' : ' clip-2'}${isDone ? ' is-done' : ''}`} style={wrap ? { whiteSpace: 'normal', overflowWrap: 'break-word' } : undefined} onClick={(e) => A.openPath(x.path, { where: A.whereOf(e), ...(x.line !== undefined ? { line: x.line } : {}) })} title={`${x.title} (open where it is written)`}>{x.title}</button>
+              <button type="button" className={`w2b-link t${wrap ? '' : ' clip-2'}${isDone ? ' is-done' : ''}`} style={wrap ? { whiteSpace: 'normal', overflowWrap: 'break-word' } : undefined} onClick={(e) => A.openPath(x.path, { where: A.whereOf(e), ...(x.line !== undefined ? { line: x.line } : {}) })} title={`${cleanTitle} (open where it is written)`}>{cleanTitle}</button>
               {tag && <span className="w2b-when"><WhenInner words={tag.words} tone={isDone || tag.tone !== 'attention' ? 'quiet' : 'coral'} /></span>}
             </div>
           );

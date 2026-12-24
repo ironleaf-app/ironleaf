@@ -28,7 +28,7 @@
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: clip;
+  text-overflow: ellipsis;
 }
 
 .as-d-space {
@@ -1766,9 +1766,17 @@ textarea.as-field-input.several {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
-/* Narrower: the parts of the store become one choice in the toolbar; then the details sit over the assets. */
-/* Room for the rail, the assets and the details side by side; with less, the details sit over the assets. */
+/* Narrower: keep side-by-side down to 760px with a compact details pane; below 760px overlay cleanly. */
 @container as-page (max-width: 1020px) {
+  .as-page {
+    --as-details: clamp(290px, 36%, 360px);
+  }
+  .as-details {
+    width: clamp(290px, 36%, 360px);
+  }
+}
+
+@container as-page (max-width: 760px) {
   .as-details {
     position: absolute;
     top: 0;

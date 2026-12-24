@@ -69,6 +69,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="6.2.0" date="2026-12-24">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.2.0</url>
+      <description>
+        <p>Ironleaf 6.2.0 deep end-to-end visual and layout fix release:</p>
+        <ul>
+          <li>Fixed Stacked Tabs vertical spine collapse that caused blank panes, and prevented topbar overflow state from sticking after leaving stacked or split mode</li>
+          <li>Cleaned up Projects and Tasks Board side drawers (removed duplicate headers, repeated titles, double Open buttons, card footer collisions, and raw ISO dates)</li>
+          <li>Harmonized Plan my day, New project, Weekly Review, Settings About, and all 17 Pack tabs and headers to follow the active Look across Light and Dark themes</li>
+          <li>Fixed stuck Notices and Shut down overlays on Escape and navigation, Assets drawer overlap, Today Month calendar spacing, and full-name @mention parsing</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.1.0" date="2026-12-24">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.1.0</url>
       <description>

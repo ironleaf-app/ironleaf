@@ -2000,9 +2000,15 @@ html.dark {
   align-content: start;
 }
 
-@container pj (max-width: 880px) {
+@container pjhero (max-width: 960px) {
   .app .nv-hero[data-look='31'] .pj-pulse {
-    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container pj (max-width: 980px) {
+  .app .nv-hero[data-look='31'] .pj-pulse {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -2065,6 +2071,10 @@ html.dark {
   font-weight: 500;
   color: var(--e2030-banner-ink-soft);
   opacity: 1;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: ellipsis;
+  line-height: 1.3;
 }
 
 .app .nv-hero[data-look='31'] .pj-pulse-ring {
@@ -3826,6 +3836,193 @@ html.dark {
   background: transparent;
   border-color: var(--border);
   color: var(--text-muted);
+}
+
+/* ── 7b. Deep Sweep 6.2 Polish: Popover Stacking, Breadcrumbs, Modals, Banners & Look Harmony ──── */
+
+/* Notices popover always stays below modals and Command Palette (.overlay) */
+.notices {
+  z-index: 40;
+}
+
+/* Keep topbar breadcrumbs cleanly single-line with ellipsis instead of wrapping onto 2 cramped lines */
+.app .topbar .topbar-left {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.app .topbar .topbar-left .crumb,
+.app .topbar .topbar-left .crumb.is-tight {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app .topbar .topbar-left .crumb b,
+.app .topbar .topbar-left .crumb strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Plan my day modal: Look-matched Your Day card, progress bar, and No-date indicator */
+.app .tdlg .dr-day {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.app .tdlg .dr-meter span:not(.is-full) {
+  background: var(--accent);
+}
+
+.app .tdlg .dr-head.is-note::before {
+  background: var(--accent);
+}
+
+/* New project dialog: Look-matched selected project kind card and icons */
+.app .dialog.np-dialog .np-shape.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  outline-color: var(--accent-soft);
+}
+
+.app .dialog.np-dialog .np-shape-icon {
+  background: var(--accent-soft);
+  color: var(--accent-text, var(--accent));
+}
+
+/* Settings > About and updates: Look-matched Installed chip and What's new markers */
+.app .about-chip:not(.is-coming) {
+  background: var(--accent-soft);
+  color: var(--accent-text, var(--accent));
+  border-color: var(--accent-line);
+}
+
+.app .about-notes li::marker {
+  color: var(--accent);
+}
+
+/* Weekly review: Look-matched What changed bullets */
+.app .wr-block.tone-ok .wr-dot {
+  background: var(--accent);
+}
+
+/* Pack banners (Weekly History/Workstreams etc.): readable tour links, frosted secondary buttons, Look-matched active tabs */
+.app :is(.pack-head, .w3b-head, .pk-head, .rm31-head, .nv-page-head) .mp-tour-link,
+.app :is(.pack-head, .w3b-head, .pk-head, .rm31-head, .nv-page-head) .mp-tour-button {
+  color: var(--e2030-banner-accent);
+}
+
+.app :is(.pack-head, .w3b-head, .pk-head, .rm31-head, .nv-page-head) .mp-tour-button:hover {
+  color: var(--e2030-banner-ink);
+}
+
+.app :is(.pack-head, .w3b-head, .pk-head, .rm31-head) :is(.btn, .button, .sv-tool):not(.pri):not(.primary):not(.seg-btn):not(.nt-new) {
+  background: var(--e2030-banner-tile);
+  color: var(--e2030-banner-ink);
+  border-color: var(--e2030-banner-tile-border);
+}
+
+.app :is(.pack-head, .w3b-head, .pk-head, .rm31-head) :is(.btn, .button, .sv-tool):not(.pri):not(.primary):not(.seg-btn):not(.nt-new):hover {
+  background: var(--e2030-banner-tile-hover);
+}
+
+.app .rm-page .rm-tabs,
+.app .wm-page .rm-tabs {
+  --mod: var(--accent);
+}
+
+.app :is(.pack-tabs, .room-tabs, .nv-tabs, .rm-tabs) :is(.on, .is-on, .is-active, [aria-selected='true']) {
+  color: var(--accent-text, var(--accent));
+  border-bottom-color: var(--accent);
+}
+
+/* Plan my day Look harmony: follow active Look accent instead of hardcoded green --tone-ok */
+.app .dr-day {
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
+}
+
+.app .dr-meter span:not(.is-full) {
+  background: var(--accent);
+}
+
+.app .dr-block:not(.is-over) {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-raised));
+}
+
+.app .dr-done {
+  color: var(--accent-text, var(--accent));
+}
+
+.app .dr-chip:not(.is-full) {
+  border-color: var(--accent-line);
+  background: var(--accent-softer);
+}
+
+/* Today Month calendar header spacing so < December > chevrons never touch the month name */
+.app .th-strip-head {
+  gap: var(--space-1);
+}
+
+.app .th-strip-head .th-icon-btn {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.app .th-strip-head .th-strip-title {
+  flex: none;
+  min-width: max-content;
+  margin-inline: var(--space-0);
+  white-space: nowrap;
+}
+
+.app .th-strip-head .th-pill-btn {
+  flex: none;
+  padding-inline: var(--space-2);
+}
+
+.app .td-view .td-head.nv-today-head .td-brief-week {
+  min-width: min(100%, 24.5rem);
+}
+
+/* Projects Board card footer: allow long due dates to wrap cleanly inside column 1 without colliding with task count */
+.app .bcard.pj-b31 .tags {
+  width: 100%;
+  min-width: 0;
+}
+
+.app .bcard.pj-b31 .tags > :not(.ln-count),
+.app .bcard.pj-b31 .tags > :not(.ln-count) .tag {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.app .bcard.pj-b31 .tags > .ln-count {
+  white-space: nowrap;
+}
+
+/* Assets Inspector primary insert CTA ellipsis on long note titles */
+.app .as-d-cta {
+  min-width: 0;
+}
+
+.app .as-d-cta .button {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.app .as-d-cta .as-ellipsis {
+  display: inline-block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ── 8. Reduced Motion Respect ───────────────────────────────────────────────────────────────────── */

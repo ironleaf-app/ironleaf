@@ -87,7 +87,20 @@ function rowMeta(item: ConnectedItem, self?: VaultRecord): { bits: { text: strin
     const health = effectiveHealth({ health: stored, lateMine: r.lateMine ?? 0, due: r.due, status: r.status }) ?? stored;
     if (health) bits.push({ text: cap(health), tone: statusTone(r, health) });
   }
-  const why = item.whys.filter((w) => w && !(r.type === 'person' && w === bits[0]?.text)).join(' · ');
+  const fmtIsoInText = (s: string) =>
+    s.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (iso) => {
+      const ms = readDate(iso);
+      return ms === null ? iso : shortDate(ms);
+    });
+  const why = item.whys
+    .filter((w) => {
+      if (!w) return false;
+      if (r.type === 'person' && w === bits[0]?.text) return false;
+      if (r.type === 'action' && w.trim().toLowerCase() === 'action') return false;
+      return true;
+    })
+    .map(fmtIsoInText)
+    .join(' · ');
   return { bits, why };
 }
 
