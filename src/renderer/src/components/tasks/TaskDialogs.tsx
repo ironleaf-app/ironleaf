@@ -43,6 +43,14 @@ function Shell({ title, sub, wide, children, foot }: { title: string; sub?: stri
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeTaskDialog();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, []);
   // 3.2: focus lands on the first useful control, never the close button: until a control in the body has
   // taken it once, each render moves it there from the dialog or its close (so late-loaded rows take it); after

@@ -24,7 +24,7 @@ import type { WsRecord } from '../../../../../shared/workspace-records';
 import { afterflowFoldWords, meetingsNeedingAfterflow } from '../../../../../shared/meeting-after';
 import { EmptyState } from '../../../components/EmptyState';
 import { Icon, type IconName } from '../../../components/Icon';
-import { meetingName } from '../../../../../shared/hub';
+import { meetingName, stripDueMarks } from '../../../../../shared/hub';
 import { newNoteOfType } from '../../../state/noteTypes';
 import { openMenu, openRoomMenu, type MenuItem } from '../../../components/Menu';
 import { ListFind, restoreFindFolds, useFindMemory } from '../../../components/PageTabs';
@@ -415,7 +415,7 @@ function PrepPackCard({ m }: { m: Meet }) {
                   <div className="w2b-prep-lead">{s.lead}</div>
                   {s.whats.map((w, j) => (
                     <div key={`${w.what}-${j}`} className="w2b-prep-line">
-                      <span>{w.what}</span> <i className="cite">{w.cite}</i>
+                      <span>{stripDueMarks(w.what)}</span> <i className="cite">{w.cite}</i>
                     </div>
                   ))}
                   {s.more ? <div className="w2b-prep-more">and {s.more} more</div> : null}
@@ -501,7 +501,7 @@ function ItemList({ m, kind, items, canEdit, title, empty, placeholder }: { m: M
               <button type="button" className={`check${x.done ? ' done' : ''}`} role="checkbox" aria-checked={x.done} disabled={!canEdit} title={x.done ? 'Covered' : 'Mark it covered'} onClick={() => void workDid(call('tick', m.path, x.line, x.raw, !x.done))}>
                 {x.done ? '✓' : null}
               </button>
-              <span className="w2b-agenda-text">{x.text}</span>
+              <span className="w2b-agenda-text">{stripDueMarks(x.text)}</span>
             </li>
           ))}
         </ol>
@@ -1079,7 +1079,7 @@ function MeetingRow({ m, today, upcoming, featured, selected, needle }: { m: Mee
           ) : summaryLine ? (
             <span className="meeting-row-excerpt" title={summaryLine}>{summaryLine}</span>
           ) : !featured && passages[0] ? (
-            <span className="meeting-row-excerpt" title={passages[0].text}>{passages[0].text}</span>
+            <span className="meeting-row-excerpt" title={stripDueMarks(passages[0].text)}>{stripDueMarks(passages[0].text)}</span>
           ) : null}
         </span>
         <span className="mt-row-badges">
@@ -1111,7 +1111,7 @@ function MeetingRow({ m, today, upcoming, featured, selected, needle }: { m: Mee
           <ul>{passages.slice(0, 3).map((item) => (
             <li key={item.line}>
               <button type="button" className="meeting-brief-source" data-pick={m.path} title="Open this passage in the meeting note" onClick={(e) => void openMeetingPassage(m.path, upcoming ? 'agenda' : 'decisions', item, e.ctrlKey || e.metaKey ? 'tab' : 'current')}>
-                <span>{item.text}</span><Icon name="chevron" size={14} />
+                <span>{stripDueMarks(item.text)}</span><Icon name="chevron" size={14} />
               </button>
             </li>
           ))}</ul>

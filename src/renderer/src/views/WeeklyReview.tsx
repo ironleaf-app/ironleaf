@@ -36,6 +36,12 @@ function WhoWords({ who }: { who: string }) {
   return <>{parts.map((x, k) => (k % 2 ? x : x.trim() ? <PersonLink key={k} name={x.trim()} /> : null))}</>;
 }
 
+const fmtReviewText = (s: string) =>
+  s.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (iso) => {
+    const d = readDay(iso);
+    return d ? dayWords(d) : iso;
+  });
+
 function ItemList({ title, icon, tone, items, left, onLeave, onOpen }: { title: string; icon: IconName; tone: string; items: ReviewItem[]; left: Set<string>; onLeave(id: string): void; onOpen(i: ReviewItem, e?: { ctrlKey?: boolean; metaKey?: boolean }): void }) {
   if (!items.length) return null;
   return (
@@ -45,18 +51,22 @@ function ItemList({ title, icon, tone, items, left, onLeave, onOpen }: { title: 
         <span className="wr-count">{items.filter((i) => !left.has(i.id)).length}</span>
       </h3>
       <ul>
-        {items.map((i) => (
+        {items.map((i) => {
+          const words = fmtReviewText(i.words);
+          const detail = i.detail ? fmtReviewText(i.detail) : '';
+          return (
           <li key={i.id} className={`wr-item${left.has(i.id) ? ' left' : ''}${i.open ? ' opens' : ''}`}>
             <span className="wr-dot" />
             <span className="wr-item-words" role={i.open ? 'button' : undefined} tabIndex={i.open ? 0 : undefined} onClick={(e) => i.open && onOpen(i, e)} onKeyDown={(e) => e.key === 'Enter' && i.open && onOpen(i, e)}>
-              <span>{i.who && i.words.startsWith(`${i.who}: `) ? <><WhoWords who={i.who} />{i.words.slice(i.who.length)}</> : i.words}</span>
-              {i.detail && <span className="wr-detail">{i.who && i.detail.startsWith(i.who) && !i.words.startsWith(`${i.who}: `) ? <><WhoWords who={i.who} />{i.detail.slice(i.who.length)}</> : i.detail}</span>}
+              <span>{i.who && words.startsWith(`${i.who}: `) ? <><WhoWords who={i.who} />{words.slice(i.who.length)}</> : words}</span>
+              {detail && <span className="wr-detail">{i.who && detail.startsWith(i.who) && !words.startsWith(`${i.who}: `) ? <><WhoWords who={i.who} />{detail.slice(i.who.length)}</> : detail}</span>}
             </span>
             <button className="wr-leave" title={left.has(i.id) ? 'Keep it in the review’s note' : 'Leave it out of the review’s note'} aria-label={left.has(i.id) ? 'Keep' : 'Leave out'} onClick={() => onLeave(i.id)}>
               <Icon name={left.has(i.id) ? 'undo' : 'close'} size={12} />
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );

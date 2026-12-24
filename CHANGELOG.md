@@ -6,6 +6,14 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 6.2.0 — 2026-12-24
+
+- Fixed Stacked Tabs blank-screen layout bug: replaced swapped logical axis sizing on vertical sheet spines with physical dimensions, hid cramped inline context rails inside narrow stacked sheets, and fixed topbar layout caching so leaving Stacked Tabs or Split Pane restores the full top bar cleanly.
+- Fixed Projects and Tasks Board side drawers: removed the duplicate outer header, repeated project title, and double Open button in Projects Board, stopped mid-word card title splits and date/task footer collisions, gave Assets a clean side-by-side details pane without overlapping the header banner, and fixed Tasks Board column spacing beside open drawers.
+- Fixed stuck popovers and dialogs: Notices bell and Shut down dialogs now close reliably on Escape, Ctrl+K, and sidebar navigation, with proper modal z-index layering.
+- Clean dates and mentions everywhere: formatted raw ISO dates across side drawers, Project Pulse, Weekly Review, People, and Meetings, removed duplicate Action subtitles, and upgraded @First Last mention parsing so surnames are never left behind on task titles.
+- Complete Look and layout polish across all 17 Packs and dialogs: harmonized Plan my day, New project, Weekly Review, Settings About, and Pack headers/tabs (including Weekly History and Workstreams) to match the active Look in Light and Dark themes, fixed Project Detail 6-tile wrapping with the Right Inspector open, and fixed Today Month calendar header spacing.
+
 ## 6.1.0 — 2026-12-24
 
 - Unified Studio Workbench Shell: streamlined the far-left Activity Rail to 6 distinct workspace modes (eliminating duplicated sidebar items), unified the 40px Navigator header and account footer across Places, Sections, and Files with zero duplicate logos, and docked compact Split Pane search cleanly beside pane actions.

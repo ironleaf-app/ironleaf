@@ -16,7 +16,8 @@ import { closeMenu, openMenu, type MenuItem } from '../components/Menu';
 import * as A from '../state/actions';
 import { hideSide, setRail } from '../state/fit';
 import { useWorkspace } from '../state/layout';
-import { openModal, requestSearch } from '../state/modals';
+import { closeModal, openModal, requestSearch } from '../state/modals';
+import { closeTaskDialog } from '../state/taskDialogs';
 import { setPerson } from '../state/person';
 import { shows, type Hideable } from '../../../shared/prefs';
 import { savePrefs, toast, useApp, usePrefs } from '../state/store';
@@ -291,7 +292,18 @@ function Row({ row }: { row: FrameRow }) {
     openMenu(e, items);
   };
   return (
-    <button className={`srow${row.current ? ' on' : ''}`} aria-current={row.current ? 'page' : undefined} title={row.title} onClick={row.open} onContextMenu={onMenu}>
+    <button
+      className={`srow${row.current ? ' on' : ''}`}
+      aria-current={row.current ? 'page' : undefined}
+      title={row.title}
+      onClick={() => {
+        closeMenu();
+        closeModal();
+        closeTaskDialog();
+        row.open();
+      }}
+      onContextMenu={onMenu}
+    >
       <Icon name={row.icon} size={16} />
       <span className="clip">{row.label}</span>
       {row.count !== undefined && row.count > 0 ? <span className="n">{row.count}</span> : null}

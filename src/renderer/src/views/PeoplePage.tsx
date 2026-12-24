@@ -27,6 +27,7 @@ import * as Ws from '../state/workspace';
 import type * as W from '../state/workspace';
 import { PageHead } from '../components/PageHead';
 import { ListFind, useFindMemory } from '../components/PageTabs';
+import { stripDueMarks } from '../../../shared/hub';
 import { filterPeople, isProtected, nextMeetingWords, sortPeopleByAction, type PeopleFilter } from '../../../shared/people';
 import { showCount } from '../../../shared/words';
 import '../styles/people-meetings.css';
@@ -340,9 +341,10 @@ const FILTERS: readonly (readonly [PeopleFilter, string])[] = [['all', 'All'], [
 function rowMeta(c: ShownCard): string {
   const who = [c.role, c.orgName].filter(Boolean).join(' · ');
   const first = c.owesYouItems[0] ? `owes you: ${c.owesYouItems[0].title}` : c.youOweItems[0] ? `you owe: ${c.youOweItems[0].title}` : '';
+  const cleanFirst = first ? stripDueMarks(first) : '';
   const projs = !c.projects.length ? '' : c.projects.length <= 2 ? `on ${c.projects.map((p) => p.title).join(', ')}` : `on ${c.projects.slice(0, 2).map((p) => p.title).join(', ')} +${c.projects.length - 2} more`;
   // When you last met stands in the row's signals (3.1), not again here.
-  return [who, first || (!c.youOwe && !c.owesYou ? 'nothing open' : ''), projs].filter(Boolean).join(' · ');
+  return [who, cleanFirst || (!c.youOwe && !c.owesYou ? 'nothing open' : ''), projs].filter(Boolean).join(' · ');
 }
 
 export function PeoplePage({ tab }: { tab: W.TabState }) {

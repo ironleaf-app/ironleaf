@@ -3,7 +3,7 @@
 // what waits on others, the open risks and the decisions kept. Each one is a way in: it opens its tab.
 
 import type { HubAction } from '../../../../shared/project-hub';
-import { readDate } from '../../lib/projectLook';
+import { readDate, shortDate } from '../../lib/projectLook';
 
 export interface PulseCounts {
   next: number;
@@ -77,7 +77,16 @@ export function ProjectPulse({
 /** The one next step, under the summary: what, with whom, by when. */
 export function NextStepLine({ next, onOpen }: { next: HubAction | null; onOpen(): void }) {
   if (!next) return null;
-  const bits = [next.person || next.who, next.when].filter((s) => s && s.trim());
+  const formatWhen = (w?: string): string => {
+    if (!w) return '';
+    const trimmed = w.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const ms = readDate(trimmed);
+      if (ms !== null) return shortDate(ms);
+    }
+    return trimmed;
+  };
+  const bits = [next.person || next.who, formatWhen(next.when)].filter((s) => s && s.trim());
   return (
     <button type="button" className={`pj-hero-next${next.overdue ? ' is-late' : ''}`} onClick={onOpen} title="Open this step">
       <span className="pj-hero-next-k">Next</span>

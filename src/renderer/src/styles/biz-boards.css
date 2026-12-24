@@ -633,7 +633,16 @@ span.biz-cover {
 }
 
 .tb-stage.has-detail {
-  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 24.5rem);
+}
+
+.tb-stage.has-detail .tb-board-scroll {
+  padding-inline-end: var(--space-2);
+  border-inline-end: 1px solid var(--border-soft);
+}
+
+.tb-stage.has-detail .tb-col:not(.is-folded) {
+  min-inline-size: 13.25rem;
 }
 
 @media (max-width: 1020px) {

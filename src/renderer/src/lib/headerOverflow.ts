@@ -143,11 +143,11 @@ export function layoutHeaderOverflow(topbar: HTMLElement, tabId?: string, force 
   const last = settledBars.get(topbar);
   if (!force && last && last.fp === fp) return [...last.hidden];
   if (force) settledPrints.clear();
-  // The pane and the window's width price the cells (t146): free to read, never a rect, so a kept state never
-  // answers for another width even when a resize's forced relayout has not landed yet (resize, then open at
-  // once), and two panes side by side never share one.
+  // The pane, layout mode, and window's width price the cells (t146): never let a collapsed/stacked bar
+  // poison the full-width layout cache when leaving Stacked Tabs or Split Pane.
   const pane = topbar.closest('[data-group]')?.getAttribute('data-group') ?? '';
-  const printKey = `${pane}\n${typeof window === 'undefined' ? 0 : window.innerWidth}\n${fp}`;
+  const mode = topbar.closest('.nv-stack-sheet') ? 'stack' : topbar.closest('.split') ? 'split' : 'full';
+  const printKey = `${pane}\n${mode}\n${typeof window === 'undefined' ? 0 : window.innerWidth}\n${fp}`;
   if (!force) {
     // The same bar back again (t146): laid out from the kept state — writes only, never a measure.
     const kept = settledPrints.get(printKey);
@@ -165,6 +165,7 @@ export function layoutHeaderOverflow(topbar: HTMLElement, tabId?: string, force 
     }
   }
   const keepPrint = (print: SettledPrint) => {
+    if (topbar.clientWidth < 120) return;
     if (settledPrints.size > 12) settledPrints.clear();
     settledPrints.set(printKey, print);
   };

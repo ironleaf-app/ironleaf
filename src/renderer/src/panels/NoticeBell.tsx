@@ -13,7 +13,8 @@ import { EmptyState } from '../components/EmptyState';
 import { snoozeTimes } from '../../../shared/reminders';
 import * as A from '../state/actions';
 import { openEntity } from '../state/entityNav';
-import { openModal } from '../state/modals';
+import { useWorkspace } from '../state/layout';
+import { openModal, useModal } from '../state/modals';
 import {
   clearNotifications,
   markNotificationRead,
@@ -116,9 +117,19 @@ export function NoticeBell() {
   const legacy = useSyncExternalStore(subscribe, () => snap);
   const unified = useNotifications();
   const canEdit = useApp((s) => s.canEdit);
+  const modal = useModal();
+  const ws = useWorkspace();
   const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  // Auto-dismiss Notices whenever a modal/palette opens or the user navigates to another tab/group.
+  useEffect(() => {
+    if (modal) setPlace(null);
+  }, [modal]);
+  const activeKey = `${ws.activeGroup}:${ws.root.kind === 'group' ? ws.root.active : ''}`;
+  useEffect(() => {
+    setPlace(null);
+  }, [activeKey]);
   useEffect(() => {
     if (!place) return;
     const close = (e: Event) => {
@@ -128,9 +139,9 @@ export function NoticeBell() {
       }
       if (!panel.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setPlace(null);
     };
-    document.addEventListener('keydown', close, true);
+    window.addEventListener('keydown', close, true);
     document.addEventListener('pointerdown', close, true);
-    return () => { document.removeEventListener('keydown', close, true); document.removeEventListener('pointerdown', close, true); };
+    return () => { window.removeEventListener('keydown', close, true); document.removeEventListener('pointerdown', close, true); };
   }, [place]);
   const toggle = () => {
     if (place) return setPlace(null);

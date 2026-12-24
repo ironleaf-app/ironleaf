@@ -232,7 +232,7 @@ export function isKnownOwner(tail: string, known: readonly string[], memo?: Map<
   return out;
 }
 
-const AT_MENTION_RE = /(?:^|\s)@([\p{L}][\p{L}'`-]{1,39})(?=$|\s|[,;:!?)\]}]|(?:\.(?:\s|$)))/gu;
+const AT_MENTION_RE = /(?:^|\s)@([\p{L}][\p{L}'`-]{1,39}(?:\s+(?!(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|January|February|March|April|June|July|August|September|October|November|December|Today|Tomorrow|Yesterday)\b)\p{Lu}[\p{L}'`-]{1,39})?)(?=$|\s|[,;:!?)\]}]|(?:\.(?:\s|$)))/gu;
 
 /** Explicit @Name mentions on a task line (e.g. "Order boards @Priya"): stripped from the display title and returned as owners.
  *  Skips email addresses (letter before @) and @due(...) marks (paren after name). */
