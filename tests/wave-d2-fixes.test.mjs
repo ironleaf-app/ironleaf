@@ -168,10 +168,10 @@ test('scanner: the size comes from the page’s edge lengths (a tall page stays 
 });
 
 test('scanner: the window squares the page with the shared warp, and keeps corners in page order after a drag', () => {
-  const v = read('src/renderer/src/views/ScanPage.tsx');
-  assert.match(v, /warpPage\(sd, W, H, q, w, h\)/);
-  assert.match(v, /setQuad\(\(q\) => orderCorners\(q\)\)/);
-  assert.match(v, /querySelector\('img'\)/, 'a dragged corner is measured on the photo, not the box round it');
+  assert.match(read('src/renderer/src/desk/sheets/scan/page.ts'), /warpPage\([^\n]*, W, H, q, w, h\)/);
+  const photo = read('src/renderer/src/desk/sheets/scan/Photo.tsx');
+  assert.match(photo, /onQuad\(\(q\) => orderCorners\(q\)\)/);
+  assert.match(photo, /querySelector\('img'\)/, 'a dragged corner is measured on the photo, not the box round it');
 });
 
 // ── The Highlights library: drawings and code are never highlights ───────────────────────────────────────────────
@@ -311,15 +311,6 @@ test('highlight cards: a title with hardly any letters falls back to the note’
   const [h] = H.noteLibrary({ path: 'Reading/Books/The Quiet Orchard.md', title: 'T', text: book, mtime: 1, props: { author: 'Mara Ellison', 'highlights-from': 'Kindle', tags: ['reading', 'book-highlights'] } });
   assert.equal(h.title, 'The Quiet Orchard');
   assert.equal(h.by, 'Mara Ellison');
-});
-
-test('highlight cards: the source name and its author wrap, never cut to a letter', () => {
-  const css = read('src/renderer/src/styles/premium-31-waveD.css');
-  const rule = (sel) => new RegExp(`\\${sel} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
-  for (const sel of ['.wd-hl-title', '.wd-hl-by']) {
-    assert.ok(rule(sel), `${sel} is styled`);
-    assert.doesNotMatch(rule(sel), /text-overflow:\s*ellipsis|white-space:\s*nowrap/, sel);
-  }
 });
 
 test('highlights: numbers, dates and prices count as words, heading and list signs do not, one-line maths with words after ends there (3.1 review round 4)', () => {

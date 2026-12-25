@@ -1,0 +1,118 @@
+/* What is read over the desk or on a sheet of its own: a PDF, a note held up from its link, flashcards, the changes a
+   find and replace would make, and what another assistant left in a folder. Class names start with rd-. */
+
+/* ── A PDF ──
+   The pages are white paper by day and by night, so what is laid on them takes its hue from the tokens and its lightness
+   from the paper. */
+:is(.rd-pdf, .rd-pages) { --mark: oklch(from var(--leaf) .43 c h); }
+/* In a project's folder: one page under the other on the sheet. */
+.rd-pages { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--s-4); }
+/* With no room beside them, what is known of it comes before its pages, not after the last of them. */
+@container sheet (width < 980px) { .pl-beside:has(.rd-pages) > .pl-look { order: -1; margin-block: 0 var(--s-5); } }
+/* Among the notes: the reader. The box is sized by the sheet and never by the pages, and keeps the scrollbar's room: the
+   zoom follows its width, and the two must not chase each other. */
+.rd-pdf { flex: 1; min-width: 0; position: relative; overflow: auto; contain: size; scrollbar-gutter: stable; background: var(--sheet-3); }
+.rd-pdf:focus-visible { outline-offset: -2px; }
+.rd-pdf > div { display: flex; flex-direction: column; align-items: center; width: max-content; min-width: 100%; }
+/* A page, and what is drawn on it, one over the other. */
+.rd-slot { display: grid; flex: none; }
+.rd-slot > * { grid-area: 1 / 1; }
+.rd-page { position: relative; overflow: hidden; color-scheme: light; background: Canvas; border-radius: var(--r-s); box-shadow: var(--lift-0); }
+.rd-page > canvas { position: absolute; inset: 0; }
+/* The next drawing is made out of sight and comes forward when it is done. */
+.rd-page > canvas[data-back] { visibility: hidden; }
+:root[data-theme='dark'] .pl-pdf[data-dim] canvas { filter: brightness(.78) sepia(.06); }
+.rd-pageno { position: absolute; inset: 0; display: grid; place-items: center; font: 400 var(--f-5)/1 var(--fact); color: var(--ink-4); font-variant-numeric: tabular-nums; }
+
+/* Marks lie under the words, so the words can still be selected, and the page shows through them. */
+.rd-marks { position: absolute; inset: 0; pointer-events: none; }
+.rd-marks > * { position: absolute; background: oklch(from var(--c) .9 c h); border-radius: var(--r-s); mix-blend-mode: multiply; }
+.rd-hl[data-cut] { background: none; outline: 2px solid oklch(from var(--c) .68 c h); outline-offset: -2px; }
+.rd-hl[data-flash] { animation: rd-flash 1.6s ease-out; }
+@keyframes rd-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--mark); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.rd-noted { width: 8px; height: 8px; margin-top: 3px; background: oklch(from var(--c) .68 c h); }
+
+/* PDF.js's words, unseen and exactly over the drawing, there to be selected, copied and found. It sizes them from these. */
+.rd-text { position: absolute; inset: 0; z-index: 1; overflow: clip; font-family: var(--prose); line-height: 1; text-align: initial; letter-spacing: normal; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: transparent; --total-scale-factor: calc(var(--scale-factor, 1) * var(--user-unit, 1)); --scale-round-x: 1px; --scale-round-y: 1px; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+/* Laid for the zoom before: put away until they are laid again. */
+.rd-text[data-stale] { display: none; }
+.rd-text :is(span, br) { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+.rd-text > :not(.markedContent), .rd-text .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; z-index: 1; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.rd-text span.markedContent { top: 0; height: 0; }
+.rd-text span[role='img'] { user-select: none; cursor: default; }
+.rd-text ::selection { background: color-mix(in srgb, var(--mark) 28%, transparent); }
+.rd-text br::selection { background: transparent; }
+/* The end of the words covers the page while they are being selected, so the selection doesn't jump. */
+.rd-text .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+.rd-text[data-selecting] .endOfContent { top: 0; }
+
+.rd-link { position: absolute; z-index: 2; cursor: pointer; }
+.rd-link:hover { background: color-mix(in srgb, var(--mark) 14%, transparent); }
+.rd-link:focus-visible { outline-color: var(--mark); }
+/* Cutting a picture out of it: a box is drawn, and no words are selected. */
+.rd-pdf[data-cutting] :is(.rd-page, .rd-text :is(span, br)) { cursor: crosshair; }
+.rd-pdf[data-cutting] .rd-text { user-select: none; }
+.rd-band { position: absolute; z-index: 2; pointer-events: none; border: 1.5px solid var(--mark); background: color-mix(in srgb, var(--mark) 12%, transparent); border-radius: var(--r-s); }
+
+/* Drawing on it. */
+.rd-ink { z-index: 4; user-select: none; touch-action: none; }
+.rd-ink:not([data-with]) { pointer-events: none; }
+.rd-ink[data-with] { cursor: crosshair; }
+.rd-ink[data-with='eraser'] { cursor: cell; }
+/* With a pen in hand, fingers move the page. */
+.rd-ink[data-fingers] { touch-action: pan-x pan-y pinch-zoom; }
+.rd-ink > [data-wash] { opacity: .36; mix-blend-mode: multiply; }
+
+/* ── Resting on a link: what it leads to, on a small loose sheet ── */
+.rd-look { position: fixed; z-index: 60; display: grid; gap: var(--s-2); padding: var(--s-4) var(--s-4) var(--s-4) var(--s-5); background: var(--sheet); border-radius: var(--r-l); box-shadow: var(--lift-2); transition: opacity var(--fast), translate var(--fast) var(--settle); }
+@starting-style { .rd-look { opacity: 0; translate: 0 4px; } }
+.rd-look > header { display: flex; align-items: flex-start; gap: var(--s-3); }
+.rd-look > header > :first-child { flex: 1; font: 650 var(--f-4)/1.4 var(--head); letter-spacing: -.014em; overflow-wrap: anywhere; }
+.rd-look > header > button:first-child:hover { color: var(--leaf); }
+.rd-look > .d-scroll { max-height: 250px; }
+.rd-look .markdown { font-size: var(--f-3); line-height: 1.55; }
+.rd-look .d-scroll > img { max-width: 100%; border-radius: var(--r-s); box-shadow: var(--lift-0); }
+/* A picture is seen whole; a PDF's page is wide enough to read, and scrolls. */
+.rd-look .d-scroll > img[alt=''] { max-height: 250px; }
+
+/* ── A flashcard: always the same size of card, what you press at its foot ── */
+.rd-card { display: flex; flex-direction: column; min-height: 380px; }
+.rd-card > header { display: flex; justify-content: space-between; gap: var(--s-4); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rd-card > .markdown { font-size: var(--f-5); line-height: 1.4; }
+.rd-answer { display: grid; justify-items: start; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--rule); font: 400 var(--f-2)/1.5 var(--prose); }
+.rd-answer > .markdown { font-size: var(--f-4); }
+.rd-card > :is(.d-slip-acts, .d-said) { margin-top: auto; }
+.rd-grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
+.rd-grades .d-btn { display: grid; gap: 0; width: 100%; padding-inline: var(--s-1); justify-items: center; }
+.rd-grades small { font: 400 var(--f-0)/1.45 var(--fact); color: var(--ink-3); }
+
+/* ── Find and replace: each change on its line. What is not ticked reads as it will stay ── */
+.rd-changes { margin-top: 0; }
+.rd-changes > .d-part { content-visibility: auto; contain-intrinsic-height: auto 150px; }
+.rd-changes .d-sub { display: flex; align-items: center; gap: var(--s-3); }
+.rd-changes .d-sub > button:last-child { overflow-wrap: anywhere; }
+.rd-changes .d-sub > button:last-child:hover { color: var(--leaf); }
+.rd-changes .d-part-in { padding-top: 0; }
+.rd-changes label { display: grid; grid-template-columns: auto 3ch minmax(0, 1fr); gap: var(--s-3); padding: var(--s-2) 0 var(--s-2); font: 400 var(--f-3)/1.5 var(--prose); overflow-wrap: anywhere; }
+.rd-changes label + label { border-top: 1px solid var(--rule-2); }
+.rd-changes label > .d-tick { margin-top: var(--s-1); }
+.rd-changes label > small { font: 400 var(--f-1)/23px var(--fact); color: var(--ink-3); text-align: end; font-variant-numeric: tabular-nums; }
+.rd-changes del + ins { margin-inline-start: 2px; }
+.rd-changes label:not(:has(:checked)) { color: var(--ink-3); }
+.rd-changes label:not(:has(:checked)) ins { display: none; }
+.rd-changes label:not(:has(:checked)) del { color: inherit; text-decoration: none; background: var(--sheet-3); }
+
+/* ── Find assistant work: what was found on the left, the one being looked at on the right ── */
+/* What a way reads is said once it is chosen. */
+.rd-find .sl-ways label:not(:has(:checked)) > span { display: none; }
+.rd-work.d-slip { width: min(1240px, calc(100vw - 40px)); }
+.rd-things { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--s-5); height: min(56vh, 640px); }
+.rd-things > * { max-height: none; min-height: 0; }
+.rd-things > article { padding-inline-start: var(--s-5); border-inline-start: 1px solid var(--rule); }
+.rd-things > article > .d-sub { font-size: var(--f-5); }
+.rd-things > article > :is(.d-facts, .rd-goes) { margin-top: var(--s-2); }
+.rd-things > article > :is(.d-said, .markdown, .d-table-box) { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--rule); }
+.rd-things > article > .d-said + * { border-top: 0; padding-top: 0; }
+.rd-goes { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); font: 400 var(--f-2)/1.6 var(--prose); color: var(--ink-3); }
+.rd-work .d-part .d-sub, .rd-work .d-part .d-sub > button { display: flex; align-items: center; gap: var(--s-3); }
+@container slip (width < 700px) { .rd-things { grid-template-columns: minmax(0, 1fr); height: auto; } .rd-things > .sl-list { max-height: 44vh; } .rd-things > article { padding: var(--s-4) 0 0; border-inline-start: 0; border-top: 1px solid var(--rule); } }

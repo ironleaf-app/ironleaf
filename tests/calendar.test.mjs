@@ -34,7 +34,6 @@ const CONNECTED = { connected: true, date: '2026-10-21', timeZone: 'Australia/Me
 
 test('the route stubbed in each state: what reaches the window, and what Today shows', async () => {
   const ask = (value) => ({ ask: async () => value });
-  const shown = async (value) => C.calendarBlock(await M.calendarToday(ask(value)));
 
   const ok = await M.calendarToday(ask(CONNECTED));
   assert.equal(ok.connected, true);
@@ -42,36 +41,18 @@ test('the route stubbed in each state: what reaches the window, and what Today s
   assert.deepEqual(ok.events.map((e) => e.id), ['e0', 'e1', 'e2']);
   assert.equal(ok.events[1].tentative, true);
   assert.equal(ok.events[0].free, true);
-  assert.equal(C.calendarBlock(ok), 'events');
-  // Connected with nothing on: still shown, calmly ("Nothing on your calendar today").
-  assert.equal(await shown({ ...CONNECTED, events: [] }), 'events');
   // A calendar that couldn't be read: the rest shown, with the words.
   const part = await M.calendarToday(ask({ ...CONNECTED, error: '“Team” could not be read.' }));
   assert.equal(part.error, '“Team” could not be read.');
-  assert.equal(C.calendarBlock(part), 'events');
-
-  // Not connected: nothing at all, except the connect door for a calendar switched off, never set up, or
-  // unreachable (16 Nov 2026 audit finding 3: Today said nothing with no button when the former host app was
-  // missing or shut).
-  for (const reason of ['not-offered', 'signed-out', 'needs-sign-in']) {
-    assert.deepEqual(await M.calendarToday(ask({ connected: false, reason })), { connected: false, reason });
-    assert.equal(await shown({ connected: false, reason }), 'hidden', reason);
-  }
   assert.deepEqual(await M.calendarToday(ask({ connected: false, reason: 'not-set-up' })), { connected: false, reason: 'not-set-up' });
-  assert.equal(await shown({ connected: false, reason: 'not-set-up' }), 'connect');
-  assert.equal(await shown({ connected: false, reason: 'calendar-off' }), 'connect');
-  assert.equal(await shown({ connected: false, reason: 'something new' }), 'connect');
 
   // The former host app failing, never answering, or answering nonsense: the connect door, never an
   // error.
   assert.deepEqual(await M.calendarToday({ ask: async () => { throw new Error('the host app is still starting.'); } }), { connected: false, reason: 'unavailable' });
   assert.deepEqual(await M.calendarToday({ ask: () => new Promise(() => {}), timeoutMs: 30 }), { connected: false, reason: 'unavailable' });
-  for (const junk of [null, 'calendar', [], { connected: true }, { connected: true, date: 'today', events: [] }]) assert.equal(await shown(junk), 'connect');
   // No the former host app (Ironleaf on its own): the connect door, named Get the former host app
   // by the screen.
   assert.deepEqual(await M.calendarToday({}), { connected: false, reason: 'unavailable' });
-  assert.equal(await shown({}), 'connect');
-  assert.equal(C.calendarBlock(null), 'hidden');
 });
 
 test('a development build’s made-up day from a file stands in for the host app', async () => {

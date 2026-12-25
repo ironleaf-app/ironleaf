@@ -39,7 +39,6 @@ export async function newDoc(template?: string): Promise<string | null> {
           ...fuzzyFilter(all, q, (t) => `${t.name} ${t.description}`).map((t) => ({ id: t.path, label: t.name, detail: t.description, icon: 'doc' as const })),
           ...(!q.trim() || 'blank doc'.includes(q.trim().toLowerCase()) ? [{ id: '', label: 'Blank doc', detail: 'Just a title, a summary and Changes', icon: 'filePlus' as const }] : []),
         ],
-        footer: '↑↓ to move · Enter to choose · Esc to cancel',
       });
       if (id === null || id === undefined) return null;
       chosen = id;

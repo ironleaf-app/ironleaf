@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Vim keys in the editor (3.1, 10 Dec 2026, plan row #30; @replit/codemirror-vim, MIT). Off by default
-// (Settings › General › Writing, prefs.vimMode). While on: the mode (Normal, Insert, Visual, Replace) shows in the
+// (Settings › Notes and files › Writing, prefs.vimMode). While on: the mode (Normal, Insert, Visual, Replace) shows in the
 // status line, or in the bottom corner when the status line is off; :w saves the note as Ctrl+S does; and Esc in Insert
 // or Visual mode goes to Vim (back to Normal) instead of closing the panel or page around the editor. In Normal mode
 // Esc does what it always did.

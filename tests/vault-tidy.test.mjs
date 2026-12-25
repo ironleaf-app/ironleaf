@@ -333,10 +333,10 @@ test('the app wires the preview, the copy run and the plain words', () => {
   assert.ok(read('src/main/app.ts').includes("handle('vault:tidy-preview'"), 'the preview channel');
   assert.ok(read('src/main/app.ts').includes("handle('vault:tidy-copy'"), 'the copy channel');
   assert.ok(read('src/preload/index.ts').includes('vaultTidy'), 'the bridge');
-  assert.ok(read('src/renderer/src/components/BackupSettings.tsx').includes('VaultTidySettings'), 'the switch rides Backups and sync');
-  const dialog = read('src/renderer/src/components/VaultTidy.tsx');
-  assert.ok(dialog.includes('Tidy my vault into the new shape'), 'the one plain button');
-  assert.ok(dialog.includes('prefs.vaultTidy'), 'behind the switch');
+  const page = read('src/renderer/src/desk/sheets/settings/Sync.tsx');
+  assert.ok(page.includes('name="Tidy my vault into the new shape"') && page.includes('usePrefs().vaultTidy'), 'behind its switch in Backup and sync');
+  const slip = read('src/renderer/src/components/VaultTidy.tsx');
+  assert.ok(slip.includes('vaultTidy.preview()') && slip.includes('onGo={plan && canEdit ? async () => setDone(await window.nv.vaultTidy.tidyCopy())'), 'the copy waits for the preview');
 });
 
 test('never in place: the vault itself, inside it, and non-empty folders are refused', async () => {

@@ -187,24 +187,11 @@ test('nothing leaves this PC: no fetch in the local path, and search works with 
   }
 });
 
-test('the person sees Similar meaning in search and in Related notes, in theme tokens only', () => {
-  const view = read('src/renderer/src/components/SearchView.tsx');
-  assert.ok(view.includes('Similar meaning'), 'the search label');
-  assert.ok(view.includes('hit.meaning'), 'only meaning hits carry it');
-  const css = read('src/renderer/src/styles/search-ask-87.css');
-  const at = css.indexOf('.sas-meaning');
-  assert.ok(at > 0, 'the label has its own spacing');
-  const block = css.slice(at, css.indexOf('}', at));
-  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(block), 'no hex colours outside the tokens');
-  assert.ok(!/999px/.test(block), 'no pills');
-  assert.ok(!/creme|cream|beige/i.test(block), 'no cream');
-  assert.ok(!/—/.test('Similar meaning'), 'no em dashes in the new words');
+test('a note found by its meaning says so in plain words at a note\'s foot', () => {
   const related = read('src/shared/related.ts');
   assert.ok(related.includes('Similar meaning'), 'the Related notes label');
-  assert.ok(!/deepseek|pi-ai/i.test(`${related} ${view}`), 'no engine names');
   const types = read('src/shared/types.ts');
   assert.ok(types.includes('meaning?: boolean'), 'the hit flag that carries it');
-  // t27-unused-panels: the side panel is gone; the foot's Linked list says why each related row relates instead.
   const foot = read('src/renderer/src/components/NoteFoot.tsx');
-  assert.ok(foot.includes('sharedLine(r.related)'), 'the foot says why each related row relates');
+  assert.ok(foot.includes('likeWords(r.related)'), 'the foot says why each related row relates');
 });

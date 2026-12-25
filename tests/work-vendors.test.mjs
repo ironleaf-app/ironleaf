@@ -278,16 +278,16 @@ test('main side: the window’s calls, notices said once, a gate that refuses Wo
   assert.equal(await wm.check(), 0, 'said once');
   // Through a gate: an agent not allowed Work-confidential sees none and is told why; its write is never made.
   const store = { ...L.emptyStore(), access: { neuralbot: ['open'] } };
-  const sens = { stamp: () => 'x', level: (rel) => L.levelOf(store, rel, index.get(rel)?.props?.sensitivity, index.get(rel)?.props?.type).level, decide: (who, rel, name) => L.decide(store, who, rel, sens.level(rel), name), useGrant: () => false, allows: (who, level) => L.allows(store, who, level), audit: () => {} };
-  const bot = await wm.callTool('quote_list', {}, M.makeGate(sens, 'neuralbot', 'Chat bot'));
+  const sens = { stamp: () => 'x', level: (rel) => L.levelOf(store, rel, index.get(rel)?.props?.sensitivity, index.get(rel)?.props?.type).level, decide: (who, rel, name) => L.decide(store, who, rel, sens.level(rel), name), useGrant: () => false, allows: (who, level) => L.allows(store, who, level), refusal: (who, level, name) => (L.allows(store, who, level) ? null : L.refusal(level, name)), keptHere: () => null, audit: () => {} };
+  const bot = await wm.callTool('quote_list', {}, M.makeGate(sens, 'neuralbot', 'Chat bot', 'outside app'));
   assert.match(bot.text, /No quotes yet\.[\s\S]*marked Work-confidential .* Chat bot isn’t allowed/);
-  const spark = await wm.callTool('quote_list', { which: 'all' }, M.makeGate(sens, 'neuralspark', 'the host app'));
+  const spark = await wm.callTool('quote_list', { which: 'all' }, M.makeGate(sens, 'neuralspark', 'the host app', 'outside app'));
   assert.match(spark.text, /Coastal Sound quote/);
   const before = written.size;
-  const refusedWrite = await wm.callTool('contract_add', { vendor: 'X' }, M.makeGate(sens, 'neuralbot', 'Chat bot'));
+  const refusedWrite = await wm.callTool('contract_add', { vendor: 'X' }, M.makeGate(sens, 'neuralbot', 'Chat bot', 'outside app'));
   assert.match(refusedWrite.text, /isn’t allowed/);
   assert.equal(written.size, before, 'a refused write writes nothing');
-  const made = await wm.callTool('contract_add', { vendor: 'Bluegum Telco', amount: 2400, ends: '2027-11-15', notice_days: 30, renewal: 'Auto-renews' }, M.makeGate(sens, 'neuralspark', 'the host app'));
+  const made = await wm.callTool('contract_add', { vendor: 'Bluegum Telco', amount: 2400, ends: '2027-11-15', notice_days: 30, renewal: 'Auto-renews' }, M.makeGate(sens, 'neuralspark', 'the host app', 'outside app'));
   assert.match(made.text, /Added the contract Bluegum Telco contract, ending Mon 15 Nov 2027\. \[.*Bluegum Telco contract 2\.md\]/);
   // The project's card for its page.
   const proj = await part.ops.project('Work/Projects/Harbour Fit-out/Harbour Fit-out.md');

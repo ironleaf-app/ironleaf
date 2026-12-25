@@ -46,20 +46,3 @@ export function nameFromText(text: string): string {
   return (first ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Synced block';
 }
 
-/**
- * The note with one synced-block embed put back as its block's words ("Unsync here"), or null when the note has no
- * such embed. Only the first matching embed is replaced; the block's own file is untouched.
- */
-export function unsyncRef(noteText: string, target: string, blockText: string): string | null {
-  const want = target.trim().toLowerCase();
-  const re = /!\[\[([^[\]\n]+)\]\]/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(noteText))) {
-    const inner = m[1].split('|')[0].split('#')[0].trim().toLowerCase();
-    const bare = inner.replace(/\.md$/i, '');
-    if (inner === want || bare === want || bare === `${SYNCED_FOLDER.toLowerCase()}/${want}` || inner === `${SYNCED_FOLDER.toLowerCase()}/${want}`) {
-      return `${noteText.slice(0, m.index)}${blockText.replace(/\s+$/, '')}${noteText.slice(m.index + m[0].length)}`;
-    }
-  }
-  return null;
-}

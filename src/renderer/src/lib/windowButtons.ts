@@ -78,11 +78,10 @@ export function updateWindowButtons(options: { platform: string; zoom: number })
 /** How tall the band is in CSS pixels now (the variable, else the platform's fallback). */
 export function buttonsTop(): number {
   if (typeof document === 'undefined') return 40;
-  const scope = document.querySelector('.app') ?? document.documentElement;
-  const raw = getComputedStyle(scope).getPropertyValue('--wbtn-h');
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--wbtn-h');
   const parsed = Math.round(Number.parseFloat(raw));
   if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 160) return parsed;
-  return (document.querySelector('.app') as HTMLElement | null)?.dataset.platform === 'darwin' ? 0 : 40;
+  return 40;
 }
 
 /** The highest a popup opened near the top may start: below the band with a breath of room. */

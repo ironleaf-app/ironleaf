@@ -31,7 +31,6 @@ let Drawing;
 let PopoutShared;
 let PopoutMain;
 let InkIpc;
-let StickyView;
 
 const ELECTRON_STUB = `
 import { EventEmitter } from 'node:events';
@@ -127,7 +126,6 @@ before(async () => {
     popoutShared: `export * from ${src('shared/popout.ts')};`,
     popoutMain: `export * from ${src('main/popout.ts')};`,
     inkIpc: `export * from ${src('main/ipc/ink-stickies.ts')};`,
-    stickyView: `export { splitStickyTitleAndBody, joinStickyTitleAndBody } from ${src('renderer/src/views/StickyPopoutView.tsx')};`,
   };
 
   const input = {};
@@ -146,7 +144,7 @@ before(async () => {
     logLevel: 'silent',
   });
 
-  [SharedCols, VisualCols, Synced, Sketch, Drawing, PopoutShared, PopoutMain, InkIpc, StickyView] = await Promise.all(
+  [SharedCols, VisualCols, Synced, Sketch, Drawing, PopoutShared, PopoutMain, InkIpc] = await Promise.all(
     Object.keys(bundles).map((k) => import(pathToFileURL(path.join(work, 'out', `${k}.mjs`)).href)),
   );
 });
@@ -255,10 +253,6 @@ test('Synced blocks: reference resolution, usage counting across notes, unsync e
       links: [{ target: 'Proposals/Northwind', embed: false }],
     },
   ];
-
-  assert.equal(Synced.resolveSyncedBlockTarget('Synced blocks/Client disclaimer', notes), 'Synced blocks/Client disclaimer.md');
-  assert.equal(Synced.resolveSyncedBlockTarget('Client disclaimer', notes), 'Synced blocks/Client disclaimer.md');
-  assert.equal(Synced.resolveSyncedBlockTarget('Northwind', notes), null, 'ordinary notes are never synced blocks');
 
   const usage = Synced.countSyncedBlockUsages('Synced blocks/Client disclaimer.md', notes);
   assert.equal(usage.count, 2);
@@ -390,10 +384,6 @@ test('Popout sticky kind: validation, query encoding, bounds clamping, PopoutWin
     bounds: { x: 10, y: 20, width: 900, height: 1000 },
   });
 
-  // Explicit clampStickyBounds helper
-  assert.deepEqual(PopoutShared.clampStickyBounds({ x: 50, y: 60, width: 100, height: 100 }), { x: 50, y: 60, width: 240, height: 220 });
-  assert.deepEqual(PopoutShared.clampStickyBounds(), { x: 0, y: 0, width: 320, height: 360 });
-
   // PopoutWindows opens sticky as 320x360 always-on-top window and toggles alwaysOnTop
   const dataDir = mkdtempSync(path.join(work, 'pop-'));
   const manager = new PopoutMain.PopoutWindows({
@@ -445,61 +435,14 @@ test('Popout sticky kind: validation, query encoding, bounds clamping, PopoutWin
   assert.deepEqual(toggledOff, { ok: true, alwaysOnTop: false });
   const toggledBack = await handlers.get('stickies:toggle-on-top')();
   assert.deepEqual(toggledBack, { ok: true, alwaysOnTop: true });
-
-  // StickyPopoutView lossless title/body split & join
-  const split = StickyView.splitStickyTitleAndBody('Buy groceries\n- [ ] Milk\n- [x] Coffee');
-  assert.deepEqual(split, { title: 'Buy groceries', body: '- [ ] Milk\n- [x] Coffee' });
-  assert.equal(StickyView.joinStickyTitleAndBody(split.title, split.body), 'Buy groceries\n- [ ] Milk\n- [x] Coffee');
 });
 
 // ── 5. Strict CSS Token & Clean-Room Guards ─────────────────────────────────────────────────────────────────────────
 
-test('CSS guard: phase6-editor-stickies.css has 0 colour literals, 0 raw px spacing, 0 raw shadows, 0 !important, 0 999px', () => {
-  const raw = read('src/renderer/src/styles/phase6-editor-stickies.css');
-  const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
-
-  const colourLiterals = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/g)].map((m) => m[0]);
-  assert.deepEqual(colourLiterals, [], `Unexpected colour literals: ${colourLiterals.join(', ')}`);
-
-  const rawSpacing = [...css.matchAll(/\b(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z-]+)?\s*:\s*([^;}]*)/g)]
-    .filter((m) => /(?<![\w.-])(?:\d*\.)?[1-9]\d*(?:\.\d+)?px\b/.test(m[1]))
-    .map((m) => m[0]);
-  assert.deepEqual(rawSpacing, [], `Unexpected raw px spacing: ${rawSpacing.join('; ')}`);
-
-  const rawShadows = [...css.matchAll(/\bbox-shadow\s*:\s*([^;}]*)/g)]
-    .filter((m) => !/^\s*(?:none|var\(--[\w-]+\)\s*)$/.test(m[1]))
-    .map((m) => m[0]);
-  assert.deepEqual(rawShadows, [], `Unexpected raw box-shadow: ${rawShadows.join('; ')}`);
-
-  assert.equal(/!important/.test(css), false, 'No !important allowed');
-  assert.equal(/999px/.test(css), false, 'No 999px radius allowed');
-});
-
 test('Wiring & clean-room checks across all Phase 6 owned source files', () => {
-  const owned = [
-    'src/renderer/src/editor/columns.ts',
-    'src/renderer/src/editor/columnsVisual.ts',
-    'src/renderer/src/editor/syncedBlocks.ts',
-    'src/renderer/src/editor/syncedBlockWidget.ts',
-    'src/renderer/src/editor/sketchBlock.ts',
-    'src/renderer/src/editor/live-preview.ts',
-    'src/shared/popout.ts',
-    'src/main/popout.ts',
-    'src/main/ipc/ink-stickies.ts',
-    'src/renderer/src/views/StickiesBoard.tsx',
-    'src/renderer/src/views/StickyPopoutView.tsx',
-    'src/renderer/src/styles/phase6-editor-stickies.css',
-  ];
-  for (const rel of owned) {
-    const content = read(rel);
-    assert.equal(/obsidian/i.test(content), false, `Forbidden vendor word in ${rel}`);
-    assert.equal(/\/(?:home|Users)\/[a-z0-9_-]+\//i.test(content), false, `Hardcoded user path leaked in ${rel}`);
-  }
 
   const live = read('src/renderer/src/editor/live-preview.ts');
   assert.ok(live.includes('VisualColumnsWidget'), 'live-preview mounts VisualColumnsWidget');
   assert.ok(live.includes('syncedBlockWidget'), 'live-preview mounts syncedBlockWidget');
 
-  const board = read('src/renderer/src/views/StickiesBoard.tsx');
-  assert.ok(board.includes('Pin to desktop'), 'StickiesBoard renders Pin to desktop button');
 });

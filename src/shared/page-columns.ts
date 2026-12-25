@@ -59,50 +59,6 @@ export function columnSeparators(lines: string[], block: ColumnBlock): number[] 
   return out;
 }
 
-/** The block holding a line (a marker or a column's words), or null when the line is in no block. */
-function blockHolding(text: string, line: number): { block: ColumnBlock; lines: string[] } | null {
-  const lines = text.split('\n');
-  for (const b of parseColumns(text)) {
-    if (line >= b.start && line <= b.end) return { block: b, lines };
-  }
-  return null;
-}
-
-/** An empty column added to the block holding `line` (before its end), or null at four or in no block. */
-export function addColumnText(text: string, line: number): string | null {
-  const found = blockHolding(text, line);
-  if (!found || found.block.count >= MAX_COLUMNS) return null;
-  const { block, lines } = found;
-  const next = [...lines];
-  next[block.start] = `<!-- columns:${block.count + 1} -->`;
-  next.splice(block.end, 0, '', '<!-- column -->', '', '');
-  return next.join('\n');
-}
-
-/** The last column taken away from the block holding `line`, or null at two (undo instead) or in no block. */
-export function removeColumnText(text: string, line: number): string | null {
-  const found = blockHolding(text, line);
-  if (!found || found.block.count <= MIN_COLUMNS) return null;
-  const { block, lines } = found;
-  const seps = columnSeparators(lines, block);
-  const last = seps[seps.length - 1];
-  if (last === undefined) return null;
-  const next = [...lines];
-  next[block.start] = `<!-- columns:${block.count - 1} -->`;
-  next.splice(last, block.end - last);
-  return next.join('\n');
-}
-
-/** The block holding `line` laid out as plain words again, in reading order, or null in no block. */
-export function unlayColumnsText(text: string, line: number): string | null {
-  const found = blockHolding(text, line);
-  if (!found) return null;
-  const { block, lines } = found;
-  const words = block.columns.filter((c) => c.trim()).join('\n\n');
-  const next = [...lines];
-  next.splice(block.start, block.end - block.start + 1, ...(words ? words.split('\n') : ['']));
-  return next.join('\n');
-}
 
 /** Columns built as Markdown: the markers with each column's words between them. */
 export function buildColumns(columns: string[]): string {
@@ -171,26 +127,3 @@ export function parseColumns(text: string): ColumnBlock[] {
   return out;
 }
 
-/** The note as other apps read it: the markers lifted out, every word kept in reading order. */
-export function stripColumnMarkers(text: string): string {
-  const lines = text.split('\n');
-  const skip = new Set<number>();
-  for (const b of parseColumns(text)) {
-    skip.add(b.start);
-    skip.add(b.end);
-    let fence: string | null = null;
-    for (let i = b.start + 1; i < b.end; i++) {
-      const f = FENCE.exec(lines[i]);
-      if (fence) {
-        if (f && f[1] === fence) fence = null;
-        continue;
-      }
-      if (f) {
-        fence = f[1];
-        continue;
-      }
-      if (SEP.test(lines[i])) skip.add(i);
-    }
-  }
-  return lines.filter((_, i) => !skip.has(i)).join('\n');
-}

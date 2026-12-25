@@ -26,17 +26,17 @@ const count = (files, re, keep = () => true) => files.reduce((n, { f, s }) => n 
 
 /** What is counted. Each one has a rule in docs/DESIGN.md. */
 function measure() {
-  const notPalette = css.filter(({ f }) => path.basename(f) !== 'palettes.css');
+  const notPalette = css.filter(({ f }) => path.basename(f) !== 'tokens.css');
   return {
-    // Colours belong in palettes.css as role tokens (DESIGN.md §2).
+    // Colours belong in tokens.css, each a word with a meaning (DESIGN.md).
     colourLiterals: count(notPalette, /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/g),
-    // Padding, margin and gap come from the spacing scale, not raw pixels (DESIGN.md §2).
+    // Padding, margin and gap come from the eight spaces, not raw pixels (DESIGN.md).
     rawSpacing: count(css, /\b(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z-]+)?\s*:\s*([^;}]*)/g, (m) => /(?<![\w.-])(?:\d*\.)?[1-9]\d*(?:\.\d+)?px\b/.test(m[1])),
-    // Shadows are the elevation tokens --e-1…3 (DESIGN.md §2).
+    // Shadows are the lifts, --lift-0, --lift and --lift-2 (DESIGN.md).
     rawShadows: count(css, /\bbox-shadow\s*:\s*([^;}]*)/g, (m) => !/^\s*(?:none|var\(--[\w-]+\)\s*(?:!important)?\s*)$/.test(m[1])),
     // !important is the sign of rules fighting each other.
     important: count(css, /!important/g),
-    // Anything clickable is a <button> or <a>; a clickable div, span or li needs at least a role (DESIGN.md §4).
+    // Anything clickable is a <button> or <a>; a clickable div, span or li needs at least a role (DESIGN.md).
     clickableWithoutRole: count(tsx, /<(?:div|span|li)\b((?:[^>"'{}]|"[^"]*"|'[^']*'|\{[^{}]*\})*?)\bonClick=/g, (m) => !/\brole=/.test(m[1])),
   };
 }

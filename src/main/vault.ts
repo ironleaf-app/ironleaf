@@ -300,25 +300,46 @@ export class Vault extends EventEmitter {
     return out.sort((a, b) => a.rel.localeCompare(b.rel));
   }
 
+  private turn = 0;
+  private listing: { turn: number; answer: Promise<{ files: ListedFile[]; folders: string[]; skipped: number }> } | null = null;
+  /** Something in the folder was written, moved or removed: a list being read now is already out of date. */
+  changed(): void {
+    this.turn++;
+  }
+
   /** Every file Ironleaf shows (notes, canvases, attachments) and every folder, empty ones too. An entry that can't be
-   *  read is left out and counted (`skipped`), so one bad file never fails the whole list (20 Nov 2026). */
-  async listAll(): Promise<{ files: ListedFile[]; folders: string[]; skipped: number }> {
+   *  read is left out and counted (`skipped`), so one bad file never fails the whole list. `shared` takes the list
+   *  someone else is reading now, when nothing has changed since it began: after one save every open page asks at once,
+   *  and the folder is walked once for them all. */
+  async listAll(shared = false): Promise<{ files: ListedFile[]; folders: string[]; skipped: number }> {
+    if (!shared || this.listing?.turn !== this.turn) {
+      const mine = { turn: this.turn, answer: this.walkAll() };
+      this.listing = mine;
+      const over = () => void (this.listing === mine && (this.listing = null));
+      mine.answer.then(over, over);
+      if (!shared) return mine.answer;
+    }
+    const r = await this.listing!.answer;
+    return { ...r, files: [...r.files], folders: [...r.folders] };
+  }
+
+  private async walkAll(): Promise<{ files: ListedFile[]; folders: string[]; skipped: number }> {
     const files: ListedFile[] = [];
     const folders: string[] = [];
     const skipped: { rel: string; code: string }[] = [];
     this.nested.clear();
     const walk = async (dir: string): Promise<void> => {
       const entries = await this.entriesOf(dir, skipped);
+      if (dir !== this.root) {
+        if (await this.isNested(dir, entries)) return;
+        folders.push(this.toRel(dir));
+      }
       await Promise.all(
         entries.map(async (entry) => {
           if (entry.isSymbolicLink() || entry.name.startsWith('.') || IGNORED_DIRS.has(entry.name) || entry.name.endsWith('.nvtmp') || (dir === this.root && isPrivateTop(entry.name))) return;
           const abs = path.join(dir, entry.name);
           try {
-            if (entry.isDirectory()) {
-              if (await this.isNested(abs)) return;
-              folders.push(this.toRel(abs));
-              return await walk(abs);
-            }
+            if (entry.isDirectory()) return await walk(abs);
             if (!entry.isFile()) return;
             const stat = await this.io.stat(win32Abs(abs, process.platform));
             files.push({ rel: this.toRel(abs), mtime: stat.mtimeMs, size: stat.size, kind: kindOf(entry.name) });
@@ -630,6 +651,7 @@ export class Vault extends EventEmitter {
   private onWatchEvent(filename: unknown): void {
     const kind = this.classify(filename);
     if (kind === 'ignore') return;
+    this.changed();
     this.rewatchAttempts = 0;
     if (kind === 'text') {
       const rel = (filename as NonNullable<unknown>).toString().split(path.sep).join('/');

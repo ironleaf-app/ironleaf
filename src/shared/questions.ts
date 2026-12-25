@@ -13,7 +13,6 @@
 // not Actions). Names may be [[links]] to people (typed: they survive renames). Pure: meetings read through here,
 // the window writes through the meetings' own ops, and the vault tidy rewrites old Questions sections into this.
 
-import { sameWhat } from './meetings';
 
 /** Headings whose lines are questions. Shared with the writers (main/work/meetings.ts addItem) and the tidy, so a
  *  section the reader reads is one the writers write to, never a second section beside it. */
@@ -42,9 +41,6 @@ export interface Question {
 }
 
 const tidy = (s: string) => String(s ?? '').replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/!?\[\[([^\]|#]+)(?:#[^\]]*)?\]\]/g, (_m, t: string) => t.split('/').pop() ?? t).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
-
-/** A question's words to compare by: no case, marks or extra words (the meetings' own reading). */
-export const sameQuestion = (s: string) => sameWhat(s);
 
 /** The tails of a question line: `— asked by X`, `— for X` / `— owned by X`, `— answer: X`. Split on dashes and
  *  middots, as task tails are; the answer tail is taken first and keeps everything after it, dashes included. Raw

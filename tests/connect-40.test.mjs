@@ -693,12 +693,9 @@ test('wired: Settings beside the calendars and findable, the calendar pipeline, 
   assert.match(app, /await connect\.has\(\)\)/);
   assert.match(app, /calendar: \(\) => \(waveDCalendar \? waveDCalendar\(\)/, 'calendar_get reads what Today shows');
   for (const h of ['connect:list', 'connect:sign-in', 'connect:sign-out', 'connect:own-client', 'connect:put', 'connect:todo', 'connect:mail-search', 'connect:mail-save']) assert.ok(app.includes(`handle('${h}'`), h);
-  assert.ok(read('src/renderer/src/components/CalendarLinksSettings.tsx').includes('<ConnectionsSettings />'));
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Calendars.tsx').includes('window.nv.connect'));
   const search = read('src/renderer/src/lib/settingsSearch.ts');
   assert.ok(search.includes("title: 'Microsoft 365 / Outlook'") && search.includes("title: 'Google Calendar'"));
-  assert.ok(read('src/renderer/src/views/TasksView.tsx').includes("kind: 'task'"), 'a task goes on the calendar from its menu');
-  assert.ok(read('src/renderer/src/views/meeting/MeetingTop.tsx').includes("kind: 'meeting'"), 'a meeting from its page');
-  assert.match(read('src/renderer/src/views/today/CalendarDayEvents.tsx'), /Take notes/);
   // The redirect address and scopes, as registered.
   const cfg = read('src/main/connect/config.ts');
   assert.match(cfg, /http:\/\/127\.0\.0\.1\/callback/);

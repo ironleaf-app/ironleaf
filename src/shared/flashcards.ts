@@ -263,29 +263,3 @@ export function writeQuiz(o: { title: string; folder: string; iso: string; quest
   ].join('\n');
 }
 
-/** A quiz note's questions read back (the links after a reason stay with the reason's words). */
-export function parseQuiz(text: string): QuizQuestion[] {
-  const out: QuizQuestion[] = [];
-  let cur: QuizQuestion | null = null;
-  for (const line of bodyOf(text).split(/\r?\n/)) {
-    const h = /^###\s+\d+\.\s+(.*)$/.exec(line);
-    if (h) {
-      if (cur) out.push(cur);
-      cur = { q: h[1].trim(), choices: [], answer: -1, why: '' };
-      continue;
-    }
-    if (!cur) continue;
-    const c = /^-\s+([A-F])\.\s+(.*)$/.exec(line);
-    if (c) {
-      cur.choices.push(c[2].trim());
-      continue;
-    }
-    const a = /^>\s+([A-F])\.\s+.*?\s+—\s+(.*)$/.exec(line);
-    if (a) {
-      cur.answer = LETTERS.indexOf(a[1]);
-      cur.why = a[2].trim();
-    }
-  }
-  if (cur) out.push(cur);
-  return out.filter((x) => x.choices.length >= 2 && x.answer >= 0);
-}

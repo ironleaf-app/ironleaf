@@ -165,7 +165,7 @@ export function parseCli(argv: readonly string[], stdin = ''): CliParsed {
 /** The help: every verb, or one. */
 export function cliHelp(about = ''): string {
   const one = CLI_VERBS.find((v) => v.verb === about || ALIASES[about] === v.verb);
-  if (one) return `${one.usage}\n  ${one.words}${one.writes ? '\n  It changes your notes; File recovery keeps the earlier version.' : ''}\n`;
+  if (one) return `${one.usage}\n  ${one.words}${one.writes ? '\n  It changes your notes; Earlier versions keeps the earlier version.' : ''}\n`;
   const width = Math.max(...CLI_VERBS.map((v) => v.usage.length));
   return [
     'ironleaf: your Ironleaf notes from the command line.',
@@ -177,9 +177,6 @@ export function cliHelp(about = ''): string {
     '',
   ].join('\n');
 }
-
-/** Whether a command changes the notes. */
-export const cliWrites = (c: CliCommand): boolean => CLI_VERBS.find((v) => v.verb === c.verb)?.writes ?? false;
 
 /** A property's value as written on the command line: true/false, numbers, an empty value (taken away) or words; with
  *  --list, words split at commas. */

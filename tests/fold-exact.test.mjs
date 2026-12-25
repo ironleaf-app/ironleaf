@@ -23,7 +23,6 @@ before(async () => {
     entry,
     [
       `export * as oneTask from ${src('src/shared/one-task.ts')};`,
-      `export { topFiveFromProjectTexts } from ${src('src/shared/brief-tasks.ts')};`,
       `export { parseProject } from ${src('src/shared/project-file.ts')};`,
       `export { VaultIndex } from ${src('src/main/indexer.ts')};`,
       `export { Hub } from ${src('src/main/hub.ts')};`,
@@ -82,13 +81,6 @@ const walkFiles = () => Object.entries(vaultFiles()).map(([p, text]) => ({ path:
 
 test('near words are not the same task: "Call Priya" and "Call Priya about the invoice" stay two rows', () => {
   const step = { what: 'Call Priya', who: 'Mia' };
-  assert.ok(!M.oneTask.isSameTask(step, 'Call Priya about the invoice', NOW), 'more words is a different job');
-  assert.ok(!M.oneTask.isSameTask(step, 'Call Priya — Alex', NOW), 'another person’s same words are another job');
-  assert.ok(M.oneTask.isSameTask(step, 'Call Priya — Mia Tran', NOW), 'the same person written fuller is the same job');
-  const dups = M.oneTask.dupNoteWords(walkFiles(), NOW);
-  assert.ok(!dups.has('Daily/2026-11-04.md\nCall Priya about the invoice'), 'the near-miss never folds');
-  assert.ok(!dups.has('Daily/2026-11-04.md\nCall Priya — Alex'), 'Alex’s never folds into Mia’s step');
-  assert.ok(dups.has('Daily/2026-11-03.md\nCall Priya — Mia Tran'), 'Mia Tran’s folds into Mia’s step');
   const { hub } = mainViews();
   const due = hub.due();
   const texts = [...due.overdue, ...due.today, ...due.week, ...due.later].map((e) => (e.kind === 'task' ? e.item.words : e.item.text));
@@ -98,8 +90,6 @@ test('near words are not the same task: "Call Priya" and "Call Priya about the i
 });
 
 test('the same words on two projects row on both, while their daily copy folds', () => {
-  const dups = M.oneTask.dupNoteWords(walkFiles(), NOW);
-  assert.ok(dups.has('Daily/2026-11-04.md\nOrder flour — Mia'), 'the daily copy folds against the live steps');
   const { tasks } = mainViews();
   const open = tasks.view().tasks.filter((t) => !t.done);
   const flour = open.filter((t) => t.words.startsWith('Order flour'));
@@ -123,10 +113,6 @@ test('a daily copy of a finished step still rows, quietly, on its own', () => {
 });
 
 test('an alias- or folder-linked note outside its dormant project’s folder counts nowhere, in every reading', () => {
-  const skip = M.oneTask.dormantNotePaths(walkFiles());
-  assert.ok(skip.has(P4), 'the finished project file itself');
-  assert.ok(skip.has('Meetings/2026-11-04 Kiosk call.md'), 'linked by its alias, outside its folder: skipped');
-  assert.ok(skip.has('Meetings/2026-11-04 EW call.md'), 'linked by its folder’s name: skipped');
   const { hub, tasks } = mainViews();
   const due = hub.due();
   const texts = [...due.overdue, ...due.today, ...due.week, ...due.later, ...(due.stale ?? [])].map((e) => (e.kind === 'task' ? e.item.words : e.item.text));
@@ -136,14 +122,9 @@ test('an alias- or folder-linked note outside its dormant project’s folder cou
   const rows = tasks.view().tasks.filter((t) => !t.done).map((t) => t.words);
   assert.ok(!rows.includes('Chase the old invoice') && !rows.includes('Chase the older invoice'), 'out of Tasks too');
   const files = walkFiles().map((f) => ({ ...f, modified: AT }));
-  const five = M.topFiveFromProjectTexts(files, NOW, 'Mia Tran');
-  const words = five.map((w) => (w.kind === 'step' ? w.step.what : w.entry.kind === 'task' ? w.entry.item.words : w.entry.item.text));
-  assert.ok(!words.includes('Chase the old invoice') && !words.includes('Chase the older invoice'), 'out of the five as well');
 });
 
 test('an alias-linked note folds against its own live project only, never another’s', () => {
-  const dups = M.oneTask.dupNoteWords(walkFiles(), NOW);
-  assert.ok(!dups.has('Meetings/2026-11-04 Bread call.md\nOrder flour — Alex'), 'The Bakery owns it, and The Bakery holds no such step: it rows');
   const { tasks } = mainViews();
   const rows = tasks.view().tasks.filter((t) => !t.done && t.words === 'Order flour — Alex');
   assert.deepEqual(

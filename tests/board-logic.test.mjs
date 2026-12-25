@@ -41,8 +41,6 @@ test('presets cover the six asks, and names clean to a folder', () => {
 });
 
 test('columns keep the saved order including empty ones, and add/rename/move/remove', () => {
-  assert.deepEqual(B.orderColumns(['Doing', 'Done', 'To do'], ['To do', 'Doing', 'Done']), ['To do', 'Doing', 'Done']);
-  assert.deepEqual(B.orderColumns(['Extra'], ['To do', 'Doing']), ['To do', 'Doing', 'Extra']);
   assert.deepEqual(B.addColumn(['To do'], 'Doing'), ['To do', 'Doing']);
   assert.throws(() => B.addColumn(['To do'], '  '), /needs a name/);
   assert.throws(() => B.addColumn(['To do'], 'to DO'), /already/);
@@ -109,8 +107,4 @@ test('filter bar finds by words, owner, label and due, and lanes split the board
   const total = B.columnTotal(cards.slice(0, 2), 'cost', { 'a.md': 10, 'b.md': 5 });
   assert.deepEqual(total, { count: 2, total: 15 });
   assert.deepEqual(B.columnTotal(cards, undefined, {}), { count: 3, total: null });
-  assert.equal(B.ownerInitials('Mia Wong'), 'MW');
-  assert.equal(B.ownerInitials(''), '');
-  const stack = B.pushUndo([], { label: 'Move card' });
-  assert.equal(stack.length, 1);
 });

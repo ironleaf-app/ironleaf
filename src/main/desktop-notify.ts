@@ -148,7 +148,3 @@ export function showDesktopNotification(N: NotificationMaker, o: DesktopNotice, 
   return showWith(sharedCheck(N, log), N, o);
 }
 
-/** Whether a system notification would be shown now (asked once, kept). */
-export function desktopNotificationsWork(N: NotificationMaker, log?: (m: string) => void): Promise<boolean> {
-  return sharedCheck(N, log).works();
-}

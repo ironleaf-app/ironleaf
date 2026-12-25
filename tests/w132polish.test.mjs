@@ -12,15 +12,13 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 
 test('the row names the open vault, saying when it is not the usual place', () => {
-  const src = read('src/renderer/src/components/Settings.tsx');
-  assert.ok(src.includes('vault?.path ?? library'), 'it reads the open vault first, the library only while none is open');
-  assert.ok(src.includes('Not your usual vault') && src.includes('tag slate'), 'another place says so in a few words, on a tag the one-line hint cannot clip');
-  assert.ok(!src.includes('hint={`${library} — open its folder to check.`}'), 'the library-only hint is gone');
+  const src = read('src/renderer/src/desk/sheets/settings/Notes.tsx');
+  assert.ok(src.includes('status?.folder ?? vault?.path'), 'the folder open now (shared/vault-place.ts), not the library');
+  assert.ok(src.includes('vault?.library === false && (') && src.includes('Back to your notes'), 'another place says so, with the way back');
 });
 
 test('opening the folder opens the folder named', () => {
   const main = read('src/main/app.ts');
   assert.ok(main.includes("handle('path:reveal'") && main.includes('shell.openPath(v.root)'), 'Show opens the open vault');
-  const place = read('src/renderer/src/components/VaultPlace.tsx');
-  assert.ok(place.includes("window.nv.files.reveal('')"), 'Details offers it on the open vault');
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Notes.tsx').includes("window.nv.files.reveal('')"), 'Show is beside its name');
 });

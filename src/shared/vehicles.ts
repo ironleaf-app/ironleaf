@@ -166,7 +166,7 @@ export interface Due {
   late: boolean;
   /** Within the module's days ahead (or 1,000 km). */
   soon: boolean;
-  /** "Rego due in 12 days (Thu 5 Nov)", "Service overdue by 340 km". */
+  /** "Rego due in 12 days (Thu 5 Nov)", "Service was due 340 km ago". */
   words: string;
 }
 
@@ -234,7 +234,7 @@ const LABEL: Record<DueWhat, string> = { rego: 'Rego', insurance: 'Insurance', s
 export function dueWords(d: Pick<Due, 'what' | 'date' | 'days' | 'kmLeft'>, today: string): string {
   const L = LABEL[d.what];
   const byDay = d.date && d.days !== null ? (d.days < 0 ? `${L} ${d.what === 'service' ? 'was due' : 'ran out'} ${whenWords(d.days)}` : `${L} due ${whenWords(d.days)} (${dayWords(d.date, today)})`) : '';
-  const byKm = d.kmLeft !== null ? (d.kmLeft < 0 ? `${L} overdue by ${Math.abs(d.kmLeft).toLocaleString('en-AU')} km` : `${L} due in ${d.kmLeft.toLocaleString('en-AU')} km`) : '';
+  const byKm = d.kmLeft !== null ? (d.kmLeft < 0 ? `${L} was due ${Math.abs(d.kmLeft).toLocaleString('en-AU')} km ago` : `${L} due in ${d.kmLeft.toLocaleString('en-AU')} km`) : '';
   if (byDay && byKm) return (d.days ?? 0) < 0 || (d.kmLeft ?? 0) < 0 ? ((d.kmLeft ?? 0) < 0 ? byKm : byDay) : (d.days ?? 999) * 50 < (d.kmLeft ?? 0) ? byDay : byKm;
   return byDay || byKm || `${L}: no day set`;
 }

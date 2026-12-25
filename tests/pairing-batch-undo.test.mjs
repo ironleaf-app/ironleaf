@@ -76,10 +76,10 @@ test('confirmed, it comes in; one Undo takes it all back', async () => {
   assert.deepEqual(notesIn(v, 'From Evernote/Recipes').length, 14, 'all there');
   assert.deepEqual(done.undoable, { notes: 14, files: 0 }, 'one Undo takes all back');
   const back = await E.undoImport(v, done.pairId, { trash: testBin(v) });
-  assert.equal(back.notes, 14, 'all 14 to the Bin');
+  assert.equal(back.notes, 14, 'all 14 to Recently deleted');
   assert.deepEqual(notesIn(v, 'From Evernote/Recipes'), [], 'the folder stands empty');
-  assert.deepEqual(notesIn(v, 'Bin/From Evernote/Recipes').length, 14, 'recoverable from the Bin');
-  assert.match(back.words, /14 notes.*Bin/i, 'said in words');
+  assert.deepEqual(notesIn(v, 'Bin/From Evernote/Recipes').length, 14, 'recoverable from Recently deleted');
+  assert.match(back.words, /14 notes to Recently deleted/, 'said in words');
   const again = await E.undoImport(v, done.pairId, { trash: testBin(v) });
   assert.equal(again.notes, 0, 'one Undo: a second takes back nothing');
 });
@@ -98,7 +98,7 @@ test('five hundred notes hold, come in on the check, and undo whole (b6 break jo
   const back = await E.undoImport(v, done.pairId, { trash: testBin(v) });
   assert.equal(back.notes, 500, 'one Undo takes all 500 back');
   assert.deepEqual(notesIn(v, 'From Evernote/Recipes'), [], 'the folder stands empty');
-  assert.deepEqual(notesIn(v, 'Bin/From Evernote/Recipes').length, 500, 'recoverable from the Bin');
+  assert.deepEqual(notesIn(v, 'Bin/From Evernote/Recipes').length, 500, 'recoverable from Recently deleted');
 });
 
 test('a small batch goes straight in, and still undoes whole', async () => {
@@ -126,7 +126,7 @@ test('updated notes are restored; the person’s newer words stay', async () => 
   const third = await E.importSource(v, await srcOf(v, changed2), { now: NOW });
   assert.equal(third.conflicts.length, 1, 'both changed: the source’s words go beside');
   const back = await E.undoImport(v, second.pairId, { trash: testBin(v) });
-  assert.equal(back.notes, 1, 'the last run’s copy goes to the Bin');
+  assert.equal(back.notes, 1, 'the last run’s copy goes to Recently deleted');
   assert.ok(readFileSync(path.join(v, ...rel2.split('/')), 'utf8').includes('Mine now.'), 'the person’s newer words stay');
   const earlier = await E.undoImport(v, second.pairId, { trash: testBin(v) });
   assert.equal(earlier.restored, 1, 'the run before is taken back next');

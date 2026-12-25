@@ -82,11 +82,6 @@ export function fitTypedName(raw: unknown, max = 80, fileSafe = true): { name: s
   return { name: name || cleaned.slice(0, max), cut: true };
 }
 
-export function pathParts(parts: readonly string[]): string[] {
-  const clean = parts.filter((p) => p.trim());
-  return clean.length <= 2 ? [...clean] : ['…', ...clean.slice(-2)];
-}
-
 /**
  * A name with Windows' trailing dots and spaces dropped ("LF internal IT meeting. " becomes "LF internal IT meeting"):
  * Windows strips them from ordinary paths, so a folder kept with them is reachable only through a \\?\ path (r2, Nov
@@ -100,37 +95,6 @@ export function stripTrailingDots(raw: unknown, fallback = ''): string {
 
 /** Whether a segment ends the way Windows cannot keep (a trailing dot or space). */
 export const hasTrailingDots = (segment: string): boolean => /[. ]$/.test(segment);
-
-/**
- * A vault path with every segment's trailing dots and spaces dropped: a file's own stem, never its extension
- * ("LF internal IT meeting..md" becomes "LF internal IT meeting.md"), and every folder on the way. Unchanged when
- * already clean. A segment that would become empty is left as it is (the caller says so; never silently renamed).
- */
-export function healRel(rel: string): string {
-  return rel
-    .split('/')
-    .map((seg, i, all) => {
-      if (!hasTrailingDots(seg)) {
-        // A file's stem may still end with a dot before its extension ("X..md").
-        if (i === all.length - 1) {
-          const m = /^(.*[. ])\.([A-Za-z0-9]{1,8})$/.exec(seg);
-          if (m) {
-            const stem = m[1].replace(/[. ]+$/, '');
-            if (stem) return `${stem}.${m[2]}`;
-          }
-        }
-        return seg;
-      }
-      const m = i === all.length - 1 ? /^(.*)\.([A-Za-z0-9]{1,8})$/.exec(seg) : null;
-      if (m && m[1]) {
-        const stem = m[1].replace(/[. ]+$/, '');
-        if (stem) return `${stem}.${m[2]}`;
-      }
-      const clean = seg.replace(/[. ]+$/, '');
-      return clean || seg;
-    })
-    .join('/');
-}
 
 /**
  * An absolute path in the form Windows' own calls need when trailing dots or spaces are in it: the \\?\ prefix with

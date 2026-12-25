@@ -210,7 +210,6 @@ function PdfPageView({ path, doc, index, scale, width, height, live, visible, hi
         // page around it. Built apart, the words cost one check when they go in (21 Nov 2026: a zoom on a 24-page
         // paper spent 1.9 s in style work, 0.03 s without that).
         const fresh = document.createElement('div');
-        fresh.className = el.className;
         fresh.style.setProperty('--scale-factor', String(viewport.scale));
         fresh.style.setProperty('--user-unit', String(viewport.userUnit || 1));
         const tl = new m.TextLayer({ textContentSource: content, container: fresh, viewport });
@@ -317,8 +316,9 @@ function PdfPageView({ path, doc, index, scale, width, height, live, visible, hi
   return (
     <div
       ref={box}
-      className={`pdfv-page${drawn ? ' is-drawn' : ''}`}
+      className="rd-page"
       data-page={index + 1}
+      data-drawn={drawn || undefined}
       style={{ width, height }}
       aria-label={`Page ${index + 1}`}
       onMouseDown={
@@ -334,13 +334,18 @@ function PdfPageView({ path, doc, index, scale, width, height, live, visible, hi
               setDrag({ ox, oy });
               setBand({ left: ox, top: oy, right: ox, bottom: oy });
             }
-          : undefined
+          : () => {
+              // While dragging out a selection, the words' end stretches over the page so the selection doesn't jump.
+              const over = textBox.current!;
+              over.dataset.selecting = '';
+              window.addEventListener('mouseup', () => delete over.dataset.selecting, { once: true });
+            }
       }
     >
-      <canvas ref={canvasA} className={`pdfv-canvas${front === 0 ? '' : ' is-back'}`} style={{ width, height }} />
-      <canvas ref={canvasB} className={`pdfv-canvas${front === 1 ? '' : ' is-back'}`} style={{ width, height }} />
-      {!drawn && <span className="pdfv-page-wait">{index + 1}</span>}
-      <div className="pdfv-marks" aria-hidden>
+      <canvas ref={canvasA} data-back={front === 1 || undefined} style={{ width, height }} />
+      <canvas ref={canvasB} data-back={front === 0 || undefined} style={{ width, height }} />
+      {!drawn && <span className="rd-pageno">{index + 1}</span>}
+      <div className="rd-marks" aria-hidden>
         {matrix &&
           highlights.flatMap((h) =>
             h.rects.map((r, i) => {
@@ -348,15 +353,17 @@ function PdfPageView({ path, doc, index, scale, width, height, live, visible, hi
               return (
                 <div
                   key={`${h.id}:${i}`}
-                  className={`pdfv-hl pdfv-hl-${h.colour}${flash === h.id ? ' is-flash' : ''}${h.note ? ' has-note' : ''}${h.image ? ' is-clip' : ''}`}
-                  data-hl={h.id}
+                  className="pl-hi rd-hl"
+                  data-colour={h.colour}
+                  data-cut={h.image ? '' : undefined}
+                  data-flash={flash === h.id || undefined}
                   style={{ left: b.left, top: b.top, width: b.right - b.left, height: b.bottom - b.top }}
                 />
               );
             }),
           )}
         {findBoxes.map((b, i) => (
-          <div key={`f${i}`} className={`pdfv-find-mark${b.current ? ' is-current' : ''}`} style={{ left: b.left, top: b.top, width: b.right - b.left, height: b.bottom - b.top }} />
+          <div key={`f${i}`} className="pl-hi rd-found" data-colour={b.current ? 'orange' : undefined} style={{ left: b.left, top: b.top, width: b.right - b.left, height: b.bottom - b.top }} />
         ))}
         {matrix &&
           highlights
@@ -364,22 +371,22 @@ function PdfPageView({ path, doc, index, scale, width, height, live, visible, hi
             .map((h) => {
               const b = pdfToBox(matrix, h.rects[0]);
               // In the page's own margin, level with the highlight's first line, so it never sits on a word.
-              return <span key={`n${h.id}`} className={`pdfv-note-pin pdfv-hl-${h.colour}`} style={{ left: Math.min(10, Math.max(3, b.left / 2 - 4)), top: b.top + (b.bottom - b.top) / 2 - 7 }} />;
+              return <span key={`n${h.id}`} className="pl-hi rd-noted" data-colour={h.colour} style={{ left: Math.min(10, Math.max(3, b.left / 2 - 4)), top: b.top + (b.bottom - b.top) / 2 - 7 }} />;
             })}
       </div>
-      <div ref={textBox} className={`pdfv-text textLayer${words && words.scale !== scale ? ' is-stale' : ''}`} />
+      <div ref={textBox} className="rd-text" data-stale={(words && words.scale !== scale) || undefined} />
       {matrix && live && drawn && !clip && links.map(({ id, rect, url, dest }) => {
         const b = pdfToBox(matrix, rect);
         const style = { left: b.left, top: b.top, width: b.right - b.left, height: b.bottom - b.top };
         if (style.width <= 0 || style.height <= 0) return null;
         if (url && /^(https?:\/\/|mailto:)/i.test(url)) {
-          return <a key={id} className="pdfv-link" style={style} href={url} target="_blank" rel="noreferrer" title={url} aria-label={`Open ${url}`} draggable={false} />;
+          return <a key={id} className="rd-link" style={style} href={url} target="_blank" rel="noreferrer" title={url} aria-label={`Open ${url}`} draggable={false} />;
         }
         if (!dest) return null;
         const label = typeof dest === 'string' ? `Go to ${dest} in this PDF` : 'Go to a location in this PDF';
-        return <button key={id} type="button" className="pdfv-link" style={style} title={label} aria-label={label} onClick={() => onDestination(dest)} />;
+        return <button key={id} type="button" className="rd-link" style={style} title={label} aria-label={label} onClick={() => onDestination(dest)} />;
       })}
-      {band && <div className="pdfv-band" aria-hidden style={{ left: band.left, top: band.top, width: band.right - band.left, height: band.bottom - band.top }} />}
+      {band && <div className="rd-band" aria-hidden style={{ left: band.left, top: band.top, width: band.right - band.left, height: band.bottom - band.top }} />}
     </div>
   );
 }

@@ -78,7 +78,7 @@ export function createPhoneRecordings(d: PhoneRecordingDeps) {
     }
     const plan = await d.plan().catch((): TranscribePlan => ({ ready: false, route: '' }));
     if (!plan.ready) {
-      view = { waiting: list.length, words: `${list.length === 1 ? 'A meeting' : `${list.length} meetings`} recorded on your phone ${list.length === 1 ? 'waits' : 'wait'} to be written up. Set up speech in Settings › Capture › Voice and meetings${plan.error ? ` (${plan.error.replace(/\.$/, '')})` : ''}.` };
+      view = { waiting: list.length, words: `${list.length === 1 ? 'A meeting' : `${list.length} meetings`} recorded on your phone ${list.length === 1 ? 'waits' : 'wait'} to be written up. Set up speech in Settings › AI › Transcription${plan.error ? ` (${plan.error.replace(/\.$/, '')})` : ''}.` };
       return [];
     }
     const ready: WaitingRecording[] = [];

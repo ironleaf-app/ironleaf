@@ -71,7 +71,3 @@ export async function pushTodoist(c: TodoistClient, change: { id: string; props:
   return true;
 }
 
-/** A task ticked done here is closed at Todoist; one unticked is reopened (called when only Done changed). */
-export async function setTodoistDone(c: TodoistClient, id: string, done: boolean): Promise<void> {
-  await call(c, 'POST', `/tasks/${id}/${done ? 'close' : 'reopen'}`);
-}

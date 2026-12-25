@@ -55,7 +55,7 @@ async function boot() {
   for (let i = 0; i < 90; i++) {
     await sleep(500);
     try {
-      if (await browser.ev(`!!document.querySelector('.app')`)) break;
+      if (await browser.ev(`!!document.querySelector('.d-app')`)) break;
     } catch {}
   }
   await sleep(2500);
@@ -88,7 +88,7 @@ const flush = () => sleep(1500);
 const IN_LIST = /^\s*([-*+]\s*(\[.\]\s*)?|\d+[.)]\s*|>\s?)/;
 
 async function clickSel(sel, n = 0) {
-  const pt = await ev(`(() => { const els = [...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; }); const el = els[${n}]; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const pt = await ev(`(() => { const els = [...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; }); const el = els[${n}]; if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const box = el.closest('.d-scroll, .d-sheet')?.getBoundingClientRect(); if (box && el.getBoundingClientRect().bottom > box.bottom - 40) el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   assert.ok(pt, `clickable ${sel}#${n} is on screen`);
   const x = Math.round(pt.x), y = Math.round(pt.y);
   await H.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
@@ -102,7 +102,7 @@ async function clickSel(sel, n = 0) {
  *  with no link to follow nor box to tick). The content's middle misses below the fold on a long note, and its
  *  first line can sit under the header or on a link that navigates away (t136, 9 Nov 2026). */
 async function clickEditor() {
-  const sel = '.cm-content .cm-line:not(:has(a,button,input,img,[class*="cm-nv-"]))';
+  const sel = '[data-front] .cm-content .cm-line:not(:has(a,button,input,img,[class*="cm-nv-"]))';
   const n = await ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
   assert.ok(n > 0, 'a plain line is drawn to click');
   await clickSel(sel, n - 1);
@@ -111,10 +111,10 @@ async function clickEditor() {
 async function focusEditor() {
   // Every caller moves the cursor after this.
   await clickEditor();
-  assert.equal(await ev(`!!document.querySelector('.cm-editor')?.contains(document.activeElement)`), true, 'the keys are in the note');
+  assert.equal(await ev(`!!document.querySelector('[data-front] .cm-editor')?.contains(document.activeElement)`), true, 'the keys are in the note');
 }
 
-/** The quick switcher opens the note (real keys; the highlight starts on a command row, arrows walk the hits). */
+/** The line at the foot opens the note (real keys; arrows walk what it offers). */
 async function openNote(name) {
   for (let attempt = 0; attempt < 6; attempt++) {
     await key('Escape'); await sleep(350);
@@ -124,10 +124,10 @@ async function openNote(name) {
     for (let i = 0; i < attempt; i++) await key('Down');
     await sleep(250);
     await key('Enter'); await sleep(1600);
-    const at = await ev(`document.querySelector('.topbar .crumb')?.getAttribute('title') ?? ''`);
-    if (String(at).endsWith(name)) return;
+    const at = await ev(`document.querySelector('.d-sheet[data-front] .n-title')?.value ?? ''`);
+    if (`${at}.md` === name) return;
   }
-  assert.fail(`the switcher never opened ${name}`);
+  assert.fail(`the line never opened ${name}`);
 }
 
 /** A blank plain line at the file's end: Enter out of any list, then one blank line to type on. An empty quote
@@ -174,10 +174,10 @@ test('redo answers Ctrl+Shift+Z on every system, not only macOS and Linux', () =
   assert.match(setup, /key:\s*'Mod-Shift-z'[\s\S]{0,80}redo/, 'the editor binds Mod-Shift-z to redo itself (CodeMirror only binds it on macOS and Linux)');
 });
 
-test('the switcher opens the walk note with the keyboard', T, async () => {
+test('the line opens the walk note with the keyboard', T, async () => {
   await boot();
   await openNote('Walk.md');
-  assert.equal(await has('.cm-editor'), true, 'the note opens in the editor');
+  assert.equal(await has('[data-front] .cm-editor'), true, 'the note opens in the editor');
   await focusEditor();
 });
 
@@ -210,8 +210,8 @@ test('typed Markdown renders; its marks hide away from the cursor', T, async () 
   await key('Enter');
   await flush();
   for (const line of ['## Pantry staples', '- flour', '1. mix', '- [ ] buy yeast', '> day-old bread', 'A **bolded** and *slanted* word.']) assert.ok(linesOf('Walk.md').includes(line), `the file keeps ${line}`);
-  assert.ok(await ev(`[...document.querySelectorAll('.cm-nv-heading')].some((e) => e.innerText === 'Pantry staples')`), 'the heading draws without its ##');
-  assert.equal(await has('.cm-nv-checkbox'), true, 'the tick-box draws');
+  assert.ok(await ev(`[...document.querySelectorAll('[data-front] .cm-nv-heading')].some((e) => e.innerText === 'Pantry staples')`), 'the heading draws without its ##');
+  assert.equal(await has('[data-front] .cm-nv-checkbox'), true, 'the tick-box draws');
 });
 
 test('Enter continues lists, renumbers, and starts task boxes fresh', T, async () => {
@@ -328,7 +328,7 @@ test('[[ suggests notes; arrows and Enter link one', T, async () => {
   assert.ok(link, `Enter links the highlighted note (${picked} -> ${link})`);
   await key('End'); await key('Enter');
   await sleep(700);
-  assert.equal(await has('.cm-nv-wikilink'), true, 'away from the cursor the link draws as a link');
+  assert.equal(await has('[data-front] .cm-nv-wikilink'), true, 'away from the cursor the link draws as a link');
 });
 
 test('[[ links a heading without writing the note twice', T, async () => {
@@ -387,7 +387,7 @@ test('a pasted table keeps the rule it needs to draw', T, async () => {
   const all = linesOf('Walk.md');
   assert.ok(all.includes('| Item | Qty |') && all.includes('| --- | --- |') && all.includes('| Flour | 2 kg |'), `a whole table, got: ${all.slice(-5).join(' | ')}`);
   await key('End', 2); await key('Enter'); await sleep(700);
-  assert.equal(await has('.cm-nv-table'), true, 'away from the cursor it draws as a table');
+  assert.equal(await has('[data-front] .cm-nv-table'), true, 'away from the cursor it draws as a table');
 });
 
 test('a pasted numbered list keeps its numbers', T, async () => {
@@ -430,7 +430,7 @@ test('a pasted picture is saved into the vault and shown', T, async () => {
   await flush();
   const at = linesOf('Walk.md').findIndex((l) => l.includes('.png]]'));
   assert.equal(linesOf('Walk.md')[at + 1], '', 'Enter after the paste opens below the picture, not above it');
-  const img = await ev(`(() => { const img = document.querySelector('.cm-nv-embed img, img.cm-nv-image'); return img ? img.getAttribute('src') : null; })()`);
+  const img = await ev(`(() => { const img = document.querySelector('[data-front] .cm-nv-embed img, [data-front] img.cm-nv-image'); return img ? img.getAttribute('src') : null; })()`);
   assert.ok(img && img.includes(encodeURIComponent(base).slice(0, 20)), `the picture draws in the note (${img})`);
 });
 
@@ -463,9 +463,9 @@ test('slash makes a table; Tab walks its cells', T, async () => {
   await text('x');
   await flush();
   assert.ok(linesOf('Walk.md').some((l) => l.includes('| Column 1 | Brown flour | x2 kg |')), `after an arrow, words insert, got: ${linesOf('Walk.md').slice(-6).join(' | ')}`);
-  const at = await ev(`(() => { const els = [...document.querySelectorAll('.cm-content .cm-line')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; }); return els.findIndex((e) => (e.innerText || '').includes('x2 kg')); })()`);
+  const at = await ev(`(() => { const els = [...document.querySelectorAll('[data-front] .cm-content .cm-line')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; }); return els.findIndex((e) => (e.innerText || '').includes('x2 kg')); })()`);
   assert.ok(at >= 0, 'the table line is drawn to click');
-  await clickSel('.cm-content .cm-line', at);
+  await clickSel('[data-front] .cm-content .cm-line', at);
   assert.equal(await ev(`window.getSelection()?.isCollapsed`), true, 'a click puts a cursor, not a selection');
   await key('End');
   await text('zz');
@@ -483,8 +483,8 @@ test('an embed and a code block draw', T, async () => {
   await sleep(900);
   await flush();
   assert.ok(linesOf('Walk.md').includes('![[Receipts v2]]'), `the embed line lands, got: ${linesOf('Walk.md').slice(-3).join(' | ')}`);
-  assert.equal(await has('.cm-nv-embed'), true, 'the embed draws');
-  assert.match(await ev(`document.querySelector('.cm-nv-embed')?.innerText ?? ''`), /Receipts v2/, 'with the linked note inside');
+  assert.equal(await has('[data-front] .cm-nv-embed'), true, 'the embed draws');
+  assert.match(await ev(`document.querySelector('[data-front] .cm-nv-embed')?.innerText ?? ''`), /Receipts v2/, 'with the linked note inside');
   await freshLine();
   await text('```js');
   await key('Enter');
@@ -493,15 +493,15 @@ test('an embed and a code block draw', T, async () => {
   await text('```');
   await key('Enter'); await key('Down');
   await sleep(900);
-  assert.equal(await has('.cm-nv-codeblock-begin'), true, 'the code block draws');
-  assert.equal(await ev(`document.querySelector('.cm-nv-code-lang')?.innerText ?? ''`), 'js', 'with its language');
+  assert.equal(await has('[data-front] .cm-nv-codeblock-begin'), true, 'the code block draws');
+  assert.equal(await ev(`document.querySelector('[data-front] .cm-nv-code-lang')?.innerText ?? ''`), 'js', 'with its language');
 });
 
 test('undo and redo hold across typing, links and tables', T, async () => {
   await freshLine();
   await text('undo me');
   await sleep(1200);
-  const shown = () => ev(`document.querySelector('.cm-content')?.innerText?.includes('undo me') ?? false`);
+  const shown = () => ev(`document.querySelector('[data-front] .cm-content')?.innerText?.includes('undo me') ?? false`);
   assert.equal(await shown(), true, 'typed');
   await key('z', 2); await sleep(900);
   assert.equal(await shown(), false, 'Ctrl+Z takes it');
@@ -535,14 +535,14 @@ test('Ctrl+F opens Find with the keys in its box', T, async () => {
   await freshLine();
   await key('f', 2);
   await sleep(700);
-  assert.equal(await has('.cm-search'), true, 'the Find box opens');
+  assert.equal(await has('[data-front] .cm-search'), true, 'the Find box opens');
   assert.equal(await ev(`document.activeElement?.getAttribute('name') ?? ''`), 'search', 'the keys land in it');
   await text('qqXZ12milk');
   // A real key after pasted words: the Find box only takes its query on keyup or change, which inserted
   // words never fire (t136, 9 Nov 2026: without this the box shows the words but nothing matches).
   await key('End');
   await sleep(700);
-  assert.equal(await ev(`document.querySelector('.cm-search input[name=search]')?.value ?? ''`), 'qqXZ12milk', 'typing searches');
+  assert.equal(await ev(`document.querySelector('[data-front] .cm-search input[name=search]')?.value ?? ''`), 'qqXZ12milk', 'typing searches');
   assert.ok(!disk('Walk.md').includes('qqXZ12milk'), 'typing never touches the note');
   await key('Escape'); await sleep(400);
   await key('f', 2); await sleep(700);
@@ -550,11 +550,11 @@ test('Ctrl+F opens Find with the keys in its box', T, async () => {
   await text('milk');
   await key('End');
   await sleep(700);
-  assert.equal(await ev(`!!document.querySelector('.cm-searchMatch')`), true, 'matches light up');
+  assert.equal(await ev(`!!document.querySelector('[data-front] .cm-searchMatch')`), true, 'matches light up');
   await key('Enter'); await sleep(500);
   assert.equal(await ev(`window.getSelection().toString()`), 'milk', 'Enter walks to a match');
   await key('Escape'); await sleep(400);
-  assert.equal(await has('.cm-search'), false, 'Escape puts it away');
+  assert.equal(await has('[data-front] .cm-search'), false, 'Escape puts it away');
 });
 
 test('Find and replace puts words in', T, async () => {
@@ -566,13 +566,13 @@ test('Find and replace puts words in', T, async () => {
   await key('h', 2);
   await sleep(700);
   assert.equal(await ev(`document.activeElement?.getAttribute('name') ?? ''`), 'replace', 'the keys land in Replace');
-  await clickSel('.cm-search input[name="search"]');
+  await clickSel('[data-front] .cm-search input[name="search"]');
   await key('a', 2); await key('Backspace'); await sleep(250);
   await text('swapme'); await sleep(500);
-  await clickSel('.cm-search input[name="replace"]');
+  await clickSel('[data-front] .cm-search input[name="replace"]');
   await key('a', 2); await key('Backspace'); await sleep(250);
   await text('SWAPPED'); await sleep(400);
-  await clickSel('.cm-search button[name="replaceAll"]');
+  await clickSel('[data-front] .cm-search button[name="replaceAll"]');
   await flush();
   assert.ok(!disk('Walk.md').includes('swapme'), 'every swapme is gone');
   assert.equal(disk('Walk.md').split('SWAPPED').length - 1, 2, 'both read SWAPPED');
@@ -609,8 +609,8 @@ test('dragging selected words moves them; a click only moves the cursor', T, asy
   assert.equal(await ev(`window.getSelection().toString()`), '', 'a click collapses the selection');
   assert.ok(linesOf('Walk.md').includes('alpha beta gamma'), 'and moves no words');
   await key('End', 2); await key('Home');
-  const a = await ev(`(() => { const els = [...document.querySelectorAll('.cm-line')]; const r = els[els.length - 1].getBoundingClientRect(); return { x: r.x + 8, y: r.y + r.height / 2 }; })()`);
-  const b = await ev(`(() => { const els = [...document.querySelectorAll('.cm-line')]; const r = els[els.length - 1].getBoundingClientRect(); return { x: r.x + r.width - 8, y: r.y + r.height / 2 }; })()`);
+  const a = await ev(`(() => { const els = [...document.querySelectorAll('[data-front] .cm-line')]; const r = els[els.length - 1].getBoundingClientRect(); return { x: r.x + 8, y: r.y + r.height / 2 }; })()`);
+  const b = await ev(`(() => { const els = [...document.querySelectorAll('[data-front] .cm-line')]; const r = els[els.length - 1].getBoundingClientRect(); return { x: r.x + r.width - 8, y: r.y + r.height / 2 }; })()`);
   await H.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(a.x), y: Math.round(a.y) });
   await H.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: Math.round(a.x), y: Math.round(a.y), button: 'left', clickCount: 1 });
   await H.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: Math.round(a.x), y: Math.round(a.y), button: 'left', clickCount: 1 });
@@ -650,7 +650,7 @@ test('a tick-box ticks where it is shown', T, async () => {
   await text('- [ ] tickme');
   await key('Enter'); await key('Enter');
   await flush();
-  const box = await ev(`(() => { const l = [...document.querySelectorAll('.cm-line')].find((e) => e.textContent.includes('tickme')); const b = l?.querySelector('.cm-nv-checkbox'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const box = await ev(`(() => { const l = [...document.querySelectorAll('[data-front] .cm-line')].find((e) => e.textContent.includes('tickme')); const b = l?.querySelector('[data-front] .cm-nv-checkbox'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   assert.ok(box, 'its box draws in the note');
   const click = async () => {
     await H.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(box.x), y: Math.round(box.y) });
@@ -675,22 +675,22 @@ test('a 5,000-word note types instantly and scrolls smoothly', T, async () => {
     for (let j = 0; j < 80; j++) {
       await sleep(15);
       try {
-        if (await ev(`document.querySelector('.cm-content').textContent.includes('z${i}q')`)) break;
+        if (await ev(`document.querySelector('[data-front] .cm-content').textContent.includes('z${i}q')`)) break;
       } catch {}
     }
     samples.push(Date.now() - t0);
   }
   console.log(`      keystrokes: ${samples.join('ms, ')}ms`);
   for (const s of samples) assert.ok(s < 2000, `a keystroke lands fast (${s} ms: hang guard)`);
-  let last = await ev(`document.querySelector('.cm-scroller')?.scrollTop ?? -1`);
+  let last = await ev(`document.querySelector('[data-front] .cm-scroller')?.scrollTop ?? -1`);
   for (let i = 0; i < 12; i++) {
     await H.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 800, y: 500, deltaX: 0, deltaY: 500 });
     await sleep(70);
-    const y = await ev(`document.querySelector('.cm-scroller')?.scrollTop ?? -1`);
+    const y = await ev(`document.querySelector('[data-front] .cm-scroller')?.scrollTop ?? -1`);
     assert.ok(y >= last, 'scrolling never jumps back');
     last = y;
   }
   assert.ok(last > 3000, `the wheel runs the whole note (${last}px)`);
-  assert.ok((await ev(`document.querySelectorAll('.cm-line').length`)) >= 10, 'lines draw as it scrolls');
+  assert.ok((await ev(`[...document.querySelectorAll('[data-front] .cm-line')].filter((l) => { const r = l.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && l.innerText.trim(); }).length`)) >= 3, 'lines draw as it scrolls');
   assert.deepEqual(await ev(`window.__nvErrors.slice(0, 3)`), [], 'nothing errors on the long note');
 });

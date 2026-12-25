@@ -1,194 +1,79 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Put an email in a client's file (4.0; src/main/connect/, src/shared/email-note.ts): recent Outlook mail, or the
-// mail Outlook finds for some words; pick one, pick the client's folder, and it is saved there as an email note with
-// its attachments beside it. The same email saved twice is kept once. A native modal dialog (Esc closes it, focus
-// comes back to where it was opened).
+// An email put with a client's notes: which one, from Outlook's newest or the ones that say some words, and which
+// folder. It is saved as a note with its attachments beside it, and the same email twice is kept once.
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { MailHit } from '../../../main/connect/service';
+import { plural } from '../../../shared/words';
+import { Btn, Find, None, Pick, Row, Rows, Tick, Wait } from '../desk/kit/parts';
+import { Ask } from '../desk/sheets/places/Ask';
 import { errorMessage } from '../lib/errors';
+import { noticeWhen } from '../lib/noticeWhen';
 import * as A from '../state/actions';
 import { connectedOf, useConnections } from '../state/connections';
-import { openModal } from '../state/modals';
-import { getState, toast, useApp } from '../state/store';
-import { Icon } from './Icon';
+import { getState, toast } from '../state/store';
+import { pickFolder } from './Pickers';
 
-const when = (iso: string) => {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return '';
-  const d = new Date(ms);
-  const today = new Date();
-  return d.toDateString() === today.toDateString() ? d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
-};
+const folderWords = (folder: string) => (folder ? folder.replaceAll('/', ' / ') : 'Choose a folder');
 
-export function MailToFileDialog({ folder: startFolder, onClose }: { folder?: string; onClose(): void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const listId = useId();
-  const folderId = useId();
-  const searchId = useId();
-  const connections = useConnections();
-  const outlook = connectedOf(connections).find((c) => c.provider === 'microsoft');
-  const folders = useApp((s) => s.folders);
+export function MailToFileDialog({ folder: start, onClose }: { folder?: string; onClose(): void }) {
+  const outlook = connectedOf(useConnections()).find((c) => c.provider === 'microsoft');
   const [words, setWords] = useState('');
-  const [hits, setHits] = useState<MailHit[] | null>(null);
-  const [picked, setPicked] = useState('');
-  const [folder, setFolder] = useState(startFolder ?? '');
-  const [busy, setBusy] = useState<'search' | 'save' | ''>('');
-  const [error, setError] = useState('');
-  const known = useMemo(() => new Set(folders), [folders]);
-
-  useEffect(() => {
-    const d = dialog.current;
-    if (!d) return;
-    d.showModal();
-    // The search box (or the only way on) has the focus, not the close button the dialog would pick first.
-    d.querySelector<HTMLElement>('[data-first]')?.focus();
+  const [mail, setMail] = useState<MailHit[] | null>(null);
+  const [wrong, setWrong] = useState('');
+  const [chosen, setChosen] = useState('');
+  const [folder, setFolder] = useState(start ?? '');
+  const look = useCallback((say: string) => {
+    setMail(null);
+    setWrong('');
+    window.nv.connect.mailSearch(say).then(setMail, (err) => (setMail([]), setWrong(errorMessage(err))));
   }, []);
-  const search = (q: string) => {
-    setBusy('search');
-    setError('');
-    void window.nv.connect
-      .mailSearch(q)
-      .then((h) => {
-        setHits(h);
-        setPicked((p) => (h.some((x) => x.id === p) ? p : ''));
-      })
-      .catch((e) => setError(errorMessage(e)))
-      .finally(() => setBusy(''));
-  };
-  const hasOutlook = !!outlook;
+  const signedIn = !!outlook;
   useEffect(() => {
-    if (hasOutlook) search('');
-  }, [hasOutlook]);
+    if (!signedIn) return;
+    const wait = setTimeout(() => look(words.trim()), words ? 500 : 0);
+    return () => clearTimeout(wait);
+  }, [signedIn, words, look]);
 
-  const close = () => {
-    dialog.current?.close();
-    onClose();
-  };
-  const cleanFolder = folder.trim().replace(/^\/+|\/+$/g, '');
-  const folderOk = cleanFolder === '' || known.has(cleanFolder);
+  if (!outlook)
+    return (
+      <Ask title="Outlook isn’t connected yet" say="Sign in to Microsoft 365 once, and your newest mail shows here." ok="Sign in" onGo={() => (onClose(), A.openSettings('home'))} onClose={onClose} />
+    );
   const save = async () => {
-    if (!picked || !folderOk || busy) return;
-    setBusy('save');
-    setError('');
-    try {
-      const r = await window.nv.connect.mailSave(picked, cleanFolder);
-      close();
-      const where = cleanFolder ? cleanFolder.split('/').pop() : 'your notes';
-      toast(r.kept ? `That email was already in your notes.` : `Saved in ${where}${r.attachments ? ` with ${r.attachments === 1 ? 'its attachment' : `${r.attachments} attachments`}` : ''}.`, { label: 'Open', run: () => A.openPath(r.path, { where: 'tab' }) });
-    } catch (e) {
-      setError(errorMessage(e));
-      setBusy('');
-    }
+    const r = await window.nv.connect.mailSave(chosen, folder);
+    onClose();
+    toast(r.kept ? 'That email was already in your notes.' : `Saved in ${folder.split('/').pop() || 'your notes'}${r.attachments ? ` with ${plural(r.attachments, 'attachment')}` : ''}.`, { label: 'Open', run: () => A.openPath(r.path, { where: 'tab' }) });
   };
-
   return (
-    <dialog ref={dialog} className="mtf-dialog" aria-labelledby={titleId} aria-busy={!!busy} onClose={onClose} onCancel={(e) => busy === 'save' && e.preventDefault()}>
-      <button type="button" className="icon-button mtf-x" aria-label="Close" disabled={busy === 'save'} onClick={close}>
-        <Icon name="close" size={14} />
-      </button>
-      <h2 id={titleId}>Put an email in a client’s file</h2>
-      {!outlook ? (
-        <>
-          <p className="mtf-lead">Sign in to Microsoft 365 first, in Settings under Today and journal, Calendars. Then your recent Outlook mail shows here.</p>
-          <div className="dialog-actions">
-            <button type="button" className="btn" onClick={close}>
-              Close
-            </button>
-            <button type="button" className="btn primary" data-first onClick={() => openModal({ kind: 'settings', section: 'home', row: 'Microsoft 365 / Outlook' })}>
-              Open Settings
-            </button>
-          </div>
-        </>
+    <Ask
+      wide
+      title="Which email goes with your notes?"
+      say={<>It is saved in <Pick name="Which folder" menu={() => [{ label: 'Choose a folder', icon: 'folder', run: () => void pickFolder(getState().folders).then((f) => f !== null && setFolder(f)) }, ...(folder ? [{ label: 'The top of your notes', icon: 'notes' as const, run: () => setFolder('') }] : [])]}>{folder ? folderWords(folder) : 'the top of your notes'}</Pick> as a note, with its attachments beside it.</>}
+      ok="Save it"
+      onGo={chosen ? save : undefined}
+      onClose={onClose}
+    >
+      <Find value={words} onChange={setWords} placeholder="Who it is from, or words in it" />
+      {wrong ? <None title="Outlook can’t be read just now." act={<Btn onClick={() => look(words.trim())}>Try again</Btn>}>{wrong}</None> : !mail ? <Wait lines={5} name="Reading your mail" /> : !mail.length ? (
+        <None title={words.trim() ? `No email says “${words.trim()}”.` : 'No mail yet.'} />
       ) : (
-        <form
-          className="mtf-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <p className="mtf-lead">From {outlook.account?.email || 'Outlook'}. It is saved as an email note, with its attachments beside it.</p>
-          <div className="mtf-search" role="search">
-            <label htmlFor={searchId} className="mtf-label">
-              Find an email
-            </label>
-            <div className="mtf-search-row">
-              <input
-                id={searchId}
-                type="search"
-                className="setting-input"
-                value={words}
-                data-first
-                placeholder="Who it’s from, or words in it"
-                onChange={(e) => setWords(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    search(words.trim());
-                  }
-                }}
+        <div className="sl-list d-scroll">
+          <Rows name="Emails">
+            {mail.map((m) => (
+              <Row
+                key={m.id}
+                tick={<Tick on={m.id === chosen} name={`Choose “${m.subject}”`} onChange={(on) => setChosen(on ? m.id : '')} />}
+                name={m.subject}
+                say={m.preview}
+                facts={[m.from, m.attachments && 'With attachments'].filter(Boolean).map((f) => <span key={String(f)}>{f}</span>)}
+                aside={noticeWhen(Date.parse(m.received))}
+                on={m.id === chosen}
+                onOpen={() => setChosen(m.id)}
               />
-              <button type="button" className="btn" disabled={busy === 'search'} onClick={() => search(words.trim())}>
-                {busy === 'search' ? 'Looking…' : 'Find'}
-              </button>
-            </div>
-          </div>
-          <fieldset className="mtf-list" aria-busy={busy === 'search'}>
-            <legend className="mtf-label">{words.trim() && hits ? `What Outlook found (${hits.length})` : 'Recent mail'}</legend>
-            {hits === null ? (
-              <p className="mtf-empty">{busy === 'search' ? 'Reading your mail…' : ''}</p>
-            ) : hits.length === 0 ? (
-              <p className="mtf-empty">{words.trim() ? 'Nothing matched. Try fewer words, or the sender’s name.' : 'No mail in your inbox yet.'}</p>
-            ) : (
-              <ul>
-                {hits.map((h) => (
-                  <li key={h.id}>
-                    <label className={`mtf-mail${picked === h.id ? ' is-picked' : ''}`}>
-                      <input type="radio" name={listId} value={h.id} checked={picked === h.id} onChange={() => setPicked(h.id)} />
-                      <span className="mtf-mail-main">
-                        <span className="mtf-subject">{h.subject}</span>
-                        <span className="mtf-from">{h.from}</span>
-                        {h.preview && <span className="mtf-preview">{h.preview}</span>}
-                      </span>
-                      <span className="mtf-when">
-                        {h.attachments && <Icon name="paperclip" size={12} />}
-                        {when(h.received)}
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </fieldset>
-          <label className="mtf-folder" htmlFor={folderId}>
-            <span className="mtf-label">Client’s folder</span>
-            <input id={folderId} className="setting-input" list={`${folderId}-list`} value={folder} spellCheck={false} placeholder="Clients/Harbour Bakery" aria-invalid={!folderOk} onChange={(e) => setFolder(e.target.value)} />
-            <datalist id={`${folderId}-list`}>
-              {getState()
-                .folders.slice(0, 2000)
-                .map((f) => (
-                  <option key={f} value={f} />
-                ))}
-            </datalist>
-            {!folderOk && <span className="cl-problem">There’s no folder by that name. Pick one from the list.</span>}
-          </label>
-          {error && (
-            <p className="cl-problem" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="dialog-actions">
-            <button type="button" className="btn" disabled={busy === 'save'} onClick={close}>
-              Cancel
-            </button>
-            <button type="submit" className="btn primary" disabled={!picked || !folderOk || !!busy}>
-              {busy === 'save' ? 'Saving…' : 'Save in this folder'}
-            </button>
-          </div>
-        </form>
+            ))}
+          </Rows>
+        </div>
       )}
-    </dialog>
+    </Ask>
   );
 }

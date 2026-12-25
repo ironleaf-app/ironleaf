@@ -38,7 +38,6 @@ async function chooseProject(): Promise<string | null> {
   return pick({
     placeholder: 'Add to which project’s log?',
     items: (q) => fuzzyFilter(projects, q, (p) => p.label || p.title).map((p) => ({ id: p.path, label: p.label || p.title, detail: p.path === here ? 'The project you’re in' : '', icon: 'layers' as const })),
-    footer: '↑↓ to move · Enter to choose · Esc to cancel',
   });
 }
 
@@ -77,7 +76,6 @@ export async function captureTo(): Promise<void> {
     placeholder: 'Capture to…',
     items: (q) => fuzzyFilter(flows, q, (f) => `${f.name} ${TARGET_WORDS[f.target]}`).map((f) => ({ id: f.id, label: f.name, detail: f.target === 'project-log' && !f.project ? 'Asks which project' : f.target === 'project-log' ? getState().byPath.get(f.project!)?.label ?? '' : f.target === 'note' ? A.titleOf(f.note ?? '') : TARGET_WORDS[f.target], icon: ICON[f.target] })),
     extraRow: () => ({ label: 'Set up capture flows…', run: () => openModal({ kind: 'settings', section: 'capture' }) }),
-    footer: '↑↓ to move · Enter to choose · Esc to cancel',
   });
   const flow = flows.find((f) => f.id === id);
   if (flow) await runFlow(flow);

@@ -5,7 +5,7 @@
 // missed-edition day), the Family→Memories album migration text, and Documents and ID in the catalogue. No delete
 // tool is ever added: deleting stays the person's action (the Bin). Made-up names and amounts only.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -176,8 +176,8 @@ test('a Family album becomes a Memories album, keeping every photo name', () => 
 
 test('Documents and ID is in the catalogue, its page and Today', () => {
   assert.ok(S.lifeModules.moduleInfo('documents'), 'in LIFE_MODULES');
-  const registry = readFileSync(path.join(root, 'src/renderer/src/views/modules/registry.ts'), 'utf8');
-  assert.match(registry, /documents: DocumentsPage/);
-  assert.match(registry, /documents: DocumentsToday/);
+  for (const f of ['Documents.tsx', 'today/Documents.tsx']) assert.ok(existsSync(path.join(root, 'src/renderer/src/desk/sheets/packs', f)), f);
+  assert.match(readFileSync(path.join(root, 'src/renderer/src/desk/sheets/Pack.tsx'), 'utf8'), /documents: late\(\(\) => import\('\.\/packs\/Documents'\)/);
+  assert.match(readFileSync(path.join(root, 'src/renderer/src/desk/sheets/packs/today/Documents.tsx'), 'utf8'), /export (const|function) DocumentsLine/);
   assert.ok(S.moduleTools.MODULE_TOOLS.some((t) => t.module === 'documents'), 'its tools are offered');
 });

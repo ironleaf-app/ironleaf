@@ -3,9 +3,6 @@
 
 import type { ConnectionKind } from '../main/providers/types';
 
-/** Models with a known context window at or below this size use the compact local-AI path. */
-export const SMALL_MODEL_CONTEXT_LIMIT = 40_000;
-
 /** Assumed context window (in tokens) when a local server does not report one. */
 export const DEFAULT_LOCAL_CONTEXT = 8_192;
 
@@ -32,54 +29,54 @@ function isPrivateIPv4(host: string): boolean {
   return false;
 }
 
-/** Checks whether a host or URL points at this PC or a private office/home network. */
-export function isPrivateOrLoopbackUrl(raw: string | undefined | null): boolean {
+/** Where a connection's AI runs, going by its address: this PC, or a computer on the home or office network. */
+export type AiPlace = 'this-pc' | 'network';
+export const PLACE_WORDS: Record<AiPlace, string> = { 'this-pc': 'On this PC', network: 'On your network' };
+
+/** Where a host or URL points: this PC, a private office/home network, or (null) out on the internet. */
+export function placeOfAddress(raw: string | undefined | null): AiPlace | null {
   const text = String(raw ?? '').trim();
-  if (!text) return false;
+  if (!text) return null;
   let hostname = '';
   try {
     hostname = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`).hostname;
   } catch {
-    return false;
+    return null;
   }
   const h = hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
-  if (!h) return false;
-  if (h === 'localhost' || h.endsWith('.localhost')) return true;
-  if (h === '::1' || h === '::' || h === '0:0:0:0:0:0:0:1') return true;
-  if (h.startsWith('::ffff:')) return isPrivateIPv4(h.slice('::ffff:'.length));
-  if (isPrivateIPv4(h)) return true;
+  if (!h) return null;
+  if (h === 'localhost' || h.endsWith('.localhost')) return 'this-pc';
+  if (h === '::1' || h === '::' || h === '0:0:0:0:0:0:0:1') return 'this-pc';
+  // An IPv4 address written as an IPv6 one, which a URL turns into two hexadecimal numbers.
+  const mapped = /^::ffff:(?:([\d.]+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(h);
+  const v4 = !mapped ? h : (mapped[1] ?? [mapped[2], mapped[3]].map((part) => parseInt(part, 16)).flatMap((n) => [n >> 8, n & 255]).join('.'));
+  if (isPrivateIPv4(v4)) return /^(?:127|0)\./.test(v4) ? 'this-pc' : 'network';
   // IPv6 unique local (fc00::/7) and link-local (fe80::/10)
-  if (/^(?:fc|fd)[0-9a-f]{2}:/i.test(h) || /^fe[89ab][0-9a-f]:/i.test(h)) return true;
+  if (/^(?:fc|fd)[0-9a-f]{2}:/i.test(h) || /^fe[89ab][0-9a-f]:/i.test(h)) return 'network';
   // Local/office DNS suffixes and single-label LAN hostnames (e.g. "office-ai")
-  if (/\.(?:local|lan|internal|localdomain|home\.arpa)$/i.test(h)) return true;
-  if (!h.includes('.') && !h.includes(':')) return true;
-  return false;
+  if (/\.(?:local|lan|internal|localdomain|home\.arpa)$/i.test(h)) return 'network';
+  if (!h.includes('.') && !h.includes(':')) return 'network';
+  return null;
 }
 
-/** Whether a connection talks to Ollama or a custom server on this PC or a private network. */
-export function isLocalConnection(conn: { kind: ConnectionKind; baseURL?: string; host?: string } | null | undefined): boolean {
-  if (!conn) return false;
-  if (conn.kind === 'ollama') return true;
-  if (conn.kind === 'custom') return isPrivateOrLoopbackUrl(conn.baseURL || conn.host);
-  return false;
-}
+/** Checks whether a host or URL points at this PC or a private office/home network. */
+export const isPrivateOrLoopbackUrl = (raw: string | undefined | null): boolean => placeOfAddress(raw) !== null;
 
-/**
- * Whether a connection + model should use the small-model way of working:
- * - Ollama connections
- * - Custom connections at a loopback or private-network address
- * - Any model whose known context window is 40,000 tokens or less
- */
-export function isSmallModelMode(
-  conn: { kind: ConnectionKind; baseURL?: string; host?: string } | null | undefined,
-  knownContextWindow?: number | null,
-): boolean {
-  if (isLocalConnection(conn)) return true;
-  if (typeof knownContextWindow === 'number' && Number.isFinite(knownContextWindow) && knownContextWindow > 0 && knownContextWindow <= SMALL_MODEL_CONTEXT_LIMIT) {
-    return true;
-  }
-  return false;
-}
+/** A connection, as far as where it goes is concerned. */
+type Reaches = { kind: ConnectionKind; baseURL?: string; restBase?: string; host?: string } | null | undefined;
+
+/** Where a connection's AI runs. The address decides, whatever kind it is: an Ollama somewhere else is somewhere else. */
+export const placeOf = (conn: Reaches): AiPlace | null => (conn && conn.kind !== 'ironleaf' ? placeOfAddress(conn.baseURL || conn.restBase || conn.host) : null);
+
+/** Whether what is asked through a connection stays on this PC or a private network. */
+export const isLocalConnection = (conn: Reaches): boolean => placeOf(conn) !== null;
+
+/** Whether an Ollama model runs on Ollama's own servers rather than where Ollama itself does (its cloud models). */
+export const runsAway = (conn: Reaches, modelId: string): boolean => conn?.kind === 'ollama' && /[:-]cloud$/i.test(modelId);
+
+/** A server of the person's own: Ollama wherever it is, or an OpenAI-compatible one on this PC or a private network. Its
+ *  models are smaller, and may have to be loaded before they answer. */
+export const isOwnServer = (conn: Reaches): boolean => conn?.kind === 'ollama' || (conn?.kind === 'custom' && isLocalConnection(conn));
 
 /**
  * Describes how much room a model has in plain words with no jargon (approximate pages of notes at once).

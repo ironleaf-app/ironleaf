@@ -208,6 +208,9 @@ test('the quiet gate never skips what a side called speech (moments at 0.005, si
   }
 });
 
+/** A piece with nobody talking in it, which the old mixed route left out. */
+const quiet = (p) => R.loudness(p.samples) < 0.003;
+
 test('a 25-minute meeting of alternating talk costs about what the mixed route did, within 10%', () => {
   // Alternating 30 s you, 30 s the call with speakers echo, speech-shaped with pauses (floors need silence, as real
   // talk has). The old mixed route sent each piece once; without the guard the call's halves would send twice.
@@ -236,13 +239,13 @@ test('a 25-minute meeting of alternating talk costs about what the mixed route d
       for (const p of cap.block(m, c)) sentSeconds += p.sides.length * p.seconds;
       const mix = new Float32Array(m.length);
       for (let i = 0; i < m.length; i++) mix[i] = (m[i] + (c[i] ?? 0)) / 2;
-      for (const p of old.push(mix)) if (!R.isQuiet(p)) oldSeconds += p.samples.length / RATE;
+      for (const p of old.push(mix)) if (!quiet(p)) oldSeconds += p.samples.length / RATE;
     }
   }
   const last = cap.flush();
   if (last) sentSeconds += last.sides.length * last.seconds;
   const oldLast = old.flush();
-  if (oldLast && !R.isQuiet(oldLast)) oldSeconds += oldLast.samples.length / RATE;
+  if (oldLast && !quiet(oldLast)) oldSeconds += oldLast.samples.length / RATE;
   const totalSeconds = 25 * 60;
   assert.ok(oldSeconds > totalSeconds * 0.9, `old route sends the meeting (${oldSeconds.toFixed(0)}s)`);
   const ratio = sentSeconds / oldSeconds;
@@ -268,7 +271,7 @@ test('a job keeps which side each piece is, and stereo speech on disk reads back
   M.registerRecorder({
     handle: (ch, fn) => (handlers[ch] = fn),
     requireCreate: async () => {},
-    askJson: async () => ({ reply: null }),
+    job: async () => ({ reply: null }),
     platform: 'linux',
     dataDir,
     saveFile: async (name, file) => {
@@ -356,7 +359,7 @@ test('b5: stereo speech on disk counts its seconds once, not twice', async () =>
   M.registerRecorder({
     handle: (ch, fn) => (handlers[ch] = fn),
     requireCreate: async () => {},
-    askJson: async () => ({ reply: null }),
+    job: async () => ({ reply: null }),
     platform: 'linux',
     dataDir,
     saveFile: async () => 'Attachments/x.m4a',

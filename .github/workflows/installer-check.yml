@@ -1,0 +1,105 @@
+# Uses each new version as a person would, on real Windows and Linux machines, before everyone is offered it.
+#
+# It takes the files people download from the release itself, checks them against SHA256SUMS, installs or unpacks them,
+# and works through the app with real keys (tools/smoke.mjs). Pictures of what it saw are kept with the run for a week.
+# Triggers: a pre-release is published, or by hand for any version. Read-only token and no secrets.
+name: Installer check
+
+on:
+  release:
+    types: [prereleased]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The version to check, such as v7.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-check-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
+jobs:
+  windows:
+    name: installs and runs on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Download the installer and check it against SHA256SUMS
+        shell: pwsh
+        run: |
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir release --pattern '*.exe' --pattern SHA256SUMS
+          $setup = Get-ChildItem release -Filter *.exe | Select-Object -First 1
+          $want = ((Get-Content release/SHA256SUMS | Where-Object { $_ -like "*$($setup.Name)" }) -split '\s+')[0]
+          $got = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+          if (-not $want -or $got -ne $want) { throw "$($setup.Name) is $got, SHA256SUMS says $want" }
+          "SETUP=$($setup.FullName)" >> $env:GITHUB_ENV
+      - name: Install without questions
+        shell: pwsh
+        run: |
+          $p = Start-Process $env:SETUP -ArgumentList '/S', '/currentuser' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer ended with $($p.ExitCode)" }
+          Get-Process Ironleaf -ErrorAction SilentlyContinue | Stop-Process -Force
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Ironleaf.exe | Select-Object -First 1
+          if (-not $exe) { throw 'Ironleaf.exe was not installed' }
+          $version = $exe.VersionInfo.ProductVersion
+          if ("v$version" -notlike "$env:TAG*") { throw "Installed $version, expected $env:TAG" }
+          "APP=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Use it
+        shell: pwsh
+        run: node tools/smoke.mjs . .smoke --app $env:APP
+      - name: Take it off again
+        shell: pwsh
+        run: |
+          $off = Get-ChildItem (Split-Path $env:APP) -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process $off.FullName -ArgumentList '/S', '/currentuser' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $env:APP); $i++) { Start-Sleep 1 }
+          if (Test-Path $env:APP) { throw 'Ironleaf.exe is still there after uninstalling' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows
+          path: .smoke/shots
+          include-hidden-files: true
+          retention-days: 7
+
+  linux:
+    name: runs on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Download the AppImage and check it against SHA256SUMS
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release --pattern '*.AppImage' --pattern SHA256SUMS
+          cd release && grep 'AppImage$' SHA256SUMS | sha256sum --check --strict
+      - name: Use it
+        run: |
+          chmod +x release/*.AppImage && ./release/*.AppImage --appimage-extract > /dev/null
+          app=$(find squashfs-root -maxdepth 1 -type f -iname ironleaf -print -quit)
+          xvfb-run -a -s '-screen 0 1600x1000x24' node tools/smoke.mjs . .smoke --app "$app"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: linux
+          path: .smoke/shots
+          include-hidden-files: true
+          retention-days: 7

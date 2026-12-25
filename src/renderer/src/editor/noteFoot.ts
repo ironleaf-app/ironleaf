@@ -14,6 +14,3 @@ export function noteFootFor(tabId: string): HTMLElement {
   return el;
 }
 
-export function dropNoteFoot(tabId: string): void {
-  feet.delete(tabId);
-}

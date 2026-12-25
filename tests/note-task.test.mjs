@@ -23,7 +23,6 @@ before(async () => {
     return import(pathToFileURL(path.join(work, `${name}.mjs`)).href);
   };
   M = await bundle('task', 'src/shared/note-task.ts');
-  R = await bundle('rail', 'src/shared/note-rail.ts');
 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -51,7 +50,6 @@ test('the canonical day, and a linked owner read as their name', () => {
 test("the person's own name chips like any other (p16: the never-chip rule left a bare name with a stray dash)", () => {
   assert.equal(M.taskChips('- [ ] Ring the bank — Jesse Arlow · by 13 Nov', REF, ['Jesse Arlow']).owner, 'Jesse Arlow');
   assert.equal(M.taskChips('- [ ] Ring the bank — Jesse · by 13 Nov', REF, ['Jesse Arlow']).owner, 'Jesse');
-  assert.equal(M.isOwnName('Sam', ['Jesse Arlow']), false);
 });
 
 test('a plain-words day at the end of a task line is its due day', () => {
@@ -60,6 +58,8 @@ test('a plain-words day at the end of a task line is its due day', () => {
   assert.equal(M.taskChips('- [ ] Call Sam 13 nov', REF).due, '2026-11-13');
   assert.equal(M.taskChips('- [ ] Call Sam tomorrow', REF).due, '2026-10-30');
   assert.equal(M.taskChips('- [ ] Write the Friday report', REF).due, null, 'a day inside the words is not a due day');
+  assert.equal(M.taskChips('- [x] Book the room for Thursday', REF).dueSpan, null, 'once ticked, a weekday alone stays a word');
+  assert.equal(M.taskChips('- [x] Book the room 13 nov', REF).due, '2026-11-13', 'a day with its number is still that day');
   assert.equal(M.taskChips('Call Sam fri', REF), null, 'not a task line');
   assert.equal(M.taskChips('- [ ] Call Sam ⏰ 2026-10-30 09:00', REF), null, 'a reminder is left to the reminders');
 });
@@ -115,7 +115,6 @@ test('the selection offers and the slash coverage the spec names are all there',
   // t238: no 'project' offer — selected words become a task here (in a meeting or note of a project, that is
   // the project's task); nothing copies words into a project any more.
   assert.deepEqual(M.SELECTION_ACTIONS.map((a) => a.id), ['task', 'summarise', 'reply', 'actions']);
-  assert.deepEqual(M.SLASH_COVERAGE.map((a) => a.id), ['task', 'heading', 'table', 'callout', 'meeting', 'decision', 'date', 'person', 'file', 'chart']);
 });
 
 test('chips swallow their separators: the dash and the dot hide when chips show (p14)', () => {
@@ -187,22 +186,6 @@ const resolve = (target, from) => {
   return notes.find((n) => n.path.replace(/\.md$/i, '') === clean || n.title === clean)?.path ?? null;
 };
 
-test('the rail: project and area, people, open tasks, links both ways, related meetings', () => {
-  const text = ['# Plan', '', '- [ ] Send the quote — Sam Okafor · by 13 Nov', '- [x] Done thing', '- [ ] Ring Sam fri', '', 'See [[Other note]].'].join('\n');
-  const rail = R.noteRail({ path: 'Notes/Plan.md', text, notes, backlinkPaths: ['Notes/Other.md', 'Meetings/2026-10-30 Harbour.md'], resolve, ownNames: ['Jesse'], ref: REF });
-  assert.equal(rail.project.title, 'Harbour fit-out');
-  assert.equal(rail.area, 'Work');
-  assert.deepEqual(rail.people.map((p) => p.title), ['Sam Okafor']);
-  assert.deepEqual(rail.openTasks.map((t) => [t.words, t.owner, t.due]), [
-    ['Send the quote', 'Sam Okafor', '2026-11-13'],
-    ['Ring Sam', null, '2026-10-30'],
-  ]);
-  assert.deepEqual(rail.outgoing.map((p) => p.title), ['Other note', 'Sam Okafor']);
-  assert.deepEqual(rail.backlinks.map((p) => p.title), ['Harbour site meeting', 'Other note']);
-  assert.deepEqual(rail.meetings.map((p) => [p.title, p.date]), [['Harbour site meeting', '2026-10-30']]);
-  assert.equal(rail.meetingsTotal, 1, 'the rail says how many meetings there are (9.2)');
-});
-
 // e2-meeting-faults fault 2 (6 Nov 2026, the Fitzroy take: "by Thursday morning" showed a
 // "Thu 12 Nov" chip and a stray "morning", and "by Friday" said on a Friday showed next Friday):
 // loose day words stay words in the note, never a chip, and never rewritten to a firm day. The
@@ -253,11 +236,4 @@ test('hold5: Thursday the 19th is the 19th, whole, or stays words', () => {
   assert.equal(M.taskChips('- [ ] Party on Friday the 13th', fri).due, '2026-11-13', 'a numbered Friday on a Friday is exact, not loose');
   assert.equal(M.taskChips('- [ ] Open on Tuesday the 1st', new Date(2026, 10, 27)).due, '2026-12-01', 'across a month end');
   assert.equal(M.taskChips('- [ ] Open on Friday the 1st', new Date(2026, 11, 28)).due, '2027-01-01', 'across a year end');
-});
-
-test('a note in no project, with nothing in it: an empty rail, not a crash', () => {
-  const rail = R.noteRail({ path: 'Notes/Other.md', text: 'Just words.', notes, backlinkPaths: [], resolve, ref: REF });
-  assert.equal(rail.project, null);
-  assert.deepEqual(rail.openTasks, []);
-  assert.deepEqual(rail.meetings, []);
 });

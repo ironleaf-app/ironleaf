@@ -12,4 +12,3 @@ import { CAREER_TOOLS } from './career';
 import { TRAVEL_TOOLS } from './travel';
 
 export const PERSONAL_TOOLS: WorkToolDef[] = [...HOUSE_TOOLS, ...VEHICLE_TOOLS, ...CAREER_TOOLS, ...TRAVEL_TOOLS];
-export const PERSONAL_TOOL_NAMES = PERSONAL_TOOLS.map((t) => t.name);

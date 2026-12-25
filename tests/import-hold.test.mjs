@@ -147,7 +147,7 @@ test('the app holds its watcher while an import runs, and reads everything once 
   assert.match(src, /next\.on\('change', async \(rel: string\) => \{\n\s+if \(vault !== next \|\| importHold > 0\) return;/, 'file-by-file news ignored while held');
   assert.match(src, /next\.on\('rescan', \(\) => \{\n\s+if \(vault === next && importHold === 0\) void rescan\(next\);/, 'rescans wait while held');
   const hold = src.slice(src.indexOf('async function holdWatch'), src.indexOf('async function indexFile'));
-  assert.match(hold, /finally \{[\s\S]*importHold--;[\s\S]*if \(importHold === 0 && vault\) await rescan\(vault\)[\s\S]*notifyChanged\(\[\]\)/, 'the hold ends with one rescan and one announcement, even after a failure');
+  assert.match(hold, /finally \{[\s\S]*importHold--;[\s\S]*if \(importHold === 0 && vault\) \{\s+await rescan\(vault\)[\s\S]*notifyChanged\(\[\]\)/, 'the hold ends with one rescan and one announcement, even after a failure');
   const notify = src.slice(src.indexOf('function notifyChanged('), src.indexOf('function filesChanged('));
   assert.match(notify, /if \(importHold > 0\) return;\n\s+changeTimer = setTimeout/, 'changes made while held (the links synced back) wait to be said once');
   assert.equal((src.match(/^\s+holdWatch,$/gm) ?? []).length, 2, 'both import services (vault home and pairing) get the hold');

@@ -2,7 +2,7 @@
 // registers, src/main/windows-entry.ts) sends its words to the Ironleaf running on this PC over a local connection
 // only this Windows user can use: 127.0.0.1, on a port and with a secret written to a file in Ironleaf's own data
 // (cli.json), never in the notes. Here its words are read (src/shared/cli.ts) and run with the same verbs agents use
-// (src/main/agent-access.ts asPerson): the same note finding, the same writes, File recovery keeping every version, and
+// (src/main/agent-access.ts asPerson): the same note finding, the same writes, Earlier versions keeping every version, and
 // Private notes never reached. It is the person's own doing, so nothing waits for approval and nothing is logged as an
 // agent's.
 
@@ -110,7 +110,7 @@ export async function runCli(command: CliCommand, host: CliHost): Promise<CliRes
       }
       case 'mcp':
         // Reached only by an old command script (the new one bridges stdio itself): said plainly, not an error.
-        return ok('Your notes’ MCP server runs from your other AI apps’ set-up, not by hand. Switch it on in Ironleaf (Settings › Connect an AI), then paste the set-up for your app.');
+        return ok('Your notes’ MCP server runs from your other AI apps’ set-up, not by hand. Switch it on in Ironleaf (Settings › AI), then paste the set-up for your app.');
       case 'tasks': {
         const only = command.note ? host.note(command.note) : null;
         const rows: string[] = [];

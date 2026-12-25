@@ -3,19 +3,16 @@
 /* wave B */ import { TemplatePackService, registerTemplatePacks } from './template-pack';
 /* wave B */ import { RulesService, registerRules } from './rules';
 /* wave B2 */ import { AiFieldsService, registerAiFields } from './ai-fields';
-/* wave B2 */ import { levelLabel as aiLevelLabel } from '../shared/sensitivity';
 import { registerIronleafAi } from './ironleaf-ai';
-import { resolveChatAsk, MAX_CHAT_CHARS } from '../shared/chat-context';
-import { notePage } from '../shared/note-passage';
 // Ironleaf's main side: its window, the notes it keeps (its library), the index and the AI. The same code runs on its
 // own (the development build, src/main/index.ts) and inside the former host app (the product, src/main/embed.ts): the
 // host says where its data and library are, gives it its models and its licence, and how to reach the former host app.
 // The renderer is sandboxed and talks to this side only through the handlers below, every channel named nv:… so they
 // never meet The former host app's own.
 
-import { SkillLibrary, skillsHome } from './skills';
+import { renamedSkill, SkillLibrary } from './skills';
 import { packFrom } from './skill-import';
-import { skillText, skillTitleOf, type SkillsView } from '../shared/skills';
+import { isSkillFile, SKILL_FILE, type SkillsView } from '../shared/skills';
 import { RECORD_TYPES, findRecords, meetingItems, personOpenItems, projectAttention, type RecordRef, type RecordType } from '../shared/records';
 import { peekWithFolderFiles } from './folder-file-peek';
 import { HIDEABLE_ITEMS, type Prefs } from '../shared/prefs';
@@ -31,7 +28,7 @@ import { FallbackOcrEngine, OcrQueue, OcrStore, WindowsOcrEngine, ocrFileText, t
 import { isOcrImage, OCR_LIMITS } from '../shared/ocr';
 import { officePreview } from './office-preview';
 import { canPreviewOffice } from '../shared/office-preview';
-import { attachmentText, PdfReader, readFileText, type PdfJsFiles } from './doc-text';
+import { attachmentText, documentWords, PdfReader, readFileText, type PdfJsFiles } from './doc-text';
 import { registerNotebook } from './notebook';
 import { OmniIndex, collectOmniSnapshot, type CanvasHoldingHit } from './omni-index';
 import { registerOmniIpc } from './ipc/omni';
@@ -72,9 +69,10 @@ import { registerBinderIpc } from './ipc/binder';
 import { commentsFileFor, readComments as parseNoteComments } from '../shared/comments';
 import { inSpace, readSpaceStyle, readTeamNoticePath, spaceMounts, writeSpaceStyle, writeTeamNoticePath } from './teams/space-paths';
 import { parseJoinLink } from './teams/join-proof';
-import { ATTACH_LIMITS, cleanAttachments } from '../shared/chat-attach';
+import { ATTACH_LIMITS } from '../shared/chat-attach';
+import { cleanTurns } from './ai/history';
 import { NO_CONNECTION } from './providers';
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, screen, session, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions, type OpenDialogReturnValue, type SaveDialogOptions, type SaveDialogReturnValue, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen, session, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions, type OpenDialogReturnValue, type SaveDialogOptions, type SaveDialogReturnValue, type WebContents } from 'electron';
 import { showDesktopNotification } from './desktop-notify';
 import { osProtect } from './os-protect-app';
 import { randomUUID } from 'node:crypto';
@@ -84,6 +82,10 @@ import { constants as fsConstants, existsSync, mkdirSync, promises as fsp, readd
 import os from 'node:os';
 import path from 'node:path';
 import { AiService } from './ai';
+import { asksOn, makeJobs } from './ai/jobs';
+import { stickyThemes } from './sticky-themes';
+import type { Sticky } from '../shared/sticky-themes';
+import { suggestLinks } from './suggest-links';
 import { VaultIndex } from './indexer';
 import { LibraryState, libraryKey } from './library-state';
 import type { ModelsService } from './models';
@@ -105,9 +107,10 @@ import { HOME_FOLDERS } from '../shared/vault-home';
 import { createVaultHomeService } from './vault-home-service';
 import { registerPortableExport } from './portable-export';
 import { registerSitePublish, sitePreviewRoot, type HostPublishRequest, type SitePublishDeps } from './site-publish';
+import { SITE_FONT_FILES } from '../shared/site-publish';
 import { MODULE_TYPES, MODULES, moduleFolder, moduleTypeInputs } from '../shared/module-records';
 import { createPairing } from './pairing/service';
-import { cleanPcs, holdsIdentity, readIdentity } from './vault-home';
+import { cleanPcs, holdsIdentity, identityNow, readIdentity } from './vault-home';
 import { createVaultSync } from './vault-sync';
 import { BUILT_INS, builtInPath, ensureBuiltIns, listTemplates, missingBuiltIns, type TemplateRecord, type TemplateStore } from './templates';
 import { folderFiles, insideFolder, ProjectHistory, Projects } from './projects';
@@ -119,6 +122,8 @@ import { Reminders } from './reminders';
 import { WeeklyTidy } from './weekly-tidy';
 import { Hub } from './hub';
 import { TasksService, type PlanOp } from './tasks';
+import { isOwnText } from '../shared/today-count';
+import type { VaultTask } from '../shared/tasks';
 import { SharedSpacesService } from './shared-spaces';
 import { writeFileSafely } from './office-edit';
 import { FolderProblem, ProjectFolders, RemoteFolders, type RemoteFolderAsk } from './project-folders';
@@ -145,7 +150,8 @@ import { appendUnder, captureLines, parseDue, taskLine } from '../shared/capture
 import { ClipperService, outsideAsar } from './clipper';
 import { canonicalClipUrl } from '../shared/clipper';
 import { undoFull, type FullHost, type VaultFileUndo } from './agent-full';
-import { forgetFact, rememberFact, type AssistantMemory } from '../shared/assistant-memory';
+import type { MemoryView } from '../shared/assistant-memory';
+import { AssistantMemory } from './assistant-memory';
 import { applyProjectEdit, claimFolderText, isProjectProps, isProjectText, parseProject, projectPath, projectsFolder, safeName, serializeProject, textVersion, unclaimProjectText, type ProjectEdit } from '../shared/project-file';
 import { formatDate } from '../shared/dates';
 import { cleanReplaceQuery, compileFind, inReplaceFolder, MAX_REPLACE_FILES, MAX_REPLACE_MATCHES, replaceWords, type ReplacePreview } from '../shared/vault-replace';
@@ -155,7 +161,6 @@ import { dailyFolderHint, dayShapedByFolder } from '../shared/days';
 import { AI_FIELDS_SYSTEM, aiFieldsPrompt, cleanAnswers, readAiFields, takeCursor, templateFields } from '../shared/template-fields';
 import { PRIVATE_DIR, isPrivatePath } from '../shared/private';
 import { isFinished } from '../shared/finished';
-import { coerceSplitFocus, type SplitFocus } from '../shared/split-focus';
 import { personCards, quietBriefPeople } from '../shared/people';
 import type { LockedStatus } from '../shared/secrets';
 import { emlDraft, withoutPrivate, withoutSecrets } from '../shared/share';
@@ -167,14 +172,14 @@ import { readProps } from '../shared/frontmatter';
 import { diffRelationProps, relinkPropsInText } from '../shared/relation-links';
 import { applyRelationWrites, planSyncAfterWrite, planUnlinkForTrash, templateNote, withoutTemplates } from './relation-sync';
 import { rebaseViewFolders } from '../shared/base-file';
-import { readTypesFile, typesWords, writeTypesFile } from './note-types';
+import { readTypesFile, writeTypesFile } from './note-types';
 import { followMoves, listViews, loadWorkspace, removeView, saveView, saveWorkspace } from './workspaces';
 import { purposefulCard, purposefulPeek, purposefulPersonItems, purposefulRelatedSkip, registerLife, type LifeApi, type LifeDeps } from './life';
 import { MailIn } from './mail-in';
 import { PhoneCapture } from './phone-capture';
 import { AssistantWork } from './assistant-work';
 import type { AssistantBring, FoundAssistant } from '../shared/assistant-work-types';
-import { folderLevel, foldersMoved } from '../shared/sensitivity';
+import { folderLevel, foldersMoved, placesMoved, type Destination } from '../shared/sensitivity';
 /* wave D */ import { registerReading } from './reading';
 /* wave D */ import { registerScan } from './scan';
 /* looks */ import { registerSnippets } from './css-snippets';
@@ -195,10 +200,10 @@ import { makeRowResolver } from './life-records/system-tables';
 import { PERSONAL_GROUP, personalInbox } from './personal-modules';
 import { Publications, registerPublications, type PublicationsDeps } from './publications';
 import { createBrandPrinter } from './brand-print';
-import { DesignStudio } from './design-studio';
+import { DesignStudio, type DesignStart } from './design-studio';
 import { fileUrlPath } from './file-url-guard';
 import { cleanBrand } from '../shared/assets';
-import { DESIGN_FORMATS, isDesignFormat, designReference, kindInfo as designKindInfo, type DesignFonts, type DesignStartIn } from '../shared/design-doc';
+import { DESIGN_FORMATS, isDesignFormat, designReference, kindInfo as designKindInfo, type DesignFonts } from '../shared/design-doc';
 import { createEditionPrinter, stageDirOf } from './edition-print';
 import { FRAME_SCHEME, frameResponse } from './frame-files';
 import { pathToFileURL } from 'node:url';
@@ -225,7 +230,7 @@ import { cleanFileName as sharedCleanFileName, folderOfPath, inFolder, isRelativ
 import { cascadeForStep, closedStepOf } from './one-task';
 import { ownerNamesKept, type MatchStep } from '../shared/one-task';
 import { historyNoteText, historyPathFor, planTidy } from '../shared/project-tidy';
-import type { ChatOptions, ChatTurn, CheckedWrite, ModelConnectionInput, ProjectConversation, FolderHereResult, ModelChoice, ModelsView, MoveResult, ProjectEditResult, ProjectFileText, SettingsPatch, SyncedBacklink, TidyPreview, TidyResult, VaultInfo, VaultLockView } from '../shared/types';
+import type { ChatOptions, CheckedWrite, ModelConnectionInput, ProjectConversation, FolderHereResult, ModelChoice, ModelsView, MoveResult, ProjectEditResult, ProjectFileText, SettingsPatch, SyncedBacklink, TidyPreview, TidyResult, VaultInfo, VaultLockView } from '../shared/types';
 import { closeHandshake } from './save-guard';
 import type { TrayHost, TrayPorts } from './tray';
 import { VaultLock, holderWords, type LockApp, type LockState } from './vault-lock';
@@ -234,7 +239,7 @@ import { noteBefore, recordingWrites } from './module-writes';
 import { KEEP_DAYS, createVaultBin, type BinItem, type BinListed, type BinRestored } from './bin';
 import { filesFolderFor, ownsFolder } from '../shared/file-records';
 import { DueToday } from './due-today';
-import { cleanHits, pageTitle, readPage, webDownload } from './web-read';
+import { cleanHits, pageTitle, readGivenPage, readPage, webDownload } from './web-read';
 import { openAbout } from './update-about';
 import { installFileGuard } from './file-url-guard';
 /* wave C */
@@ -301,21 +306,15 @@ former host app's). */
   pairTokens?: { get(id: string): string | undefined; set(id: string, token: string): Promise<void>; remove(id: string): Promise<void> };
   /** On its own: the application menu (keys such as zoom and reload in development). */
   menu?: boolean;
-  /** Inside the former host app: a job the side chat hands over (a former host app task, unattended), and how it is
-going. */
+  /** Inside the former host app: a job the side chat hands over (a former host app task, unattended). */
   neuralSparkJob?(request: { agent: { agentId: string; agentName: string; level: string; where: string }; brief: string; project?: { name: string; note: string; folder: string | null }; files?: string[]; from?: 'assistant' }): Promise<{ conversationId: string; status: string }>;
   /** Inside the former host app: a project's conversations there, newest first: those in its folder on this PC ({folder}), on
    *  its remote computer's folder ({remote}), and any that worked on it in Ironleaf ({note}: its file), My workspace
    *  included. */
   projectWork?(where: { folder?: string; remote?: { computer: string; path: string }; note?: string }): Promise<{ conversations?: { id: string; title: string; updatedAt: number; running: boolean; kind?: string; private?: boolean }[] }>;
-  /** Inside the former host app: a conversation's transcript there while a chat is focused (one product step 5 part 4),
-   *  asked of the runtime behind the native header: {title, text}; {private:true} or {locked:true} when its words
-   *  may not cross; null when it is gone. */
-  chatTranscript?(id: string): Promise<{ title: string; text: string } | { private: true } | { locked: true } | null>;
   /** One strip (one product, 9 Nov 2026): the view's tabs, told for the one above (opening, closing, active).
    *  Each tab carries what it is (a place, a Notes folder, a note) so one place opens one tab above. */
   vaultTabs?(report: { tabs: { id: string; title: string; target?: { place?: string; folder?: string; note?: string } }[]; active: string | null }): void;
-  neuralSparkJobStatus?(conversationId: string): Promise<{ status: string; files?: { path: string; name: string }[]; words?: string; summary?: string; why?: string }>;
   /** Inside the former host app (21 Oct 2026): today's events from the person's Google Calendar, as the former host app's
    *  runtime answers GET /native-desktop/google/calendar/today (asked from the former host app's main process with the
    *  runtime's origin and token, as its other Ironleaf calls are): {connected:false, reason} or {connected:true, date,
@@ -368,7 +367,7 @@ going. */
   /** Inside the former host app (23 Oct 2026): the person's PCs and the vault each has open, from the former host app's
    *  computer list (native-runtime/plugins/work/bot-computers.mjs: each PC says its open vault, sealed, to the others): a
    *  list of {id, name, me, online, lastSeen, vault: {id, name, path?, place, placeName} | null}, checked by
-   *  src/main/vault-home.ts cleanPcs. For Settings › Files and links › Your PCs and the warning when this PC's vault
+   *  src/main/vault-home.ts cleanPcs. For Settings › Notes and files › Your PCs and the warning when this PC's vault
    *  isn't theirs. */
   pcVaults?(): Promise<unknown>;
   /** Inside the former host app (24 Oct 2026, Publications): an edition's PDF sent by a chat bot to the person's paired chat
@@ -380,14 +379,6 @@ going. */
    *  Cloudflare Pages, GitHub Pages, the person's own server): hosts, connect, options, publish, status, unpublish.
    *  Missing standalone, where a site goes to a folder only. */
   sitePublish?(request: { op: string; [key: string]: unknown }): Promise<unknown>;
-  /** Inside the former host app (5.2.0): the look both apps share: the light palette and the accent, and since one
-   *  product step 4 (8 Nov 2026) light or dark, the interface size and density too (one shared row in Settings
-   *  writes both stores). Ironleaf takes them at start and when they change there, and hands its own changes back. */
-  appearance?: {
-    get(): { palette?: string; accent?: string; theme?: string; zoom?: number; density?: string } | null;
-    set(look: { palette?: string; accent?: string; theme?: string; zoom?: number; density?: string }): void;
-    onChange(fn: (look: { palette?: string; accent?: string; theme?: string; zoom?: number; density?: string }) => void): void;
-  };
   /** Inside the former host app (one product step 1, 8 Nov 2026): Vault's page shown in the former host app's window as
    *  a view — the window prompts parent to, and the shared interface size stepped by the view's zoom keys. */
   viewParent?(): BrowserWindow | null;
@@ -457,9 +448,6 @@ none yet. */
   openInView(target?: { note?: string; line?: number }): Promise<void>;
   /** A place through the same seam (one product step 2): the view shows that page without ever making a window. */
   openInView(target?: { note?: string; line?: number; place?: string; folder?: string; newNote?: boolean; settings?: string; row?: string }): Promise<void>;
-  /** Whether the main area is split and which side has focus (one product step 5 part 3): told to the view
-   *  alone, so the chat panel re-scopes at once. */
-  splitFocus(told: unknown): void;
   /** One strip (one product, 9 Nov 2026): show this Vault tab, told to the view alone. */
   tabsActivate(id: unknown): void;
   /** One strip: close this Vault tab, told to the view alone. */
@@ -555,10 +543,13 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
   // Ironleaf Sync (src/main/sync/, docs/SYNC.md): made with the window's handlers too.
   let syncService: SyncService | null = null;
   let phoneRecordings: PhoneRecordings | null = null;
-  // Settings › Teams (src/main/teams/): the team, its shared vaults (through Sync) and its policy.
+  // Settings › Account and plan (src/main/teams/): the team, its shared vaults (through Sync) and its policy.
   const mayEditTeamPath = (rel: string) => syncService?.team.canEdit?.(rel) !== false;
   let teamActivityTimer: ReturnType<typeof setTimeout> | undefined;
   let teamsService: ReturnType<typeof registerTeams> | null = null;
+  /** Your name as Today last read it from your notes (null: none is written). */
+  let whoAmI: string | null | undefined;
+  let ownTasks = (): VaultTask[] => [];
   // Who is writing now, for the earlier versions' credit (19 Oct 2026, 5.0.0): an agent's call runs inside its name
   // (the side chat's catalogue below), so every note it writes, by whichever step, says so. Outside one, a write is the person's.
   const writer = new AsyncLocalStorage<VersionAuthor>();
@@ -849,11 +840,27 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
   });
   // Sensitivity levels, the audit trail and Secrets (Wave 4, src/main/sensitivity.ts, src/main/secrets.ts): levels from
   // the vault's own file and each note's property; Secrets in the same locked store as Private notes (one lock).
-  const sensitivity = new Sensitivity({ root: () => vault?.root ?? null, props: (rel) => index.get(rel)?.props, pc: os.hostname(), log: (m) => host.log?.(m) });
+  const sensitivity = new Sensitivity({ root: () => vault?.root ?? null, props: (rel) => index.get(rel)?.props, pc: os.hostname(), dataDir: host.dataDir, vaultId: identityNow, log: (m) => host.log?.(m) });
   const secrets = new SecretsStore({ store: privateNotes, trash: (abs) => toTrash(abs), clipboard: { write: (t) => clipboard.writeText(t), read: () => clipboard.readText(), clear: () => clipboard.clear() } });
   let vault: Vault | null = null;
+  // The one door for what the AI does in one go (src/main/ai/jobs.ts): minutes, a notebook's answer, a property.
+  const jobs = makeJobs({
+    asks: asksOn(settings, index, models),
+    models,
+    model: () => settings.raw.model,
+    ready: () => aiStatus(settings.raw.model),
+    gate: (to) => (vault ? makeGate(sensitivity, 'side-chat', 'The side chat', to) : null),
+  });
+  /** Dictation tidied: the person's own spoken words, from no note. */
+  const tidyDictation = async (system: string, user: string): Promise<{ text: string; error?: string }> => {
+    const { reply, error } = await jobs.job({ kind: 'dictation', sources: [], system, user, timeoutMs: 45_000, maxTokens: 2000 });
+    return { text: reply ?? '', ...(error ? { error } : {}) };
+  };
   /* wave D */ let waveDCalendar: (() => Promise<CalendarToday>) | null = null;
   ai.vaultRoot = () => vault?.root;
+  // What each answer changed, and what waits for a yes, kept in Ironleaf's own data on this computer.
+  ai.keepIn(host.dataDir);
+  ai.waitingChanged = () => send('ai:waiting', ai.waiting());
   // The window's file: requests (security review, 20 Nov 2026; src/main/file-url-guard.ts): only the open vault,
   // Ironleaf's own folders and this PC's project folders; never another computer (a
   // picture naming \\host\share or file://host/… would send this PC's sign-in to it).
@@ -960,14 +967,10 @@ null. */
     readText: (abs, ext, size) => readFileText(abs, ext, size, { pdf: pdfReader, ...(host.readDocument ? { bridge: (file: string) => host.readDocument!(file) } : {}) }),
     level: (rel) => sensitivity.level(rel),
     assistantMay: (rel) => {
-      const d = sensitivity.decide('side-chat', rel, 'The side chat');
+      const d = sensitivity.decide('side-chat', rel, 'The side chat', jobs.gateFor('summary')?.to);
       return d.ok ? { ok: true } : { ok: false, why: d.why.replace(/ Don’t guess at what it says\..*$/, '') };
     },
-    askJson: async (system, user, timeoutMs, maxTokens) => {
-      const r = await ai.askJson(system, user, timeoutMs, maxTokens);
-      if (r.error) throw new Error(r.error);
-      return r.reply;
-    },
+    job: jobs.job,
     levelsMoved: async (pairs) => {
       const moved = new Map(pairs.map(([a, b]) => [a.toLowerCase(), b]));
       const store = sensitivity.store();
@@ -1047,6 +1050,7 @@ null. */
   };
   /** The assistant's suggested changes waiting in notes (Ask before the assistant changes a note; src/main/suggestions.ts). */
   const suggestions = new NoteSuggestions((event) => send('suggestions:changed', event));
+  suggestions.keepIn(host.dataDir);
   /** Proposed change sets waiting for review as one (10.0, v2changes; src/main/change-sets.ts): kept on disk per library. */
   const changeSets = new ChangeSetStore(
     host.dataDir,
@@ -1082,7 +1086,7 @@ null. */
   }
 
   // Plugins, a first small door (8.9): the vault's .neuralvault/plugins/, each a manifest and one script in a sandbox
-  // (src/main/plugins.ts). Started for each vault as it opens (openVault below); Settings › Plugins lists them.
+  // (src/main/plugins.ts). Started for each vault as it opens (openVault below); Settings › Packs lists them.
   const plugins = new PluginManager({
     dataDir: host.dataDir,
     vaultRoot: () => vault?.root ?? null,
@@ -1101,7 +1105,7 @@ null. */
   function aiStatus(choice: ModelChoice | null): { ready: boolean; note: string | null; modelName: string | null } {
     const view = models.view();
     const picked = models.effectiveChoice(choice);
-    if (!picked) return { ready: false, note: view.connections.length ? 'Choose a model for your AI connection in Settings › AI.' : NO_CONNECTION, modelName: null };
+    if (!picked) return { ready: false, note: models.problem?.(choice)?.words ?? NO_CONNECTION, modelName: null };
     const conn = view.connections.find((c) => c.id === picked.provider);
     // Ironleaf AI's models carry its name already ("Ironleaf AI Deep"), so it isn't said twice.
     const name = conn ? (conn.kind === 'ironleaf' ? (conn.models.find((m) => m.id === picked.model)?.name ?? conn.name) : `${conn.models.find((m) => m.id === picked.model)?.name ?? picked.model} (${conn.name})`) : picked.model;
@@ -1113,7 +1117,10 @@ null. */
 
   function modelsView(): ModelsView {
     const view = models.view();
-    return { ...view, choice: settings.raw.model, effective: models.effectiveChoice(settings.raw.model) };
+    const choice = settings.raw.model;
+    const effective = models.effectiveChoice(choice);
+    const gone = choice && !effective ? models.problem?.(choice)?.words : undefined;
+    return { ...view, choice, effective, ...(gone ? { choiceGone: gone } : {}) };
   }
 
   function requireVault(): Vault {
@@ -1233,6 +1240,7 @@ null. */
   }
 
   function notifyChanged(paths: string[], moves: [string, string][] = []): void {
+    vault?.changed();
     // Every changed note is embedded again when its words moved (private and left-out notes are refused inside).
     meaningBuilder?.notesChanged(paths);
     if (importHold === 0 && (paths.length || moves.length)) {
@@ -1261,6 +1269,7 @@ null. */
 
   /** The file list changed (a file or folder added, moved or removed): the renderer reads it again. */
   function filesChanged(): void {
+    vault?.changed();
     clearTimeout(filesTimer);
     filesTimer = setTimeout(() => send('files:changed', null), 150);
   }
@@ -1556,8 +1565,9 @@ null. */
     if (!inPlace) void next.sweepTemps().catch(() => {});
     void backup?.opened(next.root);
     void syncService?.opened(next);
-    suggestions.reset();
+    await suggestions.opened(next.root);
     await changeSets.use(next.root);
+    await ai.openedVault(next.root);
     omniIndex = new OmniIndex({
       dbPath: path.join(host.dataDir, 'omni', `${libraryKey(next.root)}.sqlite`),
       log: (m) => host.log?.(m),
@@ -1671,13 +1681,19 @@ null. */
     return opened;
   }
 
-  /** Ironleaf's library: the folder it keeps its notes in (Settings › Files in Ironleaf), else the default. */
+  /** Ironleaf's library: the folder it keeps its notes in (Settings › Notes and files), else the default. */
   function libraryPath(): string {
     return settings.raw.library || host.defaultLibrary;
   }
 
+  /** The start, the window and whatever else needs the notes may all ask at once: they are opened once, and all wait for
+   *  that. Opened again, a big folder's notes left the page they were already on. */
+  let startOpening: Promise<void> | null = null;
+  function openAtStart(): Promise<void> {
+    return (startOpening ??= openAtStartNow().finally(() => (startOpening = null)));
+  }
   /** Opens the library (made when new, with a first note) at start; another folder the person opened last instead. */
-  async function openAtStart(): Promise<void> {
+  async function openAtStartNow(): Promise<void> {
     const library = libraryPath();
     const last = settings.raw.lastVault;
     if (last && path.resolve(last).toLowerCase() !== path.resolve(library).toLowerCase()) {
@@ -1782,10 +1798,11 @@ null. */
     return opened!;
   }
 
-  /** What Ironleaf remembers about a library (tabs, bookmarks, its templates' record, file recovery) follows it. */
+  /** What Ironleaf remembers about a library (tabs, bookmarks, its templates' record, file recovery, the last good copy of
+   *  its privacy settings) follows it. */
   async function carryLibraryData(from: string, to: string): Promise<void> {
     const real = await fsp.realpath(to).catch(() => to);
-    for (const d of ['libraries', 'recovery']) {
+    for (const d of ['libraries', 'recovery', 'privacy']) {
       const src = path.join(host.dataDir, d, libraryKey(from));
       const dst = path.join(host.dataDir, d, libraryKey(real));
       if (src === dst) continue;
@@ -1851,7 +1868,7 @@ null. */
       const links = done.links ? ` ${done.links === 1 ? 'One shortcut inside it wasn’t copied' : `${done.links} shortcuts inside it weren’t copied`}: they pointed somewhere else.` : '';
       const what = wasLibrary ? 'Your vault' : 'This folder of notes';
       const words = done.trashed
-        ? `${what} is now in ${plan.label}, at ${at}. The old folder is in the Bin, if you ever need it.${links}`
+        ? `${what} is now in ${plan.label}, at ${at}. The old folder is in Recently deleted, if you ever need it.${links}`
         : `${what} is now in ${plan.label}, at ${at}. The old folder is still at ${plan.from}: delete it once you’re happy everything is there.${links}`;
       return { path: at, trashed: done.trashed, words };
     } finally {
@@ -1886,10 +1903,10 @@ null. */
       );
       if (trashed) await settings.forgetVault(old);
     }
-    return { path: opened.path, trashed, words: trashed ? 'Your vault is open. The new, empty one made on this PC is in the Bin.' : 'Your vault is open.' };
+    return { path: opened.path, trashed, words: trashed ? 'Your vault is open. The new, empty one made on this PC is in Recently deleted.' : 'Your vault is open.' };
   }
 
-  /** Settings › Files and links › Open another vault folder…: a vault somewhere unusual becomes the library. A folder
+  /** Settings › Notes and files › Open another vault folder…: a vault somewhere unusual becomes the library. A folder
    *  chosen that holds an Ironleaf vault one level down (OneDrive, chosen for OneDrive\Ironleaf) opens that. A
    *  foreign folder is asked about first (one honest line), or opened for a look with nothing added (5 Nov 2026,
    *  u3 moving-in). */
@@ -1960,7 +1977,7 @@ null. */
     log: (m) => host.log?.(m),
   });
 
-  // This PC's sync state for the open vault, and its fixes (Settings › Files and links, Today; src/main/vault-sync.ts).
+  // This PC's sync state for the open vault, and its fixes (Settings › Notes and files, Today; src/main/vault-sync.ts).
   const syncStub = !app.isPackaged ? process.env.NV_SYNC_STUB : undefined;
   const vaultSync = createVaultSync({
     root: () => vault?.root ?? null,
@@ -1993,18 +2010,10 @@ null. */
    *  brought the person's from another PC): what follows from them, and the window told. */
   function settingsArrived(): void {
     index.setExcluded(settings.raw.prefs.excluded);
-    index.setQuiet(settings.raw.prefs.quietFolders ?? []);
+    index.setQuiet(settings.raw.prefs.quietFolders ?? [], settings.raw.prefs.templatesFolder || 'Templates');
     quickCapture.applyKey();
     syncFileIndex();
-    try { host.appearance?.set(sharedLook()); } catch { /* The former host app keeps its own until next time */ }
     send('settings:changed', { ...settings.view(), host: host.kind, library: libraryPath() });
-  }
-
-  /** The look both apps share, as Vault's settings hold it now (one product step 4): the palette and accent, light or
-   *  dark, the interface size and density. One shared row in Settings writes both stores through this. */
-  function sharedLook(): { palette: string; accent: string; theme: string; zoom: number; density: string } {
-    const p = settings.raw.prefs;
-    return { palette: p.palette, accent: p.accent, theme: p.theme, zoom: p.zoom, density: p.density };
   }
 
   /** Settings written, from the window or from the former host app's Settings through the host (one product step 4): the store
@@ -2012,13 +2021,8 @@ null. */
    *  Both doors run this one path, so the window and the one Settings write the same settings the same way. */
   async function updateSettings(patch: SettingsPatch) {
     const next = await settings.update(patch ?? {});
-    // The shared look goes back to the former host app, which changes with it.
-    const look = patch?.prefs as { palette?: unknown; accent?: unknown; theme?: unknown; zoom?: unknown; density?: unknown } | undefined;
-    if (look && ('palette' in look || 'accent' in look || 'theme' in look || 'zoom' in look || 'density' in look)) {
-      try { host.appearance?.set(sharedLook()); } catch { /* The former host app keeps its own until next time */ }
-    }
     index.setExcluded(settings.raw.prefs.excluded);
-    index.setQuiet(settings.raw.prefs.quietFolders ?? []);
+    index.setQuiet(settings.raw.prefs.quietFolders ?? [], settings.raw.prefs.templatesFolder || 'Templates');
     quickCapture.applyKey();
     privateNotes.refreshRemembered();
     lifeModules.switched();
@@ -2070,7 +2074,7 @@ null. */
     if (made.length) filesChanged();
     return made;
   }
-  /** Today's note's template: the one in Settings › Daily notes, else the ready-made Daily note when it is there. */
+  /** Today's note's template: the one in Settings › Today and calendars, else the ready-made Daily note when it is there. */
   function dailyTemplatePath(): string | null {
     const own = settings.raw.dailyTemplate?.trim();
     if (own) {
@@ -2126,7 +2130,7 @@ null. */
     await requireCreate();
     const v = requireVault();
     const root = templatesRoot();
-    if (!root) throw new Error('Choose a templates folder first (Settings › General).');
+    if (!root) throw new Error('Choose a templates folder first (Settings › Notes and files).');
     const source = cleanNotePath(note);
     const text = await v.read(source);
     const isProject = isProjectProps(index.get(source)?.props);
@@ -2143,7 +2147,7 @@ null. */
     await requireCreate();
     const v = requireVault();
     const root = templatesRoot();
-    if (!root) throw new Error('Choose a templates folder first (Settings › General).');
+    if (!root) throw new Error('Choose a templates folder first (Settings › Notes and files).');
     const g: TemplateGroup = group === 'projects' || group === 'reports' || group === 'docs' ? group : 'notes';
     const dir = `${root}/${GROUPS.find((x) => x.id === g)!.folder}`;
     const rel = await uniqueRel(v, dir, cleanFileName(name, 'New template'), '.md');
@@ -2424,11 +2428,7 @@ null. */
     editProject: (rel, edit, by, said) => editProject(rel, edit, undefined, by, said),
     projects: () => projects.list().map((c) => ({ path: c.path, name: c.name })),
     records: (ix) => (ix ?? index).records({ templatesFolder: settings.raw.prefs.templatesFolder || 'Templates' }),
-    askJson: async (system, user) => {
-      const status = aiStatus(settings.raw.model);
-      if (!status.ready) return { reply: null, error: status.note ?? 'No model is set up yet.' };
-      return ai.askJson(system, user, 240_000, 6000);
-    },
+    jobs,
     requireCreate,
     log: (m) => host.log?.(m),
   };
@@ -2451,41 +2451,25 @@ null. */
   // (src/main/edition-print.ts): to a PDF kept with the edition, or to the publication's printer. Its schedule's check
   // runs only while it is switched on.
   const editionPrinter = createEditionPrinter({ dir: path.join(host.dataDir, 'publications'), log: (m) => host.log?.(m) });
-  /** The app's own type, beside its page (built) or in its source (run from the source). */
-  const editionFontDirs = [path.join(path.dirname(host.renderer.file), 'assets'), path.join(app.getAppPath(), 'src', 'renderer', 'src', 'assets', 'fonts')];
+  /** A folder of resources, beside the app: unpacked, in its archive, or in its source. */
+  const resourceDirs = (name: string): string[] => {
+    const base = app.getAppPath();
+    return [path.join(base.replace(/app\.asar$/, 'app.asar.unpacked'), 'resources', name), path.join(base, 'resources', name), path.join(process.resourcesPath ?? '', name)];
+  };
   // Framed pages (the site's preview, an edition's pages) come from their own address, never file: (src/main/frame-files.ts):
   // their staged folders whole, and pictures, fonts and stylesheets from the vault and the app's type.
   if (!protocol.isProtocolHandled(FRAME_SCHEME)) {
-    protocol.handle(FRAME_SCHEME, (req) => frameResponse(req.url, { whole: [stageDirOf(path.join(host.dataDir, 'publications')), sitePreviewRoot()], media: [...(vault?.root ? [vault.root] : []), ...editionFontDirs], platform: process.platform, realpath: (p) => fsp.realpath(p) }));
+    protocol.handle(FRAME_SCHEME, (req) => frameResponse(req.url, { whole: [stageDirOf(path.join(host.dataDir, 'publications')), sitePreviewRoot()], media: [...(vault?.root ? [vault.root] : []), ...resourceDirs('design-fonts')], platform: process.platform, realpath: (p) => fsp.realpath(p) }));
   }
   // A note's branded document (5 Nov 2026, src/shared/brand-document.ts): laid out and printed the same way, in a
   // window nobody sees (src/main/brand-print.ts). Export to PDF, Save as PDF and Email it all print through here.
   const brandPrinter = createBrandPrinter({ dir: path.join(host.dataDir, 'brand-print'), log: (m) => host.log?.(m) });
-  /** The app's own type for an edition's pages (the window's Source Serif and Inter), found beside its page. */
-  let editionFontsFound: { serif?: string; sans?: string; sansItalic?: string } | null = null;
-  const editionFonts = async () => {
-    if (editionFontsFound) return editionFontsFound;
-    const found: { serif?: string; sans?: string; sansItalic?: string } = {};
-    for (const dir of editionFontDirs) {
-      for (const f of await fsp.readdir(dir).catch(() => [] as string[])) {
-        const url = pathToFileURL(path.join(dir, f)).href;
-        if (/^source-serif-4-latin.*\.woff2$/i.test(f)) found.serif ??= url;
-        else if (/^inter-latin-italic.*\.woff2$/i.test(f)) found.sansItalic ??= url;
-        else if (/^inter-latin(?!-italic).*\.woff2$/i.test(f)) found.sans ??= url;
-      }
-      if (found.serif) break;
-    }
-    return (editionFontsFound = found);
-  };
-  /** The design typefaces (12 Dec 2026): Geist and Source Serif 4, shipped for designed documents only in
-   *  resources/design-fonts (the app's own window keeps to Geist). Found beside the app, unpacked or in its archive. */
+  /** The type designed documents, editions and branded pages are set in: Geist and Source Serif 4 (resources/design-fonts). */
   let designFontsFound: DesignFonts | null = null;
   const designFonts = async (): Promise<DesignFonts> => {
     if (designFontsFound) return designFontsFound;
     const found: DesignFonts = {};
-    const base = app.getAppPath();
-    const dirs = [path.join(base.replace(/app\.asar$/, 'app.asar.unpacked'), 'resources', 'design-fonts'), path.join(base, 'resources', 'design-fonts'), path.join(process.resourcesPath ?? '', 'design-fonts')];
-    for (const dir of dirs) {
+    for (const dir of resourceDirs('design-fonts')) {
       for (const f of await fsp.readdir(dir).catch(() => [] as string[])) {
         const url = pathToFileURL(path.join(dir, f)).href;
         if (/^source-serif-4-latin.*\.woff2$/i.test(f)) found.serif ??= url;
@@ -2499,12 +2483,22 @@ null. */
   // The Design studio (22 Nov 2026, src/main/design-studio.ts): a note designed into a finished PDF by the person's own
   // AI on the chat's model, printed and checked in the same sealed window the branded document prints in.
   const designStudio = new DesignStudio({
-    ask: (system, messages, o) => ai.askTurns(system, messages, o),
+    turns: jobs.turns,
     seesPictures: () => ai.designSeesPictures(),
     printer: brandPrinter,
     fonts: designFonts,
     log: (m) => host.log?.(m),
   });
+  /** The vault paths of the pictures a document's blocks show ('' for one that isn't in the vault). */
+  const picturesIn = (blocks: string[]): string[] => [
+    ...new Set(
+      blocks.flatMap((b) => [...b.matchAll(/\ssrc="(file:[^"]*)"/gi)].map((m) => {
+        const abs = fileUrlPath(m[1].replace(/&amp;/g, '&'), process.platform);
+        const rel = abs && vault ? path.relative(vault.root, abs).split(path.sep).join('/') : '';
+        return /^\.\.(\/|$)/.test(rel) || path.isAbsolute(rel) ? '' : rel;
+      })),
+    ),
+  ];
   const designControllers = new Map<string, AbortController>();
   const publicationsDeps: PublicationsDeps = {
     root: () => vault?.root ?? null,
@@ -2516,7 +2510,7 @@ null. */
     trash: async (rel) => {
       await trashRel(rel);
     },
-    files: async () => (vault ? (await vault.listAll()).files.map((f) => ({ path: f.rel, size: f.size })) : []),
+    files: async () => (vault ? (await vault.listAll(true)).files.map((f) => ({ path: f.rel, size: f.size })) : []),
     placeFile: async (o) => {
       const r = await vaultFiles.place({ record: o.record, src: o.src, name: o.name, move: true, source: { by: o.by, how: 'added', at: new Date().toISOString() }, same: 'version', what: o.what, describe: 'later' });
       await refreshFiles(requireVault());
@@ -2543,7 +2537,7 @@ null. */
       return r.filePath;
     },
     printer: editionPrinter,
-    appFonts: editionFonts,
+    appFonts: designFonts,
     readPdfText: async (abs) => {
       const buf = await fsp.readFile(abs);
       return pdfReader.read(new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)), 80, 600_000);
@@ -2784,42 +2778,22 @@ reminders. */
       return null;
     }
   };
-  // What the assistant knows about the person (5 Nov 2026, v8-vault-assistant: stated facts and preferences, recalled
-  // into every answer): kept in Ironleaf's own data, never the notes, like the assistant's jobs above.
-  let assistantMemory: AssistantMemory = { facts: [] };
-  const memoryFile = path.join(host.dataDir, 'assistant-memory.json');
-  try {
-    const kept = JSON.parse(readFileSync(memoryFile, 'utf8')) as unknown;
-    const facts = (kept as { facts?: unknown }).facts;
-    if (Array.isArray(facts)) assistantMemory = { facts: facts.filter((f): f is { fact: string; updated: string } => !!f && typeof (f as { fact?: unknown }).fact === 'string' && typeof (f as { updated?: unknown }).updated === 'string').map((f) => ({ fact: f.fact, updated: f.updated })) };
-  } catch {
-    // None kept yet.
-  }
-  const keepMemory = () => {
-    try {
-      writeFileSync(memoryFile, JSON.stringify(assistantMemory));
-    } catch {
-      // Kept while Ironleaf runs; recalled less after a restart.
-    }
-  };
-  const memoryDay = () => formatDate('YYYY-MM-DD');
+  // What the assistant remembers about the person (src/main/assistant-memory.ts), recalled into every answer: kept in
+  // Ironleaf's own data, never the notes. Settings lists it, and each answer that changed it can take that back.
+  const assistantMemory = new AssistantMemory(host.dataDir, { today: () => formatDate('YYYY-MM-DD'), log: (m) => host.log?.(m) });
+  handle('memory:view', (): MemoryView => assistantMemory.view());
+  handle('memory:forget', (fact: unknown) => {
+    if (typeof fact !== 'string') throw new Error('Forget what?');
+    const r = assistantMemory.drop(fact);
+    return { words: r.words, change: r.change ?? null, view: assistantMemory.view() };
+  });
+  handle('memory:undo', (id: unknown) => {
+    if (typeof id !== 'string') throw new Error('Undo which change?');
+    return { ...assistantMemory.undo(id), view: assistantMemory.view() };
+  });
   ai.agentHost = {
     index,
-    memory: {
-      facts: () => assistantMemory.facts.map((f) => ({ ...f })),
-      remember: (fact: string) => {
-        const r = rememberFact(assistantMemory, fact, memoryDay());
-        assistantMemory = r.mem;
-        if (r.kept) keepMemory();
-        return { kept: r.kept, words: r.words };
-      },
-      forget: (topic: string) => {
-        const r = forgetFact(assistantMemory, topic);
-        assistantMemory = r.mem;
-        if (r.forgot.length) keepMemory();
-        return { forgot: r.forgot, words: r.words };
-      },
-    },
+    memory: assistantMemory,
     embed: embedForWrites,
     // Work handed to the former host app by the assistant, started at once as the person's own request (19 Oct 2026:
     // asked for a brand template, the assistant said it could not make PDFs instead of handing the work over).
@@ -2923,7 +2897,10 @@ reminders. */
       else if (meeting) lines.push(`Next meeting today: ${meeting.title.slice(0, 80)} at ${meeting.time}.`);
       return lines.join('\n').slice(0, 1400);
     },
-    ...(host.readDocument ? { readDocument: (file: string) => host.readDocument!(file) } : {}),
+    // A Word, Excel, PowerPoint or PDF file in a folder they let the assistant into, read as an attached one is.
+    readDocument: (file: string) => documentWords(file, { pdf: pdfReader, ...(host.readDocument ? { bridge: (abs: string) => host.readDocument!(abs) } : {}) }),
+    // A web page they typed the address of, with no search service needed.
+    givenPage: (url: unknown, said: readonly string[]) => readGivenPage(url, said),
     // The web, inside the former host app (8.0 V6): its own search, and a page read here as words
     // (src/main/web-read.ts).
     ...(host.webSearch ? { web: { search: async (query: string) => cleanHits(await host.webSearch!(query, 8)), read: (url: string) => readPage(url) } } : {}),
@@ -2962,14 +2939,14 @@ reminders. */
     ensureTemplates: async () => {
       await ensureTemplates();
     },
-    // The vault's note types (src/shared/note-types.ts), so a note the assistant makes gets the right type and folder.
+    // The library's note types (src/shared/note-types.ts), so a note the assistant makes gets the right type and folder.
     // The top folders come from the notes already in the index, not a walk of the disk on every message.
-    noteTypes: async () => {
+    types: async () => {
       const v = requireVault();
       const top = [...new Set(index.allMeta().map((m) => m.path.split('/')).filter((p) => p.length > 1).map((p) => p[0]))];
-      return typesWords(v.root, { topFolders: top, templatesFolder: settings.raw.prefs.templatesFolder, docsFolder: DOCS_FOLDER });
+      return resolveTypes(readTypes(await readTypesFile(v.root)).config, { topFolders: top, templatesFolder: settings.raw.prefs.templatesFolder, docsFolder: DOCS_FOLDER });
     },
-    // Ask before the assistant changes a note (Settings › Models): its edits wait in the note for the person.
+    // Ask before the assistant changes a note (Settings › AI): its edits wait in the note for the person.
     suggest: {
       on: () => askBeforeChangesUnderPolicy(settings.raw.prefs.askBeforeChanges),
       always: () => askBeforeChangesUnderPolicy(false),
@@ -3000,7 +2977,15 @@ reminders. */
   };
 
   // The side chat reads only the levels the person allows it (Settings › Privacy and secrets; src/main/agent-gate.ts).
-  ai.gate = () => (vault ? makeGate(sensitivity, 'side-chat', 'The side chat') : null);
+  // A question that doesn't say which model it is for is taken as one for a cloud service, the narrowest answer.
+  /** Why the sound of a note isn't sent to be written down (null: it may be): the person keeps the note to this computer,
+   *  and speech is written down somewhere else. */
+  const speechStays = (rel: string): string | null => {
+    const kept = vault ? sensitivity.keptHere(rel) : null;
+    if (!kept || models.speechTo?.() === 'here') return null;
+    return `${kept.by === 'level' ? `${kept.name} notes are` : `Everything in ${kept.name} is`} kept to this computer (Settings › Privacy and secrets), so the sound isn’t sent to ${models.transcribeStatus?.().provider ?? 'a speech service'}.`;
+  };
+  ai.gate = (to?: Destination) => (vault ? makeGate(sensitivity, 'side-chat', 'The side chat', to ?? 'cloud') : null);
   // One answer's proposed edits wait as one change set (10.0, v2changes): offered here so the chat card and the review
   // panel read the same waiting set, even after a restart. Null while no vault is open: the chat keeps its own cards.
   ai.proposeSet = async (askWords, proposals) => {
@@ -3168,12 +3153,12 @@ reminders. */
     const mismatchedNote = (step.notes ?? []).find((n) => index.content(n.path) !== (redo ? n.before : n.after));
     if (mismatchedNote) {
       projectHistory.forget(file);
-      throw new Error('The project was changed as a note since, so that can’t be undone here. Its earlier versions are in File recovery.');
+      throw new Error('The project was changed as a note since, so that can’t be undone here. What it was before is in Earlier versions.');
     }
     const current = index.content(file);
     if (current !== (redo ? step.before : step.after)) {
       projectHistory.forget(file);
-      throw new Error('The project was changed as a note since, so that can’t be undone here. Its earlier versions are in File recovery.');
+      throw new Error('The project was changed as a note since, so that can’t be undone here. What it was before is in Earlier versions.');
     }
     const moves: [string, string][] = [];
     let target = file;
@@ -3216,11 +3201,7 @@ reminders. */
     save: async (value) => {
       if (vault) await state.save(vault.root, 'reviews', value);
     },
-    askJson: async (system, user) => {
-      const status = aiStatus(settings.raw.model);
-      if (!status.ready) return { reply: null, error: status.note ?? 'No model is set up yet.' };
-      return ai.askJson(system, user);
-    },
+    job: jobs.job,
     undoProject: (rel) => projectStep(rel, false),
     templatesFolder: () => settings.raw.prefs.templatesFolder ?? 'Templates',
   });
@@ -3766,7 +3747,7 @@ reminders. */
         if (listsMoved || singlesMoved) {
           await settings.update({ prefs: { quietFolders, excluded, templatesFolder, attachmentsFolder, assetsFolder, newNoteFolder }, ...(dailyFolder !== (settings.raw.dailyFolder ?? 'Daily') ? { dailyFolder } : {}) });
           index.setExcluded(settings.raw.prefs.excluded);
-          index.setQuiet(settings.raw.prefs.quietFolders ?? []);
+          index.setQuiet(settings.raw.prefs.quietFolders ?? [], settings.raw.prefs.templatesFolder || 'Templates');
           send('settings:changed', { ...settings.view(), host: host.kind, library: libraryPath() });
         }
       } catch (err) {
@@ -3776,10 +3757,13 @@ reminders. */
     // Sensitivity rules on the folder, or on folders inside it, follow it too: otherwise its notes would drop to Open.
     if (folder) {
       try {
-        if (foldersMoved(sensitivity.store().folders, src, dest, movedFolder)) {
+        const now = sensitivity.store();
+        if (foldersMoved(now.folders, src, dest, movedFolder) || placesMoved(now.hereOnly?.folders ?? [], src, dest, movedFolder)) {
           await sensitivity.update((st) => {
             const next = foldersMoved(st.folders, src, dest, movedFolder);
             if (next) st.folders = next;
+            const kept = st.hereOnly && placesMoved(st.hereOnly.folders, src, dest, movedFolder);
+            if (kept) st.hereOnly!.folders = kept;
           });
         }
       } catch (err) {
@@ -3813,7 +3797,7 @@ reminders. */
     return { links, notes: notes.size };
   }
 
-  /** Where pasted and dropped files go for this note (Settings › Files and links). */
+  /** Where pasted and dropped files go for this note (Settings › Notes and files). */
   function attachmentsFolder(note: string): string {
     // Beside the note, in its Files folder (src/shared/file-records.ts), unless the person chose one folder for everything.
     if (note && settings.raw.prefs.filesWithRecord !== false && /\.(md|canvas)$/i.test(note)) return vaultFiles.folderFor(note);
@@ -3822,7 +3806,7 @@ reminders. */
     return setting;
   }
 
-  /** Today's note's place in the notes (Settings › Daily notes); another day's, for Today's week strip. */
+  /** Today's note's place in the notes (Settings › Today and calendars); another day's, for Today's week strip. */
   function dailyPath(day = new Date()): string {
     const { dailyFolder, dailyFormat } = settings.raw;
     const date = formatDate(dailyFormat, day);
@@ -3893,7 +3877,7 @@ reminders. */
   }
 
   /**
-   * A new link to a note or file written into the note at `source` (Settings › Files and links): the shortest name that
+   * A new link to a note or file written into the note at `source` (Settings › Notes and files): the shortest name that
    * finds it, the path from the note, or the path from the top; as a [[wikilink]] or a Markdown link.
    */
   function newLink(rel: string, source: string, alias?: string): string {
@@ -4026,11 +4010,12 @@ reminders. */
       const dictate: DictationDeps = {
         ...(models.transcribe ? { transcribe: (audio, mime, opts) => models.transcribe!(audio, mime, opts?.words, { signal: opts?.signal, purpose: 'dictation' }) } : {}),
         ...(models.transcribeStatus ? { transcribeStatus: async () => models.transcribeStatus!() } : {}),
-        tidy: (system, user) => ai.askText(system, user, 45_000, 2000),
+        tidy: tidyDictation,
+        keptHere: speechStays,
         requireCreate,
       };
       const heard = dictationHandlers(dictate);
-      handle('dictation:status', () => heard.status());
+      handle('dictation:status', (note: unknown) => heard.status(note));
       handle('dictation:hear', (audio: unknown, mime: unknown, words?: unknown) => heard.hear(audio, mime, words));
       handle('dictation:chunk', (request: unknown) => heard.chunk(request));
       handle('dictation:tidy', (text: unknown, mode: unknown) => heard.tidy(text, mode));
@@ -4087,7 +4072,7 @@ reminders. */
     handle('note:open', (rel: string) => requireVault().readForEdit(rel));
     // The window's own saves: the person's typing, a suggested change they kept (the assistant's, by their say), or an
     // earlier version brought back (src/renderer/src/state/docs.ts). Guarded (F1): the answer says landed, conflict
-    // (both kept, the editor says so), or gone — and refused words are kept in File recovery too, so even a crash
+    // (both kept, the editor says so), or gone — and refused words are kept in Earlier versions too, so even a crash
     // after a conflict loses nothing.
     handle('note:write', async (rel: string, content: string, by: unknown, base: unknown, opts: unknown): Promise<CheckedWrite> => {
       await requireCreate();
@@ -4138,6 +4123,8 @@ reminders. */
       const p = rel === null ? await uniqueUntitled() : cleanNotePath(rel);
       await v.create(p, typeof content === 'string' ? content : '');
       await indexFile(v, p);
+      // A skill the person starts in Ironleaf is known as theirs. It is still off until they switch it on.
+      if (isSkillFile(p) && (opts as { imported?: unknown } | undefined)?.imported !== true) await skillLibrary.cameFrom(p, { by: 'you' }, index.content(p) ?? '').catch((e) => host.log?.(`Skills: ${String(e)}`));
       // A note an import made (state/imports.ts) comes in as it was: no back-links written into other notes for it.
       if ((opts as { imported?: unknown } | undefined)?.imported !== true) await relationSyncForCreates(v, [p], 'you');
       notifyChanged([p]);
@@ -4149,7 +4136,7 @@ reminders. */
     handle('file:resolve', (target: unknown, from: unknown) => (typeof target === 'string' ? index.resolveAny(target, typeof from === 'string' ? from : undefined) : null));
 
     // Files and folders: the file list, notes and canvases as text, new ones with free names, moves with links kept.
-    handle('files:list', () => requireVault().listAll());
+    handle('files:list', () => requireVault().listAll(true));
     handle('file:office-preview', async (file: unknown, project: unknown) => {
       if (typeof file !== 'string' || !canPreviewOffice(file)) throw new Error('Select a Word document, presentation or workbook.');
       const folder = project == null ? requireVault().root : pcFolderOf(project);
@@ -4188,7 +4175,7 @@ reminders. */
       // (either kind of view file: Ironleaf's own, or the open .base kind).
       // A drawing (src/shared/drawing.ts; 21 Oct 2026, gap G23) too, kept as a .nvdraw file.
       const extension = ext === '.canvas' ? '.canvas' : ext === '.view.json' ? '.view.json' : ext === '.base' ? '.base' : ext === '.nvdraw' ? '.nvdraw' : '.md';
-      const name = cleanFileName(base, extension === '.canvas' ? 'Untitled canvas' : extension === '.view.json' || extension === '.base' ? 'Untitled view' : extension === '.nvdraw' ? 'Untitled canvas' : 'Untitled');
+      const name = cleanFileName(base, extension === '.canvas' ? 'Untitled canvas' : extension === '.view.json' || extension === '.base' ? 'Untitled view' : extension === '.nvdraw' ? 'Untitled drawing' : 'Untitled');
       const rel = await uniqueRel(v, dir, name, extension);
       await v.createText(rel, typeof content === 'string' ? content : extension === '.canvas' ? '{"nodes":[],"edges":[]}' : extension === '.nvdraw' ? newDrawingText() : extension === '.view.json' ? '{\n\t"version": 1,\n\t"source": { "kind": "all" },\n\t"layout": "table"\n}\n' : '');
       await indexFile(v, rel);
@@ -4397,7 +4384,7 @@ reminders. */
     });
 
     handle('recovery:list', () => recovery.list());
-    // Earlier versions show a note's Git backup history beside File recovery's copies, newest first (21 Oct 2026, G28).
+    // Earlier versions show a note's Git backup history beside its kept copies, newest first (21 Oct 2026, G28).
     handle('recovery:versions', async (rel: unknown) => {
       const note = cleanRel(rel);
       const [own, fromGit] = await Promise.all([recovery.versions(note), backup ? backup.versions(note) : []]);
@@ -4406,7 +4393,7 @@ reminders. */
     handle('recovery:read', (rel: unknown, id: unknown) =>
       typeof id === 'string' && id.startsWith('git:') && backup ? backup.read(id) : recovery.read(cleanRel(rel), typeof id === 'string' ? id : ''),
     );
-    // What changed in a project lately, from its earlier versions (File recovery's copies): each change in words, with
+    // What changed in a project lately, from its earlier versions (Earlier versions' copies): each change in words, with
     // who made it, newest first (the project hub's Recent activity; src/shared/project-hub.ts projectChanges).
     handle('project:changes', async (rel: unknown): Promise<ProjectChange[]> => {
       const note = cleanRel(rel);
@@ -4463,21 +4450,20 @@ reminders. */
     });
     // The Design studio (22 Nov 2026): the window hands over the note's cleaned content (brandContent, the branded
     // document's own reading) with its kit; the AI designs it here, on the chat's model, as the side chat would read it.
-    const designInput = (raw: unknown): DesignStartIn => {
+    const designInput = (raw: unknown): DesignStart => {
       const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
       const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
       const strs = (v: unknown, n: number, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, n).map((x) => x.slice(0, max)) : []);
       const c = (o.content && typeof o.content === 'object' ? o.content : {}) as Record<string, unknown>;
       const path = str(o.path, 2000);
       if (!path || !index.get(path)) throw new Error('Open a note to design it.');
-      const g = ai.gate?.();
-      if (g && !g.sees(path)) throw new Error('This note’s level isn’t one the assistant may read (Settings › Privacy and secrets), so it can’t be designed by AI.');
       const blocks = strs(c.blocks, 600, 400_000);
       if (blocks.reduce((n, b) => n + b.length, 0) > 4_000_000) throw new Error('This note is too long to design in one go.');
       const logo = (v: unknown) => (typeof v === 'string' && v.startsWith('file:') && fileUrlPath(v, process.platform) !== null ? v : undefined);
       const logos = (o.logos && typeof o.logos === 'object' ? o.logos : {}) as Record<string, unknown>;
       return {
         path,
+        pictures: picturesIn(blocks),
         kind: designKindInfo(o.kind).id,
         reference: designReference(o.reference)?.id,
         layout: o.layout === 'custom' ? 'custom' : 'template',
@@ -4699,14 +4685,8 @@ reminders. */
       showInFolder: (abs) => shell.showItemInFolder(abs),
     });
     const lifeDeps: LifeDeps = {
-      // The organiser reads what the vault can't place (src/main/life.ts readUnsure): the connected model, and only notes
-      // the side chat may read.
-      askJson: async (system, user) => {
-        const status = aiStatus(settings.raw.model);
-        if (!status.ready) return { reply: null, error: status.note ?? 'No model is set up yet.' };
-        return ai.askJson(system, user, 120_000, 5000);
-      },
-      assistantMay: (rel) => sensitivity.decide('side-chat', rel, 'The side chat').ok,
+      // The organiser reads what the vault can't place (src/main/life.ts readUnsure).
+      job: jobs.job,
       syncAfterWrite: async (rel, before, after) => {
         await relationSyncForWrite(requireVault(), rel, before, after, 'you');
       },
@@ -4724,7 +4704,7 @@ reminders. */
     registerWorkModules([workModules, lifeRecords, personal], handle);
     // Publications (Wave 6 part a): publications, editions, pieces, puzzles, the studio's pages, the PDF and delivery.
     registerPublications(publications, handle);
-    handle('index:search', (query: unknown) => (typeof query === 'string' ? index.searchAsync(query.slice(0, 1000)) : []));
+    handle('index:search', (query: unknown, now: unknown) => (typeof query !== 'string' ? [] : now === true ? index.search(query.slice(0, 1000)) : index.searchAsync(query.slice(0, 1000))));
     handle('index:query', (query: unknown) => (typeof query === 'string' ? index.query(query.slice(0, 1000)) : []));
     handle('index:outgoing', (rel: string) => index.outgoing(rel));
     handle('index:tags', () => index.tags());
@@ -4857,7 +4837,7 @@ reminders. */
 
     vaultHome.register(handle);
     // Export everything (31 Oct 2026: portable export to prove no lock-in): one zip saved where chosen, in
-    // Settings › Backups and sync, the palette and a project's menu. Downloads first, as asked.
+    // Settings › Backup and sync, the palette and a project's menu. Downloads first, as asked.
     registerPortableExport({
       handle,
       send,
@@ -4917,8 +4897,14 @@ reminders. */
         }
       },
       sensitivity: () => sensitivity.store(),
-      accent: () => settings.raw.prefs.accent,
       showProperties: () => settings.raw.prefs.propertiesShow !== 'hidden',
+      fonts: async () => {
+        for (const dir of resourceDirs('site-fonts')) {
+          const read = await Promise.all(SITE_FONT_FILES.map(async (file) => ({ file, data: new Uint8Array(await fsp.readFile(path.join(dir, file))) }))).catch(() => null);
+          if (read) return read;
+        }
+        return [];
+      },
       pickFolder: async () => {
         // A development build's checks answer the folder window with this (tools/shots-w122publish.mjs).
         const stub = !app.isPackaged ? process.env.NV_SITE_PATH : undefined;
@@ -4980,9 +4966,8 @@ reminders. */
     });
     handle('models:remove-connection', async (id: unknown) => {
       if (!models.removeConnection) throw new Error('That connection couldn’t be removed.');
-      const gone = connectionId(id);
-      await models.removeConnection(gone);
-      if (settings.raw.model?.provider === gone) await settings.update({ model: null });
+      // The choice of a model that goes with it is kept: the next question says it is gone, and goes to no one else.
+      await models.removeConnection(connectionId(id));
       return modelsView();
     });
     handle('models:set-key', async (id: unknown, key: unknown) => {
@@ -4993,6 +4978,11 @@ reminders. */
     handle('models:list-remote', async (id: unknown) => {
       if (!models.listRemote) throw new Error('The models couldn’t be listed.');
       return models.listRemote(connectionId(id));
+    });
+    handle('models:set-small', async (id: unknown, model: unknown) => {
+      if (!models.setSmall) throw new Error('That couldn’t be changed.');
+      await models.setSmall(connectionId(id), typeof model === 'string' || model === false ? model : null);
+      return modelsView();
     });
     handle('models:set-transcription', async (choice: unknown) => {
       if (!models.setTranscription) throw new Error('Transcription couldn’t be set.');
@@ -5011,10 +5001,7 @@ reminders. */
       // straight after opening, the project list came back empty and the assistant said a real project didn't exist).
       await openingVault;
       if (typeof requestId !== 'string' || !Array.isArray(history)) throw new Error('Invalid chat request.');
-      const turns: ChatTurn[] = history
-        .filter((t): t is ChatTurn => (t?.role === 'user' || t?.role === 'assistant') && typeof t?.content === 'string')
-        .slice(-20)
-        .map((t) => (t.role === 'user' && t.attachments ? { role: 'user', content: t.content, attachments: cleanAttachments(t.attachments) } : { role: t.role, content: t.content }));
+      const turns = cleanTurns(history);
       const o = (options && typeof options === 'object' ? options : {}) as ChatOptions;
       // The page open beside the chat: a note (indexed), or a canvas, dashboard, view, drawing, picture or PDF, which
       // aren't indexed but are there all the same (so "the canvas" and This page reach them too).
@@ -5030,32 +5017,13 @@ reminders. */
         }
       };
       const clean: ChatOptions = {
+        answerOnly: o.answerOnly === true,
         scope: o.scope === 'note' ? 'note' : 'all',
         note: await openPage(o.note),
         noteText: typeof o.noteText === 'string' ? o.noteText.slice(0, 200_000) : undefined,
         // Folders the person added with the chat's folder button (chosen in Windows' own folder window).
         folders: Array.isArray(o.folders) ? o.folders.filter((f): f is string => typeof f === 'string' && chatFolders.has(f)).slice(0, 10) : undefined,
       };
-      if (o.scope === 'chat') {
-        clean.scope = 'chat';
-        delete clean.note;
-        delete clean.noteText;
-        clean.folders = [];
-        const target = resolveChatAsk(toldFocus, o.chat?.id);
-        if (target && 'withheld' in target) clean.chatWithheld = target.withheld;
-        else if (target && host.chatTranscript) {
-          const transcript = await host.chatTranscript(target.id).catch(() => null);
-          const now = resolveChatAsk(toldFocus, target.id);
-          if (!now || !transcript) clean.chatMissing = true;
-          else if ('withheld' in now) clean.chatWithheld = now.withheld;
-          else if ('private' in transcript) clean.chatWithheld = 'private';
-          else if ('locked' in transcript) clean.chatWithheld = 'locked';
-          else {
-            clean.chat = { id: target.id, title: transcript.title };
-            clean.chatText = transcript.text.slice(-MAX_CHAT_CHARS);
-          }
-        } else clean.chatMissing = true;
-      }
       const controller = new AbortController();
       chatControllers.set(requestId, controller);
       try {
@@ -5079,12 +5047,18 @@ reminders. */
       chatFolders.add(pick.filePaths[0]);
       return pick.filePaths[0];
     });
-    // Projects (docs/PROJECTS-DESIGN.md): the Projects home, a project's page, its folder's files, edits in place.
+    // Projects (docs/PROJECTS.md): the Projects home, a project's page, its folder's files, edits in place.
     handle('projects:list', () => projects.list());
     handle('projects:folder-offers', () => projects.folderOffers());
     handle('project:from-folder', (folder: unknown) => projectFromFolder(folder));
     handle('project:unclaim', (rel: unknown) => projectUnclaim(rel));
-    // A damaged board's bytes, kept in File recovery before the person starts over (5 Nov 2026, u3 moving-in:
+    // A board's stickies sorted by theme (src/main/sticky-themes.ts): the board arranges them itself.
+    handle('canvas:themes', async (rel: unknown, stickies: unknown) => {
+      await requireCreate();
+      const list = (Array.isArray(stickies) ? stickies : []).filter((s): s is Sticky => !!s && typeof (s as Sticky).id === 'string' && typeof (s as Sticky).text === 'string');
+      return stickyThemes(jobs, cleanRel(rel), list);
+    });
+    // A damaged board's bytes, kept in Earlier versions before the person starts over (5 Nov 2026, u3 moving-in:
     // the first save used to destroy them with no copy). Nothing is written into the file.
     handle('canvas:keep-damaged', async (rel: unknown) => {
       const file = cleanRel(rel);
@@ -5289,6 +5263,11 @@ reminders. */
       for (const n of reminders.notices()) if (n.reminder === key) readHostCopies(n);
       return words;
     });
+    handle('reminders:unsnooze', async (key: unknown, until: unknown) => {
+      if (typeof key !== 'string' || typeof until !== 'number') throw new Error('Which reminder?');
+      await requireCreate();
+      return reminders.unsnooze(key, until);
+    });
     handle('reminders:untick', async (key: unknown) => {
       if (typeof key !== 'string') throw new Error('Which reminder?');
       await requireCreate();
@@ -5329,12 +5308,22 @@ reminders. */
     });
     // Today (src/shared/today.ts): what's due, at risk, waiting and changed across every project, today's note and
     // meetings; then the files changed since yesterday in the projects' folders (read from the PC, so it comes after).
-    handle('today:data', () => {
+    const dayNow = () => {
       const { dailyFolder, dailyFormat } = settings.raw;
       const date = formatDate(dailyFormat, new Date());
       const daily = cleanNotePath(dailyFolder ? `${dailyFolder}/${date}` : date);
-      return todayData(index, { path: daily, exists: index.has(daily) }, new Date(), settings.raw.prefs.templatesFolder ?? '');
-    });
+      const data = todayData(index, { path: daily, exists: index.has(daily) }, new Date(), settings.raw.prefs.templatesFolder ?? '');
+      whoAmI = data.me;
+      return data;
+    };
+    handle('today:data', dayNow);
+    // Yours, as Today and Tasks count them: work given to someone else is no news of yours.
+    ownTasks = () => {
+      if (whoAmI === undefined) dayNow();
+      const { tasks: all, known } = tasks.view();
+      const [now, memo] = [new Date(), new Map<string, boolean>()];
+      return all.filter((t) => isOwnText(t.words, whoAmI, now, known, memo));
+    };
     handle('hub:day', (iso: unknown, opened: unknown) => hub.day(String(iso ?? ''), Array.isArray(opened) ? opened.filter((p): p is string => typeof p === 'string').slice(0, 200) : undefined));
     /* wave C */
     // The day's story and On this day (src/main/day-story.ts).
@@ -5368,7 +5357,6 @@ reminders. */
     /* end wave C */
     handle('hub:marks', (from: unknown, to: unknown) => hub.marks(String(from ?? ''), String(to ?? '')));
     handle('hub:due', () => hub.due());
-    handle('hub:due-on', (iso: unknown) => hub.dueOn(String(iso ?? '')));
     handle('hub:tick', async (rel: unknown, line: unknown, text: unknown, done: unknown) => {
       if (typeof text !== 'string' || typeof line !== 'number') throw new Error('Which task?');
       await requireCreate();
@@ -5385,16 +5373,7 @@ reminders. */
         (aiFields ??= new AiFieldsService({
           content: (p) => index.content(p),
           title: (p) => index.get(p)?.title ?? p.split('/').pop()!.replace(/\.md$/i, ''),
-          sees: (p) => ai.gate?.()?.sees(p) ?? true,
-          levelWords: (p) => {
-            const g = ai.gate?.();
-            return g ? aiLevelLabel(g.level(p)) : 'private';
-          },
-          ask: async (system, user, signal) => {
-            const r = await ai.askTurns(system, [{ role: 'user', text: user }], { signal, maxTokens: 300 });
-            return { text: r.text, ...(r.error ? { error: r.error } : r.stopReason === 'aborted' ? { error: 'Stopped.' } : {}) };
-          },
-          ready: () => !!models.effectiveChoice(settings.raw.model),
+          job: jobs.job,
         })),
       () => ({ name: ai.currentModelName(), ready: !!models.effectiveChoice(settings.raw.model) }),
     );
@@ -5494,7 +5473,7 @@ reminders. */
       }
     });
     // Searching inside project files: hits (the search panel, Open a note, the navigator, a project's Files), the
-    // progress line and Settings › Search.
+    // progress line and Settings › Notes and files.
     handle('fileindex:search', (query: unknown, options: unknown) => {
       if (typeof query !== 'string' || !query.trim()) return [];
       const o = (options && typeof options === 'object' ? options : {}) as { project?: unknown; limit?: unknown };
@@ -5757,16 +5736,23 @@ reminders. */
     );
     handle('templates:make', (template: unknown, name: unknown, folder: unknown, project: unknown, answers: unknown) => makeFromTemplate(template, name, folder, project, answers));
     handle('templates:ai', async (template: unknown, info: unknown) => {
-      const { text } = await readTemplate(template);
+      const { rel, text } = await readTemplate(template);
       const asks = templateFields(text).ai;
       if (!asks.length) return { fields: {} };
       const i = (info && typeof info === 'object' ? info : {}) as { title?: unknown; project?: unknown; answers?: unknown; target?: unknown };
       if (typeof i.target === 'string' && isPrivatePath(i.target)) return { fields: {}, error: 'This note is private, so nothing in it goes to the assistant.' };
       const p = typeof i.project === 'string' && isProjectProps(index.get(i.project)?.props) ? projects.view(i.project).project : null;
-      const user = aiFieldsPrompt({ asks, title: String(i.title ?? '').slice(0, 200) || 'Untitled', project: p?.name, projectSummary: p?.summary, answers: cleanAnswers({ prompts: i.answers }).prompts, today: formatDate('dddd D MMMM YYYY') });
-      const { reply, error } = await ai.askJson(AI_FIELDS_SYSTEM, user, 90_000, 1500);
+      const { reply, error, left } = await jobs.job({
+        kind: 'template',
+        sources: [{ path: rel, needed: true }, ...(p ? [{ path: String(i.project), title: p.name, words: `${p.name}\n${(p.summary ?? '').slice(0, 1500)}`.trim() }] : [])],
+        system: AI_FIELDS_SYSTEM,
+        user: (g) => aiFieldsPrompt({ asks: asks.map((a) => g.clean(a)), title: String(i.title ?? '').slice(0, 200) || 'Untitled', project: g.all, answers: cleanAnswers({ prompts: i.answers }).prompts, today: formatDate('dddd D MMMM YYYY') }),
+        shape: (r) => r,
+        timeoutMs: 90_000,
+        maxTokens: 1500,
+      });
       const fields = readAiFields(reply, asks);
-      return { fields, ...(error ? { error } : Object.keys(fields).length ? {} : { error: 'The assistant didn’t fill them in.' }) };
+      return { fields, ...(error ? { error } : Object.keys(fields).length ? {} : { error: 'The assistant didn’t fill them in.' }), ...(left ? { left } : {}) };
     });
     handle('templates:save-as', (note: unknown, name: unknown, description: unknown) => saveAsTemplate(note, name, description));
     handle('templates:create', (group: unknown, name: unknown) => newTemplate(group, name));
@@ -5832,7 +5818,7 @@ reminders. */
       await requireCreate();
       return typeof id === 'string' ? reviews.undo(id) : 'There’s nothing to undo for that now.';
     });
-    // The vault tidy (t238, Settings › Backups and sync, off until turned on): a preview first (a dry run,
+    // The vault tidy (t238, Settings › Backup and sync, off until turned on): a preview first (a dry run,
     // nothing written), then a run on a copy beside the vault. The open vault is never touched.
     handle('vault:tidy-preview', () => previewVault(index));
     handle('vault:tidy-copy', async () => {
@@ -5846,32 +5832,18 @@ reminders. */
       return typeof id === 'string' ? ai.applyProposal(id) : { ok: false, words: 'That proposal isn’t here any more.' };
     });
     // Undo under an answer is the person's own change (the earlier versions say "You").
-    handle('ai:pack-preview', async (root: string, path: string, page: number) => {
-      const v = requireVault();
-      if (root !== v.root || typeof path !== 'string' || !/\.md$/i.test(path)) throw new Error('Choose a note in this folder.');
-      const rel = cleanNotePath(path);
-      const gate = makeGate(sensitivity, 'side-chat', 'The side chat');
-      gate.check(rel);
-      const content = await v.read(rel);
-      if (v !== vault) throw new Error('Return to the original notes folder.');
-      gate.check(rel);
-      gate.note(rel, 'read', 'pack action source preview');
-      return notePage(rel, content, page, 2400);
-    });
     handle('ai:pack-action', async (root: unknown, name: unknown, args: unknown) => {
       if (root !== requireVault().root || typeof root !== 'string' || typeof name !== 'string' || !args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Review the pack action in the current notes folder.');
       if (!moduleToolDef(name)?.readOnly) await requireCreate();
       return writer.run('assistant', () => ai.runPackAction(root, () => vault?.root, name, args as Record<string, unknown>));
     });
-    handle('ai:pack-undo', async (id: string) => {
+    // What the assistant would like to do, waiting for the person: done as the assistant's change, once they say yes.
+    handle('ai:waiting', (ids: unknown) => ai.waiting(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string').slice(0, 400) : undefined));
+    handle('ai:waiting-do', async (id: unknown) => {
       await requireCreate();
-      return writer.run('you', () => ai.undoPackAction(requireVault().root, id));
+      return typeof id === 'string' ? writer.run('assistant', () => ai.doWaiting(id)) : null;
     });
-    handle('ai:catalogue-apply', async (id: unknown) => {
-      if (typeof id !== 'string') throw new Error('Choose a review in this chat.');
-      await requireCreate();
-      return writer.run('assistant', () => ai.applyCatalogueReview(requireVault().root, id));
-    });
+    handle('ai:waiting-leave', (id: unknown) => (typeof id === 'string' ? ai.leaveWaiting(id) : null));
     handle('ai:undo', async (turnId: unknown) => {
       await requireCreate();
       return typeof turnId === 'string' ? writer.run('you', () => ai.undo(turnId)) : { ok: false, words: 'There is nothing to undo.' };
@@ -5883,7 +5855,7 @@ reminders. */
     handle('ai:suggest-links', async (rel: string, content: unknown) => {
       await requireCreate();
       requireVault();
-      return ai.suggestLinks(rel, typeof content === 'string' ? content : '');
+      return suggestLinks({ index, jobs }, rel, typeof content === 'string' ? content : '');
     });
 
     // Recently deleted (8.0 U13): the one list both apps share, drawn on the vault's own page (views/BinView.tsx).
@@ -5918,7 +5890,8 @@ reminders. */
       requireCreate,
       vault: requireVault,
       index,
-      ai,
+      jobs,
+      modelName: () => ai.currentModelName(),
       readFile: (abs, ext, size) => readFileText(abs, ext, size, { pdf: pdfReader, ...(host.readDocument ? { bridge: (file: string) => host.readDocument!(file) } : {}) }),
       // A note as the person's own change; a mind map's canvas made new (never over a file there).
       writeNote: async (rel, text) => {
@@ -5954,6 +5927,8 @@ reminders. */
           webm: 'audio/webm',
         };
         const mime = mimeByExt[ext.toLowerCase()] ?? 'audio/mpeg';
+        const root = vault?.root;
+        if (root && speechStays(path.relative(root, absPath).replaceAll('\\', '/'))) return null;
         const bytes = new Uint8Array(await fsp.readFile(absPath));
         if (!bytes.byteLength) return null;
         if (models.transcribe) {
@@ -5996,6 +5971,12 @@ reminders. */
         return hosted.synthesizeAudioOverview({ title, turns, format }, { onProgress });
       },
       onAudioProgress: (info) => send('notebook:audio-progress', info),
+      // A live session that takes words as well as sound (IronleafAiService.liveSay); without that, a talk about a
+      // notebook says it can't see the sources.
+      liveTalk: (id) => {
+        const hosted = ironleafAi() as { liveSay?(id: string, text: string): boolean } | null;
+        return hosted?.liveSay ? (text) => hosted.liveSay!(id, text) : null;
+      },
       deleteFile: async (rel) => {
         const v = requireVault();
         try {
@@ -6009,18 +5990,6 @@ reminders. */
         filesChanged();
         return true;
       },
-      // Find sources: The former host app's browser search, handed over as the assistant hands work over (unattended
-      // there).
-      ...(host.neuralSparkJob && host.neuralSparkJobStatus
-        ? {
-            job: async (brief: string) => {
-              await requireCreate();
-              const started = await host.neuralSparkJob!({ agent: { agentId: 'neuralvault-assistant', agentName: 'Ironleaf', level: 'full', where: 'this-pc' }, brief, from: 'assistant' });
-              return { conversationId: started.conversationId };
-            },
-            jobStatus: (id: string) => host.neuralSparkJobStatus!(id),
-          }
-        : {}),
       today: () => formatDate('YYYY-MM-DD', new Date()),
     });
     // Today's calendar (src/main/calendar.ts): The former host app's answer, checked; nothing at all on Ironleaf's own,
@@ -6113,7 +6082,7 @@ reminders. */
       return r;
     });
     registerConnect();
-    // The calendar connections' window calls (4.0, Settings › Today and journal › Calendars; src/main/connect/).
+    // The calendar connections' window calls (4.0, Settings › Today and calendars › Calendars; src/main/connect/).
     function registerConnect(): void {
       const provider = (v: unknown): ConnectProvider => {
         if (v === 'microsoft' || v === 'google') return v;
@@ -6377,9 +6346,12 @@ reminders. */
     const recorderDeps: RecorderDeps = {
       handle,
       requireCreate,
-      askJson: (system, user, timeoutMs, maxTokens, opts) => ai.askJson(system, user, timeoutMs, maxTokens, opts),
+      job: jobs.job,
+      room: jobs.room,
+      notesOn: (name) => index.allMeta().filter((m) => m.title.toLowerCase() === name.trim().toLowerCase() && (String(m.props?.type ?? '').toLowerCase() === 'person' || /(^|\/)People\//.test(m.path))).map((m) => m.path),
       ...(models.transcribe && !testTranscript ? { transcribe: (audio: Uint8Array, mime: string, hints?: string[], opts?: { signal?: AbortSignal; language?: string; purpose?: 'dictation' | 'meeting' }) => models.transcribe!(audio, mime, hints, opts) } : {}),
       ...(models.transcribeStatus && !testTranscript ? { transcribeStatus: async () => models.transcribeStatus!() } : {}),
+      keptHere: (note) => speechStays(note),
       ...(testTranscript ? { testLines: async () => JSON.parse(await fsp.readFile(testTranscript, 'utf8')) as unknown[] } : {}),
       prepare: () => {
         const page = pageContents();
@@ -6435,20 +6407,16 @@ reminders. */
       },
     };
     registerRecorder(recorderDeps);
+    const heardNote = (m: ReturnType<typeof index.allMeta>[number]) => ({ path: m.path, title: m.title, label: m.label, tags: m.tags, props: m.props, content: index.content(m.path) });
     registerLiveCopilotIpc(handle, {
       getOmniIndex: () => omniIndex,
-      listNotes: () =>
-        vault
-          ? index.allMeta().map((m) => ({
-              path: m.path,
-              title: m.title,
-              label: m.label,
-              tags: m.tags,
-              props: m.props,
-              content: index.content(m.path),
-            }))
-          : [],
+      noteAt: (rel) => {
+        const m = vault ? index.get(rel) : undefined;
+        return m ? heardNote(m) : null;
+      },
+      listNotes: () => (vault ? index.allMeta().map(heardNote) : []),
       cloud: {
+        give: jobs.give,
         apiBase: () => (!app.isPackaged && process.env.IRONLEAF_CLOUD_API) || syncAccount().apiBase?.() || DEFAULT_API,
         getAccessToken: () => syncAccount().getAccessToken().catch(() => null),
         deviceId: () => syncAccount().deviceId?.(),
@@ -6623,7 +6591,7 @@ reminders. */
     const notificationCenter = new NotificationCenter({
       vaultRoot: () => vault?.root ?? null,
       dataDir: host.dataDir,
-      getTasks: () => (vault ? tasks.view().tasks : []),
+      getTasks: () => (vault ? ownTasks() : []),
       getNotes: () => (vault ? index.allMeta().map((meta) => ({ meta, content: index.content(meta.path) ?? '' })) : []),
       meName: () => teamsService?.core.view().members.find((m) => m.me)?.name || syncAccount().displayName?.() || '',
       spaceFolders: () => (vault ? spaceMounts(host.dataDir, vault.root).map((m) => m.folder) : []),
@@ -6780,18 +6748,18 @@ reminders. */
       },
     });
 
-    // Settings › Connect an AI and What agents did (src/main/agent-access.ts).
+    // Settings › AI and What agents did (src/main/agent-access.ts).
     handle('agents:state', () => agentAccess.state());
     handle('agents:local-mcp', (patch: unknown) => agentAccess.setLocalMcp(patch));
     handle('agents:local-mcp-token', async () => {
       await mcpHttp?.newToken();
       return agentAccess.state();
     });
-    // Plugins, a first small door (8.9): Settings › Plugins, the palette's plugin commands, Home's plugin cards.
+    // Plugins, a first small door (8.9): Settings › Packs, the palette's plugin commands, Home's plugin cards.
     // Style snippets (3.1, src/main/css-snippets.ts): Settings › Look; cleaned to looks only before the window sees one.
     registerSnippets({ handle, vaultRoot: () => vault?.root ?? null, openPath: (abs) => shell.openPath(abs) });
     handle('plugins:list', () => plugins.list());
-    // Settings › Plugins opened (8.9 round 3): the example present the first time in any vault.
+    // Settings › Packs opened (8.9 round 3): the example present the first time in any vault.
     handle('plugins:ensure', () => plugins.listWithExample());
     handle('plugins:set', (id: unknown, on: unknown) => {
       if (typeof id !== 'string' || typeof on !== 'boolean') throw new Error('That plugin can’t be switched.');
@@ -6834,7 +6802,6 @@ reminders. */
       return writer.run('you', () => agentAccess.undo(id));
     });
     // A delivered file opened or put away.
-    handle('agents:seen', (id: unknown) => agentAccess.seenFile(id));
 
     // The right-click menu's actions: Chromium's own editing commands and spelling.
     handle('edit:command', (command: unknown, word: unknown) => {
@@ -6860,7 +6827,7 @@ reminders. */
       }
     });
 
-    // Interface size (src/shared/interface-size.ts): the page asks for the size it has chosen (Settings › Appearance, or
+    // Interface size (src/shared/interface-size.ts): the page asks for the size it has chosen (Settings › Look, or
     // a zoom command whose keys the person changed), and says while a canvas has the keys, so they zoom the canvas.
     handle('window:zoom', (factor: unknown) => applyInterfaceSize(nearestSize(factor)));
     handle('window:own-zoom', (on: unknown) => {
@@ -6876,7 +6843,8 @@ reminders. */
       const tall = typeof colors?.height === 'number' && colors.height >= 24 && colors.height <= 80 ? colors.height : 40;
       const height = Math.round(tall * (win.webContents.getZoomFactor() || 1));
       try {
-        win.setTitleBarOverlay({ color: ok(colors?.background) ? colors.background : '#f2f4f7', symbolColor: ok(colors?.symbols) ? colors.symbols : '#1b2235', height });
+        const first = firstColours();
+        win.setTitleBarOverlay({ color: ok(colors?.background) ? colors.background : first.desk, symbolColor: ok(colors?.symbols) ? colors.symbols : first.ink, height });
       } catch {
         // Older Windows without the overlay: the system's own bar stays.
       }
@@ -7037,8 +7005,15 @@ reminders. */
     });
   }
 
+  /** The desk and its ink, before the page has painted them itself (desk/css/tokens.css has the same two). */
+  function firstColours(): { desk: string; ink: string } {
+    const { theme } = settings.raw.prefs;
+    return theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors) ? { desk: '#14171a', ink: '#bfbbaf' } : { desk: '#e2dccd', ink: '#45464b' };
+  }
+
   function createWindow(): BrowserWindow {
     const place = savedWindow();
+    const first = firstColours();
     const next = new BrowserWindow({
       ...(place.x !== undefined ? { x: place.x, y: place.y } : {}),
       width: place.width,
@@ -7048,14 +7023,12 @@ reminders. */
       minHeight: Math.min(600, place.height),
       show: false,
       title: 'Ironleaf',
-      // Cool white before the page paints (8.6.1): Bright's page and side bar, never the old cream, until the page
-      // tints the buttons itself.
-      backgroundColor: '#ffffff',
+      backgroundColor: first.desk,
       icon: host.icon,
       // No system title bar: Ironleaf's own top band drags the window, and the window buttons are drawn over it in the
       // page's colours (16 Oct 2026).
       titleBarStyle: 'hidden',
-      ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 13 } } : { titleBarOverlay: { color: '#f2f4f7', symbolColor: '#1b2235', height: 40 } }),
+      ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 13 } } : { titleBarOverlay: { color: first.desk, symbolColor: first.ink, height: 40 } }),
       // The page both surfaces share (vault-view.ts; plugins: Chromium's own PDF viewer, for PDFs among the notes).
       webPreferences: viewWebPreferences(host.preload),
     });
@@ -7154,6 +7127,8 @@ reminders. */
         }, VIEW_FLUSH_MS);
         closeReady = null;
         if (!flushed) host.log?.('Ironleaf window closed with saves still waiting.');
+        // What waits for a yes, and what can be undone, are kept past the close too.
+        await Promise.race([Promise.allSettled([suggestions.saved(), ai.saved()]), new Promise((resolve) => setTimeout(resolve, 2_000))]);
         // Kept in the tray instead (src/main/tray.ts): hidden, every edit saved, and the next close asks again.
         if (!next.isDestroyed() && (await host.tray?.keepOnClose(next).catch(() => false))) return void (closing = false);
         allowClose = true;
@@ -7268,7 +7243,7 @@ reminders. */
     dictate: {
       ...(models.transcribe ? { transcribe: (audio: Uint8Array, mime: string, opts?: { signal?: AbortSignal; words?: string[] }) => models.transcribe!(audio, mime, opts?.words, { signal: opts?.signal, purpose: 'dictation' }) } : {}),
       ...(models.transcribeStatus ? { transcribeStatus: async () => models.transcribeStatus!() } : {}),
-      tidy: (system, user) => ai.askText(system, user, 45_000, 2000),
+      tidy: tidyDictation,
       requireCreate,
     },
   };
@@ -7351,7 +7326,7 @@ reminders. */
       if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('Only http and https addresses are fetched.');
       // Only the open web, checked at every redirect and at the address connected to (src/main/web-read.ts): never this
       // PC, a local network or a cloud machine's own addresses.
-      const got = await webDownload(u.href, { timeoutMs: 90_000, headers: {}, maxBytes: 100 * 1024 * 1024 });
+      const got = await webDownload(u.href, { usualPorts: true, timeoutMs: 90_000, headers: {}, maxBytes: 100 * 1024 * 1024 });
       const type = got.type;
       const EXT: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'application/pdf': '.pdf' };
       let file = cleanFileName(name || decodeURIComponent(u.pathname.split('/').pop() || '') || 'Download', 'Download');
@@ -7398,8 +7373,8 @@ reminders. */
       await trashRel(cleanRel(rel));
     },
     ...(hostBin ? { bin: (item: { kind: string; title: string; detail?: string; ref?: unknown }) => hostBin.put(item) } : {}),
-    files: async () => (vault ? (await vault.listAll()).files.map((f) => f.rel) : []),
-    folders: async () => (vault ? (await vault.listAll()).folders : []),
+    files: async () => (vault ? (await vault.listAll(true)).files.map((f) => f.rel) : []),
+    folders: async () => (vault ? (await vault.listAll(true)).folders : []),
     copyIn: async (paths, folder) => {
       const v = requireVault();
       const added: string[] = [];
@@ -7443,62 +7418,76 @@ reminders. */
   // Finance and Documents and ID's tools (src/main/record-modules.ts) go through the same one list (src/main/modules.ts).
   // The work modules' tools (Wave 6 part b, src/main/work-modules.ts) join them: the first that knows the tool answers.
   // Publications' tools (Wave 6 part a, src/main/publications.ts) are asked first, then the work modules', then Finance's.
-  lifeModules.setDelegate({ call: async (name, args, ctx) => (await publications.callTool(name, args, ctx.gate)) ?? (await workModules.callTool(name, args, ctx.gate)) ?? (await lifeRecords.callTool(name, args, ctx.gate)) ?? (await personal.callTool(name, args, ctx.gate)) ?? recordModules.callTool(name, args, ctx.gate), rules: () => [recordModules.rules(), workModules.rules(), lifeRecords.rules(), personal.rules(), publications.rules()].filter(Boolean).join('\n') });
+  lifeModules.setDelegate({ call: async (name, args, ctx) => (await publications.callTool(name, args, ctx.gate)) ?? (await workModules.callTool(name, args, ctx.gate)) ?? (await lifeRecords.callTool(name, args, ctx.gate)) ?? (await personal.callTool(name, args, ctx.gate)) ?? recordModules.callTool(name, args, ctx.gate), rules: (pack) => [recordModules.rules(pack), workModules.rules(pack), lifeRecords.rules(pack), personal.rules(pack), publications.rules(pack)].filter(Boolean).join('\n') });
   lifeModules.switched();
   // The side chat's module tools (through its own gate) and the rules it is told while a module is on.
   ai.modules = (g) => (g ? { specs: () => lifeModules.tools(), call: async (name, args, onSource) => {
     const result = await lifeModules.call({ gate: g }, name, args);
     for (const source of result.sources ?? []) onSource?.(source);
     return result;
-  }, rules: () => lifeModules.rules() } : null);
+  }, rules: (pack) => lifeModules.rules(pack) } : null);
 
   // Other AI apps (src/main/agent-access.ts): the local MCP server's calls and the side chat's catalogue, every change
   // through the same steps as the person's own (a project's edit with the agent's name in its history; notes kept in
-  // File recovery), and what they did kept in Ironleaf's own data.
+  // Earlier versions), and what they did kept in Ironleaf's own data.
   // Connect an AI's local URL (src/main/mcp-http.ts), made once the command's connection is (below).
   let mcpHttp: McpHttpServer | null = null;
-  // Skills (24 Nov 2026, phase 3; src/main/skills.ts): the built-in ones and the person's own from their notes, less those
-  // switched off in Settings › AI › Skills. The side chat lists them in its instructions; every AI loads one with skill_use.
-  const skillLibrary = new SkillLibrary(() => (vault ? index : null), () => settings.raw.prefs.skillsOff ?? []);
-  const skillsHost = { list: () => skillLibrary.list(), home: () => skillsHome(index, areasNow().some((a) => a.id === 'library')) };
+  // Skills (src/main/skills.ts): the ones that came with Ironleaf, less those switched off, and the person's own once they
+  // have switched them on (Settings › AI › Skills). The side chat lists them; every AI loads one with skill_use.
+  const skillLibrary = new SkillLibrary({
+    index: () => (vault ? index : null),
+    root: () => vault?.root ?? null,
+    dataDir: host.dataDir,
+    library: () => areasNow().some((a) => a.id === 'library'),
+    off: () => settings.raw.prefs.skillsOff ?? [],
+    setOff: async (names) => {
+      await settings.update({ prefs: { skillsOff: names } });
+      send('settings:changed', { ...settings.view(), host: host.kind, library: libraryPath() });
+    },
+    log: (m) => host.log?.(m),
+  });
   ai.skills = () => skillLibrary.list();
-  handle('skills:list', (): SkillsView => ({
-    home: skillsHost.home(),
-    skills: skillLibrary.every().map(({ skill, on, replaces }) => ({ name: skill.name, title: skillTitleOf(skill), about: skill.about ?? skill.description, source: skill.source, ...(skill.path ? { path: skill.path } : {}), on, replaces, files: skill.files.length })),
-    problems: skillLibrary.problems(),
-  }));
-  // A skill someone published, brought into the notes (Settings' Add a skill): its SKILL.md, or the skill zipped.
+  handle('skills:list', (): SkillsView => skillLibrary.view());
+  handle('skills:set-on', async (name: unknown, on: unknown, version: unknown): Promise<SkillsView> => {
+    if (typeof name !== 'string' || typeof on !== 'boolean') throw new Error('Which skill?');
+    return skillLibrary.setOn(name, on, typeof version === 'string' ? version : '');
+  });
+  // A skill someone published, brought into the notes (Settings' Add a skill): its SKILL.md, or the skill zipped. It comes
+  // in switched off, with where it came from.
   handle('skills:add', async (): Promise<{ name: string; path: string; skipped: string[] } | null> => {
     await requireCreate();
     const v = requireVault();
     const r = await showOpen({ title: 'Add a skill', buttonLabel: 'Add', properties: ['openFile'], filters: [{ name: 'Skills', extensions: ['md', 'zip', 'skill'] }] });
     if (r.canceled || !r.filePaths[0]) return null;
     const pack = await packFrom(r.filePaths[0]);
-    const folder = `${skillsHost.home()}/${pack.name}`;
-    if (index.has(`${folder}/SKILL.md`)) throw new Error(`You already have a skill called ${pack.name} (${folder}). Remove or rename it first.`);
+    const mine = skillLibrary.own().find((o) => o.skill.name === pack.name)?.skill;
+    if (mine) throw new Error(`You already have a skill called ${pack.name} (${mine.path}). Remove or rename it first.`);
+    // One with the name of a skill that came with Ironleaf gets a name of its own.
+    const name = skillLibrary.freeName(pack.name);
+    const folder = `${skillLibrary.home()}/${name}`;
+    if (index.has(`${folder}/SKILL.md`)) throw new Error(`There is already a skill in ${folder}. Remove or rename it first.`);
     const written: string[] = [];
     for (const [rel, data] of pack.files) {
       const target = cleanRel(`${folder}/${rel}`);
       if (!target || !target.startsWith(`${folder}/`)) continue;
       const abs = v.absolute(target);
       await fsp.mkdir(path.dirname(abs), { recursive: true });
-      await fsp.writeFile(abs, data, { flag: 'wx' });
+      await fsp.writeFile(abs, rel === SKILL_FILE && name !== pack.name ? renamedSkill(data.toString('utf8'), name) : data, { flag: 'wx' });
       written.push(target);
     }
     for (const rel of written) if (/\.md$/i.test(rel)) await indexFile(v, rel);
+    const skillFile = `${folder}/${SKILL_FILE}`;
+    await skillLibrary.cameFrom(skillFile, { by: 'file', name: path.basename(r.filePaths[0]) }, index.content(skillFile) ?? '');
     await refreshFiles(v);
     notifyChanged(written);
     filesChanged();
-    return { name: pack.name, path: `${folder}/SKILL.md`, skipped: pack.skipped };
+    return { name, path: skillFile, skipped: pack.skipped };
   });
-  // A built-in skill's whole text, to start the person's own copy of it from (Settings' Make it mine).
-  handle('skills:text', (name: string) => {
-    const s = skillLibrary.every().find((e) => e.skill.name === name)?.skill;
-    return s ? skillText(s.name, s.description, s.body) : null;
-  });
+  // A skill's whole text under a name of its own, to start the person's own copy of it from (Settings' Make it mine).
+  handle('skills:text', (name: unknown) => (typeof name === 'string' ? skillLibrary.copyOf(name) : null));
   const agentAccess: AgentAccess = new AgentAccess({
     dataDir: host.dataDir,
-    // The MCP-only tools' reads (src/main/mcp-tools.ts) and the local URL's view for Settings › Connect an AI.
+    // The MCP-only tools' reads (src/main/mcp-tools.ts) and the local URL's view for Settings › AI.
     mcp: {
       versions: (rel) => recovery.versions(rel),
       version: (rel, id) => recovery.read(rel, id),
@@ -7545,7 +7534,7 @@ reminders. */
     prefs: () => ({ captureNoProject: settings.raw.prefs.captureNoProject, timeFormat: settings.raw.prefs.timeFormat, templatesFolder: settings.raw.prefs.templatesFolder }),
     areas: () => areasNow(),
     templates: () => templatesList(),
-    skills: skillsHost,
+    skills: skillLibrary,
     lastReview: async () => (await reviews.status()).last,
     person: () => (vault ? todayData(index, undefined).me : null),
     tidy: {
@@ -7608,14 +7597,14 @@ reminders. */
     // A note designed by the person's AI for an AI's call (design_document, 22 Nov 2026): the Design studio's own loop.
     design: async (input, format) => {
       if (!models.effectiveChoice(settings.raw.model)) throw new Error('Designing needs an AI: choose one in Settings › AI.');
-      const view = await designStudio.start(input, () => {}, AbortSignal.timeout(15 * 60_000));
+      const view = await designStudio.start({ ...input, pictures: picturesIn(input.content.blocks) }, () => {}, AbortSignal.timeout(15 * 60_000));
       const { data } = await designStudio.file(view.id, view.formats.includes(format) ? format : 'pdf');
       return { data, ext: DESIGN_FORMATS[view.formats.includes(format) ? format : 'pdf'].ext, pages: view.pages, problems: view.problems };
     },
     changed: () => send('agents:changed', null),
     log: (m) => host.log?.(m),
     // Every call goes through its agent's gate (src/main/agent-gate.ts): the levels the person allows it.
-    gate: (who, name) => makeGate(sensitivity, who, name),
+    gate: (who, name) => makeGate(sensitivity, who, name, 'outside app'),
     // Life modules' tools (Wave 5), offered while each module is on, every call through the agent's gate.
     modules: { tools: () => lifeModules.tools(), call: (gate, name, args) => lifeModules.call({ gate }, name, args) },
     // What files_find, tasks_list and calendar_get read (8.0 V1; src/shared/agent-reach.ts).
@@ -7719,34 +7708,13 @@ reminders. */
 
   await settings.load();
   index.setExcluded(settings.raw.prefs.excluded);
-  index.setQuiet(settings.raw.prefs.quietFolders ?? []);
+  index.setQuiet(settings.raw.prefs.quietFolders ?? [], settings.raw.prefs.templatesFolder || 'Templates');
   // What another PC changed in the vault's settings and memories, or the former host app brought of the person's: read
   // again every 20 seconds (a small file's time looked at), and the window told.
   setInterval(() => {
     void settings.refresh().then((changed) => { if (changed) settingsArrived(); }, () => undefined);
     void state.refresh().then((names) => { if (names.length) send('state:changed', names); }, () => undefined);
   }, 20_000).unref?.();
-  // The look the former host app has (5.2.0, widened one product step 4): taken at start, and whenever it's
-  // changed there.
-  const takeLook = async (look: { palette?: string; accent?: string; theme?: string; zoom?: number; density?: string } | null | undefined): Promise<boolean> => {
-    if (!look) return false;
-    const prefs = settings.raw.prefs;
-    const patch: { palette?: string; accent?: string; theme?: string; zoom?: number; density?: string } = {};
-    if (look.palette && look.palette !== prefs.palette) patch.palette = look.palette;
-    if (look.accent && look.accent.toLowerCase() !== prefs.accent.toLowerCase()) patch.accent = look.accent;
-    if (look.theme && look.theme !== prefs.theme) patch.theme = look.theme;
-    if (typeof look.zoom === 'number' && look.zoom !== prefs.zoom) patch.zoom = look.zoom;
-    if (look.density && look.density !== prefs.density) patch.density = look.density;
-    if (!Object.keys(patch).length) return false;
-    await settings.update({ prefs: patch as Partial<Prefs> }); // mergePrefs checks each value
-    return true;
-  };
-  try { await takeLook(host.appearance?.get()); } catch { /* Ironleaf's own colours stand */ }
-  host.appearance?.onChange((look) => {
-    void takeLook(look)
-      .then((changed) => { if (changed) send('settings:changed', { ...settings.view(), host: host.kind, library: libraryPath() }); })
-      .catch(() => {});
-  });
   await models.start();
   models.onChange(() => send('models:changed', modelsView()));
   host.notices?.onChange(() => { try { readOwnCopies(); send('notices:changed', noticesView()); } catch { /* the bell asks again on focus */ } });
@@ -7779,14 +7747,13 @@ reminders. */
     spaces: () => (vault ? spaceMounts(host.dataDir, vault.root) : []),
     canEdit: mayEditTeamPath,
     root: () => vault?.root ?? null,
-    askText: (sys, user, t, m) => ai.askText(sys, user, t, m),
-    sees: (rel) => ai.gate?.()?.sees(rel) ?? true,
+    job: jobs.job,
     offer: (rel, cur, after) => suggestions.offer(rel, cur, after),
   });
   moveComments = waveA.moveComments;
   // Where the vault is, looked up once soon after start (never in its way): Today and Settings ask for it later.
   setTimeout(() => void places(), 2500).unref?.();
-  quickCapture.register(handle);
+  quickCapture.register(handle, isTrustedSender);
   quickCapture.applyKey();
   if (host.menu) buildMenu();
   external.register();
@@ -8260,18 +8227,6 @@ place. */
     } catch {}
   }
 
-  /** What the former host app's window last told about its split (one product step 5 part 3, kept here since t46
-   *  break): a chat-scope question may read the told chat alone, never an id the page names by itself. */
-  let toldFocus: SplitFocus = { split: false, focus: 'note' };
-  /** Whether the former host app's window split its main area and which side has focus (one product step 5 part 3):
-   *  told to the view alone, like its notes, so the chat panel re-scopes at once. Coerced through the shared
-   *  words — split or not, chat or note, and the chat side's id, title and withheld state (part 4) — so an
-   *  unreadable tell never puts the panel somewhere strange. */
-  function splitFocus(told: unknown): void {
-    toldFocus = coerceSplitFocus(told);
-    sendToView('vault:split-focus', toldFocus);
-  }
-
   /** One strip (one product, 9 Nov 2026): the view's tabs for the one above — opening, closing, active. Only the
    *  view reports (the window keeps its own strip and reports nothing); unreadable reports are dropped. The told
    *  split focus rides back with it (t63 break: a restart with a split told the focus before the view subscribed,
@@ -8302,7 +8257,6 @@ place. */
       : [];
     const active = typeof r?.active === 'string' && r.active ? r.active.slice(0, 120) : null;
     host.vaultTabs({ tabs, active: active && tabs.some((t) => t.id === active) ? active : null });
-    sendToView('vault:split-focus', toldFocus);
   }
 
   /** One strip: show this Vault tab in the view (the one above was clicked). */
@@ -8347,7 +8301,6 @@ place. */
     attachView: (contents) => attachView(contents),
     detachView: () => detachView(),
     openInView: (target) => openInView(target),
-    splitFocus: (told) => splitFocus(told),
     tabsActivate: (id) => tabsActivate(id),
     tabsClose: (id) => tabsClose(id),
     flushView: (ms) => flushView(ms),
@@ -8496,14 +8449,14 @@ place. */
         // use, through this agent's gate, each note it changed listed with its text before (for Rewind and the reply's
         // card).
         if (!def && VAULT_TOOLS.some((t) => t.name === name)) {
-          const { out, changed } = await recordingWrites(() => writer.run(id === 'neuralspark' ? 'neuralspark' : 'agent', () => agentAccess.asOwn({ id, name: label, consumer: 'spark' }, makeGate(sensitivity, id, label), name, args)));
+          const { out, changed } = await recordingWrites(() => writer.run(id === 'neuralspark' ? 'neuralspark' : 'agent', () => agentAccess.asOwn({ id, name: label, consumer: 'spark' }, makeGate(sensitivity, id, label, 'outside app'), name, args)));
           const said = { text: out.content.map((c) => c.text).join('\n'), ...(out.isError ? { isError: true } : {}) };
           return changed.length ? { ...said, changed } : said;
         }
         try {
           // Each note the call changed, with its text before (module-writes.ts): The former host app puts them in Rewind
           // and the card.
-          const { out, changed } = await recordingWrites(() => writer.run(id === 'neuralspark' ? 'neuralspark' : 'agent', () => lifeModules.call({ gate: makeGate(sensitivity, id, label) }, name, args)));
+          const { out, changed } = await recordingWrites(() => writer.run(id === 'neuralspark' ? 'neuralspark' : 'agent', () => lifeModules.call({ gate: makeGate(sensitivity, id, label, 'outside app') }, name, args)));
           const said = switched ? { ...out, text: switched + out.text } : out;
           return changed.length ? { ...said, changed } : said;
         } catch (err) {

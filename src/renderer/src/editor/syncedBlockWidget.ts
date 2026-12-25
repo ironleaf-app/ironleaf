@@ -29,14 +29,6 @@ export interface SyncedUsageInfo {
   notes: string[];
 }
 
-/** Resolves an embed target (`Synced blocks/Client disclaimer` or `Client disclaimer`) to its synced-block path. */
-export function resolveSyncedBlockTarget(
-  target: string,
-  notes: readonly { path: string; title: string }[],
-): string | null {
-  return syncedPathOf(target, notes);
-}
-
 /** Counts unique notes referencing `sourcePath` (excluding the synced block's own file). */
 export function countSyncedBlockUsages(
   sourcePath: string,

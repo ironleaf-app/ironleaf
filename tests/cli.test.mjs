@@ -84,10 +84,8 @@ test('mistakes are said plainly', () => {
 test('help lists every verb, and one verb’s help says when it changes notes', () => {
   const all = M.cliHelp();
   for (const v of ['open', 'read', 'search', 'create', 'append', 'daily:append', 'property:set', 'tasks']) assert.ok(all.includes(`ironleaf ${v}`), v);
-  assert.match(M.cliHelp('append'), /File recovery keeps the earlier version/);
-  assert.doesNotMatch(M.cliHelp('read'), /File recovery/);
-  assert.equal(M.cliWrites({ verb: 'tasks' }), false);
-  assert.equal(M.cliWrites({ verb: 'property:set' }), true);
+  assert.match(M.cliHelp('append'), /Earlier versions keeps the earlier version/);
+  assert.doesNotMatch(M.cliHelp('read'), /Earlier versions/);
 });
 
 test('property values and tick-boxes are read as written', () => {
@@ -316,7 +314,7 @@ test('Windows: the command’s script parses in PowerShell, curly quotes include
   const s = M.cliScripts({ exe: 'C:\\Users\\O’Brien\\AppData\\Local\\Programs\\Ironleaf\\Ironleaf.exe', launchArgs: ['--it’s'], endpointFile: 'C:\\Users\\O’Brien\\cli.json', ps1: 'C:\\Data\\bin\\ironleaf.ps1' });
   assert.deepEqual(unclosedPsLines(s.ps1), [], 'every string closes on its own line');
   assert.ok(s.ps1.includes("$exe = 'C:\\Users\\O’’Brien\\AppData"), 'a curly apostrophe in a path is doubled');
-  assert.ok(s.ps1.includes('Settings › Connect an AI'), 'points at the setting by its real name');
+  assert.ok(s.ps1.includes('Settings › AI'), 'points at the setting by its real name');
   // The checker itself catches the 2.0.19 fault.
   assert.deepEqual(unclosedPsLines("[Console]::Out.WriteLine('Your notes’ MCP server runs')"), [1]);
 });
@@ -377,13 +375,6 @@ test('Windows: registered once — the next start writes nothing', async () => {
   assert.deepEqual([second.changed, second.pathAdded, second.problems], [[], false, []]);
   assert.ok(ran.every((a) => a[0] === 'query'), 'nothing written again');
   assert.equal(broadcasts.length, 1);
-  // Taken away again: the keys, the Open with choice and the PATH entry.
-  ran.length = 0;
-  await M.unregisterWindows({ dataDir: 'C:\\Data', run });
-  assert.ok(ran.some((a) => a[0] === 'delete' && a[1] === 'HKCU\\Software\\Classes\\neuralvault'));
-  assert.ok(ran.some((a) => a[0] === 'delete' && a[1] === 'HKCU\\Software\\Classes\\ironleaf'));
-  assert.ok(ran.some((a) => a[0] === 'delete' && a[1] === 'HKCU\\Software\\Classes\\.md\\OpenWithProgids' && a.includes('NeuralVault.Markdown')));
-  assert.equal(reg.get('HKCU\\Environment').get('Path').data, '%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps');
 });
 
 test('a test build or a development copy never takes the places of the installed Ironleaf', () => {

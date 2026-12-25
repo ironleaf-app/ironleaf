@@ -2,7 +2,7 @@
 
 A drawing is a file of its own, `Name.nvdraw`, beside the notes. It is plain UTF-8 JSON in Ironleaf's own small
 format, written from scratch (21 Oct 2026, gap G23). Anyone may read or write it. The code is
-`src/shared/drawing.ts`; the screen is `src/renderer/src/views/DrawingView.tsx`.
+`src/shared/drawing.ts`; the screen is `src/renderer/src/desk/sheets/Drawing.tsx`.
 
 ## The file
 

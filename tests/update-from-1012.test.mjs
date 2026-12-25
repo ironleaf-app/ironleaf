@@ -75,13 +75,11 @@ before(async () => {
     `export * as prefs from ${src('src/shared/prefs.ts')};`,
     `export * as projectFile from ${src('src/shared/project-file.ts')};`,
     `export * as todayCount from ${src('src/shared/today-count.ts')};`,
-    `export { buildToday, todayDueCount, countLateTodayWeek } from ${src('src/shared/today.ts')};`,
+    `export { buildToday} from ${src('src/shared/today.ts')};`,
     `export { findTasks, groupDue, taskDue } from ${src('src/shared/hub.ts')};`,
-    `export { topFiveFromProjectTexts } from ${src('src/shared/brief-tasks.ts')};`,
     `export * as oneTask from ${src('src/shared/one-task.ts')};`,
     `export * as inbox from ${src('src/shared/inbox.ts')};`,
     `export * as inboxFile from ${src('src/shared/inbox-file.ts')};`,
-    `export * as inboxTour from ${src('src/shared/inbox-tour.ts')};`,
     `export * as systemTables from ${src('src/shared/system-tables.ts')};`,
     `export * as systems from ${src('src/shared/systems.ts')};`,
     `export * as finance from ${src('src/shared/finance.ts')};`,
@@ -126,7 +124,7 @@ before(async () => {
   OLD = await bake('u1012-old', [
     `export * as projectFile from ${osrc('src/shared/project-file.ts')};`,
     `export * as todayCount from ${osrc('src/shared/today-count.ts')};`,
-    `export { buildToday, todayDueCount } from ${osrc('src/shared/today.ts')};`,
+    `export { buildToday} from ${osrc('src/shared/today.ts')};`,
     `export * as systems from ${osrc('src/shared/systems.ts')};`,
     `export * as inbox from ${osrc('src/shared/inbox.ts')};`,
     `export { VaultIndex } from ${osrc('src/main/indexer.ts')};`,
@@ -424,8 +422,8 @@ const systemsOn = (index, appVersion = '10.1.3') => new M.WorkModules({
   appVersion,
   now: () => NOW,
 }, M.WORK_GROUP);
-// The Inbox machinery over the real vault and index, with the model's answer stubbed (or no model).
-const inboxOn = (index, askJson) => {
+// The Inbox machinery over the real vault and index.
+const inboxOn = (index) => {
   const channels = new Map();
   const vault = {
     root: vaultDir,
@@ -475,7 +473,6 @@ const inboxOn = (index, askJson) => {
       await indexFile(vault, rel);
       return said;
     },
-    ...(askJson ? { askJson } : {}),
   });
   return { call: (channel, ...args) => channels.get(channel)(...args) };
 };
@@ -504,7 +501,8 @@ test('settings read as the person left them on 10.1.2', async () => {
   const s = new M.settings.SettingsStore(pcDir);
   await s.load();
   const prefs = s.view().prefs;
-  assert.equal(prefs.palette, 'sky', 'the saved look stays');
+  assert.equal('palette' in prefs, false, 'a look there is no more is left where it was, for a PC still on an older version');
+  assert.equal(JSON.parse(readFileSync(path.join(pcDir, 'personal.json'), 'utf8')).keys.palette.value, 'sky');
   assert.equal(prefs.askBeforeChanges, false, 'Ask first stays off, as chosen');
   assert.equal(prefs.askBeforeChangesChosen, true, 'the choice marker stays');
   assert.ok(prefs.hidden.includes('ribbon:graph'), 'a rail row switched off stays off');
@@ -681,7 +679,7 @@ test('one number from every door on the heavy vault', async () => {
   seed();
   const index = indexed();
   const day = M.todayData(index, { path: 'Daily/2026-11-05.md', exists: false }, NOW);
-  const stepsLateToday = S.todayDueCount(day);
+  const stepsLateToday = day.due.overdue.length + day.due.today.length;
   const writes = [];
   const write = async (rel, text) => { writes.push(rel); index.set(rel, text, NOW.getTime(), text.length); };
   const reminders = new M.Reminders({
@@ -707,8 +705,6 @@ test('one number from every door on the heavy vault', async () => {
   const notes = [...due.overdue, ...due.today, ...due.week, ...due.later].map((e) => ({
     words: e.kind === 'reminder' ? e.item.text : e.item.words, due: e.day, done: false,
   }));
-  const ltw = S.countLateTodayWeek([...steps, ...notes], me, NOW, due.known);
-  assert.equal(ltw.late + ltw.today, oneNumber, `late ${ltw.late} + today ${ltw.today} is the one number ${oneNumber}`);
   assert.ok(oneNumber > 20, `a heavy vault's number is a real pile, counted once (${oneNumber})`);
   // Dormant boxes are nowhere: not Today, not Due, not Tasks, not the brief's five.
   const dormantWhats = [];
@@ -729,8 +725,6 @@ test('one number from every door on the heavy vault', async () => {
   }
   const files = [...snapshot(vaultDir).keys()].filter((r) => r.endsWith('.md') && !r.startsWith('.neuralvault/'))
     .map((p) => ({ path: p, text: readFileSync(absOf(p), 'utf8'), modified: AT }));
-  const five = S.topFiveFromProjectTexts(files, NOW, me);
-  for (const what of dormantWhats) assert.ok(!JSON.stringify(five).includes(what), `not in the brief’s five: ${what}`);
   assert.ok(!reminders.items().some((r) => dormantWhats.some((w) => r.text.includes(w.slice(0, 20)))), 'no dormant chime among reminders');
   // And the live boxes are all there to be counted: 110 on live projects and notes.
   let live = 0;
@@ -786,40 +780,29 @@ test('a title line of its own stays a note, even on a machine-made frame', () =>
   assert.equal(S.systemTables.classifySystemsNote({ type: 'machine', title: 'Machine 001', props, content: titled }, {}).fold, false, 'the same frame with a title line stays');
 });
 
-test('with no model, the Inbox files nothing by itself on first open', async () => {
+test('the Inbox files nothing by itself on first open', async () => {
   seed();
   const before = readFileSync(absOf('Inbox.md'), 'utf8');
-  const inbox = inboxOn(indexed());
-  const r = await inbox.call('inbox:auto-file');
-  assert.equal(r.model, false, 'no model: no proposals, no filing');
-  assert.deepEqual(r.filed, [], 'nothing filed');
-  assert.equal(readFileSync(absOf('Inbox.md'), 'utf8'), before, 'all 25 captures still waiting');
+  const { items } = await inboxOn(indexed()).call('inbox:list');
+  assert.equal(items.filter((i) => i.kind === 'line').length, 25, 'all 25 captures still waiting');
+  assert.equal(readFileSync(absOf('Inbox.md'), 'utf8'), before);
 });
 
-test('with a model, old captures stay for the person: only new captures file themselves', async () => {
+test('one tap files one capture, saying where, and one Undo puts everything back', async () => {
   seed();
   const index = indexed();
-  // The model is sure about everything old (the worst case: a pile that must not move).
-  const sureAboutAll = async (system, user) => {
-    const asked = JSON.parse(user);
-    return { reply: { items: asked.items.map((it) => ({ id: it.id, homes: [{ path: 'Projects/Harbour Cafe/Harbour Cafe.md', why: 'Sure', sure: true }] })) } };
-  };
-  const inbox = inboxOn(index, sureAboutAll);
-  const first = await inbox.call('inbox:auto-file');
-  assert.equal(first.model, true, 'the model proposed homes for what is waiting');
-  assert.deepEqual(first.filed, [], 'but the 25 old captures file nowhere by themselves');
-  assert.equal(Object.keys(first.proposals).length, 25, 'each still listed on its button, none filed away');
-  // A capture made after the update files straight there, saying where, with one Undo.
+  const inbox = inboxOn(index);
   const now = `${readFileSync(absOf('Inbox.md'), 'utf8').trim()}\n- [ ] Ring the agent about the Grey Street lease\n`;
   write(absOf('Inbox.md'), now);
   index.set('Inbox.md', now, Date.now(), now.length);
   const harbourBefore = readFileSync(absOf('Projects/Harbour Cafe/Harbour Cafe.md'), 'utf8');
-  const second = await inbox.call('inbox:auto-file');
-  assert.equal(second.filed.length, 1, 'the one new capture filed itself');
-  assert.equal(second.filed[0].name, 'Harbour Cafe', 'into its home');
-  assert.match(second.words, /Harbour Cafe/, 'saying where: ' + second.words);
-  assert.ok(second.undo, 'with one Undo');
-  const undone = await inbox.call('inbox:undo-auto', second.undo);
+  const { items } = await inbox.call('inbox:list');
+  const one = items.find((i) => i.words.includes('Grey Street lease'));
+  const filed = await inbox.call('inbox:file', one.id, { kind: 'project', path: 'Projects/Harbour Cafe/Harbour Cafe.md', name: 'Harbour Cafe' });
+  assert.match(filed.words, /Harbour Cafe/, 'saying where: ' + filed.words);
+  assert.ok(filed.undo, 'with one Undo');
+  assert.equal((await inbox.call('inbox:list')).items.filter((i) => i.kind === 'line').length, 25, 'the 25 old captures stay where they are');
+  const undone = await inbox.call('inbox:undo-auto', filed.undo);
   assert.match(undone.words, /back in the Inbox/, 'undone: ' + undone.words);
   assert.ok(readFileSync(absOf('Inbox.md'), 'utf8').includes('Ring the agent about the Grey Street lease'), 'the line is back waiting');
   assert.equal(readFileSync(absOf('Projects/Harbour Cafe/Harbour Cafe.md'), 'utf8'), harbourBefore, 'the project is as it was');
@@ -877,13 +860,6 @@ test('the morning bell says one line for tasks due today, never a notice each', 
   const words = M.dueTodayWords(M.dueTodayTasks({ today: '2026-11-05', tasks: open }));
   assert.match(words.title, /^Due today: \d+ tasks?$/, 'one line, however many: ' + words.title);
   assert.ok(!/[—–]/.test(words.title + words.body), 'plain words: ' + words.body);
-});
-
-test('the Inbox rule’s one card is short and plain', () => {
-  assert.equal(S.inboxTour.INBOX_TOUR_STEPS.length, 4, 'four short steps, once');
-  const words = S.inboxTour.INBOX_TOUR_STEPS.map((s) => `${s.title}. ${s.body}`).join(' ');
-  assert.ok(words.length < 400, 'short enough to read at once');
-  assert.ok(!/[—–]/.test(words) && !/\bAI\b|\bmodel\b/i.test(words), 'plain words, nothing about AI: ' + words);
 });
 
 // ── Start-up time does not get worse ───────────────────────────────────────────────────────────────────
@@ -979,7 +955,7 @@ test('going back to 10.1.2 loses nothing and reads everything', async () => {
   assert.ok(idx.includes('[[Meetings/LF planning|the plan]]'), 'the Index link is a plain link 10.1.2 follows');
   assert.ok(readFileSync(absOf('Meetings/LF planning.md'), 'utf8').includes('(Files/LF planning/rec.wav)'), 'the recording link is plain too');
   // What 10.1.2 never wrote sits in the app's folder, where 10.1.2 never looks: no 10.1.2
-  // source names the filer's seen list, the move's deferral, the move's receipt or the names receipt.
+  // source names the move's deferral, the move's receipt or the names receipt.
   const oldTree = path.join(work, 'old-nv', 'src');
   const oldSrc = [];
   const gather = (d) => {
@@ -990,11 +966,10 @@ test('going back to 10.1.2 loses nothing and reads everything', async () => {
   };
   gather(oldTree);
   const oldAll = oldSrc.join('\n');
-  for (const unknown of ['inbox-auto-seen', 'recordsMove', 'systems-move.json', 'name-repairs']) {
+  for (const unknown of ['recordsMove', 'systems-move.json', 'name-repairs']) {
     assert.ok(!oldAll.includes(unknown), `10.1.2 never names ${unknown}: it ignores it`);
   }
   assert.ok(snapshot(vaultDir).has('.neuralvault/module-options.json'), 'the deferral sits in the app’s folder');
-  assert.ok(snapshot(vaultDir).has('.neuralvault/journal/inbox-auto-seen.json'), 'the filer’s seen list sits in the app’s folder');
   // The brand index is byte for byte the 10.1.2 shape: old readers see the one kit.
   const brand = JSON.parse(readFileSync(absOf('Assets/assets.json'), 'utf8'));
   assert.deepEqual(Object.keys(brand).sort(), ['assets', 'brand', 'collections', 'version'], 'no new keys: 10.1.2 reads it whole');

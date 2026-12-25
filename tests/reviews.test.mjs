@@ -42,7 +42,7 @@ test('a project renamed mid-week is still read against its week-old words (9.5 f
     version: async () => { throw new Error('none'); },
     load: async () => ({ last: null, baselines: { 'Projects/Old.md': { time: new Date(2026, 9, 14).getTime(), text: oldText } } }),
     save: async () => {},
-    askJson: async () => ({ reply: null, error: 'no' }),
+    job: async () => ({ reply: null, error: 'no' }),
     undoProject: async () => ({}),
   });
   const draft = await r.draft(new Date(2026, 9, 21, 12));

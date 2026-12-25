@@ -4,14 +4,13 @@
 // deed first); one name for the assistant; one not-ready sentence; agent names without the engine suffix.
 // Pure logic is checked as it is; each surface is guarded by its new words, so each check fails without its fix.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => readFileSync(path.join(root, p), 'utf8');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-u92-words-'));
 let W;
 before(async () => {
@@ -22,14 +21,5 @@ before(async () => {
 after(() => rmSync(work, { recursive: true, force: true }));
 
 test('the one assistant words: agent names, task lines, the not-ready sentence (F13, F15, F16)', () => {
-  assert.equal(W.activityWords('running'), 'Task · running');
-  assert.equal(W.activityWords(), 'Task');
   assert.equal(W.NOT_READY_WORDS, 'Add an AI connection in Settings › AI first.');
-});
-
-test('pages teach deeds, never syntax or stale claims (F18, F38, F104, F112)', () => {
-  assert.doesNotMatch(read('src/renderer/src/views/note/DailyHead.tsx'), /Made itself this morning/, 'no stale self-made claim (F18)');
-  assert.doesNotMatch(read('src/renderer/src/views/TasksView.tsx'), /Add 📅/, 'no storage syntax taught (F38)');
-  assert.ok(read('src/renderer/src/panels/Places.tsx').includes('switched on'), 'packs count in plain words (F104)');
-  assert.ok(read('src/renderer/src/views/GraphTab.tsx').includes('title="Graph"'), 'one name on the graph head (F112)');
 });

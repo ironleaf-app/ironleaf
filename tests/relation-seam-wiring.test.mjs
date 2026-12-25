@@ -45,14 +45,9 @@ test('views write through the seam and say what it did; no second sync of their 
 test('kinds show where links show, and pickers offer the field’s type first', () => {
   const fields = read('src/renderer/src/components/NoteFields.tsx');
   assert.ok(fields.includes('LINK_KINDS') && fields.includes('field-kind'), 'note fields name and change each link’s kind');
-  const table = read('src/renderer/src/views/saved/Table.tsx');
-  assert.ok(table.includes('sv-kind') && table.includes('linkTargetType'), 'cells name kinds and filter to the field’s type');
-  const form = read('src/renderer/src/views/saved/FormDialog.tsx');
-  assert.ok(form.includes('linkTargetType'), 'the form picker filters to the field’s type');
-  assert.ok(table.includes('Show every note') && form.includes('Show every note'), 'a filtered picker never strands: every note one press away');
-  // t27-unused-panels: the side's Linked mentions are gone with their per-line property and kind (the foot lists
-  // the notes without them; t22 left whether the foot should show them as a decision for a person). Kinds still
-  // show where links show everywhere else, pinned above.
-  assert.ok(read('src/renderer/src/styles/note-page.css').includes('.field-kind'), 'field kinds are styled');
-  assert.ok(read('src/renderer/src/styles/dbdepth-88.css').includes('.sv-kind'), 'cell kinds are styled');
+  const cells = read('src/renderer/src/desk/sheets/view/notes.tsx');
+  assert.ok(cells.includes('LINK_KINDS') && cells.includes('linkTargetType'), 'cells name kinds and filter to the field’s type');
+  assert.ok(cells.includes('Look in every note'), 'a filtered picker never strands: every note one press away');
+  assert.ok(read('src/renderer/src/views/saved/FormDialog.tsx').includes('pickNote('), 'the form asks with the same picker');
+  assert.ok(read('src/renderer/src/desk/css/note.css').includes('.field-kind'), 'field kinds are styled');
 });

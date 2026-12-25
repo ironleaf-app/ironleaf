@@ -68,8 +68,6 @@ test('where a level comes from: the note’s own, a file’s entry, its type, it
   assert.deepEqual(M.S.levelOf(st, 'Daily/2026-10-24.md', undefined, 'health-checkin'), { level: 'health', from: 'type' });
   assert.equal(M.S.levelOf(st, 'Daily/2026-10-24.md', undefined, undefined, 'Health').level, 'health', 'a note that says its area');
   assert.deepEqual(M.S.levelOf(st, 'Notes/Oven.md'), { level: 'open', from: 'none' });
-  assert.equal(M.S.frontLevel('---\ntitle: x\nsensitivity: Work-confidential\n---\nbody'), 'work');
-  assert.equal(M.S.frontLevel('no front matter'), null);
   // Written back steadily: the same store, the same bytes.
   assert.equal(M.S.writeSensitivity(M.S.parseSensitivity(M.S.writeSensitivity(st))), M.S.writeSensitivity(st));
   assert.deepEqual(M.S.parseSensitivity('not json'), M.S.emptyStore());
@@ -157,6 +155,17 @@ test('scanner precision on the planted set and a fingerprint that never holds th
   assert.equal(out.replace('[locked](secret:AbCdEfGhIjKl)', '482915'), text);
   assert.equal(M.X.scanText(out).length, planted.length - 1, 'a locked link is never found again');
   assert.equal(M.X.nameFor({ label: 'Password', kind: 'password' }, 'Office setup'), 'Password in Office setup');
+});
+
+test('a password on a line of its own is found, whatever the line above it ends in', () => {
+  for (const above of ['The shop router', 'The shop router.', 'The shop router:', '', '# Router\n', '- Model: AX3000']) {
+    const text = `${above}\nPassword: Wattle-Bird-77\nIt sits on the shelf.\n`;
+    const [found, ...more] = M.X.scanText(text);
+    assert.equal(more.length, 0);
+    assert.equal(text.slice(found?.start, found?.end), 'Wattle-Bird-77', `after “${above}”`);
+    assert.equal(found.label, 'Password');
+    assert.match(found.context, /^Password: •+$/);
+  }
 });
 
 test('secret file names are never read out: .env, private keys, key stores, credential files', () => {
@@ -344,7 +353,7 @@ async function setupVault(store = {}) {
   writeFileSync(path.join(vaultRoot, '.neuralvault', 'sensitivity.json'), JSON.stringify({ folders: { Work: 'work', Health: 'health', Family: 'family', Me: 'personal' }, items: { 'Family/Photos/beach.jpg': 'family' }, access: {}, photos: 'ask', ...store }));
   const t = makeHost(path.join(base, 'data'), vaultRoot);
   const sensitivity = new M.Sensitivity({ root: () => vaultRoot, props: (rel) => t.index.get(rel)?.props, pc: 'TEST-PC' });
-  t.host.gate = (who, name) => M.makeGate(sensitivity, who, name);
+  t.host.gate = (who, name) => M.makeGate(sensitivity, who, name, 'outside app');
   const access = new M.AgentAccess(t.host);
   access.load();
   return { ...t, access, sensitivity, vaultRoot };
@@ -442,7 +451,7 @@ test('MCP meaning search returns allowed notes without ranking protected text', 
 
 test('the side chat’s way in (the assistant’s tools, links both ways, related notes, records, retrieval) through its gate', async () => {
   const { host, sensitivity, index } = await setupVault();
-  const g = M.makeGate(sensitivity, 'side-chat', 'The side chat');
+  const g = M.makeGate(sensitivity, 'side-chat', 'The side chat', 'cloud');
   const gi = M.gateIndex(index, g);
   // Links both ways: the Health note linking to Oven service isn't shown as a backlink.
   assert.deepEqual(index.backlinks('Notes/Oven service.md').map((b) => b.source), ['Health/Physio sessions.md']);
@@ -581,7 +590,7 @@ test('Private notes move into levels without losing a word: secrets first, read 
   assert.deepEqual(store.list().map((e) => e.path), ['Private notes/Diary.md'], 'the one kept stays a Private note');
   // An agent allowed Health now reads the blood tests; one that isn't, doesn't.
   assert.equal(v.sensitivity.level('Health/Blood tests.md'), 'health');
-  assert.equal(M.makeGate(v.sensitivity, 'neuralbot', 'Chat bot').sees('Health/Blood tests.md'), false);
+  assert.equal(M.makeGate(v.sensitivity, 'neuralbot', 'Chat bot', 'outside app').sees('Health/Blood tests.md'), false);
   assert.equal((await v.sensitivity.store()).migrated.notes, 3);
 });
 
@@ -595,13 +604,13 @@ test('Settings rows: the groups and each bot under Chat bots; access set and res
   const state = await w.state();
   assert.deepEqual(state.rows.map((r) => r.id), ['side-chat', 'neuralbot', 'bot:coach', 'agents']);
   assert.equal(state.rows.find((r) => r.id === 'bot:coach').follows, 'neuralbot');
-  assert.deepEqual(state.folders.find((f) => f.folder === 'Health'), { folder: 'Health', notes: 2, level: 'health', suggested: 'health' });
+  assert.deepEqual(state.folders.find((f) => f.folder === 'Health'), { folder: 'Health', notes: 2, level: 'health', suggested: 'health', hereOnly: false });
   assert.equal(state.counts.health, 3, 'the knee rehab, the physio sessions and the check-in');
   assert.equal(state.counts.family, 2, 'the school pickup and the beach photo');
   await w.setAccess('bot:coach', ['health']);
   assert.deepEqual(M.S.accessOf(v.sensitivity.store(), 'bot:coach'), ['open', 'health']);
   await w.setAccess('agents', ['work', 'personal']);
-  assert.equal(v.sensitivity.allows('agent:local-mcp', 'personal'), true, 'other AI apps follow Outside agents');
+  assert.equal(v.sensitivity.allows('agent:local-mcp', 'personal', 'outside app'), true, 'other AI apps follow Outside agents');
   await w.setAccess('bot:coach', null);
   assert.deepEqual(M.S.accessOf(v.sensitivity.store(), 'bot:coach'), ['open', 'work'], 'follows the chat bots row again');
   await assert.rejects(() => w.setAccess('agent:someone-else', ['health']), /isn’t one Ironleaf knows/);

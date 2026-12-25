@@ -4,7 +4,7 @@
 // vault context matcher, cloud copilot merger, and note-insertion helpers.
 // Pure module: no DOM, no Electron, safe across main, renderer, and Node tests.
 
-import { stamp } from './recorder';
+import type { LeftOut } from './ai-jobs';
 
 export interface LiveTranscriptTurn {
   id?: string;
@@ -26,8 +26,6 @@ export interface StreamingMergeResult {
   /** Index inside `turns` that received the fresh words (-1 if chunk was empty/duplicate). */
   updatedIndex: number;
 }
-
-export type CopilotSignalKind = 'decision' | 'action' | 'question' | 'figure';
 
 export interface LiveDecisionSignal {
   id: string;
@@ -118,6 +116,8 @@ export interface CopilotAnalyzeResponse {
   figures: LiveFigureSignal[];
   vaultHits: VaultContextHit[];
   usedCloud?: boolean;
+  /** What was kept from Ironleaf's service, for a line in the panel. */
+  left?: LeftOut;
 }
 
 export interface SpotSignalsOptions {
@@ -307,19 +307,6 @@ export function stabilizeTranscriptLines(rawLines: readonly LiveTranscriptTurn[]
     acc = mergeStreamingChunk(acc, line.text, line.at, line.who).turns;
   }
   return acc;
-}
-
-/** Extracts the trailing context words from recent turns for `X-Transcript-Tail`. */
-export function tailWordsOf(turns: readonly LiveTranscriptTurn[], maxChars = 180): string {
-  const joined = turns
-    .slice(-4)
-    .map((t) => collapseSpaces(t.text))
-    .filter(Boolean)
-    .join(' ');
-  if (joined.length <= maxChars) return joined;
-  const cut = joined.slice(joined.length - maxChars);
-  const firstSpace = cut.indexOf(' ');
-  return (firstSpace > 0 && firstSpace < 24 ? cut.slice(firstSpace + 1) : cut).trim();
 }
 
 // ── 2. Instant Zero-Latency Deterministic Meeting Spotter ──────────────────────────────────────────
@@ -629,6 +616,27 @@ export function spotLiveSignals(
   return { decisions, actions, questions, figures };
 }
 
+/** A line put at the end of `## heading` in a meeting's note, the heading made when it isn't there; said once only. */
+export function underHeading(text: string, heading: string, line: string): string {
+  if (text.split(/\r?\n/).some((l) => l.trim() === line.trim())) return text;
+  const lines = text.replace(/\s+$/, '').split('\n');
+  const at = lines.findIndex((l) => new RegExp(`^##\\s+${heading}\\s*$`, 'i').test(l.trimEnd()));
+  // What was said stays last, so a new part goes above it.
+  const said = lines.findIndex((l) => /^##\s+Transcript\s*$/i.test(l.trimEnd()));
+  if (at < 0) {
+    const before = (said < 0 ? lines : lines.slice(0, said)).join('\n').trimEnd();
+    const after = said < 0 ? '' : `\n\n${lines.slice(said).join('\n')}`;
+    return `${before}${before ? '\n\n' : ''}## ${heading}\n\n${line}${after}\n`;
+  }
+  const next = lines.findIndex((l, i) => i > at && /^##\s/.test(l));
+  let end = next < 0 ? lines.length : next;
+  while (end > at + 1 && !lines[end - 1].trim()) end--;
+  // An empty tick box from the template is written on, not written under.
+  if (/^\s*[-*+]\s+\[ \]\s*$/.test(lines[end - 1])) lines[end - 1] = line;
+  else lines.splice(end, 0, ...(end === at + 1 ? ['', line] : [line]));
+  return `${lines.join('\n')}\n`;
+}
+
 // ── 3. Vault Context Matcher ───────────────────────────────────────────────────────────────────────
 
 const VAULT_STOP_WORDS = new Set([
@@ -919,51 +927,3 @@ export function mergeCopilotSignals(
 
 // ── 5. Note Insertion Formatters ───────────────────────────────────────────────────────────────────
 
-/** Formats a spotted copilot item or transcript quote as clean Markdown for the active meeting note. */
-export function formatCopilotNoteLine(
-  item:
-    | { kind: 'decision'; text: string }
-    | { kind: 'action'; text: string; owner?: string; due?: string }
-    | { kind: 'question'; text: string }
-    | { kind: 'quote'; text: string; at: number; who?: string },
-): { heading: string; line: string } {
-  if (item.kind === 'decision') {
-    return { heading: 'Decisions', line: `> Decision: ${collapseSpaces(item.text)}` };
-  }
-  if (item.kind === 'action') {
-    const bits: string[] = [];
-    if (item.owner) bits.push(collapseSpaces(item.owner));
-    if (item.due) bits.push(`by ${collapseSpaces(item.due)}`);
-    const suffix = bits.length ? ` (${bits.join(', ')})` : '';
-    return { heading: 'Actions', line: `- [ ] ${collapseSpaces(item.text)}${suffix}` };
-  }
-  if (item.kind === 'question') {
-    return { heading: 'Open questions', line: `- ${collapseSpaces(item.text)}` };
-  }
-  const time = stamp(Math.max(0, item.at));
-  const speaker = item.who ? `**${collapseSpaces(item.who)}:** ` : '';
-  return { heading: 'Notes', line: `> [${time}] ${speaker}${collapseSpaces(item.text)}` };
-}
-
-/** Inserts a Markdown line under `## <heading>` in a meeting note (creating the heading if absent). */
-export function insertIntoMeetingNote(noteText: string, heading: string, line: string): string {
-  const cleanLine = line.trim();
-  if (!cleanLine) return noteText;
-  if (noteText.includes(cleanLine)) return noteText;
-
-  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const headRe = new RegExp(`(^|\\n)(##[ \\t]+${escaped}[ \\t]*\\r?\\n)`, 'i');
-  const m = headRe.exec(noteText);
-  if (m) {
-    const start = m.index + m[0].length;
-    const rest = noteText.slice(start);
-    const nextHead = rest.search(/\n##[ \t]+/);
-    const end = nextHead >= 0 ? start + nextHead : noteText.length;
-    const before = noteText.slice(0, end).replace(/\s+$/, '');
-    const after = noteText.slice(end).replace(/^\n*/, '\n');
-    return `${before}\n${cleanLine}\n${after === '\n' ? '' : after}`;
-  }
-
-  const trimmed = noteText.replace(/\s+$/, '');
-  return trimmed ? `${trimmed}\n\n## ${heading}\n${cleanLine}\n` : `## ${heading}\n${cleanLine}\n`;
-}

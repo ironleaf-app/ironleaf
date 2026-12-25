@@ -32,7 +32,7 @@ export async function openViewsFolder(): Promise<void> {
 }
 
 /** "What should it show?": every note, a folder, or a tag, picked from what the library has. */
-async function chooseSource(): Promise<ViewSource | null> {
+export async function chooseSource(): Promise<ViewSource | null> {
   const { folders, notes } = getState();
   const tagCounts = new Map<string, number>();
   for (const n of notes) for (const t of n.tags) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
@@ -48,11 +48,10 @@ async function chooseSource(): Promise<ViewSource | null> {
       return [
         ...all,
         // A query starting with # is a tag: folders step aside.
-        ...(query.startsWith('#') ? [] : fuzzyFilter(shown, query, (f) => f, 40)).map((f) => ({ id: `folder:${f}`, label: f, detail: 'Notes in this folder', icon: 'folder' as const })),
+        ...(query.startsWith('#') ? [] : fuzzyFilter(shown, query, (f) => f, 40)).map((f) => ({ id: `folder:${f}`, label: f.replaceAll('/', ' / '), icon: 'folder' as const })),
         ...fuzzyFilter(tags, tagQuery, (t) => t, 40).map((t) => ({ id: `tag:${t}`, label: `#${t}`, detail: `${tagCounts.get(t)} ${tagCounts.get(t) === 1 ? 'note' : 'notes'}`, icon: 'tag' as const })),
       ];
     },
-    footer: '↑↓ to move · Enter to choose · Esc to cancel',
   });
   if (id === null || id === undefined) return null;
   if (id.startsWith('folder:')) return { kind: 'folder', value: id.slice(7) };

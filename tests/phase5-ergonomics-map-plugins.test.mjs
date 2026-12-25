@@ -2,7 +2,7 @@
 // node --test tests/phase5-ergonomics-map-plugins.test.mjs
 // Comprehensive verification of Phase 5C:
 //   1. Stacked / sliding tabs & linked split-pane scrolling (state/workspace.ts, views/Workspace.tsx, phase5-ergonomics.css)
-//   2. Offline coordinate map engine (shared/geo.ts) & interactive Map view (views/saved/Map.tsx)
+//   2. Offline coordinate map engine (shared/geo.ts) & interactive map (desk/sheets/view/Places.tsx)
 //   3. Plugin API v2: multiple commands, typed per-vault settings with getSetting(key) inside isolated node:vm,
 //      strictly sanitized declarative card blocks, SHA-256 hash pinning, and full Plugin API v1 compatibility.
 
@@ -64,87 +64,6 @@ before(async () => {
 after(() => rmSync(work, { recursive: true, force: true }));
 
 // ── 1. Stacked Tabs & Linked Split-Pane Scrolling ────────────────────────────────────────────────────────────────────
-
-test('Workspace: stackedTabs & linkedScroll default off, toggle purely, and persist safely through restore/withoutPrivate', () => {
-  const base = W.defaultWorkspace();
-  assert.ok(!base.stackedTabs, 'stackedTabs defaults falsy');
-  assert.ok(!base.linkedScroll, 'linkedScroll defaults falsy');
-
-  // Referential no-op when setting to same effective value
-  assert.equal(W.setStackedTabs(base, false), base);
-  assert.equal(W.setLinkedScroll(base, false), base);
-
-  // Pure toggle on/off
-  const stacked = W.toggleStackedTabs(base);
-  assert.notEqual(stacked, base);
-  assert.equal(stacked.stackedTabs, true);
-  assert.ok(!base.stackedTabs, 'original state unmutated');
-  assert.equal(W.setStackedTabs(stacked, true), stacked);
-  assert.equal(W.toggleStackedTabs(stacked).stackedTabs, false);
-
-  const linked = W.toggleLinkedScroll(stacked);
-  assert.equal(linked.stackedTabs, true);
-  assert.equal(linked.linkedScroll, true);
-  assert.equal(W.setLinkedScroll(linked, true), linked);
-  assert.equal(W.setLinkedScroll(linked, false).linkedScroll, false);
-
-  // withoutPrivate preserves flags while stripping private notes
-  const withPriv = W.open(linked, { type: 'note', path: 'Private notes/Secret.md' }, 'current');
-  const cleaned = W.withoutPrivate(withPriv);
-  assert.equal(cleaned.stackedTabs, true);
-  assert.equal(cleaned.linkedScroll, true);
-  assert.equal(W.activeTab(cleaned).type, 'empty');
-
-  // restore round-trips boolean true flags and ignores invalid/falsy values
-  const restoredOn = W.restore(JSON.parse(JSON.stringify(cleaned)));
-  assert.ok(restoredOn);
-  assert.equal(restoredOn.stackedTabs, true);
-  assert.equal(restoredOn.linkedScroll, true);
-
-  const restoredBogus = W.restore({ ...JSON.parse(JSON.stringify(base)), stackedTabs: 'yes', linkedScroll: 1 });
-  assert.ok(restoredBogus);
-  assert.equal(restoredBogus.stackedTabs, undefined);
-  assert.equal(restoredBogus.linkedScroll, undefined);
-});
-
-test('Workspace: linkedScrollTop computes proportional scroll positions and clamps safely', () => {
-  assert.equal(W.linkedScrollTop(0, 1000, 500), 0);
-  assert.equal(W.linkedScrollTop(500, 1000, 400), 200);
-  assert.equal(W.linkedScrollTop(1000, 1000, 750), 750);
-  assert.equal(W.linkedScrollTop(1500, 1000, 750), 750, 'clamps above 100%');
-  assert.equal(W.linkedScrollTop(-20, 1000, 750), 0, 'clamps below 0%');
-  assert.equal(W.linkedScrollTop(100, 0, 750), 0, 'guards zero source maxScroll');
-  assert.equal(W.linkedScrollTop(100, 500, 0), 0, 'guards zero target maxScroll');
-});
-
-test('Workspace UI & CSS: stacked spines, linked-scroll anti-echo guard, and strict design-token CSS', () => {
-  const wsx = read('src/renderer/src/views/Workspace.tsx');
-  assert.ok(wsx.includes('W.toggleStackedTabs'), 'stacked tabs toggle wired');
-  assert.ok(wsx.includes('W.toggleLinkedScroll'), 'linked scroll toggle wired');
-  assert.ok(wsx.includes('data-action="toggle-stacked-tabs"'), 'tab bar stacked tabs button');
-  assert.ok(wsx.includes('data-action="toggle-linked-scroll"'), 'tab bar linked scroll button');
-  assert.ok(wsx.includes('nv-stack-deck') && wsx.includes('nv-stack-spine'), 'stacked sliding deck and vertical spines');
-  assert.ok(wsx.includes('pane-body') && wsx.includes('mutedUntil') && wsx.includes('W.linkedScrollTop'), 'linked scroll mirrors .pane-body with anti-echo guard');
-
-  const css = read('src/renderer/src/styles/phase5-ergonomics.css');
-  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.ok(stripped.includes('writing-mode: vertical-rl'), 'vertical-rl sticky spine');
-  assert.ok(stripped.includes('position: sticky'), 'sticky sliding sheets');
-  assert.equal(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/g.test(stripped), false, 'zero colour literals');
-  assert.equal(/!important/g.test(stripped), false, 'zero !important');
-  assert.equal(
-    [...stripped.matchAll(/\b(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z-]+)?\s*:\s*([^;}]*)/g)]
-      .some((m) => /(?<![\w.-])(?:\d*\.)?[1-9]\d*(?:\.\d+)?px\b/.test(m[1])),
-    false,
-    'zero raw px spacing',
-  );
-  assert.equal(
-    [...stripped.matchAll(/\bbox-shadow\s*:\s*([^;}]*)/g)]
-      .some((m) => !/^\s*(?:none|var\(--[\w-]+\)\s*)$/.test(m[1])),
-    false,
-    'zero raw box-shadows',
-  );
-});
 
 // ── 2. Offline Coordinate Map Engine & Map View ──────────────────────────────────────────────────────────────────────
 
@@ -251,14 +170,13 @@ test('Geo: haversineKm, fitGeoBounds, projectEquirectangular, clustering, and fi
   assert.deepEqual(G.filterNearPoint(items, melbourne, -5), []);
 });
 
-test('Map.tsx: offline interactive map wiring (zero external tile URLs, hoverProps, openEntity, whereOf, Near here)', () => {
-  const src = read('src/renderer/src/views/saved/Map.tsx');
+test('the map of a view: nothing asked of the internet, pins preview and open their note, near here, places listed beside it', () => {
+  const src = read('src/renderer/src/desk/sheets/view/Places.tsx');
   assert.equal(/https?:\/\//i.test(src), false, '100% offline: zero external HTTP(S) tile requests');
   assert.ok(src.includes('hoverProps('), 'pins use native hoverProps preview');
-  assert.ok(src.includes('openEntity(') && src.includes('whereOf('), 'pins navigate via openEntity / whereOf');
-  assert.ok(src.includes('Map canvas') && src.includes('Places list'), 'Map canvas / Places list toggle present');
-  assert.ok(src.includes('Near here') && src.includes('filterNearPoint'), 'Near here radius filter wired');
-  assert.ok(src.includes('groupByPlace'), 'grouped Places list preserved seamlessly');
+  assert.ok(src.includes('book.open('), 'pins open their note');
+  assert.ok(src.includes('Only those near here') && src.includes('filterNearPoint'), 'near here, by how far around');
+  assert.ok(src.includes('groupByPlace') && src.includes('<List'), 'the places are listed beside the map');
 });
 
 // ── 3. Plugin API v2 ─────────────────────────────────────────────────────────────────────────────────────────────────

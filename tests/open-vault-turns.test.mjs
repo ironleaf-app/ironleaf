@@ -51,3 +51,8 @@ test('the app opens one folder of notes at a time', () => {
   const body = app.slice(app.indexOf('async function openVaultNow('));
   assert.doesNotMatch(body.slice(0, body.indexOf('\n  }\n')), /\bopenVault\(/, 'an opening never waits on another inside itself');
 });
+test('asked for many times at the start, the notes are opened once', () => {
+  const app = readFileSync(path.join(root, 'src/main/app.ts'), 'utf8');
+  assert.match(app, /return \(startOpening \?\?= openAtStartNow\(\)\.finally/);
+  assert.equal(app.split('openAtStartNow(').length - 1, 2, 'only that one door opens them');
+});

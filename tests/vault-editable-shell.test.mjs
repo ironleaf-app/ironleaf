@@ -73,40 +73,19 @@ const LINKED = `# People
 | Sam Lee | Music |
 `;
 
-// The window's stylesheets in the order it loads them (main.tsx), so the cascade is the window's.
+// The window's stylesheets in the order it loads them, so the cascade is the window's.
 function stylesheets() {
-  const order = [...read('src/renderer/src/main.tsx').matchAll(/import '\.\/(styles\.css|styles\/[^']+\.css)';/g)].map((m) => m[1]);
-  assert.ok(order.length > 10 && order[0] === 'styles.css', `${order.length} stylesheets in the window's order`);
-  return order.map((f) => `/* ${f} */\n${read(`src/renderer/src/${f}`)}`).join('\n');
+  const order = [...read('src/renderer/src/desk/css/index.css').matchAll(/@import '\.\/([a-z]+\.css)';/g)].map((m) => m[1]);
+  assert.ok(order.length > 10 && order[0] === 'tokens.css', `${order.length} stylesheets in the window's order`);
+  return order.map((f) => `/* ${f} */\n${read(`src/renderer/src/desk/css/${f}`)}`).join('\n');
 }
-
-// The peek's workstream facts as Peek.tsx draws them once editable: Who as the
-// page's own Inline (pencil, double-click to change), Status as its Choice
-// pill, Progress as its slider, Next step as Inline. Faithful markup for fit.
-const PEEK_AFTER = `
-<aside class="peek rec-kinds" role="complementary" aria-label="Workstream: Stalls">
-<div class="peek-scroll">
-<div class="peek-head">
-<span class="peek-kind kind-workstream">Workstream</span>
-<h2 class="peek-title">Stalls</h2>
-</div>
-<dl class="peek-facts">
-<div class="peek-fact"><dt>Who</dt><dd><span class="pj-ed has-pencil" role="button" tabindex="0" title="Double-click or E to change the who">Alex Chen<span class="rec-pencil" aria-hidden="true">✎</span></span></dd></div>
-<div class="peek-fact"><dt>Status</dt><dd><button type="button" class="pj-pill tone-warn ly-choice">In progress ▾</button></dd></div>
-<div class="peek-fact"><dt>Progress</dt><dd><span class="ly-pct is-edit tone-accent"><span class="ly-pct-slider" role="slider" tabindex="0" aria-label="Progress"><span class="ly-bar"><span style="width:60%"></span></span></span><span class="ly-pct-figure">60%</span></span></dd></div>
-<div class="peek-fact"><dt>Next step</dt><dd><span class="pj-ed has-pencil" role="button" tabindex="0" title="Double-click or E to change the next step">Confirm the cake stall map<span class="rec-pencil" aria-hidden="true">✎</span></span></dd></div>
-</dl>
-</div>
-</aside>`;
 
 function harness(css, bundle, note) {
   return `<!doctype html>
 <html lang="en-AU">
 <head><meta charset="utf-8"><style>${css}</style></head>
 <body>
-<div class="app" data-platform="linux"><div class="ribbon"></div>
-<main class="main"><div class="reading"><div class="reading-page"><div class="markdown reading-body" id="body"></div></div></div></main>
-${PEEK_AFTER}
+<div class="d-app"><main class="d-sheet"><div class="reading"><div class="markdown reading-body" id="body"></div></div></main>
 </div>
 <script>window.__note = ${JSON.stringify(note)};</script>
 <script>${bundle}</script>
@@ -164,7 +143,7 @@ test('editable where shown: real render, real field, real vault file, every view
       pageEntry,
       [
         `export { renderMarkdown } from ${JSON.stringify(path.join(root, 'src/renderer/src/lib/markdownRender.ts'))};`,
-        `export { editableCells, markEditableCells, editTableCell, openTableCell, resetTableCell, pencilCells } from ${JSON.stringify(path.join(root, 'src/renderer/src/lib/readingTables.ts'))};`,
+        `export { editableCells, markEditableCells, editTableCell, resetTableCell, pencilCells } from ${JSON.stringify(path.join(root, 'src/renderer/src/lib/readingTables.ts'))};`,
         `export { tableLineCell, setTableLineCell } from ${JSON.stringify(path.join(root, 'src/shared/layouts.ts'))};`,
         '',
       ].join('\n'),
@@ -232,28 +211,6 @@ test('editable where shown: real render, real field, real vault file, every view
         } catch {}
       }
       assert.ok(ready, `the page drew at ${width}x${height}`);
-      // A wrapped paragraph before the tabs exposed an extra line when the pencil entered the flow.
-      await ev(`(() => {
-        const probe = document.createElement('section');
-        probe.id = 'hover-probe';
-        probe.style.cssText = 'position:fixed;top:40px;left:35px;width:19rem;z-index:9999;background:white';
-        probe.innerHTML = '<div class="pj-ed has-pencil block" tabindex="0"><p>A workshop delivery summary with enough words to wrap across several lines in a narrow pane.</p><span class="rec-pencil">✎</span></div><nav>Overview · Next steps</nav>';
-        document.body.append(probe);
-      })()`);
-      const geometry = `(() => { const probe = document.querySelector('#hover-probe');
-        return [...probe.querySelectorAll('div,p,nav')].map(el => { const {x,y,width,height}=el.getBoundingClientRect(); return [x,y,width,height]; }).concat([[probe.scrollWidth,probe.scrollHeight]]);
-      })()`;
-      const move = (x,y) => send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
-      await move(1,1);
-      const resting = await ev(geometry);
-      await move(resting[0][0]+8, resting[0][1]+8);
-      assert.equal(await ev("getComputedStyle(document.querySelector('#hover-probe .rec-pencil')).visibility"), 'visible');
-      assert.deepEqual(await ev(geometry), resting, 'hover keeps the text, summary, tabs and scroll extent fixed');
-      await move(1,1);
-      assert.deepEqual(await ev(geometry), resting, 'leaving the summary keeps the same geometry');
-      await ev("document.querySelector('#hover-probe').remove()");
-
-
       // The real renderer draws the real vault note; the real marking offers the field on every body cell.
       const drawn = await ev(`(() => {
         const body = document.querySelector('.reading-body');
@@ -278,7 +235,12 @@ test('editable where shown: real render, real field, real vault file, every view
       assert.equal(drawn.headingsMarked, 0, `no heading offers the field at ${width}x${height}`);
       assert.ok(drawn.checkbox, `the tick box drew at ${width}x${height}`);
       // Each marked cell lands on the source cell it shows (the mapping the save writes through).
-      for (let i = 0; i < drawn.landed.length; i++) assert.equal(drawn.landed[i], drawn.shown[i], `cell ${i} lands where it shows at ${width}x${height}`);
+      for (let i = 0; i < drawn.landed.length; i++) {
+        // A day reads as people say it; the field still holds it as written.
+        const day = /^\d{4}-(\d{2})-(\d{2})$/.exec(drawn.landed[i]);
+        if (day) assert.match(drawn.shown[i], new RegExp(`^${Number(day[2])} [A-Z][a-z]{2}`));
+        else assert.equal(drawn.landed[i], drawn.shown[i], `cell ${i} lands where it shows at ${width}x${height}`);
+      }
 
       // A double-clicked cell opens the kit's field with its words as written; Enter writes it through.
       const field = await ev(`(() => {
@@ -351,16 +313,12 @@ test('editable where shown: real render, real field, real vault file, every view
       assert.equal(pencil.opened, '[[Alex Chen]]', `the pencil opens the field with the words as written at ${width}x${height}`);
       assert.equal(pencil.linkOpensField, false, `a click on the link opens no field at ${width}x${height}`);
 
-      // Nothing runs past its room: the reading page, the open field's cell, and the peek's editable facts.
+      // Nothing runs past its room: the reading page and the open field's cell.
       const fit = await ev(`(() => {
         const doc = document.documentElement;
-        const peek = document.querySelector('.peek');
-        const facts = [...document.querySelectorAll('.peek-fact dd')].map((dd) => ({ sw: dd.scrollWidth, cw: dd.clientWidth }));
-        return { sw: doc.scrollWidth, cw: doc.clientWidth, peek: peek ? { sw: peek.scrollWidth, cw: peek.clientWidth } : null, facts };
+        return { sw: doc.scrollWidth, cw: doc.clientWidth };
       })()`);
       assert.ok(fit.sw - fit.cw <= 1, `the page runs ${fit.sw - fit.cw}px past its room at ${width}x${height}`);
-      if (fit.peek) assert.ok(fit.peek.sw - fit.peek.cw <= 1, `the peek runs ${fit.peek.sw - fit.peek.cw}px past its room at ${width}x${height}`);
-      fit.facts.forEach((f, i) => assert.ok(f.sw - f.cw <= 1, `peek fact ${i} runs ${f.sw - f.cw}px past its room at ${width}x${height}`));
     }
 
     // The save lands in the vault file; the note drawn again, the hub and the peek all show it at once.

@@ -16,8 +16,6 @@ test('a new note rides the same seam: place, folder and new note', () => {
   assert.ok(src.includes('newNote: true') || src.includes('{ newNote: true }'), 'the place carries it to the page');
   const preload = read('src/preload/index.ts');
   assert.ok(preload.includes('newNote?: boolean'), 'the preload exposes it');
-  const app = read('src/renderer/src/App.tsx');
-  assert.ok(app.includes('newNote'), 'the app passes it to the place');
   const actions = read('src/renderer/src/state/actions.ts');
   assert.ok(actions.includes('newNoteOfType') && actions.includes('fresh'), 'a new note opens from the deep link');
 });

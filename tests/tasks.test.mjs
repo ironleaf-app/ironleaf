@@ -318,20 +318,11 @@ test('the Done toast says the task’s words only (p14-words)', () => {
 });
 
 test('every Done door toasts the words, never `Done: …` (p14-words)', () => {
-  for (const [file, want] of [
-    ['src/renderer/src/views/today/DueCard.tsx', 'toast(doneWords(t.words)'],
-    ['src/renderer/src/views/TasksView.tsx', 'toast(done ? doneWords(t.words)'],
-  ]) {
-    const src = readFileSync(path.join(root, file), 'utf8');
-    assert.ok(src.includes(want), `${file} says the toast through doneWords`);
-    assert.doesNotMatch(src, /toast\(`Done: /, `${file} keeps no Done: toast`);
-  }
-  const space = readFileSync(path.join(root, 'src/renderer/src/views/SharedSpacePage.tsx'), 'utf8');
-  assert.doesNotMatch(space, /toast\(`Done: /, 'SharedSpacePage keeps no Done: toast');
-  // The untick (Not done) and repeating-task toasts quote the same words (p16 loose ends): the task only.
-  const tasks = readFileSync(path.join(root, 'src/renderer/src/views/TasksView.tsx'), 'utf8');
-  assert.ok(tasks.includes('`“${doneWords(t.words)}”`'), 'the quoted task goes through doneWords too');
-  assert.doesNotMatch(tasks, /short\(plainWords\(t\.words\)\)/, 'no raw-words quote left beside the Done toast');
+  const jobs = readFileSync(path.join(root, 'src/renderer/src/desk/work/jobs.ts'), 'utf8');
+  assert.ok(jobs.includes('const what = doneWords(t.words)'), 'every list and board of tasks says it through doneWords');
+  assert.doesNotMatch(jobs, /toast\(`Done: /);
+  const team = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/team/room.ts'), 'utf8');
+  assert.ok(team.includes('doneWords('), 'a team’s task says it the same way');
 });
 
 test('3.1: a repeating task ticked in Tasks writes its next one above, and Undo takes it away (9 Dec 2026)', async () => {

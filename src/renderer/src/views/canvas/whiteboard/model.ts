@@ -103,21 +103,6 @@ export interface IronleafBoardMeta {
 }
 
 export const BOARD_PRESETS = ['1', '2', '3', '4', '5', '6'] as const;
-export const PRESET_LABELS: Record<string, string> = {
-  '1': 'Red',
-  '2': 'Orange',
-  '3': 'Yellow',
-  '4': 'Green',
-  '5': 'Cyan',
-  '6': 'Purple',
-};
-
-export const TEXT_SIZE_LABELS: Record<TextSize, string> = {
-  s: 'Small',
-  m: 'Medium',
-  l: 'Large',
-  xl: 'Extra large',
-};
 
 /** Safe read of a node's `ironleaf` metadata. */
 export function nodeMeta(node: CanvasNode | null | undefined): IronleafNodeMeta | null {
@@ -466,8 +451,3 @@ export function votesUsedBy(voting: VotingState | undefined, voter: string): num
   return total;
 }
 
-/** Extracts `@name` mentions from comment text. */
-export function extractMentions(text: string): string[] {
-  const matches = text.match(/@([A-Za-z0-9][A-Za-z0-9._-]{0,39})/g) ?? [];
-  return [...new Set(matches.map((m) => m.slice(1)))];
-}

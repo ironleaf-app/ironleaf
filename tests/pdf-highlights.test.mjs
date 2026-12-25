@@ -254,9 +254,6 @@ test('a [[pdf#page=4]] link from any note resolves: the name to the PDF, the anc
 });
 
 test('a scanned PDF without words says so plainly, offering the host app’s make-searchable path inside it', () => {
-  assert.equal(S.isScannedPdfText(['', '  \n ']), true);
-  assert.equal(S.isScannedPdfText(['Words on page one', '']), false);
-  assert.equal(S.isScannedPdfText([]), false);
   for (const inSpark of [false, true]) {
     const notice = S.scannedPdfNotice(inSpark);
     assert.equal(notice.title, 'This PDF has no words in it.');

@@ -354,18 +354,6 @@ export function clearSpeakerName(names: SpeakerNames, id: SpeakerId): SpeakerNam
   return next;
 }
 
-/** Whether two voices share one name (allowed: one voice split in two still names one person; the minutes say it once). */
-export function speakersSharingName(names: SpeakerNames): string[] {
-  const seen = new Map<string, string>();
-  const dup: string[] = [];
-  for (const [id, name] of Object.entries(names)) {
-    const low = name.toLowerCase();
-    if (seen.has(low)) dup.push(id);
-    else seen.set(low, id);
-  }
-  return dup;
-}
-
 /** The microphone's label ("You") reads as the owner's name wherever a transcript is shown (18 Nov 2026, t301:
  *  the mic is the vault owner by name). "Others" never maps: it names nobody. Kept here, not shared with the
  *  notes' own labels: this module never imports them (they import it). */
@@ -459,33 +447,6 @@ export function withSpeakerNames(text: string, me?: string): string {
       return line;
     })
     .join('\n');
-}
-
-/** Voices a name is set on that the written parts (not the transcript's own labels) still call "Speaker N": the
- *  minutes were made before the naming, so making them again is what puts the names into the words on disk. The
- *  transcript's own folded lines never count; a folded Discussion topic's words do (12 Nov 2026, t240: folded
- *  detail still names its speakers). */
-export function staleSpeakerLabels(text: string): SpeakerId[] {
-  const names = allSpeakerNames(text);
-  if (!Object.keys(names).length) return [];
-  const lines = String(text ?? '')
-    .replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '')
-    .split(/\r?\n/);
-  let section = '';
-  const body: string[] = [];
-  for (const l of lines) {
-    const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l);
-    if (h && h[1].length <= 2) section = h[2].trim().toLowerCase();
-    if (section === 'transcript') continue;
-    // Folded lines count only inside the Discussion (a folded topic's words); the person's own quotes elsewhere
-    // keep "Speaker N" as written, as before.
-    if (/^\s*>/.test(l) && !/^discussion( by topic| topics?)?$/i.test(section)) continue;
-    body.push(l);
-  }
-  const joined = body.join('\n');
-  return Object.keys(names)
-    .filter((id) => new RegExp(`\\bSpeaker\\s+${speakerNum(id)}\\b`, 'i').test(joined))
-    .sort((a, b) => speakerNum(a)! - speakerNum(b)!);
 }
 
 /** Name suggestions for a voice: the meeting's people first, then the vault's People, each once, meeting order kept. */
@@ -676,25 +637,10 @@ export function tryWriteSpeakerNames(text: string, partKey: string, names: Speak
   }
 }
 
-/** A part's speaker names written into the note's properties ({} takes the part's names away; other parts untouched). */
-export function writeSpeakerNames(text: string, partKey: string, names: SpeakerNames): string {
-  return tryWriteSpeakerNames(text, partKey, names).text;
-}
-
 // ── The final pass keeping its names ─────────────────────────────────────────────────────────────────────────────────
 // Live labels are rough; at the end one pass over the whole recording settles them. A name already set is never lost
 // or moved to another voice silently: voices carrying different names are never merged (the clustering is told), a
 // split name stays on the longest overlap, and anything uncertain is shown rather than guessed.
-
-/** Pairs the final pass must never merge: voices carrying different names (each pair lowest-first, each once). */
-export function nameConstraints(names: SpeakerNames): [SpeakerId, SpeakerId][] {
-  const ids = Object.keys(names).filter(isSpeakerId).sort();
-  const out: [SpeakerId, SpeakerId][] = [];
-  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-    if (names[ids[i]].toLowerCase() !== names[ids[j]].toLowerCase()) out.push([ids[i], ids[j]]);
-  }
-  return out;
-}
 
 /** How the settled voices carry the live ones' names: each settled voice takes the name of the live voice holding
  *  most of its seconds (same side only), a split name staying on the longest overlap; the rest stay unnamed, shown
@@ -859,15 +805,6 @@ export function speakersPromptForParts(parts: readonly { heading?: string; marks
   if (voiced.length === 1 && !voiced[0].heading) return speakersPromptAddition(voiced[0].marks, voiced[0].names);
   const blocks = voiced.map((p) => [`In ${p.heading || 'the recording'}:`, ...speakersPromptLines(p.marks, p.names)].join('\n'));
   return ['The transcript tells its speakers apart by voice, each recording separately. Who each voice is:', ...blocks, SPEAKER_ASK].join('\n');
-}
-
-/** An action's owner from the voice that took it: the name when one is set, else nobody (never "Speaker N" as if
- *  known, never a guess). */
-export function actionOwnerFor(who: string | undefined, names: SpeakerNames): string {
-  if (!who) return '';
-  const id = parseSpeakerDisplay(who);
-  if (id) return names[id] ?? '';
-  return /^(you|yours?|yourself|me|myself|i|other|others?)$/i.test(who.trim()) ? '' : who.trim().slice(0, 80);
 }
 
 // ── Telling voices apart by how they sound ───────────────────────────────────────────────────────────────────────────
@@ -1361,23 +1298,3 @@ export function autoVoiceNames(
   return { names, confidence };
 }
 
-/** A long summary in short paragraphs (t273): the note's own breaks kept; a long unbroken stretch splits by
- *  sentence, two to a paragraph. The meeting page's summary and the minutes card read it the same way. */
-export function summaryParagraphs(s: string): string[] {
-  const out: string[] = [];
-  for (const chunk of s.split(/\n\s*\n/)) {
-    const t = chunk.replace(/\s+/g, ' ').trim();
-    if (!t) continue;
-    if (t.length <= 320) {
-      out.push(t);
-      continue;
-    }
-    const sentences = splitSentences(t);
-    if (sentences.length < 2) {
-      out.push(t);
-      continue;
-    }
-    for (let i = 0; i < sentences.length; i += 2) out.push(sentences.slice(i, i + 2).join(' '));
-  }
-  return out.length ? out : [s];
-}

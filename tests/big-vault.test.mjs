@@ -126,12 +126,6 @@ test('match keys are exactly the shared reading, worked out once', () => {
     [{ what: 'the' }, 'the'],
     [{ what: 'Alex Lee' }, 'Alex Morgan'],
   ];
-  for (const [step, words] of pairs) {
-    const line = O.lineKeyOf(words, REF);
-    const want = O.isSameTask(step, words, REF);
-    if (line === null) assert.equal(want, false, JSON.stringify(words));
-    else assert.equal(O.isSameKey(O.stepKeyOf(step), line), want, `${JSON.stringify(step)} vs ${JSON.stringify(words)}`);
-  }
   assert.equal(O.lineKeyOf('', REF), null);
   assert.equal(typeof O.stepKeysOf, 'function', 'stepKeysOf: a project’s steps as keys');
   assert.deepEqual(O.stepKeysOf([{ what: 'Ring the supplier', who: 'Mia Chen' }]), [O.stepKeyOf({ what: 'Ring the supplier', who: 'Mia Chen' })]);

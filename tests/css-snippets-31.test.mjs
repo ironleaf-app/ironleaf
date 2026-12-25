@@ -106,7 +106,7 @@ test('the window loads cleaned text into a <style>, never markup or script, and 
   const main = read('src/main/css-snippets.ts');
   assert.ok(main.includes('cleanSnippet(') && main.includes('SNIPPET_MAX_BYTES'), 'the main side cleans on reading, and reads no more than the limit');
   assert.ok(main.includes('isSnippetName('), 'only plain names are read from the folder');
-  const ui = read('src/renderer/src/components/SnippetsSettings.tsx');
-  for (const words of ['Open folder', 'Reload']) assert.ok(new RegExp(`>\\s*${words}\\s*<`).test(ui), `Settings offers ${words}`);
-  assert.ok(ui.includes('role="switch"') || ui.includes('<Toggle'), 'each snippet is a switch');
+  const ui = read('src/renderer/src/desk/sheets/settings/Snippets.tsx');
+  for (const words of ['Open the folder', 'Read again']) assert.ok(new RegExp(`>\\s*${words}\\s*<`).test(ui), `Settings offers ${words}`);
+  assert.ok(ui.includes('<Switch name={nameOf(s.name)}'), 'each snippet is a switch');
 });

@@ -20,7 +20,6 @@ export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday',
 
 export const SERIES_CADENCES = ['Weekly', 'Fortnightly', 'Monthly', 'Ad hoc'] as const;
 export const UPDATE_STATUSES = ['Draft', 'Sent'] as const;
-export const UPDATE_FLAGS = ['On track', 'At risk', 'Blocked', 'Done'] as const;
 export const SITE_KINDS = ['Office', 'Store', 'Warehouse', 'Data centre', 'Venue', 'Showroom', 'Home', 'Other'] as const;
 export const SITE_STATUSES = ['Active', 'Planned', 'Moving', 'Closing', 'Closed'] as const;
 export const DEVICE_KINDS = ['Laptop', 'Desktop', 'Tablet', 'Phone', 'POS', 'Printer', 'Display', 'AV', 'Camera', 'Switch', 'Router', 'Access point', 'Firewall', 'Server', 'Other'] as const;
@@ -195,8 +194,8 @@ export const VENDORS: RecordModule = {
   id: 'vendors',
   name: 'Suppliers',
   icon: 'briefcase',
-  about: 'Vendors, their quotes, purchase orders and contracts with amounts and validity: what lapses or ends soon, quotes side by side, each linked to its project.',
-  holds: 'Vendors, quotes, purchase orders and contracts',
+  about: 'Suppliers, their quotes, purchase orders and contracts with amounts and validity: what lapses or ends soon, quotes side by side, each linked to its project.',
+  holds: 'Suppliers, quotes, purchase orders and contracts',
   level: 'work',
   area: 'work',
   folder: 'Vendors and Contracts',
@@ -204,8 +203,8 @@ export const VENDORS: RecordModule = {
   types: [
     {
       id: 'vendor',
-      name: 'Vendor',
-      plural: 'Vendors',
+      name: 'Supplier',
+      plural: 'Suppliers',
       icon: 'briefcase',
       color: 'clay',
       hint: 'A supplier: who to talk to, what they supply, their quotes and contracts',
@@ -300,8 +299,8 @@ export const VENDORS: RecordModule = {
     },
   ],
   sections: [
-    { id: 'overview', label: 'Overview', icon: 'briefcase', line: 'What lapses or ends soon, open quotes and orders, and each vendor’s work.' },
-    { id: 'vendors', label: 'Vendors', icon: 'briefcase', line: 'Every vendor with their open quotes, orders and contracts. Open one for everything with them.' },
+    { id: 'overview', label: 'Overview', icon: 'briefcase', line: 'What lapses or ends soon, open quotes and orders, and each supplier’s work.' },
+    { id: 'vendors', label: 'Suppliers', icon: 'briefcase', line: 'Every supplier with their open quotes, orders and contracts. Open one for everything with them.' },
     { id: 'quotes', label: 'Quotes', icon: 'tag', line: 'Every quote with its amount, validity and project.' },
     { id: 'compare', label: 'Compare quotes', icon: 'table', line: 'Quotes for the same project side by side, item by item.' },
     { id: 'orders', label: 'Purchase orders', icon: 'receipt', line: 'Every purchase order from raised to paid.' },
@@ -312,7 +311,6 @@ export const VENDORS: RecordModule = {
 
 /** The work modules, in the order Settings › Packs shows them. */
 export const WORK_MODULES: RecordModule[] = [MEETINGS, WEEKLY, SITES, VENDORS];
-export const WORK_MODULE_IDS = WORK_MODULES.map((m) => m.id);
 
 /** A project as a module's records name it: its name and its file's name, lowercased (a link to the file matches too). */
 export const projectNameKeys = (p: { path: string; name: string }): string[] => [p.name.toLowerCase(), p.path.split('/').pop()!.replace(/\.md$/i, '').toLowerCase()];

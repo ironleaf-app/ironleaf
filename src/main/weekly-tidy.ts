@@ -265,7 +265,7 @@ export class WeeklyTidy {
         {
           key: `tidy:${week}`,
           kind: 'tidy',
-          title: 'The weekly tidy is ready',
+          title: 'This week’s tidy up is ready',
           body: `${n === 1 ? 'One small fix waits' : `${n} small fixes wait`} for a look. Nothing is deleted for good.`,
           path: lines[0].paths[0] ?? '',
         },
@@ -437,7 +437,7 @@ export class WeeklyTidy {
         const merged = mergeNote(keep, drop, titleFromPath(a.drop), day);
         if (merged.changed) await this.host.write(a.keep, merged.text);
         await this.host.trash(a.drop);
-        return `Merged into ${titleFromPath(a.keep)}. ${titleFromPath(a.drop)} is in the Bin.`;
+        return `Merged into ${titleFromPath(a.keep)}. ${titleFromPath(a.drop)} is in Recently deleted.`;
       }
       case 'relink': {
         const content = this.host.read(a.path);
@@ -458,7 +458,7 @@ export class WeeklyTidy {
       }
       case 'bin': {
         await this.host.trash(a.path);
-        return `${titleFromPath(a.path)} is in the Bin.`;
+        return `${titleFromPath(a.path)} is in Recently deleted.`;
       }
       case 'move': {
         if (await this.host.exists(a.to)) throw new Error(`Something called ${titleFromPath(a.to)} is already in ${dirOf(a.to)}.`);

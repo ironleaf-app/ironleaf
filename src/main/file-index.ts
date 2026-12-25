@@ -3,7 +3,7 @@
 // notes, never in the project's folder, and nothing in the folder is ever written. Kept current as files change: a
 // change re-reads only the files that changed (by size and time). Limits on size, pages and the text kept
 // (src/shared/file-index.ts FILE_INDEX_LIMITS); caches, build output and hidden files are left out
-// (src/main/projects.ts walkFolder). Switched off per project or entirely in Settings › Search, which also forgets what
+// (src/main/projects.ts walkFolder). Switched off per project or entirely in Settings › Notes and files, which also forgets what
 // was kept.
 
 import { createHash } from 'node:crypto';
@@ -31,7 +31,7 @@ export interface FileIndexOptions {
   /** Inside the former host app: its reader for the documents Ironleaf can't read itself. */
   bridge?: (abs: string) => Promise<string | null>;
   projects(): FileIndexProjectRef[];
-  /** Settings › Search: on, and the projects (their files' paths) switched off. */
+  /** Settings › Notes and files: on, and the projects (their files' paths) switched off. */
   prefs(): { on: boolean; off: string[] };
   onStatus?(status: FileIndexStatus): void;
   /** Watch the folders for changes (off in tests that step it by hand). */
@@ -119,7 +119,7 @@ export class FileIndex {
   }
 
   /**
-   * Brings the index in line with the projects and Settings › Search: new folders are gone through, folders of projects
+   * Brings the index in line with the projects and Settings › Notes and files: new folders are gone through, folders of projects
    * switched off are forgotten (what was kept is deleted), folders no longer among the projects are let go.
    */
   async sync(): Promise<void> {
@@ -154,7 +154,7 @@ export class FileIndex {
     this.emit();
   }
 
-  /** Everything is read again from the start (Settings › Search › Read again). */
+  /** Everything is read again from the start (Settings › Notes and files › Read again). */
   async rebuild(): Promise<void> {
     this.version++;
     for (const f of this.folders.values()) {

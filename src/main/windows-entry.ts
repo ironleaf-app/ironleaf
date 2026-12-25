@@ -11,7 +11,7 @@
 //     the user's PATH, and Windows told so new terminals find it (src/main/cli.ts answers it).
 //
 // Inside the former host app the program is that app's own executable started with --neuralvault, so each
-// entry starts it that way. unregisterWindows() takes everything away again.
+// entry starts it that way.
 
 import { execFile } from 'node:child_process';
 import { promises as fsp } from 'node:fs';
@@ -116,7 +116,7 @@ export function cliScripts(o: { exe: string; launchArgs: readonly string[]; endp
     '# The MCP bridge (before stdin is read: here stdin is the message stream, not one command’s words).',
     'if ($words.Count -gt 0 -and $words[0] -eq \'mcp\') {',
     '  if (-not [Console]::IsInputRedirected) {',
-    `    [Console]::Out.WriteLine(${ps('Ironleaf’s MCP server is started by your other AI app, not by hand. Switch it on in Ironleaf (Settings › Connect an AI), then paste the set-up for your app.')})`,
+    `    [Console]::Out.WriteLine(${ps('Ironleaf’s MCP server is started by your other AI app, not by hand. Switch it on in Ironleaf (Settings › AI), then paste the set-up for your app.')})`,
     '    exit 0',
     '  }',
     '  [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)',
@@ -260,17 +260,3 @@ export async function registerWindows(o: {
   return out;
 }
 
-/** Everything registerWindows wrote, taken away (the command's folder off the PATH too). Never throws. */
-export async function unregisterWindows(o: { dataDir: string; run?: RegRun }): Promise<void> {
-  const run = o.run ?? runReg;
-  for (const scheme of URI_SCHEMES) await run(['delete', `${CLASSES}\\${scheme}`, '/f']).catch(() => '');
-  await run(['delete', `${CLASSES}\\${PROGID}`, '/f']).catch(() => '');
-  for (const ext of OPEN_WITH_EXTS) await run(['delete', `${CLASSES}\\${ext}\\OpenWithProgids`, '/v', PROGID, '/f']).catch(() => '');
-  const bin = path.win32.join(o.dataDir, 'bin');
-  const env = regValues(await run(['query', ENV_KEY, '/v', 'Path']).catch(() => ''));
-  const current = env.Path ?? Object.entries(env).find(([k]) => k.toLowerCase() === 'path')?.[1];
-  if (!current) return;
-  const norm = (s: string) => s.trim().replace(/[\\/]+$/, '').toLowerCase();
-  const kept = current.data.split(';').filter((p) => p.trim() && norm(p) !== norm(bin));
-  if (kept.length !== current.data.split(';').filter((p) => p.trim()).length) await run(['add', ENV_KEY, '/v', 'Path', '/t', current.type === 'REG_SZ' ? 'REG_SZ' : 'REG_EXPAND_SZ', '/d', kept.join(';'), '/f']).catch(() => '');
-}

@@ -8,14 +8,14 @@ import { needsWindowsRepair } from '../shared/paths';
 //    inside it that are vaults of their own, the synced places' Ironleaf folders (OneDrive personal and work, Google
 //    Drive's My Drive and the Documents it backs up from other computers, Dropbox and its backups, iCloud Drive), the
 //    library and the vaults opened lately — for a new PC to open the one it finds (never a new empty one beside it), and
-//    for Settings › Files and links › Your vaults;
+//    for Settings › Notes and files › Your vaults;
 //  - Export vault (one zip: notes, files, the vault's settings and assets) and Import vault (a folder, a USB drive or a
 //    zip; or notes from another app: Markdown folders, HTML and CSV exports), merged without losing anything.
 // Everything it reads about this PC comes through its arguments, so it runs on any PC with made-up folders
 // (tests/vault-home.test.mjs).
 
 import { createHash, randomUUID } from 'node:crypto';
-import { promises as fsp } from 'node:fs';
+import { promises as fsp, readFileSync } from 'node:fs';
 import os from 'node:os';
 import nodePath from 'node:path';
 import { docText, mergeDocs, readDoc, sameDoc } from '../shared/vault-settings';
@@ -62,6 +62,15 @@ export function cleanIdentity(v: unknown): VaultIdentity | null {
 /** The vault's identity, or null when it has none (yet) or it can't be read. */
 export async function readIdentity(root: string): Promise<VaultIdentity | null> {
   return quiet(async () => cleanIdentity(JSON.parse((await fsp.readFile(idFile(root), 'utf8')).replace(/^\uFEFF/, ''))), null);
+}
+
+/** Its id read at once, for a question that can't wait (whose privacy file this PC's copy is of). */
+export function identityNow(root: string): string | null {
+  try {
+    return cleanIdentity(JSON.parse(readFileSync(idFile(root), 'utf8').replace(/^\uFEFF/, '')))?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -342,7 +351,7 @@ export async function exportVault(root: string, dest: string, extras: ExportExtr
 
 /** One import's take-back records (v4-no-clutter item 2): .neuralvault/import-batches/<id>.json. */
 export const BATCHES_DIR = '.neuralvault/import-batches';
-/** A combined note's words before are kept for Undo up to this size (bigger: File recovery has them, and Undo says so). */
+/** A combined note's words before are kept for Undo up to this size (bigger: Earlier versions has them, and Undo says so). */
 const UNDO_BEFORE_CAP = 262144;
 /** A fingerprint of some words, for knowing Undo still sees what the import wrote. */
 const fingerprint = (s: string): string => createHash('sha256').update(s.replace(/\r\n?/g, '\n'), 'utf8').digest('hex').slice(0, 24);
@@ -421,7 +430,7 @@ export async function readImport(source: string, vaultRoot: string, o: { tempDir
   const counted = files.filter((f) => !f.rel.startsWith(`${ID_DIR}/`));
   const pages = (rel: string) => NOTE.test(rel) || HTML.test(rel) || CSV.test(rel) || WORD.test(rel) || MHT.test(rel);
   return {
-    plan: { source, sourceName, kind: vault ? 'vault' : 'notes', into: vault ? '' : sourceName, files: counted.length, notes: counted.filter((f) => pages(f.rel)).length, bytes: counted.reduce((s, f) => s + f.size, 0), zip },
+    plan: { source, sourceName, kind: vault ? 'vault' : 'notes', into: vault ? '' : sourceName, files: counted.length, notes: counted.filter((f) => pages(f.rel)).length, bytes: counted.reduce((s, f) => s + f.size, 0), zip, sample: counted.filter((f) => pages(f.rel)).slice(0, 6).map((f) => f.rel.replace(/\.[^./]+$/, '')) },
     folder,
     done: cleanup,
   };
@@ -748,12 +757,12 @@ export async function undoHomeImport(root: string, batchId: string, o: { trash(r
   batch.undone = true;
   await writeAtomic(file, `${JSON.stringify(batch, null, 1)}\n`);
   const bit = (count: number, one: string) => (count === 1 ? `1 ${one}` : `${count.toLocaleString('en-AU')} ${one}s`);
-  const parts = [`${bit(notes, 'note')} to the Bin`];
+  const parts = [`${bit(notes, 'note')} to Recently deleted`];
   if (restored) parts.push(`${bit(restored, 'note')} restored`);
   if (files) parts.push(bit(files, 'file'));
   let words = `Took back ${parts.join(', ')}.`;
   if (left.length) words += ` ${bit(left.length, 'note')} changed since stayed as you left ${left.length === 1 ? 'it' : 'them'}.`;
-  if (tooBig) words += ` ${bit(tooBig, 'note')} ${tooBig === 1 ? 'was' : 'were'} too big to keep: their words before are in File recovery.`;
+  if (tooBig) words += ` ${bit(tooBig, 'note')} ${tooBig === 1 ? 'was' : 'were'} too big to keep: their words before are in Earlier versions.`;
   return { words, notes, files, restored, left };
 }
 

@@ -247,6 +247,38 @@ test('one file: what can be read, what is found by name, what is too big', async
   assert.deepEqual([long.state, long.text.length, long.cut], ['text', 100, true]);
 });
 
+test('Word, Excel, PowerPoint and PDF files in a folder on the PC are read by the assistant’s own tool', async () => {
+  const dir = path.join(work, 'given');
+  mkdirSync(dir, { recursive: true });
+  const put = (name, data) => (writeFileSync(path.join(dir, name), data), path.join(dir, name));
+  // As src/main/app.ts wires it, with a stand-in for PDF.js (the real one has its own test above).
+  const reader = { read: async (bytes) => (bytes.length < 20 ? Promise.reject(new Error('protected')) : bytes.length < 40 ? '\fpage 1\n\n' : '\fpage 1\nHarbourline quote\n\fpage 2\nSSL update') };
+  const tools = new M.AgentTools({ clean: (r) => r, index: {}, readDocument: (file) => M.documentWords(file, { pdf: reader }) }, [dir], () => {});
+  const read = async (file) => tools.run({ id: file, name: 'read_pc_file', arguments: JSON.stringify({ path: file }) });
+  const words = async (file) => {
+    const r = await read(file);
+    assert.ok(!r.isError, r.text);
+    return r.text;
+  };
+  assert.match(await words(put('Quote.docx', docx(p('Harbourline quote for the lighting refit')))), /Harbourline quote for the lighting refit/);
+  assert.match(await words(put('Costs.xlsx', xlsx())), /Budget\nItem \| Cost\nHarbourline lighting refit \| 48200/);
+  assert.match(await words(put('Update.pptx', pptx())), /Planting plan/);
+  assert.match(await words(put('Quote.pdf', Buffer.alloc(100, 'x'))), /\[page 1\]\nHarbourline quote\n\[page 2\]\nSSL update/);
+  // One that can't be read says why, in words the assistant can pass on.
+  const why = async (name, data, expected) => {
+    const r = await read(put(name, data));
+    assert.ok(r.isError, r.text);
+    assert.match(r.text, expected);
+  };
+  await why('Scan.pdf', Buffer.alloc(30, 'x'), /Scan\.pdf has no words of its own: it is a scan or pictures/);
+  await why('Locked.pdf', Buffer.alloc(10, 'x'), /Locked\.pdf is protected with a password/);
+  await why('Broken.docx', Buffer.from('not really'), /Broken\.docx couldn’t be read/);
+  await why('Old.doc', Buffer.alloc(10), /Old\.doc is an older kind of file that can’t be read here\. Save it as a newer/);
+  await why('Bundle.zip', zip({ 'a.txt': 'x' }), /isn’t a kind of file that can be read here/);
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync(path.join(root, 'src/main/app.ts'), 'utf8'), /readDocument: \(file: string\) => documentWords\(file, \{ pdf: pdfReader/, 'the app gives the assistant this reader, whatever it runs in');
+});
+
 // ── A project's folder ────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A made-up IT project's folder (and junk that must be left out). */

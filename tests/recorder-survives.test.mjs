@@ -41,7 +41,7 @@ function mainSide(deps = {}) {
   const r = M.registerRecorder({
     handle: (ch, fn) => (handlers[ch] = fn),
     requireCreate: async () => {},
-    askJson: async () => ({ reply: null, error: 'not needed here' }),
+    job: async () => ({ reply: null, error: 'not needed here' }),
     platform: deps.platform ?? 'linux',
     dataDir,
     saveFile: async (name) => `Attachments/${name}`,
@@ -62,8 +62,8 @@ test('a crash: every unfinished recording for the note is offered, never only th
   assert.deepEqual(R.jobsForNote(jobs, NOTE).map((j) => j.id), ['job-aaaaaaa1', 'job-aaaaaaa2']);
   assert.deepEqual(R.jobsForNote(jobs, 'Meetings/Other.md').map((j) => j.id), ['job-bbbbbbb1']);
   // The panel shows each unfinished one with its own way to finish it.
-  const view = read('src/renderer/src/views/MeetingRecorder.tsx');
-  assert.match(view, /jobsForNote|interruptedJobs|unfinished.*map/s, 'each unfinished recording gets its own card');
+  const view = read('src/renderer/src/desk/sheets/meeting/Head.tsx');
+  assert.match(view, /jobsForNote\(recorder\.jobs, path\)/, 'each unfinished recording is told of');
 });
 
 test('a two-hour meeting: about 360 pieces, each small, and long gaps said in hours', () => {
@@ -145,9 +145,6 @@ test('disk nearly full: plain words once, nothing lost, tried again', () => {
 });
 
 test('the window closed while recording: flushed first, finished next start with one clear way', async () => {
-  // Closing flushes the sound waiting in memory and the job before the window goes.
-  const app = read('src/renderer/src/App.tsx');
-  assert.match(app, /recorder.*close|close.*recorder|flushForClose|prepareForClose/i, 'the close handshake flushes the recording');
   const state = read('src/renderer/src/state/recorder.ts');
   assert.match(state, /export (async )?function (flushForClose|prepareForClose)/, 'a flush the close handshake can await');
   // Next start: what reached the disk is there with one clear way to finish it.
@@ -163,8 +160,8 @@ test('the window closed while recording: flushed first, finished next start with
   assert.equal(found.length, 1);
   assert.equal(found[0].speechSeconds, 10);
   assert.equal(found[0].phase, 'recording');
-  const view = read('src/renderer/src/views/MeetingRecorder.tsx');
-  assert.match(view, /Finish (the recording|writing it up)/, 'one clear way to finish it');
+  for (const at of ['src/renderer/src/desk/sheets/meeting/Head.tsx',])
+    assert.match(read(at), /finishJob\(job\.id\)\)}>Finish it/, 'one clear way to finish it, on its note and off it');
 });
 
 test('two recordings started by accident: the second refused in plain words', async () => {

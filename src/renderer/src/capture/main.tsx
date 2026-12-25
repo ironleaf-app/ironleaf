@@ -1,13 +1,12 @@
-// Quick capture's page (src/main/capture.ts): the box, or with #snip the screenshot's own window.
+// Quick capture's page (src/main/capture.ts): the slip, or with #snip the picture of part of the screen.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '../styles.css';
-import '../styles/palettes.css';
-import '../styles/capture.css';
-import '../styles/kit.css';
+import '../desk/css/tokens.css';
+import '../desk/css/base.css';
+import '../desk/css/kit.css';
+import '../desk/css/slips.css';
 import { CaptureBox } from './CaptureBox';
 import { Snip } from './Snip';
 
-const snip = location.hash === '#snip';
-document.documentElement.classList.add(snip ? 'qc-snip-page' : 'qc-box-page');
-createRoot(document.getElementById('root')!).render(<StrictMode>{snip ? <Snip /> : <CaptureBox />}</StrictMode>);
+document.documentElement.dataset.window = 'capture';
+createRoot(document.getElementById('root')!).render(<StrictMode>{location.hash === '#snip' ? <Snip /> : <CaptureBox />}</StrictMode>);

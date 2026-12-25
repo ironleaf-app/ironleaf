@@ -1,10 +1,10 @@
 // Business on the main side (Wave 7 part b; src/shared/business.ts). Releases, customers, campaigns, support items and
 // websites are notes in the Business area: a value changed is one property, a post or a check one row of its table, a
 // change in a release one line of its list, a support item's words their section. The bell is told of an urgent support
-// item, a site that is down and a domain or certificate running out, each once.
+// item, a site that is down and a domain or certificate running out, each once. A website is visited once a day by itself
+// after the person has checked its address themselves once (src/main/life-records/site-check.ts).
 
-import { connect as tlsConnect } from 'node:tls';
-import { CHECKS, CHANGES_HEADING, DID_HEADING, POSTS, SAID_HEADING, answerBusinessTool, businessModel, businessWeekWords, findCustomer, newCampaignText, newCustomerText, newReleaseText, newSupportText, newWebsiteText, pageHashFor, renewalWords, websiteCheckDue, websiteStatusFor, type BusinessModel } from '../../shared/business';
+import { CHECKS, CHANGES_HEADING, DID_HEADING, POSTS, SAID_HEADING, answerBusinessTool, businessModel, businessWeekWords, findCustomer, newCampaignText, newCustomerText, newReleaseText, newSupportText, newWebsiteText, pageHashFor, renewalWords, websiteCheckDue, websiteStatusFor, type BusinessModel, type SiteChecks } from '../../shared/business';
 import { withSectionText } from '../../shared/goals';
 import { partOn } from '../../shared/life-modules';
 import { CAMPAIGN_CHANNELS, CAMPAIGN_STATUSES, CUSTOMER_PERIODS, CUSTOMER_STATUSES, POST_STATUSES, RELEASE_STATUSES, SUPPORT_CHANNELS, SUPPORT_PRIORITIES, SUPPORT_STATUSES, WEBSITE_KINDS, WEBSITE_STATUSES } from '../../shared/life-records';
@@ -15,9 +15,12 @@ import { setNoteProp } from '../../shared/views';
 import type { VaultIndex } from '../indexer';
 import type { WorkModules, WorkNotice, WorkPart } from '../work-modules';
 import { itemWords, namedIn, remindDaysOption, type PersonalPart } from '../personal/common';
+import { AddressRefused } from '../web-read';
 import { agentChange, agentNote, dayOf, kindOfNote, notesOf, O, refusedCount, removeRow, S, setCells, setProp, titleOf } from './common';
+import { CheckedByHand, siteAddress, visitSite } from './site-check';
 
-export type BusinessView = BusinessModel & { folder: string };
+/** Whether a website is checked by itself every day, and what to say beside it. `ask`: checking it themselves once would make it so. */
+export type BusinessView = BusinessModel & { folder: string; /** By the website's path. */ siteChecks: Record<string, SiteChecks> };
 
 const TYPES = ['release', 'customer', 'campaign', 'support-item', 'website'];
 const KIND_TYPE: Record<string, string> = { release: 'release', customer: 'customer', campaign: 'campaign', ticket: 'support-item', website: 'website' };
@@ -114,56 +117,28 @@ export function makeBusiness(w: WorkModules): PersonalPart {
     return out;
   };
 
-  /** The day a website's safety certificate runs out, read from the site itself (8.3 wave 1, 30 Oct 2026). Only the
-   *  dates are read; an unreadable or plain-http site gives nothing and keeps the day already written. */
-  const certExpiryOf = (url: string): Promise<string | null> =>
-    new Promise((resolve) => {
-      let u: URL;
-      try {
-        u = new URL(url);
-      } catch {
-        resolve(null);
-        return;
-      }
-      if (u.protocol !== 'https:') {
-        resolve(null);
-        return;
-      }
-      const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname) || u.hostname.includes(':');
-      let sock: ReturnType<typeof tlsConnect>;
-      try {
-        sock = tlsConnect({ host: u.hostname, port: u.port ? Number(u.port) : 443, ...(isIp ? {} : { servername: u.hostname }), rejectUnauthorized: false, timeout: 5_000 }, () => {
-        const cert = sock.getPeerCertificate();
-        sock.end();
-        const d = cert?.valid_to ? new Date(cert.valid_to) : null;
-        resolve(d && !Number.isNaN(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null);
-      });
-        sock.on('error', () => resolve(null));
-        sock.on('timeout', () => {
-          sock.destroy();
-          resolve(null);
-        });
-      } catch {
-        resolve(null);
-      }
-    });
+  const byHand = new CheckedByHand(w.d.dataDir, (m) => w.d.log?.(m));
+  /** Each site's visit on the daily beat today, whatever came of it. */
+  const visitedToday = new Map<string, string>();
 
-  /** A real check of one website (8.2 honesty, 29 Oct 2026; scheduled, with certificate and page words, 8.3 wave 1):
-   *  visit its address once, read-only, and write what was found into its Checks. Never follows into a login. */
-  const checkWebsite = async (site: BusinessModel['websites'][number], how = 'Checked now'): Promise<string> => {
-    const url = /^https?:\/\//i.test(site.url) ? site.url : `https://${site.url}`;
-    const started = Date.now();
-    let found: { status: string; response: string };
-    let hash = '';
+  const siteChecks = (site: BusinessModel['websites'][number]): SiteChecks => {
+    if (!site.url) return { daily: false, words: 'Add its address to check it.' };
     try {
-      const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10_000), headers: { 'user-agent': 'Ironleaf website check' } });
-      found = websiteStatusFor(res.status, Date.now() - started);
-      hash = pageHashFor((await res.text().catch(() => '')).slice(0, 2_000_000));
-    } catch {
-      found = websiteStatusFor(null, null);
+      return byHand.has(siteAddress(site.url)) ? { daily: true, words: 'Checked every day.' } : { daily: false, ask: true, words: 'Check it yourself once, and Ironleaf checks it every day from then on.' };
+    } catch (err) {
+      return { daily: false, words: err instanceof Error ? err.message : String(err) };
     }
+  };
+
+  /** One website checked: its address visited once, read-only, and what was found written into its Checks, with the day
+   *  its certificate runs out. Never follows into a login. */
+  const checkWebsite = async (site: BusinessModel['websites'][number], how = 'Checked now'): Promise<string> => {
+    const visit = await visitSite(siteAddress(site.url), w.d.siteWeb);
+    const found = websiteStatusFor(visit.status, visit.ms);
+    const hash = visit.body ? pageHashFor(visit.body) : '';
     const changed = !!hash && !!site.pageHash && hash !== site.pageHash;
-    const cert = found.status === 'Down' ? null : await certExpiryOf(url).catch(() => null);
+    const ends = visit.certificateEnds;
+    const cert = ends && `${ends.getFullYear()}-${String(ends.getMonth() + 1).padStart(2, '0')}-${String(ends.getDate()).padStart(2, '0')}`;
     const date = w.todayIso();
     await w.change(site.path, (text) => {
       let t = tableWithRow(text, CHECKS, { date, status: found.status, response: found.response, note: changed ? 'Page words changed since the last check' : how });
@@ -173,11 +148,14 @@ export function makeBusiness(w: WorkModules): PersonalPart {
       if (cert) t = setNoteProp(t, 'cert_expires', cert);
       return t;
     });
-    return `${site.name}: ${found.status.toLowerCase()}${found.response ? ` (${found.response})` : ''}${changed ? '; its page words have changed' : ''}${cert ? `; certificate expires ${cert}` : ''}.`;
+    return `${site.name}: ${found.status.toLowerCase()}${found.response ? ` (${found.response})` : ''}${changed ? '; its page words have changed' : ''}${cert ? `; its certificate runs out ${dayWords(cert, date)}` : ''}.`;
   };
 
   const ops: WorkPart['ops'] = {
-    model: async (): Promise<BusinessView> => ({ ...(await model()), folder: await w.moduleFolder('business') }),
+    model: async (): Promise<BusinessView> => {
+      const m = await model();
+      return { ...m, folder: await w.moduleFolder('business'), siteChecks: Object.fromEntries(m.websites.map((x) => [x.path, siteChecks(x)])) };
+    },
     week: async (): Promise<string> => businessWeekWords(await model()),
     'add-release': (input) => add('release', input),
     'add-customer': (input) => add('customer', input),
@@ -188,7 +166,7 @@ export function makeBusiness(w: WorkModules): PersonalPart {
     changes: async (rel, change) => {
       const c = O(change);
       await w.change(S(rel, 1000), (text) => withList(text, CHANGES_HEADING, 'What changed', { ...(typeof c.at === 'number' ? { at: c.at } : {}), ...(typeof c.words === 'string' ? { words: c.words } : {}), ...(typeof c.add === 'string' ? { add: c.add } : {}), ...(typeof c.remove === 'number' ? { remove: c.remove } : {}) }, 'change', false));
-      return typeof c.remove === 'number' ? 'Took that change out. It is kept in the note’s history (File recovery).' : null;
+      return typeof c.remove === 'number' ? 'Took that change out. It is kept in the note’s history (Earlier versions).' : null;
     },
     'support-words': async (rel, key, words) => {
       const which = key === 'did' ? { heading: DID_HEADING, name: 'What we did' } : { heading: SAID_HEADING, name: 'What they said' };
@@ -208,12 +186,14 @@ export function makeBusiness(w: WorkModules): PersonalPart {
       await setCells(w, S(rel, 1000), POSTS, row, typeof shown === 'string' ? shown : null, v);
       return null;
     },
-    'remove-post': async (rel, row, shown) => `Took ${(await removeRow(w, S(rel, 1000), POSTS, typeof row === 'number' ? row : -1, typeof shown === 'string' ? shown : null)) || 'the post'} out. It is kept in the note’s history (File recovery).`,
+    'remove-post': async (rel, row, shown) => `Took ${(await removeRow(w, S(rel, 1000), POSTS, typeof row === 'number' ? row : -1, typeof shown === 'string' ? shown : null)) || 'the post'} out. It is kept in the note’s history (Earlier versions).`,
     'site-check': async (rel) => {
       const m = await model();
       const site = m.websites.find((x) => x.path === S(rel, 1000));
       if (!site) throw new Error('That website isn’t there any more.');
       if (!site.url) throw new Error(`Add ${site.name}’s address first.`);
+      // Their own press: from now on this address is checked every day too.
+      byHand.add(siteAddress(site.url), w.todayIso());
       return checkWebsite(site);
     },
     'add-check': async (rel, input) => {
@@ -237,7 +217,7 @@ export function makeBusiness(w: WorkModules): PersonalPart {
     id: 'business',
     ops,
     async inbox(item) {
-      const m = await model();
+      const m = await w.same('business', () => model());
       const words = itemWords(item);
       const c = namedIn(words, m.customers, (x) => [x.name, x.email]);
       if (c) return { target: { kind: 'module', module: 'business', type: 'support-item', path: c.path, name: c.name, label: item.kind === 'line' ? `A support item from ${c.name}` : `Keep with ${c.name}` }, why: `Names the customer ${c.name}` };
@@ -263,15 +243,17 @@ export function makeBusiness(w: WorkModules): PersonalPart {
     },
     async check(): Promise<WorkNotice[]> {
       const sw = w.d.prefs().modules;
-      // Scheduled website checks (8.3 wave 1, 30 Oct 2026): on this regular beat, any site not checked today is
-      // visited for real, so a failure is found by Ironleaf, not by a customer. Once a day per site.
+      // On this regular beat, any site not checked today is visited for real, so a failure is found by Ironleaf, not by a
+      // customer. Once a day per site, and only an address the person has checked themselves.
       if (partOn(sw, 'business', 'sites')) {
         const before = await model();
-        for (const site of before.websites.filter((x) => x.url && websiteCheckDue(x, before.today))) {
+        for (const site of before.websites.filter((x) => siteChecks(x).daily && websiteCheckDue(x, before.today) && visitedToday.get(x.path) !== before.today)) {
+          visitedToday.set(site.path, before.today);
           try {
             await checkWebsite(site, 'Scheduled check');
-          } catch {
+          } catch (err) {
             // One site's check never stops the others or the notices.
+            w.d.log?.(`website check (${site.name}): ${err instanceof Error ? err.message : String(err)}`);
           }
         }
       }
@@ -284,7 +266,11 @@ export function makeBusiness(w: WorkModules): PersonalPart {
           const last = [...site.checks].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
           if (last && /page words changed/i.test(last.note)) out.push({ key: `biz-changed:${site.path}:${last.date}`, kind: 'business', title: `${site.name}: its page words have changed`, body: site.url, path: site.path });
         }
-        for (const r of m.renewals) out.push({ key: `biz-renew:${r.site.path}:${r.what}:${r.date}`, kind: 'business', title: `${r.site.name}: ${renewalWords(r, m.today).toLowerCase()}`, body: r.site.host || r.site.url, path: r.site.path });
+        for (const r of m.renewals) out.push({ key: `biz-renew:${r.site.path}:${r.what}:${r.date}`, kind: 'business', title: `${r.site.name}: ${renewalWords(r, m.today).replace(/^./, (c) => c.toLocaleLowerCase('en-AU'))}`, body: r.site.host || r.site.url, path: r.site.path });
+        // Said once, so nobody counts on a daily check that is still waiting for their first press.
+        const waiting = m.websites.filter((x) => siteChecks(x).ask);
+        const one = waiting.length === 1;
+        if (waiting.length) out.push({ key: 'biz-sites-ask', kind: 'business', title: one ? `${waiting[0].name} isn’t checked every day yet` : `${waiting.length} websites aren’t checked every day yet`, body: `Check ${one ? 'it' : 'each one'} yourself once, and Ironleaf checks ${one ? 'it' : 'them'} every day from then on.`, path: waiting[0].path });
       }
       return out;
     },
@@ -336,7 +322,15 @@ export function makeBusiness(w: WorkModules): PersonalPart {
         for (const site of sites.slice(0, 10)) {
           if (!site.url) { lines.push(`${site.name}: no address written.`); continue; }
           ctx.check?.(site.path);
-          lines.push(await checkWebsite(site));
+          // An address in a note is only visited once the person has checked it themselves: something else may have put it there.
+          const mayVisit = siteChecks(site);
+          if (!mayVisit.daily) { lines.push(`${site.name}: not visited. ${mayVisit.ask ? 'The person checks it once themselves, in Business; Ironleaf checks it every day from then on.' : mayVisit.words}`); continue; }
+          lines.push(
+            await checkWebsite(site).catch((err: unknown) => {
+              if (err instanceof AddressRefused) return `${site.name}: not visited. ${err.message}`;
+              throw err;
+            }),
+          );
         }
         return lines.join('\n');
       }
@@ -353,6 +347,6 @@ export function makeBusiness(w: WorkModules): PersonalPart {
       }
       return `There is no tool called ${name}.`;
     },
-    rules: () => 'Business: use business_release_log, business_customer_list, business_campaign_board, business_support_open, business_site_health and business_week for the person’s own business; log a release with business_release_add, add a customer with business_customer_add or a campaign with business_campaign_add, add a customer’s problem with business_support_add and close one with business_support_close when they say it is answered, and check a website for real with business_site_check (websites are also checked on a schedule, with their certificate expiry and page words), only with what the person said (never invent changes, amounts or customers).',
+    rules: () => 'Business: use business_release_log, business_customer_list, business_campaign_board, business_support_open, business_site_health and business_week for the person’s own business; log a release with business_release_add, add a customer with business_customer_add or a campaign with business_campaign_add, add a customer’s problem with business_support_add and close one with business_support_close when they say it is answered, and check a website for real with business_site_check (one the person has checked themselves once; those are also checked every day, with their certificate expiry and page words), only with what the person said (never invent changes, amounts or customers).',
   };
 }

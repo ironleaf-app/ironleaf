@@ -1,75 +1,38 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Find assistant work: the folder an assistant writes to (Hermes's own, or any folder on this PC or another computer),
-// read and never changed; what's there listed with where each note and file will go in the person's own folders. They
+// read and never changed. What is there is listed with where each thing will go in the person's own folders; they
 // change what they like, bring it in, and can undo it.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type {
-  AssistantBrought,
-  AssistantLook,
-  AssistantStatus,
-  AssistantUndone,
-  FoundAssistant,
-  WorkGroup,
-  WorkItem,
-} from '../../../shared/assistant-work-types';
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import type { AssistantBring, AssistantBrought, AssistantLook, AssistantRemembered, AssistantStatus, AssistantUndone, FoundAssistant, WorkGroup, WorkItem } from '../../../shared/assistant-work-types';
 import { levelAbove, levelIn } from '../../../shared/assistant-work';
 import { LEVELS, levelLabel, type Level } from '../../../shared/sensitivity';
-import { plural } from '../../../shared/words';
-import { isEnterKey } from '../lib/enterKey';
+import { Btn, Field, Find, None, Part, Pick, PickOne, Row, Rows, Tick, Wait, useMore } from '../desk/kit/parts';
+import { Ask } from '../desk/sheets/places/Ask';
+import { idAt } from '../desk/sheets/places/parts';
+import { Cells, Written } from '../desk/sheets/places/Shown';
+import { some } from '../desk/sheets/today/say';
 import { errorMessage } from '../lib/errors';
 import { fuzzyFilter } from '../lib/fuzzy';
-import { useEscape } from '../lib/useEscape';
+import { shortDate } from '../lib/projectLook';
 import * as A from '../state/actions';
 import { loadFiles, loadNotes } from '../state/store';
-import { Icon, type IconName } from './Icon';
-import { cancelPick, pick } from './Pickers';
-import { ReadingView } from './ReadingView';
+import { csvRows } from '../views/project/fileModel';
+import { Icon } from './Icon';
+import type { MenuItem } from './Menu';
+import { pick } from './Pickers';
 
-type Step = 'find' | 'choose' | 'done';
-type Show = 'all' | 'todo' | 'notes' | 'files';
-type Kind = 'hermes' | 'folder' | 'ssh';
-
-const PERIODS = [
-  { days: 7, label: 'Last 7 days' },
-  { days: 30, label: 'Last 30 days' },
-  { days: 90, label: 'Last 3 months' },
-  { days: 0, label: 'All of it' },
-];
-const SHOWS: { id: Show; label: string }[] = [
-  { id: 'all', label: 'Everything' },
-  { id: 'todo', label: 'Still to bring in' },
-  { id: 'notes', label: 'Notes' },
-  { id: 'files', label: 'Files' },
-];
-const KINDS: Record<WorkItem['kind'], { label: string; icon: IconName }> = {
-  updates: { label: 'All updates in one note', icon: 'list' },
-  report: { label: 'Report', icon: 'newspaper' },
-  note: { label: 'Note', icon: 'notes' },
-  file: { label: 'File', icon: 'file' },
-};
-/** Where an assistant can keep its work, each with exactly what Ironleaf reads there. */
-const CHOICES: { id: Kind; title: string; reads: string }[] = [
-  { id: 'folder', title: 'A folder on this PC', reads: 'Reads the notes and files in the one folder you choose. Each folder inside it becomes a group.' },
-  { id: 'ssh', title: 'A folder on another computer', reads: 'Signs in with SSH to the computer you name and reads only the folder you give. Nothing is changed there.' },
-  { id: 'hermes', title: 'Hermes', reads: 'Reads its reports in .hermes/cron/output and its files in .hermes/work, on this PC or another computer.' },
-];
-const HERMES_FOLDER = '~/.hermes';
 /** The folder where things wait to be sorted. */
 const LOOSE = 'Assistant work';
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-const dayWords = (at: number) => `${new Date(at).getDate()} ${MONTHS[new Date(at).getMonth()]}`;
-const placeWords = (path: string) => path.split('/').join(' › ');
-const lastPart = (path: string) => path.split(/[/\\]/).filter(Boolean).at(-1) ?? path;
+const HERMES = '~/.hermes';
+const placeWords = (path: string) => path.replaceAll('/', ' / ');
+const lastPart = (path: string) => path.split(/[/\\]/).filter(Boolean).at(-1) ?? '';
 const folderOf = (path: string) => path.split('/').slice(0, -1).join('/');
 const sizeWords = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
 const keyOf = (one: FoundAssistant) => one.name.toLowerCase();
-/** Where an assistant is, in a few words. */
-const whereWords = (one: FoundAssistant) =>
-  one.from === 'ssh' ? `${one.folder ?? HERMES_FOLDER} on ${one.address}` : one.from === 'this-pc' ? 'Hermes folder on this PC' : one.address;
+const together = (parts: string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
 
-// ── Set up yet? (the Inbox shows its button only once there is an assistant to look at) ──────────────────────────────
+// ── Set up yet? The Inbox offers its line only once an assistant has been looked at ──
 
 let setUp = false;
 const setUpListeners = new Set<() => void>();
@@ -78,815 +41,463 @@ function markSetUp(on: boolean) {
   setUp = on;
   for (const fn of setUpListeners) fn();
 }
-/** True once an assistant has been looked at in this vault. */
 export function useAssistantSetUp(): boolean {
   const on = useSyncExternalStore((fn) => {
     setUpListeners.add(fn);
     return () => setUpListeners.delete(fn);
   }, () => setUp);
-  useEffect(() => {
-    void Promise.resolve()
-      .then(() => window.nv.assistantWork.status())
-      .then((st) => markSetUp(!!st?.remembered), () => markSetUp(false));
-  }, []);
+  useEffect(() => void window.nv.assistantWork.status().then((s) => markSetUp(!!s?.remembered), () => markSetUp(false)), []);
   return on;
 }
 
-function quietNotes(look: AssistantLook): string {
-  const s = look.skipped;
-  const parts: string[] = [];
-  if (s.silent > 0) parts.push(`${plural(s.silent, 'empty check-in', 'empty check-ins')} left out.`);
-  if (s.secretFiles > 0) parts.push(`${plural(s.secretFiles, 'secret file', 'secret files')} left out.`);
-  if (s.tooBig > 0) parts.push(`${plural(s.tooBig, 'file too large', 'files too large')} left out.`);
-  if (s.tooMany > 0) parts.push(`${plural(s.tooMany, 'more', 'more')} than can be looked at in one go left out. Look less far back to see them.`);
-  if (s.otherKinds > 0) parts.push(`${plural(s.otherKinds, 'file', 'files')} of other kinds left out.`);
-  if (look.unchecked > 0) parts.push(`${plural(look.unchecked, 'Office or PDF file', 'Office and PDF files')} can't be checked for passwords, so ${look.unchecked === 1 ? "it isn't" : "they aren't"} ticked.`);
-  return parts.join(' ');
+/** One thing done at a time, and what went wrong with the last. */
+function useJob() {
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState('');
+  const run = async (job: () => Promise<unknown>) => {
+    setBusy(true);
+    setWrong('');
+    await job().catch((err) => setWrong(errorMessage(err)));
+    setBusy(false);
+  };
+  return { busy, wrong, run };
 }
-
-function listWords(parts: string[]): string {
-  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-}
-
-function broughtSummary(b: AssistantBrought): string {
-  const parts: string[] = [];
-  if (b.notes > 0) parts.push(plural(b.notes, 'note', 'notes'));
-  if (b.files > 0) parts.push(plural(b.files, 'file', 'files'));
-  const out: string[] = [];
-  if (parts.length) out.push(`${listWords(parts)} brought in.`);
-  if (b.moved > 0) out.push(`${b.moved} moved.`);
-  if (b.asks > 0) out.push(`${plural(b.asks, 'task', 'tasks')} added to your Inbox.`);
-  return out.join(' ') || 'Nothing new to bring in.';
-}
-
-function undoSummary(u: AssistantUndone): string {
-  if (u.kept <= 0) return 'The last bring-in is undone. All put back as it was.';
-  return `The last bring-in is undone. ${u.kept === 1 ? '1 was changed since, so it stayed.' : `${u.kept} were changed since, so they stayed.`}`;
-}
-
-/** A tick box that can be half ticked. */
-function Tick({ on, some, label, onChange }: { on: boolean; some?: boolean; label: string; onChange(on: boolean): void }) {
-  return (
-    <input
-      type="checkbox"
-      className="aw-tick"
-      aria-label={label}
-      checked={on}
-      ref={(el) => {
-        if (el) el.indeterminate = !on && !!some;
-      }}
-      onChange={(e) => onChange(e.target.checked)}
-    />
-  );
-}
+type Job = ReturnType<typeof useJob>;
 
 export function AssistantWork({ onClose }: { onClose(): void }) {
-  const [step, setStep] = useState<Step>('find');
+  const api = window.nv.assistantWork;
+  const job = useJob();
   const [status, setStatus] = useState<AssistantStatus | null>(null);
+  const [who, setWho] = useState<FoundAssistant | null>(null);
   const [days, setDays] = useState(30);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  // Setting one up
-  // Most people point it at a folder; Hermes comes first only when it is found on this PC.
-  const [kind, setKind] = useState<Kind>('folder');
-  const kindTouched = useRef(false);
-  const [hermesThere, setHermesThere] = useState(false);
-  const [hermesHere, setHermesHere] = useState<string | null>(null);
-  const [localFolder, setLocalFolder] = useState('');
-  const [computer, setComputer] = useState('');
-  const [remoteFolder, setRemoteFolder] = useState('');
-  const [hosts, setHosts] = useState<string[]>([]);
-  const [name, setName] = useState('');
-  const [named, setNamed] = useState(false);
-
   const [look, setLook] = useState<AssistantLook | null>(null);
-  /** Only what the person ticked or unticked; the rest follows what there is to do. */
-  const [ticks, setTicks] = useState<Record<string, boolean>>({});
-  const [places, setPlaces] = useState<Record<string, string>>({});
-  /** One thing put somewhere its group isn't. */
-  const [ownPlaces, setOwnPlaces] = useState<Record<string, string>>({});
-  const [levels, setLevels] = useState<Record<string, Level>>({});
-  const [asks, setAsks] = useState(true);
-  const [made, setMade] = useState<string[]>([]);
-  const [words, setWords] = useState('');
-  const [show, setShow] = useState<Show>('all');
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
-  const [reading, setReading] = useState<string | null>(null);
-
+  const [finding, setFinding] = useState(false);
   const [brought, setBrought] = useState<AssistantBrought | null>(null);
   const [undone, setUndone] = useState<AssistantUndone | null>(null);
+  const kept = status?.remembered ?? null;
 
-  const firstRef = useRef<HTMLElement | null>(null);
-  const started = useRef(false);
-  const picking = useRef(false);
-  const isBusy = busy !== null;
-
-  useEscape(() => {
-    if (picking.current) cancelPick();
-    else if (!isBusy) onClose();
-  });
-
-  const refreshStatus = () => window.nv.assistantWork.status().then((st) => setStatus(st ?? null), () => {});
-
+  const read = async (one: FoundAssistant, since = days) => {
+    const next = await api.look(one, since);
+    setLook(next);
+    setWho(next.assistant);
+    setBrought(null);
+    setFinding(false);
+    markSetUp(true);
+    setStatus(await api.status());
+  };
+  const turnTo = (one: FoundAssistant, since = days) => {
+    setWho(one);
+    setDays(since);
+    setUndone(null);
+    void job.run(() => read(one, since));
+  };
+  // One looked at before is looked at again, straight to what is new.
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void window.nv.assistantWork
-      .status()
-      .catch(() => null)
-      .then((found) => {
-        const st: AssistantStatus = found ?? { last: null, canUndo: false, remembered: null };
-        setStatus(st);
-        // Looked at before: straight to what's new.
-        if (st.remembered) {
-          setStep('choose');
-          void runLook(st.remembered.assistant, days, st);
-        }
-      });
-    // Only this PC's own Hermes folder is looked for; no other computer is asked anything.
-    void window.nv.assistantWork.find().then((list) => {
-      const found = list?.[0]?.address ?? null;
-      setHermesHere(found);
-      if (found && !kindTouched.current) setKind('hermes');
-    }, () => setHermesHere(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the window opens
+    api.status().then((s) => {
+      setStatus(s);
+      if (s?.remembered) turnTo(s.remembered.assistant);
+      else setFinding(true);
+    }, () => setFinding(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
   }, []);
 
-  useEffect(() => {
-    firstRef.current?.focus();
-  }, [step, status]);
-
-  // The name follows where it is until the person types their own.
-  const suggestedName = kind === 'hermes' ? 'Hermes' : kind === 'folder' ? lastPart(localFolder) : lastPart(remoteFolder.replace(/^~\/?/, '')) || computer.split('@').at(-1) || '';
-  const shownName = named ? name : suggestedName;
-
-  const chooseKind = (next: Kind) => {
-    kindTouched.current = true;
-    setKind(next);
-    setError(null);
-    if ((next === 'ssh' || next === 'hermes') && !hosts.length) void window.nv.assistantWork.sshHosts().then((list) => setHosts(list ?? []), () => {});
-  };
-
-  const runLook = async (assistant: FoundAssistant, since = days, known = status) => {
-    setError(null);
-    setNotice(null);
-    setBusy(`Reading what ${assistant.name} saved`);
-    try {
-      const res = await window.nv.assistantWork.look(assistant, since);
-      const again = look && keyOf(look.assistant) === keyOf(res.assistant);
-      const kept = known?.remembered;
-      setLook(res);
-      markSetUp(true);
-      if (!again) {
-        setTicks({});
-        setOwnPlaces({});
-        setClosed({});
-        setAsks(kept?.asks ?? true);
-      }
-      setPlaces((prev) => Object.fromEntries(res.groups.map((g) => [g.id, (again ? prev[g.id] : undefined) ?? g.place])));
-      setLevels((prev) => Object.fromEntries(res.groups.map((g) => [g.id, (again ? prev[g.id] : undefined) ?? kept?.levels[g.id]]).filter(([, level]) => level)));
-      setReading((id) => (res.items.some((item) => item.id === id) ? id : (res.groups.flatMap((g) => res.items.filter((item) => item.group === g.id)).find((item) => item.words)?.id ?? null)));
-      setStep('choose');
-      void refreshStatus();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  /** What the set-up screen describes, or null with what's missing. */
-  const fromSetup = (): FoundAssistant | string => {
-    const label = shownName.trim();
-    if (kind === 'hermes' && !hermesThere) return hermesHere ? { from: 'folder', address: hermesHere, name: label || 'Hermes' } : "Hermes wasn't found in this PC's home folder.";
-    if (kind === 'folder') return localFolder ? (label ? { from: 'folder', address: localFolder, name: label } : 'Give your assistant a name.') : 'Choose the folder your assistant writes to.';
-    if (!computer.trim()) return 'Enter the computer as name@computer.';
-    const folder = kind === 'hermes' ? remoteFolder.trim() || HERMES_FOLDER : remoteFolder.trim();
-    if (!folder) return 'Enter the folder on that computer.';
-    if (!label) return 'Give your assistant a name.';
-    return { from: 'ssh', address: computer.trim(), folder, name: label };
-  };
-  const ready = fromSetup();
-
-  const lookFromSetup = () => {
-    if (isBusy) return;
-    if (typeof ready === 'string') setError(ready);
-    else void runLook(ready);
-  };
-
-  const pickFolder = async () => {
-    if (isBusy) return;
-    setError(null);
-    try {
-      const folder = await window.nv.assistantWork.pickFolder();
-      if (folder) setLocalFolder(folder);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  };
-
-  /** A folder of the person's own, a new one, or the Assistant work folder ('')); null when they change their mind. */
-  const choosePlace = async (suggested: string[]): Promise<string | null> => {
-    if (!look) return null;
-    let typed: string | null = null;
-    const likely = suggested.filter((path) => look.places.some((p) => p.path === path));
-    const rest = look.places.filter((p) => !likely.includes(p.path));
-    const rows = [
-      ...likely.map((path) => ({ path, section: 'Suggested', project: look.places.some((p) => p.path === path && p.project) })),
-      ...made.map((path) => ({ path, section: 'New folders', project: false })),
-      ...rest.filter((p) => p.project).map((p) => ({ ...p, section: 'Projects' })),
-      ...rest.filter((p) => !p.project).map((p) => ({ ...p, section: 'Folders' })),
-      { path: '', section: 'Decide later', project: false },
-    ];
-    picking.current = true;
-    try {
-      const id = await pick({
-        placeholder: 'Which folder should it go in?',
-        items: (q) => {
-          const hits = new Set(fuzzyFilter(rows, q, (r) => r.path || LOOSE, 500));
-          return rows.filter((r) => hits.has(r)).map((r) => ({
-            id: `at:${r.path}`,
-            label: r.path ? lastPart(r.path) : LOOSE,
-            detail: r.path.includes('/') ? placeWords(folderOf(r.path)) : undefined,
-            icon: r.project ? 'layers' as const : 'folder' as const,
-            section: r.section,
-          }));
-        },
-        extraRow: (q) => {
-          const path = q.split('/').map((part) => part.trim()).filter(Boolean).join('/');
-          if (!path || rows.some((r) => r.path.toLowerCase() === path.toLowerCase())) return null;
-          return { label: `Make a new folder: ${placeWords(path)}`, run: () => { typed = path; } };
-        },
-        footer: <span>Enter to choose. Type Work/New folder to make one.</span>,
-      });
-      if (id !== null) return id.slice('at:'.length);
-      if (typed !== null) setMade((prev) => [...new Set([typed!, ...prev])]);
-      return typed;
-    } finally {
-      picking.current = false;
-    }
-  };
-
-  // ── What's chosen ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-  const placeOf = (item: WorkItem) => ownPlaces[item.id] ?? places[item.group] ?? '';
-  const moves = (item: WorkItem) => !!item.at && !!placeOf(item) && folderOf(item.at).toLowerCase() !== placeOf(item).toLowerCase();
-  /** How private the group's folder is now: nothing brought in goes below it. */
-  const floorOf = (group: WorkGroup): Level => {
-    const place = places[group.id] ?? '';
-    return place ? look?.places.find((p) => p.path.toLowerCase() === place.toLowerCase())?.level ?? 'open' : look?.looseLevel ?? 'open';
-  };
-  const levelOf = (group: WorkGroup): Level => levelIn(levels[group.id] ?? 'work', floorOf(group));
-  const toDo = (item: WorkItem) => item.state !== 'here' || moves(item);
-  const left = new Set(status?.remembered?.skipped ?? []);
-  // Something the person removed, or a file that can't be checked for passwords, waits to be ticked by them.
-  const ticked = (item: WorkItem) => toDo(item) && (ticks[item.id] ?? (item.state !== 'removed' && !item.unchecked && !left.has(item.group)));
-  const setTicked = (items: WorkItem[], on: boolean) => setTicks((prev) => ({ ...prev, ...Object.fromEntries(items.map((item) => [item.id, on])) }));
-
-  const all = look?.items ?? [];
-  const q = words.trim().toLowerCase();
-  const shown = all.filter((item) =>
-    (show === 'all' || (show === 'todo' ? toDo(item) : show === 'files' ? item.kind === 'file' : item.kind !== 'file'))
-    && (!q || `${item.name} ${look?.groups.find((g) => g.id === item.group)?.name} ${item.words}`.toLowerCase().includes(q)));
-  const chosen = all.filter(ticked);
-  const bringing = chosen.filter((item) => item.state !== 'here').length;
-  const moving = chosen.length - bringing;
-  const asking = look ? Object.entries(look.asks).filter(([group]) => chosen.some((item) => item.group === group)).reduce((sum, [, n]) => sum + n, 0) : 0;
-  const loose = chosen.filter((item) => !placeOf(item) && !item.at).length;
-  const open = shown.find((item) => item.id === reading) ?? null;
-
-  /** Its own best guesses, then the part of the vault the rest of its area is going to. */
-  const likely = (group: WorkGroup): string[] => {
-    const near = (look?.groups ?? []).filter((g) => g.area === group.area && g.id !== group.id).map((g) => (places[g.id] ?? '').split('/')[0]);
-    return [...new Set([...group.suggested, ...near])].filter((path) => look?.places.some((p) => p.path === path));
-  };
-
-  const putGroup = async (group: WorkGroup, path?: string) => {
-    const to = path ?? (await choosePlace(likely(group)));
-    if (to === null) return;
-    setPlaces((prev) => ({ ...prev, [group.id]: to }));
-    // The group's place is where all of it goes.
-    setOwnPlaces((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => all.find((item) => item.id === id)?.group !== group.id)));
-    if (to) setTicked(all.filter((item) => item.group === group.id && item.state !== 'removed' && !item.unchecked), true);
-  };
-
-  const putItems = async (items: WorkItem[], suggested: string[]) => {
-    if (!items.length) return;
-    const to = await choosePlace(suggested);
-    if (to === null) return;
-    setOwnPlaces((prev) => ({ ...prev, ...Object.fromEntries(items.map((item) => [item.id, to])) }));
-    if (to) setTicked(items, true);
-  };
-
-  const runBring = async () => {
-    if (!look || !chosen.length || isBusy) return;
-    setError(null);
-    setNotice(null);
-    setBusy('Bringing it in');
-    try {
-      const res = await window.nv.assistantWork.bring({
-        lookId: look.lookId,
-        items: Object.fromEntries(chosen.map((item) => [item.id, placeOf(item)])),
-        levels: Object.fromEntries(look.groups.filter((g) => chosen.some((item) => item.group === g.id)).map((g) => [g.id, levelOf(g)])),
-        asks,
-        remember: {
-          places,
-          skipped: look.groups.filter((g) => {
-            const todo = all.filter((item) => item.group === g.id && toDo(item));
-            return todo.length > 0 ? !todo.some(ticked) : left.has(g.id);
-          }).map((g) => g.id),
-        },
-      });
-      setBrought(res);
-      setUndone(null);
-      void Promise.all([loadNotes(), loadFiles()]);
-      void refreshStatus();
-      setStep('done');
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const runUndo = async () => {
-    if (isBusy) return;
-    setError(null);
-    setBusy('Putting it back');
-    let res: AssistantUndone | null = null;
-    try {
-      res = await window.nv.assistantWork.undo();
-      setUndone(res);
-      void Promise.all([loadNotes(), loadFiles()]);
-      await refreshStatus();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(null);
-    }
-    // From the first screens: said once, and what's there looked at again.
-    if (res && step !== 'done') {
-      if (look) await runLook(look.assistant);
-      setNotice(undoSummary(res));
-    }
-  };
-
-  const again = () => {
-    if (!look) return;
-    setTicks({});
-    setBrought(null);
+  const bring = async (choice: AssistantBring) => {
+    setBrought(await api.bring(choice));
     setUndone(null);
-    setStep('choose');
-    void runLook(look.assistant);
+    void loadNotes();
+    void loadFiles();
+    setStatus(await api.status());
   };
-
-  const stateWords = (item: WorkItem): string => {
-    if (moves(item)) return `Moves here from ${lastPart(folderOf(item.at))}`;
-    if (item.state === 'here') return `Already in ${lastPart(folderOf(item.at))}`;
-    if (item.state === 'removed') return 'You removed this';
-    return item.state === 'changed' ? 'Updated' : 'New';
-  };
-
-  const title = step === 'find' ? 'Find assistant work' : step === 'choose' ? 'Bring in assistant work' : 'Brought in';
-  const known = status?.remembered?.known ?? [];
-  const current = look?.assistant ?? status?.remembered?.assistant ?? null;
-  const undoButton = status?.canUndo && step !== 'done' && (
-    <button type="button" className="button" disabled={isBusy} onClick={() => void runUndo()}>
-      Undo the last bring-in
-    </button>
-  );
-  const computerField = (
-    <label className="aw-field" htmlFor="aw-computer">
-      <span>Computer</span>
-      <input
-        id="aw-computer"
-        value={computer}
-        className="input"
-        placeholder="name@computer"
-        list={hosts.length ? 'aw-hosts' : undefined}
-        disabled={isBusy}
-        spellCheck={false}
-        autoComplete="off"
-        onChange={(e) => setComputer(e.target.value)}
-        onKeyDown={(e) => {
-          if (isEnterKey(e)) {
-            e.preventDefault();
-            lookFromSetup();
-          }
-        }}
-      />
-      {hosts.length > 0 && (
-        <datalist id="aw-hosts">
-          {hosts.map((h) => <option key={h} value={h} />)}
-        </datalist>
+  const undo = () =>
+    job.run(async () => {
+      setUndone(await api.undo());
+      void loadNotes();
+      void loadFiles();
+      setStatus(await api.status());
+      if (who && !brought) await read(who);
+    });
+  const putBack = undone && (undone.kept ? `All of it was put back but ${some(undone.kept, 'thing')} you have changed since.` : 'All of it was put back as it was.');
+  const takeBack = status?.canUndo && <Btn kind="quiet" disabled={job.busy} onClick={() => void undo()}>Undo the last bring-in</Btn>;
+  const leave = () => void (job.busy || onClose());
+  return (
+    <>
+      {who && !brought && (
+        <Choose
+          key={keyOf(who)}
+          who={who}
+          look={look && keyOf(look.assistant) === keyOf(who) && !job.busy ? look : null}
+          kept={kept}
+          days={days}
+          job={job}
+          said={putBack}
+          more={takeBack}
+          onTurn={turnTo}
+          onFind={() => setFinding(true)}
+          onBring={bring}
+          onClose={leave}
+        />
       )}
-    </label>
+      {brought && (
+        <Ask
+          title={undone ? 'That is undone' : brought.notes + brought.files ? `${together([brought.notes && some(brought.notes, 'note'), brought.files && some(brought.files, 'file')].filter((x) => !!x) as string[]).replace(/^./, (c) => c.toUpperCase())} brought in` : brought.moved ? `${some(brought.moved, 'thing', 'things', true)} moved` : 'There was nothing new to bring in'}
+          say={putBack || [brought.moved > 0 && brought.notes + brought.files > 0 && `${some(brought.moved, 'more was', 'more were', true)} moved.`, brought.asks > 0 && `${some(brought.asks, 'question is', 'questions are', true)} in your Inbox.`, brought.secrets > 0 && `${some(brought.secrets, 'password was', 'passwords were', true)} left out.`].filter(Boolean).join(' ')}
+          no="Done"
+          more={
+            <>
+              {!undone && takeBack && <Btn kind="quiet" disabled={job.busy} onClick={() => void undo()}>Undo</Btn>}
+              <Btn kind="quiet" disabled={job.busy} onClick={() => (setBrought(null), turnTo(who!))}>Bring in more</Btn>
+            </>
+          }
+          onClose={leave}
+        >
+          {job.wrong && <p className="sl-wrong" role="alert">{job.wrong}</p>}
+          {!undone && brought.places.length > 0 && (
+            <Rows name="Where it went">
+              {brought.places.map((p) => <Row key={p.path} name={placeWords(p.path) || 'The top of your notes'} aside={p.count} onOpen={() => (onClose(), A.revealInExplorer(p.path))} />)}
+            </Rows>
+          )}
+        </Ask>
+      )}
+      {finding && <Setup known={kept?.known ?? []} job={job} more={!who && takeBack} said={!who && putBack} onLook={read} onClose={who ? () => setFinding(false) : leave} />}
+    </>
   );
+}
+
+// ── Where it keeps its work ──
+
+type Way = 'folder' | 'ssh' | 'hermes';
+/** Each says exactly what is read there. */
+const WAYS: { id: Way; name: string; reads: string }[] = [
+  { id: 'folder', name: 'A folder on this PC', reads: 'Reads the notes and files in the one folder you choose. Each folder inside it becomes a group.' },
+  { id: 'ssh', name: 'A folder on another computer', reads: 'Signs in with this PC’s SSH key, only to the computer you name, and reads only the folder you give.' },
+  { id: 'hermes', name: 'Hermes', reads: 'Reads its reports in .hermes/cron/output and its files in .hermes/work, on this PC or another computer.' },
+];
+const whereWords = (one: FoundAssistant) => (one.from === 'ssh' ? `${one.folder ?? HERMES} on ${one.address}` : one.from === 'this-pc' ? 'The Hermes folder on this PC' : one.address);
+
+function Setup({ known, job, more, said, onLook, onClose }: { known: FoundAssistant[]; job: Job; more: ReactNode; said: ReactNode; onLook(one: FoundAssistant): Promise<void>; onClose(): void }) {
+  const api = window.nv.assistantWork;
+  // Most people point it at a folder. Hermes comes first only when it is found on this PC.
+  const [way, setWay] = useState<Way>('folder');
+  const chosen = useRef(false);
+  const ways = useRef<HTMLDivElement>(null);
+  useEffect(() => void (ways.current?.contains(document.activeElement) && ways.current.querySelector<HTMLElement>(':checked')?.focus()), [way]);
+  const [hermes, setHermes] = useState('');
+  const [away, setAway] = useState(false);
+  const [folder, setFolder] = useState('');
+  const [computer, setComputer] = useState('');
+  const [there, setThere] = useState('');
+  const [hosts, setHosts] = useState<string[]>([]);
+  const [typed, setTyped] = useState<string | null>(null);
+  const remote = way === 'ssh' || (way === 'hermes' && away);
+  useEffect(() => {
+    api.find().then(([found]) => {
+      setHermes(found?.address ?? '');
+      if (found && !chosen.current) setWay('hermes');
+    }, () => undefined);
+  }, [api]);
+  // Only the names in this PC's SSH settings: none of them is contacted.
+  useEffect(() => {
+    if (remote) api.sshHosts().then(setHosts, () => undefined);
+  }, [api, remote]);
+
+  // It is called after where it is, until the person says otherwise.
+  const name = typed ?? (way === 'hermes' ? 'Hermes' : way === 'folder' ? lastPart(folder) : lastPart(there.replace(/^~/, '')) || computer.split('@').at(-1)!);
+  const local = way === 'hermes' ? hermes : folder;
+  const far = there.trim() || (way === 'hermes' ? HERMES : '');
+  const one: FoundAssistant | null = !name.trim() ? null : remote ? (computer.trim() && far ? { from: 'ssh', address: computer.trim(), folder: far, name: name.trim() } : null) : local ? { from: 'folder', address: local, name: name.trim() } : null;
+  return (
+    <Ask
+      title="Find assistant work"
+      say="Bring in the notes, files and reports your assistant made. Its folder is only read, and nothing in it is changed."
+      ok="Look at what is there"
+      onGo={one && !job.busy ? () => onLook(one) : undefined}
+      more={more}
+      className="rd-find"
+      onClose={onClose}
+    >
+      {said && <p className="d-said" role="status">{said}</p>}
+      {job.wrong && <p className="sl-wrong" role="alert">{job.wrong}</p>}
+      {known.length > 0 && (
+        <Rows name="Looked at before">
+          {known.map((k) => <Row key={keyOf(k)} name={k.name} facts={<span>{whereWords(k)}</span>} onOpen={() => void (job.busy || job.run(() => onLook(k)))} />)}
+        </Rows>
+      )}
+      <div ref={ways} className="sl-ways" role="radiogroup" aria-label="Where it keeps its work">
+        {WAYS.map((w) => (
+          <label key={w.id}>
+            <input type="radio" name="way" checked={way === w.id} onChange={() => (setWay(w.id), (chosen.current = true))} />
+            <b>{w.name}</b>
+            <span>{w.reads}</span>
+          </label>
+        ))}
+      </div>
+      {way === 'hermes' && <PickOne name="Where Hermes runs" value={away ? 'away' : 'here'} of={[{ id: 'here', label: 'On this PC' }, { id: 'away', label: 'On another computer' }]} onChange={(at) => setAway(at === 'away')} />}
+      {way === 'hermes' && !away && <p className="d-said">{hermes ? `It is in ${hermes}.` : 'Hermes isn’t in this PC’s home folder. It may run on another computer.'}</p>}
+      {way === 'folder' && (
+        <p className="sl-chosen">
+          <span>{folder || 'No folder chosen yet'}</span>
+          <Btn onClick={() => void job.run(() => api.pickFolder().then((f) => f && setFolder(f)))}>{folder ? 'Change' : 'Choose a folder'}</Btn>
+        </p>
+      )}
+      {remote && (
+        <div className="d-form">
+          <Field name="Computer">
+            <input className="d-box" value={computer} placeholder="name@computer" list="rd-hosts" spellCheck={false} onChange={(e) => setComputer(e.target.value)} />
+          </Field>
+          <Field name="The folder there">
+            <input className="d-box" value={there} placeholder={way === 'hermes' ? HERMES : '~/assistant/output'} spellCheck={false} onChange={(e) => setThere(e.target.value)} />
+          </Field>
+          <datalist id="rd-hosts">{hosts.map((h) => <option key={h} value={h} />)}</datalist>
+        </div>
+      )}
+      <Field name="Call it" help={`What it made goes in ${LOOSE} / ${name.trim() || 'its name'} until you choose another folder.`}>
+        <input className="d-box" value={name} maxLength={40} placeholder="Research bot" onChange={(e) => setTyped(e.target.value)} />
+      </Field>
+    </Ask>
+  );
+}
+
+// ── What to bring in, and where it goes ──
+
+const BACK = [[7, 'in the last 7 days'], [30, 'in the last 30 days'], [90, 'in the last 3 months'], [0, 'since it began']] as const;
+const KINDS: Record<WorkItem['kind'], string> = { updates: 'All its updates in one note', report: 'Report', note: 'Note', file: 'File' };
+type Show = 'all' | 'todo' | 'notes' | 'files';
+
+/** What a look left out, and why. */
+function leftOut({ skipped: s, unchecked }: AssistantLook): string {
+  const out = (n: number, one: string, more?: string) => n > 0 && `${some(n, one, more, true)} left out.`;
+  return [
+    out(s.silent, 'empty check-in was', 'empty check-ins were'),
+    out(s.secretFiles, 'secret file was', 'secret files were'),
+    out(s.tooBig, 'file is too large and was', 'files are too large and were'),
+    s.tooMany > 0 && `${s.tooMany} more than can be looked at in one go. Look less far back to see them.`,
+    out(s.otherKinds, 'file of another kind was', 'files of other kinds were'),
+    unchecked > 0 && `${some(unchecked, 'Office or PDF file', 'Office and PDF files', true)} can’t be checked for passwords, so ${unchecked === 1 ? 'it starts' : 'they start'} without a tick.`,
+  ].filter(Boolean).join(' ');
+}
+
+function Choose({ who, look, kept, days, job, said, more, onTurn, onFind, onBring, onClose }: {
+  who: FoundAssistant;
+  /** Null while it is being read. */
+  look: AssistantLook | null;
+  kept: AssistantRemembered | null;
+  days: number;
+  job: Job;
+  said: ReactNode;
+  more: ReactNode;
+  onTurn(one: FoundAssistant, since?: number): void;
+  onFind(): void;
+  onBring(choice: AssistantBring): Promise<void>;
+  onClose(): void;
+}) {
+  // Only what the person changed is kept here: the rest follows what there is to do.
+  const [ticks, setTicks] = useState<Record<string, boolean>>({});
+  const [places, setPlaces] = useState<Record<string, string>>({});
+  const [apart, setApart] = useState<Record<string, string>>({});
+  const [levels, setLevels] = useState<Record<string, Level>>({});
+  const [made, setMade] = useState<string[]>([]);
+  const [asks, setAsks] = useState(kept?.asks ?? true);
+  const [words, setWords] = useState('');
+  const [show, setShow] = useState<Show>('all');
+  const [at, setAt] = useState('');
+  const list = useRef<HTMLDivElement>(null);
+
+  const groups = look?.groups ?? [];
+  const goes = (g: WorkGroup) => places[g.id] ?? g.place;
+  const placeOf = (item: WorkItem) => apart[item.id] ?? goes(groups.find((g) => g.id === item.group)!);
+  const moves = (item: WorkItem) => !!item.at && !!placeOf(item) && folderOf(item.at).toLowerCase() !== placeOf(item).toLowerCase();
+  const toDo = (item: WorkItem) => item.state !== 'here' || moves(item);
+  // What was removed since, or can't be checked for passwords, waits for the person's own tick.
+  const ticked = (item: WorkItem) => toDo(item) && (ticks[item.id] ?? (item.state !== 'removed' && !item.unchecked && !kept?.skipped.includes(item.group)));
+  const tick = (items: WorkItem[], on: boolean) => setTicks((was) => ({ ...was, ...Object.fromEntries(items.map((i) => [i.id, on])) }));
+  /** How private its folder is now: nothing brought in goes below it. */
+  const floorOf = (g: WorkGroup): Level => (goes(g) ? look!.places.find((p) => p.path.toLowerCase() === goes(g).toLowerCase())?.level ?? 'open' : look!.looseLevel);
+  const levelOf = (g: WorkGroup): Level => levelIn(levels[g.id] ?? kept?.levels[g.id] ?? 'work', floorOf(g));
+
+  const all = groups.flatMap((g) => look!.items.filter((i) => i.group === g.id));
+  const SHOWS: Record<Show, [string, (i: WorkItem) => boolean]> = { all: ['Everything', () => true], todo: ['Still to bring in', toDo], notes: ['Notes', (i) => i.kind !== 'file'], files: ['Files', (i) => i.kind === 'file'] };
+  const q = words.trim().toLowerCase();
+  const shown = all.filter((i) => SHOWS[show][1](i) && (!q || `${i.name} ${groups.find((g) => g.id === i.group)!.name} ${i.words}`.toLowerCase().includes(q)));
+  const open = shown.find((i) => i.id === at) ?? shown.find((i) => i.words) ?? shown[0];
+  const chosen = all.filter(ticked);
+  const moving = chosen.filter((i) => i.state === 'here').length;
+  const bringing = chosen.length - moving;
+  const asking = groups.reduce((n, g) => n + (chosen.some((i) => i.group === g.id) ? look!.asks[g.id] ?? 0 : 0), 0);
+
+  /** A folder of the person's own or a new one; null when they change their mind. */
+  const choosePlace = async (): Promise<string | null> => {
+    let typed: string | null = null;
+    const rows = [
+      ...made.map((path) => ({ path, section: 'New folders' })),
+      ...look!.places.filter((p) => p.project).map((p) => ({ path: p.path, section: 'Projects' })),
+      ...look!.places.filter((p) => !p.project).map((p) => ({ path: p.path, section: 'Folders' })),
+    ];
+    const id = await pick({
+      placeholder: 'Which folder should it go in?',
+      items: (say) => {
+        const hits = new Set(fuzzyFilter(rows, say, (r) => r.path, 500));
+        return rows.filter((r) => hits.has(r)).map((r) => ({ id: r.path, label: lastPart(r.path), detail: folderOf(r.path) || undefined, icon: r.section === 'Projects' ? 'layers' : 'folder', section: r.section }));
+      },
+      extraRow: (say) => {
+        const path = say.split('/').map((part) => part.trim()).filter(Boolean).join('/');
+        return !path || rows.some((r) => r.path.toLowerCase() === path.toLowerCase()) ? null : { label: `Make a new folder, ${placeWords(path)}`, run: () => void (typed = path) };
+      },
+    });
+    if (typed !== null) setMade((was) => [...new Set([typed!, ...was])]);
+    return id ?? typed;
+  };
+  const whereMenu = (now: string, near: string[], put: (path: string) => void): MenuItem[] => [
+    ...near.map((path) => ({ label: placeWords(path), checked: path === now, run: () => put(path) })),
+    { label: 'Another folder', icon: 'folder', run: () => void choosePlace().then((path) => path !== null && put(path)) },
+    { label: 'Decide later', checked: !now, run: () => put('') },
+  ];
+  const nearTo = (g: WorkGroup) => [...new Set([goes(g), ...g.suggested, ...groups.filter((o) => o.area === g.area && o !== g).map((o) => goes(o).split('/')[0])])].filter((path) => look!.places.some((p) => p.path === path)).slice(0, 5);
+  const putGroup = (g: WorkGroup, path: string) => {
+    const mine = all.filter((i) => i.group === g.id);
+    setPlaces((was) => ({ ...was, [g.id]: path }));
+    // Its folder is where all of it goes.
+    setApart((was) => Object.fromEntries(Object.entries(was).filter(([id]) => !mine.some((i) => i.id === id))));
+    if (path) tick(mine.filter((i) => i.state !== 'removed' && !i.unchecked), true);
+  };
+  const putApart = (items: WorkItem[], path: string) => {
+    setApart((was) => ({ ...was, ...Object.fromEntries(items.map((i) => [i.id, path])) }));
+    if (path) tick(items, true);
+  };
+  const placeSaid = (path: string) => placeWords(path || `${LOOSE}/${who.name}`);
+  const first = all.every((i) => i.state === 'new');
+  const stateSaid = (i: WorkItem) => (moves(i) ? `Moves here from ${lastPart(folderOf(i.at))}` : i.state === 'here' ? `Already in ${lastPart(folderOf(i.at))}` : i.state === 'removed' ? 'You removed this' : i.state === 'changed' ? 'Updated' : first ? '' : 'New');
+
+  const bring = () =>
+    onBring({
+      lookId: look!.lookId,
+      items: Object.fromEntries(chosen.map((i) => [i.id, placeOf(i)])),
+      levels: Object.fromEntries(groups.filter((g) => chosen.some((i) => i.group === g.id)).map((g) => [g.id, levelOf(g)])),
+      asks,
+      remember: {
+        places: Object.fromEntries(groups.map((g) => [g.id, goes(g)])),
+        skipped: groups.filter((g) => {
+          const mine = all.filter((i) => i.group === g.id && toDo(i));
+          return mine.length ? !mine.some(ticked) : kept?.skipped.includes(g.id);
+        }).map((g) => g.id),
+      },
+    });
+  const toList = () => list.current?.querySelector<HTMLElement>('[data-on] > .d-row-main')?.focus();
+  useEffect(toList, [look]);
+  // Enter in the box goes on to what was found: nothing is brought in from there.
+  const onEnter = (e: KeyboardEvent) => e.key === 'Enter' && e.target instanceof HTMLInputElement && (e.preventDefault(), toList());
 
   return (
-    <div
-      className="overlay aw-overlay"
-      onMouseDown={() => {
-        if (!isBusy) onClose();
-      }}
+    <Ask
+      wide
+      className="rd-work"
+      title="Bring in assistant work"
+      say={
+        <>
+          What <Pick name="Which assistant" menu={() => [...(kept?.known ?? [who]).map((k) => ({ label: k.name, checked: keyOf(k) === keyOf(who), run: () => onTurn(k) })), { separator: true }, { label: 'Find another assistant', icon: 'plus', run: onFind }]}>{who.name}</Pick> saved{' '}
+          <Pick name="How far back" menu={() => BACK.map(([n, label]) => ({ label: label.replace(/^./, (c) => c.toUpperCase()), checked: n === days, run: () => onTurn(who, n) }))}>{BACK.find(([n]) => n === days)![1]}</Pick>
+        </>
+      }
+      ok={bringing ? `Bring in ${bringing}${moving ? ` and move ${moving}` : ''}` : moving ? `Move ${moving}` : 'Bring in'}
+      onGo={look && chosen.length ? bring : undefined}
+      more={more}
+      onClose={onClose}
     >
-      <div className={`dialog aw-dialog${step === 'choose' ? ' is-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} aria-busy={isBusy} onMouseDown={(e) => e.stopPropagation()}>
-        <button type="button" className="dialog-x" aria-label="Close" disabled={isBusy} onClick={onClose}>
-          <Icon name="close" size={14} />
-        </button>
-
-        <h2>{title}</h2>
-
-        {error && (
-          <p className="aw-error" role="alert">
-            {error}
-          </p>
-        )}
-        {notice && !error && (
-          <p className="aw-notice" role="status">
-            {notice}
-          </p>
-        )}
-
-        {busy && (step !== 'choose' || look) && (
-          <p className="aw-busy" role="status">
-            {busy}
-          </p>
-        )}
-
-        {step === 'find' && (
-          <div className="aw-body">
-            <div className="aw-scroll">
-              <p className="aw-lead">
-                Bring the notes, files and reports your assistant made into your own folders. Ironleaf only reads where your assistant keeps them and never changes anything there.
-              </p>
-
-              {known.length > 0 && (
-                <section className="aw-known" aria-label="Assistants you've looked at">
-                  <h3 className="aw-sub">Looked at before</h3>
-                  <ul className="aw-list">
-                    {known.map((one) => (
-                      <li key={keyOf(one)} className="aw-found-row">
-                        <span className="aw-found-text">
-                          <span className="aw-found-name">{one.name}</span>
-                          <span className="aw-quiet aw-path">{whereWords(one)}</span>
-                        </span>
-                        <button type="button" className="button" disabled={isBusy} onClick={() => void runLook(one)}>
-                          Look
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              <fieldset className="aw-choices" disabled={isBusy}>
-                <legend className="aw-sub">{known.length ? 'Or set up another' : 'Where does your assistant keep its work?'}</legend>
-                {CHOICES.map((c, index) => (
-                  <label key={c.id} className="aw-choice">
-                    <input
-                      ref={(el) => {
-                        if (index === 0) firstRef.current = el;
-                      }}
-                      type="radio"
-                      name="aw-kind"
-                      value={c.id}
-                      checked={kind === c.id}
-                      onChange={() => chooseKind(c.id)}
-                    />
-                    <span className="aw-choice-text">
-                      <strong>{c.title}</strong>
-                      <span>{c.reads}</span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-
-              <div className="aw-setup">
-                {kind === 'hermes' && (
-                  <>
-                    <span className="seg" role="radiogroup" aria-label="Where Hermes runs">
-                      <button type="button" role="radio" aria-checked={!hermesThere} className={hermesThere ? '' : 'on'} onClick={() => setHermesThere(false)}>
-                        On this PC
-                      </button>
-                      <button type="button" role="radio" aria-checked={hermesThere} className={hermesThere ? 'on' : ''} onClick={() => { chooseKind('hermes'); setHermesThere(true); }}>
-                        On another computer
-                      </button>
-                    </span>
-                    {!hermesThere && (
-                      <p className="aw-quiet aw-path">{hermesHere ? `Found in ${hermesHere}` : "Hermes wasn't found in this PC's home folder. If it runs on another computer, choose that."}</p>
-                    )}
-                    {hermesThere && (
-                      <div className="aw-fields">
-                        {computerField}
-                        <label className="aw-field" htmlFor="aw-remote-folder">
-                          <span>Hermes folder there</span>
-                          <input id="aw-remote-folder" className="input" value={remoteFolder} placeholder={HERMES_FOLDER} spellCheck={false} disabled={isBusy} onChange={(e) => setRemoteFolder(e.target.value)} />
-                        </label>
-                      </div>
-                    )}
-                  </>
-                )}
-                {kind === 'folder' && (
-                  <div className="aw-row">
-                    <span className={`aw-path${localFolder ? '' : ' aw-quiet'}`}>{localFolder || 'No folder chosen yet'}</span>
-                    <button type="button" className="button" disabled={isBusy} onClick={() => void pickFolder()}>
-                      {localFolder ? 'Choose another…' : 'Choose folder…'}
-                    </button>
-                  </div>
-                )}
-                {kind === 'ssh' && (
-                  <div className="aw-fields">
-                    {computerField}
-                    <label className="aw-field" htmlFor="aw-remote-folder">
-                      <span>Folder there</span>
-                      <input
-                        id="aw-remote-folder"
-                        className="input"
-                        value={remoteFolder}
-                        placeholder="~/assistant/output"
-                        spellCheck={false}
-                        disabled={isBusy}
-                        onChange={(e) => setRemoteFolder(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (isEnterKey(e)) {
-                            e.preventDefault();
-                            lookFromSetup();
-                          }
-                        }}
-                      />
-                    </label>
-                  </div>
-                )}
-                {(kind === 'ssh' || (kind === 'hermes' && hermesThere)) && (
-                  <p className="aw-quiet">Ironleaf signs in with this PC's SSH key, only to the computer you name, and reads only that folder.</p>
-                )}
-                <label className="aw-field aw-name" htmlFor="aw-name">
-                  <span>Call it</span>
-                  <input
-                    id="aw-name"
-                    className="input"
-                    value={shownName}
-                    maxLength={40}
-                    placeholder="Research bot"
-                    disabled={isBusy}
-                    onChange={(e) => {
-                      setNamed(true);
-                      setName(e.target.value);
-                    }}
-                  />
-                  <span className="aw-quiet">{`What it brings in waits in ${placeWords(`${LOOSE}/${shownName.trim() || 'its name'}`)} until you choose a folder.`}</span>
-                </label>
-              </div>
-            </div>
-
-            <div className="dialog-actions aw-actions">
-              {undoButton}
-              {look && (
-                <button type="button" className="button" disabled={isBusy} onClick={() => { setError(null); setStep('choose'); }}>
-                  Back
-                </button>
-              )}
-              <button type="button" className="button" disabled={isBusy} onClick={onClose}>
-                Close
-              </button>
-              <button type="button" className="button primary" disabled={isBusy || typeof ready === 'string'} title={typeof ready === 'string' ? ready : undefined} onClick={lookFromSetup}>
-                Look at what's there
-              </button>
-            </div>
+      {said && <p className="d-said" role="status">{said}</p>}
+      {!look ? (
+        job.wrong ? <None title="It couldn’t be read." act={<Btn onClick={() => onTurn(who)}>Try again</Btn>}>{job.wrong}</None> : <Wait lines={9} name={`Reading what ${who.name} saved`} />
+      ) : !all.length ? (
+        <None title={days ? 'It saved nothing in that time.' : 'There is nothing in its folder to bring in.'}>{leftOut(look)}</None>
+      ) : (
+        <>
+          <div className="d-bar sl-bar" onKeyDown={onEnter}>
+            <PickOne name="What to show" value={show} of={(Object.keys(SHOWS) as Show[]).map((id) => ({ id, label: SHOWS[id][0], count: all.filter(SHOWS[id][1]).length }))} onChange={setShow} />
+            <Find value={words} onChange={setWords} placeholder="Find in these" onDown={toList} />
+            <Btn kind="quiet" disabled={!shown.some(ticked)} onClick={() => void choosePlace().then((path) => path !== null && putApart(shown.filter(ticked), path))}>Put all ticked in one folder</Btn>
           </div>
-        )}
-
-        {step === 'choose' && !look && (
-          <div className="aw-body">
-            <div className="aw-wait" role="status">
-              {busy ?? 'Could not read it this time.'}
-            </div>
-            <div className="dialog-actions aw-actions">
-              {undoButton}
-              <button type="button" className="button" disabled={isBusy} onClick={() => { setError(null); setStep('find'); }}>
-                Find another assistant
-              </button>
-              {current && (
-                <button type="button" className="button primary" disabled={isBusy} onClick={() => void runLook(current)}>
-                  Try again
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {step === 'choose' && look && (
-          <div className="aw-body">
-            <div className="aw-bar">
-              <select
-                className="select"
-                aria-label="Which assistant"
-                value={keyOf(look.assistant)}
-                disabled={isBusy}
-                onChange={(e) => {
-                  const one = known.find((k) => keyOf(k) === e.target.value);
-                  if (one) void runLook(one);
-                  else setStep('find');
-                }}
-              >
-                {[look.assistant, ...known.filter((k) => keyOf(k) !== keyOf(look.assistant))].map((k) => (
-                  <option key={keyOf(k)} value={keyOf(k)}>{k.name}</option>
-                ))}
-                <option value="">Find another assistant</option>
-              </select>
-              <select
-                className="select"
-                aria-label="How far back"
-                value={days}
-                disabled={isBusy}
-                onChange={(e) => {
-                  const since = Number(e.target.value);
-                  setDays(since);
-                  void runLook(look.assistant, since);
-                }}
-              >
-                {PERIODS.map((p) => <option key={p.days} value={p.days}>{p.label}</option>)}
-              </select>
-              <select className="select" aria-label="What to show" value={show} onChange={(e) => setShow(e.target.value as Show)}>
-                {SHOWS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
-              <input className="input aw-search" type="search" placeholder="Search these" aria-label="Search these" value={words} onChange={(e) => setWords(e.target.value)} />
-              <button type="button" className="button" disabled={isBusy || !chosen.length} onClick={() => void putItems(shown.filter(ticked), [])}>
-                <Icon name="folder" size={14} /> Put all ticked in one folder
-              </button>
-            </div>
-
-            <div className="aw-split">
-              <div className="aw-scroll aw-things">
-                {!shown.length && <p className="aw-quiet">{all.length ? 'Nothing matches that.' : 'Nothing saved in that time. Try further back.'}</p>}
-                {look.groups.map((g) => {
-                  const items = shown.filter((item) => item.group === g.id);
-                  if (!items.length) return null;
+          {open ? (
+            <div className="rd-things">
+              <div ref={list} className="sl-list d-scroll" onFocus={(e) => setAt(idAt(e) ?? at)}>
+                {groups.map((g) => {
+                  const items = shown.filter((i) => i.group === g.id);
                   const todo = items.filter(toDo);
                   const on = todo.filter(ticked).length;
-                  const place = places[g.id] ?? '';
-                  const area = look.areas.find((a) => a.id === g.area)?.name ?? '';
                   const floor = floorOf(g);
-                  return (
-                    <section key={g.id} className="aw-group" aria-label={area ? `${area}, ${g.name}` : g.name}>
-                      <div className="aw-group-head">
-                        {todo.length > 0 ? (
-                          <Tick label={`All of ${g.name}`} on={on === todo.length} some={on > 0} onChange={(v) => setTicked(todo, v)} />
-                        ) : (
-                          <Icon name="check" size={15} className="aw-here" />
-                        )}
-                        <button type="button" className="aw-fold" aria-expanded={!closed[g.id]} onClick={() => setClosed((prev) => ({ ...prev, [g.id]: !prev[g.id] }))}>
-                          <strong>{g.name}</strong>
-                          {area && <span>{area}</span>}
-                          <span>{plural(items.length, 'item', 'items')}</span>
-                          <Icon name={closed[g.id] ? 'chevron' : 'chevronDown'} size={12} />
-                        </button>
-                        <span className="aw-goes-word">Privacy</span>
-                        <select
-                          className="select aw-level"
-                          aria-label={`Who may read ${g.name}`}
-                          title={floor !== 'open' ? `Its folder is ${levelLabel(floor)}, so it can't be less private than that.` : undefined}
-                          value={levelOf(g)}
-                          onChange={(e) => setLevels((prev) => ({ ...prev, [g.id]: e.target.value as Level }))}
-                        >
-                          {LEVELS.map((l) => <option key={l.id} value={l.id} disabled={l.id !== floor && !levelAbove(l.id, floor)}>{l.label}</option>)}
-                        </select>
-                      </div>
-                      <div className="aw-goes">
-                        <span className="aw-goes-word">Goes to</span>
-                        <button type="button" className={`aw-place${place ? '' : ' is-loose'}`} onClick={() => void putGroup(g)}>
-                          <Icon name="folder" size={14} />
-                          <span>{place ? placeWords(place) : 'Choose a folder'}</span>
-                          <Icon name="chevronDown" size={12} />
-                        </button>
-                        {!place && likely(g).slice(0, 3).map((path) => (
-                          <button key={path} type="button" className="aw-suggest" title={placeWords(path)} onClick={() => void putGroup(g, path)}>
-                            {lastPart(path)}
-                          </button>
-                        ))}
-                      </div>
-                      {!closed[g.id] && (
-                        <ul className="aw-items">
-                          {items.map((item) => (
-                            <li key={item.id} className={`aw-item${item.id === reading ? ' is-open' : ''}${toDo(item) ? '' : ' is-here'}`}>
-                              {toDo(item) ? (
-                                <Tick label={item.name} on={ticked(item)} onChange={(v) => setTicked([item], v)} />
-                              ) : (
-                                <Icon name="check" size={15} className="aw-here" />
-                              )}
-                              <button type="button" className="aw-item-main" aria-pressed={item.id === reading} onClick={() => setReading(item.id)}>
-                                <Icon name={KINDS[item.kind].icon} size={15} />
-                                <span className="aw-item-name">{item.name}</span>
-                                {ownPlaces[item.id] !== undefined && ownPlaces[item.id] !== place && (
-                                  <span className="aw-item-place">{lastPart(ownPlaces[item.id] || LOOSE)}</span>
-                                )}
-                                <span className={`aw-item-state${item.state === 'removed' ? ' is-removed' : ''}`}>{stateWords(item)}</span>
-                                <span className="aw-item-when">{dayWords(item.when)}</span>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
+                  return items.length > 0 && (
+                    <Group
+                      key={g.id}
+                      name={g.name}
+                      area={look.areas.find((a) => a.id === g.area)?.name}
+                      count={todo.length ? `${on} of ${todo.length}` : items.length}
+                      tick={todo.length > 0 && <Tick on={on === todo.length} name={`All of ${g.name}`} onChange={(to) => tick(todo, to)} />}
+                      items={items}
+                      goes={
+                        <>
+                          <span>Goes to <Pick name="Where it goes" menu={() => whereMenu(goes(g), nearTo(g), (path) => putGroup(g, path))}>{placeSaid(goes(g))}</Pick></span>
+                          <span>
+                            Privacy{' '}
+                            <Pick
+                              name="Who may read it"
+                              menu={() => [
+                                ...(floor === 'open' ? [] : [{ heading: `Its folder is ${levelLabel(floor)}, so it is at least that` }]),
+                                ...LEVELS.map((l) => ({ label: l.label, checked: l.id === levelOf(g), disabled: l.id !== floor && !levelAbove(l.id, floor), run: () => setLevels((was) => ({ ...was, [g.id]: l.id })) })),
+                              ]}
+                            >
+                              {levelLabel(levelOf(g))}
+                            </Pick>
+                          </span>
+                        </>
+                      }
+                      row={(i) => (
+                        <Row
+                          key={i.id}
+                          data={{ 'data-id': i.id }}
+                          on={i === open}
+                          tick={toDo(i) ? <Tick on={ticked(i)} name={`Bring in ${i.name}`} onChange={(to) => tick([i], to)} /> : <Icon name="check" size={18} />}
+                          name={i.name}
+                          facts={(stateSaid(i) || placeOf(i) !== goes(g)) && <>{stateSaid(i) && <span>{stateSaid(i)}</span>}{placeOf(i) !== goes(g) && <span>Goes to {placeSaid(placeOf(i))}</span>}</>}
+                          aside={shortDate(i.when)}
+                          onOpen={() => setAt(i.id)}
+                        />
                       )}
-                    </section>
+                    />
                   );
                 })}
-                {quietNotes(look) && <p className="aw-quiet">{quietNotes(look)}</p>}
+                <p className="d-said">{leftOut(look)}</p>
               </div>
-
-              <div className="aw-read">
-                {open ? (
-                  <>
-                    <div className="aw-read-head">
-                      <h3>{open.name}</h3>
-                      <p className="aw-quiet">{`${KINDS[open.kind].label}, ${dayWords(open.when)}, ${sizeWords(open.size)}. ${stateWords(open)}.`}</p>
-                      <div className="aw-goes">
-                        <span className="aw-goes-word">Goes to</span>
-                        <button type="button" className={`aw-place${placeOf(open) ? '' : ' is-loose'}`} onClick={() => void putItems([open], look.groups.find((g) => g.id === open.group)?.suggested ?? [])}>
-                          <Icon name="folder" size={14} />
-                          <span>{placeOf(open) ? placeWords(placeOf(open)) : open.at ? `Stays in ${placeWords(folderOf(open.at))}` : 'Choose a folder'}</span>
-                          <Icon name="chevronDown" size={12} />
-                        </button>
-                      </div>
-                      {open.unchecked && <p className="aw-quiet">Word, Excel, PowerPoint and PDF files can't be checked for passwords. Tick it if you're happy to bring it in.</p>}
-                      {open.state === 'removed' && <p className="aw-quiet">You removed this after it was brought in. Tick it to bring it back.</p>}
-                    </div>
-                    {open.words ? (
-                      <ReadingView className="aw-words" text={open.words} path="" interactive={false} onOpenLink={() => {}} onOpenTag={() => {}} />
-                    ) : (
-                      <p className="aw-quiet aw-no-words">Open this one after you bring it in.</p>
-                    )}
-                  </>
-                ) : (
-                  <p className="aw-quiet aw-no-words">Choose something on the left to read it here.</p>
-                )}
-              </div>
+              <article className="d-scroll" aria-label={open.name}>
+                <h3 className="d-sub">{open.name}</h3>
+                <p className="d-facts"><span>{KINDS[open.kind]}</span><span>{shortDate(open.when)}</span><span>{sizeWords(open.size)}</span></p>
+                <p className="rd-goes">
+                  <span>Goes to <Pick name="Where it goes" menu={() => whereMenu(placeOf(open), nearTo(groups.find((g) => g.id === open.group)!), (path) => putApart([open], path))}>{placeSaid(placeOf(open))}</Pick></span>
+                </p>
+                {open.state === 'removed' && <p className="d-said">You removed this after it was brought in. Tick it to bring it back.</p>}
+                {open.unchecked && <p className="d-said">Office and PDF files can’t be checked for passwords. Tick it if you are happy to bring it in.</p>}
+                {!open.words ? <p className="d-said">It can be opened once it is in your notes.</p> : /\.csv$/i.test(open.name) ? <Cells rows={csvRows(open.words)} name={open.name} /> : <Written text={open.words} />}
+              </article>
             </div>
+          ) : (
+            <None title="Nothing here matches that." />
+          )}
+          {asking > 0 && <label className="sl-tick"><Tick on={asks} name="Add its questions to my Inbox" onChange={setAsks} />Add its {some(asking, 'question')} to my Inbox</label>}
+        </>
+      )}
+    </Ask>
+  );
+}
 
-            <div className="dialog-actions aw-actions">
-              <p className="aw-sum" role="status">
-                <strong>
-                  {chosen.length
-                    ? listWords([bringing > 0 && `${bringing} to bring in`, moving > 0 && `${moving} to move`].filter((x): x is string => !!x))
-                    : 'Nothing ticked'}
-                </strong>
-                {loose > 0 && <span>{loose === chosen.length ? `No folder chosen yet, so it all goes in ${LOOSE}` : `${loose} with no folder yet go in ${LOOSE}`}</span>}
-              </p>
-              {asking > 0 && (
-                <label className="aw-asks">
-                  <input type="checkbox" className="aw-tick" checked={asks} onChange={(e) => setAsks(e.target.checked)} />
-                  Add its {plural(asking, 'question', 'questions')} to my Inbox
-                </label>
-              )}
-              {undoButton}
-              <button type="button" className="button" disabled={isBusy} onClick={onClose}>
-                Cancel
-              </button>
-              <button type="button" className="button primary" disabled={isBusy || chosen.length === 0} onClick={() => void runBring()}>
-                {bringing || !moving ? `Bring in ${chosen.length || ''}`.trim() : `Move ${moving}`}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 'done' && brought && (
-          <div className="aw-body">
-            <div className="aw-scroll">
-              <p className="aw-lead">{undone ? undoSummary(undone) : broughtSummary(brought)}</p>
-              {!undone && brought.places.length > 0 && (
-                <ul className="aw-went">
-                  {brought.places.map((p) => (
-                    <li key={p.path}>
-                      <button type="button" onClick={() => { onClose(); A.revealInExplorer(p.path); }}>
-                        <Icon name="folder" size={15} />
-                        <span>{placeWords(p.path) || 'The top of your notes'}</span>
-                        <span className="aw-item-when">{p.count}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {!undone && brought.secrets > 0 && <p className="aw-quiet">{plural(brought.secrets, 'password', 'passwords')} left out.</p>}
-            </div>
-
-            <div className="dialog-actions aw-actions">
-              {!undone && (brought.places.length > 0 || brought.asks > 0) && (
-                <button type="button" className="button" disabled={isBusy} onClick={() => void runUndo()}>
-                  Undo
-                </button>
-              )}
-              <button type="button" className="button" disabled={isBusy} onClick={again}>
-                Bring in more
-              </button>
-              <button ref={(el) => { firstRef.current = el; }} type="button" className="button primary" disabled={isBusy} onClick={onClose}>
-                Close
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+/** A project's or a folder's worth of things, put away by pressing its name. */
+function Group({ name, area, count, tick, items, goes, row }: { name: string; area?: string; count: ReactNode; tick: ReactNode; items: WorkItem[]; goes: ReactNode; row(item: WorkItem): ReactNode }) {
+  const [shut, setShut] = useState(false);
+  const [n, rest] = useMore(items.length, name);
+  return (
+    <Part
+      name={<>{tick}<button type="button" aria-expanded={!shut} onClick={() => setShut(!shut)}>{name}<Icon name={shut ? 'chevron' : 'chevronDown'} size={12} /></button></>}
+      count={count}
+      acts={area && <span className="d-count">{area}</span>}
+    >
+      <p className="rd-goes">{goes}</p>
+      {!shut && <Rows name={name}>{items.slice(0, n).map(row)}</Rows>}
+      {!shut && rest}
+    </Part>
   );
 }

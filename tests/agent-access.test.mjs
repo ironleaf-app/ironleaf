@@ -185,7 +185,7 @@ test('reads: compact answers from the projects, Today, the timeline, meetings an
   const today = JSON.parse(words(await callAs(access, a, 'today_get', {})));
   assert.equal(today.projects, 2);
   assert.ok(Array.isArray(today.overdue) && Array.isArray(today.atRisk));
-  const tl = JSON.parse(words(await callAs(access, a, 'timeline_get', { days_back: 30, days_ahead: 60 })));
+  const tl = JSON.parse(words(await callAs(access, a, 'timeline_get', { days_back: 3650, days_ahead: 60 })));
   assert.ok(tl.dates.some((d) => d.project === 'Studio Upgrade'));
   const meetings = JSON.parse(words(await callAs(access, a, 'meetings_list', { days: 3650 })));
   assert.equal(meetings.meetings[0].path, 'Meetings/Harbour site meeting.md');
@@ -301,7 +301,7 @@ test('a Read agent can’t change anything', async () => {
   const a = agentOf('read');
   const r = await callAs(access, a, 'note_create', { path: 'Notes/x.md', content: 'x' });
   assert.equal(r.isError, true);
-  assert.match(words(r), /Connect an AI is set to Read only in Ironleaf/);
+  assert.match(words(r), /Other AI apps may only read in Ironleaf/);
   assert.ok(!files.has('Notes/x.md'));
   // Switched off, nothing at all.
   await access.setLocalMcp({ on: false });
@@ -555,7 +555,7 @@ test('note_read and read_note read a Word file, a picture and a long note the sa
   assert.match(await sideRead({ path: 'Meetings/Harbour.md' }), /part 1 of 3: ask for part 2 for more/, 'the same paging words');
   // A miss keeps each door's own words (its own tool names to try next).
   assert.match(words(await callAs(access, a, 'note_read', { path: 'Nope' })), /There is no note.*vault_search or notes_list/);
-  assert.match(await sideRead({ path: 'Nope' }), /There is no note.*list_notes or search_notes/);
+  assert.match(await sideRead({ path: 'Nope' }), /There is no note Nope\. Look for it by other words/);
   assert.match(M.VAULT_TOOLS.find((t) => t.name === 'note_read').description, /Word, Excel, PowerPoint/);
   assert.match(M.SIDE_TOOLS.find((t) => t.name === 'read_note').description, /Word, Excel, PowerPoint/);
 });

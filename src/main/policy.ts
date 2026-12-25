@@ -345,7 +345,6 @@ let machine: LoadedPolicy | null = null;
 let teamPart: { name: string; policy: ManagedPolicy; problems: string[] } | null = null;
 
 export const TEAM_SOURCE = 'team: ';
-export const TEAM_WORDS = 'Managed by your team';
 
 /** The policy in force: this machine's (read once, at first use; a change takes effect at the next start, like Group
  *  Policy), with the person's Ironleaf Teams team policy under it when they have one (setTeamPolicy). */
@@ -458,19 +457,9 @@ export function localMcpUnderPolicy<T extends { on: boolean; level: 'read' | 'ed
   return { ...s, on: mcp.allowed === false ? false : s.on, level: mcp.maxLevel === 'read' ? 'read' : s.level };
 }
 
-/** Decision point: an AI agent key is made (src/main/agent-access.ts › add). */
-export function assertCanConnectAgents(p?: ManagedPolicy): void {
-  if (pol(p).mcp?.allowed === false) throw new ManagedError('Connecting AI apps is');
-}
-
 /** Decision point: "Ask before the assistant changes a note" (src/main/app.ts, the assistant's suggest.on). */
 export function askBeforeChangesUnderPolicy(personal: boolean, p?: ManagedPolicy): boolean {
   return pol(p).askBeforeChanges?.forceOn === true ? true : personal;
-}
-
-/** Decision point: the Teams audit upload (src/main/teams/audit-upload.ts) runs only when the team's policy asks. */
-export function agentAccessUploadUnderPolicy(p?: ManagedPolicy): boolean {
-  return pol(p).audit?.uploadAgentAccess === true;
 }
 
 /** Decision point: the update checker (src/main/update-check.ts › startUpdateCheck). */

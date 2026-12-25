@@ -1,0 +1,34 @@
+/* Today: a diary's spread. The plan on the left page, the day's note on the right, the fold between them. */
+.t-day { display: contents; }
+.t-first:not(:has(> *)) { display: none; }
+.t-day .d-page-top { align-items: flex-start; margin-bottom: var(--s-4); }
+.t-day .d-page-acts { flex: 0 1 430px; }
+.t-late { color: var(--red); font: inherit; text-align: start; border-radius: var(--r-s); }
+.t-late:hover { text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+
+.t-week { flex: 1; min-width: 0; }
+.t-week-top { display: flex; align-items: center; gap: 2px; padding-inline-start: 9px; margin-bottom: 4px; }
+.t-week .d-week > button { min-height: 58px; }
+.t-week .d-week > button[data-out] { opacity: .42; }
+.d-week > button > i[data-mark='note'] { background: var(--leaf); }
+
+.d-spread[data-diary] { gap: var(--s-6) clamp(56px, 7cqi, 112px); }
+@container sheet (width >= 900px) {
+  .d-spread[data-diary] { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); min-height: 62vh; }
+  .t-note { position: relative; align-self: stretch; }
+  .t-note::before { content: ''; position: absolute; inset-block: 0; left: calc(-.5 * clamp(56px, 7cqi, 112px) - 1px); border-left: 1px solid var(--rule); }
+}
+.t-plan > .d-part:not(:has(.d-row)) { display: none; }
+/* A day with nothing but its note: the one page, no fold. */
+.d-spread[data-past]:not(:has(> .t-plan .d-row)) { grid-template-columns: minmax(0, 760px); min-height: 0; & > .t-plan, & > .t-note::before { display: none; } }
+.t-noticed .d-row-main > b { font-weight: 400; }
+.t-noticed .d-row-main > .d-say { font-size: var(--f-2); color: var(--ink-3); }
+
+/* The editor brings its own empty words; the day's say more. */
+.t-note .cm-placeholder ~ .cm-placeholder { display: none; }
+/* The words begin where the page's own column does; the handles hang in the fold. */
+.n-page.t-note { --pad: 0px; --measure: 100%; --gut: 44px; display: flex; flex-direction: column; min-width: 0; }
+.t-note .note-editor { margin: var(--s-4) 0 0 calc(-1 * var(--gut)); flex: 1; }
+.t-note .note-editor .cm-editor { height: auto; min-height: 320px; }
+.t-note .note-editor .cm-scroller { padding-inline: 0; overflow: visible; }
+.t-note .note-editor .cm-content { padding-bottom: 80px; min-height: 320px; }

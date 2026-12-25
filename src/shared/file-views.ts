@@ -8,10 +8,8 @@
 
 import type { CatalogueItem } from './vault-files-api';
 import type { FieldValue, WsRecord } from './workspace-records';
-import { dayWords, sizeWords, titleFromName } from './file-records';
+import { sizeWords, titleFromName } from './file-records';
 import { levelLabel, isLevel } from './sensitivity';
-
-export const FILE_FIELDS = ['purpose', 'belongs', 'version', 'status', 'from', 'by', 'added', 'area', 'level', 'what', 'type', 'size', 'where'] as const;
 
 const titleOf = (p: string) => (p.split('/').pop() ?? p).replace(/\.(md|canvas)$/i, '');
 
@@ -51,45 +49,3 @@ export function vaultFileRecords(items: CatalogueItem[], areaName?: (id: string)
   return items.map((it) => fileRecord(it, { ...(areaName ? { areaName } : {}), ...(it.record && byPath.get(it.record) ? { project: byPath.get(it.record)! } : {}) }));
 }
 
-/** The files kept with a project in Ironleaf (its Files folder, or recorded as its), for its workspace. */
-export function projectCatalogue(items: CatalogueItem[], projectPath: string): CatalogueItem[] {
-  const dir = projectPath.includes('/') ? projectPath.slice(0, projectPath.lastIndexOf('/')) : '';
-  return items.filter((it) => it.record === projectPath || (dir && it.path.startsWith(`${dir}/`) && !/\.(md|canvas)$/i.test(it.path)));
-}
-
-/**
- * A project's file records with what Ironleaf knows about each: a record from its Documents list or its folder of the
- * same name gets the version, source and line; files kept only in Ironleaf are added.
- */
-export function withCatalogue(records: WsRecord[], items: CatalogueItem[], project: { path: string; name: string }): WsRecord[] {
-  if (!items.length) return records;
-  const byName = new Map<string, CatalogueItem>();
-  for (const it of items) if (!byName.has(it.name.toLowerCase())) byName.set(it.name.toLowerCase(), it);
-  const used = new Set<string>();
-  const out = records.map((r) => {
-    if (r.kind !== 'file') return r;
-    const it = (r.path && items.find((x) => x.path === r.path)) || byName.get(r.title.toLowerCase());
-    if (!it) return r;
-    used.add(it.path);
-    const extra = fileRecord(it, { project }).fields;
-    const fields: Record<string, FieldValue> = { ...r.fields };
-    for (const [k, v] of Object.entries(extra)) {
-      if (v === null || v === undefined || v === '') continue;
-      // What the person wrote in the Documents list stays; the rest fills in.
-      if ((k === 'what' || k === 'purpose') && fields[k]) continue;
-      fields[k] = v;
-    }
-    // The file is in the vault: it opens by its path (its details, versions and source in the peek).
-    const { ref, ...rest } = r;
-    return { ...rest, ...(ref && ref.at !== 'file' ? { ref } : {}), path: it.path, fields };
-  });
-  for (const it of items) if (!used.has(it.path)) out.push(fileRecord(it, { project }));
-  return out;
-}
-
-/** "Added 21 Oct 2026 by Chief". */
-export function addedWords(item: Pick<CatalogueItem, 'added' | 'source'>): string {
-  const d = dayWords(item.added);
-  const by = item.source?.by && item.source.by !== 'you' ? ` by ${item.source.by}` : '';
-  return d ? `Added ${d}${by}` : '';
-}

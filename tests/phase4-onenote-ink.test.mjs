@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // node --test tests/phase4-onenote-ink.test.mjs
 // Comprehensive verification of Phase 4B:
-//   1. Tactile Notebook Binder model, frontmatter helpers, cycle safety, and BinderView wiring
+//   1. Tactile Notebook Binder model, frontmatter helpers, cycle safety, and the book page's wiring
 //   2. Direct PDF Vector Ink annotations (normalized coords, RDP simplification, hit-test eraser, SVG path, sidecar safety)
 //   3. Unified Synced Audio-to-Notes parser, karaoke lookup, timestamp formatting, and NoteView mount
 //   4. Floating Sticky Notes portable Markdown serialization/parsing & StickiesBoard wiring
@@ -131,18 +131,6 @@ test('Binder: setPageParentFrontmatter, setSectionColorMeta, and setBinderOrderM
   const withParent = M.setPageParentFrontmatter(start, 'Architecture');
   assert.match(withParent, /^---\n[\s\S]*parent:\s*Architecture[\s\S]*---\n/);
   assert.ok(withParent.includes('Body text stays intact.'));
-
-  const withColor = M.setSectionColorMeta(withParent, 'teal');
-  assert.match(withColor, /section_color:\s*teal/);
-  assert.match(withColor, /parent:\s*Architecture/);
-
-  const withOrder = M.setBinderOrderMeta(withColor, 3);
-  assert.match(withOrder, /binder_order:\s*3/);
-
-  const cleared = M.setPageParentFrontmatter(withOrder, null);
-  assert.ok(!/parent:/i.test(cleared));
-  assert.match(cleared, /section_color:\s*teal/);
-  assert.ok(cleared.includes('Body text stays intact.'));
 });
 
 // ── 2. Direct Vector Ink Annotations ────────────────────────────────────────────────────────────────────────────────
@@ -273,15 +261,6 @@ test('Synced Audio: parses [MM:SS] & [H:MM:SS] marks, audio embeds, recording fr
       { seconds: 3725, label: '1:02:05', text: 'Final sign-off and next steps', line: 16 },
     ],
   );
-
-  // Karaoke active line lookup
-  assert.equal(M.activeLineAtTime(parsed.marks, 0), -1);
-  assert.equal(M.activeLineAtTime(parsed.marks, 14.9), -1);
-  assert.equal(M.activeLineAtTime(parsed.marks, 15), 9);
-  assert.equal(M.activeLineAtTime(parsed.marks, 149.9), 9);
-  assert.equal(M.activeLineAtTime(parsed.marks, 150), 10);
-  assert.equal(M.activeLineAtTime(parsed.marks, 3725), 16);
-  assert.equal(M.activeLineAtTime(parsed.marks, 5000), 16);
 
   // Embed extraction fallback when no recording: frontmatter
   const embedMd = 'Lecture notes\n\n![[Lectures/week-4.mp3]]\n\n[01:05] Opening theorem\n';
@@ -489,18 +468,13 @@ test('IPC: registerInkStickiesIpc handles ink read/save, traversal rejection, st
 // ── 6. Renderer & CSS Wiring Checks ─────────────────────────────────────────────────────────────────────────────────
 
 test('Wiring: renderer components and CSS sheet are cleanly mounted', () => {
-  const binder = read('src/renderer/src/views/BinderView.tsx');
-  assert.ok(binder.includes('buildBinderTree') && binder.includes('openEntity') && binder.includes('whereOf'));
+  const book = read('src/renderer/src/desk/sheets/binder/book.ts');
+  assert.ok(book.includes('buildBinderTree') && book.includes('writeSectionMeta') && book.includes('setPageParentFrontmatter'));
 
   const pdfView = read('src/renderer/src/views/pdf/PdfView.tsx');
   assert.ok(pdfView.includes('PdfInkOverlay') && pdfView.includes('PdfInkToolbar') && pdfView.includes('usePdfInk'));
 
-  const noteView = read('src/renderer/src/views/NoteView.tsx');
-  assert.ok(noteView.includes('SyncedAudioBar') && noteView.includes('parseSyncedAudioMarks'));
+  const stickies = read('src/renderer/src/desk/sheets/Stickies.tsx');
+  assert.ok(stickies.includes('stickyToNoteContent') && stickies.includes('stickyToTaskLine'));
 
-  const stickies = read('src/renderer/src/views/StickiesBoard.tsx');
-  assert.ok(stickies.includes('window.nv?.popout?.open') && stickies.includes('stickyToNoteContent') && stickies.includes('stickyToTaskLine'));
-
-  const mainTsx = read('src/renderer/src/main.tsx');
-  assert.ok(mainTsx.includes("./styles/phase4-onenote.css"));
 });

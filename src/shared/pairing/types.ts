@@ -1,6 +1,6 @@
 // Paired sources (V9, 28 Oct 2026): notes brought in from another app keep where they came from, and bringing them in
 // again never overwrites what the person changed. One engine (src/main/pairing/engine.ts), one small reader per app
-// (src/main/pairing/*.ts), the same module in Ironleaf (Settings › Files and links › Import…) and in the former host app
+// (src/main/pairing/*.ts), the same module in Ironleaf (Settings › Notes and files › Import…) and in the former host app
 // and a chat bot (the vault_import tool, built into the former host app's desktop plugin as vault-import.mjs).
 //
 // Each imported note says, in its properties: `source` (the app), `source-file` (the export's file name), `source-id`
@@ -156,7 +156,7 @@ export const LIVE_HOW: Record<LiveKind, { get: string; steps: string }> = {
   todoist: { get: 'Your Todoist API token', steps: 'In Todoist, open Settings, then Integrations, then the Developer tab. Copy your API token and paste it here.' },
 };
 
-/** A pair as listed (Settings › Files and links › Paired sources, the tool's list). */
+/** A pair as listed (Settings › Notes and files › Paired sources, the tool's list). */
 export interface PairListed {
   /** Kept in step live through the former host app (Notion, Todoist, Readwise by token), not an export brought in. */
   live?: boolean;

@@ -73,7 +73,7 @@ const freeFirstName = (t: TemplateInfo, folder: string): string => {
 };
 
 /** Where a new note goes: the project's folder (beside its project file, so it shows on the project's page), else where
- * Settings › Files and links put new notes. */
+ * Settings › Notes and files put new notes. */
 function placeFor(project?: string, folder?: string): string {
   if (folder !== undefined) return folder;
   if (project) return A.folderOf(project);
@@ -129,7 +129,6 @@ export async function newNoteFromTemplate(opts: { project?: string; folder?: str
       // 3.2: the words sit under the name, one clamped line, so every row stands even.
       items: (q) => fuzzyFilter(all, q, (t) => `${t.name} ${t.description}`).map((t) => ({ id: t.path, label: t.name, sub: t.description || undefined, icon: 'template' as const })),
       extraRow: () => ({ label: 'See every template…', run: () => openTemplates(opts.project ?? currentProject()) }),
-      footer: '↑↓ to move · Enter to choose · Esc to cancel',
     });
     const chosen = all.find((t) => t.path === id);
     if (chosen) await startFromTemplate(chosen, { project: opts.project ?? (opts.folder === undefined ? currentProject() : undefined), folder: opts.folder });

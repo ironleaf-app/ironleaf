@@ -4,8 +4,11 @@
 // and NEVER stores private or no-store responses in the Cache API. Encrypted vault content lives solely in IndexedDB
 // wrapped under the vault key (phone/src/sync/idb.ts).
 
-const CACHE_NAME = 'ironleaf-phone-shell-v2';
-const SHELL_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const CACHE_NAME = 'ironleaf-phone-shell-v3';
+const SHELL_ASSETS = [
+  './', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png',
+  './fonts/besley.woff2', './fonts/source-serif.woff2', './fonts/source-serif-italic.woff2', './fonts/ia-quattro.woff2',
+];
 const STATIC_ASSET_RE = /\.(?:html|js|mjs|css|svg|png|webp|ico|webmanifest|woff2?)$/i;
 
 /** Returns true only for same-origin static app-shell GET requests (never API, auth, or vault data). */

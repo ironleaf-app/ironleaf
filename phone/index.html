@@ -1,21 +1,24 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-AU">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark light" />
-    <!-- Ironleaf VaultMark brand tokens: #15181C / #F5F2EA / #357553 / #7CC197 -->
-    <meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#FAF8F4" media="(prefers-color-scheme: light)" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="text-scale" content="scale" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- The desk the notes lie on, in each light: --desk in src/styles.css. -->
+    <meta name="theme-color" content="#e2dccd" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14171a" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Ironleaf" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="description" content="End-to-end encrypted notes, tasks, Team Channels, and meeting recorder for Ironleaf." />
+    <meta name="description" content="Your Ironleaf notes, tasks and team channels, on your phone." />
     <meta name="ironleaf-signin" data-issuer="" data-client="" data-project="" data-api="/api/v1" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <link rel="apple-touch-icon" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="preload" href="/fonts/besley.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/source-serif.woff2" as="font" type="font/woff2" crossorigin />
     <title>Ironleaf</title>
   </head>
   <body>

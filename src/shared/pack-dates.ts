@@ -3,7 +3,6 @@
 // date-time) reads its words; anything else gives nothing, for the page to show as written.
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const FULL_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** An ISO day as its parts, when it is a real day; null for anything else. */
@@ -23,35 +22,10 @@ export const weekdayOf = (iso: unknown): string => {
   const p = parts(iso);
   return p ? WEEKDAYS[weekday(p)]! : '';
 };
-/** "3 Nov" for a day. */
-export const shortDay = (iso: unknown): string => {
-  const p = parts(iso);
-  return p ? `${p.d} ${SHORT_MONTHS[p.m - 1]}` : '';
-};
-/** "Nov 3" for a day. */
-export const monthDay = (iso: unknown): string => {
-  const p = parts(iso);
-  return p ? `${SHORT_MONTHS[p.m - 1]} ${p.d}` : '';
-};
-/** "Jun 2027" for a contract's end month. */
-export const monthYear = (iso: unknown): string => {
-  const p = parts(iso);
-  return p ? `${SHORT_MONTHS[p.m - 1]} ${p.y}` : '';
-};
-/** "Tuesday" for a delivery day. */
-export const weekdayLong = (iso: unknown): string => {
-  const p = parts(iso);
-  return p ? FULL_WEEKDAYS[weekday(p)]! : '';
-};
 /** "Tue 4 Nov" for a coming day; "21 Oct 2036" for an expiry. */
 export const fullShort = (iso: unknown): string => {
   const p = parts(iso);
   return p ? `${WEEKDAYS[weekday(p)]} ${p.d} ${SHORT_MONTHS[p.m - 1]}` : '';
-};
-/** "27 Oct 2026" for a day. */
-export const longDay = (iso: unknown): string => {
-  const p = parts(iso);
-  return p ? `${p.d} ${SHORT_MONTHS[p.m - 1]} ${p.y}` : '';
 };
 /** An ISO day n days before today. Nothing when today cannot be read. */
 export function daysAgo(today: string, n: number): string {

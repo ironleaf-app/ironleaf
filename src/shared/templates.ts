@@ -37,7 +37,7 @@ export interface TemplateInfo {
 }
 
 export const GROUPS: { id: TemplateGroup; label: string; folder: string; words: string }[] = [
-  { id: 'notes', label: 'Notes', folder: 'Notes', words: 'A note with its shape already there. Pick one when you make a note, or type / Template inside a note.' },
+  { id: 'notes', label: 'Notes', folder: 'Notes', words: 'A note with its shape already there. Pick one when you make a note, or type /template inside a note.' },
   { id: 'projects', label: 'Projects', folder: 'Projects', words: 'The shape of a new project: its first next steps, key dates and risks, ready to change. Offered when you make a project.' },
   { id: 'docs', label: 'Docs', folder: 'Docs', words: 'The shape of a new doc: how something is set up and run, a process step by step, or what to do when something needs attention. Offered when you make a doc.' },
   { id: 'reports', label: 'Reports', folder: 'Reports', words: 'How your reports are laid out, and the notes you gather for them.' },
@@ -134,7 +134,7 @@ export function templateOutline(text: string, max = 4): string {
     .body.split(/\r?\n/)
     .map((l) => /^#{2,3}\s+(.+?)\s*#*\s*$/.exec(l)?.[1]?.replace(/\{\{[^}]*\}\}/g, '').trim())
     .filter((h): h is string => !!h);
-  return heads.length ? `${heads.slice(0, max).join(' · ')}${heads.length > max ? ' …' : ''}` : '';
+  return heads.length ? `${heads.slice(0, max).join(', ')}${heads.length > max ? ' and more' : ''}` : '';
 }
 
 /** Whether where a template is used is particular to it (today's note, a report, a new project), not every note's. */
@@ -144,14 +144,14 @@ export const usedParticularly = (t: { kind: TemplateKind; usedFor: string }) => 
 export function templateUsedFor(t: { kind: TemplateKind; text: string; path: string }, daily: string | null): string {
   if (t.kind === 'report') {
     const report = frontValue(t.text, 'report').toLowerCase();
-    if (report === 'portfolio') return 'Used when you make an update across all projects (Projects home)';
-    if (report === 'progress') return 'Used when you make a progress report from a project’s page';
+    if (report === 'portfolio') return 'Used when you write an update across all projects';
+    if (report === 'progress') return 'Used when you write a progress report from a project’s page';
     return 'The layout a report follows';
   }
   if (t.kind === 'project') return 'Offered when you make a new project';
-  if (t.kind === 'doc') return 'Offered when you make a new doc (Docs in the side bar)';
+  if (t.kind === 'doc') return 'Offered when you make a new doc';
   if (daily && daily.toLowerCase() === t.path.toLowerCase()) return 'Used for today’s note (Ctrl+Shift+D)';
-  return 'Use it for a new note, or insert it into one with / Template';
+  return 'Use it for a new note, or type /template inside one';
 }
 
 /** The words of a new note made from a template: filled in, the template's own properties left out. Its prompts, AI

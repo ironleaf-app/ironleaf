@@ -15,10 +15,6 @@ export const DAY = 86_400_000;
 export const pad = (n: number) => String(n).padStart(2, '0');
 export const utcDay = (y: number, m: number, d: number) => Math.round(Date.UTC(y, m, d) / DAY);
 const dayOfDate = (d: Date) => utcDay(d.getFullYear(), d.getMonth(), d.getDate());
-/** This PC's own day as a day number (9 Nov 2026: the graph weighed due days against the world-time day, so
- *  before 11 am in Melbourne a day-old due day still read "Due today"). The same local-midnight numbering
- *  readDay returns, so the two can be compared at any hour. */
-export const todayDay = (now: Date = new Date()): number => dayOfDate(now);
 const monthOf = (word: string) => MONTHS.indexOf(word.slice(0, 3).toLowerCase());
 const valid = (y: number, m: number, d: number) => m >= 0 && m < 12 && d >= 1 && d <= new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
 

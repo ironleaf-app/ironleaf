@@ -2,7 +2,6 @@
 // Every clickable item in Ironleaf (notes, people, clients, projects, meetings, tasks, canvases, PDFs, views,
 // notebooks, tags, comments, external files and days) speaks one canonical EntityRef contract.
 
-import { URI_SCHEME } from './uri';
 
 export type EntityKind =
   | 'note'
@@ -113,34 +112,6 @@ const safeRelPath = (raw: string | undefined): string => {
   if (s.split('/').some((seg) => seg === '..' || seg === '.')) return '';
   return s;
 };
-
-/** Serialises an EntityRef into a canonical `ironleaf://entity/<kind>?...` URI. */
-export function entityRefToUri(ref: EntityRef): string {
-  const q = new URLSearchParams();
-  const put = (k: string, v: string | number | undefined) => {
-    if (v === undefined || v === null || v === '') return;
-    q.set(k, String(v));
-  };
-  put('id', cleanSegment(ref.id, 180));
-  put('path', safeRelPath(ref.path));
-  put('title', cleanSegment(ref.title, 200));
-  put('line', ref.line && ref.line > 0 ? Math.floor(ref.line) : undefined);
-  put('endLine', ref.endLine && ref.endLine > 0 ? Math.floor(ref.endLine) : undefined);
-  put('heading', cleanSegment(ref.heading, 180));
-  put('block', cleanSegment(ref.block, 120));
-  put('page', ref.page && ref.page > 0 ? Math.floor(ref.page) : undefined);
-  put('quote', cleanSegment(ref.quote, 240));
-  put('nodeId', cleanSegment(ref.nodeId, 120));
-  put('threadId', cleanSegment(ref.threadId, 120));
-  put('folder', ref.folder === '' ? '' : safeRelPath(ref.folder));
-  if (ref.kind === 'notebook' && ref.folder === '') q.set('folder', '');
-  put('folderFile', safeRelPath(ref.folderFile));
-  put('tag', cleanSegment(ref.tag, 120).replace(/^#/, ''));
-  put('date', /^\d{4}-\d{2}-\d{2}$/.test(ref.date ?? '') ? ref.date : undefined);
-  put('name', cleanSegment(ref.name, 160));
-  const qs = q.toString();
-  return `${URI_SCHEME}://entity/${ref.kind}${qs ? `?${qs}` : ''}`;
-}
 
 /** Parses a canonical `ironleaf://entity/<kind>?...` (or legacy `neuralvault://entity/...`) URI into an EntityRef. */
 export function uriToEntityRef(uri: string): EntityRef | null {

@@ -7,7 +7,7 @@ import { pick } from '../components/Pickers';
 import { fuzzyFilter } from '../lib/fuzzy';
 import { currentArea, getAreas, loadAreas } from './areas';
 import { docs } from './docs';
-import { getState, loadFiles, loadNotes, showError, toast } from './store';
+import { loadFiles, loadNotes, showError, toast } from './store';
 
 /** Which area a folder is (by its folder, however written). */
 const areaOfFolder = (folder: string) => {
@@ -27,7 +27,6 @@ async function folderFromContext(path?: string): Promise<string | null> {
   const id = await pick({
     placeholder: 'Move which area?',
     items: (q) => fuzzyFilter(areas, q, (a) => `${a.name} ${a.folder}`).map((a) => ({ id: a.id, label: a.name, detail: a.folder })),
-    footer: '↑↓ to move · Enter to choose · Esc to cancel',
   });
   if (id === null) return null;
   return areas.find((a) => a.id === id)?.folder ?? null;
@@ -51,7 +50,6 @@ export async function foldArea(from: string): Promise<void> {
   const id = await pick({
     placeholder: `Move ${name} into which area?`,
     items: (q) => fuzzyFilter(choices, q, (a) => `${a.name} ${a.folder}`).map((a) => ({ id: a.id, label: a.name, detail: `${a.folder}/${name}` })),
-    footer: '↑↓ to move · Enter to choose · Esc to cancel',
   });
   if (id === null) return;
   let plan: { fromName: string; toName: string; words: string[] };
@@ -91,4 +89,3 @@ export async function undoFold(): Promise<void> {
   }
 }
 
-export const canFold = (): boolean => getState().canEdit && (getAreas()?.areas.length ?? 0) > 1;

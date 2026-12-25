@@ -357,19 +357,6 @@ export function withList(text: string, heading: RegExp, name: string, change: Li
 }
 
 const yq = (s: string) => JSON.stringify(s);
-const line = (k: string, v: string) => `${k}:${v ? ` ${/^[\w./:-]+$/.test(v) && !/^\d+$/.test(v) ? v : yq(v)}` : ''}`;
-
-export function newMachineText(i: { kind?: string; role?: string; os?: string; address?: string; location?: string; status?: string }): string {
-  // No status until a check says so (30 Oct 2026, fourth pass): a new machine is not up just because it was added.
-  // No empty headings either (5 Nov 2026, "your notes are yours"): the body stays empty until a login, a health
-  // note or the person's own words give it something to put under one (withCredential, tableWithRow).
-  return `---\ntype: machine\nkind: ${yq(knownWord(MACHINE_KINDS, i.kind) || 'Server')}\n${line('role', str(i.role))}\n${line('os', str(i.os))}\n${line('address', str(i.address))}\n${line('location', str(i.location))}\nstatus:${knownWord(MACHINE_STATUSES, i.status) ? ` ${knownWord(MACHINE_STATUSES, i.status)}` : ''}\nchecked:\n---\n`;
-}
-
-export function newServiceText(i: { kind?: string; runs_on?: string; url?: string; port?: string; status?: string; depends_on?: string[] }): string {
-  const deps = (i.depends_on ?? []).map((x) => linkName(x)).filter(Boolean);
-  return `---\ntype: service\nkind: ${yq(knownWord(SERVICE_KINDS, i.kind) || 'Web app')}\nruns_on:${linkName(i.runs_on) ? ` ${yq(`[[${linkName(i.runs_on)}]]`)}` : ''}\n${line('url', str(i.url))}\n${line('port', str(i.port))}\nstatus: ${knownWord(SERVICE_STATUSES, i.status) || 'Up'}\ndepends_on: [${deps.map((d) => yq(`[[${d}]]`)).join(', ')}]\nrunbook:\nchecked:\n---\n`;
-}
 
 export function newRunbookText(i: { for?: string[]; every?: string; steps?: string[] }): string {
   const forList = (i.for ?? []).map((x) => linkName(x)).filter(Boolean);
@@ -826,7 +813,7 @@ const unitOf = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9@._-
 export function actionPlan(action: string, machine: string, service = ''): { action: SystemAction; title: string; command: string; steps: string[] } | null {
   if (action === 'install-updates') return { action, title: 'Install the updates', command: 'sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get -y upgrade || sudo dnf -y upgrade', steps: [`Install the waiting updates on ${machine}.`, 'Check it answers again afterwards.'] };
   if (action === 'restart-service') { const u = unitOf(service); if (!u) return null; return { action, title: `Restart ${service}`, command: `sudo systemctl restart ${u}`, steps: [`Restart ${service} on ${machine}.`, `Check ${service} is up again.`] }; }
-  if (action === 'free-disk') return { action, title: 'Free disk space (see what is big first)', command: 'df -h /; du -xhd1 / 2>/dev/null | sort -h | tail -20; du -xhd1 /var /home 2>/dev/null | sort -h | tail -20', steps: [`Show the biggest folders on ${machine}. Nothing is deleted.`, 'Choose what to move to the Bin or holding folder with the person.'] };
+  if (action === 'free-disk') return { action, title: 'Free disk space (see what is big first)', command: 'df -h /; du -xhd1 / 2>/dev/null | sort -h | tail -20; du -xhd1 /var /home 2>/dev/null | sort -h | tail -20', steps: [`Show the biggest folders on ${machine}. Nothing is deleted.`, 'Choose what to move to Recently deleted or holding folder with the person.'] };
   if (action === 'reboot') return { action, title: 'Reboot when done', command: 'sudo reboot', steps: [`Reboot ${machine}.`, 'Check it answers again afterwards.'] };
   return null;
 }

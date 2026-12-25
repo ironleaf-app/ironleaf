@@ -147,12 +147,11 @@ test('a later Ask first choice sticks', async () => {
   await again.update({ prefs: { askBeforeChanges: false, askBeforeChangesChosen: false } });
 });
 
-test('palettes and the side bar keep their choices', async () => {
+test('what was put out of sight stays out of sight', async () => {
   seed();
   const s = new ST.SettingsStore(pcDir);
   await s.load();
   const prefs = s.view().prefs;
-  assert.equal(prefs.palette, 'sky', 'the saved look stays');
   assert.ok(prefs.hidden.includes('ribbon:graph'), 'a rail row switched off stays off');
   assert.ok(!prefs.hidden.includes('ribbon:switcher'), 'the gone Search row washes out on load');
 });

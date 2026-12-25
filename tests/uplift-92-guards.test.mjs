@@ -40,27 +40,12 @@ test('pills redraw on their own boundary (F27)', () => {
   assert.ok(src.includes('destroy()'), 'the timer dies with the editor');
 });
 
-test('sent weeks never gather, from either page (F50, F116)', () => {
-  const page = read('src/renderer/src/views/modules/work/WeeklyPage.tsx');
-  assert.ok(page.includes('export function canGatherWeek'), 'one guarded transition');
-  assert.ok(page.includes("u.status !== 'Sent'"), 'sent never gathers');
-  assert.ok(page.includes('!canGatherWeek(view?.current)'), 'the menu gated');
-  const w3b = read('src/renderer/src/views/modules/w3b/Weekly87.tsx');
-  assert.ok(w3b.includes('canGatherWeek'), 'the new page shares the guard');
-  assert.ok(w3b.includes('if (!canGatherWeek(u) || !canEdit) return;'), 'tap-gather guarded too');
-});
-
 test('related notes come from the one index engine, never the note itself (F59)', () => {
-  // 5 Nov 2026: the engine call moved into the one shared read (lib/noteLinks.ts, v6); the foot and the context
-  // rail share its answer, each still excluding the open note itself. t27-unused-panels: the side panel is gone,
-  // so its share of this pin moved to the rail, the surviving second reader.
   const lib = read('src/renderer/src/lib/noteLinks.ts');
   assert.ok(lib.includes('w.index.relatedNotes(path)'), 'the index’s engine, read once');
   assert.doesNotMatch(read('src/renderer/src/components/NoteFoot.tsx'), /relatedNotes\(path, notes/, 'no second engine in the foot');
   const foot = read('src/renderer/src/components/NoteFoot.tsx');
   assert.ok(foot.includes('x.path !== path'), 'the foot keeps everything but the note itself');
-  assert.ok(foot.includes('r.reasons.slice(0, 6)'), 'reasons as given');
-  assert.ok(read('src/renderer/src/views/note/ContextRail.tsx').includes('useNoteLinks(path, revision)'), 'the context rail shares the one read');
 });
 
 test('bulk deletes count only what went, and undo says what came back (F66)', () => {

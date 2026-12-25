@@ -20,13 +20,12 @@ before(async () => {
   writeFileSync(
     entry,
     `export * from ${JSON.stringify(path.join(root, 'src/shared/one-task.ts'))};\n` +
-      `export { buildToday, countDueSteps, rankNextForYou, todayDueCount } from ${JSON.stringify(path.join(root, 'src/shared/today.ts'))};\n` +
+      `export { buildToday, dayShapeCounts } from ${JSON.stringify(path.join(root, 'src/shared/today.ts'))};\n` +
       `export { isOwnText } from ${JSON.stringify(path.join(root, 'src/shared/today-count.ts'))};\n` +
       `export { gatherTasks, filterTasks, taskFacets, DEFAULT_FILTER } from ${JSON.stringify(path.join(root, 'src/shared/tasks.ts'))};\n` +
       `export { groupDue, taskDue, taskKey, isoOf } from ${JSON.stringify(path.join(root, 'src/shared/hub.ts'))};\n` +
-      `export { rankAllFor, topFiveFor, topFiveFromProjectTexts } from ${JSON.stringify(path.join(root, 'src/shared/brief-tasks.ts'))};\n` +
       `export { parseProject, isProjectText, textVersion } from ${JSON.stringify(path.join(root, 'src/shared/project-file.ts'))};\n` +
-      `export { dueOwnCount, dueOwnSplit, lateForYouCount, subtitleFigures, taskInfos } from ${JSON.stringify(path.join(root, 'src/renderer/src/components/plan/plan.ts'))};\n` +
+      `export { taskInfos } from ${JSON.stringify(path.join(root, 'src/renderer/src/components/plan/plan.ts'))};\n` +
       `export { TasksService } from ${JSON.stringify(path.join(root, 'src/main/tasks.ts'))};\n` +
       `export { Hub } from ${JSON.stringify(path.join(root, 'src/main/hub.ts'))};\n` +
       `export { VaultIndex } from ${JSON.stringify(path.join(root, 'src/main/indexer.ts'))};\n` +
@@ -88,17 +87,6 @@ function harness(files) {
 
 const lisaRows = (rows, words) => rows.filter((t) => words(t).includes('Shana Tran'));
 
-test('the shared reading: the same words, the same project, the owner not differing', () => {
-  assert.equal(O.isSameTask({ what: WHAT, who: 'Alex Rivera' }, `${WHAT} – Alex Rivera · by 31 Oct 2026`), true);
-  assert.equal(O.isSameTask({ what: WHAT, who: 'Alex Rivera' }, `${WHAT} – Alex · by 31 Oct 2026`), true, 'a first name is the same person');
-  assert.equal(O.isSameTask({ what: WHAT, who: 'Alex Rivera' }, `${WHAT} – Sam Okafor · by 31 Oct 2026`), false, 'another person’s line is another row');
-  assert.equal(O.isSameTask({ what: WHAT, who: 'Alex Rivera' }, `${WHAT} · by 31 Oct 2026`), false, 'no owner against a named one: no guessing');
-  assert.equal(O.isSameTask({ what: WHAT }, WHAT), true, 'neither naming anyone');
-  assert.equal(O.isSameTask({ what: WHAT, who: 'Alex Rivera' }, 'Reply to Shana Tran on the cool room · by 31 Oct 2026'), false, 'near-repeats stay two rows');
-  assert.equal(O.isSameTask({ what: WHAT, who: 'Alex Rivera' }, ''), false);
-  assert.equal(O.isSameTask({ what: '', who: 'Alex Rivera' }, WHAT), false);
-});
-
 test('Tasks: one row for the pair, in every mode and every group count', () => {
   const h = harness(pairVault());
   const view = h.tasks.view();
@@ -115,45 +103,18 @@ test('Tasks: one row for the pair, in every mode and every group count', () => {
   assert.equal(mine.length, 8);
   assert.equal(lisaRows(mine, (t) => t.words).length, 1);
   assert.equal(open.filter((_, i) => infos[i].group === 'late').length, 8, 'every group count reads the one row');
-  assert.equal(O.lateForYouCount(open.map((t) => ({ words: t.words, due: t.due, done: t.done, people: [] })), ME, TODAY), 8);
   // The facets agree with the list.
   assert.equal(view.facets.counts.open, 8);
   assert.equal(view.facets.counts.overdue, 8);
 });
 
-test('Today and the rail: the heading, the figures and the one list count it once', () => {
+test('Today and the contents: the heading and the one list count it once', () => {
   const h = harness(pairVault());
   const day = O.buildToday(h.todayInput(), REF);
   assert.equal(day.me, ME);
   const due = h.hub.due();
   assert.equal(lisaRows(due.overdue, (e) => (e.kind === 'task' ? e.item.words : e.item.text)).length, 0, 'the folded line is not in Due');
   assert.equal(lisaRows([...day.due.overdue, ...day.due.today], (x) => x.what).length, 1, 'the step stays');
-  const heading = O.todayDueCount(day) + O.dueOwnCount(due, day.me, REF);
-  assert.equal(heading, 8, 'the heading and the rail count 8, not 9');
-  const split = O.dueOwnSplit(due, day.me, REF);
-  const figures = O.subtitleFigures({ late: O.countDueSteps(day.due.overdue) + split.late, today: O.countDueSteps(day.due.today) + split.today, week: O.countDueSteps(day.due.soon) + split.week, waiting: day.waiting.length, risk: day.atRisk.length });
-  assert.deepEqual(figures, ['8 late for you'], 'the figures say the same 8');
-  // The one list, and the fold's input: one ranked row for the pair.
-  const steps = [...day.due.overdue, ...day.due.today, ...day.due.soon, ...day.due.later].filter((x) => x.kind === 'step');
-  const own = [...due.overdue, ...due.today, ...due.week, ...due.later].filter((e) => O.isOwnText(e.kind === 'reminder' ? e.item.text : e.item.words, day.me, REF));
-  const ranked = O.rankAllFor(steps, own, REF);
-  assert.equal(ranked.filter((w) => (w.kind === 'step' ? w.step.what : w.entry.kind === 'task' ? w.entry.item.words : w.entry.item.text).includes('Shana Tran')).length, 1);
-  assert.equal(ranked.length, 8);
-});
-
-test('the five: the brief, Telegram and Home rank the step once', () => {
-  // The pair most overdue, so it ranks first; one smaller job behind it.
-  const first = pairVault();
-  first.set(BRUNSWICK, first.get(BRUNSWICK).replace('Reply to Shana Tran on the cool room clause – Alex Rivera · by 31 Oct 2026', 'Reply to Shana Tran on the cool room clause – Alex Rivera · by 20 Oct 2026'));
-  first.set(MEETING, first.get(MEETING).replace('Reply to Shana Tran on the cool room clause – Alex Rivera · by 31 Oct 2026', 'Reply to Shana Tran on the cool room clause – Alex Rivera · by 20 Oct 2026'));
-  first.delete(WATTLE);
-  first.delete(LOOSE);
-  const input = [...first.keys()].map((p) => ({ path: p, text: first.get(p), modified: NOW }));
-  const five = O.topFiveFromProjectTexts(input, REF, ME);
-  const lisa = five.filter((w) => (w.kind === 'step' ? w.step.what : w.entry.kind === 'task' ? w.entry.item.words : w.entry.item.text).includes('Shana Tran'));
-  assert.equal(lisa.length, 1, 'one of the pair in the five');
-  assert.equal(lisa[0].kind, 'step', 'the step is the row');
-  assert.equal(five.length <= 5, true);
 });
 
 test('a tick closes both: the note line and the step, with one Undo', async () => {
@@ -247,10 +208,8 @@ test('reading never writes: the note and the project file stay as they are', () 
   const before = new Map(h.store);
   h.tasks.view();
   h.hub.due();
-  h.hub.dueOn('2026-10-31');
   h.hub.marks('2026-11-02', '2026-11-08');
   O.buildToday(h.todayInput(), REF);
-  O.topFiveFromProjectTexts([...h.store.keys()].map((p) => ({ path: p, text: h.store.get(p), modified: NOW })), REF, ME);
   assert.deepEqual([...h.store], [...before]);
   assert.ok(h.store.get(MEETING).includes('- [ ] Reply to Shana Tran'), 'the note still shows its own line');
 });
@@ -303,19 +262,4 @@ test('reminders and templates never fold', async () => {
   await h.tasks.tick('Templates/Lease.md', 0, STEP_LINE.replace(/^- \[ \] /, ''), true);
   assert.ok(h.store.get(BRUNSWICK).includes('- [ ] Reply to Shana Tran'), 'the step stays open');
   assert.ok(h.store.get(MEETING).includes('- [ ] Reply to Shana Tran'), 'the line stays open');
-});
-
-// A date in an owner tail is never a person (p16-owner-tail, 4 Nov 2026): a note line "— Alex Rivera — due
-// 2026-11-06" read its owner as the name with the date on it. All three shapes the assistant writes read as that
-// person; a real name with a hyphen or a dash inside stays whole.
-test('an owner tail with a date reads as that person', () => {
-  const line = (tail) => `${WHAT} — ${tail}`;
-  for (const tail of ['Alex Rivera — due 2026-11-06', 'Alex Rivera, due 2026-11-06', 'Alex Rivera · by 31 Oct 2026']) {
-    const s = O.splitLineIdentity(line(tail), REF);
-    assert.equal(s.title, WHAT, tail);
-    assert.equal(s.owner, 'Alex Rivera', tail);
-  }
-  assert.equal(O.splitLineIdentity(line('Anne-Marie Jones — due 2026-11-06'), REF).owner, 'Anne-Marie Jones');
-  assert.equal(O.splitLineIdentity(line('Smith – Jones'), REF).owner, 'Smith – Jones', 'a dash in a name without a date word after stays whole');
-  assert.equal(O.isSameTask({ what: WHAT, who: 'Alex Rivera' }, line('Alex Rivera — due 2026-11-06'), REF), true, 'the date tail still matches the step');
 });

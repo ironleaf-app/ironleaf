@@ -312,9 +312,9 @@ test('nothing files without a tap, and the common case needs no model', async ()
   const second = await r.handlers.get('inbox:list')();
   assert.deepEqual(second.items.map((i) => i.id), first.items.map((i) => i.id), 'looking never files');
   assert.ok(first.items.every((i) => (first.suggestions[i.id] ?? []).length > 0), 'every capture has a home with no model in the rig');
-  const inbox = read('src/renderer/src/views/InboxPage.tsx');
+  const inbox = read('src/renderer/src/desk/sheets/inbox/data.ts');
   assert.ok(!inbox.includes('.autoFile('), 'the page never files on its own: one tap files');
-  assert.ok(!inbox.includes('undoAuto(') || inbox.includes('r.undo'), 'Undo belongs to the tap’s filing');
+  assert.ok(inbox.includes('undoAuto(r.undo'), 'Undo belongs to the tap’s filing');
 });
 
 test('without the meaning index the names still place, and nothing breaks', async () => {
@@ -330,21 +330,11 @@ test('the count is one rule in every place that says it', async () => {
   const r = rig(vaultFiles());
   const { items } = await r.handlers.get('inbox:list')();
   assert.equal(items.length, 6, 'lines plus Inbox folder notes and files, Done kept out');
-  const hook = read('src/renderer/src/panels/AreasPlaces.tsx');
-  assert.ok(hook.includes('export function useInboxCount'), 'one hook reads the waiting count');
-  for (const [file, name] of [['src/renderer/src/panels/Places.tsx', 'the side bar'], ['src/renderer/src/views/TodayView.tsx', 'Today'], ['src/renderer/src/views/HomeView.tsx', 'Home']])
-    assert.ok(read(file).includes('useInboxCount'), `${name} reads the one hook`);
-  const inbox = read('src/renderer/src/views/InboxPage.tsx');
-  assert.ok(inbox.includes('items.length') && inbox.includes('waiting'), 'the Inbox page counts the same list it shows');
-  const today = read('src/shared/spark-needs.ts');
-  assert.ok(today.includes('waiting to be filed'), 'Today’s line keeps its plain words');
+  assert.ok(read('src/renderer/src/desk/sheets/Inbox.tsx').includes('const n = sorted.length;'), 'the Inbox page counts the same list it shows');
 });
 
-test('the card shows why, and File… still offers a reminder when asked', () => {
-  const inbox = read('src/renderer/src/views/InboxPage.tsx');
-  assert.ok(inbox.includes('lead.why') || inbox.includes('.why}'), 'the best home’s reason is shown, not only hovered');
-  assert.ok(inbox.includes('Remind me'), 'File… offers Remind me for the person who asks');
-  const tour = read('src/shared/inbox-tour.ts');
-  assert.ok(!tour.includes('filed for you'), 'nothing files itself any more, and the tour says so');
-  for (const word of ['Inbox', 'project', 'doc', 'note']) assert.ok(tour.includes(word), 'the four words stay: ' + word);
+test('the thing in hand shows why, and Later brings it back when asked', () => {
+  const inbox = read('src/renderer/src/desk/sheets/Inbox.tsx');
+  assert.ok(inbox.includes('.why}</p>'), 'the best home’s reason is shown, not only hovered');
+  assert.ok(inbox.includes('Tomorrow morning') && inbox.includes('askWhen()'), 'Later brings it back when asked');
 });

@@ -4,7 +4,7 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>AGPL-3.0-or-later</project_license>
   <name>Ironleaf</name>
-  <summary>Plain Markdown notes, binder notebooks, tasks, meetings, and team spaces</summary>
+  <summary>Notes, tasks, meetings and projects in plain files on your own computer</summary>
 
   <developer id="com.kaitiaki_it">
     <name>Kaitiaki IT Pty Ltd</name>
@@ -12,16 +12,16 @@
 
   <description>
     <p>
-      Ironleaf is a local-first workspace that stores every note, meeting, project, task, and binder notebook
-      as plain Markdown files directly on your computer.
+      Ironleaf keeps notes, tasks, meetings, projects, people and records as plain Markdown files in a folder you
+      choose. Write something once and it shows up everywhere it matters.
     </p>
-    <p>Key capabilities include:</p>
     <ul>
-      <li>Tactile 4-column Split-Pane Binder with coloured section tabs, subpages, and plain Markdown storage</li>
-      <li>One-click zero-loss migrators for Notion exports, OneNote notebooks, and Markdown vaults</li>
-      <li>Curated offline first-party Plugin Gallery with sandboxed Plugin API v2 extensions</li>
-      <li>On-device meeting recording, speaker diarisation, semantic search, and PDF ink annotations</li>
-      <li>Optional end-to-end encrypted sync, Team Spaces, encrypted Team Channels, and mobile companion</li>
+      <li>Notes open as sheets of paper, side by side on a desk</li>
+      <li>One line writes, finds and asks, and always says what Enter will do</li>
+      <li>A map of how your notes link</li>
+      <li>Meetings recorded and written up, with their tasks and decisions gathered</li>
+      <li>An assistant that answers from your notes, shows where each fact came from, and writes in pencil until you keep it</li>
+      <li>Your own AI key, a model on your computer, or no AI at all, and no account needed</li>
     </ul>
   </description>
 
@@ -34,16 +34,16 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>Ironleaf Today dashboard and workspace overview</caption>
-      <image type="source" width="1600" height="1000">https://ironleaf.kaitiaki-it.com/screenshots/today-5.2.0.png</image>
+      <caption>Today: the day's meetings, tasks and note on one page</caption>
+      <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/today.png</image>
     </screenshot>
     <screenshot>
-      <caption>Tactile Split-Pane Binder and live Markdown editor</caption>
-      <image type="source" width="1600" height="1000">https://ironleaf.kaitiaki-it.com/screenshots/binder-5.2.0.png</image>
+      <caption>Asking about a meeting, with where each fact came from</caption>
+      <image type="source" width="3200" height="2000">https://ironleaf.kaitiaki-it.com/screenshots/ask.png</image>
     </screenshot>
     <screenshot>
-      <caption>One-click Notion and OneNote workspace migrators</caption>
-      <image type="source" width="1600" height="1000">https://ironleaf.kaitiaki-it.com/screenshots/migrator-5.2.0.png</image>
+      <caption>The map of how notes link</caption>
+      <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/map.png</image>
     </screenshot>
   </screenshots>
 
@@ -55,7 +55,6 @@
   <keywords>
     <keyword>markdown</keyword>
     <keyword>notes</keyword>
-    <keyword>binder</keyword>
     <keyword>tasks</keyword>
     <keyword>meetings</keyword>
     <keyword>projects</keyword>
@@ -69,6 +68,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="7.0.0" date="2026-12-25">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.0</url>
+      <description>
+        <p>A new Ironleaf, made again from the first page:</p>
+        <ul>
+          <li>Notes are sheets on a desk, side by side, with one line to write, find or ask</li>
+          <li>A new map of how your notes link, quick with thousands of them</li>
+          <li>An assistant that writes in pencil until you keep its words, and asks before it changes anything when you want it to</li>
+          <li>More room on every page, and one look throughout, light and dark</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.2.0" date="2026-12-24">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.2.0</url>
       <description>

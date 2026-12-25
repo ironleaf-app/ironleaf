@@ -7,6 +7,8 @@ import { taskDraggable } from './taskCards';
 import type { AiField, QueryResult, QueryRow } from '../../../shared/query-block';
 import { cellWords, rowValue } from '../../../shared/query-block';
 import { rowDay } from '../../../shared/task-query';
+import { plural } from '../../../shared/words';
+import { dayWords } from '../desk/words';
 import { openAtLine, openPath } from '../state/actions';
 import { getState, showError, toast } from '../state/store';
 /* wave B2 */ import { setNoteProp } from '../../../shared/views';
@@ -37,6 +39,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
 };
 const stop = (e: Event) => e.stopPropagation();
 const KIND_WORDS: Record<string, string> = { notes: 'Notes', tasks: 'Tasks', lines: 'Lines' };
+const groupWords = (name: string, n: number) => [el('span', 'qb-group-name', name), el('span', 'qb-n', String(n))];
 const heading = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/[_-]/g, ' ');
 
 function nameButton(r: QueryRow): HTMLButtonElement {
@@ -88,6 +91,13 @@ function lead(r: QueryRow, box: HTMLElement, source: string): HTMLElement {
   return cell;
 }
 
+/** A value in words: a day as a day, and how late when it is the day something is due. */
+function valueWords(r: QueryRow, col: string, today: string): string {
+  const v = rowValue(r, col);
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return cellWords(v);
+  return !r.done && (col === 'due' || col === 'by') ? rowDay(v, today).words : dayWords(v);
+}
+
 function valueCell(r: QueryRow, col: string, today: string): HTMLElement {
   const v = rowValue(r, col);
   const cell = el('span', 'qb-val');
@@ -100,7 +110,7 @@ function valueCell(r: QueryRow, col: string, today: string): HTMLElement {
     for (const t of v.slice(0, 4)) cell.append(el('span', 'qb-tag', `#${String(t)}`));
     return cell;
   }
-  cell.textContent = cellWords(v);
+  cell.textContent = valueWords(r, col, today);
   return cell;
 }
 
@@ -111,6 +121,8 @@ function valueCell(r: QueryRow, col: string, today: string): HTMLElement {
 
 const aiKey = (path: string, field: string) => `${path}\n${field}`;
 const aiFailed = new Map<string, string>();
+/** What was kept from the model for a value it filled, said on that value. */
+const aiLeft = new Map<string, string>();
 const aiBusy = new Set<string>();
 const aiRuns = new Map<string, { done: number; total: number; failed: number; stopped: boolean }>();
 const isEmpty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
@@ -125,6 +137,7 @@ async function fillOne(path: string, a: AiField): Promise<boolean> {
       aiFailed.set(key, r.words);
       return false;
     }
+    r.left ? aiLeft.set(key, r.left.words) : aiLeft.delete(key);
     const before = await docs.readThrough(path);
     await docs.writeThrough(path, setNoteProp(before, a.field, r.value), 'ai-field', { quietSync: true });
     return true;
@@ -165,7 +178,9 @@ function aiCell(r: QueryRow, a: AiField, box: HTMLElement, source: string): HTML
     cell.append(f, el('span', 'qb-ai-why', aiFailed.get(key)!), button('Try again', `Fill ${a.field} for ${r.title} again`));
   } else if (isEmpty(v)) cell.append(el('span', 'qb-ai-empty', 'Not filled'), button('Fill', `Fill ${a.field} for ${r.title}`));
   else {
-    cell.append(el('span', 'qb-ai-value', cellWords(v)));
+    const value = el('span', 'qb-ai-value', cellWords(v));
+    if (aiLeft.has(key)) value.title = aiLeft.get(key)!;
+    cell.append(value);
     const again = button('Refill', `Fill ${a.field} for ${r.title} again`);
     again.classList.add('is-quiet');
     cell.append(again);
@@ -243,7 +258,7 @@ function aiHead(res: Result, box: HTMLElement, source: string): HTMLElement | nu
   }
   for (const a of res.ai) {
     const empty = noteRows(res).filter((r) => isEmpty(rowValue(r, a.field))).length;
-    const b = el('button', 'qb-ai-all', empty ? `Fill ${heading(a.field).toLowerCase()} · ${empty}` : `${heading(a.field)} filled`);
+    const b = el('button', 'qb-ai-all', empty ? `Fill ${heading(a.field).toLowerCase()} for ${plural(empty, 'note')}` : `${heading(a.field)} filled`);
     b.type = 'button';
     b.title = `AI field: ${a.instruction}`;
     b.disabled = !empty || !getState().canEdit;
@@ -276,7 +291,8 @@ function drawTable(res: Result, box: HTMLElement, source: string): HTMLElement {
   const add = (rows: QueryRow[], group?: string) => {
     if (group !== undefined) {
       const g = el('tr', 'qb-group-row');
-      const td = el('td', '', `${group} · ${rows.length}`);
+      const td = el('td', '');
+      td.append(...groupWords(group, rows.length));
       td.colSpan = res.columns.length + 1;
       g.append(td);
       body.append(g);
@@ -305,12 +321,16 @@ function drawTable(res: Result, box: HTMLElement, source: string): HTMLElement {
 function drawList(res: Result, box: HTMLElement, source: string): HTMLElement {
   const out = el('div', 'qb-listwrap');
   const one = (rows: QueryRow[], group?: string) => {
-    if (group !== undefined) out.append(el('div', 'qb-group', `${group} · ${rows.length}`));
+    if (group !== undefined) {
+      const g = el('div', 'qb-group');
+      g.append(...groupWords(group, rows.length));
+      out.append(g);
+    }
     const ul = el('ul', 'qb-list');
     for (const r of rows) {
       const li = el('li', `qb-li${r.done ? ' is-done' : ''}`);
       li.append(lead(r, box, source));
-      const sub = res.columns.map((c) => cellWords(rowValue(r, c))).filter(Boolean).slice(0, 3).join(' · ');
+      const sub = res.columns.map((c) => valueWords(r, c, res.today)).filter(Boolean).slice(0, 3).join(', ');
       if (sub) li.append(el('span', 'qb-sub', sub));
       ul.append(li);
     }
@@ -331,7 +351,7 @@ function drawBoard(res: Result, box: HTMLElement, source: string): HTMLElement {
     for (const r of g.rows) {
       const card = el('div', `qb-card${r.done ? ' is-done' : ''}`);
       card.append(lead(r, box, source));
-      const sub = res.columns.filter((c) => !['status', 'type', 'modified', 'tags', 'text', 'note', res.groups ? '' : 'x'].includes(c)).map((c) => cellWords(rowValue(r, c))).filter(Boolean).slice(0, 2).join(' · ');
+      const sub = res.columns.filter((c) => !['status', 'type', 'modified', 'tags', 'text', 'note', res.groups ? '' : 'x'].includes(c)).map((c) => valueWords(r, c, res.today)).filter(Boolean).slice(0, 2).join(', ');
       if (sub) card.append(el('span', 'qb-sub', sub));
       col.append(card);
     }
@@ -347,8 +367,8 @@ function drawCalendar(res: Result, box: HTMLElement, source: string, month: stri
   const start = new Date(y, m - 1, 1 - ((first.getDay() + 6) % 7));
   const wrap = el('div', 'qb-cal');
   const head = el('div', 'qb-cal-head');
-  const prev = el('button', 'btn quiet qb-cal-move', '‹');
-  const next = el('button', 'btn quiet qb-cal-move', '›');
+  const prev = el('button', 'd-btn qb-cal-move', '‹');
+  const next = el('button', 'd-btn qb-cal-move', '›');
   prev.setAttribute('aria-label', 'The month before');
   next.setAttribute('aria-label', 'The month after');
   const shiftMonth = (n: number) => {
@@ -358,6 +378,7 @@ function drawCalendar(res: Result, box: HTMLElement, source: string, month: stri
   };
   for (const [b, n] of [[prev, -1], [next, 1]] as const) {
     b.type = 'button';
+    b.dataset.kind = 'quiet';
     b.addEventListener('mousedown', stop);
     b.addEventListener('click', (e) => (e.stopPropagation(), shiftMonth(n)));
   }
@@ -414,7 +435,7 @@ export async function fillQueryBlock(box: HTMLElement, source: string, fresh = f
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('//') && !/^(from|show)\b/i.test(l))
-    .join(' · ');
+    .join(', ');
   if (said) head.append(el('span', 'qb-query', said));
   /* wave B2 */ const aiBar = aiHead(res, box, source);
   if (aiBar) head.append(aiBar);
@@ -426,6 +447,6 @@ export async function fillQueryBlock(box: HTMLElement, source: string, fresh = f
   else if (res.view === 'calendar') out.push(drawCalendar(res, box, source, box.dataset.month ?? res.today.slice(0, 7)));
   else out.push(drawTable(res, box, source));
   if (res.total > res.rows.length) out.push(el('p', 'qb-more', `${res.total - res.rows.length} more not shown. Add “limit 100” to see more.`));
-  if (res.unread.length) out.push(el('p', 'qb-unread', `Not understood: ${res.unread.join(' · ')}. Try “from ideas”, “where status is active”, “sort by modified desc”, “group by status” or “show board”.`));
+  if (res.unread.length) out.push(el('p', 'qb-unread', `Not understood: ${res.unread.join(', ')}. Try “from ideas”, “where status is active”, “sort by modified desc”, “group by status” or “show board”.`));
   box.replaceChildren(...out);
 }

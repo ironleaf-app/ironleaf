@@ -27,8 +27,8 @@ test('failed reads are failed states with a retry, never empty words (F72)', () 
   assert.ok(ws.includes('setFailedAll(true)'), 'a failed read marks failed');
   assert.doesNotMatch(ws, /\(\) => live && setAll\(\[\]\)/, 'never an empty list from an error');
   assert.ok(read('src/renderer/src/state/vaultFiles.ts').includes('failed: failed && items === null'), 'the catalogue fails honestly');
-  const view = read('src/renderer/src/views/RecordsView.tsx');
-  assert.ok(view.includes('The records could not be read.'), 'said in the page');
+  const view = read('src/renderer/src/desk/sheets/Records.tsx');
+  assert.ok(view.includes('The records could not be read'), 'said in the page');
   assert.ok(view.includes('onClick={reload}'), 'with a retry');
 });
 
@@ -38,8 +38,8 @@ test('batches apply in order, roll back, and undo in reverse (F76)', () => {
   assert.ok(ws.includes("Undid ${applied.length} of ${plural(opts.edits.length, 'change')}."), 'rollbacks are said (one plural rule, 10.0)');
   assert.ok(ws.includes('opts.edits.length > 1 ? `${opts.edits.length} changes.`'), 'one words for the batch');
   assert.doesNotMatch(ws, /Promise\.all\(edits\.map/, 'no concurrent unordered undos');
-  assert.ok(ws.includes('edits.length - 1; i >= 0; i--'), 'undos walk back in reverse');
-  const view = read('src/renderer/src/views/RecordsView.tsx');
+  assert.ok(ws.includes('applied.length - 1; i >= 0; i--'), 'undos walk back in reverse');
+  const view = read('src/renderer/src/desk/sheets/Records.tsx');
   assert.ok(view.includes('runEditBatch({'), 'vault views batch through it');
   assert.doesNotMatch(view, /Promise\.all\(edits\.map/, 'no concurrent unordered undos there either');
 });
@@ -59,20 +59,6 @@ test('embeds and notes that will not load say so (F90, F91)', () => {
   assert.ok(w.includes('Promise<string | null>'), 'unreadable is null, never empty (F90)');
   assert.ok(w.includes('Couldn’t load the block’s note.'), 'unsync refuses an unread block (F90)');
   const e = read('src/renderer/src/editor/NoteEditor.tsx');
-  assert.ok(e.includes("title=\"Couldn't open this note\""), 'pane-level error state (F91)');
+  assert.ok(e.includes('title="This note couldn’t be opened."'), 'pane-level error state (F91)');
   assert.ok(e.includes('setRetry((n) => n + 1)'), 'with a retry (F91)');
-});
-
-test('feet, graphs and vaults fail loudly with a retry (F126, F128, F129)', () => {
-  const foot = read('src/renderer/src/components/NoteFoot.tsx');
-  assert.ok(foot.includes('Couldn’t load what’s joined to this note.'), 'the foot says failed (F126)');
-  // 5 Nov 2026: the foot reads through the one shared hook (v6); its retry re-reads the links and the joins.
-  assert.ok(foot.includes('retry()') && foot.includes('setPeekTick((n) => n + 1)'), 'with a retry (F126)');
-  const graph = read('src/renderer/src/components/GraphView.tsx');
-  assert.ok(graph.includes("title=\"Couldn't load the graph\""), 'the graph errors with retry (F128)');
-  const home = read('src/renderer/src/components/VaultHome.tsx');
-  assert.ok(home.includes("Couldn't find your vaults."), 'vaults say failed (F129)');
-  assert.ok(home.includes('last-known warning stays visible'), 'last-known is kept (F129)');
-  const place = read('src/renderer/src/components/VaultPlace.tsx');
-  assert.ok(place.includes('Couldn’t check'), 'the place says failed (F129)');
 });

@@ -13,7 +13,7 @@ export async function confirmFolderUnpublish(id: string, name: string): Promise<
   }
   if (host) return true;
   return confirm(`Unpublish “${name}”?`, {
-    message: 'The published site comes down, its files moved to the bin. Your notes stay as they are.',
+    message: 'The published site comes down, its files moved to Recently deleted. Your notes stay as they are.',
     ok: 'Unpublish',
     danger: true,
   });

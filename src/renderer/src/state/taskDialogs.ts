@@ -1,5 +1,5 @@
 // Which 3.1 task dialog is open (9 Dec 2026): Find tasks (a note, pasted text or a selection) or the day's routine
-// (Plan my day, Shut down). One at a time; components/tasks/TaskDialogs.tsx draws it.
+// (Plan my day, Finish the day). One at a time; components/tasks/TaskDialogs.tsx draws it.
 
 import { useSyncExternalStore } from 'react';
 

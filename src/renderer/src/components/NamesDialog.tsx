@@ -1,104 +1,43 @@
-// Names Windows cannot keep (Nov 2026 break audit): some file or folder names Windows refuses (a dot or a space at
-// the end, a name it keeps for itself, characters it refuses). Nothing is renamed until the person chooses: the bell
-// asks once, naming the files, this shows the whole plan, and one Undo puts an applied plan back.
+// Names Windows can't keep: a dot or a space at the end, a name it has for itself. The slip shows each new name before
+// anything changes, and one Undo puts them all back.
 
 import { useEffect, useState } from 'react';
-import { useEscape } from '../lib/useEscape';
+import { Btn, Wait } from '../desk/kit/parts';
+import { Ask } from '../desk/sheets/places/Ask';
+import { many } from '../desk/sheets/today/say';
 import { showError, toast } from '../state/store';
 
-interface Preview {
-  pairs: [string, string][];
-  notes: string[];
-  decided: 'approved' | 'declined' | null;
-}
-
-const folderOf = (rel: string) => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '');
-const baseOf = (rel: string) => rel.split('/').pop() ?? rel;
+const nameOf = (path: string) => path.split('/').pop()!;
 
 export function NamesDialog({ onClose }: { onClose(): void }) {
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  useEscape(() => {
-    if (!busy) onClose();
-  });
+  const [plan, setPlan] = useState<{ pairs: [string, string][]; notes: string[] } | null>(null);
   useEffect(() => {
-    let alive = true;
-    window.nv.names
-      .preview()
-      .then((p) => alive && setPreview(p))
-      .catch(() => alive && setFailed(true));
-    return () => {
-      alive = false;
-    };
+    window.nv.names.preview().then(setPlan, (err) => (showError(err), onClose()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const n = preview?.pairs.length ?? 0;
-  const repair = () => {
-    setBusy(true);
-    void window.nv.names
-      .repair()
-      .then((words) => {
-        onClose();
-        toast(words, { label: 'Undo', run: () => void window.nv.names.undo().then((w) => toast(w), showError) }, 12000);
-      })
-      .catch((err) => {
-        setBusy(false);
-        showError(err);
-      });
+  const n = plan?.pairs.length ?? 0;
+  const rename = async () => {
+    const words = await window.nv.names.repair();
+    onClose();
+    toast(words, { label: 'Undo', run: () => void window.nv.names.undo().then(toast, showError) }, 12_000);
   };
-  const leave = () => {
-    setBusy(true);
-    void window.nv.names
-      .leave()
-      .then((words) => {
-        onClose();
-        toast(words);
-      })
-      .catch((err) => {
-        setBusy(false);
-        showError(err);
-      });
-  };
+  const leave = () => void window.nv.names.leave().then((words) => (onClose(), toast(words)), showError);
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="dlg nm-dialog" role="dialog" aria-label="Names Windows can't open" style={{ width: 640 }}>
-        <h2>{n === 1 ? '1 name Windows can’t open' : `${n} names Windows can’t open`}</h2>
-        <p className="vsub">Windows refuses these names, so it cannot open them. Renaming keeps every word: only the name changes, and every link, board and record follows it.</p>
-        {failed ? (
-          <p className="vsub">The plan wouldn’t load. Try again.</p>
-        ) : !preview ? (
-          <p className="vsub">Loading the plan…</p>
-        ) : (
-          <>
-            {preview.pairs.length > 0 && (
-              <div className="nm-list" role="list" aria-label="Renames">
-                {preview.pairs.map(([from, to]) => (
-                  <div key={from} className="nm-row" role="listitem">
-                    <span className="nm-old">
-                      {folderOf(from) && <span className="nm-folder">{folderOf(from)}/</span>}
-                      {baseOf(from)}
-                    </span>
-                    <span className="nm-arrow" aria-hidden="true">→</span>
-                    <span className="nm-new">{baseOf(to)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            {preview.notes.length > 0 && (
-              <div className="nm-notes" aria-label="Left alone">
-                {preview.notes.map((line, i) => (
-                  <p key={i} className="vsub nm-note">{line}</p>
-                ))}
-              </div>
-            )}
-            {preview.pairs.length === 0 && preview.notes.length === 0 && <p className="vsub">Nothing waits. Every name opens on Windows.</p>}
-          </>
-        )}
-        <div className="dialog-actions">
-          <button className="btn quiet" disabled={busy || !preview} onClick={leave}>Leave them</button>
-          <button className="btn pri" disabled={busy || !preview || n === 0} onClick={repair} autoFocus>{busy ? 'Renaming…' : 'Rename them'}</button>
-        </div>
-      </div>
-    </div>
+    <Ask
+      title={!plan || n ? `${n ? many(n, true) : 'Some'} ${n === 1 ? 'name' : 'names'} Windows can’t open` : 'Every name opens on Windows'}
+      say={!plan || n ? 'Only the names change. Every word is kept, and links, boards and records follow.' : undefined}
+      ok={!plan || n ? 'Rename them' : undefined}
+      onGo={n ? rename : undefined}
+      no={!plan || n ? 'Not now' : undefined}
+      more={n > 0 && <Btn kind="quiet" onClick={leave}>Leave them as they are</Btn>}
+      onClose={onClose}
+    >
+      {!plan ? <Wait lines={3} name="Reading the names" /> : (
+        <>
+          {n > 0 && <ul className="pl-names">{plan.pairs.map(([from, to]) => <li key={from}>{nameOf(to)}<small>Now {from.replaceAll('/', ' / ')}</small></li>)}</ul>}
+          {plan.notes.map((line) => <p key={line} className="d-said">{line}</p>)}
+        </>
+      )}
+    </Ask>
   );
 }

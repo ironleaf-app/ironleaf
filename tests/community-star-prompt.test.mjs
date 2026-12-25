@@ -147,14 +147,14 @@ test('earned timing, active-day deduplication, snooze, permanent dismiss, and ze
   assert.equal(parsed.starredAt, NOW);
 });
 
-test('CommunityStarToast component uses friendly star wording, points to ironleaf-app/ironleaf, and obeys house rules', () => {
+test('asking for a star says why, points at the project, and takes no for an answer', () => {
   const comp = readFileSync(path.join(root, 'src/renderer/src/components/CommunityStarToast.tsx'), 'utf8');
-  assert.ok(comp.includes('Like this? Help us with a star!'), 'exact friendly prompt headline present');
-  assert.ok(comp.includes('Star on GitHub'), 'primary GitHub star CTA present');
+  assert.ok(comp.includes('A star on GitHub helps other people find it.'), 'it says what a star is for');
+  assert.ok(comp.includes('Don’t ask again') && comp.includes('Later'), 'and takes no for an answer');
   assert.ok(comp.includes('STAR_REPO_URL'), 'links via canonical repo URL constant');
   assert.equal(S.STAR_REPO_URL, 'https://github.com/ironleaf-app/ironleaf');
   assert.ok(!/—/.test(comp.replace(/\/\/.*$/gm, '')), 'zero em dashes in product words');
 
-  const app = readFileSync(path.join(root, 'src/renderer/src/App.tsx'), 'utf8');
-  assert.ok(app.includes('<CommunityStarToast'), 'mounted cleanly inside App.tsx');
+  const desk = readFileSync(path.join(root, 'src/renderer/src/desk/Desk.tsx'), 'utf8');
+  assert.ok(desk.includes('<CommunityStarToast'), 'and the window has it');
 });

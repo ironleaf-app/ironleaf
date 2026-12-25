@@ -69,11 +69,10 @@ test('#34 the supplier finds its bills by name, link or path, and what they cost
 });
 
 test('#34 both pages carry it: the bill page has its supplier picker and the supplier page its bills', () => {
-  const bill = read('src/renderer/src/views/modules/RecordModulePage.tsx');
-  assert.match(bill, /function SupplierFact/);
-  assert.match(bill, /saveBillCell\(b, 'supplier', v\)/, 'the picker saves through the one bill write');
-  assert.match(bill, /openDetail\('vendors', 'vendor'/, 'the name opens the supplier');
-  const vendors = read('src/renderer/src/views/modules/work/VendorsPage.tsx');
+  const bill = read('src/renderer/src/desk/sheets/packs/money/Bill.tsx');
+  assert.match(bill, /saveBill\(b, 'supplier'\)/, 'the picker saves through the one bill write');
+  assert.match(bill, /openModule\('vendors', `vendor:/, 'the name opens the supplier');
+  const vendors = read('src/renderer/src/desk/sheets/packs/suppliers/pages.tsx') + read('src/renderer/src/desk/sheets/packs/Vendors.tsx');
   assert.match(vendors, /billsForSupplier\(/);
   assert.match(vendors, /supplierSpend\(/);
   assert.match(vendors, /addBill\(f, \{ name: v\.name, supplier: v\.name \}\)/, 'a new bill from the supplier names it');
@@ -130,32 +129,27 @@ test('#41 albums and trips find each other from either side', () => {
 });
 
 test('#35 and #41 show on both ends: rooms and goals on the project, projects on the room and the goal, albums on the trip, the trip on the album', () => {
-  const links = read('src/renderer/src/views/modules/RoomLinks.tsx');
-  for (const f of ['RoomProjects', 'ProjectRoomsGoals', 'GoalProjects', 'TripAlbums', 'AlbumTrip']) assert.match(links, new RegExp(`export function ${f}\\(`), f);
-  assert.match(links, /setProp\(path, 'rooms'/, 'a project is put in a room on the project note');
-  assert.match(links, /setProp\(path, 'projects'/, 'a goal names its projects on the goal note');
-  assert.match(links, /setProp\(path, 'albums'/, 'a trip names its albums');
-  assert.match(links, /setProp\(path, 'trip'/, 'an album names its trip');
-  assert.match(read('src/renderer/src/views/ProjectPage.tsx'), /<ProjectRoomsGoals path=\{path\} \/>/);
-  assert.match(read('src/renderer/src/views/modules/w3b/House87.tsx'), /<RoomProjects room="house" \/>/);
-  assert.match(read('src/renderer/src/views/modules/life/BusinessPage.tsx'), /<RoomProjects room="business" \/>/);
-  assert.match(read('src/renderer/src/views/modules/life/GoalsPage.tsx'), /<GoalProjects path=\{g\.path\} \/>/);
-  assert.match(read('src/renderer/src/views/modules/w3b/Travel87.tsx'), /<TripAlbums path=\{x\.path\} \/>/);
-  assert.match(read('src/renderer/src/views/modules/w3b/Memories87.tsx'), /<AlbumTrip path=\{a\.path\} \/>/);
+  const links = read('src/renderer/src/desk/sheets/packs/self/links.ts');
+  assert.match(links, /setProp\(goal, 'projects'/, 'a goal names its projects on the goal note');
+  assert.match(links, /setProp\(album, 'trip'/, 'an album names its trip');
+  assert.match(read('src/renderer/src/desk/sheets/packs/travel/Trip.tsx'), /setProp\(x\.path, 'albums'/, 'a trip names its albums');
+  const facts = read('src/renderer/src/desk/sheets/projects/Holds.tsx');
+  assert.ok(facts.includes('roomsOfProject(') && facts.includes('goalsOfProject('), 'a project names its rooms and goals');
+  assert.match(facts, /setProp\(path, 'rooms'/, 'and is put in a room from its facts');
+  assert.match(read('src/renderer/src/desk/sheets/packs/House.tsx'), /projectsInRoom\(projects, 'house'\)/);
+  assert.match(read('src/renderer/src/desk/sheets/packs/Business.tsx'), /projectsInRoom\(projects, 'business'\)/);
+  assert.match(read('src/renderer/src/desk/sheets/packs/goals/Goal.tsx'), /useGoalProjects\(path\)/);
+  assert.match(read('src/renderer/src/desk/sheets/packs/travel/Trip.tsx'), /albumsOfTrip\(me, albums, trips\)/);
+  assert.match(read('src/renderer/src/desk/sheets/packs/family/Albums.tsx'), /useTrip\(path\)/);
 });
 
 // ── #37 names in rows are links of their own, never inside the row's button ──────────────────────────────────────
 
 test('#37 family calendar and milestone names, a list item’s maker and a support item’s customer are their own links', () => {
-  const fam = read('src/renderer/src/views/modules/w3b/Family87.tsx');
-  assert.match(fam, /function WhoLinks/);
-  assert.match(fam, /e\.stopPropagation\(\); openMember\(m\.path\)/, 'a name opens its person, not the row');
-  assert.match(fam, /<button type="button" className="w3b-evt-what"[^>]*onClick=\{onOpen\}/, 'the week block keeps its own change button');
-  assert.match(fam, /<WhoLinks who=\{h\.who\} members=\{members\} \/>/, 'the week block names each person');
-  assert.match(fam, /<WhoLinks who=\{m\.who\} members=\{state\.members\} \/>/, 'a milestone names each person');
-  assert.doesNotMatch(fam, /<button key=\{m\.row\} type="button" className="trow"/, 'the milestone row is no longer one button around its names');
-  assert.match(read('src/renderer/src/views/modules/w3b/Lists87.tsx'), /<PersonLink name=\{i\.by\}/, 'who made it opens everything about them');
-  const biz = read('src/renderer/src/views/modules/life/BusinessPage.tsx');
-  assert.match(biz, /onClick=\{\(\) => open\('customer', s\.customerPath!\)\}/, 'the customer opens the customer');
-  assert.match(biz, /\[s\.customerPath \? '' : s\.customer/, 'a linked customer is no longer words inside the row’s button');
+  const names = read('src/renderer/src/desk/sheets/packs/family/Sheet.tsx');
+  assert.match(names, /e\.stopPropagation\(\), m \? openMember\(m\.path\)/, 'a name opens its person, not the row');
+  assert.match(read('src/renderer/src/desk/sheets/packs/family/Week.tsx'), /<Names of=\{h\.who\} state=\{state\} \/>/, 'the week names each person');
+  assert.match(read('src/renderer/src/desk/sheets/packs/family/Keeps.tsx'), /<Names of=\{m\.who\} state=\{state\} \/>/, 'a milestone names each person');
+  assert.match(read('src/renderer/src/desk/sheets/packs/lists/useLists.ts'), /openPersonByName\(i\.by\)/, 'who made it opens everything about them');
+  assert.match(read('src/renderer/src/desk/sheets/packs/business/tables.tsx'), /onClick=\{\(\) => openAt\('customer', s\.customerPath!\)\}/, 'the customer opens the customer');
 });

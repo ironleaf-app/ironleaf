@@ -3,12 +3,10 @@
 // among Ironleaf's ready-made templates (src/main/templates.ts): written when they aren't there, never over the
 // person's; deleted, a report follows these words without writing them back.
 
-export const REPORTS_FOLDER = 'Reports';
-
 export const PROGRESS_TEMPLATE = `---
 type: report-template
 report: progress
-description: How a project’s progress report is laid out — change it, and every report after follows.
+description: "How a project’s progress report is laid out. Change it, and every report after follows."
 ---
 # Progress report
 

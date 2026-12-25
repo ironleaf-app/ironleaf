@@ -41,7 +41,7 @@ before(async () => {
       `export { VaultIndex } from ${src('src/main/indexer.ts')};`,
       `export { Projects } from ${src('src/main/projects.ts')};`,
       `export { catalogueFor, nameFor, served } from ${src('src/shared/vault-tools.ts')};`,
-      `export { AgentTools, TOOLS, catalogueSpec, moduleSpec, WEB_TOOLS, MEMORY_TOOLS } from ${src('src/main/agent.ts')};`,
+      `export { TOOLS, catalogueSpec, moduleSpec } from ${src('src/main/agent.ts')};`,
       `export { brandDocument } from ${src('src/shared/brand-document.ts')};`,
       `export { VaultFiles } from ${src('src/main/vault-files.ts')};`,
       `export { Sensitivity } from ${src('src/main/sensitivity.ts')};`,
@@ -241,7 +241,7 @@ function makeHost(base, { kit = KIT } = {}) {
     },
   };
   const sensitivity = new M.Sensitivity({ root: () => vaultRoot, props: (rel) => index.get(rel)?.props, pc: 'TEST-PC' });
-  host.gate = (who, name) => M.makeGate(sensitivity, who, name);
+  host.gate = (who, name) => M.makeGate(sensitivity, who, name, 'outside app');
   host.grantOnce = (who, rel) => sensitivity.grant(who, rel);
   return { host, files, index, vaultRoot, vfiles, sensitivity };
 }
@@ -399,7 +399,7 @@ after(async () => {
 const spark = { id: 'neuralspark', name: 'the host app', consumer: 'spark' };
 const bot = { id: 'bot:harbour', name: 'Chat bot (harbour)', consumer: 'spark' };
 const side = { id: 'assistant', name: 'Ironleaf’s assistant', consumer: 'side' };
-const gateFor = (t, who) => M.makeGate(t.sensitivity, who.id, who.name);
+const gateFor = (t, who) => M.makeGate(t.sensitivity, who.id, who.name, 'outside app');
 
 test('the catalogue serves one PDF tool, an edit, to every door', () => {
   const def = M.AGENT_TOOLS.find((t) => t.name === 'note_to_pdf');
@@ -418,24 +418,9 @@ test('the catalogue serves one PDF tool, an edit, to every door', () => {
   assert.deepEqual(def.required, ['note']);
 });
 
-test('p5 the side chat offers note_to_pdf: its offered list, the way the turn builds it', () => {
-  // 5 Nov 2026, the real app: the assistant named 40 tools with no note_to_pdf. Ruled out on this side (the
-  // cause was the former host app's bridge cutting the list at 40): the turn offers tools.offeredTools()
-  // (ai.ts) — s10-assistant-tools-lean leans the list with a more_tools door but keeps note_to_pdf in the
-  // everyday set, so it is offered with the door still shut. Wired from catalogueFor('side') (app.ts).
-  const ai = readFileSync(path.join(root, 'src/main/ai.ts'), 'utf8');
-  assert.ok(ai.includes('tools.offeredTools()'), 'the turn offers the list AgentTools builds');
-  const app = readFileSync(path.join(root, 'src/main/app.ts'), 'utf8');
-  assert.ok(app.includes("catalogueFor('side')"), 'the wired catalogue is the side chat’s own');
-  const t = new M.AgentTools(
-    { index: { get: () => undefined }, catalogue: { specs: () => M.catalogueFor('side'), call: async () => ({ text: '', isError: false, changed: [] }) }, web: {}, memory: {} },
-    [],
-    () => {},
-  );
-  const pdf = t.offeredTools().find((t) => t.name === 'note_to_pdf');
-  assert.ok(pdf, 'note_to_pdf is offered with the door still shut');
-  assert.deepEqual(pdf.parameters.required, ['note'], 'with the note it takes');
-  assert.match(pdf.description, /branded PDF/, 'and its words');
+test('the chat knows how to make one: its way to make documents names note_to_pdf', () => {
+  const guides = readFileSync(path.join(root, 'src/main/ai/guides.ts'), 'utf8');
+  assert.match(guides, /A note as a PDF \([^)]*\): note_to_pdf\./, 'said where the chat looks before making a document');
 });
 
 test('from every door: the file and its page count, kept in the note’s Files', async () => {

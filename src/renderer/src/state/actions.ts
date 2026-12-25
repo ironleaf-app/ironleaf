@@ -1,7 +1,7 @@
 // What the person does with notes and files, in one place for every button, menu, key and command: open, create,
 // rename and move (links kept working), delete to Recently deleted, daily notes, and the rest.
 
-import { resolveSection } from '../lib/settingsSearch';
+import { resolveSection, SETTINGS_FOLDED } from '../lib/settingsSearch';
 import { isProjectProps } from '../../../shared/project-file';
 import { requestSettingsDoor } from './modals';
 import { noteMoved, noteRemoved } from './noteEvents';
@@ -21,13 +21,16 @@ import { editorFor, getWorkspace, revealLater, setWorkspace } from './layout';
 import { inVaultView } from '../lib/inWindow';
 import { splitRowPath } from '../../../shared/system-tables';
 import { splitBillRow } from '../../../shared/bills-table';
-import { graphCentreForTab } from '../../../shared/living-graph';
+import { mapCentreOf } from '../../../shared/map-centre';
 import { isBasePath } from '../../../shared/base-file';
+import { setNoteProp } from '../../../shared/views';
+import { getAssets, setAssets } from '../views/assets/store';
 import { projectSectionForHeading } from '../views/project/memory';
 import { getState, loadFiles, loadNotes, prefs, showError, toast } from './store';
 import * as W from './workspace';
 import { showSide } from './fit';
 import { asksAnything, type TasksAsk } from '../lib/openRules';
+import { handOver, holdKeys, letGo } from '../lib/typeAhead';
 import { revealItem } from '../views/timeline/reveal';
 
 const api = () => window.nv;
@@ -147,12 +150,6 @@ export function openAtLine(path: string, line: number, where: W.Where = 'current
 /** Private notes: set up, unlock, or the list of them (src/main/private-notes.ts). */
 /** A place (Projects, the graph, Private notes) opens in its own tab: the empty tab if one is showing, else a new one, so
  * the page someone was on stays open beside it. A note still opens where they are. */
-/** A page already open in a tab is brought forward rather than opened again; with tabs off only one on screen is (a tab
- * out of sight would take the person away from their page with no Back to it). */
-function shownNow(existing: { g: W.Group; t: W.TabState }): boolean {
-  return W.tabsAreShown() || existing.g.active === existing.t.id;
-}
-
 function placeWhere(where: W.Where): W.Where {
   // A page from the side bar takes the tab you are in (26 Oct 2026 uplift; every click had opened another tab, nine after
   // a short walk): Back returns to what was there, Ctrl+click (or middle-click) asks for a new tab, and a pinned tab such
@@ -165,7 +162,7 @@ export function openLocked(section: 'notes' | 'secrets' | 'scan' | 'activity' = 
   void import('./privacy').then((p) => p.requestLockedSection(section));
   // One Locked tab: an older private or secrets tab left open is the same place now.
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'locked' || t.type === 'private' || t.type === 'secrets');
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
@@ -190,7 +187,7 @@ export function openHome(where: W.Where = 'current'): void {
 /** Today (views/TodayView.tsx): the day's work across every project, in its own tab (the one already open, if any). */
 export function openToday(where: W.Where = 'current'): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'today');
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
@@ -204,7 +201,7 @@ export function openProjects(where: W.Where = 'current', ask?: { filter: 'risk' 
     if (where === 'current') window.dispatchEvent(new CustomEvent('nv-projects-ask'));
   }
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'projects');
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
@@ -309,24 +306,21 @@ export function projectPathByName(name: string | undefined | null): string | und
 }
 
 /** A tag's page (3.1 links, #16): everything carrying it, across notes, tasks, projects, meetings, people and records
- *  (views/TagPage.tsx). A tag page already showing it comes forward; Ctrl or Cmd opens it in a new tab. */
+ *  (desk/sheets/Tag.tsx). A tag page already showing it comes forward; Ctrl or Cmd opens it in a new tab. */
 export function openTag(tag: string, where: W.Where = 'current'): void {
   const name = String(tag ?? '').trim().replace(/^#+/, '').trim();
   if (!name) return;
   const path = `tag:${name}`;
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'tag' && t.path?.toLowerCase() === path.toLowerCase());
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
   setWorkspace((ws) => W.open(ws, { type: 'tag', path }, placeWhere(where)));
 }
 
-/** A meeting, from anywhere (3.1 links, one rule): inside the Meetings room it opens its page there; everywhere else
- *  it opens the meeting's note. Ctrl or Cmd opens the same place in a new tab. */
+/** A meeting, from anywhere: its note. Ctrl or Cmd opens the same place in a new tab. */
 export function openMeeting(path: string, where: W.Where = 'current'): void {
-  const inRoom = W.activeTab(getWorkspace()).type === 'meetings';
-  if (inRoom) return openModule('meetings', `meeting:${encodeURIComponent(path)}`, where);
   openPath(path, { where, reuse: where === 'current' });
 }
 
@@ -334,7 +328,7 @@ export function openMeeting(path: string, where: W.Where = 'current'): void {
 export function openChanges(setId?: string, where: W.Where = 'current'): void {
   if (!setId) return openSingle('changes', where);
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'changes');
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(W.updateTab(ws, existing.t.id, { path: setId }), existing.g.id, existing.t.id));
     return;
   }
@@ -346,34 +340,34 @@ export function openTidy(where: W.Where = 'current'): void {
   openSingle('tidy', where);
 }
 
-/** Shared spaces (10.0 item 26; views/SharedSpacesHome.tsx): every space a bot looks after, one tab. */
+/** Shared spaces (10.0 item 26; desk/sheets/team/Spaces.tsx): every space a bot looks after, one tab. */
 export function openSharedSpaces(where: W.Where = 'current'): void {
   openSingle('shared-spaces', where);
 }
 
-/** One shared space's home (10.0 item 26; views/SharedSpacePage.tsx): the folder reads like a project page. */
+/** One shared space's home (10.0 item 26; desk/sheets/team/Spaces.tsx): the folder reads like a project page. */
 export function openSharedSpace(folder: string, where: W.Where = 'current'): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'shared-space' && t.path === folder);
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
   setWorkspace((ws) => W.open(ws, { type: 'shared-space', path: folder }, placeWhere(where)));
 }
 
-/** What the Vault can do (8.8): the registry's page (src/shared/abilities.ts), one tab brought forward. */
+/** The Index, everything Ironleaf does from A to Z (src/shared/abilities.ts): the same sheet the contents opens, brought forward if it is on the desk. */
 export function openAbilities(where: W.Where = 'current'): void {
-  const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'abilities');
-  if (existing && where === 'current' && shownNow(existing)) {
+  const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'index');
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
-  setWorkspace((ws) => W.open(ws, { type: 'abilities' }, placeWhere(where)));
+  setWorkspace((ws) => W.open(ws, { type: 'index' }, placeWhere(where)));
 }
 
-export function openTeam(focus?: 'join' | 'start' | 'channels' | `channels:${string}`, where: W.Where = 'current'): void {
+export function openTeam(focus?: 'join' | 'start' | 'space' | 'channels' | `channels:${string}`, where: W.Where = 'current'): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'team');
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(focus ? W.updateTab(ws, existing.t.id, { path: focus }) : ws, existing.g.id, existing.t.id));
     return;
   }
@@ -383,7 +377,7 @@ export function openTeam(focus?: 'join' | 'start' | 'channels' | `channels:${str
 /** A tab there is only one of: brought forward when it is open already, else opened where asked. */
 function openSingle(type: 'review' | 'timeline' | 'tasks' | 'home' | 'changes' | 'tidy' | 'shared-spaces', where: W.Where): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === type);
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
@@ -393,6 +387,9 @@ function openSingle(type: 'review' | 'timeline' | 'tasks' | 'home' | 'changes' |
 /** Settings as a page in the frame (8.7 w4a round 2): the group is the tab's path, so every old section id and every
  *  caller that asked for a group lands on it; asking again switches the open page. With a row (4 Nov 2026, the 14
  *  doors), the page lands on that row the same way as a search hit; without one it lands on the top as before. */
+/** What showing a file where it lies is called on this system. */
+export const REVEAL = /Windows/.test(navigator.userAgent) ? 'Show in File Explorer' : 'Show in its folder';
+
 export function openSettings(section?: string, where: W.Where = 'current', row?: string): void {
   openSettingsTab(section, where, row);
 }
@@ -401,6 +398,7 @@ export function openSettings(section?: string, where: W.Where = 'current', row?:
  *  tab. */
 export function openSettingsTab(section?: string, where: W.Where = 'current', row?: string): void {
   const target = resolveSection(section);
+  row ??= SETTINGS_FOLDED[section ?? ''];
   if (row) requestSettingsDoor(row);
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'settings');
   if (existing && where === 'current') {
@@ -422,7 +420,7 @@ export function openVersions(path?: string, where: W.Where = 'current'): void {
 /** Recently deleted, the one bin both apps share (8.0 U13, views/BinView.tsx), in its own tab. */
 export function openBin(): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'bin');
-  if (existing && shownNow(existing)) {
+  if (existing) {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
@@ -431,7 +429,7 @@ export function openBin(): void {
 /** Import (8.7 w4a, views/ImportView.tsx): outside stuff in — spreadsheets, Markdown files, folders of notes — in its own tab. */
 export function openImport(where: W.Where = 'current'): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'import');
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
@@ -440,7 +438,7 @@ export function openImport(where: W.Where = 'current'): void {
 /** Bookmarks as a page in the main area, like every other place (sweep 3, 076: it replaced the left nav). */
 export function openDashboards(where: W.Where = 'current'): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'dashboards');
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
@@ -448,7 +446,7 @@ export function openDashboards(where: W.Where = 'current'): void {
 }
 export function openBookmarks(where: W.Where = 'current'): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'bookmarks');
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
@@ -458,7 +456,7 @@ export function openBookmarks(where: W.Where = 'current'): void {
 /** The Highlights library, the Reading list and the Scanner (3.1 wave D): each one tab, focused when already open. */
 function openWaveDPage(type: 'highlights' | 'reading' | 'scan' | 'binder' | 'stickies' | 'rules', where: W.Where): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === type);
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
@@ -472,10 +470,11 @@ export const openStickies = (where: W.Where = 'current'): void => openWaveDPage(
 export const openRules = (where: W.Where = 'current'): void => openWaveDPage('rules', where);
 /* end wave D */
 
-/** The asset store: logos, pictures, icons and documents, and the brand kit (views/AssetsPage.tsx). */
+/** Files and pictures: the list, even if the brand kit was the last thing open on the page. */
 export function openAssets(where: W.Where = 'current'): void {
+  if (getAssets().section.kind === 'brand') setAssets({ section: { kind: 'all' } });
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'assets');
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
     return;
   }
@@ -488,7 +487,7 @@ export function openAssets(where: W.Where = 'current'): void {
 async function resolveGraphFocus(active: W.TabState): Promise<string | undefined> {
   // projectWorkspace imports this file, so it comes dynamically, only for its own tabs.
   const projectInFolder = active.type === 'notebook' ? (await import('./projectWorkspace')).projectInFolder : () => null;
-  const ask = graphCentreForTab(active, { projectInFolder });
+  const ask = mapCentreOf(active, { projectInFolder });
   if (typeof ask === 'string') return ask;
   if (ask) {
     const card = await api().life.people.card(ask.person).catch(() => null);
@@ -504,7 +503,7 @@ export async function openGraph(where: W.Where = 'current'): Promise<void> {
   const active = W.activeTab(getWorkspace());
   const focus = await resolveGraphFocus(active);
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'graph');
-  if (existing && where === 'current' && shownNow(existing)) {
+  if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(focus ? W.updateTab(ws, existing.t.id, { path: focus }) : ws, existing.g.id, existing.t.id));
     return;
   }
@@ -528,7 +527,7 @@ export function openPlace(place: string, folder = '', where: W.Where = 'current'
   if (p === 'meetings') { void import('./life').then((m) => m.openMeetings(where)); return; }
 }
 
-/** Where a new note goes (Settings › Files and links): the top, the active note's folder, or a chosen folder. */
+/** Where a new note goes (Settings › Notes and files): the top, the active note's folder, or a chosen folder. */
 export function newNoteFolder(explicit?: string): string {
   if (explicit !== undefined) return explicit;
   const p = prefs();
@@ -549,27 +548,41 @@ export function hasTitleFocus(path: string): boolean {
 }
 
 export async function newNote(folder?: string, where: W.Where = 'current', content = '', base = 'Untitled'): Promise<string | null> {
+  holdKeys();
   try {
     // A typed name past what a file keeps is fitted to leading words, said aloud (t207 pass 2: it cut silently).
     const fit = fitTypedName(base);
     const path = await api().files.create(newNoteFolder(folder), fit.name, '.md', content);
     if (fit.cut) toast('That name was shortened to fit.');
-    titleFocus.add(path);
+    // One with no name yet starts at its name; one already named, at its words.
+    if (/^untitled/i.test(base)) titleFocus.add(path);
     openPath(path, { where: getWorkspace() && W.activeTab(getWorkspace()).type === 'empty' ? 'current' : where });
+    handOver();
     void loadNotes();
     // A blank Untitled note starts by writing, from every door (5 Nov 2026, one rule): a home is
     // proposed once it has words, and closing it empty leaves nothing behind.
     if (!content && /^untitled/i.test(base)) void import('./noteTypes').then((m) => m.noteWriteFirst(path));
     return path;
   } catch (err) {
+    letGo();
     showError(err);
     return null;
   }
 }
 
+/** A page under another, laid beside it: the new note names the one it sits under. In a folder whose notes are of a kind
+ *  (meetings, people) it says it is only a note, or it would open as an empty meeting. */
+export async function newPageUnder(path: string): Promise<string | null> {
+  const [{ getNoteTypes }, { NOTE_TYPE, typeOfNote }] = await Promise.all([import('./noteTypes'), import('../../../shared/note-types')]);
+  const folder = folderOf(path);
+  const words = setNoteProp('', 'parent', getState().byPath.get(path)?.title ?? titleOf(path));
+  const kind = typeOfNote({ path: folder ? `${folder}/Page.md` : 'Page.md' }, getNoteTypes(), prefs().templatesFolder);
+  return newNote(folder, 'beside', kind && kind !== NOTE_TYPE ? setNoteProp(words, 'type', NOTE_TYPE) : words);
+}
+
 export async function newCanvas(folder?: string, where: W.Where = 'tab'): Promise<string | null> {
   try {
-    const path = await api().files.create(newNoteFolder(folder), 'Whiteboard', '.canvas', '{"nodes":[],"edges":[]}');
+    const path = await api().files.create(newNoteFolder(folder), 'Untitled canvas', '.canvas', '{"nodes":[],"edges":[]}');
     openPath(path, { where: W.activeTab(getWorkspace()).type === 'empty' ? 'current' : where });
     return path;
   } catch (err) {
@@ -581,7 +594,7 @@ export async function newCanvas(folder?: string, where: W.Where = 'tab'): Promis
 /** A new drawing (src/shared/drawing.ts; 21 Oct 2026, gap G23): freehand, shapes, arrows and labels, in a .nvdraw file. */
 export async function newDrawing(folder?: string, where: W.Where = 'tab'): Promise<string | null> {
   try {
-    const path = await api().files.create(newNoteFolder(folder), 'Untitled canvas', '.nvdraw');
+    const path = await api().files.create(newNoteFolder(folder), 'Untitled drawing', '.nvdraw');
     openPath(path, { where: W.activeTab(getWorkspace()).type === 'empty' ? 'current' : where });
     void loadFiles();
     return path;
@@ -696,10 +709,13 @@ export async function movePath(from: string, to: string): Promise<string | null>
   if (isPrivatePath(from)) {
     try {
       await docs.flush(from);
-      const next = await api().private.rename(from, to);
-      await docs.renamed(from, next);
-      noteMoved(from, next);
-      setWorkspace((ws) => W.renamed(ws, from, next));
+      const next = await docs.moving(from, async () => {
+        const name = await api().private.rename(from, to);
+        await docs.renamed(from, name);
+        noteMoved(from, name);
+        setWorkspace((ws) => W.renamed(ws, from, name));
+        return name;
+      });
       const { reloadPrivateList } = await import('./private');
       await reloadPrivateList();
       return next;
@@ -726,12 +742,16 @@ export async function movePath(from: string, to: string): Promise<string | null>
         update = answer === 'yes';
       }
     }
-    const result = await api().files.move(from, to, update);
-    // Its comments (3.1 wave A) go with it, kept beside the notes under their path (polish 2).
-    await import('./comments').then((m) => m.commentsMoved(from, result.path)).catch(() => undefined);
-    await docs.renamed(from, result.path);
-    noteMoved(from, result.path);
-    setWorkspace((ws) => W.renamed(ws, from, result.path));
+    // Its comments are kept beside the notes under its path, so they go with it.
+    const comments = await import('./comments');
+    const result = await docs.moving(from, async () => {
+      const moved = await api().files.move(from, to, update);
+      await comments.commentsMoved(from, moved.path).catch(() => undefined);
+      await docs.renamed(from, moved.path);
+      noteMoved(from, moved.path);
+      setWorkspace((ws) => W.renamed(ws, from, moved.path));
+      return moved;
+    });
     bookmarksRenamed(from, result.path);
     // A PDF's highlights note goes with it, so its highlights stay its own (views/pdf; 19 Oct 2026, 5.0.0).
     const notePath = /\.pdf$/i.test(from) && /\.pdf$/i.test(result.path) ? sidecarPathFor(from) : null;
@@ -781,7 +801,7 @@ export async function askMove(path: string): Promise<void> {
 
 export async function trashPath(path: string, opts: { quiet?: boolean } = {}): Promise<boolean> {
   if (isPrivatePath(path)) {
-    if (prefs().confirmDelete && !(await confirm(`Delete “${titleOf(path)}”?`, { message: 'It goes to the Bin still encrypted: only your private notes can open it.', ok: 'Delete', danger: true }))) return false;
+    if (prefs().confirmDelete && !(await confirm(`Delete “${titleOf(path)}”?`, { message: 'It goes to Recently deleted still encrypted: only your private notes can open it.', ok: 'Delete', danger: true }))) return false;
     try {
       await api().private.remove(path);
       docs.forget(path);

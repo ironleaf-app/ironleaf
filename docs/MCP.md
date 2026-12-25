@@ -8,13 +8,13 @@ Renamed from NeuralVault (20 Nov 2026): set-ups made before the rename keep work
 (`neuralvault mcp`) stays on the PATH beside `ironleaf`, and `neuralvault://note/<path>` resource links are still read.
 New set-ups use `ironleaf`; the server now calls itself `ironleaf` (`serverInfo.name`).
 
-- **Off until you switch it on**: Settings › Connect an AI.
+- **Off until you switch it on**: Settings › AI, under Other AI apps.
 - **Read only** (the default) serves the tools that look things up. **Read and write** also serves the tools that
   make and change things.
 - **Private notes and Secrets are never reachable**, at either level.
-- Review agent activity in **Settings › Connect an AI › What agents did**. Recent changes show Undo where available.
-  Pack actions that save records appear there too. Deleted notes go to the Bin, and File recovery keeps earlier
-  versions. A refused pack action returns an error so the calling app can show the reason.
+- See what an AI app did in **Settings › AI › What they did**, with Undo where a change can be taken back. Records it
+  saved in a pack are listed there too. A deleted note waits in Recently deleted, and Earlier versions keeps what a
+  note said before. A refused change returns an error, so the calling app can show the reason.
 - Left out on purpose: chat, and deleting a whole folder.
 
 ## Two ways in
@@ -27,7 +27,7 @@ New set-ups use `ironleaf`; the server now calls itself `ironleaf` (`serverInfo.
 `ironleaf mcp` is a small bridge: it passes each message to the Ironleaf running on this PC (starting it when
 it isn't running), so the AI app always sees the library you have open. On Windows the command is `ironleaf` (`neuralvault` also works)
 (set up when Ironleaf is installed); on Linux and macOS it is Ironleaf's own program followed by `mcp`
-(for example `/opt/Ironleaf/Ironleaf.AppImage mcp`). Settings › Connect an AI shows the exact path on your PC
+(for example `/opt/Ironleaf/Ironleaf.AppImage mcp`). Settings › AI shows the exact path on your PC
 in each snippet, ready to copy. It needs a desktop session (it is the Ironleaf program itself).
 
 The local URL answers each POST with plain JSON (no event stream; GET answers 405). The port is 47731 unless you
@@ -35,7 +35,7 @@ choose another, and **Make a new token** replaces the token (every app given the
 
 ## Set-up for each app
 
-Switch on **Connect an AI** first. Replace `<command>` with the path Settings shows, and `<token>` with the token
+Switch on **Let AI apps use your notes** first. Replace `<command>` with the path Settings shows, and `<token>` with the token
 Settings shows. Restart the AI app after pasting.
 
 ### Claude Desktop
@@ -132,7 +132,7 @@ printf '%s\n' \
 `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/templates/list`, `resources/read`
 (each note is a resource, `ironleaf://note/<path>`; Private notes are never among them), `prompts/list` and `prompts/get`
 (each skill is a prompt: `/word-documents`, `/meeting-minutes` and so on). Every tool has a name, a title, a description and a JSON input schema; a tool that fails answers with
-`isError: true` and plain words. While Connect an AI is off the read tools still list (so set-up reads right) and
+`isError: true` and plain words. While that is off the read tools still list (so set-up reads right) and
 every call is refused with where to switch it on. More than 10 changes in one call are refused: split them.
 
 ## Tool reference
@@ -151,7 +151,7 @@ The live `tools/list` response reflects your access level and enabled packs. A p
 | `note_create` | Read and write | Make a new note. |
 | `note_append` | Read and write | Add text to the end of a note, or under one of its headings (made at the end when it isn’t there). |
 | `note_replace` | Read and write | Replace one exact piece of a note’s text (find must appear exactly once). |
-| `note_delete` | Read and write | Delete a note (to the Bin; File recovery keeps a copy). |
+| `note_delete` | Read and write | Delete a note (to the Bin; Earlier versions keeps a copy). |
 | `note_write` | Read and write | Replace the whole text of a note (made when it isn’t there). |
 | `note_move` | Read and write | Move or rename a note, a file or a folder in the library. |
 | `folder_create` | Read and write | Make a folder in the library (and the folders above it as needed). |
@@ -262,7 +262,7 @@ The live `tools/list` response reflects your access level and enabled packs. A p
 | --- | --- | --- |
 | `reviews_list` | Read only | The weekly reviews written, newest first (read one with note_read), and when the last one was done. |
 | `tidy_list` | Read only | The weekly tidy’s waiting lines. |
-| `note_versions` | Read only | The earlier versions File recovery keeps of a note, newest first. |
+| `note_versions` | Read only | The earlier versions kept of a note, newest first. |
 | `note_version_read` | Read only | The text of one earlier version of a note (its id from note_versions). |
 | `tidy_apply` | Read and write | Apply one waiting line of the weekly tidy (its id from tidy_list). |
 | `review_draft` | Read and write | Draft this week’s review across every project, as the Weekly review page does. |
@@ -286,7 +286,7 @@ instructions only when a job needs them.
 ### Records and packs
 
 Enabled packs can add read and write tools. Check `tools/list` for the tools currently available to your
-client. Inside Ironleaf, **Pack actions** opens the local action form for the pack you are using.
+client.
 
 To correct a payment category, use `finance_spending` with a merchant or description query. Use its date, exact description and amount in `finance_payment_category`, with the account when needed. The write requires access to Money and asks for a more specific match if two payments look the same. The budget and dashboard read the corrected source payment.
 
@@ -300,7 +300,7 @@ To correct a payment category, use `finance_spending` with a merchant or descrip
 | `src/main/mcp-bridge.ts` | `ironleaf mcp`: stdio to the running Ironleaf |
 | `src/main/mcp-http.ts` | The local URL (Streamable HTTP, 127.0.0.1, token) |
 | `src/main/agent-access.ts` (`asLocalMcp`) | Every call: the switch, the level, Private notes, Undo |
-| `src/renderer/src/components/ConnectAiSettings.tsx` | Settings › Connect an AI |
+| `src/renderer/src/desk/sheets/settings/AiApps.tsx` | Settings › AI, Other AI apps |
 | `tests/mcp-server.test.mjs`, `tests/mcp-local.test.mjs` | The checks |
 
 Dashboard pack tools include `quote_decision_board` and `quote_accept` in Suppliers, `weekly_changes` in Weekly, and `publication_production_board` and `publication_piece_assign` in Publications. Read the board for the exact source paths before changing a record. Use `weekly_add_meeting_review` to save reviewed follow-up in this week’s draft with a link to the exact meeting. Access follows the enabled pack and the connection's permissions.

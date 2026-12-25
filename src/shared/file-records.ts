@@ -122,8 +122,6 @@ export function versionPath(fileRel: string, n: number): string {
   return `${dir ? `${dir}/` : ''}${VERSIONS_FOLDER}/${versionFileName(baseOf(rel), n)}`;
 }
 
-export const sidecarPath = (folder: string) => `${cleanRel(folder) ? `${cleanRel(folder)}/` : ''}${SIDECAR}`;
-
 // ── The record beside the files ──────────────────────────────────────────────────────────────────────────────────────
 
 export type SourceHow = 'added' | 'dropped' | 'pasted' | 'agent' | 'url' | 'upload' | 'reference' | 'recording' | 'email' | 'telegram' | 'migrated' | 'version' | 'restored';

@@ -44,4 +44,3 @@ export function sitePublishApi(invoke: <T>(channel: string, ...args: unknown[]) 
   };
 }
 
-export type SitePublishApi = ReturnType<typeof sitePublishApi>;

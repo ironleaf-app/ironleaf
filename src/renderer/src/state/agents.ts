@@ -1,10 +1,8 @@
 // AI agents in the window (src/main/agent-access.ts): the agents and what they did, read from the main side and read
-// again whenever it says something changed. Settings › Agents and a project's page use this one copy.
+// again whenever it says something changed. Settings › AI and a project's page use this one copy.
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { AgentsState } from '../../../shared/agent-access';
-import type { DeliveredFile } from '../../../shared/agent-files';
-import { showError } from './store';
 
 let state: AgentsState | null = null;
 let started = false;
@@ -17,33 +15,6 @@ export async function refreshAgents(): Promise<void> {
     emit();
   } catch {
     // The notes aren't open yet: read again on the next change.
-  }
-}
-
-/** The agents as last read (menus and commands built on a click). */
-export function agentsNow(): AgentsState | null {
-  start();
-  return state;
-}
-
-/** A delivered file opened in its program (Word, Acrobat…). */
-export async function openDelivered(f: DeliveredFile): Promise<void> {
-  try {
-    if (f.place === 'folder' && f.project) await window.nv.projects.openFile(f.project.path, f.path);
-    else await window.nv.files.openDefault(f.path);
-    void window.nv.agents.seenFile(f.id).catch(() => undefined);
-  } catch (err) {
-    showError(err);
-  }
-}
-
-/** A delivered file shown in File Explorer. */
-export async function showDelivered(f: DeliveredFile): Promise<void> {
-  try {
-    if (f.place === 'folder' && f.project) await window.nv.projects.showFile(f.project.path, f.path);
-    else await window.nv.files.reveal(f.path);
-  } catch (err) {
-    showError(err);
   }
 }
 

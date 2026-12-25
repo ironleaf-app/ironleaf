@@ -19,11 +19,6 @@ export interface ChartTheme {
   series: string[];
 }
 
-/** One palette for every pie (as lib/hydrate.ts diagramColours): the accent first, then steady companions. */
-export function chartPalette(accent: string): string[] {
-  return [accent, '#2f6fed', '#0f9e94', '#d9a400', '#8b4ee6', '#e0457f', '#4f5b66', '#22a35a'];
-}
-
 /** A figure as the page reads it: grouped thousands, two decimals at most, never currency-guessed. */
 export const chartFigure = (n: number): string => Math.abs(n) >= 1000 ? n.toLocaleString('en-AU', { maximumFractionDigits: n % 1 === 0 ? 0 : 2 }) : String(Math.round(n * 100) / 100);
 

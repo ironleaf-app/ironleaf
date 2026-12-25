@@ -27,7 +27,7 @@ export interface MeaningBuildOptions {
   list(): string[];
   /** A note's title and content, or null when it isn't there. */
   read(path: string): { title: string; content: string } | null;
-  /** Folders and files left out of search (Settings › Files and links). */
+  /** Folders and files left out of search (Settings › Notes and files). */
   isExcluded(path: string): boolean;
   onStatus?(status: MeaningStatus): void;
   log?(message: string): void;

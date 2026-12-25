@@ -1,8 +1,8 @@
 // node --test tests/inbox-reminder.test.mjs — the filing prompt's "reminder" made real (Nov 2026
 // review: src/shared/inbox-file.ts offered it, yet no filing path made one, so it came to nothing).
 // Through the existing reminders (src/shared/reminders.ts): a capture with a time files to Reminders.md
-// with its date from the words, by hand or sure straight there with one Undo; what can't be told when
-// stays in the Inbox. Made-up captures only. Each test fails without its fix.
+// with its date from the words, in one tap with one Undo; what can't be told when stays in the Inbox.
+// Made-up captures only. Each test fails without its fix.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,7 +42,7 @@ const saturdayIso = () => {
 };
 
 // A vault on disk (made-up captures only), with the handlers' other doors standing in.
-function rig(inboxText, askJson) {
+function rig(inboxText) {
   const dir = mkdtempSync(path.join(work, 'vault-'));
   const abs = (rel) => path.join(dir, ...rel.split('/'));
   const files = new Map();
@@ -86,7 +86,6 @@ function rig(inboxText, askJson) {
     editProject: async () => {
       throw new Error('no projects in this test');
     },
-    ...(askJson ? { askJson } : {}),
   });
   return { handlers, read: (rel) => files.get(rel) ?? null, put };
 }
@@ -113,38 +112,14 @@ test('what can’t be told when stays in the Inbox, in plain words', async () =>
   assert.equal(read('Reminders.md'), null, 'no reminder made');
 });
 
-test('a sure reminder files straight there, with one Undo for the batch', async () => {
-  const askJson = async () => ({ reply: { items: [{ id: 'x', homes: [{ path: 'reminder', when: whenWords(), why: 'Asks to be told Saturday', sure: true }] }] } });
-  // The update's first open marks (old captures stay); the capture under test arrives after.
-  const { handlers, read, put } = rig('# Inbox\n\n## Captured\n\n- An old shopping list\n', async (system, user) => {
-    const ids = JSON.parse(user).items.map((i) => i.id);
-    const reply = await askJson();
-    reply.reply.items[0].id = ids[0];
-    return reply;
-  });
-  await handlers.get('inbox:auto-file')(); // the first run marks, never files
-  put('Inbox.md', `${read('Inbox.md')}- Ring Priya about the Harbour benchtop on Saturday at 3pm\n`); // the capture arrives after the filer first ran: new, so it files
-  const auto = await handlers.get('inbox:auto-file')();
-  assert.equal(auto.words, 'Filed in Reminders.');
+test('a reminder filed in one tap goes back to the Inbox with one Undo', async () => {
+  const { handlers, read } = rig(INBOX);
+  const { items } = await handlers.get('inbox:list')();
+  const filed = await handlers.get('inbox:file')(items[0].id, { kind: 'reminder', name: 'Reminders', when: whenWords() });
   assert.match(read('Reminders.md') ?? '', /Ring Priya about the Harbour benchtop on Saturday at 3pm ⏰/, 'the date from the words');
-  assert.ok(!(read('Inbox.md') ?? '').includes('Ring Priya'));
-  assert.ok(auto.undo, 'one Undo for the batch');
-  const undone = await handlers.get('inbox:undo-auto')(auto.undo);
+  assert.ok(filed.undo, 'one Undo');
+  const undone = await handlers.get('inbox:undo-auto')(filed.undo);
   assert.match(undone.words, /back in the Inbox/);
   assert.ok((read('Inbox.md') ?? '').includes('Ring Priya'), 'the line comes back');
   assert.ok(!(read('Reminders.md') ?? '').includes('Ring Priya'), 'the reminder goes');
-});
-
-test('a sure reminder with no moment understood stays, and the rest still file', async () => {
-  const both = '- Ring Priya at sometime-ish o’clock\n- Water the HPC plants Saturday at 3pm\n';
-  const { handlers, read, put } = rig('# Inbox\n\n## Captured\n\n- An old shopping list\n', async (system, user) => {
-    const ids = JSON.parse(user).items.map((i) => i.id);
-    return { reply: { items: [{ id: ids[0], homes: [{ path: 'reminder', when: 'sometime-ish', why: 'Might be a reminder', sure: true }] }, { id: ids[1], homes: [{ path: 'reminder', when: whenWords(), why: 'Asks to be told Saturday', sure: true }] }] } };
-  });
-  await handlers.get('inbox:auto-file')(); // the first run marks, never files
-  put('Inbox.md', `${read('Inbox.md')}${both}`); // both captures arrive after the filer first ran
-  const auto = await handlers.get('inbox:auto-file')();
-  assert.equal(auto.words, 'Filed in Reminders.');
-  assert.ok((read('Inbox.md') ?? '').includes('sometime-ish'), 'the unknowable one stays');
-  assert.match(read('Reminders.md') ?? '', /Water the HPC plants Saturday at 3pm ⏰/, 'the knowable one files');
 });

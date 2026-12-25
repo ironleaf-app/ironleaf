@@ -91,12 +91,11 @@ Enforcement hooks (each one line at the existing decision point):
 | Changing or removing a connection | `assertCanChangeConnection` | managed connections cannot be edited or removed |
 | Keys (`providers/index.ts`) | `keysUnderPolicy` | a managed connection's key comes from the environment variable it names (never from policy); personal keys refused when not allowed |
 | Other AI apps over MCP (`agent-access.ts › localMcpSettings`) | `localMcpUnderPolicy` | off when `mcp.allowed` is false; level never above `mcp.maxLevel` |
-| Making an agent key (`agent-access.ts › add`) | `assertCanConnectAgents` | refused when `mcp.allowed` is false |
 | Assistant edits (`app.ts`, suggest.on) | `askBeforeChangesUnderPolicy` | always asks when `forceOn` |
 | Update checker (`update-check.ts › startUpdateCheck`, via `managed.ts › managedUpdates`) | `updatesUnderPolicy` | off (even "Check now"), or read from the organisation's origin and channel (`<origin>/download/<channel>/latest.json`) |
 
-The window shows **"Managed by your organisation"** with what is fixed at the top of Settings › AI, Connect an AI
-and General (`ManagedNotice.tsx`, reading `window.nvManaged`).
+The window shows **"Managed by your organisation"** with what is fixed at the top of the
+sections it touches in Settings (`desk/sheets/settings/Managed.tsx`, reading `window.nvManaged`).
 
 ### Teams, Sync and Audit (`src/main/sync/`, `src/main/teams/`, `src/main/enterprise.ts`)
 

@@ -1,23 +1,16 @@
-// What Finance and Documents and ID's pages do (Wave 5 part a): the forms for a bill, an account, a budget, a payment and
-// a document; a bill marked paid; a file kept with a record; a number moved into Secrets; the module's own options; and a
-// bank's CSV read, reviewed and added (BankImport).
+// What Money's and Documents' pages do: the forms for a bill, an account, a budget, a payment and a document; a bill
+// marked paid; a file kept with a record; a number moved into Secrets; and each pack's own options.
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { createPortal } from 'react-dom';
+import { moduleInfo } from '../../../../shared/life-modules';
 import { ACCOUNT_KINDS, BILL_CATEGORIES, BILL_CYCLES, DOCUMENT_KINDS, SPEND_CATEGORIES } from '../../../../shared/module-records';
-import { splitBillRow } from '../../../../shared/bills-table';
-import { dueWords, moneyWords, spendCategoryKey, type Bill, type ImportPlan } from '../../../../shared/finance';
+import { moneyWords, spendCategoryKey, type Bill } from '../../../../shared/finance';
 import type { IdDocument } from '../../../../shared/id-documents';
 import { documentName } from '../../../../shared/id-documents';
 import type { FinanceView } from '../../../../shared/record-modules-api';
-import { Icon } from '../../components/Icon';
 import { showSecret } from '../../components/SecretLink';
-import { useEscape } from '../../lib/useEscape';
 import { did, numberToSecrets, secretsUnlocked } from '../../state/recordModules';
 import { moduleChanged, openModule } from '../../state/modules';
 import { showError, toast } from '../../state/store';
-import * as A from '../../state/actions';
-import { peek } from '../../state/peek';
 import { openRecordForm, valueFiles, valueNumber, valueWords } from './RecordForm';
 import { askInChat } from '../../state/chat';
 
@@ -28,10 +21,9 @@ const todayIso = () => {
 
 // ── Finance ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A bill opened: a row opens its bill page, a note peeks as it always did. */
-export function openBill(path: string, name: string): void {
-  if (splitBillRow(path)) A.openPath(path, { where: 'current' });
-  else peek({ type: 'note', path }, { title: name, type: 'note' });
+/** A bill's own page, whether it is a line of the Bills list or a note of its own. */
+export function openBill(path: string, _name?: string): void {
+  openModule('finance', `bill:${encodeURIComponent(path)}`);
 }
 
 export function addBill(f: FinanceView | null, prefill: { name?: string; project?: string; supplier?: string } = {}): void {
@@ -54,7 +46,7 @@ export function addBill(f: FinanceView | null, prefill: { name?: string; project
     submit: async (v) => {
       const rel = await window.nv.recmod.addBill({ name: valueWords(v, 'name'), kind: v.kind === 'Subscription' ? 'Subscription' : 'Bill', amount: valueNumber(v, 'amount'), cycle: valueWords(v, 'cycle'), due: valueWords(v, 'due') || null, category: valueWords(v, 'category'), account: valueWords(v, 'account') || undefined, autopay: v.autopay === true, ...(prefill.project ? { project: prefill.project } : {}), ...(prefill.supplier ? { supplier: prefill.supplier } : {}) });
       moduleChanged();
-      toast(`Added ${valueWords(v, 'name')}.`, { label: 'Open', run: () => A.openPath(rel, { where: 'tab' }) });
+      toast(`Added ${valueWords(v, 'name')}.`, { label: 'Open', run: () => openBill(rel) });
     },
   });
 }
@@ -135,9 +127,7 @@ export function addPayment(f: FinanceView | null): void {
   });
 }
 
-export function markPaid(b: Bill): void {
-  void did(window.nv.recmod.markPaid(b.path));
-}
+export const markPaid = (b: Bill): Promise<boolean> => did(window.nv.recmod.markPaid(b.path)).then((said) => said !== null);
 
 /** A bill paid for something other than its amount, or from an account it doesn't name (9.5 fresh
  *  eyes F2, 2 Nov 2026): the payment's own amount and account, carried by the window's Mark paid
@@ -168,6 +158,7 @@ export function billPayMenu(b: Bill, accounts: string[], currency = 'AUD'): impo
  *  chosen statements, bills, scans or bookings are kept in the module's Files folder, ready to be read and linked from
  *  the module's records. */
 export async function addFromFiles(module: string, folder: string, ask: string): Promise<void> {
+  const never = module === moduleInfo('documents')?.name ? ' Never write a document number anywhere or say one back: numbers go in Secrets in the window, by the person.' : '';
   const files = await window.nv.recmod.pickFiles(`Choose the files to read into ${module}`).catch(() => [] as string[]);
   if (!files.length) return;
   let kept: string[] = [];
@@ -179,7 +170,7 @@ export async function addFromFiles(module: string, folder: string, ask: string):
   }
   if (!kept.length) return;
   const named = kept.map((p) => `[[${p}]]`).join(', ');
-  askInChat(`Read ${named} and ${ask} Check what ${module} already has first, so nothing is added twice, and tell me what you added and anything you weren't sure of.`);
+  askInChat(`Read ${named} and ${ask.replace(/\.?$/, '.')}${never} Check what ${module} already has first, so nothing is added twice, and tell me what you added and anything you weren't sure of.`);
 }
 
 /** A file kept with a record (its bill, its document), chosen from the PC. */
@@ -299,201 +290,4 @@ export function documentOptions(remindDays: number): void {
       toast('Options saved.');
     },
   });
-}
-
-// ── A bank's CSV ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-type Review = { name: string; plan: ImportPlan; finance: FinanceView } | null;
-let review: Review = null;
-const reviewListeners = new Set<() => void>();
-const setReview = (r: Review) => {
-  review = r;
-  reviewListeners.forEach((fn) => fn());
-};
-
-/** The person picks their bank's CSV; it is read and shown for them to check before anything is added. */
-export async function importBankCsv(finance: FinanceView | null): Promise<void> {
-  try {
-    const file = await window.nv.recmod.pickCsv();
-    if (!file) return;
-    const plan = await window.nv.recmod.importPlan(file.text);
-    const f = finance ?? (await window.nv.recmod.finance());
-    setReview({ name: file.name, plan, finance: f });
-  } catch (err) {
-    showError(err);
-  }
-}
-
-export function BankImportHost() {
-  const r = useSyncExternalStore(
-    (fn) => {
-      reviewListeners.add(fn);
-      return () => reviewListeners.delete(fn);
-    },
-    () => review,
-  );
-  if (!r) return null;
-  return createPortal(<BankImport key={r.name} r={r} />, document.body);
-}
-
-function BankImport({ r }: { r: NonNullable<Review> }) {
-  const { plan, finance } = r;
-  const cur = finance.currency;
-  const [cats, setCats] = useState<string[]>(() => plan.rows.map((x) => x.category));
-  const [skip, setSkip] = useState<Set<number>>(() => new Set(plan.rows.flatMap((x, i) => (x.duplicate ? [i] : []))));
-  const [prices, setPrices] = useState<Set<string>>(() => new Set(plan.priceChanges.map((p) => p.bill)));
-  const [bills, setBills] = useState<Set<number>>(() => new Set());
-  const [names, setNames] = useState<string[]>(() => plan.newBills.map((b) => b.name));
-  // Which account the file is from: the person says (a bank's export is one account; never guessed).
-  const [account, setAccount] = useState(finance.accounts.length === 1 ? finance.accounts[0].name : '');
-  const [busy, setBusy] = useState(false);
-  const [limit, setLimit] = useState(60);
-  useEscape(() => !busy && setReview(null));
-  useEffect(() => setLimit(60), [r]);
-  const taken = plan.rows.filter((_, i) => !skip.has(i));
-  const total = taken.reduce((s, x) => s + x.amount, 0);
-  const first = plan.rows[0]?.date;
-  const last = plan.rows[plan.rows.length - 1]?.date;
-  const dupes = plan.rows.filter((x) => x.duplicate).length;
-  const billName = useMemo(() => new Map(finance.bills.map((b) => [b.path, b.name])), [finance.bills]);
-  const apply = async () => {
-    setBusy(true);
-    try {
-      const words = await window.nv.recmod.importApply({
-        rows: plan.rows.flatMap((x, i) => (skip.has(i) ? [] : [{ date: x.date, what: x.what, amount: x.amount, category: cats[i] || 'Other' }])),
-        account,
-        paid: plan.paid.filter((p) => plan.rows.some((x, i) => !skip.has(i) && x.bill === p.bill)),
-        prices: plan.priceChanges.filter((p) => prices.has(p.bill)).map((p) => ({ bill: p.bill, to: p.to, date: p.date })),
-        bills: plan.newBills.flatMap((b, i) => (bills.has(i) ? [{ name: names[i] || b.name, amount: b.amount, cycle: b.cycle, due: b.next, category: b.category, account: account || undefined }] : [])),
-      });
-      setReview(null);
-      moduleChanged();
-      toast(words);
-    } catch (err) {
-      showError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="overlay rf-overlay" onMouseDown={() => !busy && setReview(null)}>
-      <div className="dialog rf-dialog bi-dialog" role="dialog" aria-modal="true" aria-labelledby="bi-title" onMouseDown={(e) => e.stopPropagation()}>
-        <header className="rf-head">
-          <span className="rf-mark" aria-hidden="true">
-            <Icon name="upload" size={18} />
-          </span>
-          <div>
-            <h2 id="bi-title">Import {r.name}</h2>
-            {plan.problem ? (
-              <p className="rf-line">{plan.problem}</p>
-            ) : (
-              <p className="rf-line">
-                {plan.rows.length} {plan.rows.length === 1 ? 'payment' : 'payments'}
-                {first && last ? ` from ${dueWords(first, todayIso())} to ${dueWords(last, todayIso())}` : ''}, read from {plan.read}.{plan.remembered ? ' Columns remembered for this bank.' : ' Its columns are remembered for next time.'}{plan.moneyIn ? ` ${plan.moneyIn} money in (pay and the like) left out.` : ''}
-                {dupes ? ` ${dupes} already kept, left out.` : ''}
-              </p>
-            )}
-          </div>
-        </header>
-        {!plan.problem && (
-          <div className="bi-body">
-            <div className="bi-bar">
-              <label className="bi-account">
-                <span>From the account</span>
-                <select value={account} onChange={(e) => setAccount(e.target.value)}>
-                  <option value="">Not said</option>
-                  {finance.accounts.map((a) => (
-                    <option key={a.path} value={a.name}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <span className="bi-total">
-                {taken.length} to add · <strong>{moneyWords(Math.round(total * 100) / 100, cur)}</strong>
-              </span>
-            </div>
-            {(plan.priceChanges.length > 0 || plan.newBills.length > 0 || plan.paid.length > 0) && (
-              <div className="bi-found">
-                {plan.paid.length > 0 && (
-                  <p className="bi-found-line">
-                    <Icon name="check" size={13} /> Pays {plan.paid.length} of your bills: {plan.paid.map((p) => billName.get(p.bill) ?? p.bill).join(', ')}. They’re marked paid.
-                  </p>
-                )}
-                {plan.priceChanges.map((p) => (
-                  <label key={p.bill} className="bi-choice">
-                    <input type="checkbox" checked={prices.has(p.bill)} onChange={(e) => setPrices((s) => { const n = new Set(s); if (e.target.checked) n.add(p.bill); else n.delete(p.bill); return n; })} />
-                    <span>
-                      <strong>{p.name}</strong> went {p.to > p.from ? 'up' : 'down'}: {moneyWords(p.from, cur)} → {moneyWords(p.to, cur)}. Update the bill (its price history keeps both).
-                    </span>
-                  </label>
-                ))}
-                {plan.newBills.map((b, i) => (
-                  <label key={i} className="bi-choice">
-                    <input type="checkbox" checked={bills.has(i)} onChange={(e) => setBills((s) => { const n = new Set(s); if (e.target.checked) n.add(i); else n.delete(i); return n; })} />
-                    <span className="bi-new-bill">
-                      Looks like a bill: <input className="bi-name" value={names[i]} aria-label="Its name" onChange={(e) => setNames((x) => x.map((y, j) => (j === i ? e.target.value : y)))} /> {moneyWords(b.amount, cur)}, {b.why.toLowerCase()}. Add it as a bill.
-                    </span>
-                  </label>
-                ))}
-              </div>
-            )}
-            <div className="bi-table-wrap">
-              <table className="bi-table">
-                <thead>
-                  <tr>
-                    <th className="bi-tick" aria-label="Add" />
-                    <th>Day</th>
-                    <th>What</th>
-                    <th>Category</th>
-                    <th className="bi-amount">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {plan.rows.slice(0, limit).map((x, i) => (
-                    <tr key={i} className={skip.has(i) ? 'is-skipped' : ''}>
-                      <td className="bi-tick">
-                        <input type="checkbox" aria-label={`Add ${x.what}`} checked={!skip.has(i)} onChange={(e) => setSkip((s) => { const n = new Set(s); if (e.target.checked) n.delete(i); else n.add(i); return n; })} />
-                      </td>
-                      <td className="bi-day">{dueWords(x.date, todayIso())}</td>
-                      <td className="bi-what" title={x.what}>
-                        {x.what}
-                        {x.duplicate && <span className="bi-note">already kept</span>}
-                        {x.bill && <span className="bi-note is-bill">{billName.get(x.bill)}</span>}
-                      </td>
-                      <td>
-                        <select className="bi-cat" value={cats[i]} aria-label="Category" onChange={(e) => setCats((c) => c.map((y, j) => (j === i ? e.target.value : y)))}>
-                          {[...new Set([cats[i], ...SPEND_CATEGORIES])].map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="bi-amount">{moneyWords(x.amount, cur)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {plan.rows.length > limit && (
-                <button type="button" className="text-button bi-more" onClick={() => setLimit((n) => n + 200)}>
-                  Show {Math.min(200, plan.rows.length - limit)} more of {plan.rows.length - limit}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-        <div className="dialog-actions rf-actions">
-          <button type="button" className="button" disabled={busy} onClick={() => setReview(null)}>
-            {plan.problem ? 'Close' : 'Cancel'}
-          </button>
-          {!plan.problem && (
-            <button type="button" className="button primary" disabled={busy || (!taken.length && !prices.size && !bills.size)} onClick={() => void apply()}>
-              {busy ? 'Adding…' : `Add ${taken.length} ${taken.length === 1 ? 'payment' : 'payments'}`}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
 }

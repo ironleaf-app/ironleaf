@@ -283,11 +283,3 @@ export async function docxToMarkdown(buf: Buffer, filesDir: string): Promise<Wor
   return { markdown: markdown === '\n' ? '' : markdown, files, skipped };
 }
 
-/** Whether bytes look like a .docx (a zip holding word/document.xml). */
-export function isDocx(buf: Buffer): boolean {
-  try {
-    return zipEntries(buf).some((e) => e.name === 'word/document.xml');
-  } catch {
-    return false;
-  }
-}

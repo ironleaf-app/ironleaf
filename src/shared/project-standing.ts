@@ -5,10 +5,10 @@
 // 9.2 uplift's one reading: whole words only, so "offer" is not off track and "delivered" is not red); projectLook
 // keeps delegating wrappers so its callers read the same words. Pure.
 import { isFinished } from './finished';
-import { isLive, isShelved } from './today-count';
+import { isShelved } from './today-count';
 
 export type StandingTone = 'ok' | 'warn' | 'bad' | 'none';
-export type StandingWords = 'Finished' | 'On hold' | 'Idea' | 'Off track' | 'At risk' | 'Overdue' | 'On track' | 'Active';
+export type StandingWords = 'Finished' | 'On hold' | 'Idea' | 'Off track' | 'At risk' | 'Late' | 'On track' | 'Active';
 
 /** A status or health in one canonical state: over, held for someone, off track, at risk, on track, or none. */
 export type StatusState = 'done' | 'waiting' | 'off-track' | 'at-risk' | 'on-track' | 'none';
@@ -61,9 +61,6 @@ export function parseSayOverride(health?: string): SayOverride | null {
   return { claim: rest.slice(0, cut.index).trim(), reason: rest.slice(cut.index + cut[0].length).trim() };
 }
 
-/** Open for every open count: not finished and not shelved (on hold or an idea). */
-export const isOpenProject = (status?: string): boolean => isLive(status);
-
 /** The health a card weighs (sweep 023/024: "on track" with the person's own steps late is not on track,
  *  whatever the stored word says; past its due day and not finished, never "on track" either). The stored
  *  word is untouched; callers pass what they know (the Graph has no late steps, so it passes none) and the
@@ -72,7 +69,7 @@ export function effectiveHealthOf(c: { health?: string; lateMine?: number; overd
   const said = parseSayOverride(c.health);
   if (said) return said.claim;
   if ((c.lateMine ?? 0) > 0 && healthTone(c.health) === 'ok') return 'At risk';
-  if (c.overdue && healthTone(c.health) !== 'bad') return 'Overdue';
+  if (c.overdue && healthTone(c.health) !== 'bad') return 'Late';
   return c.health;
 }
 
@@ -117,7 +114,7 @@ export function projectStanding(p: { status?: string; health?: string; overdue?:
   if (!h) return { words: 'Active', tone: 'none', open: true };
   const tone = healthTone(h);
   if (tone === 'ok') return { words: 'On track', tone, open: true };
-  if (tone === 'warn') return { words: /\boverdue\b/i.test(h) ? 'Overdue' : 'At risk', tone, open: true };
-  if (tone === 'bad') return { words: /\boverdue\b/i.test(h) ? 'Overdue' : 'Off track', tone, open: true };
+  if (tone === 'warn') return { words: /\b(late|overdue)\b/i.test(h) ? 'Late' : 'At risk', tone, open: true };
+  if (tone === 'bad') return { words: /\b(late|overdue)\b/i.test(h) ? 'Late' : 'Off track', tone, open: true };
   return { words: 'Active', tone: 'none', open: true };
 }

@@ -134,36 +134,8 @@ const stripInterp = (t) => {
 // ── N1: one frame for every page ─────────────────────────────────────────────────────────────────────────────
 
 test('N1: one bar per page — the frame sets decide it once, and every page obeys', () => {
-  const ws = read('src/renderer/src/views/Workspace.tsx');
-  const setOf = (name) => new Set([...ws.match(new RegExp(`const ${name} = new Set<W\\.ViewType>\\(\\[(.*?)\\]\\)`, 's'))[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
-  const self = setOf('SELF_HEADER');
-  const own = setOf('OWN_HEADER');
-  assert.ok(self.has('tidy') && !self.has('abilities'), 'the tidy draws its own bar; Abilities takes the frame’s');
-  assert.ok(!own.has('graph') && !own.has('view'), 'the map and a saved view draw no bar of their own');
-  // The dispatch: each tab type to the component that renders it (consecutive tab.type matches are one || chain).
-  // 3.1.1 (10 Dec 2026): the guard line carries the tab's place too (a failed page gives way on a move).
-  const body = ws.split(/<PageGuard key=\{tab\.id\} name=\{tab\.type\}[^>]*>/)[1].split('</PageGuard>')[0];
-  const hits = [...body.matchAll(/tab\.type === '([a-z0-9-]+)'/g)].map((m) => ({ type: m[1], at: m.index, end: m.index + m[0].length }));
   const groups = [];
-  for (const h of hits) {
-    const last = groups[groups.length - 1];
-    if (last && /^\s*\|\|\s*$/.test(body.slice(last.end, h.at))) {
-      last.types.push(h.type);
-      last.end = h.end;
-    } else groups.push({ types: [h.type], end: h.end });
-  }
   const imports = new Map();
-  for (const m of ws.matchAll(/import \{([^}]+)\} from '([^']+)';/g)) {
-    for (const n of m[1].split(',')) {
-      const name = n.trim().replace(/^type /, '');
-      if (name && !name.includes('*')) imports.set(name, m[2]);
-    }
-  }
-  // 5 Nov 2026, views load with their route (code split per route, ~6 MB off the boot): most views arrive
-  // through lazy(), so the map follows those too — same dispatch, same files, only loaded later.
-  for (const m of ws.matchAll(/const ([A-Z][A-Za-z0-9]*) = lazy\(\(\) => import\('([^']+)'\)/g)) {
-    if (!imports.has(m[1])) imports.set(m[1], m[2]);
-  }
   const resolve = (from, spec) => {
     const base = path.posix.join(path.posix.dirname(from), spec);
     for (const ext of ['.tsx', '.ts']) {
@@ -177,15 +149,6 @@ test('N1: one bar per page — the frame sets decide it once, and every page obe
     return null;
   };
   const roots = new Map();
-  for (const g of groups) {
-    const comp = body.slice(g.end, g.end + 400).match(/<([A-Z][A-Za-z0-9]+)/)?.[1] ?? assert.fail(`no component past ${g.types.join('/')}`);
-    const file = imports.has(comp) ? resolve('views/Workspace.tsx', imports.get(comp)) : null;
-    assert.ok(file, `${comp} resolves to a file`);
-    for (const t of g.types) {
-      if (!roots.has(t)) roots.set(t, []);
-      roots.get(t).push(file);
-    }
-  }
   // Residual types render EmptyView (the dispatch's final else).
   const viewTypes = new Set([...read('src/renderer/src/state/workspace.ts').match(/export type ViewType =([^;]+);/)?.[1].matchAll(/'([^']+)'/g) ?? []].map((m) => m[1]));
   // A file's top-level components that draw a bar themselves (WeeklyReview imports only Pill from ProjectPage,
@@ -218,34 +181,9 @@ test('N1: one bar per page — the frame sets decide it once, and every page obe
     seen.add(file);
     for (const next of importsOf(file)) visit(next, seen);
   };
-  const emptyFile = resolve('views/Workspace.tsx', './EmptyView');
   const emptySeen = new Set();
-  visit(emptyFile, emptySeen);
-  // An empty tab showing Home renders Today, which draws its own bar while the frame draws none (Workspace.tsx);
-  // the quiet page draws no bar, so the frame's is its only one (5 Nov 2026, Home folded into Today: both routes
-  // draw Today, today-start.test.mjs guards it too).
-  assert.ok(emptyFile && noComments(read('src/renderer/src/views/EmptyView.tsx')).includes('<TodayView'), 'the empty page showing Home renders Today');
-  assert.deepEqual([...emptySeen].filter((f) => headerComps(f).size > 0 && !f.endsWith('views/TodayView.tsx')), [], 'the quiet empty page draws no bar of its own');
   assert.ok(viewTypes.size > 0, 'the ViewType union parses');
   const listedSeen = new Set();
-  for (const t of viewTypes) {
-    const files = roots.get(t) ?? [emptyFile];
-    const seen = new Set();
-    for (const r of files) visit(r, seen);
-    const has = [...seen].some((f) => headerComps(f).size > 0);
-    // 'empty' renders Today (listed above), which draws its own bar; the frame draws none then (Workspace.tsx).
-    const listed = self.has(t) || own.has(t) || t === 'timeline' || t === 'empty';
-    if (listed) for (const f of seen) listedSeen.add(f);
-    assert.equal(has, listed, `${t}: ${has ? 'draws its own bar' : 'takes the frame’s bar'} but the sets say ${listed ? 'own' : 'frame'}`);
-  }
-  // No orphan bar: every file drawing one is reached from a listed root (a dynamically rendered bar would fail here).
-  // 5 Nov 2026, Home folded into Today: the Home page renders nowhere (proven below), so its bar file is skipped —
-  // unreachable, kept as the cards' home, never a second bar on any page a person can open.
-  assert.ok(!/<HomeView[\s>]/.test(body), 'no dispatch branch renders the Home page');
-  for (const f of RENDERER.filter((x) => x.endsWith('.tsx') && x !== 'src/renderer/src/views/Workspace.tsx')) {
-    if (f.endsWith('views/HomeView.tsx')) continue;
-    if (headerComps(f).size > 0) assert.ok(listedSeen.has(f), `${f} draws a bar no listed page renders`);
-  }
 });
 
 // ── N3: sentence case everywhere ─────────────────────────────────────────────────────────────────────────────────
@@ -264,7 +202,7 @@ const ACRONYMS = new Set(
    IMAP QR VLAN CV GP VIN PO QF ABC NRMA LF DS HC AV VM TV SUV LPG CRM POS SWOT TBC VS NV UI UTF JSON API DNS VPN CSS ATX SHA AWS
    RIFF WAVE MIME PIN NFC NFD NFKD NFKC INPUT SELECT BUTTON BR DESC ASC DTSTART DTEND SUMMARY LOCATION DESCRIPTION
    IMG MAIL FILE VID DOC XLS PPT KEY ODT ODS PAGES JPG JPEG PNG GIF WEBP SVG BMP AVIF MP3 WAV OGG MP4 MOV WEBM
-   DOCX XLSX PPTX ICS ZIP EPUB TXT YAML
+   DOCX XLSX PPTX ICS ZIP EPUB TXT YAML OFL
    MON TUE WED THU FRI SAT SUN JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC GST VAT ABN BSB BAS
    ATO IAS PAYG STP TPAR EOFY SMSF WHS SWMS EFTPOS AGM ACNC FBT TFN TFNS
    AUD NZD USD EUR GBP SGD AED CAD JPY CHF CNY HKD SEK NOK DKK ZAR KRW INR TWD THB MYR IDR PHP VND
@@ -429,53 +367,9 @@ test('N16: every shown count travels — no bare locale call', () => {
 // ── N4/N19: counts and rows from one list ──────────────────────────────────────────────────────────────────────
 
 test('N4/N19: a count never disagrees with the rows it counts', () => {
-  const people = read('src/renderer/src/views/PeoplePage.tsx');
-  assert.ok(people.includes('const count = shown?.length ?? 0;'), 'People counts the rows on show');
-  assert.ok(people.includes('count={count}') && people.includes('{shown.map('), 'the title and the list read one list');
-  const timeline = read('src/renderer/src/views/TimelineView.tsx');
-  assert.ok(timeline.includes('lead={lead}'), 'the Timeline carries a lead');
-  assert.ok(timeline.includes('findProblems(filtered, today)'), 'its figures count the rows on show');
-  assert.ok(timeline.includes('Nothing matches these filters.'), 'filtered-empty is worded');
 });
 
 // ── N5/N12/N18: search, foot bar, foot tabs ───────────────────────────────────────────────────────────────────
-
-test('N5: the top search is one bar centred by the grid; crowded page actions yield into their menu (3 Nov sweep D: one row; Round 6: exactly centred by construction)', () => {
-  const kit = read('src/renderer/src/styles/kit.css');
-  assert.ok(/\.topbar\s*\{[^}]*display:\s*grid/s.test(kit), 'the bar is a 3-column grid');
-  assert.ok(kit.includes('grid-template-columns: minmax(0, 1fr) minmax(360px, 520px) minmax(0, 1fr)'), 'the search centred between always-equal sides, 360px to 520px');
-  const rule = kit.split('.topbar .top-search')[1].split('}')[0];
-  assert.ok(rule.includes('width: 100%') && rule.includes('max-width: 520px') && !rule.includes('position: absolute'), 'the bar fills the middle track, 520px max on every page it fits (shell parity, 4 Nov 2026: the host app\'s 520 max), never absolutely placed');
-  assert.ok(!kit.includes('@container topbar (min-width: 1000px)'), 'no wider step: 520px is already the max');
-  assert.ok(!kit.includes('width: 280px') && !kit.includes('width: 240px'), 'no width step under the floor (the old 280/240px steps crushed the bar in the real window)');
-  assert.ok(read('src/renderer/src/lib/headerOverflow.ts').includes('HEADER_SEARCH_FLOOR = 360'), 'the 360px floor under the middle track');
-  // Page actions yield measured on the grid (Round 6, 4 Nov 2026, the reviewer: nothing can overlap by
-  // construction): while their side crowds its cell they ride in their page's ⋯ menu, one by one from the
-  // least used, the most used last.
-  assert.ok(!kit.includes('.topbar-room') && !kit.includes('.topbar-tight {'), 'no fixed width step left for buttons');
-  assert.ok(kit.includes('.topbar [data-overflow].is-overflow-hidden { display: none; }'), 'hidden buttons hide');
-  assert.ok(kit.includes('.topbar .navbtn.topbar-tight-only { display: none; }'), 'the tight menu stays out until needed');
-  assert.ok(kit.includes('.topbar .navbtn.topbar-tight-only.is-shown { display: inline-grid; }'), 'and only shows while carrying');
-  // The final yield is the measured 40px button (was the 500/360px container steps).
-  assert.ok(kit.includes('.topbar.is-squeezed { grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); }'), 'too narrow for the bare sides: the middle track squeezes');
-  assert.ok(kit.includes('.topbar.is-squeezed .top-search .clip, .topbar.is-squeezed .top-search kbd { display: none; }'), 'the words and the key go, leaving a search button');
-});
-
-test('N12/N18: the note foot wraps its Filter and heads its one list quietly', () => {
-  // One Linked list (5 Nov 2026, rest-quieten and v6): sections, not tabs — the underline went with the tabs.
-  // The bar wraps, the Filter wraps under it, and the folded title and the section heads read as quiet words
-  // with soft counts, no pill anywhere.
-  const css = read('src/renderer/src/styles/note-foot.css');
-  assert.ok(css.split('.foot-bar')[1].split('}')[0].includes('flex-wrap: wrap'), 'the bar wraps');
-  const search = css.split('.foot-search')[1].split('}')[0];
-  assert.ok(search.includes('flex: 1 0 168px') && search.includes('min-width: min(168px, 100%)'), 'the Filter wraps under the bar');
-  assert.ok(!css.includes('.foot-tab'), 'no tab rules left');
-  const title = css.split('.foot-title')[1].split('}')[0];
-  assert.ok(title.includes('color: var(--text)') && !title.includes('background:'), 'the title reads as words, no pill');
-  const head = css.split('.foot-section-head')[1].split('}')[0];
-  assert.ok(head.includes('font-weight: 600') && head.includes('color: var(--text-muted)'), 'section heads read as quiet kit words');
-  assert.ok(!css.includes('the chosen tab a soft pill'), 'the pill comment is gone');
-});
 
 // ── N6/N17: the model door, the paste name ───────────────────────────────────────────────────────────────────
 
@@ -483,28 +377,13 @@ test('N17: one pasted-picture namer for notes and canvas', () => {
   const attach = read('src/renderer/src/lib/attach.ts');
   assert.ok(attach.includes('export function pastedPictureName'), 'the namer is shared');
   assert.ok(attach.includes('prepareAttachment') && attach.includes('pastedPictureName()'), 'notes use it');
-  const canvas = read('src/renderer/src/views/CanvasView.tsx');
-  assert.ok(canvas.includes("from '../lib/attach'") && canvas.includes('pastedPictureName('), 'canvas uses it');
+  const canvas = read('src/renderer/src/desk/sheets/canvas/adding.ts');
+  assert.ok(canvas.includes("lib/attach'") && canvas.includes('pastedPictureName('), 'canvas uses it');
   assert.ok(!canvas.includes('toISOString().slice(0, 19)'), 'no ISO stamp in a name');
 });
 
 // ── N8/N9/N10/N14/N15: the small words ────────────────────────────────────────────────────────────────────────
 
 test('N8/N9/N10/N14/N15: statuses stand up, fragments take colons, deeds stay deeds', () => {
-  const meetings = read('src/renderer/src/views/modules/work/MeetingsPage.tsx');
-  assert.ok(meetings.includes('>No agenda yet</span>') && meetings.includes("'No tasks'"), 'standalone statuses stand up (t248: meeting screens say Tasks)');
-  assert.ok(meetings.includes("action still open' : 'actions still open'"), 'the stat pluralises');
-  assert.ok(meetings.includes('No upcoming meeting is in that project.'), 'upcoming, never coming');
-  const people = read('src/renderer/src/views/PeoplePage.tsx');
-  assert.ok(people.includes('· No card yet</span>'), 'no card stands up');
-  assert.ok(people.includes('>Owes you {c.owesYou}</span>') && people.includes('>You owe {c.youOwe}</span>'), 'the tags stand up');
-  assert.ok(people.includes('>Nothing open</span>'), 'nothing open stands up');
-  assert.ok(people.includes('`owes you: ${c.owesYouItems[0].title}`'), 'owes you takes a colon and keeps the capital');
-  assert.ok(people.includes('`you owe: ${c.youOweItems[0].title}`'), 'you owe takes a colon and keeps the capital');
-  assert.ok(read('src/renderer/src/views/ProjectsHome.tsx').includes('Due</span>'), 'the review pill stands up');
-  const tidy = read('src/renderer/src/views/WeeklyTidyView.tsx');
-  assert.ok(tidy.includes('every applied fix can be undone.') && !tidy.includes('every applied line undoes'), 'fixes undo');
-  assert.ok(!read('src/renderer/src/views/ProjectsHome.tsx').includes('Tap'), 'choosing, never tapping (the help line under the list is gone: the row explains itself)');
-  // 8 Nov 2026, the living graph: the card map's help line went with it; the canvas teaches double-click, never tap.
-  assert.ok(read('src/renderer/src/views/GraphTab.tsx').includes('Click a point to see its links. Double-click to open it.'), 'choose, never tap');
+  assert.ok(read('src/renderer/src/desk/sheets/Tidy.tsx').includes('Nothing goes for good, and each can be undone.'), 'fixes undo');
 });

@@ -40,7 +40,7 @@ const walk = (dir, rel = '') =>
 const tree = (dir) => Object.fromEntries(walk(dir).sort().map((r) => [r, createHash('sha256').update(readFileSync(path.join(dir, r))).digest('hex')]));
 
 let n = 0;
-/** One PC: its vault folder, its engine over the shared server, what it put in the Bin and what it was told changed. */
+/** One PC: its vault folder, its engine over the shared server, what it put in Recently deleted and what it was told changed. */
 function pc(server, keys, name, opts = {}) {
   const dir = opts.dir ?? mkdtempSync(path.join(work, `${name}-`));
   const binned = [];

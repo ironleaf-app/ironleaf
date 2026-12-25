@@ -1,0 +1,164 @@
+// What a pack's pages are made of, over the kit: the pack's sheet with its parts in a row, a record's own page, how an
+// empty pack starts, the facts of a record, and what links to it.
+
+import { useEffect, useState, type ReactNode } from 'react';
+import { moduleInfo, partOn } from '../../../../shared/life-modules';
+import { moduleById, moduleFolder } from '../../../../shared/module-records';
+import type { LineContext } from '../../../../shared/types';
+import { openMenu, type MenuItem } from '../../components/Menu';
+import { unifiedShareMenuItems } from '../../components/ShareButton';
+import { openModal } from '../../state/modals';
+import * as A from '../../state/actions';
+import { getAreas } from '../../state/areas';
+import { moduleOfTab } from '../../state/module-tabs';
+import { openModule, useModules } from '../../state/modules';
+import { useApp } from '../../state/store';
+import type { TabState } from '../../state/workspace';
+import { Crumbs } from '../../views/ViewHeader';
+import { addFromFiles } from '../../views/modules/recordActions';
+import { openTour } from '../../state/moduleFills';
+import { setBare, setGlance } from '../glance';
+import { usePackNotes } from '../work/notes';
+import { Btn, Part, PickOne, Row, Rows, SheetPage, Tool } from './parts';
+
+export interface PackPart {
+  id: string;
+  label: string;
+  count?: number;
+}
+
+/** A pack's page, or the page of one record in it. `here`: the part it is at. `record`: its name as the title, the
+ *  part it belongs to for the way back, and its note, so it can be shared and shows what links to it. */
+export function PackSheet({ tab, title, lede, acts, tools, menu, parts, here, record, room, children }: { tab: TabState; title?: ReactNode; lede?: ReactNode; acts?: ReactNode; tools?: ReactNode; menu?(): MenuItem[]; parts?: PackPart[]; here?: string; record?: { title: ReactNode; from: string; path?: string }; room?: 'wide' | 'narrow'; children: ReactNode }) {
+  const id = moduleOfTab(tab) ?? '';
+  const info = moduleInfo(id);
+  const pack = moduleById(id);
+  const canEdit = useApp((s) => s.canEdit);
+  const of = parts ?? pack?.sections.map((s) => ({ id: s.id, label: s.label })) ?? [];
+  const name = info?.name ?? pack?.name ?? '';
+  const path = record?.path && /\.md$/i.test(record.path) ? record.path : undefined;
+  // Beside a record: what lies near its note. Beside the pack: what changed in it lately.
+  const few = usePackNotes(id).length < 2;
+  useEffect(() => (setGlance(tab.id, path ? { path } : null), setBare(tab.id, !path && few)), [tab.id, path, few]);
+  const all = (): MenuItem[] => {
+    const own = menu?.() ?? [];
+    return [
+      ...own,
+      ...(own.length ? [{ separator: true } as const] : []),
+      ...(path
+        ? [
+            { label: 'Open its note', icon: 'notes', run: () => A.openPath(path, { where: 'tab' }) } as const,
+            { label: 'Design and PDF', icon: 'pdf', run: () => openModal({ kind: 'design', path }) } as const,
+            { separator: true } as const,
+            { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(path).then((gone) => gone && openModule(id, record!.from)) } as const,
+          ]
+        : [
+            ...(pack ? [{ label: 'Add from a file', icon: 'files', disabled: !canEdit, run: () => void addFromFiles(name, moduleFolder(id, getAreas()?.areas ?? null), `add what they hold to ${name} as its own records (${pack.types.map((t) => t.plural.toLocaleLowerCase('en-AU')).join(', ')})`) } as const] : []),
+            { label: `How ${name} works`, icon: 'help', run: () => openTour(id) } as const,
+            { label: 'What it keeps', icon: 'settings', run: () => A.openSettings('packs', 'current', name) } as const,
+          ]),
+    ];
+  };
+  return (
+    <SheetPage
+      tab={tab}
+      room={room}
+      title={record?.title ?? title ?? name}
+      lede={lede}
+      acts={acts}
+      tools={<>{tools}{path && <Tool icon="share" name="Share" onClick={(e) => openMenu(e.currentTarget, unifiedShareMenuItems(path))} />}</>}
+      menu={all}
+      crumb={record ? <Crumbs trail={[{ key: 'pack', label: name, onClick: () => openModule(id) }, ...(record.from !== 'overview' ? [{ key: record.from, label: of.find((p) => p.id === record.from)?.label ?? record.from, onClick: () => openModule(id, record.from) }] : [])]} /> : undefined}
+    >
+      {!record && of.length > 1 && (
+        <div className="d-bar pk-parts">
+          <PickOne name={`${name} pages`} value={here ?? 'overview'} onChange={(p) => openModule(id, p)} of={of} />
+        </div>
+      )}
+      <div className="pk-body">
+        {children}
+        {path && <Linked path={path} />}
+      </div>
+    </SheetPage>
+  );
+}
+
+/** What links to a record, each a press away. Nothing when nothing does. */
+export function Linked({ path }: { path: string }) {
+  const [links, setLinks] = useState<LineContext[]>([]);
+  useEffect(() => {
+    let live = true;
+    void window.nv.index.backlinks(path).then((b) => live && setLinks(b.filter((x) => x.source !== path)), () => live && setLinks([]));
+    return () => void (live = false);
+  }, [path]);
+  const from = [...new Map(links.map((l) => [l.source, l])).values()];
+  if (!from.length) return null;
+  return (
+    <Part name="Mentioned in" count={from.length}>
+      <Rows name="Mentioned in">
+        {from.map((l) => <Row key={l.source} name={l.sourceTitle} onOpen={(e) => A.openPath(l.source, { where: A.whereOf(e) })} />)}
+      </Rows>
+    </Part>
+  );
+}
+
+/** The facts of a record: what, and its value, one under another. Empty ones are left out unless they can be filled in. */
+export function Facts({ of }: { of: (readonly [string, ReactNode] | null | false | undefined)[] }) {
+  return (
+    <dl className="pk-facts">
+      {of.map((f) => f && f[1] !== '' && f[1] !== null && f[1] !== undefined && (
+        <div key={f[0]}>
+          <dt>{f[0]}</dt>
+          <dd>{f[1]}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export interface PackStarter {
+  title: string;
+  line: string;
+  run(): void;
+}
+
+/** A pack with nothing in it yet: what it is for, the ways to begin, how it fills itself, and what a record looks like. */
+export function PackStart({ id, title, line, starters }: { id: string; title: string; line?: string; starters: PackStarter[] }) {
+  const canEdit = useApp((s) => s.canEdit);
+  return (
+    <div className="pk-start">
+      <h2>{title}</h2>
+      {line && <p className="d-said">{line}</p>}
+      <Rows name="Ways to start">
+        {starters.map((s) => <Row key={s.title} name={s.title} say={s.line} onOpen={canEdit ? s.run : undefined} />)}
+      </Rows>
+      <PackExample id={id} />
+    </div>
+  );
+}
+
+/** How a pack fills itself and what it looks like once it has, by its catalogue entry. */
+function PackExample({ id }: { id: string }) {
+  const info = moduleInfo(id);
+  const on = useModules();
+  if (!info) return null;
+  const parts = (info.parts ?? []).filter((p) => partOn(on, id, p.id));
+  return (
+    <div className="d-spread pk-example">
+      {info.example && (
+        <Part name="What one looks like">
+          <div className="pk-card">
+            <b>{info.example.title}</b>
+            {info.example.lines.map((l) => <p key={l}>{l}</p>)}
+          </div>
+          {info.fills && <p className="d-said">{info.fills}</p>}
+        </Part>
+      )}
+      {parts.length > 1 && (
+        <Part name={`What ${info.name} keeps`} acts={<Btn kind="quiet" onClick={() => A.openSettings('packs', 'current', info.name)}>Choose</Btn>}>
+          <Facts of={parts.map((p) => [p.name, p.words] as const)} />
+        </Part>
+      )}
+    </div>
+  );
+}

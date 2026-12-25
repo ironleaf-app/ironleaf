@@ -1,0 +1,45 @@
+// A note's own words as they are read, not as they are typed: for the lines shown beside a name.
+
+/** A day written in a note, said: "13 Mar 2027". */
+export const dayWords = (iso: string): string => {
+  const d = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+};
+
+/** Links by their words, a table's row by its cells, and none of the marks. */
+export const plainLine = (s: string): string =>
+  (/^\s*\|/.test(s) ? s.split('|').map((c) => c.trim()).filter(Boolean).join(', ') : s)
+    .replace(/!\[\[[^\]|]+\.\w{2,7}(?:[|#][^\]]*)?\]\]/g, '')
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, (_, name: string) => name.replace(/^.*\/(?=[^/])/, ''))
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^[\s>*#+-]*(?:\[[^\]]\]\s+)?/i, '')
+    .replace(/[*_`~=]{1,3}/g, '')
+    .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (iso) => dayWords(iso))
+    .trim();
+
+/** A line of a note with its links left in place: its days said as days, and a dated note called by its name. */
+export const dayLine = (s: string): string =>
+  s
+    .split(/(!?\[\[[^\]\n]+\]\]|!?\[[^\]\n]*\]\([^)\s]+\))/)
+    .map((part, i) => (i % 2 ? part.replace(/^(!?\[\[)((?:[^\]|#]*\/)?\d{4}-\d{2}-\d{2}[ _-]+([^\]|#]+))\]\]$/, '$1$2|$3]]') : part.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => dayWords(iso))))
+    .join('');
+
+/** Facts as the engine joins them, set apart by commas. */
+export const factWords = (s: string): string => s.replace(/\s+[·•]\s+/g, ', ').replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => dayWords(iso));
+
+/** Where something is kept: its folders one inside the other, and any other facts after them. */
+export const placeWords = (s: string): string => factWords(s).replace(/(\S)\/(?=\S)/g, '$1 / ');
+
+/** A piece cut from the middle of a page: a link or a table it was cut through reads as words too. */
+const mended = (s: string): string => {
+  const whole = s.replace(/\[\[(?:[^\]|]*\|)?([^\]|]*)$/, '$1').replace(/^([^\[\]|]*\|)?([^\[\]|]*)\]\]/, '$2');
+  return (whole.match(/\s\|/g) ?? []).length < 2 ? whole : whole.replace(/\s*\|(?:[\s:|-]*\|)?\s*/g, ', ').replace(/^[\s,…]+|[\s,]+$/g, '');
+};
+
+/** The start of a page run together as one line: its own name, headings' marks and bullets left out. */
+export const sayWords = (s: string, name = ''): string => {
+  const words = mended(s).replace(/<\/?(?:b|mark)>/g, '').replace(/(^|\s)#{1,6}\s+/g, '$1').replace(/\s+[-*+]\s+(?:\[[^\]]\]\s+)?(?=\S)/gi, ', ').replace(/([.:;,!?…]),\s/g, '$1 ').replace(/(?:[\s,|:]*-+)+[\s,|:]*…$/, '…').trim();
+  return plainLine(name && words.toLocaleLowerCase('en-AU').startsWith(name.toLocaleLowerCase('en-AU')) ? words.slice(name.length).replace(/^[\s.,:;–-]+/, '') : words);
+};
+
+export const sentence = (s: string): string => s.charAt(0).toLocaleUpperCase('en-AU') + s.slice(1);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Settings › Teams' window API (the preload hands it to the window as `window.nv.teams`). No Node here: only the IPC
+// Settings › Account and plan' window API (the preload hands it to the window as `window.nv.teams`). No Node here: only the IPC
 // calls service.ts answers.
 import type { CompanySignIn, InviteResult, InviteRole, SpaceStyle, TeamsView } from './view';
 import type {

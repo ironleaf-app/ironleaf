@@ -1,6 +1,7 @@
 // Types shared by the main process, the preload bridge and the renderer.
 // Everything here crosses IPC, so it must stay plain, serializable data.
 
+import type { LeftOut } from './ai-jobs';
 import type { Prefs } from './prefs';
 import type { FolderPlace, RemoteProblem } from './project-folder';
 import type { GraphDelta } from './graph-delta';
@@ -185,10 +186,15 @@ export type GraphSnapshot = { generation: number; full: GraphData } | { generati
 // Models come from the former host app's connections (src/main/providers): a choice names the connection and one of its
 // models.
 export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+/** How hard a model thinks, as a person chooses it: its least, its usual, or a high level. */
+export type Think = 'quick' | 'normal' | 'deep';
 
 export interface ModelChoice {
   provider: string;
   model: string;
+  /** How hard it thinks (missing: normal). */
+  think?: Think;
+  /** One of the model's own levels, by name; `think` comes first. */
   reasoning?: ThinkingLevel;
 }
 
@@ -206,20 +212,32 @@ export interface ModelConnectionView {
   editableURL: boolean;
   /** Whether Ironleaf has this connection's key: typed here, not needed (a local server), or missing. */
   key: 'here' | 'missing' | 'not-needed' | 'account';
-  /** True for Ollama and custom connections on this PC or a private network. */
+  /** Its AI runs on this PC or a private network, going by its address, and which of the two (shared/biz-local-ai.ts
+   *  PLACE_WORDS has the words). */
   local?: boolean;
-  /** images: whether the model sees pictures (missing when not known). */
-  models: { id: string; name: string; levels: ThinkingLevel[]; images?: boolean; contextWindow?: number; contextKnown?: boolean }[];
+  place?: 'this-pc' | 'network';
+  /** The model that does its side jobs (titles, summaries, properties). auto: the one Ironleaf uses by itself, when it has a
+   *  small one. set: what the person chose instead: one of its models, or false for the chat's own. */
+  small?: { auto?: string; set?: string | false };
+  /** images: whether the model sees pictures (missing when not known). think: the level each of the three choices stands
+   *  for on this model (missing: it can't be told how hard to think; no `normal`: it decides that for itself). away: it runs on
+   *  Ollama's own servers, though it is asked through an Ollama here, so what is sent to it leaves the network. */
+  models: { id: string; name: string; levels: ThinkingLevel[]; think?: { quick: ThinkingLevel; normal?: ThinkingLevel; deep: ThinkingLevel }; away?: true; images?: boolean; contextWindow?: number; contextKnown?: boolean }[];
 }
 
 export interface ModelsView {
   connections: ModelConnectionView[];
   /** Speech-to-text: the connection and model that write down what was said; null when none is chosen. */
   transcription: { connection: string; model: string } | null;
+  /** The one chosen for speech-to-text is gone, in words: nothing is written down until another is chosen, or null is
+   *  saved for the usual one. */
+  transcriptionGone?: string;
   /** The person's own choice of model for the chat; null uses the first model of the first connection. */
   choice: ModelChoice | null;
-  /** What Ironleaf will use now. */
+  /** What Ironleaf will use now; null when the chosen one is gone, as another is never put in its place. */
   effective: ModelChoice | null;
+  /** The chosen model can't be used, in words: nothing is asked until another is chosen, or null is saved for the usual one. */
+  choiceGone?: string;
 }
 
 /** What Settings › AI sends to add a connection. */
@@ -313,6 +331,9 @@ export interface ChatTurn {
   content: string;
   /** What the person attached to this message (src/shared/chat-attach.ts). */
   attachments?: ChatAttachment[];
+  /** What an answer read and changed, by path: sent back with later questions, so "do the same for the other three"
+   *  needs no second reading. */
+  did?: { read?: string[]; changed?: string[] };
 }
 
 /**
@@ -341,20 +362,13 @@ export interface ChatAttachment {
  *  focused the former host app conversation's transcript (one product step 5 part 4: the panel About
  *  this chat). */
 export interface ChatOptions {
-  scope?: 'all' | 'note' | 'chat';
+  /** Look and answer, change nothing (an answer on the Search page): every action that writes is refused. */
+  answerOnly?: boolean;
+  scope?: 'all' | 'note';
   /** The note open now. */
   note?: string;
   /** Its text as it is now (it may not be saved yet). */
   noteText?: string;
-  /** The the former host app conversation in view while split with a chat focused (its id and title). */
-  chat?: { id: string; title?: string };
-  /** Its transcript as it is now, asked of the former host app behind the native header (set by the main process, never the
-page). */
-  chatText?: string;
-  /** Why the transcript was withheld instead: a private chat, or a locked one (set by the main process). */
-  chatWithheld?: 'private' | 'locked';
-  /** The transcript could not be read at all: gone, or not answering (set by the main process, never the page). */
-  chatMissing?: boolean;
   /** A model for this answer (else Ironleaf's choice, else the former host app's default). */
   model?: ModelChoice | null;
   /** Folders on this PC the person added to the chat (the assistant may read only these and ones they type). */
@@ -362,19 +376,7 @@ page). */
 }
 
 /** One thing the assistant did while answering (shown as it works). */
-export interface PackActionDraft { name: string; args: Record<string, unknown> }
-
-export interface CatalogueReview {
-  id: string;
-  title: string;
-  root: string;
-  fields: { label: string; values: string[] }[];
-}
-
 export interface ChatStep {
-  packAction?: PackActionDraft;
-  packRoot?: string;
-  catalogueReview?: CatalogueReview;
   kind: 'say' | 'search' | 'read' | 'list' | 'write' | 'move' | 'pc' | 'error';
   words: string;
   /** A note it read, made or changed (opened from the step). */
@@ -404,6 +406,8 @@ export interface ChatChanges {
   /** Files made (copies, templates) and changed in projects' folders (shown on their card beside the answer). */
   filesMade?: number;
   filesChanged?: number;
+  /** What it remembered or forgot about the person, a line each: "Remembered: Prefers oat milk in coffee." */
+  remembered?: string[];
 }
 
 export interface ChatStepEvent {
@@ -418,13 +422,42 @@ export interface ChatSource {
   path: string;
   title: string;
   section: string;
+  /** The mark it goes by in the answer ("[^2]"), in the order the answer first uses it. */
+  n?: number;
+  /** The line it came from, from 0, and a few words of it. */
+  line?: number;
+  quote?: string;
+}
+
+/** Something the assistant would like to do, waiting for the person's yes (src/main/ai/keep.ts keeps it). */
+export interface ChatWaiting {
+  id: string;
+  /** What it will do, as a sentence: "Move Old menu to the Bin". */
+  words: string;
+  facts: { label: string; value: string }[];
+  /** The notes it touches, to look at first. */
+  paths: string[];
+  state: 'waiting' | 'done' | 'left';
+  /** What came of it, and what it changed (to undo). */
+  result?: string;
+  changes?: ChatChanges;
 }
 
 export interface ChatResult {
   text: string;
   sources: ChatSource[];
   error?: string;
+  /** Where to put right what went wrong: a web address, or a page of Settings ("settings:models"). */
+  mend?: { label: string; place: string };
+  /** Actions waiting for a yes. */
+  waiting?: ChatWaiting[];
+  /** What was kept from the model, for a line beside the answer. */
+  left?: LeftOut;
+  /** What the answer used, in tokens, and what it cost when the model's price is known. */
+  used?: { in: number; out: number; cached?: number; cost?: number; currency?: string };
   steps?: ChatStep[];
+  /** The notes it read and changed, by path (goes back with the next question, so it knows what it has done). */
+  did?: { read: string[]; changed: string[] };
   changes?: ChatChanges;
   /** Changes to projects for the person to accept (Catch up). */
   proposals?: ChatProposal[];
@@ -475,14 +508,6 @@ export interface ChatJob {
   project?: string;
 }
 
-/** How a handed-over job is going: working, then done (its summary and the files it made), failed or stopped. */
-export interface ChatJobStatus {
-  status: 'working' | 'done' | 'failed' | 'stopped' | 'unknown';
-  summary: string;
-  files: { name: string; path: string }[];
-  why?: string;
-}
-
 /** A project's folder (or what changed in it) as the chat shows it beside an answer: folders and files, each with its kind,
  *  size and when it changed; a file opens in Ironleaf's viewer. */
 export interface ChatFolderCard {
@@ -531,6 +556,8 @@ export interface AiLinkResult {
   suggestions: AiLinkSuggestion[];
   truncated: boolean;
   error?: string;
+  /** What was kept from the model. */
+  left?: LeftOut;
 }
 
 export interface VaultChange {
@@ -545,7 +572,7 @@ export interface VaultChange {
  * `conflict`: the file changed since it was read — the disk keeps the other change, the incoming words are in the
  * named copy beside it (the PC sync's own "(conflict, …)" name, so the Backup and sync page reviews them the same
  * way), and the editor says so. `missing`: the file is gone since it was read — nothing was recreated.
- * `emptied`: non-empty words were replaced with nothing (the earlier words are kept in File recovery first).
+ * `emptied`: non-empty words were replaced with nothing (the earlier words are kept in Earlier versions first).
  */
 /** A back-link the relations seam wrote while a save landed: which note, in which property. */
 export interface SyncedBacklink {
@@ -564,33 +591,6 @@ export interface CheckedWrite {
   missed?: number;
 }
 
-/** Ironleaf's licence, as Settings › Licence shows it (src/main/licence/service.ts). The account block's line 1 reads
- *  accountName and its line 2 reads activated (p11-uniform-account, 4 Nov 2026): the one licence account both apps
- *  read, in the former host app's words. */
-export interface LicenceStatus {
-  enforcing: boolean;
-  canCreate: boolean;
-  reason: 'active' | 'activation-required' | 'access-ended' | 'refresh-required' | 'update-not-covered' | 'server-not-ready';
-  words: string;
-  account: string | null;
-  /** The name on the licence account (the name they gave); null when the licence names none. */
-  accountName: string | null;
-  /** The grant is active (the former host app's own activated: grant status, not the entitlement
-reasons). */
-  activated: boolean;
-  canActivate: boolean;
-}
-
-/** Ironleaf on its own: the account sign-in (src/main/standalone-account.ts), for the sign-in and
- *  not-included screens. Inside the former host app this never leaves the defaults (no sign-in there). */
-export interface StandaloneAccountView {
-  signedIn: boolean;
-  entitled: boolean;
-  name: string | null;
-  email: string | null;
-  accountsPage: string;
-}
-
 /** One vault, one writer (src/main/vault-lock.ts): who writes now, for the lock notice. */
 export interface VaultLockView {
   mode: 'write' | 'read-only';
@@ -598,7 +598,7 @@ export interface VaultLockView {
   otherApp: 'neuralspark' | 'neuralvault' | null;
 }
 
-// Projects (docs/PROJECTS-DESIGN.md): the Projects home's cards, a project's page, its folder's files.
+// Projects (docs/PROJECTS.md): the Projects home's cards, a project's page, its folder's files.
 import type { Project } from './project-file';
 import type { LogNote } from './layouts';
 export interface ProjectCard {
@@ -623,7 +623,7 @@ export interface ProjectCard {
   /** The highest risk's level, for the card's colour. */
   topRisk?: string;
   modified: number;
-  /** Its layout (docs/LAYOUTS.md) and the layout's one line ("47 days to opening", "95% · at risk"). */
+  /** Its layout (docs/PROJECTS.md) and the layout's one line ("47 days to opening", "95% · at risk"). */
   layout?: string;
   line?: { words: string; tone: 'ok' | 'warn' | 'bad' | 'none' };
   /** Claimed but unworked: no next step, date, live status, or health, and an empty owned folder (5 Nov 2026,
@@ -690,7 +690,7 @@ export interface ProjectView {
   activityMore: number;
   /** Notes elsewhere that link to the project without belonging to it: see-also, never counted. */
   linkedFrom: { path: string; title: string }[];
-  /** Its properties as read (a layout's keys among them: docs/LAYOUTS.md). */
+  /** Its properties as read (a layout's keys among them: docs/PROJECTS.md). */
   props: Record<string, unknown>;
   /** Its log notes (type: log naming it, or in its folder), read (src/shared/layouts.ts parseLog). */
   logs: LogNote[];

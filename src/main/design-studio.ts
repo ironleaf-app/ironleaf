@@ -10,17 +10,20 @@
 import { randomBytes } from 'node:crypto';
 import type { BrandKit } from '../shared/assets';
 import type { BrandContent } from '../shared/brand-document';
-import { blocksShown, designReference, referenceDirection, designAsk, designJudgeOnly, designRewrite, readScores, designChange, designPage, designSystem, designTheme, officeTheme, kindInfo, readDesign, DESIGN_EXPORT_BLOCKERS, DESIGN_FORMATS, type DesignFormat, type DesignKind, type DesignKindInfo, type DesignReport, type DesignTheme, type DesignViewOut, type DesignFonts, type DesignLayout } from '../shared/design-doc';
-import { chooseVariant, dropInvented, nextVariant, readFill, renderTemplate, templateAsk, templateChange, templateRepair, templateSystem, trimFill, type TemplateFill } from '../shared/design-templates';
+import type { LeftOut } from '../shared/ai-jobs';
+import { blocksShown, designReference, referenceDirection, designAsk, designWords, designJudgeOnly, designRewrite, readScores, designChange, designPage, designSystem, designTheme, officeTheme, kindInfo, readDesign, DESIGN_EXPORT_BLOCKERS, DESIGN_FORMATS, type DesignFormat, type DesignKind, type DesignKindInfo, type DesignReport, type DesignTheme, type DesignViewOut, type DesignFonts, type DesignLayout } from '../shared/design-doc';
+import { chooseVariant, dropInvented, nextVariant, readFill, renderTemplate, templateAsk, templateChange, templateRepair, templateSystem, templateWords, trimFill, type TemplateFill } from '../shared/design-templates';
 import { designDocx } from './design-export/docx';
 import { designPptx } from './design-export/pptx';
 import { designXlsx, hasSheetContent } from './design-export/xlsx';
+import { fenceTag } from './ai/fence';
+import type { Given, Jobs } from './ai/jobs';
 import type { BrandPrinter } from './brand-print';
-import type { ChatMessageIn, StreamResult } from './providers/types';
+import type { ChatMessageIn } from './providers/types';
 
 export interface DesignStudioDeps {
-  /** One turn on the chat's model, no tools. */
-  ask(system: string, messages: ChatMessageIn[], o: { signal: AbortSignal; maxTokens: number }): Promise<StreamResult>;
+  /** One turn on the chat's model, no tools, through the one door for jobs (src/main/ai/jobs.ts). */
+  turns: Jobs['turns'];
   /** Whether the chat's model sees pictures (then it is shown the printed pages). */
   seesPictures(): boolean;
   /** Score the finished pages on Astryx's five axes (one more turn with the pages shown; trials and tests). */
@@ -32,6 +35,10 @@ export interface DesignStudioDeps {
 }
 
 export interface DesignStart {
+  /** The note, from the top of the vault. */
+  path: string;
+  /** The pictures its words show, by their vault paths ('' for one that isn't in the vault). */
+  pictures?: string[];
   reference?: string;
   layout?: DesignLayout;
   kind: DesignKind;
@@ -51,7 +58,14 @@ interface Design {
   kind: DesignKindInfo;
   theme: DesignTheme;
   system: string;
-  ask: string;
+  /** What the AI is given of the note, and the job written around it. */
+  note: string;
+  ask: (note: string) => string;
+  /** The ending of its fences: one for the whole design, so a service can keep the note from one turn to the next. */
+  tag: string;
+  /** Whether the printed pages may be shown to the AI. */
+  showPages: boolean;
+  left?: LeftOut;
   layout: string;
   report: DesignReport | null;
   shots: Buffer[];
@@ -102,9 +116,25 @@ export class DesignStudio {
     return d;
   }
 
-  private async turn(d: Design, messages: ChatMessageIn[], signal: AbortSignal, maxTokens = MAX_TOKENS): Promise<string> {
-    const result = await this.deps.ask(d.system, messages, { signal: AbortSignal.any([signal, AbortSignal.timeout(TURN_MS)]), maxTokens });
+  /** One turn: the job with the note, then what has been said `since`. What Ironleaf writes about the printed pages quotes
+   *  them, so it is cleaned like the note itself. */
+  private async turn(d: Design, since: (given: Given) => ChatMessageIn[], signal: AbortSignal, maxTokens = MAX_TOKENS): Promise<string> {
+    const result = await this.deps.turns({
+      kind: 'document',
+      sources: [{ path: d.input.path, title: d.input.content.title, words: d.note, needed: true }],
+      system: d.system,
+      messages: (given) => {
+        // The pages show the note's pictures, and any words that were kept from the AI.
+        d.showPages = this.deps.seesPictures() && !given.secrets && (d.input.pictures ?? []).every((p) => given.may(p));
+        return [{ role: 'user', text: d.ask(given.all) }, ...since(given)];
+      },
+      tag: d.tag,
+      signal,
+      timeoutMs: TURN_MS,
+      maxTokens,
+    });
     if (signal.aborted) throw new Error('Stopped.');
+    if (result.left) d.left = result.left;
     if (result.error) throw new Error(result.error);
     if (result.stopReason === 'length' && maxTokens > FILL_TOKENS && !result.text.includes('</section>')) throw new Error('The AI’s design was cut off before it finished. Try a shorter kind (a one-pager), or a model that writes longer answers.');
     return result.text;
@@ -148,7 +178,7 @@ export class DesignStudio {
     const shots = d.shots.slice(0, MAX_AI_SHOTS).map((b, i) => ({ mediaType: 'image/jpeg', data: b.toString('base64'), name: `page-${i + 1}.jpg` }));
     if (!shots.length) return null;
     try {
-      const reply = await this.turn(d, [{ role: 'user', text: d.ask }, { role: 'assistant', text: d.layout }, { role: 'user', text: designJudgeOnly(d.report!, d.kind), images: shots }], signal, 2000);
+      const reply = await this.turn(d, (given) => [{ role: 'assistant', text: given.clean(d.layout) }, { role: 'user', text: given.clean(designJudgeOnly(d.report!, d.kind)), images: shots }], signal, 2000);
       const scores = readScores(reply);
       if (scores) this.deps.log?.(`design ${d.kind.id}: judged ${JSON.stringify(scores)}`);
       return scores;
@@ -167,7 +197,6 @@ export class DesignStudio {
    * `fixes` of them. Contrast and a page a little too full are put right without the AI.
    */
   private async settle(d: Design, fixes: number, step: DesignStep, signal: AbortSignal): Promise<void> {
-    const pictures = this.deps.seesPictures();
     for (let round = 0; ; round++) {
       step(round ? 'Checking the pages again' : 'Printing and checking the pages');
       await this.look(d);
@@ -175,11 +204,11 @@ export class DesignStudio {
       if (signal.aborted || !this.needsFixing(d) || round >= fixes) break;
       const n = d.report?.problems.filter((p) => p.kind !== 'contrast' && p.kind !== 'font').length ?? 0;
       step(`Fixing ${n || 'what is wrong'}${n ? (n === 1 ? ' thing' : ' things') : ''}`);
-      const shown = pictures ? d.shots.slice(0, MAX_AI_SHOTS).map((b, i) => ({ mediaType: 'image/jpeg', data: b.toString('base64'), name: `page-${i + 1}.jpg` })) : [];
+      const shown = d.showPages ? d.shots.slice(0, MAX_AI_SHOTS).map((b, i) => ({ mediaType: 'image/jpeg', data: b.toString('base64'), name: `page-${i + 1}.jpg` })) : [];
       // A fix that fails (cut off, the service busy) keeps the design as it stands: it printed, and it is shown.
       let reply: string;
       try {
-        reply = await this.turn(d, [{ role: 'user', text: d.ask }, { role: 'assistant', text: d.layout }, { role: 'user', text: designRewrite(d.report!, { kind: d.kind, pictures: shown.length > 0, scores: null }), ...(shown.length ? { images: shown } : {}) }], signal);
+        reply = await this.turn(d, (given) => [{ role: 'assistant', text: d.layout }, { role: 'user', text: given.clean(designRewrite(d.report!, { kind: d.kind, pictures: shown.length > 0, scores: null })), ...(shown.length ? { images: shown } : {}) }], signal);
       } catch (err) {
         if (signal.aborted) throw err;
         this.deps.log?.(`design ${d.kind.id}: a fix failed, keeping the design as it stands (${err instanceof Error ? err.message : String(err)})`);
@@ -194,7 +223,7 @@ export class DesignStudio {
     if (d.report?.problems.some((p) => p.kind === 'over')) await this.look(d, true);
     // A score, only when asked for (it costs a look-over turn and changes nothing).
     d.score = undefined;
-    if (this.deps.judge && pictures && !signal.aborted) {
+    if (this.deps.judge && d.showPages && !signal.aborted) {
       step('Scoring the pages');
       d.score = (await this.judge(d, signal)) ?? undefined;
     }
@@ -212,6 +241,7 @@ export class DesignStudio {
       ...(d.score ? { score: d.score } : {}),
       formats: this.formats(d),
       layout: d.mode,
+      ...(d.left ? { left: d.left } : {}),
     };
   }
 
@@ -262,14 +292,14 @@ export class DesignStudio {
   }
 
   /** The AI's words for the template, read and checked; one repair turn when they don't read or break the rules. */
-  private async fillTurn(d: Design, messages: ChatMessageIn[], signal: AbortSignal): Promise<TemplateFill | null> {
-    const text = await this.turn(d, messages, signal, FILL_TOKENS);
+  private async fillTurn(d: Design, since: ChatMessageIn[], signal: AbortSignal): Promise<TemplateFill | null> {
+    const text = await this.turn(d, () => since, signal, FILL_TOKENS);
     let read = readFill(text, d.kind, d.input.content);
     if (!read || read.issues.length) {
       const issues = read ? read.issues : ['The answer was not a JSON object. Reply with JSON only, in the shape given.'];
       this.deps.log?.(`design ${d.kind.id}: the words need a repair (${issues.slice(0, 3).join('; ')})`);
       try {
-        const again = await this.turn(d, [...messages, { role: 'assistant', text: text.slice(0, 20_000) || '.' }, { role: 'user', text: templateRepair(issues) }], signal, FILL_TOKENS);
+        const again = await this.turn(d, (given) => [...since, { role: 'assistant', text: text.slice(0, 20_000) || '.' }, { role: 'user', text: given.clean(templateRepair(issues)) }], signal, FILL_TOKENS);
         const second = readFill(again, d.kind, d.input.content);
         // The repaired words are kept when they read, unless they came back worse than the first.
         if (second && (!read || second.issues.length <= read.issues.length)) read = second;
@@ -331,7 +361,7 @@ export class DesignStudio {
     if (!signal.aborted && DesignStudio.fixable(d.report!, d.kind).empty) await tryVariant('Trying a roomier layout');
     this.deps.log?.(`design ${d.kind.id}: template ${d.variant}, ${d.report?.pages ?? 0} pages, ${d.report?.problems.length ?? 0} problems${d.report?.problems.length ? ` (${d.report.problems.slice(0, 5).map((p) => `${p.page}:${p.kind}`).join(', ')})` : ''}`);
     d.score = undefined;
-    if (this.deps.seesPictures() && !signal.aborted) {
+    if (d.showPages && !signal.aborted) {
       step('Looking the pages over');
       const score = await this.judge(d, signal);
       if (score) d.score = score;
@@ -341,7 +371,7 @@ export class DesignStudio {
         if (!switched) {
           step('Sharpening the words');
           const axes = (['layout', 'hierarchy', 'spacing', 'parts', 'colour'] as const).filter((k) => score[k] < GATE);
-          const fill = await this.fillTurn(d, [{ role: 'user', text: d.ask }, { role: 'assistant', text: JSON.stringify(d.fill) }, { role: 'user', text: templateRepair([`A designer scored the printed pages ${score.mean} of 100 (weakest: ${axes.join(', ') || 'overall'}). Make the headline sharper and shorter, the dek and leads tighter, and choose the strongest figures; keep every fact.`]) }], signal).catch((err) => {
+          const fill = await this.fillTurn(d, [{ role: 'assistant', text: JSON.stringify(d.fill) }, { role: 'user', text: templateRepair([`A designer scored the printed pages ${score.mean} of 100 (weakest: ${axes.join(', ') || 'overall'}). Make the headline sharper and shorter, the dek and leads tighter, and choose the strongest figures; keep every fact.`]) }], signal).catch((err) => {
             if (signal.aborted) throw err;
             return null;
           });
@@ -369,7 +399,8 @@ export class DesignStudio {
   private toCustom(d: Design, reference: ReturnType<typeof designReference>): void {
     d.mode = 'custom';
     d.system = designSystem(d.kind, d.theme, { logo: !!(d.input.logos.primary || d.input.logos.onDark), brandName: d.input.brandName });
-    d.ask = designAsk(d.kind, d.input.content, d.input.brief) + (reference ? `\nArt direction: ${reference.name}. ${referenceDirection(reference.id)} Use the supplied palette and type tokens. Give display type weight ${reference.weight}. Adapt the composition for print.` : '');
+    d.note = designWords(d.input.content);
+    d.ask = (note) => designAsk(d.kind, d.input.content, d.input.brief, note) + (reference ? `\nArt direction: ${reference.name}. ${referenceDirection(reference.id)} Use the supplied palette and type tokens. Give display type weight ${reference.weight}. Adapt the composition for print.` : '');
   }
 
   /** A new design of a note. */
@@ -385,7 +416,10 @@ export class DesignStudio {
       kind,
       theme,
       system: '',
-      ask: '',
+      note: '',
+      ask: (note) => note,
+      tag: fenceTag(),
+      showPages: false,
       layout: '',
       report: null,
       shots: [],
@@ -397,9 +431,10 @@ export class DesignStudio {
     };
     if (mode === 'template') {
       d.system = templateSystem(kind);
-      d.ask = templateAsk(kind, input.content, input.brief, reference ? `${reference.name}: ${reference.line}` : '');
+      d.note = templateWords(input.content);
+      d.ask = (note) => templateAsk(kind, input.brief, note, reference ? `${reference.name}: ${reference.line}` : '');
       step('Writing the words');
-      const fill = await this.fillTurn(d, [{ role: 'user', text: d.ask }], signal);
+      const fill = await this.fillTurn(d, [], signal);
       if (fill) {
         d.fill = fill;
         d.variant = chooseVariant(kind, fill, input.content);
@@ -412,7 +447,7 @@ export class DesignStudio {
       this.toCustom(d, reference);
     } else this.toCustom(d, reference);
     step('Designing the pages');
-    const text = await this.turn(d, [{ role: 'user', text: d.ask }], signal);
+    const text = await this.turn(d, () => [], signal);
     const layout = readDesign(text);
     if (!layout) throw new Error('The AI didn’t answer with a design. Try again, or choose a stronger model in Settings › AI.');
     d.layout = layout;
@@ -429,7 +464,7 @@ export class DesignStudio {
     if (!said) return this.view(d);
     step('Making the change');
     if (d.mode === 'template' && d.fill) {
-      const text = await this.turn(d, [{ role: 'user', text: d.ask }, { role: 'assistant', text: JSON.stringify(d.fill) }, { role: 'user', text: templateChange(said) }], signal, FILL_TOKENS);
+      const text = await this.turn(d, () => [{ role: 'assistant', text: JSON.stringify(d.fill) }, { role: 'user', text: templateChange(said) }], signal, FILL_TOKENS);
       const read = /^\s*LAYOUT\b/i.test(text) ? null : readFill(text, d.kind, d.input.content);
       if (read) {
         d.fill = read.invented.length ? dropInvented(read.fill, d.input.content) : read.fill;
@@ -442,7 +477,7 @@ export class DesignStudio {
       }
       this.toCustom(d, designReference(d.input.reference));
     }
-    const text = await this.turn(d, [{ role: 'user', text: d.ask }, { role: 'assistant', text: d.layout }, { role: 'user', text: designChange(said) }], signal);
+    const text = await this.turn(d, (given) => [{ role: 'assistant', text: given.clean(d.layout) }, { role: 'user', text: designChange(said) }], signal);
     const layout = readDesign(text);
     if (!layout) throw new Error('The AI didn’t answer with a design. Try saying the change another way.');
     d.layout = layout;

@@ -27,7 +27,7 @@ before(async () => {
   writeFileSync(
     entry,
     [
-      `export { recordFactEdit, canEditFact, recordFactText } from ${JSON.stringify(path.join(root, 'src/shared/record-edits.ts'))};`,
+      `export { recordFactEdit, recordFactText } from ${JSON.stringify(path.join(root, 'src/shared/record-edits.ts'))};`,
       `export { parseProject, serializeProject, applyProjectEdit } from ${JSON.stringify(path.join(root, 'src/shared/project-file.ts'))};`,
       `export { buildRecordModel, peekOf, canEditNoteFact, noteFactWrite } from ${JSON.stringify(path.join(root, 'src/shared/records.ts'))};`,
       `export { setTaskBox, taskEditableRest, setTaskRest, setTaskWho, splitTaskRest, parseTaskLine } from ${JSON.stringify(path.join(root, 'src/shared/tasks.ts'))};`,
@@ -214,7 +214,6 @@ test('a person named in a project changes their role there', () => {
   assert.ok(sam, 'the peek reads Sam where the project names him');
   assert.equal(factOf(sam, 'role'), 'music and MC');
   const p = S.parseProject(NOTE, P);
-  assert.equal(S.canEditFact(p, sam, 'role', P), true);
   assert.equal(S.recordFactText(p, sam, 'role', P), 'music and MC');
   const text = written(NOTE, sam, 'role', 'music, MC and raffle', P);
   assert.match(text, /- \*\*Sam Lee\*\* — music, MC and raffle/);
@@ -222,8 +221,6 @@ test('a person named in a project changes their role there', () => {
   const again = modelOf([{ path: P, title: 'Harbourview Fete', content: text, props: { type: 'project' } }]);
   const sam2 = [...again.records.values()].find((r) => r.type === 'person' && r.title === 'Sam Lee');
   assert.equal(factOf(sam2, 'role'), 'music, MC and raffle');
-  // Someone with their own page changes in their note, not the project's list.
-  assert.equal(S.canEditFact(p, { ...sam, page: true }, 'role', P), false);
   // Someone named somewhere else (a meeting) is not written into this project.
   assert.equal(S.recordFactEdit(p, { ...sam, path: MEETING }, 'role', 'x', P), null);
 });
@@ -234,7 +231,6 @@ test('a file the project keeps changes its one line', () => {
   assert.ok(file, 'the peek reads the project file');
   assert.equal(factOf(file, 'what'), 'the poster for the noticeboard');
   const p = S.parseProject(NOTE, P);
-  assert.equal(S.canEditFact(p, file, 'what'), true);
   assert.equal(S.recordFactText(p, file, 'what'), 'the poster for the noticeboard');
   const text = written(NOTE, file, 'what', 'the poster, printed A3');
   assert.match(text, /the poster, printed A3/);

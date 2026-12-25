@@ -32,7 +32,7 @@ const TODAY = '2026-10-31';
 const BAD = /[\\:*?"<>|#^\[\]]/;
 
 test('the ten starters, each opening its main file', () => {
-  assert.deepEqual(S.STARTER_IDS, ['crm', 'habits', 'reading', 'content', 'trip', 'client', 'meetings', 'weekly', 'budget', 'recipes']);
+  assert.deepEqual(S.STARTER_TEMPLATES.map((t) => t.id), ['crm', 'habits', 'reading', 'content', 'trip', 'client', 'meetings', 'weekly', 'budget', 'recipes']);
   const names = Object.fromEntries(S.STARTER_TEMPLATES.map((t) => [t.id, t.name]));
   assert.equal(names.crm, 'CRM');
   assert.equal(names.habits, 'Habit tracker');
@@ -176,17 +176,8 @@ test('budgets add up, meetings sit on days, the folder name is the person’s', 
 test('Home, Projects, Notes and the palette all offer starters', () => {
   const run = read('src/renderer/src/state/starterTemplates.ts');
   assert.ok(run.includes('window.nv.files.create') && run.includes('A.openPath'), 'files are created, then the main one opens');
-  const app = read('src/renderer/src/App.tsx');
-  // 5 Nov 2026 feel-motion: the windows render through ModalLayer (one shared exit); the held modal is `m`.
-  assert.ok(app.includes("m.kind === 'starter-picker'") && app.includes('<StarterPicker'), 'the picker opens as a window');
-  const picker = read('src/renderer/src/components/StarterPicker.tsx');
-  assert.ok(picker.includes('STARTER_TEMPLATES') && picker.includes('startStarter('), 'the picker lists the ten and starts one');
-  const home = read('src/renderer/src/views/TodayView.tsx');
-  assert.ok(home.includes('>Start from a template</button>'), 'Home has its entry (10.0: a page action on the one page)');
-  const projects = read('src/renderer/src/views/ProjectsHome.tsx');
-  assert.ok(projects.includes("label: 'Start from a template…'"), 'Projects has its entry');
-  const notes = read('src/renderer/src/views/NotesPage.tsx');
-  assert.ok(notes.includes("label: 'Start from a template…'"), 'Notes has its entry');
+  const projects = read('src/renderer/src/desk/sheets/projects/List.tsx');
+  assert.ok(projects.includes("label: 'Start from a template'"), 'Projects has its entry');
   const commands = read('src/renderer/src/state/commands.ts');
   assert.ok(commands.includes("{ id: 'starter-template', name: 'Start from a template…'"), 'the palette has its entry');
 });

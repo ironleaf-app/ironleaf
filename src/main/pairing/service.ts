@@ -1,5 +1,5 @@
-// Notes from another app, in the running Ironleaf (V9, 28 Oct 2026; the engine in ./engine.ts): Settings › Files and
-// links › Import… › From another app, and the Paired sources list under it. The person picks the app, then its export
+// Notes from another app, in the running Ironleaf (V9, 28 Oct 2026; the engine in ./engine.ts): Settings › Backup and
+// sync › Import, and the Paired sources list under it. The person picks the app, then its export
 // (Windows' own file or folder window), sees what will come in, and brings it in; a source brought in before shows when
 // and how many notes, and "Bring in again" takes a newer export of it through the same three-way rules. A note changed
 // both here and in the app shows its two versions side by side.

@@ -84,13 +84,14 @@ const MONTH = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|j
  * next week's); "next Friday" is the Friday of next week; "next week" is the Friday of next week and "next month" the
  * end of next month; a date with no year is the next one from today. Null when the
  * words say no date. When there are several, one said with "by"/"due" wins, else the last.
+ * "Today’s" is about the day, not due on it.
  */
 export function parseDue(text: string, today: Date = new Date()): DueDate | null {
   const words = String(text ?? '');
   const base = startOfDay(today);
   const found: Found[] = [];
   const scan = (pattern: string, make: (m: RegExpExecArray) => Date | null, opts: { needLead?: boolean } = {}) => {
-    const re = new RegExp(String.raw`(?<![\p{L}\p{N}])` + LEAD + pattern + String.raw`(?![\p{L}\p{N}])`, 'giu');
+    const re = new RegExp(String.raw`(?<![\p{L}\p{N}])` + LEAD + pattern + String.raw`(?![\p{L}\p{N}]|[\x27’]s?\b)`, 'giu');
     for (let m = re.exec(words); m; m = re.exec(words)) {
       const lead = m[1];
       if (opts.needLead && !lead) continue;
@@ -375,7 +376,7 @@ export interface CapturePlanInput {
   /** Today's note and the Inbox note, in the library. */
   dailyPath: string;
   inboxPath: string;
-  /** Where pasted and dropped files go for a note (Settings › Files and links), worked out for the note they're in. */
+  /** Where pasted and dropped files go for a note (Settings › Notes and files), worked out for the note they're in. */
   attachmentsFor(notePath: string): string;
   now: Date;
   /** The person said the date in the words isn't a due date (the × on it). */
@@ -577,9 +578,6 @@ export interface CaptureContext {
   /** The keys that open it, as people read them ('' when the key isn't held). */
   key: string;
   theme: 'light' | 'dark' | 'system';
-  accent: string;
-  /** The person's palette, so the box wears the same look as the app (8.7 wave 1). */
-  palette: string;
   /** "Saturday 17 October", for "Today’s note". */
   dailyName: string;
   now: number;

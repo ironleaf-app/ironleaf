@@ -7,14 +7,14 @@
 // structure only — the project or person it names, a link it carries, the area of what it names — never from topic words
 // written into Ironleaf.
 //
-// Pure: no files, no Node. The main side (src/main/life.ts) reads and writes; the window draws (views/InboxPage.tsx).
+// Pure: no files, no Node. The main side (src/main/life.ts) reads and writes; the window draws (desk/sheets/Inbox.tsx).
 
 import { STOP_WORDS, matchText, suggestProjects, type CaptureProject } from './capture';
 
 export const INBOX_NOTE = 'Inbox.md';
 export const INBOX_FOLDER = 'Inbox';
 /** Sections of the Inbox note that hold what was dealt with, never items. */
-const DONE_HEADINGS = /^(filed|done|archived?|dealt with)$/i;
+const DONE_HEADINGS = /^(filed|done|deleted|archived?|dealt with)$/i;
 
 export interface InboxItem {
   /** Stable while its words stay the same: "line:<n>:<hash>" for a line of the Inbox note, the path for a note or file. */
@@ -66,6 +66,16 @@ export function folderNoteWords(title: string, body: string): string {
     .map((l) => plainWords(l.replace(/^#{1,6}\s+/, '').trim()))
     .find((l) => l && norm(l) !== norm(title));
   return first ? `${title} — ${first.slice(0, 160)}` : title;
+}
+
+/** The same line for a list: what to call the note, and what its first line adds. A name that is only a few words out
+ *  of that line ("rent", from "Rent review falls in March") gives way to it. */
+export function folderNoteName(words: string): { name: string; more?: string } {
+  const at = words.indexOf(' — ');
+  if (at < 0) return { name: words };
+  const norm = (s: string) => s.toLowerCase().replace(/[-_\s]+/g, ' ').trim();
+  const [title, first] = [words.slice(0, at), words.slice(at + 3)];
+  return norm(first).includes(norm(title)) ? { name: first } : { name: title, more: first };
 }
 
 /** A line's words a person reads: without its stamp, tick box, links' brackets and embeds. */

@@ -134,8 +134,6 @@ test('a real clash still keeps both: the conflict copy, as before', async () => 
 });
 
 test('the window saves what it holds when it loses focus, and the main side honours a turned-back save', () => {
-  const app = readFileSync(path.join(root, 'src/renderer/src/App.tsx'), 'utf8');
-  assert.match(app, /addEventListener\('blur', onLeave\)/);
   const main = readFileSync(path.join(root, 'src/main/app.ts'), 'utf8');
   assert.match(main, /onConflict === 'reject'/);
   assert.match(main, /writeChecked\(rel, content, typeof base === 'string' \? base : null, reject \? 'reject' : 'keep'\)/);

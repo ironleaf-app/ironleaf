@@ -39,7 +39,7 @@ This is **Fernhill Studio**, a small made-up design studio, so you can see Ironl
 Nothing here is real, and nothing you do here touches your own vault.
 
 ## Try these
-- Open **Today** in the side bar: what is late, due and waiting on others, and today's two meetings.
+- Open **Today**, first in the contents on the left: what is late, due and waiting on others, and today's two meetings.
 - Open [[Harbour Café fit-out]]: a project at risk, its next steps, key dates and the people in it.
 - Open [[Priya Shah]]: everything that involves her, gathered on one page.
 - Open the [[${t.iso} Harbour Café site walk|site walk]] meeting: its agenda, notes and the actions it made.

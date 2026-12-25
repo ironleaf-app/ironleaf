@@ -44,7 +44,8 @@ export function isBookmarked(path: string): boolean {
 
 type NewBookmark = { type: 'file'; path: string; title?: string } | { type: 'folder'; path: string; title?: string } | { type: 'heading'; path: string; heading: string; title?: string } | { type: 'search'; query: string; title?: string } | { type: 'group'; title: string; items: Bookmark[] };
 
-export function addBookmark(b: NewBookmark): void {
+/** `group`: in that group rather than at the end of the list. */
+export function addBookmark(b: NewBookmark, group?: string | null): void {
   // Found first (W5-21): the same page, heading or search is never stacked twice.
   const same = (x: Bookmark): boolean =>
     (b.type === 'file' && x.type === 'file' && x.path === b.path) ||
@@ -52,7 +53,8 @@ export function addBookmark(b: NewBookmark): void {
     (b.type === 'heading' && x.type === 'heading' && x.path === b.path && x.heading === b.heading) ||
     (b.type === 'search' && x.type === 'search' && x.query === b.query);
   if (b.type !== 'group' && flat(items).some(same)) return;
-  set([...items, { ...b, id: newId('b') } as Bookmark]);
+  const made = { ...b, id: newId('b') } as Bookmark;
+  set(group ? items.map((g) => (g.id === group && g.type === 'group' ? { ...g, items: [...g.items, made] } : g)) : [...items, made]);
 }
 
 export function toggleBookmark(path: string, type: 'file' | 'folder' = 'file'): boolean {
@@ -118,4 +120,11 @@ export function bookmarksRenamed(from: string, to: string): void {
     });
   const next = walk(items);
   if (changed) set(next);
+}
+
+// They live with the notes, so a change made on another computer is read again here.
+try {
+  window.nv.on.stateChanged((names) => void (names.includes('bookmarks') && loadBookmarks()));
+} catch {
+  // A window without the app behind it (a test page): nothing to hear.
 }

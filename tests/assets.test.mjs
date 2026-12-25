@@ -415,8 +415,6 @@ test('several brand kits: the note takes its project’s kit, else its area’s,
   assert.equal(name({ path: 'Work/Projects/Harbour fit-out/Photo shoot.md' }), 'Tealwork Studio', 'a note in the project’s folder takes the project’s kit');
   assert.equal(name({ path: 'Work/Meetings/Kickoff.md', props: { project: '[[Harbour fit-out]]' } }), 'Tealwork Studio', 'a meeting about the project takes the project’s kit');
   assert.equal(name({ path: 'Notes/Loose.md', props: { area: 'Family' } }), null, 'an area: property wins over the folder');
-  assert.deepEqual(M.usesOfKit(idx, 'redline-co'), { areas: ['work'], projects: [] });
-  assert.deepEqual(M.usesOfKit(idx, 'tealwork-studio'), { areas: ['business'], projects: ['Work/Projects/Harbour fit-out/Harbour fit-out.md'] });
   // A choice naming a kit that is gone is passed over, never fatal: the area’s, then the default.
   const stale = M.parseIndex(JSON.stringify({ ...MULTI_JSON, brandProjects: { 'Work/Projects/Harbour fit-out/Harbour fit-out.md': 'gone-kit' }, brandAreas: { work: 'gone-kit', family: null } }));
   assert.equal(M.kitForNote(stale, { path: 'Work/Projects/Harbour fit-out/Harbour fit-out.md', props: { type: 'project' } }, kitCtx)?.name, 'Redline Co');

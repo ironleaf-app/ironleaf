@@ -25,64 +25,35 @@ before(async () => {
 }, { timeout: 120000 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
-test('Settings shows AgentsSettings for Agents and the plugins list for Plugins', () => {
-  const src = read('src/renderer/src/components/Settings.tsx');
-  assert.ok(src.includes("{ id: 'agents', label: 'Connect an AI'"), 'the rail has Connect an AI');
-  assert.ok(src.includes("{ id: 'plugins', label: 'Plugins'"), 'the rail has Plugins');
-  assert.ok(src.includes("{current === 'agents' && <AgentsSettings />}"), 'Agents shows AgentsSettings');
-  assert.ok(src.includes("{current === 'plugins' && <PluginsGroup />}"), 'Plugins shows the plugins list');
-  assert.equal(S.resolveSection('agents'), 'agents');
-  assert.equal(S.resolveSection('plugins'), 'plugins');
-  assert.equal(S.resolveSection(undefined), 'general');
-  assert.equal(S.SETTINGS_GROUPS.find((g) => g.id === 'agents').label, 'Connect an AI');
+test('other AI apps are a part of AI, and plugins of Packs: old links land on them', () => {
+  for (const [old, section, row] of [['agents', 'models', 'Let AI apps use your notes'], ['plugins', 'packs', 'Plugins']]) {
+    assert.equal(S.resolveSection(old), section);
+    assert.equal(S.SETTINGS_FOLDED[old], row);
+    assert.equal(S.SETTINGS_INDEX.find((e) => e.title === row)?.section, section, `${row} is found by search`);
+  }
 });
 
-test('Connect an AI is its own component, always rendered: the switch, the level, and the set-up', () => {
-  const src = read('src/renderer/src/components/AgentsSettings.tsx');
-  const use = src.split('\n').find((l) => l.includes('<ConnectAiSettings'));
-  assert.ok(use && /^<ConnectAiSettings state=\{state\}\s*\/?>/.test(use.trim()), 'Connect an AI renders with the page, gated on nothing');
-  const local = read('src/renderer/src/components/ConnectAiSettings.tsx');
-  assert.ok(local.includes('export function ConnectAiSettings'), 'its own file');
-  assert.ok(local.includes('<Section title="Connect an AI">'), 'one section');
-  assert.ok(!/NeuralSpark/.test(local), 'nothing of the old host app in it');
-  const firstGate = local.indexOf('{mcp.on &&');
-  assert.ok(firstGate > 0, 'the level and set-up wait until switched on');
-  // 3.2 (10 Dec 2026): the switch row names what it does, not the page title.
-  assert.ok(local.indexOf('<Row title="Let AI apps use your notes"') > 0 && local.indexOf('<Row title="Let AI apps use your notes"') < firstGate, 'the on/off switch shows while off');
-  assert.ok(local.includes('title="What they may do"'), 'what they may do shows once on');
-  assert.ok(local.includes("allows.mcpWrite ? [{ id: 'read', label: 'Read only' }, { id: 'edit', label: 'Read and write' }] : [{ id: 'read', label: 'Read only' }]"), 'Read only / Read and write, and only Read only when policy allows reading only');
-  assert.ok(local.includes('title="Local URL"') && local.includes('Make a new token'), 'the local URL and its token');
-  assert.ok(local.includes('className="ag-setup-body"') && local.includes('MCP_SETUP_APPS.map'), 'the set-up lines, one per app');
-  assert.ok(local.includes('className="notice"') && local.includes('is not set up on this PC yet'), 'or plain words where the command is not set up');
-});
-
-test('the new rows are indexed for search, in the groups that show them', () => {
-  const titles = new Map(S.SETTINGS_INDEX.map((e) => [e.title, e.section]));
-  assert.equal(titles.get('Let AI apps use your notes'), 'agents'); // 3.2 (10 Dec 2026): the row renamed
-  assert.equal(titles.get('What they may do'), 'agents');
-  assert.equal(titles.get('Add your own'), 'plugins');
+test('other AI apps: the switch shows while off; what they may do, the set-up and the token once on', () => {
+  const src = read('src/renderer/src/desk/sheets/settings/AiApps.tsx');
+  const gate = src.indexOf('{mcp.on && (');
+  assert.ok(gate > 0 && src.indexOf('<Setting name="Let AI apps use your notes"') < gate, 'the switch is there while off');
+  assert.ok(src.indexOf('<Setting name="What they may do"') > gate && src.indexOf('MCP_SETUP_APPS.map') > gate, 'the rest waits until it is on');
+  assert.ok(src.includes('...(allows.mcpWrite ? ['), 'changing is offered only where the policy allows it');
+  assert.ok(src.includes('name="Local URL"') && src.includes('Make a new token'), 'the address and its token');
+  assert.ok(src.includes('window.nv.external.state(), mcp?.on') && src.includes('state.localMcpCommand'), 'the command is looked for again when switched on');
+  assert.ok(src.includes('once Ironleaf is installed on this PC'), 'plain words where there is no command yet');
 });
 
 test('Plugins lists each plugin with on/off and Remove, and the example is Word count', () => {
-  const src = read('src/renderer/src/components/Settings.tsx');
-  const group = src.slice(src.indexOf('function PluginsGroup'), src.indexOf('export function SettingsPage'));
-  assert.ok(group.includes('title={p.name}'), 'each plugin is a row under its own name');
-  assert.ok(group.includes('onChange={(on) => void switchPlugin(p, on)}'), 'each row switches on and off');
-  assert.ok(/>\s*Remove\s*</.test(group), 'each row removes');
-  assert.ok(group.includes('Allow ${p.name}'), 'switching on asks first, with what it wants');
-  assert.ok(group.includes('title="Add your own"'), 'the folder row for your own');
-  assert.ok(group.includes('ensurePlugins()'), 'opening Plugins writes the example first');
+  const src = read('src/renderer/src/desk/sheets/settings/Packs.tsx');
+  assert.ok(src.includes('<Setting key={p.id} name={p.name}') && src.includes('onChange={(on) => void flip(p, on)}'), 'each is a row under its own name, with its switch');
+  assert.ok(src.includes('void remove(p)}>Remove<'), 'each row removes');
+  assert.ok(src.includes('`Allow ${p.name}?`'), 'switching on asks first, with what it wants');
+  assert.ok(src.includes('ensurePlugins()'), 'opening it writes the example first');
   const manifest = read('src/main/plugin-example.ts').match(/EXAMPLE_PLUGIN_MANIFEST = `([\s\S]*?)`;/);
   assert.equal(JSON.parse(manifest[1]).name, 'Word count');
   assert.ok(read('src/main/plugins.ts').includes('EXAMPLE_PLUGIN_MANIFEST'), 'a new plugins folder is made with the example in it');
   assert.ok(read('src/main/plugins.ts').includes('async listWithExample'), 'the example arrives when Plugins opens, in any vault');
   assert.ok(read('src/main/app.ts').includes("handle('plugins:ensure'"), 'the window can ask for it');
   assert.ok(read('src/preload/index.ts').includes("ensure: () => invoke<PluginView[]>('plugins:ensure')"), 'the window reaches it');
-});
-
-test('the command is read again when on, and said for a standalone install (no host wording)', () => {
-  const local = read('src/renderer/src/components/ConnectAiSettings.tsx');
-  assert.ok(local.includes('[mcp.on]'), 'where the command is, read again when switched on');
-  assert.ok(local.includes('state.localMcpCommand'), "this app's own program when there is no ironleaf command");
-  assert.ok(local.includes('when Ironleaf is installed'), 'the standalone words kept');
 });

@@ -11,4 +11,3 @@ import { MEMORY_TOOLS } from './memories';
 import { SYSTEM_TOOLS } from './systems';
 
 export const LIFE_RECORD_TOOLS: WorkToolDef[] = [...MEMORY_TOOLS, ...BUSINESS_TOOLS, ...SYSTEM_TOOLS, ...GOAL_TOOLS, ...LIST_TOOLS];
-export const LIFE_RECORD_TOOL_NAMES = LIFE_RECORD_TOOLS.map((t) => t.name);

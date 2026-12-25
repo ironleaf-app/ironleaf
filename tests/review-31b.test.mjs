@@ -29,9 +29,9 @@ before(async () => {
 after(() => rmSync(work, { recursive: true, force: true }));
 
 test('#1 a tag page reads a task’s due day as the PC’s own day, never as midnight in London', () => {
-  const src = read('views/TagPage.tsx');
-  assert.doesNotMatch(src, /Date\.parse\(t\.due\)/, 'a YYYY-MM-DD due day parsed by Date.parse is UTC midnight: a day early west of London');
-  assert.match(src, /dateOf\(t\.due\)/, 'the one local-day reader (shared/hub dateOf)');
+  const src = read('desk/sheets/Tag.tsx');
+  assert.doesNotMatch(src, /Date\.parse/, 'a YYYY-MM-DD due day parsed by Date.parse is UTC midnight: a day early west of London');
+  assert.match(src, /useJobs\(/, 'its tasks are the shared task rows, which read days as the PC’s own');
 });
 
 test('#2 a task’s link is found as a whole word, a tag never inside a web address', () => {
@@ -62,19 +62,6 @@ test('#3 "Open in Meetings" opens every meeting there, typed or not (a Meetings/
   const src = read('components/rowMenus.ts');
   const body = src.slice(src.indexOf('export function meetingMenu'), src.indexOf('export function cardMenu'));
   assert.match(body, /openModule\('meetings', `meeting:\$\{encodeURIComponent\(path\)\}`\)/, 'a meeting with no type: still its page in Meetings');
-});
-
-test('#6 a tag page’s numbers jump within its own pane, never by an id two tag pages share', () => {
-  const src = read('views/TagPage.tsx');
-  assert.doesNotMatch(src, /document\.getElementById/);
-  assert.doesNotMatch(src, /id=\{?[`"]tg-/, 'no fixed ids on the cards');
-  assert.match(src, /pageRef\.current\?\.querySelector/);
-});
-
-test('#7 the reading place watches no scrolling when there is no outline to light', () => {
-  const src = read('views/note/ContextRail.tsx');
-  const hook = src.slice(src.indexOf('function useReadingPlace'), src.indexOf('function Outline'));
-  assert.match(hook, /useEffect\(\(\) => \{\s*(?:\/\/[^\n]*\s*)?if \(!heads\.length\) return;/);
 });
 
 // ── The second (main-process) review: "M#" ──────────────────────────────────────────────────────────────────────────

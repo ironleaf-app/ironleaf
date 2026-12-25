@@ -7,6 +7,7 @@ import { parseDoc, setDocProp } from '../../../shared/doc-file';
 import { prompt } from '../components/Dialogs';
 import { DocFactsLine } from '../components/DocFacts';
 import { Icon } from '../components/Icon';
+import { dayWords } from '../desk/words';
 
 export interface DocHeadProps {
   path: string;
@@ -31,7 +32,7 @@ export function DocHead({ path, text, canEdit, withTitle, railOpen, onChangeText
       value: doc.about,
       placeholder: 'For example: How the family Minecraft server is set up and run.',
       ok: 'Save',
-      message: 'One line, shown under the title, in search and in the side bar.',
+      message: 'One line, shown under the title and in search.',
     });
     if (next === null) return;
     onChangeText(setDocProp(text, 'about', next.replace(/\s+/g, ' ').trim()));
@@ -69,7 +70,7 @@ export function DocHead({ path, text, canEdit, withTitle, railOpen, onChangeText
           {latest && (
             <span className="doc-fact" title="The newest line in Changes">
               <Icon name="history" size={12} />
-              Changed {latest}
+              Changed {dayWords(latest)}
             </span>
           )}
           {!railOpen &&

@@ -5,9 +5,7 @@
 // not a list. Pure: the main side merges its rows through here (Tasks, Today), the window reads the labels,
 // and the converter writes vaults that need no merging.
 
-import { sameWhat } from './meetings';
-import { isPerson } from './today-count';
-import { isNearKey, isSameKey, lineKeyOf, splitLineIdentity, stepKeyOf, type LineKey, type MatchStep, type StepKey } from './one-task';
+import { isNearKey, isSameKey, lineKeyOf, splitLineIdentity, stepKeyOf, type LineKey, type StepKey } from './one-task';
 
 /** Where one task was written: the project file, a meeting note, the inbox, or another note. */
 export type SourceKind = 'project' | 'meeting' | 'inbox' | 'note';
@@ -22,24 +20,6 @@ export interface TaskSource {
 
 /** One home of a task: a project step (its What's next index) or a note line (its line from 0). */
 export type TaskHome = { path: string; index: number } | { path: string; line: number };
-
-/** One task, however many places it was written: the merged row every list shows. */
-export interface UnifiedTask {
-  words: string;
-  owner: string;
-  /** The earliest day any home promises (never hides lateness). */
-  due: string | null;
-  /** Done only when every home is done: open work stays visible through the changeover. */
-  done: boolean;
-  waiting: boolean;
-  project: string | null;
-  projectName: string | null;
-  /** The home a tick writes first (the project's step when there is one, else the first line); the cascade
-   *  (src/main/one-task.ts) writes the rest, so ticking anywhere ticks the one thing. */
-  primary: TaskHome;
-  sources: TaskSource[];
-  homes: TaskHome[];
-}
 
 const bareTitle = (t: string) => String(t ?? '').replace(/^\d{4}-\d{2}-\d{2}\s*/, '').trim() || String(t ?? '').trim();
 
@@ -62,19 +42,6 @@ export function sourceKindOf(path: string, project: string | null, type?: string
   return 'note';
 }
 
-/** Whether a task waits on someone: marked waiting (a bare ⏳ — one with a day is another app's scheduled mark,
- *  src/shared/hub.ts QUIET_MARKS, never waiting), or owned by a known person who is not me. A stranger's name is
- *  a mention, never debt (src/shared/tasks.ts knownPeople: the one owner confidence) — it never waits. */
-export function isWaiting(owner: string, text: string, me: string, known: readonly string[]): boolean {
-  if (/⏳(?!\uFE0F?\s*\d{4}-\d{2}-\d{2})/u.test(String(text ?? ''))) return true;
-  const who = String(owner ?? '').trim().replace(/^\[\[|\]\]$/g, '').split('|').pop()!.trim();
-  if (!who || !me || !known) return false;
-  const mine = String(me ?? '').trim();
-  if (!mine) return false;
-  if (isPerson(who, mine) && isPerson(mine, who)) return false;
-  return known.some((k) => isPerson(who, k) && isPerson(k, who));
-}
-
 /** A row as the merge reads it: a project step or a note line, open or done. */
 export interface MergeRow {
   words: string;
@@ -91,22 +58,6 @@ export interface MergeRow {
   projectName: string | null;
   home: TaskHome;
   source: TaskSource;
-}
-
-/** A project step as a merge row (its What's next index is its home). `due` is the step's day as its reader
- *  reads it (the step's `when` is words, never a day). */
-export function stepRow(step: MatchStep & { when?: string }, index: number, project: string, projectName: string, projectTitle: string, due: string | null = null): MergeRow {
-  return {
-    words: String(step.what ?? ''),
-    text: String(step.what ?? ''),
-    owner: String(step.who ?? '').trim(),
-    due,
-    done: false,
-    project,
-    projectName,
-    home: { path: project, index },
-    source: sourceOf('project', project, projectTitle),
-  };
 }
 
 interface Keyed extends MergeRow {
@@ -161,33 +112,4 @@ export function mergeGroups(rows: readonly MergeRow[], now: Date = new Date()): 
   return out;
 }
 
-/** Open rows merged into one task each; done rows, reminders and rows with no title row as themselves. */
-export function mergeTasks(rows: readonly MergeRow[], me: string, known: readonly string[], now: Date = new Date()): UnifiedTask[] {
-  return mergeGroups(rows, now).map((group) => toTask(group, me, known));
-}
 
-function toTask(group: MergeRow[], me: string, known: readonly string[]): UnifiedTask {
-  // The project's step leads when one is in the group; else the first line written.
-  const first = group.find((g) => 'index' in g.home) ?? group[0];
-  const title = splitLineIdentity(first.words).title || first.words;
-  const dues = group.map((g) => g.due).filter((d): d is string => !!d).sort();
-  const owner = group.map((g) => g.owner).find((o) => o.trim()) ?? '';
-  const text = group.map((g) => g.text).join('\n');
-  const kinds = new Map<string, TaskSource>();
-  for (const g of group) kinds.set(`${g.source.kind}\n${g.source.path}`, g.source);
-  return {
-    words: title.trim() || first.words,
-    owner,
-    due: dues[0] ?? null,
-    done: group.every((g) => g.done),
-    waiting: isWaiting(owner, text, me, known),
-    project: first.project,
-    projectName: first.projectName,
-    primary: first.home,
-    sources: [...kinds.values()],
-    homes: group.map((g) => g.home),
-  };
-}
-
-/** Whether two titles are the same task's words (the merge's reading, for callers that match one row). */
-export const sameTaskWords = (a: string, b: string): boolean => !!a.trim() && sameWhat(a) === sameWhat(b);

@@ -1,210 +1,168 @@
-// Find and replace across the notes (3.1, 9 Dec 2026; src/shared/vault-replace.ts, src/main/app.ts replace:*): the
-// words to find (plain or a pattern, match case, whole words, one folder), every change shown line by line with its own
-// tick, Replace for the ticked ones, and one Undo that puts every changed note back. Opened from Commands (Ctrl+K).
+// Find and replace in every note: each change is shown on its line before it is made, with its own tick, and one Undo
+// puts them all back.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReplaceFile, ReplacePreview, ReplaceQuery } from '../../../shared/vault-replace';
-import { useEscape } from '../lib/useEscape';
-import { openPath } from '../state/actions';
-import { showError, toast, useApp } from '../state/store';
-import { Icon } from './Icon';
+import { startTransition, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { ReplaceFile, ReplaceMatch, ReplacePreview, ReplaceQuery } from '../../../shared/vault-replace';
+import { plural } from '../../../shared/words';
+import { Btn, Field, None, Part, Pick, Tick, Wait } from '../desk/kit/parts';
+import { Ask } from '../desk/sheets/places/Ask';
+import { called } from '../desk/sheets/places/parts';
+import * as A from '../state/actions';
+import { getState, showError, toast } from '../state/store';
+import { pickFolder } from './Pickers';
 
 const key = (path: string, id: number) => `${path}\u0000${id}`;
+const placeOf = (path: string) => path.split('/').slice(0, -1).join(' / ');
+const STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity };
 
-function Line({ text, col, found, replacement }: { text: string; col: number; found: string; replacement: string }) {
-  // The line around the change, trimmed to a readable window so long lines still show the change.
-  const start = Math.max(0, col - 60);
-  const end = Math.min(text.length, col + found.length + 80);
+/** The words being looked for, kept while one of the notes found is open. */
+let kept: ReplaceQuery | null = null;
+
+/** A line with its change in it, and as much either side as shows where it is. */
+function Changed({ m }: { m: ReplaceMatch }) {
+  const before = m.before.slice(0, m.col);
+  const after = m.before.slice(m.col + m.found.length);
   return (
-    <span className="fr-line">
-      {start > 0 && '…'}
-      {text.slice(start, col)}
-      <del className="fr-del">{found}</del>
-      {replacement && <ins className="fr-ins">{replacement}</ins>}
-      {text.slice(col + found.length, end)}
-      {end < text.length && '…'}
+    <span>
+      {before.length > 120 ? before.slice(before.indexOf(' ', before.length - 100) + 1) : before}
+      <del>{m.found}</del>
+      {m.replacement && <ins>{m.replacement}</ins>}
+      {after.length > 180 ? after.slice(0, after.indexOf(' ', 140)) : after}
     </span>
   );
 }
 
-export function FindReplacePanel({ onClose, initial }: { onClose(): void; initial?: string }) {
-  const canEdit = useApp((s) => s.canEdit);
-  const notes = useApp((s) => s.notes);
-  const [q, setQ] = useState<ReplaceQuery>({ find: initial ?? '', replace: '', regex: false, matchCase: false, wholeWord: false, folder: '' });
+export function FindReplacePanel({ onClose }: { onClose(): void }) {
+  const [q, setQ] = useState<ReplaceQuery>(() => kept ?? { find: '', replace: '', regex: false, matchCase: false, wholeWord: false, folder: '' });
   const [preview, setPreview] = useState<ReplacePreview | null>(null);
-  // The query the preview shown was made from: Replace applies exactly that, never words typed since (3.1 review).
+  // The words the changes shown were found with: only those are ever made.
   const [shownQ, setShownQ] = useState<ReplaceQuery>(q);
-  const [off, setOff] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const findRef = useRef<HTMLInputElement>(null);
-  useEscape(() => {
-    if (!busy) onClose();
-  });
-  useEffect(() => findRef.current?.focus(), []);
-  // The preview follows the typing, a moment after it stops.
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => void (kept = null), []);
+  // What is found follows the typing, a moment after it stops.
   useEffect(() => {
-    if (!q.find) {
-      setPreview(null);
-      return;
-    }
+    if (!q.find) return setPreview(null);
     let live = true;
-    setSearching(true);
     const t = setTimeout(() => {
-      window.nv.replace
-        .preview(q)
-        .then((p) => live && (setPreview(p), setShownQ(q), setOff(new Set())))
-        .catch((err) => live && showError(err))
-        .finally(() => live && setSearching(false));
+      window.nv.replace.preview(q).then((p) => live && startTransition(() => {
+        setPreview(p);
+        setShownQ(q);
+        setOff(new Set());
+      }), (err) => live && showError(err));
     }, 220);
     return () => {
       live = false;
       clearTimeout(t);
     };
   }, [q]);
-  const folders = useMemo(() => {
-    const set = new Set<string>();
-    for (const n of notes) {
-      const parts = n.path.split('/').slice(0, -1);
-      for (let i = 1; i <= Math.min(parts.length, 3); i++) set.add(parts.slice(0, i).join('/'));
-    }
-    return [...set].sort().slice(0, 400);
-  }, [notes]);
   const files = preview?.files ?? [];
+  const on = (f: ReplaceFile) => f.matches.filter((m) => !off.has(key(f.path, m.id)));
+  const count = files.reduce((n, f) => n + on(f).length, 0);
   const all = files.reduce((n, f) => n + f.matches.length, 0);
-  const ticked = files.reduce((n, f) => n + f.matches.filter((m) => !off.has(key(f.path, m.id))).length, 0);
-  const tickedNotes = files.filter((f) => f.matches.some((m) => !off.has(key(f.path, m.id)))).length;
-  const set = (patch: Partial<ReplaceQuery>) => setQ((x) => ({ ...x, ...patch }));
-  const flip = (keys: string[], on: boolean) =>
+  const set = (patch: Partial<ReplaceQuery>) => setQ((was) => ({ ...was, ...patch }));
+  const turn = (of: ReplaceFile[], ids: number[] | null, to: boolean) =>
     setOff((was) => {
       const next = new Set(was);
-      for (const k of keys) on ? next.delete(k) : next.add(k);
+      for (const f of of) for (const m of f.matches) if (!ids || ids.includes(m.id)) next[to ? 'delete' : 'add'](key(f.path, m.id));
       return next;
     });
-  const fileOn = (f: ReplaceFile) => f.matches.every((m) => !off.has(key(f.path, m.id)));
-  const apply = () => {
-    const picks = files.map((f) => ({ path: f.path, version: f.version ?? '', ids: f.matches.filter((m) => !off.has(key(f.path, m.id))).map((m) => m.id) })).filter((p) => p.ids.length);
-    if (!picks.length) return;
-    setBusy(true);
-    void window.nv.replace
-      .apply(shownQ, picks)
-      .then((r) => {
-        onClose();
-        const undo = r.undo;
-        toast(r.words, undo ? { label: 'Undo', run: () => void window.nv.replace.undo(undo).then((w) => toast(w), showError) } : undefined, 15000);
-      })
-      .catch((err) => {
-        setBusy(false);
-        showError(err);
-      });
+  const open = (e: React.MouseEvent, path: string) => {
+    kept = q;
+    onClose();
+    A.openPath(path, { where: A.whereOf(e) });
   };
-  return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="dlg fr-dialog" role="dialog" aria-label="Find and replace in all notes">
-        <header className="fr-head">
-          <h2>
-            <Icon name="search" size={16} />
-            Find and replace in all notes
-          </h2>
-          <button className="icon-button" aria-label="Close" title="Close" onClick={onClose} disabled={busy}>
-            <Icon name="close" size={14} />
-          </button>
-        </header>
-        <div className="fr-form">
-          <label className="fr-field">
-            <span>Find</span>
-            <input ref={findRef} className="setting-input" value={q.find} spellCheck={false} placeholder={q.regex ? 'A pattern, e.g. Acme( Ltd)?' : 'Words to find'} onChange={(e) => set({ find: e.target.value })} />
-          </label>
-          <label className="fr-field">
-            <span>Replace with</span>
-            <input className="setting-input" value={q.replace} spellCheck={false} placeholder={q.regex ? 'New words ($1 for a group)' : 'New words (empty removes them)'} onChange={(e) => set({ replace: e.target.value })} />
-          </label>
-          <div className="fr-options" role="group" aria-label="How to match">
-            <label className="fr-chip">
-              <input type="checkbox" checked={q.matchCase} onChange={(e) => set({ matchCase: e.target.checked })} />
-              Match case
-            </label>
-            <label className="fr-chip">
-              <input type="checkbox" checked={q.wholeWord} onChange={(e) => set({ wholeWord: e.target.checked })} />
-              Whole words
-            </label>
-            <label className="fr-chip">
-              <input type="checkbox" checked={q.regex} onChange={(e) => set({ regex: e.target.checked })} />
-              Pattern
-            </label>
-            <label className="fr-folder">
-              <span>In</span>
-              <input className="setting-input" list="fr-folders" value={q.folder} placeholder="All notes" spellCheck={false} onChange={(e) => set({ folder: e.target.value })} />
-              <datalist id="fr-folders">
-                {folders.map((f) => (
-                  <option key={f} value={f} />
-                ))}
-              </datalist>
-            </label>
-          </div>
-        </div>
-        <div className="fr-summary" aria-live="polite">
-          {preview?.error ? (
-            <span className="fr-error">{preview.error}</span>
-          ) : !q.find ? (
-            <span>Type what to find. Every change shows here first, and nothing changes until you choose Replace.</span>
-          ) : searching && !preview ? (
-            <span>Looking…</span>
-          ) : files.length === 0 ? (
-            <span>Not found in any note{q.folder ? ` in ${q.folder}` : ''}.</span>
-          ) : (
+  const replace = async () => {
+    const picks = files.map((f) => ({ path: f.path, version: f.version ?? '', ids: on(f).map((m) => m.id) })).filter((p) => p.ids.length);
+    const { words, undo } = await window.nv.replace.apply(shownQ, picks);
+    onClose();
+    toast(words, undo ? { label: 'Undo', run: () => void window.nv.replace.undo(undo).then(toast, showError) } : undefined, 15_000);
+  };
+  // Enter never replaces from a box: it goes on to what was found, and turns the tick it is on.
+  const onEnter = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
+    e.preventDefault();
+    if (e.target.type === 'checkbox') e.target.click();
+    else list.current?.querySelector('button')?.focus();
+  };
+  const walk = (e: KeyboardEvent<HTMLDivElement>) => {
+    onEnter(e);
+    if (!STEP[e.key]) return;
+    const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button, input')];
+    e.preventDefault();
+    stops[Math.max(0, Math.min(stops.length - 1, stops.indexOf(e.target as HTMLElement) + STEP[e.key]))]?.focus();
+  };
+  const changes = useMemo(
+    () =>
+      files.map((f, i) => (
+        <Part
+          key={f.path}
+          name={
             <>
-              <strong>{all}</strong> {all === 1 ? 'match' : 'matches'} in <strong>{files.length}</strong> {files.length === 1 ? 'note' : 'notes'}
-              {preview && preview.total > all && <span className="fr-more"> · {preview.total - all} more not shown; narrow the search</span>}
-              {!!preview?.skipped && <span className="fr-more"> · private notes are left alone</span>}
-              <span className="fr-space" />
-              <button className="link-button" onClick={() => setOff(new Set())}>
-                Tick all
-              </button>
-              <button className="link-button" onClick={() => setOff(new Set(files.flatMap((f) => f.matches.map((m) => key(f.path, m.id)))))}>
-                Untick all
-              </button>
+              <Tick on={on(f).length === f.matches.length} name={`Every change in ${called(f.title)}`} onChange={(to) => turn([f], null, to)} />
+              <button type="button" title="Open the note" tabIndex={i ? -1 : 0} onClick={(e) => open(e, f.path)}>{called(f.title)}</button>
             </>
-          )}
-        </div>
-        <div className="fr-results" role="list" aria-label="Changes">
-          {files.map((f) => (
-            <section key={f.path} className="fr-file" role="listitem">
-              <header className="fr-file-head">
-                <input type="checkbox" aria-label={`Every change in ${f.title}`} checked={fileOn(f)} onChange={(e) => flip(f.matches.map((m) => key(f.path, m.id)), e.target.checked)} />
-                <button className="fr-file-name" onClick={() => openPath(f.path)} title={`Open ${f.path}`}>
-                  {f.title}
-                </button>
-                <span className="fr-file-path">{f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''}</span>
-                <span className="fr-count">{f.matches.length}</span>
-              </header>
-              <ul className="fr-matches">
-                {f.matches.map((m) => {
-                  const k = key(f.path, m.id);
-                  return (
-                    <li key={m.id} className={`fr-match${off.has(k) ? ' is-off' : ''}`}>
-                      <label>
-                        <input type="checkbox" aria-label={`Change line ${m.line + 1}`} checked={!off.has(k)} onChange={(e) => flip([k], e.target.checked)} />
-                        <span className="fr-ln">{m.line + 1}</span>
-                        <Line text={m.before} col={m.col} found={m.found} replacement={m.replacement} />
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
+          }
+          count={f.matches.length}
+          acts={<span className="d-count">{placeOf(f.path)}</span>}
+        >
+          {f.matches.map((m) => (
+            <label key={m.id}>
+              <input type="checkbox" className="d-tick" tabIndex={-1} checked={!off.has(key(f.path, m.id))} onChange={(e) => turn([f], [m.id], e.target.checked)} />
+              <small title={`Line ${m.line + 1}`}>{m.line + 1}</small>
+              <Changed m={m} />
+            </label>
           ))}
-        </div>
-        <footer className="fr-foot">
-          <span className="fr-foot-words">{ticked > 0 ? `${ticked} ${ticked === 1 ? 'change' : 'changes'} in ${tickedNotes} ${tickedNotes === 1 ? 'note' : 'notes'}. One Undo puts them all back.` : 'Nothing ticked.'}</span>
-          <button className="btn" onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-          <button className="btn primary" onClick={apply} disabled={busy || !canEdit || ticked === 0 || !!preview?.error}>
-            {busy ? 'Replacing…' : ticked > 0 ? `Replace ${ticked}` : 'Replace'}
-          </button>
-        </footer>
+        </Part>
+      )),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as long as the notes are many: only when what is shown changes
+    [preview, off, q],
+  );
+  const where = q.folder.replaceAll('/', ' / ');
+  return (
+    <Ask
+      wide
+      title="Find and replace in all notes"
+      say={!q.find && 'Every change is shown here before it is made.'}
+      ok={count ? `Replace ${count}` : 'Replace'}
+      onGo={count && shownQ === q ? replace : undefined}
+      more={all > 0 && <Btn kind="quiet" onClick={() => turn(files, null, !count)}>{count ? 'Untick all' : 'Tick all'}</Btn>}
+      onClose={onClose}
+    >
+      <div className="d-form" onKeyDown={onEnter}>
+        <Field name="Find" help={q.regex && 'A pattern, as in Acme( Ltd)?'}>
+          <input className="d-box" value={q.find} spellCheck={false} onFocus={(e) => e.target.select()} onChange={(e) => set({ find: e.target.value })} />
+        </Field>
+        <Field name="Replace with" help={q.regex ? '$1 is what the first bracket found' : !!q.find && !q.replace && 'Left empty, the words are taken out'}>
+          <input className="d-box" value={q.replace} spellCheck={false} onChange={(e) => set({ replace: e.target.value })} />
+        </Field>
       </div>
-    </div>
+      <div className="d-bar sl-bar">
+        <label className="sl-tick"><Tick on={q.matchCase} name="Match case" onChange={(matchCase) => set({ matchCase })} />Match case</label>
+        <label className="sl-tick"><Tick on={q.wholeWord} name="Whole words" onChange={(wholeWord) => set({ wholeWord })} />Whole words</label>
+        <label className="sl-tick"><Tick on={q.regex} name="Pattern" onChange={(regex) => set({ regex })} />Pattern</label>
+        <span className="d-gap" />
+        <Pick
+          name="Which notes"
+          menu={() => [
+            { label: 'All notes', checked: !q.folder, run: () => set({ folder: '' }) },
+            { label: 'Choose a folder', icon: 'folder', run: () => void pickFolder(getState().folders).then((folder) => folder !== null && set({ folder })) },
+          ]}
+        >
+          {where || 'All notes'}
+        </Pick>
+      </div>
+      {!q.find ? null : preview?.error ? <p className="sl-wrong" role="alert">{preview.error}</p> : !preview ? <Wait lines={4} name="Looking" /> : !all ? (
+        <None title={`No note${where && ` in ${where}`} says “${shownQ.find}”.`} />
+      ) : (
+        <>
+          <p className="d-said" role="status">
+            {count ? `${plural(count, 'change')} in ${plural(files.filter((f) => on(f).length).length, 'note')}. One Undo puts them all back.` : 'Nothing is ticked, so nothing will change.'}
+            {preview.total > all ? ` ${preview.total - all} more are not shown. Look for something narrower to see them.` : preview.skipped > 0 && ' Private notes are left alone.'}
+          </p>
+          <div ref={list} className="sl-list d-scroll pl-woven rd-changes" onKeyDown={walk}>{changes}</div>
+        </>
+      )}
+    </Ask>
   );
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What Settings › Teams shows (types only, so the window can import them without Node).
+// What Settings › Account and plan shows (types only, so the window can import them without Node).
 
 export type TeamsStatus = 'signed-out' | 'no-teams' | 'no-team' | 'ready';
 export type Role = 'owner' | 'admin' | 'member' | 'viewer';

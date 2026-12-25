@@ -1,9 +1,9 @@
-// How projects look (the Projects home and project pages, docs/PROJECTS-DESIGN.md): health as a tone, dates people read,
+// How projects look (the Projects home and project pages, docs/PROJECTS.md): health as a tone, dates people read,
 // file kinds as small labels, sizes.
 
 import { formatDue, weekdayDate } from '../../../shared/due-words';
 import { isFinished } from '../../../shared/finished';
-import { effectiveHealthOf, healthTone as sharedHealthTone, projectStanding, statusReading as sharedReading } from '../../../shared/project-standing';
+import { effectiveHealthOf, healthTone as sharedHealthTone, statusReading as sharedReading } from '../../../shared/project-standing';
 import type { ProjectCard } from '../../../shared/types';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'none';
@@ -42,20 +42,6 @@ export function healthTone(health?: string): Tone {
  *  weighs lateMine and the due day with it, through the one standing. */
 export function effectiveHealth(c: Pick<ProjectCard, 'health' | 'lateMine'> & Partial<Pick<ProjectCard, 'due' | 'status'>>): string | undefined {
   return effectiveHealthOf({ health: c.health, lateMine: c.lateMine, overdue: dueWords(c.due, c.status)?.tone === 'bad' });
-}
-
-/** Health words for a pill: the project's standing, or Active. Finished projects carry no pill at all (their
- *  rows and cards say Finished instead). A health no list reads shows as written; everything else reads the
- *  one standing's words. Always a quiet neutral chip; Off track and Overdue carry a small coral dot instead
- *  of a solid block (3 Nov 2026 sweep D: the solid coral blocks and coral tiles were very loud; audit f F18
- *  and DECISIONS 3: never amber, red or green chips). */
-export function healthPill(c: Pick<ProjectCard, 'health' | 'lateMine'> & Partial<Pick<ProjectCard, 'due' | 'status'>>): { words: string; tint: string; attention: boolean } {
-  const h = effectiveHealth(c);
-  const s = projectStanding({ status: c.status, health: h });
-  if (!s.open) return { words: s.words, tint: 'slate', attention: false };
-  if (!h) return { words: 'Active', tint: 'slate', attention: false };
-  if (s.words === 'Active') return { words: h.charAt(0).toUpperCase() + h.slice(1), tint: 'slate', attention: false };
-  return { words: s.words, tint: 'slate', attention: s.tone === 'bad' };
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -144,7 +130,7 @@ export function dueWords(due?: string, status?: string): { words: string; tone: 
   const days = Math.round((ms - today) / day);
   const target = new Date(ms);
   if (isFinished(status)) return { words: weekdayDate(target, start), tone: 'none' };
-  const read = formatDue(days, target, start);
+  const read = formatDue(days, target, start, { countdown: false });
   return { words: read.words, tone: read.tone === 'attention' ? 'bad' : 'none' };
 }
 
@@ -167,46 +153,10 @@ export function fileKind(ext: string): FileKind {
   return { label: (e || 'file').slice(0, 4).toUpperCase(), kind: 'file' };
 }
 
-/** A project card's one line without the health its pill already says (polish 29 Oct 2026, item 1): "98% · at risk"
- *  becomes "98%", "at risk · Design and pricing" becomes "Design and pricing"; other lines ("Day 4 alcohol-free",
- *  "71 days to the pop-up") are kept as they are. Null when the line was the health alone. */
-export function cardLineWords(line: { words: string; tone: string } | undefined, health?: string): { words: string; tone: string } | null {
-  if (!line) return null;
-  const h = (health ?? '').trim().toLowerCase();
-  if (!h) return line;
-  const parts = line.words.split(' · ').map((x) => x.trim()).filter(Boolean);
-  const kept = parts.filter((x) => x.toLowerCase() !== h);
-  if (kept.length === parts.length) return line;
-  return kept.length ? { words: kept.join(' · '), tone: 'none' } : null;
-}
-
 export function sizeWords(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1048576) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / 1048576).toFixed(1)} MB`;
-}
-
-/** Two letters for a person ("Wesley Stavely" → "WS"), and a steady colour from their name. */
-export function initials(name: string): string {
-  const parts = name.replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
-}
-
-/** A face's hue, steady per name, from the cool green-to-blue range only (9.5 polished, 1 Nov 2026: cool, never
- *  cream or warm tints): every hue-driven avatar reads this, so no face ever tints warm. */
-export function personHue(name: string): number {
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return 150 + (h % 100);
-}
-
-/** A decorative tile's tint, steady per key, from the cool kit tints only (9.5 polished): avatars, pack tiles,
- *  bookmark tiles and automation tiles share this instead of eight local warm pools. Status tints (ok/warn/bad)
- *  keep their own mapping; this is only for decoration. */
-export function hashTint(key: string): 'blue' | 'green' | 'slate' {
-  let h = 0;
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-  return (['blue', 'green', 'slate'] as const)[h % 3];
 }
 
 /** Words as they read, links shown by their names ("([[2026-10-23 Cross-Team Alignment]])" → "(2026-10-23 Cross-Team Alignment)"). */

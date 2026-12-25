@@ -521,7 +521,7 @@ export function vendorSectionViews(section: string): RecordViewDef[] {
   const v = (kinds: WsRecord['kind'][], layout: RecordViewDef['layout'], title: string, patch: Partial<RecordViewDef> = {}): RecordViewDef => ({ ...defaultRecordView(kinds, layout, title), scope: 'vault', showDone: true, ...patch });
   switch (section) {
     case 'vendors':
-      return [v(['vendor'], 'table', 'Vendors', { fields: ['category', 'contact', 'status', 'quotes', 'open_value', 'orders', 'contracts'], sort: { field: 'title', dir: 'asc' } })];
+      return [v(['vendor'], 'table', 'Suppliers', { fields: ['category', 'contact', 'status', 'quotes', 'open_value', 'orders', 'contracts'], sort: { field: 'title', dir: 'asc' } })];
     case 'quotes':
       return [v(['quote'], 'table', 'Quotes', { fields: ['vendor', 'project', 'amount', 'valid_until', 'status', 'reference'], sort: { field: 'valid_until', dir: 'asc' } }), v(['quote'], 'board', 'By where each stands', { groupBy: 'status', fields: ['vendor', 'amount', 'valid_until'] })];
     case 'orders':

@@ -26,6 +26,7 @@ import { findConflictCopies, keptName, syncView, type ConflictCopy, type OtherPc
 import { vaultFiles } from './vault-home';
 
 export const PCS_DIR = `${ID_DIR}/pcs`;
+
 const BEAT_MS = 10 * 60_000;
 const CACHE_MS = 60_000;
 const PROBE_MS = 90_000;

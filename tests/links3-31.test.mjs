@@ -25,22 +25,6 @@ before(async () => {
 after(() => rmSync(work, { recursive: true, force: true }));
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 
-test('#20 Today: questions and risks open, open beside, copy a link, make a task and resolve, from right-click and ⋯', () => {
-  const today = read('src/renderer/src/views/TodayView.tsx');
-  const q = today.slice(today.indexOf('const questionMenu ='), today.indexOf('const questionRow ='));
-  for (const words of ['Answer it', 'Mark resolved', 'Make a task', 'Open in a new tab', 'Open to the right', 'Copy link']) assert.ok(q.includes(`'${words}'`), `question: ${words}`);
-  const r = today.slice(today.indexOf('const riskMenu ='), today.indexOf('const stepForRisk ='));
-  for (const words of ['Open its risks', 'Open in a new tab', 'Open to the right', 'Copy link', 'Make a task', 'Mark resolved']) assert.ok(r.includes(`'${words}'`), `risk: ${words}`);
-  // The one list serves both ways in.
-  assert.match(today, /onMenu=\{\(e\) => openMenu\(e, questionMenu\(q\)\)\}/);
-  assert.match(today, /RowButton icon="more" title="More" haspopup onClick=\{\(e\) => openMenu\(e\.currentTarget, questionMenu\(q\)\)\}/);
-  assert.match(today, /onMenu=\{\(e\) => openMenu\(e, riskMenu\(x\)\)\}/);
-  assert.match(today, /RowButton icon="more" title="More" haspopup onClick=\{\(e\) => openMenu\(e\.currentTarget, riskMenu\(x\)\)\}/);
-  // Resolving a risk closes it in the project file; a question resolved is answered as needing none.
-  assert.match(r, /kind: 'change', list: 'risks', index: top\.index, item: \{ closed: true \}/);
-  assert.match(today, /'answer-question', q\.path, q\.line, q\.raw, 'Resolved, no answer needed\.'/);
-});
-
 test('#25 canvases a note sits on: file cards and task cards, damaged boards read as none', () => {
   const board = JSON.stringify({
     nodes: [
@@ -57,12 +41,6 @@ test('#25 canvases a note sits on: file cards and task cards, damaged boards rea
   assert.deepEqual(R.cardsFor(refs, 'Projects/Alpha.md'), ['a', 'd']);
   assert.deepEqual(R.canvasFileRefs('{not json'), []);
   assert.deepEqual(R.canvasFileRefs(''), []);
-  // Kept per canvas until its file changes, and wired into the note's context with the canvas opened at the card.
-  const lib = read('src/renderer/src/lib/canvasRefs.ts');
-  assert.match(lib, /kept\.get\(f\.rel\)\?\.mtime !== f\.mtime/);
-  const rail = read('src/renderer/src/views/note/ContextRail.tsx');
-  assert.ok(rail.includes('On canvases') && rail.includes('Edit its template'));
-  assert.match(rail, /\['made_from', 'template'\]/);
   assert.match(read('src/renderer/src/state/actions.ts'), /`card:\$\{options\.card\}`/);
   assert.match(read('src/renderer/src/views/DashboardView.tsx'), /tab\.section\?\.startsWith\('card:'\)/);
 });
@@ -86,11 +64,7 @@ test('#4 canvas task cards: a dragged task becomes a live card bound to its line
   assert.equal(T.findCardTask(tasks, card.neuralvault), tasks[0], 'the same words in the same note, though the line moved');
   assert.equal(T.findCardTask(tasks, { path: 'Notes/Gone.md', line: 1, text: 'x' }), null);
   // Ticked through the one task write; dropped from Tasks, its board and a query block.
-  assert.match(read('src/renderer/src/views/canvas/TaskCard.tsx'), /window\.nv\.tasks\s*\.tick\(t\.path, t\.line, t\.text, !done\)/);
-  const canvas = read('src/renderer/src/views/CanvasView.tsx');
-  assert.match(canvas, /const task = readTaskDrag\(e\.dataTransfer\)/);
-  assert.match(canvas, /b\?\.part === 'task' \? \(\s*<TaskCardFace/);
-  assert.ok(read('src/renderer/src/views/TasksView.tsx').includes('setTaskDrag(e.dataTransfer'));
-  assert.ok(read('src/renderer/src/views/tasks/TaskBoard.tsx').includes('setTaskDrag(e.dataTransfer'));
+  assert.match(read('src/renderer/src/desk/sheets/canvas/faces.tsx'), /window\.nv\.tasks\.tick\(t\.path, t\.line, t\.text, next\)/);
+  assert.match(read('src/renderer/src/desk/sheets/canvas/adding.ts'), /const task = readTaskDrag\(data\)/);
   assert.ok(read('src/renderer/src/lib/queryBlock.ts').includes('taskDraggable(cell'));
 });

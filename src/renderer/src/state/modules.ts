@@ -8,7 +8,6 @@ import { getWorkspace, setWorkspace } from './layout';
 import { getState, savePrefs, showError, toast, usePrefs } from './store';
 import * as W from './workspace';
 import { moduleOfTab, withModuleOpen } from './module-tabs';
-import { closeTours } from './moduleFills';
 import { roomOf, roomPart, type RoomPlace } from '../lib/openRules';
 export { moduleOfTab, moduleTabPath, partOfTab } from './module-tabs';
 
@@ -30,14 +29,13 @@ export function offerPack(id: string, open: () => void): void {
 }
 
 /** A module's page: brought forward when open (at the part asked for), else opened where asked.
- *  Off means fully gone (3 Nov 2026, audit f F2): Meetings opens on the nav's Meetings page, but only
- *  while its pack is on; switched off, it offers to switch on instead of opening nothing, like every other pack. */
+ *  Switched off, a pack offers to switch on instead of opening nothing; Meetings opens either way, on its own page,
+ *  and a meeting or a series there is its note. */
 export function openModule(id: string, part?: string, where: W.Where = 'current'): void {
-  if (!moduleOn(modulesNow(), id)) return offerPack(id, () => openModule(id, part, where));
-  // Moving through a pack puts any open tour away (3.2): it belongs to the page it was asked on, never to
-  // the sub-pages and records reached after. Asking again reopens it (openTour runs after this).
-  closeTours();
+  if (id !== 'meetings' && !moduleOn(modulesNow(), id)) return offerPack(id, () => openModule(id, part, where));
   if (id === 'meetings') {
+    const note = /^(?:meeting|series):(.+)$/.exec(part ?? '')?.[1];
+    if (note) return void import('./actions').then((A) => A.openPath(decodeURIComponent(note), { where }));
     const path = part ? `meetings:#${part}` : 'meetings:';
     const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'meetings');
     if (existing && where === 'current') {

@@ -1,6 +1,6 @@
 // The Vault's local URL for AI apps that take one (20 Nov 2026, standalone, workstream B): MCP's Streamable HTTP on
 // 127.0.0.1 only, each request carrying the person's token (Authorization: Bearer). Off until switched on in
-// Settings › Connect an AI. Every message is answered by the same handler the stdio command uses
+// Settings › AI. Every message is answered by the same handler the stdio command uses
 // (src/main/mcp-local.ts handleMcpLine) with the same backend (AgentAccess.asLocalMcp: the switch, Read only / Can
 // edit, Private notes and Undo). Answers are plain JSON (the transport allows it); there is no server-sent stream, so
 // GET is refused with 405 as the transport says.
@@ -119,7 +119,7 @@ export class McpHttpServer {
     if (origin !== null && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)) return refused(403, 'Refused.');
     const auth = String(req.headers.authorization ?? '');
     const given = /^Bearer\s+(.+)$/i.exec(auth)?.[1]?.trim() ?? '';
-    if (!sameSecret(given, this.tokenValue)) return refused(401, 'The token is missing or wrong: copy it again from Ironleaf (Settings › Connect an AI).', { 'www-authenticate': 'Bearer realm="Ironleaf"' });
+    if (!sameSecret(given, this.tokenValue)) return refused(401, 'The token is missing or wrong: copy it again from Ironleaf (Settings › AI).', { 'www-authenticate': 'Bearer realm="Ironleaf"' });
     if (req.method === 'GET') return refused(405, 'This server answers POST only (no event stream).', { allow: 'POST, DELETE' });
     if (req.method === 'DELETE') return plain(200, '{}');
     if (req.method !== 'POST') return refused(405, 'This server answers POST only.', { allow: 'POST, DELETE' });

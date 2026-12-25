@@ -23,8 +23,6 @@ import {
   isEmpty,
   knownProps,
   matchesFilter,
-  placeOnDays,
-  placeOnTimeline,
   propWords,
   readDate,
   runView,
@@ -165,11 +163,6 @@ export function resolveDateRange(filters: DashFilterBarState, now: Date = new Da
   }
 }
 
-export function hasActiveFilters(filters: DashFilterBarState | undefined): boolean {
-  if (!filters) return false;
-  return filters.datePreset !== 'all' || !!filters.person || !!filters.project || !!filters.tag;
-}
-
 // ── Task deduplication (never list the same task twice: match by identity/text + owner + date) ──────────────────────
 
 export interface DashTask extends VaultTask {
@@ -187,6 +180,8 @@ export interface DashTask extends VaultTask {
 
 function cleanOwnerName(raw: string): string {
   return String(raw ?? '')
+    // "Sam, waiting on [[Tom]]" is Sam's.
+    .replace(/,\s*waiting on\b.*$/i, '')
     .replace(/^\[\[|\]\]$/g, '')
     .split('|')
     .pop()!
@@ -1273,11 +1268,6 @@ export function computeUpcomingAll(widget: DashboardWidget, dataset: WidgetDatas
   return out;
 }
 
-export function computeUpcomingWidget(widget: DashboardWidget, dataset: WidgetDataset, snapshot: DashSnapshot): UpcomingEntry[] {
-  const limit = widget.data?.limit ?? 12;
-  return computeUpcomingAll(widget, dataset, snapshot).slice(0, limit);
-}
-
 export function computeRecentWidget(widget: DashboardWidget, dataset: WidgetDataset, snapshot: DashSnapshot): { path: string; title: string; folder: string; dateLabel: string; mtime: number }[] {
   const limit = widget.data?.limit ?? 10;
   return [...dataset.rows]
@@ -1298,17 +1288,6 @@ export function computeBoardWidget(widget: DashboardWidget, dataset: WidgetDatas
   const groupBy = widget.data?.groupBy || (widget.data?.source === 'tasks' ? 'status' : 'status');
   const def: ViewDef = { ...dataset.viewDef, groupBy };
   return groupBoard(dataset.rows, def);
-}
-
-export function computeCalendarWidget(widget: DashboardWidget, dataset: WidgetDataset, snapshot: DashSnapshot) {
-  const dateProp = widget.data?.dateProp || 'due';
-  return placeOnDays(dataset.rows, dateProp, snapshot.now);
-}
-
-export function computeTimelineWidget(widget: DashboardWidget, dataset: WidgetDataset, snapshot: DashSnapshot) {
-  const dateProp = widget.data?.dateProp || 'due';
-  const endProp = widget.data?.endProp;
-  return placeOnTimeline(dataset.rows, dateProp, endProp, snapshot.now);
 }
 
 /** Suggest available properties for a data source so the widget editor offers real fields from the vault. */

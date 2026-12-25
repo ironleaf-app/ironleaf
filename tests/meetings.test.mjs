@@ -284,12 +284,8 @@ test('filed marks: old notes still read them, and the tidy takes them off', () =
       ['Chase the network vendor for the switch prices', 'Harbour Fit-out'],
     ],
   );
-  // The tidy takes every mark off, and the note is as it was.
-  assert.equal(M.unmarkFiled(marked), SITE_MEETING);
-  assert.equal(M.unmarkFiled(SITE_MEETING), SITE_MEETING, 'no marks, nothing changes');
   // Windows line ends are kept.
   const crlf = marked.replace(/\n/g, '\r\n');
-  assert.equal(M.unmarkFiled(crlf), SITE_MEETING.replace(/\n/g, '\r\n'));
 });
 
 test('an action becomes a next step the project file keeps, read back the same', () => {

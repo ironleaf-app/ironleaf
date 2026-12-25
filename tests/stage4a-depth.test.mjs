@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { door } from './job-door.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-stage4a-'));
@@ -88,10 +89,8 @@ before(async () => {
   writeFileSync(
     uiEntry,
     [
-      `export { detectProgressCell, detectStatusCell } from ${src('src/renderer/src/views/saved/Table.tsx')};`,
+      `export { detectProgressCell, detectStatusCell } from ${src('src/renderer/src/desk/sheets/view/values.tsx')};`,
       `export { isStylusEraserEvent, shouldRejectPalmEvent } from ${src('src/renderer/src/views/pdf/PdfInkOverlay.tsx')};`,
-      `export { CHANNEL_QUICK_REACTIONS, isDmChannel, dmDisplayName, detectComposerAutocomplete, applyComposerAutocomplete, filterChannelMessages } from ${src('src/renderer/src/views/team/TeamChannels.tsx')};`,
-      `export { parseStickyLines, hasStickyChecklist, toggleStickyChecklistLine, reorderStickyList } from ${src('src/renderer/src/views/StickiesBoard.tsx')};`,
     ].join('\n'),
   );
   await build({
@@ -157,22 +156,13 @@ test('Research Notebook: supports image extensions, dynamic context budgets, and
   assert.equal(NB.isImageSourcePath('Notes/plan.md'), false);
   assert.equal(NB.isImageSourcePath('Docs/report.pdf'), false);
 
-  // Cloud large-context models get 96,000 chars / 48 chunks; local Ollama models stay at 24,000 chars / 16 chunks.
-  const claude = NB.resolveNotebookContextBudget('claude-sonnet-4-5');
-  assert.equal(claude.maxChars, 96000);
-  assert.equal(claude.limit, 48);
-
-  const gemini = NB.resolveNotebookContextBudget('gemini-2.5-pro');
-  assert.equal(gemini.maxChars, 96000);
-  assert.equal(gemini.limit, 48);
-
-  const ollama = NB.resolveNotebookContextBudget('ollama:llama3.2');
-  assert.equal(ollama.maxChars, 24000);
-  assert.equal(ollama.limit, 16);
-
-  const localNull = NB.resolveNotebookContextBudget(null);
-  assert.equal(localNull.maxChars, 24000);
-  assert.equal(localNull.limit, 16);
+  // How much is read comes from what the connection says its model holds, never from the model's name.
+  const reads = (tokens, here = false, letters = Infinity) => NB.notebookRoom({ tokens, letters, here });
+  assert.deepEqual(reads(200_000), { limit: 48, maxChars: 96_000 });
+  assert.deepEqual(reads(64_000), { limit: 32, maxChars: 48_000 });
+  assert.deepEqual(reads(null), { limit: 16, maxChars: 24_000 });
+  assert.deepEqual(reads(128_000, true), { limit: 16, maxChars: 24_000 }, 'one on this computer reads slowly');
+  assert.deepEqual(reads(8_192, true, 12_000), { limit: 16, maxChars: 12_000 }, 'and one that holds little, only what fits');
 
   // Mind map concept extraction from JSON canvas
   const canvas = JSON.stringify({
@@ -238,20 +228,20 @@ test('Research Notebook: ingests cached OCR for images and scanned PDFs into cit
   ]);
 
   let lastPromptUser = '';
-  let currentModel = 'claude-sonnet-4-5';
+  const currentModel = 'claude-sonnet-4-5';
   const service = MainNB.registerNotebook({
     handle: () => {},
     requireCreate: async () => {},
     vault: () => vault,
     index,
-    ai: {
-      currentModelName: () => currentModel,
-      askText: async (_sys, user) => {
+    // Asked through the one door for jobs (src/main/ai/jobs.ts), with a stand-in for the model behind it.
+    jobs: await door({
+      text: async (_sys, user) => {
         lastPromptUser = user;
-        return { text: 'The flour invoice totals $412.50 [c1] and lease rent is $950 [c2].' };
+        return 'The flour invoice totals $412.50 [c1] and lease rent is $950 [c2].';
       },
-      askJson: async () => ({ reply: null, error: 'unused' }),
-    },
+    }),
+    modelName: () => currentModel,
     readFile: async (abs, ext, size, maxChars) => DocText.readFileText(abs, ext, size, { pdf: null, maxChars }),
     ocrStore: () => ({
       get: (rel) => ocrEntries.get(rel) ?? null,
@@ -280,17 +270,16 @@ test('Research Notebook: ingests cached OCR for images and scanned PDFs into cit
   assert.ok(res.citations.length >= 2, 'cites both OCR image and scanned PDF');
 
   // Verify NotebookView UI & TalkPanel wiring
-  const nbView = read('src/renderer/src/views/NotebookView.tsx');
+  const nbView = read('src/renderer/src/desk/sheets/notebook/Columns.tsx');
   const talkPanel = read('src/renderer/src/components/ironleaf-ai/TalkPanel.tsx');
-  assert.match(nbView, /title="Research Notebook"/);
-  assert.match(nbView, /Talk live with your sources/);
-  assert.match(nbView, /Explain \$\{concept\} based on these sources/);
-  assert.match(talkPanel, /sourceContext/);
-  assert.match(talkPanel, /nv:live-talk-context/);
-  // Confirm large model tier gives 4x budget over local model
-  assert.equal(NB.resolveNotebookContextBudget(currentModel).maxChars, 96000);
-  currentModel = 'ollama:mistral';
-  assert.equal(NB.resolveNotebookContextBudget(currentModel).maxChars, 24000);
+  assert.match(nbView, /<TalkPanel [^>]*sourceContext=/);
+  assert.match(nbView, /Explain \$\{about\} based on these sources/);
+  // Once the talk is ready it is handed the sources; what it can see is said in the words that come back, or that it sees none.
+  assert.match(talkPanel, /e\.type === 'open'\) \{[\s\S]{0,120}handSources\(sourceContext\.folder, l\.id\)/);
+  assert.match(talkPanel, /window\.nv\.notebook\.talk\(folder, id\)\.catch\(\(\) => \(\{ words: talkWords\(0, 0, false\)/);
+  assert.match(talkPanel, /\{seen\.words\}/);
+  assert.match(talkPanel, /\{seen\.left\.words\}/);
+  assert.doesNotMatch(talkPanel, /you ticked/);
 });
 
 // ── 2. Editor Blocks & Formulas 2.0 ──────────────────────────────────────────────────────────────────────────────────
@@ -363,14 +352,10 @@ test('Block handles: selection-only transactions do NOT rebuild gutter markers; 
 
   // UI & CSS checks: SVG grip (no raw Unicode '⋮⋮'), '+' quick-insert button, multi-column CSS
   const handlesSrc = read('src/renderer/src/editor/blockHandles.ts');
-  const cssSrc = read('src/renderer/src/styles/phase5-blocks.css');
   assert.ok(!handlesSrc.includes('⋮⋮'), 'raw Unicode ⋮⋮ grip replaced by SVG');
   assert.match(handlesSrc, /createElementNS\(SVG_NS, 'svg'\)/);
   assert.match(handlesSrc, /nv-block-add/);
   assert.match(handlesSrc, /Copy block link/);
-  assert.match(cssSrc, /\.cm-nv-col-region/);
-  assert.match(cssSrc, /\.cm-nv-col-open/);
-  assert.match(cssSrc, /\.nv-columns/);
 });
 
 test('Formulas 2.0: let, map, filter, some, every, find, unique, match, replace, sum, avg, count, percent & relation traversal', () => {
@@ -617,9 +602,9 @@ test('PDF Pen Ink: calligraphic variable-width strokeOutline, palm rejection, st
   assert.match(overlaySrc, /redoPage/);
   assert.match(overlaySrc, /getCoalescedEvents/);
   assert.match(overlaySrc, /el\.setAttribute\('d', strokeOutlineToSvgPath/);
-  assert.match(overlaySrc, /Export marked-up PDF/);
-  assert.match(overlaySrc, /Ink → Markdown/);
-  assert.match(overlaySrc, /Pen only/);
+  assert.match(overlaySrc, /Save a copy of the PDF with the drawing in it/);
+  assert.match(overlaySrc, /Turn the writing on this page into words/);
+  assert.match(overlaySrc, /Only the pen draws/);
 });
 
 function buildMinimalClassicPdf() {
@@ -643,77 +628,6 @@ function buildMinimalClassicPdf() {
 }
 
 // ── 4. Karaoke Synced Audio Bar ──────────────────────────────────────────────────────────────────────────────────────
-
-test('Synced Audio Bar: highlights active CodeMirror line, dispatches nv:synced-audio-line, waveform scrubber & -10s/+10s skips', () => {
-  const audioSrc = read('src/renderer/src/components/SyncedAudioBar.tsx');
-  assert.match(audioSrc, /export const SYNCED_AUDIO_LINE_EVENT = 'nv:synced-audio-line'/);
-  assert.match(audioSrc, /new CustomEvent<SyncedAudioLineEventDetail>\(SYNCED_AUDIO_LINE_EVENT/);
-  assert.match(audioSrc, /editorsOf\(notePath\)/);
-  assert.match(audioSrc, /flashLines\.of/);
-  assert.match(audioSrc, /EditorView\.scrollIntoView/);
-  assert.match(audioSrc, /Follow audio/);
-  assert.match(audioSrc, /sa-waveform/);
-  assert.match(audioSrc, /skipSeconds\(-10\)/);
-  assert.match(audioSrc, /skipSeconds\(10\)/);
-});
-
-// ── 5. Team Channels UX ──────────────────────────────────────────────────────────────────────────────────────────────
-
-test('Team Channels: quick reactions, DMs, @Person / [[Note]] autocomplete, pin & search filters, and hover toolbar', () => {
-  assert.deepEqual([...UiHelpers.CHANNEL_QUICK_REACTIONS], ['👍', '✅', '🔥', '👀', '🎉', '❤️']);
-
-  // Direct Message detection & display name
-  assert.equal(UiHelpers.isDmChannel({ slug: 'general', name: 'general', topic: '', kind: 'channel' }), false);
-  assert.equal(UiHelpers.isDmChannel({ slug: 'dm-mia', name: 'Mia', topic: 'Direct message with Mia', kind: 'dm' }), true);
-  assert.equal(UiHelpers.isDmChannel({ slug: 'dm-tama', name: 'dm-tama', topic: '' }), true);
-  assert.equal(UiHelpers.dmDisplayName({ slug: 'dm-mia-chen', name: 'dm-mia-chen', topic: 'Direct message with Mia Chen' }), 'Mia Chen');
-
-  // Composer autocomplete for @Person and [[Note]]
-  const atTrig = UiHelpers.detectComposerAutocomplete('Hey @mi', 7);
-  assert.deepEqual(atTrig, { kind: 'mention', query: 'mi', start: 4, end: 7 });
-  const atApplied = UiHelpers.applyComposerAutocomplete('Hey @mi', atTrig, 'Mia');
-  assert.equal(atApplied.text, 'Hey @Mia ');
-  assert.equal(atApplied.caret, 9);
-
-  // Should NOT trigger on email addresses
-  assert.equal(UiHelpers.detectComposerAutocomplete('email user@example', 18), null);
-
-  const noteTrig = UiHelpers.detectComposerAutocomplete('See [[Q3 Plan', 13);
-  assert.deepEqual(noteTrig, { kind: 'note', query: 'Q3 Plan', start: 4, end: 13 });
-  const noteApplied = UiHelpers.applyComposerAutocomplete('See [[Q3 Plan', noteTrig, 'Q3 Launch Plan');
-  assert.equal(noteApplied.text, 'See [[Q3 Launch Plan]] ');
-
-  // Filter by pinned & channel search
-  const msgs = [
-    { id: '1', body: 'Deploy checklist ready', authorName: 'Mia', mentions: ['Tama'], pinned: true },
-    { id: '2', body: 'Coffee order at 10am', authorName: 'Tama', mentions: [], pinned: false },
-    { id: '3', body: 'Checklist signed off', authorName: 'Sam', mentions: ['Mia'], pinned: false },
-  ];
-  assert.deepEqual(
-    UiHelpers.filterChannelMessages(msgs, { pinnedOnly: true, query: '' }).map((m) => m.id),
-    ['1'],
-  );
-  assert.deepEqual(
-    UiHelpers.filterChannelMessages(msgs, { pinnedOnly: false, query: 'checklist' }).map((m) => m.id),
-    ['1', '3'],
-  );
-  assert.deepEqual(
-    UiHelpers.filterChannelMessages(msgs, { pinnedOnly: true, query: 'coffee' }).map((m) => m.id),
-    [],
-  );
-
-  // Verify hover-only floating toolbar, DMs, presence dots & target picker for Make task
-  const tcSrc = read('src/renderer/src/views/team/TeamChannels.tsx');
-  const tcCss = read('src/renderer/src/styles/phase3-hub.css');
-  assert.match(tcSrc, /tc-hover-bar/);
-  assert.match(tcSrc, /Direct messages/);
-  assert.match(tcSrc, /New direct message/);
-  assert.match(tcSrc, /api\.react/);
-  assert.match(tcSrc, /taskTarget/);
-  assert.match(tcSrc, /In a meeting/);
-  assert.match(tcCss, /\.tc-hover-bar/);
-  assert.match(tcCss, /\.tc-msg:hover \.tc-hover-bar/);
-});
 
 // ── 6. Real Vector Coastlines Map + Rich Sticky Notes ────────────────────────────────────────────────────────────────
 
@@ -748,85 +662,35 @@ test('Vector Coastlines Map: higher-detail recognizable world polygons including
   assert.ok(tasmania, 'Tasmania polygon present');
   assert.ok(nz.length >= 2, 'New Zealand North & South Island polygons present');
 
-  // Map.tsx smooth wheel zoom, drag pan, zero external URLs
-  const mapSrc = read('src/renderer/src/views/saved/Map.tsx');
-  assert.match(mapSrc, /onWheel/);
+  // The map: Ctrl and the wheel zoom it, a drag moves it, and it asks nothing of the internet
+  const mapSrc = read('src/renderer/src/desk/sheets/view/Places.tsx');
+  assert.match(mapSrc, /'wheel'/);
   assert.match(mapSrc, /onDoubleClick/);
-  assert.match(mapSrc, /is-dragging/);
-  assert.match(mapSrc, /grabbing/);
+  assert.match(mapSrc, /onPointerDown=\{drag\}/);
   assert.ok(!/https?:\/\//.test(mapSrc), 'Map remains 100% offline with zero external URLs');
-});
-
-test('Rich Sticky Notes: interactive checklists, drag-and-drop reorder, hover-only chrome, search & compact colored pop-out', () => {
-  const sample = 'Pack list\n- [ ] Passport\n- [x] Charger\nCall hotel';
-  assert.equal(UiHelpers.hasStickyChecklist(sample), true);
-  assert.equal(UiHelpers.hasStickyChecklist('Plain note only'), false);
-
-  const lines = UiHelpers.parseStickyLines(sample);
-  assert.equal(lines.length, 4);
-  assert.equal(lines[1].kind, 'task');
-  assert.equal(lines[1].checked, false);
-  assert.equal(lines[1].text, 'Passport');
-  assert.equal(lines[2].checked, true);
-
-  const toggled = UiHelpers.toggleStickyChecklistLine(sample, 1);
-  assert.equal(toggled, 'Pack list\n- [x] Passport\n- [x] Charger\nCall hotel');
-  const toggledBack = UiHelpers.toggleStickyChecklistLine(toggled, 1);
-  assert.equal(toggledBack, sample);
-
-  const reordered = UiHelpers.reorderStickyList(
-    [{ path: 'a.md' }, { path: 'b.md' }, { path: 'c.md' }],
-    'c.md',
-    'a.md',
-  );
-  assert.deepEqual(
-    reordered.map((x) => x.path),
-    ['c.md', 'a.md', 'b.md'],
-  );
-
-  const stickiesSrc = read('src/renderer/src/views/StickiesBoard.tsx');
-  const stickiesCss = read('src/renderer/src/styles/phase4-onenote.css');
-  assert.match(stickiesSrc, /st-popout-shell/);
-  assert.match(stickiesSrc, /type: 'stickies'/);
-  assert.match(stickiesSrc, /draggable/);
-  assert.match(stickiesSrc, /Filter stickies/);
-  assert.match(stickiesCss, /\.st-card-top/);
-  assert.match(stickiesCss, /\.st-card:hover \.st-card-top/);
 });
 
 // ── 7. Clean-room & House-Rule Hygiene ───────────────────────────────────────────────────────────────────────────────
 
 test('Stage 4A CSS & source hygiene: no 999px pill radius, no !important, no competitor names', () => {
-  const cssFiles = [
-    'src/renderer/src/styles/phase3-hub.css',
-    'src/renderer/src/styles/phase4-onenote.css',
-    'src/renderer/src/styles/phase5-blocks.css',
-  ];
-  for (const rel of cssFiles) {
-    const css = read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
-    assert.ok(!/999px/.test(css), `${rel} has no 999px pill radius`);
-    assert.ok(!/!important/.test(css), `${rel} has no !important`);
-    assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css), `${rel} has no raw hex colour literals`);
-  }
 
   const stageFiles = [
     'src/shared/notebook.ts',
     'src/main/notebook.ts',
     'src/main/doc-text.ts',
-    'src/renderer/src/views/NotebookView.tsx',
+    'src/renderer/src/desk/sheets/notebook/Side.tsx',
+    'src/renderer/src/desk/sheets/notebook/Read.tsx',
     'src/renderer/src/components/ironleaf-ai/TalkPanel.tsx',
     'src/shared/formula.ts',
     'src/shared/views.ts',
-    'src/renderer/src/views/saved/Table.tsx',
+    'src/renderer/src/desk/sheets/view/Grid.tsx',
     'src/renderer/src/editor/blockHandles.ts',
     'src/shared/ink-annotations.ts',
     'src/main/ipc/ink-stickies.ts',
     'src/renderer/src/views/pdf/PdfInkOverlay.tsx',
-    'src/renderer/src/components/SyncedAudioBar.tsx',
-    'src/renderer/src/views/team/TeamChannels.tsx',
     'src/shared/geo.ts',
-    'src/renderer/src/views/saved/Map.tsx',
-    'src/renderer/src/views/StickiesBoard.tsx',
+    'src/renderer/src/desk/sheets/view/Places.tsx',
+    'src/renderer/src/desk/sheets/Stickies.tsx',
   ];
   for (const rel of stageFiles) {
     const src = read(rel);

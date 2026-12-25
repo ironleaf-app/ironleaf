@@ -21,7 +21,6 @@ export const tableRel = (moduleFolder: string, kind: SystemsTableKind): string =
 
 /** A record's row path: its table file plus its slug (`Services.md#photo-library`). Opens its record page. */
 export const rowSlug = (name: string): string => String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'row';
-export const rowPath = (table: string, name: string): string => `${table}#${rowSlug(name)}`;
 /** Every row's slug in file order (shared slugs numbered: `A B` keeps `a-b`, `A-B` opens `a-b-2`). */
 function slugsOf(rows: SystemsRow[]): string[] {
   const claimed = new Set<string>();
@@ -463,7 +462,7 @@ export function resolveSystemsConflict(text: string, kind: SystemsTableKind, nam
   out.forEach((l, i) => {
     if (!skip.has(i)) pruned.push(l);
   });
-  // A merged section left with nothing under it loses its heading too (history stays in File recovery).
+  // A merged section left with nothing under it loses its heading too (history stays in Earlier versions).
   const final: string[] = [];
   for (let i = 0; i < pruned.length; i++) {
     if (/^## Merged from\b/.test(pruned[i].trim())) {

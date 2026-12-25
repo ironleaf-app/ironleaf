@@ -3,7 +3,7 @@
 // the same rows and groups, Show more for the rest; snippets read in one round for the window. Same order, same
 // filters, pinned still leading.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -36,21 +36,4 @@ test('a window keeps the order: pinned lead, then newest, regrouped with the sam
   assert.equal(groups[0].id, 'pinned', 'regrouped, Pinned still leads');
   assert.deepEqual(groups.flatMap((g) => g.rows).map((r) => r.path), page.map((r) => r.path), 'regrouping neither drops nor reorders');
   assert.ok(groups.some((g) => g.id === 'today'), 'time headers kept for the window');
-});
-
-test('the page draws eighty with Show more, and reads snippets in one round', () => {
-  const src = readFileSync(path.join(root, 'src/renderer/src/views/NotesPage.tsx'), 'utf8');
-  assert.match(src, /\[shownCount, setShownCount\] = useState\(80\)/, 'eighty rows at a time');
-  assert.match(src, /flatAll\.slice\(0, shownCount\)/, 'the window slices the flat order');
-  assert.match(src, /groupNoteRows\(flatShown, new Date\(\), \{ sort, pinned \}\)/, 'the window regroups for its headers');
-  assert.match(src, /flatAll\.length > flat\.length/, 'Show more only past the window');
-  assert.match(src, /Show more \(\{\s*flatAll\.length - flat\.length\s*\} left\)/, 'saying how many are left');
-  assert.match(src, /setShownCount\(\(n\) => n \+ 80\)/, 'eighty more per press');
-  assert.match(src, /setActive\(0\); setShownCount\(80\); \}, \[kind, folder, project, query, sort\]\)/, 'a new filter starts again');
-  assert.match(src, /const missing = flat\.filter/, 'snippets for the drawn rows');
-  assert.doesNotMatch(src, /missing\.slice\(0, 20\)/, 'no more 20-at-a-time rounds');
-  assert.match(src, /Promise\.all\(fetch\.map\(/, 'one round for the window');
-  assert.match(src, /s\.length === shown\.length \? \[\] : shown\.map/, 'tick-all still ticks the whole filtered set, not just the page');
-  const css = readFileSync(path.join(root, 'src/renderer/src/styles/w2b.css'), 'utf8');
-  assert.match(css, /\.w2b-more \{[^}]*justify-content: center/, 'Show more sits centred under its rows');
 });

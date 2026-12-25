@@ -14,9 +14,8 @@ const files = readdirSync(src, { recursive: true }).filter((f) => /\.(ts|tsx)$/.
 const CUT = /toISOString\(\)\.(?:slice|substring)\(0, ?10\)|toISOString\(\)\.split\('T'\)\[0\]|\.at\.slice\(0, ?10\)/;
 // Each allowed cut, by file and the words on its line: the date is already world-time midnight.
 const ALLOWED = [
-  ['renderer/src/views/workspace/RecordTime.tsx', 'new Date(day * DAY)'], // a day number
-  ['renderer/src/views/project/LayoutCharts.tsx', 'new Date(x0)'], // the chart's day axis, in day numbers
-  ['renderer/src/views/project/LayoutCharts.tsx', 'new Date(x1 + 43200000)'],
+  ['renderer/src/desk/sheets/view/Span.tsx', 'new Date(n * DAY)'], // a day number
+  ['renderer/src/views/workspace/RecordTime.tsx', 'new Date(day * DAY)'],
   ['shared/family.ts', 'v instanceof Date'], // YAML dates
   ['shared/note-page.ts', 'v instanceof Date'],
   ['shared/note-rail.ts', 'v instanceof Date'],
@@ -40,6 +39,6 @@ test('no Date is cut to its world-time date unless it already is one', () => {
 });
 
 test('the next edition is dated by the PC\'s own day', () => {
-  const archive = readFileSync(path.join(src, 'renderer/src/views/modules/publications/Archive.tsx'), 'utf8');
-  assert.match(archive, /newEdition\(cur\.pub\.path, \{ date: next \? isoOf\(new Date\(next\.at\)\) : undefined \}\)/);
+  const engine = readFileSync(path.join(src, 'main/publications.ts'), 'utf8');
+  assert.ok(engine.includes('isoDay(o.date) ?? (next ? isoOf(next) : isoOf(this.now()))'));
 });

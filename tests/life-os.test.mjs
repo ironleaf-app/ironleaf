@@ -51,72 +51,6 @@ test('areas: read, write, add, rename, move and remove, every word the person’
   assert.deepEqual(hand.areas.map((a) => [a.name, a.folder, a.icon]), [['Garden', 'Garden', 'layers'], ['Shed', 'x', 'layers']]);
 });
 
-test('areas: which area a thing is in, its kind, and the counts', () => {
-  const { defaultConfig, areaOf, kindOf, countAreas, isQuiet, projectFolders, projectFolderOf, homeIn, wanted } = L.areas;
-  const areas = defaultConfig().areas;
-  const places = { templatesFolder: 'Templates', assetsFolder: 'Assets' };
-  assert.equal(areaOf({ path: 'Home/Bills/Power.md' }, areas)?.id, 'home');
-  assert.equal(areaOf({ path: 'Daily/2026-10-24.md', props: { area: 'Health' } }, areas)?.id, 'health', 'its area: wins');
-  assert.equal(areaOf({ path: 'Work/x.md', props: { area: 'personal' } }, areas)?.id, 'me', 'a usual word for an area');
-  assert.equal(areaOf({ path: 'Templates/Notes/Daily.md' }, areas, places)?.id, 'library');
-  assert.equal(areaOf({ path: 'Assets/Logos/logo.png' }, areas, places)?.id, 'library');
-  assert.equal(areaOf({ path: 'Notes/loose.md' }, areas), undefined);
-  assert.equal(isQuiet({ path: 'Templates/x.md' }, areas, places), true);
-  assert.equal(isQuiet({ path: 'Library/Refs/Style guide.md' }, areas, places), true);
-  assert.equal(isQuiet({ path: 'Work/x.md' }, areas, places), false);
-  assert.equal(kindOf({ path: 'Work/Projects/Fit-out/Fit-out.md', props: { type: 'project' } }), 'projects');
-  assert.equal(kindOf({ path: 'Work/People/Ana Ruiz.md', props: { type: 'person' } }), 'people');
-  assert.equal(kindOf({ path: 'Work/People/Harbourline.md', props: { type: 'organisation' } }), 'people');
-  assert.equal(kindOf({ path: 'Work/People/Org chart.md', props: { type: 'doc' } }), 'notes', 'a doc kept in People is a doc');
-  assert.equal(kindOf({ path: 'Home/Files/lease.pdf' }), 'files');
-  assert.equal(kindOf({ path: 'Family/Photos/beach.jpg' }), 'assets');
-  assert.equal(kindOf({ path: 'Work/Files/mix.opus' }), 'assets', 'an opus recording is media');
-  assert.equal(kindOf({ path: 'Work/Files/book.m4b' }), 'assets', 'an m4b audiobook is media');
-  assert.equal(kindOf({ path: 'Work/Assets/brand.pdf' }), 'assets');
-  const notes = [
-    { path: 'Work/Projects/Fit-out/Fit-out.md', props: { type: 'project' } },
-    { path: 'Work/Projects/Fit-out/Notes/Walkthrough.md', props: {} },
-    { path: 'Work/People/Ana Ruiz.md', props: { type: 'person' } },
-    { path: 'Home/Bills/Power.md', props: {} },
-    { path: 'Notes/loose.md', props: {} },
-  ];
-  const dirs = projectFolders(notes);
-  const items = [...notes, { path: 'Work/Projects/Fit-out/Files/plan.pdf' }, { path: 'Home/Files/lease.pdf' }].map((n) => ({ ...n, project: projectFolderOf(n.path, dirs, n.props?.type === 'project') }));
-  const counts = countAreas(items, areas, places);
-  assert.deepEqual({ ...counts.get('work') }, { projects: 1, notes: 0, people: 1, files: 0, assets: 0, total: 2 }, 'a project’s own notes and files count with it');
-  assert.equal(counts.get('home').total, 2);
-  assert.equal(counts.get('').notes, 1, 'the things in no area yet');
-  assert.equal(homeIn(areas[0], 'people'), 'Work/People');
-  assert.equal(homeIn(areas[0], 'Meetings'), 'Work/Meetings');
-  assert.equal(wanted({ path: 'Templates/x.md' }, 'all', areas, places), false, 'templates out of search unless asked');
-  assert.equal(wanted({ path: 'Templates/x.md' }, 'all', areas, places, true), true);
-  assert.equal(wanted({ path: 'Library/x.md' }, ['library'], areas, places), true, 'the Library chosen on its own shows');
-  assert.equal(wanted({ path: 'Notes/loose.md' }, ['work'], areas, places), false);
-  assert.equal(wanted({ path: 'Notes/loose.md' }, [''], areas, places), true);
-});
-
-test('areas: Today for some areas only, its counts made again', () => {
-  const { todayFor } = L.areas;
-  const ref = (project) => ({ project, projectName: project, version: 'v' });
-  const data = {
-    date: '2026-10-24', since: 0, me: null, projects: 3,
-    due: { overdue: [{ ...ref('Work/Projects/A/A.md'), id: 'a', kind: 'step', what: 'a', others: false, when: '', offset: -1, tone: 'bad' }], today: [{ ...ref('Home/Projects/B/B.md'), id: 'b', kind: 'step', what: 'b', others: false, when: '', offset: 0, tone: 'warn' }], soon: [] },
-    atRisk: [{ ...ref('Home/Projects/B/B.md'), id: 'r', tone: 'bad', dueOffset: null, risks: [] }],
-    waiting: [], changed: [], daily: null, meetings: [{ path: 'Work/Meetings/m.md', title: 'm', attendees: [] }], docs: [], automations: null,
-    counts: { overdue: 1, today: 1, soon: 0, atRisk: 1, waiting: 0, changed: 0, meetings: 1, automations: 0 }, clear: false,
-  };
-  const home = todayFor(data, (p) => p.startsWith('Home/'));
-  assert.equal(home.counts.overdue, 0);
-  assert.equal(home.counts.today, 1);
-  assert.equal(home.counts.atRisk, 1);
-  assert.equal(home.counts.meetings, 0);
-  assert.equal(home.clear, false);
-  const none = todayFor(data, () => false);
-  assert.equal(none.clear, true);
-  assert.equal(home.nothingOnYou, false, 'an area with work due today is not the empty state');
-  assert.equal(none.nothingOnYou, true, 'filtering to no areas leaves nothing on the person, so Today says so there too');
-});
-
 // ── The move into areas ──────────────────────────────────────────────────────────────────────────────────────────────
 
 const vaultNotes = () => [
@@ -334,6 +268,7 @@ test('inbox: its items as captured, each found again, taken out and turned into 
   const { inboxLines, withoutItem, itemTitle, itemNoteText, itemStep, itemLines } = L.inbox;
   const items = inboxLines(INBOX);
   assert.equal(items.length, 4, 'what was filed isn’t an item');
+  assert.equal(inboxLines(`${INBOX}\n## Deleted\n\n- Thrown away\n`).length, 4, 'nor is what was thrown away');
   assert.equal(items[0].words, 'Ask Jordan Wu about the switch for Harbour Fit-out');
   assert.equal(items[0].stamp, '24 Oct 2026 09:12');
   assert.equal(items[1].task, true);

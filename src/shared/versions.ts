@@ -1,5 +1,5 @@
 // Who made each earlier version of a note (19 Oct 2026, 5.0.0: version history that credits each edit). Recorded the
-// moment File recovery keeps a copy (src/main/recovery.ts), as a short word; shown in the earlier versions' view as the
+// moment Earlier versions keeps a copy (src/main/recovery.ts), as a short word; shown in the earlier versions' view as the
 // person reads it. Copies kept before 5.0.0 have none and say "Earlier edit".
 
 /** Who changed a note: the person, their restoring an earlier version, the vault assistant, the former host app (work handed

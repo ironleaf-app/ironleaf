@@ -72,14 +72,15 @@ const DEFAULTS: StoredSettings = {
 
 const LEVELS: ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
-/** A model choice as saved: a connection id and model id, and a reasoning level when one was picked. */
+/** A model choice as saved: a connection id and model id, and how hard it thinks when that was picked. */
 function cleanChoice(value: unknown): ModelChoice | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Record<string, unknown>;
   if (typeof v.provider !== 'string' || !/^[a-z][a-z0-9-]{0,79}$/.test(v.provider)) return null;
   if (typeof v.model !== 'string' || !v.model || v.model.length > 200 || /[\u0000-\u001f]/.test(v.model)) return null;
   const reasoning = typeof v.reasoning === 'string' && (LEVELS as string[]).includes(v.reasoning) ? (v.reasoning as ThinkingLevel) : undefined;
-  return { provider: v.provider, model: v.model, ...(reasoning ? { reasoning } : {}) };
+  const think = v.think === 'quick' || v.think === 'normal' || v.think === 'deep' ? v.think : undefined;
+  return { provider: v.provider, model: v.model, ...(think ? { think } : {}), ...(reasoning ? { reasoning } : {}) };
 }
 
 /** The packs switched on or off in one change (3.1.1, 10 Dec 2026): only those go to the vault, merged there pack by
@@ -254,7 +255,7 @@ export class SettingsStore {
     return changed;
   }
 
-  /** Where the open vault's settings are, and how they stand (Settings › Files and links). */
+  /** Where the open vault's settings are, and how they stand (Settings › Notes and files). */
   sharedState(): { vault: string | null; vaultFile: string | null; vaultDisk: string; personalFile: string | null; copiesMerged: number } {
     return { vault: this.vaultRoot, vaultFile: this.vaultFile?.file ?? null, vaultDisk: this.vaultFile?.disk ?? 'unread', personalFile: this.personal?.file ?? null, copiesMerged: this.vaultFile?.mergedCopies ?? 0 };
   }

@@ -24,12 +24,11 @@ before(async () => {
     entry,
     [
       `export * from ${src('src/shared/today-count.ts')};`,
-      `export { buildToday, countLateTodayWeek, isOwnText as isOwnText2, rankNextForYou, todayDueCount } from ${src('src/shared/today.ts')};`,
+      `export { buildToday, isOwnText as isOwnText2} from ${src('src/shared/today.ts')};`,
       `export { applyProjectEdit, parseProject, serializeProject, textVersion } from ${src('src/shared/project-file.ts')};`,
       `export { planNextAdds, plannedEdits, plannedWords, writeNoteUpdates } from ${src('src/main/task-write.ts')};`,
       `export { findTasks, groupDue, taskDue } from ${src('src/shared/hub.ts')};`,
-      `export { topFiveFromProjectTexts } from ${src('src/shared/brief-tasks.ts')};`,
-      `export { dupNoteWords, findMatchingLines, findMatchingSteps, isSameTask, lineKeyOf, stepKeyOf, isSameKey } from ${src('src/shared/one-task.ts')};`,
+      `export { findMatchingLines, findMatchingSteps, lineKeyOf, stepKeyOf, isSameKey } from ${src('src/shared/one-task.ts')};`,
       `export { VaultIndex } from ${src('src/main/indexer.ts')};`,
       `export { Hub } from ${src('src/main/hub.ts')};`,
       `export { TasksService } from ${src('src/main/tasks.ts')};`,
@@ -142,13 +141,11 @@ test('one number everywhere on the invented vault: late 2, today 4', () => {
   // (Order flour, Ring the landlord twice, the filed Send the quote), the dormant-owned Old note job, the
   // dormant Old chime, theirs (Service the ovens), the template and the week ahead never count.
   const d = M.buildToday(todayInput(), NOW);
-  assert.equal(M.todayDueCount(d), 3, '3 own project steps late or today');
   const { hub, tasks, reminders } = mainViews();
   const due = hub.due();
   const own = (list) => list.filter((e) => M.isOwnText(e.kind === 'reminder' ? e.item.text : e.item.words, d.me ?? ME, NOW, due.known));
   const noteCount = own([...due.overdue, ...due.today]).length;
   assert.equal(noteCount, 3, '2 own dated note lines + 1 own reminder late or today');
-  assert.equal(M.todayDueCount(d) + noteCount, 6, 'the one number is 6');
   // The one counting query says it too, over the same lists the rail, Today and Tasks read.
   const steps = [...d.due.overdue, ...d.due.today, ...d.due.soon, ...d.due.later]
     .filter((x) => x.kind === 'step')
@@ -158,7 +155,6 @@ test('one number everywhere on the invented vault: late 2, today 4', () => {
     due: e.day,
     done: false,
   }));
-  assert.deepEqual(M.countLateTodayWeek([...steps, ...notes], d.me ?? ME, NOW, due.known), { late: 2, today: 4, week: 1 });
   // Tasks and reminders read the same vault the same way.
   const view = tasks.view();
   const open = view.tasks.filter((t) => !t.done);
@@ -169,31 +165,9 @@ test('one number everywhere on the invented vault: late 2, today 4', () => {
   assert.ok(reminders.items().some((r) => r.text === 'Call the supplier'), 'the live reminder stays');
 });
 
-test('the morning brief’s five read the same vault the same way', () => {
-  const files = vaultFiles();
-  const list = Object.entries(files).map(([p, text]) => ({ path: p, text, modified: AT }));
-  const five = M.topFiveFromProjectTexts(list, NOW, ME);
-  assert.ok(five.length <= 5, 'at most five');
-  const words = five.map((w) => (w.kind === 'step' ? w.step.what : w.entry.kind === 'task' ? w.entry.item.words : w.entry.item.text));
-  for (const gone of ['Old late job', 'Held late job', 'Idea job', 'Old note job', 'Old chime', 'Template job', 'Service the ovens']) {
-    assert.ok(!words.includes(gone), `never ${gone}`);
-  }
-  // Copies are one row: the project step ranks, the note copies do not rank beside it.
-  assert.equal(words.filter((w) => w === 'Order flour').length, 1, 'Order flour ranks once');
-  assert.ok(!words.includes('Ring the landlord') || words.filter((w) => w === 'Ring the landlord').length === 1, 'Ring the landlord ranks once at most');
-  assert.ok(words.includes('Count the spare microphones'), 'the live note line ranks');
-});
-
 test('a filed meeting line is the same task as its project step: one row, ticked as one', () => {
   const step = { what: 'Send the quote', who: 'Mia' };
-  assert.ok(M.isSameTask(step, 'Send the quote — Mia → [[Bakery Launch]]', NOW), 'the filed mark is not part of the task');
-  assert.ok(!M.isSameTask(step, 'Send the invoice — Mia → [[Bakery Launch]]', NOW), 'near-repeats stay two rows');
   const files = vaultFiles();
-  const dups = M.dupNoteWords(
-    Object.entries(files).map(([p, text]) => ({ path: p, text })),
-    NOW,
-  );
-  assert.ok(dups.has('Meetings/2026-11-04 Supplier call.md\nSend the quote — Mia → [[Bakery Launch]]'), 'the filed line folds to its step');
   // Ticking either side finds the other, filed mark or not.
   assert.deepEqual(M.findMatchingSteps(files[P1], 'Send the quote — Mia → [[Bakery Launch]]', P1, NOW, true), [2], 'the line finds its step');
   const lines = M.findMatchingLines(files['Meetings/2026-11-04 Supplier call.md'], step, NOW, true);
@@ -202,13 +176,6 @@ test('a filed meeting line is the same task as its project step: one row, ticked
 
 test('daily-note copies match their task elsewhere and never count twice', () => {
   const files = vaultFiles();
-  const dups = M.dupNoteWords(
-    Object.entries(files).map(([p, text]) => ({ path: p, text })),
-    NOW,
-  );
-  assert.ok(dups.has('Daily/2026-11-04.md\nRing the landlord — Mia'), 'today’s copy folds');
-  assert.ok(dups.has('Daily/2026-11-03.md\nRing the landlord — Mia'), 'yesterday’s copy folds, its words untouched');
-  assert.ok(dups.has('Projects/Bakery Launch/Notes/Site walk.md\nOrder flour — Mia'), 'the project-note copy folds');
   assert.equal(files['Daily/2026-11-03.md'].split('Ring the landlord').length - 1, 1, 'old daily notes keep their words');
   const { hub } = mainViews();
   const due = hub.due();
@@ -259,7 +226,6 @@ test('every door checks for the same task before adding one: a real write on the
   assert.ok(!read('src/main/app.ts').includes('meetings:file'), 'no meetings:file bridge');
   assert.ok(!read('src/shared/work-meetings.ts').includes('meeting_file_actions'), 'no meeting_file_actions tool');
   assert.ok(!read('src/main/reviews.ts').includes('fileActions'), 'no reviews filing');
-  assert.ok(!read('src/renderer/src/views/MeetingActions.tsx').includes('Add it to') && !read('src/renderer/src/views/MeetingActions.tsx').includes('to the project'), 'no add-to-project in the meeting panel');
 });
 
 test('the daily note never copies tasks in: it starts from its template, with no boxes', () => {
@@ -274,15 +240,4 @@ test('the daily note never copies tasks in: it starts from its template, with no
   const open = app.slice(app.indexOf('async function openDailyNote'));
   assert.ok(open.includes('noteFromTemplate'), 'made from its template');
   assert.ok(!/findTasks|findAllTasks|gatherTasks/.test(open.slice(0, 1200)), 'no tasks gathered into it');
-});
-
-test('Today answers what now: Late, Next at most five, then one Also section', () => {
-  // Step 2 (12 Nov 2026): Today answers Late, Next, then Waiting on an answer — the top reads Next, and
-  // the whisper line is one Also section that looks like a section.
-  const src = read('src/renderer/src/views/TodayView.tsx');
-  assert.ok(src.includes('>Next</h2>') && src.includes('td-h-late'), 'Late, then Next');
-  assert.ok(/NEXT_SHOWN\s*=\s*5/.test(src) || /slice\(0,\s*5\)/.test(src), 'Next shows at most five');
-  assert.ok(src.includes('data-section="also"') && src.includes('td-h-also') && src.includes('Also'), 'one Also section past Meetings');
-  assert.ok(!src.includes('things need a look'), 'never the whisper line any more');
-  assert.ok(!src.includes('Show everything else'), 'never the old naming any more');
 });

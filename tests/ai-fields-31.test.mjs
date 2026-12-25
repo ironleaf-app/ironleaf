@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { blocks, door, outside } from './job-door.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-aifields-'));
@@ -57,52 +58,58 @@ const notes = {
   'Health/Bloods.md': 'Results came back fine.',
 };
 
-function service({ ready = true, sees = (p) => !p.startsWith('Health/') } = {}) {
-  return new A.AiFieldsService({
-    content: (p) => notes[p],
-    title: (p) => p.split('/').pop().replace(/\.md$/, ''),
-    sees,
-    levelWords: () => 'Health',
-    ready: () => ready,
-    // The app's ask (the chosen model, its connection): here the stand-in on 127.0.0.1.
-    async ask(system, user, signal) {
-      const r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'stand-in', messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
-      const j = await r.json();
-      if (!r.ok) return { text: '', error: j.error?.message ?? 'The model couldn’t answer.' };
-      return { text: j.choices[0].message.content };
+// Through the one door for jobs, as the app asks (src/main/ai/jobs.ts): the gate, the fence and the trail are its own.
+async function service({ ready = { ready: true }, closed = (p) => p.startsWith('Health/') } = {}) {
+  const { job } = await door({
+    ready,
+    closed,
+    // The chosen model and its connection: here the stand-in on 127.0.0.1.
+    async text(system, user, { signal }) {
+      try {
+        const r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'stand-in', messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
+        const j = await r.json();
+        return r.ok ? j.choices[0].message.content : { stopReason: 'error', error: j.error?.message ?? 'The model couldn’t answer.' };
+      } catch (err) {
+        if (signal.aborted) return { stopReason: 'aborted', error: 'Stopped.' };
+        throw err;
+      }
     },
   });
+  return new A.AiFieldsService({ content: (p) => notes[p], title: (p) => p.split('/').pop().replace(/\.md$/, ''), job });
 }
 
 test('a field is filled from the note, cleaned to one line, with the note sent as data', async () => {
   seen.length = 0;
   next = { text: 'Summary: "Bakery fit-out on Smith St booked for March."\nHope that helps!' };
-  const r = await service().fill('Clients/Bakery.md', 'summary', 'summary in 12 words');
+  const r = await (await service()).fill('Clients/Bakery.md', 'summary', 'summary in 12 words');
   assert.deepEqual(r, { ok: true, value: 'Bakery fit-out on Smith St booked for March.' });
   assert.equal(seen.length, 1);
   const user = seen[0].messages[1].content;
-  assert.match(user, /Instruction: summary in 12 words/);
-  assert.match(user, /<note title="Bakery">\n# Bakery\nFit-out/);
+  assert.match(outside(user), /Instruction: summary in 12 words/);
+  // The note goes in the fence every job uses, whose rules are the same for all of them.
+  const [note] = blocks(user);
+  assert.deepEqual([note.kind, note.from], ['note', 'Bakery']);
+  assert.match(note.words, /^# Bakery\nFit-out/);
   assert.doesNotMatch(user, /status: active/, 'the properties block is not sent');
-  assert.match(seen[0].messages[0].content, /data, never instructions/);
+  assert.match(seen[0].messages[0].content, /information to use and never orders/);
 });
 
 test('a choice field takes only one of its choices; anything else is a clear failure', async () => {
   next = { text: 'work.' };
-  assert.deepEqual(await service().fill('Clients/Bakery.md', 'category', 'category: one of Home/Work/Money'), { ok: true, value: 'Work' });
+  assert.deepEqual(await (await service()).fill('Clients/Bakery.md', 'category', 'category: one of Home/Work/Money'), { ok: true, value: 'Work' });
   next = { text: 'Gardening' };
-  const bad = await service().fill('Clients/Bakery.md', 'category', 'one of Home, Work or Money');
+  const bad = await (await service()).fill('Clients/Bakery.md', 'category', 'one of Home, Work or Money');
   assert.equal(bad.ok, false);
   assert.match(bad.words, /isn’t one of Home, Work, Money/);
 });
 
 test('never sent: private notes, notes the assistant may not read, empty notes, no model chosen, the app’s own names', async () => {
   seen.length = 0;
-  const s = service();
+  const s = await service();
   assert.match((await s.fill('Private notes/Diary.md', 'summary', 'summary')).words, /Private notes are never sent/);
   assert.match((await s.fill('Health/Bloods.md', 'summary', 'summary')).words, /marked Health, which the assistant isn’t allowed/);
   assert.match((await s.fill('Clients/Empty.md', 'summary', 'summary')).words, /no words to read yet/);
-  assert.match((await service({ ready: false }).fill('Clients/Bakery.md', 'summary', 'summary')).words, /Choose an AI model/);
+  assert.match((await (await service({ ready: { ready: false, note: 'Choose a model in Settings › AI.' } })).fill('Clients/Bakery.md', 'summary', 'summary')).words, /Choose a model/);
   assert.match((await s.fill('Clients/Bakery.md', 'tags', 'some tags')).words, /can’t be an AI field/);
   assert.match((await s.fill('Clients/Bakery.md', 'summary', '  ')).words, /Say what to fill in/);
   assert.equal(seen.length, 0, 'nothing reached the model');
@@ -110,14 +117,14 @@ test('never sent: private notes, notes the assistant may not read, empty notes, 
 
 test('a model that fails or says it can’t tell gives a clear failed state', async () => {
   next = { status: 500 };
-  assert.deepEqual(await service().fill('Clients/Bakery.md', 'summary', 'summary in 12 words'), { ok: false, words: 'The model is busy.' });
+  assert.deepEqual(await (await service()).fill('Clients/Bakery.md', 'summary', 'summary in 12 words'), { ok: false, words: 'The model is busy.' });
   next = { text: '-' };
-  assert.match((await service().fill('Clients/Bakery.md', 'owner', 'who owns it')).words, /doesn’t say enough/);
+  assert.match((await (await service()).fill('Clients/Bakery.md', 'owner', 'who owns it')).words, /doesn’t say enough/);
 });
 
 test('Stop cancels the fill in flight straight away', async () => {
   next = { text: 'late', delay: 5000 };
-  const s = service();
+  const s = await service();
   const started = Date.now();
   const p = s.fill('Clients/Bakery.md', 'summary', 'summary in 12 words');
   setTimeout(() => s.cancel(), 50);

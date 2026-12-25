@@ -33,7 +33,7 @@ export function makeWeekly(w: WorkModules): WorkPart {
       const text = index.content(c.path);
       if (text === undefined) continue;
       const p = parseProject(text, c.path);
-      out.push({ path: c.path, name: c.name, health: p.health ?? '', status: p.status ?? '', due: p.due ?? '', progress: typeof p.progress === 'number' ? p.progress : null, next: openSteps(p).slice(0, 30), updates: p.updates.map((u) => sameWhat(u.what)), risks: p.risks.map((r) => sameWhat(r.what)) });
+      out.push({ path: c.path, name: c.name, health: p.health ?? '', status: p.status ?? '', due: p.due ?? '', progress: typeof p.progress === 'number' ? p.progress : null, next: openSteps(p).slice(0, 30), updates: p.updates.map((u) => u.what), risks: p.risks.map((r) => r.what) });
     }
     return out;
   }
@@ -283,7 +283,7 @@ export function makeWeekly(w: WorkModules): WorkPart {
     if (m.due.state === 'sent') return [];
     if (!m.due.dueToday && !m.due.overdue) return [];
     const words = m.due.state === 'none' ? 'Not started yet: start it from last week’s.' : `A draft with ${m.current!.sections.length} ${m.current!.sections.length === 1 ? 'workstream' : 'workstreams'}, not marked sent.`;
-    return [{ key: `weekly:${m.thisWeek}:${m.due.overdue ? 'late' : 'due'}`, kind: 'weekly', title: m.due.overdue ? 'This week’s update is overdue' : 'This week’s update is due today', body: words, path: m.current?.path ?? '' }];
+    return [{ key: `weekly:${m.thisWeek}:${m.due.overdue ? 'late' : 'due'}`, kind: 'weekly', title: m.due.overdue ? 'This week’s update is late' : 'This week’s update is due today', body: words, path: m.current?.path ?? '' }];
   }
 
   // ── The agents' tools ────────────────────────────────────────────────────────────────────────────────────────────

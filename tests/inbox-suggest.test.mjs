@@ -34,26 +34,15 @@ test('a capture naming a module record is offered that module first, in its own 
   const out = S.suggestInboxHome(item('Telstra bill arrived, due Monday'), ctx);
   assert.equal(out[0].target.kind, 'module');
   assert.equal(out[0].target.name, 'Telstra bill');
-  assert.equal(S.fileToWords(out[0]), 'File in Telstra bill');
 });
 
 test('a capture naming a project is offered it, with the one-click words', () => {
   const out = S.suggestInboxHome(item('Harbour fit-out quote is ready'), ctx);
   assert.ok(out.some((s) => s.target.kind === 'project' && s.target.name === 'Harbour fit-out'), JSON.stringify(out));
-  assert.equal(S.fileToWords(out.find((s) => s.target.kind === 'project')), 'File to Harbour fit-out');
-  assert.equal(S.leadSuggestion(out)?.target.kind, out[0].target.kind);
-});
-
-test('a reminder home says when in the same words everywhere (Nov 2026 review)', () => {
-  assert.equal(S.remindTargetWords({ when: 'Friday at 3pm' }), 'Remind Friday at 3pm');
-  assert.equal(S.remindTargetWords({}), 'Remind me');
-  assert.equal(S.fileToWords({ target: { kind: 'reminder', name: 'Reminders', when: 'Friday at 3pm' }, why: 'Asks to be told Friday' }), 'Remind Friday at 3pm', 'the one-click button says it too');
-  assert.equal(S.fileToWords({ target: { kind: 'reminder', name: 'Reminders' }, why: 'Might be a reminder' }), 'Remind me');
 });
 
 test('nothing named, nothing linked: no suggestion invented', () => {
   assert.deepEqual(S.suggestInboxHome(item('Buy milk on the way home'), ctx), []);
-  assert.equal(S.leadSuggestion([]), null);
 });
 
 test('a single name still points at its card or note, in capitals only', () => {

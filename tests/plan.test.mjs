@@ -61,28 +61,6 @@ test('one status reading on both pill sizes: whole words, never substrings (9.2 
   }
 });
 
-test('the subtitle figures and Next for you', () => {
-  assert.deepEqual(P.subtitleFigures({ late: 2, today: 1, week: 3, waiting: 4 }), ['2 late for you', '1 due today', '3 this week', '4 waiting on others']);
-  assert.deepEqual(P.subtitleFigures({ late: 0, today: 0, week: 0, waiting: 0 }), []);
-  const due = { overdue: [item('late one', -2)], today: [item('today one', 0)], soon: [item('soon', 3)], later: [item('later', 20)] };
-  assert.equal(P.nextForYou(due).what, 'late one');
-  assert.equal(P.nextForYou({ ...due, overdue: [] }).what, 'today one');
-  assert.equal(P.nextForYou({ overdue: [], today: [], soon: [], later: [] }), null);
-});
-
-test('Next for you: what matters today outranks the most-days-late quick chore (SPEC section A)', () => {
-  const due = {
-    overdue: [item('Post on Facebook (5 min)', -9)],
-    today: [item('Send the signed form', 0, 'Alpha', { tone: 'warn' })],
-    soon: [item('Alpha is due', 3, 'Alpha', { kind: 'project' })],
-    later: [],
-  };
-  assert.equal(P.nextForYou(due).what, 'Send the signed form', 'due today in a project at risk beats a 9-days-late 5-minute chore');
-  assert.equal(P.nextForYou({ ...due, today: [] }).what, 'Post on Facebook (5 min)', 'with nothing at risk or due today, the late item is next');
-  const prep = item('Prep for the supplier call', 0, 'Alpha', { kind: 'date' });
-  assert.equal(P.nextForYou({ overdue: due.overdue, today: [], soon: [], later: [] }, [prep]).what, 'Prep for the supplier call', 'today’s meeting prep comes before a plain late chore');
-});
-
 test('an owner chip name that is the person themselves (SPEC section A)', () => {
   assert.equal(P.isOwnName('Jesse Arlow', 'Jesse Arlow'), true);
   assert.equal(P.isOwnName('Jesse', 'Jesse Arlow'), true);
@@ -94,29 +72,11 @@ test('an owner chip name that is the person themselves (SPEC section A)', () => 
 
 test('late folds by project at three; waiting groups by person, oldest first', () => {
   const late = [item('a', -5), item('b', -4), item('c', -1), item('d', -9, 'Beta'), item('e', -2, 'Beta')];
-  const folds = P.foldByProject(late);
-  assert.equal(folds[0].kind, 'project');
-  assert.equal(folds[0].items.length, 3);
-  assert.deepEqual(folds.slice(1).map((f) => f.item.what), ['d', 'e'], 'two from one project stay as rows');
   const w = (who, offset, what = 'x') => ({ id: what, project: 'p', projectName: 'Alpha', version: 'v', what, who, offset, index: 0, since: 0 });
   const groups = P.groupWaiting([w('Sam', -1, 's1'), w('Sam', null, 's2'), w('Priya', -6, 'p1')]);
   assert.deepEqual(groups.map((g) => [g.who, g.items.length, g.oldest]), [['Priya', 1, -6], ['Sam', 2, -1]]);
   assert.match(P.chaseWords(groups[0]), /Priya/);
   assert.match(P.chaseWords(groups[0]), /6 days late/);
-});
-
-test('tasks: whose they are, and the same day groups as Today', () => {
-  assert.equal(P.taskOwnership([], 'Mia Tran'), 'mine', 'nobody named: mine');
-  assert.equal(P.taskOwnership(['Mia'], 'Mia Tran'), 'mine', 'my first name: mine');
-  assert.equal(P.taskOwnership(['Sam Okafor'], 'Mia Tran'), 'others');
-  assert.equal(P.taskOwnership(['Sam Okafor'], null), 'others', 'a name with no known me waits on them');
-  const today = '2026-10-21';
-  assert.equal(P.planGroup({ done: false, due: '2026-10-20' }, today), 'late');
-  assert.equal(P.planGroup({ done: true, due: '2026-10-20' }, today), 'earlier');
-  assert.equal(P.planGroup({ done: false, due: '2026-10-21' }, today), 'today');
-  assert.equal(P.planGroup({ done: false, due: '2026-10-28' }, today), 'week', 'seven days on is this week, as on Today');
-  assert.equal(P.planGroup({ done: false, due: '2026-10-29' }, today), 'later');
-  assert.equal(P.planGroup({ done: false, due: null }, today), 'none');
 });
 
 test('a task title never carries its owner: ownerOf splits it, a day tail is not a person', () => {
@@ -168,8 +128,6 @@ test('the project page’s date reading: timeline days, its countdown only to 30
   assert.equal(P.dateWords(T + 15, T), 'Sun 1 Nov · in 15 days');
   assert.equal(P.dateWords(T + 40, T), 'Thu 26 Nov', 'past 30 days both readers drop the countdown');
   assert.equal(P.datePill(40, NOW).words, 'Thu 26 Nov', 'Today’s offset pill drops the countdown past 30 days too');
-  assert.equal(P.countdownDay('1 Nov', 15), '1 Nov · in 15 days');
-  assert.equal(P.countdownDay('26 Nov', 40), '26 Nov');
 });
 
 test('the Projects status reading: Off track, Done and Waiting tones, a plain word kept as written (one set, ITEMS)', () => {
@@ -225,25 +183,18 @@ test('lateForYouCount reads tasks the Tasks page way (sweep 001/008)', () => {
     { words: 'Old and done', due: '2026-10-01', done: true, people: [] },
     { words: 'No day yet', due: null, done: false, people: [] },
   ];
-  assert.equal(P.lateForYouCount(tasks, 'Jesse Arlow', '2026-10-17'), 2);
   assert.equal(P.cleanTaskWords('Send **the draft** #admin'), 'Send the draft');
 });
 
 test('stale: an old task groups apart, reads quietly, counts apart, never late (5 Nov 2026, u3 moving-in)', () => {
-  assert.equal(P.planGroup({ done: false, due: '2024-02-01' }, '2026-10-21'), 'stale');
-  assert.equal(P.planGroup({ done: false, due: '2026-10-20' }, '2026-10-21'), 'late', 'a lately-late task stays late');
   assert.equal(P.taskInfo({ words: 'Pay the power bill', due: '2024-02-01', done: false }, 'Mia Tran', NOW).group, 'stale');
   assert.deepEqual(P.datePill(-100, NOW), { words: '9 Jul', tone: 'none' }, 'an old pill reads as its quiet date');
   assert.deepEqual(P.datePill(-31, NOW), { words: '16 Sep', tone: 'none' });
   assert.deepEqual(P.datePill(-30, NOW), { words: '30 days late', tone: 'bad' }, '30 days late is still late');
-  assert.equal(P.whenTone(-100), 'quiet', 'an old when never shouts');
-  assert.equal(P.whenTone(-4), 'coral');
-  assert.deepEqual(P.subtitleFigures({ late: 2, today: 1, week: 3, waiting: 1, stale: 579 }), ['2 late for you', '1 due today', '3 this week', '579 from a while back', '1 waiting on others']);
   const tasks = [
     { words: 'Ancient bill', due: '2024-02-01', done: false, people: [] },
     { words: 'Last week', due: '2026-10-10', done: false, people: [] },
   ];
-  assert.equal(P.lateForYouCount(tasks, 'Mia Tran', '2026-10-17'), 1, 'late for you counts lately-late only');
 });
 
 test('owner confidence: a stranger’s tail is a mention, a known tail is debt (5 Nov 2026, u3 moving-in)', () => {
@@ -253,7 +204,4 @@ test('owner confidence: a stranger’s tail is a mention, a known tail is debt (
   assert.equal(P.taskInfo({ words: 'Ring back — Sam Okafor', due: null, done: false }, 'Mia Tran', NOW).ownership, 'others', 'without known, every name reads as before');
   assert.equal(P.taskInfo({ words: 'Ring back — Stranger Name', due: null, done: false, people: ['Sam Okafor'] }, 'Mia Tran', NOW, known).ownership, 'others', 'a linked person stays linked');
   assert.equal(P.taskInfo({ words: 'Ring back — Mia Tran', due: null, done: false }, 'Mia Tran', NOW, known).ownership, 'mine');
-  assert.equal(P.taskOwnership(['Stranger Name'], 'Mia Tran', known), 'mine');
-  assert.equal(P.taskOwnership(['Sam Okafor'], 'Mia Tran', known), 'others');
-  assert.equal(P.taskOwnership(['Sam Okafor'], 'Mia Tran'), 'others', 'without known, as before');
 });

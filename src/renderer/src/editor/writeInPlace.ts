@@ -1,4 +1,4 @@
-// Writing in place (3.1 wave A, #10): the selected words sent to the person's own model (Settings › Models) with the
+// Writing in place (3.1 wave A, #10): the selected words sent to the person's own model (Settings › AI) with the
 // chosen action; the answer comes back as a suggested change in the note, the words going struck through and the new
 // ones beside them, to keep or discard (editor/suggestions.ts). Nothing is written over until it is kept.
 

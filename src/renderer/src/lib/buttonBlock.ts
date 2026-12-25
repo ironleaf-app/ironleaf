@@ -47,7 +47,7 @@ export async function fillButtonBlock(box: HTMLElement, source: string): Promise
   for (const b of buttons) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `bb-button is-${b.action?.kind ?? 'none'}`;
+    btn.className = 'd-btn';
     btn.textContent = b.label;
     btn.title = b.action ? { command: 'Runs a command', open: 'Opens a page', template: 'Makes a note from a template', task: 'Adds a task' }[b.action.kind] : 'Says nothing to do yet';
     btn.addEventListener('mousedown', stop);
@@ -61,7 +61,7 @@ export async function fillButtonBlock(box: HTMLElement, source: string): Promise
   if (unread.length) {
     const p = document.createElement('p');
     p.className = 'qb-unread';
-    p.textContent = `Not understood: ${unread.join(' · ')}. Try “label: …”, “open: [[Note]]”, “template: Weekly review”, “task: Ring Sam” or “run: journal”.`;
+    p.textContent = `Not understood: ${unread.join(', ')}. Try “label: …”, “open: [[Note]]”, “template: Weekly review”, “task: Ring Sam” or “run: journal”.`;
     out.push(p);
   }
   if (!out.length) {

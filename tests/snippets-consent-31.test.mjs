@@ -92,15 +92,14 @@ test('the yes is kept per PC, never in the vault, and only well-formed yeses are
   assert.deepEqual(P.mergePrefs(P.DEFAULT_PREFS, { snippetsOkHere: [good, 'calm.css', '../x.css#' + 'a'.repeat(64), 'x.css#12'] }).snippetsOkHere, [good]);
 });
 
-test('Settings › Look asks once, with Turn them on here and Not now, and the section itself is guarded', () => {
-  const ui = read('src/renderer/src/components/SnippetsSettings.tsx');
-  assert.ok(ui.includes('This vault turns on'), 'the notice says what the vault does');
-  assert.ok(/Turn \{waiting\.length === 1 \? 'it' : 'them'\} on here/.test(ui));
-  assert.ok(/>\s*Not now\s*</.test(ui));
+test('Settings › Look says what waits, with Turn on here, and the section itself is guarded', () => {
+  const ui = read('src/renderer/src/desk/sheets/settings/Snippets.tsx');
+  assert.ok(ui.includes('for a yes on this PC') && ui.includes('turned on in this vault'), 'the row says what the vault does');
+  assert.ok(ui.includes('>Turn on here<'));
   assert.ok(ui.includes('PROTECTED_CLASS'), 'the snippet switches are guarded');
-  assert.ok(read('src/renderer/src/App.tsx').includes('useSnippets(prefs.snippets, prefs.snippetsOkHere,'));
-  for (const [f, what] of [['src/renderer/src/views/SuggestionBar.tsx', 'the Keep/Discard bar'], ['src/renderer/src/views/SaveNoticeBar.tsx', 'the conflict banner'], ['src/renderer/src/components/Dialogs.tsx', 'yes-or-no questions'], ['src/renderer/src/components/account/AccountSettings.tsx', 'sign-in']]) {
-    assert.ok(read(f).includes('nv-protected'), `${what} is guarded`);
+  assert.ok(read('src/renderer/src/desk/boot.ts').includes('useSnippets(prefs.snippets, prefs.snippetsOkHere,'));
+  for (const [f, what] of [['src/renderer/src/views/SuggestionBar.tsx', 'the Keep/Discard bar'], ['src/renderer/src/views/SaveNoticeBar.tsx', 'the conflict banner'], ['src/renderer/src/components/Dialogs.tsx', 'yes-or-no questions'], ['src/renderer/src/desk/sheets/settings/Account.tsx', 'sign-in']]) {
+    assert.match(read(f), /nv-protected|className=\{PROTECTED_CLASS\}/, `${what} is guarded`);
   }
 });
 

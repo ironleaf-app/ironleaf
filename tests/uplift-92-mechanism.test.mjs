@@ -72,80 +72,15 @@ test('charts fall back to a real property or say so (F85)', () => {
 
 test('bookmarks are a page, never a panel (F105)', () => {
   assert.equal(existsSync(path.join(root, 'src/renderer/src/panels/BookmarksPanel.tsx')), false, 'the orphan file gone');
-  const side = read('src/renderer/src/panels/Sidebars.tsx');
-  assert.doesNotMatch(side, /id: 'bookmarks'/, 'no dead entry');
-  assert.doesNotMatch(side, /panel === 'bookmarks'/, 'no forced home');
   assert.ok(read('src/renderer/src/state/workspace.ts').includes("export type LeftPanel = 'home' | 'files' | 'search';"), 'no dead panel id');
   assert.ok(read('src/renderer/src/state/commands.ts').includes("id: 'bookmarks'"), 'the page still opens');
 });
 
-test('audit rows open by resolved path (F111)', () => {
-  const secrets = read('src/renderer/src/views/SecretsView.tsx');
-  assert.ok(secrets.includes('function auditTarget(item: string)'), 'one resolution');
-  assert.ok(secrets.includes('return resolveAny(item);'), 'by the vault, not the words');
-  assert.ok(secrets.includes('disabled={!auditTarget(e.item)}'), 'openable exactly when resolved');
-  assert.doesNotMatch(secrets, /a-z0-9\]\{1,6\}\$/, 'no extension guess');
-});
-
-test('quote extends land together or not at all (F114)', () => {
-  const vendors = read('src/renderer/src/views/modules/work/VendorsPage.tsx');
-  assert.ok(vendors.includes('await call(\'set-field\', { kind: \'quote\', path: q.path, field: \'valid_until\', value: day });'), 'the new day first');
-  assert.ok(vendors.includes('revived = true'), 'revival tracked');
-  assert.ok(vendors.includes('value: q.validUntil ??'), 'backed out on failure');
-  assert.ok(vendors.includes('The new day wouldn’t save. Nothing was changed.'), 'failure said, success never toasted');
-  assert.doesNotMatch(vendors, /value: 'Received' \}\)\.catch\(\(\) => null\)/, 'no swallowed half-write');
-});
-
-test('copied said only when it copied (F115)', () => {
-  const meetings = read('src/renderer/src/views/modules/work/MeetingsPage.tsx');
-  assert.ok(meetings.includes('const copied = (await navigator.clipboard?.writeText'), 'the write watched');
-  assert.ok(meetings.includes('The draft wouldn’t copy. Try again.'), 'failure said');
-  assert.doesNotMatch(meetings, /writeText\(`Subject: \$\{draft\.subject\}\\n\\n\$\{draft\.text\}\)\.catch\(\(\) => undefined\)/, 'no blind success');
-});
-
-test('weeks gather once, read failures heard (F116)', () => {
-  const weekly = read('src/renderer/src/views/modules/work/WeeklyPage.tsx');
-  assert.ok(weekly.includes('export async function gatherWeek'), 'one shared gather');
-  assert.ok(weekly.includes('gathering.has(u.path)'), 'in-flight weeks guarded');
-  assert.ok(weekly.includes('This week’s note couldn’t be read just now. Try gathering again.'), 'read failures speak');
-  assert.ok(weekly.includes('void gatherWeek(view.current)'), 'the classic page shares it');
-  const w87 = read('src/renderer/src/views/modules/w3b/Weekly87.tsx');
-  assert.ok(w87.includes('void gatherWeek(u, setUndoText)'), 'the pack draft shares it');
-  assert.ok(w87.includes('void gatherWeek(u).then(() => openModule(MOD, \'draft\'))'), 'the pack overview shares it');
-  assert.doesNotMatch(w87, /catch \{\s*\/\* the gather says its own words \*\/\s*\}/, 'no silent swallows');
-});
-
-test('a meeting row opens once (F117)', () => {
-  const meetings = read('src/renderer/src/views/modules/work/MeetingsPage.tsx');
-  assert.ok(meetings.includes("onClick={(e) => openMeeting(m.path, e.ctrlKey || e.metaKey ? 'tab' : 'current')}"), 'one opener');
-  assert.doesNotMatch(meetings, /onDoubleClick=\{\(\) => openMeeting\(m\.path, 'tab'\)\}/, 'no second opener');
-});
-
-test('every unfinished meeting keeps its pill (F121)', () => {
+test('every unfinished meeting is told of (F121)', () => {
   const pill = read('src/renderer/src/components/RecordingPill.tsx');
-  assert.ok(pill.includes('const pending = v.jobs.filter((j) => (j.working || j.interrupted) && !hasPanel(j.note));'), 'all of them');
-  assert.ok(pill.includes('{pending.map((job) => {'), 'each rendered');
-  assert.doesNotMatch(pill, /const job = writing \?\? stopped/, 'never only the first');
-  assert.ok(read('src/renderer/src/styles/recorder.css').includes('.mr-pills'), 'stacked at the foot');
-});
-
-test('replaced files draw fresh thumbnails (F124)', () => {
-  const delivered = read('src/renderer/src/components/DeliveredFile.tsx');
-  assert.ok(delivered.includes('}, [f.id, f.at, f.size]);'), 'the version stamp watched');
-  assert.doesNotMatch(delivered, /window\.nv\.projects\.thumb[\s\S]{0,200}\}, \[f\.id\]\);/, 'never the id alone');
-});
-
-test('flow projects count however typed (F130)', () => {
-  const flows = read('src/renderer/src/components/CaptureFlowsSettings.tsx');
-  assert.ok(flows.includes("typeOfPath(n.path)?.id === 'project'"), 'the shared reading');
-  assert.doesNotMatch(flows, /n\.props\?\.type === 'project'/, 'no raw type-prop gate');
-});
-
-test('restored versions read fresh (F133)', () => {
-  const extras = read('src/renderer/src/components/Extras.tsx');
-  assert.ok(extras.includes('window.nv.recovery.versions(chosen)'), 'the list read again');
-  assert.ok(extras.includes('setVersion(fresh[0]?.id ?? null);'), 'the new current selected');
-  assert.ok(extras.includes('setTexts({});'), 'stale readings dropped');
+  assert.ok(pill.includes('const waiting = jobs.filter((j) => (j.working || j.interrupted) && !hasPanel(j.note));'), 'all of them');
+  assert.ok(pill.includes('waiting.find((j) => j.interrupted) ?? waiting[0]'), 'one that needs the person comes first, the next after it');
+  assert.ok(pill.includes('alike.length - 1'), 'and how many more there are is said');
 });
 
 test('failed suggestion tells retry, speak and mark (F143)', () => {
@@ -155,7 +90,6 @@ test('failed suggestion tells retry, speak and mark (F143)', () => {
   assert.ok(sug.includes('The assistant couldn’t be told what still waits in this note.'), 'settle failures speak');
   assert.ok(sug.includes('The assistant’s waiting changes couldn’t be read just now.'), 'read failures speak');
   assert.ok(sug.includes('export function useSuggestionsUnknown'), 'unknown-state marked');
-  assert.ok(read('src/renderer/src/views/SuggestionBar.tsx').includes('couldn’t tell the assistant what still waits'), 'marked where read');
   assert.doesNotMatch(sug, /\.catch\(\(\) => \{\}\)/, 'nothing swallowed');
 });
 

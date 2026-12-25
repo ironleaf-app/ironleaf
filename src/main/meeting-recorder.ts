@@ -7,8 +7,8 @@
 //     encodes it, the speech at 16 kHz for writing down, and the job's record), so a crash, a closed window or a restart
 //     mid-meeting loses at most a few seconds; the next start offers to finish it. The recording goes among the notes
 //     (the meeting's attachment) at Stop; the folder is removed once the meeting is written up.
-//   - the notes made from the transcript on Ironleaf's usual model (src/main/ai.ts askJson), checked before the window
-//     writes them into the note.
+//   - the notes and minutes made from the transcript, through the one door for jobs (src/main/ai/jobs.ts), checked before
+//     the window writes them into the note.
 //   - the window allowed the microphone, and on Windows the PC's own sound (the other side of a call, Chromium's loopback
 //     capture through getDisplayMedia), only for Ironleaf's own window and only once a recording starts. Everything
 //     else keeps the answer it had: inside the former host app every other permission stays refused, as the former host
@@ -25,11 +25,14 @@
 
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { allLeft, type LeftOut } from '../shared/ai-jobs';
 import { isPrivatePath } from '../shared/private';
-import { MEETING_NOTES_SYSTEM, meetingNotesPrompt, mergeMeetingNotes, readMeetingReply, transcriptLinesFromText, type MeetingNotes, type SpeakersForPrompt } from '../shared/meeting-notes';
-import { MINUTES_SYSTEM, minutesFromExisting, minutesPrompt, mergeMeetingMinutes, readMinutesReply, type MeetingMinutes } from '../shared/meeting-minutes';
+import { transcriptLinesFromText, type MeetingNotes, type SpeakersForPrompt } from '../shared/meeting-notes';
+import { MINUTES_SYSTEM, minutesFromExisting, minutesPrompt, mergeMeetingMinutes, readMinutesReply, splitMinutes, type MeetingMinutes, type MinutesExisting } from '../shared/meeting-minutes';
 import type { SpeakerMark, SpeakerNames } from '../shared/meeting-speakers';
-import { chunkTranscript, cleanJob, diskFullWords, englishOnly, fromPcm16Stereo, isDiskFull, isSilentWav, JOB_ID, mixStereoToMono, PIECE_RATE, PIECE_SECONDS, scrubHintEcho, scrubTranscribeError, toPcm16, transcribeAuthWords, transcribeErrorKind, wavOfPcm, type RecJob, type TranscribeErrorKind } from '../shared/recorder';
+import { cleanJob, diskFullWords, englishOnly, fromPcm16Stereo, isDiskFull, isSilentWav, JOB_ID, mixStereoToMono, PIECE_RATE, scrubHintEcho, scrubTranscribeError, toPcm16, transcribeAuthWords, transcribeErrorKind, wavOfPcm, type RecJob, type TranscribeErrorKind } from '../shared/recorder';
+import type { Job, Jobs } from './ai/jobs';
+import { askMeetingNotes, transcriptAskTimeoutMs, transcriptParts } from './meeting-notes-job';
 import { createExtraLoopback, type ExtraChild, type ExtraStartResult, type ExtraStatus } from './extra-loopback';
 
 export interface Transcribed {
@@ -41,13 +44,6 @@ export interface Transcribed {
 export interface TranscribeFailure {
   error: string;
   kind: TranscribeErrorKind;
-}
-
-/** How long one transcript ask may take: two minutes for a short meeting, longer with the transcript, never past
- *  nine minutes (under the route's ten). A 25-minute meeting has time to finish (5 Nov 2026, the minutes died at a
- *  flat four minutes over 1.8 KB). Each chunk of a long transcript gets its own time. */
-export function transcriptAskTimeoutMs(transcript: string): number {
-  return Math.min(540_000, 120_000 + Math.ceil(transcript.length / 1000) * 2000);
 }
 
 /** What the former host app says about writing recordings down, before a meeting starts. */
@@ -66,12 +62,6 @@ export interface Transcriber {
 
 /** Live streaming caption cadence (seconds): progressive chunks emit every 3.5 s instead of 20 s. */
 export const LIVE_CHUNK_SECONDS = 3.5;
-/** Live streaming caption cadence in milliseconds. */
-export const LIVE_PREVIEW_MS = 3_500;
-/** Overlap window (seconds) retained across live streaming chunks for clean word-boundary continuity. */
-export const LIVE_OVERLAP_SECONDS = 0.6;
-/** Full-fidelity post-recording batch length (seconds) preserved for crash recovery and final transcription passes. */
-export const FINAL_PIECE_SECONDS = PIECE_SECONDS;
 /** Max length of the X-Transcript-Tail continuity header sent to Ironleaf Cloud /api/v1/ai/transcribe-chunk. */
 export const MAX_TRANSCRIPT_TAIL_CHARS = 240;
 /** Max audio payload (bytes) eligible for the fast live chunk endpoint (~12 s of 16 kHz mono WAV). */
@@ -152,13 +142,19 @@ export function cleanTranscriber(raw: unknown): Transcriber | null {
 export interface RecorderDeps {
   handle(channel: string, fn: (...args: any[]) => unknown): void;
   requireCreate(): Promise<void>;
-  /** One question for a JSON answer on the chat's model (src/main/ai.ts). */
-  askJson(system: string, user: string, timeoutMs?: number, maxTokens?: number, opts?: { signal?: AbortSignal }): Promise<{ reply: unknown; error?: string }>;
+  /** The one door for jobs (src/main/ai/jobs.ts). */
+  job: Job;
+  /** How much one ask can carry, for the parts a long transcript goes in. Left out: parts of the usual size. */
+  room?: Jobs['room'];
+  /** The notes kept on someone of this name: a name is sent only when one of its notes may be read, or it has none. */
+  notesOn?(name: string): string[];
   /** Inside the former host app: a piece written down (the host's transcribeAudio). The meeting's own names ride as
    *  hints. The wait's own signal rides too: a piece given up as late aborts the server call with it, so nothing
    *  keeps transcribing and billing after the Vault moved on (13 Nov 2026, t259: the race never aborted). The
    *  language rides when given (meetings send 'en': the product transcribes English, 18 Nov 2026, t301). */
   transcribe?(audio: Uint8Array, mime: string, hints?: string[], opts?: { signal?: AbortSignal; language?: string; purpose?: 'dictation' | 'meeting' }): Promise<unknown>;
+  /** Why a note's sound isn't sent to be written down, in words (null: it may be): the person keeps it to this computer. */
+  keptHere?(note: string): string | null;
   /** Inside the former host app: where pieces would be written down, asked before a meeting starts. */
   transcribeStatus?(): Promise<unknown>;
   /** A development build's screen tests: what each piece "says", in turn (NV_TEST_TRANSCRIPT; never in the product). */
@@ -441,7 +437,14 @@ export function registerRecorder(d: RecorderDeps) {
     return [...new Set(('parts' in speakers ? speakers.parts.flatMap((p) => p.marks) : speakers.marks).map((m) => m.id))];
   };
 
-  async function notes(note: unknown, input: unknown, requestId?: unknown): Promise<{ notes: MeetingNotes | null; error?: string }> {
+  /** The people in a prompt: a name whose only notes are closed to the model stays out of it. */
+  const peopleFor = (people: string[]) => (may: (path: string) => boolean) =>
+    people.filter((p) => {
+      const on = d.notesOn?.(p) ?? [];
+      return !on.length || on.some(may);
+    });
+
+  async function notes(note: unknown, input: unknown, requestId?: unknown): Promise<{ notes: MeetingNotes | null; error?: string; left?: LeftOut }> {
     const rel = typeof note === 'string' ? note : '';
     if (isPrivatePath(rel)) return { notes: null, error: 'Private notes aren’t sent to the AI.' };
     const i = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
@@ -458,28 +461,25 @@ export function registerRecorder(d: RecorderDeps) {
     const controller = new AbortController();
     if (id) asks.set(id, controller);
     try {
-      // A long transcript goes in parts that fit, each with its own time, and comes back as one (5 Nov 2026:
-      // the middle was cut out past three hours, whole lines lost). One part goes as it always did.
-      const chunks = chunkTranscript(transcript);
       const said = transcriptLinesFromText(transcript);
-      const parts: MeetingNotes[] = [];
-      for (let n = 0; n < chunks.length; n++) {
-        if (controller.signal.aborted) return { notes: null, error: 'Stopped.' };
-        const user = meetingNotesPrompt({ title: chunks.length > 1 ? `${title} (part ${n + 1} of ${chunks.length})` : title, date, people, ...(attendees.length ? { attendees } : {}), ...(me ? { me } : {}), ...(speakers ? { speakers } : {}), transcript: chunks[n] });
-        const { reply, error } = await d.askJson(MEETING_NOTES_SYSTEM, user, transcriptAskTimeoutMs(chunks[n]), 6000, { signal: controller.signal });
-        if (error) return { notes: null, error };
-        const read = readMeetingReply(reply, { ...(me ? { me } : {}), ...(said.length ? { transcript: said } : {}), ...(date ? { date } : {}), speakerNames, voices: mergedSpeakerIds(speakers), ...(attendees.length ? { attendees } : {}) });
-        if (!read) return { notes: null, error: 'The assistant’s notes couldn’t be read. Try Make notes again.' };
-        parts.push(read);
-      }
-      const merged = mergeMeetingNotes(parts);
-      return merged ? { notes: merged } : { notes: null, error: 'The assistant’s notes couldn’t be read. Try Make notes again.' };
+      return await askMeetingNotes(d, {
+        rel,
+        title,
+        date,
+        transcript,
+        people: peopleFor(people),
+        attendees,
+        ...(me ? { me } : {}),
+        ...(speakers ? { speakers } : {}),
+        signal: controller.signal,
+        read: { ...(me ? { me } : {}), ...(said.length ? { transcript: said } : {}), ...(date ? { date } : {}), speakerNames, voices: mergedSpeakerIds(speakers), ...(attendees.length ? { attendees } : {}) },
+      });
     } finally {
       if (id) asks.delete(id);
     }
   }
 
-  async function minutes(note: unknown, input: unknown, requestId?: unknown): Promise<{ minutes: MeetingMinutes | null; error?: string; partial?: true }> {
+  async function minutes(note: unknown, input: unknown, requestId?: unknown): Promise<{ minutes: MeetingMinutes | null; error?: string; partial?: true; left?: LeftOut }> {
     const rel = typeof note === 'string' ? note : '';
     if (isPrivatePath(rel)) return { minutes: null, error: 'Private notes aren’t sent to the AI.' };
     const i = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
@@ -536,27 +536,42 @@ export function registerRecorder(d: RecorderDeps) {
     try {
       // A long transcript goes in parts that fit, each with its own time, and comes back as one (5 Nov 2026:
       // the middle was cut out past three hours, whole lines lost). One part goes as it always did.
-      const chunks = chunkTranscript(transcript);
+      const chunks = await transcriptParts(d.room, 'minutes', transcript, MINUTES_SYSTEM);
       const said = transcriptLinesFromText(transcript);
       const parts: MeetingMinutes[] = [];
+      let left: LeftOut | undefined;
+      // Points in the note that hold a password go back in as they are, never through the model.
+      let kept: MinutesExisting | undefined;
+      const whole = () => mergeMeetingMinutes([...parts, ...[parts.length ? minutesFromExisting(kept) : null].filter((m): m is MeetingMinutes => !!m)]);
       // A failed review still leaves minutes made from what is there (12 Nov 2026, t240): the parts that came
       // back, else what the note already held — never a step stuck for ever. Stopped stays stopped.
-      const failed = (error: string): { minutes: MeetingMinutes | null; error: string; partial?: true } => {
+      const failed = (error: string): { minutes: MeetingMinutes | null; error: string; partial?: true; left?: LeftOut } => {
         if (controller.signal.aborted) return { minutes: null, error: 'Stopped.' };
-        const fallback = mergeMeetingMinutes(parts) ?? minutesFromExisting(existing, attendees);
-        return fallback ? { minutes: fallback, error, partial: true } : { minutes: null, error };
+        const fallback = whole() ?? minutesFromExisting(existing, attendees);
+        return { minutes: fallback, error, ...(fallback ? { partial: true as const } : {}), ...(left ? { left } : {}) };
       };
       for (let n = 0; n < chunks.length; n++) {
         if (controller.signal.aborted) return { minutes: null, error: 'Stopped.' };
-        const user = minutesPrompt({ title: chunks.length > 1 ? `${title} (part ${n + 1} of ${chunks.length})` : title, date, people, ...(attendees.length ? { attendees } : {}), ...(me ? { me } : {}), ...(speakers ? { speakers } : {}), ...(existing ? { existing } : {}), transcript: chunks[n] });
-        const { reply, error } = await d.askJson(MINUTES_SYSTEM, user, transcriptAskTimeoutMs(chunks[n]), 8000, { signal: controller.signal });
-        if (error) return failed(error);
-        const read = readMinutesReply(reply, { ...(me ? { me } : {}), ...(attendees.length ? { attendees } : {}), ...(said.length ? { transcript: said } : {}), ...(date ? { date } : {}), speakerNames: mergedSpeakerNames(speakers), voices: mergedSpeakerIds(speakers) });
-        if (!read) return failed('The assistant’s minutes couldn’t be read. Try Make the minutes again.');
-        parts.push(read);
+        const r = await d.job({
+          kind: 'minutes',
+          sources: [{ path: rel, title: 'The transcript', words: chunks[n], needed: true }],
+          system: MINUTES_SYSTEM,
+          user: (g) => {
+            const split = existing ? splitMinutes(existing, (words) => g.clean(words) === words) : undefined;
+            kept = split?.kept;
+            return minutesPrompt({ title: chunks.length > 1 ? `${title} (part ${n + 1} of ${chunks.length})` : title, date, people: peopleFor(people)(g.may), ...(attendees.length ? { attendees } : {}), ...(me ? { me } : {}), ...(speakers ? { speakers } : {}), ...(split ? { existing: split.given } : {}), transcript: g.all }, g);
+          },
+          shape: (reply) => readMinutesReply(reply, { ...(me ? { me } : {}), ...(attendees.length ? { attendees } : {}), ...(said.length ? { transcript: said } : {}), ...(date ? { date } : {}), speakerNames: mergedSpeakerNames(speakers), voices: mergedSpeakerIds(speakers) }),
+          timeoutMs: transcriptAskTimeoutMs(chunks[n]),
+          maxTokens: 8000,
+          signal: controller.signal,
+        });
+        left = allLeft(left, r.left);
+        if (!r.reply) return failed(r.error ?? 'The assistant’s minutes couldn’t be read. Try Make the minutes again.');
+        parts.push(r.reply);
       }
-      const merged = mergeMeetingMinutes(parts);
-      return merged ? { minutes: merged } : failed('The assistant’s minutes couldn’t be read. Try Make the minutes again.');
+      const merged = whole();
+      return merged ? { minutes: merged, ...(left ? { left } : {}) } : failed('The assistant’s minutes couldn’t be read. Try Make the minutes again.');
     } finally {
       if (id) asks.delete(id);
     }
@@ -718,17 +733,12 @@ export function registerRecorder(d: RecorderDeps) {
   });
   d.handle('recorder:transcribe', async (audio: unknown, mime: unknown, hints: unknown, opts: unknown) => {
     await d.requireCreate();
-    const o = opts && typeof opts === 'object' ? (opts as { mode?: unknown; tail?: unknown }) : null;
+    const o = opts && typeof opts === 'object' ? (opts as { mode?: unknown; tail?: unknown; note?: unknown }) : null;
+    const stays = typeof o?.note === 'string' ? d.keptHere?.(o.note) : null;
+    if (stays) return { error: stays, kind: 'other' };
     const mode = o?.mode === 'final' ? 'final' : o?.mode === 'live' ? 'live' : undefined;
     const tail = typeof o?.tail === 'string' ? o.tail : undefined;
     return transcribe(audio, mime, hints, mode || tail !== undefined ? { ...(mode ? { mode } : {}), ...(tail !== undefined ? { tail } : {}) } : undefined);
-  });
-  d.handle('recorder:transcribe-chunk', async (audio: unknown, mime: unknown, hints: unknown, tail: unknown) => {
-    await d.requireCreate();
-    return transcribe(audio, mime, hints, {
-      mode: 'live',
-      ...(typeof tail === 'string' ? { tail } : {}),
-    });
   });
   d.handle('recorder:notes', async (note: unknown, input: unknown, requestId: unknown) => {
     await d.requireCreate();

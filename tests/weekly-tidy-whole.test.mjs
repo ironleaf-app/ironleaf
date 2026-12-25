@@ -35,7 +35,7 @@ test('each fix kind has its one button, in plain words', () => {
   assert.equal(S.tidyApplyWords({ op: 'merge', keep: 'a', drop: 'b' }), 'Merge');
   assert.equal(S.tidyApplyWords({ op: 'relink', path: 'n', from: 'Old', to: 'Stays/Harbour Hotel.md' }), 'Point at Harbour Hotel');
   assert.equal(S.tidyApplyWords({ op: 'unlink', path: 'n', target: 'Old' }), 'Remove link');
-  assert.equal(S.tidyApplyWords({ op: 'bin', path: 'n' }), 'Move to the Bin');
+  assert.equal(S.tidyApplyWords({ op: 'bin', path: 'n' }), 'Move to Recently deleted');
   assert.equal(S.tidyApplyWords({ op: 'move', from: 'a', to: 'b' }), 'Move');
   assert.equal(S.tidyApplyWords({ op: 'tick', path: 'n', line: 0, text: 't', due: 1 }), 'Mark done');
 });
@@ -47,9 +47,8 @@ test('waiting lines are said by kind, most useful first, singular and plural', (
   assert.equal(S.tidyKindCountWords({ thin: 2 }), '2 thin notes');
   assert.equal(S.tidyKindCountWords({ empty: 1, thin: 1 }), '1 empty note, 1 thin note');
   assert.equal(S.tidyKindCountWords({}), '');
-  const tab = read('src/renderer/src/views/WeeklyTidyView.tsx');
-  assert.ok(tab.includes("thin: 'Thin notes'"), 'the tab heads thin notes');
-  assert.ok(tab.includes('thin notes'), 'the tab’s all-tidy line counts them too');
+  const page = read('src/renderer/src/desk/sheets/Tidy.tsx');
+  for (const kind of ['duplicate', 'broken-link', 'stale-reminder', 'wrong-place', 'empty', 'thin']) assert.ok(page.includes(`['${kind}', '`), `the page has a heading for ${kind}`);
 });
 
 test('the new words carry no em dashes, no engine names and no dollars', () => {
@@ -66,39 +65,16 @@ test('the new words carry no em dashes, no engine names and no dollars', () => {
   assert.ok(!words.includes('—'), 'no em dashes in the shared words');
   assert.ok(!/deepseek|\bDSH\b|pi-ai/i.test(words), 'no engine names');
   assert.ok(!words.includes('$'), 'no dollars');
-  // The added UI lines say the same promise the same way.
-  const settings = read('src/renderer/src/components/Settings.tsx');
-  const rows = settings.slice(settings.indexOf('function WeeklyTidyRows('), settings.indexOf('\n}\n', settings.indexOf('function WeeklyTidyRows(')));
-  const review = read('src/renderer/src/views/WeeklyReview.tsx');
-  const row = review.slice(review.indexOf('const tidyWaitingWords'), review.indexOf('</button>', review.indexOf('const tidyWaitingWords')) + 9);
-  for (const [name, body] of [['Settings home', rows], ['Review row', row]]) {
-    assert.ok(!body.includes('—'), `${name}: no em dashes`);
-    assert.ok(!/deepseek|\bDSH\b|pi-ai/i.test(body), `${name}: no engine names`);
-    assert.ok(!/\$\d/.test(body) && !/dollar/i.test(body), `${name}: no dollars`);
-  }
 });
 
 test('the tab, the review row and Settings read the shared words (one button, one line, one home)', () => {
-  const tab = read('src/renderer/src/views/WeeklyTidyView.tsx');
-  assert.ok(tab.includes("tidyApplyWords(l.action)"), 'each line’s button comes from the shared helper');
-  assert.ok(!tab.includes(": 'Apply'"), 'no generic per-line Apply left (Apply all stays)');
-  // The tidy left Today for the weekly review on purpose (8 Nov 2026, calm list: not for today).
-  const today = read('src/renderer/src/views/TodayView.tsx');
-  assert.ok(!today.includes('The weekly tidy is ready'), 'Today no longer nags about the tidy');
-  assert.ok(!today.includes('tidyKindCountWords(weeklyTidy'), 'Today says nothing of what waits');
-  const review = read('src/renderer/src/views/WeeklyReview.tsx');
-  assert.ok(review.includes('The weekly tidy is ready'), 'the review row names the tidy');
-  assert.ok(review.includes('tidyKindCountWords(weeklyTidy.byKind)'), 'the row says what waits, by kind');
-  assert.ok(review.includes('ready to tidy'), 'the review keeps the projects line too');
-  assert.ok(review.includes('A.openTidy()'), 'the review opens the full list');
+  assert.ok(read('src/renderer/src/desk/sheets/Tidy.tsx').includes('tidyApplyWords(l.action)'), 'each line’s button comes from the shared helper');
   const commands = read('src/renderer/src/state/commands.ts');
-  assert.ok(commands.includes("'weekly-tidy'") && commands.includes('Open the weekly tidy'), 'Ctrl+K opens the tidy');
-  const settings = read('src/renderer/src/components/Settings.tsx');
-  assert.ok(settings.includes('<WeeklyTidyRows />'), 'General, Notes and files holds the home');
-  assert.ok(settings.includes('title="Weekly tidy"'), 'the home is a findable row');
+  assert.ok(commands.includes("'weekly-tidy'") && commands.includes('Open Tidy up'), 'Ctrl+K opens the tidy');
+  const settings = read('src/renderer/src/desk/sheets/settings/Notes.tsx');
+  assert.ok(settings.includes('name="Tidy up"'), 'the home is a findable row');
   assert.ok(settings.includes('A.openTidy()'), 'the home opens the full list');
-  assert.ok(settings.includes('tidyKindCountWords(status.byKind)'), 'the home says what waits, by kind');
-  assert.ok(read('src/renderer/src/lib/settingsSearch.ts').includes("title: 'Weekly tidy'"), 'settings search finds the home');
+  assert.ok(read('src/renderer/src/lib/settingsSearch.ts').includes("title: 'Tidy up'"), 'settings search finds the home');
 });
 
 // ── The service: per-kind standing, the Bin-or-merge rule, a restart mid-tidy ──
@@ -185,11 +161,11 @@ test('drops and empties reach the Bin, and the service has no hard delete', asyn
   const dup = p.lines.find((l) => l.kind === 'duplicate');
   const merged = await tidy.apply(dup.id);
   assert.ok(host.bin.includes(dup.action.drop), 'the merged-away note is in Recently deleted');
-  assert.match(merged.words, /in the Bin/, 'said so');
+  assert.match(merged.words, /in Recently deleted/, 'said so');
   const bin = p.lines.find((l) => l.kind === 'empty');
   const binned = await tidy.apply(bin.id);
   assert.ok(host.bin.includes(bin.action.path), 'the emptied note is in Recently deleted');
-  assert.match(binned.words, /in the Bin/, 'said so');
+  assert.match(binned.words, /in Recently deleted/, 'said so');
   // Every fix undoes from its journal.
   await tidy.undo(dup.id);
   await tidy.undo(bin.id);

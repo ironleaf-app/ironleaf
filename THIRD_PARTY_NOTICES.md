@@ -6,7 +6,7 @@ Ironleaf is licensed under AGPL-3.0-or-later (see LICENSE). It includes the thir
 
 | Licence | Packages |
 | --- | --- |
-| MIT | 219 |
+| MIT | 222 |
 | Apache-2.0 | 45 |
 | ISC | 38 |
 | BSD-3-Clause | 19 |
@@ -74,7 +74,7 @@ Ironleaf is licensed under AGPL-3.0-or-later (see LICENSE). It includes the thir
 | @codemirror/lang-vue | 0.1.3 | MIT |
 | @codemirror/lang-wast | 6.0.2 | MIT |
 | @codemirror/lang-xml | 6.1.0 | MIT |
-| @codemirror/lang-yaml | 6.1.3 | MIT |
+| @codemirror/lang-yaml | 6.1.4 | MIT |
 | @codemirror/language | 6.13.1 | MIT |
 | @codemirror/language-data | 6.5.2 | MIT |
 | @codemirror/legacy-modes | 6.5.5 | MIT |
@@ -82,7 +82,7 @@ Ironleaf is licensed under AGPL-3.0-or-later (see LICENSE). It includes the thir
 | @codemirror/search | 6.7.3 | MIT |
 | @codemirror/state | 6.7.6 | MIT |
 | @codemirror/streamparser | 6.0.0 | MIT |
-| @codemirror/view | 6.44.2 | MIT |
+| @codemirror/view | 6.44.3 | MIT |
 | @earendil-works/pi-ai | 0.87.1 | MIT |
 | @earendil-works/pi-telemetry | 0.87.1 | MIT |
 | @fast-csv/format | 4.3.5 | MIT |
@@ -106,7 +106,7 @@ Ironleaf is licensed under AGPL-3.0-or-later (see LICENSE). It includes the thir
 | @lezer/rust | 1.0.3 | MIT |
 | @lezer/sass | 1.1.0 | MIT |
 | @lezer/xml | 1.0.6 | MIT |
-| @lezer/yaml | 1.0.4 | MIT |
+| @lezer/yaml | 1.1.0 | MIT |
 | @marijn/find-cluster-break | 1.0.4 | MIT |
 | @mermaid-js/parser | 2.0.1 | MIT |
 | @protobufjs/aspromise | 1.1.2 | BSD-3-Clause |
@@ -162,13 +162,13 @@ Ironleaf is licensed under AGPL-3.0-or-later (see LICENSE). It includes the thir
 | @types/node | 14.18.63 | MIT |
 | @types/node | 14.18.63 | MIT |
 | @types/node | 22.20.5 | MIT |
-| @types/node | 26.6.11 | MIT |
+| @types/node | 26.6.12 | MIT |
 | @types/retry | 0.12.0 | MIT |
 | @types/trusted-types | 2.0.7 | MIT |
 | @upsetjs/venn.js | 2.0.0 | MIT |
 | agent-base | 7.1.4 | MIT |
 | agent-base | 9.0.0 | MIT |
-| argparse | 3.0.3 | PSF-2.0 |
+| argparse | 3.0.4 | PSF-2.0 |
 | asn1 | 0.2.6 | MIT |
 | base64-js | 1.5.1 | MIT |
 | bcrypt-pbkdf | 1.0.2 | BSD-3-Clause |
@@ -228,7 +228,7 @@ Ironleaf is licensed under AGPL-3.0-or-later (see LICENSE). It includes the thir
 | dayjs | 1.11.23 | MIT |
 | debug | 4.4.3 | MIT |
 | delaunator | 5.1.0 | ISC |
-| docx | 9.16.2 | MIT |
+| docx | 9.17.0 | MIT |
 | dompurify | 3.5.1 | (MPL-2.0 OR Apache-2.0) |
 | ecdsa-sig-formatter | 1.0.11 | Apache-2.0 |
 | echarts | 6.1.0 | Apache-2.0 |
@@ -262,7 +262,8 @@ Ironleaf is licensed under AGPL-3.0-or-later (see LICENSE). It includes the thir
 | internmap | 2.0.3 | ISC |
 | is-url | 1.2.4 | MIT |
 | isarray | 1.0.0 | MIT |
-| jose | 6.2.18 | MIT |
+| isomorphic.js | 0.2.5 | MIT |
+| jose | 6.3.1 | MIT |
 | json-bigint | 1.0.0 | MIT |
 | json-schema-to-ts | 3.1.1 | MIT |
 | jszip | 3.10.2 | (MIT OR GPL-3.0-or-later) |
@@ -272,8 +273,9 @@ Ironleaf is licensed under AGPL-3.0-or-later (see LICENSE). It includes the thir
 | khroma | 2.1.0 | MIT |
 | layout-base | 1.0.2 | MIT |
 | layout-base | 2.0.1 | MIT |
+| lib0 | 0.2.121 | MIT |
 | lie | 3.3.0 | MIT |
-| linkify-it | 6.1.0 | MIT |
+| linkify-it | 6.1.2 | MIT |
 | lodash-es | 4.18.1 | MIT |
 | lodash.escaperegexp | 4.1.2 | MIT |
 | lodash.groupby | 4.6.0 | MIT |
@@ -284,7 +286,7 @@ Ironleaf is licensed under AGPL-3.0-or-later (see LICENSE). It includes the thir
 | lodash.isundefined | 3.0.1 | MIT |
 | lodash.uniq | 4.5.0 | MIT |
 | long | 5.3.2 | Apache-2.0 |
-| markdown-it | 15.0.3 | MIT |
+| markdown-it | 15.1.0 | MIT |
 | markdown-it-footnote | 4.0.0 | MIT |
 | marked | 16.4.2 | MIT |
 | mdurl | 2.1.0 | MIT |
@@ -356,6 +358,7 @@ Ironleaf is licensed under AGPL-3.0-or-later (see LICENSE). It includes the thir
 | ws | 8.23.1 | MIT |
 | xmlchars | 2.2.0 | MIT |
 | yaml | 2.9.1 | ISC |
+| yjs | 13.6.33 | MIT |
 | zrender | 6.1.0 | BSD-3-Clause |
 
 ## Licence texts
@@ -5642,9 +5645,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @codemirror/lang-yaml 6.1.3 (MIT)
+### @codemirror/lang-yaml 6.1.4 (MIT)
 
-https://github.com/codemirror/lang-yaml.git
+https://code.haverbeke.berlin/codemirror/lang-yaml.git
 
 ```text
 MIT License
@@ -5866,7 +5869,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @codemirror/view 6.44.2 (MIT)
+### @codemirror/view 6.44.3 (MIT)
 
 https://code.haverbeke.berlin/codemirror/view.git
 
@@ -6674,9 +6677,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @lezer/yaml 1.0.4 (MIT)
+### @lezer/yaml 1.1.0 (MIT)
 
-https://github.com/lezer-parser/yaml.git
+https://code.haverbeke.berlin/lezer/yaml.git
 
 ```text
 MIT License
@@ -9367,7 +9370,7 @@ MIT License
     SOFTWARE
 ```
 
-### @types/node 26.6.11 (MIT)
+### @types/node 26.6.12 (MIT)
 
 https://github.com/DefinitelyTyped/DefinitelyTyped.git
 
@@ -9538,7 +9541,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### argparse 3.0.3 (PSF-2.0)
+### argparse 3.0.4 (PSF-2.0)
 
 nodeca/argparse
 
@@ -11268,7 +11271,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### docx 9.16.2 (MIT)
+### docx 9.17.0 (MIT)
 
 https://github.com/dolanmiu/docx.git
 
@@ -13866,7 +13869,35 @@ git://github.com/juliangruber/isarray.git
 
 _No licence file in the package; see the licence named above._
 
-### jose 6.2.18 (MIT)
+### isomorphic.js 0.2.5 (MIT)
+
+https://github.com/dmonad/isomorphic.js.git
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2020 Kevin Jahns <kevin.jahns@protonmail.com>.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### jose 6.3.1 (MIT)
 
 panva/jose
 
@@ -14767,6 +14798,34 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### lib0 0.2.121 (MIT)
+
+https://github.com/dmonad/lib0.git
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2019 Kevin Jahns <kevin.jahns@protonmail.com>.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### lie 3.3.0 (MIT)
 
 https://github.com/calvinmetcalf/lie.git
@@ -14781,7 +14840,7 @@ The above copyright notice and this permission notice shall be included in all c
 **THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
 ```
 
-### linkify-it 6.1.0 (MIT)
+### linkify-it 6.1.2 (MIT)
 
 https://github.com/markdown-it/linkify-it.git
 
@@ -15429,7 +15488,7 @@ Apache License
    limitations under the License.
 ```
 
-### markdown-it 15.0.3 (MIT)
+### markdown-it 15.1.0 (MIT)
 
 markdown-it/markdown-it
 
@@ -18123,6 +18182,36 @@ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
 OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
 TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
+```
+
+### yjs 13.6.33 (MIT)
+
+https://github.com/yjs/yjs.git
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2023
+  - Kevin Jahns <kevin.jahns@protonmail.com>.
+  - Chair of Computer Science 5 (Databases & Information Systems), RWTH Aachen University, Germany
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### zrender 6.1.0 (BSD-3-Clause)

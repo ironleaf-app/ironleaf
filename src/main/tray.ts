@@ -53,7 +53,7 @@ export interface TrayOptions {
   argv: readonly string[];
   /** The catalogue's newer Ironleaf, when there is one. Absent: no "Check for updates". */
   checkUpdate?: () => Promise<{ version: string } | null>;
-  /** Opens Settings › About and updates with a check running (src/main/update-about.ts); absent: a notification says what the check found. */
+  /** Opens Settings › About with a check running (src/main/update-about.ts); absent: a notification says what the check found. */
   openAbout?: () => void;
   log?(message: string): void;
 }

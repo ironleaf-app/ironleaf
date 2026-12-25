@@ -808,10 +808,6 @@ export function forbidFromLive(
 // back (voiceprints never leave the worker's memory). When no worker stands (its file missing, or threads refused),
 // the same engine runs in-process with yields: the same answers, still one runner thread.
 
-export type SpeakerWork =
-  | { type: 'embed'; samples: Float32Array }
-  | { type: 'diarize'; samples: Float32Array; opts: DiarizeOptions };
-
 export interface SpeakerRunner {
   embed(samples: Float32Array): Promise<Float32Array>;
   diarize(samples: Float32Array, opts: DiarizeOptions): Promise<Diarized>;

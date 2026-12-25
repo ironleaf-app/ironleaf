@@ -57,7 +57,6 @@ test('filters: by kind, by project and by words; Docs is a filter, not a place',
   assert.deepEqual(N.filterNoteRows(rows, { kind: 'notes' }).map((r) => r.title), ['Beta']);
   assert.deepEqual(N.filterNoteRows(rows, { project: 'P/P.md' }).map((r) => r.title), ['Alpha doc', 'Beta']);
   assert.deepEqual(N.filterNoteRows(rows, { query: 'server' }).map((r) => r.title), ['Alpha doc']);
-  assert.deepEqual(N.projectChoices(rows), [{ path: 'P/P.md', name: 'Harbour', count: 2 }]);
 });
 
 test('changed words and a heading snippet read as a person would say them', () => {

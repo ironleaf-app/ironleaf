@@ -118,7 +118,7 @@ test('bringing it in again: up to date where only Evernote changed, yours kept, 
   assert.equal(summary.keptYours, 1);
   assert.match(read(v, 'From Evernote/Recipes/Lemon slice.md'), /Crushed gingernuts/);
   assert.equal(FM.readProps(read(v, 'From Evernote/Recipes/Lemon slice.md')).synced, '2026-10-28');
-  assert.equal(before.length, 1, 'the words before an update are handed to File recovery');
+  assert.equal(before.length, 1, 'the words before an update are handed to Earlier versions');
   assert.match(before[0][1], /Crushed biscuits/);
   assert.match(read(v, pancakes), /My own tip: add cinnamon/);
   // Now both change the pancakes: the person's note stays, Evernote's words go beside it.
@@ -277,7 +277,6 @@ test('Readwise highlights: a note per book, highlights in reading order with the
   assert.ok(water > 0 && water < habits, 'location 45 before location 120');
   assert.match(book, /Small habits make big differences over time\. \(location 120\) #habits \^rw-[0-9a-f]{8}/);
   assert.match(book, /^ {2}- Note: Use this for the newsletter$/m);
-  assert.ok(B.blockIds(book).length === 2, 'each highlight carries a block id');
 });
 
 // ── Logseq ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -350,7 +349,6 @@ test('a file that is none of these apps’ exports is refused in plain words', a
 
 test('block references: an id at a paragraph’s end, on a list item, alone under a table; never inside code', () => {
   const text = readFileSync(path.join(fixtures, 'markdown', 'Garden plan.md'), 'utf8');
-  assert.deepEqual(B.blockIds(text), ['sunny-bed', 'water', 'beds']);
   assert.equal(B.blockOf(text, 'sunny-bed').text, 'The tomatoes go in bed two, against the fence\nwhere the sun stays longest.');
   assert.equal(B.blockOf(text, '^water').text, '  - mornings only');
   assert.equal(B.blockOf(text, 'beds').text, '| Bed | Crop |\n| --- | --- |\n| 1 | Beans |\n| 2 | Tomatoes |');
@@ -359,8 +357,6 @@ test('block references: an id at a paragraph’s end, on a list item, alone unde
   assert.equal(B.withoutBlockId('Feed the worms ^w1'), 'Feed the worms');
   assert.equal(B.withoutBlockId('^alone'), '');
   assert.equal(B.lineBlockId('price is 2^10'), null, 'a caret inside words is not an id');
-  const id = B.newBlockId(text, () => 0.5);
-  assert.match(id, /^[a-z0-9]{6}$/);
 });
 
 test('inline fields: a line of its own, after a tick, in brackets; front matter wins; code is skipped; nothing rewritten', () => {
@@ -414,19 +410,13 @@ test('a live source: what the person changed is found to send back, and the answ
   const at = { now: new Date(2026, 9, 28, 10, 0) };
   const first = await E.importSource(v, await E.liveSource(v, src('Doing'), { sourceFile: 'Notion', into }), at);
   assert.equal(first.added, 1);
-  const id = E.pairIdFor('notion', into);
-  assert.deepEqual(await E.changedHere(v, id), []);
   const rel = 'From Notion/Team/Tasks/Write report.md';
   // The person moves it to Done here.
   writeFileSync(path.join(v, ...rel.split('/')), read(v, rel).replace('Status: Doing', 'Status: Done'));
-  const changed = await E.changedHere(v, id);
-  assert.equal(changed.length, 1);
-  assert.equal(FM.readProps(changed[0].text).Status, 'Done');
   // The former host app sent it; Notion now says Done: agreed, no copy, nothing changed here.
   const back = await E.importSource(v, await E.liveSource(v, src('Done'), { sourceFile: 'Notion', into }), { ...at, pushed: new Set(['page-1']) });
   assert.equal(back.conflicts.length, 0);
   assert.equal(back.updated, 0);
-  assert.deepEqual(await E.changedHere(v, id), [], 'agreed: nothing left to send');
   // Later Notion changes the words: brought here, as only Notion changed.
   const later = await E.importSource(v, await E.liveSource(v, src('Done', 'Draft the report. Add charts.\n'), { sourceFile: 'Notion', into }), at);
   assert.equal(later.updated, 1);
@@ -434,7 +424,6 @@ test('a live source: what the person changed is found to send back, and the answ
   writeFileSync(path.join(v, ...rel.split('/')), read(v, rel).replace('Add charts.', 'Add charts and a table.'));
   const same = await E.importSource(v, await E.liveSource(v, src('Done', 'Draft the report. Add charts and a table.\n'), { sourceFile: 'Notion', into }), at);
   assert.equal(same.conflicts.length, 0);
-  assert.deepEqual(await E.changedHere(v, id), []);
   assert.equal((await E.listPairs(v))[0].live, true);
 });
 

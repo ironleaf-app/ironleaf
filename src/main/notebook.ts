@@ -2,14 +2,16 @@
 // cross-encoder reranking, raised context budget, and persistent portable Markdown chat threads):
 // a folder's sources listed with their ticks, the ticked ones read and cut into passages (kept while a file is
 // unchanged), questions answered from the best passages on Ironleaf's own model, the Studio's outputs written into the
-// folder's Notebook folder, Find sources handed to the former host app, persistent Notebook chats under
-// `<folder>/Notebook/Chats/<id>.md`, and the flashcards' spaced review.
+// folder's Notebook folder, persistent Notebook chats under `<folder>/Notebook/Chats/<id>.md`, and the flashcards'
+// spaced review.
 
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import type { AiService } from './ai';
+import { allLeft, type LeftOut } from '../shared/ai-jobs';
+import { FENCE_RULES } from './ai/fence';
+import type { Jobs, Source } from './ai/jobs';
 import type { VaultIndex } from './indexer';
 import type { Vault } from './vault';
 import { readOcrSidecar, type ReadResult } from './doc-text';
@@ -33,23 +35,20 @@ import {
   CiteBook,
   extOf,
   faqNote,
-  findSourcesBrief,
-  foundSourcesNote,
   fuseHybridChunks,
   inFolder,
   isImageSourcePath,
   isSourcePath,
   mindMapCanvas,
   notebookDir,
+  notebookRoom,
   notebookSystem,
   NOTEBOOK_FOLDER,
   NOTEBOOK_REFUSAL,
   packRankedChunks,
   readAnswer,
   readSources,
-  resolveNotebookContextBudget,
   slidesNote,
-  sourcesBlock,
   sourcesList,
   sourcesNotePath,
   spreadChunks,
@@ -57,10 +56,17 @@ import {
   studioSystem,
   studyGuideNote,
   tableNote,
+  TALK_BLIND,
+  TALK_CHARS,
+  talkOpening,
+  talkOpenings,
+  talkWords,
   timelineNote,
+  whereWords,
   writeSources,
   scriptLines,
   type Chunk,
+  type NotebookTalk,
   type ReadAnswer,
   type ScriptLine,
   type SemanticNoteHit,
@@ -110,10 +116,8 @@ export interface NotebookState {
   name: string;
   sources: NotebookSource[];
   outputs: NotebookOutput[];
-  /** Universal sources & web discovery are available directly in standalone mode (web links, YouTube and optional web search). */
+  /** A web page or a video can be added by its link. */
   canFind: boolean;
-  /** Optional host-app web search job runner is also connected. */
-  canWebSearch?: boolean;
   /** More sources than one question reads: the first ones count. */
   capped?: number;
 }
@@ -133,6 +137,8 @@ export interface NotebookAnswer extends ReadAnswer {
   question: string;
   /** How many passages were read for it. */
   read: number;
+  /** Ticked sources that were kept from the model. */
+  left?: LeftOut;
 }
 
 export interface DueDeck {
@@ -147,7 +153,10 @@ export interface NotebookDeps {
   requireCreate(): Promise<void>;
   vault(): Vault;
   index: VaultIndex;
-  ai: AiService;
+  /** The one door for jobs (src/main/ai/jobs.ts). */
+  jobs: Pick<Jobs, 'job' | 'sift' | 'give' | 'room'>;
+  /** The chosen model in words, for how much it can be given. */
+  modelName(): string | null;
   /** A document's words (PDF pages marked "\fpage N"), as the file index reads them. */
   readFile(abs: string, ext: string, size: number): Promise<ReadResult>;
   /** Writes a file in the notes as the person's own change (kept in recovery, the window told). */
@@ -156,9 +165,8 @@ export interface NotebookDeps {
   freeName(folder: string, base: string, ext: string): Promise<string>;
   /** Files never counted as sources (private notes, templates, excluded folders). */
   skip(rel: string): boolean;
-  /** Inside the former host app: a job handed to it, and how it is going. */
-  job?(brief: string): Promise<{ conversationId: string }>;
-  jobStatus?(id: string): Promise<{ status: string; words?: string; summary?: string; why?: string } | null>;
+  /** The way to hand words to a spoken chat that is open, or null: there is none, or it takes no words. */
+  liveTalk?(id: string): ((text: string) => boolean) | null;
   today(): string;
   /** Optional semantic MeaningIndex for hybrid BM25 + semantic RRF retrieval. */
   meaning?: () => MeaningIndex;
@@ -166,8 +174,6 @@ export interface NotebookDeps {
   embedQuery?: (q: string) => Promise<Float32Array | null>;
   /** Optional cross-encoder reranker for re-scoring fused passages. */
   reranker?: () => MeaningRerankerLike | null;
-  /** Optional retrieval budget override (keeps small-model context caps safe when configured). */
-  retrievalBudget?: () => { limit?: number; maxChars?: number; contextWindow?: number; isLocal?: boolean };
   /** Optional local OCR store providing cached text for images and scanned PDF pages. */
   ocrStore?: () => Pick<OcrStore, 'get'> | null;
   /** Optional direct OCR text reader for a vault-relative file (overrides/supplements OcrStore & sidecars). */
@@ -191,6 +197,10 @@ export interface NotebookDeps {
   webFetch?: typeof fetch;
   webLookup?: HostLookup;
 }
+
+/** Passages as the door takes them, each with the id an answer cites it by. */
+const passages = (given: readonly Chunk[], from: (c: Chunk) => string[]): Source[] =>
+  given.map((c, i) => ({ path: c.path, id: `c${i + 1}`, title: whereWords(c) ? `${c.title}, ${whereWords(c)}` : c.title, words: c.text, with: from(c) }));
 
 /** At most this many sources are read for one question (the first, in the list's order). */
 const MAX_SOURCES = 400;
@@ -319,7 +329,8 @@ function cleanChatThreadInput(folder: string, raw: unknown): NotebookChatThread 
 export class NotebookService {
   private chunkCache = new Map<string, { mtime: number; size: number; ocrStamp: string; chunks: Chunk[] }>();
   private answers = new Map<string, { folder: string; answer: NotebookAnswer }>();
-  private finds = new Map<string, { folder: string; topic: string }>();
+  /** What was kept from the model for each page the Studio made (the last few). */
+  private madeWithout = new Map<string, LeftOut>();
 
   // Cards in ordinary notes (3.1, 9 Dec 2026): their schedule is kept in .neuralvault/review.json, so the person's notes
   // stay as they wrote them; a notebook's flashcards note keeps its own in its properties, as before.
@@ -377,7 +388,6 @@ export class NotebookService {
       sources,
       outputs,
       canFind: true,
-      canWebSearch: !!this.d.job && !!this.d.jobStatus,
       ...(ticked > MAX_SOURCES ? { capped: MAX_SOURCES } : {}),
     };
   }
@@ -452,18 +462,24 @@ export class NotebookService {
     return chunks;
   }
 
-  /** Reads a companion transcript note, optional transcription hook, or doc reader output for an audio source file. */
-  private async audioTranscriptText(rel: string, abs: string, size: number): Promise<string> {
+  /** The note beside a recording that has it written down, if there is one. */
+  private async transcriptOf(rel: string): Promise<{ path: string; text: string } | null> {
     const v = this.d.vault();
     const stem = rel.replace(/\.[^./]+$/, '');
     for (const candidate of [`${stem} (transcript).md`, `${stem}.transcript.md`, `${stem}.txt`, `${stem}.md`]) {
       if (isPrivatePath(candidate)) continue;
-      const fromIndex = this.d.index.content(candidate);
-      if (fromIndex && fromIndex.trim()) return fromIndex;
-      const fromDisk = await v.read(candidate).catch(() => '');
-      if (fromDisk && fromDisk.trim()) return fromDisk;
+      const text = this.d.index.content(candidate)?.trim() ? this.d.index.content(candidate)! : await v.read(candidate).catch(() => '');
+      if (text.trim()) return { path: candidate, text };
     }
-    if (this.d.transcribeAudio) {
+    return null;
+  }
+
+  /** Reads a companion transcript note, optional transcription hook, or doc reader output for an audio source file. */
+  private async audioTranscriptText(rel: string, abs: string, size: number): Promise<string> {
+    const written = await this.transcriptOf(rel);
+    if (written) return written.text;
+    // The sound itself goes to a service to be written down, whichever model answers.
+    if (this.d.transcribeAudio && this.d.jobs.give('recording', [{ path: rel }], 'cloud').given) {
       const transcribed = await this.d.transcribeAudio(abs, extOf(rel)).catch(() => null);
       if (transcribed && transcribed.trim()) return transcribed;
     }
@@ -578,17 +594,55 @@ export class NotebookService {
     };
   }
 
-  private async tickedChunks(folder: string): Promise<{ chunks: Chunk[]; name: string; tickedPaths: Set<string> }> {
+  /** The ticked sources, each with the other note its words come from. */
+  private async ticked(folder: string): Promise<{ name: string; sources: { path: string; with?: string[] }[] }> {
     const s = await this.state(folder);
     const ticked = s.sources.filter((x) => x.ticked && !x.missing).slice(0, MAX_SOURCES);
     if (!ticked.length) throw new Error('Tick at least one source first.');
-    const chunks: Chunk[] = [];
-    const tickedPaths = new Set<string>();
+    // A recording's words come from the note beside it, which has a level of its own.
+    const sources: { path: string; with?: string[] }[] = [];
     for (const x of ticked) {
-      tickedPaths.add(x.path);
-      chunks.push(...(await this.chunksOf(x.path)));
+      const written = x.kind === 'audio' ? await this.transcriptOf(x.path) : null;
+      sources.push({ path: x.path, ...(written ? { with: [written.path] } : {}) });
     }
-    return { chunks, name: s.name, tickedPaths };
+    return { name: s.name, sources };
+  }
+
+  /** The ticked sources the model may read, in passages: the others are left out before any are chosen. */
+  private async tickedChunks(folder: string, kind: 'notebook' | 'studio'): Promise<{ chunks: Chunk[]; name: string; tickedPaths: Set<string>; from(c: Chunk): string[]; left?: LeftOut }> {
+    const { name, sources } = await this.ticked(folder);
+    const { items, left, error } = this.d.jobs.sift(kind, sources);
+    if (error) throw new Error(error);
+    const chunks: Chunk[] = [];
+    for (const x of items) chunks.push(...(await this.chunksOf(x.path)));
+    const beside = new Map(items.map((x) => [x.path, x.with ?? []]));
+    return { chunks, name, tickedPaths: new Set(beside.keys()), from: (c) => beside.get(c.path) ?? [], left };
+  }
+
+  /** The ticked sources handed to a spoken chat that is open and listening: the opening words of each that may go to its
+   *  service, in the one message it takes. The line that comes back says how much it has, and never more. */
+  async talk(folder: string, id: string): Promise<NotebookTalk> {
+    const { name, sources } = await this.ticked(folder);
+    const say = this.d.liveTalk?.(id);
+    const blind = (left?: LeftOut, words = talkWords(0, sources.length, false)): NotebookTalk => ({ sources: [], words, ...(left ? { left } : {}) });
+    if (!say) return blind();
+    const { items, left: closed, error } = this.d.jobs.sift('talk', sources, 'cloud');
+    if (error) return blind(closed, TALK_BLIND);
+    const read: { source: (typeof items)[number]; chunks: Chunk[] }[] = [];
+    for (const x of items) read.push({ source: x, chunks: await this.chunksOf(x.path) });
+    // Taking a password out can make a piece longer than it was, so a message that comes out too long is made again shorter.
+    for (let room = TALK_CHARS - talkOpening(sources.length, sources.length).length - FENCE_RULES.length - 250; room > 400; room -= 300) {
+      const openings = talkOpenings(read, room, 160);
+      if (!openings.length) break;
+      const { given, left } = this.d.jobs.give('talk', openings.map((o) => ({ ...o.source, title: this.titleOf(o.source.path).slice(0, 60), words: o.words })), 'cloud');
+      if (!given) break;
+      const message = `${talkOpening(openings.length, sources.length)}\nThe notebook is “${given.name(name.slice(0, 80))}”. ${FENCE_RULES}\n\n${given.all}`;
+      if (message.length > TALK_CHARS) continue;
+      const without = allLeft(closed, left());
+      if (!say(message)) return blind(without);
+      return { sources: openings.map((o) => ({ path: o.source.path, title: this.titleOf(o.source.path) })), words: talkWords(openings.length, sources.length, openings.every((o) => o.whole)), ...(without ? { left: without } : {}) };
+    }
+    return blind(closed);
   }
 
   /** Collects semantic note hits restricted strictly to the notebook's ticked source paths. */
@@ -631,13 +685,13 @@ export class NotebookService {
 
   /**
    * A question answered from the ticked sources only using Hybrid BM25 + semantic RRF retrieval (plus optional
-   * cross-encoder reranking), dynamically scaling context budget to the configured model capability, and returning
+   * cross-encoder reranking), reading as much of them as the model that answers has room for, and returning
    * the strict refusal when none of the ticked sources answer.
    */
   async ask(folder: string, question: string, previous = ''): Promise<NotebookAnswer> {
-    const { chunks, tickedPaths } = await this.tickedChunks(folder);
-    const budget = resolveNotebookContextBudget(this.d.ai.currentModelName(), this.d.retrievalBudget?.());
-    const { limit, maxChars } = budget;
+    const { chunks, tickedPaths, from, left } = await this.tickedChunks(folder, 'notebook');
+    const system = notebookSystem(this.d.modelName());
+    const { limit, maxChars } = notebookRoom(await this.d.jobs.room('notebook', system));
 
     const semanticHits = await this.semanticHitsFor(question, tickedPaths);
     const reranker = this.d.reranker?.() ?? null;
@@ -665,13 +719,18 @@ export class NotebookService {
 
     const id = randomUUID();
     let answer: NotebookAnswer;
-    if (!ranked.length) answer = { id, question, read: 0, text: NOTEBOOK_REFUSAL, citations: [], refused: true };
+    if (!ranked.length) answer = { id, question, read: 0, text: NOTEBOOK_REFUSAL, citations: [], refused: true, ...(left ? { left } : {}) };
     else {
       const given = ranked.map((r) => r.chunk);
-      const user = `${sourcesBlock(given)}\n\n${previous ? `(Their question before this one: ${previous})\n\n` : ''}${question}`;
-      const r = await this.d.ai.askText(notebookSystem(this.d.ai.currentModelName()), user);
-      if (r.error && !r.text) throw new Error(r.error);
-      answer = { id, question, read: given.length, ...readAnswer(r.text, given) };
+      const r = await this.d.jobs.job({
+        kind: 'notebook',
+        sources: passages(given, from),
+        system,
+        user: `${previous ? `(Their question before this one: ${previous})\n\n` : ''}${question}`,
+      });
+      if (r.reply === null) throw new Error(r.error ?? 'The model didn’t answer. Try again.');
+      const without = allLeft(left, r.left);
+      answer = { id, question, read: given.length, ...readAnswer(r.reply, given), ...(without ? { left: without } : {}) };
     }
     this.answers.set(id, { folder, answer });
     if (this.answers.size > 60) this.answers.delete(this.answers.keys().next().value!);
@@ -681,11 +740,18 @@ export class NotebookService {
   /** A Studio output made from passages spread across the ticked sources, saved in the notebook's folder. */
   async make(folder: string, kind: StudioKind): Promise<string> {
     await this.d.requireCreate();
-    const { chunks, name } = await this.tickedChunks(folder);
-    const budget = resolveNotebookContextBudget(this.d.ai.currentModelName(), this.d.retrievalBudget?.());
-    const given = spreadChunks(chunks, budget.studioMaxChars);
+    const { chunks, name, from, left } = await this.tickedChunks(folder, 'studio');
+    const given = spreadChunks(chunks, notebookRoom(await this.d.jobs.room('studio', studioSystem(kind))).maxChars);
     if (!given.length) throw new Error('The ticked sources have no words to work from yet.');
-    const { reply, error } = await this.d.ai.askJson(studioSystem(kind), `${sourcesBlock(given)}\n\nThe notebook is “${name}”.`, 240_000, 7000);
+    const { reply, error, left: hidden } = await this.d.jobs.job({
+      kind: 'studio',
+      sources: passages(given, from),
+      system: studioSystem(kind),
+      user: (g) => `${g.all}\n\nThe notebook is “${g.name(name)}”.`,
+      shape: (r) => r,
+      timeoutMs: 240_000,
+      maxTokens: 7000,
+    });
     if (!reply) throw new Error(error ?? 'The model didn’t answer. Try again.');
     const iso = this.d.today();
     const o = { folder, name, iso };
@@ -742,7 +808,15 @@ export class NotebookService {
     const ext = kind === 'mindmap' ? '.canvas' : '.md';
     const rel = await this.d.freeName(notebookDir(folder), file.slice(0, -ext.length), ext);
     await this.d.writeNote(rel, text);
+    const without = allLeft(left, hidden);
+    if (without) this.madeWithout.set(rel, without);
+    if (this.madeWithout.size > 60) this.madeWithout.delete(this.madeWithout.keys().next().value!);
     return rel;
+  }
+
+  /** What was kept from the model for a page the Studio made in this session, or null. */
+  leftOutOf(rel: unknown): LeftOut | null {
+    return (typeof rel === 'string' && this.madeWithout.get(rel)) || null;
   }
 
   async saveAnswer(id: string): Promise<string> {
@@ -945,46 +1019,18 @@ export class NotebookService {
       if (!k) throw new Error('That isn’t something the Studio makes.');
       return this.make(cleanFolder(folder), k);
     });
+    d.handle('notebook:left-out', (rel: unknown) => this.leftOutOf(rel));
+    d.handle('notebook:talk', (folder: unknown, id: unknown) => this.talk(cleanFolder(folder), typeof id === 'string' ? id : ''));
     d.handle('notebook:addUrl', async (folder: unknown, url: unknown) => this.addUrl(cleanFolder(folder), url));
     d.handle('notebook:audioUrl', async (scriptPath: unknown, opts: unknown) => {
       const o = opts && typeof opts === 'object' ? (opts as { synthesize?: boolean; format?: 'wav' | 'mp3' }) : undefined;
       return this.audioInfo(scriptPath, o);
     });
     d.handle('notebook:indexAudio', async (relPath: unknown) => this.indexAudioSource(relPath));
-    d.handle('notebook:save-answer', async (id: unknown) => {
-      if (typeof id !== 'string') throw new Error('That answer isn’t here any more. Ask again to save it.');
-      return this.saveAnswer(id);
-    });
     d.handle('notebook:chats', (folder: unknown) => this.listChats(cleanFolder(folder)));
     d.handle('notebook:loadChat', (folder: unknown, id: unknown) => this.loadChat(cleanFolder(folder), typeof id === 'string' ? id : ''));
     d.handle('notebook:saveChat', (folder: unknown, thread: unknown) => this.saveChat(cleanFolder(folder), thread as NotebookChatThread));
     d.handle('notebook:deleteChat', (folder: unknown, id: unknown) => this.deleteChat(cleanFolder(folder), typeof id === 'string' ? id : ''));
-    d.handle('notebook:find', async (folder: unknown, topic: unknown) => {
-      await d.requireCreate();
-      if (!d.job) throw new Error('Find sources isn’t available here.');
-      const f = cleanFolder(folder);
-      const t = typeof topic === 'string' ? topic.trim().slice(0, 500) : '';
-      if (!t) throw new Error('Say what to look for.');
-      const started = await d.job(findSourcesBrief(t, this.nameOf(f)));
-      this.finds.set(started.conversationId, { folder: f, topic: t });
-      return { id: started.conversationId };
-    });
-    d.handle('notebook:find-status', async (id: unknown): Promise<{ status: 'working' | 'done' | 'failed'; path?: string; why?: string }> => {
-      const job = typeof id === 'string' ? this.finds.get(id) : undefined;
-      if (!job || !d.jobStatus) return { status: 'failed', why: 'Ironleaf can’t follow that search.' };
-      const s = await d.jobStatus(id as string).catch(() => null);
-      if (!s) return { status: 'working' };
-      if (s.status === 'working' || s.status === 'unknown') return { status: 'working' };
-      this.finds.delete(id as string);
-      const words = String(s.words ?? s.summary ?? '').trim();
-      if (s.status !== 'done' || !words) return { status: 'failed', why: s.why ? String(s.why).slice(0, 300) : 'No sources were found this time.' };
-      const iso = d.today();
-      const rel = await d.freeName(notebookDir(job.folder), studioFileName('found', iso).slice(0, -3), '.md');
-      await d.writeNote(rel, foundSourcesNote(words, { folder: job.folder, topic: job.topic, iso }));
-      const choice = await this.readChoice(job.folder);
-      if (!choice.added.includes(rel)) await this.writeChoice(job.folder, { ...choice, added: [...choice.added, rel] });
-      return { status: 'done', path: rel };
-    });
     d.handle('notebook:deck', async (raw: unknown): Promise<{ path: string; title: string; cards: Card[]; due: string[]; review: Record<string, ReviewState> }> => {
       if (raw === '*today') return this.handful();
       const rel = this.flashcardsNote(raw);

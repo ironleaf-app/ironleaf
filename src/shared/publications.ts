@@ -175,12 +175,6 @@ export function shortDate(iso: unknown): string {
   if (!d) return '';
   return `${WEEKDAYS[d.getDay()]!.slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()]!.slice(0, 3)}`;
 }
-/** "Tuesday 27 October" for an edition's day. Nothing when it cannot be read (8.7.1, 31 Oct 2026). */
-export function editionDay(iso: unknown): string {
-  const d = validDay(iso);
-  if (!d) return '';
-  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
-}
 /** "07:00" → "7:00 am". As written when it cannot be read (8.7.1, 31 Oct 2026). */
 export function timeWords(hhmm: unknown): string {
   if (typeof hhmm !== 'string') return '';
@@ -346,7 +340,6 @@ export function publicationFolder(pubPath: string): string {
   return `${dir ? `${dir}/` : ''}${name}`;
 }
 export const editionsFolder = (pub: Pick<Publication, 'folder'>) => `${pub.folder}/Editions`;
-export const itemsFolder = (pub: Pick<Publication, 'folder'>) => `${pub.folder}/Items`;
 
 /** One Markdown table row: a leading pipe and at least one more (the closing pipe is optional, as people write
  *  tables both ways). One matcher for every table read: the sections, solve-times and delivery tables here, the pages'
@@ -673,26 +666,6 @@ export interface ItemInput {
   lead?: boolean;
   date?: string;
   puzzle?: Puzzle | null;
-}
-
-/** A new item's note (a puzzle's grid and answers kept with it). */
-export function newItemText(pubTitle: string, i: ItemInput): string {
-  const kind = kindInfo(readKind(i.kind) ?? '') ?? ITEM_KINDS[0]!;
-  const fm = ['---', 'type: publication-item', `kind: ${kind.name}`, `publication: "[[${pubTitle}]]"`];
-  if (i.section) fm.push(`section: ${yamlStr(i.section)}`);
-  if (i.date && isoDay(i.date)) fm.push(`date: ${isoDay(i.date)}`);
-  if (i.deck) fm.push(`deck: ${yamlStr(i.deck)}`);
-  if (i.source) fm.push(`source: ${yamlStr(i.source)}`);
-  if (i.sourceUrl && /^https?:\/\//i.test(i.sourceUrl)) fm.push(`source_url: ${JSON.stringify(i.sourceUrl.trim())}`);
-  if (i.credit) fm.push(`credit: ${yamlStr(i.credit)}`);
-  if (i.who) fm.push(`who: ${yamlStr(i.who)}`);
-  if (i.image) fm.push(`image: "[[${unlink(i.image)}]]"`);
-  if (i.lead) fm.push('lead: Yes');
-  fm.push('---');
-  const out = [...fm, `# ${String(i.headline || kind.name).replace(/\r?\n/g, ' ').trim()}`, ''];
-  if (i.body?.trim()) out.push(i.body.trim(), '');
-  if (i.puzzle) out.push(...puzzleSections(i.puzzle));
-  return out.join('\n');
 }
 
 /** A puzzle's part of its note: the block the engine reads back, its clues and its answers in words. */

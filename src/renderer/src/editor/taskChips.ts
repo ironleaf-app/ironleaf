@@ -8,6 +8,7 @@
 
 import { MapMode, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { TASK_LINE } from '../../../shared/markdown';
 import { dueChipTone, plainDateRewrite, taskChips } from '../../../shared/note-task';
 import { setTaskDue } from '../../../shared/tasks';
 import { minPopupTop } from '../lib/windowButtons';
@@ -139,7 +140,7 @@ function build(view: EditorView): DecorationSet {
     let pos = from;
     while (pos <= to) {
       const line = doc.lineAt(pos);
-      if (line.text.includes('[ ]') || line.text.includes('[x]') || line.text.includes('[X]')) {
+      if (TASK_LINE.test(line.text)) {
         const chips = taskChips(line.text, now);
         if (chips && !touchesLine(view, line.from, line.to)) {
           // The day, where it is written, becomes its chip (a linked owner stays the mention chip Live Preview draws).
@@ -268,7 +269,7 @@ export function offerParent(u: Pick<ViewUpdate, 'changes' | 'state' | 'startStat
         label: 'Tick it',
         run: () => {
           const line = view.state.doc.line(p + 1);
-          const next = line.text.replace(/\[ \]/, '[x]');
+          const next = line.text.replace(/\[[^\]]\]/, '[x]');
           if (next !== line.text) view.dispatch({ changes: { from: line.from, to: line.to, insert: next } });
         },
       },

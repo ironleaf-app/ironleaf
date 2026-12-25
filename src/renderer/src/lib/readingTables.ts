@@ -122,11 +122,6 @@ export function editTableCell(
   });
 }
 
-/** The open field, if one is being changed (the headless proof reads it; the window never needs it). */
-export function openTableCell(): { td: HTMLTableCellElement; close(save: boolean): void } | null {
-  return open;
-}
-
 /** No field is open (the page drew again: a field from the last draw is gone with it). */
 export function resetTableCell(): void {
   open = null;

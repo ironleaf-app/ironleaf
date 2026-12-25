@@ -157,11 +157,3 @@ export function appendRelease(published: unknown, release: unknown, bundled: rea
   return { versions: mergeVersions(entry ? [entry] : [], parseVersionsJson(published), bundled) };
 }
 
-/** The release's channel in words: a pre-release (2.1.0-beta.1) is a beta; anything else is the stable channel. */
-export function channelOf(version: string, packaged: boolean): string {
-  if (!packaged) return 'Development build';
-  const m = /-([a-z]+)/i.exec(version);
-  if (!m) return 'Stable';
-  const word = m[1].toLowerCase();
-  return word === 'rc' ? 'Release candidate' : word.charAt(0).toUpperCase() + word.slice(1);
-}

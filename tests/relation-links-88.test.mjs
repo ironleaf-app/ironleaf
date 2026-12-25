@@ -136,6 +136,11 @@ test('only changed relation keys sync; kind siblings and type, tags and aliases 
   assert.deepEqual(R.diffRelationProps({ People: '[[Sam]]' }, { people: '[[Sam]]' }), [], 'a recased key alone changes nothing');
 });
 
+test('a page above is one way: naming it never makes it sit under this one', () => {
+  assert.deepEqual(R.diffRelationProps({}, { parent: '[[Shop fit-out]]', project: '[[Harbour]]' }).map((c) => c.key), ['project']);
+  assert.deepEqual(R.diffRelationProps({ Parent: 'Shop fit-out' }, {}), []);
+});
+
 test('only an explicit [[link]] grows a back-link where none is; plain words follow what is there', () => {
   const bare = () => ({ project: 'Harbour' });
   const plan = (explicit) => R.planRelationSync({ source: notes[0], key: 'links', before: [], after: ['Bakery/Loyalty cards.md'], ...(explicit === undefined ? {} : { explicit }), propsOf: bare, notes });

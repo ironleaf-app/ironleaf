@@ -23,8 +23,6 @@ export interface TrayPrefs {
   noticeShown: boolean;
 }
 
-export const DEFAULT_TRAY_PREFS: TrayPrefs = { keepInTray: true, noticeShown: false };
-
 /** Whatever the file held, as prefs: anything missing or odd reads as the default. */
 export function cleanTrayPrefs(raw: unknown): TrayPrefs {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -195,11 +193,6 @@ export function autostartOn(text: string | null): boolean {
  *  owner on the session bus). `answer` is what the bus tool printed for NameHasOwner; null when it could not be asked. */
 export function trayHostFromBus(answer: string | null): boolean {
   return !!answer && /\btrue\b/i.test(answer);
-}
-
-/** Linux: whether the bus's list of services it can start names a notification service. */
-export function notificationsListed(answer: string | null): boolean {
-  return !!answer && answer.includes('org.freedesktop.Notifications');
 }
 
 /** What the update check found, in words for a notification. */

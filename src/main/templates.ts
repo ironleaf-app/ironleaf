@@ -6,7 +6,7 @@
 // Templates page writes the missing ones again. The person changes them like any note.
 
 import { templateDescription, templateGroup, templateKind, templateUsedFor, projectTemplateCounts, type TemplateInfo } from '../shared/templates';
-import { PORTFOLIO_TEMPLATE, PROGRESS_TEMPLATE, REPORTS_FOLDER } from './report-templates';
+import { PORTFOLIO_TEMPLATE, PROGRESS_TEMPLATE } from './report-templates';
 import { DOC_TEMPLATES } from '../shared/doc-file';
 
 export interface BuiltInTemplate {
@@ -51,7 +51,7 @@ tags: [meeting]
 `;
 
 const WEEKLY = `---
-description: Where things stand this week — what got done, what’s next, and what’s in the way.
+description: "Where things stand this week: what got done, what’s next and what’s in the way."
 type: status-update
 week: "{{date:YYYY [week] w}}"
 project: "[[{{project}}]]"
@@ -83,7 +83,7 @@ Two or three sentences someone can read in twenty seconds: where it’s at, what
 `;
 
 const DECISION = `---
-description: One decision — what was decided, why, and what else was looked at.
+description: "One decision: what was decided, why, and what else was looked at."
 type: decision
 date: {{date}}
 status: decided
@@ -114,7 +114,7 @@ On {{date+3m:D MMMM YYYY}}, or sooner if something big changes.
 `;
 
 const SITE_VISIT = `---
-description: A visit to a site — what you checked, what you found, and what needs fixing.
+description: "A visit to a site: what you checked, what you found and what needs fixing."
 type: site-visit
 date: {{date}}
 site:
@@ -155,7 +155,7 @@ Paste or drop photos here; they’re saved beside your notes.
 `;
 
 const RISK_LOG = `---
-description: Every risk in one place — how likely, how bad, and what’s being done about it.
+description: "Every risk in one place: how likely, how bad and what’s being done about it."
 type: risk-log
 updated: {{date}}
 project: "[[{{project}}]]"
@@ -180,7 +180,7 @@ How to rate: **Likelihood** and **Impact** each Low, Medium or High. Both High i
 `;
 
 const CLOSE_DOWN = `---
-description: Everything to finish when a site, office or service closes — before, on the day and after.
+description: "Everything to finish when a site, office or service closes: before, on the day and after."
 type: checklist
 site:
 closing:
@@ -324,7 +324,7 @@ Three things that went well, a line each.
 // Project shapes. Dates count from the day the project is made; every one is the person's to change.
 const IT_ROLLOUT = `---
 type: project-template
-description: A small office IT project — new computers or a new system, from the inventory to sign-off.
+description: "A small office IT project: new computers or a new system, from the inventory to sign-off."
 status: planning
 health: on track
 due: {{date+10w:YYYY-MM-DD}}
@@ -367,7 +367,7 @@ What’s changing, for whom, and what done looks like (for example: everyone in 
 
 const SITE_OPENING = `---
 type: project-template
-description: Opening a new site or office — internet, fit-out, devices and day-one support.
+description: "Opening a new site or office: internet, fit-out, devices and day-one support."
 status: planning
 health: on track
 due: {{date+9w:YYYY-MM-DD}}
@@ -411,7 +411,7 @@ Where the site is, when it opens, how many people work there, and what they need
 
 const SITE_CLOSE = `---
 type: project-template
-description: Closing a site or office — notice on contracts, equipment out, data safe, keys back.
+description: "Closing a site or office: notice on contracts, equipment out, data safe, keys back."
 status: planning
 health: on track
 due: {{date+8w:YYYY-MM-DD}}
@@ -455,7 +455,7 @@ Which site is closing, when, why, and where its people and equipment are going.
 
 const EVENT = `---
 type: project-template
-description: An event — a launch, a conference day, a training session or a team day.
+description: "An event: a launch, a conference day, a training session or a team day."
 status: planning
 health: on track
 due: {{date+7w:YYYY-MM-DD}}
@@ -500,7 +500,7 @@ What the event is, who it’s for, how many are coming, and what a good day look
 
 const MONTHLY_REPORTING = `---
 type: project-template
-description: The monthly update across projects — gathered, written, checked and sent on the same day each month.
+description: "The monthly update across projects: gathered, written, checked and sent on the same day each month."
 status: active
 health: on track
 tags: [monthly-reporting]
@@ -537,7 +537,7 @@ Who gets the monthly update, when it goes out each month, and where the figures 
 
 const BLANK_PROJECT = `---
 type: project-template
-description: Just the name — write in the rest as you go.
+description: "Just the name. Write in the rest as you go."
 status: planning
 health: on track
 ---
@@ -554,11 +554,11 @@ What this project is for, and what done looks like.
 ## Notes
 `;
 
-// Layout presets (21 Oct 2026, docs/LAYOUTS.md): a new project that opens with its dashboard — the keys and sections its
+// Layout presets (21 Oct 2026, docs/PROJECTS.md): a new project that opens with its dashboard — the keys and sections its
 // layout reads, in the contract's exact names, filled with a start the person writes over.
 const LAYOUT_PROGRAMME = `---
 type: project-template
-description: A programme of work — workstreams with owners and progress, milestones, risks and the next actions.
+description: "A programme of work: workstreams with owners and progress, milestones, risks and the next actions."
 layout: programme
 status: planning
 health: on track
@@ -603,7 +603,7 @@ What the programme delivers, for whom, and what done looks like.
 
 const LAYOUT_SITE = `---
 type: project-template
-description: A site opening, close-down or event — a countdown to the day, the run sheet phase by phase, and who to call.
+description: "A site opening, close-down or event: a countdown to the day, the run sheet phase by phase, and who to call."
 layout: site
 site_kind: opening
 go_live: {{date+8w:YYYY-MM-DD}}
@@ -656,7 +656,7 @@ What is happening, where, on what day, and what has to be ready by then.
 
 const LAYOUT_REGISTER = `---
 type: project-template
-description: A register of things — devices, stock, assets, licences — as a grid you can sort and filter, with totals.
+description: "A register of things, like devices, stock or licences, as a grid you can sort and filter, with totals."
 layout: register
 register_of: item
 status: active
@@ -679,7 +679,7 @@ What is kept in this register, and who looks after it.
 
 const LAYOUT_TRACKER = `---
 type: project-template
-description: A tracker — numbers from a log charted against their targets, how often each week, the latest entry and the plan.
+description: "A tracker: numbers from a log charted against their targets, how often each week, the latest entry and the plan."
 layout: fitness
 goal: What you are working towards, in a line.
 start: {{date:YYYY-MM-DD}}
@@ -710,7 +710,7 @@ a measure goes in the properties as target_ and its name (target_score: 80).
 
 const LAYOUT_HABIT = `---
 type: project-template
-description: A habit — a streak and its milestones, the last two weeks of check-ins, and the latest entry.
+description: "A habit: a streak and its milestones, the last two weeks of check-ins, and the latest entry."
 layout: wellbeing
 streak_start: {{date:YYYY-MM-DD}}
 streak_label: Habit kept
@@ -735,7 +735,7 @@ Check in each day from the page (Add entry): a yes or no for the habit, and anyt
 
 const LAYOUT_VENTURE = `---
 type: project-template
-description: A business or side venture — its stage, a board of the pipeline, what’s due, and the people involved.
+description: "A business or side venture: its stage, a board of the pipeline, what’s due, and the people involved."
 layout: venture
 stage: idea
 status: active
@@ -856,12 +856,6 @@ export async function missingBuiltIns(store: TemplateStore, root: string, record
   for (const b of BUILT_INS) if (written.has(b.id) && !(await store.any(builtInPath(root, b))) && ![b.name, ...b.aliases].some((n) => names.has(norm(n)))) out.push(b);
   return out;
 }
-
-/** A report's layout: the person's (Templates/Reports), else Ironleaf's own words when they deleted it. */
-export function reportTemplatePath(root: string, kind: 'progress' | 'portfolio'): string {
-  return `${root ? `${root}/` : ''}${REPORTS_FOLDER}/${kind === 'portfolio' ? 'Portfolio update' : 'Progress report'}.md`;
-}
-export const reportTemplateText = (kind: 'progress' | 'portfolio') => (kind === 'portfolio' ? PORTFOLIO_TEMPLATE : PROGRESS_TEMPLATE);
 
 /** The templates in the library, for the Templates page and the pickers: what each is for and where it is used. */
 export function listTemplates(notes: { path: string; mtime: number; text: string }[], root: string, daily: string | null): TemplateInfo[] {

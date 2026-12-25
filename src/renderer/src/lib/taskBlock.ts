@@ -42,7 +42,7 @@ export async function fillTaskBlock(box: HTMLElement, source: string, fresh = fa
   const head = el('div', 'tq-head');
   const title = el('span', 'tq-title', 'Tasks');
   const count = el('span', 'tq-count', String(total));
-  const said = el('span', 'tq-query', source.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('//')).join(' · ') || 'Every task');
+  const said = el('span', 'tq-query', source.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('//')).join(', ') || 'Every task');
   head.append(title, count, said);
   const out: HTMLElement[] = [head];
   if (!tasks.length) out.push(el('p', 'tq-none', q.rules.length ? 'No tasks match.' : 'No tasks yet.'));
@@ -88,8 +88,8 @@ export async function fillTaskBlock(box: HTMLElement, source: string, fresh = fa
       list.append(row);
     }
     out.push(list);
-    if (total > tasks.length) out.push(el('p', 'tq-more', `${total - tasks.length} more not shown (limit ${q.limit}).`));
+    if (total > tasks.length) out.push(el('p', 'tq-more', `${total - tasks.length} more not shown. Add “limit 100” to see more.`));
   }
-  if (q.unread.length) out.push(el('p', 'tq-unread', `Not understood: ${q.unread.join(' · ')}. Try “not done”, “due before tomorrow”, “path includes Projects”, “tag #client” or “sort by due”.`));
+  if (q.unread.length) out.push(el('p', 'tq-unread', `Not understood: ${q.unread.join(', ')}. Try “not done”, “due before tomorrow”, “path includes Projects”, “tag #client” or “sort by due”.`));
   box.replaceChildren(...out);
 }

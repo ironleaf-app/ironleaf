@@ -3,7 +3,7 @@
 // page, a project, a folder, a tag, a hand-picked list); never published (private notes, Secrets, health, a pack's
 // marked records, publish: false, hidden properties), each named; the site whole (home, side navigation, one page
 // per note drawn as the Vault draws it, links kept or turned to words, never broken, pictures and files copied,
-// search with its index in the page, light and dark by the reader's setting, the person's accent, sharing titles,
+// search with its index in the page, light and dark by the reader's setting, its own colour, sharing titles,
 // opened straight from the folder with no server); re-publish writing only what changed and removing dropped pages;
 // the former host app destination path driven through a fake host.
 import assert from 'node:assert/strict';
@@ -83,6 +83,8 @@ test('hidden properties publish none; shown ones never carry the private four', 
   assert.ok(shown.includes('Serves') && shown.includes('8'), 'a visible property shows');
   assert.ok(!shown.includes('Sensitivity') && !shown.includes('Publish') && !shown.includes('Private') && !shown.includes('Visibility'), 'the private four never publish');
   assert.equal(S.propsHtml({ sensitivity: 'open' }), '', 'nothing but hidden ones shows nothing');
+  const people = S.propsHtml({ people: ['[[Mia Tran]]', '[[People/Leo Marsh|Leo]]'] });
+  assert.ok(people.includes('Mia Tran, Leo') && !people.includes('[['), `a link reads as its words: ${people}`);
 });
 
 // ── The built site ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -171,6 +173,7 @@ function built(opts = {}) {
     ],
     vault,
     showProperties: opts.showProperties ?? true,
+    fonts: opts.fonts,
   });
 }
 
@@ -204,7 +207,7 @@ test('home: a calm header with the pages as cards, most recently changed first',
   assert.ok(cards.includes('A plain cake for Sunday afternoons.'), 'each card with its first line');
   assert.ok(cards.includes('<img src="files/cake.png" alt="" loading="lazy"'), 'the lemon card shows its picture, lazy and decorative');
   assert.equal((home.match(/<img /g) ?? []).length, 1, 'only the page with a picture shows one');
-  assert.ok(home.includes('<footer class="site">Published from the Vault.</footer>'), 'the small footer');
+  assert.ok(home.includes('<footer class="site">Published from Ironleaf.</footer>'), 'the small footer');
   const css = fileOf(b, 'style.css');
   assert.ok(css.includes('.home-cards'), 'the cards styled, light and dark by the reader’s setting');
 });
@@ -244,6 +247,34 @@ test('links between published pages kept, links out turned to plain words, embed
   }
 });
 
+test('on a phone the page comes first and its contents after it, one press away', () => {
+  const b = built();
+  const cake = fileOf(b, 'baking/lemon-cake.html');
+  assert.ok(cake.includes('href="#pages"') && cake.includes('<ul id="pages">'), 'a way to the contents');
+  const css = fileOf(b, 'style.css');
+  const phone = css.slice(css.indexOf('@media (max-width:760px)'));
+  assert.ok(phone.includes('nav.side ul{order:2') && phone.includes('main{order:1'), 'the contents after the page');
+  assert.ok(fileOf(b, 'index.html').includes('<body class="home">') && phone.includes('.home nav.side ul'), 'the front page is its own contents');
+});
+
+test('a site carries its own type and the licence that comes with it, and asks nobody else for either', () => {
+  const data = new Uint8Array([1, 2, 3]);
+  const b = built({ fonts: [...S.SITE_FONT_FILES, 'someone-elses.woff2'].map((file) => ({ file, data })) });
+  const names = b.files.map((f) => f.path).filter((f) => f.startsWith('fonts/')).sort();
+  assert.deepEqual(names, S.SITE_FONT_FILES.map((f) => `fonts/${f}`).sort(), 'only the faces it is set in, and their licence');
+  const css = fileOf(b, 'style.css');
+  assert.equal((css.match(/@font-face/g) ?? []).length, 3);
+  assert.ok(!/url\((?!fonts\/)/.test(css), 'every face from the site itself');
+  for (const f of S.SITE_FONT_FILES) assert.ok(existsSync(new URL(`../resources/site-fonts/${f}`, import.meta.url)), `${f} ships with the app`);
+  assert.ok(!fileOf(built(), 'style.css').includes('@font-face'), 'none given: the reader’s own serif');
+});
+
+test('a first line is cut to whole sentences, else to whole words', () => {
+  assert.equal(S.cutShort('Short.', 40), 'Short.');
+  assert.equal(S.cutShort('Warm the pot first. Then weigh out the beans and grind them fine.', 40), 'Warm the pot first.');
+  assert.equal(S.cutShort('Weigh out the beans, then grind them fine and even', 24), 'Weigh out the beans…');
+});
+
 test('search over the pages with its index in the page, sharing titles, accent, light and dark', () => {
   const b = built();
   const search = fileOf(b, 'search.html');
@@ -253,10 +284,10 @@ test('search over the pages with its index in the page, sharing titles, accent, 
   const cake = fileOf(b, 'baking/lemon-cake.html');
   assert.ok(cake.includes('<title>Lemon cake · Mia’s baking</title>'), 'a proper title');
   assert.ok(cake.includes('name="description"') && cake.includes('property="og:title"'), 'sharing words');
-  assert.ok(cake.includes('--accent:#4a7fc9'), "the person's accent");
+  assert.ok(cake.includes('--accent:#4a7fc9'), 'its own colour');
   const css = fileOf(b, 'style.css');
   assert.ok(css.includes('prefers-color-scheme:dark'), 'dark by the reader’s setting');
-  assert.ok(css.includes('--bg:#ffffff'), 'white first');
+  assert.ok(css.includes('--bg:#f8f5ec') && !css.includes('gradient'), 'ink on paper first');
   for (const f of b.files.filter((x) => x.path.endsWith('.html'))) {
     const html = new TextDecoder().decode(f.data);
     assert.ok(!/href="\//.test(html) && !/src="\//.test(html), `${f.path}: relative links only, for file://`);
@@ -343,7 +374,6 @@ function serviceOf(o) {
       }
     },
     sensitivity: () => STORE,
-    accent: () => '#4a7fc9',
     showProperties: () => true,
     pickFolder: async () => o.folder ?? null,
     trash: async (abs) => {
@@ -464,6 +494,11 @@ test('encoded quotes and brackets in a picture or link address never break out o
   assert.match(S.renderSiteBody('[a](https://ex.invalid/a?b=1&c=2)'), /<a href="https:\/\/ex\.invalid\/a\?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">a<\/a>/);
   assert.match(S.renderSiteBody('![a](https://ex.invalid/my%20pic.png)'), /<img src="https:\/\/ex\.invalid\/my pic\.png" alt="a">/);
   assert.match(S.renderSiteBody('[a](#Some%20heading)'), /<a href="#some-heading">a<\/a>/);
+});
+
+test('the built window lets a frame show pages at the frame’s own address', () => {
+  const policy = /"frame-src ([^"]+)"/.exec(readFileSync(new URL('../electron.vite.config.ts', import.meta.url), 'utf8'))?.[1] ?? '';
+  assert.ok(policy.split(' ').includes(`${F.FRAME_SCHEME}:`), `an edition's pages and the site preview would come up blank: ${policy}`);
 });
 
 test('a frame is served only its staged folder, and pictures, fonts and stylesheets from the vault', async () => {

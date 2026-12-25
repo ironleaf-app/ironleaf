@@ -115,7 +115,7 @@ export interface EmbedderOptions {
   factory: EmbedSessionFactory;
   /** Loaded from the model folder when absent. */
   tokenizer?: MeaningTokenizer;
-  /** Exact threads (default: up to 4 when safe, else 1). */
+  /** Exact threads (default: half the processor, up to 4, when safe; else 1). */
   threads?: number;
 }
 
@@ -157,7 +157,8 @@ export class MeaningEmbedder implements MeaningEmbedderLike {
     } catch {
       count = 1;
     }
-    const tries = this.o.threads ? [Math.max(1, this.o.threads)] : [...new Set([Math.min(4, count), 1])];
+    // Half the processor at most: it reads the notes while someone is using the app.
+    const tries = this.o.threads ? [Math.max(1, this.o.threads)] : [...new Set([Math.min(4, Math.max(1, Math.floor(count / 2))), 1])];
     const modelPath = path.join(this.o.modelDir, MODEL_FILE);
     let dim = 0;
     for (const threads of tries) {

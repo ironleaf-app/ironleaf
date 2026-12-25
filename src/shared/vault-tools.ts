@@ -73,8 +73,6 @@ export const OWN: Record<OwnConsumer, Record<string, string>> = {
     person_open_items: 'person_open_items',
     meeting_items: 'meeting_items',
     project_create: 'save_project',
-    project_set_field: 'save_project',
-    project_set_details: 'save_project',
     note_create: 'create_note',
     note_append: 'edit_note',
     note_replace: 'edit_note',
@@ -104,7 +102,7 @@ export const SPARK_ONLY: Record<string, string> = {
   vault_check: 'the vault checks and mends itself, asked of Ironleaf',
   neuralvault_view: 'views and dashboards (8.0 V2)',
   neuralvault_bulk: 'safe bulk changes with a preview and one Undo; tags added or taken off (8.0 V3)',
-  neuralvault_bin: 'the Bin: what was deleted, and bringing it back (8.0 V4)',
+  neuralvault_bin: 'Recently deleted: what was deleted, and bringing it back (8.0 V4)',
   neuralvault_record: 'a module record added or changed, from a photo or paper too (8.0 V5)',
   neuralvault_clip: 'a web page clipped into the vault (8.0 V13)',
   make_chart: 'a live chart in a note (Phase 5)',
@@ -153,24 +151,15 @@ export function sparkDefs(host: SparkVaultHost | null | undefined): AgentToolDef
 export function sparkServed(host: SparkVaultHost | null | undefined): ServedTool[] {
   return sparkDefs(host).map(toServed);
 }
-/** The former host app's served tools, specs and router from one listing (9.2 seam: specs offered and calls routed
- *  pair, so a tools update mid-answer cannot offer what the router no longer knows). */
-export function sparkPaired(host: SparkVaultHost | null | undefined): { defs: AgentToolDef[]; served: ServedTool[] } {
-  let list: SparkVaultTool[] = [];
-  try {
-    list = host?.tools() ?? [];
-  } catch {
-    list = [];
-  }
-  const defs = sparkDefsFromList(list);
-  return { defs, served: defs.map(toServed) };
-}
 
-/** Whether a consumer is served this catalogue tool. A tool that deletes waits for the person over MCP; Ironleaf's own
- *  AIs get deleting with the bin and its restore (8.0 V4), not before. */
+/** One line or one card taken away, which the chat's Undo puts back whole. */
+const SMALL_REMOVALS = new Set(['canvas_remove', 'project_remove_item']);
+
+/** Whether a consumer is served this catalogue tool. One that deletes waits for the person over MCP; Ironleaf's own AIs
+ *  put notes and folders in the Bin with a tool of their own, and may take a line or a card away. */
 export function served(consumer: Consumer, def: Pick<AgentToolDef, 'name' | 'deletes'>): boolean {
   if (consumer === 'mcp') return true;
-  if (def.deletes) return false;
+  if (def.deletes) return consumer === 'side' && SMALL_REMOVALS.has(def.name);
   return !OWN[consumer][def.name];
 }
 
@@ -216,27 +205,6 @@ const deepWords = (consumer: Consumer, v: unknown): unknown => {
  *  carries from its first step; the rest (templates, canvases, assets, the brand kit, reviews, the timeline…) in
  *  "neuralvault_more". */
 const SPARK_EVERYDAY = new Set(['today_get', 'tasks_list', 'files_find', 'reminder_set', 'note_move', 'note_set_properties', 'project_archive']);
-
-/** The catalogue tools the side chat is offered every round (5 Nov 2026, s10-assistant-tools-lean: every turn sent the
- *  whole catalogue, ~71,000 chars with its own tools; now the daily bread stays and the rest opens with one more_tools
- *  door). Daily bread plus everything the system prompt already teaches by name (the project line tools, templates,
- *  files_find, note_to_pdf); authoring and structural tools (canvases, assets, the brand kit files, templates of its
- *  own, automations, the tidy, the review, files delivered into projects) and the former host app's served tools stay
- *  behind the door, as does every catalogue tool added later (rare by default, so the everyday list never grows
- *  silently). */
-export const SIDE_EVERYDAY: ReadonlySet<string> = new Set([
-  'ironleaf_guide', 'projects_list', 'project_get', 'today_get', 'timeline_get', 'meetings_list', 'meeting_actions',
-  'templates_list', 'template_apply', 'project_add_next_step', 'project_tick_next_step', 'project_log_update',
-  'project_add_item', 'project_change_item', 'note_to_pdf', 'design_document', 'daily_note', 'project_move_item', 'project_archive',
-  'files_find', 'tasks_list', 'calendar_get',
-  // A task or a thought caught in one step, as Quick capture does (a project's next step, else today's note or the Inbox).
-  // It takes the weekly reviews' place in the everyday set, which open with the weekly review's door like its other tools.
-  'capture',
-  // Skills (24 Nov 2026): the list is in the system words; loading one, its files and saving the person's own.
-  'skills_list', 'skill_use', 'skill_file', 'skill_save',
-  // New Office files straight from what the assistant writes (24 Nov 2026, src/main/office-make.ts).
-  'office_make',
-]);
 
 /** A catalogue tool as a consumer is offered it. */
 export interface ServedTool {

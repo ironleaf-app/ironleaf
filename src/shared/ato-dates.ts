@@ -217,11 +217,3 @@ export const PAYDAY_SUPER = {
   source: PAYDAY_SUPER_SOURCE,
 } as const;
 
-/** Obligations the kit doesn't give a date for, because the date couldn't be confirmed on ato.gov.au. */
-export const NOT_COVERED = [
-  'Annual GST returns and annual activity statements',
-  'Annual PAYG instalments',
-  'Partnership and super fund (SMSF) tax returns',
-  'Company returns lodged without an agent',
-  'A day for each payday under Payday Super (the business day count depends on the state)',
-] as const;

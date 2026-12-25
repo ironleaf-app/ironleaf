@@ -5,14 +5,15 @@
 //   2. Resilient live WebSocket TeamEventsClient (POST /ws-ticket, bearer fallback, exponential backoff reconnect, live dispatch)
 //   3. Notebook real cloud Audio Overview synthesis (createAudioOverviewJob, getAiJob, downloadAiJobAudio) & audio transcription
 //   4. All 6 Automations triggers + postChannelRecap/undoChannelRecap wiring + RulesSettings summary card + abilities dedup
-//   5. Layout headers/scrollers (RulesPage, StickiesBoard, BinderView), valid CSS tokens, and Map aspect ratio + toggle
+//   5. Valid CSS tokens, and Map aspect ratio + toggle
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { door } from './job-door.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-stage1b-'));
@@ -591,7 +592,9 @@ test('Seam 2: IronleafAiClient & IronleafAiService wire POST /ai/jobs/audio-over
       requireCreate: async () => {},
       vault: () => vault,
       index,
-      ai: { currentModelName: () => 'Test', askText: async () => ({ text: 'ok' }), askJson: async () => ({ reply: null }) },
+      // Asked through the one door for jobs (src/main/ai/jobs.ts), with a stand-in for the model behind it.
+      jobs: await door({ text: 'ok' }),
+      modelName: () => 'Test',
       readFile: async () => ({ state: 'none', text: '' }),
       writeNote: async () => {},
       freeName: async (_f, b, e) => `${b}${e}`,
@@ -630,13 +633,11 @@ test('Seam 2, 3 & 4: static verification of Notebook audio synthesis, all 6 Rule
   assert.ok(nbState.includes('Generating two-host audio briefing…'), 'clear cloud synthesis progress copy');
   assert.ok(nbState.includes('synthesize: shouldSynthesize'), 'passes { synthesize } flag');
   assert.ok(nbState.includes('local computer speech'), 'plain local computer speech notice');
-  const nbView = read('src/renderer/src/views/NotebookView.tsx');
-  assert.ok(nbView.includes('handleDropFiles') && nbView.includes('indexDroppedAudioSource'), 'dropping audio auto-transcribes & indexes');
+  const nbView = read('src/renderer/src/desk/sheets/notebook/Side.tsx');
+  assert.ok(nbView.includes('importPaths') && nbView.includes('indexDroppedAudioSource'), 'dropping audio auto-transcribes & indexes');
 
-  // RulesSettings summary card + 1-click Open Automations (no legacy duplicate 2-trigger form)
-  const rulesSettings = read('src/renderer/src/components/RulesSettings.tsx');
-  assert.ok(rulesSettings.includes('Open Automations') && rulesSettings.includes('A.openRules()'), '1-click Open Automations button');
-  assert.ok(!rulesSettings.includes('Add a rule…'), 'legacy duplicate rules editor removed');
+  // Settings has the way to Rules, never a second editor.
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Days.tsx').includes('A.openRules()'), 'Settings opens Rules');
 
   // Abilities deduplication: exactly one canonical `rules-automations` entry, no duplicate `rules` ability
   const ruleAbilities = M.ABILITIES.filter((a) => a.id === 'rules' || a.id === 'rules-automations');
@@ -646,30 +647,4 @@ test('Seam 2, 3 & 4: static verification of Notebook audio synthesis, all 6 Rule
   const jsonRuleAbilities = abilitiesJson.abilities.filter((a) => a.id === 'rules' || a.id === 'rules-automations');
   assert.deepEqual(jsonRuleAbilities.map((a) => a.id), ['rules-automations']);
 
-  // Layout headers & .vscroll containers on RulesPage, StickiesBoard, BinderView + Workspace tab prop
-  const wsx = read('src/renderer/src/views/Workspace.tsx');
-  assert.ok(wsx.includes('<BinderView key={tab.id} tab={tab} />'), 'Workspace passes tab to BinderView');
-  assert.ok(wsx.includes('<StickiesBoard key={tab.id} tab={tab} />'), 'Workspace passes tab to StickiesBoard');
-  assert.ok(wsx.includes('<RulesPage key={tab.id} tab={tab} />'), 'Workspace passes tab to RulesPage');
-
-  for (const rel of [
-    'src/renderer/src/views/RulesPage.tsx',
-    'src/renderer/src/views/StickiesBoard.tsx',
-    'src/renderer/src/views/BinderView.tsx',
-  ]) {
-    const src = read(rel);
-    assert.ok(src.includes('<ViewHeader'), `${rel} renders <ViewHeader>`);
-    assert.ok(src.includes('className="vscroll"'), `${rel} uses .vscroll scroll container`);
-  }
-
-  // CSS token fix: zero undefined var(--radius-xs) and zero 999px pill radius in phase5-ergonomics.css
-  const ergoCss = read('src/renderer/src/styles/phase5-ergonomics.css');
-  assert.equal(ergoCss.includes('--radius-xs'), false, 'undefined --radius-xs removed');
-  assert.equal(/999px/.test(ergoCss), false, 'no 999px pill radius');
-
-  // Map.tsx: valid aspect ratio + exclusive Map canvas | Places list toggle
-  const mapSrc = read('src/renderer/src/views/saved/Map.tsx');
-  assert.equal(mapSrc.includes('preserveAspectRatio="none"'), false, 'preserveAspectRatio="none" removed');
-  assert.ok(mapSrc.includes('preserveAspectRatio="xMidYMid meet"'), 'uses xMidYMid meet');
-  assert.ok(mapSrc.includes("{mode === 'list' && ("), 'Places list renders only in list mode, not stacked under Map canvas');
 });

@@ -177,20 +177,6 @@ export function parseChannelTokens(text: string): ChannelMessageToken[] {
   return tokens;
 }
 
-/** Extracts deduplicated clickable EntityRefs referenced in a channel message. */
-export function extractChannelRefs(text: string): EntityRef[] {
-  const seen = new Set<string>();
-  const refs: EntityRef[] = [];
-  for (const token of parseChannelTokens(text)) {
-    if (token.kind === 'text') continue;
-    const key = `${token.ref.kind}:${token.ref.path ?? ''}:${token.ref.title ?? ''}:${token.ref.tag ?? ''}:${token.ref.name ?? ''}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    refs.push(token.ref);
-  }
-  return refs;
-}
-
 /** Groups flat channel messages into root messages and threaded replies. */
 export function groupChannelThreads(messages: readonly ChannelMessage[]): {
   roots: ChannelMessage[];

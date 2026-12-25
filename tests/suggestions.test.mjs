@@ -2,7 +2,7 @@
 // you approve"; src/main/suggestions.ts, src/main/agent.ts) and earlier versions that credit each edit
 // (src/main/recovery.ts). With asking first on, an edit of a note writes nothing: it waits, the model is told it is
 // waiting (so it never claims the note is changed), a second edit builds on the first, and a new note or a project's
-// file is still written straight away. Off, today's direct write and Undo. File recovery records who made each copy,
+// file is still written straight away. Off, today's direct write and Undo. Earlier versions records who made each copy,
 // keeps the last words under their own author when someone else changes the note straight after, never credits
 // Ironleaf's own write heard again by the folder watcher to anyone new, and carries the credit through a rename.
 import assert from 'node:assert/strict';

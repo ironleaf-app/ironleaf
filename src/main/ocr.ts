@@ -484,7 +484,7 @@ export class OcrQueue {
     this.emit();
   }
 
-  /** Everything read again from the start (Settings › General › Read again): the recogniser is asked again too, so a
+  /** Everything read again from the start (Settings › Notes and files › Read again): the recogniser is asked again too, so a
    *  language installed since is found. */
   rebuild(files: OcrQueueFile[]): void {
     this.availability = null;

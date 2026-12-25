@@ -5,12 +5,14 @@
 // files through the former host app's own Publish destinations (src/main/site-publish.ts, the host's publish code).
 // One page, a project, a folder, a tag or a hand-picked list; home page, side navigation, one page per note drawn as
 // the Vault draws it, links kept or turned to words (never broken), pictures and files copied, search over the pages,
-// light and dark by the reader's setting, the person's accent, and opened straight from the folder with no server
+// light and dark by the reader's setting, its own colour, and opened straight from the folder with no server
 // (relative links only, the search index inside the search page: nothing fetched). Never published: private notes,
 // Secrets (links become the stand-in), anything not Open (health, a pack's marked records, a set level), publish:
 // false, and hidden properties.
 
 import { PRIVATE_STANDIN, SECRET_STANDIN, withoutPrivate, withoutSecrets } from './share';
+import { calendarDayOf } from './days';
+import { linkWords } from './markdown';
 import { isPrivatePath } from './private';
 import { levelLabel, levelOf, type SensitivityStore } from './sensitivity';
 
@@ -35,7 +37,7 @@ export interface SiteDef {
   source: SiteSource;
   /** The folder it is written to ('' until the person chooses). */
   folder: string;
-  /** The person's accent (a #rrggbb), for the site's links and marks. */
+  /** The site's own colour (a #rrggbb) for its links and marks; the leaf when it has none. */
   accent: string;
   /** A host destination in the former host app (its id and the settings it was published with), else folder only. */
   host: { id: string; settings: Record<string, unknown> } | null;
@@ -74,6 +76,7 @@ export function exclusionOf(rel: string, props: Record<string, unknown>, store: 
   if (isPrivatePath(rel)) return 'Private notes stay private.';
   if ('publish' in props && falsy(props.publish)) return 'Marked publish: false.';
   if (truthy(props.private) || /^private$/i.test(String(props.visibility ?? ''))) return 'Marked private.';
+  if (store.closed) return 'Your privacy settings can’t be read just now, so nothing is published.';
   const { level } = levelOf(store, rel, props.sensitivity, props.type, props.area);
   if (level !== 'open') return `Marked ${levelLabel(level)}.`;
   return '';
@@ -476,69 +479,82 @@ export function describeSource(source: SiteSource, titleOfPath: (rel: string) =>
   return source.paths.length === 1 ? `One page: ${titleOfPath(cleanRel(source.paths[0]))}` : `${source.paths.length} chosen pages`;
 }
 
-/** The person's accent, or the Vault's own when it isn't a colour. */
+/** The leaf green a site wears unless it was given a colour of its own. */
+export const LEAF = '#235b45';
+
+/** A site's own colour, or the leaf when it isn't one. */
 export function cleanAccent(v: unknown): string {
-  return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : '#e85d3f';
+  return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : LEAF;
 }
 
-// ── The site's look: white and cool, light and dark by the reader's setting, the person's accent ────────────────────
+// ── The site's look: ink on paper, light and dark by the reader's setting ───────────────────────────────────────────
 
-export const SITE_CSS = `:root{--bg:#ffffff;--ink:#23272e;--muted:#5d6672;--line:#e4e8ee;--soft:#f3f5f8;--code:#f3f5f8;--accent:#e85d3f;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#16191e;--ink:#e8ebf0;--muted:#9aa3b0;--line:#2c313a;--soft:#1e2229;--code:#1e2229}}
+export const SITE_CSS = `:root{--bg:#f8f5ec;--ink:#1b1d23;--muted:#5f5d57;--line:#d8d1c0;--soft:#efeadc;--accent:${LEAF};--head:Besley,Rockwell,"Roboto Slab",Georgia,serif;--prose:"Source Serif 4","Source Serif",Georgia,"Times New Roman",serif;--fact:"iA Quattro","Segoe UI",system-ui,sans-serif;--mono:"iA Mono","Cascadia Mono",Consolas,ui-monospace,monospace;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#1f2428;--ink:#ebe6da;--muted:#a9a59a;--line:#3a4249;--soft:#2a3136}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
-a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 var(--prose)}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.18em}a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
 .wrap{display:flex;min-height:100vh}
-nav.side{width:264px;flex:none;border-right:1px solid var(--line);padding:22px 18px;position:sticky;top:0;height:100vh;overflow:auto;background:var(--bg)}
-nav.side .name{font-weight:700;font-size:18px;margin:0 0 2px}nav.side .name a{color:var(--ink)}
-nav.side .about{color:var(--muted);font-size:13.5px;margin:0 0 14px}
-nav.side ul{list-style:none;margin:0;padding:0}nav.side li{margin:0}
-nav.side li a{display:block;color:var(--ink);padding:5px 10px;border-radius:8px;font-size:15px}
-nav.side li a:hover{background:var(--soft);text-decoration:none}
-nav.side li.here a{background:var(--soft);font-weight:600}
-nav.side .search-link{margin-top:12px;font-size:15px}
-main{flex:1;min-width:0;max-width:780px;margin:0 auto;padding:40px 32px 80px}
-h1,h2,h3,h4{line-height:1.3;margin:1.5em 0 .5em}h1{font-size:2rem;margin-top:0}
-img{max-width:100%;height:auto;border-radius:8px}
-pre,code{font:14px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
-pre{background:var(--code);border-radius:10px;padding:14px 16px;overflow:auto}
-code{background:var(--code);border-radius:6px;padding:.1em .35em}pre code{background:none;padding:0}
-.code-block{margin:1em 0}.code-block-head{font-size:12.5px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
-blockquote{margin:1em 0;padding:.2em 1.1em;border-left:3px solid var(--line);color:var(--muted)}
+nav.side{width:272px;flex:none;border-right:1px solid var(--line);padding:40px 20px 40px 28px;position:sticky;top:0;height:100vh;overflow:auto}
+nav.side .name{font:600 20px/1.25 var(--head);margin:0 0 6px}nav.side .name a{color:var(--ink);text-decoration:none}
+nav.side .about{color:var(--muted);font-size:15.5px;line-height:1.45;margin:0 0 14px}
+nav.side ul{list-style:none;margin:0;padding:0}
+nav.side li a{display:block;color:var(--ink);padding:8px 12px;margin-left:-12px;border-radius:3px;font-size:16.5px;line-height:1.35;text-decoration:none}
+nav.side li a:hover{background:var(--soft)}
+nav.side li.here a{background:var(--soft);font-weight:650}
+nav.side .ways{display:flex;gap:22px;margin:0 0 20px;font-size:16.5px}nav.side .to-pages{display:none}
+main{flex:1;min-width:0;max-width:744px;margin:0 auto;padding:56px 32px 96px}
+h1,h2,h3,h4{font-family:var(--head);font-weight:600;line-height:1.2;margin:1.7em 0 .5em;text-wrap:balance}h1{font-size:2.1rem;margin-top:0}h2{font-size:1.5rem}h3{font-size:1.2rem}h4{font-size:1rem}
+p,li{text-wrap:pretty}
+img{max-width:100%;height:auto;border-radius:3px}
+pre,code{font:15px/1.55 var(--mono)}
+pre{background:var(--soft);border-radius:3px;padding:16px 18px;overflow:auto}
+code{background:var(--soft);border-radius:2px;padding:.1em .35em}pre code{background:none;padding:0}
+.code-block{margin:1.2em 0}.code-block-head,.diagram-head{font:14px/1.4 var(--fact);color:var(--muted);margin-bottom:6px}
+blockquote{margin:1.2em 0;padding:0 0 0 1.2em;border-left:2px solid var(--line);color:var(--muted);font-style:italic}
 blockquote p{margin:.5em 0}
-.callout{margin:1.1em 0;padding:12px 16px;border-radius:10px;background:var(--soft);border:1px solid var(--line)}
-.callout-title{font-weight:650;margin-bottom:2px}.callout-content>:first-child{margin-top:.3em}.callout-content>:last-child{margin-bottom:.3em}
-.callout.blue{border-left:4px solid #4a7fc9}.callout.green{border-left:4px solid #3f9e63}
-.callout.amber{border-left:4px solid #c99a3f}.callout.red{border-left:4px solid #c0524a}.callout.grey{border-left:4px solid #8a94a3}
-table{border-collapse:collapse;width:100%;margin:1.1em 0;font-size:15.5px}
-th,td{border:1px solid var(--line);padding:7px 11px;text-align:left}th{background:var(--soft)}
-ul.task-list,li.task{list-style:none}ul:has(>li.task){padding-left:6px}li.task{margin:.15em 0}
-li.task input{margin-right:.4em;accent-color:var(--accent)}li.task.done{color:var(--muted)}
-hr{border:0;border-top:1px solid var(--line);margin:2em 0}
-.math{font-family:Georgia,serif;background:var(--code);border-radius:6px;padding:.1em .4em}
-.math-block{background:var(--code);border-radius:10px;padding:14px 16px;margin:1em 0;overflow:auto;font-family:Georgia,serif}
-.diagram{margin:1em 0}.diagram-head{font-size:12.5px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
-.footnote{color:var(--muted);font-size:15px}.footnote-mark{font-weight:650;margin-right:.3em}
-.props{margin:0 0 1.4em;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--muted)}
-.props b{font-weight:600;color:var(--ink)}
-.home-head{margin:0 0 1.7em}.home-head h1{margin:0 0 .12em}.home-head p{margin:0;color:var(--muted);font-size:17px}
-.home-cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;align-items:start}
-.home-card a{display:flex;flex-direction:column;height:100%;color:var(--ink);border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
-.home-card a:hover{text-decoration:none;border-color:var(--accent)}
-.home-card a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.home-card-img{display:block;aspect-ratio:16/9;background:var(--soft);overflow:hidden}
+.callout{margin:1.3em 0;padding:14px 20px;background:var(--soft);border-left:3px solid var(--line)}
+.callout-title{font-family:var(--head);font-weight:600;margin-bottom:2px}.callout-content>:first-child{margin-top:.3em}.callout-content>:last-child{margin-bottom:.3em}
+.callout.blue{border-left-color:#2c5a86}.callout.green{border-left-color:${LEAF}}
+.callout.amber{border-left-color:#a8761a}.callout.red{border-left-color:#9c2f24}
+table{border-collapse:collapse;width:100%;margin:1.3em 0;font-size:16.5px}
+th,td{border-bottom:1px solid var(--line);padding:9px 16px 9px 0;text-align:left;vertical-align:top}th{font-family:var(--head);font-weight:600;border-bottom-color:var(--ink)}
+ul.task-list,li.task{list-style:none}ul:has(>li.task){padding-left:6px}li.task{margin:.25em 0}
+li.task input{margin-right:.5em;accent-color:var(--accent)}li.task.done{color:var(--muted)}
+hr{border:0;border-top:1px solid var(--line);margin:2.4em 0}
+.math,.math-block{background:var(--soft);border-radius:2px;padding:.1em .4em}
+.math-block{padding:14px 18px;margin:1.2em 0;overflow:auto}
+.diagram{margin:1.2em 0}
+.footnote{color:var(--muted);font-size:16px}.footnote-mark{font-weight:650;margin-right:.3em}
+.props{margin:0 0 2em;padding:0 0 14px;list-style:none;display:flex;flex-wrap:wrap;gap:6px 28px;font:14.5px/1.5 var(--fact);color:var(--muted);border-bottom:1px solid var(--line)}
+.props b{font-weight:400;margin-right:.4em}.props span{color:var(--ink)}
+.home-head{margin:0 0 2em}.home-head h1{margin:0 0 .2em}.home-head p{margin:0;color:var(--muted);font-size:19px}
+.home-cards{list-style:none;margin:0;padding:0}
+.home-card+.home-card{border-top:1px solid var(--line)}
+.home-card a{display:flex;gap:24px;align-items:flex-start;padding:22px 0;color:var(--ink);text-decoration:none}
+.home-card a:hover .home-card-title{text-decoration:underline;text-decoration-thickness:2px}
+.home-card-img{order:1;flex:none;width:168px;aspect-ratio:3/2;overflow:hidden;border-radius:3px;background:var(--soft)}
 .home-card-img img{width:100%;height:100%;object-fit:cover;border-radius:0}
-.home-card-words{display:flex;flex-direction:column;gap:2px;padding:12px 14px 14px}
-.home-card-title{font-weight:650;font-size:16.5px}
-.home-card-first{color:var(--muted);font-size:14.5px;overflow-wrap:break-word}
+.home-card-words{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.home-card-title{font:600 20px/1.3 var(--head);color:var(--accent);text-underline-offset:.18em}
+.home-card-first{color:var(--muted);font-size:16.5px;line-height:1.5;overflow-wrap:break-word}
 .home-empty{color:var(--muted)}
-.search-box input{width:100%;font:inherit;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink)}
-.search-box ol{list-style:none;padding:0}.search-box li{padding:12px 0;border-bottom:1px solid var(--line)}
-.search-box li p{margin:4px 0 0;color:var(--muted);font-size:15px}
-footer.site{color:var(--muted);font-size:13px;margin-top:56px}
-@media (max-width:760px){.wrap{display:block}nav.side{width:auto;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}main{padding:28px 20px 64px}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-@media (prefers-color-scheme:dark){main a,nav.side .search-link a{color:color-mix(in srgb,var(--accent) 60%,#fff)}li.task input{accent-color:color-mix(in srgb,var(--accent) 60%,#fff)}}`;
+.search-box input{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--muted);border-radius:3px;background:transparent;color:var(--ink)}
+.search-box ol{list-style:none;padding:0}.search-box li{padding:16px 0;border-bottom:1px solid var(--line)}
+.search-box li a{font:600 18px/1.3 var(--head)}.search-box li p{margin:4px 0 0;color:var(--muted);font-size:16.5px}
+footer.site{font:14px/1.5 var(--fact);color:var(--muted);margin-top:72px}
+@media (max-width:760px){.wrap{flex-direction:column}nav.side{display:contents}.site-top{padding:24px 20px 0}.site-top .about{display:none}nav.side .ways{margin:0}nav.side .to-pages{display:inline}nav.side ul{order:2;padding:20px;border-top:1px solid var(--line)}nav.side li a{padding-block:11px}.home .site-top .name,.home .to-pages,.home nav.side ul{display:none!important}main{order:1;width:100%;padding:28px 20px 48px}.home main{padding-top:20px}h1{font-size:1.8rem}.home-card a{gap:16px}.home-card-img{width:104px}table{display:block;overflow-x:auto}}
+@media (prefers-color-scheme:dark){a,.home-card-title{color:color-mix(in srgb,var(--accent) 45%,#eaf4e6)}:focus-visible{outline-color:color-mix(in srgb,var(--accent) 45%,#eaf4e6)}li.task input{accent-color:color-mix(in srgb,var(--accent) 60%,#fff)}}
+@media print{nav.side,footer.site{display:none}body{background:#fff;color:#000}main{max-width:none;padding:0}}`;
+
+/** The faces a site carries, by file (their licence goes with them). */
+const SITE_FONTS: Record<string, string> = {
+  'besley.woff2': 'font-family:Besley;font-weight:400 900',
+  'source-serif.woff2': 'font-family:"Source Serif 4";font-weight:200 900',
+  'source-serif-italic.woff2': 'font-family:"Source Serif 4";font-style:italic;font-weight:200 900',
+};
+export const SITE_FONT_FILES = [...Object.keys(SITE_FONTS), 'OFL.txt'];
 
 /** The search page's script: the index is in the page (no fetch, so the folder opens with no server). */
 export const SEARCH_JS = `(()=>{const box=document.getElementById('q'),list=document.getElementById('results'),note=document.getElementById('note');const index=window.__siteIndex||[];
@@ -565,10 +581,11 @@ export interface SitePage {
 
 function navHtml(site: { name: string; description: string }, pages: { url: string; title: string }[], here: string, up: string): string {
   const items = pages.map((p) => `<li${p.url === here ? ' class="here"' : ''}><a href="${up}${mdUrl(p.url)}">${esc(p.title)}</a></li>`).join('');
-  return `<nav class="side" aria-label="Pages"><p class="name"><a href="${up}index.html">${esc(site.name)}</a></p>${site.description ? `<p class="about">${esc(site.description)}</p>` : ''}<ul>${items}</ul><p class="search-link"><a href="${up}search.html">Search</a></p></nav>`;
+  // On a phone the page comes first and its contents after it, one press away: nobody scrolls past a list to read.
+  return `<nav class="side" aria-label="Pages"><div class="site-top"><p class="name"><a href="${up}index.html">${esc(site.name)}</a></p>${site.description ? `<p class="about">${esc(site.description)}</p>` : ''}<p class="ways"><a href="${up}search.html">Search</a><a class="to-pages" href="#pages">Contents</a></p></div><ul id="pages">${items}</ul></nav>`;
 }
 
-function pageShell(o: { siteName: string; title: string; description: string; accent: string; up: string; nav: string; body: string }): string {
+function pageShell(o: { siteName: string; title: string; description: string; accent: string; up: string; nav: string; body: string; home?: boolean }): string {
   const full = o.title === o.siteName ? o.siteName : `${o.title} · ${o.siteName}`;
   return `<!doctype html>
 <html lang="en-AU">
@@ -579,8 +596,8 @@ function pageShell(o: { siteName: string; title: string; description: string; ac
 ${o.description ? `<meta name="description" content="${esc(o.description)}">\n<meta property="og:title" content="${esc(full)}">\n<meta property="og:description" content="${esc(o.description)}">\n<meta property="og:type" content="article">\n` : ''}<link rel="stylesheet" href="${o.up}style.css">
 <style>:root{--accent:${esc(o.accent)}}</style>
 </head>
-<body>
-<div class="wrap">${o.nav}<main>${o.body}<footer class="site">Published from the Vault.</footer></main></div>
+<body${o.home ? ' class="home"' : ''}>
+<div class="wrap">${o.nav}<main>${o.body}<footer class="site">Published from Ironleaf.</footer></main></div>
 </body>
 </html>
 `;
@@ -589,11 +606,17 @@ ${o.description ? `<meta name="description" content="${esc(o.description)}">\n<m
 /** Properties never published (privacy and machinery, never content). */
 const HIDDEN_PROPS = new Set(['sensitivity', 'publish', 'private', 'visibility', 'neuralvault-speaker-names']);
 
+/** A day as a reader says it: 24 December 2026. */
+const dateWords = (v: unknown): string =>
+  new Date(`${calendarDayOf(v)}T12:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+
 const propWords = (v: unknown): string => {
   if (v === null || v === undefined) return '';
   if (Array.isArray(v)) return v.map(propWords).filter(Boolean).join(', ');
   if (typeof v === 'object') return '';
-  return String(v);
+  // Only a value that is a day and nothing else: "2026-10-31 14:30" keeps its time.
+  const day = v instanceof Date || /^\d{4}-\d{2}-\d{2}$/.test(String(v).trim());
+  return day && calendarDayOf(v) ? dateWords(v) : linkWords(String(v));
 };
 
 const capKey = (k: string): string => k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -605,19 +628,23 @@ export function propsHtml(props: Record<string, unknown>): string {
     .map(([k, v]) => ({ k: capKey(k.trim()), v: propWords(v).trim().slice(0, 300) }))
     .filter((r) => r.k && r.v);
   if (!rows.length) return '';
-  return `<ul class="props">${rows.map((r) => `<li><b>${esc(r.k)}</b> ${esc(r.v)}</li>`).join('')}</ul>`;
+  return `<ul class="props">${rows.map((r) => `<li><b>${esc(r.k)}</b><span>${esc(r.v)}</span></li>`).join('')}</ul>`;
 }
 
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
+/** Words cut to whole sentences where one ends in time, else to whole words. */
+export function cutShort(words: string, most: number): string {
+  if (words.length <= most) return words;
+  const cut = words.slice(0, most);
+  const stop = Math.max(...['. ', '! ', '? '].map((end) => cut.lastIndexOf(end)));
+  return stop > most / 3 ? cut.slice(0, stop + 1) : `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[\s,;:–—-]+$/, '')}…`;
+}
+
 /** A page's first paragraph in plain words (its sharing description). */
 export function pageDescription(html: string): string {
   const p = /<p>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? '';
-  return p
-    .replace(/<[^>]*>/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 300);
+  return cutShort(p.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(), 220);
 }
 
 const textOf = (html: string): string =>
@@ -633,10 +660,12 @@ const textOf = (html: string): string =>
 
 export interface BuildInput {
   site: { name: string; description: string; accent: string };
+  /** The type it is set in, carried in its own folder so it reads the same everywhere (resources/site-fonts). */
+  fonts?: { file: string; data: Uint8Array }[];
   /** The notes to publish (resolved, in site order). */
   pages: { path: string; title: string; props: Record<string, unknown>; text: string; mtime?: number }[];
   vault: SiteVault;
-  /** The person's Properties choice (Settings › General › A note's properties): Hidden publishes none. */
+  /** The person's Properties choice (Settings › Notes and files › A note's properties): Hidden publishes none. */
   showProperties: boolean;
 }
 
@@ -721,12 +750,12 @@ export function buildSite(input: BuildInput): BuiltSite {
   // its first picture when it has one. The picture is decorative beside the card's own words (alt=""), loaded lazily.
   const fresh = [...rendered].sort((a, b) => b.mtime - a.mtime);
   const cards = fresh
-    .map((p) => `<li class="home-card"><a href="${mdUrl(p.url)}">${p.image ? `<span class="home-card-img"><img src="${EXTERNAL.test(p.image) ? esc(p.image) : mdUrl(p.image)}" alt="" loading="lazy" decoding="async"></span>` : ''}<span class="home-card-words"><span class="home-card-title">${esc(p.title)}</span>${p.description ? `<span class="home-card-first">${esc(p.description.slice(0, 200))}</span>` : ''}</span></a></li>`)
+    .map((p) => `<li class="home-card"><a href="${mdUrl(p.url)}">${p.image ? `<span class="home-card-img"><img src="${EXTERNAL.test(p.image) ? esc(p.image) : mdUrl(p.image)}" alt="" loading="lazy" decoding="async"></span>` : ''}<span class="home-card-words"><span class="home-card-title">${esc(p.title)}</span>${p.description ? `<span class="home-card-first">${esc(cutShort(p.description, 200))}</span>` : ''}</span></a></li>`)
     .join('');
   files.push({
     path: 'index.html',
     data: new TextEncoder().encode(
-      pageShell({ siteName: site.name, title: site.name, description: site.description, accent: site.accent, up: '', nav: navHtml(site, nav, 'index.html', ''), body: `<header class="home-head"><h1>${esc(site.name)}</h1>${site.description ? `\n<p>${esc(site.description)}</p>` : ''}</header>\n${cards ? `<ul class="home-cards">${cards}</ul>` : '<p class="home-empty">Nothing is published in this site yet.</p>'}` }),
+      pageShell({ home: true, siteName: site.name, title: site.name, description: site.description, accent: site.accent, up: '', nav: navHtml(site, nav, 'index.html', ''), body: `<header class="home-head"><h1>${esc(site.name)}</h1>${site.description ? `\n<p>${esc(site.description)}</p>` : ''}</header>\n${cards ? `<ul class="home-cards">${cards}</ul>` : '<p class="home-empty">Nothing is published in this site yet.</p>'}` }),
     ),
   });
   const index = rendered.map((p) => ({ t: p.title, u: p.url, x: p.text }));
@@ -745,7 +774,10 @@ export function buildSite(input: BuildInput): BuiltSite {
       }),
     ),
   });
-  files.push({ path: 'style.css', data: new TextEncoder().encode(SITE_CSS) });
+  const fonts = (input.fonts ?? []).filter((f) => f.file in SITE_FONTS || f.file === 'OFL.txt');
+  const faces = fonts.filter((f) => f.file in SITE_FONTS).map((f) => `@font-face{${SITE_FONTS[f.file]};font-display:swap;src:url(fonts/${f.file}) format("woff2")}\n`).join('');
+  files.push({ path: 'style.css', data: new TextEncoder().encode(faces + SITE_CSS) });
+  for (const f of fonts) files.push({ path: `fonts/${f.file}`, data: f.data });
   for (const w of wanted.values()) files.push({ path: w.url, data: w.data });
   files.sort((a, b) => a.path.localeCompare(b.path));
   return { files, pages: rendered.map((p) => ({ path: [...urls].find(([, u]) => u === p.url)?.[0] ?? '', title: p.title, url: p.url })), attachments: [...wanted.values()].map((w) => w.source), warnings: [...new Set(warnings)] };

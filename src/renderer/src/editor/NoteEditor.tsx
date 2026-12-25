@@ -6,11 +6,10 @@ import { liveOrigin } from '../state/biz-live';
 import { liveEdits } from '../../../shared/biz-live-edits';
 import { vimExtension } from './vimMode';
 import { writeLink } from '../lib/links';
-import { resolveNote } from '../lib/resolve';
 import { useEffect, useRef, useState } from 'react';
-import { PageError } from '../components/PageStates';
+import { Btn, None } from '../desk/kit/parts';
 import { EditorSelection, EditorState, Transaction } from '@codemirror/state';
-import { history } from '@codemirror/commands';
+import { history, historyField } from '@codemirror/commands';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { findUnlinkedPhrase } from '../../../shared/markdown';
@@ -26,7 +25,7 @@ import { noteFootFor } from './noteFoot';
 import { buildExtensions, editableExtension, foldExtension, gutterExtension, indentExtension, modeExtension, newCompartments, pairsExtension, previewContext, spellExtension, type Compartments, type EditorHost } from './setup';
 import { quietScroll } from '../lib/quietScroll';
 import { focusWritingExtension } from './focusWriting';
-import { keepFor, readKept } from './tabCache';
+import { headerMoved, keepFor, readKept } from './tabCache';
 
 interface Cached {
   path: string;
@@ -62,6 +61,8 @@ function diff(from: string, to: string): { from: number; to: number; insert: str
 export interface NoteEditorProps {
   tabId: string;
   path: string;
+  /** The page it writes on, the same while the note is only renamed or moved. Left out, every path is a page of its own. */
+  page?: string;
   mode: 'live' | 'source';
   header: HTMLElement;
   /** The page's mounting (t146): a kept state from another mounting is a return, and starts fresh. */
@@ -86,7 +87,7 @@ function revealLine(view: EditorView, reveal: { line?: number; heading?: string 
   return blockOf(text, want)?.line;
 }
 
-export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnOpen, callbacks }: NoteEditorProps) {
+export function NoteEditor({ tabId, path, page = path, mode, header, mount, canEdit, focusOnOpen, callbacks }: NoteEditorProps) {
   const parent = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const entryRef = useRef<Cached | null>(null);
@@ -109,11 +110,11 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
     // editor opened), so the click did nothing visible — and a later opening could jump to the stale line.
     // Taking it here keeps one reveal to one jump.
     const offReveal = onReveal((p) => {
-      if (cancelled || p !== path) return;
+      if (cancelled || p !== (entryRef.current?.path ?? path)) return;
       const view = viewRef.current;
       const handle = handleRef.current;
       if (!view || !handle) return;
-      const where = takeReveal(path);
+      const where = takeReveal(p);
       if (!where) return;
       const line = revealLine(view, where);
       if (line !== undefined) requestAnimationFrame(() => handle.scrollToLine(line, where.span));
@@ -201,23 +202,38 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
         else view.dispatch({ changes: change, annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)] });
       });
       const handle: NoteEditorHandle = {
-        path,
+        get path() {
+          return entry.path;
+        },
         view: () => viewRef.current,
         getText: () => view.state.doc.toString(),
-        linkPhrase(phrase, title, line) {
+        makeLinks(links) {
           const doc = view.state.doc;
-          const order = line !== undefined && line < doc.lines ? [line, ...Array.from({ length: doc.lines }, (_, i) => i).filter((i) => i !== line)] : Array.from({ length: doc.lines }, (_, i) => i);
-          for (const i of order) {
-            const l = doc.line(i + 1);
-            const col = findUnlinkedPhrase(l.text, phrase);
-            if (col < 0) continue;
-            const found = l.text.slice(col, col + phrase.length);
-            const rel = resolveNote(title, path);
-            const insert = rel ? writeLink(rel, path, found === title ? {} : { alias: found }) : found === title ? `[[${title}]]` : `[[${title}|${found}]]`;
-            view.dispatch({ changes: { from: l.from + col, to: l.from + col + phrase.length, insert } });
-            return true;
+          const changes: { from: number; to: number; insert: string }[] = [];
+          const foot: string[] = [];
+          for (const { phrase, title, target, line } of links) {
+            if (!phrase) {
+              foot.push(writeLink(target, entry.path));
+              continue;
+            }
+            const lines = Array.from({ length: doc.lines }, (_, i) => i);
+            for (const i of line !== undefined && line < doc.lines ? [line, ...lines] : lines) {
+              const l = doc.line(i + 1);
+              const col = findUnlinkedPhrase(l.text, phrase);
+              const [from, to] = [l.from + col, l.from + col + phrase.length];
+              if (col < 0 || changes.some((c) => from < c.to && c.from < to)) continue;
+              const found = l.text.slice(col, col + phrase.length);
+              changes.push({ from, to, insert: writeLink(target, entry.path, found === title ? {} : { alias: found }) });
+              break;
+            }
           }
-          return false;
+          const made = changes.length + foot.length;
+          if (foot.length) {
+            const last = doc.line(doc.lines).text.trim() ? doc.line(doc.lines) : doc.line(Math.max(1, doc.toString().trimEnd().split('\n').length));
+            changes.push({ from: last.to, to: last.to, insert: /^See also: /.test(last.text) ? `, ${foot.join(', ')}` : `${last.text ? '\n\n' : ''}See also: ${foot.join(', ')}` });
+          }
+          if (made) view.dispatch({ changes: changes.sort((x, y) => x.from - y.from), userEvent: 'input.link' });
+          return made;
         },
         insertAtCursor(textToInsert) {
           view.dispatch(view.state.replaceSelection(textToInsert));
@@ -252,7 +268,7 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
       if (focusOnOpen && !reveal)
         requestAnimationFrame(() => {
           const active = document.activeElement as HTMLElement | null;
-          if (!active || active === document.body || active.closest('.group')) view.focus();
+          if (!active || active === document.body || active.closest('.d-desk, .d-ahead')) view.focus();
         });
       // The whole note parsed while idle (t146, 9 Nov 2026): the first keystroke paid for finishing the
       // background parse of a long note. The same tree, ready before the person types — only while truly
@@ -283,7 +299,7 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
         entry.scroll = view.scrollDOM.scrollTop;
         keepFor(tabId, entry);
         view.destroy();
-        docs.release(path);
+        docs.release(entry.path);
       } else if (view) {
         view.destroy();
         docs.release(path);
@@ -291,9 +307,26 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
       viewRef.current = null;
       registerEditor(tabId, null);
     };
-    // A new editor per note; the mode and settings are applied in place below.
+    // A new editor per note; another name, the mode and settings are applied in place below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabId, path, retry]);
+  }, [tabId, page, retry]);
+
+  // The same note under another name: the page stays under the hands that write on it, with the cursor, the words being
+  // typed and Undo. Only what the editor knows the note by is made again.
+  useEffect(() => {
+    const view = viewRef.current;
+    const entry = entryRef.current;
+    if (!view || !entry || entry.path === path) return;
+    headerMoved(tabId, entry.path, path);
+    entry.path = path;
+    entry.host = { ...entry.host, path };
+    entry.prefs = getState().settings?.prefs ?? prefs;
+    const extensions = [...buildExtensions(entry.host, header, entry.compartments, mode, entry.prefs, canEdit), liveEditor(path)];
+    const at = view.scrollDOM.scrollTop;
+    view.setState(EditorState.fromJSON(view.state.toJSON({ history: historyField }), { extensions }, { history: historyField }));
+    view.scrollDOM.scrollTop = at;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a rename alone
+  }, [path]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -344,7 +377,7 @@ export function NoteEditor({ tabId, path, mode, header, mount, canEdit, focusOnO
   if (failed)
     return (
       <>
-        <PageError title="Couldn't open this note" explainer="It may have moved, or the vault may be busy." retry={() => setRetry((n) => n + 1)} />
+        <None title="This note couldn’t be opened." act={<Btn kind="main" onClick={() => setRetry((n) => n + 1)}>Try again</Btn>}>It may have moved, or its folder may be busy.</None>
         <div className="note-editor" ref={parent} style={{ display: 'none' }} />
       </>
     );

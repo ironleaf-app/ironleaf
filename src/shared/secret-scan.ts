@@ -116,9 +116,13 @@ const ABOUT = new Set(
 
 const LINE_END_PUNCT = /[.,;:!?)\]}'"”’]+$/;
 
+/** How much of a line is looked at on either side of a find, and to say the line back: a whole file can be on one line. */
+const NEAR = 1_000;
+const LINE_MOST = 4_000;
+
 /** The words before a label on its line that name what it is for ("Wexley St iPad"), cleaned of list marks and markup. */
 function nameBefore(line: string, labelAt: number, labelWords: string): string {
-  let before = line.slice(0, labelAt);
+  let before = line.slice(Math.max(0, labelAt - NEAR), labelAt);
   // Only what follows the last sentence break or separator on the line.
   before = before.split(/(?:[.;!?,](?:\s|$)|\s[-–—|]\s|\|)/).pop() ?? before;
   before = before.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/[*_`#>]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -180,15 +184,23 @@ const RULES: LabelRule[] = [
 interface Hit extends Omit<Finding, 'line' | 'context' | 'masked'> {}
 
 function lineOf(text: string, at: number): { line: number; start: number; end: number } {
-  let line = 1;
-  let start = 0;
-  for (let i = text.indexOf('\n'); i !== -1 && i < at; i = text.indexOf('\n', i + 1)) {
-    line++;
-    start = i + 1;
+  if (looked?.text !== text) {
+    const starts = [0];
+    for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+    looked = { text, starts };
   }
-  const end = text.indexOf('\n', at);
-  return { line, start, end: end === -1 ? text.length : end };
+  const { starts } = looked;
+  let line = 0;
+  for (let past = starts.length; past - line > 1; ) {
+    const mid = (line + past) >> 1;
+    if (starts[mid] <= at) line = mid;
+    else past = mid;
+  }
+  return { line: line + 1, start: starts[line], end: line + 1 < starts.length ? starts[line + 1] - 1 : text.length };
 }
+/** Where the lines begin in the text being looked through: it is asked for every likely word, and a list has thousands.
+ *  Let go of when the look is over. */
+let looked: { text: string; starts: number[] } | null = null;
 
 /** Spans of the text never looked in: links to Secrets already made. */
 function lockedSpans(text: string): [number, number][] {
@@ -236,7 +248,9 @@ function valueAt(text: string, from: number, lineEnd: number): { start: number; 
 function labelled(text: string, hits: Hit[]): void {
   for (const rule of RULES) {
     // The label as a word, then optional words in brackets ("Wi-Fi password (guest)"), then the separator.
-    const re = new RegExp(`(?<![\\w-])(${rule.label})(?![\\w-])(\\s*\\([^)\\n]{1,30}\\))?(\\s*(?::|=|=>|-|–|—|\\bis\\b|\\bwas\\b)\\s*|(\\s+))`, 'gi');
+    // A label is on one line: "the router", and "Password: …" on the line below, are not one "router password".
+    const label = rule.label.replaceAll('\\s', '[^\\S\\r\\n]');
+    const re = new RegExp(`(?<![\\w-])(${label})(?![\\w-])(\\s*\\([^)\\n]{1,30}\\))?(\\s*(?::|=|=>|-|–|—|\\bis\\b|\\bwas\\b)\\s*|(\\s+))`, 'gi');
     for (const m of text.matchAll(re)) {
       const sep = m[3];
       const bareSpace = m[4] !== undefined;
@@ -299,9 +313,21 @@ function shaped(text: string, hits: Hit[]): void {
       const named = nameBefore(line, m.index! - ls, '').replace(/[:=]\s*$/, '').trim();
       hits.push({ kind: s.kind, label: cleanName(named && named.length > 2 ? named : s.label) || s.label, start: m.index!, end: m.index! + m[0].length, confidence: 'high' });
     }
-  // Private key blocks.
-  for (const m of text.matchAll(/-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----[\s\S]{20,}?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----/g))
-    hits.push({ kind: 'private-key', label: 'Private key', start: m.index!, end: m.index! + m[0].length, confidence: 'high' });
+  // Private key blocks: from a head to the next foot, the foot looked for once however many heads there are.
+  const foot = /-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----/g;
+  let end = 0;
+  let next: RegExpExecArray | null = null;
+  for (const m of text.matchAll(/-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----/g)) {
+    if (m.index! < end) continue;
+    const from = m.index! + m[0].length + 20;
+    if (!next || next.index < from) {
+      foot.lastIndex = from;
+      next = foot.exec(text);
+      if (!next) break;
+    }
+    end = next.index + next[0].length;
+    hits.push({ kind: 'private-key', label: 'Private key', start: m.index!, end, confidence: 'high' });
+  }
   // A password in a web address: https://user:password@host.
   for (const m of text.matchAll(/\b[a-z][a-z0-9+.-]{1,15}:\/\/([^\s:/@]{1,64}):([^\s/@]{3,128})@[\w.-]+/gi)) {
     const pw = m[2];
@@ -321,7 +347,7 @@ function cards(text: string, hits: Hit[]): void {
     if (groups.length > 1 && !(groups.every((g) => g === 4 || (groups.length === 5 && g <= 4)) || groups.join('-') === '4-6-5' || groups.join('-') === '4-6-4')) continue;
     const { start: ls, end: le } = lineOf(text, m.index!);
     const line = text.slice(ls, le);
-    const near = /(card|visa|master\s?card|amex|american express|credit|debit|diners|discover|jcb|eftpos)/i.test(line);
+    const near = /(card|visa|master\s?card|amex|american express|credit|debit|diners|discover|jcb|eftpos)/i.test(text.slice(Math.max(ls, m.index! - NEAR), Math.min(le, m.index! + raw.length + NEAR)));
     const before = cleanName(nameBefore(line, m.index! - ls, ''));
     const named = /(card|visa|master\s?card|amex|american express|credit|debit|eftpos)/i.test(before) ? before : '';
     hits.push({ kind: 'card', label: named || 'Card number', start: m.index!, end: m.index! + raw.length, confidence: near ? 'high' : 'medium' });
@@ -401,29 +427,39 @@ export function scanText(text: string): Finding[] {
   labelled(s, hits);
   tables(s, hits);
   cards(s, hits);
-  const locked = lockedSpans(s);
+  // The letters spoken for: links to Secrets, then each find in turn.
+  const taken = new Uint8Array(s.length);
+  for (const [a, b] of lockedSpans(s)) taken.fill(1, a, b);
   const kept: Hit[] = [];
   const rank = (h: Hit) => (h.confidence === 'high' ? 2 : 1) * 1000 + (h.end - h.start);
   for (const h of hits.sort((a, b) => rank(b) - rank(a))) {
-    if (locked.some(([a, b]) => h.start < b && h.end > a)) continue;
-    if (kept.some((k) => h.start < k.end && h.end > k.start)) continue;
+    if (taken.subarray(h.start, h.end).includes(1)) continue;
+    taken.fill(1, h.start, h.end);
     kept.push(h);
   }
   kept.sort((a, b) => a.start - b.start);
-  return kept.map((h) => {
+  let first = 0;
+  let said = { start: -1, stop: -1, context: '' };
+  const found = kept.map((h) => {
     const { line, start, end } = lineOf(s, h.start);
     const masked = maskValue(s.slice(h.start, h.end), h.kind);
     // The line as it reads, with every secret found on it masked (never one beside it in the clear).
-    const stop = Math.max(end, Math.min(h.end, start + 400));
-    let context = '';
-    let at = start;
-    for (const k of kept.filter((x) => x.start < stop && x.end > start)) {
-      context += s.slice(at, Math.max(at, k.start)) + maskValue(s.slice(k.start, k.end), k.kind);
-      at = Math.max(at, k.end);
+    const stop = Math.max(Math.min(end, start + LINE_MOST), Math.min(h.end, start + 400));
+    while (kept[first].end <= start) first++;
+    if (said.start !== start || said.stop !== stop) {
+      let context = '';
+      let at = start;
+      for (let i = first; i < kept.length && kept[i].start < stop; i++) {
+        const k = kept[i];
+        context += s.slice(at, Math.max(at, k.start)) + maskValue(s.slice(k.start, k.end), k.kind);
+        at = Math.max(at, k.end);
+      }
+      said = { start, stop, context: (context + s.slice(at, stop)).replace(/\s+/g, ' ').trim().slice(0, 200) };
     }
-    context = (context + s.slice(at, stop)).replace(/\s+/g, ' ').trim().slice(0, 200);
-    return { ...h, line, context, masked };
+    return { ...h, line, context: said.context, masked };
   });
+  looked = null;
+  return found;
 }
 
 /** A finding's fingerprint (for "Not a secret"): where it is, its kind and its masked line; never the value. */

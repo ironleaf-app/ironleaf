@@ -8,10 +8,7 @@ import { getWorkspace } from '../../state/layout';
 import { loadFiles, showError, toast } from '../../state/store';
 import * as W from '../../state/workspace';
 
-const exists = (path: string) => window.nv.files.readText(path).then(
-  () => true,
-  () => false,
-);
+const exists = async (path: string) => (await window.nv.files.list()).files.some((f) => f.rel.toLowerCase() === path.toLowerCase());
 
 /** Where it opens: beside the page someone is on (a new tab), or in the empty tab they're looking at. */
 const where = (): W.Where => (W.activeTab(getWorkspace()).type === 'empty' ? 'current' : 'tab');
@@ -62,7 +59,7 @@ export async function openPortfolioBoard(): Promise<void> {
   try {
     const entries = await loadPortfolio();
     if (!entries.length) {
-      toast('There are no projects yet: set them up from the Projects home first.');
+      toast('There are no projects yet. Make one on the Projects page first.');
       return;
     }
     const target = portfolioPath(entries.map((e) => e.path));

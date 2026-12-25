@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { isPrivatePath } from '../../../shared/private';
 import type { PrivateEntry, PrivateStatus } from '../../../shared/types';
 import { docs } from './docs';
-import { getWorkspace, setWorkspace } from './layout';
+import { getWorkspace, forgetPrivateDesks, setWorkspace } from './layout';
 import { showError } from './store';
 import * as W from './workspace';
 
@@ -27,6 +27,7 @@ function set(next: Partial<PrivateState>): void {
 function closeAll(): void {
   for (const g of W.groups(getWorkspace().root)) for (const t of g.tabs) if (t.path && isPrivatePath(t.path)) docs.forget(t.path);
   setWorkspace((ws) => W.withoutPrivate(ws));
+  forgetPrivateDesks();
 }
 
 function listen(): void {

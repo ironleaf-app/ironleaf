@@ -4,14 +4,13 @@
 // list with no Board switch (t249, the plan decision 2), the Inbox button saying what it does, and
 // remembered filters. Fails without each change.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (f) => readFileSync(path.join(root, f), 'utf8');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-tasks-bulk-'));
 let P;
 let C;
@@ -37,49 +36,6 @@ test('one view per task list: no board columns, drops, adds or remembered views 
   for (const gone of ['taskBoardColumn', 'projectStepColumn', 'TASK_BOARD_COLUMNS', 'boardAddScope', 'readTasksView', 'writeTasksView', 'readProjectTasksView', 'writeProjectTasksView']) {
     assert.equal(P[gone], undefined, `no shared ${gone}`);
   }
-  for (const f of ['src/renderer/src/views/TasksView.tsx', 'src/renderer/src/views/project/ProjectTabs87.tsx']) {
-    const src = read(f);
-    assert.ok(!src.includes('BoardCard') && !src.includes('boardCols') && !src.includes('dropTask') && !src.includes('addCard('), `${f}: no board rows, columns, drops or adds`);
-    assert.ok(!src.includes('readTasksView') && !src.includes('writeTasksView') && !src.includes('readProjectTasksView'), `${f}: no view to remember`);
-  }
-  assert.ok(!read('src/renderer/src/views/TasksView.tsx').includes('const LAYOUTS'), 'Tasks keeps no view switch');
-});
-
-test('the Tasks list ticks many at once, through the same writes as one', () => {
-  const tasks = read('src/renderer/src/views/TasksView.tsx');
-  assert.ok(tasks.includes('Tick all') && tasks.includes('Untick all'), 'Tick all ticks the shown tasks');
-  assert.ok(tasks.includes('ticked'), 'the toolbar counts the ticked tasks');
-  assert.ok(tasks.includes('toggleSelected'), 'ticking one reuses the shared tick (as the Inbox does)');
-  // The bulk toolbar: a day, an owner and done for the ticked tasks (audit item 2).
-  assert.ok(/Day…/.test(tasks) && /Who…/.test(tasks), 'the toolbar sets the day and the owner');
-  // The same write path per task: the UI loops, like the Inbox does (TasksService stays single-task).
-  assert.ok(tasks.includes('tasks.tick(t.path, t.line, t.text, true)'), 'bulk done ticks each task where it lives');
-  assert.ok(tasks.includes('Undo'), 'a bulk change takes back, as a single one does');
-  assert.ok(tasks.includes('freshByLine'), 'an Undo re-reads the rows it changed (old words find nothing after a write)');
-});
-
-test('Tasks owns the list: one view, its day parts live in Today', () => {
-  const tasks = read('src/renderer/src/views/TasksView.tsx');
-  assert.ok(!tasks.includes('const LAYOUTS'), 'no view switch at all (t249, plan decision 2)');
-  assert.ok(!tasks.includes('Add a task for today…'), 'no day-plan add row left in Tasks');
-  assert.ok(tasks.includes('Plan my day in the chat'), 'planning the day stays in the Tasks menu');
-  const today = read('src/renderer/src/views/TodayView.tsx');
-  assert.ok(today.includes('Add a task for today'), "the day's add row lives in Today's rest fold now");
-  assert.ok(today.includes('splitDayPlan'), "the timed split lives in Today's rest fold now, on the shared split");
-});
-
-test('the Inbox button says what it does on a card that is already a task', () => {
-  const inbox = read('src/renderer/src/views/InboxPage.tsx');
-  assert.ok(inbox.includes('Move to a project'), 'a tick-box line moves to a project');
-  assert.ok(inbox.includes('Make it a task'), 'a plain capture line still becomes a task first');
-});
-
-test('the Tasks project, person, tag and text filters are remembered like the rest', () => {
-  const tasks = read('src/renderer/src/views/TasksView.tsx');
-  const memory = tasks.slice(tasks.indexOf('function useTasksMemory'), tasks.indexOf('function Select'));
-  assert.ok(memory.includes('m.project') && memory.includes('m.person') && memory.includes('m.tag') && memory.includes('m.text'), 'all four are read back');
-  const kept = memory.slice(memory.indexOf('localStorage.setItem'));
-  assert.ok(kept.includes('project: f.project') && kept.includes('person: f.person') && kept.includes('tag: f.tag') && kept.includes('text: f.text'), 'all four are kept with status, when and sort');
 });
 
 test('a step keeps its owner and day however the day was written: a by/due tail or the Tasks mark', () => {
@@ -107,7 +63,4 @@ test('Quick add still hears days and suggests a project: the fastest add from an
   ];
   const out = C.suggestProjects({ text: 'Buy cable ties for the shop awning', projects });
   assert.ok(out.length > 0 && out[0].path === 'Projects/Shop Awning.md', JSON.stringify(out));
-  for (const f of ['src/renderer/src/views/TasksView.tsx', 'src/renderer/src/views/InboxPage.tsx', 'src/renderer/src/views/project/ProjectTabs87.tsx']) {
-    assert.ok(read(f).includes('capture.show') || read(f).includes('Add a task') || read(f).includes('AddStep') || read(f).includes('addStep'), `${f} keeps its fastest door`);
-  }
 });

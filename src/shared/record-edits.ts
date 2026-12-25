@@ -130,11 +130,6 @@ function planFor(p: Project, record: FactRecord, fact: string, projectPath?: str
   }
 }
 
-/** Whether the fact can be changed where it is shown (the peek reads this before offering a field). */
-export function canEditFact(p: Project, record: FactRecord, fact: string, projectPath?: string): boolean {
-  return planFor(p, record, fact, projectPath) !== null;
-}
-
 /**
  * The fact as written in the note (links and all): what an edit field opens
  * with, so saving keeps the person's own words. Null when it has nowhere to
@@ -158,35 +153,6 @@ export function recordFactText(p: Project, record: FactRecord, fact: string, pro
   if (plan.field === 'progress') return p.progress === undefined ? '' : String(p.progress);
   const v = p[plan.field];
   return typeof v === 'string' ? v : '';
-}
-
-/**
- * The words a status choice starts from: what the person's own column or list
- * already says (in order, each once), for the peek's choices to offer first.
- * Null when the fact is not one a choice offers.
- */
-export function recordChoices(p: Project, record: FactRecord, fact: string): string[] | null {
-  const once = (words: string[]) => {
-    const out: string[] = [];
-    for (const w of words) {
-      const t = w.trim();
-      if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
-    }
-    return out;
-  };
-  if (record.type === 'workstream' && fact === 'status') {
-    const hit = workstreams(p).find((w) => fold(w.name) === fold(record.title));
-    if (!hit || hit.ref.kind !== 'workstream') return null;
-    const t = readTable(sectionText(p, hit.ref.section));
-    if (!t) return null;
-    const col = column(t, /^(status|state|stage)$/i);
-    if (col < 0) return null;
-    return once(t.rows.map((r) => r[col] ?? ''));
-  }
-  if (record.type === 'milestone' && fact === 'status') return once(p.dates.map((d) => d.status ?? ''));
-  if (record.type === 'risk' && fact === 'status') return once(p.risks.map((r) => r.status ?? ''));
-  if (record.type === 'risk' && fact === 'level') return once(p.risks.map((r) => r.level ?? ''));
-  return null;
 }
 
 /**

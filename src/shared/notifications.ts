@@ -99,10 +99,13 @@ export interface NotificationInputs {
 
 export const URGENCY_LABELS: Record<NotificationUrgency, string> = {
   urgent: 'Needs attention',
-  today: 'Due today',
+  today: 'Today',
   soon: 'Coming up',
-  updates: 'Mentions and team',
+  updates: 'Worth knowing',
 };
+
+/** For this many days after it was due, a late task still has a notice of its own. */
+const LATE_DAYS = 3;
 
 const URGENCY_ORDER: readonly NotificationUrgency[] = ['urgent', 'today', 'soon', 'updates'];
 
@@ -152,10 +155,26 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
     });
   };
 
-  // 1. Overdue and due-today tasks from VaultIndex
+  // 1. Tasks due today, or late by a few days, each by itself. Those late for longer are no news: one line counts them.
+  const since = addDaysIso(todayIso, -LATE_DAYS);
+  const longLate = tasks.filter((t) => !t.done && !!t.due && t.due < since);
+  if (longLate.length) {
+    const days = longLate.map((t) => t.due!).sort();
+    const newest = days[days.length - 1];
+    push({
+      id: `tasks-late:${newest}:${longLate.length}`,
+      category: 'overdue-task',
+      urgency: 'urgent',
+      title: longLate.length === 1 ? 'A task has been late for a while' : `${longLate.length} tasks have been late for a while`,
+      body: `The oldest was ${dayDue(days[0], todayIso).words.replace(/^(\d+ days?) late$/, 'due $1 ago')}.`,
+      at: dayEpoch(newest),
+      read: true,
+      kind: 'late-tasks',
+    });
+  }
   for (const task of tasks) {
     if (task.done || !task.due) continue;
-    if (task.due > todayIso) continue;
+    if (task.due > todayIso || task.due < since) continue;
     const overdue = task.due < todayIso;
     const label = cleanSnippet(doneWords(task.words) || task.words, 120);
     if (!label) continue;

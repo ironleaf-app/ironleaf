@@ -128,27 +128,8 @@ export interface BoardConfig {
 }
 
 export const BOARD_COLOURS = ['coral', 'amber', 'leaf', 'sky', 'grape', 'stone'] as const;
-export type BoardColour = (typeof BOARD_COLOURS)[number];
 
 const keyOf = (name: string): string => String(name ?? '').trim().toLowerCase();
-
-/** Columns in the order the person set, then any new values A to Z, with empty columns kept. */
-export function orderColumns(values: string[], groupOrder: string[]): string[] {
-  const seen = new Map<string, string>();
-  for (const v of values) {
-    const k = keyOf(v);
-    if (k && !seen.has(k)) seen.set(k, String(v));
-  }
-  const out: string[] = [];
-  for (const name of groupOrder) {
-    const k = keyOf(name);
-    if (!k || out.some((o) => keyOf(o) === k)) continue;
-    out.push(seen.get(k) ?? String(name).trim());
-    seen.delete(k);
-  }
-  const rest = [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
-  return [...out, ...rest];
-}
 
 /** A column added. Throws in plain words when the name is empty or already there. */
 export function addColumn(order: string[], name: string): string[] {
@@ -462,27 +443,7 @@ export function numberPropKeys(rows: readonly { props: Record<string, unknown> }
   return [...seen.values()];
 }
 
-/** Initials for an owner's face: the first letters of the first two words. */
-export function ownerInitials(owner: string | undefined): string {
-  const parts = String(owner ?? '').trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return '';
-  if (parts.length === 1) return parts[0][0].toUpperCase();
-  return `${parts[0][0].toUpperCase()}${parts[parts.length - 1][0].toUpperCase()}`;
-}
-
 // ── Undo ────────────────────────────────────────────────────────────────────
-
-export interface BoardUndo {
-  label: string;
-  order?: string[];
-  config?: BoardConfig;
-  moved?: { path: string; from: string; to: string }[];
-}
-
-/** Undo entries stack latest first, at most twenty. */
-export function pushUndo(stack: BoardUndo[], entry: BoardUndo): BoardUndo[] {
-  return [entry, ...stack].slice(0, 20);
-}
 
 /** One card's exact values before a board change, so Undo puts them back whole: its grouping
  *  value, its lane value (with the lane's property), its done day, and — when the note's own

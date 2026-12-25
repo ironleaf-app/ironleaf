@@ -32,7 +32,6 @@ export const APPLIANCE_KINDS = ['Fridge', 'Freezer', 'Washing machine', 'Dryer',
 export const APPLIANCE_STATUSES = ['In use', 'Needs repair', 'In storage', 'Replaced', 'Sold'] as const;
 export const UPKEEP_EVERY = ['Weekly', 'Monthly', 'Quarterly', 'Half-yearly', 'Yearly', 'Every 2 years', 'Every 5 years', 'Once'] as const;
 export const UPKEEP_STATUSES = ['Active', 'Paused', 'Done'] as const;
-export const UTILITY_KINDS = ['Electricity', 'Gas', 'Water', 'Internet', 'Phone', 'Rates', 'Insurance', 'Other'] as const;
 
 export const VEHICLE_KINDS = ['Car', 'SUV', 'Ute', 'Van', 'Motorbike', 'Truck', 'Trailer', 'Caravan', 'Boat', 'Other'] as const;
 export const FUEL_TYPES = ['Petrol', 'Diesel', 'Hybrid', 'Plug-in hybrid', 'Electric', 'LPG'] as const;
@@ -151,7 +150,7 @@ export const TRAVEL: RecordModule = {
   ],
   sections: [
     { id: 'overview', label: 'Overview', icon: 'plane', line: 'Your next trip day by day, what is coming up, and spending against each budget.' },
-    { id: 'trips', label: 'Trips', icon: 'table', line: 'Every trip with its dates, purpose, budget and forecast. Open one for its itinerary.' },
+    { id: 'trips', label: 'All trips', icon: 'table', line: 'Every trip with its dates, purpose, budget and forecast. Open one for its itinerary.' },
     { id: 'timeline', label: 'Timeline', icon: 'timeline', line: 'Your trips on a timeline.' },
     { id: 'itinerary', label: 'Itinerary', icon: 'calendar', line: 'Every flight, hotel and plan of every trip on the calendar.' },
     { id: 'expenses', label: 'Expenses', icon: 'receipt', line: 'What each trip has cost, by category.' },
@@ -306,7 +305,6 @@ export const VEHICLES: RecordModule = {
 
 /** The personal modules, in the order Settings › Packs shows them. */
 export const PERSONAL_MODULES: RecordModule[] = [HOUSE, VEHICLES, CAREER, TRAVEL];
-export const PERSONAL_MODULE_IDS = PERSONAL_MODULES.map((m) => m.id);
 
 /** How many days ahead each personal module says something is coming (a module's options can change it). */
 export const PERSONAL_REMIND: Record<string, number> = { house: 60, vehicles: 30, career: 2, travel: 7 };

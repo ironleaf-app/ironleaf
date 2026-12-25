@@ -96,8 +96,4 @@ test('notes as lines, the entry for a version, and the channel in words', () => 
   assert.deepEqual(H.noteLines('### Fixed\n- One **bold**\n\n* Two\nThree'), [{ text: 'Fixed', heading: true }, { text: 'One bold', heading: false }, { text: 'Two', heading: false }, { text: 'Three', heading: false }]);
   assert.equal(H.entryFor([{ version: '2.0.0', date: '', notes: 'x' }], 'v2.0')?.notes, 'x');
   assert.equal(H.entryFor([], '2.0.0'), null);
-  assert.equal(H.channelOf('2.0.0', true), 'Stable');
-  assert.equal(H.channelOf('2.1.0-beta.2', true), 'Beta');
-  assert.equal(H.channelOf('2.1.0-rc.1', true), 'Release candidate');
-  assert.equal(H.channelOf('2.0.0', false), 'Development build');
 });

@@ -121,15 +121,6 @@ export function sortEvents(events: CalendarEvent[]): CalendarEvent[] {
   return [...events].sort((a, b) => Number(b.allDay) - Number(a.allDay) || startMs(a) - startMs(b) || a.title.localeCompare(b.title));
 }
 
-/** What Today shows for an answer: the events (even none, said calmly), the connect door for a calendar switched
- *  off, never set up, or unreachable because the former host app is missing or silent (16 Nov 2026 audit finding
- *  3: Today said nothing with no button), else nothing at all (no nagging to set anything up). */
-export function calendarBlock(state: CalendarToday | null): 'events' | 'connect' | 'hidden' {
-  if (!state) return 'hidden';
-  if (state.connected) return 'events';
-  return state.reason === 'calendar-off' || state.reason === 'unavailable' || state.reason === 'not-set-up' ? 'connect' : 'hidden';
-}
-
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(/\s?([ap])\.?m\.?/i, ' $1m');
 
 /** An event's time as Today shows it: "All day", "9:00 am – 9:30 am", "Until 10:30 am" (began before today), "From 4:00 pm"

@@ -1,4 +1,4 @@
-// What Settings › Ironleaf Sync shows (types only, so the window can import them without Node).
+// What Settings › Backup and sync shows (types only, so the window can import them without Node).
 
 export type SyncPhase = 'off' | 'idle' | 'syncing' | 'paused' | 'offline' | 'error' | 'stopped' | 'read-only';
 
@@ -21,7 +21,7 @@ export interface SyncView {
   /** No notes folder open. */
   noVault: boolean;
   on: boolean;
-  /** These notes sync with a team vault (Settings › Teams), not the person's own. */
+  /** These notes sync with a team vault (Settings › Account and plan), not the person's own. */
   team?: boolean;
   /** The account already has a sync vault (join it rather than make another). */
   existing: boolean;

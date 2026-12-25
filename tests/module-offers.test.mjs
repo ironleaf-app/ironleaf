@@ -1,5 +1,4 @@
-// node --test tests/module-offers.test.mjs — the "turn on" offer on Today (src/shared/module-records.ts moduleOffers,
-// views/modules/RecordModulesToday.tsx ModuleOffers): every module in the catalogue (src/shared/life-modules.ts) is
+// node --test tests/module-offers.test.mjs — the "turn on" offer (src/shared/module-records.ts moduleOffers): every module in the catalogue (src/shared/life-modules.ts) is
 // offered in its own words when the vault shows it would be used, never in another module's (Publications was offered
 // with Finance's "where the money goes", and Health and Family were never offered at all). A module added to the
 // catalogue later is offered the same way. Made-up notes only.

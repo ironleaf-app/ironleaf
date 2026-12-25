@@ -1,27 +1,23 @@
-// What can be done with an asset, the same from the details panel, the right-click menu and the keys: open it, show it
-// in File Explorer, rename it (links in notes changed to match, as any rename in Ironleaf), delete it (asked first,
-// to Recently deleted, saying where it is used), insert it into a note, copy its link.
+// What can be done with a file, the same from the page beside the list, the row's menu and the keys: open it, show it in
+// its folder, rename it (links in notes changed to match), delete it (asked first, saying where it is used), put it in
+// a note, copy its link.
 
 import { BRAND_ROLES, isPicture, kitId, type AssetEntry, type BrandAction, type BrandKit, type BrandRole, type BrandSection, type NamedBrandKit } from '../../../../shared/assets';
 import { confirm, prompt } from '../../components/Dialogs';
 import type { MenuItem } from '../../components/Menu';
-import { isAudio, isImage, isPdf, isVideo } from '../../lib/resolve';
 import * as A from '../../state/actions';
 import { setWorkspace } from '../../state/layout';
 import { getState, loadFiles, loadNotes, showError, toast } from '../../state/store';
 import * as W from '../../state/workspace';
+import { joinNames, plural } from '../../../../shared/words';
 import { copyLink, insertIntoNote, noteTarget } from './insert';
 import { getAssets, patchAsset, reloadAssets, setAssets } from './store';
 
-/** Pictures, PDFs, sound and video open in a tab here; documents in the program they belong to. */
-export function openAsset(a: AssetEntry, where: W.Where = 'tab'): void {
-  if (isImage(a.path) || isPdf(a.path) || isAudio(a.path) || isVideo(a.path)) A.openPath(a.path, { where, reuse: true });
-  else void A.openInDefaultApp(a.path);
-}
+export const openAsset = (a: AssetEntry, where: W.Where = 'tab'): void => A.openPath(a.path, { where, reuse: true });
 
 export async function renameAsset(a: AssetEntry): Promise<void> {
   const dot = a.name.lastIndexOf('.');
-  const name = await prompt('Rename the asset', { value: a.name, ok: 'Rename', select: [0, dot > 0 ? dot : a.name.length], message: 'Notes that show or link it are changed to match, so they keep working.' });
+  const name = await prompt('What should it be called?', { value: a.name, ok: 'Rename', select: [0, dot > 0 ? dot : a.name.length], message: 'Notes that show it are changed to match.' });
   if (!name || name === a.name) return;
   const next = await A.renamePath(a.path, name);
   if (next) {
@@ -33,16 +29,15 @@ export async function renameAsset(a: AssetEntry): Promise<void> {
 export async function deleteAsset(a: AssetEntry): Promise<void> {
   const details = await window.nv.assets.details(a.path).catch(() => null);
   const used = details?.usedIn ?? [];
-  const count = (kind: string, one: string, many: string) => {
+  const where = ['note', 'canvas', 'project'].flatMap((kind) => {
     const n = used.filter((u) => u.kind === kind).length;
-    return n ? `${n} ${n === 1 ? one : many}` : '';
-  };
-  const where = [count('note', 'note', 'notes'), count('canvas', 'canvas', 'canvases'), count('project', 'project', 'projects')].filter(Boolean);
+    return n ? [plural(n, kind)] : [];
+  });
   const role = a.role ? BRAND_ROLES.find((r) => r.id === a.role)?.label : '';
   const message = [
-    'It goes to Recently deleted, where it stays for 30 days.',
-    where.length ? `It’s used in ${where.join(', ').replace(/, ([^,]*)$/, ' and $1')}: they will show it as missing.` : '',
-    role ? `It’s your brand kit’s ${role.toLowerCase()}.` : '',
+    where.length ? `It is used in ${joinNames(where)}, which will show it as missing.` : '',
+    role ? `It is the ${role.toLowerCase()} in your brand kit.` : '',
+    'It stays in Recently deleted for 30 days.',
   ].filter(Boolean).join(' ');
   if (!(await confirm(`Delete “${a.name}”?`, { message, ok: 'Delete', danger: true }))) return;
   try {
@@ -73,12 +68,12 @@ export async function addBrandColour(hex: string): Promise<void> {
   const brand = listing?.brand;
   if (!brand) return;
   if (brand.colours.some((c) => c.hex.toLowerCase() === hex.toLowerCase())) {
-    toast(`${hex.toUpperCase()} is already in your brand colours.`);
+    toast(`${hex} is already in your brand kit.`);
     return;
   }
-  await saveBrand({ ...brand, colours: [...brand.colours, { name: hex.toUpperCase(), hex }] });
+  await saveBrand({ ...brand, colours: [...brand.colours, { name: hex, hex }] });
   const multi = (listing.kits?.length ?? 0) > 1;
-  toast(multi && brand.name ? `${hex.toUpperCase()} added to your ${brand.name} brand colours.` : `${hex.toUpperCase()} added to your brand colours.`, { label: 'See the brand kit', run: () => setAssets({ section: { kind: 'brand' }, selected: null }) });
+  toast(`${hex} is in ${multi && brand.name ? `the ${brand.name} kit` : 'your brand kit'} now.`, { label: 'See the kit', run: () => setAssets({ section: { kind: 'brand' }, selected: null }) });
 }
 
 export async function saveBrand(brand: BrandKit): Promise<void> {
@@ -158,25 +153,15 @@ export function assetMenu(a: AssetEntry): MenuItem[] {
   const canEdit = getState().canEdit;
   const target = noteTarget();
   return [
-    { label: 'Open', icon: 'external', run: () => openAsset(a) },
-    { label: target ? `Insert into “${A.titleOf(target.path)}”` : 'Insert into a note', icon: 'plus', disabled: !target || !canEdit, run: () => void insertIntoNote(a) },
-    { label: 'Copy link', icon: 'link', run: () => void copyLink(a) },
-    { separator: true },
+    { label: 'Open', icon: 'forward', run: () => openAsset(a) },
+    { label: 'Open in its program', icon: 'external', run: () => void A.openInDefaultApp(a.path) },
+    { label: target ? `Put in “${A.titleOf(target.path)}”` : 'Put in a note', icon: 'plus', disabled: !canEdit, run: () => void insertIntoNote(a) },
+    { label: 'Copy a link to it', icon: 'link', run: () => void copyLink(a) },
+    { label: 'Show in its folder', icon: 'reveal', run: () => void A.revealInSystem(a.path) },
     ...(isPicture(a.name)
-      ? [
-          {
-            label: 'Brand role',
-            icon: 'spark',
-            disabled: !canEdit,
-            submenu: [
-              { label: 'None', checked: !a.role, run: () => void setRole(a, null) },
-              ...BRAND_ROLES.map((r) => ({ label: r.label, checked: a.role === r.id, run: () => void setRole(a, r.id) })),
-            ],
-          } as MenuItem,
-        ]
+      ? [{ label: 'In the brand kit', icon: 'spark', disabled: !canEdit, submenu: [{ label: 'Not in it', checked: !a.role, run: () => void setRole(a, null) }, ...BRAND_ROLES.map((r) => ({ label: r.label, checked: a.role === r.id, run: () => void setRole(a, r.id) }))] } as MenuItem]
       : []),
-    { label: 'Show in folder', icon: 'reveal', run: () => void A.revealInSystem(a.path) },
-    { label: 'Rename…', icon: 'edit', disabled: !canEdit, run: () => void renameAsset(a) },
+    { label: 'Rename', icon: 'edit', disabled: !canEdit, run: () => void renameAsset(a) },
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void deleteAsset(a) },
   ];

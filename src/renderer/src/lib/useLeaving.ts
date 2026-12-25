@@ -1,8 +1,11 @@
 // Holding a closing overlay for its exit (5 Nov 2026 feel-motion: menus, dialogs and pickers vanished in one frame
 // while everything arrives softly): when the value goes to null, the last one is kept for its 120ms fade, then let
-// go. Without movement nothing is held. The held element wears data-nv-leaving (styles/kit.css).
+// go. Without movement nothing is held.
 
-import { useEffect, useState } from 'react';
+import { createContext, useEffect, useState } from 'react';
+
+/** What is inside is on its way out: its slips shut, and can't be pressed again while they fade (desk/kit/parts.tsx). */
+export const Leaving = createContext(false);
 
 export function useLeaving<T>(value: T | null, ms = 140): { value: T | null; leaving: boolean } {
   const [held, setHeld] = useState<T | null>(value);

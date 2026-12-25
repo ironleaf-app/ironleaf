@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { isPrivatePath } from '../../../../shared/private';
 import type { VaultRecord } from '../../../../shared/records';
 import { openPath } from '../../state/actions';
-import { openRecordPage } from '../../state/peek';
+import { openRecordPage } from '../../state/openRef';
 import { useApp } from '../../state/store';
 
 type ActionRows = ReadonlyMap<string, VaultRecord[] | null>;
@@ -33,7 +33,7 @@ export function useProjectActionRows(paths: string[]): ActionRows {
 }
 
 /** A dashboard action opens its editable project row or cites the line in its source note. */
-export function openDashboardAction(action: VaultRecord): void {
-  if (action.item || action.line === undefined) return openRecordPage(action, 'tab');
-  openPath(action.path, { where: 'tab', line: action.line, mode: 'reading', reuse: true });
+export function openDashboardAction(action: VaultRecord, where: 'current' | 'tab'): void {
+  if (action.item || action.line === undefined) return openRecordPage(action, where);
+  openPath(action.path, { where, line: action.line, mode: 'reading', reuse: true });
 }

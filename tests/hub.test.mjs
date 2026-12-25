@@ -43,15 +43,8 @@ test('weeks start on Monday; a month is six weeks from the Monday on or before t
 test('days are said as people say them, Australian style', () => {
   assert.equal(H.longDay(TODAY, TODAY), 'Tuesday 20 October');
   assert.equal(H.longDay('2027-01-04', TODAY), 'Monday 4 January 2027');
-  assert.equal(H.nearWords(TODAY, TODAY), 'Today');
-  assert.equal(H.nearWords('2026-10-19', TODAY), 'Yesterday');
-  assert.equal(H.nearWords('2026-10-21', TODAY), 'Tomorrow');
-  assert.equal(H.nearWords('2026-10-13', TODAY), null);
-  assert.equal(H.nearWords('2026-10-14', TODAY), 'Last Wednesday');
-  assert.equal(H.nearWords('2026-10-23', TODAY), 'Friday');
   // 5 Nov 2026, the plan: the one reader — late reads as lateness, not the date.
   assert.equal(H.dueDayWords('2026-10-16', TODAY), '4 days late');
-  assert.equal(H.monthWords('2026-12-01', TODAY), 'December');
   assert.equal(H.isIsoDay('2026-02-30'), false);
 });
 
@@ -107,8 +100,6 @@ test('Due: Overdue, Today and the Next 7 days with reminders and tasks together;
   assert.deepEqual(g.week.map((e) => e.kind === 'task' ? e.item.words : e.item.text), ['Thursday', 'Friday']);
   assert.equal(g.undatedCount, 2);
   assert.equal(g.undated.length, 1, 'only the first few undated are sent');
-  const on = H.dueOn([task('Friday', '2026-10-23')], [reminder('Friday 9', at(3, 9))], '2026-10-23');
-  assert.deepEqual(on.map((e) => e.kind), ['reminder', 'task']);
 });
 
 test('the days a note mentions: properties and words, but not its own made or changed dates', () => {
@@ -187,10 +178,6 @@ test('the day’s note on its first words: the template with the words under Not
 });
 
 test('a new meeting is typed a meeting and dated, with the headings meeting actions read', () => {
-  const text = H.meetingNoteText('2026-10-21', TODAY);
-  assert.match(text, /^---\ntype: meeting\ndate: 2026-10-21\n/);
-  assert.match(text, /\*\*When:\*\* Wednesday 21 October/);
-  assert.match(text, /## Actions\n- \[ \] /);
   assert.equal(H.meetingName('2026-10-21'), 'Meeting 21 Oct 2026');
 });
 

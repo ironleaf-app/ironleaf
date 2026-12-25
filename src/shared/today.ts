@@ -7,49 +7,15 @@
 // project's folder (read from the PC after the first paint) and the former host app's automations with the helpers below.
 
 import { timeMinutes } from './clock';
-import { formatDue } from './due-words';
 import { openSteps, type Project } from './project-file';
 import { FINISHED_WORDS, isFinished } from './finished';
 import { healthTone } from './project-standing';
 // The one count's reading (round 2): readDay, shelved, live, person and owner live in today-count.ts so the former
 // host app reads the same source built; re-exported here so every importer keeps working.
-import { DAY, MONTH_NAMES, isLive, isOwnText, isPerson, isShelved, isStaleOffset, ownerOf, pad, readDay, utcDay, whoIsMe, type ReadDay } from './today-count';
+import { DAY, isLive, isOwnText, isPerson, isShelved, isStaleOffset, ownerOf, pad, readDay, whoIsMe, type ReadDay } from './today-count';
 import type { DueEntry } from './hub';
 import type { TaskSource } from './unified-tasks';
-import { heldBack } from './task-plan';
-import { isoDay } from './days';
 export { STALE_AFTER_DAYS, isDormantProjectText, isKnownOwner, isLive, isOwnText, isPerson, isShelved, isStaleOffset, ownerOf, projectHead, readDay, shelvedProjectText, whoIsMe, type DateStyle, type ReadDay } from './today-count';
-
-/** A day written in the style another date was (a snoozed date keeps the file's own way of writing dates). */
-export function writeDay(year: number, month: number, day: number, like: ReadDay | null, today: Date): string {
-  const style = like?.style ?? 'dmy';
-  const name = like?.longMonth ? MONTH_NAMES[month] : MONTH_NAMES[month].slice(0, 3);
-  const showYear = like?.withYear || year !== today.getFullYear();
-  if (style === 'iso') return `${year}-${pad(month + 1)}-${pad(day)}`;
-  if (style === 'slash') return `${day}${like?.sep ?? '/'}${month + 1}${like?.sep ?? '/'}${like?.shortYear ? pad(year % 100) : year}`;
-  if (style === 'mdy') return `${name} ${day}${showYear ? `, ${year}` : ''}`;
-  return `${day} ${name}${showYear ? ` ${year}` : ''}`;
-}
-
-/**
- * A due date moved on by some days (snoozed): from the day it was due, or from today when that has passed (an overdue
- * step snoozed a day is due tomorrow, not still overdue). Written the way the file wrote it; null when it can't be read.
- */
-export function snoozeDate(when: string | undefined, days: number, today: Date): string | null {
-  const r = readDay(when, today);
-  if (!r) return null;
-  const from = r.offset < 0 ? new Date(today.getFullYear(), today.getMonth(), today.getDate()) : new Date(r.year, r.month, r.day);
-  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + days);
-  return writeDay(d.getFullYear(), d.getMonth(), d.getDate(), r, today);
-}
-
-/** "Today", "Tomorrow", "Yesterday", "3 days late", "Mon 20 Oct" (5 Nov 2026, the plan:
- *  the one reader, short form for messages — one word for late, never "overdue", no countdown). */
-export function dayWords(offset: number, today: Date): string {
-  const target = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  return formatDue(offset, target, start, { countdown: false }).words;
-}
 
 // ── People and health ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -58,7 +24,6 @@ export type Tone = 'ok' | 'warn' | 'bad' | 'none';
 export function toneOf(health?: string): Tone {
   return healthTone(health);
 }
-export const isDone = (status?: string) => isFinished(status);
 // A key date over and done with (Nov 2026 audit: "Finished", "Shipped" and "Resolved" still showed as upcoming): the one
 // finished list plus the date words (met, held, passed), so this can never drift from isFinished again.
 const FINISHED_DATE = new RegExp(`\\b(${[...FINISHED_WORDS, 'met', 'passed', 'missed', 'held', 'happened'].join('|')})\\b`, 'i');
@@ -107,7 +72,7 @@ export interface TodayAutomationInput {
 export interface TodayInput {
   projects: TodayProjectInput[];
   notes: TodayNoteInput[];
-  /** Today's note, by Settings › Daily notes. */
+  /** Today's note, by Settings › Today and calendars. */
   daily?: { path: string; exists: boolean };
   /** The person's own name (else worked out from the projects' owners). */
   me?: string;
@@ -312,14 +277,6 @@ export const QUIET_DAYS = 14;
 /** Files listed for each project's folder (the rest counted). */
 export const FILES_SHOWN = 4;
 
-/** Whole calendar days from `now` to `ms` (negative: before today), by local calendar day, never by 24 hours:
- *  across daylight saving a fixed 86,400,000 ms is a day short or long (fnv3 F15). The one day maths both
- *  landing pages label "Yesterday" with. */
-export function calendarDayDiff(ms: number, now: Date): number {
-  const a = new Date(ms);
-  return utcDay(a.getFullYear(), a.getMonth(), a.getDate()) - utcDay(now.getFullYear(), now.getMonth(), now.getDate());
-}
-
 const folderOfNote = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 // A day moved by calendar days (Nov 2026 audit): +-24h lands an hour off across daylight saving.
@@ -422,23 +379,6 @@ export function dormantOpenProjects(projects: Pick<TodayProjectInput, 'path' | '
     if (open) out.push({ project: x.path, projectName: x.project.name, finished, open });
   }
   return out;
-}
-
-/** One dormant project's open count in words ("3 loose ends", "1 open task"): the project page's own, shared
- *  by the quiet line and its menu. */
-export function dormantOpenCountWords(d: Pick<DormantOpen, 'finished' | 'open'>): string {
-  return `${d.open} ${d.finished ? `loose end${d.open === 1 ? '' : 's'}` : `open task${d.open === 1 ? '' : 's'}`}`;
-}
-
-/** The quiet line's words, in the project page's own ("N loose ends" finished, "N open tasks" shelved):
- *  "Harbour Kiosk still has 3 loose ends · Night Market still has 1 open task". Past three, the rest fold
- *  into "and N more" (the line still opens the whole list). */
-export function dormantOpenWords(list: readonly DormantOpen[]): string {
-  const items = (list ?? []).filter((d) => d && d.open > 0);
-  if (!items.length) return '';
-  const one = (d: DormantOpen): string => `${d.projectName} still has ${dormantOpenCountWords(d)}`;
-  if (items.length <= 3) return items.map(one).join(' · ');
-  return `${items.slice(0, 3).map(one).join(' · ')} and ${items.length - 3} more`;
 }
 
 /** Everything Today shows, from the projects and notes (and, when given, the folders' files and the automations). */
@@ -604,67 +544,6 @@ export function buildToday(input: TodayInput, now: Date = new Date()): TodayData
   return data;
 }
 
-const QUICK = /(?:\((\d{1,3})\s*mins?\)|\[(\d{1,3})\s*mins?\]|\b(\d{1,3})\s*-mins?\b)/i;
-/** A quick chore ("(5 min)", "[5 min]", "5-min"; Nov 2026 audit) never outranks a deadline (29 Oct 2026, SPEC section A). */
-const quick = (x: DueItem) => { const m = QUICK.exec(x.what); const n = m?.[1] ?? m?.[2] ?? m?.[3]; return !!n && Number(n) <= 15; };
-const kindRank = (x: DueItem) => (x.kind === 'step' ? 1 : 0);
-
-/**
- * "Next for you" in the order that matters (29 Oct 2026, SPEC section A): first what is due today or overdue
- * in a project at risk, then today's meetings' prep, then the rest by due day and a quick chore last on its
- * day. The most-days-late item does not win on lateness alone. Stale (5 Nov 2026, u3 moving-in) ranks after
- * everything fresh and, among itself, least-stale first — old lines never lead the day. It is always an action
- * that is the person's own (Polish round 4): a key date is something to know, not to do, and a project's own
- * due day is not a step, so neither is ever picked here; they stay in the day lists where they were put.
- */
-export function rankNextForYou(items: DueItem[], prep: DueItem[] = []): DueItem[] {
-  const tier = (x: DueItem) => (isStaleOffset(x.offset) ? 4 : x.offset <= 0 && (x.tone === 'bad' || x.tone === 'warn') ? 0 : x.offset <= 0 ? 2 : 3);
-  const byDue = (a: DueItem, b: DueItem) => (isStaleOffset(a.offset) && isStaleOffset(b.offset) ? b.offset - a.offset : a.offset - b.offset);
-  const byRank = (a: DueItem, b: DueItem) => tier(a) - tier(b) || kindRank(a) - kindRank(b) || byDue(a, b) || Number(quick(a)) - Number(quick(b)) || a.projectName.localeCompare(b.projectName) || (a.index ?? 0) - (b.index ?? 0);
-  const main = items.filter((x) => x.kind === 'step').sort(byRank);
-  if (!prep.length) return main;
-  const out: DueItem[] = [];
-  let put = false;
-  for (const x of main) {
-    if (!put && tier(x) > 0) { out.push(...[...prep].sort(byRank)); put = true; }
-    out.push(x);
-  }
-  if (!put) out.push(...[...prep].sort(byRank));
-  return out;
-}
-
-/** The one next thing: rankNextForYou over every due list (stale ranked last, never leading), with today's meeting
- *  prep when the caller has it. */
-export function pickNextForYou(due: { overdue: DueItem[]; today: DueItem[]; soon: DueItem[]; later: DueItem[]; stale?: DueItem[] }, prep: DueItem[] = []): DueItem | null {
-  return rankNextForYou([...due.overdue, ...due.today, ...due.soon, ...due.later, ...(due.stale ?? [])], prep)[0] ?? null;
-}
-
-/**
- * The few next things (4 Nov 2026, p12-today-focus: "Next for you" is at most five): rankNextForYou over every due
- * list, the first few. Own steps only, late and today first, by the existing rank; stale last.
- */
-export function pickNextFew(due: { overdue: DueItem[]; today: DueItem[]; soon: DueItem[]; later: DueItem[]; stale?: DueItem[] }, n = 5, prep: DueItem[] = []): DueItem[] {
-  return rankNextForYou([...due.overdue, ...due.today, ...due.soon, ...due.later, ...(due.stale ?? [])], prep).slice(0, Math.max(0, n));
-}
-
-/**
- * A due list's steps alone, counted (4 Nov 2026, p12-today-focus round 3: a key date and a project's own due day are
- * dates, not tasks — they show in the date list but count nowhere, in every place, so the rail and Needs you agree).
- */
-export function countDueSteps(items: DueItem[] | undefined): number {
-  return (items ?? []).filter((x) => x.kind === 'step').length;
-}
-
-/**
- * The one Today count (4 Nov 2026, p12-today-focus): the person's own steps late or due today. The rail, Today's
- * heading, the former host app's Needs you Vault tab and Telegram all read this, so the number is one
- * everywhere. Accepts the whole day or its due groups alone; key dates, project dues, soon, later, stale
- * (counted apart, never leading), waiting and unscheduled never count.
- */
-export function todayDueCount(day: Pick<TodayData, 'due'> | { overdue: DueItem[]; today: DueItem[] }): number {
-  const due = (day as TodayData).due ?? (day as { overdue: DueItem[]; today: DueItem[] });
-  return countDueSteps(due.overdue) + countDueSteps(due.today);
-}
 
 /**
  * The side bar's Today count (break-it t31, 8 Nov 2026): late plus today through the one rule on the day's own
@@ -690,58 +569,7 @@ export function sidebarTodayCount(
   return counted.late + counted.today;
 }
 
-/** The compact line at the top: "3 due today · 1 overdue · 2 at risk · 4 waiting · 12 from a while back" (only what
- *  there is; stale last and quiet). */
-export function headline(c: TodayCounts): { key: 'today' | 'overdue' | 'atRisk' | 'waiting' | 'soon' | 'stale'; words: string }[] {
-  const out: { key: 'today' | 'overdue' | 'atRisk' | 'waiting' | 'soon' | 'stale'; words: string }[] = [];
-  if (c.today) out.push({ key: 'today', words: `${c.today} due today` });
-  if (c.overdue) out.push({ key: 'overdue', words: `${c.overdue} overdue` });
-  if (c.atRisk) out.push({ key: 'atRisk', words: `${c.atRisk} at risk` });
-  if (c.waiting) out.push({ key: 'waiting', words: `${c.waiting} waiting` });
-  if (!c.today && !c.overdue && c.soon) out.push({ key: 'soon', words: `${c.soon} due this week` });
-  if (c.stale) out.push({ key: 'stale', words: `${c.stale} from a while back` });
-  return out;
-}
-
 // ── The day's shape (5 Nov 2026, "Today is the day's shape"): one sentence, one count ──
-
-// A task as the one count reads it: its words (with its owner tail, "— Name"), its day
-// (YYYY-MM-DD or however the file writes it), and whether its box is ticked. People
-// links never count as owners: linking to a person ("Call [[Priya]]") is still my job
-// to call them, not theirs. Bills, key dates and project dues are not tasks here.
-export interface CountTask {
-  words: string;
-  due: string | null;
-  done: boolean;
-  /** The line's words as written (3.1: its start, planned and Someday marks keep it off the count until its day). */
-  text?: string;
-}
-
-/**
- * One counting query for late, today and this week (5 Nov 2026: the audit found 13
- * versus 33 for the same thing, the most trust-breaking fault it found). Own open tasks
- * only (isOwnText: no owner is theirs, a day is not a person; with `known`, a stranger's
- * mention is never debt, 5 Nov 2026 u3 moving-in), grouped by the one day
- * reading (readDay): late is before today, today is today, week is the next 7 days.
- * Done boxes and dateless lines never count. Today, Tasks and the rail all read this,
- * so the number is one everywhere.
- */
-export function countLateTodayWeek(tasks: readonly CountTask[], me: string | null, now: Date, known?: readonly string[] | null): { late: number; today: number; week: number } {
-  let late = 0;
-  let today = 0;
-  let week = 0;
-  for (const t of tasks) {
-    if (t.done) continue;
-    if (!isOwnText(t.words, me, now, known)) continue;
-    if (t.text && heldBack(t.text, isoDay(now))) continue;
-    const offset = t.due ? readDay(t.due, now)?.offset ?? null : null;
-    if (offset === null) continue;
-    if (offset < 0) late++;
-    else if (offset === 0) today++;
-    else if (offset <= 7) week++;
-  }
-  return { late, today, week };
-}
 
 /**
  * The day's shape from the lists already shown (t76, 9 Nov 2026: Today said "Nothing needs you
@@ -775,17 +603,3 @@ export function dayShapeCounts(
   return { late, today, week };
 }
 
-/**
- * One sentence that says what the day is (5 Nov 2026: Today reports five numbers before
- * any work; now it says one line). Warm and direct, a single full stop. Waiting is
- * others' work, so it never shapes this line: it folds below with its chase.
- */
-export function daySentence(c: { late: number; today: number; meetings: number; waiting?: number }): string {
-  const parts: string[] = [];
-  if (c.late > 0) parts.push(`${c.late} late`);
-  if (c.today > 0) parts.push(`${c.today} due today`);
-  if (c.meetings > 0) parts.push(`${c.meetings} ${c.meetings === 1 ? 'meeting' : 'meetings'}`);
-  if (!parts.length) return 'Nothing needs you today.';
-  const joined = parts.length === 1 ? parts[0] : parts.length === 2 ? `${parts[0]} and ${parts[1]}` : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-  return `You have ${joined}.`;
-}

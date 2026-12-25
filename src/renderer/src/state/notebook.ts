@@ -377,12 +377,6 @@ export function useAudioPlayer(): AudioPlayerSnapshot {
   );
 }
 
-/** Backwards-compatible hook returning the active script path while playing. */
-export function useReading(): string | null {
-  const s = useAudioPlayer();
-  return s.playing ? s.path : null;
-}
-
 /** The voices this PC has, once they have loaded. */
 function voicesSoon(): Promise<SpeechSynthesisVoice[]> {
   const now = speechSynthesis.getVoices();

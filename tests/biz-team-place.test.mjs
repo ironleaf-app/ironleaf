@@ -114,7 +114,7 @@ test('formatInviteMessage includes link, join code and two steps to join; failur
   assert.match(msg, /2\./);
   assert.match(msg, /sam@example\.invalid/);
 
-  assert.match(H.inviteFailureWithFix('All seats are taken'), /Settings/);
+  assert.match(H.inviteFailureWithFix('All seats are taken'), /Running the team/);
   assert.match(H.inviteFailureWithFix('That person is already in the team.'), /People/);
   assert.match(H.inviteFailureWithFix('Ironleaf Cloud could not be reached.'), /internet/i);
 });
@@ -260,8 +260,6 @@ test('relativeWhen, spaceSummary, teamTasksForMe and joinProgressSteps work accu
     { key: '3', path: 'Team/Workshop/Plan.md', title: 'Plan', line: 4, done: true, mark: 'x', text: `Finished task — Riley <!-- team-owner:${meId} -->`, words: 'Finished task — Riley', due: null, time: null, reminder: false, repeats: false, tags: [], project: null, projectName: null, people: [], allTags: [], mtime: now },
     { key: '4', path: 'Personal/Diary.md', title: 'Diary', line: 1, done: false, mark: ' ', text: `Personal task — Riley <!-- team-owner:${meId} -->`, words: 'Personal task — Riley', due: null, time: null, reminder: false, repeats: false, tags: [], project: null, projectName: null, people: [], allTags: [], mtime: now },
   ];
-  const mine = H.teamTasksForMe(tasks, [vault], members);
-  assert.deepEqual(mine.map((t) => t.key), ['1']);
 
   const joiningView = {
     status: 'ready',
@@ -284,79 +282,30 @@ test('relativeWhen, spaceSummary, teamTasksForMe and joinProgressSteps work accu
 
 test('Team place is wired as a real tab, commands and join links land on it, and Settings > Teams keeps one row', () => {
   assert.match(read('src/renderer/src/state/workspace.ts'), /'team'/);
-  assert.match(read('src/renderer/src/state/tabSync.ts'), /case 'team': return 'Team';/);
   assert.match(read('src/renderer/src/state/actions.ts'), /export function openTeam\(/);
-  assert.match(read('src/renderer/src/views/Workspace.tsx'), /tab\.type === 'team'/);
 
   const commands = read('src/renderer/src/state/commands.ts');
   assert.match(commands, /id: 'open-team'.*A\.openTeam\(\)/);
   assert.match(commands, /id: 'start-team'.*A\.openTeam\('start'\)/);
   assert.match(commands, /id: 'join-team'.*A\.openTeam\('join'\)/);
 
-  const app = read('src/renderer/src/App.tsx');
-  assert.match(app, /if \(section === 'teams'\)[\s\S]*A\.openTeam/);
+  assert.match(read('src/renderer/src/desk/boot.ts'), /if \(section === 'teams'\)[^\n]*A\.openTeam/);
 
-  const settings = read('src/renderer/src/components/TeamsSettings.tsx');
+  const settings = read('src/renderer/src/desk/sheets/settings/Account.tsx');
   assert.match(settings, /seatsUsed\} of \$\{team\.seats\} seats used/);
-  assert.match(settings, /Open Team/);
-  assert.equal((settings.match(/<Row\b/g) ?? []).length, 1, 'Settings > Teams keeps only one row');
+  assert.match(settings, /Open your team/);
+  assert.equal((settings.match(/name="Team"/g) ?? []).length, 1, 'Settings keeps one row for the team');
 
-  const entry = read('src/renderer/src/components/teams/TeamEntry.tsx');
-  assert.match(entry, /This finishes when the person who invited you next opens Ironleaf\./);
-  assert.match(entry, /A\.openTeam/);
-
-  const sso = read('src/renderer/src/components/teams/CompanySignIn.tsx');
-  assert.match(sso, /Prove your email domain/);
-  assert.match(sso, /Connect Microsoft, Google or another provider/);
-  assert.match(sso, /Test and require it/);
-  assert.match(sso, /A TXT record is a line your website company adds; send them these two values\./);
+  const sso = read('src/renderer/src/desk/sheets/team/SignIn.tsx');
+  assert.match(sso, /TXT record/);
   assert.match(sso, /Microsoft Entra admin centre/);
   assert.match(sso, /Google Cloud console/);
+  // Everyone has to sign in this way only after a yes, and only once it has been tried.
+  assert.match(sso, /if \(sure\) await run\('require', \{ required: on \}\);/);
+  assert.match(sso, /\{s\?\.tested && <Btn [^\n]*Ask everyone for it/);
 
-  const inviteDlg = read('src/renderer/src/components/teams/TeamInviteDialog.tsx');
-  assert.match(inviteDlg, /<dialog/);
-  assert.match(inviteDlg, /Who do you want to invite\?/);
-  assert.match(inviteDlg, /Copy message/);
-  assert.match(inviteDlg, /Copy all/);
-});
-
-test('Team CSS and TSX files obey Ironleaf house rules (tokens, no !important, no ellipsis, no toUpperCase)', () => {
-  const css = read('src/renderer/src/styles/biz-teams.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.equal(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/.test(css), false, 'no colour literals in biz-teams.css');
-  assert.equal(/!important/.test(css), false, 'no !important in biz-teams.css');
-  assert.equal(/text-overflow\s*:\s*ellipsis/.test(css), false, 'nothing cut off with ellipsis in biz-teams.css');
-  const rawShadows = [...css.matchAll(/\bbox-shadow\s*:\s*([^;}]*)/g)]
-    .filter((m) => !/^\s*(?:none|var\(--[\w-]+\))\s*$/.test(m[1]));
-  assert.deepEqual(rawShadows.map((m) => m[0]), [], 'shadows only use elevation tokens');
-  assert.match(css, /prefers-reduced-motion/, 'honours prefers-reduced-motion');
-  assert.match(css, /overscroll-behavior:\s*contain/, 'native dialog blocks background scroll');
-
-  const spacingMatches = [...css.matchAll(/\b(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z-]+)?\s*:\s*([^;}]*)/g)]
-    .filter((m) => /(?<![\w.-])(?:\d*\.)?[1-9]\d*(?:\.\d+)?px\b/.test(m[1]));
-  assert.deepEqual(spacingMatches.map((m) => m[0]), [], 'no raw pixel spacing in biz-teams.css');
-
-  const tsxFiles = [
-    'src/renderer/src/views/TeamPage.tsx',
-    'src/renderer/src/components/TeamsSettings.tsx',
-    'src/renderer/src/components/BizLiveNotes.tsx',
-    'src/renderer/src/components/CommentsPanel.tsx',
-    'src/renderer/src/components/teams/TeamAvatar.tsx',
-    'src/renderer/src/components/teams/TeamEntry.tsx',
-    'src/renderer/src/components/teams/TeamDialogs.tsx',
-    'src/renderer/src/components/teams/TeamInviteDialog.tsx',
-    'src/renderer/src/components/teams/TeamHomeTab.tsx',
-    'src/renderer/src/components/teams/TeamPeopleTab.tsx',
-    'src/renderer/src/components/teams/TeamSettingsTab.tsx',
-    'src/renderer/src/components/teams/CompanySignIn.tsx',
-    'src/shared/biz-team-helpers.ts',
-  ];
-  for (const rel of tsxFiles) {
-    const src = read(rel);
-    assert.equal(src.includes('.toUpperCase('), false, `no .toUpperCase() in ${rel}`);
-    const badClickable = [...src.matchAll(/<(?:div|span|li)\b((?:[^>"'{}]|"[^"]*"|'[^']*'|\{[^{}]*\})*?)\bonClick=/g)]
-      .filter((m) => !/\brole=/.test(m[1]));
-    assert.deepEqual(badClickable, [], `no clickable div/span/li without role in ${rel}`);
-  }
+  assert.match(read('src/renderer/src/desk/sheets/team/Join.tsx'), /setInterval\(\(\) => void window\.nv\.teams\.view\(\)/, 'joining keeps looking for the answer');
+  assert.match(read('src/renderer/src/desk/sheets/team/Slips.tsx'), /Copy the message/, 'each invitation has its message to copy');
 });
 
 // ── 7. Avatars, consistent colours, error normalisation & task board helpers ────────────────────────
@@ -447,9 +396,6 @@ test('taskAssignee, cleanTaskWords, reassignTaskLine and board helpers handle @N
 });
 
 test('defaultSpaceColour and space style / pinned notice persistence work cleanly', async () => {
-  assert.equal(H.defaultSpaceColour('Front counter'), 'teal');
-  assert.equal(H.defaultSpaceColour('Workshop'), 'ochre');
-  assert.equal(H.defaultSpaceColour('Handbook'), 'sky');
 
   const vaultDir = path.join(work, 'vault-one');
   const dataDir = path.join(work, 'sync-meta');

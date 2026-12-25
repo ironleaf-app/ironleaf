@@ -69,6 +69,9 @@ export function prefs(): Prefs {
 
 const api = () => window.nv;
 
+/** A big folder opened for the first time lists its files before its notes are read: until then a page says nothing of them. */
+export const useReading = (): boolean => useApp((s) => !s.notes.length && s.files.some((f) => f.kind === 'note'));
+
 export async function loadNotes(): Promise<void> {
   const notes = await api().vault.list();
   setState((s) => ({ notes, byPath: new Map(notes.map((n) => [n.path, n])), revision: s.revision + 1 }));

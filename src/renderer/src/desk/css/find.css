@@ -1,0 +1,39 @@
+/* Finding. Class names start with f-. */
+
+/* The words looked for are the heading: written on the page, over a rule, as large as any title. */
+.f-top { margin-bottom: var(--s-4); }
+.f-words { display: block; width: 100%; field-sizing: content; resize: none; overflow: hidden; margin: 0; padding: 0 0 9px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; color: var(--ink); caret-color: var(--leaf); outline: none; transition: border-color var(--fast); }
+.f-words:focus { border-bottom-color: var(--leaf); }
+.f-words::placeholder { color: var(--ink-4); }
+.f-top > .d-lede { margin-top: var(--s-3); min-height: 1.5em; }
+
+.f-bar { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-5); }
+.f-narrow { display: flex; flex-wrap: wrap; gap: 2px var(--s-5); }
+.f-narrow > .d-pick[data-chosen] { color: var(--leaf); }
+
+/* A line of what was found, with the words gone over in highlighter. */
+.f-found mark { padding: .06em 1px; background: var(--hi); color: inherit; border-radius: 1px; }
+.f-body { flex: 1; min-width: 0; }
+.f-body > .d-row-main { display: block; width: 100%; }
+.f-line { display: block; max-height: 2lh; overflow: hidden; width: 100%; max-width: 74ch; margin-top: 3px; text-align: start; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); border-radius: var(--r-s); }
+.f-line:hover { color: var(--ink); }
+.f-line > small { margin-inline-end: 8px; font: 400 var(--f-1)/1 var(--fact); color: var(--ink-3); }
+.f-body > .d-facts { margin-top: 5px; }
+.f-body > .d-facts > .d-link { font: inherit; }
+.f-say { margin: 0 0 var(--s-2); }
+.f-left, .f-reading { margin-top: var(--s-5); }
+.f-reading > span { display: block; }
+
+.f-ask { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-5); }
+.f-answer { margin-bottom: var(--s-6); padding-bottom: var(--s-5); border-bottom: 1px solid var(--rule); }
+.f-answer-acts { display: flex; gap: var(--s-2); margin-top: var(--s-4); }
+
+.f-ways { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; }
+.f-ways > div { display: grid; grid-template-columns: minmax(150px, 12em) minmax(0, 1fr); align-items: baseline; gap: var(--s-4); padding: 7px 0; border-bottom: 1px solid var(--rule-2); }
+.f-ways > div:last-child { border: 0; }
+.f-ways dt > button { padding: 4px 8px; margin-inline-start: -8px; text-align: start; font: 400 var(--f-2)/1.4 var(--mono); color: var(--leaf); border-radius: var(--r-s); }
+.f-ways dt > button:hover { background: var(--wash); }
+.f-ways dd { margin: 0; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+@container sheet (width >= 900px) {
+  .f-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-6); }
+}

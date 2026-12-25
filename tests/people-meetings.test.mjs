@@ -93,22 +93,9 @@ test('an email reads on its sender’s card through the sender prop (t243)', () 
   const m = R.buildRecordModel({ notes: [note('People/Sam Okafor.md', 'Sam Okafor', { type: 'person', email: 'sam@bluepeak.com' }, '# Sam Okafor\n'), note('Inbox/Awning quote lapses Friday.md', 'Awning quote lapses Friday', { type: 'email', subject: 'Awning quote lapses Friday', sender: '[[Sam Okafor]]' }, mail)], resolve: () => null, today: TODAY, me: 'Ana Ruiz' });
   const sam = P.personCards(m).find((c) => c.name === 'Sam Okafor');
   assert.ok(sam.notes.some((n) => n.title === 'Awning quote lapses Friday'), 'the email is among their notes');
-  assert.ok(P.personTimeline(sam).some((e) => e.title === 'Awning quote lapses Friday'), 'and on their timeline');
 });
 
 test('a meeting reads its people from attendees: and from Who came, each once', () => {
   const m = WM.readMeeting({ path: 'Meetings/2026-10-20 Site walk.md', title: 'Site walk', props: { type: 'meeting', date: '2026-10-20', attendees: ['Sam Okafor'] }, content: 'Who came: Priya Shah, Sam Okafor\n\n## Actions\n\n- [ ] Fix the door swing — Sam Okafor' });
   assert.deepEqual([...m.people].sort(), ['Priya Shah', 'Sam Okafor']);
-});
-
-test('meetings group by day: today and this week coming up, past newest first, actions counted', () => {
-  const mk = (date, time, done) => ({ path: `Meetings/${date}.md`, title: `${date} Meet`, date, dated: true, time, where: '', people: [], project: '', series: '', agenda: [], decisions: [], actions: [{ line: 1, raw: '', what: 'Do it', done }, { line: 2, raw: '', what: 'Do more', done: false }], summary: '', transcripts: 0, recordings: 0 });
-  const g = WM.groupMeetingsByDay([mk('2026-11-10', '09:00', false), mk('2026-10-29', '10:00', false), mk('2026-10-30', '09:00', true), mk('2026-10-20', '09:00', false)], TODAY);
-  assert.deepEqual(g.upcomingThisWeek.map((x) => x.date), ['2026-10-29', '2026-10-30']);
-  assert.equal(g.upcomingThisWeek[0].label, 'Today');
-  assert.deepEqual(g.past.map((x) => x.date), ['2026-10-20']);
-  assert.deepEqual(WM.meetingActionCounts(mk('2026-10-29', '10:00', true)), { total: 2, open: 1 });
-  assert.equal(WM.meetingPhase(mk('2026-10-29', '10:00', false), TODAY), 'before', 'a meeting today is still for prep');
-  assert.equal(WM.meetingPhase(mk('2026-10-20', '09:00', false), TODAY), 'after');
-  assert.equal(WM.meetingDayLabel('2026-10-30', TODAY), 'Tomorrow');
 });

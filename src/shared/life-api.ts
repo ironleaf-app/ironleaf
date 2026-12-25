@@ -83,9 +83,7 @@ export function lifeApi(invoke: <T>(channel: string, ...args: unknown[]) => Prom
       done: (id: string) => invoke<{ words: string }>('inbox:done', id),
       /** A line deleted in one step (kept under Deleted in the Inbox note). */
       remove: (id: string) => invoke<{ words: string }>('inbox:delete', id),
-      /** Sure captures filed straight there, with one Undo for the batch (lines only). */
-      autoFile: () => invoke<{ filed: { id: string; name: string }[]; proposals: Record<string, { target: FilingTarget; why: string; sure: boolean }[]>; model: boolean; words: string; undo: string | null; ms: number }>('inbox:auto-file'),
-      /** One Undo for what filed itself. */
+      /** What a tap filed, put back. */
       undoAuto: (id: string) => invoke<{ words: string }>('inbox:undo-auto', id),
     },
     tags: {
@@ -136,4 +134,3 @@ export interface MailRow {
   unread: boolean;
 }
 
-export type LifeApi = ReturnType<typeof lifeApi>;

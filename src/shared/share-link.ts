@@ -255,19 +255,6 @@ export function buildShareUrl(siteOrigin: string, token: string, keyFragment: st
   return `${origin}/s/${encodeURIComponent(cleanToken)}#${cleanKey}`;
 }
 
-/** Parses a share URL back into `{ origin, token, keyFragment }`, or null if not a share URL. */
-export function parseShareUrl(rawUrl: string): { origin: string; token: string; keyFragment: string } | null {
-  try {
-    const u = new URL(String(rawUrl ?? '').trim());
-    const m = /^\/s\/([^/?#]+)$/.exec(u.pathname);
-    const keyFragment = u.hash.replace(/^#/, '').trim();
-    if (!m || !keyFragment) return null;
-    return { origin: u.origin, token: decodeURIComponent(m[1]!), keyFragment };
-  } catch {
-    return null;
-  }
-}
-
 /** Returns the first meaningful line of a note to anchor general (non-quoted) guest comments. */
 function fallbackQuoteForNote(noteText: string | undefined): string {
   if (!noteText) return 'Shared page comment';

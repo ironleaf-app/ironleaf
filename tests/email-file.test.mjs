@@ -110,10 +110,6 @@ test('damaged files read as null through the door, never throw', () => {
   assert.equal(E.readEmailFile('x.msg', bytes('not a compound file, far too short')), null);
   assert.equal(E.readEmailFile('x.msg', new Uint8Array(600)), null);
   assert.equal(E.readEmailFile('x.txt', bytes(EML))?.subject, 'Awning quote lapses Friday', 'an unknown suffix still reads as mail');
-  assert.equal(E.isEmailFileName('quote.EML'), true);
-  assert.equal(E.isEmailFileName('quote.msg'), true);
-  assert.equal(E.isEmailFileName('quote.pdf'), false);
-  assert.equal(E.isPdfFileName('quote.PDF'), true);
   assert.equal(E.isOleFile(new Uint8Array(100)), false);
 });
 
@@ -130,8 +126,6 @@ test('attachment kinds and sizes read plain', () => {
   assert.equal(E.attachmentKind('application/pdf', 'q.pdf'), 'PDF');
   assert.equal(E.attachmentKind('', 'deck.pptx'), 'PowerPoint deck');
   assert.equal(E.attachmentKind('', 'note.msg'), 'email');
-  assert.equal(E.sizeWords(89), '89 bytes');
-  assert.equal(E.sizeWords(2048), '2 KB');
   assert.equal(E.attachmentName('../../evil.pdf', 0), '__.._evil.pdf');
 });
 

@@ -153,7 +153,7 @@ async function setup(overrides = {}) {
     version: async () => '',
     load: async () => ({}),
     save: async () => {},
-    askJson: async () => ({ reply: null, error: 'no model here' }),
+    job: async () => ({ reply: null, error: 'no model here' }),
     undoProject: async () => { throw new Error('no undo here'); },
     ...(overrides.embed ? { embed: overrides.embed } : {}),
   });

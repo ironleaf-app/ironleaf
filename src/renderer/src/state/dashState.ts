@@ -7,16 +7,14 @@ import { buildDashSnapshot, DashQueryCache, type DashSnapshot } from '../../../s
 import { isViewPath } from '../../../shared/views';
 import { docs } from './docs';
 import { viewExclusions } from './savedViews';
-import { getState, showError, useApp, usePrefs } from './store';
+import { getState, showError, useApp, usePrefs, useReading } from './store';
 
 export interface DashVaultPrefs {
   pinned: string[];
   startPage: string | null;
-  editHintSeen?: boolean;
 }
 
-const EMPTY_PREFS: DashVaultPrefs = { pinned: [], startPage: null, editHintSeen: false };
-const EDIT_HINT_STORAGE_KEY = 'ironleaf:dash:edit-hint-seen';
+const EMPTY_PREFS: DashVaultPrefs = { pinned: [], startPage: null };
 
 let dashPrefs: DashVaultPrefs = EMPTY_PREFS;
 let loadedVault: string | null = null;
@@ -31,8 +29,7 @@ function cleanPrefs(raw: unknown): DashVaultPrefs {
   const r = raw as Record<string, unknown>;
   const pinned = Array.isArray(r.pinned) ? [...new Set(r.pinned.filter((x): x is string => typeof x === 'string' && !!x.trim()))] : [];
   const startPage = typeof r.startPage === 'string' && r.startPage.trim() ? r.startPage.trim() : null;
-  const editHintSeen = r.editHintSeen === true;
-  return { pinned, startPage, editHintSeen };
+  return { pinned, startPage };
 }
 
 export async function loadDashPrefs(): Promise<DashVaultPrefs> {
@@ -51,12 +48,10 @@ export async function loadDashPrefs(): Promise<DashVaultPrefs> {
   return dashPrefs;
 }
 
-function saveDashPrefs(next: DashVaultPrefs, quiet = false): void {
+function saveDashPrefs(next: DashVaultPrefs): void {
   dashPrefs = next;
   emitPrefs();
-  void window.nv.state.save('dashboards', next).catch((err) => {
-    if (!quiet) showError(err);
-  });
+  void window.nv.state.save('dashboards', next).catch(showError);
 }
 
 export function useDashPrefs(): DashVaultPrefs {
@@ -87,24 +82,6 @@ export function togglePinDashboard(path: string): boolean {
 
 export function setStartDashboard(path: string | null): void {
   saveDashPrefs({ ...dashPrefs, startPage: path });
-}
-
-export function hasSeenDashEditHint(): boolean {
-  if (dashPrefs.editHintSeen) return true;
-  try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem(EDIT_HINT_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function markDashEditHintSeen(): void {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(EDIT_HINT_STORAGE_KEY, '1');
-  } catch {}
-  if (!dashPrefs.editHintSeen) {
-    saveDashPrefs({ ...dashPrefs, editHintSeen: true }, true);
-  }
 }
 
 export function dashPrefsRenamed(from: string, to: string): void {
@@ -238,6 +215,7 @@ export function useDashSnapshot(viewPaths: readonly string[], refreshTick = 0): 
   const deferredNotes = useDeferredValue(rawNotes);
   const deferredRevision = useDeferredValue(rawRevision);
   const { tasks, tasksRevision, loading, refresh } = useDashTasks(refreshTick);
+  const reading = useReading();
   const viewTexts = useDashViewTexts(viewPaths);
   const cacheRef = useRef<DashQueryCache | null>(null);
   if (!cacheRef.current) cacheRef.current = new DashQueryCache();
@@ -255,5 +233,5 @@ export function useDashSnapshot(viewPaths: readonly string[], refreshTick = 0): 
     [deferredRevision, tasksRevision, deferredNotes, tasks, viewTexts, templatesFolder],
   );
 
-  return { snapshot, cache: cacheRef.current, loading, refresh };
+  return { snapshot, cache: cacheRef.current, loading: loading || reading, refresh };
 }

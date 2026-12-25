@@ -171,7 +171,7 @@ test('F6b: views, charts and dashboards step per action, never the bare listing 
   // Unknown actions and tools keep the title words.
   assert.equal(M.servedStepWords(view, { action: 'frobnicate' }), 'Views, charts and dashboards');
   assert.equal(M.servedStepWords(view, {}), 'Views, charts and dashboards');
-  assert.equal(M.servedStepWords({ name: 'neuralvault_bin', title: 'The Bin', readOnly: false }, { action: 'create' }), 'The Bin');
+  assert.equal(M.servedStepWords({ name: 'neuralvault_bin', title: 'Recently deleted', readOnly: false }, { action: 'create' }), 'Recently deleted');
   // Through the side chat's served door, the step is per action.
   const { host } = fakeHost({ 'Projects/Studio Upgrade/Studio Upgrade.md': '---\ntype: project\n---\n# Studio Upgrade\n' });
   const served = [{ name: 'neuralvault_view', tool: 'neuralvault_view', title: 'Views, charts and dashboards', description: 'Views.', parameters: { type: 'object', properties: {}, additionalProperties: false }, level: 'edit', readOnly: false }];
@@ -203,23 +203,4 @@ test('F7: the open project is the catalogue default when none is named', async (
   const tools2 = new M.AgentTools({ ...host, catalogue }, [], () => {}, 'Projects/Studio Upgrade/Studio Upgrade.md');
   await run(tools2, 'project_get', { project: 'Other' });
   assert.equal(seen[1].project, 'Other');
-});
-
-test('F8: served specs pair from one listing, and a hung call fails plainly', async () => {
-  let calls = 0;
-  const host = {
-    tools: () => {
-      calls++;
-      return calls === 1
-        ? [{ name: 'neuralvault_view', title: 'Views', description: 'Views.', parameters: { type: 'object', properties: {} }, level: 'edit', readOnly: true }]
-        : [{ name: 'neuralvault_bin', title: 'Bin', description: 'Bin.', parameters: { type: 'object', properties: {} }, level: 'edit' }];
-    },
-    call: async () => ({ text: 'done' }),
-  };
-  const paired = V.sparkPaired(host);
-  assert.equal(calls, 1, 'one listing, not two');
-  assert.deepEqual(paired.defs.map((t) => t.name), ['neuralvault_view']);
-  assert.deepEqual(paired.served.map((t) => t.name), ['neuralvault_view'], 'specs and router pair');
-  await assert.rejects(() => M.catalogueCallWithTimeout(() => new Promise(() => {}), 20), /didn’t answer just now/, 'plain words, not a hang');
-  assert.equal(await M.catalogueCallWithTimeout(async () => 'quick', 500), 'quick', 'a prompt answer passes through');
 });

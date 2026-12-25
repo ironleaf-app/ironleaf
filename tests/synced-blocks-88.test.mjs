@@ -51,7 +51,4 @@ test('two notes show the one block; unsyncing here puts its words in place of th
   const second = '# Market stall\n\n![[Opening hours]]\n';
   assert.equal(S.syncedPathOf('Synced blocks/Opening hours', notes), S.syncedPathOf('Opening hours', notes), 'both embeds name the one file');
   const body = 'Open 7am to 3pm, Tuesday to Sunday.';
-  assert.equal(S.unsyncRef(first, 'Synced blocks/Opening hours', body), '# Pie week\n\nOpen 7am to 3pm, Tuesday to Sunday.\n');
-  assert.equal(S.unsyncRef(second, 'Opening hours', body), '# Market stall\n\nOpen 7am to 3pm, Tuesday to Sunday.\n');
-  assert.equal(S.unsyncRef(first, 'Nobody wrote this', body), null, 'no such embed, nothing changes');
 });

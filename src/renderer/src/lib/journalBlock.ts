@@ -17,9 +17,10 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
 const stop = (e: Event) => e.stopPropagation();
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-function button(cls: string, words: string, run: () => void): HTMLButtonElement {
-  const b = el('button', cls, words);
+function button(kind: '' | 'quiet', words: string, run: () => void): HTMLButtonElement {
+  const b = el('button', 'd-btn', words);
   b.type = 'button';
+  if (kind) b.dataset.kind = kind;
   b.addEventListener('mousedown', stop);
   b.addEventListener('click', (e) => (e.stopPropagation(), run()));
   return b;
@@ -78,7 +79,9 @@ export async function fillJournalBlock(box: HTMLElement, _source: string, skip =
   }
   const head = el('div', 'jb-head');
   head.append(el('span', 'jb-title', 'Journal'), el('span', 'jb-sub', v.todayWritten ? 'Today is written. Well done.' : 'A few lines a day keeps the streak going.'));
-  head.append(button('btn quiet small jb-settings', 'Prompts…', () => openSettings('home', 'current', 'Journal prompts')));
+  const prompts = button('quiet', 'Prompts', () => openSettings('home', 'current', 'Journal prompts'));
+  prompts.classList.add('jb-settings');
+  head.append(prompts);
 
   const stats = el('div', 'jb-stats');
   // 3.2: one-line labels, so all four tiles line up at narrow widths; the full words stay in the hover text.
@@ -93,7 +96,7 @@ export async function fillJournalBlock(box: HTMLElement, _source: string, skip =
   prompt.append(el('span', 'jb-prompt-label', 'Today’s prompt'), el('p', 'jb-prompt-words', v.prompt));
   const acts = el('div', 'jb-prompt-acts');
   acts.append(
-    button('btn pri small', 'Write in today’s note', () => {
+    button('', 'Write in today’s note', () => {
       void window.nv.waveB
         .journalWrite(v.prompt)
         .then(async (r) => {
@@ -102,7 +105,7 @@ export async function fillJournalBlock(box: HTMLElement, _source: string, skip =
         })
         .catch(showError);
     }),
-    button('btn quiet small', 'Another prompt', () => void fillJournalBlock(box, _source, skip + 1)),
+    button('quiet', 'Another prompt', () => void fillJournalBlock(box, _source, skip + 1)),
   );
   prompt.append(acts);
 

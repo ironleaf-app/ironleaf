@@ -24,7 +24,9 @@ import { personCards, type PersonCard } from '../shared/people';
 import { isPrivatePath } from '../shared/private';
 import type { VaultIndex } from './indexer';
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
+/** After this in a body: what a thing is found by but nobody reads (its path, its fields, its headings run together). */
+const UNSAID = '\u001f';
 const MAX_BODY_CHARS = 48_000;
 const MAX_TOKENS = 16;
 const MAX_INDEX_TOKENS = 8_000;
@@ -269,6 +271,14 @@ export function buildFtsQuery(raw: string): string {
       return i === tokens.length - 1 ? `"${escaped}"*` : `"${escaped}"`;
     })
     .join(' ');
+}
+
+/** The line shown under a result: from its own words where they hold what was typed, else their start, else none. */
+function lineOf(body: string, tokens: readonly string[], found?: string): string | undefined {
+  const words = body.split(UNSAID, 1)[0];
+  const line = found?.trim();
+  const inner = line?.replace(/^…|…$/g, '').trim();
+  return inner && words.includes(inner) ? line : makeSnippet(words, tokens);
 }
 
 function makeSnippet(body: string, tokens: readonly string[], maxLen = 160): string | undefined {
@@ -637,8 +647,7 @@ function buildNoteDoc(note: OmniNoteEntry, personCardMatch?: PersonCard): Indexe
         .filter(Boolean)
         .join(' '),
     );
-    const sub = [personCardMatch.role, personCardMatch.orgName].filter(Boolean).join(' · ');
-    subtitle = sub || folder || 'Person';
+    subtitle = roleAndOrg(personCardMatch) || folder || 'Person';
   } else {
     const subParts: string[] = [];
     if (folder) subParts.push(folder);
@@ -647,7 +656,12 @@ function buildNoteDoc(note: OmniNoteEntry, personCardMatch?: PersonCard): Indexe
     subtitle = subParts.join(' · ');
   }
 
-  const body = `${stripFrontmatter(note.content)}\n${extraBodyParts.join(' ')}\n${note.path}`.slice(0, MAX_BODY_CHARS);
+  // A picture or a file shown in the note is found by its name, and never read out as words of it.
+  const shown = stripFrontmatter(note.content).replace(/!\[\[([^\]|#\n]+\.\w{2,7})(?:[|#][^\]\n]*)?\]\]/g, (_, file: string) => {
+    extraBodyParts.push(file);
+    return '';
+  });
+  const body = `${shown}\n${UNSAID}${extraBodyParts.join(' ')}\n${note.path}`.slice(0, MAX_BODY_CHARS);
   const aliasList = [...aliases];
   const tagList = [...new Set(note.tags.map((t) => t.replace(/^#/, '').trim()).filter(Boolean))];
 
@@ -676,10 +690,14 @@ function buildNoteDoc(note: OmniNoteEntry, personCardMatch?: PersonCard): Indexe
   };
 }
 
+/** What someone does and where they work, the place said once when the role names it. */
+const roleAndOrg = (c: PersonCard): string => [c.role, c.role?.toLowerCase().includes(c.orgName?.toLowerCase() ?? '') ? '' : c.orgName].filter(Boolean).join(' · ');
+
 function buildPersonOnlyDoc(card: PersonCard): IndexedOmniDoc {
-  const subtitle = [card.role, card.orgName].filter(Boolean).join(' · ') || (card.namedIn ? `Named in ${titleFromPath(card.namedIn)}` : 'Person');
+  const subtitle = roleAndOrg(card) || (card.namedIn ? `Named in ${titleFromPath(card.namedIn)}` : 'Person');
   const aliasList = [...new Set([...card.names.filter((n) => n && n !== card.name), ...(card.email ? [card.email] : []), ...(card.phone ? [card.phone] : [])])];
   const body = [
+    UNSAID,
     card.name,
     ...card.names,
     card.role,
@@ -747,6 +765,7 @@ function buildCanvasDocsAndLinks(entry: OmniCanvasEntry): { docs: IndexedOmniDoc
   }
 
   const boardSnippets: string[] = [];
+  const boardLinks: string[] = [];
   for (const raw of nodes) {
     if (!raw || typeof raw !== 'object') continue;
     const n = raw as Record<string, unknown>;
@@ -788,7 +807,7 @@ function buildCanvasDocsAndLinks(entry: OmniCanvasEntry): { docs: IndexedOmniDoc
         aliasList: [canvasTitle],
         tags: '',
         tagList: [],
-        body: `${label} ${canvasTitle}`,
+        body: `${UNSAID}${label} ${canvasTitle}`,
         ref,
         boost: 0,
         updatedAt: entry.mtime ?? 0,
@@ -797,7 +816,7 @@ function buildCanvasDocsAndLinks(entry: OmniCanvasEntry): { docs: IndexedOmniDoc
       const linked = normPath(n.file.trim());
       if (isPrivatePath(linked)) continue;
       const base = titleFromPath(linked);
-      boardSnippets.push(`${base} ${linked}`);
+      boardLinks.push(`${base} ${linked}`);
       const ref: EntityRef = { kind: 'canvas', path: canvasPath, nodeId, title: base, subtitle: canvasTitle };
       docs.push({
         docKey: storageKey(ref),
@@ -809,7 +828,7 @@ function buildCanvasDocsAndLinks(entry: OmniCanvasEntry): { docs: IndexedOmniDoc
         aliasList: [linked, canvasTitle],
         tags: '',
         tagList: [],
-        body: `${base} ${linked} ${canvasTitle}`,
+        body: `${UNSAID}${base} ${linked} ${canvasTitle}`,
         ref,
         boost: 0,
         updatedAt: entry.mtime ?? 0,
@@ -831,7 +850,7 @@ function buildCanvasDocsAndLinks(entry: OmniCanvasEntry): { docs: IndexedOmniDoc
     aliasList: [canvasPath],
     tags: '',
     tagList: [],
-    body: `${canvasTitle} ${boardSnippets.join(' ')}`.slice(0, MAX_BODY_CHARS),
+    body: `${boardSnippets.join(' ')} ${UNSAID}${canvasTitle} ${boardLinks.join(' ')}`.slice(0, MAX_BODY_CHARS),
     ref: boardRef,
     boost: 0,
     updatedAt: entry.mtime ?? 0,
@@ -858,6 +877,7 @@ function buildCommentDocs(entry: OmniCommentEntry): IndexedOmniDoc[] {
     const body = [
       quote,
       ...replyTexts,
+      UNSAID,
       ...authors,
       ...mentions.map((m) => `${m} @${m}`),
       noteTitle,
@@ -924,7 +944,7 @@ function buildViewDoc(view: OmniViewEntry): IndexedOmniDoc {
     aliasList: fallbackName !== title ? [fallbackName] : [],
     tags: '',
     tagList: [],
-    body: `${title} ${rel} ${(view.content ?? '').slice(0, 16_000)}`.slice(0, MAX_BODY_CHARS),
+    body: `${UNSAID}${title} ${rel} ${(view.content ?? '').slice(0, 16_000)}`.slice(0, MAX_BODY_CHARS),
     ref,
     boost: 0,
     updatedAt: view.mtime ?? 0,
@@ -954,7 +974,7 @@ function buildTagDocs(notes: readonly OmniNoteEntry[]): IndexedOmniDoc[] {
       aliasList: [tag],
       tags: `${tag} #${tag}`,
       tagList: [tag],
-      body: `${tag} #${tag} ${subtitle}`,
+      body: `${UNSAID}${tag} #${tag} ${subtitle}`,
       ref,
       boost: 0,
       updatedAt: 0,
@@ -989,7 +1009,7 @@ function buildNotebookDocs(notes: readonly OmniNoteEntry[]): IndexedOmniDoc[] {
       aliasList: [folder],
       tags: '',
       tagList: [],
-      body: `${title} ${folder} notebook ${countLabel}`,
+      body: `${UNSAID}${title} ${folder} notebook ${countLabel}`,
       ref,
       boost: 0,
       updatedAt: 0,
@@ -1029,7 +1049,7 @@ function buildPdfAndOcrDocs(files: readonly string[], ocrList: readonly OmniOcrE
       aliasList: base !== title ? [base] : [],
       tags: '',
       tagList: [],
-      body: `${base} ${rel}\n${info.text}`.slice(0, MAX_BODY_CHARS),
+      body: `${info.text.slice(0, MAX_BODY_CHARS - 800)}\n${UNSAID}${base} ${rel}`,
       ref,
       boost: 0,
       updatedAt: info.mtime,
@@ -1057,7 +1077,7 @@ function buildExternalFileDocs(entries: readonly OmniExternalFileEntry[]): Index
       aliasList: [rel, f.projectName],
       tags: '',
       tagList: [],
-      body: `${title} ${rel} ${f.projectName}\n${f.text ?? ''}`.slice(0, MAX_BODY_CHARS),
+      body: `${(f.text ?? '').slice(0, MAX_BODY_CHARS - 800)}\n${UNSAID}${title} ${rel} ${f.projectName}`,
       ref,
       boost: 0,
       updatedAt: f.modified ?? 0,
@@ -1393,7 +1413,7 @@ class SqliteOmniEngine implements OmniEngine {
       const ref = JSON.parse(String(row.ref_json)) as EntityRef;
       const tagList = JSON.parse(String(row.tags_json || '[]')) as string[];
       const body = String(row.body ?? '');
-      const snippet = (ftsSnippet && ftsSnippet.trim()) || makeSnippet(body, tokens);
+      const snippet = lineOf(body, tokens, ftsSnippet);
       return {
         ref,
         title: String(row.title ?? ''),
@@ -1769,7 +1789,7 @@ class MemoryOmniEngine implements OmniEngine {
       const k = entityRefKey(entry.doc.ref);
       if (seen.has(k)) continue;
       seen.add(k);
-      const snippet = makeSnippet(entry.doc.body, tokens);
+      const snippet = lineOf(entry.doc.body, tokens);
       hits.push({
         ref: entry.doc.ref,
         title: entry.doc.title,
@@ -1809,7 +1829,7 @@ class MemoryOmniEngine implements OmniEngine {
       if (boost <= 0 && bm <= 0) continue;
       const score = boost + Math.min(50, bm * 4);
       const k = entityRefKey(entry.doc.ref);
-      const snippet = makeSnippet(entry.doc.body, tokens);
+      const snippet = lineOf(entry.doc.body, tokens);
       const hit: OmniHit = {
         ref: entry.doc.ref,
         title: entry.doc.title,

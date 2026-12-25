@@ -59,7 +59,7 @@ export function extractSubscriptionKeys(sub: PushSubscriptionLike): { endpoint: 
     if (raw) auth = toBase64Url(new Uint8Array(raw));
   }
   const endpoint = (json?.endpoint || sub.endpoint || '').trim();
-  if (!endpoint) throw new Error('Browser push subscription returned no endpoint.');
+  if (!endpoint) throw new Error('This browser couldn’t set alerts up. Try again.');
   return { endpoint, p256dh, auth };
 }
 
@@ -154,21 +154,21 @@ export async function enableWebPush(opts: {
   const reqPerm =
     opts.requestPermission ??
     (async () => {
-      if (typeof Notification === 'undefined') throw new Error('Notifications are not supported in this browser.');
+      if (typeof Notification === 'undefined') throw new Error('This browser can’t show alerts.');
       if (Notification.permission === 'granted') return 'granted';
       return Notification.requestPermission();
     });
 
   const permission = await reqPerm();
   if (permission !== 'granted') {
-    throw new Error('Notification permission was blocked. Allow notifications for Ironleaf in your browser settings.');
+    throw new Error('Alerts are blocked for Ironleaf. Allow them in the phone’s settings, then turn this on again.');
   }
 
   const getReg =
     opts.getRegistration ??
     (async () => {
       if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
-        throw new Error('Service workers are required for push alerts.');
+        throw new Error('This browser can’t keep alerts coming. Add Ironleaf to your home screen, then try again.');
       }
       const existing = await navigator.serviceWorker.getRegistration('./');
       if (existing) return existing as unknown as PushRegistrationLike;

@@ -141,7 +141,7 @@ function splitIntoChunks(path: string, content: string): Chunk[] {
 const baseName = (p: string) => (p.split('/').pop() ?? p).toLowerCase();
 
 /**
- * The name a person sees for a note. A project's file goes by its folder (the project's name: docs/PROJECTS-DESIGN.md);
+ * The name a person sees for a note. A project's file goes by its folder (the project's name: docs/PROJECTS.md);
  * a note named like a folder's page (README, Index, Notes) goes by its folder too: "Windows 11 Upgrade · README".
  */
 const SECTION_NAMES = /^(readme|index|notes)$/i;
@@ -303,7 +303,7 @@ export class VaultIndex {
     return this.meaning;
   }
 
-  /** Folders and files left out of search, the graph, suggestions and the AI's reading (Settings › Files and links). */
+  /** Folders and files left out of search, the graph, suggestions and the AI's reading (Settings › Notes and files). */
   private excluded: string[] = [];
 
   setExcluded(list: string[]): void {
@@ -323,12 +323,19 @@ export class VaultIndex {
    *  default view — but search still finds them and links still open, so this never touches search.
    *  The Inbox never reads quiet (item 1): a stored Inbox entry is ignored. */
   private quiet: string[] = [];
+  private templates = '';
 
-  setQuiet(list: string[]): void {
+  setQuiet(list: string[], templates = ''): void {
+    this.templates = templates.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase();
     const inbox = INBOX_FOLDER.toLowerCase();
     this.quiet = (list ?? []).map((p) => String(p ?? '').replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase()).filter((q) => q && q !== inbox);
     this.relationsCache = null;
     this.changes++;
+  }
+
+  /** A page kept to start others from: its words are nobody's notes. */
+  isTemplate(path: string): boolean {
+    return !!this.templates && path.toLowerCase().startsWith(`${this.templates}/`);
   }
 
   isQuiet(path: string): boolean {
@@ -738,6 +745,8 @@ export class VaultIndex {
       const target = note.meta.path;
       if (target === path || linked.has(target) || this.isExcluded(target)) continue;
       for (const name of this.namesFor(target)) {
+        // A year, a month or a day written in a note is a date, not the name of the page for it.
+        if (/^\d{4}(?:-(?:W?\d{2}|Q\d))?(?:-\d{2})?$/i.test(name)) continue;
         // Cheap pre-filter: every word of the name must appear somewhere in the note.
         const nameWords = tokenize(name);
         if (!nameWords.length || !nameWords.every((w) => words.has(w))) continue;

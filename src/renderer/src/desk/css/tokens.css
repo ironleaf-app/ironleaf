@@ -1,0 +1,144 @@
+/* Ironleaf's own look: iron-gall ink on paper, lying on a desk. Three voices, one accent, and what a proofreader
+   keeps: red ink for late, amber for soon, pencil for words that are not yours yet.
+
+   `base` is the ground; everything else here is unlayered, so it has the last word. */
+@layer base;
+
+@font-face { font-family: 'Besley'; src: url('../fonts/besley.woff2') format('woff2'); font-weight: 400 900; font-display: block; }
+@font-face { font-family: 'Besley'; src: url('../fonts/besley-italic.woff2') format('woff2'); font-weight: 400 900; font-style: italic; font-display: block; }
+@font-face { font-family: 'Source Serif'; src: url('../fonts/source-serif.woff2') format('woff2'); font-weight: 200 900; font-display: block; }
+@font-face { font-family: 'Source Serif'; src: url('../fonts/source-serif-italic.woff2') format('woff2'); font-weight: 200 900; font-style: italic; font-display: block; }
+@font-face { font-family: 'iA Quattro'; src: url('../fonts/ia-quattro.woff2') format('woff2'); font-weight: 400; font-display: block; }
+@font-face { font-family: 'iA Quattro'; src: url('../fonts/ia-quattro-bold.woff2') format('woff2'); font-weight: 700; font-display: block; }
+@font-face { font-family: 'iA Mono'; src: url('../fonts/ia-mono.woff2') format('woff2'); font-weight: 400; font-display: block; }
+
+:root {
+  color-scheme: light;
+  /* The desk, the sheets on it, and the lines ruled on them. */
+  --desk: #e2dccd;
+  --desk-2: #d8d1bf;
+  --sheet: #f8f5ec;
+  --sheet-2: #f1ede0;
+  --sheet-3: #e9e4d4;
+  --rule: #cdc5b2;
+  --rule-2: #e0dacb;
+  /* Ink, and ink as it fades. */
+  --ink: #1b1d23;
+  --ink-2: #45464b;
+  --ink-3: #66645e;
+  --ink-4: #8b877c;
+  /* The leaf: what you can press, and where you are. */
+  --leaf: #235b45;
+  --leaf-2: #1a4736;
+  --on-leaf: #f8f5ec;
+  --wash: #dde5d6;
+  --wash-2: #eaeedf;
+  /* Red ink, and pencil. */
+  --red: #9c2f24;
+  --red-wash: #f3dfd6;
+  --amber: #7d5710;
+  --pencil: #55585f;
+  --pencil-wash: #e9e8e2;
+  --hi: #f3e3a2;
+  --hi-green: #cfe3bd;
+  --hi-blue: #c9dcec;
+  --hi-pink: #f2ccd0;
+  --hi-purple: #ddd0ea;
+  --hi-orange: #f5d2ab;
+  --pick: #c5dacb;
+  --draw-ink: #1b1d23;
+  --draw-green: #235b45;
+  --draw-blue: #2c5a86;
+  --draw-orange: #b8641b;
+  --draw-red: #9c2f24;
+  --draw-violet: oklch(from var(--draw-red) l c 305);
+
+  --grain: url('./paper.webp');
+  --lift-0: 0 0 0 1px rgb(72 60 34 / .08), 0 1px 2px rgb(72 60 34 / .1);
+  --lift: 0 0 0 1px rgb(72 60 34 / .09), 0 1px 1px rgb(72 60 34 / .1), 0 12px 28px -16px rgb(72 60 34 / .4);
+  --lift-2: 0 0 0 1px rgb(72 60 34 / .11), 0 2px 4px rgb(72 60 34 / .1), 0 30px 60px -26px rgb(72 60 34 / .52);
+
+  --head: 'Besley', Rockwell, 'Roboto Slab', Georgia, serif;
+  --prose: 'Source Serif', Georgia, 'Times New Roman', serif;
+  --fact: 'iA Quattro', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --mono: 'iA Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+
+  /* Eight sizes of type, eight of space, three corners. Nothing in between. */
+  --f-0: 12px;
+  --f-1: 13px;
+  --f-2: 14px;
+  --f-3: 15.5px;
+  --f-4: 17.5px;
+  --f-5: 22px;
+  --f-6: 29px;
+  --f-7: 38px;
+
+  --s-0: 2px;
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 18px;
+  --s-5: 28px;
+  --s-6: 44px;
+  --s-7: 72px;
+
+  --r-s: 2px;
+  --r: 3px;
+  --r-l: 4px;
+
+  /* A line of a list never has less room than this. */
+  --row: 44px;
+
+  --spring: cubic-bezier(.3, 1.28, .5, 1);
+  --settle: cubic-bezier(.2, .8, .25, 1);
+  --fast: 120ms;
+  --slow: 340ms;
+
+  --band-h: 42px;
+  --line-h: 70px;
+  --contents-w: 260px;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --desk: #14171a;
+  --desk-2: #0f1214;
+  --sheet: #1f2428;
+  --sheet-2: #262c31;
+  --sheet-3: #2e353b;
+  --rule: #3a4249;
+  --rule-2: #2b3137;
+  --ink: #ebe6da;
+  --ink-2: #bfbbaf;
+  --ink-3: #9b988f;
+  --ink-4: #7b7a75;
+  --leaf: #82c4a0;
+  --leaf-2: #9ad4b4;
+  --on-leaf: #14201a;
+  --wash: #274034;
+  --wash-2: #22312b;
+  --red: #f0917f;
+  --red-wash: #43282a;
+  --amber: #d9b065;
+  --pencil: #a3a7ae;
+  --pencil-wash: #2a2f34;
+  --hi: #6a5c23;
+  --hi-green: #3d5a35;
+  --hi-blue: #2f5069;
+  --hi-pink: #6c3a45;
+  --hi-purple: #54436b;
+  --hi-orange: #744d24;
+  --pick: #35574a;
+  --draw-ink: #ebe6da;
+  --draw-green: #82c4a0;
+  --draw-blue: #8fb8dd;
+  --draw-orange: #e3a062;
+  --draw-red: #f0917f;
+  --grain: url('./paper-dark.webp');
+  --lift-0: 0 0 0 1px rgb(255 255 255 / .05), 0 1px 2px rgb(0 0 0 / .4);
+  --lift: 0 0 0 1px rgb(255 255 255 / .06), 0 1px 1px rgb(0 0 0 / .4), 0 14px 30px -16px rgb(0 0 0 / .8);
+  --lift-2: 0 0 0 1px rgb(255 255 255 / .09), 0 2px 4px rgb(0 0 0 / .4), 0 34px 64px -26px rgb(0 0 0 / .95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --fast: 1ms; --slow: 1ms; }
+}

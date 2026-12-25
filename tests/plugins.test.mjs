@@ -311,13 +311,6 @@ test('a foreign folder opened in place gets nothing written into it', async () =
   assert.deepEqual(await t.manager.list(), []);
 });
 
-test('Today, the page people open, draws the plugins’ cards', () => {
-  // They were once drawn only by a page nothing opened, so no plugin's card was ever seen.
-  const today = readFileSync(path.join(root, 'src/renderer/src/views/TodayView.tsx'), 'utf8');
-  assert.match(today, /const pluginCards = usePluginCards\(\);/);
-  assert.match(today, /\(pluginCards \?\? \[\]\)\.map\(\(card\) => \(\{[^\n]*<PluginCard card=\{card\} \/>/);
-});
-
 test('the guide’s unfinished-tasks plugin works as it is written there', async () => {
   const guide = readFileSync(path.join(root, 'docs', 'PLUGINS.md'), 'utf8').replace(/\r\n/g, '\n');
   const file = (name, kind) => new RegExp('`' + name + '`:\\n\\n```' + kind + '\\n([\\s\\S]*?)```').exec(guide)?.[1];

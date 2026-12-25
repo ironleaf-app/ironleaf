@@ -6,6 +6,33 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 7.0.0 — 2026-12-25
+
+- A new Ironleaf, made again from the first page. Your notes are sheets of paper on a desk: open one and it comes to the front, lay another beside it, and close what you have finished with. The tabs, ribbons and side panels are gone.
+- One line at the foot of the window writes, finds and asks. Start typing to open a note, add a task with its day, change a setting, jot something down or put a question to the assistant. It always says what Enter will do before you press it.
+- A new map of your notes. Linked notes gather into regions with names that never overlap. Press one to see what it links to, find the way from one note to another, or leave out notes linked to nothing. It stays quick with thousands of notes.
+- More room on every page, and one look throughout, light and dark, in place of eight looks and nineteen accent colours.
+- The assistant was rebuilt. It looks through your notes before it answers, numbers each fact so you can open the line it came from, and says when something was kept from it.
+- What the assistant writes in a note arrives in pencil. Keep it and the words are yours, or rub them out.
+- Use any AI provider, a model on this PC, or Ironleaf AI. A smaller model can take the small jobs, and a folder or a privacy level can be kept to models on this PC.
+- Skills are chosen, not found: a skill in your notes does nothing until you switch it on in Settings.
+- Today, Tasks, Projects, Meetings, People, the Inbox and all 17 packs were made again to match. Each page opens with what needs you, and shows a part only when there is something in it.
+- Dashboards, canvases, drawings, stickies, the research notebook, the PDF reader and importing were made again too. Settings is one page you can search, and the Index lists everything from A to Z.
+- Beside a note is what it is linked to, and why, in plain words: "Its owner", "Mentions this", "Both link to Mia Tran".
+- The phone page was made again too, and what you have half typed there now survives a sync.
+- The web clipper matches the rest, light and dark. If your browser already has it, press Reload on it once in the browser's extensions page.
+- Fixed: some words typed into search could be taken as an order and put notes in the bin. Searching only searches.
+- Fixed: "Ask first" missed most of the changes the assistant can make. It now covers all of them.
+- Fixed: words in a clipped web page could pass as instructions to the assistant. They are treated as someone else's words.
+- Fixed: on a Claude key, about every eleventh question in a chat failed.
+- Fixed: a recording kept to this PC could still go to a speech service. It can't now.
+- Fixed: deleting a project could put the whole folder around it in the bin.
+- Fixed: a damaged privacy file could open private notes to the assistant. Everything stays closed until it can be read.
+- Fixed: a teammate's change could be overwritten when a task was given or taken back, and words typed while a note was being renamed could be lost.
+- Much less waiting with a lot of notes: finishing a weekly review took up to 18 seconds on a slow PC and now takes a fifth of a second.
+- After this update: AI skills you had added start switched off on each PC, so turn on the ones you want in Settings. Websites watched by the Business pack need one check by hand before their daily checks start again.
+- Taken out: the eight looks and accent colours, searching the plugin gallery, reordering or hiding a project's sections, saving a dashboard as a picture, and filtering Today by area.
+
 ## 6.2.0 — 2026-12-24
 
 - Fixed Stacked Tabs blank-screen layout bug: replaced swapped logical axis sizing on vertical sheet spines with physical dimensions, hid cramped inline context rails inside narrow stacked sheets, and fixed topbar layout caching so leaving Stacked Tabs or Split Pane restores the full top bar cleanly.

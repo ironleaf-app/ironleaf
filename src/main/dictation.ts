@@ -67,6 +67,8 @@ export interface DictationDeps {
   transcribe?(audio: Uint8Array, mime: string, opts?: { signal?: AbortSignal; words?: string[] }): Promise<unknown>;
   /** Inside the former host app: where turns would be heard, asked before the microphone opens. */
   transcribeStatus?(): Promise<unknown>;
+  /** Why what is said into this note isn't sent to be written down (null: it may be). */
+  keptHere?(note: string): string | null;
   /** Inside the former host app: a live session's pieces (the host's dictate): begin, chunk, end. */
   dictate?(request: Record<string, unknown>): Promise<unknown>;
   /** Optional text tidying through the connected AI model (Ironleaf AI when on a plan, else the person's own connection). */
@@ -85,7 +87,9 @@ const HEAR_TIMEOUT_MS = 60_000;
 /** The handlers for dictation heard by the former host app: status (where), hear (one turn), chunk (one live
 piece). */
 export function dictationHandlers(d: DictationDeps) {
-  async function status(): Promise<DictationStatus> {
+  async function status(note?: unknown): Promise<DictationStatus> {
+    const stays = typeof note === 'string' && note ? d.keptHere?.(note) : null;
+    if (stays) return { hearing: 'windows', ready: false, route: '', live: '', words: stays };
     if (!d.transcribe) return { hearing: 'windows', ready: false, route: '', live: '' };
     if (!d.transcribeStatus) return { hearing: 'service', ready: true, route: '', live: '' };
     try {

@@ -490,16 +490,11 @@ export async function findVaults(places: Places, opts: { exclude: string[]; temp
   return out.sort((a, b) => b.notes - a.notes || b.projects - a.projects);
 }
 
-/** "Found your vault in Dropbox, 214 notes, 11 projects" (the page joins with a comma). */
-export function foundWords(v: FoundVault): string {
-  return `${countWords(v.notes, 'note')}${v.projects ? `, ${countWords(v.projects, 'project')}` : ''}`;
-}
-
 /** A vault nobody has used yet: nothing of the person's own in it (only Ironleaf's first note and its templates). */
 export const isNewVault = (counts: { notes: number; projects: number } | null) => !!counts && counts.notes === 0 && counts.projects === 0;
 
 /** Days a "Not now" on the only-here tip keeps it away (8 Nov 2026, calm list: not for today, so it
- *  shows once a week at most, never every day; Settings › Files and links keeps it in reach meanwhile). */
+ *  shows once a week at most, never every day; Settings › Notes and files keeps it in reach meanwhile). */
 export const TIP_SNOOZE_DAYS = 7;
 
 /**

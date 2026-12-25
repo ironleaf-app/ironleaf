@@ -49,16 +49,11 @@ test('Vim answers first, reconfigures in place, and an editor without it is unch
 test(':w saves with the Save command, the mode shows at the bottom, and Esc goes to Vim while typing', () => {
   const vim = read('src/renderer/src/editor/vimMode.ts');
   assert.ok(vim.includes("Vim.defineEx('write', 'w'"), ':w is defined');
-  assert.ok(read('src/renderer/src/App.tsx').includes("setVimSave(() => runCommand('save'))"), ':w runs the Save command (the same as Ctrl+S)');
   assert.ok(/window\.addEventListener\(\s*'keydown',[\s\S]*?e\.stopImmediatePropagation\(\);\s*Vim\.handleKey\(hit\.cm, '<Esc>', 'user'\);[\s\S]*?true,\s*\)/.test(vim), 'one capture listener hands Esc to Vim and stops it there');
   assert.ok(/st\.insertMode \|\| st\.visualMode \|\| modeOf\(st\.mode\) === 'replace' \|\| pending/.test(vim), 'only in Insert, Visual, Replace or half-typed keys (Normal mode Esc closes as before)');
   assert.ok(vim.includes(".closest('.cm-vim-panel')"), 'the : line keeps its own Esc');
-  const app = read('src/renderer/src/App.tsx');
-  assert.ok(app.includes('className="status-item vim-mode" data-mode={vimMode}'), 'in the status line');
-  assert.ok(app.includes('className="save-corner vim-corner" role="status"'), 'in the corner when the status line is off');
   for (const w of ["normal: 'Normal'", "insert: 'Insert'", "visual: 'Visual'"]) assert.ok(vim.includes(w), w);
-  const settings = read('src/renderer/src/components/Settings.tsx');
-  assert.ok(settings.includes('<Row title="Vim keys"') && settings.includes("'Line numbers', 'Vim keys',"), 'a row in Writing, revealed by search');
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Writing.tsx').includes('name="Vim keys"'), 'a row in Writing');
   assert.ok(read('src/renderer/src/lib/settingsSearch.ts').includes("title: 'Vim keys'"), 'findable');
 });
 
@@ -88,15 +83,4 @@ test('Esc: the guard is first in line from the start, an open suggestion list cl
   const vim = read('src/renderer/src/editor/vimMode.ts');
   assert.ok(/\n}\nguardEscape\(\);\n/.test(vim), 'installed when the file loads, before any panel listens');
   assert.ok(/completionStatus\(hit\.view\.state\) === 'active'\) \{\s*e\.stopImmediatePropagation\(\);\s*closeCompletion\(hit\.view\);/.test(vim), 'the suggestion list closes, Insert stays');
-  const esc = read('src/renderer/src/lib/useEscape.ts');
-  assert.ok(esc.includes(".closest?.('.cm-panels, .cm-vim-panel')"), 'find and the : line keep their own Esc');
-});
-
-test('the title box saves on Enter and forgets an Escape in Reading mode too (no editor to take the focus)', () => {
-  const nv = read('src/renderer/src/views/NoteView.tsx');
-  const at = nv.indexOf('function InlineTitle(');
-  const body = nv.slice(at, nv.indexOf('export function NoteView(', at));
-  assert.ok(/e\.key === 'Enter' \|\| e\.key === 'ArrowDown'\) \{\s*e\.preventDefault\(\);\s*e\.currentTarget\.blur\(\);/.test(body), 'Enter leaves the box itself, so the name is saved');
-  assert.ok(/cancelled\.current = true;\s*setValue\(bareHead\(full\)\);\s*e\.currentTarget\.blur\(\);\s*cancelled\.current = false;/.test(body), 'Escape is used up at once');
-  assert.ok(/onChange=\{\(e\) => \{\s*cancelled\.current = false;/.test(body), 'typing again always counts');
 });

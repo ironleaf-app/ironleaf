@@ -1,6 +1,6 @@
 // One rule per link (3.1 links, 9 Dec 2026): the pure parts of "open what this names", shared by every row, chip and
 // pill. A plain click opens here; Ctrl or Cmd opens it in a new tab. A person's name reaches their page; a day opens
-// that day; a record note opens in its room. state/actions.ts, state/peek.ts and state/modules.ts do the opening.
+// that day; a record note opens in its room. state/actions.ts, state/openRef.ts and state/modules.ts do the opening.
 
 import { personKey } from '../../../shared/relations';
 import { moduleOfType } from '../../../shared/module-records';

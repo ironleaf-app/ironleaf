@@ -17,7 +17,7 @@ let M;
 before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const entry = path.join(work, 'entry.ts');
-  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/main/reminders.ts'))};\nexport { VaultIndex } from ${JSON.stringify(path.join(root, 'src/main/indexer.ts'))};\nexport { mergeNotices, cleanNotices, MIRRORED_KINDS } from ${JSON.stringify(path.join(root, 'src/shared/notices.ts'))};\nexport { bellPanelPlace } from ${JSON.stringify(path.join(root, 'src/shared/bell-place.ts'))};\nexport { DueToday, dueTodayTasks } from ${JSON.stringify(path.join(root, 'src/main/due-today.ts'))};\n`);
+  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/main/reminders.ts'))};\nexport { VaultIndex } from ${JSON.stringify(path.join(root, 'src/main/indexer.ts'))};\nexport { mergeNotices, cleanNotices, MIRRORED_KINDS } from ${JSON.stringify(path.join(root, 'src/shared/notices.ts'))};\nexport { DueToday, dueTodayTasks } from ${JSON.stringify(path.join(root, 'src/main/due-today.ts'))};\n`);
   await build({ input: entry, platform: 'node', external: ['yaml', 'electron'], output: { file: path.join(work, 'svc.mjs'), format: 'esm' }, logLevel: 'silent' });
   mkdirSync(path.join(work, 'node_modules'), { recursive: true });
   try { symlinkSync(path.join(root, 'node_modules', 'yaml'), path.join(work, 'node_modules', 'yaml'), 'junction'); } catch {}
@@ -109,37 +109,6 @@ test('kept notices stay quiet: no notification, no mirror', () => {
   assert.equal(s.svc.notices()[0].read, false, 'unread, counting');
 });
 
-test('the panel opens under the bell, inside the window, at both sizes', () => {
-  for (const viewport of [{ width: 1219, height: 709 }, { width: 1600, height: 1000 }]) {
-    // The header bell (top right, beside search): under it, inside the window.
-    const bell = { left: viewport.width - 260, top: 12, bottom: 42 };
-    const at = M.bellPanelPlace(bell, viewport);
-    assert.equal(at.top, 50, `${viewport.width}x${viewport.height}: under the bell`);
-    assert.ok(at.left >= 8 && at.left + 360 <= viewport.width - 8, 'inside left to right');
-    assert.ok(at.top + 200 <= viewport.height - 8, 'with room to read');
-    // At the right edge it draws back inside rather than running off.
-    const edge = M.bellPanelPlace({ left: viewport.width - 40, top: 12, bottom: 42 }, viewport);
-    assert.equal(edge.left, viewport.width - 368, 'clamped off the edge');
-  }
-  // A bell at the foot still opens above it, as it always did.
-  const foot = M.bellPanelPlace({ left: 40, top: 640, bottom: 670 }, { width: 1219, height: 709 });
-  assert.deepEqual(foot, { left: 40, bottom: 709 - 640 + 8 }, 'above a foot bell');
-});
-
-test('the badge is navy as the host app, rows quiet slate: never the picked accent', () => {
-  const css = read('src/renderer/src/styles.css');
-  const bell = css.match(/\.places-bell-count \{([^}]*)\}/s)?.[1] ?? assert.fail('no .places-bell-count');
-  assert.ok(bell.includes('background: var(--primary)'), 'the count sits on navy, as the host app (shell parity, 4 Nov 2026)');
-  assert.ok(!bell.includes('var(--accent)') && !bell.includes('var(--accent);'), 'never the picked accent');
-  const dot = css.match(/\.notice-dot \{([^}]*)\}/s)?.[1] ?? assert.fail('no .notice-dot');
-  assert.ok(dot.includes('background: var(--coral)'), 'the unread dot is coral too');
-  const icon = css.match(/\.notice-icon \{([^}]*)\}/s)?.[1] ?? assert.fail('no .notice-icon');
-  assert.ok(icon.includes('var(--slate-bg)') && icon.includes('var(--slate-tx)'), 'row icons are quiet slate');
-  const rem = read('src/renderer/src/styles/reminders.css');
-  const ricon = rem.match(/\.notice\.is-reminder \.notice-icon \{([^}]*)\}/s)?.[1] ?? assert.fail('no reminder icon rule');
-  assert.ok(!/var\(--accent/.test(ricon), 'a reminder’s icon never wears the picked accent either');
-});
-
 test('the host wiring: no notification while reading, both bells read together', () => {
   const app = read('src/main/app.ts');
   assert.ok(/if \(win && !win\.isDestroyed\(\) && win\.isFocused\(\)\) return;/.test(app), 'a reminder due while the window is in front stays in the bell');
@@ -147,12 +116,4 @@ test('the host wiring: no notification while reading, both bells read together',
   assert.ok(/const own = one \? reminders\.get\(one\) : undefined;/.test(app) && /if \(own\) readHostCopies\(own\);/.test(app), 'reading one here reads its copies there');
   assert.ok(/for \(const n of reminders\.notices\(\)\) if \(n\.reminder === key\) readHostCopies\(n\);/.test(app), 'ticking or snoozing does too');
   assert.ok(/host\.notices\?\.onChange\(\(\) => \{ try \{ readOwnCopies\(\); send\('notices:changed', noticesView\(\)\); \} catch/.test(app), 'reading there reads ours here');
-});
-
-test('the panel lists every notice the same way, newest first, with Mark all read and an empty state', () => {
-  const bell = read('src/renderer/src/panels/NoticeBell.tsx');
-  assert.ok(bell.includes('role="dialog" aria-label="Notices"'), 'a labelled dialog');
-  assert.ok(bell.includes('>Mark all read<'), 'Mark all read');
-  assert.ok(bell.includes("title=\"Nothing waiting\""), 'an empty state');
-  assert.ok(bell.includes('bellPanelPlace(r, { width: window.innerWidth, height: window.innerHeight })'), 'placed under the bell by the one helper');
 });

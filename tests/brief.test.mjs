@@ -145,28 +145,6 @@ test('the brief: the most pressing first, at most eight, at most three of a kind
   assert.match(step.actions[1].words, /^About “Sign the lease renewal” in Saltwater Bakehouse, due 19 Oct: $/);
 });
 
-test('round 3: the Today card carries no task rows, however they arrive (a shared rule, not a label match)', () => {
-  // A line that is a task drops from Vault's Today card, on its kind, never its shown label: a step, a task, a
-  // reminder, or one of the former host app's finds shaped as a task (the Telegram brief's top five arrive that
-  // way).
-  for (const kind of ['step', 'task', 'reminder', 'found:task', 'found:todo', 'found:reminder', 'found:step']) {
-    assert.equal(B.isBriefTask({ kind }), true, `${kind} is a task`);
-  }
-  for (const kind of ['event', 'project', 'person', 'cards', 'bill', 'spend', 'price', 'tight', 'problem', 'found:news', 'found:price', 'found:automation']) {
-    assert.equal(B.isBriefTask({ kind }), false, `${kind} is not a task`);
-  }
-  // The full brief still ranks tasks (Home and the seam keep them); the Today card leaves them out, with its
-  // meetings (the day below shows them), and counts every dropped line in "more" (the lists below hold them).
-  const full = B.buildBrief(input());
-  assert.ok(full.items.some((i) => B.isBriefTask(i)), 'the built brief still ranks task rows');
-  const card = B.todayCardBrief(full);
-  assert.ok(card.items.every((i) => !B.isBriefTask(i) && i.kind !== 'event'), 'no task row and no meeting row on the Today card');
-  assert.ok(card.items.some((i) => i.kind === 'found:price' || i.kind === 'project' || i.kind === 'cards'), 'news, projects and cards stay');
-  assert.equal(card.more, full.more + (full.items.length - card.items.length), 'the dropped rows count as more below');
-  const tasksOnly = B.buildBrief(input({ calendar: null, projects: null, decks: [], found: [], foundState: 'none' }));
-  assert.equal(B.todayCardBrief(tasksOnly).items.length, 0, 'nothing but tasks: the card has nothing to draw');
-});
-
 test('every kind of line reads plainly, with its own action', () => {
   const all = B.candidates(input());
   const by = (pred) => all.find(pred);

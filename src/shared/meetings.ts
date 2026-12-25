@@ -487,18 +487,6 @@ export function projectsFor(note: { path: string; props?: Record<string, unknown
   return out;
 }
 
-/** The filed marks taken off every line that carries one (t238: meetings file nothing any more — a meeting in a
- *  project has its actions as that project's tasks — so the vault tidy strips the old " → [[Project]]" marks). */
-export function unmarkFiled(text: string): string {
-  return String(text ?? '')
-    .split('\n')
-    .map((l) => {
-      const cr = l.endsWith('\r') ? '\r' : '';
-      return l.replace(/\r$/, '').replace(FILED_MARK, '').replace(/\s+$/, '') + cr;
-    })
-    .join('\n');
-}
-
 /** An action as a next step in the project file (its day as project files keep them: "24 Oct"). */
 export function asNextStep(a: Pick<MeetingAction, 'what' | 'who' | 'whenWords' | 'due'>, today: Date = new Date()): { what: string; who?: string; when?: string } {
   const due = a.due ? readDay(a.due, today) : null;

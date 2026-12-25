@@ -90,15 +90,6 @@ export const EMPTY_RULES: RulesFile = { on: true, rules: [], log: [] };
 export const LOG_MAX = 60;
 export const DEFAULT_TASK_TARGET = 'Inbox/Tasks.md';
 
-export const TRIGGER_LABELS: Record<RuleTriggerKind, string> = {
-  'task-ticked': 'Task with tag is ticked',
-  'note-made': 'Note is created in folder',
-  'property-changed': 'Property changes',
-  'meeting-ended': 'Meeting write-up finishes',
-  'email-filed': 'Email is filed',
-  'scan-filed': 'Scan is filed',
-};
-
 export const ACTION_LABELS: Record<RuleActionKind, string> = {
   'append-line': 'Append a line to a note',
   'apply-template': 'Apply a template',

@@ -1,26 +1,27 @@
-// The sensitivity picker (Wave 4, 24 Oct 2026): a note's, file's, asset's or folder's level — Open, Work-confidential,
-// Personal, Family-private, Health — chosen from its chip on the note's page, the asset's details, its ⋯ menu or the file
-// list. The picker says, for each level, what it is for and who may read it now, so the choice is made knowing. A note
-// keeps its level as its `sensitivity:` property; a file's and a folder's go in the vault's sensitivity file
-// (src/main/sensitive.ts). Who reads each level is set in Settings › Privacy and secrets.
+// Who may read a note, a file or a folder: Open, Work-confidential, Personal, Family-private or Health, each with what
+// it is for and who reads it now. A note keeps its level as its `sensitivity:` property, a file's and a folder's go in
+// the vault's own list (src/main/sensitive.ts), and Settings › Privacy and secrets says who reads each.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { accessOf, AGENT_GROUPS, LEVELS, levelLabel, levelInfo, levelOf, type Level, type LevelOf } from '../../../shared/sensitivity';
+import { accessOf, AGENT_GROUPS, LEVELS, levelInfo, levelLabel, levelOf, type Level } from '../../../shared/sensitivity';
 import { isPrivatePath } from '../../../shared/private';
+import { joinNames } from '../../../shared/words';
+import { Btn } from '../desk/kit/parts';
+import { Ask } from '../desk/sheets/places/Ask';
 import { folderHere, levelHere, privacyStore, setFolderLevel, setLevel, usePrivacy } from '../state/privacy';
 import { openModal } from '../state/modals';
 import { getState, useApp } from '../state/store';
-import { Icon, type IconName } from './Icon';
-import { type MenuItem } from './Menu';
+import type { IconName } from './Icon';
+import type { MenuItem } from './Menu';
 
-export const LEVEL_ICON: Record<Level, IconName> = { open: 'eye', work: 'briefcase', personal: 'person', family: 'people', health: 'heart' };
+const LEVEL_ICON: Record<Level, IconName> = { open: 'eye', work: 'briefcase', personal: 'person', family: 'people', health: 'heart' };
 
 /** Who may read a level now (the four groups), in words. */
 export function readersOf(level: Level): string {
   const store = privacyStore();
-  const who = AGENT_GROUPS.filter((g) => accessOf(store, g.id).includes(level)).map((g) => g.label.replace(/^The /, 'the ').replace(/^Outside/, 'outside'));
-  return who.length ? `Read by ${who.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : 'No assistant or agent reads it';
+  const who = AGENT_GROUPS.filter((g) => accessOf(store, g.id).includes(level)).map((g) => g.label.charAt(0).toLowerCase() + g.label.slice(1));
+  return who.length ? `Read by ${joinNames(who)}` : 'No assistant or agent reads it';
 }
 
 /** A note open in the editor: its level read from the words as they are now, and set in them (the editor saves it). */
@@ -31,173 +32,74 @@ export interface LiveNote {
 
 const liveLevel = (path: string, live?: LiveNote) => (live ? levelOf(privacyStore(), path, live.props.sensitivity, live.props.type, live.props.area) : levelHere(path));
 
-/** The level a path would have without its own (9.2 uplift F140): the same levelOf reading the chip shows,
- *  with no own level, so type and area defaults count and the promise names where it comes from. */
-function levelBelow(path: string, type?: unknown, area?: unknown): { level: Level; folder?: string; from: LevelOf['from'] } {
-  const { level, folder, from } = levelOf(privacyStore(), path, undefined, type, area);
-  return { level, ...(folder ? { folder } : {}), from };
-}
-
-// ── The picker ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-interface PickerAsk {
-  anchor: HTMLElement;
+interface Question {
   title: string;
-  sub: string;
-  /** The level chosen now (its own), else null. */
-  own: Level | null;
-  /** What it is without its own. */
-  below: { level: Level; folder?: string };
+  /** What it is now, and what it would be with no level of its own. */
+  now: Level;
+  own: boolean;
+  without: string;
   pick(level: Level | null): void;
-  /** Words for "no level of its own" ("As its folder says (Health)"). */
-  noneWords: string;
 }
 
-function Picker({ ask, onClose }: { ask: PickerAsk; onClose(): void }) {
+function Levels({ of, onClose }: { of: Question; onClose(): void }) {
   usePrivacy();
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState(() => {
-    const r = ask.anchor.getBoundingClientRect();
-    return { x: r.left, y: r.bottom + 6 };
-  });
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const a = ask.anchor.getBoundingClientRect();
-    const x = Math.max(8, Math.min(pos.x, window.innerWidth - r.width - 8));
-    const y = pos.y + r.height > window.innerHeight - 8 ? Math.max(8, a.top - r.height - 6) : pos.y;
-    if (x !== pos.x || y !== pos.y) setPos({ x, y });
-  }, [pos, ask.anchor]);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>('.lp-option.is-on, .lp-option')?.focus();
-    const away = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node) && !ask.anchor.contains(e.target as Node)) onClose();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const all = [...(ref.current?.querySelectorAll<HTMLButtonElement>('.lp-option') ?? [])];
-        const at = all.indexOf(document.activeElement as HTMLButtonElement);
-        all[(at + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
-      }
-    };
-    window.addEventListener('mousedown', away, true);
-    window.addEventListener('keydown', key, true);
-    return () => {
-      window.removeEventListener('mousedown', away, true);
-      window.removeEventListener('keydown', key, true);
-    };
-  }, [ask.anchor, onClose]);
-  const shown = ask.own ?? ask.below.level;
-  const choose = (level: Level | null) => {
+  const [level, setLevel] = useState(of.now);
+  const give = (l: Level | null) => {
     onClose();
-    ask.pick(level);
+    of.pick(l);
   };
   return (
-    <div ref={ref} className="lp" role="dialog" aria-label={ask.title} style={{ left: pos.x, top: pos.y }} onMouseDown={(e) => e.stopPropagation()}>
-      <div className="lp-head">
-        <strong>{ask.title}</strong>
-        <span>{ask.sub}</span>
-      </div>
-      <div className="lp-options" role="listbox" aria-label="Levels">
+    <Ask
+      title={of.title}
+      say={<><button type="button" className="d-link" onClick={() => (onClose(), openModal({ kind: 'settings', section: 'privacy' }))}>Change who reads each level</button></>}
+      ok={`Make it ${levelLabel(level)}`}
+      onGo={level !== of.now || !of.own ? () => give(level) : undefined}
+      more={of.own && <Btn kind="quiet" onClick={() => give(null)}>{of.without}</Btn>}
+      onClose={onClose}
+    >
+      <div className="sl-ways" role="radiogroup" aria-label="Levels">
         {LEVELS.map((l) => (
-          <button key={l.id} role="option" aria-selected={shown === l.id} className={`lp-option lv-${l.id}${shown === l.id ? ' is-on' : ''}`} onClick={() => choose(l.id)}>
-            <span className="lp-icon" aria-hidden="true">
-              <Icon name={LEVEL_ICON[l.id]} size={14} />
-            </span>
-            <span className="lp-words">
-              <span className="lp-name">
-                {l.label}
-                {shown === l.id && !ask.own && ask.below.folder ? <em>from {ask.below.folder}</em> : null}
-              </span>
-              <span className="lp-what">{l.words}</span>
-              <span className="lp-who">{readersOf(l.id)}</span>
-            </span>
-            {shown === l.id && <Icon name="check" size={15} className="lp-check" />}
-          </button>
+          <label key={l.id}>
+            <input type="radio" name="level" checked={level === l.id} onChange={() => setLevel(l.id)} />
+            <b>{l.label}</b>
+            <span>{l.words}</span>
+            <small>{readersOf(l.id)}</small>
+          </label>
         ))}
       </div>
-      <div className="lp-foot">
-        {ask.own ? (
-          <button className="lp-link" onClick={() => choose(null)}>
-            <Icon name="folder" size={12} /> {ask.noneWords}
-          </button>
-        ) : (
-          <span />
-        )}
-        <button
-          className="lp-link"
-          onClick={() => {
-            onClose();
-            openModal({ kind: 'settings', section: 'privacy' });
-          }}
-        >
-          <Icon name="settings" size={12} /> Who reads each level
-        </button>
-      </div>
-    </div>
+    </Ask>
   );
 }
 
-let host: { el: HTMLDivElement; root: Root } | null = null;
-function openPicker(ask: PickerAsk): void {
-  if (!host) {
-    const el = document.createElement('div');
-    el.className = 'lp-host';
-    document.body.appendChild(el);
-    host = { el, root: createRoot(el) };
-  }
-  const close = () => host?.root.render(null);
-  host.root.render(<Picker key={Date.now()} ask={ask} onClose={close} />);
+let host: Root | null = null;
+function ask(of: Question): void {
+  host ??= createRoot(document.createElement('div'));
+  host.render(<Levels key={Date.now()} of={of} onClose={() => host?.render(null)} />);
 }
 
-/** The picker for a note's, file's or asset's level (a note open in the editor: set in its words). */
-export function pickLevel(anchor: HTMLElement, path: string, live?: LiveNote): void {
+/** Who may read a note, a file or a picture. One open in the editor has it set in its words. */
+export function pickLevel(_from: HTMLElement, path: string, live?: LiveNote): void {
   if (isPrivatePath(path)) return;
   const now = liveLevel(path, live);
-  const own = now.from === 'note' || now.from === 'file' ? now.level : null;
-  const meta = live ? live.props : getState().byPath.get(path)?.props;
-  const below = own ? levelBelow(path, meta?.type, meta?.area) : { level: now.level, ...(now.folder ? { folder: now.folder } : {}), from: now.from as LevelOf['from'] };
-  const isNote = /\.md$/i.test(path);
-  openPicker({
-    anchor,
-    title: 'Sensitivity',
-    sub: `Who may read this ${isNote ? 'note' : 'file'}`,
+  const own = now.from === 'note' || now.from === 'file';
+  const props = live ? live.props : getState().byPath.get(path)?.props;
+  const below = own ? levelOf(privacyStore(), path, undefined, props?.type, props?.area) : now;
+  ask({
+    title: `Who may read this ${/\.md$/i.test(path) ? 'note' : 'file'}?`,
+    now: now.level,
     own,
-    below,
-    noneWords: below.from === 'type' ? `As its type says (${levelLabel(below.level)})` : below.folder ? `As ${below.folder} says (${levelLabel(below.level)})` : `No level of its own (${levelLabel(below.level)})`,
+    without: below.from === 'type' ? 'As its type says' : below.folder ? `As ${below.folder} says` : 'No level of its own',
     pick: (level) => {
-      if (live) {
-        live.set(level);
-        void window.nv.privacy.noted(path, level);
-      } else void setLevel(path, level);
+      if (!live) return void setLevel(path, level);
+      live.set(level);
+      void window.nv.privacy.noted(path, level);
     },
-  });
-}
-
-/** The picker for a folder's own default level. */
-export function pickFolderLevel(anchor: HTMLElement, folder: string): void {
-  const { own, inherited } = folderHere(folder);
-  openPicker({
-    anchor,
-    title: `${folder.split('/').pop()}: its level`,
-    sub: 'For everything in it without a level of its own',
-    own,
-    below: inherited ?? { level: 'open' },
-    noneWords: inherited ? `As ${inherited.folder} says (${levelLabel(inherited.level)})` : 'No level of its own (Open)',
-    pick: (level) => void setFolderLevel(folder, level),
   });
 }
 
 /** The menu entry for the ⋯ and right-click menus of a note, file or folder: short choices, the full picker a click away. */
 export function levelMenuEntry(path: string, isFolder = false): MenuItem {
-  const settings: MenuItem = { label: 'Who reads each level…', icon: 'settings', run: () => openModal({ kind: 'settings', section: 'privacy' }) };
+  const settings: MenuItem = { label: 'Who reads each level', icon: 'settings', run: () => openModal({ kind: 'settings', section: 'privacy' }) };
   if (isFolder) {
     const { own } = folderHere(path);
     return {
@@ -227,7 +129,7 @@ export function levelMenuEntry(path: string, isFolder = false): MenuItem {
   };
 }
 
-/** The level on a note's page, above its title: shown when it isn't Open (or always); a click changes it. */
+/** The level on a note's page, shown when it isn't Open (or always). Pressed, it asks for another. */
 export function LevelChip({ path, live, always = false }: { path: string; live?: LiveNote; always?: boolean }) {
   usePrivacy();
   useApp((s) => s.revision);
@@ -235,37 +137,9 @@ export function LevelChip({ path, live, always = false }: { path: string; live?:
   if (isPrivatePath(path)) return null;
   const now = liveLevel(path, live);
   if (now.level === 'open' && !always) return null;
-  const info = levelInfo(now.level);
-  const from = now.from === 'folder' && now.folder ? `from ${now.folder}` : now.from === 'type' ? 'from its type' : '';
-  const title = `${info.words} ${readersOf(now.level)}.`;
-  const body = (
-    <>
-      <Icon name={LEVEL_ICON[now.level]} size={13} />
-      <span>{info.label}</span>
-      {from && <span className="lv-from">{from}</span>}
-    </>
-  );
-  return canEdit ? (
-    <button className={`lv-chip lv-${now.level}`} title={title} onClick={(e) => pickLevel(e.currentTarget, path, live)}>
-      {body}
-    </button>
-  ) : (
-    <span className={`lv-chip lv-${now.level}`} title={title}>
-      {body}
-    </span>
-  );
+  const from = now.from === 'folder' && now.folder ? `, from ${now.folder}` : now.from === 'type' ? ', from its type' : '';
+  return <button type="button" className="d-pick" disabled={!canEdit} title={`${levelInfo(now.level).words} ${readersOf(now.level)}.`} onClick={(e) => pickLevel(e.currentTarget, path, live)}>{levelLabel(now.level)}{from}</button>;
 }
 
-/** Whether a note open in the editor shows as Open with no level of its own (its page then offers "Set sensitivity"). */
+/** Whether a note open in the editor is Open with no level of its own (its page then offers one). */
 export const plainlyOpen = (path: string, live: LiveNote) => liveLevel(path, live).level === 'open';
-
-/** A small level mark for lists (the asset store, the scanner, the audit trail). */
-export function LevelMark({ level, quiet = false }: { level: Level; quiet?: boolean }) {
-  if (quiet && level === 'open') return null;
-  return (
-    <span className={`lv-mark lv-${level}`} title={levelInfo(level).words}>
-      <Icon name={LEVEL_ICON[level]} size={11} />
-      {levelInfo(level).short}
-    </span>
-  );
-}

@@ -1,7 +1,7 @@
 // A project's hub (23 Oct 2026, the redesign's workstream 1): what a project opens to. Pure (no window, no files):
 // everything is worked out from the project file as written (src/shared/project-file.ts: its next steps, key dates,
 // people, risks, decisions, updates and documents; a layout's sections such as Workstreams, Run sheet and Suppliers and
-// contacts: docs/LAYOUTS.md), the files and notes the main side lists for it, and its earlier versions (what changed).
+// contacts: docs/PROJECTS.md), the files and notes the main side lists for it, and its earlier versions (what changed).
 // Every item carries where it lives in the file (an ItemRef), so a click goes exactly there.
 //   hubModel        needs attention, my actions, waiting on others (with "since"), next milestones, people, decisions
 //  filesByPurpose  latest files grouped by what they are for (quotes, reports, plans, meetings, contracts, data…)
@@ -16,7 +16,7 @@ import type { Project, ProjectDate, ProjectEdit } from './project-file';
 import { splitRiskTail } from './project-file';
 import { cleanFileName } from './paths';
 import { addRunSheetItem, column, itemParts, readTable, removeRunSheetItem, runSheet, sectionText, setRunSheetItem, toggleRunSheetItem, withItemParts, type RunPhase } from './layouts';
-import { isoDay, readDay, shortDay, ymd, dayFrom } from './timeline';
+import { isoDay, readDay, shortDay, ymd } from './timeline';
 import { plural } from './words';
 
 // ── Where an item lives (what a click opens) ─────────────────────────────────────────────────────────────────────────
@@ -250,12 +250,6 @@ function action(id: string, ref: ItemRef, raw: { what: string; who?: string; whe
 export const STAGE_HEADING = 'Stage checklist';
 const NOT_ACTIONS = /^(stage checklist|merged from|notes?$|my notes)/i;
 
-/** The project's first open task of the person's own (p12-close-and-noise C, 4 Nov 2026: the Desk Hub's live next
- *  step): mine or unassigned, in the project's order, '' when it has none. */
-export function firstOwnOpen(p: Project, me: string, today: number): string {
-  return projectActions(p, me, today).find((a) => !a.done && (a.mine || a.unassigned))?.what ?? '';
-}
-
 /** Every action in a project: its next steps, then the tick boxes of its own sections (a run sheet's phases). */
 export function projectActions(p: Project, me: string, today: number): HubAction[] {
   const out: HubAction[] = p.next.map((n, index) => action(`next:${index}`, { kind: 'next', index }, n, me, today));
@@ -327,36 +321,6 @@ export interface HubMilestone {
 }
 
 const MILESTONE_LATE = /\b(late|missed|overdue|slipp\w*|lapsed)\b/i;
-
-export interface ProjectCountdown {
-  /** Whole days from today to the day counted to (always at least 1: today itself is never counted to). */
-  days: number;
-  day: number;
-  /** What is counted to, in the Overview's words. */
-  label: string;
-  target: 'due' | 'go-live' | 'milestone';
-  /** The milestone counted to, when the target is one. */
-  milestone?: HubMilestone;
-}
-
-/**
- * The day the Overview counts to (29 Oct 2026 for one that is today, or a weekly meeting): the project's due date
- * when it has one in the future, else its go-live day when that is in the future, else the next milestone after
- * today. A milestone today (a recurring meeting, say) never gives "0 days".
- */
-export function projectCountdown(p: Project, today: number, props: Record<string, unknown> = {}): ProjectCountdown | null {
-  const due = readDay(p.due, today);
-  if (due !== null && due > today) return { days: due - today, day: due, label: 'to the due date', target: 'due' };
-  const live = readDay(String(props.go_live ?? ''), today);
-  if (live !== null && live > today) {
-    const kind = String(props.site_kind ?? 'go-live').replace(/^pop-up$/i, 'opening').replace(/^event$/i, 'the event');
-    return { days: live - today, day: live, label: `to ${kind}`, target: 'go-live' };
-  }
-  const next = projectMilestones(p, today)
-    .filter((m) => !m.done && m.day !== undefined && m.day > today)
-    .sort((a, b) => a.day! - b.day!)[0];
-  return next ? { days: next.day! - today, day: next.day!, label: 'to the next milestone', target: 'milestone', milestone: next } : null;
-}
 
 export function projectMilestones(p: Project, today: number): HubMilestone[] {
   return p.dates.map((d: ProjectDate, index) => {
@@ -775,27 +739,6 @@ export function hubModel({ project: p, props = {}, today, me: meIn, connected = 
 
 // ── Files by purpose ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type Purpose = 'quotes' | 'reports' | 'plans' | 'meetings' | 'contracts' | 'data' | 'reference' | 'other';
-export const PURPOSE_WORDS: Record<Purpose, string> = {
-  quotes: 'Quotes and pricing',
-  reports: 'Reports and status',
-  plans: 'Plans and designs',
-  meetings: 'Meetings',
-  contracts: 'Contracts and approvals',
-  data: 'Lists and data',
-  reference: 'Reference',
-  other: 'Other files',
-};
-const PURPOSES: [Purpose, RegExp][] = [
-  ['quotes', /\b(quotes?|quotations?|pricing|price|prices|invoices?|po|purchase order|costs?|budget|estimate|proposal|tender|rfq|rfp)\b/i],
-  ['meetings', /\b(meetings?|minutes|agenda|raci|workshop|call|catch-?up|stand-?up)\b/i],
-  ['contracts', /\b(contracts?|sow|agreement|terms|signed|approval|approved|nda|msa|licen[cs]e|lease)\b/i],
-  ['reports', /\b(reports?|status|progress|update|summary|reconciliation|review|findings|audit|record|catch-?up)\b/i],
-  ['plans', /\b(plans?|design|designs|layout|drawings?|blueprint|bom|playbook|spec|specification|schedule|run ?sheet|diagram|floor ?plan|roadmap|markup)\b/i],
-  ['data', /\b(list|export|cross-?check|inventory|register|tracker|devices?|data|check)\b/i],
-  ['reference', /\b(guide|manual|reference|training|policy|standard|handbook|how ?to)\b/i],
-];
-
 export interface HubFileIn {
   /** Where it is: a file in the project's folder (relative), a vault path, or a link as written. */
   path: string;
@@ -807,11 +750,6 @@ export interface HubFileIn {
   pinned?: boolean;
   note?: boolean;
   link?: string;
-}
-export interface HubFile extends HubFileIn {
-  purpose: Purpose;
-  /** The day it's from: a date in its name or words, else when it changed. */
-  day?: number;
 }
 
 /** Whether two file spellings are the same file: the same path, or the same name where either folder is unknown or
@@ -827,38 +765,6 @@ export const sameFile = (a: string, b: string): boolean => {
   const fb = kb.includes('/') ? kb.slice(0, kb.lastIndexOf('/')) : '';
   return !fa || !fb || fa === fb;
 };
-
-/** What a file is for, from its name and what's written about it. */
-export function purposeOf(name: string, what = ''): Purpose {
-  const words = `${name.replace(/[_\-.]+/g, ' ')} ${what}`;
-  for (const [p, re] of PURPOSES) if (re.test(name.replace(/[_\-.]+/g, ' '))) return p;
-  for (const [p, re] of PURPOSES) if (re.test(words)) return p;
-  return /\.(xlsx|xls|csv)$/i.test(name) ? 'data' : 'other';
-}
-
-/** The project's files grouped by purpose, newest first in each, the groups with the newest file first. */
-export function filesByPurpose(files: HubFileIn[], today: number, perGroup = 4): { purpose: Purpose; words: string; files: HubFile[]; more: number }[] {
-  const seen: string[] = [];
-  const out = new Map<Purpose, HubFile[]>();
-  for (const f of files) {
-    const target = f.path || f.name;
-    if (!target || seen.some((s) => sameFile(s, target))) continue;
-    seen.push(target);
-    const named = dayIn(f.name.replace(/_/g, ' ').replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3'), today)?.day ?? dayIn(f.what ?? '', today)?.day;
-    const fromModified = f.modified ? dayFrom(new Date(f.modified).getFullYear(), new Date(f.modified).getMonth(), new Date(f.modified).getDate()) : undefined;
-    const day = named !== undefined && named <= today + 1 ? named : fromModified;
-    const purpose = purposeOf(f.name, f.what);
-    const list = out.get(purpose) ?? [];
-    list.push({ ...f, purpose, ...(day !== undefined ? { day } : {}) });
-    out.set(purpose, list);
-  }
-  return [...out.entries()]
-    .map(([purpose, list]) => {
-      const sorted = list.sort((a, b) => (b.day ?? -Infinity) - (a.day ?? -Infinity) || Number(!!b.pinned) - Number(!!a.pinned));
-      return { purpose, words: PURPOSE_WORDS[purpose], files: sorted.slice(0, perGroup), more: Math.max(0, sorted.length - perGroup) };
-    })
-    .sort((a, b) => Number(a.purpose === 'other') - Number(b.purpose === 'other') || (b.files[0]?.day ?? -Infinity) - (a.files[0]?.day ?? -Infinity));
-}
 
 // ── What changed between two versions ────────────────────────────────────────────────────────────────────────────────
 
@@ -972,13 +878,6 @@ export function stageOf(props: Record<string, unknown>, p: Pick<Project, 'status
   if (/\b(planning|planned|scoping|proposed)\b/.test(status)) return 'planning';
   if (/\b(closing|wrapping)\b/.test(status)) return 'closing';
   return 'active';
-}
-
-/** The status a stage brings with it (the page's Status pill follows the stepper), or undefined to leave it. */
-export function statusForStage(stage: Stage, status?: string): string | undefined {
-  if (stage === 'idea' || stage === 'planning' || stage === 'done') return stage;
-  // Active and Closing are both "active", unless the person has it on hold.
-  return /on hold/i.test(status ?? '') ? undefined : 'active';
 }
 
 export interface ChecklistItem {

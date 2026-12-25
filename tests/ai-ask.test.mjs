@@ -1,8 +1,5 @@
-// node --test tests/ai-ask.test.mjs — one question for a JSON answer (src/main/ai.ts askJson; 5 Nov
-// 2026, the minutes ran 240 s at the model's default depth: the ask named no effort, so the model
-// thought hard over a 1.8 KB transcript while a one-line chat answered in seconds). The ask runs low
-// unless its job needs more (resolved against what the model offers), and a caller stopping it aborts
-// the wait. Made-up models and replies only.
+// node --test tests/ai-ask.test.mjs — one question for an answer in a shape (src/main/ai.ts askJson): it thinks quickly, so
+// a meeting's minutes don't take minutes, and a caller stopping it stops the wait. Made-up models and replies only.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,30 +33,13 @@ function asked(levels, reply = { text: '{"summary":"Done."}', stopReason: 'stop'
   return { ai: new A.AiService(settings, {}, providers), sent };
 }
 
-test('a JSON ask runs low: the reply parsed, the effort sent with it', async () => {
+test('a question with an answer in a shape is asked to think quickly, and its reply is read', async () => {
   const { ai, sent } = asked(['low', 'medium', 'high', 'xhigh']);
   const r = await ai.askJson('Reply with JSON only.', 'Meeting: Cart retry', 5000, 4000);
   assert.deepEqual(r, { reply: { summary: 'Done.' } });
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].opts.effort, 'low', 'low rides with the ask');
+  assert.equal(sent[0].opts.think, 'quick', 'filling in a shape needs no more: which level that is, the model layer knows');
   assert.equal(sent[0].opts.maxTokens, 4000);
-});
-
-test('low only when the model offers it: minimal, else the model’s default', async () => {
-  const { ai, sent } = asked(['minimal', 'medium']);
-  await ai.askJson('s', 'u');
-  assert.equal(sent[0].opts.effort, 'minimal', 'minimal when there is no low');
-  const plain = asked([]);
-  await plain.ai.askJson('s', 'u');
-  assert.equal(plain.sent[0].opts.effort, undefined, 'no levels offered: the model’s default stands');
-});
-
-test('a job that needs more names it', async () => {
-  const { ai, sent } = asked(['low', 'medium', 'high', 'xhigh']);
-  await ai.askJson('s', 'u', 5000, 4000, { effort: 'high' });
-  assert.equal(sent[0].opts.effort, 'high');
-  await ai.askJson('s', 'u', 5000, 4000, { effort: 'turbo' });
-  assert.equal(sent[1].opts.effort, 'low', 'an unknown effort falls back to low, never sent on');
 });
 
 test('stopping the caller aborts the wait; a timeout still ends it', async () => {

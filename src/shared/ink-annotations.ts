@@ -229,17 +229,6 @@ export function strokeToSvgPath(stroke: InkStroke, width = 1000, height = 1000):
   return parts.join(' ');
 }
 
-/** Effective rendered stroke width in CSS pixels for a page of `pageWidth` pixels. */
-export function renderedStrokeWidth(stroke: InkStroke, pageWidth: number): number {
-  const base = (clamp(stroke.width, 1, 48) / 1000) * Math.max(1, pageWidth);
-  if (stroke.tool === 'highlighter' || !stroke.points.length) return Math.max(1.5, round2(base));
-  let totalP = 0;
-  for (const pt of stroke.points) totalP += clamp(pt[2], 0.05, 1);
-  const avgP = totalP / stroke.points.length;
-  // Stylus pressure modulates width smoothly around nominal thickness (0.65x..1.45x).
-  return Math.max(1, round2(base * (0.65 + avgP * 0.8)));
-}
-
 function smoothstep(t: number): number {
   const c = clamp(t, 0, 1);
   return c * c * (3 - 2 * c);

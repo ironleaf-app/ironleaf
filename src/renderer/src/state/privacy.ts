@@ -116,6 +116,13 @@ export function privacyStateChanged(state: PrivacyState): void {
   void refreshPrivacy();
 }
 
+/** With a privacy file nothing can be read from and no copy of it on this PC: one that marks nothing, after a yes. */
+export async function startPrivacyAgain(): Promise<void> {
+  const { confirm } = await import('../components/Dialogs');
+  const yes = await confirm('Start again with nothing marked?', { message: 'Every note will be open to AI until you mark them again. The damaged file is kept.', ok: 'Start again', danger: true });
+  if (yes) privacyStateChanged(await window.nv.privacy.putRight('nothing-marked'));
+}
+
 // ── Which section of the Locked place to show (10.0 v2locked: Private notes joined Secrets, Find in notes, Activity) ──
 // Kept here, not in the tab's path (a tab's path names a file, and tabs whose file is gone are emptied).
 export type SecretsPart = 'secrets' | 'scan' | 'activity';

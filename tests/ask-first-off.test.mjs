@@ -68,8 +68,8 @@ test('a stored value nobody chose follows the default (on); a deliberate choice 
 });
 
 test('the Settings toggle records the choice, so it survives a restart', () => {
-  const src = readFileSync(path.join(root, 'src/renderer/src/components/AiSettings.tsx'), 'utf8');
-  assert.match(src, /onChange=\{\(askBeforeChanges\) => set\(\{ askBeforeChanges, askBeforeChangesChosen: true \}\)\}/);
+  const src = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/settings/Assistant.tsx'), 'utf8');
+  assert.match(src, /onChange=\{\(on\) => set\(\{ askBeforeChanges: on, askBeforeChangesChosen: true \}\)\}/);
 });
 
 // ── Items 2 and 3: a temp vault of real files ────────────────────────────────────────────────────────────────────
@@ -271,7 +271,4 @@ test('the Settings search says what the row does in either state, never only wai
   assert.ok(entry, 'the row stays findable');
   assert.match(entry.hint, /straight away/, 'says what off does');
   assert.match(entry.hint, /wait/, 'says what on does');
-  // The whole hint shows: search hits wrap instead of ending in … (styles/feel.css, scoped to the hint).
-  const css = readFileSync(path.join(root, 'src/renderer/src/styles/feel.css'), 'utf8');
-  assert.match(css, /\.set-hit-hint \{\s*white-space: normal;/);
 });

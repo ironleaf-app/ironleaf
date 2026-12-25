@@ -224,12 +224,3 @@ test('the Studio’s notes: a briefing, a data table and an audio script, each c
   assert.equal(N.studioFileName('flashcards', '2026-10-21'), 'Flashcards 21 Oct 2026.md');
 });
 
-test('Find sources: the brief asks for sections with links and quotes, and the reply is kept as a note of the notebook', () => {
-  const brief = N.findSourcesBrief('flour price trends in Australia', 'Supply');
-  assert.match(brief, /flour price trends in Australia/);
-  assert.match(brief, /Don't make any files/);
-  const note = N.foundSourcesNote('## ABS wheat prices\nhttps://example.org/wheat\n\nPrices rose.\n\n> Wheat rose 4%.', { folder: 'Supply', topic: 'flour prices', iso: '2026-10-21' });
-  assert.match(note, /^---\nnotebook-kind: found\n/);
-  assert.match(note, /# Found sources: flour prices/);
-  assert.match(note, /## ABS wheat prices/);
-});

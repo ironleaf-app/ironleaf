@@ -34,8 +34,6 @@ export interface EmailWho {
   name: string;
   address: string;
 }
-export const isEmailFileName = (name: string): boolean => /\.(eml|msg)$/i.test(String(name ?? '').trim());
-export const isPdfFileName = (name: string): boolean => /\.pdf$/i.test(String(name ?? '').trim());
 const MAX_FILES = 50;
 const KIND_WORDS: Record<string, string> = { 'application/pdf': 'PDF', 'image/jpeg': 'picture', 'image/png': 'picture', 'image/gif': 'picture', 'image/webp': 'picture', 'text/plain': 'text', 'text/markdown': 'text', 'text/csv': 'CSV', 'text/calendar': 'calendar invite', 'application/zip': 'zip archive' };
 /** What an attachment is, in plain words. */
@@ -52,7 +50,6 @@ export function attachmentKind(type: string, name: string): string {
   if (/\.msg$/i.test(name)) return 'Outlook email';
   return type || 'file';
 }
-export const sizeWords = (n: number): string => (n < 1024 ? `${n} bytes` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 /** An attachment's name made safe to keep (the vault picks a free name when it lands). */
 export function attachmentName(name: string, i: number): string {
   return String(name || `attachment-${i + 1}`).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '_').slice(0, 120) || `attachment-${i + 1}`;

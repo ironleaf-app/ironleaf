@@ -17,7 +17,6 @@ export const AI_ROLES: { id: AiRole; name: string; words: string }[] = [
   { id: 'ironleaf-lite', name: 'Ironleaf AI', words: 'Questions, summaries, writing help and minutes.' },
   { id: 'ironleaf-deep', name: 'Ironleaf AI Deep', words: 'Big rewrites and project plans. Uses more of the allowance.' },
 ];
-export const HEAR_MODEL = 'ironleaf-hear';
 
 /** Live voice audio: what the app sends and what it plays (16-bit little-endian, one channel). */
 export const LIVE_IN_RATE = 16_000;
@@ -206,9 +205,6 @@ export function meterNote(u: AiUsage, now = Date.now()): string {
 /** The slim meter shows from 75% (or whenever the allowance is spent). */
 export const slimMeterShown = (u: AiUsage | null | undefined): boolean => !!u && (usedPercent(u) >= 75 || u.state === 'after-hours' || u.state === 'paused');
 
-/** The tone the bar takes: calm, then amber at 90%, then the after-hours lane. */
-export const meterTone = (u: AiUsage): 'ok' | 'due' | 'late' => (usedPercent(u) >= 100 || u.state === 'after-hours' || u.state === 'paused' ? 'late' : usedPercent(u) >= 90 ? 'due' : 'ok');
-
 /** The equivalents table: what one use costs, and about how many are left this month. */
 export function equivalentRows(u: AiUsage): { label: string; each: string; left: string }[] {
   const e = u.equivalents;
@@ -271,7 +267,6 @@ export function warnKey(u: AiUsage): string {
 
 // ── Errors in plain words ─────────────────────────────────────────────────────────────────────────────────────────
 
-export type AiErrorCode = 'ai_not_in_plan' | 'ai_allowance_used' | 'ai_rate_limited' | 'ai_too_large' | 'ai_paused' | 'ai_provider_error' | 'ai_device_unknown';
 /** What one call was for: the words differ (a meeting keeps its recording, voice pauses, questions carry on). */
 export type AiPurpose = 'question' | 'deep' | 'dictation' | 'meeting' | 'voice' | 'read';
 /** What the words offer to do next. */
@@ -329,7 +324,7 @@ export function aiErrorWords(e: AiErrorInfo, o: { purpose?: AiPurpose; usage?: A
     case 'signed_out':
       return { words: 'Sign in to your Ironleaf account to use Ironleaf AI, or use your own key in Settings › AI.', next: 'sign-in' };
     case 'device':
-      return { words: 'This PC isn’t registered with your account yet. Open Settings › Account and press Check now.', next: 'sign-in' };
+      return { words: 'This PC isn’t registered with your account yet. Open Settings › Account and plan, then press Check now.', next: 'sign-in' };
     case 'upload_incomplete':
     case 'upload_not_found':
     case 'upload_finished':

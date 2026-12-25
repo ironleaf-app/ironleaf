@@ -14,6 +14,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { load } from './desk-load.mjs';
+import { blocks, door } from './job-door.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-recorder-'));
@@ -62,7 +64,7 @@ test('the live recorder: start, record, pause, resume, stop; the time recorded l
   const paused = run([[{ type: 'start', id: 'job-00000002', note: 'a.md' }, 0], [{ type: 'started' }, 0], [{ type: 'pause' }, 30_000]]);
   assert.equal(R.recStep(paused, { type: 'start', id: 'job-00000003', note: 'b.md' }, 31_000), paused);
   assert.equal(R.recStep(paused, { type: 'pause' }, 40_000), paused);
-  assert.ok(R.isLive(paused) && R.isBusy(paused) && !R.isBusy(R.IDLE));
+  assert.ok(R.isBusy(paused) && !R.isBusy(R.IDLE));
   // The microphone refused: back to idle, and a new start allowed after.
   const refused = run([[{ type: 'start', id: 'job-00000004', note: 'm.md' }, 0], [{ type: 'fail' }, 10]]);
   assert.equal(refused.phase, 'idle');
@@ -197,8 +199,6 @@ test('the other side starts talking: the piece is cut there (never shorter than 
 });
 
 test('silence is never sent; the rate brought down; the WAV a piece becomes, and the speech kept on disk', () => {
-  assert.ok(R.isQuiet({ samples: new Float32Array(16000) }));
-  assert.ok(!R.isQuiet({ samples: speech(1, 16000, { level: 0.05 }) }));
   const hi = speech(1, 48000);
   const lo = R.downsample(hi, 48000, 16000);
   assert.equal(lo.length, 16000);
@@ -323,13 +323,17 @@ function mainSide(deps = {}) {
   const dataDir = deps.dataDir ?? path.join(work, `data-${Math.random().toString(36).slice(2)}`);
   const vault = deps.vault ?? path.join(work, 'vault');
   mkdirSync(vault, { recursive: true });
-  const r = M.registerRecorder({
-    handle: (ch, fn) => (handlers[ch] = fn),
-    requireCreate: async () => {},
-    askJson: async (system, user, timeout, max) => {
+  // Asked through the one door for jobs (src/main/ai/jobs.ts), with a stand-in for the model behind it.
+  const jobs = door({
+    json: async (system, user, timeout, max) => {
       asked.push({ system, user, timeout, max });
       return deps.reply ?? { reply: { summary: 'They chose the mill.', decisions: [{ text: 'Western Plains supplies flour', at: '0:12' }], actions: [{ what: 'send the quote', who: 'Sam', due: '2026-10-24', time: '' }], people: ['Sam'] } };
     },
+  });
+  const r = M.registerRecorder({
+    handle: (ch, fn) => (handlers[ch] = fn),
+    requireCreate: async () => {},
+    job: async (ask) => (await jobs).job(ask),
     platform: deps.platform ?? 'linux',
     dataDir,
     saveFile: async (name, file, forNote) => {
@@ -387,13 +391,6 @@ test('the main side: each piece written down by the host app (stubbed), refusals
   assert.equal(got.length, 4);
   // A piece heard as one segment at its start says no more than its words.
   assert.deepEqual(M.cleanTranscribed({ text: 'Hello.', segments: [{ start: 0, end: 20, text: 'Hello.' }] }), { text: 'Hello.' });
-});
-
-test('r2: the note’s own names go to the service as hints (breakout, not blackout; the product’s own name)', () => {
-  assert.deepEqual(R.transcribeHints({ title: 'Blackout planning', people: ['Sam Okafor'], project: 'Grid ADM' }), ['Sam Okafor', 'Grid ADM', 'Blackout', 'planning']);
-  assert.deepEqual(R.transcribeHints({ title: 'a catch-up', people: [], project: '' }), ['catch-up'], 'filler words left out');
-  assert.deepEqual(R.transcribeHints({ title: 'SAM OKAFOR sync', people: ['Sam Okafor'], project: '' }), ['Sam Okafor', 'sync'], 'each name once, however it is cased');
-  assert.equal(R.transcribeHints({ title: 'Planning', people: Array(60).fill(0).map((_, i) => `Person ${i}`), project: '' }).length, 40, 'capped for the prompt');
 });
 
 test('r2: the main side hands the hints to the host app’s hearing', async () => {
@@ -529,7 +526,7 @@ test('the notes asked on the chat’s model with the transcript and people, deci
   assert.deepEqual(out.notes.decisionTimes, [12]);
   assert.deepEqual(out.notes.actions, [{ what: 'Send the quote', who: 'Sam', due: '2026-10-24' }]);
   assert.match(asked[0].system, /"You" is the person keeping these notes \(named below when known\), "Others" the other people on the call/);
-  assert.match(asked[0].user, /<transcript>\n\[0:00\] You: Sam will send the quote by the 24th.\n<\/transcript>/);
+  assert.deepEqual(blocks(asked[0].user).map((b) => [b.from, b.words]), [['The transcript', '[0:00] You: Sam will send the quote by the 24th.']], 'in the fence every job uses');
   assert.match((await handlers['recorder:notes']('Private notes/Diary.md', { transcript: 'x' })).error, /Private notes/);
   assert.match((await handlers['recorder:notes']('m.md', { transcript: '  ' })).error, /Nothing was written down/);
   const failing = mainSide({ reply: { reply: null, error: 'The model is offline.' } });
@@ -581,13 +578,13 @@ test('permissions: the PC’s sound is asked as "media" with no device types —
   assert.deepEqual(await tests.share(frame), { video: frame, audio: 'loopback' }, 'a development build’s tests on Linux');
 });
 
-test('a PC sound that stays silent is said on its meter, never as a warning (Windows records only the default speakers)', () => {
+test('a PC sound that stays silent is said on a call, never as a warning (Windows records only the default speakers)', () => {
   assert.equal(R.PC_SILENT_SECONDS, 30);
-  const state = readFileSync(path.join(root, 'src/renderer/src/state/recorder.ts'), 'utf8'), view = readFileSync(path.join(root, 'src/renderer/src/views/MeetingRecorder.tsx'), 'utf8');
+  const state = readFileSync(path.join(root, 'src/renderer/src/state/recorder.ts'), 'utf8'), view = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/meeting/Live.tsx'), 'utf8');
   assert.match(state, /if \(pc\) s\.pcQuiet = pcR < MIC_DEAD \? s\.pcQuiet \+ seconds : 0;/, 'counted while the PC is silent, back to nought when it plays');
   assert.match(state, /pcSilent: !!s\.pc && s\.pcQuiet >= PC_SILENT_SECONDS/, 'the meters read it');
-  assert.match(view, /\$\{label\} · silent/, 'the meter says it');
-  assert.match(view, /make it Windows’ default speaker/, 'and how to sort it');
+  assert.match(view, /call && .*levelsNow\(\)\.pcSilent/, 'said only where there is a call to hear');
+  assert.match(view, /the speaker Windows is using/, 'and how to sort it');
   assert.doesNotMatch(state, /warning: 'pc-silent'/, 'never a warning: a meeting in a room has no PC sound');
 });
 
@@ -617,10 +614,11 @@ test('a long transcript is asked in chunks that fit, whole lines, none lost, non
   assert.deepEqual(R.chunkTranscript(''), [''], 'nothing stays nothing');
 });
 
-test('the ask’s time comes from the transcript’s length: a 25-minute meeting finishes', () => {
-  const short = M.transcriptAskTimeoutMs('[0:00] You: Morning all.');
-  const day = M.transcriptAskTimeoutMs('x'.repeat(30_000));
-  const long = M.transcriptAskTimeoutMs('x'.repeat(600_000));
+test('the ask’s time comes from the transcript’s length: a 25-minute meeting finishes', async () => {
+  const N = await load('src/main/meeting-notes-job.ts');
+  const short = N.transcriptAskTimeoutMs('[0:00] You: Morning all.');
+  const day = N.transcriptAskTimeoutMs('x'.repeat(30_000));
+  const long = N.transcriptAskTimeoutMs('x'.repeat(600_000));
   assert.equal(short, 122_000, 'a short meeting: two minutes and a breath');
   assert.equal(day, 180_000, 'a 25-minute meeting has time to finish');
   assert.equal(long, 540_000, 'never past nine minutes: under the route’s ten');
@@ -629,14 +627,17 @@ test('the ask’s time comes from the transcript’s length: a 25-minute meeting
 test('the minutes asked in chunks when the transcript is long, and stopped when asked', async () => {
   const asks = [];
   const h = {};
-  M.registerRecorder({
-    handle: (ch, fn) => (h[ch] = fn),
-    requireCreate: async () => {},
-    askJson: async (system, user, timeout, max) => {
+  const { job } = await door({
+    json: async (system, user, timeout, max) => {
       asks.push({ user, timeout, max });
       const n = asks.length;
       return { reply: { present: [], absent: [], named: [], summary: `Part ${n} heard.`, figures: [], decisions: n === 1 ? [{ text: 'Ship the retry first', at: '1:00' }] : [{ text: 'Ship the retry first', at: '1:00' }, { text: 'Review receipts in April', at: '61:00' }], actions: [], open: [], topics: [] } };
     },
+  });
+  M.registerRecorder({
+    handle: (ch, fn) => (h[ch] = fn),
+    requireCreate: async () => {},
+    job,
     platform: 'linux',
     dataDir: path.join(work, `data-chunks-${Math.random().toString(36).slice(2)}`),
     saveFile: async () => { throw new Error('not used'); },
@@ -650,10 +651,11 @@ test('the minutes asked in chunks when the transcript is long, and stopped when 
   assert.equal(out.minutes.summary, asks.map((_, i) => `Part ${i + 1} heard.`).join(' '));
   // Stopped: the wait aborts and says so.
   const h2 = {};
+  const slow = await door({ json: (system, user, timeout, max, opts) => new Promise((resolve) => opts?.signal?.addEventListener('abort', () => resolve({ reply: null, error: 'Stopped.' }))) });
   M.registerRecorder({
     handle: (ch, fn) => (h2[ch] = fn),
     requireCreate: async () => {},
-    askJson: (system, user, timeout, max, opts) => new Promise((resolve) => opts?.signal?.addEventListener('abort', () => resolve({ reply: null, error: 'Stopped.' }))),
+    job: slow.job,
     platform: 'linux',
     dataDir: path.join(work, `data-stop-${Math.random().toString(36).slice(2)}`),
     saveFile: async () => { throw new Error('not used'); },
@@ -663,6 +665,24 @@ test('the minutes asked in chunks when the transcript is long, and stopped when 
   await h2['recorder:cancel']('req-1');
   assert.deepEqual(await p, { minutes: null, error: 'Stopped.' }, 'a stopped ask says it was stopped');
   assert.equal(await h2['recorder:cancel']('req-unknown'), undefined, 'stopping nothing is nothing');
+});
+
+test('a model that holds little is given a meeting in parts it has room for, and nothing is lost', async () => {
+  const lines = Array.from({ length: 500 }, (_, i) => `[${i}:00] You: line number ${i} of a long meeting about the cart retry.`);
+  for (const [channel, reply] of [
+    ['recorder:minutes', { present: [], absent: [], named: [], summary: 'Heard.', figures: [], decisions: [], actions: [], open: [], topics: [] }],
+    ['recorder:notes', { summary: 'Heard.', decisions: [], actions: [], people: [] }],
+  ]) {
+    const h = {};
+    const { job, room, sent } = await door({ to: 'here', holds: { tokens: 8_192, known: true }, json: async () => ({ reply }) });
+    M.registerRecorder({ handle: (ch, fn) => (h[ch] = fn), requireCreate: async () => {}, job, room, platform: 'linux', dataDir: path.join(work, `data-small-${Math.random().toString(36).slice(2)}`), saveFile: async () => { throw new Error('not used'); } });
+    const out = await h[channel]('Meetings/Long.md', { title: 'Long', date: '2026-11-05', transcript: lines.join('\n'), people: [] });
+    assert.equal(out.error, undefined);
+    assert.ok(sent.length > 2, `${channel}: ${sent.length} parts`);
+    assert.ok(sent.every((s) => (s.system.length + s.user.length) / 3.2 < (8_192 * 2) / 3), `${channel}: each part leaves room for its answer`);
+    const all = sent.map((s) => s.user).join('\n');
+    assert.ok(lines.every((l) => all.includes(l)), `${channel}: every line went`);
+  }
 });
 
 test('a call on a headset that is not the default is told apart from what the recorder hears (6 Nov 2026, the lost far side)', () => {

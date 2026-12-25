@@ -1,14 +1,14 @@
 {
   "css": {
-    "colourLiterals": 511,
-    "rawSpacing": 2742,
-    "rawShadows": 204,
-    "important": 144,
-    "clickableWithoutRole": 36
+    "colourLiterals": 13,
+    "rawSpacing": 475,
+    "rawShadows": 68,
+    "important": 2,
+    "clickableWithoutRole": 14
   },
   "legacy": {
-    "autofill-sign-in-form": 1,
+    "autofill-sign-in-form": 0,
     "ime-safe-enter-submit": 0,
-    "js": 57
+    "js": 7
   }
 }

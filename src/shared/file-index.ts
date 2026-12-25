@@ -72,7 +72,7 @@ export interface FileIndexProject {
   path: string;
   name: string;
   folder: string;
-  /** Searched (the person can switch a project off in Settings › Search). */
+  /** Searched (the person can switch a project off in Settings › Notes and files). */
   on: boolean;
   /** The folder is on this PC. */
   exists: boolean;
@@ -84,7 +84,7 @@ export interface FileIndexProject {
 }
 
 export interface FileIndexStatus {
-  /** Settings › Search › Search inside project files. */
+  /** Settings › Notes and files › Search inside project files. */
   on: boolean;
   /** Reading files now. */
   busy: boolean;
@@ -103,7 +103,7 @@ app only. */
   bridge: boolean;
 }
 
-/** The limits the index keeps to (Settings › Search says them in words). */
+/** The limits the index keeps to (Settings › Notes and files says them in words). */
 export const FILE_INDEX_LIMITS = {
   /** Documents (Word, Excel, PowerPoint, PDF) bigger than this are found by name only. */
   docBytes: 60 * 1024 * 1024,

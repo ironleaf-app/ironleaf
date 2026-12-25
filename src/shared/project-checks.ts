@@ -10,7 +10,7 @@ import { DECISION_HEADING, asNextStep, findActions, sameWhat } from './meetings'
 import type { Project } from './project-file';
 import type { ItemRef } from './project-hub';
 import { findAllTasks } from './tasks';
-import { dayWords, finishedDate, readDay } from './today';
+import { finishedDate, readDay } from './today';
 
 /** A decision this far past is stale: worth a fresh look. */
 export const STALE_DECISION_DAYS = 90;
@@ -213,35 +213,4 @@ export function capProposals(proposals: readonly CatchProposal[], limit: number 
   return { shown: proposals.slice(0, Math.max(0, limit)), more: Math.max(0, proposals.length - Math.max(0, limit)) };
 }
 
-/** An ISO day as day words ("Mon 2 Nov"), through the day reading both doors share. Anything already worded
- *  passes through; an ISO day that cannot be read is left out rather than shown raw (10.0 second round N2). */
-function sinceWords(updated: string | undefined, today: Date): string {
-  if (!updated) return '';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(updated.trim())) return ` since ${updated}`;
-  const r = readDay(updated, today);
-  if (!r) return '';
-  return ` since ${new Date(r.year, r.month, r.day).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '')}`;
-}
 
-/** The banner in plain words: "3 waiting from your notes. 2 need a look." Costs are never dollars here. */
-export function catchupWords(s: { proposals: number; checks: number; updated?: string }, today: Date = new Date()): string {
-  const bits: string[] = [];
-  if (s.proposals) bits.push(`${s.proposals} waiting from your notes${sinceWords(s.updated, today)}`);
-  if (s.checks) bits.push(`${s.checks} need${s.checks === 1 ? 's' : ''} a look`);
-  if (!bits.length) return 'Caught up. Nothing in your notes waits on this project.';
-  return `${bits.join('. ')}.`;
-}
-
-/** "and 4 more" past the cap (a cut that is counted, never silent). */
-export function moreWords(shown: number, total: number): string {
-  return total > shown ? `and ${total - shown} more` : '';
-}
-
-/** Today's one folded row for the projects waiting (8 Nov 2026, calm list): "12 projects have notes
- *  waiting", opening the list. None is no row (the caller renders nothing). */
-export function projectsWaitingWords(count: number): string {
-  return count === 1 ? '1 project has notes waiting' : `${count} projects have notes waiting`;
-}
-
-/** A key date's day in words ("3 days overdue", "Today"): the slipped line's own. Exported for the page. */
-export const slippedDayWords = (offset: number, today: Date): string => dayWords(offset, today);

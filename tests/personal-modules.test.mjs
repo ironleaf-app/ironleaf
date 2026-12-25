@@ -220,7 +220,7 @@ test('home: rooms, utilities, network notes, appliances with warranties, jobs th
   assert.equal(gutters.nextDue, '2026-10-10', 'six months after it was last done');
   assert.equal(gutters.worked, true);
   assert.equal(gutters.state, 'Overdue');
-  assert.equal(H.jobWords(gutters, m.today), 'Overdue by 14 days');
+  assert.equal(H.jobWords(gutters, m.today), '14 days late');
   assert.deepEqual(m.due.map((j) => j.name), ['Clean the gutters']);
   assert.equal(m.jobs.find((j) => j.name === 'Test the smoke alarms').state, 'Later');
   const done = H.doneChange(gutters, { date: '2026-10-24', by: 'Sam', cost: 0 });
@@ -232,7 +232,7 @@ test('home: rooms, utilities, network notes, appliances with warranties, jobs th
   assert.match(info, /- Electricity: Brightpower; Flat rate; account 1234 5678; phone 13 00 00/);
   assert.doesNotMatch(info, /hunter22/, 'a password written in a note is never given to an assistant');
   assert.match(info, /Wi-Fi: HomeNet-5G, \[left out: it reads like a password; keep it in Secrets\]/);
-  assert.match(H.answerHouseTool({ model: m, on: true }, 'home_maintenance_due', {}), /Clean the gutters: Overdue by 14 days; last done Fri 10 Apr; half-yearly; Sam does it/);
+  assert.match(H.answerHouseTool({ model: m, on: true }, 'home_maintenance_due', {}), /Clean the gutters: 14 days late; last done Fri 10 Apr; half-yearly; Sam does it/);
   assert.match(H.answerHouseTool({ model: m, on: true }, 'home_appliance_find', { query: 'dishwasher' }), /Brightline DW-5; serial DW5-0001; bought Wed 20 Nov 2024 from Appliance Barn for \$899; warranty ends in 27 days/);
   assert.throws(() => H.planJobAdd({ what: 'Clean the gutters', every: 'Yearly' }, m), /already a job/);
   assert.throws(() => H.planApplianceAdd({ kind: 'Fridge', serial: 'dw5-0001' }, m), /already in House/);
@@ -319,16 +319,6 @@ test('travel: a trip day by day, its forecast against its budget, the months ahe
     T.travelRecords(m).reduce((a, r) => ({ ...a, [r.kind]: (a[r.kind] ?? 0) + 1 }), {}),
     { trip: 2, booking: 3, expense: 1 },
   );
-});
-
-test('travel: a trip’s days short for titles and lists, never clipped mid-word', () => {
-  const T = S.travel;
-  assert.equal(T.tripRangeShort({ starts: '2027-01-10', ends: '2027-01-17' }), '10–17 Jan');
-  assert.equal(T.tripRangeShort({ starts: '2027-01-10', ends: '2027-01-10' }), '10 Jan');
-  assert.equal(T.tripRangeShort({ starts: '2026-12-28', ends: '2027-01-04' }), '28 Dec – 4 Jan');
-  assert.equal(T.tripRangeShort({ starts: null, ends: null }), '');
-  assert.equal(T.tripRangeWords({ starts: '2027-01-10', ends: '2027-01-17' }), '10 to 17 Jan');
-  assert.equal(T.tripRangeWords({ starts: '2027-01-10', ends: null }), '10 Jan');
 });
 
 // ── The catalogue ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -500,7 +490,7 @@ test('main side: through a gate, notices said once, Inbox filing, and switched o
   assert.equal(await w.check(), 7);
   assert.deepEqual(posted.map((p) => p.title).sort(), [
     'Analyst at Brightwater: Send the work sample',
-    'Clean the gutters is overdue',
+    'Clean the gutters is late',
     'Dishwasher’s warranty ends in 27 days',
     'Family wagon: rego due in 12 days (Thu 5 Nov)',
     'Family wagon: service due in 100 km',
@@ -517,10 +507,12 @@ test('main side: through a gate, notices said once, Inbox filing, and switched o
     decide: (who, rel, name) => L.decide(store, who, rel, sens.level(rel), name),
     useGrant: () => false,
     allows: (who, level) => L.allows(store, who, level),
+    refusal: (who, level, name) => (L.allows(store, who, level) ? null : L.refusal(level, name)),
+    keptHere: () => null,
     audit: () => {},
   };
-  const bot = M.makeGate(sens, 'neuralbot', 'Chat bot');
-  const spark = M.makeGate(sens, 'neuralspark', 'the host app');
+  const bot = M.makeGate(sens, 'neuralbot', 'Chat bot', 'outside app');
+  const spark = M.makeGate(sens, 'neuralspark', 'the host app', 'outside app');
   assert.match((await w.callTool('vehicle_list', {}, bot)).text, /No vehicles yet\.\n1 vehicle note is at a level Chat bot isn’t allowed/);
   assert.match((await w.callTool('vehicle_fuel_add', { litres: 30, cost: 60 }, bot)).text, /Chat bot/);
   assert.match((await w.callTool('travel_trip_get', {}, spark)).text, /Harbour City Nov 2026, Harbour City: Wed 28 Oct – Fri 30 Oct \(2 nights\)/);
@@ -614,9 +606,11 @@ test('9.5 batch 14: a job done, a service, a stage move and a calendar import ea
       decide: (who, rel, name) => L.decide(store, who, rel, sens.level(rel), name),
       useGrant: () => false,
       allows: (who, level) => L.allows(store, who, level),
+      refusal: (who, level, name) => (L.allows(store, who, level) ? null : L.refusal(level, name)),
+      keptHere: () => null,
       audit: () => {},
     };
-    const spark = M.makeGate(sens, 'neuralspark', 'the host app');
+    const spark = M.makeGate(sens, 'neuralspark', 'the host app', 'outside app');
     const calls = crash2nd(w);
     const ics = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'DTSTART:20261211T090000', 'DTEND:20261211T100000', 'SUMMARY:QF 900 to Lake Town', 'LOCATION:Terminal 1', 'END:VEVENT', 'BEGIN:VEVENT', 'DTSTART:20261212T150000', 'SUMMARY:Lakeside Hotel check-in', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     assert.match((await w.callTool('travel_import_calendar', { trip: 'Lake weekend', calendar: ics }, spark)).text, /2 bookings/);

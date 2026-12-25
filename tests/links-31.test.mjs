@@ -80,7 +80,7 @@ test('the openers exist where every view reaches them', () => {
   for (const fn of ['openDay', 'openDailyFor', 'openProjectAt', 'openMeeting', 'projectPathByName', 'takeDayAsk', 'whereNow']) assert.match(actions, new RegExp(`export (async )?function ${fn}\\(`), fn);
   assert.match(actions, /export function openAtLine\(path: string, line: number, where: W\.Where = 'current'\)/, 'openAtLine takes where');
   assert.match(actions, /export function openTasks\(where: W\.Where = 'current', ask\?: TasksAsk\)/, 'openTasks takes the wide ask');
-  const peek = read('state/peek.ts');
+  const peek = read('state/openRef.ts');
   assert.match(peek, /export async function openPersonByName\(/);
   assert.match(peek, /ref\.type === 'person' && ref\.name && !ref\.id\) return void openPersonByName/, 'a person by name reaches their page');
   assert.ok(!/has no page yet\.`, \{ label: 'Make one', run: \(\) => void makePersonPage\(rec\)/.test(peek), 'a person the records know never gets "has no page yet"');
@@ -89,17 +89,7 @@ test('the openers exist where every view reaches them', () => {
 });
 
 test('the views use the one rule', () => {
-  const tasks = read('views/TasksView.tsx');
-  assert.match(tasks, /tasksStart\(/, 'Tasks honours the whole ask');
-  assert.match(tasks, /A\.openAtLine\(task\.path, task\.line, where\)/, 'a task row opens at its line');
-  assert.match(read('views/today/DueCard.tsx'), /A\.openAtLine\(entry\.item\.path, entry\.item\.line, A\.whereOf\(e\)\)/, 'a due row honours Ctrl');
-  const today = read('views/TodayView.tsx');
-  assert.match(today, /A\.openTasks\(A\.whereOf\(e\), \{ ownership: 'others' \}\)/, 'waiting counts open on others');
-  assert.match(today, /\{ when: 'late' \}/);
-  assert.match(today, /A\.takeDayAsk\(\)/, 'Today opens on an asked day');
-  assert.match(today, /openPersonByName\(g\.who\)/, 'a waiting head opens the person');
   assert.match(read('state/menus.ts'), /dayOfNote\(title, path\)/, 'a daily note walks from its own day');
-  assert.match(read('views/meeting/MeetingTop.tsx'), /RecordScope at=\{projectPath/, 'the meeting header opens its project');
 });
 
 test('a tag page: everything carrying the tag or one under it, grouped by kind, with its neighbours', () => {

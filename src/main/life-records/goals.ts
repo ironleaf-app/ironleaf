@@ -211,7 +211,7 @@ export function makeGoals(w: WorkModules): PersonalPart {
     'set-goal': (rel, field, value) => setGoal(rel, field, value),
     'add-milestone': (rel, values) => addMilestone(rel, values),
     'set-milestone': (rel, row, shown, values) => setMilestone(rel, row, shown, values),
-    'remove-milestone': async (rel, row, shown) => `Took ${(await removeRow(w, S(rel, 1000), MILESTONES, typeof row === 'number' ? row : -1, typeof shown === 'string' ? shown : null)) || 'the milestone'} out. It is kept in the note’s history (File recovery).`,
+    'remove-milestone': async (rel, row, shown) => `Took ${(await removeRow(w, S(rel, 1000), MILESTONES, typeof row === 'number' ? row : -1, typeof shown === 'string' ? shown : null)) || 'the milestone'} out. It is kept in the note’s history (Earlier versions).`,
     'add-habit': (input) => addHabit(input),
     tick: (rel, day, done) => tick(rel, day, done),
     'set-habit': (rel, field, value) => setHabit(rel, field, value),
@@ -231,7 +231,7 @@ export function makeGoals(w: WorkModules): PersonalPart {
     ops,
     async inbox(item) {
       if (item.kind !== 'line') return null;
-      const m = await model(w.d.index, false);
+      const m = await w.same('goals', () => model(w.d.index, false));
       const h = namedIn(itemWords(item), m.habits.filter((x) => x.status === 'Active'), (x) => [x.name]);
       if (h) return { target: { kind: 'module', module: 'goals', type: 'habit', path: h.path, name: h.name, label: h.today ? `${h.name}: done today` : `Tick ${h.name} for today` }, why: `Names the habit ${h.name}` };
       const g = namedIn(itemWords(item), m.goals.filter((x) => !x.closed), (x) => [x.name]);

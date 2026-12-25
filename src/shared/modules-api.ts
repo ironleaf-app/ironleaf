@@ -47,4 +47,3 @@ export function modulesApi(invoke: <T>(channel: string, ...args: unknown[]) => P
   };
 }
 
-export type ModulesApi = ReturnType<typeof modulesApi>;

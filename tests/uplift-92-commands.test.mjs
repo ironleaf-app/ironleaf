@@ -43,12 +43,10 @@ test('merging carries properties and rewrites links by path (F63, F64)', () => {
 test('recording, entering and rebinding find first and say what moved (F11, F61, F82, F134)', () => {
   const cmds = read('src/renderer/src/state/commands.ts');
   assert.ok(cmds.includes('startRecording(todays.path)'), 'today’s meeting note found first (F61)');
-  const search = read('src/renderer/src/components/SearchView.tsx');
-  assert.ok(search.includes('c.name.toLowerCase() === query.trim().toLowerCase()'), 'Enter runs the command named exactly (F11)');
   const slash = read('src/renderer/src/editor/slash.ts');
   assert.equal(slash.split('insertFromAssets').length - 1, 1, 'one Assets entry in the slash menu (F82)');
   assert.doesNotMatch(slash, /label: 'File'/, 'no second entry for the same insert (F82)');
-  const settings = read('src/renderer/src/components/Settings.tsx');
-  assert.ok(settings.includes('lost ${combo} to'), 'the displaced command is named (F134)');
-  assert.ok(settings.includes('hotkeys: prev'), 'with Undo (F134)');
+  const settings = read('src/renderer/src/desk/sheets/settings/Keys.tsx');
+  assert.ok(settings.includes('lost ${formatHotkey(combo)} to'), 'the displaced command is named (F134)');
+  assert.ok(settings.includes("label: 'Undo', run: () => set({ hotkeys })"), 'with Undo (F134)');
 });

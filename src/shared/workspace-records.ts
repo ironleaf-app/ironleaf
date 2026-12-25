@@ -60,7 +60,7 @@ export const KIND_WORDS: Record<RecordKind, { one: string; many: string }> = {
   room: { one: 'Room', many: 'Rooms' },
   device: { one: 'Device', many: 'Devices' },
   patch: { one: 'Patch point', many: 'Patch points' },
-  vendor: { one: 'Vendor', many: 'Vendors' },
+  vendor: { one: 'Supplier', many: 'Suppliers' },
   quote: { one: 'Quote', many: 'Quotes' },
   order: { one: 'Purchase order', many: 'Purchase orders' },
   contract: { one: 'Contract', many: 'Contracts' },

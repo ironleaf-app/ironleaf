@@ -440,9 +440,8 @@ test('n4: Undo forgets the remembered word, never a newer correction', async () 
     await WF.forgetFix('Projects/Undo.md', ['Zeler'], 'Zeller', false);
     assert.equal(WF.fixesFor('Projects/Undo.md').zeler, 'Zellar', 'the newer correction kept');
     // The card offers the Undo that restores the copies and forgets the word.
-    const card = readFileSync(path.join(root, 'src/renderer/src/views/MeetingMinutes.tsx'), 'utf8');
-    assert.ok(card.includes("label: 'Undo'") && card.includes('forgetFix(projectKey, f.spellings, value, person)'), 'Fix every copy offers Undo for the copies and the word');
-    assert.ok(card.includes('The note changed since, so nothing was undone.'), 'the note judges, as the minutes’ Undo does');
+    assert.ok(readFileSync(path.join(root, 'src/renderer/src/desk/sheets/meeting/Slips.tsx'), 'utf8').includes('forgetFix(project?.path'), 'Fix every copy offers Undo for the copies and the word');
+    assert.ok(readFileSync(path.join(root, 'src/renderer/src/desk/sheets/meeting/note.ts'), 'utf8').includes('The note changed since, so nothing was undone.'), 'the note judges');
   } finally {
     delete globalThis.window;
   }

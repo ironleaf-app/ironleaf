@@ -42,7 +42,7 @@ export function useUpdateState(): UpdateState | null {
 // ── Opening the page ──
 let request: (AboutRequest & { at: number }) | null = null;
 const reqListeners = new Set<() => void>();
-/** Opens Settings › About and updates; with check: a check starts; focus 'whats-new' brings this version's notes into view. */
+/** Opens Settings › About; with check: a check starts; focus 'whats-new' brings this version's notes into view. */
 export function openAboutPage(req: Partial<AboutRequest> = {}): void {
   request = { check: !!req.check, focus: req.focus ?? 'status', at: Date.now() };
   reqListeners.forEach((l) => l());

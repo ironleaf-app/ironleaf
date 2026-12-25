@@ -240,5 +240,5 @@ test('never a dropped row for a note the person moved themself, unless the Bin h
   await M.systemMove.runMovePhase(d.w, 'moves');
   await M.systemMove.runMovePhase(d.w, 'finish');
   const m2 = await systems2.ops.model();
-  assert.ok(!m2.services.some((s) => s.name === 'svc' && s.path.includes('#')), 'no shadow row for a note in the Bin');
+  assert.ok(!m2.services.some((s) => s.name === 'svc' && s.path.includes('#')), 'no shadow row for a note in Recently deleted');
 });

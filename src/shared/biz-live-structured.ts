@@ -11,10 +11,6 @@ const REMOTE = Symbol('structured-remote');
 
 export type StructuredLiveKind = 'canvas' | 'view';
 
-export function isStructuredLivePath(rel: string): boolean {
-  return /\.(?:canvas|view\.json)$/i.test(String(rel ?? ''));
-}
-
 export function structuredDocKind(rel: string): StructuredLiveKind | null {
   const s = String(rel ?? '');
   if (/\.canvas$/i.test(s)) return 'canvas';
@@ -257,13 +253,6 @@ export class CanvasLiveDoc implements StructuredLiveDoc {
 
 // ── ViewLiveDoc (.view.json Boards & Views) ──────────────────────────────────────────────────────────────────────────
 
-export interface ViewColumnEntry {
-  key: string;
-  order: number;
-  label?: string;
-  meta?: Record<string, unknown>;
-}
-
 /**
  * Maps a `.view.json` board/view onto `Y.Map('view')` and `Y.Map('columns')` (plus optional per-card
  * metadata in `Y.Map('cards')`). Concurrent edits to columns, filters, sort settings, and board card
@@ -462,20 +451,3 @@ export function createStructuredLiveDoc(
   return kind === 'canvas' ? new CanvasLiveDoc(opts) : new ViewLiveDoc(opts);
 }
 
-/** Encodes a full Yjs state checkpoint as base64url (for Cloud sync_live_snapshots or LiveCipher frames). */
-export function encodeSnapshotCheckpoint(doc: Pick<StructuredLiveDoc, 'encodeState'>): string {
-  const bytes = doc.encodeState();
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-/** Decodes a base64url Yjs state checkpoint back to raw bytes. */
-export function decodeSnapshotCheckpoint(encoded: string): Uint8Array {
-  const normalized = String(encoded ?? '').replace(/-/g, '+').replace(/_/g, '/');
-  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}

@@ -77,11 +77,17 @@ test('prefs keep sensible folders, names and templates, and refuse the rest', ()
 });
 
 test('they open from Today’s strip, from Commands, and are set in Settings (and found by its search)', () => {
-  assert.ok(read('src/renderer/src/views/today/WeekStrip.tsx').includes('<PeriodNoteButtons'));
   const cmds = read('src/renderer/src/state/commands.ts');
   for (const n of ['Open this week’s note', 'Open this month’s note', 'Open this year’s note']) assert.ok(cmds.includes(n), n);
   assert.ok(read('src/main/app.ts').includes("handle('periodic:open'"));
   const index = read('src/renderer/src/lib/settingsSearch.ts');
   for (const t of ['Week notes', 'Month notes', 'Year notes']) assert.ok(index.includes(`title: '${t}'`), t);
-  assert.ok(read('src/renderer/src/components/Settings.tsx').includes('<PeriodNotesSettings'));
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Days.tsx').includes('name={PERIOD_WORDS[p].title}'));
+});
+
+test('a week’s note says its days, over a month’s end and at the turn of the year', () => {
+  assert.equal(P.weekSpan('2026-W52'), 'Monday 21 to Sunday 27 December');
+  assert.equal(P.weekSpan('2026-W40'), 'Monday 28 September to Sunday 4 October');
+  assert.equal(P.weekSpan('2026-W01'), 'Monday 29 December to Sunday 4 January');
+  assert.equal(P.weekSpan('2026-12'), '');
 });

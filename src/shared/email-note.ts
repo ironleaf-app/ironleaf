@@ -49,21 +49,6 @@ export function emailNoteText(email: EmailFields, opts: { sender?: string; proje
   }
   return lines.join('\n');
 }
-export interface EmailFacts {
-  subject: string;
-  from: string;
-  to: string;
-  cc: string;
-  date: string;
-  id: string;
-  sender: string;
-  project: string;
-}
-/** An email note's facts from its indexed properties (an older note without them reads plain). */
-export function readEmailFacts(props: Record<string, unknown> | undefined): EmailFacts {
-  const clean = (v: unknown): string => String(v ?? '').trim();
-  return { subject: clean(props?.subject), from: clean(props?.email_from), to: clean(props?.email_to), cc: clean(props?.email_cc), date: clean(props?.email_date), id: clean(props?.email_id), sender: clean(props?.sender), project: clean(props?.project) };
-}
 /** An email already kept with this message id: its path, else null (t244: the same email dropped twice lands
  *  once, however it arrives — file, paste, or the connection. Compared case-insensitively; an empty id never
  *  matches, so mail without one lands as it always did). */

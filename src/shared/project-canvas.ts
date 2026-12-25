@@ -1,4 +1,4 @@
-// Project canvases (docs/PROJECTS-DESIGN.md): a project, or every project, laid out on a JSON Canvas board
+// Project canvases (docs/PROJECTS.md): a project, or every project, laid out on a JSON Canvas board
 // (jsoncanvas.org) and kept bound to the project files.
 //
 //   Projects/<Name>/<Name>.canvas      one project: its card in the middle; around it What's next, Key dates, Risks and
@@ -1056,8 +1056,8 @@ export function relinkBoardFiles(boardJson: string, rewrite: (target: string) =>
 }
 
 /**
- * A board's text cards with their links rewritten (a moved note's or file's cards follow it: CardFace renders card
- * words as Markdown, so [[links]] in them work and must keep working). Only link targets change — everything else
+ * A board's text cards with their links rewritten (a moved note's or file's cards follow it: cards are drawn
+ * as Markdown, so [[links]] in them work and must keep working). Only link targets change — everything else
  * byte for byte. File cards are the key pass's business (src/main/app.ts followInCanvases rewrites those); a board
  * that cannot be read comes back as it was. `wiki` tells the rewrite which form the target came from.
  */

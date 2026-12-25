@@ -2,22 +2,40 @@
 // Ollama, or any OpenAI-compatible address), each run through pi-ai 0.87.1. Keys are the person's, typed once and kept
 // by the KeyStore. Requests go straight from this PC to the provider; nothing is sent until a connection is added.
 
-import type { Api, AssistantMessageEvent, Model, ThinkingLevel } from '@earendil-works/pi-ai';
+import type { Api, AssistantMessageEvent, Model } from '@earendil-works/pi-ai';
 import { ConnectionStore, authHeaders, listRemoteModels, presetOf, toConnection, type Connection, type ConnectionInput, type RemoteModel, type TranscriptionChoice } from './connections';
-import { levelsOf, toPiModel } from './pi-model';
+import { dropped, failed, failureOf, hostedFailure, modelGone, needsKey, notSetUp, shorterAnswer, TO_ACCOUNT, TO_MODELS, tooLong, tryAgainIn, wentQuiet, type Asked, type Trouble } from './failure';
+import { nameOf, readTable, serviceOf } from './facts';
+import { callsOf, contextOf, inTurn, parseArgs } from './messages';
+import { knownModel, type Known } from './pi-model';
+import { answerRoom, ceilingFor, LEAST_ANSWER, sizeOf, thinkingRoom } from './room';
+import { smallOf } from './small';
+import { choicesFor, sayLevel } from './think';
+import { addUsage, hostedUsage, usageOf, withUsage } from './usage';
+import { watched } from './watch';
 import type { ModelsService } from '../models';
 import { keysUnderPolicy } from '../policy';
 
-import type { ChatMessageIn, ConnectionView, ModelChoice, ProvidersView, StreamResult, ToolCall, ToolSpec } from './types';
-import { AI_ROLES, IRONLEAF_AI_ID, IRONLEAF_AI_NAME, type AiRole } from '../../shared/ironleaf-ai';
-import { DEFAULT_LOCAL_CONTEXT, isLocalConnection, LOCAL_FIRST_WORD_MS } from '../../shared/biz-local-ai';
-import { OLLAMA_CACHE_TTL_MS, plainLocalAiError, probeOllamaContextWindow } from '../biz-local-ai';
+import type { ChatMessageIn, ConnectionView, Failure, ModelChoice, ProvidersView, StreamResult, Think, ThinkingKey, ToolSpec, Usage } from './types';
+import { aiErrorWords, AI_ROLES, IRONLEAF_AI_ID, IRONLEAF_AI_NAME, type AiRole } from '../../shared/ironleaf-ai';
+import { destinationOf, type Destination } from '../../shared/sensitivity';
+import { DEFAULT_LOCAL_CONTEXT, isOwnServer, LOCAL_FIRST_WORD_MS, placeOf, runsAway } from '../../shared/biz-local-ai';
+import { OLLAMA_CACHE_TTL_MS, probeOllamaContextWindow } from '../biz-local-ai';
 import type { ChatTurn } from '../ironleaf-ai/client';
 import type { IronleafAiService } from '../ironleaf-ai/service';
 export type { ChatMessageIn, ConnectionView, ModelChoice, ProvidersView, StreamResult };
+export { FROM_THE_APP } from './messages';
+export { answerRoom, roomLeft, sizeOf, THINKING_ROOM } from './room';
+export { addUsage } from './usage';
 
 /** A stream that sends nothing for this long is ended, so a silent turn doesn't wait for ever. */
 const IDLE_MS = 120_000;
+/** A model that thinks may say nothing until it has finished: how much longer its first words are waited for, and longer
+ *  again when it was asked to think hard. A service that keeps saying it is still there is given that long at any point. */
+const THINKING_WAIT = 2.5;
+const DEEP_WAIT = 5;
+/** How long to leave a busy or broken service before each new try. */
+const RETRY_WAITS = [1_000, 4_000];
 
 type StreamSimple = (model: Model<Api>, context: unknown, options?: Record<string, unknown>) => AsyncIterable<AssistantMessageEvent>;
 
@@ -37,36 +55,6 @@ async function streamFor(api: Api): Promise<StreamSimple> {
   }
 }
 
-const parseArgs = (text: string): Record<string, unknown> => {
-  try {
-    const v = JSON.parse(text || '{}');
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  } catch {
-    return {};
-  }
-};
-
-async function contextOf(systemPrompt: string, messages: ChatMessageIn[], tools?: ToolSpec[]): Promise<unknown> {
-  const { normalizeContext } = await import('@earendil-works/pi-ai');
-  const now = Date.now();
-  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-  return normalizeContext({
-    systemPrompt,
-    messages: messages.map((m, i) => {
-      const timestamp = now - (messages.length - i);
-      // Pictures the person attached go with their words (a model that can't see them gets pi-ai's note instead).
-      if (m.role === 'user') return { role: 'user' as const, content: m.images?.length ? [...m.images.map((i) => ({ type: 'image' as const, data: i.data, mimeType: i.mediaType })), { type: 'text' as const, text: m.text }] : m.text, timestamp };
-      if (m.role === 'tool') return { role: 'toolResult' as const, toolCallId: m.callId, toolName: m.name, content: [{ type: 'text' as const, text: m.text }], isError: !!m.isError, timestamp } as never;
-      // An answer from this conversation's own step goes back exactly as it came (its reasoning included).
-      if (m.replay && typeof m.replay === 'object' && (m.replay as { role?: string }).role === 'assistant') return m.replay as never;
-      // Earlier answers go back as the assistant's text (and its tool calls), with no usage or provider details to carry.
-      const content = [...(m.text ? [{ type: 'text' as const, text: m.text }] : []), ...(m.toolCalls ?? []).map((c) => ({ type: 'toolCall' as const, id: c.id, name: c.name, arguments: parseArgs(c.arguments) }))];
-      return { role: 'assistant' as const, content, api: 'openai-completions', provider: 'history', model: 'history', usage, stopReason: m.toolCalls?.length ? ('toolUse' as const) : ('stop' as const), timestamp } as never;
-    }),
-    ...(tools?.length ? { tools: tools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })) } : {}),
-  } as never);
-}
-
 /** Where the keys are kept (the KeyStore: encrypted by the operating system, one per connection id). */
 export interface Keys {
   has(connectionId: string): boolean;
@@ -78,31 +66,36 @@ export interface Keys {
 /** The words every AI entry point shows while no connection is set up. */
 export const NO_CONNECTION = 'Add an AI connection in Settings › AI to use this.';
 
+/** Waits, unless it is stopped first: whether the time ran out by itself. */
+const pause = (ms: number, signal: AbortSignal): Promise<boolean> =>
+  new Promise((done) => {
+    const stop = () => (clearTimeout(timer), done(false));
+    const timer = setTimeout(() => (signal.removeEventListener('abort', stop), done(true)), ms);
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+  });
+const STOPPED = { stopReason: 'aborted', error: 'Stopped.' } as const;
+
 /**
- * A connected model's failure in words the person can act on (their own key: Anthropic, OpenAI, Gemini and the like),
- * never the service's raw message. A prompt that is too long keeps words the too-long check still reads, so a smaller
- * retry can follow; anything unknown passes through as it came.
+ * How hard to think this time: what the ask names, else the person's own choice, else as much as the model usually does
+ * (undefined leaves it to the model). A level the model doesn't offer is as if none was named.
  */
-export function plainProviderError(raw: string, name: string): string {
-  const text = String(raw ?? '').trim();
-  if (/\b(?:401|403)\b|invalid[\s_-]*(?:x-)?api[\s_-]*key|incorrect api key|api key not valid|unauthori[sz]ed|authentication|permission[\s_-]*denied|forbidden/i.test(text)) return 'The key was refused. Check it in Settings › AI.';
-  if (/\b(?:429|529|503)\b|rate[\s_-]*limit|overloaded|too many requests|resource[\s_-]*exhausted/i.test(text)) return `${name} is busy right now. Try again in a minute.`;
-  if (/prompt\s+is\s+(?:too\s+)?long|context[\s_-]*length|maximum\s+context|context\s+window|too\s+many\s+(?:input\s+)?tokens|input\s+is\s+too\s+long|exceeds?\s+(?:the\s+)?(?:context|max(?:imum)?\s+(?:context|tokens))/i.test(text)) return 'This chat is too long for the model (its context length is used up). Start a new chat.';
-  // A model that can't use tools says so in words the assistant reads to answer the plain way instead: left as it is.
-  if (/\btools?\b|function/i.test(text)) return text;
-  if (/model[^.]{0,80}(?:not[\s_-]*found|does not exist|doesn['’]t exist|is not supported|unknown|no access)|no such model|not_found_error|\b404\b/i.test(text)) return `${name} doesn’t offer that model. Choose another model in Settings › AI.`;
-  return text || `${name} could not answer.`;
+function levelNow(known: Known, picked: ModelChoice, ask: { think?: Think }): ThinkingKey | undefined {
+  const choices = choicesFor(known.levels, known.usual);
+  const offered = (level: string | undefined) => known.levels.find((l) => l === level);
+  if (ask.think) return choices?.[ask.think];
+  return picked.think ? choices?.[picked.think] : (offered(picked.reasoning) ?? known.usual);
 }
 
 /**
- * The ceiling one ask sends: what it asked for, within the model's own. Claude counts its thinking against the same
- * ceiling, and the models that think by default (Sonnet 5.5, Opus 5.5) do so whether or not a level is chosen, so an
- * ask's words would otherwise lose their room to it (a 4,000-word ask could come back empty). Anthropic gets the
- * thinking's room on top; a ceiling costs nothing unused.
+ * OpenAI keeps nothing of ours (`store: false`), so a model's thinking comes back sealed and goes with the next step: one
+ * sent back unsealed is refused as not found. The summary the library asks for is left out, as some accounts are refused
+ * it and it is never shown.
  */
-export const THINKING_ROOM = 32_000;
-export function answerRoom(model: { api: string; maxTokens: number }, asked: number): number {
-  return Math.min(model.api === 'anthropic-messages' ? asked + THINKING_ROOM : asked, model.maxTokens);
+function sealThinking(params: unknown): unknown {
+  const p = params as { reasoning?: { summary?: string }; include?: string[] };
+  const { summary: _never, ...reasoning } = p.reasoning ?? {};
+  return { ...p, ...(p.reasoning ? { reasoning } : {}), include: ['reasoning.encrypted_content'] };
 }
 
 export class ProviderService implements ModelsService {
@@ -115,8 +108,10 @@ export class ProviderService implements ModelsService {
   private ironleaf: Pick<IronleafAiService, 'available' | 'chat' | 'transcribe' | 'view'> | null = null;
   private ironleafWas = false;
   /** Cached real context windows from Ollama (/api/ps, /api/show), keyed by connectionId + modelId. */
-  private localWindowCache = new Map<string, { tokens: number; known: boolean; at: number }>();
+  private localWindowCache = new Map<string, { tokens: number; known: boolean; loaded?: number; at: number }>();
   private probingWindows = new Set<string>();
+  /** The services whose tables of models have been asked for (facts.ts). */
+  private tables = new Set<string>();
 
   // The keys as managed policy allows them (src/main/policy.ts): a managed connection's key from its environment variable.
   constructor(keys: Keys, private store: ConnectionStore) {
@@ -160,31 +155,54 @@ export class ProviderService implements ModelsService {
   }
 
   private ironleafView(): ConnectionView {
-    return { id: IRONLEAF_AI_ID, name: IRONLEAF_AI_NAME, kind: 'ironleaf', api: 'openai-completions', host: 'With your plan', baseURL: '', editableURL: false, key: 'account', models: AI_ROLES.map((r) => ({ id: r.id, name: r.name, levels: [], images: false })) };
+    return { id: IRONLEAF_AI_ID, name: IRONLEAF_AI_NAME, kind: 'ironleaf', api: 'openai-completions', host: 'With your plan', baseURL: '', editableURL: false, key: 'account', models: AI_ROLES.map((r) => ({ id: r.id, name: r.name, levels: [], images: false })), ...this.smallView(IRONLEAF_AI_ID, 'ironleaf-lite') };
   }
 
   connections(): Connection[] {
     return this.store.list().map(toConnection);
   }
 
-  /** The model to use: the person's choice when it still exists, else the first model of the first connection that
-   * has one. A choice names a connection and a model on it: a typo'd model falls back like a gone connection (never
-   * streams with guessed limits). */
+  /** Whether a choice names one of Ironleaf AI's models. */
+  private isIronleaf(choice: ModelChoice): boolean {
+    return choice.provider === IRONLEAF_AI_ID && !!this.ironleaf && AI_ROLES.some((r) => r.id === choice.model);
+  }
+
+  /** The model to use: the person's own choice, and only for someone who has never chosen, Ironleaf AI while the plan has
+   *  it or the first model that can answer. A choice that is gone (its connection removed, the model no longer ticked, a
+   *  plan that ended) is never swapped for another: their notes would go to a company they didn't pick. */
   effectiveChoice(choice: ModelChoice | null | undefined): ModelChoice | null {
     const all = this.connections();
-    const exists = (c: ModelChoice | null | undefined) => !!c && all.some((conn) => conn.id === c.provider && conn.models.some((m) => m.id === c.model));
-    if (exists(choice)) return choice!;
-    // Ironleaf AI: the person's choice while the plan has it, and the default when nothing of theirs is chosen.
-    if (this.ironleafOn()) {
-      if (choice?.provider === IRONLEAF_AI_ID && AI_ROLES.some((r) => r.id === choice.model)) return { provider: IRONLEAF_AI_ID, model: choice.model };
-      return { provider: IRONLEAF_AI_ID, model: 'ironleaf-lite' };
-    }
+    if (choice) return (this.isIronleaf(choice) && this.ironleafOn()) || all.some((conn) => conn.id === choice.provider && conn.models.some((m) => m.id === choice.model)) ? choice : null;
+    if (this.ironleafOn()) return { provider: IRONLEAF_AI_ID, model: 'ironleaf-lite' };
     const usable = (conn: Connection) => conn.models.length && (conn.noAuth || this.keys.has(conn.id));
     const first = all.find(usable) ?? all.find((conn) => conn.models.length);
     return first ? { provider: first.id, model: first.models[0].id } : null;
   }
 
+  problem(choice: ModelChoice | null | undefined): Failure | null {
+    const picked = this.effectiveChoice(choice);
+    const conn = this.connections().find((c) => c.id === (picked ?? choice)?.provider);
+    if (picked) return conn && !this.keyFor(conn) ? needsKey(conn.name) : null;
+    if (!choice) return notSetUp(this.connections().length ? 'Choose a model for your AI connection in Settings › AI.' : NO_CONNECTION);
+    if (this.isIronleaf(choice)) {
+      const plan = this.ironleaf!.view();
+      if (plan.status === 'checking') return { kind: 'offline', words: `${IRONLEAF_AI_NAME} is still getting ready. Try again in a moment.` };
+      return { kind: plan.status === 'unreachable' ? 'offline' : plan.status === 'signed-out' ? 'key' : 'model', words: plan.words ?? aiErrorWords({ code: 'ai_not_in_plan' }).words, link: plan.status === 'signed-out' ? TO_ACCOUNT : TO_MODELS };
+    }
+    return modelGone(conn ? knownModel(conn, choice.model).model.name : (AI_ROLES.find((r) => choice.provider === IRONLEAF_AI_ID && r.id === choice.model)?.name ?? nameOf(choice.model) ?? choice.model));
+  }
+
+  /** Reads the tables the connections go by the first time they are wanted, and says so when that is done. */
+  private readTables(): void {
+    const wanted = this.connections().filter((conn) => {
+      const name = conn.models.length ? serviceOf(conn)?.name : undefined;
+      return name && !this.tables.has(name) && !!this.tables.add(name);
+    });
+    if (wanted.length) void Promise.all(wanted.map((conn) => readTable(conn))).then(() => this.changed());
+  }
+
   view(): ProvidersView {
+    this.readTables();
     const connections = this.connections().map<ConnectionView>((conn) => {
       let host = '';
       try {
@@ -192,7 +210,7 @@ export class ProviderService implements ModelsService {
       } catch {
         host = conn.restBase;
       }
-      const local = isLocalConnection(conn);
+      const place = placeOf(conn);
       return {
         id: conn.id,
         name: conn.name,
@@ -202,23 +220,34 @@ export class ProviderService implements ModelsService {
         baseURL: this.store.get(conn.id)?.baseURL ?? conn.restBase,
         editableURL: presetOf(conn.kind).editableURL,
         key: conn.noAuth ? 'not-needed' : this.keys.has(conn.id) ? 'here' : 'missing',
-        ...(local ? { local: true } : {}),
-        // A model that declares no picture input is sent none (toPiModel takes it as text only), so it is said to see none.
+        ...(place ? { local: true, place } : {}),
+        ...this.smallView(conn.id, smallOf(conn)),
         models: conn.models.map((m) => {
+          const { model, levels, usual, sized } = knownModel(conn, m.id);
+          const think = choicesFor(levels, usual);
           const cached = this.localWindowCache.get(`${conn.id}\0${m.id}`);
-          const contextWindow = cached?.known ? cached.tokens : m.contextWindow;
-          const contextKnown = !!(cached?.known || m.contextWindow);
+          const contextWindow = cached?.known ? cached.tokens : sized ? model.contextWindow : 0;
           return {
             id: m.id,
-            name: m.name || m.id,
-            levels: levelsOf(conn, m.id),
-            images: Array.isArray(m.input) && m.input.includes('image'),
-            ...(contextWindow ? { contextWindow, contextKnown } : {}),
+            name: model.name,
+            levels,
+            ...(think ? { think } : {}),
+            ...(runsAway(conn, m.id) ? { away: true as const } : {}),
+            // A model not known to see pictures is sent none (the library leaves them out), so it is said to see none.
+            images: model.input.includes('image'),
+            ...(contextWindow ? { contextWindow, contextKnown: true } : {}),
           };
         }),
       };
     });
-    return { connections: this.ironleafOn() ? [this.ironleafView(), ...connections] : connections, transcription: this.store.transcription() };
+    const gone = this.speechGone();
+    return { connections: this.ironleafOn() ? [this.ironleafView(), ...connections] : connections, transcription: gone ? null : this.store.transcription(), ...(gone ? { transcriptionGone: gone } : {}) };
+  }
+
+  /** Who a request goes to, for the words when it fails. */
+  private asked(conn: Connection, model: string): Asked {
+    const service = serviceOf(conn);
+    return { from: conn.name, model, host: new URL(conn.restBase).hostname, ...(service?.own ? { service: service.name } : {}), ...(isOwnServer(conn) ? { own: placeOf(conn) ?? ('elsewhere' as const) } : {}) };
   }
 
   private keyFor(conn: Connection): string | undefined {
@@ -254,11 +283,20 @@ export class ProviderService implements ModelsService {
     if (!conn) throw new Error('That connection is no longer here.');
     const key = this.keys.get(id);
     if (!conn.noAuth && !key) throw new Error(`Add ${conn.name}’s key first, then its models can be listed.`);
-    return listRemoteModels(conn, key);
+    const models = await listRemoteModels(conn, key);
+    await this.store.learn(id, models).catch(() => undefined);
+    return models;
   }
 
   async setTranscription(choice: TranscriptionChoice | null): Promise<void> {
     await this.store.setTranscription(choice);
+  }
+
+  /** What to say when the connection chosen to write speech down is gone: recordings are never sent to another instead. */
+  private speechGone(): string | null {
+    const chosen = this.store.transcription();
+    if (!chosen || chosen.connection === IRONLEAF_AI_ID || this.connections().some((c) => c.id === chosen.connection)) return null;
+    return 'The connection you chose to write recordings down is no longer here. Choose another in Settings › AI.';
   }
 
   /** Whether speech can be written down now: {ready, route, provider} or {ready: false, error} in plain words. */
@@ -267,6 +305,8 @@ export class ProviderService implements ModelsService {
     // Ironleaf AI writes things down when it is chosen, or when nothing of the person's own is (the plan's default).
     if (this.hearsByIronleaf()) return { ready: true, route: 'ironleaf', provider: IRONLEAF_AI_NAME, setUp: true };
     if (chosen?.connection === IRONLEAF_AI_ID) return { ready: false, route: '', provider: IRONLEAF_AI_NAME, setUp: true, error: this.ironleaf?.view().words ?? 'Ironleaf AI isn’t available on this PC now. Choose another transcription connection in Settings › AI.' };
+    const gone = this.speechGone();
+    if (gone) return { ready: false, route: '', setUp: true, error: gone };
     const conn = chosen ? this.connections().find((c) => c.id === chosen.connection) : undefined;
     if (!chosen || !conn) return { ready: false, route: '', setUp: false, error: 'No transcription connection is set up yet.' };
     if (!conn.noAuth && !this.keys.has(conn.id)) return { ready: false, route: '', provider: conn.name, setUp: true, error: `${conn.name} needs its key before it can write recordings down: add it in Settings › AI.` };
@@ -274,15 +314,22 @@ export class ProviderService implements ModelsService {
     return { ready: true, route: 'openai', provider: conn.name, setUp: true };
   }
 
-  /** Speech-to-text: one piece of sound sent to the chosen connection's OpenAI-compatible /audio/transcriptions.
-   *  Answers {text, segments?: [{start, text}]} or {error} in plain words. */
+  /** Where sound goes to be written down now. */
+  speechTo(): Destination {
+    const chosen = this.hearsByIronleaf() ? null : this.store.transcription();
+    const conn = chosen && this.connections().find((c) => c.id === chosen.connection);
+    return destinationOf(conn ? { baseURL: conn.restBase, model: chosen.model } : null);
+  }
+
   /** Whether speech goes to Ironleaf AI now: chosen, or nothing else chosen while the plan has it. */
   private hearsByIronleaf(): boolean {
     if (!this.ironleafOn()) return false;
     const chosen = this.store.transcription();
-    return !chosen || chosen.connection === IRONLEAF_AI_ID || !this.connections().some((c) => c.id === chosen.connection);
+    return !chosen || chosen.connection === IRONLEAF_AI_ID;
   }
 
+  /** Speech-to-text: one piece of sound sent to the chosen connection's OpenAI-compatible /audio/transcriptions.
+   *  Answers {text, segments?: [{start, text}]} or {error} in plain words. */
   async transcribe(audio: Uint8Array, mime: string, hints?: string[], opts?: { signal?: AbortSignal; language?: string; purpose?: 'dictation' | 'meeting' }): Promise<{ text: string; segments?: { start: number; text: string }[] } | { error: string; code?: string }> {
     if (this.hearsByIronleaf() && this.ironleaf) return this.ironleaf.transcribe(audio, mime, { purpose: opts?.purpose ?? (opts?.language ? 'meeting' : 'dictation'), ...(opts?.language ? { language: opts.language } : {}), ...(hints?.length ? { words: hints } : {}), ...(opts?.signal ? { signal: opts.signal } : {}) });
     const status = this.transcribeStatus();
@@ -309,17 +356,12 @@ export class ProviderService implements ModelsService {
       return { error: `${conn.name} couldn’t be reached to write this down. Check this PC’s connection and try again.`, code: 'network' };
     }
     if (!res.ok) {
-      const detail = await res.text().then((t) => {
-        try {
-          const j = JSON.parse(t);
-          return String(j?.error?.message ?? j?.error ?? j?.message ?? '');
-        } catch {
-          return '';
-        }
-      }, () => '');
-      if (res.status === 401 || res.status === 403) return { error: `${conn.name} didn’t accept the key. Check it in Settings › AI.`, code: 'auth' };
+      const failure = await failureOf({ ...this.asked(conn, chosen.model), status: res.status, body: await res.text().catch(() => '') });
+      // What stands in the way of a question and of a recording alike has the same words; the rest are about chats.
+      const same = ['credit', 'limit', 'busy', 'offline'].includes(failure.kind) || failure.detail === 'fault';
+      if (failure.kind === 'key') return { error: `${conn.name} didn’t accept the key. Check it in Settings › AI.`, code: 'auth' };
       if (res.status === 404) return { error: `${conn.name} has no speech-to-text at that address, or no model named ${chosen.model}. Check Transcription in Settings › AI.`, code: 'not-found' };
-      return { error: `${conn.name} couldn’t write this down (${res.status})${detail ? `: ${detail.slice(0, 200)}` : '.'}`, code: String(res.status) };
+      return { error: same ? failure.words : `${conn.name} couldn’t write this down. Try again, or choose another connection for transcription in Settings › AI.`, code: String(res.status) };
     }
     try {
       const data = (await res.json()) as { text?: unknown; segments?: unknown };
@@ -343,16 +385,64 @@ export class ProviderService implements ModelsService {
       const ttl = cached?.known ? OLLAMA_CACHE_TTL_MS : 5_000;
       if (cached && Date.now() - cached.at < ttl) return { tokens: cached.tokens, known: cached.known };
       const info = await probeOllamaContextWindow(conn.restBase, picked.model);
-      const tokens = info.effective ?? entry?.contextWindow ?? DEFAULT_LOCAL_CONTEXT;
-      const known = info.effective !== null || !!entry?.contextWindow;
       const prev = this.localWindowCache.get(key);
-      this.localWindowCache.set(key, { tokens, known, at: Date.now() });
+      // What it ran with last, or is set up to run with. How much the model could hold is not what Ollama gives it: it
+      // loads one with a smaller size of its own, and drops the start of anything longer without a word.
+      const loaded = info.loaded ?? prev?.loaded;
+      const real = loaded ?? info.configured ?? entry?.contextWindow;
+      const known = real !== undefined;
+      const tokens = real ?? Math.min(info.max ?? DEFAULT_LOCAL_CONTEXT, DEFAULT_LOCAL_CONTEXT);
+      this.localWindowCache.set(key, { tokens, known, ...(loaded ? { loaded } : {}), at: Date.now() });
       if (known && (!prev || prev.tokens !== tokens || !prev.known)) this.changed();
       return { tokens, known };
     }
-    if (entry?.contextWindow && entry.contextWindow > 0) return { tokens: entry.contextWindow, known: true };
-    if (isLocalConnection(conn)) return { tokens: DEFAULT_LOCAL_CONTEXT, known: false };
+    const { model, sized } = knownModel(conn, picked.model, await readTable(conn));
+    if (sized) return { tokens: model.contextWindow, known: true };
+    if (isOwnServer(conn)) return { tokens: DEFAULT_LOCAL_CONTEXT, known: false };
     return null;
+  }
+
+  /** How much the chosen model holds, and the most it should be asked to write. */
+  async room(choice: ModelChoice | null | undefined): Promise<{ window: number; known: boolean; answer: number; thinking: number }> {
+    const picked = this.effectiveChoice(choice);
+    const conn = picked && this.connections().find((c) => c.id === picked.provider);
+    if (!picked || !conn) {
+      // Ironleaf AI: what the plan takes in one request, when the cloud says.
+      const limits = this.ironleaf?.view().usage?.limits ?? {};
+      const answer = (picked?.model === 'ironleaf-deep' ? limits.deepOutputTokens : undefined) ?? limits.outputTokens ?? 8_192;
+      return { window: limits.inputTokens ? limits.inputTokens + answer : 64_000, known: !!limits.inputTokens, answer, thinking: 0 };
+    }
+    const known = knownModel(conn, picked.model, await readTable(conn));
+    const probed = await this.contextWindowFor(picked);
+    return { window: probed?.tokens ?? known.model.contextWindow, known: probed?.known ?? false, answer: known.model.maxTokens, thinking: thinkingRoom(known, levelNow(known, picked, {})) };
+  }
+
+  /** The smaller model of the same connection, for side jobs, set to think as little as it can. */
+  small(choice: ModelChoice | null | undefined): ModelChoice | null {
+    const picked = this.effectiveChoice(choice);
+    const set = picked ? this.smallSet(picked.provider) : false;
+    if (!picked || set === false) return null;
+    const conn = this.connections().find((c) => c.id === picked.provider);
+    const model = conn ? (set ?? smallOf(conn, picked.model)) : 'ironleaf-lite';
+    // Notes kept to a model that runs here aren't sent out for the sake of a side job.
+    if (!model || model === picked.model || (conn && runsAway(conn, model) && !runsAway(conn, picked.model))) return null;
+    return { provider: picked.provider, model, think: 'quick' };
+  }
+
+  async setSmall(id: string, model: string | false | null): Promise<void> {
+    await this.store.setSmall(id, model);
+  }
+
+  /** What the person set for a connection's side jobs, unless that model has since been taken off it. */
+  private smallSet(id: string): string | false | undefined {
+    const set = this.store.small(id);
+    return typeof set === 'string' && !this.store.get(id)?.models.some((m) => m.id === set) ? undefined : set;
+  }
+
+  /** What Settings says of a connection's side jobs: what the person set, and the model that would do them by itself. */
+  private smallView(id: string, auto: string | null): Pick<ConnectionView, 'small'> {
+    const set = this.smallSet(id);
+    return auto || set !== undefined ? { small: { ...(auto ? { auto } : {}), ...(set !== undefined ? { set } : {}) } } : {};
   }
 
   /** Probes Ollama connections' loaded context windows in the background so Settings › AI shows real room. */
@@ -369,115 +459,176 @@ export class ProviderService implements ModelsService {
     }
   }
 
-  readonly takesSystemTail = true;
-
   /** How long a reply may go quiet before Ironleaf ends it (a setting for the checks; 2 minutes). */
   idleMs = IDLE_MS;
+  /** The pause before each new try (a setting for the checks). */
+  retryWaits: readonly number[] = RETRY_WAITS;
 
-  /** Streams one reply. `onText` gets each piece of text as it arrives. `systemTail`: the part of the instructions that
-   *  changes every question, sent after the steady part so a prompt cache holds the steady part. */
-  async stream(choice: ModelChoice | null, systemPrompt: string, messages: ChatMessageIn[], opts: { signal: AbortSignal; onText?: (delta: string) => void; maxTokens?: number; tools?: ToolSpec[]; effort?: string; systemTail?: string }): Promise<StreamResult> {
-    const picked = this.effectiveChoice(choice);
-    if (!picked) return { text: '', stopReason: 'error', error: NO_CONNECTION };
-    if (picked.provider === IRONLEAF_AI_ID && this.ironleaf) return this.streamIronleaf(picked.model as AiRole, systemPrompt, messages, opts);
-    if (opts.systemTail?.trim()) systemPrompt = `${systemPrompt}\n\n${opts.systemTail}`;
+  /** Streams one reply. `onText` gets each piece of text as it arrives. */
+  async stream(choice: ModelChoice | null, systemPrompt: string, messages: ChatMessageIn[], opts: { signal: AbortSignal; onText?: (delta: string) => void; maxTokens?: number; tools?: ToolSpec[]; think?: Think }): Promise<StreamResult> {
+    // Ironleaf AI is asked whenever it is the one chosen: it says for itself when the plan or the sign-in stands in the way.
+    const picked = choice && this.isIronleaf(choice) ? choice : this.effectiveChoice(choice);
+    if (picked?.provider === IRONLEAF_AI_ID) return this.streamIronleaf(picked.model as AiRole, systemPrompt, messages, opts);
+    const problem = this.problem(choice);
+    if (!picked || problem) return failed(problem ?? notSetUp(NO_CONNECTION));
     const conn = this.connections().find((c) => c.id === picked.provider)!;
-    const apiKey = this.keyFor(conn);
-    if (!apiKey) return { text: '', stopReason: 'error', error: `${conn.name} needs its key: add it in Settings › AI.` };
-    const local = isLocalConnection(conn);
-    const model = toPiModel(conn, picked.model);
-    const levels = levelsOf(conn, picked.model);
-    // One ask's effort wins over the choice's (a one-shot JSON ask names low); offered or not sent.
-    const level = (opts.effort && (levels as string[]).includes(opts.effort) ? opts.effort : undefined) ?? (picked.reasoning && levels.includes(picked.reasoning) ? picked.reasoning : undefined);
+    const apiKey = this.keyFor(conn)!;
+    const local = isOwnServer(conn);
+    const known = knownModel(conn, picked.model, await readTable(conn));
+    const level = levelNow(known, picked, opts);
+    // Room for the answer. A size that is only a guess never cuts it down; a real one that is nearly full is said, and
+    // nothing is sent: the answer would stop after a word or two.
+    const holds = await this.contextWindowFor(picked);
+    const asked = answerRoom(known, opts.maxTokens ?? known.model.maxTokens, level);
+    const ceiling = holds?.known ? ceilingFor(holds.tokens, sizeOf(systemPrompt, opts.tools, messages), asked) : asked;
+    if (ceiling === null) return failed(tooLong(known.model.name));
+    const who = this.asked(conn, known.model.name);
+    const { model, reasoning } = sayLevel(known.model, level);
+    const thinks = known.thinks && level !== 'off';
+    const deep = level && ['high', 'xhigh', 'max'].includes(level);
+    const how = {
+      apiKey,
+      // Kept to one try each: what went wrong decides here whether another could help.
+      maxRetries: 0,
+      ...(reasoning ? { reasoning } : {}),
+      ...(thinks && model.api === 'openai-responses' ? { onPayload: sealThinking } : {}),
+    };
+    const firstWaitMs = local ? LOCAL_FIRST_WORD_MS : this.idleMs * (deep ? DEEP_WAIT : thinks ? THINKING_WAIT : 1);
+    const waits = this.retryWaits.slice(0, conn.maxRetries);
+    let answer = ceiling;
+    let used: Usage | undefined;
+    for (let tries = 0; ; tries++) {
+      // The library would cut the answer down by its own count, to a single token if need be: with no size to go by, it doesn't.
+      const { result: got, trouble } = await this.ask({ ...model, contextWindow: 0, maxTokens: answer }, [systemPrompt, messages, opts.tools], how, who, { signal: opts.signal, firstWaitMs, priced: known.priced, ...(opts.onText ? { onText: opts.onText } : {}) });
+      // What an earlier try used is paid for too.
+      used = addUsage(used, got.usage);
+      const result = withUsage(got, used);
+      // Once the person has read some of it, it is never started again.
+      if (!trouble || result.text) return result;
+      // Turned down for the length asked for alone: a shorter answer is worth more than none.
+      const less = answer === ceiling ? shorterAnswer(trouble, answer) : null;
+      if (less !== null && less < answer && less >= Math.min(LEAST_ANSWER, opts.maxTokens ?? LEAST_ANSWER)) {
+        answer = less;
+        continue;
+      }
+      // Nor is it asked again of a server that isn't running, or past something on the network that said no.
+      const noUse = trouble.final || (result.failure!.kind === 'offline' && (local || trouble.status));
+      const wait = noUse ? null : tryAgainIn(result.failure!, tries, waits);
+      if (wait === null) return result;
+      if (!(await pause(wait, opts.signal))) return withUsage({ text: '', ...STOPPED }, used);
+    }
+  }
+
+  /** One request and what came of it; with `trouble`, everything known of why it failed. */
+  private async ask(model: Model<Api>, [rules, messages, tools]: [string, ChatMessageIn[], ToolSpec[] | undefined], how: Record<string, unknown>, who: Asked, on: { signal: AbortSignal; firstWaitMs: number; priced: boolean; onText?: (delta: string) => void }): Promise<{ result: StreamResult; trouble?: Trouble & { final?: boolean } }> {
     let text = '';
+    /** What the model wrote of each call's arguments, by its place in the reply (callsOf). */
+    const written = new Map<number, string>();
+    let usage: Usage | undefined;
     let gotFirst = false;
-    const firstWaitMs = local ? LOCAL_FIRST_WORD_MS : this.idleMs;
+    let heard = Date.now();
     const idle = new AbortController();
-    const signal = AbortSignal.any([opts.signal, idle.signal]);
-    let timer = setTimeout(() => idle.abort(), firstWaitMs);
+    const signal = AbortSignal.any([on.signal, idle.signal]);
+    const patience = () => (gotFirst ? this.idleMs : on.firstWaitMs);
+    let timer = setTimeout(() => idle.abort(), patience());
+    const waitFor = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => idle.abort(), ms);
+    };
+    // A keep-alive says the service is still there, and a model may be thinking; but not for ever.
+    const longest = Math.max(this.idleMs * DEEP_WAIT, on.firstWaitMs);
+    const { fetch, wire } = watched(() => waitFor(Math.max(0, Math.min(patience(), heard + longest - Date.now()))));
+    const wrong = async (said: string, stopped?: string) => {
+      if (on.signal.aborted) return { result: withUsage({ text, ...STOPPED }, usage) };
+      if (idle.signal.aborted) return { result: withUsage(failed(wentQuiet({ ...who, begun: !!text }), text), usage) };
+      const trouble = { ...who, ...wire, said, ...(stopped ? { stopped } : {}), begun: !!text };
+      return { result: withUsage(failed(await failureOf(trouble), text), usage), trouble };
+    };
     try {
       const streamSimple = await streamFor(model.api);
-      const context = await contextOf(systemPrompt, messages, opts.tools);
-      const events = streamSimple(model, context, {
-        apiKey,
-        signal,
-        maxRetries: conn.maxRetries,
-        ...(opts.maxTokens ? { maxTokens: answerRoom(model, opts.maxTokens) } : {}),
-        ...(level && level !== 'off' ? { reasoning: level as ThinkingLevel } : {}),
-      });
+      const context = await contextOf(model, rules, messages, tools);
+      // Gemini's adapter takes no fetch but the usual one.
+      const events = streamSimple(model, context, { ...how, maxTokens: model.maxTokens, signal, ...(model.api === 'google-generative-ai' ? {} : { fetch }) });
       for await (const event of events) {
-        if (event.type === 'text_delta' || event.type === 'thinking_delta' || event.type === 'toolcall_start' || event.type === 'toolcall_delta' || event.type === 'done') {
-          gotFirst = true;
-        }
-        clearTimeout(timer);
-        timer = setTimeout(() => idle.abort(), gotFirst ? this.idleMs : firstWaitMs);
+        if (event.type === 'text_delta' || event.type === 'thinking_delta' || event.type === 'toolcall_start' || event.type === 'toolcall_delta' || event.type === 'done') gotFirst = true;
+        heard = Date.now();
+        waitFor(patience());
         if (event.type === 'text_delta') {
           text += event.delta;
-          opts.onText?.(event.delta);
+          on.onText?.(event.delta);
+        } else if (event.type === 'toolcall_delta') {
+          written.set(event.contentIndex, (written.get(event.contentIndex) ?? '') + event.delta);
         } else if (event.type === 'done') {
-          const toolCalls: ToolCall[] = event.message.content.flatMap((c) => (c.type === 'toolCall' ? [{ id: c.id, name: c.name, arguments: JSON.stringify(c.arguments ?? {}) }] : []));
-          if (toolCalls.length) return { text, stopReason: 'stop', toolCalls, replay: event.message };
-          return { text, stopReason: event.reason === 'stop' ? 'stop' : event.reason === 'length' ? 'length' : 'other' };
+          const cutOff = event.reason === 'length';
+          const toolCalls = await callsOf(event.message, written, cutOff);
+          usage = usageOf(event.message.usage, on.priced);
+          return { result: withUsage({ text, stopReason: cutOff ? 'length' : toolCalls.length || event.reason === 'stop' ? 'stop' : 'other', ...(toolCalls.length ? { toolCalls } : {}), replay: event.message }, usage) };
         } else if (event.type === 'error') {
-          if (opts.signal.aborted) return { text, stopReason: 'aborted', error: 'Stopped.' };
-          if (idle.signal.aborted) {
-            return {
-              text,
-              stopReason: 'error',
-              error: local ? plainLocalAiError('timed out', true) : `${conn.name} stopped sending anything, so Ironleaf ended the reply. Try again.`,
-            };
-          }
-          const raw = event.error.errorMessage || `${conn.name} could not answer.`;
-          return { text, stopReason: 'error', error: local ? plainLocalAiError(raw, true) : plainProviderError(raw, conn.name) };
+          usage = usageOf(event.error.usage, on.priced);
+          return await wrong(event.error.errorMessage ?? '', event.error.rawStopReason);
         }
       }
-      return { text, stopReason: 'other' };
+      return await wrong('The stream ended without a finish reason');
     } catch (err) {
-      if (opts.signal.aborted) return { text, stopReason: 'aborted', error: 'Stopped.' };
-      const raw = err instanceof Error ? err.message : String(err);
-      return { text, stopReason: 'error', error: local ? plainLocalAiError(raw, true) : plainProviderError(raw, conn.name) };
+      return await wrong(err instanceof Error ? err.message : String(err));
     } finally {
       clearTimeout(timer);
     }
   }
 
   /** One reply from Ironleaf AI: look-ups go back as the calls they were, so the model sees what it has already done. */
-  private async streamIronleaf(role: AiRole, systemPrompt: string, messages: ChatMessageIn[], opts: { signal: AbortSignal; onText?: (delta: string) => void; maxTokens?: number; tools?: ToolSpec[]; systemTail?: string }): Promise<StreamResult> {
-    // Tool answers go back in the order of the calls they answer: the cloud pairs them by order.
-    const turns = messages.map((m): ChatTurn => {
+  private async streamIronleaf(role: AiRole, systemPrompt: string, messages: ChatMessageIn[], opts: { signal: AbortSignal; onText?: (delta: string) => void; maxTokens?: number; tools?: ToolSpec[] }): Promise<StreamResult> {
+    // Tool answers go back in the order of the calls they answer: the cloud pairs them by order. It takes the person's
+    // turns, the model's and the tools', and no other's, so the app's words go as a question.
+    const turns = inTurn(messages, false).map((m): ChatTurn => {
       if (m.role === 'tool') return { role: 'tool', name: m.name, content: m.isError ? `That did not work: ${m.text}` : m.text };
-      if (m.role === 'user' || !m.toolCalls?.length) return { role: m.role, content: m.text };
+      if (m.role !== 'assistant') return { role: 'user', content: m.text };
+      if (!m.toolCalls?.length) return { role: 'assistant', content: m.text };
       return { role: 'assistant', content: m.text, toolCalls: m.toolCalls.map((c) => ({ name: c.name, args: parseArgs(c.arguments), ...(c.signature ? { signature: c.signature } : {}) })) };
     });
-    // A reply that goes quiet is ended, as a connected model's is: the person is never left waiting on nothing.
+    const request = { role, system: systemPrompt, messages: turns, ...(opts.maxTokens ? { maxTokens: opts.maxTokens } : {}), ...(opts.tools?.length ? { tools: opts.tools } : {}) };
+    let used: Usage | undefined;
+    const say = (result: StreamResult) => withUsage(result, used);
+    for (let tries = 0; ; tries++) {
+      const { r, quiet } = await this.askIronleaf(request, opts);
+      if (r.ok) used = addUsage(used, hostedUsage(r.out.usage));
+      const text = r.ok ? r.out.text : r.partial;
+      let failure: Failure;
+      if (r.ok) {
+        // Cut off at the cap: said by the cloud, or the words used the whole of what was granted.
+        const cap = r.out.maxTokens ?? opts.maxTokens;
+        const cutOff = r.out.stopReason === 'length' || (r.out.stopReason === undefined && !!cap && !!r.out.usage && r.out.usage.outputTokens >= cap);
+        // The cloud hands a call's arguments over already read, so there is no telling whether the last one was finished.
+        const toolCalls = r.out.toolCalls?.map((c, i, all) => (cutOff && i === all.length - 1 ? { ...c, cut: true as const } : c));
+        // No word that it was done: part of the answer may be missing.
+        if (toolCalls?.length || cutOff || r.out.done !== false) return say({ text, stopReason: cutOff ? 'length' : 'stop', ...(toolCalls?.length ? { toolCalls } : {}) });
+        failure = dropped({ from: IRONLEAF_AI_NAME, begun: !!text });
+      } else if (quiet) return say(failed(wentQuiet({ from: IRONLEAF_AI_NAME, begun: !!text }), text));
+      else if (r.code === 'aborted' || opts.signal.aborted) return say({ text, ...STOPPED });
+      else failure = hostedFailure(r);
+      // The allowance is used: a question is still answered, from the notes it matches, with no tools.
+      if (!r.ok && r.code === 'ai_allowance_used' && r.lane === 'after-hours' && role === 'ironleaf-lite' && opts.tools?.length && !text) return say({ ...failed(failure), plain: true });
+      // Once the person has read some of it, it is never started again; nor is it asked again of a cloud that is busy and doesn't say for how long.
+      const wait = text || (failure.kind === 'busy' && !failure.retryAfter) ? null : tryAgainIn(failure, tries, this.retryWaits.slice(0, 1));
+      if (wait === null) return say(failed(failure, text));
+      if (!(await pause(wait, opts.signal))) return say({ text: '', ...STOPPED });
+    }
+  }
+
+  /** One request to Ironleaf AI. A reply that goes quiet is ended, as a connected model's is: no one is left waiting on nothing. */
+  private async askIronleaf(request: Parameters<IronleafAiService['chat']>[0], opts: { signal: AbortSignal; onText?: (delta: string) => void }): Promise<{ r: Awaited<ReturnType<IronleafAiService['chat']>>; quiet: boolean }> {
     const idle = new AbortController();
-    const signal = AbortSignal.any([opts.signal, idle.signal]);
     let timer = setTimeout(() => idle.abort(), this.idleMs);
     const alive = () => {
       clearTimeout(timer);
       timer = setTimeout(() => idle.abort(), this.idleMs);
     };
-    const onText = (d: string) => {
-      alive();
-      opts.onText?.(d);
-    };
-    let r: Awaited<ReturnType<IronleafAiService['chat']>>;
     try {
-      r = await this.ironleaf!.chat({ role, system: systemPrompt, ...(opts.systemTail?.trim() ? { systemTail: opts.systemTail } : {}), messages: turns, ...(opts.maxTokens ? { maxTokens: opts.maxTokens } : {}), ...(opts.tools?.length ? { tools: opts.tools } : {}) }, { signal, onText, onEvent: alive });
+      const r = await this.ironleaf!.chat(request, { signal: AbortSignal.any([opts.signal, idle.signal]), onText: (d) => (alive(), opts.onText?.(d)), onEvent: alive });
+      return { r, quiet: idle.signal.aborted && !opts.signal.aborted };
     } finally {
       clearTimeout(timer);
     }
-    if (!r.ok && idle.signal.aborted && !opts.signal.aborted) return { text: r.partial, stopReason: 'error', error: `${IRONLEAF_AI_NAME} stopped sending anything, so Ironleaf ended the reply. Try again.` };
-    // The allowance is used: a question is still answered, from the notes it matches, with no tools.
-    if (!r.ok && r.code === 'ai_allowance_used' && r.lane === 'after-hours' && role === 'ironleaf-lite' && opts.tools?.length && !r.partial) return { text: '', stopReason: 'error', error: r.words, plain: true };
-    if (!r.ok) return r.code === 'aborted' || opts.signal.aborted ? { text: r.partial, stopReason: 'aborted', error: 'Stopped.' } : { text: r.partial, stopReason: 'error', error: r.words };
-    if (r.out.toolCalls?.length) return { text: r.out.text, stopReason: 'stop', toolCalls: r.out.toolCalls };
-    // Cut off at the cap: said by the cloud, or the words used the whole of what was granted.
-    const cap = r.out.maxTokens ?? opts.maxTokens;
-    if (r.out.stopReason === 'length' || (r.out.stopReason === undefined && cap && r.out.usage && r.out.usage.outputTokens >= cap)) return { text: r.out.text, stopReason: 'length' };
-    // The stream ended with no word that it was done: part of the answer may be missing.
-    if (r.out.done === false) return { text: r.out.text, stopReason: 'error', error: `${IRONLEAF_AI_NAME} stopped part way through the answer. Try again.` };
-    return { text: r.out.text, stopReason: 'stop' };
   }
 
   /** Test connection: one short request ("Reply OK."). */
@@ -490,7 +641,7 @@ export class ProviderService implements ModelsService {
     if (!conn) return { ok: false, words: 'That connection is no longer here.' };
     if (!modelId) return { ok: false, words: `Choose one of ${conn.name}’s models first.` };
     if (!conn.models.some((m) => m.id === modelId)) return { ok: false, words: `${modelId} is not one of ${conn.name}’s models here. Its models: ${conn.models.map((m) => m.id).join(', ') || 'none'}.` };
-    const result = await this.stream({ provider: connectionId, model: modelId }, 'Reply with the single word OK.', [{ role: 'user', text: 'Reply OK.' }], { signal: AbortSignal.timeout(isLocalConnection(conn) ? LOCAL_FIRST_WORD_MS : 60_000), maxTokens: 256 });
+    const result = await this.stream({ provider: connectionId, model: modelId }, 'Reply with the single word OK.', [{ role: 'user', text: 'Reply OK.' }], { signal: AbortSignal.timeout(isOwnServer(conn) ? LOCAL_FIRST_WORD_MS : 60_000), maxTokens: 256 });
     if (result.error) return { ok: false, words: result.error };
     if (conn.kind === 'ollama') void this.contextWindowFor({ provider: connectionId, model: modelId });
     return { ok: true, words: `${conn.name} answered${result.text.trim() ? `: “${result.text.trim().slice(0, 40)}”` : '.'}` };

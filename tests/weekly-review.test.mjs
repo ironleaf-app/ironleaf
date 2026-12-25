@@ -203,9 +203,9 @@ test('the changes proposed: health from what slipped, overdue steps to the comin
   assert.deepEqual(studio.proposals.map((x) => [x.kind, x.words, x.value, x.accept]), [
     ['health', 'Health: On track → At risk', 'at risk', true],
     ['move', 'Move “Send the reconciliation to finance” to 23 Oct', '23 Oct', false],
-    ['update', 'Add this week’s update', 'Week to 16 Oct: done: “Export the device inventory”; 1 new step; 1 task done for you; 4 files changed; 1 step overdue.', true],
+    ['update', 'Add this week’s update', 'Week to 16 Oct: done: “Export the device inventory”; 1 new step; 1 task done for you; 4 files changed; 1 step late.', true],
   ]);
-  assert.equal(studio.proposals[0].why, '“Send the reconciliation to finance” is overdue.');
+  assert.equal(studio.proposals[0].why, '“Send the reconciliation to finance” is late.');
   const harbour = d.projects.find((r) => r.name === 'Harbour Fit-out');
   // p12-close-and-noise B (4 Nov 2026): a count is not an update — overdue steps alone write no Updates line.
   assert.deepEqual(harbour.proposals.map((x) => [x.kind, x.value]), [['health', 'off track'], ['move', '23 Oct'], ['move', '23 Oct'], ['move', '23 Oct']]);
@@ -242,7 +242,7 @@ test('proposals become edits to the project as it is when applied', () => {
   for (const x of studio.proposals.filter((x) => x.kind !== 'move')) P.applyProjectEdit(p, R.proposalEdit(p, x), '16 Oct 2026');
   const text = P.serializeProject(p, STUDIO_NOW);
   assert.ok(text.includes('health: at risk'));
-  assert.ok(text.includes('- **16 Oct 2026** — Week to 16 Oct: done: “Export the device inventory”; 1 new step; 1 task done for you; 4 files changed; 1 step overdue. *From:* Weekly review'));
+  assert.ok(text.includes('- **16 Oct 2026** — Week to 16 Oct: done: “Export the device inventory”; 1 new step; 1 task done for you; 4 files changed; 1 step late. *From:* Weekly review'));
 });
 
 test('the assistant’s suggestions are proposals, off until ticked, only for projects in the review', () => {

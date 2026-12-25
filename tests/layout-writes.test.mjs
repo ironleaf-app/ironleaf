@@ -311,7 +311,11 @@ test('the assistant is told about layouts by shape, never by topic', () => {
   assert.match(guide, /trend:<field>/);
   assert.match(guide, /Never lose information when reorganising: move it/);
   assert.match(guide, /never make a second log for the same thing/i);
-  const system = M.agentSystem(null, 'today', null, []);
-  assert.ok(system.includes('- Project layouts: a project can show'));
   for (const word of ['weigh-in', 'alcohol', 'drink', 'urge', 'Win11', 'toe']) assert.doesNotMatch(guide, new RegExp(word, 'i'));
+});
+
+test('a row is cut where its cells end, never inside a linked name', () => {
+  assert.deepEqual(L.splitRow('| [[Priya Nair|Priya]] | Quote the hood | 3 |'), ['[[Priya Nair\\|Priya]]', 'Quote the hood', '3']);
+  assert.deepEqual(L.splitRow('| [[Alex Chen\\|Alex]] | a \\| b |'), ['[[Alex Chen\\|Alex]]', 'a \\| b']);
+  assert.deepEqual(L.splitRow('| [[half a link | next |'), ['[[half a link', 'next'], 'a link never closed is only words');
 });

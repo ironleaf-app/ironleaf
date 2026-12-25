@@ -157,7 +157,7 @@ async function renderPdfPagePoppler(abs: string, page: number): Promise<Uint8Arr
   const prefix = path.join(dir, 'page');
   try {
     await new Promise<void>((resolve, reject) => {
-      execFile('pdftoppm', ['-png', '-r', '200', '-f', String(page), '-l', String(page), '-singlefile', abs, prefix], { timeout: 60_000, maxBuffer: 4 * 1024 * 1024 }, (err) => (err ? reject(err) : resolve()));
+      execFile('pdftoppm', ['-png', '-r', '200', '-f', String(page), '-l', String(page), '-singlefile', abs, prefix], { timeout: 60_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err) => (err ? reject(err) : resolve()));
     });
     const png = await fsp.readFile(`${prefix}.png`);
     return new Uint8Array(png.buffer, png.byteOffset, png.byteLength);

@@ -191,7 +191,7 @@ export function parseInviteAddresses(
       continue;
     }
     if (inviteEmails.has(email)) {
-      out.push({ raw, email, label, ok: false, reason: 'Already invited. Copy their message from People.' });
+      out.push({ raw, email, label, ok: false, reason: 'Already invited. Copy their message under Running the team.' });
       continue;
     }
     out.push({ raw, email, label, ok: true });
@@ -221,7 +221,7 @@ export function formatInviteMessage(opts: {
   lines.push(
     '',
     'To join:',
-    '1. Open Ironleaf and go to Team → Join a team.',
+    '1. Open Ironleaf and type “join a team” in the line at the bottom.',
     `2. Paste this message into the invite box and sign in with ${opts.email}.`,
   );
   return lines.join('\n');
@@ -231,9 +231,9 @@ export function inviteFailureWithFix(problem?: string): string {
   const text = String(problem ?? '').trim();
   if (!text) return 'Could not send this invite. Try again in a moment.';
   const lower = text.toLowerCase();
-  if (lower.includes('seat')) return 'All seats are taken. Add seats in Team → Settings, then try again.';
-  if (lower.includes('already in the team') || lower.includes('already_member')) return 'Already in the team. You can see them in the People tab.';
-  if (lower.includes('already has an invite') || lower.includes('invite_exists')) return 'Already invited. Copy their invite message from the People tab.';
+  if (lower.includes('seat')) return 'All seats are taken. Add seats under Running the team, then try again.';
+  if (lower.includes('already in the team') || lower.includes('already_member')) return 'Already in the team. You can see them under People.';
+  if (lower.includes('already has an invite') || lower.includes('invite_exists')) return 'Already invited. Copy their message under Running the team.';
   if (lower.includes('complete email') || lower.includes('email address')) return 'Check the spelling of this email address and try again.';
   if (lower.includes('keyring')) return 'Set up your computer’s system keyring, then try again.';
   if (lower.includes('network') || lower.includes('reached') || lower.includes('offline')) return 'Check your internet connection and try again.';
@@ -344,54 +344,6 @@ export const ROLE_INFO: Record<Role, { label: string; summary: string }> = {
   viewer: { label: 'Viewer', summary: 'Reads notes in spaces' },
 };
 
-export const SPACE_ICONS = [
-  { id: 'folder', label: 'Folder' },
-  { id: 'book', label: 'Handbook' },
-  { id: 'doc', label: 'Notes' },
-  { id: 'task', label: 'Tasks' },
-  { id: 'board', label: 'Board' },
-  { id: 'calendar', label: 'Schedule' },
-  { id: 'people', label: 'People' },
-  { id: 'inbox', label: 'Counter' },
-  { id: 'tag', label: 'Jobs' },
-  { id: 'bookmark', label: 'Pinned' },
-  { id: 'chat', label: 'Updates' },
-  { id: 'clock', label: 'Rosters' },
-] as const;
-
-export const SPACE_COLOURS = [
-  { id: 'sage', label: 'Sage' },
-  { id: 'teal', label: 'Teal' },
-  { id: 'sky', label: 'Sky' },
-  { id: 'ochre', label: 'Ochre' },
-  { id: 'plum', label: 'Plum' },
-  { id: 'rose', label: 'Rose' },
-  { id: 'clay', label: 'Clay' },
-  { id: 'slate', label: 'Slate' },
-] as const;
-
-export function defaultSpaceIcon(name?: string | null): string {
-  const lower = (name ?? '').trim().toLowerCase();
-  if (/handbook|guide|manual|policy|policies/.test(lower)) return 'book';
-  if (/workshop|build|site|tools|cut|job|project/.test(lower)) return 'board';
-  if (/front|counter|desk|shop|client|customer|intake/.test(lower)) return 'inbox';
-  if (/roster|schedule|calendar|shift/.test(lower)) return 'calendar';
-  if (/task|todo|check/.test(lower)) return 'task';
-  return 'folder';
-}
-
-export function defaultSpaceColour(seed: string): string {
-  const lower = (seed ?? '').trim().toLowerCase();
-  if (/workshop|build|site|tools|cut|job|project/.test(lower)) return 'ochre';
-  if (/front|counter|desk|\bshop\b|client|customer/.test(lower)) return 'teal';
-  if (/handbook|guide|manual|policy|policies/.test(lower)) return 'sky';
-  if (/roster|schedule|calendar|shift/.test(lower)) return 'plum';
-  const colours = ['sage', 'teal', 'ochre', 'sky', 'clay', 'slate'] as const;
-  let sum = 0;
-  for (let i = 0; i < lower.length; i++) sum = (sum * 31 + lower.charCodeAt(i)) >>> 0;
-  return colours[sum % colours.length]!;
-}
-
 export function relativeWhen(timestamp: number, now = Date.now()): string {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
   const diff = Math.max(0, now - timestamp);
@@ -420,23 +372,6 @@ export function shortClock(timestamp: number): string {
   return new Date(timestamp)
     .toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })
     .replace(/\s?([ap])\.?m\.?/i, ' $1m');
-}
-
-export function dueLabel(due: string, todayIso: string): { text: string; tone: 'late' | 'today' | 'soon' | 'normal' } {
-  if (due < todayIso) {
-    const yesterday = addDays(todayIso, -1);
-    const dateWord = due === yesterday ? 'Yesterday' : shortDay(Date.parse(`${due}T00:00:00`));
-    return { text: `Late, ${dateWord}`, tone: 'late' };
-  }
-  if (due === todayIso) return { text: 'Today', tone: 'today' };
-  if (due === addDays(todayIso, 1)) return { text: 'Tomorrow', tone: 'soon' };
-  const weekEnd = addDays(todayIso, 6);
-  const ts = Date.parse(`${due}T00:00:00`);
-  if (due <= weekEnd) {
-    const wd = new Date(ts).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
-    return { text: wd, tone: 'soon' };
-  }
-  return { text: shortDay(ts), tone: 'normal' };
 }
 
 // ── Space summaries & team tasks ─────────────────────────────────────────────────────────────────────
@@ -639,19 +574,6 @@ export function teamOpenTasks(
     if (b.task.due) return 1;
     return a.task.words.localeCompare(b.task.words, 'en-AU');
   });
-}
-
-/** Tasks in this team's mounted spaces assigned to the current user (`me`). */
-export function teamTasksForMe(
-  tasks: readonly VaultTask[],
-  vaults: readonly TeamsVaultView[],
-  members: readonly TeamsMemberView[],
-): VaultTask[] {
-  const me = members.find((m) => m.me);
-  if (!me) return [];
-  return teamOpenTasks(tasks, vaults, members)
-    .filter((item) => item.assignee?.accountId === me.accountId)
-    .map((item) => item.task);
 }
 
 export interface PersonTaskColumn {

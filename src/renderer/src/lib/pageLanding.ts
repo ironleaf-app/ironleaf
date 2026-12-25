@@ -2,11 +2,12 @@
 // Scanner, the Graph (or any page) from the side bar, the palette or a tab left focus nowhere, so the next Tab started
 // over in the side bar. Every page now puts focus on its main heading (the h1 PageHead draws), or its first control
 // when it has no heading, once it has drawn. Notes, canvases and drawings keep their own rules (the editor's caret).
-// Focus is only taken from places that are done with it: nothing (the body), the side bar, or the palette and menu that
-// just closed. A person already in the page, the tab strip or a dialog keeps their place.
+// Focus is only taken from places that are done with it: nothing (the body), the side bar or contents, the sheet that was
+// in front before this one, or the palette and menu that just closed. A person already in the page or a dialog keeps
+// their place.
 
 /** Tab kinds whose views decide focus themselves. */
-export const OWN_FOCUS = new Set(['note', 'canvas', 'drawing']);
+export const OWN_FOCUS = new Set(['note', 'canvas', 'drawing', 'find']);
 
 const CONTROLS = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex="0"]';
 
@@ -17,7 +18,7 @@ function shown(el: Element): boolean {
 
 /**
  * The page's landing spot: an element marked for it, else its first heading, else its first control in the page.
- * The tab's own header bar (.topbar: More, Back, the side toggles) is chrome, never the page: while a lazy page is
+ * The sheet's own head (.d-head: More, Ask about this pack) is chrome, never the page: while a lazy page is
  * still drawing, its header's buttons were the only controls there and took the keyboard before the heading came
  * (10 Dec 2026, tests/a2-vault-rest.test.mjs). So the bar is skipped and the landing waits for the page itself.
  */
@@ -26,14 +27,14 @@ export function landingTarget(root: ParentNode): HTMLElement | null {
   if (marked && shown(marked)) return marked;
   const heading = [...root.querySelectorAll<HTMLElement>('h1')].find(shown);
   if (heading) return heading;
-  return [...root.querySelectorAll<HTMLElement>(CONTROLS)].find((el) => !el.closest('.topbar') && shown(el)) ?? null;
+  return [...root.querySelectorAll<HTMLElement>(CONTROLS)].find((el) => !el.closest('.d-head') && shown(el)) ?? null;
 }
 
 /** What to do with the element that has focus now: take it ('land'), wait for it to leave ('wait'), or leave it ('stay'). */
 export function landingVerdict(active: Element | null, root: Element): 'land' | 'wait' | 'stay' {
   if (!active || active === active.ownerDocument?.body || active === active.ownerDocument?.documentElement) return 'land';
   if (root.contains(active)) return 'stay';
-  if (active.closest('aside.sidebar, .rail')) return 'land';
+  if (active.closest('.d-contents, .d-sheet, .d-ahead')) return 'land';
   // The palette or a menu still closing: its focus is about to drop to the body.
   if (active.closest('.picker-overlay, .menu, [role="menu"]')) return 'wait';
   return 'stay';
@@ -65,7 +66,7 @@ function markQuiet(target: HTMLElement): void {
  * Lands focus in `root` once its page has drawn (pages load lazily and fill in later), for up to `ms`. Returns a stop
  * function; it also stops on the person's own key or pointer press.
  */
-export function landFocus(root: HTMLElement, ms = 2000): () => void {
+export function landFocus(root: HTMLElement, ms = 15_000): () => void {
   const doc = root.ownerDocument;
   const start = Date.now();
   let stopped = false;

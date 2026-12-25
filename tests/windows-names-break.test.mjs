@@ -9,7 +9,7 @@
 // says so. Made-up names only.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -501,14 +501,6 @@ test('break: a board’s words follow a rename, byte for byte everywhere else', 
   assert.ok(app.includes('relinkBoardText'), 'the app’s own move rewrites board words through it');
 });
 
-test('break: views over a moved folder follow it, and file moves need nothing', () => {
-  const def = M.views.defaultView({ kind: 'folder', value: 'Meetings/LF meeting.' });
-  const moved = M.views.followFolder(def, 'Meetings/LF meeting.', 'Meetings/LF meeting');
-  assert.equal(moved.source.value, 'Meetings/LF meeting', 'the view shows the folder where it is now');
-  assert.equal(M.views.followFolder(def, 'Notes/CON.md', 'Notes/CON file.md'), null, 'a file move touches no view');
-  assert.equal(M.views.followFolder(M.views.defaultView({ kind: 'tag', value: 'x' }), 'Meetings/LF meeting.', 'Meetings/LF meeting'), null, 'a tag view is untouched');
-});
-
 test('break: frontmatter links follow a rename, brackets or plain titles', () => {
   const index = new M.VaultIndex();
   index.set('Projects/Harbour Cafe..md', '---\ntype: project\n---\n# H\n', 0, 1);
@@ -597,6 +589,4 @@ test('break: the app asks once and tells once, never repairs behind the person�
   assert.ok(/names-repair|namesRepair/.test(app), 'a repair that runs only when the person says so');
   assert.ok(/names-undo|namesUndo/.test(app), 'one Undo puts them back');
   assert.ok(!/check\({ repair: !inPlace/.test(app), 'no silent repair on open any more');
-  const bell = readFileSync(path.join(root, 'src/renderer/src/panels/NoticeBell.tsx'), 'utf8');
-  assert.ok(bell.includes("'names'") || bell.includes('"names"'), 'the bell opens the names ask');
 });

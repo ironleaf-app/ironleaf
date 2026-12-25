@@ -8,6 +8,7 @@ import { isFinished } from '../../../shared/finished';
 import { arrivalQuestion, multiline } from '../components/Dialogs';
 import { pick } from '../components/Pickers';
 import { fuzzyFilter } from '../lib/fuzzy';
+import { noticeWhen } from '../lib/noticeWhen';
 import * as A from './actions';
 import { lifeChanged } from './life';
 import { getState, showError, toast } from './store';
@@ -90,7 +91,7 @@ export async function saveFromMail(): Promise<void> {
     toast('No mailbox is connected on this PC.');
     return;
   }
-  const box = boxes.length === 1 ? boxes[0].id : await pick({ placeholder: 'Save from which mailbox?', items: (q) => fuzzyFilter(boxes, q, (b) => `${b.label} ${b.address}`, 20).map((b) => ({ id: b.id, label: b.label || b.address, detail: b.address })), footer: '↑↓ to move · Enter to look in it · Esc to cancel' });
+  const box = boxes.length === 1 ? boxes[0].id : await pick({ placeholder: 'Save from which mailbox?', items: (q) => fuzzyFilter(boxes, q, (b) => `${b.label} ${b.address}`, 20).map((b) => ({ id: b.id, label: b.label || b.address, detail: b.address })) });
   if (!box) return;
   let rows: { uid: number; from: string; date: string; subject: string; words: string; unread: boolean }[] = [];
   try {
@@ -105,8 +106,7 @@ export async function saveFromMail(): Promise<void> {
   }
   const uid = await pick({
     placeholder: 'Save which email?',
-    items: (q) => fuzzyFilter(rows, q, (r) => `${r.subject} ${r.from}`, 40).map((r) => ({ id: String(r.uid), label: `${r.unread ? '● ' : ''}${r.subject || '(no subject)'}`, detail: `${r.from} · ${r.date}`, sub: r.words })),
-    footer: '↑↓ to move · Enter to save it · Esc to cancel',
+    items: (q) => fuzzyFilter(rows, q, (r) => `${r.subject} ${r.from}`, 40).map((r) => ({ id: String(r.uid), label: r.subject || 'No subject', sub: `${r.from}. ${r.words}`, detail: Number.isNaN(Date.parse(r.date)) ? r.date : noticeWhen(Date.parse(r.date)), hint: r.unread && 'Not read' })),
   });
   if (!uid) return;
   try {
@@ -121,7 +121,7 @@ export async function saveFromMail(): Promise<void> {
 /** A PDF chosen from a project's linked folder on this PC. */
 export async function pdfFromProjectFolder(): Promise<void> {
   const all = openProjects();
-  const path = await pick({ placeholder: 'From which project’s folder?', items: (q) => fuzzyFilter(all, q, (p) => p.name, 60).map((p) => ({ id: p.path, label: p.name })), footer: '↑↓ to move · Enter to look in it · Esc to cancel' });
+  const path = await pick({ placeholder: 'From which project’s folder?', items: (q) => fuzzyFilter(all, q, (p) => p.name, 60).map((p) => ({ id: p.path, label: p.name })) });
   if (!path) return;
   let folder = '';
   let pdfs: { rel: string; name: string }[] = [];
@@ -141,7 +141,7 @@ export async function pdfFromProjectFolder(): Promise<void> {
     toast('No PDFs in that folder. Drop one in instead.');
     return;
   }
-  const rel = await pick({ placeholder: 'Keep which PDF?', items: (q) => fuzzyFilter(pdfs, q, (f) => f.name, 60).map((f) => ({ id: f.rel, label: f.name, detail: f.rel.includes('/') ? f.rel.slice(0, f.rel.lastIndexOf('/')) : '' })), footer: '↑↓ to move · Enter to keep it · Esc to cancel' });
+  const rel = await pick({ placeholder: 'Keep which PDF?', items: (q) => fuzzyFilter(pdfs, q, (f) => f.name, 60).map((f) => ({ id: f.rel, label: f.name, detail: f.rel.includes('/') ? f.rel.slice(0, f.rel.lastIndexOf('/')) : '' })) });
   if (!rel) return;
   try {
     const landed = await window.nv.life.intake.pdfFrom(`${folder}${folder.endsWith('/') || folder.endsWith('\\') ? '' : '/'}${rel}`);

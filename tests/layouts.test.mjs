@@ -1,4 +1,4 @@
-// node --test tests/layouts.test.mjs — project layouts (src/shared/layouts.ts; docs/LAYOUTS.md, 21 Oct 2026): log notes read
+// node --test tests/layouts.test.mjs — project layouts (src/shared/layouts.ts; docs/PROJECTS.md, 21 Oct 2026): log notes read
 // and written in the contract's format, tables, run sheets, every block on the fixtures in tests/fixtures/layouts (one
 // project per layout, their logs, a project with no layout, one with its own blocks), the one-liners, the suggestion from
 // structure (never topic), the project edits a layout needs, and the ready-made project for each preset.
@@ -271,31 +271,6 @@ test('empty blocks say what to add and how: rows in the contract’s columns, a 
   // A preset steps its empty optional blocks aside once something else shows (a timeline with no dates among them).
   const reg = L.dashboard({ project: p, props: { layout: 'programme' }, logs: [], today: TODAY });
   assert.deepEqual(reg.map((m) => m.type), ['status', 'progress']);
-});
-
-// ── The suggestion: from structure, never from topic ─────────────────────────────────────────────────────────────────
-
-test('a project without a layout gets a suggestion from its structure only', () => {
-  const i = input('Riverside Pop-up');
-  const s = L.suggestLayout(i.project, i.props, i.logs);
-  assert.equal(s.layout, 'site');
-  assert.equal(s.why, 'This project has a go-live date and a run sheet in phases');
-  // Topic words alone never suggest anything.
-  const words = P.parseProject('---\ntype: project\n---\n# Gym and weight\n\n## Summary\n\nGym three times a week, weigh in on Sundays, sober October, launch the Etsy shop, cafe opening and stocktake.\n');
-  assert.equal(L.suggestLayout(words, {}, []), null);
-  // Logs: yes/no days → Habit; numbers → Tracker.
-  const plain = P.parseProject('---\ntype: project\n---\n# Something\n');
-  assert.equal(L.suggestLayout(plain, {}, [L.parseLog(read('Sugar-free check-ins'), TODAY)]).layout, 'wellbeing');
-  assert.equal(L.suggestLayout(plain, {}, [L.parseLog(read('Spring Training Block log'), TODAY)]).layout, 'fitness');
-  // A table with progress per row → Programme; with stages → Venture; a long one with status → Register.
-  const table = (head, rows) => `| ${head.join(' | ')} |\n| ${head.map(() => '---').join(' | ')} |\n${rows.map((r) => `| ${r.join(' | ')} |`).join('\n')}`;
-  const withSection = (h, body) => P.parseProject(`---\ntype: project\n---\n# X\n\n## ${h}\n\n${body}\n`);
-  assert.equal(L.suggestLayout(withSection('Streams', table(['Name', 'Progress'], [['A', '10'], ['B', '50']])), {}, []).layout, 'programme');
-  assert.equal(L.suggestLayout(withSection('Deals', table(['Item', 'Stage'], [['A', 'Idea'], ['B', 'Won']])), {}, []).layout, 'venture');
-  assert.equal(L.suggestLayout(withSection('Kit', table(['Item', 'Status'], Array.from({ length: 9 }, (_, n) => [`Thing ${n}`, 'Ok']))), {}, []).layout, 'register');
-  // Already laid out: nothing to suggest.
-  assert.equal(L.suggestLayout(i.project, { ...i.props, layout: 'site' }, []), null);
-  assert.equal(L.suggestLayout(i.project, { ...i.props, blocks: ['countdown'] }, []), null);
 });
 
 // ── The project edits a layout needs ─────────────────────────────────────────────────────────────────────────────────

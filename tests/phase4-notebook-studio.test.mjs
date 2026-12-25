@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { door } from './job-door.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-phase4-nb-'));
@@ -62,18 +63,19 @@ async function createFixture(opts = {}) {
     index.set(rel, text, Date.now(), Buffer.byteLength(text));
   };
 
-  const ai = {
-    currentModelName: () => 'TestModel',
-    askText: async (system, user) => (opts.askText ? opts.askText(system, user) : { text: 'Answer from source [c1].' }),
-    askJson: async (system, user) => (opts.askJson ? opts.askJson(system, user) : { reply: null, error: 'unused' }),
-  };
+  const jobs = await door({
+    text: async (system, user) => (opts.askText ? opts.askText(system, user) : { text: 'Answer from source [c1].' }),
+    json: async (system, user) => (opts.askJson ? opts.askJson(system, user) : { reply: null, error: 'unused' }),
+    closed: opts.closed,
+  });
 
   const service = M.registerNotebook({
     handle: (ch, fn) => handlers.set(ch, fn),
     requireCreate: async () => {},
     vault: () => vault,
     index,
-    ai,
+    jobs,
+    modelName: () => 'TestModel',
     readFile: async () => ({ state: 'text', text: '' }),
     writeNote,
     freeName: async (folder, base, ext) => {
@@ -93,7 +95,7 @@ async function createFixture(opts = {}) {
     ...(opts.synthesizeAudioOverview ? { synthesizeAudioOverview: opts.synthesizeAudioOverview } : {}),
   });
 
-  return { dir, vault, index, service, handlers, writeNote, writeDisk };
+  return { dir, vault, index, service, handlers, writeNote, writeDisk, jobs };
 }
 
 test('URL classification recognises open-web and YouTube links and rejects unsafe / private / credentialed addresses', () => {
@@ -232,10 +234,11 @@ test('notebook:addUrl imports web pages and YouTube videos into Notebook/Sources
   const { dir, vault, service, handlers } = await createFixture({ webFetch, webLookup });
   mkdirSync(path.join(dir, 'Research'), { recursive: true });
   try {
-    // Standalone mode: canFind is true even without legacy host-app job runner!
+    // Links are added by hand: nothing here searches the web, so nothing offers to.
     const initialState = await service.state('Research');
     assert.equal(initialState.canFind, true);
-    assert.equal(initialState.canWebSearch, false);
+    assert.ok(!initialState.canWebSearch);
+    assert.ok(!handlers.has('notebook:find') && !handlers.has('notebook:find-status'), 'and no channel is left that would promise it');
 
     // 1. Web URL import
     const webRes = await handlers.get('notebook:addUrl')('Research', 'https://example.org/grain-report');
@@ -277,8 +280,6 @@ test('audio recordings (.mp3/.wav/.m4a/.webm/.ogg) and meeting transcripts work 
     assert.equal(M.isSourcePath(`Calls/Rec.${ext}`), true, `.${ext} is a Notebook source`);
     assert.equal(M.isAudioSourcePath(`Calls/Rec.${ext}`), true);
   }
-  assert.equal(M.isMeetingTranscriptNote('---\ntype: meeting\n---\n# Standup\n'), true);
-  assert.equal(M.isMeetingTranscriptNote('# Call\n\n[00:12] Agreed on launch date.\n'), true);
 
   const { vault, service, writeDisk, writeNote } = await createFixture({
     transcribeAudio: async (abs) => (abs.endsWith('Brief.wav') ? '[00:05] The bakery opens at six every Saturday.' : null),

@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { door } from './job-door.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-phase1-nb-'));
@@ -61,7 +62,7 @@ function unitVec(axis, extra = []) {
   return v;
 }
 
-async function createNotebookFixture({ aiAskText, embedQuery, reranker, retrievalBudget } = {}) {
+async function createNotebookFixture({ aiAskText, embedQuery, reranker, holds } = {}) {
   const dir = mkdtempSync(path.join(work, 'vault-'));
   const writeDisk = (rel, text) => {
     const abs = path.join(dir, ...rel.split('/'));
@@ -80,22 +81,22 @@ async function createNotebookFixture({ aiAskText, embedQuery, reranker, retrieva
   };
 
   const aiPrompts = [];
-  const ai = {
-    currentModelName: () => 'TestModel',
-    askText: async (system, user) => {
+  const jobs = await door({
+    holds,
+    text: async (system, user) => {
       aiPrompts.push({ system, user });
       if (aiAskText) return aiAskText(system, user);
       return { text: 'Supported answer from first passage [c1].' };
     },
-    askJson: async () => ({ reply: null, error: 'unused' }),
-  };
+  });
 
   const service = M.registerNotebook({
     handle: (ch, fn) => handlers.set(ch, fn),
     requireCreate: async () => {},
     vault: () => vault,
     index,
-    ai,
+    jobs,
+    modelName: () => 'TestModel',
     readFile: async () => ({ state: 'text', text: '' }),
     writeNote,
     freeName: async (folder, base, ext) => `${folder ? `${folder}/` : ''}${base}${ext}`,
@@ -104,7 +105,6 @@ async function createNotebookFixture({ aiAskText, embedQuery, reranker, retrieva
     meaning: () => index.meanings(),
     ...(embedQuery ? { embedQuery } : {}),
     ...(reranker ? { reranker } : {}),
-    ...(retrievalBudget ? { retrievalBudget } : {}),
   });
 
   return { dir, vault, index, service, handlers, writeNote, aiPrompts };
@@ -188,20 +188,21 @@ test('Optional cross-encoder reranker re-orders fused passages and respects rais
     assert.equal(ans.refused, false);
     assert.equal(ans.read, 14, 'raised default budget (16 chunks / 24,000 chars) includes all 14 matching passages (> old cap of 8)');
     // Reranker must have promoted Note 12 (GOLD_FACT_MARKER) into <source id="c1">!
-    assert.match(aiPrompts[0].user, /<source id="c1" from="Note 12"/);
+    // Each passage goes in a block of the fence (src/main/ai/fence.ts), which closes with a tag nobody could guess.
+    assert.match(aiPrompts[0].user, /^<note-[0-9a-f]{12} id="c1" from="Note 12/);
     assert.equal(ans.citations[0].path, 'Multi/Note 12.md');
   } finally {
     vault.close();
   }
 
-  // Verify small-model budget cap works when configured
-  const small = await createNotebookFixture({ retrievalBudget: () => ({ limit: 4, maxChars: 4000 }) });
+  // A model that holds little reads less: what fits comes from the connection's own number (`jobs.room`), not a setting.
+  const small = await createNotebookFixture({ holds: { tokens: 4_096, known: true } });
   try {
     for (let i = 1; i <= 10; i++) {
-      await small.writeNote(`Cap/Doc ${i}.md`, `# Doc ${i}\n\nSourdough starter hydration ratio ${i}.\n`);
+      await small.writeNote(`Cap/Doc ${i}.md`, `# Doc ${i}\n\n${`Sourdough starter hydration ratio ${i}. `.repeat(30)}\n`);
     }
     const ans = await small.service.ask('Cap', 'sourdough starter hydration');
-    assert.equal(ans.read, 4, 'custom small-model budget cap respected');
+    assert.ok(ans.read >= 2 && ans.read <= 5, `${ans.read} passages: only what fits`);
   } finally {
     small.vault.close();
   }

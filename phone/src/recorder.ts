@@ -60,7 +60,7 @@ export class PhoneAudioRecorder {
   async start(): Promise<void> {
     if (this.state !== 'idle') return;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      throw new Error('This browser cannot record audio here. Open Ironleaf in a current mobile browser over HTTPS.');
+      throw new Error('This browser can’t record here. Open Ironleaf in an up-to-date Safari or Chrome.');
     }
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -106,7 +106,7 @@ export class PhoneAudioRecorder {
   }
 
   async stop(): Promise<RecordedAudio> {
-    if (this.state === 'idle' || !this.recorder) throw new Error('No recording in progress.');
+    if (this.state === 'idle' || !this.recorder) throw new Error('Nothing is being recorded.');
     const rec = this.recorder;
     const ms = this.elapsedMs();
     const began = this.began ?? new Date();

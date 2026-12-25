@@ -10,14 +10,13 @@
 // Also here: a transcript someone pastes or uploads (Teams or Zoom's VTT, SRT, "Name: words" or "[00:01:02] Name: …")
 // read into the recorder's own transcript lines; the prep pack's words; the agent tools. Pure: no files, no DOM.
 
-import { ACTION_HEADING, AGENDA_HEADING, DECISION_HEADING, findActions, FILED_MARK, isMeetingNote, meetingDate, notePeople, readAction, sameJob, sameWhat } from './meetings';
+import { ACTION_HEADING, AGENDA_HEADING, DECISION_HEADING, findActions, FILED_MARK, isMeetingNote, meetingDate, notePeople, readAction, sameWhat } from './meetings';
 import { isIsoDay } from './hub';
 import { isoDay, readDay } from './days';
 import { clockWords, readClockTime } from './clock';
 import { readTranscript, wholeSentences } from './meeting-notes';
 import { QUESTION_HEADING, findQuestions } from './questions';
 import type { TranscriptLine } from './recorder';
-import { readProps } from './frontmatter';
 import type { WorkToolDef } from './work-module-tools';
 import { addDays, dateOf, isoOf } from './finance';
 import { cleanFileName } from './paths';
@@ -351,13 +350,6 @@ export function meetingsModel(notes: readonly { path: string; title: string; pro
   return { today: t, meetings, upcoming, recent, series };
 }
 
-/** Whether an action is done, counting its project's copy: filed into a project and ticked there is done here too —
- *  only its own copy (t179): another owner's ticked same words never finish it. */
-export function actionDone(a: MeetingActionRec, projectSteps: { what: string; who?: string; done: boolean }[] = []): boolean {
-  if (a.done) return true;
-  return projectSteps.some((s) => s.done && sameWhat(s.what) === sameWhat(a.what) && ownerCompatible(s.who, a.who));
-}
-
 // ── A meeting's note, made and changed ───────────────────────────────────────────────────────────────────────────────
 
 export interface MeetingInput {
@@ -602,70 +594,6 @@ export function prepProjectFirst<T>(items: readonly T[], onProject: (x: T) => bo
   return [...items.filter(onProject), ...items.filter((x) => !onProject(x))];
 }
 
-/** Prep things with each thing once (6 Nov 2026, o3-meeting-page item 3): the same deed said twice in different
- *  words ("Ring Merricks Creek and confirm the first delivery in writing" beside "Ring Merricks Creek Dairy and
- *  confirm first delivery in writing") keeps its first telling only, by the minutes' own sameness test. */
-export function prepDistinct<T extends { what: string; who?: string }>(items: readonly T[]): T[] {
-  const kept: T[] = [];
-  // Another owner's same words are their item, never a re-telling (t179).
-  for (const x of items) if (!kept.some((k) => sameJob(k.what, x.what) && ownerCompatible(k.who, x.who))) kept.push(x);
-  return kept;
-}
-
-/** The prep answer on the meeting page (8.7 w2b round 2, the mock's Prep card): the pack's open items as short
- *  sentences with citation numbers, and the distinct notes they come from as sources. Every word comes from the
- *  vault; the numbers are the sources' order here, so 1 is the first source below. Each lead's things are its
- *  distinct ones (prepDistinct), at most three, the rest counted in `more` — the page draws a lead as its own
- *  block of separate lines, never one joined-up paragraph (6 Nov 2026, o3-meeting-page item 3). */
-export interface PrepAnswer {
-  sentences: { lead: string; whats: { what: string; cite: number }[]; more?: number }[];
-  sources: { path: string; title: string }[];
-}
-export function prepAnswer(p: PrepPack): PrepAnswer {
-  const sources: { path: string; title: string }[] = [];
-  const idx = new Map<string, number>();
-  const cite = (path: string, title: string): number => {
-    const key = path.toLowerCase();
-    let n = idx.get(key);
-    if (!n) {
-      sources.push({ path, title });
-      n = sources.length;
-      idx.set(key, n);
-    }
-    return n;
-  };
-  const sentences: PrepAnswer['sentences'] = [];
-  // One lead's lines: its distinct things, at most three, the rest counted (never a telling counted twice).
-  // Note titles keep the exact test only, as in the pack's own building: two notes can share most of a title.
-  const lines = (items: readonly PrepItem[], near = true): { whats: { what: string; cite: number }[]; more: number } => {
-    const distinct = near ? prepDistinct(items) : items.filter((x, i) => items.findIndex((y) => sameWhat(y.what) === sameWhat(x.what)) === i);
-    const whats = distinct.slice(0, 3).map((x) => ({ what: x.what, cite: cite(x.path, x.from) }));
-    return { whats, more: distinct.length - whats.length };
-  };
-  const add = (lead: string, items: readonly PrepItem[], near = true) => {
-    const { whats, more } = lines(items, near);
-    if (whats.length) sentences.push({ lead, whats, ...(more > 0 ? { more } : {}) });
-  };
-  if (p.last && (p.last.open.length > 0 || p.last.notReached.length > 0)) {
-    const whats: { what: string; cite: number }[] = [];
-    const open = prepDistinct(p.last.open);
-    for (const x of open.slice(0, 3)) whats.push({ what: x.what, cite: cite(x.path, x.from) });
-    const unreached = prepDistinct(p.last.notReached.map((t) => ({ what: t })));
-    for (const t of unreached.slice(0, Math.max(0, 3 - whats.length))) whats.push({ what: `Not reached: ${t.what}`, cite: cite(p.last.path, p.last.title) });
-    const more = open.length + unreached.length - whats.length;
-    if (whats.length) sentences.push({ lead: `Last time (${p.last.title})`, whats, ...(more > 0 ? { more } : {}) });
-  }
-  for (const person of p.people) {
-    if (!person.theirs.length || sentences.length >= 6) continue;
-    add(person.name, person.theirs);
-  }
-  if (p.project && p.project.items.length > 0 && sentences.length < 6) add(`${p.project.name} needs attention`, p.project.items);
-  if (p.earlier.length > 0 && sentences.length < 6) add('From earlier meetings', p.earlier);
-  if (p.linked.length > 0 && sentences.length < 6) add('Linked notes', p.linked, false);
-  if (p.recent.length > 0 && sentences.length < 6) add('Recent on the project', p.recent, false);
-  return { sentences, sources };
-}
-
 /** A prep sheet for one meeting (8.3 wave 1, 30 Oct 2026): who is coming, what is open with each of them, the last
  *  meeting's open actions, and where its project stands. Written from the prep pack; the person's model may reword
  *  it, but every item here comes from the vault. */
@@ -684,18 +612,57 @@ const bareTitle = (t: string) => t.replace(/^\d{4}-\d{2}-\d{2}\s*/, '') || t;
  *  words, one heading per part, and a person's name said once (30 Oct 2026: the first sheets read "2026-10-31" and
  *  "— Alex Rivera" under "Open with Alex Rivera" on every line). */
 export function prepSheetWords(p: PrepPack): string {
-  const item = (x: PrepItem, owner?: string) => `- ${x.what}${x.who && x.who !== owner ? ` (${x.who})` : ''}${x.due ? ` · ${x.overdue ? 'was due' : 'due'} ${dayName(x.due)}${x.overdue ? ', overdue' : ''}` : ''}`;
   const lines = [`For **${bareTitle(p.meeting.title)}**, ${dayName(p.meeting.date)}${p.meeting.time ? ` at ${clockWords(p.meeting.time)}` : ''}.`, ''];
   lines.push('### Who is coming', ...(p.people.length ? p.people.map((x) => `- ${x.name}${x.lastMet ? ` (last met ${dayName(x.lastMet.date)})` : ''}`) : ['- No one is written down yet.']), '');
-  if (p.last) lines.push(`### From the last meeting (${dayName(p.last.date)})`, ...p.last.open.map((x) => item(x)), ...p.last.notReached.map((x) => `- Not reached: ${x}`), '');
-  for (const person of p.people) if (person.theirs.length) lines.push(`### Open with ${person.name}`, ...person.theirs.map((x) => item(x, person.name)), '');
-  if (p.project?.items.length) lines.push(`### Where ${p.project.name} stands`, ...p.project.items.map((x) => item(x)), '');
-  if (p.earlier.length) lines.push('### From earlier meetings with the same people', ...p.earlier.map((x) => item(x)), '');
-  if (p.linked.length) lines.push('### Linked notes', ...p.linked.map((x) => item(x)), '');
-  if (p.recent.length) lines.push('### Recent on the project', ...p.recent.map((x) => item(x)), '');
+  if (p.last) lines.push(`### From the last meeting (${dayName(p.last.date)})`, ...p.last.open.map((x) => prepLine(x)), ...p.last.notReached.map((x) => `- Not reached: ${x}`), '');
+  for (const person of p.people) if (person.theirs.length) lines.push(`### Open with ${person.name}`, ...person.theirs.map((x) => prepLine(x, person.name)), '');
+  if (p.project?.items.length) lines.push(`### Where ${p.project.name} stands`, ...p.project.items.map((x) => prepLine(x)), '');
+  if (p.earlier.length) lines.push('### From earlier meetings with the same people', ...p.earlier.map((x) => prepLine(x)), '');
+  if (p.linked.length) lines.push('### Linked notes', ...p.linked.map((x) => prepLine(x)), '');
+  if (p.recent.length) lines.push('### Recent on the project', ...p.recent.map((x) => prepLine(x)), '');
   if (!p.count) lines.push('Nothing is open with the people coming. A clear run into this meeting.', '');
   return lines.join('\n').trim();
 }
+
+/** Every note a prep pack's items and dates came from. */
+export const prepPaths = (p: PrepPack): string[] => [
+  ...new Set([...p.people.flatMap((x) => [...x.theirs.map((i) => i.path), ...(x.lastMet ? [x.lastMet.path] : [])]), ...(p.last ? [p.last.path, ...p.last.open.map((i) => i.path)] : []), ...(p.project ? [p.project.path, ...p.project.items.map((i) => i.path)] : []), ...[...p.earlier, ...p.linked, ...p.recent].map((i) => i.path)]),
+];
+
+/** A prep pack in two: what a model may be told, and the items from notes it may not read. */
+export function splitPrep(p: PrepPack, may: (path: string) => boolean): { open: PrepPack; closed: PrepItem[] } {
+  const closed: PrepItem[] = [];
+  const ok = (items: PrepItem[]) => {
+    closed.push(...items.filter((i) => !may(i.path)));
+    return items.filter((i) => may(i.path));
+  };
+  const { last, project } = p;
+  const lastOk = !!last && may(last.path);
+  const projectOk = !!project && may(project.path);
+  if (last && !lastOk) closed.push(...last.open, ...last.notReached.map((what) => ({ what: `Not reached: ${what}`, path: last.path, from: last.title })));
+  if (project && !projectOk) closed.push(...project.items);
+  const open: PrepPack = {
+    meeting: p.meeting,
+    people: p.people.map((x) => ({ name: x.name, theirs: ok(x.theirs), lastMet: x.lastMet && may(x.lastMet.path) ? x.lastMet : null })),
+    last: lastOk ? { ...last!, open: ok(last!.open) } : null,
+    project: projectOk ? { ...project!, items: ok(project!.items) } : null,
+    earlier: ok(p.earlier),
+    linked: ok(p.linked),
+    recent: ok(p.recent),
+    count: 0,
+  };
+  return { open: { ...open, count: p.count - closed.length }, closed };
+}
+
+const prepLine = (x: PrepItem, owner?: string) => `- ${x.what}${x.who && x.who !== owner ? ` (${x.who})` : ''}${x.due ? ` · ${x.overdue ? 'was due' : 'due'} ${dayName(x.due)}${x.overdue ? ', late' : ''}` : ''}`;
+/** The items a model wasn't told of, for the end of the sheet it wrote. */
+export const closedPrepWords = (items: PrepItem[]): string => ['### Also open', '_From notes closed to AI, so these are as you wrote them._', '', ...items.map((x) => prepLine(x))].join('\n');
+
+/** When, as it reads after a job's words: "the end of the week" is by then, and a small word starts small. */
+export const whenInLine = (when: string): string => {
+  const w = when.trim().replace(/^(?:The|This|Next|By|Before|After|When|Once|As|At|In|On|End|Early|Late|Today|Tomorrow)\b/, (x) => x.toLowerCase());
+  return /^(?:the )?(?:end|start|middle) of\b/i.test(w) ? `by ${w.replace(/^(?!the )/i, 'the ')}` : w;
+};
 
 /** A follow-up email draft after a meeting (8.3 wave 1): decisions, then actions with owners and days. A draft only;
  *  it is sent only when the person says so, through their mail. Never invents a decision or an action. The greeting
@@ -708,7 +675,7 @@ export function followUpDraft(m: MeetingRec, done: (a: MeetingActionRec) => bool
   const lines = [...(greeting ? [greeting, ''] : []), `Thanks for ${title} on ${dayName(m.date)}.`, ''];
   lines.push('What we decided:', ...(m.decisions.length ? m.decisions.map((d) => `- ${d.text}`) : ['- Nothing was recorded as decided.']), '');
   const open = m.actions.filter((a) => !done(a));
-  lines.push('Actions:', ...(open.length ? open.map((a) => `- ${a.what}${a.who ? ` (${a.who})` : ''}${a.due ? `, by ${dayName(a.due)}` : a.whenWords ? `, ${a.whenWords}` : ''}`) : ['- No actions are still open.']), ...(signoff ? ['', signoff] : []));
+  lines.push('Actions:', ...(open.length ? open.map((a) => `- ${a.what}${a.who ? ` (${a.who})` : ''}${a.due ? `, by ${dayName(a.due)}` : a.whenWords ? `, ${whenInLine(a.whenWords)}` : ''}`) : ['- No actions are still open.']), ...(signoff ? ['', signoff] : []));
   return { subject, text: lines.join('\n') };
 }
 
@@ -853,43 +820,6 @@ export function meetingDay(input: string, today: Date = new Date()): string | nu
   return d ? isoDay(d) : null;
 }
 
-export interface MeetingDayGroup {
-  date: string;
-  /** "Today", "Tomorrow", or the weekday and day ("Friday 30 Oct"). */
-  label: string;
-  meetings: MeetingRec[];
-}
-
-const GROUP_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const GROUP_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** A meeting day as a person says it, against today. */
-export function meetingDayLabel(iso: string, today: string): string {
-  if (iso === today) return 'Today';
-  if (iso === addDays(today, 1)) return 'Tomorrow';
-  const d = dateOf(iso);
-  return `${GROUP_DAYS[d.getDay()]} ${d.getDate()} ${GROUP_MONTHS[d.getMonth()]}`;
-}
-
-/** Meetings by day (29 Oct 2026, SPEC B): coming up soonest first, past most recent first, each day in time order. */
-export function groupMeetingsByDay(meetings: readonly MeetingRec[], today: string): { upcoming: MeetingDayGroup[]; upcomingThisWeek: MeetingDayGroup[]; past: MeetingDayGroup[] } {
-  const byDay = (list: MeetingRec[], dir: 1 | -1): MeetingDayGroup[] => {
-    const days = new Map<string, MeetingRec[]>();
-    for (const m of list) days.set(m.date, [...(days.get(m.date) ?? []), m]);
-    return [...days.entries()].sort((a, z) => dir * a[0].localeCompare(z[0])).map(([date, ms]) => ({ date, label: meetingDayLabel(date, today), meetings: ms.sort((a, z) => a.time.localeCompare(z.time) || a.title.localeCompare(z.title)) }));
-  };
-  const upcoming = meetings.filter((m) => m.dated && m.date >= today);
-  const weekEnd = addDays(today, 7);
-  return { upcoming: byDay(upcoming, 1), upcomingThisWeek: byDay(upcoming.filter((m) => m.date <= weekEnd), 1), past: byDay(meetings.filter((m) => !(m.dated && m.date >= today)), -1) };
-}
-
-/** A meeting's actions counted: all of them, and how many are still open (ticked in its project counts as done). */
-export function meetingActionCounts<A extends { done: boolean }>(m: { actions: readonly A[] }, done: (a: A) => boolean = (a) => a.done): { total: number; open: number } {
-  return { total: m.actions.length, open: m.actions.filter((a) => !done(a)).length };
-}
-
-/** Before its day a meeting is for prep; from the day after, its actions lead (29 Oct 2026, SPEC B). */
-export const meetingPhase = (m: Pick<MeetingRec, 'date' | 'dated'>, today: string): 'before' | 'after' => (m.dated && m.date >= today ? 'before' : 'after');
 
 /** Monday of the ISO week a day is in (Australian weeks start on Monday). */
 export function mondayOfWeek(iso: string): string {
@@ -897,61 +827,6 @@ export function mondayOfWeek(iso: string): string {
   return addDays(iso, -((d.getDay() + 6) % 7));
 }
 
-/** The week's seven days (Monday to Sunday) for the week a day is in (8.9 round 2: a week view always includes
- *  today; Saturday 31 Oct drew an empty Monday to Friday grid with the day's events only beside it). */
-export function weekOf(iso: string): string[] {
-  const monday = mondayOfWeek(iso);
-  return [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(monday, n));
-}
-
-const WEEK_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-/** A week as a person reads it ("26 Oct to 1 Nov"). */
-export function weekRangeWords(week: readonly string[]): string {
-  const first = dateOf(week[0]);
-  const last = dateOf(week[week.length - 1]);
-  const left = `${first.getDate()} ${WEEK_MONTHS[first.getMonth()]}`;
-  const right = `${last.getDate()} ${WEEK_MONTHS[last.getMonth()]}`;
-  return first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear() ? `${first.getDate()} to ${right}` : `${left} to ${right}`;
-}
-
-/** A weekday column's head ("Mon 26"). */
-export function weekDayHead(iso: string): string {
-  const d = dateOf(iso);
-  return `${WEEK_DAYS[(d.getDay() + 6) % 7]} ${d.getDate()}`;
-}
-
-/** A day column's head ("Friday 30 October"). */
-export function dayColumnHead(iso: string): string {
-  const d = dateOf(iso);
-  return `${GROUP_DAYS[d.getDay()]} ${d.getDate()} ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()]}`;
-}
-
-/** The meetings on one day, earliest first (undated never land on a day). */
-export function meetingsOn<M extends Pick<MeetingRec, 'date' | 'dated' | 'time' | 'title'>>(meetings: readonly M[], iso: string): M[] {
-  return meetings.filter((m) => m.dated && m.date === iso).sort((a, z) => a.time.localeCompare(z.time) || a.title.localeCompare(z.title));
-}
-
-/** The Meetings home's numbers: coming up, actions still open, decisions this week, series, this month. */
-export function meetingStats<A extends { done: boolean }>(meetings: readonly (Pick<MeetingRec, 'date' | 'dated' | 'decisions'> & { actions: readonly A[]; questions?: readonly { answered: boolean }[] })[], series: readonly Pick<SeriesRec, 'cadence'>[], today: string, done: (a: A) => boolean = (a) => a.done): { comingUp: number; openActions: number; decisionsWeek: number; openQuestions: number; series: number; thisMonth: number } {
-  const monday = mondayOfWeek(today);
-  const sunday = addDays(monday, 6);
-  let comingUp = 0;
-  let openActions = 0;
-  let decisionsWeek = 0;
-  let openQuestions = 0;
-  let thisMonth = 0;
-  for (const m of meetings) {
-    if (m.dated && m.date >= today) comingUp++;
-    if (m.dated && m.date.slice(0, 7) === today.slice(0, 7)) thisMonth++;
-    if (m.dated && m.date >= monday && m.date <= sunday) decisionsWeek += m.decisions.length;
-    openActions += m.actions.filter((a) => !done(a)).length;
-    openQuestions += (m.questions ?? []).filter((q) => !q.answered).length;
-  }
-  // Every series, as the Series list shows (p9 fresh-eyes, 4 Nov 2026: a weekly-only count said "1 series" with two shown).
-  return { comingUp, openActions, decisionsWeek, openQuestions, series: series.length, thisMonth };
-}
 
 /** A meeting in words, for an assistant. */
 export function meetingWords(m: MeetingRec, done: (a: MeetingActionRec) => boolean = (a) => a.done): string {
@@ -968,5 +843,3 @@ export function meetingWords(m: MeetingRec, done: (a: MeetingActionRec) => boole
   return lines.join('\n');
 }
 
-/** The props a meeting note has (for tests and callers without an index). */
-export const meetingProps = (text: string) => readProps(text) as Record<string, unknown>;

@@ -1,9 +1,12 @@
 // What a rendered page needs once it is on screen: embedded notes filled in, Mermaid diagrams drawn, code coloured.
 
+import { partWords } from '../../../shared/markdown';
 import { LanguageDescription } from '@codemirror/language';
 import { classHighlighter, highlightTree } from '@lezer/highlight';
 import { docs } from '../state/docs';
 import { stripRepeatHeading } from '../../../shared/notes-list';
+import { inks } from './inks';
+import { fillDrawn } from './drawnFile';
 import { renderMarkdown, sectionOf } from './markdownRender';
 import { resolveNote } from './resolve';
 
@@ -32,34 +35,69 @@ let mermaidPromise: Promise<typeof import('mermaid').default> | null = null;
 let mermaidTheme = '';
 let mermaidCount = 0;
 
-// Diagrams in the app's own colours, light or dark, and its accent (26 Oct 2026 audit: Mermaid ignored the palette and drew
-// black on black in dark mode). Read from the page's colour tokens each time they change.
-function diagramColours(): Record<string, string> & { key: string } {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-  const dark = document.documentElement.dataset.theme === 'dark';
-  const text = v('--text', dark ? '#ececec' : '#1f1e1d');
-  const bg = v('--bg', dark ? '#1c1c1c' : '#ffffff');
-  const surface = v('--surface', dark ? '#262626' : '#f7f6f3');
-  const border = v('--border', dark ? '#3a3a3a' : '#e3e1db');
-  const accent = v('--accent', '#357553');
-  const muted = v('--muted', dark ? '#a3a3a3' : '#6b6a66');
-  // Bars, lines and slices in strong colours (the accent first), never the pale surface tone.
-  const series = [accent, '#2f6fed', '#0f9e94', '#d9a400', '#8b4ee6', '#e0457f', '#4f5b66', '#22a35a'];
-  const pies = Object.fromEntries(series.map((c, i) => [`pie${i + 1}`, c]));
-  const vars = { ...pies, pieStrokeColor: bg, pieOuterStrokeColor: border, pieTitleTextColor: text, pieSectionTextColor: '#ffffff', pieLegendTextColor: text, darkMode: dark ? 'true' : 'false', background: bg, primaryColor: surface, primaryBorderColor: accent, primaryTextColor: text, secondaryColor: bg, tertiaryColor: surface, lineColor: muted, textColor: text, mainBkg: surface, nodeBorder: accent, clusterBkg: bg, clusterBorder: border, edgeLabelBackground: bg, titleColor: text, noteBkgColor: surface, noteTextColor: text, noteBorderColor: border, actorBkg: surface, actorBorder: accent, actorTextColor: text, signalColor: muted, signalTextColor: text };
-  return { ...vars, key: JSON.stringify(vars) };
+/** Diagrams in the page's own inks and type, light or dark, read each time they change. */
+function diagramLook() {
+  const { dark, steps, leaf, onLeaf, wash, ink, ink2, ink3, grey, rule, sheet, sheet2, head } = inks();
+  const font = { fontFamily: head, fontSize: '15px' };
+  const series = Object.fromEntries(steps.map((c, i) => [`pie${i + 1}`, c]));
+  const axis = { TitleColor: ink2, LabelColor: ink2, LineColor: grey, TickColor: grey };
+  const chart = Object.fromEntries(['xAxis', 'yAxis'].flatMap((a) => Object.entries(axis).map(([k, c]) => [a + k, c])));
+  return {
+    ...font,
+    ...series,
+    darkMode: dark,
+    background: sheet,
+    primaryColor: sheet2,
+    primaryBorderColor: ink3,
+    primaryTextColor: ink,
+    secondaryColor: wash,
+    secondaryBorderColor: leaf,
+    tertiaryColor: sheet,
+    tertiaryBorderColor: rule,
+    lineColor: ink3,
+    textColor: ink,
+    titleColor: ink,
+    mainBkg: sheet2,
+    nodeBorder: ink3,
+    clusterBkg: sheet,
+    clusterBorder: rule,
+    edgeLabelBackground: sheet,
+    noteBkgColor: wash,
+    noteTextColor: ink,
+    noteBorderColor: rule,
+    actorBkg: sheet2,
+    actorBorder: ink3,
+    actorTextColor: ink,
+    actorLineColor: grey,
+    signalColor: ink3,
+    signalTextColor: ink,
+    activationBkgColor: wash,
+    activationBorderColor: leaf,
+    gridColor: rule,
+    taskBkgColor: grey,
+    taskTextColor: ink,
+    activeTaskBkgColor: leaf,
+    activeTaskBorderColor: leaf,
+    todayLineColor: leaf,
+    pieStrokeColor: sheet,
+    pieOuterStrokeColor: rule,
+    pieTitleTextColor: ink,
+    pieSectionTextColor: onLeaf,
+    pieLegendTextColor: ink,
+    xyChart: { plotColorPalette: steps.join(','), backgroundColor: sheet, titleColor: ink, ...chart },
+  };
 }
 
 async function mermaid() {
-  const { key, ...themeVariables } = diagramColours();
+  const themeVariables = diagramLook();
+  const key = JSON.stringify(themeVariables);
   mermaidPromise ??= import('mermaid').then((m) => m.default);
   const lib = await mermaidPromise;
   if (mermaidTheme !== key) {
-    const series = [themeVariables.pie1, themeVariables.pie2, themeVariables.pie3, themeVariables.pie4, themeVariables.pie5].join(',');
-    // Mermaid 12 (3.1.1): its new defaults (the ELK layout and the "neo" look) are set back to dagre and classic, so
-    // diagrams keep the shape and the app's colours they had; a note can still ask for another in its front matter.
-    lib.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', look: 'classic', layout: 'dagre', themeVariables: { ...themeVariables, darkMode: themeVariables.darkMode === 'true', xyChart: { plotColorPalette: series, backgroundColor: themeVariables.background, titleColor: themeVariables.textColor, xAxisLabelColor: themeVariables.textColor, yAxisLabelColor: themeVariables.textColor, xAxisTitleColor: themeVariables.textColor, yAxisTitleColor: themeVariables.textColor, xAxisLineColor: themeVariables.lineColor, yAxisLineColor: themeVariables.lineColor, xAxisTickColor: themeVariables.lineColor, yAxisTickColor: themeVariables.lineColor } }, fontFamily: 'Inter, Segoe UI, sans-serif' } as Parameters<typeof lib.initialize>[0]);
+    // Boxes are cut to their words: the letters have to be there first.
+    await document.fonts.load(`${themeVariables.fontSize} ${themeVariables.fontFamily}`).catch(() => undefined);
+    // Set to the plain look and layout, so a diagram keeps its shape; a note can still ask for another in its own words.
+    lib.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', look: 'classic', layout: 'dagre', themeVariables, fontFamily: themeVariables.fontFamily } as Parameters<typeof lib.initialize>[0]);
     mermaidTheme = key;
   }
   return lib;
@@ -110,13 +148,14 @@ export async function hydrate(root: HTMLElement, depth = 0): Promise<void> {
         let text = await noteText(path).catch(() => '');
         if (heading) text = sectionOf(text, heading) ?? '';
         else text = stripRepeatHeading(text, (path.split('/').pop() ?? path).replace(/\.md$/i, ''));
-        const title = target.split('/').pop() + (heading ? ` › ${heading.replace(/^\^/, '')}` : '');
+        const title = target.split('/').pop() + (heading ? partWords(heading) : '');
         el.innerHTML = `<span class="nv-embed-head"><a class="internal-link" data-href="${esc(target + (heading ? `#${heading}` : ''))}" href="#">${esc(title)}</a></span><span class="nv-embed-body markdown">${renderMarkdown(text, { from: path })}</span>`;
         await hydrate(el, depth + 1);
       })(),
     );
   });
-  // Views over notes (21 Oct 2026): drawn by React into their place, read-only (views/saved/ViewEmbed.tsx).
+  root.querySelectorAll<HTMLElement>('.nv-embed-drawn:not([data-filled])').forEach((el) => jobs.push(fillDrawn(el, el.dataset.path ?? '')));
+  // Views over notes: drawn by React into their place, read-only (views/saved/ViewEmbed.tsx).
   const views = root.querySelectorAll<HTMLElement>('.nv-embed-view:not([data-filled])');
   if (views.length)
     jobs.push(

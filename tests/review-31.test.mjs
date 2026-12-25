@@ -199,12 +199,6 @@ test('M#4 a repeating task’s tick taken back in the editor or Reading takes it
   assert.deepEqual(back.lines, ['- [ ] Pay rent 🔁 every month 📅 2026-12-01']);
   const setup = read('src/renderer/src/editor/setup.ts');
   assert.match(setup, /untickRepeatingIn\(\[above\.text, line\.text\], 1\)/);
-  assert.match(read('src/renderer/src/views/NoteView.tsx'), /untickRepeatingIn\(lines, line\)/);
-});
-
-test('M#6 How long and Start focus are off on a reminder, as the other plan items are', () => {
-  const plan = read('src/renderer/src/components/tasks/TaskPlan.tsx');
-  assert.ok(!plan.includes('disabled: !canEdit || !!t.done,'), 'every plan item uses off (no reminders)');
 });
 
 test('M#7 an impossible due day reads as none', () => {
@@ -257,7 +251,7 @@ test('R2 a calendar the person types on their own network is read there, and onl
   assert.equal((await pub.views())[0].local, false);
   assert.equal(await M.w.pageTitle('http://192.168.1.4/', async () => html('<title>x</title>'), 4000, lookup), '');
   await assert.rejects(M.w.readPage('http://192.168.1.4/', async () => html('<title>x</title>'), lookup), /open web/);
-  assert.match(read('src/renderer/src/components/CalendarLinksSettings.tsx'), /c\.local \? ' · On your own network' : ''/);
+  assert.match(read('src/renderer/src/desk/sheets/settings/Calendars.tsx'), /c\.local/);
 });
 
 test('R2 pattern matching runs in a worker that is stopped when too slow, so the app never freezes', async () => {

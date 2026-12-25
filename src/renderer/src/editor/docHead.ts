@@ -14,6 +14,3 @@ export function docHeadFor(tabId: string): HTMLElement {
   return el;
 }
 
-export function dropDocHead(tabId: string): void {
-  heads.delete(tabId);
-}

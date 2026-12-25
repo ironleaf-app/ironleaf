@@ -279,11 +279,6 @@ export function vectorFromMeaning(bag: MeaningBag): number[] {
   return vec;
 }
 
-/** A text's meaning vector in one call (the index hashes title twice itself). */
-export function vectorForText(text: string): number[] {
-  return vectorFromMeaning(meaningWords(text));
-}
-
 // Two vectors' likeness lives in ./vectors now (p12-task-writes round 2: the write check's plugin bundle),
 // re-exported so its readers move nowhere.
 export { cosine } from './vectors';

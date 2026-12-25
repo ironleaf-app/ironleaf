@@ -190,6 +190,7 @@ test("a second start's links run in this copy (single instance)", async () => {
 
 test('the window forwards every start to the link handler', () => {
   const app = readFileSync(path.join(root, 'src', 'main', 'app.ts'), 'utf8');
-  assert.ok(app.includes('external.launch(process.argv)'), 'the first start runs its links');
-  assert.ok(app.includes("app.on('second-instance', (_event, argv) => void external.launch(argv))"), 'a second start hands its links to the running copy');
+  assert.ok(app.includes('void launch(process.argv)'), 'the first start runs its links');
+  assert.ok(app.includes('await external.launch(argv.filter('), 'all but a team’s invitation go to the link handler');
+  assert.ok(app.includes("app.on('second-instance', (_event, argv) => void launch(argv)"), 'a second start hands its links to the running copy');
 });

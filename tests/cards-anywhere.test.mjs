@@ -86,17 +86,8 @@ test('the Board writes the box: to do, doing, done, and nothing else on the line
 });
 
 test('wiring: Today shows the handful and Resurface; Tasks has a List or Board switch; cards in any note can be graded', () => {
-  const cards = read('src/renderer/src/views/today/CardsDue.tsx');
-  assert.ok(cards.includes("path: '*today'") && cards.includes('Review now'), 'Review now opens today’s handful');
-  const today = read('src/renderer/src/views/TodayView.tsx');
-  assert.ok(today.includes('<Resurface />'), 'Resurface on Today');
   const nb = read('src/main/notebook.ts');
   assert.ok(nb.includes("'notebook:resurface'") && nb.includes("raw === '*today'"), 'the handful and Resurface are served');
   assert.ok(nb.includes('.neuralvault/review.json'), 'an ordinary note’s schedule is kept beside the notes, never written into it');
-  const tasks = read('src/renderer/src/views/TasksView.tsx');
-  assert.ok(tasks.includes('<TaskBoard') && tasks.includes('aria-label="List or board"'), 'Tasks switches between List and Board');
-  const board = read('src/renderer/src/views/tasks/TaskBoard.tsx');
-  assert.ok(board.includes('tasks.mark') && board.includes('tasks.setDue') && board.includes('onDrop'), 'a drop writes the line');
-  assert.ok(board.includes('Move to'), 'every move also has a menu, for the keyboard');
   assert.ok(read('src/main/app.ts').includes("handle('tasks:mark'"), 'the mark is handled');
 });

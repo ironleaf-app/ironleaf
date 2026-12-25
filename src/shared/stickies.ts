@@ -10,14 +10,6 @@ export const STICKIES_DIR = 'Inbox/Stickies';
 export const STICKY_COLORS = ['amber', 'leaf', 'blue', 'rose', 'slate'] as const;
 export type StickyColor = (typeof STICKY_COLORS)[number];
 
-export const STICKY_COLOR_LABELS: Record<StickyColor, string> = {
-  amber: 'Amber',
-  leaf: 'Leaf',
-  blue: 'Blue',
-  rose: 'Rose',
-  slate: 'Slate',
-};
-
 export interface StickyNote {
   /** Vault-relative path inside `Inbox/Stickies/<slug>.md`. */
   path: string;

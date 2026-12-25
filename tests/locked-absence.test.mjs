@@ -120,8 +120,8 @@ test('the assistant door refuses locked paths: gate, retrieval and waiting sugge
   index.set('Notes/Open.md', '# Open\n\nThe bakery opens at seven.\n', 1000, 100);
   index.set('Private notes/Diary.md', `# Diary\n\n${NOTE_WORDS}\n`, 1000, 100);
   // Every agent reads as Open here: only the locked rule can refuse.
-  const sensitivity = { stamp: () => 's', level: () => 'open', allows: () => true, decide: () => ({ ok: true, level: 'open' }), useGrant: () => false, audit: () => {} };
-  const gate = Gate.makeGate(sensitivity, 'assistant', 'Assistant');
+  const sensitivity = { stamp: () => 's', level: () => 'open', allows: () => true, refusal: () => null, keptHere: () => null, decide: () => ({ ok: true, level: 'open' }), useGrant: () => false, audit: () => {} };
+  const gate = Gate.makeGate(sensitivity, 'assistant', 'Assistant', 'outside app');
   assert.equal(gate.sees('Private notes/Diary.md'), false);
   assert.equal(gate.sees('Notes/Open.md'), true);
   assert.throws(() => gate.check('Private notes/Diary.md'), /never open to agents/);

@@ -139,6 +139,9 @@ export function isEmptyValue(value: unknown): boolean {
   return false;
 }
 
+/** A field's name as it is read: "payg" is PAYG. The note keeps it as it is written. */
+export const keyWords = (key: string): string => key.replace(/\b(abn|acn|bas|fbt|gst|id|payg|pdf|qr|tpar|url)\b/gi, (m) => m.toLocaleUpperCase('en-AU'));
+
 export interface FieldRow {
   key: string;
   value: unknown;
@@ -177,6 +180,8 @@ export function fieldRows(props: Record<string, unknown>, typeFields: readonly P
     // field row (6 Nov 2026, o3-meeting-page item 1; o6 moved the map to neuralvault-speaker-names, same hiding).
     if (isMachineProp(key)) continue;
     if (isKindKey(key) && linked.has(lower)) continue;
+    // What a research notebook writes on the pages it makes, for itself.
+    if (lower === 'notebook-kind' || (lower === 'notebook' && 'notebook-kind' in props)) continue;
     seen.add(lower);
     const hint = hintOf(key);
     if (!isEmptyValue(value) || state.editing || lower === state.keep?.toLowerCase()) rows.push({ key, value, show: 'value', ...(hint ? { hint } : {}) });

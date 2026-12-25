@@ -12,7 +12,7 @@ import { moduleChanged, useModuleTick } from './modules';
 import { showError, toast, useApp } from './store';
 
 /** A module's model, read again when the notes or files change (null while it is first read). */
-function useModel<T>(read: () => Promise<T>, on: boolean): { data: T | null; error: string; refreshing: boolean; reload(): void } {
+export function useModel<T>(read: () => Promise<T>, on: boolean): { data: T | null; error: string; refreshing: boolean; reload(): void } {
   const revision = useApp((s) => s.revision);
   const filesRevision = useApp((s) => s.filesRevision);
   const vault = useApp((s) => s.vault?.path);

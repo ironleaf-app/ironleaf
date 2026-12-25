@@ -1,5 +1,5 @@
 // Full control for AI agents (18 Oct 2026: an agent that is "my hands and the vault is the surface to create"; "a global
-// setting not just for me"). The level an AI app on this PC reaches at Settings › Connect an AI › Read and write: every
+// setting not just for me"). The level an AI app on this PC reaches at Settings › AI › Read and write: every
 // tool of the levels below, nothing waiting for Allow / Deny, and the tools that let an agent do what the person can do
 // by hand: notes and folders, every part of a project, templates, canvases, assets and the brand kit, meetings into next
 // steps, the weekly review, the daily note and properties. Private notes, Settings, the licence and keys stay out of
@@ -163,7 +163,7 @@ export const FULL_TOOLS: AgentToolDef[] = [
     name: 'note_write',
     title: 'Rewrite a note',
     level: 'full',
-    description: 'Replace the whole text of a note (made when it isn’t there). Read it first and keep what should stay. Use the project tools for a project’s file. File recovery keeps the version before. On a bill note, paid and due stay as they are: a payment is recorded with Mark paid (finance_bill_mark_paid), and the day it falls is changed with finance_bill_add.',
+    description: 'Replace the whole text of a note (made when it isn’t there). Read it first and keep what should stay. Use the project tools for a project’s file. Earlier versions keeps the version before. On a bill note, paid and due stay as they are: a payment is recorded with Mark paid (finance_bill_mark_paid), and the day it falls is changed with finance_bill_add.',
     input: { path: S('The note’s path, ending in .md.'), content: S('The note’s whole new text, in Markdown.') },
     required: ['path', 'content'],
   },
@@ -188,7 +188,7 @@ export const FULL_TOOLS: AgentToolDef[] = [
     title: 'Delete a folder',
     level: 'full',
     deletes: true,
-    description: 'Delete a folder and everything in it (to the Bin; File recovery keeps copies of its notes). Never the top of the library. A project’s folder holds its project file: delete a project only when asked to.',
+    description: 'Delete a folder and everything in it (to Recently deleted; Earlier versions keeps copies of its notes). Never the top of the library. A project’s folder holds its project file: delete a project only when asked to.',
     input: { path: S('The folder’s path.') },
     required: ['path'],
   },

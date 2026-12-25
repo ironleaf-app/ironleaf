@@ -21,7 +21,7 @@
 // Pure: no
 // Node, no DOM; the main side, the window and the tests use it as it is.
 
-import { maskCode, replaceMarkdownLinks, replaceWikilinks, type ParsedWikilink } from './markdown';
+import { replaceMarkdownLinks, replaceWikilinks, type ParsedWikilink } from './markdown';
 import { parseProject, repairProjectText } from './project-file';
 import { cleanFileName } from './paths';
 
@@ -254,12 +254,12 @@ export function firstLines(body: string, max = 4): string[] {
       .replace(/^\s*#{1,6}\s+/, '')
       .replace(/^\s*[-*+]\s+(\[[ xX]\]\s*)?/, '• ')
       .replace(/^\s*\d+[.)]\s+/, '• ')
-      .replace(/^>\s?/, '')
+      .replace(/^>\s?(?:\[![\w-]+\][+-]?\s*)?/, '')
       .replace(/!?\[\[([^\]|#]*)(?:#([^\]|]*))?(?:\|([^\]]+))?\]\]/g, (_m, t: string, h: string, a: string) => a || h || t)
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/[*_`~]/g, '')
       .replace(/^\s*\||\|\s*$/g, '')
-      .replace(/\s*\|\s*/g, ' · ')
+      .replace(/\s*\|\s*/g, ', ')
       .replace(/\s+/g, ' ')
       .trim();
     if (words && words !== '•') out.push(words);
@@ -691,11 +691,6 @@ export function redirectLinks(content: string, resolve: (target: string) => stri
 
 // ── Words, for checking nothing was lost ────────────────────────────────────────────────────────────────────────────
 
-/** Every word in a text (lower case, marks aside), for checks that a conversion kept them all. */
-export function wordsOf(text: string): string[] {
-  return (maskCode(String(text ?? '')).match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => w.toLowerCase());
-}
-
 // ── Templates for a new doc ─────────────────────────────────────────────────────────────────────────────────────────
 
 /** The starting words of Ironleaf's doc templates (Templates/Docs): `type: doc-template` (a new doc is `type: doc`). */
@@ -706,7 +701,7 @@ export const DOC_TEMPLATES: { id: string; name: string; aliases: string[]; text:
     aliases: ['System', 'Server', 'System doc'],
     text: `---
 type: doc-template
-description: How something is set up and kept running — a server, a network, an app, a piece of kit.
+description: "How something is set up and kept running: a server, a network, an app or a piece of kit."
 about: "What it is and who it is for, in a line."
 ---
 # {{title}}
@@ -772,7 +767,7 @@ When this is done, who does it, and what it gets done.
     aliases: ['Run book', 'Playbook', 'Incident runbook'],
     text: `---
 type: doc-template
-description: What to do when something needs attention — checks, fixes and who to call, in the order you need them.
+description: "What to do when something needs attention: checks, fixes and who to call, in the order you need them."
 about: "What this runbook covers, in a line."
 ---
 # {{title}}
@@ -805,7 +800,3 @@ What it looks like, then the steps to fix it.
   },
 ];
 
-/** A blank doc's words (no template chosen). */
-export function blankDocText(name: string, today: string): string {
-  return newDocText({ name, summary: 'What this is, in a few sentences.', today });
-}

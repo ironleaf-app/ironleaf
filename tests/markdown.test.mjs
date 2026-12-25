@@ -74,10 +74,9 @@ test('n4: every meeting-title door shows the person’s title, never the file’
   const actions = read('src/renderer/src/state/actions.ts');
   assert.ok(actions.includes('export const displayName') && actions.includes('byPath.get(path)?.title ?? titleOf(path)'), 'the one display name: the indexed title, else the file name');
   const pill = read('src/renderer/src/components/RecordingPill.tsx');
-  assert.ok(pill.includes('A.displayName(live.note') && pill.includes('A.displayName(job.note)'), 'the floating chip names the live note and unfinished jobs by it');
+  assert.ok(pill.includes('{bare(A.displayName(note))}</button>') && pill.includes('name(live.note)') && pill.includes('name(job.note)'), 'the floating strip names the live note and unfinished jobs by it');
   assert.ok(!pill.includes('A.titleOf('), 'the chip never the file name');
-  assert.ok(read('src/renderer/src/views/MeetingRecorder.tsx').includes('A.displayName(v.note'), 'the note’s recording card names it by it');
-  assert.ok(read('src/renderer/src/views/modules/work/MeetingsPage.tsx').includes('A.displayName(v.live.note'), 'the meetings page names it by it');
+  assert.ok(read('src/renderer/src/desk/sheets/meeting/Head.tsx').includes('A.displayName(recorder.live.note!)'), 'another meeting’s note names it by it');
   assert.ok(read('src/renderer/src/state/recorder.ts').includes('A.displayName(live.note'), 'the recording toast names it by it');
   assert.ok(read('src/renderer/src/state/share.ts').includes('A.displayName(notePath)'), 'Kept with this note names it by it');
   const agent = read('src/main/agent-access.ts');

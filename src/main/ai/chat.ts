@@ -1,0 +1,274 @@
+// A question put to a model, and its answer. One way for every model: what fits the question is found on this computer
+// first and goes along with it, the model answers or uses its tools, and the answer comes back with each fact pointing
+// at the line it came from. A model with little room gets fewer tools and shorter rules, one that can't use tools gets
+// none, and an answer on the Search page may look but not touch. Nothing else differs.
+
+import { ATTACH_RULE, modelTurns, type ModelTurn } from '../../shared/chat-attach';
+import { leftOut, type LeftOut } from '../../shared/ai-jobs';
+import { DEFAULT_LOCAL_CONTEXT, isLocalConnection, LOCAL_STARTING_WORDS } from '../../shared/biz-local-ai';
+import { addStep } from '../../shared/chat-steps';
+import { memoryWords } from '../../shared/assistant-memory';
+import { IRONLEAF_AI_ID } from '../../shared/ironleaf-ai';
+import { isPrivatePath } from '../../shared/private';
+import { isProjectProps } from '../../shared/project-file';
+import type { ChatOptions, ChatSource, ChatStep, ChatTurn } from '../../shared/types';
+import { webToolsOffered, WEB_OFF_WORDS, type AgentHost } from '../agent';
+import { gateIndex, goesTo, type Gate } from '../agent-gate';
+import { isGreetingOnly, questionRefersToOpenNote } from '../biz-local-ai';
+import type { VaultIndex } from '../indexer';
+import type { ModelsService } from '../models';
+import { roomLeft, sizeOf } from '../providers/room';
+import type { ChatMessageIn, ModelChoice } from '../providers/types';
+import { Seen } from './cite';
+import { APP_SAYS, cleanName, cleanWords, fenced, fenceTag, type Fenced } from './fence';
+import { findPassages, type Passage } from './find';
+import { guidesMeant } from './guides';
+import { pastFor } from './history';
+import { LIMITS, PAID_LIMITS, run, SMALL_LIMITS, type Ran } from './loop';
+import { plainRules, rules, shortRules } from './rules';
+import { fromOutside, Hands } from './tools';
+import type { WaitingDraft } from './waiting';
+import { asksForJob, saysGo } from './words';
+
+export interface Question {
+  /** The conversation, the question last. */
+  turns: ChatTurn[];
+  options: ChatOptions;
+  model: ModelChoice | null;
+  modelName: string | null;
+  models: ModelsService;
+  index: VaultIndex;
+  gate: Gate | null;
+  /** The notes and what can be done with them, through the gate. */
+  host: AgentHost;
+  /** The person's own skills it may use, by name. */
+  skills: readonly { name: string; about: string }[];
+  /** Folders on this PC the person let the assistant into. */
+  folders: string[];
+  madeFiles: Set<string>;
+  /** Something the model should know about what is open and why it can't be read. */
+  held: string;
+  /** The project a note is the page of, in words. */
+  projectWords(rel: string): { place: string; says: string };
+  hold(draft: WaitingDraft): void;
+  signal: AbortSignal;
+  onText(words: string): void;
+  onStep(step: ChatStep, clearText: boolean): void;
+  now?: Date;
+}
+
+export interface Answer {
+  ran: Ran;
+  hands: Hands;
+  steps: ChatStep[];
+  sources: ChatSource[];
+  /** What it read and changed, by path. */
+  did: { read: string[]; changed: string[] };
+  /** What was taken out of the words on their way to the model. */
+  left?: LeftOut;
+}
+
+/** A model that holds less than this gets the short rules and a few tools. */
+const SMALL_WINDOW = 24_000;
+/** The open note goes whole up to this many characters; a longer one goes as the pieces that fit. */
+const OPEN_WHOLE = 40_000;
+const DAY = /\b(?:today|tonight|tomorrow|this (?:week|morning|afternoon|evening)|due|overdue|to-?dos?|calendar|agenda|schedule|what(?:'|’)?s on|my (?:day|tasks|week))\b/i;
+
+/** The most one turn's words are asked to be, in tokens. Thinking has its own room on top. */
+const ANSWER = 16_000;
+
+/** What a model holds and may write in one turn, in tokens. */
+async function roomOf(q: Question, picked: ModelChoice | null, local: boolean): Promise<{ window: number; answer: number; thinking: number }> {
+  const r = await q.models.room(picked);
+  return { ...r, window: !r.known && local ? Math.min(r.window, DEFAULT_LOCAL_CONTEXT) : r.window };
+}
+
+const asMessage = (t: ModelTurn, text = t.text): ChatMessageIn => (t.role === 'user' ? { role: 'user', text, ...(t.images ? { images: t.images } : {}) } : { role: 'assistant', text });
+
+export async function answer(q: Question): Promise<Answer> {
+  const question = q.turns.at(-1)!;
+  const words = question.content.trim();
+  const { options, host, gate } = q;
+  const now = q.now ?? host.now?.() ?? new Date();
+  const picked = q.models.effectiveChoice(q.model);
+  const conn = picked ? q.models.view().connections.find((c) => c.id === picked.provider) : undefined;
+  const entry = conn?.models.find((m) => m.id === picked?.model);
+  const local = isLocalConnection(conn);
+  const paid = picked?.provider === IRONLEAF_AI_ID;
+  const to = goesTo(q.models, q.model);
+  let steps: ChatStep[] = [];
+  const onStep = (s: ChatStep, clearText = false) => {
+    steps = addStep(steps, s);
+    q.onStep(s, clearText);
+  };
+  if (local) onStep({ kind: 'say', words: LOCAL_STARTING_WORDS });
+  const room = await roomOf(q, picked, local);
+  const small = room.window < SMALL_WINDOW;
+  const most = Math.min(ANSWER, room.answer, Math.floor(room.window * 0.3));
+
+  // Looking through the notes leaves no line in the privacy record; what is shown to the model does.
+  const through = gate ? gateIndex(q.index, { ...gate, note: () => undefined, listed: () => undefined }) : q.index;
+  const open = options.note && !isPrivatePath(options.note) ? options.note : undefined;
+  const openMeta = open ? through.get(open) : undefined;
+  const board = open && !openMeta && /\.canvas$/i.test(open) && (!gate || gate.sees(open)) ? open : null;
+  const project = openMeta && isProjectProps(openMeta.props) ? open! : null;
+  const previous = q.turns.slice(0, -1).filter((t) => t.role === 'user').at(-1)?.content;
+
+  const go = saysGo(words) && q.turns.length > 1;
+  const chatting = isGreetingOnly(words) && !question.attachments?.length;
+  const job = go || asksForJob(words);
+  const wholeNote = !!openMeta && (options.scope === 'note' || questionRefersToOpenNote(words, openMeta.title));
+
+  /** One try: everything the model is sent, and what came of it. `half`: it held less than it said. */
+  const attempt = async (o: { tools: boolean; half?: boolean }): Promise<Answer> => {
+    const window = o.half ? Math.floor(room.window / 2) : room.window;
+    const seen = new Seen();
+    // Every block of one answer ends the same way, made up for it alone (fence.ts).
+    const tag = fenceTag();
+    let secrets = 0;
+    const fence = (text: string, f: Pick<Fenced, 'from' | 'kind' | 'id'>): string => {
+      const r = fenced(text, { ...f, to, tag });
+      secrets += r.secrets;
+      return r.text;
+    };
+    const hands = new Hands({
+      host,
+      fence,
+      typed: q.turns.filter((t) => t.role === 'user').map((t) => t.content),
+      allowed: q.folders,
+      openProject: project,
+      ...(open && openMeta ? { open: { path: open, ...(options.noteText ? { text: options.noteText } : {}) } } : {}),
+      madeFiles: q.madeFiles,
+      skills: q.skills,
+      question: words,
+      previous,
+      seen,
+      through,
+      shown: (path) => gate?.note(path, 'read', 'for a question in the chat'),
+      answerOnly: options.answerOnly,
+      few: small,
+      emit: (s) => onStep(s),
+      hold: q.hold,
+      now,
+    });
+    // Files the person attached may be somebody else's words.
+    if (question.attachments?.some((a) => a.kind !== 'image')) hands.wary = true;
+
+    const system = !o.tools
+      ? plainRules(q.modelName, { memory: remembered(host) })
+      : small
+        ? shortRules(q.modelName, { memory: remembered(host) })
+        : rules(q.modelName, { memory: remembered(host), web: webToolsOffered(host) && !options.answerOnly, links: !!host.givenPage && !options.answerOnly });
+
+    // ── What goes along with the question ──
+    const said: string[] = [];
+    const place = board
+      ? ` They have the canvas or dashboard “${cleanName(board, to)}” open: “it”, “this board” or “the canvas” means that one.`
+      : openMeta
+        ? ` They have the note “${cleanName(openMeta.title, to)}” (${cleanName(open!, to)}) open${options.scope === 'note' ? ', and are asking about it' : ''}.`
+        : '';
+    said.push(
+      `${APP_SAYS} it is ${host.today()}.${place}${q.folders.length ? ` Folders on this PC they let you into: ${q.folders.join(', ')}.` : ''}${q.held ? ` ${q.held.trim()}` : ''}${host.web && !webToolsOffered(host) ? ` ${WEB_OFF_WORDS}` : ''}${options.answerOnly ? ' This is a look only: nothing can be made or changed here.' : ''}`,
+    );
+    if (project && o.tools && !small) {
+      const { place: where, says } = q.projectWords(project);
+      said.push(`${APP_SAYS} ${cleanWords(where, to).text}`);
+      if (says) said.push(fence(says, { from: openMeta!.title, kind: 'note' }));
+    }
+
+    // Characters of notes that may go along: a quarter of what the model holds, never more than is useful.
+    const letters = Math.max(2_000, Math.min(paid ? 14_000 : 20_000, Math.floor(window * 0.25 * 3)));
+    const passages: Passage[] = [];
+    if (!chatting && !go) {
+      if (wholeNote && open && openMeta) {
+        const text = options.noteText ?? through.content(open) ?? '';
+        if (text.trim() && text.length <= Math.min(OPEN_WHOLE, letters * 2)) passages.push({ path: open, title: openMeta.title, line: 0, endLine: text.split('\n').length - 1, text, open: true, score: 1 });
+        else if (text.trim()) passages.push(...(await findPassages({ index: through, question: words, previous, open: { path: open, text }, within: open, now, passages: 8, chars: letters })).passages);
+      }
+      const inHand = new Set(passages.map((p) => p.path));
+      const found = await findPassages({
+        index: through,
+        question: words,
+        previous,
+        ...(open && openMeta ? { open: { path: open, ...(options.noteText ? { text: options.noteText } : {}) } } : {}),
+        now,
+        passages: job ? 5 : options.scope === 'note' ? 4 : small ? 5 : 10,
+        chars: job ? Math.min(6_000, letters) : options.scope === 'note' ? Math.min(5_000, letters) : letters,
+      });
+      // For something to be done, words from outside stay out unless it looks for them: they could be asking for things.
+      for (const p of found.passages) if (!inHand.has(p.path) && !(job && fromOutside(p.path, through.get(p.path)?.props))) passages.push(p);
+    }
+    if (passages.length) said.push(`From their notes, the pieces that seem to fit:\n\n${hands.show(passages)}`);
+    else if (!chatting && !go) said.push(o.tools ? 'Nothing in their notes plainly fits these words.' : 'Nothing in their notes fits these words.');
+
+    // What is on, when that is what they ask: read here, so it costs no turn.
+    if (DAY.test(words) && !go) {
+      const day = await hands.run({ id: 'day', name: 'whats_on', arguments: JSON.stringify(/\btasks?\b|to-?dos?/i.test(words) && !/calendar|meeting|schedule|agenda/i.test(words) ? { show: 'tasks', when: /overdue/i.test(words) ? 'overdue' : /today/i.test(words) ? 'today' : 'any' } : { show: 'today' }) }, q.signal);
+      if (!day.isError && day.text) said.push(`What is on:\n${small ? day.text.slice(0, 4_000) : day.text.slice(0, 9_000)}`);
+    }
+    if (host.snapshot && !small && !chatting) {
+      const stands = await host.snapshot((p) => !isPrivatePath(p) && (!gate || gate.sees(p))).catch(() => '');
+      if (stands) said.push(`Where things stand:\n${fence(stands, { from: 'their projects and calendar', kind: 'note' })}`);
+    }
+    // How to do the jobs it plainly asks for (or that the go-ahead is for).
+    if (o.tools && !small && !options.answerOnly) for (const g of guidesMeant(go ? `${previous ?? ''}\n${lastAnswer(q.turns)}` : words)) said.push(hands.guide(g.id) ?? '');
+
+    // ── The conversation ──
+    const past = pastFor(q.turns.slice(0, -1), Math.min(paid ? 12_000 : 40_000, Math.floor(window * 0.25)));
+    if (past.earlier || past.did) said.push(fence([past.earlier, past.did].filter(Boolean).join('\n'), { from: 'this chat so far', kind: 'chat' }));
+    const attached = [...past.turns, question].some((t) => t.attachments?.length);
+    if (attached) said.push(ATTACH_RULE);
+    const shaped = modelTurns([...past.turns, question], entry ? entry.images !== false : true, (a) => fence(a.text ?? '', { from: `${a.name}${a.cut ? ' (only its first part)' : ''}`, kind: 'file' }));
+    const last = shaped.at(-1)!;
+    const messages: ChatMessageIn[] = shaped.slice(0, -1).map((t) => asMessage(t));
+    messages.push(asMessage(last, `${said.filter(Boolean).join('\n\n')}\n\nThey say:\n${last.text}`));
+
+    const offered = o.tools ? hands.specs() : undefined;
+    const conversation = crypto.randomUUID();
+    const ran = await run({
+      messages,
+      hands: o.tools ? hands : null,
+      ask: (msgs, onText) => q.models.stream(q.model, system, msgs, { signal: q.signal, onText, conversation, ...(offered ? { tools: offered } : {}), maxTokens: most }),
+      seen,
+      asked: words,
+      limits: small ? SMALL_LIMITS : paid ? { ...PAID_LIMITS, ...(job ? {} : { looks: 8 }) } : { ...LIMITS, ...(job ? {} : { looks: 16 }) },
+      room: roomLeft({ ...room, window }, '', [], most),
+      size: (msgs) => sizeOf(system, offered, msgs).plan,
+      signal: q.signal,
+      onText: q.onText,
+      onStep,
+      small,
+    });
+    const a = hands.acts;
+    const cited = seen.sources(ran.text);
+    const decisions = a.meetingSources.filter((s) => s.meetingDecision && ran.text.includes(s.meetingDecision.text));
+    return {
+      ran,
+      hands,
+      steps,
+      sources: [...cited, ...decisions.filter((d) => !cited.some((s) => s.path === d.path && s.line === d.meetingDecision?.line))].slice(0, 24),
+      did: { read: [...hands.read].slice(0, 24), changed: changedPaths(hands).slice(0, 24) },
+      left: leftOut([], [], secrets),
+    };
+  };
+
+  let done = await attempt({ tools: true });
+  if (done.ran.again === 'shorter' && !q.signal.aborted) done = await attempt({ tools: true, half: true });
+  if (done.ran.again === 'without-tools' && !q.signal.aborted) done = await attempt({ tools: false });
+  return done;
+}
+
+const lastAnswer = (turns: ChatTurn[]): string => turns.filter((t) => t.role === 'assistant').at(-1)?.content.slice(-1_500) ?? '';
+
+const remembered = (host: AgentHost): string => (host.memory ? memoryWords({ facts: host.memory.facts() }) : '');
+
+function changedPaths(hands: Hands): string[] {
+  const out = new Set<string>();
+  for (const c of hands.acts.changes) {
+    if (c.kind === 'made' || c.kind === 'edited' || c.kind === 'restored') out.add(c.path);
+    else if (c.kind === 'moved') out.add(c.to);
+    else if (c.kind === 'vault-file') out.add(c.file.path);
+  }
+  for (const p of hands.acts.suggested.keys()) out.add(p);
+  return [...out];
+}

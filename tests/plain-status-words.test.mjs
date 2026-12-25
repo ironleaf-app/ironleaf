@@ -22,7 +22,6 @@ test('one date reader exists and every task surface reads through it', () => {
   const code = due.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/overdue/i.test(code), 'the one reader never says overdue');
   for (const [file, mark] of [
-    ['src/shared/projects-87.ts', 'due-words'],
     ['src/renderer/src/components/plan/plan.ts', 'due-words'],
     ['src/renderer/src/lib/projectLook.ts', 'due-words'],
     ['src/shared/hub.ts', 'due-words'],
@@ -51,32 +50,10 @@ test('StatusPill and DatePill are plain words, attention for late, muted otherwi
   const date = read('src/renderer/src/components/plan/DatePill.tsx');
   assert.ok(!date.includes('plan-pill'), 'DatePill wears no pill class');
   assert.ok(!date.includes('<span className="dot"'), 'DatePill carries no dot');
-  const css = read('src/renderer/src/styles/plan.css');
-  // The plain words rule exists and late reads attention while today and on-track read muted.
-  assert.ok(css.includes('.plan-status-words') || css.includes('.plan-words'), 'plan.css carries the plain-words rule');
-  assert.ok(/\.plan-status-words[^{]*\{[^}]*--ns-attention-words/s.test(css) || /\.is-attention[^{]*\{[^}]*--ns-attention-words/s.test(css), 'late words read the attention colour');
 });
 
 // Owner chips are plain too: no filled box, the name in text colour.
 test('OwnerChip is plain, never a filled box', () => {
   const chip = read('src/renderer/src/components/plan/OwnerChip.tsx');
   assert.ok(!chip.includes('plan-chip'), 'OwnerChip wears no chip class');
-  const css = read('src/renderer/src/styles/plan.css');
-  assert.ok(css.includes('.plan-owner-words') || css.includes('.plan-owner'), 'plan.css carries the plain owner rule');
-});
-
-// Task rows: when is plain words already; today reads quiet, never coral.
-test('task rows read today quiet, late alone in the attention colour', () => {
-  const plan = read('src/renderer/src/components/plan/plan.ts');
-  // whenTone: only late (offset < 0) is coral; today and future are quiet.
-  const tone = plan.split('export function whenTone')[1].split('}')[0];
-  assert.ok(/offset\s*<\s*0/.test(tone) && !/offset\s*<=\s*0/.test(tone), 'whenTone corals late only, not today');
-});
-
-// No raw ISO on any task surface: board cards and meeting heads spell their days.
-test('no raw ISO on task surfaces', () => {
-  const tasks = read('src/renderer/src/views/TasksView.tsx');
-  assert.ok(tasks.includes('dailyTitleWords') || tasks.includes('noteTitleWords') || tasks.includes('due-words'), 'board and list rows spell daily-note days, never 2026-11-06');
-  const note = read('src/renderer/src/views/NoteView.tsx');
-  assert.ok(note.includes('bareTitle') || note.includes('noteDisplayTitle') || note.includes('MeetingTop'), 'meeting heads never show 2026-11-05 Supplier call raw');
 });

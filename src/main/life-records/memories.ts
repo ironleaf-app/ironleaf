@@ -124,7 +124,7 @@ export function makeMemories(w: WorkModules): PersonalPart {
     ops,
     async inbox(item) {
       if (item.kind !== 'file' || !isMedia(item.path)) return null;
-      const m = await model();
+      const m = await w.same('memories', () => model());
       const words = itemWords(item);
       // The album its words name, else the one whose days take in the day it was captured.
       const named = namedIn(words, m.albums, (a) => [a.name, a.place]);

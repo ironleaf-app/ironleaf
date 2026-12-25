@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Ironleaf Phone PWA shell: Enterprise 2030 mobile companion with full Markdown note editor
-// (YAML frontmatter preserved + formatting bar + 1-tap Read Mode checkboxes), XSS-safe DOM Markdown renderer,
-// encrypted Team Channels (hidden in Personal Vault, viewer read-only enforced), paid-only Web Push opt-in,
-// offline meeting recorder, and canonical Ironleaf VaultMark branding.
+// The phone's screens. Each page is a sheet on the desk; what you write with and where you go is at the foot, by your
+// thumb. One line writes and finds: what is typed there shows what it would do, and Enter does the first of them.
+// Everything drawn is built as elements (never as markup), and a page is drawn again whole when something changes: what
+// is half typed is kept here, not in the page, so a sync that lands while you type never takes your words.
 
 import type { DecryptedChannelMessage, TeamChannel } from './channels';
 import { Controller, type Snapshot, type VaultChoice } from './controller';
@@ -13,9 +13,14 @@ import {
   splitFrontmatter,
   type FormatAction,
 } from './editor';
-import { renderMarkdown } from './markdown';
-import { search, type NoteRec } from './model';
+import { renderMarkdown, type RenderMarkdownOptions } from './markdown';
+import { isoToday, search, type NoteRec } from './model';
 import { formatElapsed, PhoneAudioRecorder, type RecorderState } from './recorder';
+import { placeWords, plainLine, sayWords } from '../../src/renderer/src/desk/words';
+import { plainSnippet } from '../../src/shared/notes-list';
+import { parseDue } from '../../src/shared/capture';
+import { splitLineIdentity } from '../../src/shared/one-task';
+import { rowDay } from '../../src/shared/task-query';
 import type { VaultTask } from '../../src/shared/tasks';
 
 export type TabId = 'today' | 'tasks' | 'notes' | 'channels' | 'record' | 'vault';
@@ -23,17 +28,17 @@ type TaskFilter = 'open' | 'due' | 'done' | 'all';
 type ThemeChoice = 'system' | 'dark' | 'light';
 
 const THEME_KEY = 'il.phone.theme';
+/** The desk's colour in each light, for the phone's own bar over the page. */
+const DESK = { light: '#e2dccd', dark: '#14171a' } as const;
 const QUICK_REACTIONS = ['👍', '✅', '❤️', '🔥', '👀'] as const;
+const PLACES: Record<TabId, string> = { today: 'Today', tasks: 'Tasks', notes: 'Notes', channels: 'Channels', record: 'Record', vault: 'Vault' };
 
-const SQUIRCLE_TILE_PATH =
-  'M1011.71 512.00L1011.65 625.42L1011.47 661.64L1011.17 687.95L1010.75 709.35L1010.21 727.70L1009.54 743.91L1008.76 758.54L1007.85 771.90L1006.82 784.26L1005.67 795.76L1004.39 806.54L1002.99 816.68L1001.47 826.28L999.82 835.38L998.04 844.04L996.13 852.30L994.10 860.18L991.94 867.73L989.64 874.96L987.22 881.89L984.66 888.55L981.96 894.95L979.12 901.10L976.15 907.02L973.03 912.71L969.77 918.19L966.37 923.47L962.81 928.55L959.10 933.44L955.24 938.14L951.21 942.67L947.02 947.02L942.67 951.21L938.14 955.24L933.44 959.10L928.55 962.81L923.47 966.37L918.19 969.77L912.71 973.03L907.02 976.15L901.10 979.12L894.95 981.96L888.55 984.66L881.89 987.22L874.96 989.64L867.73 991.94L860.18 994.10L852.30 996.13L844.04 998.04L835.38 999.82L826.28 1001.47L816.68 1002.99L806.54 1004.39L795.76 1005.67L784.26 1006.82L771.90 1007.85L758.54 1008.76L743.91 1009.54L727.70 1010.21L709.35 1010.75L687.95 1011.17L661.64 1011.47L625.42 1011.65L512.00 1011.71L398.58 1011.65L362.36 1011.47L336.05 1011.17L314.65 1010.75L296.30 1010.21L280.09 1009.54L265.46 1008.76L252.10 1007.85L239.74 1006.82L228.24 1005.67L217.46 1004.39L207.32 1002.99L197.72 1001.47L188.62 999.82L179.96 998.04L171.70 996.13L163.82 994.10L156.27 991.94L149.04 989.64L142.11 987.22L135.45 984.66L129.05 981.96L122.90 979.12L116.98 976.15L111.29 973.03L105.81 969.77L100.53 966.37L95.45 962.81L90.56 959.10L85.86 955.24L81.33 951.21L76.98 947.02L72.79 942.67L68.76 938.14L64.90 933.44L61.19 928.55L57.63 923.47L54.23 918.19L50.97 912.71L47.85 907.02L44.88 901.10L42.04 894.95L39.34 888.55L36.78 881.89L34.36 874.96L32.06 867.73L29.90 860.18L27.87 852.30L25.96 844.04L24.18 835.38L22.53 826.28L21.01 816.68L19.61 806.54L18.33 795.76L17.18 784.26L16.15 771.90L15.24 758.54L14.46 743.91L13.79 727.70L13.25 709.35L12.83 687.95L12.53 661.64L12.35 625.42L12.29 512.00L12.35 398.58L12.53 362.36L12.83 336.05L13.25 314.65L13.79 296.30L14.46 280.09L15.24 265.46L16.15 252.10L17.18 239.74L18.33 228.24L19.61 217.46L21.01 207.32L22.53 197.72L24.18 188.62L25.96 179.96L27.87 171.70L29.90 163.82L32.06 156.27L34.36 149.04L36.78 142.11L39.34 135.45L42.04 129.05L44.88 122.90L47.85 116.98L50.97 111.29L54.23 105.81L57.63 100.53L61.19 95.45L64.90 90.56L68.76 85.86L72.79 81.33L76.98 76.98L81.33 72.79L85.86 68.76L90.56 64.90L95.45 61.19L100.53 57.63L105.81 54.23L111.29 50.97L116.98 47.85L122.90 44.88L129.05 42.04L135.45 39.34L142.11 36.78L149.04 34.36L156.27 32.06L163.82 29.90L171.70 27.87L179.96 25.96L188.62 24.18L197.72 22.53L207.32 21.01L217.46 19.61L228.24 18.33L239.74 17.18L252.10 16.15L265.46 15.24L280.09 14.46L296.30 13.79L314.65 13.25L336.05 12.83L362.36 12.53L398.58 12.35L512.00 12.29L625.42 12.35L661.64 12.53L687.95 12.83L709.35 13.25L727.70 13.79L743.91 14.46L758.54 15.24L771.90 16.15L784.26 17.18L795.76 18.33L806.54 19.61L816.68 21.01L826.28 22.53L835.38 24.18L844.04 25.96L852.30 27.87L860.18 29.90L867.73 32.06L874.96 34.36L881.89 36.78L888.55 39.34L894.95 42.04L901.10 44.88L907.02 47.85L912.71 50.97L918.19 54.23L923.47 57.63L928.55 61.19L933.44 64.90L938.14 68.76L942.67 72.79L947.02 76.98L951.21 81.33L955.24 85.86L959.10 90.56L962.81 95.45L966.37 100.53L969.77 105.81L973.03 111.29L976.15 116.98L979.12 122.90L981.96 129.05L984.66 135.45L987.22 142.11L989.64 149.04L991.94 156.27L994.10 163.82L996.13 171.70L998.04 179.96L999.82 188.62L1001.47 197.72L1002.99 207.32L1004.39 217.46L1005.67 228.24L1006.82 239.74L1007.85 252.10L1008.76 265.46L1009.54 280.09L1010.21 296.30L1010.75 314.65L1011.17 336.05L1011.47 362.36L1011.65 398.58Z';
-
-let markIdSeq = 0;
+type Child = Node | string | null | undefined | false;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props: { className?: string; text?: string; attrs?: Record<string, string>; on?: Record<string, EventListener> } = {},
-  children: (Node | string | null | undefined | false)[] = [],
+  children: Child[] = [],
 ): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (props.className) node.className = props.className;
@@ -47,135 +52,134 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** A word you press. */
+function btn(text: string, go: () => void, kind = '', attrs: Record<string, string> = {}): HTMLButtonElement {
+  return el('button', { className: 'btn', text, attrs: { type: 'button', ...(kind ? { 'data-kind': kind } : {}), ...attrs }, on: { click: go } });
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function svgEl<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string> = {},
-): SVGElementTagNameMap[K] {
+function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string> = {}): SVGElementTagNameMap[K] {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
   return node;
 }
 
-function svgIcon(paths: string[], className = 'tab-icon', viewBox = '0 0 24 24'): SVGSVGElement {
-  const svg = svgEl('svg', {
-    viewBox,
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '1.85',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-    ...(className ? { class: className } : {}),
-  });
-  for (const d of paths) svg.appendChild(svgEl('path', { d }));
-  return svg;
-}
-
-/** Exact canonical Ironleaf iron-squircle folded-corner VaultMark (matches ironleaf-brand/mark-tile.svg). */
-export function brandMark(size = 26): SVGSVGElement {
-  const id = ++markIdSeq;
-  const gId = `il-tile-g-${id}`;
-  const eId = `il-tile-e-${id}`;
-  const svg = svgEl('svg', {
-    viewBox: '0 0 1024 1024',
-    width: String(size),
-    height: String(size),
-    'aria-hidden': 'true',
-    class: 'brand-mark',
-  });
-  const defs = svgEl('defs');
-  const grad = svgEl('linearGradient', { id: gId, x1: '0', y1: '0', x2: '0', y2: '1' });
-  grad.append(
-    svgEl('stop', { offset: '0', 'stop-color': '#2E343C' }),
-    svgEl('stop', { offset: '1', 'stop-color': '#1C2026' }),
-  );
-  const rim = svgEl('linearGradient', { id: eId, x1: '0', y1: '0', x2: '0', y2: '1' });
-  rim.append(
-    svgEl('stop', { offset: '0', 'stop-color': '#FFFFFF', 'stop-opacity': '.16' }),
-    svgEl('stop', { offset: '.5', 'stop-color': '#FFFFFF', 'stop-opacity': '0' }),
-  );
-  defs.append(grad, rim);
+/** Ironleaf's leaf on its own: ink, with its folded corner in the leaf's green. */
+export function brandMark(size = 24): SVGSVGElement {
+  const svg = svgEl('svg', { viewBox: '205 205 612 612', width: String(size), height: String(size), 'aria-hidden': 'true', class: 'mark' });
   svg.append(
-    defs,
-    svgEl('path', { d: SQUIRCLE_TILE_PATH, fill: `url(#${gId})` }),
-    svgEl('path', { d: SQUIRCLE_TILE_PATH, fill: 'none', stroke: `url(#${eId})`, 'stroke-width': '6.14' }),
-    svgEl('path', { fill: '#F5F2EA', d: 'M319.57 679.87L228.81 770.63L253.37 795.19L344.13 704.43Z' }),
+    svgEl('path', { class: 'ink', d: 'M319.57 679.87L228.81 770.63L253.37 795.19L344.13 704.43Z' }),
     svgEl('path', {
-      fill: '#F5F2EA',
+      class: 'ink',
       d: 'M299.82 724.18C318.24 513.57 216.06 307.13 438.63 265.03L620.66 230.59L585.59 415.99L374.03 627.55L396.45 649.97L608.01 438.41L793.41 403.34L758.97 585.37C716.87 807.94 510.43 705.76 299.82 724.18Z',
     }),
-    svgEl('path', { fill: '#7CC197', d: 'M654.13 224.26L799.74 369.87L620.16 403.84Z' }),
+    svgEl('path', { class: 'fold', d: 'M654.13 224.26L799.74 369.87L620.16 403.84Z' }),
   );
   return svg;
 }
 
-const ICONS: Record<string, string[]> = {
-  today: ['M8 2v4', 'M16 2v4', 'M3 10h18', 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'],
-  tasks: ['M9 11l3 3L22 4', 'M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11'],
-  notes: ['M4 19.5A2.5 2.5 0 0 1 6.5 17H20', 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'],
-  channels: ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'],
-  record: ['M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z', 'M19 10v2a7 7 0 0 1-14 0v-2', 'M12 19v3', 'M8 22h8'],
-  vault: ['M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9'],
-  check: ['M5 13l4 4L19 7'],
-  back: ['M19 12H5', 'M12 19l-7-7 7-7'],
-  edit: ['M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7', 'M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z'],
-  stop: ['M6 6h12v12H6z'],
-  send: ['M22 2L11 13', 'M22 2l-7 20-4-9-9-4 20-7z'],
-};
+/** The stroke a pen leaves in a box. */
+function penStroke(): SVGSVGElement {
+  const svg = svgEl('svg', { viewBox: '0 0 17 17', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.4', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+  svg.append(svgEl('path', { d: 'M3.6 9.4 7 13 15.4 2.2' }));
+  return svg;
+}
 
 const FORMAT_TOOLS: { action: FormatAction; label: string; title: string }[] = [
   { action: 'heading', label: 'H', title: 'Heading' },
   { action: 'bold', label: 'B', title: 'Bold' },
   { action: 'italic', label: 'I', title: 'Italic' },
-  { action: 'checklist', label: 'Check', title: 'Checklist' },
-  { action: 'bullet', label: 'List', title: 'Bullet list' },
-  { action: 'wikilink', label: '[[Link]]', title: 'Wikilink' },
-  { action: 'quote', label: 'Quote', title: 'Blockquote' },
+  { action: 'checklist', label: '', title: 'Line to tick' },
+  { action: 'bullet', label: '', title: 'List' },
+  { action: 'wikilink', label: '[[ ]]', title: 'Link to a note' },
+  { action: 'quote', label: '“', title: 'Quote' },
   { action: 'code', label: '</>', title: 'Code' },
 ];
 
-function stripFrontmatter(md: string): string {
-  return splitFrontmatter(md).body;
-}
+const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-AU')} ${n === 1 ? one : many}`;
 
-function roleLabel(role?: string): string {
-  switch (role) {
-    case 'owner':
-      return 'Owner';
-    case 'admin':
-      return 'Admin';
-    case 'viewer':
-      return 'View-only';
-    case 'member':
-      return 'Member';
-    default:
-      return '';
-  }
-}
-
-function formatDayHeading(iso: string): string {
+const dayOf = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number);
-  if (!y || !m || !d) return iso;
-  const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  return new Date(y!, m! - 1, d!);
+};
+
+const addDays = (iso: string, n: number) => {
+  const d = dayOf(iso);
+  d.setDate(d.getDate() + n);
+  return isoToday(d);
+};
+
+/** "Thursday 10 December", with its year when that isn't this one. */
+function dayTitle(iso: string): string {
+  const d = dayOf(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d
+    .toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
+    .replace(',', '');
 }
 
-function formatSyncTime(ms: number): string {
-  if (!ms) return 'Not synced yet';
-  return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+/** "11 am", "2:30 pm", from "14:30" or a time. */
+function clock(at: string | Date): string {
+  const [h, m] = typeof at === 'string' ? at.split(':').map(Number) : [at.getHours(), at.getMinutes()];
+  if (h === undefined || Number.isNaN(h)) return '';
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'am' : 'pm'}`;
 }
 
-function formatMessageTime(iso: string): string {
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return '';
-  return dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+/** A task's day as its row says it: "Today", "3 days late", "Fri 11 Dec". */
+const dueDay = (due: string, today: string) => {
+  const { words, tone } = rowDay(due, today);
+  return { words: words.replace(',', ''), late: tone === 'late' };
+};
+
+/** When something was, as it is said now: "9:12 am" today, "yesterday", "Mon 7 Dec". */
+function whenWords(at: Date, today: string, withTime = false): string {
+  if (Number.isNaN(at.getTime())) return '';
+  const iso = isoToday(at);
+  if (iso === today) return clock(at);
+  const day = iso === addDays(today, -1) ? 'yesterday' : iso === addDays(today, 1) ? 'tomorrow' : dayTitle(iso).replace(/^(\S{3})\S* (\d+) (\S{3})\S*/, '$1 $2 $3');
+  return withTime ? `${day}, ${clock(at)}` : day;
+}
+
+/** A note's name as it is read: a day in words, and a dated note by what follows its day. */
+function named(title: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[ _-]+(.+))?$/.exec(title);
+  return m ? (m[2] ?? dayTitle(m[1]!)) : title;
+}
+
+/** Where a note is kept: its folders, one inside the other. */
+const folderOf = (path: string) => placeWords(path.split('/').slice(0, -1).join('/'));
+
+/** As much of some words as fits, stopping where they stop: after a sentence, else before a comma, else between words. */
+const cut = (words: string, most: number) => {
+  if (words.length <= most) return words;
+  const head = words.slice(0, most + 1);
+  const last = (re: RegExp, keep: number) => [...head.matchAll(re)].reduce((at, m) => (m.index >= most / 4 ? m.index + keep : at), 0);
+  return head.slice(0, last(/[.!?](?=\s)/g, 1) || last(/[,;:](?=\s)/g, 0) || last(/\s/g, 0) || most).trimEnd();
+};
+
+/** The line under a note's name: the first words it has to say, never its headings or a table's, as the desk picks them. */
+const saysOf = (n: NoteRec) => cut(sayWords(plainSnippet(n.text), named(n.title)), 88);
+
+function roleWords(role?: string): string {
+  if (role === 'owner') return 'you own it';
+  if (role === 'admin') return 'you help run it';
+  return role === 'viewer' ? 'you can read it' : 'you can change it';
+}
+
+/** Something the line at the foot can do with what is typed there. */
+interface Pick {
+  say: string;
+  sub?: string;
+  go: () => void;
 }
 
 export class PhoneApp {
   private tab: TabId = 'today';
   private taskFilter: TaskFilter = 'open';
+  /** What is typed in the line at the foot, and on Notes, what is looked for. */
+  private line = '';
+  private lineDay = '';
   private searchQuery = '';
   private openNotePath: string | null = null;
   private editingNotePath: string | null = null;
@@ -184,7 +188,8 @@ export class PhoneApp {
   private editDraft = '';
   private editOriginal = '';
   private editSaving = false;
-  private captureOpen = false;
+  /** A note being started: its name and its words so far. */
+  private starting: { title: string; body: string } | null = null;
   private recTitle = '';
   private recElapsedMs = 0;
   private recState: RecorderState = 'idle';
@@ -193,8 +198,13 @@ export class PhoneApp {
   private channelDraft = '';
   private channelReplyTo: { id: number; senderName: string; preview: string } | null = null;
   private channelSending = false;
+  private reactingTo: number | null = null;
   private theme: ThemeChoice = 'system';
   private objectUrls: string[] = [];
+  /** How far down each page was, so Back is back to the same line. */
+  private readonly scrolls = new Map<string, number>();
+  private shown = '';
+  private firstMessage: number | null = null;
   private readonly recorder: PhoneAudioRecorder;
 
   constructor(
@@ -202,6 +212,7 @@ export class PhoneApp {
     readonly controller: Controller,
   ) {
     this.loadTheme();
+    this.watchKeys();
     this.recorder = new PhoneAudioRecorder((ms, state) => {
       this.recElapsedMs = ms;
       this.recState = state;
@@ -257,6 +268,33 @@ export class PhoneApp {
   private applyTheme() {
     if (this.theme === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', this.theme);
+    for (const bar of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+      bar.content = DESK[this.theme === 'system' ? (bar.media.includes('dark') ? 'dark' : 'light') : this.theme];
+    }
+  }
+
+  /** The keyboard takes the foot of the glass, and some phones don't say so to the page: the desk is cut to what is left. */
+  private watchKeys() {
+    const vv = typeof window === 'undefined' ? null : window.visualViewport;
+    if (!vv) return;
+    const page = document.documentElement;
+    let tall = vv.height;
+    let wide = vv.width;
+    const fit = () => {
+      if (vv.scale > 1.05) return;
+      if (Math.abs(vv.width - wide) > 40) [wide, tall] = [vv.width, vv.height];
+      tall = Math.max(tall, vv.height);
+      page.toggleAttribute('data-keys', tall - vv.height > 120 && !!document.activeElement?.matches('input, textarea'));
+      if (window.innerHeight - vv.height > 40 || vv.offsetTop > 0) {
+        page.style.setProperty('--room', `${vv.height}px`);
+        page.style.setProperty('--room-top', `${vv.offsetTop}px`);
+      } else {
+        page.style.removeProperty('--room');
+        page.style.removeProperty('--room-top');
+      }
+    };
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
   }
 
   private updateRecorderLiveDom() {
@@ -265,16 +303,26 @@ export class PhoneApp {
   }
 
   private updateTopbarStatusOnly(s: Snapshot) {
-    const pill = this.root.querySelector<HTMLElement>('[data-sync-pill]');
-    if (!pill) return;
-    const { label, cls } = this.statusPillInfo(s);
-    pill.textContent = label;
-    pill.className = cls;
+    const word = this.root.querySelector<HTMLElement>('[data-sync-pill]');
+    if (!word) return;
+    const { label, tone } = this.syncWords(s);
+    word.textContent = label;
+    word.setAttribute('data-tone', tone);
   }
 
   async mount(): Promise<void> {
     this.render();
     await this.controller.start();
+  }
+
+  private readonly wentWrong = (err: unknown) => this.controller.say((err as Error).message);
+
+  /** Said, and gone again by itself: for what worked. What went wrong stays until it is closed. */
+  private told(words: string) {
+    this.controller.say(words);
+    setTimeout(() => {
+      if (this.controller.s.notice === words) this.controller.say('');
+    }, 5000);
   }
 
   private startEditing(note: NoteRec) {
@@ -287,19 +335,26 @@ export class PhoneApp {
     this.editOriginal = parts.body;
     this.editSaving = false;
     this.render();
+    // It opens at its first line, as a page does; the line at the foot is there for adding to its end.
     const ta = this.root.querySelector<HTMLTextAreaElement>('[data-note-editor]');
-    ta?.focus();
+    ta?.focus({ preventScroll: true });
+    ta?.setSelectionRange(0, 0);
+    if (ta) ta.scrollTop = 0;
   }
 
-  private cancelEditing() {
-    if (this.editDraft !== this.editOriginal) {
-      if (typeof confirm !== 'undefined' && !confirm('Discard your unsaved changes to this note?')) return;
-    }
+  private stopEditing() {
     this.editingNotePath = null;
     this.editDraft = '';
     this.editOriginal = '';
     this.editFrontmatter = '';
     this.editFieldCount = 0;
+  }
+
+  private cancelEditing() {
+    if (this.editDraft !== this.editOriginal) {
+      if (typeof confirm !== 'undefined' && !confirm('Leave without saving? What you changed in this note goes.')) return;
+    }
+    this.stopEditing();
     this.render();
   }
 
@@ -310,30 +365,32 @@ export class PhoneApp {
     const fullText = joinFrontmatter(this.editFrontmatter, this.editDraft);
     try {
       await this.controller.saveNote(path, fullText);
-      this.editingNotePath = null;
-      this.editDraft = '';
-      this.editOriginal = '';
-      this.editFrontmatter = '';
-      this.editFieldCount = 0;
-      this.controller.say(this.controller.s.online ? 'Note saved.' : 'Note saved offline. It will sync when back online.');
+      this.stopEditing();
+      this.told(this.controller.s.online ? 'Saved.' : 'Saved on this phone. It goes to your other devices when you’re back online.');
     } catch (err) {
-      this.controller.say((err as Error).message);
+      this.wentWrong(err);
     } finally {
       this.editSaving = false;
       this.render();
     }
   }
 
+  private openNote(path: string) {
+    this.openNotePath = path;
+    this.starting = null;
+    this.line = '';
+    this.render();
+  }
+
   private openWikilink(target: string) {
     const match = resolveWikilinkTarget(target, this.controller.s.notes);
     if (!match) {
-      this.controller.say(`Note "${target}" is not in this vault.`);
+      this.controller.say(/\.(?:view\.json|canvas|nvdraw)$/i.test(target) ? 'That opens in Ironleaf on your PC.' : `There’s no note called ${named(target.split('/').pop()!)} in this vault.`);
       return;
     }
     this.editingNotePath = null;
-    this.openNotePath = match;
     this.tab = 'notes';
-    this.render();
+    this.openNote(match);
   }
 
   private filterByTag(tag: string) {
@@ -344,11 +401,34 @@ export class PhoneApp {
     this.render();
   }
 
+  private goTo(tab: TabId) {
+    if (this.tab === tab && !this.openNotePath) this.scrolls.delete(tab);
+    this.openNotePath = null;
+    this.editingNotePath = null;
+    this.starting = null;
+    this.line = '';
+    this.tab = tab;
+    this.shown = this.shown === tab ? '' : this.shown;
+    this.render();
+  }
+
+  /** Which page is up, so the next drawing knows whether it is the same one. */
+  private where(s: Snapshot): string {
+    if (this.editingNotePath) return `edit ${this.editingNotePath}`;
+    if (this.starting) return 'start';
+    if (this.openNotePath) return `note ${this.openNotePath}`;
+    if (this.tab === 'channels' && s.channels.activeChannelId) return `channel ${s.channels.activeChannelId}`;
+    return this.tab;
+  }
+
   render(): void {
     const activeEl = typeof document !== 'undefined' ? (document.activeElement as HTMLInputElement | HTMLTextAreaElement | null) : null;
     const focusId = activeEl?.getAttribute?.('data-focus-id') ?? null;
     const selStart = focusId && typeof activeEl?.selectionStart === 'number' ? activeEl.selectionStart : null;
     const selEnd = focusId && typeof activeEl?.selectionEnd === 'number' ? activeEl.selectionEnd : null;
+    const was = this.root.querySelector<HTMLElement>('.main');
+    const before = was ? { top: was.scrollTop, under: was.scrollHeight - was.scrollTop, atEnd: was.scrollHeight - was.scrollTop - was.clientHeight < 48 } : null;
+    if (before && this.shown) this.scrolls.set(this.shown, before.top);
 
     this.revokeObjectUrls();
     const s = this.controller.s;
@@ -356,6 +436,8 @@ export class PhoneApp {
 
     if (s.phase !== 'open') {
       this.editingNotePath = null;
+      this.starting = null;
+      this.shown = '';
       this.root.append(this.renderAuthPhase(s));
       return;
     }
@@ -364,21 +446,33 @@ export class PhoneApp {
     if (this.tab === 'channels' && s.activeVault?.kind !== 'team') {
       this.tab = 'today';
     }
-    if (s.readOnly && this.editingNotePath) {
+    if (s.readOnly) {
       this.editingNotePath = null;
+      this.starting = null;
     }
+    if (this.editingNotePath && !s.notes.some((n) => n.path === this.editingNotePath)) this.editingNotePath = null;
+    if (this.openNotePath && !s.notes.some((n) => n.path === this.openNotePath)) this.openNotePath = null;
 
-    const shell = el('div', { className: 'shell' }, [
-      this.renderTopbar(s),
-      this.renderMain(s),
-      this.renderTabBar(s),
-    ]);
-    this.root.append(shell);
+    const main = el('main', { className: 'main' }, [this.renderPage(s)]);
+    this.root.append(el('div', { className: 'shell' }, [this.renderTopbar(s), main, this.renderFoot(s)]));
+
+    const here = this.where(s);
+    const same = here === this.shown;
+    if (here.startsWith('channel ')) {
+      // A channel opens at its newest message and stays there; older ones loaded in above leave you where you were.
+      const first = (s.channels.messagesByChannel[s.channels.activeChannelId!] ?? [])[0]?.id ?? null;
+      if (!same || !before || before.atEnd) main.scrollTop = main.scrollHeight;
+      else main.scrollTop = first === this.firstMessage ? before.top : main.scrollHeight - before.under;
+      this.firstMessage = first;
+    } else {
+      main.scrollTop = this.scrolls.get(here) ?? 0;
+    }
+    this.shown = here;
 
     if (focusId) {
       const nextEl = this.root.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-focus-id="${focusId}"]`);
       if (nextEl && !nextEl.disabled) {
-        nextEl.focus();
+        nextEl.focus({ preventScroll: true });
         if (selStart !== null && selEnd !== null) {
           try {
             nextEl.setSelectionRange(selStart, selEnd);
@@ -388,599 +482,278 @@ export class PhoneApp {
     }
   }
 
-  private renderAuthPhase(s: Snapshot): HTMLElement {
-    const screen = el('div', { className: 'auth-screen' });
-    const hero = el('div', { className: 'auth-hero' }, [
-      brandMark(48),
-      el('h1', { text: 'Ironleaf' }),
-    ]);
-    screen.append(hero);
+  // ---- The door: signing in, choosing a vault, unlocking ------------------------------------------------------------
 
-    if (s.problem && s.phase !== 'upgrade') {
-      screen.append(el('div', { className: 'banner banner-error', text: s.problem }));
-    }
+  private renderAuthPhase(s: Snapshot): HTMLElement {
+    const sheet = el('main', { className: 'sheet' });
+    const words = (title: string, lede = '') => {
+      sheet.append(el('h1', { className: 'title', text: title }));
+      if (lede) sheet.append(el('p', { className: 'lede', text: lede }));
+      if (s.problem && s.phase !== 'upgrade') sheet.append(el('div', { className: 'slip', attrs: { 'data-tone': 'bad', role: 'alert' } }, [el('span', { text: s.problem })]));
+    };
+    const door = (children: Child[]) => sheet.append(el('div', { className: 'door-in' }, children));
 
     if (s.phase === 'loading') {
-      screen.append(el('p', { className: 'muted', text: 'Opening your encrypted vault...' }));
-      return screen;
-    }
-
-    if (s.phase === 'no-config') {
-      screen.append(
-        el('div', { className: 'card' }, [
-          el('h2', { className: 'card-title', text: 'Sign-in configuration needed' }),
-          el('p', {
-            className: 'muted small',
-            text: 'Set data-issuer and data-client on the ironleaf-signin meta tag when hosting the Ironleaf Phone web app.',
-          }),
-        ]),
-      );
-      return screen;
-    }
-
-    if (s.phase === 'upgrade') {
-      screen.append(
-        el('div', { className: 'card' }, [
-          el('h2', { className: 'card-title', text: 'Paid plan required for Ironleaf Phone' }),
-          el('p', {
-            className: 'small',
-            text:
-              s.problem ||
-              'Encrypted away-from-home mobile sync and Team Channels require a paid Ironleaf plan (Standard, Plus, Pro, or Teams).',
-          }),
-          el('p', {
-            className: 'muted small',
-            text: 'Using the free Community plan? You can capture notes and photos over local home Wi-Fi directly from Ironleaf on your PC.',
-          }),
-          el('div', { className: 'row-wrap' }, [
-            el('button', {
-              className: 'btn btn-primary grow',
-              text: 'Check plan again',
-              attrs: { type: 'button' },
-              on: { click: () => this.controller.retryChoices() },
-            }),
-            el('button', {
-              className: 'btn btn-secondary grow',
-              text: 'Sign out',
-              attrs: { type: 'button' },
-              on: { click: () => void this.controller.forget() },
-            }),
-          ]),
-        ]),
-      );
-      return screen;
-    }
-
-    if (s.phase === 'signin') {
-      screen.append(
-        el('p', {
-          className: 'muted',
-          text: 'End-to-end encrypted Markdown notes, tasks, Team Channels, and offline meeting recording.',
-        }),
-        el('button', {
-          className: 'btn btn-primary btn-full',
-          text: 'Sign in with Kaitiaki ID',
-          on: { click: () => void this.controller.signIn() },
-        }),
-      );
-      return screen;
-    }
-
-    if (s.phase === 'pick') {
-      const card = el('div', { className: 'card' }, [
-        el('div', { className: 'card-header' }, [
-          el('h2', { className: 'card-title', text: 'Choose a vault or Team Space' }),
-          el('button', {
-            className: 'btn btn-secondary btn-sm',
-            text: 'Refresh',
-            on: { click: () => this.controller.retryChoices() },
-          }),
-        ]),
-      ]);
-      if (!s.choices.length) {
-        card.append(
-          el('p', {
-            className: 'muted small',
-            text: 'No synced vaults or Team Spaces were found for this account yet. Turn on Ironleaf Sync on your PC first.',
-          }),
-        );
-      } else {
-        const list = el('div', { className: 'list' });
-        for (const c of s.choices) list.append(this.renderSpaceItem(c, false, () => this.controller.choose(c)));
-        card.append(list);
+      words('Ironleaf', 'Opening your notes.');
+    } else if (s.phase === 'no-config') {
+      words('Ironleaf', 'This copy of the phone page isn’t set up for signing in yet. Whoever runs it fills in data-issuer and data-client on its ironleaf-signin line.');
+    } else if (s.phase === 'upgrade') {
+      words('Your notes on your phone', s.problem || 'Reading your notes here needs a paid plan, because they travel through Ironleaf Sync.');
+      sheet.append(el('p', { className: 'lede', text: 'On the free plan you can still send notes and photos to your PC over your home Wi-Fi: open Ironleaf on the PC and choose Capture from your phone.' }));
+      door([btn('Check my plan again', () => this.controller.retryChoices(), 'main', { 'data-wide': '1' }), btn('Sign out', () => void this.controller.forget(), 'quiet', { 'data-wide': '1' })]);
+    } else if (s.phase === 'signin') {
+      words('Ironleaf', 'Your notes, tasks and team channels, on your phone. They’re locked before they leave your PC, and only your own devices can open them.');
+      door([btn('Sign in with Kaitiaki ID', () => void this.controller.signIn(), 'main', { 'data-wide': '1' })]);
+    } else if (s.phase === 'pick') {
+      words('Which notes?', s.choices.length ? 'Your own vault, and the spaces you share with a team.' : 'Nothing is synced to this account yet. Turn on Ironleaf Sync on your PC, then look again.');
+      if (s.choices.length) sheet.append(el('div', { className: 'part-in' }, s.choices.map((c) => this.renderSpaceItem(c, false, () => this.controller.choose(c)))));
+      door([btn('Look again', () => this.controller.retryChoices(), s.choices.length ? '' : 'main', { 'data-wide': '1' })]);
+    } else {
+      // phase === 'join' | 'locked'
+      const isLocked = s.phase === 'locked';
+      words(isLocked ? 'Unlock your notes' : `Open ${s.choice?.name ?? 'your vault'}`, 'Use your sync passphrase, or your 52-character recovery key. It stays on this phone.');
+      const form = el('form', {
+        className: 'door-in',
+        on: {
+          submit: (ev) => {
+            ev.preventDefault();
+            const input = form.querySelector<HTMLInputElement>('input[name="secret"]');
+            const val = input?.value.trim() ?? '';
+            if (!val) return;
+            if (isLocked) void this.controller.unlock(val);
+            else void this.controller.join(val);
+          },
+        },
+      });
+      const secret = el('input', {
+        className: 'box',
+        attrs: { name: 'secret', type: 'password', autocomplete: 'current-password', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', required: 'true', 'data-focus-id': 'secret' },
+      });
+      secret.disabled = s.unlocking !== null;
+      form.append(el('label', { className: 'field' }, [el('span', { text: 'Passphrase or recovery key' }), secret]));
+      if (s.unlocking !== null) {
+        const part = Math.max(0, Math.min(1, s.unlocking));
+        const fill = el('i');
+        fill.style.width = `${Math.round(part * 100)}%`;
+        form.append(el('div', { className: 'meter', attrs: { role: 'progressbar', 'aria-label': 'Opening your notes', 'aria-valuenow': String(Math.round(part * 100)) } }, [fill]));
       }
-      screen.append(card);
-      return screen;
+      const open = btn(s.unlocking !== null ? 'Opening, this takes a moment' : isLocked ? 'Unlock' : 'Open', () => {}, 'main', { type: 'submit', 'data-wide': '1' });
+      open.disabled = s.unlocking !== null;
+      form.append(open);
+      if (s.choices.length > 1) form.append(btn('Choose other notes', () => void this.controller.loadChoices(), 'quiet', { 'data-wide': '1' }));
+      sheet.append(form);
     }
-
-    // phase === 'join' | 'locked'
-    const isLocked = s.phase === 'locked';
-    const form = el('form', {
-      className: 'card',
-      on: {
-        submit: (ev) => {
-          ev.preventDefault();
-          const input = form.querySelector<HTMLInputElement>('input[name="secret"]');
-          const val = input?.value.trim() ?? '';
-          if (!val) return;
-          if (isLocked) void this.controller.unlock(val);
-          else void this.controller.join(val);
-        },
-      },
-    });
-    form.append(
-      el('h2', { className: 'card-title', text: isLocked ? 'Unlock this phone' : `Open ${s.choice?.name ?? 'your vault'}` }),
-      el('p', {
-        className: 'muted small',
-        text: 'Enter your sync passphrase or 52-character recovery key. Your key stays wrapped on this device.',
-      }),
-      el('input', {
-        className: 'field',
-        attrs: {
-          name: 'secret',
-          type: 'password',
-          autocomplete: 'current-password',
-          placeholder: 'Sync passphrase or recovery key',
-          required: 'true',
-        },
-      }),
-    );
-
-    if (s.unlocking !== null) {
-      const pct = Math.round(Math.max(0, Math.min(1, s.unlocking)) * 100);
-      const fill = el('div', { className: 'progress-fill' });
-      fill.style.width = `${pct}%`;
-      form.append(el('div', { className: 'progress-track' }, [fill]));
-    }
-
-    const unlockBtn = el('button', {
-      className: 'btn btn-primary btn-full',
-      text: s.unlocking !== null ? 'Unlocking...' : isLocked ? 'Unlock' : 'Open vault',
-      attrs: { type: 'submit' },
-    });
-    unlockBtn.disabled = s.unlocking !== null;
-    form.append(unlockBtn);
-
-    if (s.choices.length > 1) {
-      form.append(
-        el('button', {
-          className: 'btn btn-secondary btn-full',
-          text: 'Back to vaults and Team Spaces',
-          attrs: { type: 'button' },
-          on: { click: () => void this.controller.loadChoices() },
-        }),
-      );
-    }
-    screen.append(form);
-    return screen;
+    return el('div', { className: 'door' }, [el('div', { className: 'door-mark' }, [brandMark(112)]), sheet]);
   }
 
-  private statusPillInfo(s: Snapshot): { label: string; cls: string } {
-    const label =
-      s.status === 'syncing'
-        ? 'Syncing...'
-        : s.status === 'offline' || !s.online
-          ? s.waiting ? `Offline (${s.waiting})` : 'Offline'
-          : s.status === 'signed-out'
-            ? 'Sign in again'
-            : s.status === 'problem'
-              ? 'Sync issue'
-              : s.waiting
-                ? `${s.waiting} queued`
-                : 'Synced';
+  // ---- The band over the sheet --------------------------------------------------------------------------------------
 
-    const cls =
-      s.status === 'problem' || s.status === 'signed-out'
-        ? 'pill pill-danger'
-        : s.status === 'offline' || !s.online || s.waiting
-          ? 'pill pill-warn'
-          : 'pill pill-ok';
-    return { label, cls };
+  private syncWords(s: Snapshot): { label: string; tone: 'ok' | 'wait' | 'bad' } {
+    if (s.status === 'signed-out') return { label: 'Sign in again', tone: 'bad' };
+    if (s.status === 'syncing') return { label: 'Syncing', tone: 'ok' };
+    if (s.status === 'offline' || !s.online) return { label: s.waiting ? `Offline, ${s.waiting} to send` : 'Offline', tone: 'wait' };
+    if (s.status === 'problem') return { label: 'Couldn’t sync', tone: 'bad' };
+    return s.waiting ? { label: `${s.waiting} to send`, tone: 'wait' } : { label: 'Synced', tone: 'ok' };
   }
 
   private renderTopbar(s: Snapshot): HTMLElement {
-    const { label, cls } = this.statusPillInfo(s);
-    const titleMap: Record<TabId, string> = {
-      today: 'Today',
-      tasks: 'Tasks',
-      notes: 'Notes',
-      channels: 'Channels',
-      record: 'Record',
-      vault: 'Settings',
-    };
-
-    return el('header', { className: 'topbar' }, [
-      el('div', { className: 'topbar-title' }, [
-        brandMark(26),
-        el('h1', { text: titleMap[this.tab] }),
-        s.activeVault && el('span', { className: 'space-chip', text: s.activeVault.name }),
-      ]),
+    const { label, tone } = this.syncWords(s);
+    return el('header', { className: 'band' }, [
+      brandMark(24),
+      el('div', { className: 'band-name' }, [s.activeVault?.name ?? 'Ironleaf', s.readOnly && el('small', { text: 'read only' })]),
       el('button', {
-        className: cls,
+        className: 'sync',
         text: label,
-        attrs: { type: 'button', 'aria-label': 'Sync status', 'data-sync-pill': '1' },
-        on: { click: () => void this.controller.syncNow() },
+        attrs: { type: 'button', 'data-tone': tone, 'data-sync-pill': '1', title: 'Sync now' },
+        on: { click: () => void (this.controller.s.status === 'signed-out' ? this.controller.signIn() : this.controller.syncNow()) },
       }),
     ]);
   }
 
-  private renderMain(s: Snapshot): HTMLElement {
-    const main = el('main', { className: 'main' });
-
-    if (s.readOnly) {
-      main.append(
-        el('div', {
-          className: 'banner banner-warn',
-          text: 'View-only Team Space. You can read notes, channels, and search offline; editing and posting are disabled.',
-        }),
-      );
-    }
-    if (s.problem) {
-      main.append(el('div', { className: 'banner banner-error', text: s.problem }));
-    }
-    if (s.notice) {
-      main.append(
-        el('div', { className: 'banner banner-info' }, [
-          el('span', { text: s.notice }),
-          el('button', {
-            className: 'btn btn-sm',
-            text: 'Dismiss',
-            attrs: { type: 'button' },
-            on: { click: () => this.controller.say('') },
-          }),
-        ]),
-      );
-    }
-
-    if (this.editingNotePath) {
-      const note = s.notes.find((n) => n.path === this.editingNotePath);
-      if (note) {
-        main.append(this.renderNoteEditor(note));
-        return main;
-      }
-      this.editingNotePath = null;
-    }
-
-    if (this.openNotePath) {
-      const note = s.notes.find((n) => n.path === this.openNotePath);
-      if (note) {
-        main.append(this.renderNoteReader(note, s));
-        return main;
-      }
-      this.openNotePath = null;
-    }
-
-    switch (this.tab) {
-      case 'today':
-        main.append(...this.renderTodayTab(s));
-        break;
-      case 'tasks':
-        main.append(...this.renderTasksTab(s));
-        break;
-      case 'notes':
-        main.append(...this.renderNotesTab(s));
-        break;
-      case 'channels':
-        main.append(...this.renderChannelsTab(s));
-        break;
-      case 'record':
-        main.append(...this.renderRecordTab(s));
-        break;
-      case 'vault':
-        main.append(...this.renderVaultTab(s));
-        break;
-    }
-    return main;
+  private renderPage(s: Snapshot): HTMLElement {
+    const at = (path: string | null) => (path ? s.notes.find((n) => n.path === path) : undefined);
+    const editing = at(this.editingNotePath);
+    if (editing) return this.renderNoteEditor(editing);
+    if (this.starting) return this.renderStart(this.starting);
+    const open = at(this.openNotePath);
+    if (open) return this.renderNoteReader(open, s);
+    if (this.tab === 'tasks') return this.renderTasksTab(s);
+    if (this.tab === 'notes') return this.renderNotesTab(s);
+    if (this.tab === 'channels') return this.renderChannelsTab(s);
+    if (this.tab === 'record') return this.renderRecordTab(s);
+    if (this.tab === 'vault') return this.renderVaultTab(s);
+    return this.renderTodayTab(s);
   }
 
-  private renderTodayTab(s: Snapshot): HTMLElement[] {
-    const out: HTMLElement[] = [];
+  /** A part of a page: its name over a rule, how many, and one thing to do with it. */
+  private part(name: string, many: string, children: Child[], act?: HTMLElement | false): HTMLElement {
+    return el('section', { className: 'part' }, [
+      el('div', { className: 'part-top' }, [el('h2', { text: name }), el('small', { text: many }), act]),
+      ...children,
+    ]);
+  }
 
-    const dailyCard = el('section', { className: 'card' }, [
-      el('div', { className: 'card-header' }, [
-        el('div', {}, [
-          el('h2', { className: 'card-title', text: formatDayHeading(s.today) }),
-          el('div', { className: 'small muted', text: s.dailyNote ? s.dailyNote.path : `Daily/${s.today}.md` }),
-        ]),
-        s.dailyNote &&
+  // ---- Today --------------------------------------------------------------------------------------------------------
+
+  private renderTodayTab(s: Snapshot): HTMLElement {
+    const late = s.due.filter((t) => t.due! < s.today);
+    const now = s.due.filter((t) => t.due === s.today);
+    const time = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
+    const next = s.meetings.find((m) => m.time && m.time >= time);
+    const say = el('p', { className: 'lede' });
+    if (late.length) say.append(el('span', { className: 'late', text: `${count(late.length, 'task is', 'tasks are')} late` }), now.length ? ` and ${count(now.length, 'is', 'are')} for today. ` : ', and nothing else is due today. ');
+    else say.append(now.length ? `${count(now.length, 'task is', 'tasks are')} for today. ` : 'Nothing is due today. ');
+    if (next) say.append(`Next is ${named(next.title)} at ${clock(next.time)}.`);
+
+    const sheet = el('section', { className: 'sheet' }, [el('h1', { className: 'title', text: dayTitle(s.today) }), say]);
+    const most = 12;
+    const shownLate = late.slice(0, most);
+    const shownNow = now.slice(0, most - shownLate.length);
+    if (shownLate.length) sheet.append(this.part('Late', String(late.length), shownLate.map((t) => this.renderTaskRow(t, s))));
+    if (shownNow.length) sheet.append(this.part('Today', String(now.length), shownNow.map((t) => this.renderTaskRow(t, s, false))));
+    if (s.due.length > shownLate.length + shownNow.length) sheet.append(btn(`All ${s.due.length} of them`, () => this.goTo('tasks'), 'quiet'));
+
+    if (s.meetings.length) {
+      sheet.append(
+        this.part(
+          'Meetings',
+          String(s.meetings.length),
+          s.meetings.map((m) =>
+            el('button', { className: 'row', attrs: { type: 'button' }, on: { click: () => this.openNote(m.path) } }, [
+              el('span', { className: 'row-time', text: m.time ? clock(m.time) : 'any time' }),
+              el('span', { className: 'row-main' }, [el('b', { text: named(m.title) }), m.recordedOnPhone && el('span', { className: 'facts', text: 'Recorded on this phone' })]),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    const note = s.dailyNote;
+    if (note) {
+      // The start of the day's page, with its lines where they stand in the note, so a tick here ticks there.
+      const head = splitFrontmatter(note.text).frontmatterLines;
+      const lines = note.text.split('\n');
+      const look = renderMarkdown(lines.slice(0, head + 16).join('\n'), { ...this.reading(note, s), compact: true });
+      look.classList.add('day-note');
+      if (look.firstElementChild?.tagName === 'H1') look.firstElementChild.remove();
+      sheet.append(this.part('Today’s note', '', [look.childNodes.length ? look : el('p', { className: 'none', text: 'Nothing in it yet.' })], btn('Open', () => this.openNote(note.path), 'quiet')));
+    } else {
+      sheet.append(this.part('Today’s note', '', [el('p', { className: 'none', text: s.readOnly ? 'Nobody has started a page for today.' : 'Nothing written today yet. Write a line at the foot and it starts the page.' })]));
+    }
+    return sheet;
+  }
+
+  private renderTaskRow(t: VaultTask, s: Snapshot, withDay = true): HTMLElement {
+    const { title, owner } = splitLineIdentity(t.words);
+    const words = plainLine(owner ? title : t.words) || t.words;
+    const tick = el(
+      'button',
+      {
+        className: 'tick',
+        attrs: { type: 'button', role: 'checkbox', 'aria-checked': String(t.done), 'aria-label': words },
+        on: {
+          click: () => {
+            if (s.readOnly) return;
+            void this.controller.tick(t, !t.done).catch(this.wentWrong);
+          },
+        },
+      },
+      [t.done && penStroke()],
+    );
+    tick.disabled = s.readOnly;
+    const day = withDay && t.due ? dueDay(t.due, s.today) : null;
+    const facts = el('span', { className: 'facts' });
+    if (day) facts.append(el('span', { className: day.late && !t.done ? 'late' : '', text: day.late && t.done ? whenWords(dayOf(t.due!), s.today) : day.words }), ', ');
+    facts.append([owner && plainLine(owner), named(t.title)].filter(Boolean).join(', '));
+    return el('div', { className: 'row', attrs: { 'data-task': '1', ...(t.done ? { 'data-done': '1' } : {}) } }, [
+      tick,
+      el('button', { className: 'row-main', attrs: { type: 'button' }, on: { click: () => this.openNote(t.path) } }, [el('b', { text: words }), facts]),
+    ]);
+  }
+
+  // ---- Tasks --------------------------------------------------------------------------------------------------------
+
+  private renderTasksTab(s: Snapshot): HTMLElement {
+    const open = s.tasks.filter((t) => !t.done);
+    const late = open.filter((t) => t.due && t.due < s.today).length;
+    const lede = el('p', { className: 'lede', text: open.length ? `${count(open.length, 'task')} to do` : 'Nothing to do.' });
+    if (open.length) lede.append(late ? ', ' : '.', late ? el('span', { className: 'late', text: `${late} of them late` }) : '', late ? '.' : '');
+    const kinds: [TaskFilter, string][] = [
+      ['open', 'To do'],
+      ['due', 'With a day'],
+      ['done', 'Done'],
+      ['all', 'All'],
+    ];
+    const sheet = el('section', { className: 'sheet' }, [
+      el('h1', { className: 'title', text: 'Tasks' }),
+      lede,
+      el(
+        'div',
+        { className: 'one', attrs: { role: 'group', 'aria-label': 'Which tasks' } },
+        kinds.map(([id, label]) =>
           el('button', {
-            className: 'btn btn-secondary btn-sm',
-            text: 'Open',
-            attrs: { type: 'button' },
+            text: label,
+            attrs: { type: 'button', 'aria-pressed': String(this.taskFilter === id) },
             on: {
               click: () => {
-                this.openNotePath = s.dailyNote!.path;
+                this.taskFilter = id;
                 this.render();
               },
             },
           }),
-      ]),
+        ),
+      ),
     ]);
 
-    if (s.dailyNote) {
-      const preview = stripFrontmatter(s.dailyNote.text).trim().slice(0, 320);
-      dailyCard.append(el('p', { className: 'small muted', text: preview || 'Empty daily note.' }));
-    } else {
-      dailyCard.append(el('p', { className: 'small muted', text: 'No daily note for today yet.' }));
-    }
-
-    if (!s.readOnly) {
-      const dailyPath = s.dailyNote?.path ?? `Daily/${s.today}.md`;
-      const input = el('input', {
-        className: 'field grow',
-        attrs: { type: 'text', placeholder: 'Add a line to today’s note...' },
-      });
-      const form = el(
-        'form',
-        {
-          className: 'row',
-          on: {
-            submit: (ev) => {
-              ev.preventDefault();
-              const val = input.value.trim();
-              if (!val) return;
-              input.value = '';
-              const now = new Date();
-              const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-              void this.controller.append(dailyPath, [`- ${hhmm} ${val}`]).catch((err) => this.controller.say((err as Error).message));
-            },
-          },
-        },
-        [input, el('button', { className: 'btn btn-primary btn-sm', text: 'Add', attrs: { type: 'submit' } })],
-      );
-      dailyCard.append(form);
-    }
-    out.push(dailyCard);
-
-    const dueCard = el('section', { className: 'card' }, [
-      el('div', { className: 'card-header' }, [
-        el('h2', { className: 'card-title', text: `Due today & overdue (${s.due.length})` }),
-        el('button', {
-          className: 'btn btn-secondary btn-sm',
-          text: 'All tasks',
-          attrs: { type: 'button' },
-          on: {
-            click: () => {
-              this.tab = 'tasks';
-              this.render();
-            },
-          },
-        }),
-      ]),
-    ]);
-    if (!s.due.length) {
-      dueCard.append(el('div', { className: 'empty-state', text: 'Nothing overdue or due today.' }));
-    } else {
-      const list = el('div', { className: 'list' });
-      for (const t of s.due.slice(0, 12)) list.append(this.renderTaskRow(t, s));
-      dueCard.append(list);
-    }
-    out.push(dueCard);
-
-    if (s.meetings.length) {
-      const meetCard = el('section', { className: 'card' }, [
-        el('h2', { className: 'card-title', text: `Today’s meetings (${s.meetings.length})` }),
-      ]);
-      const list = el('div', { className: 'list' });
-      for (const m of s.meetings) {
-        list.append(
-          el(
-            'button',
-            {
-              className: 'note-row',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  this.openNotePath = m.path;
-                  this.render();
-                },
-              },
-            },
-            [
-              el('span', { className: 'note-row-title', text: m.time ? `${m.time} ${m.title}` : m.title }),
-              m.recordedOnPhone && el('span', { className: 'small muted', text: 'Recorded on phone' }),
-            ],
-          ),
-        );
-      }
-      meetCard.append(list);
-      out.push(meetCard);
-    }
-
-    return out;
-  }
-
-  private renderTaskRow(t: VaultTask, s: Snapshot): HTMLElement {
-    const btn = el(
-      'button',
-      {
-        className: t.done ? 'task-check done' : 'task-check',
-        attrs: {
-          type: 'button',
-          role: 'checkbox',
-          'aria-checked': String(t.done),
-          'aria-label': t.done ? `Mark ${t.words} incomplete` : `Mark ${t.words} complete`,
-        },
-        on: {
-          click: () => {
-            if (s.readOnly) return;
-            void this.controller.tick(t, !t.done).catch((err) => this.controller.say((err as Error).message));
-          },
-        },
-      },
-      [t.done ? svgIcon(ICONS.check, 'md-check-icon') : null],
-    );
-    btn.disabled = s.readOnly;
-
-    const dueClass = t.due && !t.done ? (t.due < s.today ? 'due-overdue' : t.due === s.today ? 'due-today' : '') : '';
-    return el('div', { className: 'task-row' }, [
-      btn,
-      el('div', { className: 'task-body' }, [
-        el('div', { className: t.done ? 'task-title done' : 'task-title', text: t.words }),
-        el('div', { className: 'task-meta' }, [
-          t.due && el('span', { className: dueClass, text: t.due < s.today && !t.done ? `Overdue ${t.due}` : `Due ${t.due}` }),
-          el('span', { text: t.title }),
-        ]),
-      ]),
-    ]);
-  }
-
-  private renderTasksTab(s: Snapshot): HTMLElement[] {
-    const out: HTMLElement[] = [];
-
-    if (!s.readOnly) {
-      const textInput = el('input', {
-        className: 'field',
-        attrs: { type: 'text', placeholder: 'New task...' },
-      });
-      const dateInput = el('input', {
-        className: 'field',
-        attrs: { type: 'date', 'aria-label': 'Due date' },
-      });
-      const form = el(
-        'form',
-        {
-          className: 'card',
-          on: {
-            submit: (ev) => {
-              ev.preventDefault();
-              const text = textInput.value.trim();
-              if (!text) return;
-              const due = dateInput.value;
-              textInput.value = '';
-              dateInput.value = '';
-              void this.controller.addTask(text, due).catch((err) => this.controller.say((err as Error).message));
-            },
-          },
-        },
-        [
-          el('h2', { className: 'card-title', text: 'Quick add task' }),
-          textInput,
-          el('div', { className: 'row' }, [
-            dateInput,
-            el('button', { className: 'btn btn-primary', text: 'Add task', attrs: { type: 'submit' } }),
-          ]),
-        ],
-      );
-      out.push(form);
-    }
-
-    const filters: [TaskFilter, string][] = [
-      ['open', 'Open'],
-      ['due', 'Due'],
-      ['done', 'Done'],
-      ['all', 'All'],
-    ];
-    const chipRow = el('div', { className: 'chips' });
-    for (const [id, label] of filters) {
-      chipRow.append(
-        el('button', {
-          className: this.taskFilter === id ? 'chip active' : 'chip',
-          text: label,
-          attrs: { type: 'button' },
-          on: {
-            click: () => {
-              this.taskFilter = id;
-              this.render();
-            },
-          },
-        }),
-      );
-    }
-    out.push(chipRow);
-
-    const filtered = s.tasks.filter((t) => {
+    const wanted = s.tasks.filter((t) => {
       if (this.taskFilter === 'open') return !t.done;
       if (this.taskFilter === 'due') return !t.done && !!t.due;
       if (this.taskFilter === 'done') return t.done;
       return true;
     });
-
-    if (!filtered.length) {
-      out.push(el('div', { className: 'card empty-state', text: 'No tasks match this filter.' }));
-    } else {
-      const list = el('div', { className: 'list' });
-      for (const t of filtered.slice(0, 120)) list.append(this.renderTaskRow(t, s));
-      out.push(list);
+    if (!wanted.length) {
+      const none = { open: 'Every task is done.', due: 'No task has a day on it.', done: 'Nothing is ticked off yet.', all: 'No tasks yet. Write one at the foot.' };
+      sheet.append(el('p', { className: 'none', text: none[this.taskFilter] }));
+      return sheet;
     }
-    return out;
+
+    const tomorrow = addDays(s.today, 1);
+    const week = addDays(s.today, 7);
+    const when = (t: VaultTask) => (t.done ? 'Done' : !t.due ? 'No day' : t.due < s.today ? 'Late' : t.due === s.today ? 'Today' : t.due === tomorrow ? 'Tomorrow' : t.due <= week ? 'In the next week' : 'Later');
+    const groups = new Map<string, VaultTask[]>(['Late', 'Today', 'Tomorrow', 'In the next week', 'Later', 'No day', 'Done'].map((k) => [k, []]));
+    for (const t of wanted) groups.get(when(t))!.push(t);
+    let left = 120;
+    for (const [name, tasks] of groups) {
+      if (!tasks.length || left <= 0) continue;
+      if (name !== 'No day' && name !== 'Done') tasks.sort((a, b) => (a.due ?? '').localeCompare(b.due ?? ''));
+      sheet.append(this.part(name, String(tasks.length), tasks.slice(0, left).map((t) => this.renderTaskRow(t, s, name !== 'Today' && name !== 'Tomorrow'))));
+      left -= tasks.length;
+    }
+    if (wanted.length > 120) sheet.append(el('p', { className: 'none', text: `These are the first 120 of ${wanted.length}. Find the rest by their note.` }));
+    return sheet;
   }
 
-  private renderNotesTab(s: Snapshot): HTMLElement[] {
-    const out: HTMLElement[] = [];
+  // ---- Notes --------------------------------------------------------------------------------------------------------
 
-    const searchInput = el('input', {
-      className: 'field grow',
-      attrs: { type: 'search', placeholder: 'Search notes or #tags...', value: this.searchQuery },
-      on: {
-        input: (ev) => {
-          this.searchQuery = (ev.target as HTMLInputElement).value;
-          this.renderNoteListOnly(s);
-        },
-      },
-    });
-    const topRow = el('div', { className: 'row' }, [
-      searchInput,
-      !s.readOnly &&
-        el('button', {
-          className: this.captureOpen ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm',
-          text: this.captureOpen ? 'Close' : 'New note',
-          attrs: { type: 'button' },
-          on: {
-            click: () => {
-              this.captureOpen = !this.captureOpen;
-              this.render();
-            },
-          },
-        }),
-    ]);
-    out.push(topRow);
-
-    if (this.captureOpen && !s.readOnly) {
-      const titleInput = el('input', {
-        className: 'field',
-        attrs: { type: 'text', placeholder: 'Note title (leave blank for Inbox)' },
-      });
-      const bodyInput = el('textarea', {
-        className: 'textarea',
-        attrs: { placeholder: 'Write a quick note in Markdown...' },
-      });
-      const form = el(
-        'form',
-        {
-          className: 'card',
-          on: {
-            submit: (ev) => {
-              ev.preventDefault();
-              const title = titleInput.value.trim();
-              const body = bodyInput.value.trim();
-              if (!title && !body) return;
-              this.captureOpen = false;
-              void this.controller
-                .captureNote({ title, body })
-                .then((p) => {
-                  this.openNotePath = p;
-                  this.controller.say(`Saved to ${p}.`);
-                  this.render();
-                })
-                .catch((err) => this.controller.say((err as Error).message));
-            },
-          },
-        },
-        [
-          el('h2', { className: 'card-title', text: 'New note or Inbox capture' }),
-          titleInput,
-          bodyInput,
-          el('button', { className: 'btn btn-primary btn-full', text: 'Save note', attrs: { type: 'submit' } }),
-        ],
-      );
-      out.push(form);
-    }
-
-    const listHost = el('div', { className: 'list', attrs: { 'data-notes-list': '1' } });
+  private renderNotesTab(s: Snapshot): HTMLElement {
+    const listHost = el('div', { className: 'part', attrs: { 'data-notes-list': '1' } });
     this.fillNoteList(listHost, s);
-    out.push(listHost);
-    return out;
+    return el('section', { className: 'sheet' }, [
+      el('div', { className: 'top' }, [
+        el('h1', { className: 'title', text: 'Notes' }),
+        !s.readOnly && btn('New note', () => this.start(''), 'main'),
+      ]),
+      listHost,
+    ]);
+  }
+
+  private start(title: string) {
+    this.starting = { title, body: '' };
+    this.openNotePath = null;
+    this.line = '';
+    this.searchQuery = '';
+    this.render();
+    this.root.querySelector<HTMLElement>(title ? '[data-focus-id="start-body"]' : '[data-focus-id="start-name"]')?.focus();
   }
 
   private renderNoteListOnly(s: Snapshot) {
@@ -991,46 +764,41 @@ export class PhoneApp {
   }
 
   private fillNoteList(listHost: HTMLElement, s: Snapshot) {
-    const hits = search(s.notes, this.searchQuery);
+    const looking = this.searchQuery.trim();
+    const hits = search(s.notes, looking);
+    listHost.append(
+      el('div', { className: 'part-top' }, [
+        el('h2', { text: looking ? `With “${looking}”` : 'Newest first' }),
+        el('small', { text: hits.length ? count(hits.length, 'note') : '' }),
+      ]),
+    );
     if (!hits.length) {
-      listHost.append(el('div', { className: 'card empty-state', text: this.searchQuery ? 'No notes matched your search.' : 'No notes synced yet.' }));
+      listHost.append(el('p', { className: 'none', text: looking ? 'No note has those words in it.' : 'No notes here yet. They come across the first time your PC syncs.' }));
       return;
     }
-    for (const n of hits.slice(0, 80)) {
-      const snippet = stripFrontmatter(n.text).replace(/\s+/g, ' ').trim().slice(0, 140);
+    hits.slice(0, 80).forEach((n, i) => {
+      const says = saysOf(n);
+      const place = folderOf(n.path);
       listHost.append(
-        el(
-          'button',
-          {
-            className: 'note-row',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                this.openNotePath = n.path;
-                this.render();
-              },
-            },
-          },
-          [
-            el('div', { className: 'row' }, [
-              el('span', { className: 'note-row-title grow', text: n.title }),
-              n.pending && el('span', { className: 'pill pill-warn', text: 'Queued' }),
-            ]),
-            snippet && el('span', { className: 'note-row-snippet', text: snippet }),
-          ],
-        ),
+        el('button', { className: 'row', attrs: { type: 'button', ...(looking && i === 0 ? { 'data-on': '1' } : {}) }, on: { click: () => this.openNote(n.path) } }, [
+          el('span', { className: 'row-main' }, [
+            el('b', { text: named(n.title) }),
+            says && el('p', { text: says }),
+            el('span', { className: 'facts', text: [place, n.pending ? 'waiting to send' : whenWords(new Date(n.mtime), s.today)].filter(Boolean).join(', ') }),
+          ]),
+        ]),
       );
-    }
+    });
+    if (hits.length > 80) listHost.append(el('p', { className: 'none', text: `These are the first 80. Look for a word at the foot to find the rest.` }));
   }
 
-  private renderNoteReader(note: NoteRec, s: Snapshot): HTMLElement {
-    const rendered = renderMarkdown(note.text, {
+  /** How a note is read: its boxes tick, its links open, its pictures come from this vault. */
+  private reading(note: NoteRec, s: Snapshot): RenderMarkdownOptions {
+    return {
       readOnly: s.readOnly,
       onToggleTask: (ev) => {
         if (s.readOnly) return;
-        void this.controller
-          .toggleNoteCheckbox(note.path, ev.line, ev.text, ev.done)
-          .catch((err) => this.controller.say((err as Error).message));
+        void this.controller.toggleNoteCheckbox(note.path, ev.line, ev.text, ev.done).catch(this.wentWrong);
       },
       onOpenWikilink: (target) => this.openWikilink(target),
       onTagClick: (tag) => this.filterByTag(tag),
@@ -1041,80 +809,29 @@ export class PhoneApp {
         this.objectUrls.push(url);
         return { url };
       },
-    });
+    };
+  }
 
-    const wrap = el('section', { className: 'note-reader' }, [
-      el('div', { className: 'row' }, [
-        el(
-          'button',
-          {
-            className: 'btn btn-secondary btn-sm',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                this.openNotePath = null;
-                this.render();
-              },
-            },
-          },
-          [svgIcon(ICONS.back, 'tab-icon'), el('span', { text: 'Back' })],
-        ),
-        el('div', { className: 'note-path grow', text: note.path }),
-        !s.readOnly &&
-          el(
-            'button',
-            {
-              className: 'btn btn-primary btn-sm',
-              attrs: { type: 'button', 'data-edit-note': '1' },
-              on: { click: () => this.startEditing(note) },
-            },
-            [svgIcon(ICONS.edit, 'md-check-icon'), el('span', { text: 'Edit' })],
-          ),
+  private renderNoteReader(note: NoteRec, s: Snapshot): HTMLElement {
+    const rendered = renderMarkdown(note.text, this.reading(note, s));
+    const name = named(note.title);
+    // Many notes open with their own name, and it is over them already.
+    const first = rendered.firstElementChild;
+    if (first?.tagName === 'H1' && rendered.childElementCount > 1 && ([note.title, name].includes(first.textContent ?? '') || /^\d{4}-\d{2}-\d{2}$/.test(note.title))) first.remove();
+    const changed = whenWords(new Date(note.mtime), s.today);
+    return el('article', { className: 'sheet' }, [
+      el('header', { className: 'note-top' }, [
+        el('h1', { className: 'title', text: name }),
+        el('p', { className: 'facts', text: [folderOf(note.path), note.pending ? 'waiting to send' : /^\d/.test(changed) ? `changed at ${changed}` : `changed ${changed}`].filter(Boolean).join(', ') }),
       ]),
-      el('article', { className: 'card' }, [
-        el('div', { className: 'card-header' }, [
-          el('h2', { className: 'note-title-heading', text: note.title }),
-          note.pending && el('span', { className: 'pill pill-warn', text: 'Queued' }),
-        ]),
-        rendered,
-      ]),
+      rendered,
     ]);
-
-    if (!s.readOnly) {
-      const input = el('input', {
-        className: 'field grow',
-        attrs: { type: 'text', placeholder: 'Add line to this note...' },
-      });
-      wrap.append(
-        el(
-          'form',
-          {
-            className: 'row',
-            on: {
-              submit: (ev) => {
-                ev.preventDefault();
-                const val = input.value.trim();
-                if (!val) return;
-                input.value = '';
-                void this.controller.append(note.path, [`- ${val}`]).catch((err) => this.controller.say((err as Error).message));
-              },
-            },
-          },
-          [input, el('button', { className: 'btn btn-secondary btn-sm', text: 'Add line', attrs: { type: 'submit' } })],
-        ),
-      );
-    }
-    return wrap;
   }
 
   private renderNoteEditor(note: NoteRec): HTMLElement {
     const textarea = el('textarea', {
-      className: 'editor-textarea',
-      attrs: {
-        'data-note-editor': '1',
-        'aria-label': `Edit ${note.title}`,
-        placeholder: 'Write in Markdown...',
-      },
+      className: 'write',
+      attrs: { 'data-note-editor': '1', 'aria-label': `The words of ${named(note.title)}`, placeholder: 'Write here' },
       on: {
         input: (ev) => {
           this.editDraft = (ev.target as HTMLTextAreaElement).value;
@@ -1122,331 +839,132 @@ export class PhoneApp {
       },
     });
     textarea.value = this.editDraft;
-
-    const toolbar = el(
-      'div',
-      { className: 'editor-toolbar', attrs: { role: 'toolbar', 'aria-label': 'Markdown formatting' } },
-      FORMAT_TOOLS.map((tool) =>
-        el('button', {
-          className: 'editor-tool-btn',
-          text: tool.label,
-          attrs: { type: 'button', title: tool.title, 'aria-label': tool.title },
-          on: {
-            click: () => {
-              const res = applyFormatAction(
-                textarea.value,
-                textarea.selectionStart,
-                textarea.selectionEnd,
-                tool.action,
-              );
-              textarea.value = res.value;
-              this.editDraft = res.value;
-              textarea.focus();
-              textarea.setSelectionRange(res.selectionStart, res.selectionEnd);
-            },
-          },
-        }),
-      ),
-    );
-
-    const saveBtn = el('button', {
-      className: 'btn btn-primary btn-sm',
-      text: this.editSaving ? 'Saving...' : 'Save',
-      attrs: { type: 'button', 'data-save-note': '1' },
-      on: { click: () => void this.saveEditing() },
-    });
-    saveBtn.disabled = this.editSaving;
-
-    const cardChildren: (Node | false)[] = [
-      el('div', { className: 'card-header' }, [
-        el('h2', { className: 'note-title-heading', text: note.title }),
-        el('span', { className: 'pill', text: 'Markdown' }),
-      ]),
-    ];
-
-    if (this.editFrontmatter) {
-      const details = el('details', { className: 'editor-fm-details' }, [
-        el('summary', {
-          text: `YAML properties preserved (${this.editFieldCount} ${this.editFieldCount === 1 ? 'field' : 'fields'})`,
-        }),
-        el('pre', { className: 'editor-fm-preview', text: this.editFrontmatter.trim() }),
-      ]);
-      cardChildren.push(details);
-    }
-
-    cardChildren.push(toolbar, textarea);
-
-    return el('section', { className: 'note-reader' }, [
-      el('div', { className: 'row' }, [
-        el('button', {
-          className: 'btn btn-secondary btn-sm',
-          text: 'Cancel',
-          attrs: { type: 'button' },
-          on: { click: () => this.cancelEditing() },
-        }),
-        el('div', { className: 'note-path grow', text: note.path }),
-        saveBtn,
-      ]),
-      el('article', { className: 'card editor-card' }, cardChildren),
+    return el('section', { className: 'sheet', attrs: { 'data-write': '1' } }, [
+      el('header', { className: 'note-top' }, [el('h1', { className: 'title', text: named(note.title) })]),
+      this.editFrontmatter &&
+        el('details', { className: 'kept' }, [
+          el('summary', { text: `${count(this.editFieldCount, 'fact')} about this note, kept as ${this.editFieldCount === 1 ? 'it is' : 'they are'}` }),
+          el('pre', { text: this.editFrontmatter.trim() }),
+        ]),
+      textarea,
     ]);
   }
 
-  private renderChannelsTab(s: Snapshot): HTMLElement[] {
-    const chState = s.channels;
-    if (chState.activeChannelId) {
-      const channel = chState.channels.find((c) => c.id === chState.activeChannelId);
-      if (channel) return [this.renderActiveChannel(channel, s)];
-    }
-
-    const out: HTMLElement[] = [];
-    const wsLabel =
-      chState.wsState === 'connected'
-        ? chState.onlineCount > 0 ? `Live (${chState.onlineCount} online)` : 'Live'
-        : chState.wsState === 'connecting'
-          ? 'Connecting...'
-          : chState.offlineCache
-            ? 'Offline cache'
-            : 'Disconnected';
-    const dotClass = `channel-status-dot ${chState.wsState}`;
-
-    const headerCard = el('section', { className: 'card' }, [
-      el('div', { className: 'card-header' }, [
-        el('div', { className: 'row' }, [
-          el('span', { className: dotClass }),
-          el('h2', { className: 'card-title', text: s.activeVault?.team?.name ?? 'Team Channels' }),
-          el('span', { className: 'pill', text: wsLabel }),
-        ]),
-        el('button', {
-          className: 'btn btn-secondary btn-sm',
-          text: chState.loading ? 'Loading...' : 'Refresh',
-          attrs: { type: 'button' },
-          on: { click: () => void this.controller.refreshChannels() },
-        }),
-      ]),
-      el('p', {
-        className: 'small muted',
-        text: 'Messages are end-to-end encrypted with your Team Space key ring.',
-      }),
+  private renderStart(draft: { title: string; body: string }): HTMLElement {
+    const name = el('input', {
+      className: 'write-name',
+      attrs: { type: 'text', placeholder: 'Name', 'aria-label': 'Name of the note', 'data-focus-id': 'start-name', autocomplete: 'off', enterkeyhint: 'next' },
+      on: { input: () => void (draft.title = name.value) },
+    });
+    name.value = draft.title;
+    const body = el('textarea', {
+      className: 'write',
+      attrs: { placeholder: 'Write here', 'aria-label': 'Words of the note', 'data-focus-id': 'start-body' },
+      on: { input: () => void (draft.body = body.value) },
+    });
+    body.value = draft.body;
+    return el('section', { className: 'sheet', attrs: { 'data-write': '1' } }, [
+      el('h1', { className: 'vh', text: 'New note' }),
+      name,
+      el('p', { className: 'facts', text: 'Without a name, it’s added to your Inbox.' }),
+      body,
     ]);
+  }
 
-    if (chState.error) {
-      headerCard.append(el('div', { className: 'banner banner-error', text: chState.error }));
-    }
+  private saveStart() {
+    const draft = this.starting;
+    if (!draft) return;
+    const title = draft.title.trim();
+    const body = draft.body.trim();
+    if (!title && !body) return;
+    void this.controller
+      .captureNote({ title, body })
+      .then((p) => {
+        this.starting = null;
+        this.told(title ? 'Saved.' : 'Added to your Inbox.');
+        this.openNote(p);
+      })
+      .catch(this.wentWrong);
+  }
 
-    if (!chState.channels.length) {
-      headerCard.append(
-        el('div', {
-          className: 'empty-state',
-          text: chState.loading
-            ? 'Loading encrypted channels...'
-            : 'No team channels yet. Create one in Ironleaf on desktop.',
-        }),
-      );
-    } else {
-      const list = el('div', { className: 'list' });
-      for (const ch of chState.channels) {
-        const prefix = ch.kind === 'dm' ? '@' : '#';
-        list.append(
-          el(
-            'button',
-            {
-              className: 'channel-row',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  this.channelReplyTo = null;
-                  void this.controller.openChannel(ch.id);
+  // ---- Channels -----------------------------------------------------------------------------------------------------
+
+  private renderChannelsTab(s: Snapshot): HTMLElement {
+    const ch = s.channels;
+    const active = ch.activeChannelId ? ch.channels.find((c) => c.id === ch.activeChannelId) : undefined;
+    if (active) return this.renderActiveChannel(active, s);
+
+    const live =
+      ch.wsState === 'connected'
+        ? ch.onlineCount > 1 ? `${ch.onlineCount} of you are here now.` : 'New messages come in as they’re written.'
+        : ch.wsState === 'connecting'
+          ? 'Connecting.'
+          : ch.offlineCache ? 'You’re offline. These are the messages kept on this phone.' : 'Not connected.';
+    return el('section', { className: 'sheet' }, [
+      el('div', { className: 'top' }, [el('h1', { className: 'title', text: 'Channels' }), btn(ch.loading ? 'Looking' : 'Look again', () => void this.controller.refreshChannels())]),
+      el('p', { className: 'lede', text: `${s.activeVault?.team?.name ? `${s.activeVault.team.name}. ` : ''}${live}` }),
+      ch.error && el('div', { className: 'part-in' }, [el('div', { className: 'slip', attrs: { 'data-tone': 'bad', role: 'alert' } }, [el('span', { text: ch.error })])]),
+      el(
+        'div',
+        { className: 'part' },
+        ch.channels.length
+          ? ch.channels.map((c) =>
+              el(
+                'button',
+                {
+                  className: 'row',
+                  attrs: { type: 'button' },
+                  on: {
+                    click: () => {
+                      this.channelReplyTo = null;
+                      this.reactingTo = null;
+                      void this.controller.openChannel(c.id);
+                    },
+                  },
                 },
-              },
-            },
-            [
-              el('div', { className: 'channel-row-meta' }, [
-                el('span', { className: 'channel-name', text: `${prefix}${ch.name}` }),
-                ch.topic && el('span', { className: 'channel-topic', text: ch.topic }),
-              ]),
-              ch.unreadCount > 0 && el('span', { className: 'pill pill-ok', text: String(ch.unreadCount) }),
-            ],
-          ),
-        );
-      }
-      headerCard.append(list);
-    }
-    out.push(headerCard);
-    return out;
+                [
+                  el('span', { className: 'row-main' }, [el('b', { text: channelName(c) }), c.topic && el('p', { text: c.topic })]),
+                  c.unreadCount > 0 && el('span', { className: 'row-aside', attrs: { 'data-tone': 'here' }, text: `${c.unreadCount} new` }),
+                ],
+              ),
+            )
+          : [el('p', { className: 'none', text: ch.loading ? 'Looking for your channels.' : 'No channels yet. Start one in Ironleaf on your PC.' })],
+      ),
+    ]);
   }
 
   private renderActiveChannel(channel: TeamChannel, s: Snapshot): HTMLElement {
-    const chState = s.channels;
-    const messages = chState.messagesByChannel[channel.id] ?? [];
-    const hasMore = Boolean(chState.hasMoreByChannel[channel.id]);
-    const prefix = channel.kind === 'dm' ? '@' : '#';
-
-    const wrap = el('section', { className: 'channel-view' }, [
-      el('div', { className: 'row' }, [
-        el(
-          'button',
-          {
-            className: 'btn btn-secondary btn-sm',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                this.channelReplyTo = null;
-                void this.controller.openChannel(null);
-              },
-            },
-          },
-          [svgIcon(ICONS.back, 'tab-icon'), el('span', { text: 'Channels' })],
-        ),
-        el('div', { className: 'grow' }, [
-          el('div', { className: 'row' }, [
-            el('span', { className: `channel-status-dot ${chState.wsState}` }),
-            el('span', { className: 'card-title', text: `${prefix}${channel.name}` }),
-          ]),
-          channel.topic && el('div', { className: 'note-path', text: channel.topic }),
-        ]),
-        el('button', {
-          className: 'btn btn-secondary btn-sm',
-          text: 'Refresh',
-          attrs: { type: 'button' },
-          on: { click: () => void this.controller.openChannel(channel.id) },
-        }),
+    const ch = s.channels;
+    const messages = ch.messagesByChannel[channel.id] ?? [];
+    return el('section', { className: 'sheet' }, [
+      el('h1', { className: 'title', text: channelName(channel) }),
+      channel.topic && el('p', { className: 'lede', text: channel.topic }),
+      ch.offlineCache && el('p', { className: 'facts', text: 'You’re offline. These are the messages kept on this phone.' }),
+      el('div', { className: 'part' }, [
+        Boolean(ch.hasMoreByChannel[channel.id]) && btn('Earlier messages', () => void this.controller.loadMoreChannelMessages(channel.id), '', { 'data-wide': '1' }),
+        ...(messages.length
+          ? messages.map((m) => this.renderChannelMessage(channel.id, m, messages, s))
+          : [el('p', { className: 'none', text: ch.loading ? 'Opening the messages.' : 'Nobody has written here yet.' })]),
       ]),
     ]);
-
-    if (chState.offlineCache) {
-      wrap.append(
-        el('div', {
-          className: 'banner banner-warn',
-          text: 'Showing cached messages offline. Live updates resume when reconnected.',
-        }),
-      );
-    }
-
-    if (hasMore) {
-      wrap.append(
-        el('button', {
-          className: 'btn btn-secondary btn-sm btn-full',
-          text: 'Load earlier messages',
-          attrs: { type: 'button' },
-          on: { click: () => void this.controller.loadMoreChannelMessages(channel.id) },
-        }),
-      );
-    }
-
-    const feed = el('div', { className: 'list' });
-    if (!messages.length) {
-      feed.append(
-        el('div', {
-          className: 'card empty-state',
-          text: chState.loading ? 'Decrypting messages...' : 'No messages in this channel yet.',
-        }),
-      );
-    } else {
-      for (const msg of messages) {
-        feed.append(this.renderChannelMessage(channel.id, msg, s));
-      }
-    }
-    wrap.append(feed);
-
-    // Respect strict read-only viewer role: hide composer completely for viewers.
-    if (!s.readOnly) {
-      const composer = el('form', {
-        className: 'channel-composer',
-        on: {
-          submit: (ev) => {
-            ev.preventDefault();
-            const body = this.channelDraft.trim();
-            if (!body || this.channelSending) return;
-            const parentId = this.channelReplyTo?.id ?? null;
-            this.channelSending = true;
-            this.render();
-            void this.controller
-              .sendChannelMessage(channel.id, body, parentId)
-              .then(() => {
-                this.channelDraft = '';
-                this.channelReplyTo = null;
-              })
-              .catch((err) => this.controller.say((err as Error).message))
-              .finally(() => {
-                this.channelSending = false;
-                this.render();
-              });
-          },
-        },
-      });
-
-      if (this.channelReplyTo) {
-        composer.append(
-          el('div', { className: 'reply-banner' }, [
-            el('span', { text: `Replying to ${this.channelReplyTo.senderName}: ${this.channelReplyTo.preview}` }),
-            el('button', {
-              className: 'btn btn-sm',
-              text: 'Cancel',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  this.channelReplyTo = null;
-                  this.render();
-                },
-              },
-            }),
-          ]),
-        );
-      }
-
-      const input = el('input', {
-        className: 'field grow',
-        attrs: {
-          type: 'text',
-          'data-focus-id': 'channel-draft',
-          placeholder: s.online ? `Message ${prefix}${channel.name}...` : 'Reconnect to send encrypted messages...',
-          value: this.channelDraft,
-        },
-        on: {
-          input: (ev) => {
-            this.channelDraft = (ev.target as HTMLInputElement).value;
-          },
-        },
-      });
-      input.disabled = !s.online || this.channelSending;
-
-      const sendBtn = el(
-        'button',
-        {
-          className: 'btn btn-primary btn-sm',
-          attrs: { type: 'submit', 'aria-label': 'Send message' },
-        },
-        [svgIcon(ICONS.send, 'md-check-icon'), el('span', { text: this.channelSending ? 'Sending' : 'Send' })],
-      );
-      sendBtn.disabled = !s.online || this.channelSending;
-
-      composer.append(el('div', { className: 'row' }, [input, sendBtn]));
-      wrap.append(composer);
-    }
-
-    return wrap;
   }
 
-  private renderChannelMessage(channelId: string, msg: DecryptedChannelMessage, s: Snapshot): HTMLElement {
-    const card = el('article', { className: 'msg-card' }, [
-      el('div', { className: 'msg-header' }, [
-        el('div', { className: 'row' }, [
-          el('span', { className: 'msg-sender', text: msg.senderName }),
-          msg.pinned && el('span', { className: 'pill pill-ok', text: 'Pinned' }),
-          Boolean(msg.parentId) && el('span', { className: 'pill', text: 'Reply' }),
-        ]),
-        el('span', { className: 'msg-time', text: formatMessageTime(msg.createdAt) }),
+  private renderChannelMessage(channelId: string, msg: DecryptedChannelMessage, all: DecryptedChannelMessage[], s: Snapshot): HTMLElement {
+    const parent = msg.parentId ? all.find((m) => m.id === msg.parentId) : undefined;
+    const card = el('article', { className: 'msg' }, [
+      el('div', { className: 'msg-top' }, [
+        el('b', { text: msg.senderName }),
+        el('span', { className: 'facts', text: [msg.pinned && 'pinned', whenWords(new Date(msg.createdAt), s.today, true)].filter(Boolean).join(', ') }),
       ]),
+      Boolean(msg.parentId) && el('p', { className: 'facts msg-to', text: parent ? `answering ${parent.senderName}: ${cut(sayWords(parent.body.replace(/\s+/g, ' ')), 60)}` : 'answering an earlier message' }),
     ]);
 
     if (msg.deletedAt) {
-      card.append(el('div', { className: 'msg-deleted', text: 'Message deleted' }));
+      card.append(el('p', { className: 'msg-gone', text: 'Taken back by whoever wrote it.' }));
       return card;
     }
-
-    if (msg.decryptError) {
-      card.append(el('div', { className: 'msg-deleted', text: msg.body }));
-    } else {
+    if (msg.decryptError) card.append(el('p', { className: 'msg-gone', text: msg.body }));
+    else {
       card.append(
         renderMarkdown(msg.body, {
           preserveFrontmatter: true,
@@ -1458,207 +976,125 @@ export class PhoneApp {
       );
     }
 
-    // Reactions row + reply action (viewers see existing reactions read-only and no reaction/reply controls).
-    const showControls = !s.readOnly;
-    if (msg.reactions.length || showControls) {
-      const actions = el('div', { className: 'msg-actions' });
-      for (const r of msg.reactions) {
-        if (showControls) {
-          actions.append(
-            el('button', {
-              className: r.mine ? 'reaction-btn mine' : 'reaction-btn',
-              text: `${r.emoji} ${r.count}`,
-              attrs: { type: 'button', 'aria-pressed': String(r.mine), 'aria-label': `Toggle ${r.emoji} reaction` },
-              on: {
-                click: () => {
-                  void this.controller
-                    .toggleChannelReaction(channelId, msg.id, r.emoji)
-                    .catch((err) => this.controller.say((err as Error).message));
-                },
-              },
-            }),
-          );
-        } else {
-          actions.append(el('span', { className: 'reaction-btn', text: `${r.emoji} ${r.count}` }));
-        }
-      }
-
-      if (showControls) {
-        for (const emoji of QUICK_REACTIONS) {
-          if (msg.reactions.some((r) => r.emoji === emoji)) continue;
-          actions.append(
-            el('button', {
-              className: 'reaction-quick',
-              text: emoji,
-              attrs: { type: 'button', 'aria-label': `React with ${emoji}` },
-              on: {
-                click: () => {
-                  void this.controller
-                    .toggleChannelReaction(channelId, msg.id, emoji)
-                    .catch((err) => this.controller.say((err as Error).message));
-                },
-              },
-            }),
-          );
-        }
-        if (!msg.parentId) {
-          actions.append(
-            el('button', {
-              className: 'btn btn-ghost btn-sm',
-              text: msg.replyCount > 0 ? `Reply (${msg.replyCount})` : 'Reply',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  this.channelReplyTo = {
-                    id: msg.id,
-                    senderName: msg.senderName,
-                    preview: msg.body.slice(0, 60),
-                  };
-                  this.render();
-                },
-              },
-            }),
-          );
-        }
-      }
-      card.append(actions);
+    // People who can only read see the reactions, and nothing to press.
+    const canWrite = !s.readOnly;
+    if (!msg.reactions.length && !canWrite) return card;
+    const face = (emoji: string, n = 0, mine = false) => {
+      const inside = [el('span', { text: emoji }), n > 0 && el('span', { text: String(n) })];
+      if (!canWrite) return el('span', { className: 'react' }, inside);
+      return el(
+        'button',
+        {
+          className: 'react',
+          attrs: { type: 'button', 'aria-pressed': String(mine), 'aria-label': n ? `${emoji}, ${count(n, 'person', 'people')}` : `React with ${emoji}` },
+          on: {
+            click: () => {
+              this.reactingTo = null;
+              void this.controller.toggleChannelReaction(channelId, msg.id, emoji).catch(this.wentWrong);
+            },
+          },
+        },
+        inside,
+      );
+    };
+    const acts = el('div', { className: 'msg-acts' });
+    if (canWrite && !msg.parentId) {
+      acts.append(
+        btn(
+          msg.replyCount > 0 ? `Reply, ${msg.replyCount} so far` : 'Reply',
+          () => {
+            this.channelReplyTo = { id: msg.id, senderName: msg.senderName, preview: cut(sayWords(msg.body.replace(/\s+/g, ' ')), 60) };
+            this.render();
+            this.root.querySelector<HTMLElement>('[data-focus-id="channel-draft"]')?.focus();
+          },
+          'quiet',
+        ),
+      );
     }
-
+    if (canWrite) {
+      const choosing = this.reactingTo === msg.id;
+      acts.append(
+        btn(
+          choosing ? 'Close' : 'React',
+          () => {
+            this.reactingTo = choosing ? null : msg.id;
+            this.render();
+          },
+          'quiet',
+          { 'aria-expanded': String(choosing) },
+        ),
+      );
+    }
+    acts.append(...msg.reactions.map((r) => face(r.emoji, r.count, r.mine)));
+    if (canWrite && this.reactingTo === msg.id) acts.append(...QUICK_REACTIONS.filter((e) => !msg.reactions.some((r) => r.emoji === e)).map((e) => face(e)));
+    card.append(acts);
     return card;
   }
 
-  private renderRecordTab(s: Snapshot): HTMLElement[] {
-    const out: HTMLElement[] = [];
+  // ---- Record -------------------------------------------------------------------------------------------------------
 
-    if (this.recError) {
-      out.push(el('div', { className: 'banner banner-error', text: this.recError }));
-    }
-
-    const stage = el('section', { className: 'card recorder-stage' });
-    const titleInput = el('input', {
-      className: 'field',
-      attrs: {
-        type: 'text',
-        placeholder: 'Meeting title (optional)',
-        value: this.recTitle,
-      },
-      on: {
-        input: (ev) => {
-          this.recTitle = (ev.target as HTMLInputElement).value;
-        },
-      },
+  private renderRecordTab(s: Snapshot): HTMLElement {
+    const going = this.recState !== 'idle';
+    const title = el('input', {
+      className: 'box',
+      attrs: { type: 'text', 'data-focus-id': 'rec-title', autocomplete: 'off', enterkeyhint: 'done' },
+      on: { input: () => void (this.recTitle = title.value) },
     });
-    titleInput.disabled = s.readOnly || this.recSaving;
-
-    const timer = el('div', { className: 'rec-timer', text: formatElapsed(this.recElapsedMs), attrs: { 'data-rec-timer': '1' } });
-    const statusText =
-      this.recSaving
-        ? 'Encrypting and queuing recording...'
-        : this.recState === 'recording'
-          ? 'Recording offline-ready audio. Tap stop to queue for PC write-up.'
-          : this.recState === 'paused'
-            ? 'Recording paused.'
-            : s.readOnly
-              ? 'Switch to an editable vault or space to record meetings.'
-              : 'One tap records a meeting offline into Phone recordings/. Your PC writes up minutes and tasks when synced.';
-
-    const mainBtn = el(
-      'button',
-      {
-        className: this.recState === 'recording' ? 'rec-btn live' : 'rec-btn',
-        attrs: {
-          type: 'button',
-          'aria-label': this.recState === 'idle' ? 'Start recording' : 'Stop and save recording',
-        },
-        on: {
-          click: () => {
-            if (this.recState === 'idle') void this.startRecording();
-            else void this.stopAndQueueRecording();
-          },
-        },
-      },
-      [svgIcon(this.recState === 'idle' ? ICONS.record : ICONS.stop, 'tab-icon')],
-    );
-    mainBtn.disabled = s.readOnly || this.recSaving;
-
-    stage.append(titleInput, timer, mainBtn, el('p', { className: 'small muted', text: statusText }));
-
-    if (this.recState !== 'idle') {
-      stage.append(
-        el('div', { className: 'row' }, [
-          el('button', {
-            className: 'btn btn-secondary btn-sm',
-            text: this.recState === 'paused' ? 'Resume' : 'Pause',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                if (this.recState === 'paused') this.recorder.resume();
-                else this.recorder.pause();
-                this.render();
-              },
+    title.value = this.recTitle;
+    title.disabled = s.readOnly || this.recSaving;
+    const says = this.recSaving
+      ? 'Putting it away.'
+      : this.recState === 'recording'
+        ? 'Recording. Keep this page open; it works without a connection.'
+        : this.recState === 'paused'
+          ? 'Paused.'
+          : s.readOnly
+            ? 'You can only read this space. Open your own vault to record a meeting.'
+            : 'Put the phone on the table and press Start. Your PC writes the meeting up, with its tasks, the next time both have synced.';
+    const sheet = el('section', { className: 'sheet' }, [
+      el('h1', { className: 'title', text: 'Record a meeting' }),
+      el('p', { className: 'lede', text: says }),
+      this.recError && el('div', { className: 'part-in' }, [el('div', { className: 'slip', attrs: { 'data-tone': 'bad', role: 'alert' } }, [el('span', { text: this.recError })])]),
+      going && el('div', { className: 'timer', text: formatElapsed(this.recElapsedMs), attrs: { 'data-rec-timer': '1', role: 'timer', ...(this.recState === 'recording' ? { 'data-live': '1' } : {}) } }),
+      !s.readOnly && el('div', { className: 'part' }, [el('label', { className: 'field' }, [el('span', { text: 'Name it, if you like' }), title])]),
+      going &&
+        !this.recSaving &&
+        el('div', { className: 'part-in' }, [
+          btn(
+            'Throw this recording away',
+            () => {
+              if (typeof confirm !== 'undefined' && !confirm('Throw this recording away? It can’t be brought back.')) return;
+              this.recorder.cancel();
+              this.recElapsedMs = 0;
+              this.recState = 'idle';
+              this.render();
             },
-          }),
-          el('button', {
-            className: 'btn btn-danger btn-sm',
-            text: 'Discard',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                this.recorder.cancel();
-                this.recElapsedMs = 0;
-                this.recState = 'idle';
-                this.render();
-              },
-            },
-          }),
-        ]),
-      );
-    }
-    out.push(stage);
-
-    const queueCard = el('section', { className: 'card' }, [
-      el('h2', { className: 'card-title', text: `Phone recordings (${s.recordings.length})` }),
-    ]);
-    if (!s.recordings.length) {
-      queueCard.append(el('div', { className: 'empty-state', text: 'No phone recordings queued in this vault yet.' }));
-    } else {
-      const list = el('div', { className: 'list' });
-      for (const r of s.recordings.slice(0, 20)) {
-        const badge = r.pending
-          ? 'Pending upload'
-          : r.state === 'done'
-            ? 'Written up'
-            : r.state === 'writing'
-              ? 'Writing up on PC'
-              : 'Waiting for PC';
-        const pillClass = r.state === 'done' ? 'pill pill-ok' : 'pill pill-warn';
-        list.append(
-          el(
-            'button',
-            {
-              className: 'note-row',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  this.openNotePath = r.note;
-                  this.render();
-                },
-              },
-            },
-            [
-              el('div', { className: 'row' }, [
-                el('span', { className: 'note-row-title grow', text: r.title }),
-                el('span', { className: pillClass, text: badge }),
-              ]),
-              el('span', { className: 'small muted', text: `${r.date} (${Math.max(1, Math.round(r.ms / 60_000))} min)` }),
-            ],
+            'danger',
           ),
-        );
-      }
-      queueCard.append(list);
-    }
-    out.push(queueCard);
-    return out;
+        ]),
+    ]);
+
+    const list = s.recordings.slice(0, 20);
+    sheet.append(
+      this.part(
+        'Recorded on this phone',
+        s.recordings.length ? String(s.recordings.length) : '',
+        list.length
+          ? list.map((r) =>
+              el('button', { className: 'row', attrs: { type: 'button' }, on: { click: () => this.openNote(r.note) } }, [
+                el('span', { className: 'row-main' }, [
+                  el('b', { text: named(r.title) }),
+                  el('span', {
+                    className: 'facts',
+                    text: `${dayTitle(r.date)}, ${count(Math.max(1, Math.round(r.ms / 60_000)), 'minute')}, ${r.pending ? 'waiting to send' : r.state === 'done' ? 'written up' : r.state === 'writing' ? 'your PC is writing it up' : 'waiting for your PC'}`,
+                  }),
+                ]),
+              ]),
+            )
+          : [el('p', { className: 'none', text: 'Nothing yet.' })],
+      ),
+    );
+    return sheet;
   }
 
   private async startRecording() {
@@ -1696,237 +1132,383 @@ export class PhoneApp {
     }
   }
 
-  private renderVaultTab(s: Snapshot): HTMLElement[] {
-    const out: HTMLElement[] = [];
+  // ---- The vault's own page -----------------------------------------------------------------------------------------
 
-    const statusCard = el('section', { className: 'card' }, [
-      el('div', { className: 'card-header' }, [
-        el('div', {}, [
-          el('h2', { className: 'card-title', text: s.activeVault?.name ?? 'Active vault' }),
-          el('div', { className: 'small muted', text: s.email || 'Signed in' }),
-        ]),
-        el('button', {
-          className: 'btn btn-primary btn-sm',
-          text: s.status === 'syncing' ? 'Syncing...' : 'Sync now',
-          attrs: { type: 'button' },
-          on: { click: () => void this.controller.syncNow() },
-        }),
-      ]),
-      el('div', { className: 'row-wrap small muted' }, [
-        el('span', { text: `Last sync: ${formatSyncTime(s.lastSync)}` }),
-        el('span', { text: `Notes: ${s.notes.length}` }),
-        el('span', { text: `Queued changes: ${s.waiting}` }),
-      ]),
-      s.status === 'signed-out' &&
-        el('button', {
-          className: 'btn btn-primary btn-full',
-          text: 'Sign in again',
-          attrs: { type: 'button' },
-          on: { click: () => void this.controller.signIn() },
-        }),
-    ]);
-    out.push(statusCard);
-
-    const spacesCard = el('section', { className: 'card' }, [
-      el('div', { className: 'card-header' }, [
-        el('h2', { className: 'card-title', text: 'Personal vault & Team Spaces' }),
-        el('button', {
-          className: 'btn btn-secondary btn-sm',
-          text: 'Refresh',
-          attrs: { type: 'button' },
-          on: { click: () => void this.controller.refreshChoices() },
-        }),
+  private renderVaultTab(s: Snapshot): HTMLElement {
+    const synced = s.lastSync ? `Synced ${/^\d/.test(whenWords(new Date(s.lastSync), s.today)) ? 'at ' : ''}${whenWords(new Date(s.lastSync), s.today)}` : 'Not synced yet';
+    const sheet = el('section', { className: 'sheet' }, [
+      el('h1', { className: 'title', text: s.activeVault?.name ?? 'Your vault' }),
+      el('p', { className: 'lede', text: `${count(s.notes.length, 'note')}. ${synced}, ${s.waiting ? `with ${count(s.waiting, 'change')} still to send` : 'with nothing waiting to send'}.` }),
+      el('div', { className: 'part-in' }, [
+        s.status === 'signed-out' ? btn('Sign in again', () => void this.controller.signIn(), 'main', { 'data-wide': '1' }) : btn(s.status === 'syncing' ? 'Syncing' : 'Sync now', () => void this.controller.syncNow()),
       ]),
     ]);
-    const list = el('div', { className: 'list' });
-    for (const c of s.choices) {
-      const isCurrent = s.activeVault?.id === c.id;
-      list.append(this.renderSpaceItem(c, isCurrent, () => void this.controller.selectVault(c)));
-    }
-    if (!s.choices.length) {
-      list.append(el('div', { className: 'empty-state', text: 'Tap Refresh while online to load your Team Spaces.' }));
-    }
-    spacesCard.append(list);
 
-    if (s.accountDeviceId) {
-      spacesCard.append(
-        el('div', { className: 'small muted' }, [
-          el('div', { text: 'This phone device ID (for Team Space key sharing):' }),
-          el('div', { className: 'mono', text: s.accountDeviceId }),
-        ]),
-      );
-    }
-    out.push(spacesCard);
-
-    // Paid-only Web Push Alerts card (shown only when GET /api/v1/notifications/push-key returns 200 { publicKey })
-    if (s.push.available) {
-      const switchBtn = el(
-        'button',
-        {
-          className: 'switch',
-          attrs: {
-            type: 'button',
-            role: 'switch',
-            'aria-checked': String(s.push.enabled),
-            'aria-label': 'Enable push alerts for @mentions',
-          },
-          on: {
-            click: () => void this.controller.setPushEnabled(!s.push.enabled),
-          },
-        },
-        [el('span', { className: 'switch-thumb' })],
-      );
-      switchBtn.disabled = s.push.busy || !s.push.supported;
-
-      const alertsCard = el('section', { className: 'card' }, [
-        el('h2', { className: 'card-title', text: 'Alerts' }),
-        el('div', { className: 'switch-row' }, [
-          el('div', { className: 'grow' }, [
-            el('div', { className: 'note-row-title', text: 'Enable push alerts for @mentions' }),
-            el('div', {
-              className: 'small muted',
-              text: !s.push.supported
-                ? 'Install Ironleaf to your home screen in a push-capable browser to receive alerts.'
-                : s.push.enabled
-                  ? 'Active on this phone via Web Push.'
-                  : 'Receive instant alerts when a teammate mentions you.',
-            }),
-          ]),
-          switchBtn,
-        ]),
-        s.push.error && el('div', { className: 'banner banner-error', text: s.push.error }),
-      ]);
-      out.push(alertsCard);
-    }
-
-    // Appearance Light/Dark/System switch
-    const themeCard = el('section', { className: 'card' }, [
-      el('h2', { className: 'card-title', text: 'Appearance' }),
-      el(
-        'div',
-        { className: 'segmented', attrs: { role: 'group', 'aria-label': 'Colour theme' } },
-        (['system', 'light', 'dark'] as ThemeChoice[]).map((mode) =>
-          el('button', {
-            className: this.theme === mode ? 'segmented-btn active' : 'segmented-btn',
-            text: mode === 'system' ? 'System' : mode === 'light' ? 'Light' : 'Dark',
-            attrs: { type: 'button', 'aria-pressed': String(this.theme === mode) },
-            on: { click: () => this.setTheme(mode) },
-          }),
-        ),
+    sheet.append(
+      this.part(
+        'Your spaces',
+        '',
+        s.choices.length
+          ? s.choices.map((c) => this.renderSpaceItem(c, s.activeVault?.id === c.id, () => void this.controller.selectVault(c)))
+          : [el('p', { className: 'none', text: 'Look again while you’re online to see the spaces you share.' })],
+        btn('Look again', () => void this.controller.refreshChoices(), 'quiet'),
       ),
-    ]);
-    out.push(themeCard);
+    );
 
-    const secCard = el('section', { className: 'card' }, [
-      el('h2', { className: 'card-title', text: 'This phone' }),
-      el('div', { className: 'row-wrap' }, [
-        el('button', {
-          className: 'btn btn-secondary grow',
-          text: 'Lock phone',
-          attrs: { type: 'button' },
-          on: { click: () => void this.controller.lock() },
-        }),
-        el('button', {
-          className: 'btn btn-danger grow',
-          text: 'Remove from phone',
-          attrs: { type: 'button' },
-          on: {
-            click: () => {
-              if (typeof confirm === 'undefined' || confirm('Remove all cached encrypted data and sign out on this phone?')) {
-                void this.controller.forget();
-              }
-            },
-          },
-        }),
+    // Alerts are part of the paid plans: the server says whether they are there to turn on.
+    if (s.push.available) {
+      const toggle = el('button', {
+        className: 'switch',
+        attrs: { type: 'button', role: 'switch', 'aria-checked': String(s.push.enabled), 'aria-label': 'Tell me when someone mentions me' },
+        on: { click: () => void this.controller.setPushEnabled(!s.push.enabled) },
+      });
+      toggle.disabled = s.push.busy || !s.push.supported;
+      sheet.append(
+        this.part('Alerts', '', [
+          el('div', { className: 'set' }, [
+            el('div', {}, [
+              el('b', { text: 'Tell me when someone mentions me' }),
+              el('p', { className: 'said', text: !s.push.supported ? 'Add Ironleaf to your home screen first; alerts come to the app, not the browser page.' : s.push.enabled ? 'On for this phone.' : 'This phone only.' }),
+            ]),
+            toggle,
+          ]),
+          s.push.error && el('div', { className: 'slip', attrs: { 'data-tone': 'bad', role: 'alert' } }, [el('span', { text: s.push.error })]),
+        ]),
+      );
+    }
+
+    const looks: [ThemeChoice, string][] = [
+      ['system', 'Like the phone'],
+      ['light', 'Light'],
+      ['dark', 'Dark'],
+    ];
+    sheet.append(
+      this.part('Look', '', [
+        el(
+          'div',
+          { className: 'one', attrs: { role: 'group', 'aria-label': 'Light or dark' } },
+          looks.map(([id, label]) => el('button', { text: label, attrs: { type: 'button', 'aria-pressed': String(this.theme === id) }, on: { click: () => this.setTheme(id) } })),
+        ),
       ]),
-    ]);
-    out.push(secCard);
-
-    return out;
+      this.part('This phone', '', [
+        el('div', { className: 'part-in' }, [
+          s.email && el('p', { className: 'said', text: `Signed in as ${s.email}.` }),
+          s.accountDeviceId &&
+            el('div', {}, [
+              el('p', { className: 'said', text: 'Its number, for whoever shares a team space with it:' }),
+              el('span', { className: 'key', text: s.accountDeviceId }),
+            ]),
+          el('div', { className: 'acts' }, [
+            btn('Lock', () => void this.controller.lock()),
+            btn(
+              'Remove from this phone',
+              () => {
+                if (typeof confirm === 'undefined' || confirm('Take your notes off this phone and sign out? They stay on your other devices.')) void this.controller.forget();
+              },
+              'danger',
+            ),
+          ]),
+        ]),
+      ]),
+    );
+    return sheet;
   }
 
   private renderSpaceItem(c: VaultChoice, active: boolean, onClick: () => void): HTMLElement {
-    const subtext =
-      c.kind === 'team'
-        ? c.team?.wrap
-          ? `${c.team.name} (${roleLabel(c.team.role)})`
-          : `${c.team?.name ?? 'Team'} (${roleLabel(c.team?.role)}) / Waiting for key`
-        : 'Personal end-to-end encrypted vault';
+    const says = c.kind === 'team' ? `Shared${c.team?.name && c.team.name !== c.name ? ` by ${c.team.name}` : ''}, ${roleWords(c.team?.role)}${c.team?.wrap ? '' : '. Its key hasn’t reached this phone yet'}` : 'Your own';
+    return el('button', { className: 'row', attrs: { type: 'button', ...(active ? { 'aria-current': 'true' } : {}) }, on: { click: onClick } }, [
+      el('span', { className: 'row-main' }, [el('b', { text: c.name }), el('span', { className: 'facts', text: says })]),
+      active && el('span', { className: 'row-aside', attrs: { 'data-tone': 'here' }, text: 'open now' }),
+    ]);
+  }
 
-    const badge =
-      active
-        ? el('span', { className: 'pill pill-ok', text: 'Active' })
-        : c.kind === 'team'
-          ? el('span', {
-              className: c.team?.role === 'viewer' ? 'pill pill-warn' : 'pill',
-              text: roleLabel(c.team?.role),
-            })
-          : el('span', { className: 'pill', text: 'Personal' });
+  // ---- The foot -----------------------------------------------------------------------------------------------------
 
+  private renderFoot(s: Snapshot): HTMLElement {
+    const foot = el('footer', { className: 'foot' });
+    if (s.problem) foot.append(el('div', { className: 'slip', attrs: { 'data-tone': 'bad', role: 'alert' } }, [el('span', { text: s.problem })]));
+    if (s.notice) foot.append(el('div', { className: 'slip', attrs: { role: 'status' } }, [el('span', { text: s.notice }), btn('Close', () => this.controller.say(''), 'quiet')]));
+
+    if (this.editingNotePath) {
+      foot.append(this.renderTools(), this.doneRow(() => this.cancelEditing(), () => void this.saveEditing()));
+      return foot;
+    }
+    if (this.starting) {
+      const leave = () => {
+        if ((this.starting?.title.trim() || this.starting?.body.trim()) && typeof confirm !== 'undefined' && !confirm('Leave without saving this note?')) return;
+        this.starting = null;
+        this.render();
+      };
+      foot.append(this.doneRow(leave, () => this.saveStart()));
+      return foot;
+    }
+
+    const note = this.openNotePath ? s.notes.find((n) => n.path === this.openNotePath) : undefined;
+    const channel = !note && this.tab === 'channels' ? s.channels.channels.find((c) => c.id === s.channels.activeChannelId) : undefined;
+    if (channel) foot.append(...this.renderComposer(channel, s));
+    else if (!note && this.tab === 'record') foot.append(this.renderRecordActs(s));
+    else if (note || this.tab === 'today' || this.tab === 'tasks' || this.tab === 'notes') {
+      const picks = el('div', { className: 'picks', attrs: { 'data-picks': '1' } });
+      this.fillPicks(picks, s, note);
+      foot.append(picks, this.renderLine(s, note));
+    }
+    foot.append(this.renderTabBar(s));
+    return foot;
+  }
+
+  private doneRow(leave: () => void, save: () => void): HTMLElement {
+    const keep = btn(this.editSaving ? 'Saving' : 'Save', save, 'main', { 'data-save-note': '1' });
+    keep.disabled = this.editSaving;
+    return el('div', { className: 'done-row' }, [btn('Cancel', leave), keep]);
+  }
+
+  private renderTools(): HTMLElement {
     return el(
-      'button',
+      'div',
+      { className: 'tools', attrs: { role: 'toolbar', 'aria-label': 'Format' } },
+      FORMAT_TOOLS.map((tool) =>
+        el(
+          'button',
+          {
+            attrs: { type: 'button', title: tool.title, 'aria-label': tool.title, 'data-tool': tool.action },
+            on: {
+              // The words keep the keyboard: a press here must not take it away.
+              pointerdown: (ev) => ev.preventDefault(),
+              click: () => {
+                const textarea = this.root.querySelector<HTMLTextAreaElement>('[data-note-editor]');
+                if (!textarea) return;
+                const res = applyFormatAction(textarea.value, textarea.selectionStart, textarea.selectionEnd, tool.action);
+                textarea.value = res.value;
+                this.editDraft = res.value;
+                textarea.focus();
+                textarea.setSelectionRange(res.selectionStart, res.selectionEnd);
+              },
+            },
+          },
+          [tool.label || el('i')],
+        ),
+      ),
+    );
+  }
+
+  /** The line that writes and finds. */
+  private renderLine(s: Snapshot, note?: NoteRec): HTMLElement {
+    const finding = !note && this.tab === 'notes';
+    const words = s.readOnly ? 'Find a note' : note ? 'Add to this note' : finding ? 'Find or start a note' : this.tab === 'tasks' ? 'Add a task, or find' : 'Write or find';
+    const input = el('input', {
+      attrs: {
+        type: finding ? 'search' : 'text',
+        placeholder: words,
+        'aria-label': words,
+        'data-focus-id': finding ? 'find' : 'line',
+        autocomplete: 'off',
+        enterkeyhint: finding || s.readOnly ? 'search' : 'done',
+      },
+      on: {
+        input: () => {
+          if (finding) this.searchQuery = input.value;
+          else this.line = input.value;
+          const picks = this.root.querySelector<HTMLElement>('[data-picks]');
+          if (picks) this.fillPicks(picks, this.controller.s, note);
+          if (finding) this.renderNoteListOnly(this.controller.s);
+        },
+      },
+    });
+    input.value = finding ? this.searchQuery : this.line;
+    return el(
+      'form',
       {
-        className: active ? 'space-item active' : 'space-item',
-        attrs: { type: 'button' },
-        on: { click: onClick },
+        className: 'line',
+        on: {
+          submit: (ev) => {
+            ev.preventDefault();
+            const now = this.controller.s;
+            const hit = finding && this.searchQuery.trim() ? search(now.notes, this.searchQuery)[0] : undefined;
+            if (hit) this.openNote(hit.path);
+            else this.picksFor(now, note)[0]?.go();
+          },
+        },
       },
       [
-        el('div', { className: 'space-item-info' }, [
-          el('span', { className: 'space-item-name', text: c.name }),
-          el('span', { className: 'small muted', text: subtext }),
-        ]),
-        badge,
+        note && btn('Back', () => this.goBack(), 'quiet'),
+        el('div', { className: 'line-in' }, [input]),
+        note && !s.readOnly && btn('Edit', () => this.startEditing(note), 'quiet', { 'data-edit-note': '1' }),
       ],
     );
   }
 
-  private renderTabBar(s: Snapshot): HTMLElement {
-    const isTeam = s.activeVault?.kind === 'team';
-    const tabs: [TabId, string][] = isTeam
-      ? [
-          ['today', 'Today'],
-          ['tasks', 'Tasks'],
-          ['notes', 'Notes'],
-          ['channels', 'Channels'],
-          ['record', 'Record'],
-          ['vault', 'Vault'],
-        ]
-      : [
-          ['today', 'Today'],
-          ['tasks', 'Tasks'],
-          ['notes', 'Notes'],
-          ['record', 'Record'],
-          ['vault', 'Vault'],
-        ];
+  private goBack() {
+    this.openNotePath = null;
+    this.line = '';
+    this.render();
+  }
 
-    return el('nav', { className: 'tabbar', attrs: { 'aria-label': 'Primary' } }, [
-      el(
-        'div',
-        { className: isTeam ? 'tabbar-inner tabbar-6' : 'tabbar-inner tabbar-5' },
-        tabs.map(([id, label]) =>
-          el(
-            'button',
-            {
-              className: this.tab === id ? 'tab-btn active' : 'tab-btn',
-              attrs: { type: 'button', 'aria-current': this.tab === id ? 'page' : 'false' },
-              on: {
-                click: () => {
-                  this.openNotePath = null;
-                  this.editingNotePath = null;
-                  this.tab = id;
-                  this.render();
-                },
-              },
+  private fillPicks(host: HTMLElement, s: Snapshot, note?: NoteRec) {
+    host.textContent = '';
+    const typed = (!note && this.tab === 'notes' ? this.searchQuery : this.line).trim();
+    const picks = this.picksFor(s, note);
+    // On Notes, Enter opens the first note that matches, and only starts one when none does.
+    host.toggleAttribute('data-second', !note && this.tab === 'notes' && search(s.notes, typed).length > 0);
+    for (const p of picks) host.append(el('button', { className: 'pick', attrs: { type: 'button' }, on: { click: p.go } }, [el('b', { text: p.say }), p.sub && el('small', { text: p.sub })]));
+    if (!typed) return;
+    if (!picks.length && s.readOnly && this.tab !== 'notes') host.append(el('div', { className: 'pick' }, [el('small', { text: 'No note has those words in it.' })]));
+    if (!s.readOnly && !note && this.tab === 'tasks' && !parseDue(typed)) {
+      const day = el('input', { attrs: { type: 'date', 'aria-label': 'The day it’s for', min: s.today }, on: { input: () => void (this.lineDay = day.value) } });
+      day.value = this.lineDay || addDays(s.today, 7);
+      host.append(el('div', { className: 'pick pick-day' }, [day, btn('Add for that day', () => this.addTask(typed, day.value))]));
+    }
+  }
+
+  /** What the line would do with what is typed, the likeliest first. */
+  private picksFor(s: Snapshot, note?: NoteRec): Pick[] {
+    const finding = !note && this.tab === 'notes';
+    const typed = (finding ? this.searchQuery : this.line).trim();
+    if (!typed) return [];
+    const same = (n: NoteRec) => named(n.title).toLowerCase() === typed.toLowerCase();
+    const start: Pick = { say: `Start a note called “${typed}”`, go: () => this.start(typed) };
+    if (finding) return s.readOnly || typed.startsWith('#') || s.notes.some(same) ? [] : [start];
+
+    const hits = typed.length > 1 ? search(s.notes, typed) : [];
+    const finds = hits.slice(0, s.readOnly ? 5 : 2).map((n): Pick => ({ say: named(n.title), sub: ['Open this note', folderOf(n.path)].filter(Boolean).join(', in '), go: () => this.openNote(n.path) }));
+    if (s.readOnly) return finds;
+
+    const path = note?.path ?? s.dailyNote?.path ?? `Daily/${s.today}.md`;
+    const line = note ? `- ${typed}` : `- ${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')} ${typed}`;
+    const add: Pick = {
+      say: note ? 'Add to this note' : 'Add to today’s note',
+      go: () => {
+        this.line = '';
+        void this.controller.append(path, [line]).then(() => this.told(note ? 'Added.' : 'Added to today’s note.')).catch(this.wentWrong);
+      },
+    };
+    const due = parseDue(typed);
+    const task: Pick = due
+      ? { say: `New task: ${due.rest || typed}`, sub: dueDay(due.iso, s.today).words, go: () => this.addTask(due.rest || typed, due.iso) }
+      : { say: 'New task', sub: 'No day on it', go: () => this.addTask(typed) };
+    if (note) return [add, task, ...finds];
+    if (this.tab === 'tasks') {
+      const more: Pick[] = due ? [] : [{ say: 'New task for today', go: () => this.addTask(typed, s.today) }, { say: 'New task for tomorrow', go: () => this.addTask(typed, addDays(s.today, 1)) }];
+      return [task, ...more, ...finds.slice(0, 1)];
+    }
+    // A few letters that begin a note's name are most likely looking for it.
+    const meant = typed.length > 2 && finds[0] && named(hits[0]!.title).toLowerCase().startsWith(typed.toLowerCase());
+    return meant ? [...finds, add, task] : [add, task, ...finds, ...(typed.length <= 60 && !finds.length ? [start] : [])];
+  }
+
+  private addTask(words: string, day?: string) {
+    this.line = '';
+    this.lineDay = '';
+    void this.controller
+      .addTask(words, day)
+      .then(() => this.told(day ? `Task added for ${dueDay(day, this.controller.s.today).words.replace(/^To/, 'to')}.` : 'Task added.'))
+      .catch(this.wentWrong);
+  }
+
+  private renderComposer(channel: TeamChannel, s: Snapshot): HTMLElement[] {
+    const back = btn(
+      'Back',
+      () => {
+        this.channelReplyTo = null;
+        this.reactingTo = null;
+        void this.controller.openChannel(null);
+      },
+      'quiet',
+    );
+    // Respect strict read-only viewer role: hide composer completely for viewers.
+    if (s.readOnly) return [el('div', { className: 'line' }, [back, el('p', { className: 'facts', text: 'You can read this channel, not write in it.' })])];
+
+    const out: HTMLElement[] = [];
+    if (this.channelReplyTo) {
+      out.push(
+        el('div', { className: 'reply-to' }, [
+          el('p', { className: 'facts', text: `Answering ${this.channelReplyTo.senderName}: ${this.channelReplyTo.preview}` }),
+          btn(
+            'Close',
+            () => {
+              this.channelReplyTo = null;
+              this.render();
             },
-            [
-              svgIcon(ICONS[id]!),
-              el('span', { text: label }),
-              id === 'channels' && s.channelsUnread > 0 &&
-                el('span', { className: 'tab-badge', text: s.channelsUnread > 99 ? '99+' : String(s.channelsUnread) }),
-            ],
+            'quiet',
           ),
-        ),
+        ]),
+      );
+    }
+    const words = s.online ? `Write to ${channelName(channel)}` : 'You’re offline';
+    const input = el('input', {
+      attrs: { type: 'text', 'data-focus-id': 'channel-draft', placeholder: words, 'aria-label': words, autocomplete: 'off', enterkeyhint: 'send' },
+      on: { input: () => void (this.channelDraft = input.value) },
+    });
+    input.value = this.channelDraft;
+    input.disabled = !s.online || this.channelSending;
+    const send = btn(this.channelSending ? 'Sending' : 'Send', () => {}, 'main', { type: 'submit' });
+    send.disabled = !s.online || this.channelSending;
+    out.push(
+      el(
+        'form',
+        {
+          className: 'line',
+          on: {
+            submit: (ev) => {
+              ev.preventDefault();
+              const body = this.channelDraft.trim();
+              if (!body || this.channelSending) return;
+              const parentId = this.channelReplyTo?.id ?? null;
+              this.channelSending = true;
+              this.render();
+              void this.controller
+                .sendChannelMessage(channel.id, body, parentId)
+                .then(() => {
+                  this.channelDraft = '';
+                  this.channelReplyTo = null;
+                })
+                .catch(this.wentWrong)
+                .finally(() => {
+                  this.channelSending = false;
+                  this.render();
+                });
+            },
+          },
+        },
+        [back, el('div', { className: 'line-in' }, [input]), send],
       ),
+    );
+    return out;
+  }
+
+  private renderRecordActs(s: Snapshot): HTMLElement {
+    const go = (text: string, act: () => void, kind = '') => {
+      const b = btn(text, act, kind);
+      b.disabled = s.readOnly || this.recSaving;
+      return b;
+    };
+    if (this.recState === 'idle') return el('div', { className: 'rec-acts' }, [go(this.recSaving ? 'Putting it away' : 'Start recording', () => void this.startRecording(), 'main')]);
+    return el('div', { className: 'rec-acts' }, [
+      go(this.recState === 'paused' ? 'Go on' : 'Pause', () => {
+        if (this.recState === 'paused') this.recorder.resume();
+        else this.recorder.pause();
+        this.render();
+      }),
+      go(this.recSaving ? 'Putting it away' : 'Stop and keep', () => void this.stopAndQueueRecording(), 'main'),
     ]);
   }
+
+  private renderTabBar(s: Snapshot): HTMLElement {
+    const tabs = (Object.keys(PLACES) as TabId[]).filter((id) => id !== 'channels' || s.activeVault?.kind === 'team');
+    return el(
+      'nav',
+      { className: 'places', attrs: { 'aria-label': 'Places', ...(tabs.length > 5 ? { 'data-many': '1' } : {}) } },
+      tabs.map((id) =>
+        el('button', { attrs: { type: 'button', ...(this.tab === id ? { 'aria-current': 'page' } : {}) }, on: { click: () => this.goTo(id) } }, [
+          PLACES[id],
+          id === 'channels' && s.channelsUnread > 0 && el('small', { text: s.channelsUnread > 99 ? '99+' : String(s.channelsUnread), attrs: { 'aria-label': `${s.channelsUnread} new` } }),
+          id === 'record' && this.recState !== 'idle' && el('small', { className: 'late', text: 'on' }),
+        ]),
+      ),
+    );
+  }
+}
+
+/** "#roastery", or the other person's name. */
+function channelName(c: TeamChannel): string {
+  return c.kind === 'dm' ? c.name : `#${c.name}`;
 }

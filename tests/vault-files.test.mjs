@@ -12,6 +12,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { zip } from '../tools/office-fixtures.mjs';
+import { blocks, door } from './job-door.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-vfiles-'));
@@ -306,22 +307,23 @@ test('what is this: a Word document’s title and pages, a workbook’s sheets, 
 test('the assistant summarises only what it may read; a Health file is refused in words, never sent', async () => {
   const vault = freshVault();
   write(vault, 'Health/Files/Results/Bloods.txt', 'Cholesterol results from the clinic.\n');
-  let asked = 0;
-  const host = makeHost(vault, {
-    assistantMay: (rel) => (rel.startsWith('Health/') ? { ok: false, why: 'That is marked Health and the side chat isn’t allowed Health items.' } : { ok: true }),
-    askJson: async () => {
-      asked++;
-      return { summary: 'A note.' };
-    },
-  });
+  // Asked through the one door for jobs (src/main/ai/jobs.ts), with a stand-in for the model behind it.
+  const { job, sent } = await door({ json: async () => ({ reply: { summary: ' A  note. ' } }), closed: (rel) => rel.startsWith('Health/') });
+  const host = makeHost(vault, { job });
   const vf = new M.VaultFiles(host);
   await assert.rejects(() => vf.summarise('Health/Files/Results/Bloods.txt'), /marked Health/);
-  assert.equal(asked, 0, 'nothing was sent to the assistant');
+  assert.equal(sent.length, 0, 'nothing was sent to the assistant');
   write(vault, 'Projects/Harbour Lane/Files/Plan.txt', 'Plan for the opening week, with the roster and the stock order.\n');
   const info = await vf.summarise('Projects/Harbour Lane/Files/Plan.txt');
   assert.equal(info.summary, 'A note.');
   assert.equal(info.summaryBy, 'assistant');
-  assert.equal(asked, 1);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(blocks(sent[0].user).map((b) => [b.kind, b.from, b.words.trim()]), [['file', 'Plan.txt', 'Plan for the opening week, with the roster and the stock order.']], 'the file’s words are in the fence');
+  // Something that looks like a password is taken out on its way, and the person is told.
+  write(vault, 'Projects/Harbour Lane/Files/Router.txt', 'The shop router.\nPassword: Wattle-Bird-77!\n');
+  const router = await vf.summarise('Projects/Harbour Lane/Files/Router.txt');
+  assert.ok(!sent[1].user.includes('Wattle-Bird'));
+  assert.equal(router.left.words, 'One thing that looks like a password was left out.');
 });
 
 // ── Big imports ──

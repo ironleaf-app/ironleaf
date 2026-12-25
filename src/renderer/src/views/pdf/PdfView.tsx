@@ -11,22 +11,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clipImageName, highlightShareBlock, newHighlightId, parsePdfAnchor, scanReadingNotice, scannedPdfNotice, sidecarPathFor, type PdfColour, type PdfHighlight, type PdfRect } from '../../../../shared/pdf-highlights';
 import type { OcrLine } from '../../../../shared/ocr';
-import { Icon } from '../../components/Icon';
-import { openMenu, type MenuItem } from '../../components/Menu';
+import type { MenuItem } from '../../components/Menu';
 import { pickFile } from '../../components/Pickers';
-import { headerOverflowHidden, overflowMenuItems } from '../../lib/headerOverflow';
+import { Btn, None, Pick, Tool, Wait } from '../../desk/kit/parts';
 import { linkTarget } from '../../lib/links';
 import * as A from '../../state/actions';
 import { docs } from '../../state/docs';
-import { onReveal, setWorkspace, takeReveal } from '../../state/layout';
-import * as W from '../../state/workspace';
+import { canGo, goBack, onReveal, takeReveal } from '../../state/layout';
 import { fileMenu } from '../../state/menus';
 import { useOcrStatus } from '../../state/ocr';
 import { getState, showError, toast } from '../../state/store';
 import type { TabState } from '../../state/workspace';
 import { ViewHeader } from '../ViewHeader';
 import { boxToPdf, CSS_PER_POINT, findAll, ocrPageText, pageText, pdfToBox, scaleFor, stepZoom, toScreen, viewportMatrix, ZOOM_STEPS, type Box, type Match, type Zoom } from './geometry';
-import { FindBar, HighlightCard, HighlightsPanel, SelectionBar, Thumbs } from './PdfParts';
+import { FindBar, HighlightCard, HighlightsPanel, SelectionBar, Thumbs, type Spot } from './PdfParts';
 import { PdfPage, type PageHandle, type PageMatch } from './PdfPage';
 import { PdfInkOverlay, PdfInkToolbar, usePdfInk } from './PdfInkOverlay';
 import { holdPdf, pageTextContent, releasePdf, type PdfDestination, type PdfDocument } from './pdfDoc';
@@ -90,8 +88,8 @@ export function PdfView({ tab }: { tab: TabState }) {
   const [dim, setDim] = useState(() => remembered('dim', false));
   const [pageBox, setPageBox] = useState<string | null>(null);
   const [find, setFind] = useState<{ query: string; matches: Match[]; at: number; busy: boolean } | null>(null);
-  const [bar, setBar] = useState<{ parts: SelectedPart[]; x: number; y: number; above: number } | null>(null);
-  const [card, setCard] = useState<{ id: string; x: number; y: number; above: number; focus: boolean } | null>(null);
+  const [bar, setBar] = useState<(Spot & { parts: SelectedPart[] }) | null>(null);
+  const [card, setCard] = useState<(Spot & { id: string; focus: boolean }) | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [lastColour, setLastColour] = useState<PdfColour>('yellow');
   const [clip, setClip] = useState(false);
@@ -171,6 +169,9 @@ export function PdfView({ tab }: { tab: TabState }) {
       layerKeys.current = '';
     };
   }, [path]);
+
+  // The keys wait on the reader while it opens, then go to its pages: the arrows and Page Down turn them.
+  useEffect(() => void (doc && document.activeElement === root.current && scroller.current?.focus({ preventScroll: true })), [doc]);
 
   // The room the pages have.
   useEffect(() => {
@@ -253,7 +254,7 @@ export function PdfView({ tab }: { tab: TabState }) {
     (index: number, y = 0, x?: number) => {
       const el = scroller.current;
       if (!el || tops[index] === undefined) return;
-      const page = el.querySelector<HTMLElement>(`.pdfv-page[data-page="${index + 1}"]`);
+      const page = el.querySelector<HTMLElement>(`.rd-page[data-page="${index + 1}"]`);
       const left = x !== undefined && page && el.scrollWidth > el.clientWidth ? Math.max(0, page.offsetLeft + x - el.clientWidth * 0.3) : undefined;
       el.scrollTo({ top: Math.max(0, tops[index] + y - (y ? el.clientHeight * 0.3 : PAD / 2)), ...(left !== undefined ? { left } : {}) });
       // Page sizes can finish loading before the browser dispatches the scroll event.
@@ -284,7 +285,7 @@ export function PdfView({ tab }: { tab: TabState }) {
       } else {
         goTo(index);
       }
-      reader.focus({ preventScroll: true });
+      scroller.current?.focus({ preventScroll: true });
     } catch {
       // An invalid destination in a PDF leaves the current page in place.
     }
@@ -534,8 +535,7 @@ export function PdfView({ tab }: { tab: TabState }) {
 
   // Selected words: the bar; a click on a highlight: its card. In clip or ink mode the pages handle pointers instead.
   const afterPointer = (e: React.MouseEvent) => {
-    if (clip || inkMode || (e.target as Element).closest('.pdfv-link')) return;
-    root.current?.querySelectorAll('.pdfv-text.selecting').forEach((el) => el.classList.remove('selecting'));
+    if (clip || inkMode || (e.target as Element).closest('.rd-link')) return;
     const x = e.clientX;
     const y = e.clientY;
     setTimeout(() => {
@@ -553,7 +553,7 @@ export function PdfView({ tab }: { tab: TabState }) {
       }
       setBar(null);
       // A click (not a drag) on a highlight opens its card.
-      const pageEl = (document.elementFromPoint(x, y) as Element | null)?.closest('.pdfv-page') as HTMLElement | null;
+      const pageEl = (document.elementFromPoint(x, y) as Element | null)?.closest('.rd-page') as HTMLElement | null;
       if (!pageEl) return;
       const index = Number(pageEl.dataset.page) - 1;
       const p = pages[index];
@@ -685,8 +685,8 @@ export function PdfView({ tab }: { tab: TabState }) {
     const typing = (e.target as Element).closest('input, textarea');
     if (mod && e.key.toLowerCase() === 'f') {
       e.preventDefault();
-      setFind((f) => f ?? { query: '', matches: [], at: 0, busy: false });
-      requestAnimationFrame(() => root.current?.querySelector<HTMLInputElement>('.pdfv-find-field')?.focus());
+      findOn();
+      requestAnimationFrame(() => root.current?.querySelector<HTMLInputElement>('.pl-pdf-line .d-box')?.focus());
       return;
     }
     if (typing) return;
@@ -737,10 +737,10 @@ export function PdfView({ tab }: { tab: TabState }) {
     if (e.shiftKey && /^Arrow|^Home$|^End$/.test(e.key)) afterPointer({ clientX: 0, clientY: 0 } as React.MouseEvent);
   };
 
-  const zoomWords = zoom === 'width' ? 'Fit width' : zoom === 'page' ? 'Fit page' : `${Math.round((scale / CSS_PER_POINT) * 100)}%`;
+  const zoomWords = zoom === 'width' ? 'Fits the width' : zoom === 'page' ? 'Fits the page' : `${Math.round((scale / CSS_PER_POINT) * 100)}%`;
   const zoomMenu = (): MenuItem[] => [
-    { label: 'Fit width', checked: zoom === 'width', hotkey: 'Mod+0', run: () => setZoom('width') },
-    { label: 'Fit page', checked: zoom === 'page', run: () => setZoom('page') },
+    { label: 'Fit the width', checked: zoom === 'width', hotkey: 'Mod+0', run: () => setZoom('width') },
+    { label: 'Fit the page', checked: zoom === 'page', run: () => setZoom('page') },
     { separator: true },
     ...ZOOM_STEPS.filter((z) => z >= 50 && z <= 400).map((z): MenuItem => ({ label: `${z}%`, checked: zoom === z, run: () => setZoom(z) })),
   ];
@@ -750,159 +750,83 @@ export function PdfView({ tab }: { tab: TabState }) {
   listNow.current = hl.list;
   const cardHighlight = card ? hl.list.find((h) => h.id === card.id) : undefined;
   const ratios = useMemo(() => pages.map((p) => p.h / Math.max(1, p.w)), [pages]);
-  const name = A.nameOf(path);
-  const notice = scannedPdfNotice(false);
-  const reading = scanReadingNotice();
+  const findOn = () => setFind((f) => f ?? { query: '', matches: [], at: 0, busy: false });
+  const showPanel = (on: boolean) => (remember('panel', on), setPanel(on));
+  const mode = (on: 'clip' | 'ink' | null) => (setClip(on === 'clip'), setInkMode(on === 'ink'));
+  const menu = (): MenuItem[] => [
+    { label: 'Its pages down the side', icon: 'sidebarLeft', checked: rail, run: () => (remember('rail', !rail), setRail(!rail)) },
+    { label: 'Cut a picture out of it', icon: 'scissors', checked: clip, disabled: !doc || !hl.canEdit, run: () => mode(clip ? null : 'clip') },
+    { label: 'Draw on it', icon: 'pencil', checked: inkMode, disabled: !doc || !hl.canEdit, run: () => mode(inkMode ? null : 'ink') },
+    ...(document.documentElement.dataset.theme === 'dark' ? [{ label: 'Dim its pages', icon: 'sun', checked: dim, run: () => (remember('dim', !dim), setDim(!dim)) } as MenuItem] : []),
+    { label: 'Size', icon: 'zoomIn', disabled: !doc, submenu: zoomMenu() },
+    { separator: true },
+    ...fileMenu(path),
+  ];
+  const told = scanOcr === 'pending' ? scanReadingNotice() : scanOcr === 'unavailable' ? scannedPdfNotice(false) : null;
 
   return (
-    <div ref={root} className={`pdfv${dim ? ' is-dim' : ''}${clip ? ' is-clip' : ''}`} onKeyDown={onKeyDown} onKeyUp={onKeyUp} data-own-zoom tabIndex={-1}>
-      {/* The header contract (Round 2, 4 Nov 2026, the reviewer: nothing may ever overlap the centred
-          search): the button yields when measured within 12px of the bar; the ⋯ menu already reaches it in the
-          same words below, so no row is added. */}
-      <ViewHeader tab={tab} title={name} menu={() => [...overflowMenuItems(headerOverflowHidden(tab.id), { 'open-default': null }), ...fileMenu(path)]}>
-        <button className="icon-button" data-overflow="open-default" data-overflow-order={1} title="Open in its default app" onClick={() => void A.openInDefaultApp(path)}>
-          <Icon name="external" size={16} />
-        </button>
+    <div ref={root} className="pl-pdf" data-dim={dim || undefined} onKeyDown={onKeyDown} onKeyUp={onKeyUp} data-own-zoom data-page-landing tabIndex={-1}>
+      <ViewHeader tab={tab} title={A.nameOf(path)} menu={menu}>
+        {doc && (
+          <>
+            <label className="pl-pageno">
+              Page
+              <input
+                aria-label="Page number"
+                value={pageBox ?? String(current + 1)}
+                inputMode="numeric"
+                size={Math.max(2, String(pages.length).length)}
+                onFocus={(e) => (setPageBox(String(current + 1)), requestAnimationFrame(() => e.target.select()))}
+                onChange={(e) => setPageBox(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onBlur={() => setPageBox(null)}
+                onKeyDown={(e) => {
+                  if (isEnterKey(e) && Number(pageBox) >= 1) goTo(Math.min(Number(pageBox), pages.length) - 1);
+                  if (isEnterKey(e) || e.key === 'Escape') e.currentTarget.blur();
+                }}
+              />
+              of {pages.length}
+            </label>
+            <span className="pl-zoom">
+              <Tool icon="zoomOut" name="Smaller (Ctrl+-)" onClick={() => setZoom(stepZoom(scale, -1))} />
+              <Pick name="Size" menu={zoomMenu}>{zoomWords}</Pick>
+              <Tool icon="zoomIn" name="Larger (Ctrl+=)" onClick={() => setZoom(stepZoom(scale, 1))} />
+            </span>
+            <Tool icon="search" name="Find in this PDF (Ctrl+F)" aria-pressed={!!find} onClick={() => (find ? setFind(null) : findOn())} />
+            <Tool icon="highlight" name="Highlights" aria-pressed={panel} onClick={() => showPanel(!panel)} />
+          </>
+        )}
       </ViewHeader>
-      {doc && (
-        <div className="pdfv-bar" role="toolbar" aria-label="PDF">
-          <button className={`icon-button${rail ? ' is-active' : ''}`} title={rail ? 'Hide page pictures' : 'Show page pictures'} aria-pressed={rail} onClick={() => (remember('rail', !rail), setRail(!rail))}>
-            <Icon name="sidebarLeft" size={16} />
-          </button>
-          <span className="pdfv-pageno">
-            <input
-              className="pdfv-pageno-field"
-              aria-label="Page number"
-              value={pageBox ?? String(current + 1)}
-              inputMode="numeric"
-              onFocus={(e) => (setPageBox(String(current + 1)), requestAnimationFrame(() => e.target.select()))}
-              onChange={(e) => setPageBox(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              onBlur={() => setPageBox(null)}
-              onKeyDown={(e) => {
-                if (isEnterKey(e)) {
-                  const n = Number(pageBox);
-                  if (n >= 1) goTo(Math.min(n, pages.length) - 1);
-                  (e.target as HTMLInputElement).blur();
-                } else if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
-              }}
-              style={{ width: `${Math.max(2, String(pages.length).length) + 1.2}ch` }}
-            />
-            <span className="pdfv-pageno-of">of {pages.length}</span>
-          </span>
-          <span className="pdfv-bar-gap" />
-          <button className="icon-button" title="Zoom out (Ctrl+-)" aria-label="Zoom out" onClick={() => setZoom(stepZoom(scale, -1))}>
-            <Icon name="zoomOut" size={16} />
-          </button>
-          <button className="pdfv-zoom" title="Zoom" onClick={(e) => openMenu(e.currentTarget, zoomMenu())}>
-            {zoomWords}
-            <Icon name="chevronDown" size={12} />
-          </button>
-          <button className="icon-button" title="Zoom in (Ctrl+=)" aria-label="Zoom in" onClick={() => setZoom(stepZoom(scale, 1))}>
-            <Icon name="zoomIn" size={16} />
-          </button>
-          <span className="pdfv-bar-gap" />
-          <button className="icon-button pdfv-dim-btn" title={dim ? 'Show pages at full brightness' : 'Dim pages (easier on the eyes in the dark)'} aria-pressed={dim} onClick={() => (remember('dim', !dim), setDim(!dim))}>
-            <Icon name="sun" size={16} />
-          </button>
-          <button className={`icon-button${find ? ' is-active' : ''}`} title="Find in this PDF (Ctrl+F)" aria-label="Find in this PDF" onClick={() => setFind((f) => (f ? null : { query: '', matches: [], at: 0, busy: false }))}>
-            <Icon name="search" size={16} />
-          </button>
-          <button
-            className={`icon-button${clip ? ' is-active' : ''}`}
-            title={hl.canEdit ? 'Clip a picture (drag a box on a page)' : 'Clipping needs a vault that can be changed.'}
-            aria-label="Clip a picture"
-            aria-pressed={clip}
-            disabled={!hl.canEdit}
-            onClick={() => {
-              setClip((c) => {
-                const next = !c;
-                if (next) setInkMode(false);
-                return next;
-              });
-            }}
-          >
-            <Icon name="scissors" size={16} />
-          </button>
-          <button
-            type="button"
-            className={`pdfv-hl-toggle${inkMode ? ' is-active' : ''}`}
-            title={hl.canEdit ? (inkMode ? 'Exit ink mode' : 'Draw ink annotations on pages') : 'Ink annotations need a vault that can be changed.'}
-            aria-label="Ink"
-            aria-pressed={inkMode}
-            disabled={!hl.canEdit}
-            onClick={() => {
-              setInkMode((on) => {
-                const next = !on;
-                if (next) setClip(false);
-                return next;
-              });
-            }}
-          >
-            <Icon name="pencil" size={16} />
-            <span className="pdfv-hl-count">Ink</span>
-          </button>
-          <button className={`pdfv-hl-toggle${panel ? ' is-active' : ''}`} title={panel ? 'Hide highlights' : 'Show highlights'} aria-pressed={panel} onClick={() => (remember('panel', !panel), setPanel(!panel))}>
-            <Icon name="highlight" size={16} />
-            {hl.list.length > 0 && <span className="pdfv-hl-count">{hl.list.length}</span>}
-          </button>
+      {doc && inkMode && <PdfInkToolbar ink={ink} currentPage={current + 1} canEdit={hl.canEdit} onClose={() => mode(null)} />}
+      {doc && clip && (
+        <div className="pl-pdf-line">
+          <p>Draw a box around the part you want. It is kept as a picture in the highlights note.</p>
+          <Btn kind="quiet" onClick={() => mode(null)}>Done</Btn>
         </div>
       )}
-      {doc && inkMode && (
-        <PdfInkToolbar ink={ink} currentPage={current + 1} canEdit={hl.canEdit} onClose={() => setInkMode(false)} />
-      )}
-      {find && (
-        <FindBar
-          query={find.query}
-          count={find.matches.length}
-          at={find.at}
-          busy={find.busy}
-          onQuery={onQuery}
-          onStep={stepFind}
-          onClose={() => {
-            setFind(null);
-            root.current?.focus();
-          }}
-        />
-      )}
-      {doc && !failed && (scanOcr === 'pending' || scanOcr === 'unavailable') && (
-        <div className="pdfv-scan" role="note">
-          <Icon name="info" size={16} />
-          <div className="pdfv-scan-words">
-            <p className="pdfv-scan-title">{scanOcr === 'pending' ? reading.title : notice.title}</p>
-            <p className="pdfv-scan-body">{scanOcr === 'pending' ? reading.body : notice.body}</p>
-          </div>
-        </div>
-      )}
-      <div className="pdfv-body">
+      {find && <FindBar query={find.query} count={find.matches.length} at={find.at} busy={find.busy} onQuery={onQuery} onStep={stepFind} onClose={() => (setFind(null), scroller.current?.focus())} />}
+      {doc && told && <div className="pl-pdf-line" role="note"><p><b>{told.title}</b> {told.body}</p></div>}
+      <div className="pl-pdf-body">
         {doc && rail && <Thumbs doc={doc} ratios={ratios} current={current} onGo={(i) => goTo(i)} />}
-        <div
-          ref={scroller}
-          className="pdfv-scroll"
-          onScroll={onScroll}
-          onMouseDown={(e) => {
-            if (clip || inkMode || (e.target as Element).closest('.pdfv-link')) return;
-            // While dragging out a selection, the words' end stretches over the page so the selection doesn't jump.
-            (e.target as Element).closest('.pdfv-page')?.querySelector('.pdfv-text')?.classList.add('selecting');
-          }}
-          onMouseUp={afterPointer}
-        >
-          {failed ? (
-            <div className="pdfv-failed">
-              <Icon name="pdf" size={40} />
-              <p>{failed}</p>
-              <button className="button" onClick={() => void A.openInDefaultApp(path)}>
-                <Icon name="external" size={15} /> Open in its default app
-              </button>
-              <button className="button" disabled={!tab.back.length} onClick={() => tab.back.length && setWorkspace((w) => W.navigate(w, tab.id, -1))}>
-                Back
-              </button>
-            </div>
-          ) : !doc ? (
-            <div className="pdfv-loading" aria-label="Opening the PDF" />
-          ) : (
-            <div className="pdfv-pages" style={{ paddingTop: PAD, paddingBottom: PAD, gap: GAP, paddingInline: SIDE }}>
+        {failed ? (
+          <div className="d-fill d-page">
+            <None title="It couldn’t be opened." act={<span className="pl-acts"><Btn onClick={() => void A.openInDefaultApp(path)}>Open in its program</Btn><Btn kind="quiet" disabled={!canGo().back} onClick={() => goBack()}>Back</Btn></span>}>{failed}</None>
+          </div>
+        ) : !doc ? (
+          <Wait name="Opening the PDF" />
+        ) : (
+          <div
+            ref={scroller}
+            className="rd-pdf"
+            role="region"
+            aria-label="Its pages"
+            tabIndex={0}
+            data-cutting={clip || undefined}
+            onScroll={onScroll}
+            onMouseUp={afterPointer}
+          >
+            <div style={{ paddingTop: PAD, paddingBottom: PAD, gap: GAP, paddingInline: SIDE }}>
               {sizes.map((s, i) => (
-                <div key={i} className="pdfv-page-slot">
+                <div key={i} className="rd-slot">
                   <PdfPage
                     path={path}
                     doc={doc}
@@ -921,26 +845,17 @@ export function PdfView({ tab }: { tab: TabState }) {
                     onClip={onClip}
                     ocr={ocrLayers[i] ?? null}
                   />
-                  <PdfInkOverlay
-                    pageNumber={i + 1}
-                    width={s.w}
-                    height={s.h}
-                    active={inkMode}
-                    canEdit={hl.canEdit}
-                    ink={ink}
-                  />
+                  <PdfInkOverlay pageNumber={i + 1} width={s.w} height={s.h} active={inkMode} canEdit={hl.canEdit} ink={ink} />
                 </div>
               ))}
             </div>
-          )}
-        </div>
-        {doc && panel && <HighlightsPanel list={hl.list} noteName={A.titleOf(hl.notePath)} noteExists={hl.noteExists} onGo={showHighlight} onOpenNote={() => openHighlightsNote()} onClose={() => (remember('panel', false), setPanel(false))} dragText={dragText} />}
+          </div>
+        )}
+        {doc && panel && <HighlightsPanel list={hl.list} noteExists={hl.noteExists} onGo={showHighlight} onOpenNote={() => openHighlightsNote()} dragText={dragText} />}
       </div>
       {bar && (
         <SelectionBar
-          x={bar.x}
-          y={bar.y}
-          above={bar.above}
+          at={bar}
           canEdit={hl.canEdit}
           onColour={(c) => highlightSelection(c)}
           onNote={() => highlightSelection(lastColour, true)}
@@ -949,10 +864,9 @@ export function PdfView({ tab }: { tab: TabState }) {
             setBar(null);
           }}
           onQuote={() => {
-            const p = bar.parts[0];
             setBar(null);
             // Not a highlight yet (no id): the link names the page alone.
-            void quoteInNote({ id: '', page: p.index + 1, colour: lastColour, rects: [], text: bar.parts.map((x) => x.text).join(' '), note: '' });
+            void quoteInNote({ id: '', page: bar.parts[0].index + 1, colour: lastColour, rects: [], text: bar.parts.map((x) => x.text).join(' '), note: '' });
           }}
         />
       )}
@@ -960,9 +874,7 @@ export function PdfView({ tab }: { tab: TabState }) {
         <HighlightCard
           key={cardHighlight.id}
           h={cardHighlight}
-          x={card.x}
-          y={card.y}
-          above={card.above}
+          at={card}
           canEdit={hl.canEdit}
           focusNote={card.focus}
           onColour={(c) => {

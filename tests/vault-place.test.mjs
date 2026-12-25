@@ -383,7 +383,6 @@ test('a new PC: an empty new vault and a vault in a synced folder gives the card
   const deps = { path, platform: process.platform };
   const found = await P.findVaults(places, { exclude: [library], deps });
   assert.deepEqual(found, [{ path: path.join(dropbox, 'Ironleaf'), kind: 'dropbox', name: 'Dropbox', notes: 8, projects: 1 }]);
-  assert.equal(`Found your vault in ${found[0].name} — ${P.foundWords(found[0])}`, 'Found your vault in Dropbox — 8 notes, 1 project');
   const local = P.placeOf(library, places, deps);
   // "Not now" snoozes a week (8 Nov 2026, calm list: weekly, not never again).
   const NOW = new Date(2026, 10, 8, 19, 0);

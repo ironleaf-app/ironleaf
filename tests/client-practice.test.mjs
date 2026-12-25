@@ -186,8 +186,6 @@ test('the document chase: asked, received, and a polite request to copy', () => 
   assert.match(none.body, /Thank you\.$/, 'with no name to sign, a plain thank you');
   assert.equal(C.requestTo({ contact: 'Jess Carter', contacts: [{ name: 'Leo Marsh', email: 'leo@x.example' }, { name: 'Jess Carter', email: 'jess@x.example' }], email: 'office@x.example' }), 'jess@x.example', 'to the main contact');
   assert.equal(C.requestTo({ contact: '', contacts: [], email: 'office@x.example' }), 'office@x.example');
-  // Nothing in the kit sends mail.
-  for (const f of ['src/shared/client-practice.ts', 'src/renderer/src/views/client/ClientPanel.tsx']) assert.ok(!/sendMail|smtp|mail:send|nv\.mail/i.test(read(f)), `${f} sends nothing`);
 });
 
 test('tax file numbers are never asked for, and one typed in is noticed', () => {
@@ -228,12 +226,8 @@ test('the Clients view: next due date, documents outstanding, open tasks, sortab
   assert.ok(C.linksTo(['[[Alpha]]'], keys) && C.linksTo(['Accounts/Clients/Alpha'], keys) && C.linksTo(['Alpha|the client'], keys) && C.linksTo(['alpha#Documents'], keys));
   assert.ok(!C.linksTo(['Alphabet'], keys));
   // The page and the view are wired: the Client type's page is the Clients view; rows open the client.
-  const typePage = read('src/renderer/src/views/TypePage.tsx');
+  const typePage = read('src/renderer/src/desk/sheets/Kind.tsx');
   assert.match(typePage, /CLIENT_TYPE/);
-  const view = read('src/renderer/src/views/client/ClientsView.tsx');
-  assert.match(view, /aria-sort/);
-  assert.match(view, /A\.openPath\(r\.path/);
-  assert.match(read('src/renderer/src/views/NoteView.tsx'), /<ClientPanel /);
 });
 
 test('the assistant gets a client’s deadlines and documents with the page, and a Get ready starter', () => {
@@ -242,9 +236,7 @@ test('the assistant gets a client’s deadlines and documents with the page, and
   assert.match(words, /Next deadlines: 2027-03-02: Quarterly BAS for October to December 2026 \(listed 2027-02-28/);
   assert.match(words, /Documents still to come: Bank \(asked 2026-12-01\)/);
   assert.match(words, /Payday Super/);
-  assert.match(read('src/main/agent.ts'), /clientFactsWords/);
-  assert.match(read('src/main/agent.ts'), /Get ready for/);
-  assert.match(read('src/shared/search-ask-87.ts'), /getReadyPrompt/);
+  assert.match(read('src/main/ai/guides.ts'), /Get ready for <client>/);
   assert.match(read('src/renderer/src/state/commands.ts'), /get-ready-client/);
 });
 

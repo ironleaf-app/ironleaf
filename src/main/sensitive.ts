@@ -106,10 +106,12 @@ export class SensitiveWork {
     const p = typeof rel === 'string' ? rel : '';
     const l = this.s.levelOf(p);
     const store = this.s.store();
+    const kept = this.s.keptHere(p);
+    // Every other agent is an app outside Ironleaf: what is kept to this computer never reaches one.
     const readers = this.rows()
-      .filter((r) => r.group && accessOf(store, r.id).includes(l.level))
+      .filter((r) => r.group && accessOf(store, r.id).includes(l.level) && (!kept || r.id === 'side-chat'))
       .map((r) => r.label);
-    return { ...l, readers };
+    return { ...l, readers, ...(kept ? { keptHere: kept } : {}) };
   }
 
   /** A note's level is its own property (written into the note); a file's or asset's goes in the sensitivity file. */
@@ -193,6 +195,25 @@ export class SensitiveWork {
     return this.state();
   }
 
+  /** "Only a model on my own computer", for a level or a folder (everything in it), on or off. */
+  async setHereOnly(what: unknown, on: unknown): Promise<PrivacyState> {
+    await this.host.canEdit();
+    const w = (what && typeof what === 'object' ? what : {}) as { level?: unknown; folder?: unknown };
+    const level = readLevel(w.level);
+    const folder = typeof w.folder === 'string' ? w.folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : '';
+    if (!level && (!folder || isPrivatePath(folder) || folder.split('/').some((x) => x === '..' || x.startsWith('.')))) throw new Error('Choose a level, or a folder in this vault.');
+    const keep = on === true;
+    await this.s.update((st) => {
+      const now = st.hereOnly ?? { levels: [], folders: [] };
+      st.hereOnly = level
+        ? { ...now, levels: LEVEL_IDS.filter((l) => (l === level ? keep : now.levels.includes(l))) }
+        : { ...now, folders: [...now.folders.filter((f) => f.toLowerCase() !== folder.toLowerCase()), ...(keep ? [folder] : [])] };
+    });
+    this.s.audit({ who: 'you', whoName: 'You', action: 'access-set', item: level ? levelLabel(level) : `${folder}/`, ...(level ? { level } : {}), detail: keep ? 'only a model on this computer may read it' : 'any model you choose may read it' });
+    this.host.changed('privacy');
+    return this.state();
+  }
+
   async setPhotos(rule: unknown): Promise<PrivacyState> {
     await this.host.canEdit();
     await this.s.update((st) => {
@@ -238,11 +259,30 @@ data). */
       const parts = m.path.split('/');
       if (parts.length > 1 && !isPrivatePath(m.path)) tops.set(parts[0], (tops.get(parts[0]) ?? 0) + 1);
     }
-    for (const f of Object.keys(store.folders)) if (!tops.has(f)) tops.set(f, 0);
-    const folders: FolderRow[] = [...tops].map(([folder, notes]) => ({ folder, notes, level: store.folders[folder] ?? null, ...(suggestedFor(folder) ? { suggested: suggestedFor(folder) } : {}) })).sort((a, b) => a.folder.localeCompare(b.folder));
+    const keptFolders = store.hereOnly?.folders ?? [];
+    for (const f of [...Object.keys(store.folders), ...keptFolders]) if (!tops.has(f)) tops.set(f, 0);
+    const folders: FolderRow[] = [...tops].map(([folder, notes]) => ({ folder, notes, level: store.folders[folder] ?? null, hereOnly: keptFolders.some((f) => f.toLowerCase() === folder.toLowerCase()), ...(suggestedFor(folder) ? { suggested: suggestedFor(folder) } : {}) })).sort((a, b) => a.folder.localeCompare(b.folder));
     const types: TypeRow[] = (await this.host.noteTypes().catch(() => [])).map((t) => ({ id: t.id, name: t.name, level: store.types[t.id.toLowerCase()] ?? null }));
     const ps = await this.host.privateNotes.status();
-    return { rows: this.rows(), folders, types, photos: store.photos, counts, privateNotes: { exists: ps.exists, unlocked: ps.unlocked, count: ps.count, ...(store.migrated ? { migrated: store.migrated } : {}) } };
+    return { rows: this.rows(), folders, types, photos: store.photos, counts, privateNotes: { exists: ps.exists, unlocked: ps.unlocked, count: ps.count, ...(store.migrated ? { migrated: store.migrated } : {}) }, hereOnlyLevels: store.hereOnly?.levels ?? [], health: this.s.health() };
+  }
+
+  /** The vault's privacy file read once more, or put right when it can't be read: this PC's last good copy written back,
+   *  or one that marks nothing. The file that couldn't be read is kept beside it. */
+  async putRight(how: unknown): Promise<PrivacyState> {
+    if (how === 'again') {
+      await this.s.putRight(how);
+      return this.state();
+    }
+    await this.host.canEdit();
+    if (how !== 'copy' && how !== 'nothing-marked') throw new Error('Read the file again, put the copy back, or start again with nothing marked.');
+    const before = this.s.health();
+    if (before.state !== 'fine') {
+      await this.s.putRight(how);
+      this.s.audit({ who: 'you', whoName: 'You', action: 'changed', item: 'Privacy settings', detail: how === 'copy' ? 'put back from this PC’s copy (the file couldn’t be read)' : 'started again with nothing marked (the file couldn’t be read)' });
+      this.host.changed('privacy');
+    }
+    return this.state();
   }
 
   // ── Secrets ──
@@ -275,7 +315,7 @@ data). */
   async removeSecret(id: unknown) {
     await this.host.canEdit();
     const v = await this.host.secrets.remove(id);
-    if (v) this.s.audit({ who: 'you', whoName: 'You', action: 'secret-removed', item: `Secret: ${v.name}`, detail: 'to the Bin, still sealed' });
+    if (v) this.s.audit({ who: 'you', whoName: 'You', action: 'secret-removed', item: `Secret: ${v.name}`, detail: 'to Recently deleted, still sealed' });
     this.host.changed('secrets');
   }
 
@@ -452,6 +492,9 @@ data). */
    */
   async migrate(choices: unknown): Promise<MigrationResult> {
     await this.host.canEdit();
+    // A note's level decides who may read it once it is out: not while the levels can't be read.
+    const health = this.s.health();
+    if (health.state === 'closed') throw new Error(health.words);
     const list = (Array.isArray(choices) ? choices : []).filter((c): c is MigrationChoice => !!c && typeof c.path === 'string');
     const result: MigrationResult = { moved: 0, kept: 0, secrets: 0, problems: [], placed: [] };
     if (!(await this.host.privateNotes.status()).unlocked) throw new Error('Open Locked first.');
@@ -487,7 +530,7 @@ data). */
         const back = this.host.index.content(dest);
         if (back !== body) throw new Error('it didn’t read back exactly as written');
         // Only now the sealed original goes to the Bin; if it can't, the note is in both places and says so.
-        await this.host.privateNotes.remove(c.path).catch((err) => result.problems.push(`${titleOf(c.path)} is now in ${dest}, but its sealed copy is still in Private notes (it couldn’t go to the Bin: ${err instanceof Error ? err.message : String(err)}). Delete it there when you’re ready.`));
+        await this.host.privateNotes.remove(c.path).catch((err) => result.problems.push(`${titleOf(c.path)} is now in ${dest}, but its sealed copy is still in Private notes (it couldn’t go to Recently deleted: ${err instanceof Error ? err.message : String(err)}). Delete it there when you’re ready.`));
         this.s.audit({ who: 'you', whoName: 'You', action: 'level-set', item: dest, level, detail: `moved out of Private notes (${c.path})${swaps.length ? `; ${swaps.length} secret${swaps.length === 1 ? '' : 's'} into Secrets` : ''}` });
         result.moved++;
         result.placed.push({ from: c.path, to: dest, level });
@@ -512,7 +555,10 @@ export function registerSensitive(handle: (channel: string, fn: (...args: any[])
   handle('privacy:set-type', (type: unknown, level: unknown) => w.setType(type, level));
   handle('privacy:set-access', (who: unknown, levels: unknown) => w.setAccess(who, levels));
   handle('privacy:set-photos', (rule: unknown) => w.setPhotos(rule));
+  handle('privacy:set-here-only', (what: unknown, on: unknown) => w.setHereOnly(what, on));
   handle('privacy:store', () => s.store());
+  handle('privacy:health', () => s.health());
+  handle('privacy:put-right', (how: unknown) => w.putRight(how));
   handle('secrets:status', () => w.secretsStatus());
   handle('secrets:list', () => w.listSecrets());
   handle('secrets:add', (input: SecretInput) => w.addSecret(input));

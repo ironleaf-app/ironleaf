@@ -10,7 +10,7 @@ export function repeatTitleRange(doc: Text, path: string): { from: number; to: n
   const title = path.split('/').pop()!.replace(/\.md$/i, '');
   const text = doc.sliceString(0, Math.min(doc.length, 50000));
   // 3.2: a period note's friendly first heading hides too, under its friendly title (the page head says it once).
-  const at = firstRepeatLine(text, title) ?? friendlyPeriodLine(text, title)?.line ?? null;
+  const at = firstRepeatLine(text, title) ?? firstRepeatLine(text, title.replace(/^\d{4}-\d{2}-\d{2}\s+/, '')) ?? friendlyPeriodLine(text, title)?.line ?? null;
   if (at === null || at >= doc.lines) return null;
   const line = doc.line(at + 1);
   const next = at + 1 < doc.lines ? doc.line(at + 2) : null;

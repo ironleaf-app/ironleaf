@@ -41,37 +41,13 @@ test('the table sums its columns up in plain words', () => {
   assert.equal(count.title.value, 3);
 });
 
-test('the record table draws worked-out columns and the row that sums them up', () => {
-  const layouts = src('src/renderer/src/views/workspace/RecordLayouts.tsx');
-  assert.ok(layouts.includes('ComputedValue'), 'worked-out values shown');
-  assert.ok(layouts.includes('FieldCell'), 'every layout shows them');
-  assert.ok(layouts.includes('SummaryCell'), 'summary row under the table');
-  assert.ok(layouts.includes('Sum up') || layouts.includes('Summary'), 'summary in plain words');
-  assert.ok(layouts.includes('computedOf'), 'reads the run, not the file field');
-  assert.ok(!/DeepSeek|\bDSH\b|pi-ai/i.test(layouts), 'no engine names');
-});
-
-test('the column menu changes a formula, a rollup and a summary in plain words', () => {
-  const layouts = src('src/renderer/src/views/workspace/RecordLayouts.tsx');
-  assert.ok(layouts.includes('Change the formula'), 'change the formula');
-  assert.ok(layouts.includes('Remove the formula'), 'remove the formula');
-  assert.ok(layouts.includes('Change the rollup'), 'change the rollup');
-  assert.ok(layouts.includes('Remove the rollup'), 'remove the rollup');
-  assert.ok(layouts.includes('New formula column'), 'new formula from the add menu');
-  assert.ok(layouts.includes('New rollup column'), 'new rollup from the add menu');
-  assert.ok(layouts.includes('Hide this column'), 'hide in plain words');
-  for (const words of ['Change the formula', 'Remove the formula', 'Change the rollup', 'Remove the rollup', 'New formula column', 'New rollup column']) assert.ok(!/[—–]/.test(words));
-});
-
-test('the Fields panel offers worked-out columns and the editors open from the room', () => {
+test('worked-out columns are drawn, summed, made and changed from the view, in plain words', () => {
+  const book = src('src/renderer/src/views/workspace/recordBook.tsx');
+  assert.ok(book.includes('worked(computedOf(run, r, col))'), 'every layout reads the run, not the file field');
   const view = src('src/renderer/src/views/workspace/RecordView.tsx');
-  assert.ok(view.includes('New formula column') && view.includes('New rollup column'), 'Fields panel offers both');
-  assert.ok(view.includes('openRecordFormulaEditor') && view.includes('openRecordRollupEditor'));
-  const app = src('src/renderer/src/App.tsx');
-  assert.ok(app.includes('RecordFormulaEditorHost') && app.includes('RecordRollupEditorHost'), 'one editor for the window');
-  assert.ok(src('src/renderer/src/views/workspace/recordColumns.ts').includes('withRecordFormula'));
-  assert.ok(src('src/renderer/src/views/workspace/recordColumns.ts').includes('withRecordRollup'));
-  assert.ok(src('src/renderer/src/views/workspace/recordColumns.ts').includes('withRecordSummary'));
+  for (const words of ['Work one out with a formula', 'Add one up from what each links to', 'Change the formula', 'Change the rollup', 'Hide this column', 'Sum up']) assert.ok(view.includes(words), words);
+  assert.ok(src('src/renderer/src/desk/sheets/view/Sums.tsx').includes('Remove the column'), 'taken away where it is changed');
+  for (const words of ['withRecordFormula', 'withRecordRollup', 'withRecordSummary']) assert.ok(src('src/renderer/src/views/workspace/recordColumns.ts').includes(words));
 });
 
 test('worked-out column names are the person’s own, and summaries read numbers as numbers', () => {

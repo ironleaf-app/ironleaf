@@ -33,7 +33,7 @@
     {
       "id": "find",
       "title": "Find and ask",
-      "words": "Search, the graph, research notebooks and the helper."
+      "words": "Search, the map, research notebooks and the assistant."
     },
     {
       "id": "capture",
@@ -57,6 +57,12 @@
       "group": "write",
       "title": "Notes",
       "words": "Plain Markdown notes with links, pictures and files."
+    },
+    {
+      "id": "pages-under",
+      "group": "write",
+      "title": "Pages under a page",
+      "words": "Keep the pages that belong to one page under it, as deep as you like."
     },
     {
       "id": "daily-notes",
@@ -247,26 +253,20 @@
     {
       "id": "whiteboards",
       "group": "organise",
-      "title": "Whiteboards",
-      "words": "Sketch with sticky notes, shapes, tables, frames, dot voting and a timer, then present or save as PNG, SVG or PDF."
+      "title": "Canvas templates",
+      "words": "Start from a workshop, a diagram or a plan, as on a whiteboard: sticky notes, shapes, frames, dot votes and a timer. Present it, or save it as PNG, SVG or PDF."
     },
     {
       "id": "relations",
       "group": "organise",
       "title": "Relations between notes",
-      "words": "See how the open note connects to everything else."
+      "words": "The open note on the Map, with what it is linked to."
     },
     {
       "id": "backlinks",
       "group": "organise",
       "title": "Backlinks",
       "words": "Every note that links here, listed beside it."
-    },
-    {
-      "id": "outgoing",
-      "group": "organise",
-      "title": "Outgoing links",
-      "words": "Everything this note points to, in one list."
     },
     {
       "id": "bookmarks-page",
@@ -277,7 +277,7 @@
     {
       "id": "assets-page",
       "group": "organise",
-      "title": "Files and assets",
+      "title": "Files and pictures",
       "words": "Logos, pictures and files, kept once and reused."
     },
     {
@@ -290,7 +290,7 @@
       "id": "business-setups",
       "group": "organise",
       "title": "Set up for a business",
-      "words": "Start with ready-made folders, templates, boards and checklists for nine kinds of business, with one Undo after."
+      "words": "Start with ready-made folders, templates, boards and checklists for your kind of business, with one Undo after."
     },
     {
       "id": "client-practice",
@@ -319,8 +319,8 @@
     {
       "id": "weekly-tidy",
       "group": "organise",
-      "title": "Weekly tidy",
-      "words": "One tidy list a week. Duplicates merged, broken links fixed, empty notes binned, each with Undo."
+      "title": "Tidy up",
+      "words": "One tidy list a week. Duplicates merged, broken links fixed, empty notes taken out, each with Undo."
     },
     {
       "id": "dashboard-library",
@@ -451,8 +451,8 @@
     {
       "id": "shut-down",
       "group": "projects",
-      "title": "Shut down",
-      "words": "Close the day: tick what got done and move the rest to tomorrow."
+      "title": "Finish the day",
+      "words": "Close it off: tick what got done and move the rest to tomorrow."
     },
     {
       "id": "find-tasks",
@@ -553,8 +553,8 @@
     {
       "id": "graph-page",
       "group": "find",
-      "title": "Graph",
-      "words": "How your notes link, drawn as one map."
+      "title": "Map",
+      "words": "Every note and how they link, drawn as one map."
     },
     {
       "id": "ask-help",
@@ -595,8 +595,8 @@
     {
       "id": "outline",
       "group": "find",
-      "title": "Outlines",
-      "words": "Long notes with their headings as a map."
+      "title": "Headings",
+      "words": "A long note’s headings, down its edge, to jump between."
     },
     {
       "id": "quick",
@@ -679,8 +679,8 @@
     {
       "id": "notebook-binder",
       "group": "write",
-      "title": "Binder",
-      "words": "Split-pane folders with coloured section tabs, pages and nested subpages over your plain Markdown folders."
+      "title": "Write as a book",
+      "words": "A folder of notes as a book: chapters and pages in the order you put them."
     },
     {
       "id": "sticky-notes",
@@ -693,12 +693,6 @@
       "group": "projects",
       "title": "Rules and automations",
       "words": "When-then automations across tasks, new notes, property changes, meetings, filed emails and scans, with one-click Undo."
-    },
-    {
-      "id": "stacked-tabs",
-      "group": "write",
-      "title": "Stacked tabs and linked scrolling",
-      "words": "Slide multiple notes side by side as stacked sheets and link scroll positions across split panes."
     },
     {
       "id": "reading-list",
@@ -769,7 +763,7 @@
     {
       "id": "bin-page",
       "group": "private",
-      "title": "Bin",
+      "title": "Recently deleted",
       "words": "Thirty days to change your mind."
     },
     {

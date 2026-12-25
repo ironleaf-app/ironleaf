@@ -75,11 +75,6 @@ test('formulas, summaries and relations work under every carried layout', () => 
 
 test('timelines span days, and charts count, add up and average over notes', () => {
   const rows = [row('A', { due: '2026-10-20', done: '2026-10-22' }), row('B', { due: '2026-10-21' }), row('C', {})];
-  const time = V.placeOnTimeline(rows, 'due', 'done');
-  assert.deepEqual(time.spans.map((s) => [s.row.title, s.start, s.end]), [['A', '2026-10-20', '2026-10-22'], ['B', '2026-10-21', '2026-10-21']]);
-  assert.deepEqual(time.undated.map((r) => r.title), ['C']);
-  assert.deepEqual(V.timelineSpan(row('X', { due: '2026-10-22', done: '2026-10-20' }), 'due', 'done'), { start: '2026-10-22', end: '2026-10-22' }, 'a backwards range shows as its start day');
-  assert.equal(V.timelineSpan(row('Y', {}), 'due', 'done'), null);
 
   const sales = [row('A', { status: 'Done', cost: 10, budget: 12 }), row('B', { status: 'Done', cost: 4, budget: 4 }), row('C', { status: 'Planned', cost: 6 })];
   const counted = V.chartData(sales, { type: 'bar', by: 'status', measure: 'count' });

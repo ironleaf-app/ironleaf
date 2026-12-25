@@ -67,22 +67,6 @@ export const DASH_DATE_PRESETS: { id: DashDatePreset; label: string }[] = [
   { id: 'custom', label: 'Custom range' },
 ];
 
-export const DASH_MEASURE_WORDS: Record<DashMeasureOp, string> = {
-  count: 'Count',
-  sum: 'Sum',
-  average: 'Average',
-  min: 'Smallest',
-  max: 'Largest',
-};
-
-export const DASH_CHART_WORDS: Record<DashChartType, string> = {
-  bar: 'Bar',
-  line: 'Line',
-  area: 'Area',
-  donut: 'Donut',
-  stacked: 'Stacked bar',
-};
-
 export interface DashFilterBarState {
   datePreset: DashDatePreset;
   dateFrom?: string;
@@ -382,10 +366,9 @@ export function convertLegacyToWidgets(board: CanvasBoard): DashboardV2 {
     }
   }
 
+  // About one project: the whole page is, and says so. What came from anywhere else keeps its own notes.
+  const project = seenProjects.size === 1 ? [...seenProjects][0] : undefined;
   if (seenProjects.size > 0) {
-    const projectFilters: ViewFilter[] = seenProjects.size === 1
-      ? [{ prop: 'project', op: 'is', value: [...seenProjects][0] }]
-      : [];
     widgets.push(
       createDefaultWidget('number', {
         id: newWidgetId('leg'),
@@ -394,18 +377,18 @@ export function convertLegacyToWidgets(board: CanvasBoard): DashboardV2 {
         y,
         w: 4,
         h: 2,
-        data: { source: 'tasks', taskStatus: 'open', filters: projectFilters, measure: 'count' },
+        data: { source: 'tasks', taskStatus: 'open', measure: 'count' },
         showDelta: true,
       }),
       createDefaultWidget('number', {
         id: newWidgetId('leg'),
-        title: 'Overdue tasks',
+        title: 'Late tasks',
         x: 4,
         y,
         w: 4,
         h: 2,
         lowerIsBetter: true,
-        data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', filters: projectFilters, measure: 'count' },
+        data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' },
         showDelta: true,
       }),
       createDefaultWidget('progress', {
@@ -415,7 +398,7 @@ export function convertLegacyToWidgets(board: CanvasBoard): DashboardV2 {
         y,
         w: 4,
         h: 2,
-        data: { source: 'tasks', taskStatus: 'all', groupBy: 'project', filters: projectFilters },
+        data: { source: 'tasks', taskStatus: 'all', groupBy: 'project' },
       }),
     );
     y += 2;
@@ -427,7 +410,7 @@ export function convertLegacyToWidgets(board: CanvasBoard): DashboardV2 {
         y,
         w: 6,
         h: 4,
-        data: { source: 'tasks', taskStatus: 'open', filters: projectFilters, limit: 20 },
+        data: { source: 'tasks', taskStatus: 'open', limit: 20 },
       }),
       createDefaultWidget('upcoming', {
         id: newWidgetId('leg'),
@@ -445,6 +428,7 @@ export function convertLegacyToWidgets(board: CanvasBoard): DashboardV2 {
   // Extract other sources (folders, tags, files, budgets, packs, text cards)
   let col = 0;
   const placeHalf = (widget: DashboardWidget) => {
+    if (project) widget.ignoreFilters = true;
     widget.x = col;
     widget.y = y;
     widget.w = 6;
@@ -518,6 +502,6 @@ export function convertLegacyToWidgets(board: CanvasBoard): DashboardV2 {
   return {
     version: 1,
     widgets,
-    filters: { ...EMPTY_DASH_FILTERS },
+    filters: { ...EMPTY_DASH_FILTERS, ...(project ? { project } : {}) },
   };
 }

@@ -24,19 +24,3 @@ test('a week reads in words, within a month or across two', () => {
   assert.equal(F.forecastWeekRange({ start: '2026-11-03', end: '2026-11-09' }), '3 to 9 Nov');
   assert.equal(F.forecastWeekRange({ start: '2026-10-28', end: '2026-11-03' }), '28 Oct to 3 Nov');
 });
-
-test('the line carries out, in, and the tightest week', () => {
-  const fc = { events: [{ name: 'Power', amount: 120, date: '2026-11-05' }], totalOut: 1240, totalIn: 500, tightest: { start: '2026-11-03', end: '2026-11-09', out: 800, in: 0, net: -800, balance: 210 } };
-  const line = F.forecastHeadline(fc, 'AUD');
-  assert.ok(line.includes('going out in the next 90 days'), line);
-  assert.ok(line.includes('expected in'), line);
-  assert.ok(line.includes('tightest week 3 to 9 Nov, ending at'), line);
-  const bare = F.forecastHeadline({ events: [{ name: 'Power', amount: 120, date: '2026-11-05' }], totalOut: 120, totalIn: 0, tightest: null }, 'AUD');
-  assert.ok(bare.includes('going out'), bare);
-  assert.ok(!bare.includes('expected in'), bare);
-  assert.ok(!bare.includes('tightest'), bare);
-});
-
-test('nothing to look ahead at is nothing, not a broken line', () => {
-  assert.equal(F.forecastHeadline({ events: [], totalOut: 0, totalIn: 0, tightest: null }, 'AUD'), null);
-});

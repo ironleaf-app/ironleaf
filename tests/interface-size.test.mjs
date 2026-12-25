@@ -76,17 +76,13 @@ test('keys changed in Settings › Keys are the page’s: the main side takes on
   assert.equal(S.mainTakesZoomKey(-1, { other: 'Mod+-' }), false);
 });
 
-test('preferences keep a real size and density', () => {
+test('preferences keep a real size', () => {
   const base = S.DEFAULT_PREFS;
   assert.equal(base.zoom, 1);
-  assert.equal(base.density, 'comfortable');
   assert.equal(S.mergePrefs(base, { zoom: 1.18 }).zoom, 1.25);
   assert.equal(S.mergePrefs(base, { zoom: 9 }).zoom, 1.5);
   assert.equal(S.mergePrefs(base, { zoom: 'x' }).zoom, 1);
-  assert.equal(S.mergePrefs(base, { density: 'compact' }).density, 'compact');
-  assert.equal(S.mergePrefs(base, { density: 'tiny' }).density, 'comfortable');
-  // A settings file from before 5.0.0: its slider's 1.05 becomes 100%, and density is Comfortable.
+  // A settings file from before 5.0.0: its slider's 1.05 becomes 100%.
   const old = S.loadPrefs({ zoom: 1.05, theme: 'dark' });
   assert.equal(old.zoom, 1);
-  assert.equal(old.density, 'comfortable');
 });

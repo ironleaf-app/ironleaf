@@ -179,31 +179,6 @@ export function parseSyncedAudioMarks(markdown: string): SyncedAudioDoc {
   return { audioRef, marks };
 }
 
-/**
- * Index in `marks` of the active mark at `seconds`, or -1 when `marks` is empty
- * or playback is before the first mark.
- */
-export function activeMarkIndexAtTime(marks: readonly SyncedAudioMark[], seconds: number): number {
-  if (!marks.length || !Number.isFinite(seconds) || seconds < marks[0].seconds) return -1;
-  let lo = 0;
-  let hi = marks.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (marks[mid].seconds <= seconds) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo;
-}
-
-/**
- * Returns the 0-based Markdown line index currently being spoken at `seconds`,
- * or -1 when no timestamp mark applies yet.
- */
-export function activeLineAtTime(marks: readonly SyncedAudioMark[], seconds: number): number {
-  const idx = activeMarkIndexAtTime(marks, seconds);
-  return idx >= 0 ? marks[idx].line : -1;
-}
-
 /** Extracts the first `[mm:ss]` or `[h:mm:ss]` timestamp from a clicked line of text, if present. */
 export function timestampFromText(text: string): number | null {
   const m = TIMESTAMP_TOKEN_RE.exec(String(text ?? ''));

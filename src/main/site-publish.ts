@@ -74,8 +74,9 @@ export interface SitePublishDeps {
   resolve(target: string, from: string): string | null;
   readFile(rel: string): Uint8Array | null;
   sensitivity(): SensitivityStore;
-  accent(): string;
   showProperties(): boolean;
+  /** The type a site is set in (none found: it falls back to the reader's own serif). */
+  fonts?(): Promise<{ file: string; data: Uint8Array }[]>;
   pickFolder(): Promise<string | null>;
   /** A file to the bin (recoverable), never deleted for good. */
   trash(abs: string): Promise<void>;
@@ -158,7 +159,7 @@ export function registerSitePublish(d: SitePublishDeps): { list(): Promise<SiteD
       const meta = byPath.get(p.path.toLowerCase());
       pages.push({ path: p.path, title: p.title, props: meta?.props ?? {}, text: await d.readText(p.path), mtime: meta?.mtime });
     }
-    return buildSite({ site: { name: site.name, description: site.description, accent: site.accent || d.accent() }, pages, vault: { resolve: d.resolve, read: d.readFile }, showProperties: d.showProperties() });
+    return buildSite({ site: { name: site.name, description: site.description, accent: site.accent }, pages, vault: { resolve: d.resolve, read: d.readFile }, showProperties: d.showProperties(), fonts: (await d.fonts?.()) ?? [] });
   }
 
   function folderOf(site: SiteDef): string {
@@ -194,7 +195,7 @@ export function registerSitePublish(d: SitePublishDeps): { list(): Promise<SiteD
       try {
         await d.trash(abs);
       } catch (err) {
-        d.log?.(`Publish: ${p} couldn’t be moved to the bin: ${err instanceof Error ? err.message : String(err)}`);
+        d.log?.(`Publish: ${p} couldn’t be moved to Recently deleted: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     await fsp.writeFile(path.join(folder, MANIFEST_FILE), JSON.stringify({ at: now().toISOString(), files: manifestOf(files) }, null, 1), 'utf8');
@@ -209,7 +210,7 @@ export function registerSitePublish(d: SitePublishDeps): { list(): Promise<SiteD
         await d.trash(path.join(folder, ...p.split('/')));
         n++;
       } catch (err) {
-        d.log?.(`Unpublish: ${p} couldn’t be moved to the bin: ${err instanceof Error ? err.message : String(err)}`);
+        d.log?.(`Unpublish: ${p} couldn’t be moved to Recently deleted: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     await fsp.rm(path.join(folder, MANIFEST_FILE), { force: true }).catch(() => {});
@@ -337,7 +338,7 @@ export function registerSitePublish(d: SitePublishDeps): { list(): Promise<SiteD
     // The folder alone: unpublished in one step, its files to the bin.
     const n = site.folder ? await removeFolder(site.folder) : 0;
     site.publishedAt = '';
-    site.lastWords = n ? `Unpublished: ${plural(n, 'file')} moved to the bin.` : 'Unpublished.';
+    site.lastWords = n ? `Unpublished: ${plural(n, 'file')} moved to Recently deleted.` : 'Unpublished.';
     await keep(sites.map((s) => (s.id === site.id ? site : s)));
     return { words: site.lastWords };
   });

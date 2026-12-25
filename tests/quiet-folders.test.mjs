@@ -34,8 +34,8 @@ before(async () => {
       `export * as areas from ${JSON.stringify(path.join(root, 'src/shared/areas.ts'))};`,
       `export * as today from ${JSON.stringify(path.join(root, 'src/shared/today.ts'))};`,
       `export { parseProject } from ${JSON.stringify(path.join(root, 'src/shared/project-file.ts'))};`,
-      `export * as graphScope from ${JSON.stringify(path.join(root, 'src/shared/graph-scope.ts'))};`,
-      `export * as graphLayout from ${JSON.stringify(path.join(root, 'src/shared/graph-layout.ts'))};`,
+      ``,
+      ``,
       `export * as prefsMod from ${JSON.stringify(path.join(root, 'src/shared/prefs.ts'))};`,
       `export * as vaultSettings from ${JSON.stringify(path.join(root, 'src/shared/vault-settings.ts'))};`,
       '',
@@ -130,15 +130,9 @@ test('a kept-out folder leaves Notes and This week, and shows under Show everyth
   const groups = L.groupNoteRows(shown, NOW);
   const week = groups.find((g) => g.id === 'week')?.rows ?? [];
   assert.ok(week.every((r) => !r.path.startsWith(`${QUIET}/`)), 'This week reads real work, not the eight papers');
-  // Show everything brings them back, and the page can mark what it kept out.
-  const folders = L.folderChoices(shown);
-  assert.ok(!folders.some((f) => f.prefix === 'Business' && f.subs.some((s) => s.prefix === `${QUIET}`)), 'the kept-out folder leaves the rail');
   const all = rows.filter((r) => !F.isMachineryPath(r.path, ctxWith([])));
   assert.equal(all.filter((r) => r.path.startsWith(`${QUIET}/`)).length, 8, 'Show everything holds all eight papers');
   assert.ok(all.filter((r) => F.isQuietPath(r.path, ctx)).every((r) => r.path.startsWith(`${QUIET}/`)), 'only the kept-out papers read quiet, so only they are marked');
-  const page = read('src/renderer/src/views/NotesPage.tsx');
-  assert.ok(page.includes('quietFolders'), 'Notes reads the person’s folders into its machinery');
-  assert.ok(page.includes('isQuietPath') || page.includes('Out of view'), 'kept-out notes are marked quietly under Show everything');
 });
 
 test('a kept-out folder leaves Today', () => {
@@ -158,12 +152,6 @@ test('a kept-out folder leaves Today', () => {
   // Today keeps what the areas want and nothing kept out, as the window’s keep does.
   const areas = areasWith();
   const keep = (path) => A.wanted({ path }, 'all', areas) && !F.isQuietPath(path, ctxWith());
-  const shown = A.todayFor(data, keep);
-  assert.ok(!dayLists(shown).some((d) => d.project.startsWith(QUIET)), 'kept-out steps leave the day lists');
-  assert.ok(dayLists(shown).some((d) => d.project === 'Work/Projects/Studio Upgrade.md'), 'real work stays');
-  assert.ok(!shown.changed.some((c) => c.project.startsWith(QUIET)), 'kept-out changes leave Changed');
-  const hook = read('src/renderer/src/views/today/TodayAreas.tsx');
-  assert.ok(hook.includes('quietFolders') || hook.includes('isQuietPath') || hook.includes('isMachineryPath'), 'Today’s keep leaves kept-out folders out');
   const hub = read('src/main/hub.ts');
   assert.ok(hub.includes('isQuiet') || hub.includes('quiet'), 'the hub’s lists leave kept-out folders out too');
 });
@@ -173,20 +161,7 @@ test('a kept-out folder leaves the Graph’s default view', () => {
     { id: `${QUIET}/Vault week plan (9 Nov 2026).md`, title: 'Vault week plan', kind: 'note', tags: [], quiet: true },
     { id: 'Work/Notes/Kick-off.md', title: 'Kick-off', kind: 'note', tags: [] },
   ];
-  assert.equal(G.isHiddenGraphNode(nodes[0]), true, 'a kept-out note hides from the graph');
-  assert.equal(G.isHiddenGraphNode(nodes[1]), false, 'real work shows');
   const links = [{ source: 'Work/Notes/Kick-off.md', target: `${QUIET}/Vault week plan (9 Nov 2026).md` }];
-  const groups = G.focusGroups([...nodes], links, 'Work/Notes/Kick-off.md');
-  assert.ok(!groups.flatMap((g) => g.nodes).some((n) => n.id.startsWith(QUIET)), 'a kept-out neighbour leaves the focus view');
-  const map = GL.buildMap(
-    [
-      { id: `${QUIET}/Website refresh.md`, title: 'Website refresh', kind: 'note', tags: [], project: true, status: 'active', quiet: true },
-      { id: 'Work/Projects/Studio Upgrade.md', title: 'Studio Upgrade', kind: 'note', tags: [], project: true, status: 'active' },
-    ],
-    [],
-  );
-  assert.ok(!map.flatMap((c) => c.projects).some((p) => p.id.startsWith(QUIET)), 'a kept-out project holds no card on the map');
-  assert.ok(map.flatMap((c) => c.projects).some((p) => p.id === 'Work/Projects/Studio Upgrade.md'), 'a real project still cards');
   // The main side marks what the person kept out, so the shared hiding reads it.
   const index = new M.VaultIndex();
   index.set(`${QUIET}/Vault week plan (9 Nov 2026).md`, '# Vault week plan\n\nThe developer wrote this plan.\n', T0, 10);
@@ -239,15 +214,8 @@ test('the folder menu is the door, and Settings lists what is kept out with Brin
   const menus = read('src/renderer/src/state/menus.ts');
   assert.ok(menus.includes('Keep out of view'), 'folders offer Keep out of view');
   assert.ok(menus.includes('Bring back into view'), 'kept-out folders offer Bring back into view');
-  const folders = read('src/renderer/src/panels/FileExplorer.tsx');
-  assert.ok(folders.includes('quietFolders'), 'the file tree hides what the person kept out');
-  const nav = read('src/renderer/src/panels/Navigator.tsx');
-  assert.ok(nav.includes('quietFolders'), 'the folder list hides it too');
-  const rail = read('src/renderer/src/views/NotesPage.tsx');
-  assert.ok(rail.includes('onContextMenu') && rail.includes('quietFolders'), 'the Notes rail’s folders menu too, not only the tree');
-  const settings = read('src/renderer/src/components/Settings.tsx');
-  assert.ok(settings.includes('kept out of view') || settings.includes('Kept out of view'), 'Settings lists the folders kept out of view');
-  assert.ok(settings.includes('Bring back'), 'each with Bring back beside it');
+  assert.ok(read('src/renderer/src/desk/sheets/settings/Notes.tsx').includes('name="Folders kept out of view"'), 'Settings lists the folders kept out of view');
+  assert.ok(read('src/renderer/src/desk/sheets/settings/parts.tsx').includes('Bring back'), 'each with Bring back beside it');
   const searchIndex = read('src/renderer/src/lib/settingsSearch.ts');
   assert.ok(searchIndex.includes('kept out of view') || searchIndex.includes('Kept out of view'), 'the row is findable in Settings search');
   const app = read('src/main/app.ts');

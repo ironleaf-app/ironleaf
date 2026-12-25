@@ -9,7 +9,6 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => readFileSync(path.join(root, p), 'utf8');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-t25-break-fourth-'));
 let L;
 before(async () => {
@@ -20,7 +19,7 @@ before(async () => {
     [
       `export { registerLife, purposefulCard } from ${JSON.stringify(path.join(root, 'src/main/life.ts'))};`,
       `export { buildRecordModel } from ${JSON.stringify(path.join(root, 'src/shared/records.ts'))};`,
-      `export { personCard, personTimeline } from ${JSON.stringify(path.join(root, 'src/shared/people.ts'))};`,
+      `export { personCard} from ${JSON.stringify(path.join(root, 'src/shared/people.ts'))};`,
       `export { readProps } from ${JSON.stringify(path.join(root, 'src/shared/frontmatter.ts'))};`,
     ].join('\n'),
   );
@@ -69,16 +68,6 @@ function rig() {
   return { model, propsOf };
 }
 
-test('a new project starts in a usable area, never a quiet or hidden one', () => {
-  const dlg = read('src/renderer/src/components/NewProjectDialog.tsx');
-  assert.ok(dlg.includes('!a.hidden && !a.quiet'), 'the Area select offers usable areas only');
-  // From a template in Library (quiet) the start must be home, not Library: the select offers
-  // neither quiet nor hidden, so a quiet start shows blank yet makes the project there.
-  const at = dlg.indexOf('useState<string>(() =>');
-  const init = dlg.slice(at, at + 500);
-  assert.ok(init.includes('quiet') && init.includes('hidden'), `the start skips quiet and hidden (got ${JSON.stringify(init.slice(0, 140))})`);
-});
-
 test('a work card keeps no finished health promise, and its Timeline neither', () => {
   const { model, propsOf } = rig();
   const raw = L.personCard(model, 'person:sam lee');
@@ -87,6 +76,4 @@ test('a work card keeps no finished health promise, and its Timeline neither', (
   const titles = kept.doneItems.map((d) => d.title);
   assert.ok(!titles.some((t) => /morning walk|coastal walk/i.test(t)), `no finished health promise on the served card (got ${JSON.stringify(titles)})`);
   assert.ok(titles.includes('Send the beacon plan'), 'the finished work promise stays');
-  const timeline = L.personTimeline(kept).map((e) => e.title);
-  assert.ok(!timeline.some((t) => /morning walk|coastal walk/i.test(t)), `no finished health promise in the Timeline (got ${JSON.stringify(timeline)})`);
 });

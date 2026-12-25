@@ -1,4 +1,4 @@
-// Plugins in the window (src/main/plugins.ts): Settings › Plugins lists them, the palette runs their commands, Home
+// Plugins in the window (src/main/plugins.ts): Settings › Packs lists them, the palette runs their commands, Home
 // draws their cards, and their toasts (a write's with Undo) show in the corner. Read from the main side and read again
 // whenever it says something changed.
 
@@ -21,7 +21,7 @@ export async function refreshPlugins(): Promise<void> {
   }
 }
 
-/** Settings › Plugins opened (8.9 round 3): the example present the first time in any vault. */
+/** Settings › Packs opened (8.9 round 3): the example present the first time in any vault. */
 export async function ensurePlugins(): Promise<void> {
   try {
     plugins = await window.nv.plugins.ensure();
@@ -55,7 +55,7 @@ function start(): void {
   void refreshPlugins();
 }
 
-/** The plugins as last read (Settings › Plugins). */
+/** The plugins as last read (Settings › Packs). */
 export function usePlugins(): PluginView[] | null {
   start();
   return useSyncExternalStore(

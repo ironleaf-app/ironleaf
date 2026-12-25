@@ -32,8 +32,6 @@ export const sectionKey = (h: string) =>
 type Rect = { x: number; y: number; width: number; height: number };
 const overlaps = (a: Rect, b: Rect, margin = 0) => a.x < b.x + b.width + margin && a.x + a.width + margin > b.x && a.y < b.y + b.height + margin && a.y + a.height + margin > b.y;
 const partOf = (n: CanvasNode) => (n.neuralvault as { part?: string } | undefined)?.part;
-/** Whether a card is one the doc's canvas keeps in step (the doc's own card or a section's). */
-export const isDocCard = (n: CanvasNode) => partOf(n) === 'doc' || partOf(n) === 'section';
 const headingOf = (n: CanvasNode) => String((n.neuralvault as { heading?: string } | undefined)?.heading ?? String(n.subpath ?? '').replace(/^#/, ''));
 const sigOf = (body: string) => boundId('sig', body.replace(/\s+/g, ' ').trim().slice(0, 600));
 const isAuto = (e: CanvasEdge) => (e.neuralvault as { auto?: string } | undefined)?.auto === 'section';

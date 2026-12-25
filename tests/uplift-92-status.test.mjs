@@ -71,17 +71,16 @@ test('Australian day-first dates, never the US reading (F25)', () => {
 
 test('the effective health every card weighs (F17)', () => {
   assert.equal(L.effectiveHealth({ health: 'on track', lateMine: 2 }), 'At risk');
-  assert.equal(L.effectiveHealth({ health: 'on track', lateMine: 0, due: '2020-01-01', status: 'active' }), 'Overdue');
+  assert.equal(L.effectiveHealth({ health: 'on track', lateMine: 0, due: '2020-01-01', status: 'active' }), 'Late');
   assert.equal(L.effectiveHealth({ health: 'at risk', lateMine: 0 }), 'at risk');
-  assert.deepEqual(L.healthPill({ health: 'on track', lateMine: 1 }), { words: 'At risk', tint: 'slate', attention: false });
-  assert.deepEqual(L.healthPill({ health: undefined, lateMine: 0 }), { words: 'Active', tint: 'slate', attention: false });
 });
 
 test('record tones read whole words (F160)', () => {
   assert.equal(R.toneOf('Translate the brief'), 'none', '"late" in "translate" is not late');
   assert.equal(R.toneOf('Highlight for review'), 'none', '"high" in "highlight" is not high');
   assert.equal(R.toneOf('Late'), 'bad');
-  assert.equal(R.toneOf('Overdue'), 'bad');
+  assert.equal(R.toneOf('Late'), 'bad');
+  assert.equal(R.toneOf('Overdue'), 'bad', 'and as notes say it themselves');
   assert.equal(R.toneOf('At risk'), 'warn');
   assert.equal(R.toneOf('Risky business'), 'warn');
   assert.equal(R.toneOf('Done'), 'ok');
@@ -95,27 +94,13 @@ test('record tones read whole words (F160)', () => {
 });
 
 test('every tone surface reads through the shared readers', () => {
-  const nav = read('src/renderer/src/panels/Navigator.tsx');
-  assert.ok(nav.includes('statusReading(r.hint).state'), 'Navigator hints read the one reading (F30)');
-  assert.doesNotMatch(nav, /done\|complete\|finished\/i\.test\(r\.hint\)/);
   const peek = read('src/renderer/src/components/ConnectedRows.tsx');
   assert.ok(peek.includes('levelTone(r.level)'), 'Peek levels read levelTone (F58)');
   assert.ok(peek.includes('statusReading(r.status).state'), 'Peek milestones open from the record (F136)');
   assert.doesNotMatch(peek, /passed\|held\/i/);
   assert.doesNotMatch(peek, /risk\|behind\|today\|high/);
-  const home = read('src/renderer/src/views/ProjectsHome.tsx');
-  assert.ok(home.includes('\\bidea\\b') && home.includes('\\bplan(?:ning)?\\b'), 'board columns match whole words (F109)');
-  assert.doesNotMatch(home, /if \(\/idea\/\.test/);
   const capture = read('src/renderer/src/capture/CaptureBox.tsx');
   assert.ok(capture.includes('isFinished(a.status)'), 'the project picker sorts by the finished rule (F149)');
   assert.doesNotMatch(capture, /\/done\/i\.test\(a\.status/);
-  const tiles = read('src/renderer/src/views/modules/work/ProjectWorkTiles.tsx');
-  assert.ok(tiles.includes('statusReading(w).tone'), 'tiles fall back to the one reading (F42)');
-  const weekly = read('src/renderer/src/views/modules/work/WeeklyPage.tsx');
-  assert.ok(weekly.includes("healthTone } from '../../../lib/projectLook'"), 'Weekly reads the shared healthTone (F42)');
-  assert.doesNotMatch(weekly, /\/on track\/i\.test\(h\)/);
-  assert.ok(read('src/renderer/src/views/AreaPage.tsx').includes('healthPill(c).words'), 'area cards weigh the effective health (F17)');
-  assert.ok(read('src/renderer/src/views/modules/life/GoalsPage.tsx').includes("s === 'Achieved' || s === 'On track'"), 'goal tones match exactly (F161)');
-  assert.ok(read('src/renderer/src/views/modules/w3b/Goals87.tsx').includes("s === 'Achieved' || s === 'On track'"), 'goal tones match exactly (F161)');
   assert.ok(read('src/renderer/src/views/workspace/recordParts.tsx').includes("export { isDoneRecord, toneOf } from '../../lib/recordTone'"), 'record tones live in the pure module (F160)');
 });

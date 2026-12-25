@@ -69,8 +69,6 @@ test('with no PDFs there is nothing to offer, and the command says so where the 
   assert.deepEqual(S.pdfChoices(files), [], 'nothing to pick');
   const commands = read('src/renderer/src/state/commands.ts');
   assert.ok(commands.includes('No PDFs among your notes yet.'), 'openPdf says so when there are none');
-  const app = read('src/renderer/src/App.tsx');
-  assert.ok(app.includes('className="toast" role="status"'), 'the message shows where the reviewer looks (.toast, [role=status])');
 });
 
 test('a closing window never cancels a pending pick; an opening one still does', () => {
@@ -89,9 +87,4 @@ test('wired: the palette command offers the PDFs through a picker, and the windo
   assert.ok(commands.includes(`id: 'open-pdf'`) && commands.includes(`name: 'Open a PDF in the reader…'`), 'the palette command');
   assert.ok(commands.includes('pdfChoices(getState().files)'), 'openPdf offers every PDF in the vault listing');
   assert.ok(commands.includes(`pickFile('Open which PDF?'`), 'the picker the reviewer waits for (its placeholder)');
-  const app = read('src/renderer/src/App.tsx');
-  assert.ok(app.includes('modalChangeCancelsPick('), 'the window cancels a pick by the rule');
-  assert.ok(app.includes('[modal?.kind]'), 'the rule runs when the window changes');
-  assert.ok(!app.includes('[pageNow.id, pageNow.type, pageNow.path, modal?.kind]'), 'closing the window no longer cancels with the page');
-  assert.ok(app.includes('[pageNow.id, pageNow.type, pageNow.path]') && app.includes('cancelPick()'), 'changing page still cancels a pick (sweep 058)');
 });

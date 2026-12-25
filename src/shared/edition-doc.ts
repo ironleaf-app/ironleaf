@@ -419,6 +419,8 @@ function ready(){
   var imgs=Array.prototype.slice.call(document.images).map(function(im){return im.complete?null:new Promise(function(r){im.onload=im.onerror=function(){r();};setTimeout(r,8000);});});
   return Promise.all([document.fonts?document.fonts.ready:null].concat(imgs));
 }
+/* A frame's script can run before the frame is drawn, when everything measures nothing: wait until something does. */
+function sized(){return new Promise(function(r){(function look(){if(flow.offsetWidth)r();else setTimeout(look,100);})();});}
 function over(c){return c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1;}
 function fitTitle(t){var size=parseFloat(getComputedStyle(t).fontSize);var guard=0;while(t.scrollWidth>t.clientWidth+1&&size>18&&guard++<200){size-=1;t.style.fontSize=size+'px';}}
 var pageNo=0,report={pages:0,sections:[],items:{},cut:[]};
@@ -444,7 +446,7 @@ function lastFill(cols,n){
   if(last.classList.contains('span'))return Math.min(1,(r.bottom-b.top)/b.height);
   return Math.min(1,(ci+Math.min(1,(r.bottom-b.top)/b.height))/n);
 }
-ready().then(function(){
+sized().then(ready).then(function(){
   var secs=Array.prototype.slice.call(flow.querySelectorAll('section.sec'));
   secs.forEach(function(sec,si){
     var front=si===0;var budget=parseFloat(sec.dataset.pages)||1;var first=pageNo+1;

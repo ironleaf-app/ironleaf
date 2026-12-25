@@ -4,8 +4,6 @@
 // one people's notes already use (and what the Logseq and Roam importers write for their own block ids), read from the
 // files alone. Pure: the editor, the reading view, the indexer and the former host app's importers share it.
 
-/** An id: letters, digits and dashes (Logseq's and Roam's own ids fit). */
-export const BLOCK_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 /** " ^id" at the end of a line. */
 const TRAILING = /(?:^|[ \t])\^([A-Za-z0-9][A-Za-z0-9-]{0,63})[ \t]*$/;
 /** "^id" alone on a line. */
@@ -99,9 +97,6 @@ export function matchesHeading(title: string, fragment: string): boolean {
   return name === want || name.replace(/[^\p{L}\p{N}_\s-]/gu, '').replace(/\s+/g, '-') === want;
 }
 
-/** The block ids a note carries. */
-export const blockIds = (text: string): string[] => blockPlaces(text).map((b) => b.id);
-
 /** The block an id names (its own lines, without the id), or null when the note has no such block. Case is ignored. */
 export function blockOf(text: string, id: string): { text: string; line: number } | null {
   const want = id.replace(/^\^/, '').toLowerCase();
@@ -112,11 +107,3 @@ export function blockOf(text: string, id: string): { text: string; line: number 
   return { text: lines.join('\n'), line: place.from };
 }
 
-/** A fresh id for a block (6 letters and digits), not one the note already has. */
-export function newBlockId(text: string, random: () => number = Math.random): string {
-  const have = new Set(blockIds(text).map((x) => x.toLowerCase()));
-  for (;;) {
-    const id = Array.from({ length: 6 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(random() * 36)]).join('');
-    if (!have.has(id) && /[a-z]/.test(id)) return id;
-  }
-}

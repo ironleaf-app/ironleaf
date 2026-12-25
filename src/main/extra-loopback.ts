@@ -278,4 +278,3 @@ export function createExtraLoopback(d: ExtraLoopbackDeps) {
   return { status, start, stop, dispose };
 }
 
-export type ExtraLoopback = ReturnType<typeof createExtraLoopback>;

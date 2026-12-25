@@ -7,7 +7,7 @@ import { INBOX_FOLDER } from '../../../shared/inbox';
 import { noteKindOf } from '../../../shared/notes-list';
 import { DOC_STATUSES, readDocFacts, STATUS_WORDS, type DocStatus } from '../../../shared/doc-versions';
 import { isoDay } from '../../../shared/days';
-import { setNoteProp } from '../../../shared/views';
+import { isViewPath, setNoteProp } from '../../../shared/views';
 import { typeOfNote } from '../../../shared/note-types';
 import { isPrivatePath } from '../../../shared/private';
 import { isProjectProps } from '../../../shared/project-file';
@@ -18,7 +18,6 @@ import { isBookmarked, toggleBookmark } from './bookmarks';
 import { docs } from './docs';
 import { exportPdf } from './commands';
 import { editorFor, setWorkspace } from './layout';
-import { rightShown } from './fit';
 import { openModal } from './modals';
 import { getNoteTypes } from './noteTypes';
 import { getState, prefs, savePrefs, showError, toast } from './store';
@@ -28,17 +27,9 @@ import { newNoteFromTemplate, saveAsTemplate } from './templates';
 
 import { levelMenuEntry } from '../components/LevelPicker';
 
-/** "Open in…" choices for a file. */
+/** The way to lay a file beside what is on the desk. */
 export function openItems(path: string): MenuItem[] {
-  return [
-    { label: 'Open in a new tab', icon: 'newTab', run: () => A.openPath(path, { where: 'tab' }) },
-    { label: 'Open to the right', icon: 'splitRight', run: () => A.openPath(path, { where: 'right' }) },
-    { label: 'Open below', icon: 'splitDown', run: () => A.openPath(path, { where: 'down' }) },
-  ];
-}
-
-export function sendItems(_path: string): MenuItem[] {
-  return [];
+  return [{ label: 'Open beside', icon: 'splitRight', run: () => A.openPath(path, { where: 'beside' }) }];
 }
 
 /** Whether a folder is the Inbox itself, however written (8 Nov 2026, item 1: it stays in view). */
@@ -68,6 +59,15 @@ export function toggleQuietFolder(folder: string): void {
   );
 }
 
+/** A dashboard about a folder, a project or a saved view, laid out and opened. */
+const dashboardAbout = (from: string): MenuItem => ({
+  label: 'New dashboard about it', icon: 'grid',
+  run: () => void import('../desk/sheets/dashboard/make').then(({ about, start }) => {
+    const { name, board } = about(from);
+    return start(name, board);
+  }),
+});
+
 /** Everything that can be done with a file (or folder) from the file list. */
 export function fileMenu(path: string, options: { isFolder?: boolean; onRename?(): void; onNewNote?(): void; onNewFolder?(): void; onNewCanvas?(): void } = {}): MenuItem[] {
   const canEdit = getState().canEdit;
@@ -80,9 +80,9 @@ export function fileMenu(path: string, options: { isFolder?: boolean; onRename?(
       { label: 'New note from a template…', icon: 'template', disabled: !canEdit, run: () => void newNoteFromTemplate({ folder: path }) },
       { label: 'New folder', icon: 'folderPlus', disabled: !canEdit, run: options.onNewFolder },
       { label: 'New canvas', icon: 'canvas', disabled: !canEdit, run: options.onNewCanvas },
-      ...(canEdit && !isPrivatePath(path) ? [{label:'Build a dashboard from this folder',icon:'grid',run:()=>openModal({kind:'dashboard',initialFile:'folder:'+path})} as MenuItem] : []),
+      ...(canEdit && !isPrivatePath(path) ? [dashboardAbout(`folder:${path}`)] : []),
       { label: 'New view of this folder', icon: 'views', disabled: !canEdit, run: () => void import('./savedViews').then((v) => v.newView({ source: { kind: 'folder', value: path } })) },
-      // Its notes and PDFs as a notebook: ask them, with cited answers, and make study material (views/NotebookView.tsx).
+      // Its notes and PDFs as a notebook: ask them, with cited answers, and make study material (desk/sheets/Notebook.tsx).
       { label: 'Open as a notebook', icon: 'book', run: () => void import('./notebook').then((n) => n.openNotebook(path)) },
       { separator: true },
       { label: 'Rename', icon: 'edit', disabled: !canEdit, run: options.onRename ?? (() => void A.askRename(path)) },
@@ -96,7 +96,7 @@ export function fileMenu(path: string, options: { isFolder?: boolean; onRename?(
       { separator: true },
       { label: 'Search in this folder', icon: 'search', run: () => void import('./modals').then((m) => m.requestSearch(`path:"${path}/" `)) },
       { label: 'Copy its path', icon: 'copy', run: () => void A.copyPath(path) },
-      { label: 'Show in File Explorer', icon: 'reveal', run: () => void A.revealInSystem(path) },
+      { label: A.REVEAL, icon: 'reveal', run: () => void A.revealInSystem(path) },
       { separator: true },
       { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(path) },
     ];
@@ -104,10 +104,8 @@ export function fileMenu(path: string, options: { isFolder?: boolean; onRename?(
   const isNote = /\.md$/i.test(path);
   return [
     ...openItems(path),
-    ...(canEdit && !isPrivatePath(path) ? [{label:'Build a dashboard from this file',icon:'grid',run:()=>openModal({kind:'dashboard',initialFile:path})} as MenuItem] : []),
+    ...(canEdit && !isPrivatePath(path) && (isViewPath(path) || isProjectProps(getState().byPath.get(path)?.props)) ? [dashboardAbout(path)] : []),
     { separator: true },
-    ...sendItems(path),
-    ...(sendItems(path).length ? [{ separator: true } as MenuItem] : []),
     { label: 'Rename', icon: 'edit', disabled: !canEdit, run: options.onRename ?? (() => void A.askRename(path)) },
     { label: 'Move to…', icon: 'folder', disabled: !canEdit, run: () => void A.askMove(path) },
     { label: 'Make a copy', icon: 'copy', disabled: !canEdit, run: () => void A.duplicatePath(path) },
@@ -117,7 +115,7 @@ export function fileMenu(path: string, options: { isFolder?: boolean; onRename?(
     ...(isNote && !isPrivatePath(path) ? [{ label: 'Design with AI…', icon: 'palette', run: () => openModal({ kind: 'design', path }) } as MenuItem] : []),
     { separator: true },
     { label: 'Copy its path', icon: 'copy', run: () => void A.copyPath(path) },
-    { label: 'Show in File Explorer', icon: 'reveal', run: () => void A.revealInSystem(path) },
+    { label: A.REVEAL, icon: 'reveal', run: () => void A.revealInSystem(path) },
     { label: 'Open in its default app', icon: 'external', run: () => void A.openInDefaultApp(path) },
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(path) },
@@ -134,7 +132,7 @@ function privateNoteMenu(tab: W.TabState): MenuItem[] {
   const canDictate = !!window.nv.dictation?.available && prefs().dictation;
   return [
     { label: 'Reading', icon: 'book', checked: mode === 'reading', run: () => setMode('reading') },
-    { label: 'Live Preview', icon: 'pencil', checked: mode === 'live', run: () => setMode('live') },
+    { label: 'Writing', icon: 'pencil', checked: mode === 'live', run: () => setMode('live') },
     { label: 'Source', icon: 'code', checked: mode === 'source', run: () => setMode('source') },
     { separator: true },
     // Dictate left the header for the menu (5 Nov 2026, the clean header); a private note keeps Windows
@@ -143,8 +141,7 @@ function privateNoteMenu(tab: W.TabState): MenuItem[] {
     { label: 'Add a property', icon: 'properties', disabled: !canEdit, run: () => window.dispatchEvent(new CustomEvent('nv-add-property', { detail: tab.id })) },
     { label: 'Rename', icon: 'edit', disabled: !canEdit, run: () => void A.askRename(path) },
     { separator: true },
-    { label: 'Split right', icon: 'splitRight', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'row')) },
-    { label: 'Split down', icon: 'splitDown', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'column')) },
+    { label: 'Lay a copy beside it', icon: 'splitRight', run: () => setWorkspace(W.twice) },
     { separator: true },
     { label: 'Locked', icon: 'lock', run: () => A.openLocked('notes') },
     { label: 'Lock now', icon: 'lock', run: () => void import('./private').then((m) => m.lockPrivate()) },
@@ -167,23 +164,11 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
   const isDaily = noteKindOf({ path, title: entry?.title ?? A.titleOf(path), typeId, props: entry?.props }) === 'daily';
   const isProject = getState().byPath.get(path)?.props?.type === 'project';
   const canDictate = !!window.nv.dictation?.available && prefs().dictation;
-  const ctxOpen = (() => {
-    try {
-      const v = localStorage.getItem('nv.noteRail.open');
-      return v === null ? false : v !== '0';
-    } catch {
-      return false;
-    }
-  })();
   // Grouped, 4 Nov 2026 (the ⋯ menu ran to 35 flat rows): the view switch and the sends stay one
   // click at the top, the rest sit in four named groups, and Export to PDF is gone here (the
   // header's Share already saves a PDF; the file list keeps Export).
   const isDoc = isDocPath(path);
-  // The context panel stands beside the note only while the right side is shut (t22-note-once, 8 Nov 2026), so
-  // its row shows only then: offered while docked, it would flip a panel nobody can see.
-  const ctxShown = rightShown() !== 'docked';
   const viewSub: MenuItem[] = [
-    ...(ctxShown ? [{ label: ctxOpen ? 'Hide the context panel' : 'Show the context panel', icon: 'sidebarRight', run: () => window.dispatchEvent(new CustomEvent('nv-context-toggle')) }] as MenuItem[] : []),
     { label: 'Focus writing', icon: 'pencil', checked: prefs().focusWriting, run: () => void import('./commands').then((c) => c.runCommand('focus-writing')) },
     { label: 'Present as slides', icon: 'present', run: () => openModal({ kind: 'slides', path }) },
     // Read aloud (the AI plans, 10 Dec 2026): the selection or the whole note, in Ironleaf AI's voice with a plan and
@@ -208,6 +193,7 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
     if (nextText !== current) docs.update(path, nextText, 'menu');
   };
   const noteSub: MenuItem[] = [
+    { label: 'New page under this one', icon: 'plus', disabled: !canEdit, run: () => void A.newPageUnder(path) },
     { label: 'Add a property', icon: 'properties', disabled: !canEdit, run: () => window.dispatchEvent(new CustomEvent('nv-add-property', { detail: tab.id })) },
     ...(canEdit ? [levelMenuEntry(path)] : []),
     {
@@ -231,15 +217,14 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
       : []),
     ...(isDoc ? [{ label: 'Turn into a project…', icon: 'layers', disabled: !canEdit, run: () => void import('./docKind').then((d) => d.turnIntoProject(path)) } as MenuItem] : []),
     { label: 'Show in the file list', icon: 'files', run: () => A.revealInExplorer(path) },
-    { label: 'Show in File Explorer', icon: 'reveal', run: () => void A.revealInSystem(path) },
+    { label: A.REVEAL, icon: 'reveal', run: () => void A.revealInSystem(path) },
     { label: 'Copy its path', icon: 'copy', run: () => void A.copyPath(path) },
   ];
   return [
     { label: 'Reading', icon: 'book', checked: mode === 'reading', run: () => setMode('reading') },
-    { label: 'Live Preview', icon: 'pencil', checked: mode === 'live', run: () => setMode('live') },
+    { label: 'Writing', icon: 'pencil', checked: mode === 'live', run: () => setMode('live') },
     { label: 'Source', icon: 'code', checked: mode === 'source', run: () => setMode('source') },
     { separator: true },
-    ...sendItems(path),
     // 3.2: Publish lives in Share now, beside the clean-copy ways, never as its own top row.
     ...(isDaily ? dailyWalk(path, entry?.title ?? A.titleOf(path)) : []),
     ...(isProject ? [{ label: 'Project page', icon: 'layers' as const, run: () => setWorkspace((ws) => W.updateTab(ws, tab.id, { mode: 'page' })) } as MenuItem] : []),
@@ -248,12 +233,11 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
     { label: 'Note', icon: 'notes', submenu: noteSub },
     { label: 'File', icon: 'file', submenu: fileSub },
     {
-      label: 'Tab',
+      label: 'Sheet',
       icon: 'newTab',
       submenu: [
-        { label: 'Split right', icon: 'splitRight', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'row')) },
-        { label: 'Split down', icon: 'splitDown', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'column')) },
-        { label: tab.pinned ? 'Unpin the tab' : 'Pin the tab', icon: 'pin', run: () => setWorkspace((ws) => W.updateTab(ws, tab.id, { pinned: !tab.pinned })) },
+        { label: 'Lay a copy beside it', icon: 'splitRight', run: () => setWorkspace(W.twice) },
+        { label: tab.pinned ? 'Unpin it' : 'Pin it to the desk', icon: 'pin', run: () => setWorkspace((ws) => W.setPinned(ws, tab.id, !tab.pinned)) },
       ],
     },
     { separator: true },
@@ -272,15 +256,14 @@ function notebookFlat(path: string): MenuItem[] {
   return items;
 }
 
-/** A tab's right-click menu. */
+/** A sheet's own menu (its edge, right-clicked). */
 export function tabMenu(tab: W.TabState): MenuItem[] {
   return [
     { label: 'Close', icon: 'close', run: () => setWorkspace((ws) => W.closeTab(ws, tab.id)) },
     { label: 'Close the others', run: () => setWorkspace((ws) => W.closeOthers(ws, tab.id)) },
     { separator: true },
-    { label: tab.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => setWorkspace((ws) => W.updateTab(ws, tab.id, { pinned: !tab.pinned })) },
-    { label: 'Split right', icon: 'splitRight', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'row')) },
-    { label: 'Split down', icon: 'splitDown', run: () => setWorkspace((ws) => W.split(ws, ws.activeGroup, 'column')) },
+    { label: tab.pinned ? 'Unpin' : 'Pin to the desk', icon: 'pin', run: () => setWorkspace((ws) => W.setPinned(ws, tab.id, !tab.pinned)) },
+    { label: 'Lay a copy beside it', icon: 'splitRight', run: () => setWorkspace(W.twice) },
     /* wave C: the page in its own window (lib/popout.ts). */
     ...(canPopOut(tab) && !POPOUT ? [{ label: 'Open in a new window', icon: 'external', run: () => popOut(tab) } as MenuItem] : []),
     ...(tab.path

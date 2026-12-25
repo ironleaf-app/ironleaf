@@ -58,14 +58,6 @@ const KINDS = [
   ['new drawing', 'new-drawing'],
 ];
 
-test('the palette matches the aliases by their own names once words are typed', () => {
-  const palette = read('src/renderer/src/components/Modals.tsx');
-  // With nothing typed the browsing lists stay quiet (the survivor once); with words typed the aliases answer too.
-  assert.ok(palette.includes('q.trim() ?'), 'typed words switch the matched set');
-  assert.ok(/COMMANDS\.filter\(\(c\) => c\.aliasOf/.test(palette), 'the aliases join the matched set');
-  assert.ok(palette.includes('COMMANDS.find((c) => c.id === item.id)'), 'picking one runs it by its id');
-});
-
 test('without the aliases the kinds are unfindable (why they must be matched)', () => {
   const listed = commands().filter((c) => !c.alias);
   // The bug, pinned: listed commands alone answer "new project" with the wrong thing, and most kinds with nothing.

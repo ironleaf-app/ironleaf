@@ -31,7 +31,6 @@ import { DOCS_FOLDER } from '../../../shared/doc-file';
 import { countTypes, emptyConfig, findType, newTypedNoteText, NOTE_TYPE, readTypes, resolveTypes, typeForFolder, typeNamed, typeOfNote, writeTypes, type NoteType, type TypeContext, type TypesConfig } from '../../../shared/note-types';
 import { Icon, type IconName } from '../components/Icon';
 import { pageType, type FieldKindHint, type PageType } from '../../../shared/note-page';
-import { openMenu } from '../components/Menu';
 import { pick } from '../components/Pickers';
 import { fuzzyFilter } from '../lib/fuzzy';
 import { fitTypedName } from '../../../shared/paths';
@@ -41,15 +40,9 @@ import { modulesOn } from '../../../shared/life-modules';
 import { moduleTypeInputs } from '../../../shared/module-records';
 import { getWorkspace, setWorkspace } from './layout';
 import { getState, loadNotes, prefs, showError, toast, useApp, usePrefs } from './store';
-import { openModal } from './modals';
-import { openBizSetup } from './bizSetups';
 import * as W from './workspace';
 
 export type NoteTypeCount = NoteType & { count: number };
-
-/** The side bar's sections that are types (src/shared/navigator.ts): Projects and Docs are those types; Notes is where
- *  plain notes are. Nothing on disk moves for this: a section and its type show the same notes. */
-export const SECTION_TYPES: Partial<Record<'projects' | 'docs' | 'notes', string>> = { projects: 'project', docs: 'doc', notes: NOTE_TYPE };
 
 // ── The vault's types ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -120,7 +113,7 @@ export function mentionKindFor(path: string): 'person' | 'project' | 'meeting' |
   return null;
 }
 
-/** Every type, hidden ones too (Settings › Note types). */
+/** Every type, hidden ones too (Settings › Notes and files). */
 export function useAllNoteTypes(): NoteType[] {
   const current = useSyncExternalStore(subscribe, () => config);
   const folders = useApp((s) => s.folders);
@@ -253,9 +246,8 @@ export async function chooseType(opts: { folder?: string; open?: boolean; except
         label: t.name,
         detail: folder !== undefined && t.id !== 'project' && t.id !== 'doc' ? (folder ? `in ${folder}` : '') : t.folder && t.id !== NOTE_TYPE ? `in ${t.folder}` : '',
         sub: t.hint,
-        lead: typeChip(t),
+        icon: t.icon as IconName,
       })),
-    footer: opts.open ? '↑↓ to move · Enter to open · Esc to cancel' : '↑↓ to move · Enter to make it · Esc to cancel',
   });
 }
 
@@ -322,60 +314,6 @@ export async function newNoteOfType(typeId?: string, opts: NewOfType = {}): Prom
   }
 }
 
-/** The one New door (8 Nov 2026, the quiet More): the bar's New button and the header's plus open the
- *  same menu: a note (its kind or template chosen inline below), a canvas, a view. Ctrl+N still
- *  writes first, past the door. */
-export function openNewDoor(anchor: HTMLElement): void {
-  const disabled = !getState().canEdit;
-  openMenu(anchor, [
-    { heading: 'Create' },
-    { label: 'New note', icon: 'filePlus', hotkey: 'Mod+N', disabled, run: () => void newNoteWriteFirst() },
-    { label: 'New note…', icon: 'template', disabled, run: () => void newNoteDoor() },
-    { label: 'New meeting', icon: 'calendar', disabled, run: () => void newNoteOfType('meeting') },
-    { label: 'New project…', icon: 'layers', disabled, run: () => openModal({ kind: 'new-project' }) },
-    { label: 'New sticky note', icon: 'notes', disabled, run: () => A.openStickies() },
-    { separator: true },
-    { heading: 'Visual & structured' },
-    { label: 'New canvas', icon: 'canvas', disabled, run: () => void A.newCanvas() },
-    { label: 'New whiteboard…', icon: 'canvas', disabled, run: () => void import('../views/canvas/whiteboard/newWhiteboard').then((m) => m.openNewWhiteboard()) },
-    { label: 'New drawing', icon: 'pencil', disabled, run: () => void A.newDrawing() },
-    { label: 'New kanban board…', icon: 'board', disabled, run: () => void import('./bizBoards').then((m) => m.newBoard()) },
-    { label: 'Build a dashboard…', icon: 'grid', disabled, run: () => void import('./dashboardBuilder').then((m) => m.buildDashboard()) },
-    { label: 'New view', icon: 'views', disabled, run: () => void import('./savedViews').then((v) => v.newView()) },
-    { separator: true },
-    // Setting up for a business (setups, 11 Dec 2026): folders, templates, views and checklists in one go.
-    { label: 'Set up for a business…', icon: 'briefcase', disabled, run: () => openBizSetup() },
-  ]);
-}
-
-/** New note with its kind or template chosen inline (8 Nov 2026, the quiet More): the visible kinds, then
- *  the note templates, in the one list. A kind makes that kind (a project opens the New project window, a
- *  doc the New doc steps); a template starts from it. Null when cancelled. */
-export async function newNoteDoor(opts: NewOfType = {}): Promise<string | null> {
-  try {
-    const types = getNoteTypes().filter((t) => !t.hidden);
-    const { noteTemplates, openTemplates, startFromTemplate } = await import('./templates');
-    const templates = await noteTemplates().catch(() => []);
-    const picked = await pick({
-      placeholder: 'What kind of note? A kind or a template',
-      items: (q) => [
-        ...fuzzyFilter(types, q, (t) => `${t.name} ${t.plural} ${t.hint}`).map((t) => ({ id: `type:${t.id}`, label: t.name, sub: t.hint, lead: typeChip(t), section: 'Kind' })),
-        ...fuzzyFilter(templates, q, (t) => `${t.name} ${t.description}`).map((t) => ({ id: `template:${t.path}`, label: t.name, detail: t.description || undefined, icon: 'template' as const, section: 'From a template' })),
-      ],
-      extraRow: () => ({ label: 'See every template…', run: () => openTemplates() }),
-      footer: '↑↓ to move · Enter to make it · Esc to cancel',
-    });
-    if (!picked) return null;
-    if (picked.startsWith('type:')) return newNoteOfType(picked.slice('type:'.length), opts);
-    const chosen = templates.find((t) => `template:${t.path}` === picked);
-    if (chosen) return startFromTemplate(chosen, { folder: opts.folder });
-    return null;
-  } catch (err) {
-    showError(err);
-    return null;
-  }
-}
-
 /** Write first (5 Nov 2026, one rule): New does not ask a kind or a folder first. A plain note
  *  opens straight away; once it has words the same filing proposes a home, offered once. The guided
  *  door (New › New note…) stays for those who want it. */
@@ -394,7 +332,7 @@ export async function noteWriteFirst(path: string): Promise<void> {
   void watchWriteFirst();
 }
 
-/** A person or organisation card, as the Inbox reads it (views/InboxPage.tsx): one test for both. */
+/** A person or organisation card, as the Inbox reads it (desk/sheets/inbox/where.ts): one test for both. */
 const isPersonCardLocal = (type: unknown): boolean => /^(person|people|contact|organisation|organization|company|org)$/i.test(String(type ?? ''));
 
 let watching = false;

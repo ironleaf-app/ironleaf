@@ -3,7 +3,7 @@
 // shares — add files to a record (a newer version or kept apart when a name is there already), link a file where it is on
 // the PC, a new version of a file.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CatalogueItem, ImportState } from '../../../shared/vault-files-api';
 import { BIG_FILE, PIECE_BYTES, sizeWords } from '../../../shared/file-records';
 import { choose, confirm } from '../components/Dialogs';
@@ -68,7 +68,7 @@ function startImports(): void {
     const others = imports.list.filter((x) => x.id !== s.id);
     if (s.state === 'done') {
       imports = { list: others, done: imports.done + 1 };
-      toast(`${s.name} is in${s.record ? `, with ${titleOf(s.record)}` : ''}.`, s.rel ? { label: 'Show', run: () => void import('./peek').then((P) => P.peek({ type: 'file', path: s.rel! }, { title: s.name, type: 'file' })) } : undefined);
+      toast(`${s.name} is in${s.record ? `, with ${titleOf(s.record)}` : ''}.`, s.rel ? { label: 'Show', run: () => void import('./openRef').then((P) => P.openRef({ type: 'file', path: s.rel! }, { title: s.name, type: 'file' })) } : undefined);
     } else if (s.state === 'failed' && s.problem === 'Cancelled') imports = { ...imports, list: others };
     else imports = { ...imports, list: [...others, s].sort((a, b) => a.started - b.started) };
     emit();
@@ -154,7 +154,7 @@ export async function addFilesTo(record: string, files?: File[]): Promise<string
     if (n || r.importing.length)
       toast(
         [n ? `Added ${n === 1 ? (r.placed[0].split('/').pop() ?? 'a file') : `${n} files`} to ${titleOf(record)}.` : '', r.importing.length ? `${r.importing.length === 1 ? r.importing[0].name : `${r.importing.length} big files`} ${r.importing.length === 1 ? 'is' : 'are'} coming in (it carries on after a break).` : ''].filter(Boolean).join(' '),
-        n === 1 ? { label: 'Show', run: () => void import('./peek').then((P) => P.peek({ type: 'file', path: r.placed[0] }, { title: r.placed[0].split('/').pop(), type: 'file' })) } : undefined,
+        n === 1 ? { label: 'Show', run: () => void import('./openRef').then((P) => P.openRef({ type: 'file', path: r.placed[0] }, { title: r.placed[0].split('/').pop(), type: 'file' })) } : undefined,
       );
     return r.placed;
   } catch (err) {
@@ -196,9 +196,3 @@ export async function linkFileTo(record: string): Promise<void> {
   }
 }
 
-/** Remembers the newest value of something a component reads in a callback. */
-export function useLatest<T>(v: T) {
-  const r = useRef(v);
-  r.current = v;
-  return r;
-}

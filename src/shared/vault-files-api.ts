@@ -4,6 +4,7 @@
 // attachments folder into place. Built by the preload bridge with its own invoke, so every channel is Ironleaf's.
 
 import type { CatalogueItem, CompareResult, FileInfo, ImportState, MigrationResult } from '../main/vault-files';
+import type { LeftOut } from './ai-jobs';
 import type { FileMovePlan } from './file-records';
 
 export type { CatalogueItem, CompareResult, FileInfo, ImportState, MigrationResult };
@@ -25,7 +26,7 @@ export function vaultFilesApi(invoke: Invoke, subscribe: Subscribe) {
     /** Where files added to this note go now. */
     folderFor: (note: string) => invoke<string>('vfiles:folder-for', note),
     set: (path: string, patch: { purpose?: string | null; title?: string | null; summary?: string | null; record?: string | null }) => invoke<FileInfo>('vfiles:set', path, patch),
-    summarise: (path: string) => invoke<FileInfo>('vfiles:summarise', path),
+    summarise: (path: string) => invoke<FileInfo & { left?: LeftOut }>('vfiles:summarise', path),
     compare: (path: string, a: number, b: number) => invoke<CompareResult>('vfiles:compare', path, a, b),
     restore: (path: string, n: number) => invoke<FileInfo>('vfiles:restore', path, n),
     openVersion: (path: string, n: number) => invoke<void>('vfiles:open-version', path, n),

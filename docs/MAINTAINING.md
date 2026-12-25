@@ -14,7 +14,7 @@ their organisation membership private (`tools/github-setup.sh` sets both). The C
 by login, read from the repository secret **`MAINTAINER_LOGINS`** (comma-separated GitHub logins, e.g.
 `login-one,login-two`), never from a file in the repository. It is a secret rather than a variable because a public
 workflow log prints a step's inputs and only secrets are masked there. `tools/github-setup.sh` sets it to the
-maintainer it adds; when the team changes, update it in Settings › Secrets and variables › Actions, or with
+maintainer it adds; when the team changes, update it in GitHub’s Settings › Secrets and variables › Actions, or with
 `gh secret set MAINTAINER_LOGINS --repo ironleaf-app/ironleaf`.
 
 An AI assistant may read a pull request, run the checks, summarise what it changes and recommend approve or "changes
@@ -54,7 +54,7 @@ review like any other change. Security alerts and automatic security updates are
 left out on purpose: it is patched by `tools/patch-pi-ai.mjs` and upgraded by hand.
 
 Workflows pin every action to a full commit SHA, and the repository only allows GitHub's own actions, the CLA
-action and Dependabot's. Adding another action means allowing it in Settings › Actions › General (or in
+action and Dependabot's. Adding another action means allowing it in GitHub’s Settings › Actions › General (or in
 `tools/github-setup.sh`).
 
 ## Releases

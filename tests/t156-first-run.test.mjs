@@ -1,9 +1,8 @@
 // node --test tests/t156-first-run.test.mjs — Vault's first run, walked as three new people (t156, 9 Nov 2026).
 // t131 walked the former host app's first run but could not reach Vault's own first steps. Here, in Vault's
 // headless renderer tests (the real bundle in Chromium, real clicks, the real main-side data layer), as:
-//  1. someone with no notes at all: what they see first, the empty Today, the first note, the first project;
-//  2. someone with an existing folder of 500 Markdown notes: opening it, nothing changed on disk without their
-//     say, Today and the graph filling in;
+//  1. someone with no notes at all: the first sheet, the first note, what Today offers, the first project;
+//  2. someone with an existing folder of 500 Markdown notes: opening it, nothing changed on disk without their say;
 //  3. someone importing a made-up zip export of another app (folders and attachments).
 // Plus the vault choosing window (no vault open) and the Kit: the Templates page from Settings, and the brand kit.
 // Pictures for each step go to $NV_FIRST_RUN_SHOTS (PNG, 1219x709, 1920x1117, 3456x1408); without it the walk
@@ -15,50 +14,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { person, wait } from './window-kit.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SHOTS = process.env.NV_FIRST_RUN_SHOTS || '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-
-// ── Source checks: each fails without its fix ──────────────────────────────────
-
-test('the setup card counts its steps honestly: the lead names how many rows follow', () => {
-  const home = read('src/renderer/src/views/HomeView.tsx');
-  const at = home.indexOf('export function SetupSteps');
-  assert.ok(at > 0, 'SetupSteps is there');
-  // 3.1 (9 Dec 2026): the steps are one list the card maps (each ticks itself), so the rows are its entries.
-  const body = home.slice(at, home.indexOf('export function', at + 10));
-  const list = body.slice(body.indexOf('const steps'), body.indexOf('];', body.indexOf('const steps')));
-  const rows = (list.match(/\{ key: '/g) ?? []).length;
-  const m = /([A-Za-z]+) small steps/.exec(body);
-  assert.ok(m, 'the lead names a step count');
-  const words = { One: 1, Two: 2, Three: 3, Four: 4, Five: 5, Six: 6 };
-  const named = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); // 3.1: the lead may say it mid-sentence
-  assert.equal(words[named], rows, `the lead says ${m[1]} but ${rows} rows follow`);
-});
-
-test('a vault holding only the app’s own files reads as fresh, in one shared place', () => {
-  const shared = read('src/shared/vault-place.ts');
-  assert.ok(shared.includes('export function isFreshVault'), 'one fresh-vault rule, shared');
-  assert.ok(shared.includes("WELCOME_NAME = 'Welcome to Ironleaf.md'"), 'the welcome note named once, shared');
-  for (const f of ['src/renderer/src/views/HomeView.tsx', 'src/renderer/src/views/TodayView.tsx']) {
-    const src = read(f);
-    assert.ok(src.includes('isFreshVault'), `${f} reads the shared rule`);
-    assert.ok(!src.includes('noteCount === 0'), `${f} no longer mistakes the welcome note and templates for the person’s`);
-  }
-  const main = read('src/main/vault-place.ts');
-  assert.ok(!main.includes("WELCOME_NAME = 'Welcome to Ironleaf.md'"), 'no second copy of the name on the main side');
-});
-
-test('the welcome window names making a vault, as the folder window allows', () => {
-  const src = read('src/renderer/src/components/Modals.tsx');
-  const at = src.indexOf('export function Welcome');
-  assert.ok(at > 0, 'Welcome is there');
-  const body = src.slice(at, at + 2500);
-  assert.ok(/make a new (one|folder|vault)/i.test(body), 'making is named beside choosing');
-});
 
 // ── The live walks: the real bundle, real clicks ──────────────────────────────
 
@@ -158,7 +120,7 @@ const waitFor = async (h, js, ms = 12000) => {
   }
   return false;
 };
-const dismiss = (h) => h.browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+const dismiss = (h) => h.browser.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
 /** A page by its words, through the Ctrl+K list, as a person would. */
 async function viaPalette(h, words, detail) {
   await h.browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 });
@@ -282,104 +244,80 @@ async function boot(write, { wrap = null, startNull = false, recentVaults = null
   for (let i = 0; i < 90; i++) {
     await sleep(500);
     try {
-      if (await browser.ev(`!!document.querySelector('.app, .welcome')`)) break;
+      if (await browser.ev(`!!document.querySelector('.d-sheet, .tm-first')`)) break;
     } catch {}
   }
   await sleep(2500);
   return h;
 }
 
-// ── The choosing window (no vault open) ───────────────────────────────────────
+// ── The first sheet (no notes open) ───────────────────────────────────────────
 
-test('choosing: plain words with one clear next step, a dead recent said honestly, choosing opens', async () => {
+const front = `document.querySelector('.tm-first')`;
+/** Presses one of the first sheet's lines by its first words. */
+const way = (h, words) => h.browser.ev(`(() => { const b = [...document.querySelectorAll('.tm-first .d-row-main, .tm-first .d-link')].find((x) => (x.innerText || '').trim().startsWith(${JSON.stringify(words)})); if (!b) return 'NOTFOUND'; b.click(); return 'CLICKED'; })()`);
+
+test('no notes open: what this is, the ways to start, and a folder that has gone said honestly', async () => {
   const h = await boot((v) => writeFreshVault(v), { startNull: true, recentVaults: [path.join(tmpdir(), 'nv-t156-gone-no-such-folder')] });
-  assert.ok(await waitFor(h, `!!document.querySelector('.welcome')`), 'the choosing window shows');
+  assert.ok(await waitFor(h, `!!${front}`), 'the first sheet shows');
   const words = await bodyText(h);
-  assert.ok(words.includes('Ironleaf'), 'it names itself');
-  assert.doesNotMatch(words, /couldn’t open/, 'no failure claim with no failure known');
-  assert.match(words, /Choose a folder of notes/, 'one clear next step');
-  assert.match(words, /make a new/i, 'making is named too');
+  assert.match(words, /can’t be reached/, 'the folder opened before is not there, and that is said first');
+  for (const w of ['Open another folder of notes', 'Bring notes from another app', 'Start fresh']) assert.ok(words.includes(w), `${w} is offered`);
   await shot(h, 't156-welcome');
-  // A recent folder that is gone: said honestly, still on the window.
-  assert.equal(await clickWords(h, 'nv-t156-gone-no-such-folder'), 'CLICKED', 'the dead recent clicks');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('isn’t there any more')`), 'the dead recent is said honestly');
-  assert.ok(await h.browser.ev(`!!document.querySelector('.welcome')`), 'still choosing, not stranded');
-  // Choosing opens the vault.
-  assert.equal(await clickWords(h, 'Choose a folder of notes'), 'CLICKED', 'choosing clicks');
-  assert.ok(await waitFor(h, `!!document.querySelector('.app')`, 20000), 'the vault opens');
-  // Every genuine greeting (Working late past midnight, never only the day's three) and the empty line as
-  // it reads now — the wait holds whatever hour the suite runs.
-  assert.ok(await waitFor(h, `/Today|Working late|Good morning|Good afternoon|Good evening|Nothing needs you/.test(document.querySelector('main')?.innerText ?? '')`, 20000), 'lands on the morning place (got: ' + (await mainText(h)).slice(0, 200) + ')');
+  assert.equal(await way(h, 'nv-t156-gone-no-such-folder'), 'CLICKED', 'the folder that has gone is pressed');
+  assert.ok(await waitFor(h, `(${front}?.innerText ?? '').includes('isn’t there any more')`), 'said on the sheet');
+  assert.equal(await way(h, 'Open another folder of notes'), 'CLICKED', 'choosing another');
+  assert.ok(await waitFor(h, `!!document.querySelector('.d-sheet') && !${front}?.innerText.includes('can’t be reached')`, 20000), 'the notes open');
 });
 
 // ── Person 1: no notes at all ─────────────────────────────────────────────────
 
-test('person 1 sees the setup steps first, on an honest empty Today', async () => {
+test('person 1 starts fresh: one press, and the next letters are their note on disk', async () => {
   const h = await boot((v) => writeFreshVault(v));
-  assert.ok(await waitFor(h, `!!document.querySelector('.app')`), 'the app boots');
-  await sleep(1500);
-  const words = await mainText(h);
-  assert.ok(words.includes('Four small steps') || words.includes('Five small steps'), 'the setup steps show on a new vault (got: ' + words.slice(0, 300) + ')');
-  assert.match(words, /Write your first note/, 'the first step writes');
-  const toToday = async () => {
-    assert.equal(await clickWords(h, 'Today', '.places-list'), 'CLICKED', 'back to Today');
-    await sleep(1200);
-  };
-  // Every step's button is there and works (Capture's window cannot open headless: presence only).
-  for (const button of ['New note', 'Capture', 'Packs', 'Open', 'Start']) {
-    assert.equal(await h.browser.ev(`[...document.querySelectorAll('main button')].some((b) => (b.innerText || '').trim() === ${JSON.stringify(button)} && !b.disabled)`), true, `${button} is offered`);
+  assert.ok(await waitFor(h, `!!${front}`), 'the first sheet stands over an empty desk');
+  await shot(h, 't156-p1-first');
+  assert.equal(await way(h, 'Start fresh'), 'CLICKED');
+  assert.ok(await waitFor(h, `!${front} && !!document.activeElement?.closest('input, textarea, [contenteditable="true"]')`, 15000), 'a page is open and the keys are in it');
+  await h.browser.send('Input.insertText', { text: 'Kitchen refit' });
+  const mine = () => readdirSync(h.vaultDir, { recursive: true }).map(String).filter((f) => f.endsWith('Kitchen refit.md'));
+  for (let i = 0; i < 20 && !mine().length; i++) {
+    await sleep(500);
+    if (i === 3) await h.browser.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   }
-  assert.equal(await clickWords(h, 'Packs'), 'CLICKED', 'Packs opens');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('Packs')`), 'Settings › Packs lands');
-  await toToday();
-  assert.equal(await clickWords(h, 'Open'), 'CLICKED', 'Open opens');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('What Ironleaf can do')`, 15000), 'the abilities land (got: ' + (await mainText(h)).slice(0, 150) + ')');
-  await toToday();
-  assert.equal(await clickWords(h, 'Start'), 'CLICKED', 'Start opens');
-  assert.ok(await waitFor(h, `!!document.querySelector('.overlay, .picker, [role="dialog"]')`, 10000), 'the starter picker opens');
-  await dismiss(h);
-  await sleep(600);
-  await toToday();
-  await shot(h, 't156-p1-today-setup');
+  assert.equal(mine().length, 1, 'the note is a file in their folder (' + readdirSync(h.vaultDir).join(', ') + ')');
 });
 
-test('person 1’s first note: made from the steps, written in, kept on disk', async () => {
+test('person 1 puts the sheet away: Today has one short list, and a tried thing ticks itself', async () => {
   const h = await boot((v) => writeFreshVault(v));
-  assert.ok(await waitFor(h, `!!document.querySelector('.app')`), 'the app boots');
-  assert.equal(await clickWords(h, 'New note'), 'CLICKED', 'New note clicks');
-  assert.ok(await waitFor(h, `!!document.querySelector('.cm-content')`, 15000), 'the note opens for writing');
-  const lines = await h.browser.ev(`document.querySelectorAll('.cm-content .cm-line').length`);
-  assert.ok(lines > 0, 'lines are drawn to click');
-  assert.equal(await clickSel(h, '.cm-content .cm-line', lines - 1), 'CLICKED', 'the mouse lands in the note');
-  assert.equal(await h.browser.ev(`!!document.querySelector('.cm-editor')?.contains(document.activeElement)`), true, 'the keys are in the note');
-  await h.browser.send('Input.insertText', { text: 'The kitchen refit starts Monday. Benches first, then the splashback.' });
-  await sleep(2500);
-  await shot(h, 't156-p1-first-note');
-  const disk = readdirSync(h.vaultDir).filter((f) => f.endsWith('.md'));
-  const mine = disk.find((f) => f !== 'Welcome to Ironleaf.md');
-  assert.ok(mine, 'the note is a file in the vault (' + disk.join(', ') + ')');
-  assert.match(readFileSync(path.join(h.vaultDir, mine), 'utf8'), /kitchen refit starts Monday/, 'their words are in it');
+  assert.ok(await waitFor(h, `!!${front}`));
+  await dismiss(h);
+  assert.ok(await waitFor(h, `!${front} && !!document.querySelector('.tm-tries')`), 'the list is on Today');
+  assert.equal(await h.browser.ev(`document.querySelectorAll('.tm-tries .d-row').length`), 6, 'six things, no more');
+  assert.equal(await h.browser.ev(`document.querySelectorAll('.tm-tries [aria-checked="true"]').length`), 0, 'none done yet');
+  assert.equal(await h.browser.ev(`(() => { const b = [...document.querySelectorAll('.tm-tries .d-row-main')].find((x) => x.innerText.startsWith('Start from a template')); b?.click(); return !!b; })()`), true);
+  assert.ok(await waitFor(h, `document.querySelectorAll('.tm-tries [aria-checked="true"]').length === 1`), 'it ticked itself');
 });
+
+/** Past the first sheet, on a clean start. */
+const begun = async (h) => {
+  const w = await person(h);
+  await w.press('.tm-first button', /Start fresh/);
+  await w.until(`!document.querySelector('.tm-first')`, 'the first sheet is put away');
+  await wait(900);
+  return w;
+};
 
 test('person 1’s first project: named, made, shown where it lives', async () => {
-  const h = await boot((v) => writeFreshVault(v));
-  assert.ok(await waitFor(h, `!!document.querySelector('.app')`), 'the app boots');
-  assert.equal(await clickWords(h, 'Projects', '.places-list'), 'CLICKED', 'Projects opens');
-  await sleep(1500);
-  assert.match(await mainText(h), /Your projects, in one place/, 'the empty Projects reads plainly');
-  const r = await clickWords(h, 'One project by hand');
-  assert.equal(r, 'CLICKED', 'One project by hand clicks (got: ' + r + '; ' + (await mainText(h)).slice(0, 200) + ')');
-  assert.ok(await waitFor(h, `!!document.querySelector('.np-dialog')`), 'the dialog opens');
-  await h.browser.send('Input.insertText', { text: 'Kitchen Refit' });
-  await sleep(500);
-  assert.equal(await clickWords(h, 'Make the project', '.np-dialog'), 'CLICKED', 'making clicks');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('Kitchen Refit') && !document.querySelector('.np-dialog')`, 15000), 'the project lands');
-  await sleep(1200);
-  await shot(h, 't156-p1-first-project');
-  const file = path.join(h.vaultDir, 'Projects', 'Kitchen Refit', 'Kitchen Refit.md');
-  assert.ok(existsSync(file), 'the project is a file where projects live');
-  assert.match(readFileSync(file, 'utf8'), /type: project/, 'it is a project file');
-  assert.match(await mainText(h), /Kitchen Refit/, 'the page shows it');
+  const w = await begun(await boot((v) => writeFreshVault(v)));
+  await w.go('Projects', 700);
+  await w.press('.d-sheet[data-front] .d-btn[data-kind=main]', /New project/);
+  await w.until(`document.activeElement?.closest('.d-slip input') != null`, 'it asks what to call it');
+  await w.type('Kitchen Refit');
+  await w.key('Enter');
+  await w.saved('Projects/Kitchen Refit/Kitchen Refit.md', /type: project/, 'the project is a file where projects live', 15000);
+  await w.until(`document.querySelector('.d-slip') == null && document.querySelector('.d-sheet[data-front] h1')?.innerText === 'Kitchen Refit'`, 'its page is in front');
+  assert.deepEqual((await w.lint()), []);
+  assert.deepEqual(await w.errors(), []);
 });
 
 // ── Person 2: an existing folder of 500 Markdown notes ────────────────────────
@@ -398,7 +336,7 @@ function writeLivedIn(vaultDir) {
   put(vaultDir, 'Attachments/rows.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]));
 }
 
-test('person 2 is welcomed with what was found, and browsing changes nothing on disk', async () => {
+test('person 2 opens a folder as it is: what was found is said, and browsing changes nothing on disk', async () => {
   const before = {};
   const h = await boot(
     async (v) => {
@@ -407,51 +345,17 @@ test('person 2 is welcomed with what was found, and browsing changes nothing on 
     },
     { wrap: { adoptable: true } },
   );
-  assert.ok(await waitFor(h, `!!document.querySelector('.app')`), 'the app boots');
-  // Today's moving-in card: what was found, with doors into it, nothing renamed or moved.
-  assert.ok(await waitFor(h, `document.body.innerText.includes('Your notes, moved in')`, 20000), 'the moving-in card shows (got: ' + (await mainText(h)).slice(0, 250) + ')');
-  const words = await mainText(h);
+  assert.ok(await waitFor(h, `document.body.innerText.includes('Your notes are here')`, 30000), 'the words show (got: ' + (await bodyText(h)).slice(0, 250) + ')');
+  const words = await bodyText(h);
+  assert.ok(!(await h.browser.ev(`!!${front}`)), 'no first sheet over a full folder');
   assert.match(words, /501 notes/, 'it counts the notes honestly');
-  assert.match(words, /Nothing renamed, moved or rewritten/, 'it promises restraint');
-  assert.equal(await clickWords(h, 'Make this my vault'), 'CLICKED', 'adopting clicks');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('is your vault now')`, 10000), 'adopting is said');
-  await shot(h, 't156-p2-today-moving-in');
-  // A walk through: Notes, a note, Tasks.
-  assert.equal(await clickWords(h, 'Notes', '.places-list'), 'CLICKED', 'Notes opens');
-  await sleep(1800);
-  // 3.1 (10 Dec 2026): the 500 notes are written in one burst, so on a coarse-clock disk (tmpfs) most share one
-  // modified time and "Newest first" may lead with any of them; "Note 1 about" stood only while Note 500 (whose
-  // line links to Note 1) happened to sort near the top. Any of their notes in the list is the claim, and the
-  // first one opens.
-  assert.match(await mainText(h), /Note \d+ about/, 'their notes list');
-  assert.equal(await h.browser.ev(`(() => { const row = [...document.querySelectorAll('main .trow.w2b-row')].find((r) => /^Note \\d+ about/.test((r.innerText || '').trim())); if (!row) return 'NOTFOUND'; row.click(); return 'CLICKED'; })()`), 'CLICKED', 'a note opens');
-  assert.ok(await waitFor(h, `(document.querySelector('main')?.innerText ?? '').includes('Kept from the old app')`, 15000), 'it reads as they left it (got: ' + (await mainText(h)).slice(0, 300) + ')');
-  const tasksAt = await clickWords(h, 'Tasks', '.places-list');
-  assert.equal(tasksAt, 'CLICKED', 'Tasks opens');
-  await sleep(1500);
-  assert.match(await mainText(h), /Chase the quote/, 'their open tasks show');
+  assert.match(words, /nothing was renamed, moved or rewritten/, 'it promises restraint');
+  await shot(h, 't156-p2-today');
+  assert.equal(await clickWords(h, 'Keep using this folder'), 'CLICKED');
+  assert.ok(await waitFor(h, `document.body.innerText.includes('from now on')`, 10000), 'keeping it is said');
+  assert.equal(await clickWords(h, 'Look through them'), 'CLICKED');
+  assert.ok(await waitFor(h, `/Note \\d+ about/.test(document.body.innerText)`, 15000), 'their notes list');
   assert.deepEqual(hashes(h.vaultDir), before, 'browsing changed nothing on disk');
-});
-
-test('person 2’s Today and graph fill in from their notes', async () => {
-  const h = await boot((v) => writeLivedIn(v));
-  assert.ok(await waitFor(h, `!!document.querySelector('.app')`), 'the app boots');
-  await sleep(2000);
-  assert.equal(await clickWords(h, 'Today', '.places-list'), 'CLICKED', 'Today opens');
-  await sleep(2500);
-  // Today orients around projects and the day (their tick-boxes live on the Tasks page, a door away on the
-  // moving-in card): what fills here is the card, and the day's activity from their notes.
-  assert.match(await mainText(h), /Your notes, moved in/, 'the moving-in card is on Today (got: ' + (await mainText(h)).slice(0, 300) + ')');
-  const todayWords = await mainText(h);
-  assert.doesNotMatch(todayWords, /Nothing on you yet/, 'no empty-vault block over a full one');
-  assert.doesNotMatch(await mainText(h), /small steps/, 'no setup steps over a full vault');
-  await shot(h, 't156-p2-today-filled');
-  const nodes = await h.browser.ev(`window.nv.index.graph().then((g) => (g.nodes || g.dots || []).length)`);
-  assert.ok(nodes > 100, `the graph holds their notes (${nodes} nodes)`);
-  assert.equal(await viaPalette(h, 'Open the graph'), 'CLICKED', 'the graph opens');
-  await sleep(2500);
-  assert.equal(await h.browser.ev(`!!document.querySelector('canvas, .graph-view, svg')`), true, 'the graph draws');
-  await shot(h, 't156-p2-graph');
 });
 
 // ── Person 3: a zip export of another app ─────────────────────────────────────
@@ -476,73 +380,51 @@ test('person 3 brings a zip export in: plan first, originals kept, take-back off
     },
     { wrap: { get importSource() { return staged; } } },
   );
-  assert.ok(await waitFor(h, `!!document.querySelector('.app')`), 'the app boots');
-  assert.equal(await viaPalette(h, 'Import: emails, PDFs, CSV spreadsheets, notes and folders'), 'CLICKED', 'Import opens');
-  await sleep(1500);
-  assert.match(await mainText(h), /Bring outside stuff in/, 'the Import page reads plainly');
-  assert.equal(await clickWords(h, 'Copy in'), 'CLICKED', 'Copy in opens the dialog');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('A vault export (.zip)')`), 'the ways to import show');
-  assert.equal(await clickWords(h, 'A vault export (.zip)'), 'CLICKED', 'the zip way clicks');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('Bring in') && document.body.innerText.includes('Import')`, 30000), 'the plan shows first (got: ' + (await bodyText(h)).slice(0, 300) + ')');
-  assert.match(await bodyText(h), /keep-export/, 'the plan names what comes');
-  await shot(h, 't156-p3-import-plan');
-  assert.equal(await clickWords(h, 'Import', '[role="dialog"], .dialog, .vh-dialog'), 'CLICKED', 'Import clicks');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('Nothing was renamed or lost')`, 60000), 'the summary reads plainly');
-  assert.match(await bodyText(h), /Undo/, 'the take-back is offered');
-  await shot(h, 't156-p3-import-done');
+  const w = await begun(h);
+  await w.go('Import', 700);
+  await w.press('.d-sheet[data-front] .d-row-main', /another PC/);
+  await w.press('.d-slip .d-btn', /zip/i);
+  await w.until(`/Nothing has been written yet/.test(document.querySelector('.d-slip')?.innerText ?? '')`, 'what will happen is said first', 30000);
+  assert.match(await w.ev(`document.querySelector('.d-slip').innerText`), /Shopping|Trip plan|First day/, 'with some of what comes');
+  assert.ok(!readdirSync(h.vaultDir).some((d) => /keep/i.test(d)), 'and nothing is written yet');
+  assert.deepEqual((await w.lint()), []);
+  await w.press('.d-slip .d-btn[data-kind=main]', /Bring them in/);
+  await w.until(`/They are in/.test(document.querySelector('.d-slip h2')?.innerText ?? '')`, 'they come in', 60000);
+  assert.deepEqual((await w.lint()), []);
   const into = readdirSync(h.vaultDir).find((d) => /keep/i.test(d) && statSync(path.join(h.vaultDir, d)).isDirectory());
-  assert.ok(into, 'its own folder holds the import (' + readdirSync(h.vaultDir).join(', ') + ')');
-  assert.ok(existsSync(path.join(h.vaultDir, into, 'Trip plan.md')), 'the page became a note');
-  assert.ok(existsSync(path.join(h.vaultDir, into, 'Trip plan.html')), 'the original kept beside it');
-  assert.ok(existsSync(path.join(h.vaultDir, into, 'Shopping.md')), 'Markdown kept as a note');
-  // Taking it back from the dialog: the notes leave for the Bin, recoverable.
-  assert.equal(await clickWords(h, 'Undo'), 'CLICKED', 'Undo clicks');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('Bin')`, 30000), 'the take-back is said');
+  assert.ok(into, `its own folder holds them (${readdirSync(h.vaultDir)})`);
+  for (const [f, what] of [['Trip plan.md', 'the page became a note'], ['Trip plan.html', 'the original kept beside it'], ['Shopping.md', 'Markdown kept as a note']]) assert.ok(existsSync(path.join(h.vaultDir, into, f)), what);
+  // Taken back from where it is said: the notes leave for Recently deleted.
+  await w.press('.d-slip .d-btn', /Undo/);
+  await w.until(`/Taken out again/.test(document.querySelector('.d-slip h2')?.innerText ?? '')`, 'and out again', 30000);
   assert.ok(!existsSync(path.join(h.vaultDir, into, 'Shopping.md')), 'the notes left');
+  assert.deepEqual(await w.errors(), []);
 });
 
 // ── The Kit: templates and the brand kit, from Settings ───────────────────────
 
-test('the Kit: Templates opens from Settings and a template makes a note', async () => {
-  const h = await boot((v) => writeFreshVault(v));
-  assert.ok(await waitFor(h, `!!document.querySelector('.app')`), 'the app boots');
-  assert.equal(await Harness.openSettings(h), 'CLICKED', 'Settings opens');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('Types and templates')`, 15000), 'Settings › General lands');
-  assert.equal(await h.browser.ev(`(() => { const row = document.querySelector('main .setting-row[data-setting="Templates"]'); const b = [...(row?.querySelectorAll('button') ?? [])].find((x) => (x.innerText || '').trim() === 'Open'); if (!b) return 'NOTFOUND'; b.click(); return 'CLICKED'; })()`), 'CLICKED', 'Templates Open clicks');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('Meeting notes')`, 15000), 'the Templates page lists the ready-made ones');
-  await shot(h, 't156-kit-templates');
-  assert.equal(await h.browser.ev(`(() => { const b = [...document.querySelectorAll('button.w4b-tp-name')].find((x) => (x.innerText || '').includes('Meeting notes')); if (!b) return 'NOTFOUND'; b.click(); return 'CLICKED'; })()`), 'CLICKED', 'a template previews');
-  // The preview's own words, seen (the pane beside the list, or the sheet when that pane is folded away).
-  assert.ok(await waitFor(h, `document.body.innerText.includes('As it would be made today')`, 10000), 'the preview shows as made today');
-  assert.equal(await clickWords(h, 'Use', '.tp-preview'), 'CLICKED', 'Use clicks');
-  await sleep(2500);
-  const made = await h.browser.ev(`[...document.querySelectorAll('.tab, [role="tab"]')].map((t) => t.innerText).join(' ')`);
-  assert.match(String(made) + (await bodyText(h)), /Meeting notes/, 'the note is made from it');
+test('the Kit: a ready-made template is read first, then a note is made from it', async () => {
+  const w = await begun(await boot((v) => writeFreshVault(v)));
+  await w.go('Templates', 900);
+  await w.press('.d-sheet[data-front] .d-row-main', /Meeting notes/);
+  await w.press('.d-sheet[data-front] .d-btn, .d-slip .d-btn', /Use|Make a note|Start a note/);
+  // It asks what to call it, with a name ready.
+  await w.press('.d-slip .d-btn[data-kind=main]', /Make the note/);
+  await w.until(`document.querySelector('.d-sheet[data-front] .n-page') != null`, 'the note is in front', 15000);
+  await w.until(`/Agenda|Notes|Actions/.test(document.querySelector('.d-sheet[data-front] .n-page').innerText)`, 'shaped by the template');
+  assert.deepEqual(await w.errors(), []);
 });
 
 test('the Kit: the brand kit opens and keeps a name and colours', async () => {
-  const h = await boot((v) => writeFreshVault(v));
-  assert.ok(await waitFor(h, `!!document.querySelector('.app')`), 'the app boots');
-  assert.equal(await viaPalette(h, 'Open your brand kit'), 'CLICKED', 'the brand kit opens');
-  assert.ok(await waitFor(h, `document.body.innerText.includes('Brand kit')`, 15000), 'the brand kit page lands');
-  await shot(h, 't156-kit-brand-empty');
-  // A business name, kept when the field is left.
-  assert.equal(await h.browser.ev(`(() => { const i = [...document.querySelectorAll('input, textarea')].find((e) => (e.getAttribute('placeholder') || '').includes('business')); if (!i) return 'NOTFOUND'; i.focus(); i.click(); return 'CLICKED'; })()`), 'CLICKED', 'the name field focuses');
-  await h.browser.send('Input.insertText', { text: 'Harbour Pine' });
-  await sleep(400);
-  await h.browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await h.browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await sleep(1500);
-  const brand = await h.browser.ev(`window.nv.assets.list().then((l) => l.brand?.name ?? null)`);
-  assert.equal(brand, 'Harbour Pine', 'the name is kept');
-  // A colour by its hex code.
-  assert.equal(await h.browser.ev(`(() => { const i = [...document.querySelectorAll('input')].find((e) => (e.getAttribute('aria-label') || '').includes('hex')); if (!i) return 'NOTFOUND'; i.focus(); i.select(); return 'CLICKED'; })()`), 'CLICKED', 'the hex field focuses');
-  await sleep(300);
-  await h.browser.send('Input.insertText', { text: '#1D4E89' });
-  await sleep(400);
-  assert.equal(await clickWords(h, 'Add colour'), 'CLICKED', 'Add colour clicks');
-  await sleep(1500);
-  const colours = await h.browser.ev(`window.nv.assets.list().then((l) => (l.brand?.colours ?? []).map((c) => c.hex).join(','))`);
-  assert.match(String(colours), /#1D4E89/i, 'the colour is kept');
-  await shot(h, 't156-kit-brand-kept');
+  const w = await begun(await boot((v) => writeFreshVault(v)));
+  await w.go('Open your brand kit', 900);
+  const brand = () => w.ev(`window.nv.assets.list().then((l) => ({ name: l.brand?.name ?? null, colours: (l.brand?.colours ?? []).map((c) => c.hex) }))`);
+  await w.press('.d-sheet[data-front] textarea, .d-sheet[data-front] input, .d-sheet[data-front] [contenteditable]', /Business name/);
+  await w.key('Control+a');
+  await w.type('Harbour Pine');
+  await w.key('Enter');
+  await wait(900);
+  assert.equal((await brand()).name, 'Harbour Pine', 'the name is kept');
+  assert.deepEqual((await w.lint()), []);
+  assert.deepEqual(await w.errors(), []);
 });

@@ -131,13 +131,6 @@ export function stateOf(kind: ListKind, status: string): ListItem['state'] {
   return 'open';
 }
 
-/** The status an item moves to next when its chip is clicked (dropped items come back to the start). */
-export function nextStatus(kind: ListKind, status: string): string {
-  const f = LIST_FLOW[kind].statuses.filter((s) => s !== LIST_FLOW[kind].dropped);
-  const i = f.findIndex((s) => s.toLowerCase() === status.toLowerCase());
-  return i < 0 || i === f.length - 1 ? f[0] : f[i + 1];
-}
-
 /** The status that finishes an item on its kind of list ("Watched", "Got"). */
 export const doneStatus = (kind: ListKind) => LIST_FLOW[kind].done[0];
 

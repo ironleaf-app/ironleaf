@@ -70,7 +70,7 @@ export interface NoteType {
   /** A new note's words after its properties (template words filled in). */
   template: string;
   /** Where new notes of this type go and where notes without a `type:` are recognised ('' for Note: where Settings ›
-   *  Files and links puts new notes). */
+   *  Notes and files puts new notes). */
   folder: string;
   /** below: the folder and every folder in it · direct: only notes directly in it (docs) · none: never by folder. */
   folderMatch: 'below' | 'direct' | 'none';
@@ -687,7 +687,7 @@ export function newTypedNoteText(type: NoteType, vars: NewNoteVars): string {
   return text;
 }
 
-// ── Changing the types (Settings › Note types, a page's Display) ──────────────────────────────────────────────────────
+// ── Changing the types (Settings › Notes and files, a page's Display) ──────────────────────────────────────────────────────
 
 /** Every type's entry, in the order shown, so a change can be written without losing the order. */
 function fullEntries(config: TypesConfig, ctx: TypeContext): TypeEntry[] {
@@ -805,10 +805,3 @@ export function isEmptyNote(text: string): boolean {
 
 // ── For the vault assistant ───────────────────────────────────────────────────────────────────────────────────────────
 
-/** The types in a few lines for the assistant's instructions (src/main/agent.ts): each one's `type:`, folder and fields. */
-export function typesForAssistant(types: readonly NoteType[]): string {
-  const lines = types
-    .filter((t) => !t.hidden && t.id !== NOTE_TYPE && t.id !== 'project' && t.id !== 'doc')
-    .map((t) => `${t.name} (type: ${t.id}) in ${t.folder ? `${t.folder}/` : 'any folder'}${t.fields.length ? `; fields: ${t.fields.map((f) => `${f.key}${f.kind === 'links' || f.kind === 'list' ? ' (a list)' : f.kind === 'link' ? ' (a [[link]])' : f.kind === 'choice' && f.options?.length ? ` (${f.options.join(' / ')})` : ''}`).join(', ')}` : ''}`);
-  return lines.join('\n');
-}

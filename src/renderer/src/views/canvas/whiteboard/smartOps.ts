@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Pure whiteboard workflow helpers: copy/paste style, Tab next sticky, Arrow next flowchart box,
-// mind-map child/sibling branching, and AI-assisted sticky theme clustering (only on user press).
+// mind-map child/sibling branching, and stickies laid out in frames by theme.
 
 import type { CanvasBoard, CanvasEdge, CanvasNode } from '../../../../../shared/project-canvas';
+import type { StickyTheme } from '../../../../../shared/sticky-themes';
 import { bounds, GRID, intersects, type Side } from '../geometry';
 import {
   boardMeta,
@@ -274,75 +275,14 @@ export function mindMapSiblingOp(
   return mindMapChildOp(parent ?? node, board, makeId);
 }
 
-// ── AI-assisted sticky clustering by theme (strictly on user press) ──────────────────────────────────────────────
-
-export interface ThemeCluster {
-  theme: string;
-  ids: string[];
-}
-
-/** Builds a focused prompt for the person's own AI connection to cluster sticky notes by theme. */
-export function buildThemePrompt(stickies: CanvasNode[]): string {
-  const lines = stickies.map((s) => `- ${s.id}: ${(s.text ?? '').replace(/\s+/g, ' ').trim() || '(empty)'}`).join('\n');
-  return [
-    'Group these whiteboard sticky notes into 2 to 6 clear, short themes (plain Australian English, sentence case).',
-    'Return only a JSON array with no extra words, shaped like:',
-    '[{"theme": "Theme name", "ids": ["id1", "id2"]}]',
-    'Include every sticky ID exactly once.',
-    '',
-    'Sticky notes:',
-    lines,
-  ].join('\n');
-}
-
-/** Safely parses theme clusters from an AI reply, guaranteeing every sticky ID appears once. */
-export function parseThemeClusters(raw: string, validIds: string[]): ThemeCluster[] {
-  const allow = new Set(validIds);
-  const seen = new Set<string>();
-  const clusters: ThemeCluster[] = [];
-
-  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw);
-  const candidate = (fence ? fence[1] : raw).trim();
-  const start = candidate.indexOf('[');
-  const end = candidate.lastIndexOf(']');
-  if (start !== -1 && end > start) {
-    try {
-      const parsed = JSON.parse(candidate.slice(start, end + 1)) as unknown;
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
-          if (!item || typeof item !== 'object') continue;
-          const rec = item as { theme?: unknown; name?: unknown; ids?: unknown };
-          const theme = String(rec.theme ?? rec.name ?? '').trim();
-          if (!theme || !Array.isArray(rec.ids)) continue;
-          const ids: string[] = [];
-          for (const rawId of rec.ids) {
-            const id = String(rawId);
-            if (allow.has(id) && !seen.has(id)) {
-              seen.add(id);
-              ids.push(id);
-            }
-          }
-          if (ids.length) clusters.push({ theme, ids });
-        }
-      }
-    } catch {
-      // Fall through cleanly if JSON couldn't parse.
-    }
-  }
-
-  const remaining = validIds.filter((id) => !seen.has(id));
-  if (remaining.length && clusters.length) {
-    clusters.push({ theme: 'Other ideas', ids: remaining });
-  }
-  return clusters;
-}
+// ── Stickies by theme (src/main/sticky-themes.ts sorts them) ──
 
 const THEME_COLOURS = ['4', '5', '3', '2', '6', '1'];
 
 /** Arranges clustered stickies into tidy colour-coded frames in one undoable batch op. */
 export function clusterStickiesOp(
   board: CanvasBoard,
-  clusters: ThemeCluster[],
+  clusters: readonly StickyTheme[],
   makeId: () => string,
 ): BoardOp | null {
   if (!clusters.length) return null;

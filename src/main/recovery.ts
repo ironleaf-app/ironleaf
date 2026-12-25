@@ -1,4 +1,4 @@
-// File recovery: copies of notes as they change (at most every few minutes each, kept for some days), so an earlier
+// Earlier versions: copies of notes as they change (at most every few minutes each, kept for some days), so an earlier
 // version can be brought back even after the note was overwritten or deleted. Kept in Ironleaf's data folder, one folder
 // per library and per note. Each copy says who made the change (19 Oct 2026, 5.0.0: the person, the assistant, The former
 // host app, a sync…; src/shared/versions.ts): when someone else changes a note straight after, the last words are kept

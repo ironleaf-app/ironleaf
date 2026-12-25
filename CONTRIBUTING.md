@@ -10,7 +10,7 @@ You don't need to write code.
 | --- | --- |
 | Five minutes | Vote in [Ideas](https://github.com/ironleaf-app/ironleaf/discussions/categories/ideas), or answer a question in [Q&A](https://github.com/ironleaf-app/ironleaf/discussions/categories/q-a) |
 | Half an hour | Try Ironleaf and tell us [where you got stuck](https://github.com/ironleaf-app/ironleaf/issues/new?template=bug_report.yml) |
-| Something you made | Post your Home page, template or plugin in [Show and tell](https://github.com/ironleaf-app/ironleaf/discussions/categories/show-and-tell) |
+| Something you made | Post a picture of your desk, a template or a plugin in [Show and tell](https://github.com/ironleaf-app/ironleaf/discussions/categories/show-and-tell) |
 | A way with words | Fix or add to the guides in [docs](docs) |
 | Some JavaScript | Write a [plugin](docs/PLUGINS.md): two files, no build step |
 | Some TypeScript | Pick a [good first issue](https://github.com/ironleaf-app/ironleaf/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and comment so nobody doubles up |
@@ -66,8 +66,8 @@ The tests find the newest one by themselves. To use another, put its path in `HE
 Run one test file, or just the tests in it whose names match some words:
 
 ```bash
-node --test tests/sidebar-overflow.test.mjs
-node --test --test-name-pattern="left bar" tests/sidebar-overflow.test.mjs
+node --test tests/desk-line.test.mjs
+node --test --test-name-pattern="day" tests/desk-line.test.mjs
 ```
 
 A few open the built app itself, so run `npm run build` first. On Linux without a screen, put `xvfb-run -a` in front.

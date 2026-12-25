@@ -53,7 +53,7 @@ export interface AssetsHost {
   /** The notes' links, as the index has them, and what a link names. */
   notes(): { path: string; title: string; links: { target: string }[]; props?: Record<string, unknown> }[];
   resolve(target: string, from: string): string | null;
-  /** Settings › Files and links. */
+  /** Settings › Notes and files. */
   folders(): { assets: string; attachments: string };
   /** Each area of life's own Assets folder ("Family/Assets"), and whether files are kept beside their notes (Wave 4 part c). */
   areaAssets?(): { folders: string[]; withRecord: boolean };

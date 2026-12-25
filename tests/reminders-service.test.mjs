@@ -270,3 +270,20 @@ test('a Templates folder written with a slash still leaves templates out (9.5 fo
   await svc.check();
   assert.deepEqual(shown, [], 'templates never said, slash or not');
 });
+
+test('a snooze is taken back: a late one gets its own time again, a repeating one loses its extra line', async () => {
+  const before = '- [ ] Call the roaster ⏰ 2026-10-18 09:00\n';
+  const s = setup({ 'Calls.md': before, 'Bins.md': '- [ ] Bins ⏰ 2026-10-23 09:00 every Monday\n' });
+  const one = s.svc.items().find((i) => i.path === 'Calls.md').key;
+  await s.svc.snooze(one, at(20, 9));
+  assert.match(s.files.get('Calls.md'), /2026-10-20/);
+  assert.equal(await s.svc.unsnooze(one, at(20, 9)), 'Put back to the time it had.');
+  assert.equal(s.files.get('Calls.md'), before);
+  const bins = s.files.get('Bins.md');
+  const key = s.svc.items().find((i) => i.repeat).key;
+  await s.svc.snooze(key, at(20, 9));
+  assert.equal(s.files.get('Bins.md').trim().split('\n').length, 2);
+  await s.svc.unsnooze(key, at(20, 9));
+  assert.equal(s.files.get('Bins.md'), bins);
+  await assert.rejects(s.svc.unsnooze(one, at(20, 9)), /keeps its new time/);
+});

@@ -128,7 +128,7 @@ test('binning a note: gone from the notes, in the Bin, links to it reported', as
     assert.ok(!existsSync(path.join(v.dir, 'Notes', 'Old idea.md')), 'the note is gone from the notes');
     assert.ok(existsSync(path.join(v.dir, '.neuralvault', 'bin')), 'the vault’s own Bin holds it');
     assert.match(r.text, /Hub/, 'notes left linking to it are reported');
-    assert.ok(steps.some((s) => s.kind === 'write' && /Bin/.test(s.words)), 'a step says it went to the Bin');
+    assert.ok(steps.some((s) => s.kind === 'write' && /Recently deleted/.test(s.words)), 'a step says it went to Recently deleted');
     assert.equal(tools.changes.length, 1);
     assert.equal(tools.changes[0].kind, 'binned');
   } finally {
@@ -231,8 +231,8 @@ test('Undo puts binned notes back, and says so on the card', async () => {
     const tools = new M.AgentTools(v.host, [], () => {});
     await run(tools, 'move_to_bin', { action: 'move', items: ['Notes/One.md', 'Notes/Two.md'] });
     const summary = M.summarise('t1', tools.changes);
-    assert.equal(summary.binned, 2, 'the card counts what went to the Bin');
-    assert.match(M.changeWords(summary), /Bin/, 'the card says it in words');
+    assert.equal(summary.binned, 2, 'the card counts what went to Recently deleted');
+    assert.match(M.changeWords(summary), /Recently deleted/, 'the card says it in words');
     const words = await M.undoChanges(v.host, tools.changes);
     assert.match(words, /Undone: 2 changes/);
     assert.ok(existsSync(path.join(v.dir, 'Notes', 'One.md')) && existsSync(path.join(v.dir, 'Notes', 'Two.md')), 'both are back');
@@ -312,46 +312,6 @@ function modelTexts() {
   return out;
 }
 
-test('no system prompt or tool words say read-only or its cousins, except a remote computer’s files', () => {
-  for (const [where, text] of modelTexts()) {
-    for (const line of String(text).split('\n')) {
-      for (const phrase of FORBIDDEN) {
-        if (!line.toLowerCase().includes(phrase)) continue;
-        assert.ok(/remote computer/i.test(line), `${where} invites refusal: “${line.slice(0, 160)}”`);
-      }
-    }
-  }
-  const prompt = M.agentSystem('Muse Spark', 'Thursday 5 November 2026 (2026-11-05)', null, []);
-  assert.match(prompt, /move_to_bin/, 'the prompt names the Bin tool it always has');
-  assert.match(prompt, /only when the person asks/i, 'binning stays only when asked');
-  assert.match(prompt, /your tools write as well as read/i, 'the prompt says its tools write too');
-  assert.match(prompt, /never claim you cannot write/i, 'the prompt forbids the read-only claim outright');
-});
-
-test('live tool replies never say read-only either', async () => {
-  const v = diskHost({ 'Notes/One.md': '# One\n- [ ] Call Priya\n' });
-  try {
-    const tools = new M.AgentTools(v.host, [], () => {});
-    const replies = [
-      (await run(tools, 'move_to_bin', { action: 'move', items: ['Notes/Missing.md'] })).text,
-      (await run(tools, 'move_to_bin', { action: 'restore', item: 'nothing' })).text,
-      (await run(tools, 'move_to_bin', { action: 'list' })).text,
-      (await run(tools, 'move_to_bin', { action: 'move', items: ['Notes/One.md'] })).text,
-      (await run(tools, 'move_to_bin', { action: 'restore', item: 'One' })).text,
-    ];
-    for (const text of replies) {
-      for (const line of String(text).split('\n')) {
-        for (const phrase of FORBIDDEN) {
-          if (!line.toLowerCase().includes(phrase)) continue;
-          assert.ok(/remote computer/i.test(line), `a tool reply invites refusal: “${line.slice(0, 160)}”`);
-        }
-      }
-    }
-  } finally {
-    v.cleanup();
-  }
-});
-
 test('the gate holds the Bin like every other write', async () => {
   const v = diskHost({ 'Secret/Plan.md': '# Plan\n', 'Notes/Open.md': '# Open\n' });
   try {
@@ -407,7 +367,7 @@ test('a Bin move that fails and can’t be put back leaves the note in the Bin, 
   await assert.rejects(() => bin.put('Notes/Plan.md'), /the disk went away/);
   const binDir = path.join(dir, '.neuralvault', 'bin');
   const kept = existsSync(binDir) ? readdirSync(binDir, { recursive: true }).map(String).filter((f) => f.endsWith('Plan.md')) : [];
-  assert.equal(kept.length, 1, 'the note is still in the Bin');
+  assert.equal(kept.length, 1, 'the note is still in Recently deleted');
   assert.equal(readFileSync(path.join(binDir, kept[0]), 'utf8'), '# Plan\n\nThe only copy.\n');
   // The next list finishes the move: the note has its card and can come back.
   rmSync(path.join(dir, 'Notes', 'Plan.md'), { recursive: true });

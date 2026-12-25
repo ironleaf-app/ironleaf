@@ -6,8 +6,8 @@
 | --- | --- |
 | [Tasks](TASKS.md) | Writing tasks, and where they show up |
 | [Dashboards](DASHBOARDS.md) | Building a dashboard |
-| [Packs](PACK-WORKFLOWS.md) | What is inside the 17 packs |
-| [Project layouts](LAYOUTS.md) | How a project page is laid out |
+| [Packs](PACKS.md) | What is inside the 17 packs |
+| [Projects](PROJECTS.md) | The file behind a project's page |
 | [Connect an AI](MCP.md) | Letting another AI app read and write your notes |
 | [Plugins](PLUGINS.md) | Adding your own command or card |
 | [The command line and links](CLI-AND-LINKS.md) | The `ironleaf` command and `ironleaf://` links |
@@ -46,21 +46,23 @@ Inside the window:
 
 | Folder | What is in it |
 | --- | --- |
-| `views` | The pages: Today, Projects, Tasks, a note |
-| `panels` | The side panels: the list of notes, the chat |
-| `components` | Smaller pieces used in many places |
+| `desk` | The window itself: the desk, the line at the bottom, the contents, and one file in `desk/sheets` for each kind of page |
+| `desk/kit` | The parts every page is made of: rows, parts, buttons, slips |
+| `desk/css` | The look. Every colour, size and space is in `tokens.css` |
+| `desk/map` | The map of how notes join up |
 | `editor` | The note editor |
+| `components`, `views` | Pieces used in more than one place, saved views, the canvas and the PDF reader |
 | `state` | What the window remembers, and what each command does |
-| `styles` | The look. Colours are in `palettes.css` |
 
 ### Good places to look first
 
 | To change | Look in |
 | --- | --- |
+| What a page looks like | `src/renderer/src/desk/sheets`, then [the design rules](DESIGN.md) |
 | How a task line is read | `src/shared/find-tasks.ts`, `src/shared/note-task.ts` |
 | How a project page is read and written | `src/shared/project-file.ts` |
 | How a note's links are read | `src/shared/markdown.ts`, `src/main/indexer.ts` |
-| A command in the Ctrl+K list | `src/renderer/src/state/commands.ts` |
+| What the line at the bottom can do | `src/renderer/src/state/commands.ts` |
 | A ready-made template | `src/shared/template-gallery.ts` |
 | What a plugin can do | `src/main/plugins.ts`, `src/shared/plugins.ts` |
 | What a connected AI can do | `src/main/agent-access.ts` |

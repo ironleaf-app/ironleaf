@@ -374,7 +374,7 @@ export class SyncFolder {
       await this.lock();
       locked = true;
       const result = await this.merge(root, keys, vault);
-      const parts = [result.sent && `${result.sent} sent`, result.received && `${result.received} received`, result.removed && `${result.removed} moved to the Bin`, result.conflicts.length && `${result.conflicts.length} ${result.conflicts.length === 1 ? 'conflict copy' : 'conflict copies'} made`].filter(Boolean);
+      const parts = [result.sent && `${result.sent} sent`, result.received && `${result.received} received`, result.removed && `${result.removed} moved to Recently deleted`, result.conflicts.length && `${result.conflicts.length} ${result.conflicts.length === 1 ? 'conflict copy' : 'conflict copies'} made`].filter(Boolean);
       this.words = parts.length ? `Synced: ${parts.join(', ')}.` : 'Everything was already the same.';
       this.conflicts = result.conflicts.length;
       this.error = '';

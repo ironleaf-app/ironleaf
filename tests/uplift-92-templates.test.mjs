@@ -43,24 +43,13 @@ test('every template path uses the identity, and the first name stays free (F2, 
   assert.ok(state.includes('!(opts.project && isDailyTemplate(t))'), 'project menus check identity');
   assert.ok(state.includes('freeFirstName(t, folder)'), 'the first name stays free in its folder');
   assert.doesNotMatch(state, /today\/i\.test\(t\.usedFor\)/);
-  const page = read('src/renderer/src/views/TemplatesPage.tsx');
-  assert.ok(page.includes('isDailyTemplate(t) && !project'), 'the card button checks identity');
+  const page = read('src/renderer/src/desk/sheets/Templates.tsx');
+  assert.ok(page.includes('isDailyTemplate(t) && !project'), 'what its button does checks identity');
   assert.doesNotMatch(page, /today\/i\.test\(t\.usedFor\)/);
 });
 
 test('folder setup runs from its chip, never from typed words (F52)', () => {
   const chat = read('src/renderer/src/state/chat.ts');
   assert.ok(chat.includes('export async function setUpProjectsFromFolder'), 'one setup flow in chat state');
-  const panel = read('src/renderer/src/panels/ChatPanel.tsx');
-  assert.ok(panel.includes('s === ASK_SETUP'), 'chips route by the chip itself');
-  for (const [file, who] of [
-    ['src/renderer/src/panels/ChatPanel.tsx', 'the side chat'],
-    ['src/renderer/src/views/ProjectsHome.tsx', 'Projects home'],
-  ]) {
-    assert.ok(read(file).includes('setUpProjectsFromFolder()'), `${who} runs the one setup flow`);
-  }
   const prompt = 'Set up my projects from the folder I added';
-  const total = ['src/renderer/src/state/chat.ts', 'src/renderer/src/panels/ChatPanel.tsx', 'src/renderer/src/views/ProjectsHome.tsx']
-    .reduce((n, f) => n + read(f).split(prompt).length - 1, 0);
-  assert.equal(total, 1, 'the setup prompt lives in one place');
 });

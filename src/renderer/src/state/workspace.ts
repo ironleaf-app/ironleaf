@@ -1,6 +1,10 @@
-// The workspace: tabs in groups, groups side by side or one above another (splits), and the two sidebars. Every change
-// is a pure function from one layout to the next, so the layout can be saved per folder of notes and restored as it was.
-// (The pageScroll arm/disarm calls are the one exception: a transient hint for this session only, never saved.)
+// The desk: sheets lying side by side, left to right, in the order they were opened. Opening something lays it to the
+// right of the sheet it was opened from and takes away what lay there before, unless it was kept. Every change is a pure
+// function from one desk to the next, so a desk can be saved per vault and laid out again as it was.
+//
+// The words in the code are older than the desk: a "tab" is a sheet, and all of them live in one "group". A saved
+// layout from before 7.0 may still hold several groups; restore() gathers them into one.
+// (The pageScroll arm/disarm calls are the one exception to pure: a hint for this session only, never saved.)
 
 import type { ViewMode } from '../../../shared/prefs';
 import { isPrivatePath } from '../../../shared/private';
@@ -8,15 +12,16 @@ import { armRestore, disarmRestore } from './pageScroll';
 import { tabTarget, tabTargetEqual } from './tabSync';
 
 // 'type': a note type's page (state/noteTypes.ts), its path "type:<id>" (never a file).
-// 'notebook': a folder as a notebook (views/NotebookView.tsx; 21 Oct 2026), its path "notebook:<folder>".
-export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' | 'home' | 'projects' | 'templates' | 'bin' | 'private' | 'assets' | 'review' | 'timeline' | 'tasks' | 'team' | 'type' | 'notebook' | 'records' | 'drawing' | 'loose' | 'area' | 'inbox' | 'people' | 'secrets' | 'locked' | 'module' | 'meetings' | 'dashboards' | 'bookmarks' | 'import' | 'settings' | 'versions' | 'abilities' | 'changes' | 'tidy' | 'shared-spaces' | 'shared-space' | 'project-file' | 'tag' | 'empty' /* wave D */ | 'highlights' | 'reading' | 'scan' | 'binder' | 'stickies' | 'rules';
+// 'notebook': a folder as a notebook (desk/sheets/Notebook.tsx; 21 Oct 2026), its path "notebook:<folder>".
+export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' | 'home' | 'projects' | 'templates' | 'bin' | 'private' | 'assets' | 'review' | 'timeline' | 'tasks' | 'team' | 'type' | 'notebook' | 'records' | 'drawing' | 'loose' | 'area' | 'inbox' | 'people' | 'secrets' | 'locked' | 'module' | 'meetings' | 'dashboards' | 'bookmarks' | 'import' | 'settings' | 'versions' | 'abilities' | 'changes' | 'tidy' | 'shared-spaces' | 'shared-space' | 'project-file' | 'tag' | 'empty' /* wave D */ | 'highlights' | 'reading' | 'scan' | 'binder' | 'stickies' | 'rules' | 'ask' | 'index' | 'find';
 // 'area': an area of life's page (views/AreaPage.tsx; Wave 4), its path "area:<id>#<kind>"; 'inbox': the Inbox
-// (views/InboxPage.tsx); 'people': People and Organisations (views/PeoplePage.tsx); 'module': a life module's page
+// (desk/sheets/Inbox.tsx); 'people': People and Organisations (desk/sheets/People.tsx); 'module': a life module's page
 // (Wave 5; views/modules/registry.ts), its path "module:<id>#<part>".
+// 'ask': the conversation (desk/sheets/Ask.tsx); 'index': everything Ironleaf does, A to Z (desk/sheets/Index.tsx).
 // 'records': a view over the whole vault's records (views/RecordsView.tsx; 24 Oct 2026), its path "records:<view file>".
 // 'drawing': a .nvdraw file (src/shared/drawing.ts); 'loose': a Markdown file from outside the vault, its path the whole
 // path on this PC (src/main/loose-files.ts). Both 21 Oct 2026 (gaps G23, G26).
-// 'tag': a tag's page (views/TagPage.tsx; 3.1 links, 9 Dec 2026), its path "tag:<name>".
+// 'tag': a tag's page (desk/sheets/Tag.tsx; 3.1 links, 9 Dec 2026), its path "tag:<name>".
 // 'project-file': a file in a project's folder on this PC or a remote computer (views/FolderFileView.tsx; t239, 12 Nov
 // 2026), its path "<project>\n<rel>" (a file name never holds a newline, as fileHitsSection's keys already rely on).
 /** home: the calm left side (Today, Search, your notes by kind, More); files: the folder tree and the sections, as the
@@ -41,7 +46,12 @@ export interface TabState {
   type: ViewType;
   path?: string;
   mode?: ViewMode;
+  /** Pinned: it stays on the desk when a new trail starts, and always lies at the left. */
   pinned?: boolean;
+  /** The sheet this one was opened from (closing it goes back there). */
+  from?: string;
+  /** Laid down beside on purpose (Ctrl+click): a plain click in the sheet before it does not take it away. */
+  kept?: boolean;
   /** The page's own tab (a project's Overview, Key dates…): in history, so Back returns to the tab it was on. */
   section?: string;
   /** Pane-scoped transient navigation parameters (target line, canvas card, comment thread, date, filter). */
@@ -93,23 +103,20 @@ export interface Workspace {
   recent: string[];
   /** The calm shell's one-time change has been made to this layout (see CALM and restore). */
   calm?: number;
-  /** Stacked sliding-sheet tabs mode (default false). */
-  stackedTabs?: boolean;
-  /** Linked proportional scrolling across split panes showing the same note path (default false). */
-  linkedScroll?: boolean;
+  /** Counts each time something is opened, closed or started afresh: the desk before it goes into Back (state/layout.ts). */
+  nav?: number;
 }
 
-/** Alias for callers that refer to the root workspace snapshot as WorkspaceState. */
-export type WorkspaceState = Workspace;
+/** Stamped on a saved layout by the desk (7.0). A layout without it came from the tabs before: only the page in front and
+ *  the pinned ones are laid out, and the rest wait in Reopen closed. */
+export const CALM = 2;
 
 /**
- * Ironleaf Calm (20 Oct 2026): the first time this version opens a saved layout, the assistant's side starts closed and
- * the left side shows the calm list instead of the whole file tree. Stamped on the layout, so the person's own choices
- * after that (opening the chat, the Files panel) are kept from then on.
+ * Where something opens: `current` lays it right of the sheet in front, in place of what was opened from there before;
+ * `fresh` starts a new trail (the pinned sheets stay); the others lay it beside and keep everything. Three words for
+ * one thing, because pages from before the desk still say `tab`, `right`, `down` and `beside`.
  */
-export const CALM = 1;
-
-export type Where = 'current' | 'tab' | 'right' | 'down' | 'beside';
+export type Where = 'current' | 'fresh' | 'tab' | 'right' | 'down' | 'beside';
 
 let counter = 0;
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -123,29 +130,16 @@ export function newGroup(tab: TabState = emptyTab()): Group {
 }
 
 export function defaultWorkspace(): Workspace {
-  const group = newGroup();
+  const group = newGroup({ ...emptyTab(), type: 'today' });
   return {
     root: group,
     activeGroup: group.id,
     left: { open: true, width: 240, panel: 'home' },
-    // The assistant's side starts closed (Ironleaf Calm): Ask on a page's header, or Ctrl+J, opens it.
     right: { open: false, width: 380, panel: 'chat' },
     closed: [],
     recent: [],
     calm: CALM,
   };
-}
-
-/**
- * Tabs shown or not (Settings › Appearance › Interface › Show tabs). Kept here rather than passed to every open() (a
- * dozen places open pages) because it changes how opening works, not what a layout is; App sets it from the setting.
- */
-let tabsShown = true;
-export function showTabs(on: boolean): void {
-  tabsShown = on;
-}
-export function tabsAreShown(): boolean {
-  return tabsShown;
 }
 
 export function typeOf(path: string): ViewType {
@@ -243,7 +237,7 @@ export function setTabSection(ws: Workspace, tabId: string, section: string | un
   const found = findTab(ws, tabId);
   if (!found || found.tab.section === section) return ws;
   if (!push) return updateTab(ws, tabId, { section });
-  return updateTab(ws, tabId, { section, back: [...found.tab.back, placeOf(found.tab)].slice(-50), forward: [] });
+  return moved(updateTab(ws, tabId, { section, back: [...found.tab.back, placeOf(found.tab)].slice(-50), forward: [] }));
 }
 
 /** Sets pane-scoped navigation parameters on a tab without affecting other panes or tab history. */
@@ -253,12 +247,7 @@ export function setTabNavParams(ws: Workspace, tabId: string, navParams: TabNavP
   return updateTab(ws, tabId, { navParams });
 }
 
-/**
- * Opens a file (or the graph) in the workspace: in the current tab (a pinned tab opens a new one), in a new tab, or in a
- * new group to the right or below.
- */
-/** One pane (Polish round 2, 29 Oct 2026, ITEMS 2): every group merged into the active one, its page kept in
- *  front and the other panes' tabs kept behind it, so nothing that was open is lost. */
+/** One row of sheets: a layout from before the desk could hold several groups, and all of them come together here. */
 export function onePane(ws: Workspace): Workspace {
   const all = groups(ws.root);
   if (all.length <= 1) return ws;
@@ -267,103 +256,84 @@ export function onePane(ws: Workspace): Workspace {
   return { ...ws, root, activeGroup: kept.id };
 }
 
+/** Pages that move about inside themselves (Settings from section to section, a pack from part to part): opening
+ *  another part of the same one turns the page in place, with Back, rather than laying down a second copy. */
+const ROOMS: ReadonlySet<ViewType> = new Set<ViewType>(['settings', 'area', 'records', 'meetings', 'type', 'versions', 'graph', 'notebook', 'binder', 'locked', 'projects', 'people', 'inbox', 'tasks', 'today', 'team', 'dashboards', 'import', 'templates']);
+
+function turnsInPlace(here: TabState, place: Place): boolean {
+  if (here.type === 'empty') return true;
+  if (here.type !== place.type) return false;
+  if (here.type === 'module') return (here.path ?? '').split('#')[0] === (place.path ?? '').split('#')[0];
+  // A person's page is their own sheet, laid beside the list it was picked from.
+  if (here.type === 'people') return !!here.path?.startsWith('person:') === !!place.path?.startsWith('person:') && !place.path?.startsWith('person:');
+  return ROOMS.has(here.type);
+}
+
+/** Whether a sheet already shows this place (whatever part of it, or line, was asked for). */
+export function shows(tab: Pick<TabState, 'type' | 'path'>, place: Pick<Place, 'type' | 'path'>): boolean {
+  if (tab.type === 'empty') return false;
+  if (tab.type === place.type && tab.path === place.path) return true;
+  const want = tabTarget(place);
+  // Two folders in the notes list are two places, though both are the list.
+  return !!want && tab.type === place.type && tabTargetEqual(want, tabTarget(tab));
+}
+
+function sheetOf(place: Place, mode: ViewMode | undefined, extra: Partial<TabState>): TabState {
+  return { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}), ...extra };
+}
+
+/** A sheet already on the desk brought to the front, turned to the part, line or view asked for. */
+function bringForward(ws: Workspace, group: Group, tab: TabState, place: Place, mode?: ViewMode): Workspace {
+  let next = ws;
+  if (mode !== undefined && tab.mode !== mode) next = updateTab(next, tab.id, { mode });
+  if (place.section !== undefined && tab.section !== place.section) next = setTabSection(next, tab.id, place.section);
+  if (place.navParams !== undefined) next = setTabNavParams(next, tab.id, place.navParams);
+  return activate(next, group.id, tab.id);
+}
+
+const moved = (ws: Workspace): Workspace => ({ ...ws, nav: (ws.nav ?? 0) + 1 });
+
 export function open(ws: Workspace, place: Place, where: Where = 'current', mode?: ViewMode): Workspace {
-  // Opening beside (e.g. a Notebook citation opened next to the Notebook): keeps the active pane visible even in
-  // tabless mode, reusing another pane when one already exists or opening a split to the right otherwise.
-  if (where === 'beside') {
-    const here = activeGroup(ws);
-    const otherGroups = groups(ws.root).filter((g) => g.id !== here.id);
-    const want = tabTarget(place);
-    if (want) {
-      for (const g of otherGroups) {
-        const existing = g.tabs.find((t) => tabTargetEqual(want, tabTarget(t)));
-        if (!existing) continue;
-        let next = ws;
-        if (mode !== undefined && existing.mode !== mode) next = updateTab(next, existing.id, { mode });
-        if (place.section !== undefined && existing.section !== place.section) next = setTabSection(next, existing.id, place.section);
-        if (place.navParams !== undefined) next = setTabNavParams(next, existing.id, place.navParams);
-        const updatedGroup = findGroup(next, g.id) ?? g;
-        armRestore(existing.id);
-        return { ...setGroup(next, { ...updatedGroup, active: existing.id }), activeGroup: g.id };
-      }
-    }
-    const other = otherGroups[0];
-    if (other) {
-      const targetTab = other.tabs.find((t) => t.id === other.active) ?? other.tabs[0];
-      if (targetTab && !targetTab.pinned) {
-        const nextTab = showIn(targetTab, place, mode);
-        if (nextTab !== targetTab) disarmRestore(targetTab.id);
-        return { ...setGroup(ws, { ...other, tabs: other.tabs.map((t) => (t.id === targetTab.id ? nextTab : t)), active: nextTab.id }), activeGroup: other.id };
-      }
-      const tab: TabState = { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) };
-      const at = other.tabs.findIndex((t) => t.id === other.active);
-      const tabs = [...other.tabs];
-      tabs.splice(at + 1, 0, tab);
-      return { ...setGroup(ws, { ...other, tabs, active: tab.id }), activeGroup: other.id };
-    }
-    const tab: TabState = { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) };
-    return splitWith(ws, here.id, 'row', tab);
-  }
-  // One page at a time (tabs off; Polish round 2, ITEMS 2): opening a note, a meeting or a project from a page
-  // replaces the page on show in the one pane. An old split is closed first, and no opening here (current, a new
-  // tab, or right/down) makes a new split by itself: a split is only ever the person's own Split command (except
-  // explicit 'beside' above, which keeps a Notebook visible beside its cited source).
-  if (!tabsShown) {
-    ws = onePane(ws);
-    where = 'current';
-  }
+  ws = onePane(ws);
   const group = activeGroup(ws);
-  const current = group.tabs.find((t) => t.id === group.active) ?? group.tabs[0];
-  if (where === 'right' || where === 'down') {
-    const tab: TabState = { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) };
-    return splitWith(ws, group.id, where === 'right' ? 'row' : 'column', tab);
+  const here = group.tabs.find((t) => t.id === group.active) ?? group.tabs[0];
+
+  // A new trail: what was pinned stays, everything else makes way (and is one step Back).
+  if (where === 'fresh') {
+    const kept = group.tabs.filter((t) => t.pinned);
+    const same = group.tabs.find((t) => shows(t, place));
+    if (same?.pinned) return bringForward(kept.length === group.tabs.length ? ws : moved(setGroup(ws, { ...group, tabs: kept, active: same.id })), findGroup(ws, group.id)!, same, place, mode);
+    const alone = same && kept.length + 1 === group.tabs.length;
+    if (alone) return bringForward(ws, group, same, place, mode);
+    const sheet = same ? { ...same, from: undefined, kept: undefined, ...(mode ? { mode } : {}), ...(place.section !== undefined ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) } : sheetOf(place, mode, {});
+    if (!same) disarmRestore(sheet.id);
+    return moved({ ...setGroup(ws, { ...group, tabs: [...kept, sheet], active: sheet.id }), activeGroup: group.id });
   }
-  // One tab per target (t73, 9 Nov 2026, the strip on the vault: three Tasks tabs, two Projects -
-  // older sessions opened a place beside its own tab): opening a place, a folder or a note that already has
-  // a tab selects that tab instead of opening another. The tab on show is replaced as before (a meeting part
-  // moving within its tab); an explicit new tab or split still opens as asked. With tabs off only what is on
-  // screen is brought forward, so the person is never taken away with no Back to it.
-  if (where === 'current') {
-    const want = tabTarget(place);
-    if (want) {
-      for (const g of groups(ws.root)) {
-        for (const t of g.tabs) {
-          if ((current && t.id === current.id) || !tabTargetEqual(want, tabTarget(t))) continue;
-          if (!tabsShown && g.active !== t.id) continue;
-          const switched = mode !== undefined && t.mode !== mode ? updateTab(ws, t.id, { mode }) : ws;
-          const sectored = place.section !== undefined && t.section !== place.section ? setTabSection(switched, t.id, place.section) : switched;
-          const withParams = place.navParams !== undefined ? setTabNavParams(sectored, t.id, place.navParams) : sectored;
-          return activate(withParams, g.id, t.id);
-        }
-      }
-    }
+
+  // Already on the desk: it comes forward, wherever it lies. Nothing is ever laid down twice.
+  const same = group.tabs.find((t) => t.id !== here?.id && shows(t, place));
+  if (same) return bringForward(ws, group, same, place, mode);
+
+  // The page in front turning to another part of itself.
+  if (here && (shows(here, place) || (where === 'current' && !here.pinned && turnsInPlace(here, place)))) {
+    const next = showIn(here, place, mode);
+    if (next === here) return ws;
+    if (next.path !== here.path || next.type !== here.type) disarmRestore(here.id);
+    const turned = setGroup(ws, { ...group, tabs: group.tabs.map((t) => (t.id === here.id ? next : t)) });
+    return next.path !== here.path || next.type !== here.type || next.section !== here.section ? moved(turned) : turned;
   }
-  if (where === 'current' && current && !current.pinned) {
-    const next = showIn(current, place, mode);
-    // A fresh place lands here (state/pageScroll.ts): the page opens at the top, never where something else was.
-    if (next !== current) disarmRestore(current.id);
-    return setGroup(ws, { ...group, tabs: group.tabs.map((t) => (t.id === current.id ? next : t)) });
-  }
-  // No piles of "New tab" (20 Oct 2026, Ironleaf Calm): an empty tab already in this group is used rather than a new
-  // one beside it, whether a note is asked for in a new tab or another empty tab is.
-  const spare = group.tabs.find((t) => t.type === 'empty' && !t.pinned);
-  if (spare) {
-    const next = place.type === 'empty' ? spare : showIn(spare, place, mode);
-    if (next !== spare) disarmRestore(spare.id);
-    return { ...setGroup(ws, { ...group, tabs: group.tabs.map((t) => (t.id === spare.id ? next : t)), active: spare.id }), activeGroup: group.id };
-  }
-  // A new tab, after the active one.
-  const tab: TabState = { ...emptyTab(), type: place.type, path: place.path, mode, ...(place.section ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) };
-  const at = group.tabs.findIndex((t) => t.id === group.active);
-  const tabs = [...group.tabs];
-  tabs.splice(at + 1, 0, tab);
-  return { ...setGroup(ws, { ...group, tabs, active: tab.id }), activeGroup: group.id };
+
+  // The next sheet, laid to the right of this one.
+  const at = here ? group.tabs.findIndex((t) => t.id === here.id) : -1;
+  const sheet = sheetOf(place, mode, { ...(here ? { from: here.id } : {}), ...(where === 'current' ? {} : { kept: true }) });
+  const right = group.tabs.slice(at + 1);
+  const tabs = [...group.tabs.slice(0, at + 1), sheet, ...(where === 'current' ? right.filter((t) => t.pinned || t.kept) : right)];
+  return moved({ ...setGroup(ws, { ...group, tabs, active: sheet.id }), activeGroup: group.id });
 }
 
 /** Focuses a tab that already shows this file, anywhere; false when none does. */
 export function revealExisting(ws: Workspace, path: string, type: ViewType = typeOf(path)): Workspace | null {
-  // Tabs off: the tab comes into the one pane, never into a narrow split left beside it (ITEMS 2).
-  if (!tabsShown) ws = onePane(ws);
+  ws = onePane(ws);
   for (const group of groups(ws.root)) {
     // Only a tab that shows that file itself (8.0.1, 29 Oct 2026): the Graph centred on a project carries the project's
     // path too, and Open came back to the Graph instead of opening the project.
@@ -388,52 +358,19 @@ export function noteOpened(ws: Workspace, path: string): Workspace {
   return { ...ws, recent: [path, ...ws.recent.filter((p) => p !== path)].slice(0, 40) };
 }
 
-/** A new group beside (row) or below (column) a group, holding `tab` (before it: left or above). */
-export function splitWith(ws: Workspace, groupId: string, dir: 'row' | 'column', tab: TabState, before = false): Workspace {
-  const target = findGroup(ws, groupId);
-  if (!target) return ws;
-  const fresh = newGroup(tab);
-  const insert = (node: PaneNode): PaneNode => {
-    if (node.kind === 'group') {
-      if (node.id !== groupId) return node;
-      return { kind: 'split', id: newId('s'), dir, children: before ? [fresh, node] : [node, fresh], sizes: [0.5, 0.5] };
-    }
-    // Inside a split of the same direction, the new group sits next to its neighbour and shares its space.
-    const index = node.children.findIndex((c) => c.kind === 'group' && c.id === groupId);
-    if (index >= 0 && node.dir === dir) {
-      const children = [...node.children];
-      const sizes = [...node.sizes];
-      const half = sizes[index] / 2;
-      children.splice(before ? index : index + 1, 0, fresh);
-      sizes.splice(index, 1, half, half);
-      return { ...node, children, sizes };
-    }
-    return { ...node, children: node.children.map(insert) };
-  };
-  return { ...ws, root: insert(ws.root), activeGroup: fresh.id };
-}
-
-/** Splits a group, the new group showing the same thing as the active tab (or nothing). */
-export function split(ws: Workspace, groupId: string, dir: 'row' | 'column'): Workspace {
-  const group = findGroup(ws, groupId);
-  const tab = group?.tabs.find((t) => t.id === group.active);
-  const copy: TabState = tab && tab.type !== 'empty' ? { ...emptyTab(), type: tab.type, path: tab.path, mode: tab.mode } : emptyTab();
-  return splitWith(ws, groupId, dir, copy);
+/** The sheet in front again, beside itself: the same note in two places, to read one part while writing another. */
+export function twice(ws: Workspace): Workspace {
+  const group = activeGroup(ws);
+  const here = group.tabs.find((t) => t.id === group.active);
+  if (!here || here.type === 'empty') return ws;
+  const copy: TabState = { ...emptyTab(), type: here.type, path: here.path, mode: here.mode, section: here.section, from: here.id, kept: true };
+  const at = group.tabs.findIndex((t) => t.id === here.id);
+  return moved(setGroup(ws, { ...group, tabs: [...group.tabs.slice(0, at + 1), copy, ...group.tabs.slice(at + 1)], active: copy.id }));
 }
 
 export function activate(ws: Workspace, groupId: string, tabId?: string): Workspace {
   const group = findGroup(ws, groupId);
   if (!group) return ws;
-  // One pane with tabs off (Polish round 3, 29 Oct 2026, ITEMS 4): a page brought forward from another pane
-  // (every nav opener goes through here with its tab) closes the split first, its page kept in front and the
-  // other panes' pages kept behind it. Bringing a whole pane forward (no tab named, a click in it) is left
-  // alone, so a split the person made themselves still works while they use it.
-  if (!tabsShown && tabId && groups(ws.root).length > 1) {
-    ws = onePane(ws);
-    const merged = activeGroup(ws);
-    if (!merged.tabs.some((t) => t.id === tabId)) return ws;
-    return { ...setGroup(ws, { ...merged, active: tabId }), activeGroup: merged.id };
-  }
   if (!tabId || group.active === tabId) return ws.activeGroup === groupId ? ws : { ...ws, activeGroup: groupId };
   // Another tab brought forward (state/pageScroll.ts): it restores where the person was.
   armRestore(tabId);
@@ -446,30 +383,37 @@ export function updateTab(ws: Workspace, tabId: string, patch: Partial<TabState>
   return setGroup(ws, { ...found.group, tabs: found.group.tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t)) });
 }
 
+/** Takes a sheet off the desk. The one it was opened from comes forward, else its neighbour on the left. */
 export function closeTab(ws: Workspace, tabId: string): Workspace {
   const found = findTab(ws, tabId);
   if (!found) return ws;
   const { group, tab } = found;
-  const closed = tab.type === 'empty' ? ws.closed : [tab, ...ws.closed.filter((t) => t.path !== tab.path)].slice(0, 20);
+  const closed = tab.type === 'empty' ? ws.closed : [tab, ...ws.closed.filter((t) => t.path !== tab.path || t.type !== tab.type)].slice(0, 20);
   const tabs = group.tabs.filter((t) => t.id !== tabId);
   if (!tabs.length) {
-    const all = groups(ws.root);
-    if (all.length === 1) {
-      const fresh = emptyTab();
-      return { ...setGroup(ws, { ...group, tabs: [fresh], active: fresh.id }), closed };
-    }
-    const root = replaceGroup(ws.root, group.id, null) ?? newGroup();
-    const next = groups(root);
-    return { ...ws, root, closed, activeGroup: ws.activeGroup === group.id ? next[0].id : ws.activeGroup };
+    // A clear desk.
+    if (tab.type === 'empty') return ws;
+    const fresh = emptyTab();
+    return moved({ ...setGroup(ws, { ...group, tabs: [fresh], active: fresh.id }), closed });
   }
   let active = group.active;
   if (active === tabId) {
     const at = group.tabs.findIndex((t) => t.id === tabId);
-    active = (tabs[at] ?? tabs[at - 1] ?? tabs[0]).id;
-    // The tab left showing (state/pageScroll.ts) restores where the person was.
+    active = (tabs.find((t) => t.id === tab.from) ?? tabs[at - 1] ?? tabs[at] ?? tabs[0]).id;
     armRestore(active);
   }
-  return { ...setGroup(ws, { ...group, tabs, active }), closed };
+  return moved({ ...setGroup(ws, { ...group, tabs, active }), closed });
+}
+
+/** Pinned sheets lie at the left of the desk, in the order they were pinned; the rest of the trail follows. */
+export function setPinned(ws: Workspace, tabId: string, on: boolean): Workspace {
+  const found = findTab(ws, tabId);
+  if (!found || !!found.tab.pinned === on) return ws;
+  const tab: TabState = { ...found.tab, pinned: on ? true : undefined };
+  const rest = found.group.tabs.filter((t) => t.id !== tabId);
+  const pins = rest.filter((t) => t.pinned);
+  const others = rest.filter((t) => !t.pinned);
+  return setGroup(ws, { ...found.group, tabs: [...pins, tab, ...others] });
 }
 
 /** Closes every other tab in the group (pinned tabs stay). */
@@ -477,125 +421,21 @@ export function closeOthers(ws: Workspace, tabId: string): Workspace {
   const found = findTab(ws, tabId);
   if (!found) return ws;
   const gone = found.group.tabs.filter((t) => t.id !== tabId && !t.pinned);
+  if (!gone.length) return ws;
   const closed = [...gone.filter((t) => t.type !== 'empty'), ...ws.closed].slice(0, 20);
-  return { ...setGroup(ws, { ...found.group, tabs: found.group.tabs.filter((t) => t.id === tabId || t.pinned), active: tabId }), closed };
+  return moved({ ...setGroup(ws, { ...found.group, tabs: found.group.tabs.filter((t) => t.id === tabId || t.pinned), active: tabId }), closed });
 }
 
 export function reopenClosed(ws: Workspace): Workspace {
   const [tab, ...rest] = ws.closed;
   if (!tab) return ws;
   const group = activeGroup(ws);
-  const reopened = { ...tab, id: newId('t') };
-  return { ...setGroup(ws, { ...group, tabs: [...group.tabs, reopened], active: reopened.id }), closed: rest };
+  const reopened: TabState = { ...tab, id: newId('t'), kept: true, from: undefined };
+  const at = group.tabs.findIndex((t) => t.id === group.active);
+  const tabs = [...group.tabs.slice(0, at + 1).filter((t) => t.type !== 'empty'), reopened, ...group.tabs.slice(at + 1)];
+  return moved({ ...setGroup(ws, { ...group, tabs, active: reopened.id }), closed: rest });
 }
 
-/** Back (-1) or Forward (+1) in a tab. */
-export function navigate(ws: Workspace, tabId: string, delta: -1 | 1): Workspace {
-  const found = findTab(ws, tabId);
-  if (!found) return ws;
-  const { tab } = found;
-  if (delta < 0) {
-    const place = tab.back[tab.back.length - 1];
-    if (!place) return ws;
-    // Back and Forward (state/pageScroll.ts) restore where the person was.
-    armRestore(tabId);
-    return updateTab(ws, tabId, { type: place.type, path: place.path, mode: place.mode, section: place.section, navParams: undefined, back: tab.back.slice(0, -1), forward: [placeOf(tab), ...tab.forward].slice(0, 50) });
-  }
-  const place = tab.forward[0];
-  if (!place) return ws;
-  armRestore(tabId);
-  return updateTab(ws, tabId, { type: place.type, path: place.path, mode: place.mode, section: place.section, navParams: undefined, forward: tab.forward.slice(1), back: [...tab.back, placeOf(tab)].slice(-50) });
-}
-
-/** Moves a tab within its group or into another group, before `index` (the end when undefined). */
-export function moveTab(ws: Workspace, tabId: string, toGroupId: string, index?: number): Workspace {
-  const found = findTab(ws, tabId);
-  const target = findGroup(ws, toGroupId);
-  if (!found || !target) return ws;
-  if (found.group.id === toGroupId) {
-    const tabs = found.group.tabs.filter((t) => t.id !== tabId);
-    const from = found.group.tabs.findIndex((t) => t.id === tabId);
-    let at = index ?? tabs.length;
-    if (index !== undefined && from < index) at -= 1;
-    tabs.splice(Math.max(0, Math.min(at, tabs.length)), 0, found.tab);
-    if (tabId !== found.group.active) armRestore(tabId);
-    return { ...setGroup(ws, { ...found.group, tabs, active: tabId }), activeGroup: toGroupId };
-  }
-  let next = closeTabQuietly(ws, found.group.id, tabId);
-  const dest = findGroup(next, toGroupId);
-  if (!dest) return ws;
-  const tabs = dest.tabs.filter((t) => t.type !== 'empty' || dest.tabs.length > 1);
-  tabs.splice(Math.max(0, Math.min(index ?? tabs.length, tabs.length)), 0, found.tab);
-  next = setGroup(next, { ...dest, tabs, active: tabId });
-  armRestore(tabId);
-  return { ...next, activeGroup: toGroupId };
-}
-
-/** Takes a tab out of a group without remembering it as closed (it is moving elsewhere). */
-function closeTabQuietly(ws: Workspace, groupId: string, tabId: string): Workspace {
-  const group = findGroup(ws, groupId);
-  if (!group) return ws;
-  const tabs = group.tabs.filter((t) => t.id !== tabId);
-  if (!tabs.length && groups(ws.root).length > 1) {
-    const root = replaceGroup(ws.root, groupId, null) ?? newGroup();
-    return { ...ws, root, activeGroup: groups(root)[0].id };
-  }
-  const left = tabs.length ? tabs : [emptyTab()];
-  const active = left.some((t) => t.id === group.active) ? group.active : left[0].id;
-  if (active !== group.active) armRestore(active);
-  return setGroup(ws, { ...group, tabs: left, active });
-}
-
-/** A tab dragged to an edge of a group: it moves out of its own group into a new one on that side. */
-export function moveTabToSide(ws: Workspace, tabId: string, groupId: string, side: 'left' | 'right' | 'top' | 'bottom'): Workspace {
-  const found = findTab(ws, tabId);
-  if (!found || !findGroup(ws, groupId)) return ws;
-  // A tab alone in its group dragged to that same group's edge: nothing to split.
-  if (found.group.id === groupId && found.group.tabs.length === 1) return ws;
-  const without = closeTabQuietly(ws, found.group.id, tabId);
-  if (!findGroup(without, groupId)) return ws;
-  return splitWith(without, groupId, side === 'left' || side === 'right' ? 'row' : 'column', found.tab, side === 'left' || side === 'top');
-}
-
-export function resize(ws: Workspace, splitId: string, sizes: number[]): Workspace {
-  const walk = (node: PaneNode): PaneNode => {
-    if (node.kind === 'group') return node;
-    if (node.id === splitId) return { ...node, sizes };
-    return { ...node, children: node.children.map(walk) };
-  };
-  return { ...ws, root: walk(ws.root) };
-}
-
-/** Enables or disables stacked sliding-sheet tabs across tab groups (pure). */
-export function setStackedTabs(ws: Workspace, on: boolean): Workspace {
-  const next = Boolean(on);
-  if (Boolean(ws.stackedTabs) === next) return ws;
-  return { ...ws, stackedTabs: next };
-}
-
-/** Toggles stacked sliding-sheet tabs (pure). */
-export function toggleStackedTabs(ws: Workspace): Workspace {
-  return setStackedTabs(ws, !ws.stackedTabs);
-}
-
-/** Enables or disables linked proportional scrolling across split panes showing the same path (pure). */
-export function setLinkedScroll(ws: Workspace, on: boolean): Workspace {
-  const next = Boolean(on);
-  if (Boolean(ws.linkedScroll) === next) return ws;
-  return { ...ws, linkedScroll: next };
-}
-
-/** Toggles linked split-pane scrolling (pure). */
-export function toggleLinkedScroll(ws: Workspace): Workspace {
-  return setLinkedScroll(ws, !ws.linkedScroll);
-}
-
-/** Computes the proportional target scrollTop for a sibling pane (clamped to [0, dstMax]). */
-export function linkedScrollTop(srcTop: number, srcMax: number, dstMax: number): number {
-  if (!Number.isFinite(srcTop) || !Number.isFinite(srcMax) || !Number.isFinite(dstMax) || srcMax <= 0 || dstMax <= 0) return 0;
-  const ratio = Math.min(1, Math.max(0, srcTop / srcMax));
-  return Math.round(ratio * dstMax);
-}
 
 /** A file or folder moved or was renamed: tabs (and their history) follow it. */
 export function renamed(ws: Workspace, from: string, to: string): Workspace {
@@ -647,7 +487,17 @@ export function removed(ws: Workspace, exists: (path: string) => boolean): Works
     };
   };
   const root = walk(ws.root);
-  return changed ? { ...ws, root } : ws;
+  return changed ? swept({ ...ws, root }) : ws;
+}
+
+/** Sheets with nothing on them are taken off the desk (one stays when it is all there is). */
+function swept(ws: Workspace): Workspace {
+  const g = activeGroup(ws);
+  const tabs = g.tabs.filter((t) => t.type !== 'empty');
+  if (!tabs.length || tabs.length === g.tabs.length) return ws;
+  const at = g.tabs.findIndex((t) => t.id === g.active);
+  const left = g.tabs.slice(0, at + 1).reverse().find((t) => t.type !== 'empty') ?? tabs[0];
+  return setGroup(ws, { ...g, tabs, active: tabs.some((t) => t.id === g.active) ? g.active : left.id });
 }
 
 /**
@@ -659,7 +509,7 @@ export function withoutPrivate(ws: Workspace): Workspace {
   const keep = (p?: string) => !p || !isPrivatePath(p);
   const clean = (t: TabState): TabState => ({ ...t, ...(keep(t.path) ? {} : { type: 'empty' as const, path: undefined, mode: undefined, navParams: undefined }), back: t.back.filter((pl) => keep(pl.path)), forward: t.forward.filter((pl) => keep(pl.path)) });
   const walk = (node: PaneNode): PaneNode => (node.kind === 'split' ? { ...node, children: node.children.map(walk) } : { ...node, tabs: node.tabs.map(clean) });
-  return { ...ws, root: walk(ws.root), closed: ws.closed.filter((t) => keep(t.path)).map(clean), recent: ws.recent.filter((p) => keep(p)) };
+  return swept({ ...ws, root: walk(ws.root), closed: ws.closed.filter((t) => keep(t.path)).map(clean), recent: ws.recent.filter((p) => keep(p)) });
 }
 
 /**
@@ -721,35 +571,31 @@ export function restore(raw: unknown): Workspace | null {
       ? { ...node, tabs: node.tabs.map((t) => ({ ...t, back: Array.isArray(t.back) ? t.back : [], forward: Array.isArray(t.forward) ? t.forward : [] })), active: node.tabs.some((t) => t.id === node.active) ? node.active : node.tabs[0].id }
       : { ...node, children: node.children.map(fixTabs) };
   const fixed = fixTabs(ws.root);
-  // One pane on reopen with tabs off (Polish round 1, ITEMS 4; round 3, ITEMS 4: on every vault open, and only
-  // with tabs off): a split left from an old session is merged back to one pane, the active group's page kept
-  // in front and every other pane's tabs kept behind it in this one group. With tabs on, a split is the
-  // person's own and reopens as it was. loadWorkspace runs this on every vault open (App's openLibrary).
-  const unfolded: PaneNode = !tabsShown && groups(fixed).length > 1 ? onePane({ ...ws, root: fixed }).root : fixed;
-  const root = foldDuplicateTabs({ ...ws, root: unfolded }).root;
-  const all = groups(root);
-  const left = { ...base.left, ...(ws.left ?? {}) };
-  const right = { ...base.right, ...(ws.right ?? {}) };
-  // First opened by the calm shell (see CALM): the assistant's side closed, and the file tree (the old usual left side)
-  // becomes the calm list; the Files panel is one click away in More.
+  // One row of sheets, whatever the layout was before, each thing once.
+  let row = onePane({ ...ws, root: fixed });
+  row = foldDuplicateTabs({ ...row, activeGroup: groups(row.root)[0].id });
+  const group = groups(row.root)[0];
+  const closed = Array.isArray(ws.closed) ? ws.closed.filter(okTab) : [];
+  let tabs = group.tabs.length > 1 ? group.tabs.filter((t) => t.type !== 'empty') : group.tabs;
+  if (!tabs.length) tabs = [{ ...emptyTab(), type: 'today' }];
   if (ws.calm !== CALM) {
-    right.open = false;
-    if (left.panel === 'files') left.panel = 'home';
+    // From the tabs of 6.x: the page in front and the pinned ones are laid out; the rest are one Reopen away.
+    const stay = tabs.filter((t) => t.pinned || t.id === group.active);
+    const away = tabs.filter((t) => !stay.includes(t));
+    if (stay.length) tabs = stay;
+    closed.unshift(...(stay.length ? away : []));
   }
-  // 8.0 (29 Oct 2026): the vault always opens on its nav; the file tree, search or bookmarks a session ended on are never
-  // what it opens with.
-  left.panel = 'home';
-  // Enterprise 2030: the crisp rail defaults to 240 px; stored prior defaults (248, 292) move with it.
-  if (left.width === 248 || left.width === 292) left.width = 240;
+  const root: PaneNode = { ...group, tabs, active: tabs.some((t) => t.id === group.active) ? group.active : tabs[tabs.length - 1].id };
+  const all = [root];
+  const left = { ...base.left, ...(ws.left ?? {}), panel: 'home' as const };
+  const right = { ...base.right, ...(ws.right ?? {}), open: false };
   return {
     root,
     activeGroup: all.some((g) => g.id === ws.activeGroup) ? ws.activeGroup : all[0].id,
     left,
     right,
-    closed: Array.isArray(ws.closed) ? ws.closed.filter(okTab).slice(0, 20) : [],
+    closed: closed.slice(0, 20),
     recent: Array.isArray(ws.recent) ? ws.recent.filter((p): p is string => typeof p === 'string').slice(0, 40) : [],
     calm: CALM,
-    ...(ws.stackedTabs === true ? { stackedTabs: true } : {}),
-    ...(ws.linkedScroll === true ? { linkedScroll: true } : {}),
   };
 }

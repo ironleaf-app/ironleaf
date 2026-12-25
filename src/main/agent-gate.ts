@@ -12,9 +12,12 @@
 import type { AgentHost } from './agent';
 import type { AgentAccessHost } from './agent-access';
 import type { VaultIndex } from './indexer';
+import type { ModelsService } from './models';
+import type { ModelChoice } from './providers/types';
 import type { Sensitivity } from './sensitivity';
+import type { Skill, SkillOrigin } from '../shared/skills';
 import { isPrivatePath } from '../shared/private';
-import { isPicture, type AgentId, type AuditAction, type Level } from '../shared/sensitivity';
+import { destinationOf, isPicture, refusal, type AgentId, type AuditAction, type Destination, type Level } from '../shared/sensitivity';
 import { matchBinItems } from './bin';
 import type { ReviewDraft, ReviewItem } from '../shared/weekly-review';
 
@@ -35,6 +38,8 @@ export class ConsentNeeded extends Error {
 export interface Gate {
   who: AgentId;
   name: string;
+  /** Where what it reads goes: the model that will be asked with it, or an app outside Ironleaf. */
+  to?: Destination;
   /** Changes when what this agent may see could have changed (its records are kept apart by it). */
   key(): string;
   level(rel: string): Level;
@@ -42,15 +47,22 @@ export interface Gate {
   sees(rel: string): boolean;
   /** Whether this agent is allowed a level at all (a new record of a module, before it has a note to check). */
   allowsLevel(level: Level): boolean;
+  /** Why it isn't allowed a level, in words it can pass on (null: it is). */
+  whyNot?(level: Level): string | null;
   /** For reading or changing one named item: throws the refusal in words (ConsentNeeded for a photo awaiting an OK). */
   check(rel: string, action?: 'read' | 'changed'): void;
-  /** A sensitive item read or changed: into the audit trail (Open items aren't). */
+  /** A sensitive item read or changed: into the audit trail (Open items aren't, unless kept to this computer). */
   note(rel: string, action: AuditAction, detail?: string): void;
-  /** Sensitive items in a list of results: one line in the trail for the lot. */
+  /** Several items read, or refused, at once: one line in the trail for the sensitive ones among them. */
+  lot(rels: string[], action: AuditAction, detail: string): void;
+  /** The same for a list of results. */
   listed(rels: string[], detail: string): void;
 }
 
 const PRIVATE = 'Private notes are never open to agents.';
+
+/** The refusal of a level by a gate that doesn't allow it. */
+export const levelRefusal = (g: Pick<Gate, 'name' | 'whyNot'>, level: Level): string => g.whyNot?.(level) ?? refusal(level, g.name);
 
 /**
  * A folder holds notes of mixed levels (some by a folder rule further down): moving it, or putting it in the Bin, needs
@@ -65,26 +77,38 @@ export async function checkTree(g: Gate, listing: () => Promise<{ files: { rel: 
   for (const d of l.folders) if (d.startsWith(`${rel}/`)) g.check(`${d}/.folder`, 'changed');
 }
 
-/** The gate for one agent. */
-export function makeGate(s: Sensitivity, who: AgentId, name: string): Gate {
+/** Where a chosen model's words go: its connection's own address, once the service has settled which one answers. */
+export function goesTo(models: Pick<ModelsService, 'effectiveChoice' | 'view'>, choice: ModelChoice | null | undefined): Destination {
+  const picked = models.effectiveChoice(choice);
+  const conn = picked ? models.view().connections.find((c) => c.id === picked.provider) : undefined;
+  return destinationOf(conn && picked ? { baseURL: conn.baseURL, model: picked.model } : null);
+}
+
+/** The gate for one agent and one destination: a new one for each question, since the model asked may have changed. Made
+ *  without a destination it refuses everything. */
+export function makeGate(s: Sensitivity, who: AgentId, name: string, to?: Destination): Gate {
   // A photo allowed once stays allowed for the rest of the call (or chat turn) that used it: one use, however many reads.
   const usedNow = new Set<string>();
+  /** Not one the person marked or kept to this computer: its everyday reads aren't in the trail. */
+  const ordinary = (rel: string) => s.level(rel) === 'open' && !s.keptHere(rel);
   const gate: Gate = {
     who,
     name,
-    key: () => `${who}\n${s.stamp()}`,
+    ...(to ? { to } : {}),
+    key: () => `${who}\n${to ?? 'not told'}\n${s.stamp()}`,
     level: (rel) => s.level(rel),
-    allowsLevel: (level) => s.allows(who, level),
+    allowsLevel: (level) => s.allows(who, level, to),
+    whyNot: (level) => s.refusal(who, level, name, to),
     sees: (rel) => {
       if (!rel || isPrivatePath(rel)) return false;
       if (usedNow.has(rel.toLowerCase())) return true;
-      const d = s.decide(who, rel, name);
+      const d = s.decide(who, rel, name, to);
       return d.ok;
     },
     check: (rel, action = 'read') => {
       if (isPrivatePath(rel)) throw new Error(PRIVATE);
       if (usedNow.has(rel.toLowerCase())) return;
-      const d = s.decide(who, rel, name);
+      const d = s.decide(who, rel, name, to);
       if (d.ok) {
         // A photo allowed once: that one use is spent now (for the rest of this call it stays allowed).
         if (d.level === 'family' && isPicture(rel) && s.useGrant(who, rel)) {
@@ -98,15 +122,15 @@ export function makeGate(s: Sensitivity, who: AgentId, name: string): Gate {
       throw new Error(d.why);
     },
     note: (rel, action, detail) => {
-      const level = s.level(rel);
-      if (level !== 'open') s.audit({ who, whoName: name, action, item: rel, level, ...(detail ? { detail } : {}) });
+      if (!ordinary(rel)) s.audit({ who, whoName: name, action, item: rel, level: s.level(rel), ...(detail ? { detail } : {}) });
     },
-    listed: (rels, detail) => {
-      const sensitive = [...new Set(rels)].filter((r) => s.level(r) !== 'open');
+    lot: (rels, action, detail) => {
+      const sensitive = [...new Set(rels)].filter((r) => !isPrivatePath(r) && !ordinary(r));
       if (!sensitive.length) return;
       const levels = [...new Set(sensitive.map((r) => s.level(r)))];
-      s.audit({ who, whoName: name, action: 'listed', item: sensitive.slice(0, 12).join(', ') + (sensitive.length > 12 ? ` and ${sensitive.length - 12} more` : ''), ...(levels.length === 1 ? { level: levels[0] } : {}), detail });
+      s.audit({ who, whoName: name, action, item: sensitive.slice(0, 12).join(', ') + (sensitive.length > 12 ? ` and ${sensitive.length - 12} more` : ''), ...(levels.length === 1 ? { level: levels[0] } : {}), detail });
     },
+    listed: (rels, detail) => gate.lot(rels, 'listed', detail),
   };
   return gate;
 }
@@ -120,6 +144,7 @@ export function gateIndex(index: VaultIndex, g: Gate): VaultIndex {
     // Whether a path is in a folder kept out of view (Settings): the tools' own listings read past those (list_notes,
     // recent_notes). Says nothing about a note's words. Missing here, list_notes failed every time in the side chat.
     isQuiet: (p: string) => index.isQuiet(p),
+    isTemplate: (p: string) => index.isTemplate(p),
     has: (p: string) => sees(p) && index.has(p),
     get: (p: string) => (sees(p) ? index.get(p) : undefined),
     content: (p: string) => {
@@ -262,7 +287,7 @@ export function gateNotes(host: AgentHost, g: Gate): AgentHost {
       put: async (rel, opts) => {
         await checkTree(g, () => host.listing(), rel);
         const r = await bin.put(rel, opts);
-        g.note(rel, 'changed', 'to the Bin');
+        g.note(rel, 'changed', 'to Recently deleted');
         return r;
       },
       list: async () => (await bin.list()).filter((it) => g.sees(it.path)),
@@ -272,7 +297,7 @@ export function gateNotes(host: AgentHost, g: Gate): AgentHost {
         const { matches } = matchBinItems(await bin.list(), which);
         if (matches.length === 1) await checkTree(g, () => host.listing(), matches[0].path);
         const r = await bin.restore(which);
-        g.note(r.restored, 'changed', 'from the Bin');
+        g.note(r.restored, 'changed', 'from Recently deleted');
         return r;
       },
     };
@@ -433,7 +458,17 @@ export function gateAccessHost(base: AgentAccessHost, g: Gate): AgentAccessHost 
         }
       : {}),
     // A skill kept in a note the agent may not read isn't offered to it (the built-in ones always are).
-    ...(base.skills ? { skills: { list: () => base.skills!.list().filter((s) => s.source === 'built-in' || (!!s.path && sees(s.path))), home: () => base.skills!.home() } } : {}),
+    ...(base.skills
+      ? {
+          skills: {
+            list: () => base.skills!.list().filter((s) => s.source === 'built-in' || (!!s.path && sees(s.path))),
+            own: () => base.skills!.own().filter((o) => !!o.skill.path && sees(o.skill.path)),
+            home: () => base.skills!.home(),
+            asSwitchedOn: (s: Skill, file: string, data: Uint8Array) => base.skills!.asSwitchedOn(s, file, data),
+            cameFrom: (rel: string, by: Omit<SkillOrigin, 'at'>, text: string) => base.skills!.cameFrom(rel, by, text),
+          },
+        }
+      : {}),
   };
   if (base.files) {
     const files = base.files;

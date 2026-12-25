@@ -3,7 +3,7 @@
 // section AND its row (SETTINGS_REVEAL), opens the section and scrolls to and briefly highlights the row, the same
 // way as a Settings search hit. The bare-section form keeps working for old callers and saved layouts.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -12,16 +12,20 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-setdoors-'));
 let S;
-before(async () => {
+async function bundle(file, name) {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
-  const entry = path.join(work, 'entry.ts');
-  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/renderer/src/lib/settingsSearch.ts'))};\n`);
-  await build({ input: entry, platform: 'node', output: { file: path.join(work, 's.mjs'), format: 'esm' }, logLevel: 'silent' });
-  S = await import(pathToFileURL(path.join(work, 's.mjs')).href);
+  const entry = path.join(work, `${name}-entry.ts`);
+  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, file))};\n`);
+  await build({ input: entry, platform: 'node', output: { dir: path.join(work, name), entryFileNames: 'it.mjs', format: 'esm' }, logLevel: 'silent' });
+  return import(pathToFileURL(path.join(work, name, 'it.mjs')).href);
+}
+before(async () => {
+  S = await bundle('src/renderer/src/lib/settingsSearch.ts', 's');
 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
+const PAGES = readdirSync(path.join(root, 'src/renderer/src/desk/sheets/settings')).map((f) => `src/renderer/src/desk/sheets/settings/${f}`);
 // The former host app's 14 Ironleaf rows (ns VAULT_SECTIONS ids, pinned here so a door dropped on either side
 // fails loudly).
 const DOORS = ['general', 'modules', 'files', 'types', 'templates', 'capture', 'editor', 'daily', 'privacy', 'search', 'recovery', 'backup', 'keys', 'agents'];
@@ -38,33 +42,36 @@ test('one reveal map covers all 14 doors, each on its own section where the id a
   assert.equal(new Set(DOORS.map((id) => S.SETTINGS_REVEAL[id].row)).size, 14, 'no two doors share a row');
 });
 
-test('every row the map names exists as a row or a heading in its own section', () => {
-  const files = {
-    general: ['src/renderer/src/components/Settings.tsx'],
-    packs: ['src/renderer/src/components/Settings.tsx'],
-    'quick-add': ['src/renderer/src/components/CaptureSettings.tsx'],
-    home: ['src/renderer/src/components/Settings.tsx'],
-    privacy: ['src/renderer/src/components/PrivacySettings.tsx'],
-    backups: ['src/renderer/src/components/Settings.tsx', 'src/renderer/src/components/BackupSettings.tsx'],
-    keys: ['src/renderer/src/components/Settings.tsx'],
-    agents: ['src/renderer/src/components/AgentsSettings.tsx', 'src/renderer/src/components/ConnectAiSettings.tsx'],
+test('every row the map names is on the page', () => {
+  const page = PAGES.map(read).join('\n');
+  for (const { row } of [...Object.values(S.SETTINGS_REVEAL), ...Object.values(S.SETTINGS_FOLDED).map((row) => ({ row }))]) assert.ok(['name', 'find', 'data-setting'].some((a) => page.includes(`${a}="${row}"`)), `no row or part named "${row}"`);
+});
+
+test('a closed window gives the keyboard back to what opened it, and never takes it from anything else', async () => {
+  const { openModal, closeModal } = await bundle('src/renderer/src/state/modals.ts', 'modals');
+  const doc = { body: {}, activeElement: null };
+  const thing = (...inside) => ({ isConnected: true, ownerDocument: doc, closest: (q) => inside.includes(q), focus() { doc.activeElement = this; } });
+  const [button, field, heading, behind, gone] = [thing('[data-front]'), thing('[inert]'), thing('[data-front]'), thing(), thing('[data-front]')];
+  const from = (opener, then) => {
+    doc.activeElement = opener;
+    openModal({ kind: 'publish' });
+    doc.activeElement = field;
+    then?.();
+    closeModal();
+    return doc.activeElement;
   };
-  const src = {};
-  for (const [section, paths] of Object.entries(files)) src[section] = paths.map(read).join('\n');
-  const h1 = (label) => new RegExp(`\\{ id: '[a-z-]+', label: '${label}', icon:`);
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  for (const id of DOORS) {
-    const { section, row } = S.SETTINGS_REVEAL[id];
-    const body = src[section];
-    const asRow = new RegExp(`<Row\\s+title="${esc(row)}"`).test(body);
-    const asH3 = body.includes(`<h3>${row}</h3>`);
-    const asH1 = section === 'packs' && row === 'Packs' && h1('Packs').test(body);
-    assert.ok(asRow || asH3 || asH1, `${id}: "${row}" is a row or heading in ${section}`);
+  Object.assign(globalThis, { document: doc, requestAnimationFrame: (run) => run() });
+  try {
+    assert.equal(from(button), button);
+    assert.equal(from(button, () => openModal({ kind: 'names' })), button, 'one window after another');
+    assert.equal(from(button, () => (doc.activeElement = heading)), heading, 'a page the window opened keeps it');
+    assert.equal(from(behind), field, 'a sheet no longer in front does not take it');
+    gone.isConnected = false;
+    assert.equal(from(gone), field, 'nor something no longer there');
+  } finally {
+    delete globalThis.document;
+    delete globalThis.requestAnimationFrame;
   }
-  // Rows hiding inside General's closed Details open first: the reveal names what holds each one.
-  const tsx = read('src/renderer/src/components/Settings.tsx');
-  const details = tsx.slice(tsx.indexOf('const GENERAL_DETAILS'), tsx.indexOf('\n};', tsx.indexOf('const GENERAL_DETAILS')));
-  for (const row of ['New tabs open in', 'Search inside project files']) assert.ok(details.includes(`'${row}'`), `"${row}" opens its Details on reveal`);
 });
 
 test('openSettingsAt takes a section AND a row; the bare section sends the bare id as before', () => {
@@ -78,12 +85,12 @@ test('the row rides agents:show to the window, which resolves the id when no row
   const preload = read('src/preload/index.ts');
   assert.ok(preload.includes('agentsShow: (cb: (section?: string, row?: string) => void)'), 'the window hears section and row');
   assert.ok(preload.includes("if (typeof payload === 'string') return cb(payload, undefined)"), 'a bare id stays a bare section');
-  const tsx = read('src/renderer/src/App.tsx');
-  assert.ok(tsx.includes("import { SETTINGS_REVEAL } from './lib/settingsSearch'"), 'the window holds the map, not the host app');
+  const tsx = read('src/renderer/src/desk/boot.ts');
+  assert.ok(tsx.includes("import { SETTINGS_REVEAL } from '../lib/settingsSearch'"), 'the window holds the map, not the host app');
   assert.ok(tsx.includes('api.on.agentsShow((section, row) =>'), 'section and row arrive together');
   assert.ok(tsx.includes('SETTINGS_REVEAL[section]'), 'the row resolves from the id alone');
-  assert.ok(tsx.includes("openModal({ kind: 'settings', section: (section ?? 'agents') as never, row: row ?? door?.row })"), 'an explicitly named row wins over the map');
-  assert.ok(tsx.includes('A.openSettings(section, \'current\', row)'), 'the page opens with its row');
+  assert.ok(tsx.includes("openModal({ kind: 'settings', section: section ?? 'agents', row: row ?? door?.row })"), 'an explicitly named row wins over the map');
+  assert.ok(read('src/renderer/src/desk/Desk.tsx').includes("A.openSettingsTab(asked.section, 'current', asked.row)"), 'the page opens with its row');
 });
 
 test('a named row is asked once and taken once; without one the page lands on the top as before', () => {
@@ -96,16 +103,12 @@ test('a named row is asked once and taken once; without one the page lands on th
 });
 
 test('the page lands a door row the same way as a search hit, and waits out a loading section', () => {
-  const tsx = read('src/renderer/src/components/Settings.tsx');
-  assert.ok(tsx.includes('takeSettingsDoor') && tsx.includes('useSettingsDoor'), 'the page takes the asked row');
-  assert.ok(tsx.includes('setFound({ title: req.row, command: false, n: req.at })'), 'a door row becomes the found setting, like a search hit');
-  assert.ok(tsx.includes('setFound({ title: entry.title, command: !!entry.command, n: Date.now(), fallbackTitle: entry.fallbackTitle })'), 'search still lands through the same found setting');
-  assert.ok(tsx.includes('function showFound(body: HTMLElement | null, title: string, command: boolean): boolean'), 'landing reports whether it landed');
-  assert.ok(tsx.includes("?? [...body.querySelectorAll<HTMLElement>('h1')].find((h) => h.textContent?.trim() === title)"), 'a landing with no row of its own falls back to the group title');
-  assert.ok(tsx.includes('if (showFound(page.current, found.title, found.command)) return;'), 'a landed row stops; a missed one is tried again');
-  assert.ok(tsx.includes('if (++tries > 24) {') && tsx.includes('frame = requestAnimationFrame(tick)'), 'bounded retries across a loading section');
-  assert.ok(tsx.includes('showFound(page.current, found.fallbackTitle, false)'), 'after loading, a hidden row points to its enabling control');
-  assert.ok(tsx.includes('showFound(page.current, SECTION_LABELS[current], false)'), 'a section heading gives a visible destination when its rows require a different state');
+  const tsx = read('src/renderer/src/desk/sheets/Settings.tsx');
+  assert.ok(tsx.includes('setSought({ title: door.row, or: ') && tsx.includes('takeSettingsDoor()'), 'the page takes the asked row, once');
+  assert.ok(tsx.includes('setSought({ title: e.title, or: e.fallbackTitle })'), 'a search hit lands the same way');
+  assert.ok(tsx.includes('el.open = true'), 'a row under More opens it');
+  assert.ok(tsx.includes('++tries > 60') && tsx.includes('frame = requestAnimationFrame(look)'), 'bounded tries while a section reads what it shows');
+  assert.ok(tsx.includes("land(page.current, sought.or ?? '')"), 'a hidden row points to the control that brings it out');
 });
 
 test('search keeps the exact settings result and names the control that reveals it', () => {
@@ -113,6 +116,9 @@ test('search keeps the exact settings result and names the control that reveals 
   const find = (title) => S.searchSettings(title, S.SETTINGS_INDEX, labels).find(({ entry }) => entry.title === title)?.entry;
   assert.equal(find('Folder for new notes')?.fallbackTitle, 'New notes go');
   assert.equal(find('That folder')?.fallbackTitle, 'Files you add to a note go');
-  assert.equal(find('Along the bottom')?.fallbackTitle, 'Status line');
   assert.equal(find('Your plan')?.fallbackTitle, 'Your account');
+  // It names a row beside it, or the heading of a part: the page finds either.
+  const own = new Set(S.SETTINGS_INDEX.map((e) => `${e.section} ${e.title}`));
+  const parts = PAGES.map(read).join('\n');
+  for (const e of S.SETTINGS_INDEX) if (e.fallbackTitle) assert.ok(own.has(`${e.section} ${e.fallbackTitle}`) || parts.includes(`<Part name="${e.fallbackTitle}"`), `${e.title}: no "${e.fallbackTitle}" beside it`);
 });

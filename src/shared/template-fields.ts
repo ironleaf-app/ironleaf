@@ -139,13 +139,13 @@ Rules:
 Reply with JSON only, no other text, in exactly this shape:
 {"fields":{"<what the field asks for, exactly as given>":"<the words>"}}`;
 
-/** What the model is asked, for the fields a template has. */
-export function aiFieldsPrompt(input: { asks: string[]; title: string; project?: string | null; projectSummary?: string | null; answers?: Record<string, string>; today: string }): string {
+/** What the model is asked, for the fields a template has. `project` is what its page says, ready to give. */
+export function aiFieldsPrompt(input: { asks: string[]; title: string; project?: string; answers?: Record<string, string>; today: string }): string {
   const answers = Object.entries(input.answers ?? {}).filter(([, v]) => String(v).trim());
   return [
     `The new note's name: ${input.title}`,
     `Today: ${input.today}`,
-    input.project ? `Its project: ${input.project}${input.projectSummary ? `\nWhat the project is about: ${input.projectSummary.slice(0, 1500)}` : ''}` : 'It is not part of a project.',
+    input.project ? `Its project:\n${input.project}` : 'It is not part of a project.',
     answers.length ? `The person's answers:\n${answers.map(([k, v]) => `- ${k}: ${String(v).slice(0, 500)}`).join('\n')}` : 'The person gave no other answers.',
     '',
     'The fields to write:',

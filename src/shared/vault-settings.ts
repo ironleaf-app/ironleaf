@@ -25,15 +25,10 @@ export type SettingHome = 'vault' | 'personal' | 'pc';
 export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   // How it looks and feels: the person's.
   theme: 'personal',
-  palette: 'personal',
-  accent: 'personal',
-  accentLeaf: 'personal',
-  density: 'personal',
   fontSize: 'personal',
   uiFont: 'personal',
   textFont: 'personal',
   codeFont: 'personal',
-  look: 'personal',
   // The editor.
   defaultMode: 'personal',
   readableWidth: 'personal',
@@ -60,9 +55,6 @@ export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   chatSuggestions: 'personal',
   askBeforeChanges: 'personal',
   askBeforeChangesChosen: 'personal',
-  showTabs: 'personal',
-  tabsChosen: 'personal',
-  statusLine: 'personal',
   dictation: 'personal',
   dictationClean: 'personal',
   dictationPushToTalk: 'personal',
@@ -636,9 +628,9 @@ export function joinState(name: string, local: unknown, vault: Record<string, un
 
 // ── For people: what lives where ────────────────────────────────────────────────────────────────────────────────────
 
-/** Settings › Files and links' plain words for where things are kept. */
+/** Settings › Notes and files' plain words for where things are kept. */
 export const HOME_WORDS: Record<SettingHome, { title: string; words: string }> = {
-  vault: { title: 'In the vault', words: 'Its folders and links, the packs switched on, Today’s sections, the side bar’s order, bookmarks, views, the graph and the timeline, templates and suggestions put away. Every PC that opens it shows the same.' },
+  vault: { title: 'In the vault', words: 'Its folders and links, the packs switched on, Today’s sections, the order of the contents, bookmarks, views, the graph and the timeline, templates and suggestions put away. Every PC that opens it shows the same.' },
   personal: { title: 'Yours', words: 'The look, text size, the editor and your keys.' },
   pc: { title: 'This PC only', words: 'The window’s size, open tabs, project folders, the model chosen, file recovery and the microphone.' },
 };

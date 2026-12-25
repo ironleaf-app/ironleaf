@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { commentsFileFor, mentionsPerson, readComments, type CommentMention, type NoteComments } from '../shared/comments';
+import type { Job } from './ai/jobs';
 import { KeyedQueue } from './save-guard';
 import { isPrivatePath } from '../shared/private';
 import { cleanAnswer, isWriteAction, placeAnswer, WRITE_SYSTEM, writeAsk } from '../shared/write-in-place';
@@ -16,10 +17,8 @@ interface WaveADeps {
   spaces?(): { folder: string }[];
   canEdit?(rel: string): boolean;
   root: () => string | null;
-  /** One question for a written answer on the person's chosen model (AiService.askText). */
-  askText: (system: string, user: string, timeoutMs?: number, maxTokens?: number) => Promise<{ text: string; error?: string }>;
-  /** Whether the assistant may read this note (the side chat's levels); null when there is no gate. */
-  sees: (rel: string) => boolean;
+  /** The one door for jobs (src/main/ai/jobs.ts). */
+  job: Job;
   /** Offers the note's change as suggested changes (NoteSuggestions.offer): how many changes wait. */
   offer: (rel: string, current: string, after: string) => number;
 }
@@ -234,7 +233,6 @@ export function registerWaveA(handle: Handle, deps: WaveADeps): WaveAApi {
     const r = str(rel);
     const text = str(current);
     if (isPrivatePath(r)) return { error: 'Private notes aren’t sent to the AI.' };
-    if (!deps.sees(r)) return { error: 'This note’s level isn’t open to the assistant (Settings › Privacy and secrets).' };
     if (!isWriteAction(action)) return { error: 'Choose what to do with the words.' };
     const a = typeof from === 'number' ? from : -1;
     const b = typeof to === 'number' ? to : -1;
@@ -242,10 +240,9 @@ export function registerWaveA(handle: Handle, deps: WaveADeps): WaveAApi {
     const passage = text.slice(a, b);
     if (!passage.trim()) return { error: 'Select the words first.' };
     if (passage.length > 12000) return { error: 'Select a shorter passage (up to about two pages).' };
-    const title = r.split('/').pop()!.replace(/\.md$/i, '');
-    const answer = await deps.askText(WRITE_SYSTEM, writeAsk(action, passage.trim(), str(language) || 'English', title), 120_000, 3000);
-    if (answer.error) return { error: answer.error };
-    const words = cleanAnswer(answer.text);
+    const { reply, error } = await deps.job({ kind: 'write', sources: [{ path: r, words: passage.trim(), needed: true }], system: WRITE_SYSTEM, user: writeAsk(action, str(language)), whole: true });
+    if (error) return { error };
+    const words = cleanAnswer(reply ?? '');
     if (!words) return { error: 'The model gave no words back. Try again.' };
     const after = placeAnswer(text, a, b, action, words);
     const count = deps.offer(r, text, after);

@@ -457,10 +457,6 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplate[] = [
   },
 ];
 
-export function templateById(id: string): WhiteboardTemplate | undefined {
-  return WHITEBOARD_TEMPLATES.find((t) => t.id === id);
-}
-
 /** Deterministic ID generator for building crisp template previews. */
 function previewIds(): () => string {
   let n = 0;

@@ -28,7 +28,6 @@ before(async () => {
   writeFileSync(
     entry,
     [
-      `export * from ${shared('page-tree.ts')};`,
       `export * from ${shared('share-link.ts')};`,
       `export * from ${shared('rules.ts')};`,
       `export { readComments, EMPTY_COMMENTS } from ${shared('comments.ts')};`,
@@ -217,73 +216,6 @@ test('Block handles: turnBlockInto converts cleanly across all 7 block types and
 
 // ── 2. Nested Page-Tree & Breadcrumbs ───────────────────────────────────────────────────────────────────────────────
 
-test('Page-tree: builds ordered breadcrumb trail from folder hierarchy + parent frontmatter links', () => {
-  const notes = [
-    { path: 'Work/Projects/Roadmap.md', title: 'Roadmap', props: {} },
-    { path: 'Work/Projects/Q3 Plan.md', title: 'Q3 Plan', props: { parent: 'Roadmap', binder_order: 2 } },
-    { path: 'Work/Projects/Q3 Milestones.md', title: 'Q3 Milestones', props: { parent: '[[Q3 Plan]]', binder_order: 1 } },
-    { path: 'Work/Projects/Q3 Budget.md', title: 'Q3 Budget', props: { parent: 'Work/Projects/Roadmap.md', binder_order: 1 } },
-    { path: 'Private notes/Secret Child.md', title: 'Secret Child', props: { parent: 'Roadmap' } },
-  ];
-
-  const trail = M.buildPageAncestors('Work/Projects/Q3 Milestones.md', notes);
-  assert.equal(trail.hadCycle, false);
-  assert.deepEqual(
-    trail.items.map((i) => `${i.kind}:${i.label}`),
-    ['root:Root', 'folder:Work', 'folder:Projects', 'note:Roadmap', 'note:Q3 Plan', 'note:Q3 Milestones'],
-  );
-  assert.equal(trail.items.at(-1).current, true);
-  assert.deepEqual(
-    trail.parentPages.map((p) => p.title),
-    ['Roadmap', 'Q3 Plan'],
-  );
-
-  // Direct children of Roadmap sorted by binder_order (Q3 Budget=1, Q3 Plan=2); private note excluded!
-  const children = M.directChildPages('Work/Projects/Roadmap.md', notes);
-  assert.deepEqual(
-    children.map((c) => c.title),
-    ['Q3 Budget', 'Q3 Plan'],
-  );
-
-  // Subpage frontmatter safely quotes titles containing colons or quotes.
-  assert.equal(M.subpageFrontmatter('Q3: "Big" Plan'), '---\nparent: "Q3: \\"Big\\" Plan"\n---\n\n');
-
-  // Verify PageBreadcrumbs & NoteView wiring.
-  const bcSrc = read('src/renderer/src/components/PageBreadcrumbs.tsx');
-  assert.match(bcSrc, /openEntity\(/);
-  assert.match(bcSrc, /subpageFrontmatter\(/);
-  const nvSrc = read('src/renderer/src/views/NoteView.tsx');
-  assert.match(nvSrc, /<PageBreadcrumbs\b/);
-  assert.match(nvSrc, /<ShareLinkDialog\b/);
-});
-
-test('Page-tree: cycle protection safely breaks self-cycles, 2-cycles, and 3-node loops', () => {
-  const selfNotes = [{ path: 'A.md', title: 'A', props: { parent: 'A' } }];
-  const selfRes = M.buildPageAncestors('A.md', selfNotes);
-  assert.equal(selfRes.hadCycle, true);
-  assert.deepEqual(selfRes.parentPages, []);
-  assert.deepEqual(
-    selfRes.items.map((i) => i.label),
-    ['Root', 'A'],
-  );
-
-  const cycleNotes = [
-    { path: 'A.md', title: 'A', props: { parent: 'C' } },
-    { path: 'B.md', title: 'B', props: { parent: 'A' } },
-    { path: 'C.md', title: 'C', props: { parent: 'B' } },
-  ];
-  const cycleRes = M.buildPageAncestors('A.md', cycleNotes);
-  assert.equal(cycleRes.hadCycle, true);
-  assert.deepEqual(
-    cycleRes.parentPages.map((p) => p.title),
-    ['B', 'C'],
-  );
-  assert.deepEqual(
-    cycleRes.items.map((i) => i.label),
-    ['Root', 'B', 'C', 'A'],
-  );
-});
-
 // ── 3. Expanded Multi-Trigger Automations Engine ────────────────────────────────────────────────────────────────────
 
 function makeRulesVault(initialNotes, rules, extras = {}) {
@@ -471,12 +403,6 @@ test('Share links: AES-256-GCM sealSharedPage / openSharedPage round-trip, URL f
   // Build & parse URL: key lives ONLY in #fragment.
   const url = M.buildShareUrl('https://ironleaf.kaitiaki-it.com', 'tok_abc123', sealed.keyFragment);
   assert.equal(url, `https://ironleaf.kaitiaki-it.com/s/tok_abc123#${sealed.keyFragment}`);
-  const parsedUrl = M.parseShareUrl(url);
-  assert.deepEqual(parsedUrl, {
-    origin: 'https://ironleaf.kaitiaki-it.com',
-    token: 'tok_abc123',
-    keyFragment: sealed.keyFragment,
-  });
 
   // Round-trip open succeeds with matching key.
   const opened = await M.openSharedPage(sealed.ciphertext, sealed.keyFragment);

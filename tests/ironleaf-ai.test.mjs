@@ -49,23 +49,6 @@ const fetchLike = (url, init) => fetch(url, init);
 const deps = (over = {}) => ({ apiBase: () => cloud.apiBase, token: async () => 'made-up-token', deviceId: () => 'device-1', fetch: fetchLike, WebSocket: globalThis.WebSocket, ...over });
 const NOW = Date.parse('2026-12-10T10:00:00Z');
 
-// ── The words ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
-test('the meter in words: used of allowance, the reset day, the slim line from 75%', () => {
-  const { parseUsage, meterWords, usedPercent, slimMeterShown, equivalentRows, meterTone } = M.shared;
-  const u = parseUsage({ ...cloudUsage(), used: 2140, remaining: 1860 });
-  assert.equal(meterWords(u, NOW), '2,140 of 4,000 credits used, resets 3 Jan');
-  assert.equal(usedPercent(u), 54);
-  assert.equal(slimMeterShown(u), false, 'no slim meter below 75%');
-  assert.equal(slimMeterShown(parseUsage({ ...cloudUsage(), used: 3000 })), true, 'from 75%');
-  assert.equal(meterTone(parseUsage({ ...cloudUsage(), used: 3700 })), 'due');
-  const rows = equivalentRows(u);
-  assert.equal(rows.length, 6);
-  assert.deepEqual(rows[0], { label: 'A question to your notes or a writing help', each: 'about 2 credits', left: '930 questions' });
-  assert.equal(rows[3].each, 'about 1 credit');
-  assert.ok(parseUsage(null) === null && parseUsage({}) === null, 'nothing read from nothing');
-});
-
 test('the warnings at 75, 90 and 100 per cent, each once (a later one covers the earlier)', () => {
   const { parseUsage, warningDue, warningWords } = M.shared;
   const at = (used) => parseUsage({ ...cloudUsage(), used });
@@ -276,12 +259,15 @@ test('live through the service: the session opens, audio and messages come back,
   assert.ok(r.id);
   await waitFor(() => events.some((e) => e.type === 'open'));
   s.liveAudio(r.id, new Uint8Array(320));
+  assert.equal(s.liveSay(r.id, 'What this talk is about.'), true);
+  assert.equal(s.liveSay(r.id, 'x'.repeat(4_001)), false, 'longer than the cloud takes: not sent');
+  assert.equal(s.liveSay('no such talk', 'Hello'), false);
   s.liveTurn(r.id, 'end');
   await waitFor(() => events.some((e) => e.type === 'audio'));
   s.liveEnd(r.id);
   await waitFor(() => events.some((e) => e.type === 'closed'));
   assert.ok(events.some((e) => e.kind === 'message' && e.type === 'ended'));
-  assert.deepEqual(cloud.state.live.at(-1).texts.map((t) => t.type), ['turn', 'end']);
+  assert.deepEqual(cloud.state.live.at(-1).texts.map((t) => t.type), ['text', 'turn', 'end']);
   cloud.state.fail.live = { code: 'ai_allowance_used' };
   const ev2 = [];
   const r2 = await s.liveStart((e) => ev2.push(e));
@@ -357,7 +343,7 @@ test('the providers: Ironleaf AI first and the default; the person’s choice ke
 
 // ── The rules ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('public-repo rules: no key, host, address or person in the new code; the sheet on tokens under .app', () => {
+test('no key, host, address or person in the code of the built-in AI', () => {
   const files = ['src/shared/ironleaf-ai.ts', 'src/main/ironleaf-ai/client.ts', 'src/main/ironleaf-ai/service.ts', 'src/main/ironleaf-ai/index.ts', 'src/renderer/src/lib/ironleafAi.ts', 'src/renderer/src/components/ironleaf-ai/AiMeter.tsx', 'src/renderer/src/components/ironleaf-ai/TalkPanel.tsx'];
   for (const f of files) {
     const t = read(f);
@@ -366,19 +352,6 @@ test('public-repo rules: no key, host, address or person in the new code; the sh
     assert.ok(!/AIza|sk-[A-Za-z0-9]{8}|GEMINI_API_KEY|api[_-]?key\s*[:=]/i.test(t), `${f}: no key`);
     assert.ok(!/\bthe owner\b|\bhis\b/i.test(t), `${f}: no people`);
   }
-  const css = read('src/renderer/src/styles/premium-32-ai.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(css), 'no colour literals');
-  for (const m of css.matchAll(/font-size:\s*([^;]+);/g)) assert.match(m[1], /^var\(--fs-[a-z]+\)$/, `font sizes from the scale (${m[1]})`);
-  for (const m of css.matchAll(/box-shadow:\s*([^;]+);/g)) assert.match(m[1], /^(none|var\(--[a-z0-9-]+\))$/, `shadows are tokens (${m[1]})`);
-  for (const m of css.matchAll(/(?:padding|margin|gap)[a-z-]*:\s*([^;]+);/g)) assert.ok(!/\d+px/.test(m[1]), `spacing on the scale (${m[1]})`);
-  for (const m of css.matchAll(/border-radius:\s*([^;]+);/g)) assert.match(m[1], /^(var\(--r-[1-4]\)|50%|inherit)$/, `radii from the scale (${m[1]})`);
-  for (const sel of css.matchAll(/(^|\})\s*([^{}@]+)\{/g)) {
-    const s = sel[2].trim();
-    if (!s || /^(from|to|\d)/.test(s)) continue;
-    for (const one of s.replace(/\([^()]*(\([^()]*\))?[^()]*\)/g, '()').split(',')) assert.ok(one.trim().startsWith('.app'), `scoped under .app (${one.trim()})`);
-  }
-  const main = read('src/renderer/src/main.tsx');
-  assert.ok(main.indexOf("premium-32-ai.css") < main.indexOf("import './styles/kit.css';"), 'loaded before kit.css');
 });
 
 test('the wiring: dictation and meetings say what they are for; Ironleaf AI’s refusals pass through as said', () => {
@@ -387,21 +360,20 @@ test('the wiring: dictation and meetings say what they are for; Ironleaf AI’s 
   assert.match(read('src/main/app.ts'), /purpose: 'dictation'/);
   assert.match(read('src/main/dictation.ts'), /'ironleaf'\]\.includes\(r\.route\)/);
   assert.match(read('src/preload/index.ts'), /ironleafAi: \{/);
-  assert.match(read('src/renderer/src/panels/ChatPanel.tsx'), /<SlimMeter view=\{aiView\} where="assistant" \/>/);
-  assert.match(read('src/renderer/src/components/account/AccountSettings.tsx'), /<FullMeter view=\{ai\} \/>/);
+  assert.match(read('src/renderer/src/desk/sheets/Ask.tsx'), /<SlimMeter view=\{ai\} \/>/);
+  assert.match(read('src/renderer/src/desk/sheets/settings/Account.tsx'), /<Allowance view=\{ai\} \/>/);
 });
 
 test('a plan is offered the same way everywhere: Standard, Plus and Pro, monthly or yearly, and Compare plans', () => {
   const { PLAN_OFFERS, planPrice } = M.shared;
   assert.deepEqual(PLAN_OFFERS.map((p) => [p.id, planPrice(p, 'month'), planPrice(p, 'year')]), [['standard', 'A$15', 'A$150'], ['plus', 'A$29', 'A$290'], ['pro', 'A$49', 'A$490']]);
   const meter = read('src/renderer/src/components/ironleaf-ai/AiMeter.tsx');
-  assert.match(meter, /export function PlanRow/);
   assert.match(meter, /account\.checkout\(\{ product, interval \}\)/, 'the one Checkout call, with the plan and the interval');
-  assert.match(meter, /openSite\('pricing'\)[\s\S]{0,80}Compare plans/);
-  assert.match(meter, /<PlanRow compact=\{compact\} \/>/, 'the no-plan notes offer the three');
-  assert.match(read('src/renderer/src/components/account/AccountSettings.tsx'), /<PlanRow \/>/, 'Settings › Account');
-  assert.match(read('src/renderer/src/components/SyncSettings.tsx'), /<PlanRow \/>/, 'Sync’s upgrade');
-  assert.doesNotMatch(read('src/renderer/src/components/SyncSettings.tsx'), /cloudSync\.upgrade\(\)/);
+  assert.match(meter, /PLAN_OFFERS\.map/, 'all three are offered');
+  assert.match(meter, /openSite\('pricing'\)[\s\S]{0,80}Compare the plans/);
+  assert.match(read('src/renderer/src/desk/sheets/settings/Account.tsx'), /PLAN_OFFERS\.map[\s\S]{0,200}checkout\(\{ product: p\.id, interval: pay \}\)/, 'Settings › Account');
+  assert.match(read('src/renderer/src/desk/sheets/settings/IronleafSync.tsx'), /openSettings\('account', 'current', 'Upgrade'\)/, 'Sync’s upgrade');
+  assert.doesNotMatch(read('src/renderer/src/desk/sheets/settings/IronleafSync.tsx'), /cloudSync\.upgrade\(\)/);
 });
 
 function cloudUsage() {

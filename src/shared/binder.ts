@@ -56,10 +56,6 @@ const COLOR_ALIASES: Record<string, BinderColorToken> = {
   aqua: 'teal',
 };
 
-export function isBinderColorToken(value: unknown): value is BinderColorToken {
-  return typeof value === 'string' && (BINDER_COLORS as readonly string[]).includes(value);
-}
-
 export function normalizeBinderColor(value: unknown): BinderColorToken | null {
   if (typeof value !== 'string') return null;
   const key = value.trim().toLowerCase();
@@ -101,6 +97,8 @@ export interface BinderSection {
   name: string;
   folder: string;
   color: BinderColorToken;
+  /** Whether somebody chose that colour; without it, it is only one that differs from its neighbours'. */
+  chosen: boolean;
   order: number | null;
   isRoot: boolean;
   pages: BinderPageNode[];
@@ -489,6 +487,7 @@ export function buildBinderTree(
       name: bucket.name,
       folder: bucket.folder,
       color: explicitColor ?? defaultSectionColor(`${bucket.notebookId}/${bucket.name}`, colorSeedIndex++),
+      chosen: !!explicitColor,
       order: sectionOrder,
       isRoot: bucket.isRoot,
       pages,
@@ -514,6 +513,7 @@ export function buildBinderTree(
           name: ROOT_SECTION_NAME,
           folder: id,
           color: defaultSectionColor(`${id}/${ROOT_SECTION_NAME}`),
+          chosen: false,
           order: null,
           isRoot: true,
           pages: [],
@@ -553,16 +553,3 @@ export function setPageParentFrontmatter(markdown: string, parentTitle: string |
   return setNoteProp(markdown, 'parent', clean ? clean : null);
 }
 
-/** Sets or removes the `section_color` YAML frontmatter token in portable plain Markdown. */
-export function setSectionColorMeta(markdown: string, color: BinderColorToken | null): string {
-  if (color === null) return setNoteProp(markdown, 'section_color', null);
-  const normalized = normalizeBinderColor(color);
-  if (!normalized) return markdown;
-  return setNoteProp(markdown, 'section_color', normalized);
-}
-
-/** Sets or removes the `binder_order` numeric YAML frontmatter property in portable plain Markdown. */
-export function setBinderOrderMeta(markdown: string, order: number | null): string {
-  if (order === null || !Number.isFinite(order)) return setNoteProp(markdown, 'binder_order', null);
-  return setNoteProp(markdown, 'binder_order', Math.round(order));
-}

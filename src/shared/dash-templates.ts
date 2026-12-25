@@ -275,7 +275,7 @@ export function buildTemplateDashboard(id: DashTemplateId, ctx: TemplateVaultCon
         filters: { ...EMPTY_DASH_FILTERS },
         widgets: [
           w('number', { title: 'Due today', x: 0, y: 0, w: 3, h: 2, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'today', measure: 'count' } }),
-          w('number', { title: 'Overdue', x: 3, y: 0, w: 3, h: 2, lowerIsBetter: true, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' } }),
+          w('number', { title: 'Late', x: 3, y: 0, w: 3, h: 2, lowerIsBetter: true, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' } }),
           w('number', { title: 'Open tasks', x: 6, y: 0, w: 3, h: 2, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'any', measure: 'count' } }),
           w('buttons', {
             title: 'Quick actions',
@@ -530,7 +530,7 @@ export function buildTemplateDashboard(id: DashTemplateId, ctx: TemplateVaultCon
               data: { source: 'notes', noteSource: { kind: 'all' }, measure: 'count' },
             }),
             w('number', { title: 'Open tasks', x: 4, y: 0, w: 4, h: 2, data: { source: 'tasks', taskStatus: 'open', measure: 'count' } }),
-            w('number', { title: 'Overdue', x: 8, y: 0, w: 4, h: 2, lowerIsBetter: true, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' } }),
+            w('number', { title: 'Late', x: 8, y: 0, w: 4, h: 2, lowerIsBetter: true, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' } }),
             w('workload', { title: 'Team workload', x: 0, y: 2, w: 6, h: 5, data: { source: 'tasks', taskStatus: 'open' } }),
             w('upcoming', { title: 'Upcoming dates', x: 6, y: 2, w: 6, h: 5, data: { source: 'tasks', taskStatus: 'open', limit: 12 } }),
             w('board', {
@@ -562,7 +562,7 @@ export function buildTemplateDashboard(id: DashTemplateId, ctx: TemplateVaultCon
             data: { source: 'notes', noteSource, ...(clientFilter ? { filters: clientFilter } : {}), measure: 'count' },
           }),
           w('number', { title: 'Open tasks', x: 4, y: 0, w: 4, h: 2, data: { source: 'tasks', taskStatus: 'open', measure: 'count' } }),
-          w('number', { title: 'Overdue', x: 8, y: 0, w: 4, h: 2, lowerIsBetter: true, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' } }),
+          w('number', { title: 'Late', x: 8, y: 0, w: 4, h: 2, lowerIsBetter: true, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' } }),
           w('workload', { title: 'Team workload', x: 0, y: 2, w: 6, h: 5, data: { source: 'tasks', taskStatus: 'open' } }),
           w('upcoming', {
             title: dueProp ? 'Client deadlines' : 'Upcoming dates',

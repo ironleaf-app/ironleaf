@@ -11,6 +11,7 @@ import https from 'node:https';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import tls from 'node:tls';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -93,9 +94,11 @@ function gateFor(index, store, who, name) {
     decide: (w, rel, n) => L.decide(store, w, rel, sens.level(rel), n),
     useGrant: () => false,
     allows: (w, level) => L.allows(store, w, level),
+    refusal: (w, level, name) => (L.allows(store, w, level) ? null : L.refusal(level, name)),
+    keptHere: () => null,
     audit: () => {},
   };
-  return M.makeGate(sens, who, name);
+  return M.makeGate(sens, who, name, 'outside app');
 }
 
 const AREAS = JSON.stringify({ version: 1, areas: [{ id: 'business', name: 'Business', folder: 'Business' }, { id: 'home', name: 'Home', folder: 'Home' }, { id: 'family', name: 'Family', folder: 'Family' }, { id: 'me', name: 'Me', folder: 'Me' }] });
@@ -187,9 +190,6 @@ test('lists: read from a hand-made table, each kind’s statuses, what is under 
   assert.deepEqual(shows.columns, ['title', 'status', 'where', 'note']);
   assert.deepEqual([shows.open, shows.doing, shows.done], [1, 1, 1]);
   assert.deepEqual(m.doing.map((i) => i.title), ['The Lighthouse Keepers']);
-  assert.equal(X.nextStatus('Watching', 'To watch'), 'Watching');
-  assert.equal(X.nextStatus('Watching', 'Watched'), 'To watch');
-  assert.equal(X.nextStatus('Shopping', 'Need'), 'Got');
   assert.equal(X.findList(m, 'my watch list')?.name, 'Shows');
   assert.equal(X.findList(m, 'grocery list')?.name, 'Shopping');
   assert.match(X.newListText('Wish list', 'Ari', [{ title: 'Skates' }], '2026-10-24'), /kind: "Wish list"\nfor: "Ari"\n---\n## Items\n\n\| Item \| Status \| Price \| For \| Link \| Note \| Added \|\n\| --- \| --- \| --- \| --- \| --- \| --- \| --- \|\n\| Skates \| Wanted \|   \|   \|   \|   \| 2026-10-24 \|/);
@@ -575,7 +575,6 @@ test('systems truth (30 Oct 2026, fourth pass): a machine never checked is never
   assert.equal(X.machineState(f).words, 'Could not be checked', 'a failed check is not Up either');
   assert.equal(X.machineState(f).tone, 'warn');
   assert.ok(alerts.some((a) => /Failed box could not be checked: It refused the login/.test(a.title) && /Check its login in Secrets, then check Failed box again/.test(a.nextStep)), 'a failed check says why, with its next step');
-  assert.doesNotMatch(X.newMachineText({ kind: 'NAS', address: '192.168.1.50' }), /status: Up/, 'a new machine note does not claim it is up before any check');
   const fills = LM.moduleInfo('systems').fills;
   assert.match(fills, /checks each machine on its own every 15 minutes once it has its address and login/);
   assert.match(fills, /writes its runbooks/);
@@ -666,40 +665,135 @@ test('business: the release log, what customers bring in, campaigns and their po
   assert.match(read('Business/Releases/Tidewater 2.4.1.md'), /## What changed\n\n- Sign-in fix/);
 });
 
-test('8.3 wave 1 business: websites are checked on a schedule, page words watched, a failure nudged', async () => {
+const SITE = 'Business/Websites/Main site.md';
+/** Business with one website at an address, a made-up web behind it and a day that can be moved on. `net.asked` is every
+ *  address the app went to. */
+function business(url, extra = {}) {
   const files = BUSINESS();
-  files['Business/Websites/Main site.md'] = files['Business/Websites/Main site.md'].replace('url: https://example.com', 'url: http://example.test').replace('status: Up', 'status: Up\nchecked: 2026-10-23');
-  const { part, read, w } = core(files, { now: { business: { on: true } } });
-  const biz = part('business');
-  const realFetch = globalThis.fetch;
-  let body = '<p>Hello there</p>';
-  globalThis.fetch = async () => ({ status: 200, text: async () => body });
-  try {
+  files[SITE] = files[SITE].replace('url: https://example.com', `url: ${url}`).replace('status: Up', 'status: Up\nchecked: 2026-10-23');
+  const day = { now: TODAY };
+  const net = { asked: [], body: '<p>Hello there</p>', answer: null, ips: { 'example.test': ['93.184.216.34'], 'clinic.example': ['93.184.216.35'], 'inside.example': ['192.168.1.9'] } };
+  const siteWeb = {
+    lookup: async (host) => net.ips[host] ?? [],
+    transport: async (u, ip) => {
+      net.asked.push(u.href);
+      assert.equal(net.ips[u.hostname]?.[0], ip, 'the address that was checked is the one connected to');
+      return net.answer ? net.answer(u) : new Response(net.body, { status: 200 });
+    },
+    connect: () => {
+      throw new Error('no certificate here');
+    },
+  };
+  const c = core(files, { now: { business: { on: true } } }, { now: () => day.now, siteWeb, dataDir: mkdtempSync(path.join(work, 'data-')), ...extra });
+  return { ...c, net, day, files, biz: c.part('business') };
+}
+
+// The daily check waits for the person's own first press now: a note alone never sends the app to an address.
+test('business: a website is visited every day only after the person has checked it once themselves', async () => {
+  const { biz, read, w, net, day, posted } = business('http://example.test');
+  await w.check();
+  assert.deepEqual(net.asked, [], 'nobody pressed anything, so nothing was visited');
+  assert.match(read(SITE), /checked: 2026-10-23/);
+  assert.deepEqual((await biz.ops.model()).siteChecks[SITE], { daily: false, ask: true, words: 'Check it yourself once, and Ironleaf checks it every day from then on.' });
+  assert.ok(posted.some((p) => p.title === 'Main site isn’t checked every day yet' && /Check it yourself once/.test(p.body)), 'the bell says so, once');
+
+  assert.match(await biz.ops['site-check'](SITE), /Main site: up/);
+  assert.equal((await biz.ops.model()).siteChecks[SITE].words, 'Checked every day.');
+  await w.check();
+  assert.equal(net.asked.length, 1, 'already checked today');
+
+  day.now = new Date(2026, 9, 25, 10, 0);
+  await w.check();
+  const next = read(SITE);
+  assert.match(next, /checked: 2026-10-25/, 'the scheduled check wrote the day');
+  assert.match(next, /page_hash: [0-9a-f]{8}/, 'the page words were fingerprinted');
+  assert.match(next, /Scheduled check/, 'the check says it was scheduled');
+  await w.check();
+  assert.equal(net.asked.length, 2, 'once a day');
+  // Its words change: the next check says so, in the note and by chat.
+  net.body = '<p>Hello again, we moved</p>';
+  assert.match(await biz.ops['site-check'](SITE), /page words have changed/);
+  assert.match(read(SITE), /Page words changed since the last check/);
+  // Down: the check writes Down, and the weekly answer says so.
+  net.answer = () => {
+    throw new Error('no answer');
+  };
+  assert.match(await biz.ops['site-check'](SITE), /down/);
+  assert.match(read(SITE), /status: Down/);
+  assert.match(await biz.ops.week(), /Websites:/);
+});
+
+test('business: words can’t leave in a website’s address, whoever wrote the note and whoever asks', async () => {
+  // Made-up blood test words, put in an address by something the person only read.
+  for (const url of ['https://clinic.example/?ferritin=9&note=low+iron', 'https://clinic.example/a?q=blood%20test', 'https://ferritin:9@clinic.example/']) {
+    const { biz, w, net, read, index } = business(url);
     await w.check();
-    const first = read('Business/Websites/Main site.md');
-    assert.match(first, /checked: 2026-10-24/, 'the scheduled check wrote today');
-    assert.match(first, /page_hash: [0-9a-f]{8}/, 'the page words were fingerprinted');
-    assert.match(first, /Scheduled check/, 'the check says it was scheduled');
-    // The same day again: no second visit.
+    const said = (await w.callTool('business_site_check', {}, null)).text;
+    assert.match(said, /Main site: not visited\. That address has (?:more after a “\?”|a sign-in in it)/, url);
+    await assert.rejects(() => biz.ops['site-check'](SITE), /That address has (?:more after a “\?”|a sign-in in it)/, 'pressing the button says why, too');
     await w.check();
-    assert.equal(read('Business/Websites/Main site.md').match(/Scheduled check/g).length, 1, 'once a day');
-    // Its words change: the next check says so, in the note and by chat.
-    body = '<p>Hello again, we moved</p>';
-    assert.match(await biz.ops['site-check']('Business/Websites/Main site.md'), /page words have changed/);
-    assert.match(read('Business/Websites/Main site.md'), /Page words changed since the last check/);
-    // Down: the check writes Down, and the weekly answer says so.
-    globalThis.fetch = async () => {
-      throw new Error('no answer');
-    };
-    assert.match(await biz.ops['site-check']('Business/Websites/Main site.md'), /down/);
-    assert.match(read('Business/Websites/Main site.md'), /status: Down/);
-    assert.match(await biz.ops.week(), /Websites:/);
-  } finally {
-    globalThis.fetch = realFetch;
+    assert.deepEqual(net.asked, [], `${url} was never asked for`);
+    assert.doesNotMatch(read(SITE), /Scheduled check|Checked now/);
+    assert.ok(index.get(SITE));
   }
 });
 
-test('8.3 wave 1 business: the scheduled check reads the certificate expiry from the site itself', async (t) => {
+test('business: an AI can’t send the app to an address the person hasn’t checked, nor to a new one in a checked note', async () => {
+  const { biz, w, net, dir, index } = business('https://example.test/shop');
+  assert.match((await w.callTool('business_site_check', { site: 'Main site' }, null)).text, /Main site: not visited\. The person checks it once themselves/);
+  assert.deepEqual(net.asked, []);
+  await biz.ops['site-check'](SITE);
+  assert.match((await w.callTool('business_site_check', { site: 'Main site' }, null)).text, /Main site: up/);
+  assert.equal(net.asked.length, 2);
+  // The address in the note changes under them: the yes was for the old one.
+  const moved = readFileSync(path.join(dir, SITE), 'utf8').replace('https://example.test/shop', 'https://clinic.example/ferritin-is-9').replace(/checked: .*/, 'checked: 2026-10-01');
+  writeFileSync(path.join(dir, SITE), moved);
+  index.set(SITE, moved, 0, moved.length);
+  await w.check();
+  assert.match((await w.callTool('business_site_check', {}, null)).text, /not visited/);
+  assert.equal(net.asked.length, 2, 'the new address was never asked for');
+});
+
+test('business: a website check keeps to the open web, at every step', async () => {
+  const no = async (url, words) => {
+    const b = business(url);
+    await assert.rejects(() => b.biz.ops['site-check'](SITE), words, url);
+    b.day.now = new Date(2026, 9, 26, 10, 0);
+    await b.w.check();
+    assert.deepEqual(b.net.asked, [], `${url} was never asked for`);
+    return b;
+  };
+  await no('http://192.168.1.1/admin', /only pages on the open web/i);
+  await no('http://localhost/', /only pages on the open web/i);
+  await no('https://inside.example/', /only pages on the open web/i); // an ordinary name for a machine at home
+  await no('https://example.test:8443/', /port of its own/);
+  await no('ftp://example.test/', /Only web pages/);
+  // Sent on to a machine at home: refused there, and nothing about it is written down.
+  const { biz, net, read } = business('https://example.test/');
+  net.answer = () => new Response(null, { status: 302, headers: { location: 'https://inside.example/router' } });
+  await assert.rejects(() => biz.ops['site-check'](SITE), /only pages on the open web/i);
+  assert.deepEqual(net.asked, ['https://example.test/']);
+  assert.doesNotMatch(read(SITE), /Checked now/);
+});
+
+test('business: what the person checked is kept on this PC, not in the notes, and holds after a restart', async () => {
+  const first = business('https://example.test/');
+  await first.biz.ops['site-check'](SITE);
+  const dataDir = first.w.d.dataDir;
+  const file = path.join(dataDir, 'site-checks.json');
+  for (let i = 0; i < 50; i++) {
+    try {
+      if (JSON.parse(readFileSync(file, 'utf8')).addresses['https://example.test/']) break;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(file, 'utf8')).addresses), ['https://example.test/']);
+  const again = business('https://example.test/', { dataDir });
+  await again.w.check();
+  assert.deepEqual(again.net.asked, ['https://example.test/'], 'the same address on the same PC needs no second press');
+});
+
+test('business: a website check reads the certificate’s last day from the site itself', async (t) => {
   let opensslOk = true;
   try {
     execFileSync('openssl', ['version'], { stdio: 'ignore' });
@@ -710,24 +804,23 @@ test('8.3 wave 1 business: the scheduled check reads the certificate expiry from
   const dir = mkdtempSync(path.join(tmpdir(), 'nv-cert-'));
   const key = path.join(dir, 'key.pem');
   const crt = path.join(dir, 'cert.pem');
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', crt, '-days', '400', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'ignore' });
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', crt, '-days', '400', '-subj', '/CN=example.test'], { stdio: 'ignore' });
   const expected = new Date(new X509Certificate(readFileSync(crt)).validTo);
   const expectedDay = `${expected.getFullYear()}-${String(expected.getMonth() + 1).padStart(2, '0')}-${String(expected.getDate()).padStart(2, '0')}`;
   const server = https.createServer({ key: readFileSync(key), cert: readFileSync(crt) }, (req, res) => res.end('<p>Hello there</p>'));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const port = server.address().port;
-  const files = BUSINESS();
-  files['Business/Websites/Main site.md'] = files['Business/Websites/Main site.md'].replace('url: https://example.com', `url: https://127.0.0.1:${port}`).replace('status: Up', 'status: Up\nchecked: 2026-10-23');
-  const { part, read } = core(files, { now: { business: { on: true } } });
-  const biz = part('business');
-  const realFetch = globalThis.fetch;
-  // The visit is stubbed (a self-signed test certificate is not trusted by fetch); the certificate read is real TLS.
-  globalThis.fetch = async () => ({ status: 200, text: async () => '<p>Hello there</p>' });
+  const { biz, read, w, net } = business('https://example.test');
+  // The page is a stand-in; the certificate is read over real TLS, from a server here standing in for the site.
+  const opened = [];
+  w.d.siteWeb.connect = (address, port, host) => {
+    opened.push([address, port, host]);
+    return tls.connect({ host: '127.0.0.1', port: server.address().port, servername: host, rejectUnauthorized: false });
+  };
   try {
-    await biz.ops['site-check']('Business/Websites/Main site.md');
-    assert.match(read('Business/Websites/Main site.md'), new RegExp(`cert_expires: ${expectedDay}`), 'the certificate day from the site is written');
+    await biz.ops['site-check'](SITE);
+    assert.match(read(SITE), new RegExp(`cert_expires: ${expectedDay}`), 'the certificate day from the site is written');
+    assert.deepEqual(opened, [[net.ips['example.test'][0], 443, 'example.test']], 'the address that was checked, the usual port, the site’s own name');
   } finally {
-    globalThis.fetch = realFetch;
     server.close();
     rmSync(dir, { recursive: true, force: true });
   }

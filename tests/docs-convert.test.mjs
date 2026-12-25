@@ -10,6 +10,8 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** Every word in a text, lower case and with its marks aside. */
+const wordsOf = (text) => (text.match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => w.toLowerCase());
 const work = mkdtempSync(path.join(tmpdir(), 'nv-docs-convert-'));
 let M;
 before(async () => {
@@ -107,9 +109,9 @@ test('Turn into a doc: one doc with every word, canvas re-pointed, links sent on
   assert.equal(d.changes[0].what, 'Whitelist turned on.');
   assert.equal(d.updated, '2026-10-18');
   // Every word kept (headings that became the summary and Changes aside).
-  const have = new Set(M.wordsOf(doc));
+  const have = new Set(wordsOf(doc));
   const was = [...original].filter(([k]) => k.endsWith('.md') && k.startsWith(P) && !k.includes('/Activity/')).map(([, v]) => v.replace(/^---[\s\S]*?---\n/, '').replace(/## Documentation[\s\S]*$/, '')).join('\n');
-  assert.deepEqual([...new Set(M.wordsOf(was))].filter((w) => !have.has(w) && !['summary', 'updates'].includes(w)), []);
+  assert.deepEqual([...new Set(wordsOf(was))].filter((w) => !have.has(w) && !['summary', 'updates'].includes(w)), []);
   // To Recently deleted through the trash given (never deleted): the project file, both pages and its old canvas.
   const binned = [`${P}/Backups.md`, `${P}/Minecraft server.canvas`, `${P}/Minecraft server.md`, `${P}/Ports.md`];
   assert.deepEqual(lib.bin.map(([k]) => k).sort(), binned);
@@ -143,7 +145,7 @@ test('a doc of the same name already there: refused, nothing changed', async () 
   assert.deepEqual([...lib.store], [...before]);
 });
 
-test('Undo is refused once the doc was changed since (File recovery has the earlier versions)', async () => {
+test('Undo is refused once the doc was changed since (Earlier versions has the earlier versions)', async () => {
   const lib = library(minecraft());
   const docs = new M.Docs(lib.host);
   const r = await docs.projectToDoc(`${P}/Minecraft server.md`);

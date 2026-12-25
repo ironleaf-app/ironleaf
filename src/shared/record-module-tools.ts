@@ -11,7 +11,7 @@
 //
 // Pure: no files, no Node, no DOM.
 
-import { affordCheck, billFromWords, dueWords, financeForecast, financeModel, incomeFromSettings, learnedCategories, merchantKey, monthWords, moneyWords, newAccountText, newBillText, newBudgetText, readCycle, readIsoDay, readMoney, safeFileName, spendCategoryKey, spendDedupeKey, whenWords, type FinanceNote, type IncomeEntry } from './finance';
+import { affordCheck, dueWords, financeForecast, financeModel, incomeFromSettings, learnedCategories, merchantKey, monthWords, moneyWords, newAccountText, newBillText, newBudgetText, readCycle, readIsoDay, readMoney, safeFileName, spendCategoryKey, spendDedupeKey, whenWords, type FinanceNote, type IncomeEntry } from './finance';
 import { defaultRemindForKind, documentFromReading, documentName, documentsModel, expiryWords, newDocumentText, type DocumentNote, type IdDocument } from './id-documents';
 import { BILL_CATEGORIES, BILL_CYCLES, DOCUMENT_KINDS, readBillCategory, moduleOfTool, typeFolder } from './module-records';
 import { normalizeRef, resolveOne, sameRecordName } from './record-match';
@@ -176,10 +176,6 @@ export const RECORD_MODULE_TOOLS = [
     },
   },
 ] as const;
-
-export type RecordModuleToolName = (typeof RECORD_MODULE_TOOLS)[number]['name'];
-export const RECORD_MODULE_TOOL_NAMES: string[] = RECORD_MODULE_TOOLS.map((t) => t.name);
-export const isRecordModuleTool = (name: string) => RECORD_MODULE_TOOL_NAMES.includes(name);
 
 /** What a tool's answer is made from: the notes of the module's types the asking agent may read. */
 export interface ModuleToolInput {
@@ -656,5 +652,3 @@ export { documentFromReading, incomeFromSettings };
 
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-/** A bill read from an Inbox item's words, for the Inbox's "Add as a bill" (null: the words aren't a bill). */
-export const inboxBill = billFromWords;

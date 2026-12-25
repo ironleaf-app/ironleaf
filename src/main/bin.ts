@@ -339,8 +339,8 @@ export function createVaultBin({ root, now = () => Date.now() }: { root: string;
    */
   async function put(given: string, { by = 'The side chat', why = '' }: { by?: string; why?: string } = {}): Promise<BinItem> {
     const rel = cleanBinRel(given);
-    if (!rel) throw new Error('That isn’t something in the notes that can go to the Bin (Private notes and hidden folders are their own).');
-    if (!validStoredPath(rel) || !await noLinks(rel) || !await noLinks(BIN_DIR)) throw new Error('That path cannot be moved to the Bin.');
+    if (!rel) throw new Error('That isn’t something in the notes that can go to Recently deleted (Private notes and hidden folders are their own).');
+    if (!validStoredPath(rel) || !await noLinks(rel) || !await noLinks(BIN_DIR)) throw new Error('That path cannot be moved to Recently deleted.');
     const src = full(rel);
     let folder = false;
     try {
@@ -431,9 +431,9 @@ export function createVaultBin({ root, now = () => Date.now() }: { root: string;
     const all = await prune();
     const w = String(given ?? '').trim();
     const { matches, suggestions } = matchBinItems(all, w);
-    if (!matches.length) throw new Error(`Nothing called “${w}” is in the Bin (it keeps things ${KEEP_DAYS} days). Bin list shows what is there.${suggestions.length ? ` Did you mean ${listWords(suggestions.slice(0, 3).map((s) => `“${s}”`))}?` : ''}`);
+    if (!matches.length) throw new Error(`Nothing called “${w}” is in Recently deleted (it keeps things ${KEEP_DAYS} days). Bin list shows what is there.${suggestions.length ? ` Did you mean ${listWords(suggestions.slice(0, 3).map((s) => `“${s}”`))}?` : ''}`);
     // Two of the same name (or path) in the Bin are named with their ids — restoring the wrong one is never a guess.
-    if (matches.length > 1) throw new Error(`“${w}” is in the Bin ${matches.length} times: ${matches.slice(0, 5).map((x) => `“${x.title}” (was ${x.path}, taken out ${dayWords(x.at)} by ${x.by}) [${x.id}]`).join('; ')}. Give its id, as list shows it.`);
+    if (matches.length > 1) throw new Error(`“${w}” is in Recently deleted ${matches.length} times: ${matches.slice(0, 5).map((x) => `“${x.title}” (was ${x.path}, taken out ${dayWords(x.at)} by ${x.by}) [${x.id}]`).join('; ')}. Give its id, as list shows it.`);
     const it = matches[0];
     const home = path.join(binOf(), it.id);
     const src = path.join(home, 'item', path.basename(it.path));
@@ -531,10 +531,10 @@ export function binnedWords(items: { path: string; title?: string; kind?: string
   const bad = items.filter((x) => x.error);
   const named = (x: { title?: string; kind?: string; notes?: number }): string => (x.kind === 'folder' ? `the folder “${x.title}”${x.notes ? ` with ${x.notes} ${x.notes === 1 ? 'note' : 'notes'}` : ''}` : `“${x.title}”`);
   const said: string[] = [];
-  if (ok.length === 1 && ok[0].kind === 'folder') said.push(`Moved ${named(ok[0])} to the Bin. It can be restored for ${KEEP_DAYS} days.`);
+  if (ok.length === 1 && ok[0].kind === 'folder') said.push(`Moved ${named(ok[0])} to Recently deleted. It can be restored for ${KEEP_DAYS} days.`);
   else if (ok.length)
     said.push(
-      `Moved ${ok.length === 1 ? `“${ok[0].title}”` : `${ok.length} items`} to the Bin${ok.length > 1 ? ` (${listWords(ok.slice(0, 6).map(named))}${ok.length > 6 ? ` and ${ok.length - 6} more` : ''})` : ''}. ${ok.length === 1 ? 'It' : 'They'} can be restored for ${KEEP_DAYS} days.`,
+      `Moved ${ok.length === 1 ? `“${ok[0].title}”` : `${ok.length} items`} to Recently deleted${ok.length > 1 ? ` (${listWords(ok.slice(0, 6).map(named))}${ok.length > 6 ? ` and ${ok.length - 6} more` : ''})` : ''}. ${ok.length === 1 ? 'It' : 'They'} can be restored for ${KEEP_DAYS} days.`,
     );
   for (const x of ok.filter((x) => x.filesLeftBehind)) said.push(`“${x.title}”’s files stayed in ${x.filesLeftBehind}: they could not move with it.`);
   for (const x of ok.filter((x) => x.attachmentsLeftBehind)) said.push(`“${x.title}”’s attachments stayed in ${x.attachmentsLeftBehind}: they could not move with it.`);
@@ -544,10 +544,10 @@ export function binnedWords(items: { path: string; title?: string; kind?: string
 
 export function restoredWords(r: BinRestored): string {
   const what = r.kind === 'folder' ? `the folder “${r.title}”${r.notes ? ` with ${r.notes} ${r.notes === 1 ? 'note' : 'notes'}` : ''}` : `“${titleOf(r.restored)}”`;
-  return `Restored ${what} to ${r.restored}${r.renamed ? ` (something else is at ${r.path} now, so it came back beside it)` : ''}${r.files ? `, with its files in ${r.files}` : ''}${r.filesLeftBehind ? `, but its files from ${r.filesLeftBehind} could not come back: they are still in the Bin’s storage` : ''}${r.attachments ? `, with its attachments in ${r.attachments}` : ''}${r.attachmentsLeftBehind ? `, but its attachments from ${r.attachmentsLeftBehind} could not come back: they are still in the Bin’s storage` : ''}.`;
+  return `Restored ${what} to ${r.restored}${r.renamed ? ` (something else is at ${r.path} now, so it came back beside it)` : ''}${r.files ? `, with its files in ${r.files}` : ''}${r.filesLeftBehind ? `, but its files from ${r.filesLeftBehind} could not come back: they are still in Recently deleted’s storage` : ''}${r.attachments ? `, with its attachments in ${r.attachments}` : ''}${r.attachmentsLeftBehind ? `, but its attachments from ${r.attachmentsLeftBehind} could not come back: they are still in Recently deleted’s storage` : ''}.`;
 }
 
 export function binListWords(list: BinListed[]): string {
-  if (!list.length) return `The Bin is empty (it keeps what is taken out for ${KEEP_DAYS} days).`;
-  return [`${list.length} ${list.length === 1 ? 'item' : 'items'} in the Bin, newest first:`, ...list.map((x) => `- ${x.title} (${KIND_WORDS[x.kind] ?? x.kind}, was ${x.path}): taken out by ${x.by} on ${dayWords(x.at)}${x.why ? `, “${x.why}”` : ''}; ${x.daysLeft} ${x.daysLeft === 1 ? 'day' : 'days'} left to restore [${x.id}]`)].join('\n');
+  if (!list.length) return `Recently deleted is empty (it keeps what is taken out for ${KEEP_DAYS} days).`;
+  return [`${list.length} ${list.length === 1 ? 'item' : 'items'} in Recently deleted, newest first:`, ...list.map((x) => `- ${x.title} (${KIND_WORDS[x.kind] ?? x.kind}, was ${x.path}): taken out by ${x.by} on ${dayWords(x.at)}${x.why ? `, “${x.why}”` : ''}; ${x.daysLeft} ${x.daysLeft === 1 ? 'day' : 'days'} left to restore [${x.id}]`)].join('\n');
 }

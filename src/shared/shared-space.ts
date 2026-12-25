@@ -15,7 +15,6 @@
 import { dueGroup, findAllTasks } from './tasks';
 
 export const SPACE_MARKER = '.shared-space.json';
-export const SPACE_MARKER_VERSION = 1;
 
 /** The marker a space bot leaves in its folder: which bot looks after it. Anything else in the file is ignored. */
 export function parseSpaceMarker(text: string): { bot: string } | null {
@@ -145,61 +144,13 @@ export function summariseSpace(folder: string, notes: SpaceNoteInput[], today: s
   return { folder, name: spaceName(folder), notes: noteRows.sort((a, b) => a.title.localeCompare(b.title)), open, reminders, owes, everyone, counts: { notes: notes.length, open: open.length, overdue, dueToday, reminders: reminders.length } };
 }
 
-const MAX_DATES = 8;
-const MAX_OPEN = 10;
-const MAX_OWES = 4;
-const MAX_WHO = 5;
 
 // Whole words: space lines wrap where they show (t207 pass 2).
-const oneLine = (text: string, _max: number): string => {
-  const v = String(text ?? '').replace(/\s+/g, ' ').trim();
-  return v;
-};
 
-const md = (text: string): string => String(text ?? '').replace(/[_*`[\]]/g, (m) => `\\${m}`);
 
 /** Task words for reading aloud: [[Sam]] and [[People/Sam|Sam]] read as Sam, the rest as written. */
 export function showWords(words: string): string {
   return String(words ?? '').replace(/\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/g, (_m, target, label) => linkName(label || target || ''));
 }
 
-const whenWords = (t: SpaceTask, today: string): string => {
-  if (!t.due) return t.title;
-  const group = dueGroup(t, today);
-  const [y, mo, d] = t.due.split('-').map(Number);
-  const day = new Date(y, mo - 1, d).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
-  if (group === 'overdue') return `overdue since ${day}${t.time ? ` ${t.time}` : ''} · ${t.title}`;
-  if (group === 'today') return t.time ? `today ${t.time} · ${t.title}` : `today · ${t.title}`;
-  return `${day}${t.time ? ` ${t.time}` : ''} · ${t.title}`;
-};
 
-/** The Shared Today words for the phone (and anywhere else words are wanted): shared dates, open tasks, who owes
- *  what. Every cut says how much more and where the rest lives (the space itself). Telegram markdown. */
-export function sharedTodayWords(summary: SpaceSummary, today: string, dayWords: string): string {
-  const lines = [`**Shared today** · ${md(summary.name)}`, md(dayWords)];
-  const dated = summary.open.filter((t) => t.due && ['overdue', 'today'].includes(dueGroup(t, today)));
-  if (dated.length) {
-    lines.push('', '**Dates**');
-    for (const t of dated.slice(0, MAX_DATES)) lines.push(`- ${md(oneLine(showWords(t.words), 120))} · ${md(whenWords(t, today))}`);
-    if (dated.length > MAX_DATES) lines.push(`- Plus ${dated.length - MAX_DATES} more dates in the space.`);
-  }
-  lines.push('', summary.open.length ? `**Open (${summary.open.length})**` : '**Open**');
-  if (!summary.open.length) lines.push('Nothing is open in the shared space.');
-  for (const t of summary.open.slice(0, MAX_OPEN)) lines.push(`- ${md(oneLine(showWords(t.words), 120))}${t.due ? ` · ${md(whenWords(t, today))}` : ` · ${md(t.title)}`}`);
-  if (summary.open.length > MAX_OPEN) lines.push(`- Plus ${summary.open.length - MAX_OPEN} more in the space.`);
-  if (summary.owes.length || summary.everyone.length) {
-    lines.push('', '**Who owes what**');
-    for (const o of summary.owes.slice(0, MAX_WHO)) {
-      lines.push(`${md(o.who)} owes:`);
-      for (const t of o.tasks.slice(0, MAX_OWES)) lines.push(`- ${md(oneLine(showWords(t.words), 100))}${t.due ? ` · ${md(whenWords(t, today))}` : ''}`);
-      if (o.tasks.length > MAX_OWES) lines.push(`- Plus ${o.tasks.length - MAX_OWES} more for ${md(o.who)} in the space.`);
-    }
-    if (summary.owes.length > MAX_WHO) lines.push(`Plus ${summary.owes.length - MAX_WHO} more people with tasks in the space.`);
-    if (summary.everyone.length) {
-      lines.push('For everyone:');
-      for (const t of summary.everyone.slice(0, MAX_OWES)) lines.push(`- ${md(oneLine(showWords(t.words), 100))}${t.due ? ` · ${md(whenWords(t, today))}` : ''}`);
-      if (summary.everyone.length > MAX_OWES) lines.push(`- Plus ${summary.everyone.length - MAX_OWES} more for everyone in the space.`);
-    }
-  }
-  return lines.join('\n');
-}

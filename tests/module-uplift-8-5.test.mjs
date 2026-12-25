@@ -68,6 +68,10 @@ test('Home: a seasonal pack is dated from its season and never duplicates a job'
   assert.deepEqual(plan.skipped, ['Clean the gutters']);
   assert.ok(plan.jobs.every((j) => j.next_due && j.next_due >= '2027-05-01' && j.next_due <= '2027-05-31'), `dated in May 2027: ${plan.jobs.map((j) => j.next_due)}`);
   assert.ok(plan.jobs.some((j) => j.name === 'Heater service'));
+  // A season just begun is this one: nobody is told in December to service the air conditioner next November.
+  const late = S.house.planSeasonalPack('before-summer', '2026-12-25', []);
+  assert.deepEqual(late.jobs.map((j) => j.next_due), ['2026-12-25', '2027-01-01', '2027-01-08']);
+  assert.equal(S.house.planSeasonalPack('before-summer', '2027-01-05', []).jobs[0].next_due, '2027-01-05', 'over the new year too');
 });
 
 test('Home: the warranty checklist uses what is kept, and says nothing is paid without the person', () => {

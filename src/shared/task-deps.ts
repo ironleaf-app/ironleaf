@@ -50,6 +50,13 @@ export function waitsOnIds(text: string): string[] {
     .filter(Boolean);
 }
 
+/** New words for a line, with the waiting marks and own id the old words had. */
+export function keepDepMarks(words: string, was: string): string {
+  const marks = [ID_MARK, WAIT_MARK].map((m) => m.exec(was)?.[0].trim() ?? '').filter(Boolean);
+  const blk = BLOCK_END.exec(words);
+  return blk ? `${words.slice(0, blk.index)} ${marks.join(' ')}${words.slice(blk.index)}` : [words.trimEnd(), ...marks].join(' ');
+}
+
 /** The line with its waiting marks and own id taken off (for words shown to a person). */
 export function stripDepMarks(text: string): string {
   return text.replace(WAIT_MARK, ' ').replace(ID_MARK, ' ').replace(/\s{2,}/g, ' ').trim();
@@ -223,11 +230,3 @@ export function waitChain(text: string, max = 6): (TaskIdInfo & { id: string })[
   return out;
 }
 
-/** How many open tasks wait on this one (by its ids). */
-export function holdsUp(text: string, all: Iterable<{ text: string; done: boolean }>): number {
-  const ids = taskIdsOf(text);
-  if (!ids.length) return 0;
-  let n = 0;
-  for (const t of all) if (!t.done && t.text.includes('⛔') && waitsOnIds(t.text).some((x) => ids.includes(x))) n++;
-  return n;
-}
