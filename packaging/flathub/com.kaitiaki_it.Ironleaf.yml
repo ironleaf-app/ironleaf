@@ -58,7 +58,7 @@ modules:
     sources:
       - type: file
         url: https://github.com/ironleaf-app/ironleaf/releases/download/v7.0.0/Ironleaf-7.0.0.AppImage
-        sha256: 0000000000000000000000000000000000000000000000000000000000000000
+        sha256: 85099a92f85db74335af72cd7096a729cdb9c964c9eb8544669c595935e61a51
         only-arches:
           - x86_64
       - type: file
