@@ -11,6 +11,7 @@ import { cleanHex, type BrandKit } from './assets';
 import { linkWords } from './markdown';
 import { withSpeakerNames } from './meeting-speakers';
 import { isPrivatePath } from './private';
+import { saidTask } from './task-said';
 
 /** What a linked secret shows as in a shared copy. The secret's value and id never travel with it. */
 export const SECRET_STANDIN = '(a secret, not shared)';
@@ -280,8 +281,8 @@ export function shareHtml(title: string, text: string, o: ShareHtmlOpts): string
         out.push(ordered && listAt.length === indent ? '<ol>' : '<ul>');
         listAt.push({ ordered: ordered && listAt.length === indent, indent: listAt.length });
       }
-      const task = /^(\[[ xX]\])\s+(.*)$/.exec(li[4]);
-      out.push(task ? `<li>${task[1].toLowerCase() === '[x]' ? '☑' : '☐'} ${inline(task[2], o)}</li>` : `<li>${inline(li[4], o)}</li>`);
+      const task = saidTask(l);
+      out.push(task ? `<li>${task.box} ${inline(task.words, o).trimEnd()}${esc(task.rest)}</li>` : `<li>${inline(li[4], o)}</li>`);
       continue;
     }
     if (/^>\s?/.test(l)) {

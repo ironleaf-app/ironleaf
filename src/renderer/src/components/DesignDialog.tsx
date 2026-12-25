@@ -4,7 +4,7 @@
 // words, or save it as a file. The note itself is never changed.
 
 import { useEffect, useRef, useState } from 'react';
-import { DESIGN_FORMATS, DESIGN_KINDS, DESIGN_REFERENCES, designReference, type DesignFormat, type DesignKind, type DesignLayout, type DesignViewOut } from '../../../shared/design-doc';
+import { DESIGN_FORMATS, DESIGN_KINDS, type DesignFormat, type DesignKind, type DesignLayout, type DesignViewOut } from '../../../shared/design-doc';
 import { Btn, Field, Pick, Slip, Tool, Wait } from '../desk/kit/parts';
 import { Ask } from '../desk/sheets/places/Ask';
 import { called } from '../desk/sheets/places/parts';
@@ -47,11 +47,10 @@ function Pages({ of, at, onTurn }: { of: DesignViewOut; at: number; onTurn(page:
   );
 }
 
-export function DesignDialog({ path, onClose }: { path: string; onClose(): void }) {
+/** Asked for as `kind`, in the style of `look`: both chosen on the Design page (desk/sheets/Design.tsx). */
+export function DesignDialog({ path, as: kind, look, onClose }: { path: string; as: DesignKind; look: string; onClose(): void }) {
   const title = A.titleOf(path);
   const [step, setStep] = useState<'choose' | 'making' | 'made'>('choose');
-  const [kind, setKind] = useState<DesignKind>('report');
-  const [look, setLook] = useState('');
   const [layout, setLayout] = useState<DesignLayout>('template');
   const [brief, setBrief] = useState('');
   const [ai, setAi] = useState<{ model: string | null; pictures: boolean } | null>(null);
@@ -172,32 +171,16 @@ export function DesignDialog({ path, onClose }: { path: string; onClose(): void 
   const none = ai && !ai.model;
   return (
     <Ask
-      wide
-      title={`What should “${called(title)}” become?`}
-      say={none ? <>This needs an AI. <button type="button" className="d-link" onClick={() => (onClose(), A.openSettings('models'))}>Connect one</button></> : `Your AI lays it out in your brand, then looks it over and mends it. The note stays as it is.${ai ? ` ${ai.model} does the work${ai.pictures ? ', and checks the printed pages' : ''}.` : ''}`}
+      title={`Make ${kind === 'slides' ? 'slides' : `a ${DESIGN_KINDS.find((k) => k.id === kind)!.name.toLowerCase()}`} from “${called(title)}”`}
+      say={none ? <>This needs an AI. <button type="button" className="d-link" onClick={() => (onClose(), A.openSettings('models'))}>Connect one</button></> : `Your AI writes it to fit the page, then looks it over and mends it. The note stays as it is.${ai ? ` ${ai.model} does the work${ai.pictures ? ', and checks the printed pages' : ''}.` : ''}`}
       ok="Make it"
       onGo={ai?.model ? start : undefined}
       onClose={onClose}
     >
-      <div className="sl-ways" role="radiogroup" aria-label="What it becomes" data-two>
-        {DESIGN_KINDS.map((k) => (
-          <label key={k.id}>
-            <input type="radio" name="kind" checked={kind === k.id} onChange={() => setKind(k.id)} />
-            <b>{k.name}</b>
-            <span>{k.line}</span>
-          </label>
-        ))}
-      </div>
       <Field name="Anything it should know?"><textarea className="d-box" rows={2} value={brief} placeholder="It is for the landlord. Lead with the dates." onChange={(e) => setBrief(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && ai?.model && void start()} /></Field>
       <details className="pl-more">
-        <summary>How it looks</summary>
+        <summary>How it’s made</summary>
         <div className="pl-form">
-          <Field name="Its look" help={designReference(look)?.line ?? 'Serif headlines, a calm column to read, and your brand’s colours.'}>
-            <select className="d-box" value={look} onChange={(e) => setLook(e.target.value)}>
-              <option value="">Ironleaf’s own</option>
-              {DESIGN_REFERENCES.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-            </select>
-          </Field>
           <Field name="Who lays it out" help={layout === 'template' ? 'Made by hand, and filled with words from your note.' : 'Slower, and less predictable.'}>
             <select className="d-box" value={layout} onChange={(e) => setLayout(e.target.value as DesignLayout)}>
               <option value="template">Ironleaf’s pages</option>

@@ -1,0 +1,54 @@
+/* Look: the window drawn small in each look, and what each is made of. Class names start with lk-. */
+
+.lk-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 226px), 1fr)); gap: var(--s-5) var(--s-4); }
+.lk-look { position: relative; min-width: 0; }
+.lk-look > button { display: grid; gap: var(--s-0); width: 100%; text-align: start; }
+.lk-look > button:focus-visible { outline: none; }
+.lk-look b { margin-top: var(--s-2); font: 600 var(--f-3)/1.35 var(--head); letter-spacing: -.01em; }
+.lk-look > button > span:last-child { font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); text-wrap: pretty; }
+.lk-look > button[aria-checked='true'] > b { color: var(--leaf); }
+.lk-look > .d-tool { position: absolute; right: 0; bottom: auto; top: calc(100% - 52px); background: var(--sheet); }
+
+.lk-small { container: small / inline-size; display: grid; grid-template-columns: 27% 1fr; aspect-ratio: 8 / 5; padding: 6% 0 0; overflow: hidden; border-radius: var(--r-l); background: var(--desk) var(--grain); outline: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); outline-offset: -1px; transition: translate 160ms var(--settle); }
+.lk-look > button:hover > .lk-small { translate: 0 -2px; }
+/* The ring is the window's own colour, not the small one's: it says which is on, not what it looks like. */
+.lk-look > button:is([aria-checked='true'], :focus-visible)::before { content: ''; position: absolute; z-index: 1; inset: -5px -5px auto; aspect-ratio: 8 / 5.12; border: 2px solid var(--leaf); border-radius: var(--r-l); pointer-events: none; }
+.lk-look > button:focus-visible::before { border-width: 3px; }
+.lk-small-toc { display: grid; align-content: start; gap: 5cqi; padding: 2cqi 0 0 6cqi; color: var(--desk-ink); font: 500 4.7cqi/1 var(--head); }
+.lk-small-toc > :is(b, i) { margin: 0; font: inherit; letter-spacing: -.01em; }
+.lk-small-toc > b { color: var(--desk-leaf); font-weight: 700; }
+.lk-small-sheet { display: grid; align-content: start; margin-inline-end: -.4cqi; padding: 5.5cqi 6cqi 0; background: var(--sheet); color: var(--ink); border-radius: var(--r) 0 0 0; box-shadow: var(--lift-0); }
+.lk-small-sheet > small { font: 400 3.6cqi/1 var(--fact); color: var(--ink-3); }
+.lk-small-sheet > b { margin: 2.6cqi 0 3cqi; font: 650 8cqi/1.05 var(--head); letter-spacing: -.02em; }
+.lk-small-sheet > span { font: 400 4.6cqi/1.42 var(--prose); color: var(--ink-2); }
+.lk-small-task { display: flex; align-items: center; gap: 2.4cqi; margin-top: 2.6cqi; }
+.lk-small-task > i { flex: none; width: 4.2cqi; height: 4.2cqi; border-radius: var(--r-s); border: 1px solid var(--ink-3); }
+.lk-small-task[data-done] { color: var(--ink-3); text-decoration: line-through; }
+.lk-small-task[data-done] > i { background: var(--leaf); border-color: var(--leaf); }
+.lk-small-sheet > em { justify-self: start; margin-top: 3.6cqi; padding: 1.5cqi 4cqi 1.8cqi; border-radius: var(--r); background: var(--leaf); color: var(--on-leaf); font: 600 4.2cqi/1.2 var(--head); }
+.lk-small[data-room='regular'] .lk-small-task { margin-top: 1.7cqi; }
+.lk-small[data-room='close'] .lk-small-task { margin-top: 1cqi; }
+
+.lk-swatches { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); max-width: 520px; }
+.lk-swatches > :is(button, label) { position: relative; flex: none; width: 30px; height: 30px; border-radius: var(--r); border: 1px solid color-mix(in srgb, var(--ink) 26%, transparent); transition: scale 120ms var(--settle); }
+.lk-swatches > :is(button, label):hover { scale: 1.1; }
+.lk-swatches > :is([aria-checked='true'], [data-on]) { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.lk-swatches > button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
+.lk-mix { display: grid; place-items: center; color: var(--ink-3); }
+.lk-mix:hover { color: var(--ink); }
+.lk-mix:has(:focus-visible) { outline: 3px solid var(--leaf); outline-offset: 2px; }
+.lk-mix > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: default; }
+
+.lk-letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 226px), 1fr)); gap: var(--s-2); margin-inline: calc(-1 * var(--s-3)); }
+.lk-letters > button { display: grid; align-content: start; gap: var(--s-1); padding: var(--s-3) var(--s-3) var(--s-4); border-radius: var(--r); text-align: start; }
+.lk-letters > button:hover { background: var(--sheet-2); }
+.lk-letters > button[aria-checked='true'] { background: var(--wash); }
+.lk-letters b { font-size: 21px; font-weight: 650; line-height: 1.25; letter-spacing: -.015em; }
+.lk-letters span { font-size: var(--f-2); line-height: 1.45; color: var(--ink-2); }
+.lk-letters small { font-size: var(--f-0); line-height: 1.5; color: var(--ink-3); }
+.lk-letters > button[aria-checked='true'] > small { color: var(--ink-2); }
+
+.lk-kept { position: sticky; z-index: 3; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-5) calc(-1 * var(--s-4)) 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-l); background: var(--sheet); box-shadow: var(--lift-2); }
+.lk-kept > span { flex: 1 1 200px; font: 500 var(--f-3)/1.4 var(--head); }
+@starting-style { .lk-kept { translate: 0 16px; opacity: 0; } }
+.lk-kept { transition: translate 220ms var(--settle), opacity 140ms; }

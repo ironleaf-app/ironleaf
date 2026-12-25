@@ -1,24 +1,27 @@
-// The one calm place every AI entry point lands while no AI connection is set up (20 Nov 2026): "Add an AI
-// connection", one line, and the button that opens Settings › AI. Never an error, never a dead button.
+// Where asking lands while nobody is there to answer: who could, each connected where it stands. Never an error, never a
+// dead button.
 
+import type { ModelsView } from '../../../shared/types';
 import { openModal } from '../state/modals';
-import { getState, toast } from '../state/store';
-import { Btn } from '../desk/kit/parts';
+import { getState, setState, showError, toast } from '../state/store';
+import { Btn, Part } from '../desk/kit/parts';
+import { focusLine } from '../desk/lineFocus';
+import { Connect, NOT_YOURS, useKinds } from '../desk/sheets/settings/connect';
 import { useIronleafAi } from '../lib/ironleafAi';
 import { signInFromAnywhere } from './account/accountState';
 
 export const AI_SETUP_TITLE = 'Add an AI connection';
-export const AI_SETUP_LINE = 'Use your own key (Anthropic, OpenAI, Google Gemini) or a model on this PC (Ollama or another local server). Nothing is sent until you add one.';
+export const AI_SETUP_LINE = 'Nothing is sent until you connect one. Then what you ask goes straight from this PC to them.';
 /** Signed out, where Ironleaf AI is offered: signing in comes first, your own key or a model on this PC after. */
 export const AI_SIGN_IN_TITLE = 'Sign in to use Ironleaf AI';
 export const AI_SIGN_IN_LINE = 'Ironleaf AI comes with an Ironleaf plan: nothing to set up. Nothing is sent until you choose.';
-export const AI_OWN_KEY = 'Or use your own key or a model on this PC';
 
 /** Settings › AI, opened. */
 export const openAiSettings = (): void => openModal({ kind: 'settings', section: 'models' });
 
 /** What to do when no assistant is set up: said in full on a page, in one line where there is little room. */
 export function AiSetup({ compact, why }: { compact?: boolean; why?: string | null }) {
+  const kinds = useKinds();
   // A connection is there but its key or model is missing: the settings' own words say which.
   const own = why && !why.startsWith(AI_SETUP_TITLE) ? why : null;
   // Signed out where Ironleaf AI is offered: the easiest way in comes first.
@@ -31,13 +34,37 @@ export function AiSetup({ compact, why }: { compact?: boolean; why?: string | nu
         <button type="button" className="d-link" onClick={openAiSettings}>{signIn ? 'use your own key' : 'Open Settings › AI'}</button>
       </p>
     );
+  if (own)
+    return (
+      <div className="d-none ai-setup" role="status" aria-label={own}>
+        <p>{own}</p>
+        <Btn kind="main" onClick={openAiSettings}>Open Settings › AI</Btn>
+      </div>
+    );
+  // One with no model of its own to start with (Ollama, a server) has its list to choose from in Settings.
+  const added = async (view: ModelsView, id: string) => {
+    const conn = view.connections.find((c) => c.id === id);
+    if (!conn?.models.length) return openAiSettings();
+    const r = await window.nv.models.test(id, view.effective?.provider === id ? view.effective.model : conn.models[0].id);
+    setState({ settings: await window.nv.settings.get() });
+    if (!r.ok) openAiSettings();
+    else focusLine();
+    toast(r.ok ? `${conn.name} will answer. Ask it something.` : r.words);
+  };
   return (
-    <div className="d-none ai-setup" role="status" aria-label={signIn ? AI_SIGN_IN_TITLE : AI_SETUP_TITLE}>
-      <b>{signIn ? AI_SIGN_IN_TITLE : AI_SETUP_TITLE}</b>
-      <p>{signIn ? AI_SIGN_IN_LINE : (own ?? AI_SETUP_LINE)}</p>
-      {signIn && <Btn kind="main" onClick={signInFromAnywhere}>Sign in</Btn>}
-      <Btn kind={signIn ? 'quiet' : 'main'} onClick={openAiSettings}>{signIn ? AI_OWN_KEY : 'Open Settings › AI'}</Btn>
-    </div>
+    <>
+      {signIn && (
+        <div className="d-none ai-setup" role="status" aria-label={AI_SIGN_IN_TITLE}>
+          <b>{AI_SIGN_IN_TITLE}</b>
+          <p>{AI_SIGN_IN_LINE}</p>
+          <Btn kind="main" onClick={signInFromAnywhere}>Sign in</Btn>
+        </div>
+      )}
+      <Part name={signIn ? 'Or use one of your own' : 'Choose who answers'}>
+        <p className="d-said">{kinds.length ? AI_SETUP_LINE : NOT_YOURS}</p>
+        {kinds.length > 0 && <Connect kinds={kinds} onAdded={(view, id) => void added(view, id).catch(showError)} />}
+      </Part>
+    </>
   );
 }
 

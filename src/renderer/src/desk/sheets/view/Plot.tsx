@@ -1,6 +1,7 @@
 // A chart in the desk's own ink, drawn with ECharts: greys for the run of it, the leaf for the one that matters. Words
 // lie down as bars, time stands up as columns or a line. Each point is a real button for the keys and a screen reader.
 
+import { onWorn } from '../../../lib/wear';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { BarChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
@@ -81,10 +82,8 @@ export function Plot({ type, cats, series: given, targets, time, at, fmt, name, 
   pick.current = onPick;
 
   useEffect(() => {
-    const again = new MutationObserver(() => setLook((n) => n + 1));
-    again.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     void document.fonts.ready.then(() => setLook((n) => n + 1));
-    return () => again.disconnect();
+    return onWorn(() => setLook((n) => n + 1));
   }, []);
 
   useEffect(() => {

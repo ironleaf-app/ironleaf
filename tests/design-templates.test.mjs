@@ -16,7 +16,7 @@ let D;
 before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const entry = path.join(work, 'entry.ts');
-  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/shared/design-doc.ts'))};\nexport * from ${JSON.stringify(path.join(root, 'src/shared/design-templates.ts'))};\nexport { designExemplar } from ${JSON.stringify(path.join(root, 'src/shared/design-exemplars.ts'))};\n`);
+  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/shared/design-doc.ts'))};\nexport * from ${JSON.stringify(path.join(root, 'src/shared/design-templates.ts'))};\nexport * from ${JSON.stringify(path.join(root, 'src/shared/design-fill.ts'))};\nexport { designExemplar, exampleOf } from ${JSON.stringify(path.join(root, 'src/shared/design-exemplars.ts'))};\n`);
   await build({ input: entry, platform: 'node', output: { file: path.join(work, 'dt.mjs'), format: 'esm' }, logLevel: 'silent' });
   D = await import(pathToFileURL(path.join(work, 'dt.mjs')).href);
 });
@@ -96,6 +96,16 @@ test('the variant follows the content, and every kind renders with its slots esc
   assert.equal(D.nextVariant('report', 'editorial'), null);
 });
 
+test('a to-do has its box in place of a dot, and what is next is what is still to do', () => {
+  const blocks = ['<h2>To finish</h2>', '<ul><li class="tick">☐ Cup it twice, Wed 16 Dec</li><li class="tick">☑ Print the card</li><li>A plain point</li></ul>', '<h2>Next steps</h2>', '<ul><li class="tick">☑ Ring the skipper</li><li class="tick">☐ Publish the timetable</li></ul>'];
+  const note = { ...content, blocks }, kind = D.kindInfo('one-pager');
+  const fill = D.fillFromNote(kind, note);
+  assert.deepEqual(fill.next.map((n) => n.what), ['Publish the timetable']);
+  const html = D.renderTemplate(fill, { kind, content: note, brandName: 'Ferries', cover: 'band' });
+  assert.match(html, /<li class="tick">☐ Cup it twice, Wed 16 Dec<\/li>/);
+  assert.match(html, /<li>A plain point<\/li>/);
+});
+
 test('template mode tells the AI little, and the facts rule first-hand', () => {
   for (const kind of D.DESIGN_KINDS) {
     const sys = D.templateSystem(kind);
@@ -130,4 +140,18 @@ test('the reference designs follow the house rules and place no block the AI nev
   assert.equal(D.kindInfo('report').shape, 'document');
   assert.equal(D.kindInfo('proposal').shape, 'document');
   assert.equal(D.kindInfo('poster').shape, 'poster');
+});
+
+test('a template is shown with words in place, before any AI, on a page that runs and fetches nothing', () => {
+  for (const kind of D.DESIGN_KINDS) for (const style of [undefined, ...D.DESIGN_REFERENCES.map((r) => r.id)]) {
+    const where = `${kind.id} in ${style ?? 'the house style'}`;
+    const { fill, content: words, variant } = D.exampleOf(kind);
+    const layout = D.renderTemplate(fill, { kind, content: words, brandName: 'Crumb and Co', cover: D.designReference(style)?.cover ?? 'band', variant });
+    const html = D.designPreview({ kind, theme: D.designTheme(null, style), layout, blocks: words.blocks, logos: {}, brandName: 'Crumb and Co', title: words.title, foot: '', fonts: { sans: 'file:///fonts/sans.woff2', serif: 'file:///fonts/serif.woff2' } });
+    assert.ok(!/<script|\son\w+=|<nv-|https?:\/\//i.test(html), `${where}: nothing runs, nothing is left to fill, nothing is fetched`);
+    const pages = (html.match(/<section\b/g) ?? []).length;
+    assert.ok(pages >= 1 && pages <= 2, `${where}: ${pages} pages`);
+    assert.ok(html.includes(fill.headline), `${where}: it says what it is about`);
+    assert.ok(!/data-sizes="[^"]*"(?![^>]*style="font-size)/.test(html), `${where}: every headline has its size`);
+  }
 });

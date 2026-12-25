@@ -1,13 +1,13 @@
 // What a pack's pages are made of, over the kit: the pack's sheet with its parts in a row, a record's own page, how an
 // empty pack starts, the facts of a record, and what links to it.
 
+import { openDesign } from '../sheets/design/tab';
 import { useEffect, useState, type ReactNode } from 'react';
 import { moduleInfo, partOn } from '../../../../shared/life-modules';
 import { moduleById, moduleFolder } from '../../../../shared/module-records';
 import type { LineContext } from '../../../../shared/types';
 import { openMenu, type MenuItem } from '../../components/Menu';
 import { unifiedShareMenuItems } from '../../components/ShareButton';
-import { openModal } from '../../state/modals';
 import * as A from '../../state/actions';
 import { getAreas } from '../../state/areas';
 import { moduleOfTab } from '../../state/module-tabs';
@@ -48,7 +48,7 @@ export function PackSheet({ tab, title, lede, acts, tools, menu, parts, here, re
       ...(path
         ? [
             { label: 'Open its note', icon: 'notes', run: () => A.openPath(path, { where: 'tab' }) } as const,
-            { label: 'Design and PDF', icon: 'pdf', run: () => openModal({ kind: 'design', path }) } as const,
+            { label: 'Design something from it…', icon: 'palette', run: () => openDesign(path) } as const,
             { separator: true } as const,
             { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(path).then((gone) => gone && openModule(id, record!.from)) } as const,
           ]

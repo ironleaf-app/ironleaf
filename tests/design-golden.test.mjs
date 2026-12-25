@@ -23,7 +23,7 @@ let D;
 before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const entry = path.join(work, 'entry.ts');
-  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/shared/design-doc.ts'))};\nexport * from ${JSON.stringify(path.join(root, 'src/shared/design-templates.ts'))};\nexport { fillFromNote } from ${JSON.stringify(path.join(root, 'tests/design-fill.ts'))};\nexport { brandContent } from ${JSON.stringify(path.join(root, 'src/shared/brand-document.ts'))};\n`);
+  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/shared/design-doc.ts'))};\nexport * from ${JSON.stringify(path.join(root, 'src/shared/design-templates.ts'))};\nexport { fillFromNote } from ${JSON.stringify(path.join(root, 'src/shared/design-fill.ts'))};\nexport { brandContent } from ${JSON.stringify(path.join(root, 'src/shared/brand-document.ts'))};\n`);
   await build({ input: entry, platform: 'node', output: { file: path.join(work, 'dg.mjs'), format: 'esm' }, logLevel: 'silent' });
   D = await import(pathToFileURL(path.join(work, 'dg.mjs')).href);
 });

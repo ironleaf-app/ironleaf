@@ -59,6 +59,7 @@ Inside the window:
 | To change | Look in |
 | --- | --- |
 | What a page looks like | `src/renderer/src/desk/sheets`, then [the design rules](DESIGN.md) |
+| A look, or a new one | `src/shared/looks.ts`, then [what a look must pass](DESIGN.md#5-looks) |
 | How a task line is read | `src/shared/find-tasks.ts`, `src/shared/note-task.ts` |
 | How a project page is read and written | `src/shared/project-file.ts` |
 | How a note's links are read | `src/shared/markdown.ts`, `src/main/indexer.ts` |

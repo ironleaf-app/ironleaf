@@ -10,13 +10,15 @@ import { Icon, fileIcon } from '../components/Icon';
 import { openMenu, type MenuItem } from '../components/Menu';
 import { useTeams, useTeamWaiting } from '../components/teams/TeamEntry';
 import { isEnterKey } from '../lib/enterKey';
+import { formatHotkey } from '../lib/hotkeys';
 import { shownInPlace, writeLink } from '../lib/links';
 import { rememberExplorer, useExplorerMemory } from '../state/explorer';
 import { useInboxCount } from '../state/inboxCount';
 import * as A from '../state/actions';
 import { getAreas } from '../state/areas';
 import { removeBookmark, renameBookmark, useBookmarks, type Bookmark } from '../state/bookmarks';
-import { contentsShown, hideSide } from '../state/fit';
+import { useChat } from '../state/chat';
+import { contentsShown, hideSide, openAsk } from '../state/fit';
 import { setWorkspace, useWorkspace } from '../state/layout';
 import { openInbox, openMeetings, openPeople, useLifeTick } from '../state/life';
 import { moduleOfTab, openModule, useModules } from '../state/modules';
@@ -29,6 +31,7 @@ import { saidTitle, useNoteRows } from './work/notes';
 import * as W from '../state/workspace';
 import { isProjectProps } from '../../../shared/project-file';
 import { prompt } from '../components/Dialogs';
+import { openDesign } from './sheets/design/tab';
 import { PATHS } from './Sheets';
 import { readTree, treeRows, type TreeRow } from './tree';
 
@@ -80,6 +83,7 @@ function Places({ front }: { front: W.TabState }) {
   const rows = useNoteRows();
   const due = useDue();
   const inbox = useInboxCount();
+  const asks = useChat().waiting.length;
   const team = useTeams()?.team;
   const [waiting] = useTeamWaiting(team?.id);
   const counts = useMemo(() => {
@@ -99,6 +103,7 @@ function Places({ front }: { front: W.TabState }) {
   return (
     <>
       <Row name="Today" here={at('today', 'home')} onGo={go(A.openToday)} />
+      <Row name="Ask AI" n={asks} title={asks ? `${plural(asks, 'thing')} waiting for your yes` : `Ask your notes anything (${formatHotkey('Mod+J')})`} here={at('ask')} onGo={go(() => openAsk())} />
       <Row name="Inbox" n={inbox} here={at('inbox')} onGo={go((w) => openInbox(w))} />
       <Row name="Tasks" n={due?.n} late={due?.late} title={due?.n ? `${due.n} due by today` : undefined} here={at('tasks')} onGo={go(A.openTasks)} />
       <Row name="Notes" n={counts.notes} here={front.type === 'type' && !folderOfTab(front) && ['note', undefined].includes(typeOfTab(front))} onGo={go((w) => openNotesFolder('', w))} />
@@ -107,6 +112,7 @@ function Places({ front }: { front: W.TabState }) {
       <Row name="Meetings" here={at('meetings')} onGo={go((w) => openMeetings(w))} />
       {team && <Row name={team.name} n={waiting} title={waiting ? `${plural(waiting, 'message')} to read` : undefined} here={at('team')} onGo={go((w) => A.openTeam(undefined, w))} />}
       <Row name="Map" here={front.type === 'graph' && !front.path} onGo={go((w) => void A.openGraph(w))} />
+      <Row name="Design" title="Make a report, slides or a poster of a note" here={at('design')} onGo={go((w) => openDesign(front.type === 'note' ? front.path : undefined, w))} />
     </>
   );
 }
@@ -370,6 +376,7 @@ export function Contents({ over }: { over?: boolean }) {
       </div>
       <div className="d-toc-foot">
         <Row small name="Index" title="Everything Ironleaf can do, A to Z" here={front.type === 'index'} onGo={(e) => { setWorkspace((w) => W.open(w, { type: 'index' }, whereOf(e))); chosen(); }} />
+        <Row small name="Look" title="Change how Ironleaf looks" here={front.type === 'look'} onGo={(e) => { setWorkspace((w) => W.open(w, { type: 'look' }, e.ctrlKey || e.metaKey ? 'tab' : 'beside')); chosen(); }} />
         <Row small name="Settings" title="Settings (Ctrl+,)" here={front.type === 'settings'} onGo={(e) => { A.openSettings(undefined, whereOf(e)); chosen(); }} />
       </div>
     </nav>

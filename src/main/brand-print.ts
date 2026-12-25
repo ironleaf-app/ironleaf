@@ -9,7 +9,7 @@
 import { BrowserWindow, session } from 'electron';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
-import type { BrandLaidOut } from '../shared/brand-document';
+import { withLetters, type BrandLaidOut, type DesignFonts } from '../shared/brand-document';
 import { WORD_READ_JS } from '../shared/design-doc';
 import { SLIDE_READ_JS, type SlidePage } from '../shared/design-slides';
 import { fileUrlPath } from './file-url-guard';
@@ -57,7 +57,7 @@ export async function sweepBrandDir(dir: string, pid = process.pid): Promise<num
   return swept;
 }
 
-export function createBrandPrinter(o: { dir: string; log?: (m: string) => void }): BrandPrinter {
+export function createBrandPrinter(o: { dir: string; fonts?: () => Promise<DesignFonts>; log?: (m: string) => void }): BrandPrinter {
   let n = 0;
   // The print window's own session, sealed once: the document is laid out from its own bytes and the vault's own
   // files, so nothing remote is ever fetched (a tracking pixel in a note phones nobody home) and no permission is
@@ -104,8 +104,8 @@ export function createBrandPrinter(o: { dir: string; log?: (m: string) => void }
     }
   };
   return {
-    pdf: (html) =>
-      open(html, { width: 1000, height: 1300 }, async (w, r) => {
+    pdf: async (html) =>
+      open(withLetters(html, (await o.fonts?.()) ?? {}), { width: 1000, height: 1300 }, async (w, r) => {
         const pdf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 }, generateTaggedPDF: true, generateDocumentOutline: true });
         return { pdf, laidOut: r };
       }),

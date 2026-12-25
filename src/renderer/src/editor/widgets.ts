@@ -366,14 +366,17 @@ export class TableWidget extends WidgetType {
     };
     const align = rows[1] ? cells(rows[1]).map((c) => (/^:-+:$/.test(c) ? 'center' : /^-+:$/.test(c) ? 'right' : /^:-+$/.test(c) ? 'left' : '')) : [];
     let html = '<table><thead><tr>';
-    cells(rows[0] ?? '').forEach((c, col) => {
+    const head = cells(rows[0] ?? '');
+    // A figure or a date stays whole, and the longer columns give way. A table of many columns needs every bit it can fold.
+    const whole = (c: string) => (head.length <= 5 && c.length <= 12 ? ' class="is-whole"' : '');
+    head.forEach((c, col) => {
       html += `<th data-row="0" data-col="${col}"${align[col] ? ` style="text-align:${align[col]}"` : ''}>${renderInline(c, { from: this.from })}</th>`;
     });
     html += '</tr></thead><tbody>';
     rows.slice(2).forEach((row, r) => {
       html += '<tr>';
       cells(row).forEach((c, col) => {
-        html += `<td data-row="${r + 2}" data-col="${col}"${align[col] ? ` style="text-align:${align[col]}"` : ''}>${renderInline(sayCell(c), { from: this.from })}</td>`;
+        html += `<td${whole(c)} data-row="${r + 2}" data-col="${col}"${align[col] ? ` style="text-align:${align[col]}"` : ''}>${renderInline(sayCell(c), { from: this.from })}</td>`;
       });
       html += '</tr>';
     });

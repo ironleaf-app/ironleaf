@@ -36,16 +36,17 @@ let mermaidTheme = '';
 let mermaidCount = 0;
 
 /** Diagrams in the page's own inks and type, light or dark, read each time they change. */
-function diagramLook() {
-  const { dark, steps, leaf, onLeaf, wash, ink, ink2, ink3, grey, rule, sheet, sheet2, head } = inks();
-  const font = { fontFamily: head, fontSize: '15px' };
+function diagramLook(paper?: Element) {
+  const { dark, steps, leaf, onLeaf, wash, ink, ink2, ink3, grey, rule, sheet, sheet2, head } = inks(paper);
+  // A picture of a diagram has only the letters every computer has.
+  const font = { fontFamily: paper ? 'Arial, "Liberation Sans", sans-serif' : head, fontSize: '15px' };
   const series = Object.fromEntries(steps.map((c, i) => [`pie${i + 1}`, c]));
   const axis = { TitleColor: ink2, LabelColor: ink2, LineColor: grey, TickColor: grey };
   const chart = Object.fromEntries(['xAxis', 'yAxis'].flatMap((a) => Object.entries(axis).map(([k, c]) => [a + k, c])));
   return {
     ...font,
     ...series,
-    darkMode: dark,
+    darkMode: dark && !paper,
     background: sheet,
     primaryColor: sheet2,
     primaryBorderColor: ink3,
@@ -88,8 +89,8 @@ function diagramLook() {
   };
 }
 
-async function mermaid() {
-  const themeVariables = diagramLook();
+async function mermaid(paper?: Element) {
+  const themeVariables = diagramLook(paper);
   const key = JSON.stringify(themeVariables);
   mermaidPromise ??= import('mermaid').then((m) => m.default);
   const lib = await mermaidPromise;
@@ -97,7 +98,7 @@ async function mermaid() {
     // Boxes are cut to their words: the letters have to be there first.
     await document.fonts.load(`${themeVariables.fontSize} ${themeVariables.fontFamily}`).catch(() => undefined);
     // Set to the plain look and layout, so a diagram keeps its shape; a note can still ask for another in its own words.
-    lib.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', look: 'classic', layout: 'dagre', themeVariables, fontFamily: themeVariables.fontFamily } as Parameters<typeof lib.initialize>[0]);
+    lib.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', look: 'classic', layout: 'dagre', themeVariables, fontFamily: themeVariables.fontFamily, htmlLabels: !paper, flowchart: { htmlLabels: !paper }, class: { htmlLabels: !paper } } as Parameters<typeof lib.initialize>[0]);
     mermaidTheme = key;
   }
   return lib;
@@ -110,10 +111,17 @@ export function drawErrorHtml(what: string, error: unknown): string {
   return `<div class="nv-render-error">This ${what} wouldn’t draw. Check its lines and try again.</div>`;
 }
 
-/** A Mermaid diagram as SVG (or the reason it couldn't be drawn). */
-export async function drawMermaid(source: string): Promise<{ svg?: string; error?: string }> {
+let turn: Promise<unknown> = Promise.resolve();
+/** A Mermaid diagram as SVG (or the reason it couldn't be drawn), in the page's inks or those of `paper`. */
+export function drawMermaid(source: string, paper?: Element): Promise<{ svg?: string; error?: string }> {
+  // One at a time: the inks are set for the whole library, and one may be drawn for paper while others are for the page.
+  const mine = turn.then(() => drawn(source, paper));
+  turn = mine;
+  return mine;
+}
+async function drawn(source: string, paper?: Element): Promise<{ svg?: string; error?: string }> {
   try {
-    const lib = await mermaid();
+    const lib = await mermaid(paper);
     const { svg } = await lib.render(`nv-mermaid-${++mermaidCount}`, source);
     return { svg };
   } catch (err) {

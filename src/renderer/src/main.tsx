@@ -6,8 +6,10 @@ import { catchSecretLinks } from './components/SecretLink';
 import { UpdateBanner } from './components/UpdateBanner';
 import { Desk } from './desk/Desk';
 import { Guard } from './desk/Guard';
+import { enterOnce } from './lib/enterKey';
 import { POPOUT } from './lib/popout';
 
+enterOnce();
 // A locked link to a secret in a note opens its card, wherever it is clicked.
 catchSecretLinks();
 

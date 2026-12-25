@@ -6,7 +6,7 @@ import { isLocalConnection, LOCAL_PRIVACY_LINE, localRoomWords, PLACE_WORDS } fr
 import { dueDayWords, isoOf } from '../../../../../shared/hub';
 import { aiCan, IRONLEAF_AI_ID, PLANS_LINE, remainingPlainWords } from '../../../../../shared/ironleaf-ai';
 import { skillText } from '../../../../../shared/skills';
-import type { ModelChoice, ModelConnectionKind, ModelConnectionView, ModelsView, Think } from '../../../../../shared/types';
+import type { ModelChoice, ModelConnectionView, ModelsView, Think } from '../../../../../shared/types';
 import { plural } from '../../../../../shared/words';
 import { confirm } from '../../../components/Dialogs';
 import { errorMessage } from '../../../lib/errors';
@@ -15,18 +15,10 @@ import * as A from '../../../state/actions';
 import { setState, showError, toast, useApp, usePrefs } from '../../../state/store';
 import { Btn, Find, Part, PickOne, Row, Rows, Switch, Tick, Wait } from '../../kit/parts';
 import { AiApps } from './AiApps';
-import { usePolicyAllows } from './Managed';
-import { Ask, Box, Choice, set, Setting, useRead, type AskBox } from './parts';
+import { Connect, NOT_YOURS, useKinds } from './connect';
+import { Ask, Box, Choice, set, Setting, useRead } from './parts';
 
-type OwnKind = Exclude<ModelConnectionKind, 'ironleaf'>;
 type Show = { view: ModelsView; onView(v: ModelsView): void };
-const KINDS: { kind: OwnKind; name: string; say: string; url: string; key?: string; typed?: boolean }[] = [
-  { kind: 'anthropic', name: 'Anthropic', say: 'Claude, with your Anthropic key.', url: 'https://api.anthropic.com', key: 'sk-ant-…' },
-  { kind: 'openai', name: 'OpenAI', say: 'OpenAI’s models, with your OpenAI key.', url: 'https://api.openai.com/v1', key: 'sk-…' },
-  { kind: 'google', name: 'Google Gemini', say: 'Gemini, with your Google AI Studio key.', url: 'https://generativelanguage.googleapis.com/v1beta', key: 'Your Gemini key' },
-  { kind: 'ollama', name: 'Ollama', say: 'Models running on this PC. No key.', url: 'http://127.0.0.1:11434/v1', typed: true },
-  { kind: 'custom', name: 'Another address', say: 'Anything that speaks OpenAI’s language: a server of your own, OpenRouter, Groq.', url: '', key: 'Empty for a server on this PC', typed: true },
-];
 const THINKS: { id: Think; label: string }[] = [{ id: 'quick', label: 'Quick' }, { id: 'normal', label: 'Normal' }, { id: 'deep', label: 'Deep' }];
 /** Where what is sent to a connection goes. */
 const goes = (c: ModelConnectionView): string => (c.place ? PLACE_WORDS[c.place] : '');
@@ -155,31 +147,13 @@ function Included({ conn, onView }: { conn: ModelConnectionView; onView(v: Model
 }
 
 function Add({ onView, first }: { onView(v: ModelsView): void; first: boolean }) {
-  // Only the kinds the organisation's or team's policy allows (src/main/policy.ts › assertCanAddConnection).
-  const allows = usePolicyAllows();
-  const kinds = allows.personalKeys ? KINDS.filter((k) => !allows.providers || allows.providers.includes(k.kind)) : [];
+  const kinds = useKinds();
   const [choosing, setChoosing] = useState(first);
-  const [kind, setKind] = useState<OwnKind | null>(null);
-  const k = KINDS.find((x) => x.kind === kind);
-  const boxes: AskBox[] = k
-    ? [
-        ...(k.kind === 'custom' ? [{ id: 'name', name: 'What to call it', optional: true, placeholder: 'OpenRouter, or My server' }] : []),
-        ...(k.typed ? [{ id: 'url', name: 'Address', value: k.url, placeholder: 'http://127.0.0.1:1234/v1' }] : []),
-        ...(k.key ? [{ id: 'key', name: 'Key', secret: true, optional: k.kind === 'custom', placeholder: k.key, help: 'Kept encrypted on this PC and never shown again.' }] : []),
-      ]
-    : [];
-  const add = async (t: Record<string, string>) => {
-    const key = t.key?.trim();
-    const { view } = await window.nv.models.addConnection({ kind: k!.kind, ...(t.name?.trim() ? { name: t.name.trim() } : {}), ...(k!.typed ? { baseURL: t.url.trim() } : {}), ...(k!.kind === 'custom' ? { noAuth: !key } : {}), ...(key ? { key } : {}) });
-    onView(view);
-    setKind(null);
-    setChoosing(false);
-  };
   return (
     <Setting
       name="Add connection"
-      say={kinds.length ? (first ? 'Nothing is connected yet. Choose who answers. What you ask goes straight from this PC to them.' : k ? `${k.name}: ${k.say}` : undefined) : 'Your organisation decides the connections here, so you can’t add your own.'}
-      below={k ? <Ask key={k.kind} ok={`Add ${k.name}`} boxes={boxes} run={add}><Btn kind="quiet" data-esc-cancel onClick={() => setKind(null)}>Back</Btn></Ask> : choosing && <Rows name="Kinds of connection">{kinds.map((x) => <Row key={x.kind} name={x.name} say={x.say} onOpen={() => setKind(x.kind)} />)}</Rows>}
+      say={kinds.length ? (first ? 'Nothing is connected yet. Choose who answers. What you ask goes straight from this PC to them.' : undefined) : NOT_YOURS}
+      below={choosing && <Connect kinds={kinds} onAdded={(view) => (onView(view), setChoosing(false))} />}
     >
       {!choosing && kinds.length > 0 && <Btn onClick={() => setChoosing(true)}>Add…</Btn>}
     </Setting>

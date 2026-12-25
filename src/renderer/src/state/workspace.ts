@@ -13,11 +13,13 @@ import { tabTarget, tabTargetEqual } from './tabSync';
 
 // 'type': a note type's page (state/noteTypes.ts), its path "type:<id>" (never a file).
 // 'notebook': a folder as a notebook (desk/sheets/Notebook.tsx; 21 Oct 2026), its path "notebook:<folder>".
-export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' | 'home' | 'projects' | 'templates' | 'bin' | 'private' | 'assets' | 'review' | 'timeline' | 'tasks' | 'team' | 'type' | 'notebook' | 'records' | 'drawing' | 'loose' | 'area' | 'inbox' | 'people' | 'secrets' | 'locked' | 'module' | 'meetings' | 'dashboards' | 'bookmarks' | 'import' | 'settings' | 'versions' | 'abilities' | 'changes' | 'tidy' | 'shared-spaces' | 'shared-space' | 'project-file' | 'tag' | 'empty' /* wave D */ | 'highlights' | 'reading' | 'scan' | 'binder' | 'stickies' | 'rules' | 'ask' | 'index' | 'find';
+export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' | 'home' | 'projects' | 'templates' | 'bin' | 'private' | 'assets' | 'review' | 'timeline' | 'tasks' | 'team' | 'type' | 'notebook' | 'records' | 'drawing' | 'loose' | 'area' | 'inbox' | 'people' | 'secrets' | 'locked' | 'module' | 'meetings' | 'dashboards' | 'bookmarks' | 'import' | 'settings' | 'versions' | 'abilities' | 'changes' | 'tidy' | 'shared-spaces' | 'shared-space' | 'project-file' | 'tag' | 'empty' /* wave D */ | 'highlights' | 'reading' | 'scan' | 'binder' | 'stickies' | 'rules' | 'ask' | 'index' | 'find' | 'look' | 'design';
 // 'area': an area of life's page (views/AreaPage.tsx; Wave 4), its path "area:<id>#<kind>"; 'inbox': the Inbox
 // (desk/sheets/Inbox.tsx); 'people': People and Organisations (desk/sheets/People.tsx); 'module': a life module's page
 // (Wave 5; views/modules/registry.ts), its path "module:<id>#<part>".
 // 'ask': the conversation (desk/sheets/Ask.tsx); 'index': everything Ironleaf does, A to Z (desk/sheets/Index.tsx).
+// 'look': how the window is dressed (desk/sheets/Look.tsx); 'design': a note laid out to hand over (desk/sheets/Design.tsx),
+// its path "design:<note>" once one is chosen.
 // 'records': a view over the whole vault's records (views/RecordsView.tsx; 24 Oct 2026), its path "records:<view file>".
 // 'drawing': a .nvdraw file (src/shared/drawing.ts); 'loose': a Markdown file from outside the vault, its path the whole
 // path on this PC (src/main/loose-files.ts). Both 21 Oct 2026 (gaps G23, G26).

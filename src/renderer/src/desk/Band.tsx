@@ -13,7 +13,8 @@ import { Icon } from '../components/Icon';
 import { ironleafAiView, isReading, onReadingChange, readAloud } from '../lib/ironleafAi';
 import { POPOUT } from '../lib/popout';
 import * as A from '../state/actions';
-import { canGo, goBack, goForward, useWorkspace } from '../state/layout';
+import { canGo, goBack, goForward, setWorkspace, useWorkspace } from '../state/layout';
+import * as W from '../state/workspace';
 import { toggleSide, useContents } from '../state/fit';
 import { openModal } from '../state/modals';
 import { useNotifications } from '../state/notifications';
@@ -33,6 +34,7 @@ function vaultMenu(account: MenuItem[], team?: string): MenuItem[] {
     { label: team ?? 'Share and work together', icon: 'people', run: () => A.openTeam() },
     { separator: true },
     { label: dark ? 'Switch to light' : 'Switch to dark', icon: 'sun', run: () => void savePrefs({ theme: dark ? 'light' : 'dark' }) },
+    { label: 'Change the look…', icon: 'palette', run: () => setWorkspace((w) => W.open(w, { type: 'look' }, 'beside')) },
     { label: 'Settings', icon: 'settings', hotkey: 'Mod+,', run: () => openModal({ kind: 'settings' }) },
     { separator: true },
     ...account,

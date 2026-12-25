@@ -7,6 +7,7 @@ import { moduleById } from '../../../shared/module-records';
 import { pagesAbove, type PageNote } from '../../../shared/page-tree';
 import { isPrivatePath } from '../../../shared/private';
 import { openMenu, type MenuItem } from '../components/Menu';
+import { AskAi } from '../desk/kit/doors';
 import { Tool } from '../desk/kit/parts';
 import { saidTitle } from '../desk/work/notes';
 import { openPath, openPrivate, titleOf } from '../state/actions';
@@ -79,7 +80,7 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName, hideCr
       {!hideCrumb && <nav className="d-crumb" aria-label="Where this is">{crumb ?? <Crumbs trail={wayTo(tab, above)} here={here ? <b>{here}</b> : undefined} />}</nav>}
       <span className="d-head-gap" />
       {info && canEdit && <Tool icon="grid" name="Build a dashboard from this pack" onClick={() => void import('../state/dashboardBuilder').then((m) => m.buildDashboard(`pack:${info.id}`))} />}
-      {info && <Tool icon="sparkle" name={`Ask about ${info.name}`} onClick={() => askAboutPack(info.id)} />}
+      {info && <AskAi about={info.name} onPress={() => askAboutPack(info.id)} />}
       {children}
       {menu && <Tool icon="more" name="More" onClick={(e) => openMenu(e.currentTarget, menu())} />}
     </header>

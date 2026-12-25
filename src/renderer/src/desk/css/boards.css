@@ -157,7 +157,7 @@ input.cv-title { min-width: 240px; background: var(--sheet-2); }
 
 /* ── Round the chosen thing ── */
 .cv-round { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; }
-.cv-round::before { content: ''; position: absolute; inset: -3px; border: 2px solid var(--leaf); border-radius: 5px; rotate: var(--turn, 0deg); }
+.cv-round::before { content: ''; position: absolute; inset: -3px; border: 2px solid var(--leaf); border-radius: var(--r-l); rotate: var(--turn, 0deg); }
 .cv-round[data-plain]::before { inset: -6px; border-width: 1.5px; }
 .cv-round[data-locked]::before { border-style: dashed; border-color: var(--ink-4); }
 .cv-round > i { position: absolute; pointer-events: auto; }
@@ -165,7 +165,7 @@ input.cv-title { min-width: 240px; background: var(--sheet-2); }
 .cv-round > i:is([data-side='e'], [data-side='w']) { inset-block: 4px; width: 10px; cursor: ew-resize; }
 .cv-round > i[data-side='n'] { top: -7px; } .cv-round > i[data-side='s'] { bottom: -7px; }
 .cv-round > i[data-side='e'] { right: -7px; } .cv-round > i[data-side='w'] { left: -7px; }
-.cv-round > i:is([data-side='nw'], [data-side='ne'], [data-side='sw'], [data-side='se']) { width: 11px; height: 11px; background: var(--sheet); border: 2px solid var(--leaf); border-radius: 2px; }
+.cv-round > i:is([data-side='nw'], [data-side='ne'], [data-side='sw'], [data-side='se']) { width: 11px; height: 11px; background: var(--sheet); border: 2px solid var(--leaf); border-radius: var(--r-s); }
 .cv-round > i[data-side='nw'] { left: -7px; top: -7px; cursor: nwse-resize; } .cv-round > i[data-side='se'] { right: -7px; bottom: -7px; cursor: nwse-resize; }
 .cv-round > i[data-side='ne'] { right: -7px; top: -7px; cursor: nesw-resize; } .cv-round > i[data-side='sw'] { left: -7px; bottom: -7px; cursor: nesw-resize; }
 .cv-round > button { position: absolute; width: 22px; height: 22px; pointer-events: auto; display: grid; place-items: center; }
@@ -192,7 +192,7 @@ input.cv-title { min-width: 240px; background: var(--sheet-2); }
 .cv-look i, .cv-options > i, .cv-tools > i { width: 1px; height: 20px; margin-inline: var(--s-1); background: var(--rule-2); }
 .cv-colours { display: inline-flex; align-items: center; gap: 0; padding-inline: var(--s-1); }
 .cv-colours > button { width: 28px; height: 30px; display: grid; place-items: center; }
-.cv-colours > button::after { content: ''; width: 19px; height: 19px; border-radius: 2px; background: var(--c, var(--sheet)); border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); }
+.cv-colours > button::after { content: ''; width: 19px; height: 19px; border-radius: var(--r-s); background: var(--c, var(--sheet)); border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); }
 .cv-colours[data-of='ink'] > button::after { width: 15px; height: 15px; border-radius: 50%; background: var(--c, var(--draw-ink)); box-shadow: none; }
 .cv-colours > button[aria-pressed='true']::after { outline: 2px solid var(--leaf); outline-offset: 2px; }
 .cv-colours > button:hover::after { scale: 1.12; }
@@ -296,7 +296,7 @@ input.cv-title { min-width: 240px; background: var(--sheet-2); }
 .cv-paper { position: relative; min-height: 210px; display: flex; flex-direction: column; padding: var(--s-4) var(--s-4) var(--s-2); background: var(--paper); border-radius: 1px 1px 1px 16px / 1px 1px 1px 7px; box-shadow: var(--lift-0); font: 400 var(--f-4)/1.45 var(--prose); color: var(--ink); transition: translate var(--fast); }
 .cv-paper[data-lifted] { opacity: .45; }
 .cv-paper[data-over] { translate: 8px 0; }
-.cv-paper[data-over]::before { content: ''; position: absolute; inset: 0 auto 0 -20px; width: 3px; border-radius: 2px; background: var(--leaf); }
+.cv-paper[data-over]::before { content: ''; position: absolute; inset: 0 auto 0 -20px; width: 3px; border-radius: var(--r-s); background: var(--leaf); }
 .cv-paper > footer { display: flex; align-items: center; justify-content: space-between; min-height: 34px; margin-top: var(--s-2); }
 .cv-paper > footer > time { font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink); }
 .cv-paper > footer > span:not(.cv-colours) { display: flex; opacity: 0; transition: opacity var(--fast); }

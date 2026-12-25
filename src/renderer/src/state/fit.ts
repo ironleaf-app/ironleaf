@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import { focusLine } from '../desk/lineFocus';
 import { getWorkspace, setWorkspace, useWorkspace } from './layout';
+import { getState } from './store';
 import { activeGroup, activeTab, closeTab, open, type LeftPanel, type RightPanel, type Workspace } from './workspace';
 
 /** Narrower than this the Contents steps aside and opens over the desk when asked for. */
@@ -45,6 +46,13 @@ export function openTalk(): void {
   setWorkspace((ws) => open(ws, { type: 'ask' }, 'beside'));
 }
 
+/** The conversation with the line ready for a question: what every "Ask AI" does. */
+export function openAsk(): void {
+  openTalk();
+  // With nobody to ask yet, the page says who could be.
+  if (getState().settings?.ai.ready !== false) requestAnimationFrame(() => focusLine());
+}
+
 export function showSide(side: 'left', panel?: LeftPanel): void;
 export function showSide(side: 'right', panel?: RightPanel): void;
 export function showSide(side: 'left' | 'right', panel?: LeftPanel | RightPanel): void {
@@ -73,6 +81,5 @@ export function toggleChat(): void {
     if (at?.closest('.d-line')) at.blur();
     return hideSide('right');
   }
-  openTalk();
-  requestAnimationFrame(() => focusLine());
+  openAsk();
 }

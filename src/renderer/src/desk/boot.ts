@@ -10,6 +10,7 @@ import { setLineBreaks } from '../lib/markdownRender';
 import { matchHotkey } from '../lib/hotkeys';
 import { SETTINGS_REVEAL } from '../lib/settingsSearch';
 import { useSnippets } from '../lib/snippets';
+import { wear } from '../lib/wear';
 import { updateWindowButtons, watchWindowButtons } from '../lib/windowButtons';
 import * as A from '../state/actions';
 import { bookmarksRenamed, loadBookmarks } from '../state/bookmarks';
@@ -206,18 +207,11 @@ export function useLook(): void {
       updateWindowButtons({ platform: api.window.platform, zoom: prefs.zoom });
       const style = getComputedStyle(root);
       const band = document.querySelector('.d-band');
-      void api.window.chrome({ background: hex(style.getPropertyValue('--desk')), symbols: hex(style.getPropertyValue('--ink-2')), height: band ? Math.round(band.getBoundingClientRect().height) : 38 }).catch(() => {});
+      void api.window.chrome({ background: hex(style.getPropertyValue('--desk')), symbols: hex(style.getPropertyValue('--desk-ink-2')), height: band ? Math.round(band.getBoundingClientRect().height) : 38 }).catch(() => {});
     };
     const apply = () => {
-      root.dataset.theme = prefs.theme === 'dark' || (prefs.theme === 'system' && media.matches) ? 'dark' : 'light';
-      for (const [name, font, rest] of [
-        ['--prose', prefs.textFont, "'Source Serif', Georgia, serif"],
-        ['--head', prefs.uiFont, "'Besley', Rockwell, Georgia, serif"],
-        ['--mono', prefs.codeFont, "'iA Mono', Consolas, monospace"],
-      ] as const) {
-        if (font) root.style.setProperty(name, `"${font}", ${rest}`);
-        else root.style.removeProperty(name);
-      }
+      const { look, lookChanges, looks } = prefs;
+      wear({ look: { look, lookChanges, looks }, dark: prefs.theme === 'dark' || (prefs.theme === 'system' && media.matches), fonts: { head: prefs.uiFont, prose: prefs.textFont, mono: prefs.codeFont } });
       root.style.setProperty('--note-size', `${prefs.fontSize + 1.5}px`);
       setLineBreaks(!prefs.strictBreaks);
       void api.window.zoom(prefs.zoom).catch(() => {});
@@ -238,7 +232,7 @@ export function useLook(): void {
       media.removeEventListener('change', apply);
       window.removeEventListener('resize', later);
     };
-  }, [prefs.theme, prefs.zoom, prefs.fontSize, prefs.uiFont, prefs.textFont, prefs.codeFont, prefs.strictBreaks]);
+  }, [prefs.theme, prefs.look, prefs.lookChanges, prefs.looks, prefs.zoom, prefs.fontSize, prefs.uiFont, prefs.textFont, prefs.codeFont, prefs.strictBreaks]);
 }
 
 /** Every command's keys, from anywhere in the window (Settings › Keys changes them). */

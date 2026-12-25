@@ -1,5 +1,6 @@
 // The window: the band, the contents, the desk and the line, with everything that can open over them.
 
+import type { DesignKind } from '../../../shared/design-doc';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isStickyPopout } from '../../../shared/popout';
 import { CommunityStarToast } from '../components/CommunityStarToast';
@@ -56,7 +57,7 @@ const MoveVaultDialog = late<{ onClose(): void }>(() => import('../components/Va
 const NamesDialog = late<{ onClose(): void }>(() => import('../components/NamesDialog'), 'NamesDialog');
 const FindReplacePanel = late<{ onClose(): void }>(() => import('../components/FindReplacePanel'), 'FindReplacePanel');
 const Links = late<{ path: string; onClose(): void }>(() => import('./sheets/note/Links'), 'Links');
-const DesignDialog = late<{ path: string; onClose(): void }>(() => import('../components/DesignDialog'), 'DesignDialog');
+const DesignDialog = late<{ path: string; as: DesignKind; look: string; onClose(): void }>(() => import('../components/DesignDialog'), 'DesignDialog');
 const AssistantWork = late<{ onClose(): void }>(() => import('../components/AssistantWork'), 'AssistantWork');
 const MailToFileDialog = late<{ folder?: string; onClose(): void }>(() => import('../components/MailToFileDialog'), 'MailToFileDialog');
 
@@ -74,7 +75,7 @@ function Over({ m }: { m: NonNullable<Modal> }): ReactNode {
     case 'names': return <NamesDialog onClose={closeModal} />;
     case 'replace': return <FindReplacePanel onClose={closeModal} />;
     case 'links': return <Links path={m.path} onClose={closeModal} />;
-    case 'design': return <DesignDialog path={m.path} onClose={closeModal} />;
+    case 'design': return <DesignDialog path={m.path} as={m.as} look={m.look} onClose={closeModal} />;
     case 'assistant-work': return <AssistantWork onClose={closeModal} />;
     case 'mail-to-file': return <MailToFileDialog folder={m.folder} onClose={closeModal} />;
     default: return null;

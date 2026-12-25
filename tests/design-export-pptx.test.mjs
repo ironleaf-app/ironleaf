@@ -52,7 +52,7 @@ const DECK = `<style>.big{font-family:var(--font-head);font-size:var(--fs-9);lin
 <section class="page" style="padding:var(--sp-6) var(--sp-7)"><p class="kicker">Channels</p><h2 style="font-size:var(--fs-6);margin:0 0 var(--sp-5)">Loyalty pushes win orders at $0.39 each</h2>
 <div class="grid"><div class="span-5"><p class="big">$0.39</p><p>Cost per order, loyalty app pushes</p></div><div class="span-7"><ul><li>Instagram cost $4.19 an order</li><li>Local print cost $11.05 an order</li></ul></div></div>
 <div class="figures" style="width:20mm;display:grid;grid-template-columns:repeat(4,1fr)"><div><b>$412k</b><span>Revenue</span></div><div><b>38%</b><span>Online</span></div><div><b>6,850</b><span>Members</span></div><div><b>4.8</b><span>Rating</span></div></div>
-<footer class="nv-foot"><span>Harbour Pine · Q3 review</span><nv-page-number></nv-page-number></footer></section>`;
+<nv-block ref="b1"></nv-block><nv-block ref="b2"></nv-block><footer class="nv-foot"><span>Harbour Pine · Q3 review</span><nv-page-number></nv-page-number></footer></section>`;
 
 test('the reader keeps the words as text and hides them from the picture; the office theme uses fonts Office has', { skip: !existsSync(SHELL) && 'no headless Chromium' }, async () => {
   const office = D.officeTheme(D.designTheme(KIT));
@@ -62,7 +62,7 @@ test('the reader keeps the words as text and hides them from the picture; the of
   const kind = D.kindInfo('slides');
   const layout = D.readDesign(DECK);
   assert.ok(layout);
-  const page = D.designPage({ fit: true, kind, theme: office, title: 'Q3 marketing review', layout, blocks: [], logos: {}, brandName: 'Harbour Pine', foot: 'Q3', keepAll: false, nonce: 'n0nce' });
+  const page = D.designPage({ fit: true, kind, theme: office, title: 'Q3 marketing review', layout, blocks: ['<p>Shares: <math><mrow><mn>60</mn><mo>+</mo><mn>40</mn></mrow></math> percent.</p>', '<p>Close to <math><mfrac><mn>1</mn><mn>2</mn></mfrac></math> of it.</p>'], logos: {}, brandName: 'Harbour Pine', foot: 'Q3', keepAll: false, nonce: 'n0nce' });
   const file = path.join(work, 'deck.html');
   writeFileSync(file, page);
   const W = Math.ceil(kind.page.w * (96 / 25.4)) + 40;
@@ -85,6 +85,8 @@ test('the reader keeps the words as text and hides them from the picture; the of
   assert.ok(pages[0].texts.some((t) => t.runs.some((r) => r.t === 'online' && r.b)), 'a bold word stays bold');
   assert.match(words(pages[1]), /\$0\.39/, 'the hero number is a text box');
   assert.match(words(pages[1]), /Instagram cost \$4\.19 an order/, 'a list item is a text box');
+  assert.match(words(pages[1]), /Shares: 60\+40 percent\./, 'a sum is words like any other');
+  assert.doesNotMatch(words(pages[1]), /Close to/, 'a fraction stays drawn, with the words around it');
   // A figure in a squeezed band: its box holds what the page drew, never a sliver.
   const fig = pages[1].texts.find((t) => t.runs.some((r) => r.t === '$412k'));
   assert.ok(fig, 'the squeezed figure is read');

@@ -16,6 +16,8 @@ export interface ChartTheme {
   accent: string;
   accentSoft: string;
   font: string;
+  /** The title's letters. */
+  head: string;
   series: string[];
 }
 
@@ -48,7 +50,7 @@ export function chartOption(
     const byName = new Map(data.map((d) => [d.name, d.value]));
     return {
       ...base(theme, motion),
-      title: { text: chart.title ?? '', left: 'center', textStyle: { color: theme.text, fontFamily: theme.font, fontWeight: 600, fontSize: 15 } },
+      title: { text: chart.title ?? '', left: 'center', textStyle: { color: theme.text, fontFamily: theme.head, fontWeight: 600, fontSize: 16 } },
       tooltip: { ...(base(theme, motion).tooltip as object), trigger: 'item', valueFormatter: (v: number | string) => chartFigure(Number(v)) },
       legend: { bottom: 0, textStyle: { color: theme.muted, fontFamily: theme.font }, formatter: (name: string) => `${name} [${chartFigure(Number(byName.get(name) ?? 0))}]` },
       series: [{ type: 'pie', radius: ['0%', '62%'], center: ['50%', '44%'], data, label: { color: theme.text, fontFamily: theme.font, formatter: '{d}%' }, labelLine: { lineStyle: { color: theme.muted } }, itemStyle: { borderColor: theme.surface, borderWidth: 2 } }],
@@ -57,7 +59,7 @@ export function chartOption(
   const long = points.length > 10;
   return {
     ...base(theme, motion),
-    title: { text: chart.title ?? '', left: 'center', textStyle: { color: theme.text, fontFamily: theme.font, fontWeight: 600, fontSize: 15 } },
+    title: { text: chart.title ?? '', left: 'center', textStyle: { color: theme.text, fontFamily: theme.head, fontWeight: 600, fontSize: 16 } },
     grid: { left: 8, right: 12, top: 44, bottom: long ? 64 : 28, containLabel: true },
     xAxis: { type: 'category', data: points.map((p) => p.label), axisTick: { show: false }, axisLine: { lineStyle: { color: theme.border } }, axisLabel: { color: theme.muted, fontFamily: theme.font, interval: points.length > 12 ? 'auto' : 0, hideOverlap: true } },
     yAxis: { type: 'value', name: chart.y_label ?? '', nameTextStyle: { color: theme.muted, fontFamily: theme.font }, splitLine: { lineStyle: { color: theme.border } }, axisLabel: { color: theme.muted, fontFamily: theme.font, formatter: chartFigure } },

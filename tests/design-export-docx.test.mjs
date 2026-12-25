@@ -337,6 +337,21 @@ test('a meeting prints who came; a one-pager keeps the title on page one; odd HT
   assert.ok(X.realLink('https://example.com/ledger') && !X.realLink('#') && !X.realLink('https://example.com') && !X.realLink('javascript:x'));
 });
 
+test('a formula is an equation Word can edit, among its words; one Word cannot set reads as it was typed', async () => {
+  const note = '# Dose\n\nGive **about $\\frac{1}{2}$ of** it, or $x^2$.\n\n$$\\sqrt{a+b}$$\n\nOdd: $\\nosuch{q}$ here.\n';
+  const content = X.brandContent({ title: 'Dose', text: note, path: 'Dose.md', url: () => '', now: new Date(2026, 11, 10) });
+  const xml = read(await X.designDocx({ content, theme: X.designTheme(null), kindName: 'Report', brandName: '' })).get('word/document.xml');
+  assert.match(xml, /<m:f>[\s\S]*?<m:num>[\s\S]*?>1<[\s\S]*?<m:den>[\s\S]*?>2<[\s\S]*?<\/m:f>/, 'a half is a half');
+  assert.match(xml, /<m:sSup>/);
+  assert.match(xml, /<m:rad>/);
+  const words = xmlText(xml).replace(/\s+/g, ' ');
+  assert.match(words, /Give about/);
+  const SPACE = '<w:r><w:t xml:space="preserve"> </w:t></w:r>';
+  assert.ok(xml.includes(`about</w:t></w:r>${SPACE}<m:oMath>`) && xml.includes(`</m:oMath>${SPACE}<w:r>`), 'with a space each side');
+  for (const word of ['about', 'of']) assert.match(xml, new RegExp(`<w:b/>(?:(?!</w:r>)[\\s\\S])*>${word}<`), `“${word}” keeps its weight`);
+  assert.match(words, /nosuch/);
+});
+
 test('edited pages supply the Word body and page order', async () => {
   const input = { content: { title: 'Decision brief', label: 'Note', sub: [], figures: [], people: [], blocks: ['<p>Superseded diary entry</p>'], confidential: true, foot: '' },
     theme: X.designTheme(null), kindName: 'Proposal', brandName: '', designedPages: ['<h1>Current decision</h1><p>Only the revised scope.</p>', '<h2>Next step</h2><p>Confirm the order.</p>'] };

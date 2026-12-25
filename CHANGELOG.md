@@ -6,6 +6,19 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 7.1.0 — 2026-12-25
+
+- Twelve looks to dress the window in: Ironleaf, Daylight, Library, Harbour, Broadsheet, Bushland, Red earth, Blueprint, Manuscript, Dusk, Carbon and Clear, each by day and after dark. Open Look at the foot of the contents.
+- Every look is yours to change: its colours, paper, desk, ink, letters, corners, spacing and edges, with the whole window following as you go. Keep it under a name of your own, put it back, or save it as a file to give someone.
+- Ask AI is in sight wherever you are: in the contents, at the end of the line, on every note, and, where there is room, on a slip beside the note with questions that suit it.
+- With no AI connected yet, Ask AI says who could answer and takes a key there and then. Before, it sent you to Settings.
+- A Design page: a report, one-pager, proposal, handout, poster or slides, in five styles, each shown with your own note’s words before anything is made. Every note has a Design button again.
+- Coming from Ironleaf 6, the look you had comes back as the nearest of these.
+- A note saved as a PDF has a new page: two good typefaces that are the same on every PC, lighter tables, and, with no brand set up, no empty black band across the top. A brand's heading font is used for headings and its text font for words.
+- Fixed: diagrams, charts and maths in a note came out as code in designed documents and branded PDFs. They are drawn now, and a formula saved to Word is an equation you can edit.
+- Fixed: to-dos in a PDF, a design, copied text or a publication showed the app's own marks, and open ones were moved to the end. They read in plain words now, where you wrote them.
+- Fixed: pressing Enter after typing a name could open the same box a second time.
+
 ## 7.0.2 — 2026-12-25
 
 - Fixed: starting Ironleaf again straight after closing it, or after an update, could say your notes were open in another window and only let you read them. On Windows it could go on saying so after a restart of the PC.

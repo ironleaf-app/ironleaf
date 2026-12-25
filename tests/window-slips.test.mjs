@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import { openWindow, wait } from './window-kit.mjs';
 
 // The commands that open one. ALL=1 walks every command there is and prints which do, to bring this list up to date.
-const SLIPS = ['open-note-type', 'new-note-from-template', 'starter-template', 'business-setup', 'new-project', 'new-doc', 'new-whiteboard', 'new-view', 'new-view-board', 'new-board', 'new-view-calendar', 'new-view-cards', 'replace-all', 'tags', 'areas', 'publish', 'files-move-attachments', 'records-new', 'rename', 'move', 'design-note', 'present', 'merge', 'find-tasks', 'find-tasks-paste', 'plan-my-day', 'shut-down', 'insert-template', 'save-as-template', 'assistant-work', 'mail-to-file'];
+const SLIPS = ['open-note-type', 'new-note-from-template', 'starter-template', 'business-setup', 'new-project', 'new-doc', 'new-whiteboard', 'new-view', 'new-view-board', 'new-board', 'new-view-calendar', 'new-view-cards', 'replace-all', 'tags', 'areas', 'publish', 'files-move-attachments', 'records-new', 'rename', 'move', 'present', 'merge', 'find-tasks', 'find-tasks-paste', 'plan-my-day', 'shut-down', 'insert-template', 'save-as-template', 'assistant-work', 'mail-to-file'];
 const ALL = !!process.env.ALL;
 // These leave the window, or change the whole of it.
 const NOT = new Set(['quit', 'reload', 'close-window', 'check-updates', 'account-sign-in', 'reveal-library', 'reveal-system', 'open-default', 'open-folder', 'open-vault', 'demo-vault', 'zoom-in', 'zoom-out', 'pop-out', 'new-window', 'toggle-mode', 'theme', 'open-file', 'open-pdf']);

@@ -10,6 +10,8 @@
 // picture of each page is the background alone. Pseudo-elements (list markers, CSS counters) keep their colour: they
 // stay in the picture, since PowerPoint has no way to hold them.
 
+import { SHAPED_MATHS } from './brand-document';
+
 export interface SlideRun {
   t: string;
   b?: boolean;
@@ -56,7 +58,7 @@ export const SLIDE_READ_JS = `(() => {
   const pages = [...document.querySelectorAll('#doc > section.page')];
   const hex = (c) => { const m = /rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?/.exec(c || ''); if (!m) return '000000'; return [m[1], m[2], m[3]].map((v) => Number(v).toString(16).padStart(2, '0')).join(''); };
   const fam = (f) => (f || '').split(',')[0].replace(/["']/g, '').trim() || 'Arial';
-  const inline = (el) => { const d = getComputedStyle(el).display; return d === 'inline' || d === 'contents'; };
+  const inline = (el) => { if (el.closest('math')) return true; const d = getComputedStyle(el).display; return d === 'inline' || d === 'contents'; };
   const hidden = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return true; } return false; };
   const out = [];
   const marked = [];
@@ -73,6 +75,8 @@ export const SLIDE_READ_JS = `(() => {
     }
     const texts = [];
     for (const box of boxes) {
+      // A fraction or a power stays drawn, with the words around it: PowerPoint would run it together.
+      if (box.querySelector('${SHAPED_MATHS}')) continue;
       const runs = [];
       let pendingBreak = false;
       const visit = (node) => {

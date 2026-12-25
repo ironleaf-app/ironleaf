@@ -7,7 +7,7 @@
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
   Notes, tasks, meetings and projects for Windows and Linux, kept as plain files on your own PC.<br>
-  Version 7.0.2. Free, open source, and every update is free.
+  Version 7.1.0. Free, open source, and every update is free.
 </p>
 
 <p align="center">
@@ -125,6 +125,20 @@ change arrives in pencil. Keep it, or rub it out.
 - **Other AI apps** can read your notes over MCP, and change them if you allow it. It is off until you turn it on. See the
   [MCP guide](docs/MCP.md).
 
+## Dress it how you like
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/looks-dark.webp"><img alt="The same note in six looks: Ironleaf, Library, Harbour, Broadsheet, Blueprint and Bushland" src="docs/images/looks-light.webp" width="100%"></picture>
+
+Twelve looks to start from, each by day and after dark. Change the colours, paper, desk, letters, corners and spacing, and
+the whole window follows. Keep it as your own, or save it as a file to give someone.
+
+## Something to hand over
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/design-dark.webp"><img alt="The Design page beside a recipe note: a report, one-pager, proposal, handout, poster and slides, each drawn with that note's own words" src="docs/images/design-light.webp" width="100%"></picture>
+
+Turn a note into a report, one-pager, proposal, handout, poster or slides, in your brand's colours and letters. You see each
+one with your own words before anything is made. Your AI writes it to fit, prints it and checks it over.
+
 ## Packs for home and work
 
 Turn on the ones you need. Each keeps its records as notes in your folder (Health is kept apart, encrypted on your PC), and
@@ -174,7 +188,8 @@ The window runs with context isolation, no Node, and Chromium's sandbox. On Linu
 - **A new map**, with names that never overlap and room for thousands of notes.
 - **A new assistant** that writes in pencil, shows where each fact came from and asks first when you want it to.
 - **Every page made again**: Today, Tasks, Projects, Meetings, People, the Inbox, all 17 packs, dashboards, canvases, drawing, the research notebook and the PDF reader.
-- **More room and one look**, light and dark.
+- **Twelve looks**, each yours to change, light and dark.
+- **Ask AI and Design** in sight on every note.
 - **Safer.** Words in a clipped web page can't pass as orders, a search can't bin a note, and a damaged privacy file keeps everything closed.
 
 The full list, with what was taken out, is in [CHANGELOG.md](CHANGELOG.md).
@@ -203,8 +218,8 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-7.0.2.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
-| Linux | The 64-bit AppImage, `Ironleaf-7.0.2.AppImage`, from the same place. Make it executable, then open it. |
+| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-7.1.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | The 64-bit AppImage, `Ironleaf-7.1.0.AppImage`, from the same place. Make it executable, then open it. |
 
 On first start, pick an empty folder for your notes, or open a folder of Markdown you already have. Installed copies update themselves inside the app, and your notes are never moved or changed by an update.
 

@@ -28,6 +28,24 @@ test('Enter while composing Chinese, Japanese or Korean does not', () => {
   assert.equal(K.isEnterKey({ key: 'Enter', keyCode: 229 }), false);
 });
 
+test('what is left of a press goes nowhere once the keys have moved', () => {
+  const heard = {};
+  K.enterOnce({ addEventListener: (type, fn) => (heard[type] = fn) });
+  const press = (type, target, more = {}) => {
+    const e = { type, key: 'Enter', repeat: false, target, stopped: false, preventDefault() { this.stopped = true; }, stopImmediatePropagation() {}, ...more };
+    heard[type](e);
+    return e.stopped;
+  };
+  assert.equal(press('keydown', 'box'), false);
+  assert.equal(press('keypress', 'box'), false, 'a press that stays where it was is left alone');
+  press('keydown', 'box');
+  assert.equal(press('keypress', 'button'), true, 'the button that opened the box is not pressed as well');
+  assert.equal(press('keydown', 'button', { repeat: true }), true, 'nor by the key being held down');
+  assert.equal(press('keydown', 'button'), false, 'the next press is its own');
+  assert.equal(press('keypress', 'button'), false);
+  assert.equal(press('keypress', 'elsewhere', { key: 'a' }), false, 'other keys are not looked at');
+});
+
 test('other keys do not', () => {
   assert.equal(K.isEnterKey({ key: 'a' }), false);
   assert.equal(K.isEnterKey({ key: 'Escape', nativeEvent: { isComposing: false } }), false);

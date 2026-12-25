@@ -51,6 +51,7 @@ import { openModal, requestSearch } from './modals';
 import { openBizSetup } from './bizSetups';
 import { getState, loadNotes, prefs, savePrefs, showError, toast } from './store';
 import * as W from './workspace';
+import { openDesign } from '../desk/sheets/design/tab';
 import { openTalk, showSide, toggleChat, toggleSide } from './fit';
 import { flashSaved } from './saveNotice';
 import { discardSuggestion, keepSuggestion, moveSuggestion, suggestionsOf } from './suggestions';
@@ -503,7 +504,7 @@ export const COMMANDS: Command[] = [
   { id: 'chat', name: 'Talk with your notes', hotkey: 'Mod+Shift+L', icon: 'chat', run: () => openTalk() },
   { id: 'new-chat', name: 'New conversation', icon: 'plus', run: () => { newChat(); draftInChat(''); } },
   // Ironleaf Calm (20 Oct 2026): the chat starts closed; Ask on a page's header and these keys open or close it.
-  { id: 'ask', name: 'Ask', hotkey: 'Mod+J', icon: 'chat', run: () => toggleChat() },
+  { id: 'ask', name: 'Ask AI', hotkey: 'Mod+J', icon: 'chat', run: () => toggleChat() },
   { id: 'autolink', name: 'Suggest links for this note', hotkey: 'Mod+Shift+K', icon: 'sparkle', editor: true, when: () => getState().canEdit, run: (c) => c.path && openModal({ kind: 'links', path: c.path }) },
   // Related notes (21 Oct 2026, gap G25; t22-note-once, 8 Nov 2026: they read in the foot's Linked list now,
   // so both doors land on the foot instead of the side).
@@ -528,7 +529,8 @@ export const COMMANDS: Command[] = [
   { id: 'copy-path', outward: true, name: 'Copy its path', icon: 'copy', file: true, run: (c) => c.path && void A.copyPath(c.path) },
   { id: 'export-pdf', outward: true, name: 'Export to PDF', keywords: 'exporting', icon: 'download', note: true, run: (c) => c.path && void exportPdf(c.path) },
   // The Design studio (22 Nov 2026, components/DesignDialog.tsx): the note designed into a finished PDF by AI.
-  { id: 'design-note', outward: true, name: 'Design with AI: a report, one-pager, slides or poster…', icon: 'palette', note: true, run: (c) => c.path && openModal({ kind: 'design', path: c.path }) },
+  { id: 'design-note', outward: true, name: 'Make a report, slides or a poster of this note', icon: 'palette', note: true, run: (c) => c.path && openDesign(c.path) },
+  { id: 'design', outward: true, name: 'Open Design', keywords: 'templates brand report proposal one-pager handout poster slides pdf powerpoint', icon: 'palette', run: () => openDesign() },
   { id: 'present', outward: true, name: 'Present as slides', icon: 'present', note: true, run: (c) => c.path && openModal({ kind: 'slides', path: c.path }) },
   { id: 'merge', outward: true, name: 'Merge into another note…', icon: 'merge', note: true, run: (c) => c.path && void mergeInto(c.path) },
   // 3.1 (9 Dec 2026): tasks found in any note, a selection or pasted text, reviewed before they are written
@@ -616,6 +618,7 @@ export const COMMANDS: Command[] = [
   { id: 'ai-agents', name: 'Other AI apps on this PC, and what they did', icon: 'agent', run: () => openModal({ kind: 'settings', section: 'agents' }) },
   { id: 'hotkeys', name: 'Change keyboard shortcuts', icon: 'keyboard', run: () => openModal({ kind: 'settings', section: 'keys' }) },
   { id: 'recovery', name: 'Earlier versions of notes', keywords: 'history recovery backup backups', icon: 'history', run: () => openModal({ kind: 'recovery' }) },
+  { id: 'look', name: 'Change the look', keywords: 'theme themes appearance customise customize colours fonts letters skin template paper desk accent dark light', icon: 'palette', run: () => setWorkspace((ws) => W.open(ws, { type: 'look' }, 'beside')) },
   { id: 'theme', name: 'Switch between light and dark', keywords: 'theme mode night day', icon: 'sun', run: () => void savePrefs({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
   // The six interface sizes (src/shared/interface-size.ts). With their usual keys the main side steps the size before
   // the page sees the keys; these run from Commands, and from keys the person gave them in Settings › Keys.

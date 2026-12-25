@@ -14,6 +14,7 @@
 // print) and files as words (never a file address in the bytes). The person's own words are never changed: the note on
 // disk is untouched.
 
+import katex from 'katex';
 import { AUDIO_EXT, cleanHex, fromHex, inkOn, type BrandKit } from './assets';
 import { readProps } from './frontmatter';
 import { displayTitle, linkBaseName, linkWords } from './markdown';
@@ -23,7 +24,8 @@ import { isProjectProps } from './project-file';
 import { parseReminderLine } from './reminders';
 import { readLevel } from './sensitivity';
 import { okVaultRel, shareBody } from './share';
-import { looseDayWords, MONTHS, readDay, WEEKDAYS } from './days';
+import { dueWords, saidTask, shortTime, type SaidTask } from './task-said';
+import { looseDayWords, readDay, WEEKDAYS } from './days';
 
 // ── Words made safe for the page ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -35,7 +37,6 @@ export const esc = (s: unknown) =>
     .replace(/"/g, '&quot;');
 
 const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** White and near-black: the two inks words on the band may take. */
 export const BAND_LIGHT = '#ffffff';
@@ -45,6 +46,8 @@ const INK = '#101820';
 const GREY = '#5A6067';
 const HAIR = '#D6D9DC';
 const TINT = '#F4F5F6';
+/** A to-do's box stands where its dot would, and its words hang past it. */
+export const TICK_CSS = 'li.tick{list-style:none;margin-left:-4.5mm;padding-left:5mm;text-indent:-5mm}li.tick>:is(ul,ol){text-indent:0}.when{color:#5A6067}';
 
 const lum = (hex: string): number => {
   const [r, g, b] = fromHex(hex).map((v) => {
@@ -243,21 +246,6 @@ function splitFigure(s: string): { value: string; label: string } | null {
   return value && label ? { value, label } : null;
 }
 
-/** A clock time as the table shows it: "2 pm", or "2:30 pm" when it isn't on the hour. */
-function shortTime(due: number): string {
-  const d = new Date(due);
-  const h = d.getHours();
-  return `${h % 12 || 12}${d.getMinutes() ? `:${String(d.getMinutes()).padStart(2, '0')}` : ''} ${h < 12 ? 'am' : 'pm'}`;
-}
-
-/** A due day one way (5 Nov 2026, p4-brand-doc-faults): "Fri 6 Nov", the time when there is one, the year only past
- *  this year ("Sat 6 Nov 2027"). */
-function dueWords(d: Date, time: string | null, now: Date): string {
-  const date = `${SHORT_DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  const year = d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : '';
-  return time ? `${date}${year}, ${time}` : `${date}${year}`;
-}
-
 /** A written time as the table shows it ("1 pm", "1:30 pm"), else null. */
 function writtenTime(part: string): string | null {
   const m12 = /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(part);
@@ -388,9 +376,16 @@ function actionCells(a: MeetingAction, ref: Date, now: Date): { what: string; wh
 
 // ── The note's words as blocks ───────────────────────────────────────────────────────────────────────────────────────
 
+/** A note's diagrams and charts, drawn beforehand by the window: a picture for each, by the words it was written in. */
+export type Drawings = Record<string, { src: string; w: number; alt: string }>;
+export const DRAWN_BLOCK = /^[ \t]*(```|~~~)[ \t]*(mermaid|chart)\b[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm;
+export const drawingKey = (source: string): string => source.replace(/\s+/g, ' ').trim();
+
 export interface ParseOpts {
+  drawings?: Drawings;
   resolve?(target: string): string;
   url(rel: string): string;
+  now?: Date;
 }
 
 const IMG_EXT = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i;
@@ -419,11 +414,27 @@ const wikiTarget = (inner: string): { target: string; alias: string } => {
 
 const baseName = (target: string): string => safeDecode(target).replace(/\\/g, '/').replace(/^\.\//, '').split('/').pop()!.replace(/\.md$/i, '').replace(/_/g, ' ').trim() || 'Note';
 
+/** Maths as the page's own characters, set by whatever opens it: no style sheet or font of anyone's comes with it. What
+ *  was typed goes along, for a reader that sets its own (Word) or wants the words (the AI). */
+const maths = (tex: string, displayMode: boolean): string =>
+  katex
+    .renderToString(tex, { output: 'mathml', throwOnError: false, displayMode })
+    .replace(/<annotation\b[^>]*>[\s\S]*?<\/annotation>/g, '')
+    .replace(/^<span class="katex">([\s\S]*)<\/span>$/, '$1')
+    .replace('<math', () => `<math data-tex="${esc(tex.trim())}"`);
+/** Formulas put back as they were typed. */
+export const typedMaths = (html: string): string => html.replace(/<math\b[^>]*\bdata-tex="([^"]*)"[^>]*>[\s\S]*?<\/math>/g, (_, tex: string) => `$${tex}$`);
+/** A formula whose meaning is in its shape: a fraction, a power, a root. Its letters alone would say something else. */
+export const SHAPED_MATHS = 'mfrac,msup,msub,msubsup,msqrt,mroot,munder,mover,munderover,mmultiscripts,mtable';
+/** `$…$` as the editor reads it: nothing blank just inside the marks, and no figure straight after, so money is money. */
+const INLINE_MATHS = /(?<![\\$])\$(?![\s$])((?:\\.|[^$\\\n])*?[^\s$\\])\$(?![\d$])/g;
+
 /** One line's own marks: pictures, links (web links kept, files linked, notes as words), bold, italics, code. */
 function inline(s: string, o: ParseOpts): string {
   const codes: string[] = [];
   let t = esc(s).replace(/%%[^%\n]*%%/g, '').replace(MARK_LEFT, '');
   t = t.replace(/`([^`\n]+)`/g, (_, c: string) => `\u0000${codes.push(`<code>${c}</code>`) - 1}\u0000`);
+  t = t.replace(INLINE_MATHS, (_, tex: string) => `\u0000${codes.push(maths(tex.replace(/&(amp|lt|gt|quot|#39);/g, (_e, e: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]!), false)) - 1}\u0000`);
   const img = (alt: string, target: string): string => {
     const clean = safeDecode(target).replace(/^<|>$/g, '').trim();
     if (!clean || /^secret:/i.test(clean)) return '';
@@ -484,8 +495,12 @@ function readTable(lines: string[], i: number, o: ParseOpts): { html: string; ne
   };
 }
 
+/** A to-do in a list: its box, its words, and in grey what else is true of it. */
+const tickHtml = (t: SaidTask, o: ParseOpts): string => `${t.box} ${inline(t.words, o).trimEnd()}${t.rest ? `<span class="when">${esc(t.rest)}</span>` : ''}`;
+
 interface ListItem {
   ordered: boolean;
+  tick: boolean;
   indent: number;
   html: string;
   kids: ListItem[];
@@ -502,9 +517,9 @@ function readList(lines: string[], i: number, o: ParseOpts, skip: Set<number>): 
     const ordered = !!m[3];
     let body = m[4];
     if (skip.has(i)) continue;
-    const task = /^(\[[ xX]\])\s+(.*)$/.exec(body);
-    const html = task ? `${task[1].toLowerCase() === '[x]' ? '☑' : '☐'} ${inline(task[2], o)}` : inline(body, o);
-    const item: ListItem = { ordered, indent, html, kids: [] };
+    const task = saidTask(lines[i]!, o.now);
+    const html = task ? tickHtml(task, o) : inline(body, o);
+    const item: ListItem = { ordered, tick: !!task, indent, html, kids: [] };
     while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
     if (stack.length) stack[stack.length - 1].kids.push(item);
     else items.push(item);
@@ -513,7 +528,7 @@ function readList(lines: string[], i: number, o: ParseOpts, skip: Set<number>): 
   const draw = (list: ListItem[]): string => {
     if (!list.length) return '';
     const tag = list[0].ordered ? 'ol' : 'ul';
-    return `<${tag}>${list.map((x) => `<li dir="auto">${x.html}${draw(x.kids)}</li>`).join('')}</${tag}>`;
+    return `<${tag}>${list.map((x) => `<li${x.tick ? ' class="tick"' : ''} dir="auto">${x.html}${draw(x.kids)}</li>`).join('')}</${tag}>`;
   };
   // One list per run of the same kind at the top, so splitting never mixes bullets and numbers.
   const out: string[] = [];
@@ -671,8 +686,12 @@ function parseBody(body: string, facts: DocFacts, title: string, o: ParseOpts): 
   const found = findActions(body, { date: ref }).filter((a) => a.how === 'actions' || a.how === 'task');
   const actionAt = new Map<number, MeetingAction>();
   for (const a of found) if (!actionAt.has(a.line)) actionAt.set(a.line, a);
-  const actionLines = new Set(actionAt.keys());
-  facts.actions = found.map((a) => actionCells(a, ref, facts.now));
+  // A meeting's go in a table of who does what by when. In any other note a to-do stays where it was written, unless
+  // one of them is somebody's to do.
+  const cells = found.map((a) => actionCells(a, ref, facts.now));
+  const inTable = facts.meeting || cells.some((c) => c.who);
+  const actionLines = new Set(inTable ? actionAt.keys() : []);
+  facts.actions = inTable ? cells : [];
 
   // Sections: where each h1/h2 starts and ends (level 1 and 2 alike: a body # is a section, drawn as an h2).
   interface Sec { line: number; level: number; name: string; start: number; end: number }
@@ -748,8 +767,11 @@ function parseBody(body: string, facts: DocFacts, title: string, o: ParseOpts): 
   };
   const actionsTable = (): string => {
     if (!facts.actions.length) return '';
-    const rows = facts.actions.map((a, k) => `<tr><td class="n" dir="auto">${k + 1}</td><td dir="auto">${esc(a.what)}</td><td class="o" dir="auto">${esc(a.who)}</td><td class="d" dir="auto">${esc(a.due)}</td></tr>`).join('');
-    return `<table class="blk actions"><thead><tr><th>#</th><th>Action</th><th>Owner</th><th>Due</th></tr></thead><tbody>${rows}</tbody></table>`;
+    // A column nobody filled in is left out.
+    const who = facts.actions.some((a) => a.who);
+    const due = facts.actions.some((a) => a.due);
+    const rows = facts.actions.map((a, k) => `<tr><td class="n" dir="auto">${k + 1}</td><td dir="auto">${esc(a.what)}</td>${who ? `<td class="o" dir="auto">${esc(a.who)}</td>` : ''}${due ? `<td class="d" dir="auto">${esc(a.due)}</td>` : ''}</tr>`).join('');
+    return `<table class="blk actions"><thead><tr><th>#</th><th>Action</th>${who ? '<th>Owner</th>' : ''}${due ? '<th>Due</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`;
   };
   // The page's own first heading (a body that starts with the title doesn't say it twice).
   let seenTitle = false;
@@ -765,8 +787,19 @@ function parseBody(body: string, facts: DocFacts, title: string, o: ParseOpts): 
       flush();
       const code: string[] = [];
       for (i++; i < lines.length && !lines[i]!.startsWith(fenceM[1] + fenceM[2]); i++) code.push(lines[i]!);
-      push(`<pre class="blk"><code>${esc(code.join('\n'))}</code></pre>`);
+      const pic = o.drawings?.[drawingKey(code.join('\n'))];
+      push(pic ? `<figure class="blk"><img src="${esc(pic.src)}" alt="${esc(pic.alt)}" width="${pic.w}" loading="eager"></figure>` : `<pre class="blk"><code>${esc(code.join('\n'))}</code></pre>`);
       continue;
+    }
+    if (/^\s{0,3}\$\$/.test(l)) {
+      const end = /\$\$\s*$/.test(l.trim().slice(2)) ? i : lines.findIndex((x, n) => n > i && /\$\$\s*$/.test(x));
+      if (end >= 0) {
+        flush();
+        const tex = lines.slice(i, end + 1).join('\n').trim().replace(/^\$\$|\$\$$/g, '');
+        if (tex.trim()) push(`<p class="blk">${maths(tex, true)}</p>`);
+        i = end;
+        continue;
+      }
     }
     const h = HEADING_RE.exec(l);
     if (h) {
@@ -828,10 +861,10 @@ function parseBody(body: string, facts: DocFacts, title: string, o: ParseOpts): 
     }
     if (EMPTY_BOX.test(l) || PLACEHOLDER_ACTION.test(l.trim())) continue;
     // A stray task box the reader couldn't make an action of still reads as a tick box, never raw.
-    const stray = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(l);
+    const stray = saidTask(l, o.now);
     if (stray) {
       flush();
-      push(`<div class="blk"><ul><li dir="auto">${stray[1].toLowerCase() === 'x' ? '☑' : '☐'} ${inline(stray[2], o)}</li></ul></div>`);
+      push(`<div class="blk"><ul><li class="tick" dir="auto">${tickHtml(stray, o)}</li></ul></div>`);
       continue;
     }
     para.push(l.trim());
@@ -859,6 +892,8 @@ export interface BrandDocInput {
   url(rel: string): string;
   /** A link's target as written → the vault path it names. */
   resolve?(target: string): string;
+  /** Its diagrams and charts as pictures. One that isn't here prints as it was written. */
+  drawings?: Drawings;
   /** Each logo's measured colours, most used first: the substitute logo is only used when it stays visible. */
   logoPalette?: Partial<Record<'primary' | 'onDark', string[]>>;
   /** The vault's own level for the note (open, work, personal, family, health): a level past Open marks Confidential. */
@@ -867,6 +902,8 @@ export interface BrandDocInput {
   now?: Date;
   /** 'print': paginated by its own script in the hidden window. 'preview': page one, static, for the brand kit page. */
   mode?: 'print' | 'preview';
+  /** Where the shipped letters are, when the page is drawn on screen. A printed one is given them as it prints. */
+  fonts?: DesignFonts;
   /** The owner's name: a meeting transcript's mic reads as them, as on every other door (18 Nov 2026, t301 round 2). */
   me?: string;
 }
@@ -903,66 +940,87 @@ function gatherFacts(input: BrandDocInput, title: string): DocFacts {
   return { props, meeting, project, label, confidential, foot, bandLine2, sub, slim, figures: figuresFromProps(props), present: [], absent, also, actions: [], day, now };
 }
 
+/** The letters documents are set in when a brand names none, and behind the ones it does name: the two Ironleaf ships
+ *  (resources/design-fonts), so a document looks the same on every PC. */
+export interface DesignFonts {
+  serif?: string;
+  sans?: string;
+}
+export const fontFace = (family: string, url: string | undefined, weight = '100 900') => (url ? `@font-face{font-family:"${family}";src:url("${url.replace(/["\\]/g, '')}") format("woff2");font-weight:${weight};font-style:normal;font-display:block}` : '');
+export const letterFaces = (f?: DesignFonts): string => `${fontFace('Geist', f?.sans)}${fontFace('Source Serif 4', f?.serif, '200 900')}`;
+/** Where a printed document's letters go: the printing side knows where the files are (withLetters), the page doesn't. */
+const LETTERS_HERE = '/*letters*/';
+export const withLetters = (html: string, f: DesignFonts): string => html.replace(`<style>${LETTERS_HERE}`, () => `<style>${letterFaces(f)}`);
+
 const CSS = `
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{background:#fff;color:${INK};font-family:var(--sans);font-size:10pt;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:optimizeLegibility}
+body{background:#fff;color:${INK};font-family:var(--sans);font-size:10pt;line-height:1.5;font-variant-numeric:lining-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:optimizeLegibility}
 #flow{position:absolute;left:-10000px;top:0;width:178mm;visibility:hidden}
 @media print{#flow{display:none}}
 #pages{margin:0}
 .page{width:210mm;height:297mm;background:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column;break-after:page;page-break-after:always}
 .page:last-child{break-after:auto;page-break-after:auto}
+h1,h2,h3,h4,.band b,.mast-name,.slim-name{font-family:var(--head);font-weight:600}
 .mast{background:var(--accent);height:38mm;min-height:38mm;padding:0 16mm;display:flex;align-items:center;justify-content:space-between;color:var(--bandink);flex:none}
 .mast img{height:22mm;width:auto;max-width:88mm;object-fit:contain}
-.mast-name{font-size:17pt;font-weight:700;letter-spacing:-.01em;line-height:1.1;max-width:88mm}
-.mast .k{font-size:9pt;letter-spacing:.14em;text-transform:uppercase;text-align:right;line-height:1.5;flex:none;padding-left:6mm}
-.slim{background:var(--accent);height:18mm;min-height:18mm;padding:0 16mm;display:flex;align-items:center;justify-content:space-between;color:var(--bandink);font-size:8.6pt;letter-spacing:.1em;text-transform:uppercase;flex:none}
+.mast-name{font-size:18pt;letter-spacing:-.01em;line-height:1.1;max-width:88mm}
+.mast .k{font-size:10pt;font-weight:500;text-align:right;line-height:1.5;flex:none;padding-left:6mm}
+.slim{background:var(--accent);height:18mm;min-height:18mm;padding:0 16mm;display:flex;align-items:center;justify-content:space-between;color:var(--bandink);font-size:9pt;flex:none}
 .slim img{height:11mm;width:auto;max-width:60mm;object-fit:contain}
-.slim-name{font-size:10pt;font-weight:700;letter-spacing:.02em;text-transform:none;max-width:60mm}
+.slim-name{font-size:11pt;max-width:60mm}
 .slim .t{text-align:right;padding-left:6mm}
-.pcol{flex:1 1 auto;overflow:hidden;padding:6mm 16mm 0;min-height:0}
+/* With no brand there is no band to colour: the page starts with its title, under a quiet line that says what it is. */
+.plain .mast,.plain .slim{background:#fff;color:${GREY}}
+.plain .mast{height:20mm;min-height:20mm;align-items:flex-end;justify-content:flex-start}
+.plain .slim{height:15mm;min-height:15mm;align-items:flex-end;justify-content:flex-start}
+.plain .mast .k,.plain .slim .t{flex:1;display:flex;justify-content:space-between;gap:6mm;text-align:left;padding:0}
+.plain .pcol{padding-top:4mm}
+.pcol{flex:1 1 auto;overflow:hidden;padding:8mm 16mm 0;min-height:0}
 .pcol>h2:first-child{margin-top:0}
-h1{font-size:23pt;line-height:1.08;margin:0 0 1.5mm;letter-spacing:-.01em;overflow-wrap:break-word}
-.sub{color:${GREY};font-size:10.2pt;margin:0 0 4mm}
+h1{font-size:25pt;line-height:1.08;margin:0 0 2.4mm;letter-spacing:-.012em;overflow-wrap:break-word;text-wrap:balance}
+.sub{color:${GREY};font-size:10.4pt;margin:0 0 5mm}
 .sub div{overflow-wrap:break-word}
-.band{background:${INK};color:#fff;display:grid;grid-template-columns:repeat(var(--n,4),1fr);margin:0 0 4mm}
-.band div{padding:2.8mm 4mm;overflow-wrap:break-word}
-.band b{display:block;font-size:14.5pt;line-height:1.1}
-.band span{font-size:8pt;color:${HAIR};line-height:1.25;display:block;margin-top:1mm}
-.meta{margin:0 0 4mm}
+.band{display:grid;grid-template-columns:repeat(var(--n,4),1fr);gap:0 6mm;margin:1mm 0 6mm}
+.band div{border-top:1pt solid var(--accent);padding:2.4mm 0 0;overflow-wrap:break-word}
+.band b{display:block;font-size:17pt;line-height:1.12;letter-spacing:-.01em;text-wrap:balance}
+.band span{font-size:8.8pt;color:${GREY};line-height:1.35;display:block;margin-top:1mm}
+.meta{margin:0 0 5mm}
 .mrow{display:grid;grid-template-columns:24mm 1fr;gap:.8mm 3mm;font-size:9.4pt;margin:0 0 .8mm}
 .mrow dt{color:${GREY};margin:0}
 .mrow dd{margin:0;overflow-wrap:break-word}
-h2{font-size:12.5pt;margin:4.6mm 0 2mm;padding-bottom:1.2mm;border-bottom:1.6pt solid var(--accent);overflow-wrap:break-word}
-h3{font-size:10.2pt;margin:3.4mm 0 .7mm;overflow-wrap:break-word}
-h4{font-size:10pt;margin:3mm 0 1mm;overflow-wrap:break-word}
-p{margin:0 0 2mm;overflow-wrap:break-word}
-ul,ol{margin:0 0 2mm;padding-left:4.5mm}
+h2{font-size:14pt;line-height:1.2;letter-spacing:-.006em;margin:6.4mm 0 2.4mm;padding-top:3mm;border-top:.9pt solid var(--accent);overflow-wrap:break-word}
+h3{font-size:11.6pt;line-height:1.25;margin:4.2mm 0 1mm;overflow-wrap:break-word}
+h4{font-size:10.2pt;margin:3.4mm 0 .8mm;overflow-wrap:break-word}
+p{margin:0 0 2.2mm;overflow-wrap:break-word;text-wrap:pretty}
+ul,ol{margin:0 0 2.2mm;padding-left:4.5mm}
 li{margin:0 0 1.2mm;overflow-wrap:break-word}
+li::marker{color:${GREY}}
 li ul,li ol{margin:.8mm 0 0}
-table{width:100%;border-collapse:collapse;font-size:9.1pt;margin:0 0 2mm}
+${TICK_CSS}
+table{width:100%;border-collapse:collapse;font-size:9.2pt;line-height:1.4;margin:0 0 4mm;font-variant-numeric:tabular-nums lining-nums}
 table.wt-5,table.wt-6{font-size:8.6pt;table-layout:fixed}
 table.wt-7,table.wt-8{font-size:8pt;table-layout:fixed}
 table.wt-9,table.wt-10,table.wt-11,table.wt-12{font-size:7.6pt;table-layout:fixed}
-th{background:${INK};color:#fff;text-align:left;font-weight:700;padding:1.6mm 2.4mm;overflow-wrap:anywhere}
-td{padding:1.6mm 2.4mm;vertical-align:top;border-bottom:.6pt solid ${HAIR};overflow-wrap:anywhere}
-tbody tr:nth-child(even) td{background:${TINT}}
-table.actions td.n{width:12mm;color:${GREY};white-space:nowrap;font-variant-numeric:tabular-nums}
-table.actions td.o{width:30mm;font-weight:700}
-table.actions td.d{width:36mm}
-.note{background:${TINT};border-left:2.4pt solid var(--accent);padding:2.4mm 3mm;font-size:9pt;margin:0 0 2mm}
+th{color:${GREY};text-align:left;vertical-align:bottom;font-weight:600;font-size:.92em;padding:0 3mm 1.5mm 0;border-bottom:.9pt solid ${INK};overflow-wrap:anywhere}
+td{padding:1.7mm 3mm 1.7mm 0;vertical-align:top;border-bottom:.5pt solid ${HAIR};overflow-wrap:anywhere}
+th:last-child,td:last-child{padding-right:0}
+table.actions td.n{width:10mm;color:${GREY};white-space:nowrap}
+table.actions td.o{width:32mm;font-weight:600}
+table.actions td.d{width:34mm}
+.note{border-left:1.6pt solid var(--accent);padding:.6mm 0 .6mm 4mm;margin:1mm 0 4mm}
 .note p{margin:0 0 1mm}.note p:last-child{margin:0}
-figure{margin:0 0 2mm}
+figure{margin:2.4mm 0 4.6mm}
 figure img,p img{display:block;max-width:100%;height:auto;max-height:170mm}
 p img{display:inline-block;vertical-align:middle}
-pre{background:${TINT};padding:2.4mm 3mm;font-size:8.4pt;line-height:1.35;margin:0 0 2mm;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+pre{background:${TINT};padding:2.6mm 3.4mm;font-size:8.4pt;line-height:1.45;margin:0 0 3mm;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
 pre code,code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 p code{background:${TINT};padding:0 .8mm;font-size:.92em}
 mark{background:#e4e7ea;color:inherit;padding:0 .6mm}
 a{color:inherit;text-decoration:underline;text-underline-offset:.12em}
-hr{border:0;border-top:.6pt solid ${HAIR};margin:3mm 0}
-.foot{flex:none;margin:0 16mm 7mm 16mm;display:flex;justify-content:space-between;gap:4mm;color:${GREY};font-size:7.8pt;border-top:.6pt solid ${HAIR};padding-top:1.6mm}
+hr{border:0;border-top:.6pt solid ${HAIR};margin:4mm 0}
+.foot{flex:none;margin:0 16mm 8mm 16mm;display:flex;justify-content:space-between;gap:4mm;color:${GREY};font-size:8pt;border-top:.5pt solid ${HAIR};padding-top:2mm}
 .foot span{overflow-wrap:break-word;min-width:0}
 .foot span:first-child{flex:1 1 auto}
 .foot span:nth-child(2){flex:1 1 auto;text-align:center}
@@ -1172,8 +1230,8 @@ function readNote(d: BrandDocInput): { title: string; facts: DocFacts; parsed: P
   const rawTitle = (shown === kept && kept ? kept : d.title.trim()) || 'Untitled';
   const title = stripDatePrefix(linkWords(rawTitle)) || 'Untitled';
   const resolve = d.resolve ?? ((t: string) => t);
-  const o: ParseOpts = { resolve, url: d.url };
   const facts = gatherFacts(d, title);
+  const o: ParseOpts = { resolve, url: d.url, now: facts.now, ...(d.drawings ? { drawings: d.drawings } : {}) };
   const body = shareBody(d.text, { resolve, ...(d.me ? { me: d.me } : {}) });
   facts.present = notePeople(body, facts.props);
   const parsed = parseBody(body, facts, title, o);
@@ -1230,8 +1288,12 @@ export function brandDocument(d: BrandDocInput): string {
     return `<img class="${cls}" src="${esc(src)}" alt="${esc(brandName || 'Logo')}">`;
   };
   const bandLeft = (cls: string) => logoImg(cls) || (brandName ? `<span class="${cls === 'mast-logo' ? 'mast-name' : 'slim-name'}">${esc(brandName)}</span>` : '<span></span>');
-  const mast = `<div class="mast">${bandLeft('mast-logo')}<div class="k">${esc(facts.label)}${facts.bandLine2 ? `<br>${esc(facts.bandLine2)}` : ''}</div></div>`;
-  const slim = `<div class="slim">${bandLeft('slim-logo')}<span class="t">${esc(facts.slim)}</span></div>`;
+  // Nothing to put on a band: no band. The line above the title says what the page is only when that adds something.
+  const plain = !accentOf(kit) && !logo && !brandName;
+  const mast = plain
+    ? `<div class="mast"><div class="k"><span>${facts.label === 'Note' ? '' : esc(facts.label)}</span><span>${esc(facts.bandLine2)}</span></div></div>`
+    : `<div class="mast">${bandLeft('mast-logo')}<div class="k">${esc(facts.label)}${facts.bandLine2 ? `<br>${esc(facts.bandLine2)}` : ''}</div></div>`;
+  const slim = plain ? '<div class="slim"><span class="t"></span></div>' : `<div class="slim">${bandLeft('slim-logo')}<span class="t">${esc(facts.slim)}</span></div>`;
 
   const front: string[] = [`<h1 class="blk" dir="auto">${esc(title)}</h1>`];
   if (facts.sub.length) front.push(`<div class="sub blk">${facts.sub.map((s) => `<div dir="auto">${esc(s)}</div>`).join('')}</div>`);
@@ -1246,16 +1308,20 @@ export function brandDocument(d: BrandDocInput): string {
   // name reads through the shared cleaner (6 Nov 2026, "[[David Kim]]" printed raw in the Also row).
   if (rows.length) front.push(`<div class="blk meta">${rows.map(([k, v]) => `<div class="mrow"><dt>${esc(k)}</dt><dd dir="auto">${v.map((n) => `<bdi>${esc(linkWords(n))}</bdi>`).join(', ')}</dd></div>`).join('')}</div>`);
 
-  const fonts = (kit?.fonts ?? []).map((f) => f.name).filter(fontOk);
-  const sans = [...fonts.map((f) => `"${f}"`), 'Helvetica', 'Arial', '"Liberation Sans"', 'sans-serif'].join(',');
-  const vars = `--accent:${accent};--bandink:${ink};--sans:${sans}`;
+  // The brand's own fonts, each for what it is for; the shipped two behind them, for a PC that has not got them.
+  const fonts = (kit?.fonts ?? []).filter((f) => fontOk(f.name));
+  const headFont = fonts.find((f) => /head|display|title/i.test(f.use ?? '')) ?? fonts[0];
+  const textFont = fonts.find((f) => /body|text|copy|para/i.test(f.use ?? '')) ?? fonts[1] ?? fonts[0];
+  const own = (f?: { name: string }) => (f ? `"${f.name}",` : '');
+  const vars = `--accent:${accent};--bandink:${ink};--sans:${own(textFont)}"Geist",Helvetica,Arial,"Liberation Sans",sans-serif;--head:${own(headFont)}"Source Serif 4",Georgia,"Liberation Serif",serif`;
+  const letters = d.fonts ? letterFaces(d.fonts) : LETTERS_HERE;
   const mode = d.mode ?? 'print';
   if (mode === 'preview') {
     const foot = `<div class="foot"><span>${esc(title)}</span><span>${esc(facts.foot)}</span><span>Page 1 of 1</span></div>`;
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>:root{${vars}}${CSS}</style></head><body><div id="pages"><div class="page">${mast}<div class="pcol">${front.join('')}${parsed.blocks.join('')}</div>${foot}</div></div></body></html>`;
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${letters}:root{${vars}}${CSS}</style></head><body${plain ? ' class="plain"' : ''}><div id="pages"><div class="page">${mast}<div class="pcol">${front.join('')}${parsed.blocks.join('')}</div>${foot}</div></div></body></html>`;
   }
   const meta = { mast, slim, footL: esc(title), footM: esc(facts.foot) };
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>:root{${vars}}${CSS}</style></head><body><div id="pages"></div><div id="flow">${front.join('')}${parsed.blocks.join('')}</div><script type="application/json" id="nv-meta">${JSON.stringify(meta).replace(/</g, '\\u003c')}</script><script>${LAYOUT_JS}</script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${letters}:root{${vars}}${CSS}</style></head><body${plain ? ' class="plain"' : ''}><div id="pages"></div><div id="flow">${front.join('')}${parsed.blocks.join('')}</div><script type="application/json" id="nv-meta">${JSON.stringify(meta).replace(/</g, '\\u003c')}</script><script>${LAYOUT_JS}</script></body></html>`;
 }
 
 /** What the brand kit is missing that would make its documents better, in one plain line (null when complete). */
@@ -1272,7 +1338,7 @@ export function brandKitHint(kit: BrandKit | null | undefined): string | null {
 }
 
 /** Page one of a small invented meeting, for the brand kit page's live preview. */
-export function brandPreviewHtml(kit: BrandKit | null | undefined, url: (rel: string) => string): string {
+export function brandPreviewHtml(kit: BrandKit | null | undefined, url: (rel: string) => string, fonts?: DesignFonts): string {
   const sample = `---
 date: 3 Mar 2026
 project: Riverside cafe
@@ -1291,7 +1357,7 @@ The fortnightly now runs from the shared tracker to cut status chasing. Thursday
 - [ ] Confirm the tasting with the kitchen team — Ana · by 4 Mar 2026
 - [ ] Run one menu tasting at the Quay — Sam · by 5 Mar 2026
 `;
-  return brandDocument({ title: 'Riverside Cafe Opening', text: sample, path: 'Meetings/Riverside Cafe Opening.md', kit, url, mode: 'preview' });
+  return brandDocument({ title: 'Riverside Cafe Opening', text: sample, path: 'Meetings/Riverside Cafe Opening.md', kit, url, ...(fonts ? { fonts } : {}), mode: 'preview' });
 }
 
 
