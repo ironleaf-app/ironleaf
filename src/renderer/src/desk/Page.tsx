@@ -27,6 +27,8 @@ const Map = late(() => import('./sheets/Map'), (m) => m.MapSheet);
 const Ask = late(() => import('./sheets/Ask'), (m) => m.AskSheet);
 const Find = late(() => import('./sheets/Find'), (m) => m.FindSheet);
 const Index = late(() => import('./sheets/Index'), (m) => m.IndexSheet);
+const Look = late(() => import('./sheets/Look'), (m) => m.LookSheet);
+const Design = late(() => import('./sheets/Design'), (m) => m.DesignSheet);
 const Settings = late(() => import('./sheets/Settings'), (m) => m.SettingsSheet);
 const Canvas = late(() => import('./sheets/Canvas'), (m) => m.CanvasSheet);
 const Drawing = late(() => import('./sheets/Drawing'), (m) => m.DrawingSheet);
@@ -75,6 +77,8 @@ const SHEETS: Record<ViewType, Sheet> = {
   find: Find,
   index: Index,
   abilities: Index,
+  look: Look,
+  design: Design,
   settings: Settings,
   canvas: Canvas,
   drawing: Drawing,

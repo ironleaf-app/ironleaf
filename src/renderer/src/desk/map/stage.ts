@@ -1,6 +1,7 @@
 // The map under your hands: moving over it, coming closer, pointing, choosing, and the keys that do the same. It draws
 // when something changes and is otherwise still.
 
+import { onWorn } from '../../lib/wear';
 import { drawMap, markSize, type Ink, type Marks, type Scene, type Shown, type View } from './draw';
 
 export interface StageCalls {
@@ -39,9 +40,7 @@ export class Stage {
     this.dip();
     const size = new ResizeObserver(() => this.fitTo());
     size.observe(canvas.parentElement!);
-    const theme = new MutationObserver(() => (this.dip(), this.draw()));
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    this.undo.push(() => size.disconnect(), () => theme.disconnect(), () => cancelAnimationFrame(this.frame));
+    this.undo.push(() => size.disconnect(), onWorn(() => (this.dip(), this.draw())), () => cancelAnimationFrame(this.frame));
     this.listen();
   }
 

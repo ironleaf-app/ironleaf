@@ -186,7 +186,7 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 .d-menu > button > span:first-of-type { flex: 1 1 auto; }
 .d-menu > button > svg { color: var(--ink-3); flex: none; }
 .d-menu > button > i { flex: none; width: 15px; height: 15px; }
-.d-menu-dot { border-radius: 2px; background: var(--cover); }
+.d-menu-dot { border-radius: var(--r-s); background: var(--cover); }
 .d-menu > button > small { font: 400 var(--f-0)/1.4 var(--fact); color: var(--ink-3); text-align: end; }
 .d-menu > button[data-on] { background: var(--wash); }
 .d-menu > button[data-danger] { color: var(--red); }

@@ -1,6 +1,9 @@
 /* Ironleaf's own look: iron-gall ink on paper, lying on a desk. Three voices, one accent, and what a proofreader
    keeps: red ink for late, amber for soon, pencil for words that are not yours yet.
 
+   This is the house look, drawn by hand. Any other is worked out by src/shared/looks.ts and worn over it (lib/wear.ts),
+   by the same names: a colour, a corner or a space written anywhere but here stays behind when the look changes.
+
    `base` is the ground; everything else here is unlayered, so it has the last word. */
 @layer base;
 
@@ -53,7 +56,21 @@
   --draw-red: #9c2f24;
   --draw-violet: oklch(from var(--draw-red) l c 305);
 
-  --grain: url('./paper.webp');
+  /* What lies on the desk itself (the contents, the band along the top) has ink of its own: a dark desk takes light ink. */
+  --desk-ink: #1b1d23;
+  --desk-ink-2: #45464b;
+  --desk-ink-3: #66645e;
+  --desk-ink-4: #8b877c;
+  --desk-rule: #cdc5b2;
+  --desk-rule-2: #e0dacb;
+  --desk-hover: #e9e4d4;
+  --desk-wash: #dde5d6;
+  --desk-leaf: #235b45;
+  --desk-red: #9c2f24;
+
+  --linen: url('./paper.webp');
+  --linen-dark: url('./paper-dark.webp');
+  --grain: var(--linen);
   --lift-0: 0 0 0 1px rgb(72 60 34 / .08), 0 1px 2px rgb(72 60 34 / .1);
   --lift: 0 0 0 1px rgb(72 60 34 / .09), 0 1px 1px rgb(72 60 34 / .1), 0 12px 28px -16px rgb(72 60 34 / .4);
   --lift-2: 0 0 0 1px rgb(72 60 34 / .11), 0 2px 4px rgb(72 60 34 / .1), 0 30px 60px -26px rgb(72 60 34 / .52);
@@ -133,7 +150,17 @@
   --draw-blue: #8fb8dd;
   --draw-orange: #e3a062;
   --draw-red: #f0917f;
-  --grain: url('./paper-dark.webp');
+  --desk-ink: #ebe6da;
+  --desk-ink-2: #bfbbaf;
+  --desk-ink-3: #9b988f;
+  --desk-ink-4: #7b7a75;
+  --desk-rule: #3a4249;
+  --desk-rule-2: #2b3137;
+  --desk-hover: #2e353b;
+  --desk-wash: #274034;
+  --desk-leaf: #82c4a0;
+  --desk-red: #f0917f;
+  --grain: var(--linen-dark);
   --lift-0: 0 0 0 1px rgb(255 255 255 / .05), 0 1px 2px rgb(0 0 0 / .4);
   --lift: 0 0 0 1px rgb(255 255 255 / .06), 0 1px 1px rgb(0 0 0 / .4), 0 14px 30px -16px rgb(0 0 0 / .8);
   --lift-2: 0 0 0 1px rgb(255 255 255 / .09), 0 2px 4px rgb(0 0 0 / .4), 0 34px 64px -26px rgb(0 0 0 / .95);

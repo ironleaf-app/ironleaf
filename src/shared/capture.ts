@@ -7,6 +7,7 @@
 //                   and where its pictures and files go (the project's folder › Captures, beside the note, or the assets)
 //   acceleratorOf   the keys chosen in Settings, as Electron's global shortcut writes them ("Control+Alt+N")
 
+import type { LookPrefs } from './looks';
 import { cleanFileName } from './paths';
 import { repeatFromWords } from './task-plan';
 
@@ -578,6 +579,7 @@ export interface CaptureContext {
   /** The keys that open it, as people read them ('' when the key isn't held). */
   key: string;
   theme: 'light' | 'dark' | 'system';
+  look: LookPrefs;
   /** "Saturday 17 October", for "Today’s note". */
   dailyName: string;
   now: number;

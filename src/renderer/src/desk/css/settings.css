@@ -66,6 +66,10 @@
 /* Words asked for together, and the little lists inside a setting. */
 .set-ask, .set-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--s-3) var(--s-4); align-items: start; }
 .set-ask > :is(.set-ask-acts, .set-wrong) { grid-column: 1 / -1; }
+.set-connect { display: grid; gap: var(--s-4); padding-block: var(--s-4) var(--s-2); }
+.set-connect > p { display: grid; font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); }
+.set-connect > p > b { font: 600 var(--f-4)/1.4 var(--head); color: var(--ink); }
+.set-connect > .set-ask { grid-template-columns: minmax(0, 460px); }
 .set-ask-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
 .set-three + .set-ask-acts { margin-top: var(--s-4); }
 .set-three .set-box, .set-ask .set-box { width: 100%; }

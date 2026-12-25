@@ -21,7 +21,7 @@
 // fence: a Content-Security-Policy that runs only its own script, and a layout that may hold no picture, link, script,
 // font or url() of the AI's own.
 
-import { contrastOf, esc, inkFor, accentOf, type BrandContent } from './brand-document';
+import { accentOf, contrastOf, esc, inkFor, letterFaces, TICK_CSS, typedMaths, type BrandContent, type DesignFonts } from './brand-document';
 import type { LeftOut } from './ai-jobs';
 import { cleanHex, fromHex, toHex, type BrandKit } from './assets';
 import referenceData from './design-references.json';
@@ -443,7 +443,7 @@ Reply with the document only: one <style> element, then the <section> elements. 
 }
 
 /** An image's address never reaches the AI: a picture in a block reads as "(picture)". */
-const forTheAi = (html: string) => html.replace(/\s(src|href|srcset)="[^"]*"/gi, (_m, a: string) => ` ${a}="(${a === 'href' ? 'link' : 'picture'})"`);
+const forTheAi = (html: string) => typedMaths(html).replace(/\s(src|href|srcset)="[^"]*"/gi, (_m, a: string) => ` ${a}="(${a === 'href' ? 'link' : 'picture'})"`);
 
 /** The cap on the note's blocks sent to the AI (characters of HTML). */
 export const MAX_BLOCK_CHARS = 60_000;
@@ -652,7 +652,7 @@ export function readDesign(text: string): string | null {
 // ── The page the print window opens ──────────────────────────────────────────────────────────────────────────────────
 
 /** The design typefaces by file address: Geist (sans) and Source Serif 4 (serif), both variable. */
-export interface DesignFonts { sans?: string; serif?: string }
+export type { DesignFonts };
 
 export interface DesignPageInput {
   kind: DesignKindInfo;
@@ -678,8 +678,6 @@ export interface DesignPageInput {
   /** A fresh random word for the page's one script. */
   nonce: string;
 }
-
-const fontFace = (family: string, url: string | undefined, weight = '100 900') => (url ? `@font-face{font-family:"${family}";src:url("${url.replace(/["\\]/g, '')}") format("woff2");font-weight:${weight};font-style:normal;font-display:block}` : '');
 
 /** A slide is read from across a room, and taken in at a glance: its parts set at slide size, not paper size (a bar
  *  chart's 8pt labels, a 9pt table and a 10pt caption read as tiny on a 16:9 slide, the most common mark lost on decks).
@@ -710,7 +708,7 @@ section.page>.nv-foot{position:absolute;left:16mm;right:16mm;bottom:6mm;margin:0
 
 function baseCss(d: DesignPageInput): string {
   const { w, h } = d.kind.page;
-  return `${fontFace('Geist', d.fonts?.sans)}${fontFace('Source Serif 4', d.fonts?.serif, '200 900')}
+  return `${letterFaces(d.fonts)}
 ${rootCss(d.theme)}
 @page{size:${w}mm ${h}mm;margin:0}
 @page flow{size:${w}mm ${h}mm;margin:16mm 0 18mm;@bottom-left{content:"${esc(d.title).replace(/["\\]/g, '')}";font:7.5pt ${d.theme.body};color:#5b616b;padding-left:16mm}@bottom-right{content:counter(page) " of " counter(pages);font:7.5pt ${d.theme.body};color:#5b616b;padding-right:16mm}}
@@ -758,6 +756,7 @@ p{margin:0 0 var(--sp-2);overflow-wrap:break-word;orphans:2;widows:2;text-wrap:p
 ul,ol{margin:0 0 var(--sp-2);padding-left:4.5mm}
 li{margin:0 0 1.2mm;overflow-wrap:break-word;text-wrap:pretty}
 li::marker{color:var(--muted)}
+${TICK_CSS}
 table{width:100%;border-collapse:collapse;font-size:var(--fs-1);line-height:1.35;margin:0 0 var(--sp-3);font-variant-numeric:tabular-nums lining-nums}
 th{font-family:var(--font-label);font-size:var(--fs-0);font-weight:600;color:var(--muted);text-align:left;vertical-align:bottom;padding:0 3mm 1.6mm 0;border-bottom:.75pt solid var(--ink);overflow-wrap:break-word;hyphens:manual}
 td{padding:1.7mm 3mm 1.7mm 0;vertical-align:top;border-bottom:.4pt solid var(--line);overflow-wrap:break-word;hyphens:manual}
@@ -769,6 +768,7 @@ blockquote{margin:0 0 var(--sp-3);padding:0 0 0 var(--sp-4);border-left:.75pt so
 .note{background:var(--soft);border-radius:var(--r-1);padding:3mm 4mm;font-size:var(--fs-1);margin:0 0 var(--sp-2)}
 .note p:last-child{margin:0}
 figure{margin:0 0 var(--sp-3)}
+.nv-b figure{margin:var(--sp-2) 0 var(--sp-4)}
 .nv-b img{display:block;max-width:100%;height:auto;max-height:160mm;object-fit:contain}
 pre{background:var(--soft);padding:2.4mm 3mm;font-size:8pt;line-height:1.35;margin:0 0 var(--sp-2);white-space:pre-wrap;overflow-wrap:anywhere}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -1420,4 +1420,51 @@ export function designPage(d: DesignPageInput): string {
   const nonce = d.nonce.replace(/[^\w-]/g, '');
   const csp = `default-src 'none'; img-src file: data:; font-src file: data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><title>${esc(d.title)}</title><style>${baseCss(d)}</style></head><body><div id="doc"></div><script type="application/json" id="nv-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script nonce="${nonce}">${DESIGN_JS}</script></body></html>`;
+}
+
+/** Room for one or two pages lying together, in the page's own pixels. */
+export const PREVIEW = { w: 1300, h: 1180 };
+const PX = 96 / 25.4;
+
+/**
+ * A template's first pages with words in place, to choose it by: shown in a frame that runs nothing, so what the page's
+ * own script would do is done here (the logo or the name for it, each headline at the first of its sizes that fits).
+ * `label` is said by the frame. Only Ironleaf's own templates come this way, never a layout an AI wrote.
+ */
+export function designPreview(d: Pick<DesignPageInput, 'kind' | 'theme' | 'layout' | 'blocks' | 'logos' | 'brandName' | 'title' | 'foot' | 'fonts'>): string {
+  const { w, h } = d.kind.page;
+  const wide = w > h;
+  const named = (role: string, style: string) => {
+    const src = role === 'onDark' ? (d.logos.onDark ?? d.logos.primary) : d.logos.primary;
+    return src ? `<img class="nv-logo" src="${esc(src)}" alt="" style="${esc(style)}">` : d.brandName ? `<span class="nv-logo-name">${esc(d.brandName)}</span>` : '';
+  };
+  const set = (tag: string, words: string): string => {
+    const sizes = (/data-sizes="([\d.,]+)"/.exec(tag)?.[1] ?? '').split(',').map(Number).filter((n) => n > 0);
+    const lines = Number(/data-fit="(\d+)"/.exec(tag)?.[1]) || 3;
+    // Half its height is about how wide a letter of display type is.
+    const across = (w - 36) * (72 / 25.4);
+    const size = sizes.find((n) => Math.ceil((words.replace(/<[^>]*>/g, '').length * n * 0.54) / across) <= lines) ?? sizes.at(-1);
+    return size ? `${tag.slice(0, -1)} style="font-size:${size}pt">${words}` : tag + words;
+  };
+  // The running text has no pages until it is printed: here it is one, cut off where the page ends.
+  const run = (tag: string) => { const [head, side] = ['head', 'side'].map((k) => new RegExp(`data-${k}="([^"]*)"`).exec(tag)?.[1] ?? ''); return `<section class="flow t-flow" style="height:${h}mm;overflow:hidden"><header class="t-run"><span>${head}</span><span>${side}</span></header>`; };
+  const all = [...d.layout.matchAll(/<section class="(?:page|flow)[\s\S]*?<\/section>/g)].map((m) => m[0].replace(/^<section class="flow[^>]*>/, run));
+  // The two that show the most of it: a deck's title and a slide with a figure, a proposal's ask over its cover.
+  const most = wide ? [all[0], all.find((p, i) => i > 0 && /t-(?:hero|fig|bars|time)/.test(p)) ?? all[1]] : d.kind.id === 'proposal' && all[1] ? [all[1], all[0]] : all.slice(0, 2);
+  const pages = most
+    .filter(Boolean)
+    .map((page) =>
+      page
+        .replace(/<nv-block ref="b(\d+)"[^>]*><\/nv-block>/g, (_, n: string) => `<div class="nv-b">${d.blocks[Number(n) - 1] ?? ''}</div>`)
+        .replace(/<nv-logo(?: role="(\w+)")?(?: style="([^"]*)")?><\/nv-logo>/g, (_, role = 'primary', style = '') => named(role, style))
+        .replace(/<nv-page-number><\/nv-page-number>/g, () => `${all.indexOf(page) + 1} of ${all.length}`)
+        .replace(/(<h\d[^>]*data-sizes="[^"]*"[^>]*>)([\s\S]*?)(?=<\/h\d>)/g, (_, tag: string, words: string) => set(tag, words)),
+    );
+  // Slides lie one above the other, sheets one behind the other. A single page has the middle to itself.
+  const zoom = wide ? 0.93 : 0.94;
+  const [pw, ph] = [w * PX * zoom, h * PX * zoom];
+  const spots = pages.length < 2 ? [[(PREVIEW.w - pw) / 2, (PREVIEW.h - ph) / 2]] : wide ? [[36, 30], [PREVIEW.w - pw - 36, PREVIEW.h - ph - 40]] : [[60, 74], [PREVIEW.w - pw - 60, 34]];
+  const css = `html,body{background:transparent!important;overflow:hidden}#doc{position:relative;width:${PREVIEW.w}px;height:${PREVIEW.h}px}#doc>div{position:absolute;zoom:${zoom}}#doc>div>section{margin:0;box-shadow:0 0 0 1.5px rgb(0 0 0/.09),0 24px 60px -22px rgb(0 0 0/.42)}`;
+  const at = ([x, y]: number[], i: number) => `left:${(x / zoom).toFixed(1)}px;top:${(y / zoom).toFixed(1)}px;z-index:${wide ? i : 2 - i}`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(d.title)}</title><style>${baseCss({ ...d, keepAll: false, nonce: '' })}${css}</style></head><body><div id="doc">${pages.map((p, i) => `<div style="${at(spots[i], i)}">${p}</div>`).join('')}</div></body></html>`;
 }

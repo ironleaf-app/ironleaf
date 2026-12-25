@@ -6,6 +6,7 @@
 // here; secrets and private notes are out of every copy (src/shared/share.ts). After a PDF from a meeting or project
 // note, "Keep with this note" files it in the note's Files and links it in the note.
 
+import { drawings } from '../lib/drawings';
 import type { AssetListing, NamedBrandKit } from '../../../shared/assets';
 import { brandContent, brandDocument } from '../../../shared/brand-document';
 import type { DesignKind, DesignStartIn } from '../../../shared/design-doc';
@@ -91,7 +92,7 @@ export async function noteKit(path: string, text?: string): Promise<NoteKit> {
 export async function brandHtmlAndKit(path: string, title: string, text: string): Promise<{ html: string; kit: NamedBrandKit | null; multi: boolean }> {
   const { kit, palette, multi, level } = await noteKit(path, text);
   const opts = await shareOpts(path);
-  return { html: brandDocument({ title, text, path, kit, level, url: (rel) => fileUrl(rel), resolve: opts.resolve, ...(opts.me ? { me: opts.me } : {}), logoPalette: palette }), kit, multi };
+  return { html: brandDocument({ title, text, path, kit, level, drawings: await drawings(text), url: (rel) => fileUrl(rel), resolve: opts.resolve, ...(opts.me ? { me: opts.me } : {}), logoPalette: palette }), kit, multi };
 }
 
 /**
@@ -103,7 +104,7 @@ export async function designInputFor(path: string, kind: DesignKind, brief: stri
   if (!src) return null;
   const { kit, level } = await noteKit(path, src.text);
   const opts = await shareOpts(path);
-  const content = brandContent({ title: src.title, text: src.text, path, kit, level, url: (rel) => fileUrl(rel), resolve: opts.resolve, ...(opts.me ? { me: opts.me } : {}) });
+  const content = brandContent({ title: src.title, text: src.text, path, kit, level, drawings: await drawings(src.text), url: (rel) => fileUrl(rel), resolve: opts.resolve, ...(opts.me ? { me: opts.me } : {}) });
   const logo = (rel?: string) => (rel ? fileUrl(rel) || undefined : undefined);
   return { path, kind, brief, title: src.title, content, kit, logos: { primary: logo(kit?.logos?.primary), onDark: logo(kit?.logos?.onDark) }, brandName: kit?.name?.trim() ?? '' };
 }

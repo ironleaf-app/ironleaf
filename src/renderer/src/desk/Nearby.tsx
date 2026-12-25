@@ -3,16 +3,22 @@
 // changed lately, to pick up where you were.
 
 import { useEffect, useMemo, useState } from 'react';
+import { isPrivatePath } from '../../../shared/private';
+import { isProjectProps } from '../../../shared/project-file';
+import { dayStarters, suggestQuestions } from '../../../shared/search-ask-87';
 import { keyWords } from '../../../shared/note-page';
 import { isNotebookChatPath } from '../../../shared/notebook-chats';
 import { likeWords } from '../../../shared/linked-list';
 import { changedWords } from '../../../shared/notes-list';
 import { saysParent } from '../../../shared/page-tree';
+import { formatHotkey } from '../lib/hotkeys';
 import { renderMarkdown } from '../lib/markdownRender';
 import * as A from '../state/actions';
 import { moduleOfTab } from '../state/module-tabs';
-import { useApp } from '../state/store';
+import { openAsk } from '../state/fit';
+import { useApp, usePrefs } from '../state/store';
 import type { TabState } from '../state/workspace';
+import { begin, useDayFacts } from './asks';
 import { useGlance } from './glance';
 import { GAP, NEARBY } from './lay';
 import { withoutProps } from './sheets/note/changes';
@@ -125,6 +131,25 @@ function Look({ tab }: { tab: TabState }) {
   );
 }
 
+/** What could be asked about what is in front, one press each: a slip on top of what lies near it. */
+function Asks({ note }: { note?: string }) {
+  const on = usePrefs().chatSuggestions;
+  const ready = useApp((s) => s.settings?.ai.ready === true);
+  const meta = useApp((s) => (note ? s.byPath.get(note) : undefined));
+  const hasProjects = useApp((s) => s.notes.some((n) => isProjectProps(n.props)));
+  const shown = on && ready && (note ? !!meta && !isPrivatePath(note) : true);
+  const day = useDayFacts(shown && !note);
+  if (!shown || (!note && !day)) return null;
+  const kind = meta?.props?.type;
+  const of = note ? suggestQuestions({ title: meta!.title, type: typeof kind === 'string' ? kind : undefined, hasProjects }) : dayStarters(day, hasProjects);
+  return (
+    <section className="d-asks" aria-label={note ? 'Ask AI about this' : 'Ask AI'}>
+      <button type="button" className="d-asks-top" title={`Ask in your own words (${formatHotkey('Mod+J')})`} onClick={() => openAsk()}>{note ? 'Ask AI about this' : 'Ask AI'}</button>
+      {of.slice(0, 3).map((q) => <button key={q} type="button" onClick={() => begin(q, note)}>{q.replace(/^Summarise “.*”$/, 'Summarise it')}</button>)}
+    </section>
+  );
+}
+
 const most = (width: number): number => 9 * Math.max(1, Math.min(3, Math.floor(width / NEARBY)));
 
 /** What changed in a pack lately: the notes its page is made from. */
@@ -143,6 +168,7 @@ function Lately({ width }: { width: number }) {
   const cards = useMemo<Card[]>(() => rows.filter((r) => !r.quiet).slice(0, most(width)).map((r) => ({ path: r.path, title: saidName(r), say: sayDate(r.snippet) ? '' : r.snippet, why: changedWords(r.mtime) })), [rows, width]);
   return (
     <>
+      <div className="d-cards"><Asks /></div>
       <h2 className="d-near-name">Lately</h2>
       <div className="d-cards"><Cards cards={cards} /></div>
     </>
@@ -156,7 +182,7 @@ export function Nearby({ tab, x, width }: { tab: TabState; x: number; width: num
   const past = kind === 'list' && !!at && width >= LOOK + GAP + NEARBY;
   return (
     <aside className="d-near d-scroll" aria-label="Nearby" data-past={past || undefined} style={{ '--x': `${x}px`, '--w': `${width}px` } as React.CSSProperties}>
-      {kind === 'note' ? <div className="d-cards"><Neighbours path={tab.path!} /></div> : kind === 'list' ? <Look tab={tab} /> : kind === 'pack' ? (at ? <div className="d-cards"><Neighbours key={at.path} path={at.path} /></div> : <LatelyIn id={moduleOfTab(tab) ?? ''} width={width} />) : <Lately width={width} />}
+      {kind === 'note' ? <div className="d-cards"><Asks note={tab.path!} /><Neighbours path={tab.path!} /></div> : kind === 'list' ? <Look tab={tab} /> : kind === 'pack' ? (at ? <div className="d-cards"><Neighbours key={at.path} path={at.path} /></div> : <LatelyIn id={moduleOfTab(tab) ?? ''} width={width} />) : <Lately width={width} />}
       {past && <div className="d-cards"><Neighbours key={at.path} path={at.path} /></div>}
     </aside>
   );

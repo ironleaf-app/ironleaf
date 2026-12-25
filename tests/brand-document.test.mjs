@@ -219,13 +219,15 @@ test('the logo: on-dark on dark, primary on light, a measured substitute, else t
   assert.equal(B.logoFor({ kit: secret, band: '#14171a', url: u }), null, 'a private logo never prints');
 });
 
-test('no kit at all: a clean near-black band with no invented brand', () => {
+test('no kit at all: a plain page that starts with its title, with no band and no invented brand', () => {
   const html = doc('A note', '## Words\n\nHello.\n', null, { path: 'Notes/A note.md' });
   const meta = html.slice(html.indexOf('"mast"'));
-  assert.ok(html.includes('--accent:#101820'), 'the band is near-black');
+  assert.ok(html.includes('<body class="plain">'), 'the plain page');
+  assert.ok(html.includes('--accent:#101820'), 'its rules are near-black');
+  assert.ok(!doc('A note', 'x', GREEN_KIT).includes('<body class="plain">'), 'a brand has its band');
   assert.ok(!meta.includes('mast-logo') && !meta.includes('slim-logo'), 'no logo');
   assert.ok(!meta.includes('mast-name') && !meta.includes('slim-name'), 'no name in type');
-  assert.ok(meta.includes('Note'), 'only the document label');
+  assert.ok(!meta.includes('Note'), 'and no label saying it is a note');
   assert.ok(!html.includes('Ironleaf'), 'never our name on a customer document');
 });
 
@@ -236,7 +238,7 @@ test('the small label names what the note is: minutes, a brief, its type, else a
   assert.ok(labelOf(doc('M', '## S\n\nx\n', kit)).includes('Meeting minutes'), 'a meeting reads Meeting minutes');
   assert.ok(labelOf(doc('P', '---\ntype: project\n---\n\n## S\n\nx\n', kit, { path: 'Projects/P.md' })).includes('Project brief'), 'a project reads Project brief');
   assert.ok(labelOf(doc('R', '---\ntype: Report\n---\n\n## S\n\nx\n', kit, { path: 'Notes/R.md' })).includes('Report'), 'its own type reads as written');
-  assert.ok(labelOf(doc('N', '## S\n\nx\n', kit, { path: 'Notes/N.md' })).includes('Note'), 'a plain note reads Note');
+  assert.ok(labelOf(doc('N', '## S\n\nx\n', GREEN_KIT, { path: 'Notes/N.md' })).includes('Note'), 'a plain note reads Note on a band');
 });
 
 test('key figures read from a section when the properties have none, and the section is spent', () => {
@@ -263,18 +265,38 @@ test('stray tasks with no Actions section read under one at the end, so none is 
   assert.ok(html.indexOf('Notes</h2>') < html.indexOf('Actions</h2>'), 'after the sections, never among them');
 });
 
-test('tables keep a dark header and zebra rows; wide ones fit the page', () => {
+test('tables keep their header and a line under every row; wide ones fit the page', () => {
   const html = doc('R', '## Stock\n\n| A | B | C | D | E | F |\n| --- | --- | --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 | 5 | 6 |\n', { name: '', logos: {}, colours: [], fonts: [] }, { path: 'Notes/R.md' });
   assert.ok(html.includes('<table class="blk wt-6">'), 'a wide table is marked to fit');
-  assert.ok(html.includes('<thead><tr><th dir="auto">A</th>'), 'the dark header');
-  assert.ok(html.includes('tbody tr:nth-child(even) td'), 'zebra rows in the styles');
+  assert.ok(html.includes('<thead><tr><th dir="auto">A</th>'), 'the header');
+  assert.match(html, /\ntd\{[^}]*border-bottom:/, 'a line under every row');
   assert.ok(html.includes('table-layout:fixed'), 'wide tables hold the page width');
 });
 
-test('kit fonts read when installed, with a good sans behind; odd names never break the page', () => {
+test('kit fonts are used for what they are for, with the shipped letters behind; odd names never break the page', () => {
   const html = doc('N', '## S\n\nx\n', { name: '', logos: {}, colours: [], fonts: [{ name: 'Fraunces' }, { name: 'Inter' }, { name: 'Bad";x' }] }, { path: 'Notes/N.md' });
-  assert.ok(html.includes('--sans:"Fraunces","Inter",Helvetica,Arial'), 'the kit fonts first, the sans behind');
+  assert.ok(html.includes('--sans:"Inter","Geist",Helvetica') && html.includes('--head:"Fraunces","Source Serif 4"'), 'the first for headings, the second for words');
+  const said = doc('N', 'x', { name: '', logos: {}, colours: [], fonts: [{ name: 'Inter', use: 'Body text' }, { name: 'Fraunces', use: 'Headings' }] });
+  assert.ok(said.includes('--sans:"Inter",') && said.includes('--head:"Fraunces",'), 'or as the kit says');
+  assert.ok(doc('N', 'x', null).includes('--sans:"Geist",') && doc('N', 'x', null).includes('--head:"Source Serif 4",'), 'and the shipped two when a kit names none');
   assert.ok(!html.includes('Bad'), 'the odd name stays out');
+});
+
+test('the shipped letters are put in as it prints, or as it is drawn on screen', () => {
+  const fonts = { sans: 'file:///app/geist.woff2', serif: 'file:///app/serif.woff2' };
+  const html = doc('N', 'A line that says `<style>/*letters*/` itself.', null);
+  assert.ok(!html.includes('@font-face'), 'the page does not know where they are');
+  const printed = B.withLetters(html, fonts);
+  assert.equal(printed.match(/@font-face/g).length, 2, 'the printer does');
+  assert.ok(printed.includes('&lt;style&gt;/*letters*/</code> itself'), 'and touches nothing the note says');
+  assert.ok(!B.withLetters(html, {}).includes('@font-face'), 'a missing file is left out');
+  assert.equal(B.brandPreviewHtml(GREEN_KIT, url, fonts).match(/@font-face/g).length, 2, 'the preview is given them');
+});
+
+test('a to-do prints as its box, with no dot beside it', () => {
+  const html = doc('N', '- [ ] Order the bags\n- [x] Ring the roaster\n- A plain point\n', null, { path: 'Notes/N.md' });
+  assert.ok(!/<li dir="auto">[☐☑]/.test(html), 'never a dot and a box');
+  assert.ok(html.includes('<li dir="auto">A plain point</li>'), 'a point keeps its dot');
 });
 
 test('odd titles escape and right-to-left names read', () => {
@@ -542,7 +564,7 @@ attendees:
 test('m4: the actions number column never wraps, for 9, 13 and 120 rows', () => {
   const style = doc('Weekly sync', '## Actions\n\n- [ ] Do one thing — Jo\n', GREEN_KIT);
   assert.match(style, /table\.actions td\.n\{[^}]*white-space:nowrap/, 'each number on one line');
-  assert.match(style, /table\.actions td\.n\{[^}]*tabular-nums/, 'figures that line up');
+  assert.match(style, /\ntable\{[^}]*tabular-nums/, 'figures that line up');
   assert.match(style, /table\.actions td\.n\{[^}]*width:1\dmm/, 'room for three digits');
   for (const n of [9, 13, 120]) {
     const lines = Array.from({ length: n }, (_, i) => `- [ ] Job ${i + 1} for the opening — Jo · by 6 Nov 2026`).join('\n');
@@ -550,4 +572,24 @@ test('m4: the actions number column never wraps, for 9, 13 and 120 rows', () => 
     assert.ok(html.includes(`<td class="n" dir="auto">${n}</td>`), `${n} rows: the last number prints whole`);
     assert.equal((html.match(/<td class="n" dir="auto">/g) ?? []).length, n, `${n} rows: every row numbered`);
   }
+});
+
+test('maths is set as maths, in a line and on its own, and money is left alone', () => {
+  const html = doc('Winter blend', 'The sum is $60 + 30 + 10 = 100$ percent.\n\nA ticket is $5, and $10 on the day; two for $8-$12.\n\n$$\n\\frac{a}{b} < 2\n$$\n\nCode stays: `$x$`.\n', GREEN_KIT);
+  assert.equal((html.match(/<math\b/g) ?? []).length, 2, 'one in the line, one on its own');
+  assert.match(html, /<mfrac>/);
+  assert.ok(!/annotation|katex|\\frac|\$60 \+/.test(html.replace(/ data-tex="[^"]*"/g, '')), 'no code of it is left on the page, and no style sheet is asked for');
+  assert.match(html, /<math data-tex="\\frac\{a\}\{b\} &lt; 2"/, 'what was typed goes along for Word');
+  assert.ok(html.includes('A ticket is $5, and $10 on the day; two for $8-$12.'), 'money reads as written');
+  assert.ok(html.includes('<code>$x$</code>'));
+});
+
+test('a diagram or a chart goes in as its picture; one that was not drawn keeps its words', () => {
+  const flow = 'flowchart LR\n  A[Roast] --> B[Rest]';
+  const note = `Before.\n\n\`\`\`mermaid\n${flow}\n\`\`\`\n\n\`\`\`chart\ntype: bar\n\`\`\`\n`;
+  const drawn = doc('Flow', note, GREEN_KIT, { drawings: { [B.drawingKey(flow)]: { src: 'data:image/png;base64,AAAA', w: 420, alt: 'Diagram' } } });
+  assert.ok(drawn.includes('<img src="data:image/png;base64,AAAA" alt="Diagram" width="420"'));
+  assert.ok(!drawn.includes('flowchart LR'));
+  assert.ok(drawn.includes('type: bar'), 'the chart had no picture, so its words are there');
+  assert.equal([...note.matchAll(B.DRAWN_BLOCK)].length, 2, 'both are found to be drawn');
 });

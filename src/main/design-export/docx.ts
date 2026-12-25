@@ -39,6 +39,7 @@ import {
   type ParagraphChild,
 } from 'docx';
 import { htmlToRuns, type HtmlOptions } from 'docx/html';
+import { latexToMath, Math as Equation } from 'docx/math';
 import type { DesignTheme } from '../../shared/design-doc';
 import type { DesignExportInput } from '../../shared/design-export';
 
@@ -391,6 +392,7 @@ export function textOf(n: Nd): string {
   if (n.tag === 'br') return '\n';
   if (n.tag === 'img') return n.attrs.alt ?? '';
   if (n.tag === 'input') return checkbox(n) ?? '';
+  if (n.tag === 'math' && n.attrs['data-tex']) return n.attrs['data-tex'];
   const inner = n.kids.map(textOf).join('');
   return BLOCK.has(n.tag) ? ` ${inner} ` : inner;
 }
@@ -407,45 +409,52 @@ export function realLink(href: string): boolean {
   return !/^https?:\/\/(www\.)?(url|link|example|your-?site|placeholder)(\.[a-z]+)?\/?$/i.test(h) || /^https?:\/\/(www\.)?example\.(com|org|net)\/\S+/i.test(h);
 }
 
-/** Inline nodes back to HTML for docx's own reader: links that lead nowhere and pictures it can't show as words. */
-function inlineHtml(nodes: Nd[]): string {
-  const out: string[] = [];
+/** Inline nodes back to HTML for docx's own reader: links that lead nowhere and pictures it can't show as words. A
+ *  formula stands between two pieces of it, each piece with its own marks opened and closed. */
+function inlineParts(nodes: Nd[]): (string | { tex: string })[] {
+  const out: (string | { tex: string })[] = [];
+  let html = '';
+  const open: { start: string; end: string }[] = [];
+  const within = (start: string, end: string, kids: () => void) => {
+    html += start;
+    open.push({ start, end });
+    kids();
+    open.pop();
+    html += end;
+  };
   const walk = (n: Nd) => {
     if (!isEl(n)) {
-      out.push(n);
+      html += n;
       return;
     }
     if (DROP.has(n.tag)) return;
     const kids = () => n.kids.forEach(walk);
     switch (n.tag) {
       case 'a':
-        if (realLink(n.attrs.href ?? '')) {
-          out.push(`<a href="${escAttr(n.attrs.href.trim())}">`);
-          kids();
-          out.push('</a>');
-        } else kids();
+        if (realLink(n.attrs.href ?? '')) within(`<a href="${escAttr(n.attrs.href.trim())}">`, '</a>', kids);
+        else kids();
         return;
       case 'img':
-        if (DATA_IMAGE.test(n.attrs.src ?? '')) out.push(`<img src="${escAttr(n.attrs.src.replace(/\s+/g, ''))}" alt="${escAttr(n.attrs.alt ?? '')}">`);
-        else if (n.attrs.alt) out.push(escText(n.attrs.alt));
+        if (DATA_IMAGE.test(n.attrs.src ?? '')) html += `<img src="${escAttr(n.attrs.src.replace(/\s+/g, ''))}" alt="${escAttr(n.attrs.alt ?? '')}">`;
+        else if (n.attrs.alt) html += escText(n.attrs.alt);
         return;
-      case 'input': {
-        const box = checkbox(n);
-        if (box) out.push(box);
+      case 'input':
+        html += checkbox(n) ?? '';
         return;
-      }
       case 'br':
-        out.push('<br>');
+        html += '<br>';
+        return;
+      case 'math':
+        if (!n.attrs['data-tex']) return kids();
+        out.push(html + open.toReversed().map((o) => o.end).join(''), { tex: n.attrs['data-tex'] });
+        html = open.map((o) => o.start).join('');
         return;
       default:
-        if (VOID.has(n.tag)) return;
-        out.push(`<${n.tag}>`);
-        kids();
-        out.push(`</${n.tag}>`);
+        if (!VOID.has(n.tag)) within(`<${n.tag}>`, `</${n.tag}>`, kids);
     }
   };
   nodes.forEach(walk);
-  return out.join('');
+  return [...out, html];
 }
 
 /** Whether inline nodes hold anything to print (words, a picture or a tick box). */
@@ -474,12 +483,28 @@ class Writer {
   ) {}
 
   runs(nodes: Nd[]): ParagraphChild[] {
-    const html = inlineHtml(nodes);
-    try {
-      return [...htmlToRuns(html, this.html)];
-    } catch {
-      return [new TextRun(decodeEntities(html.replace(/<[^>]*>/g, '')))];
-    }
+    return inlineParts(nodes).flatMap((part, i, all): ParagraphChild[] => {
+      if (typeof part === 'string') {
+        const words = decodeEntities(part.replace(/<[^>]*>/g, ''));
+        // docx's reader trims each piece: the spaces beside a formula go back where they were.
+        const space = (there: boolean) => (there ? [new TextRun(' ')] : []);
+        if (all.length > 1 && !words.trim() && !part.includes('<img')) return space(words !== '');
+        const said = () => {
+          try {
+            return [...htmlToRuns(part, this.html)];
+          } catch {
+            return [new TextRun(words)];
+          }
+        };
+        return [...space(i > 0 && /^\s/.test(words)), ...said(), ...space(i < all.length - 1 && /\s$/.test(words))];
+      }
+      // An equation Word can edit. One it can't set reads as it was typed.
+      try {
+        return [new Equation({ children: [...latexToMath(part.tex)] })];
+      } catch {
+        return [new TextRun(part.tex)];
+      }
+    });
   }
 
   para(nodes: Nd[], ctx: Ctx, out: Out) {
@@ -717,8 +742,9 @@ class Writer {
           at += span(c);
         }
       }
-      // Make room for short header words and numeric values before distributing the rest.
-      const minimum = cellInset * 2 + Math.max(Math.min(headingWord, 18) * 110, Math.min(number, 16) * 120);
+      // Make room for short header words and numeric values before distributing the rest: enough for the wide bold
+      // letters a PC without the kit's font puts in its place.
+      const minimum = cellInset * 2 + Math.max(Math.min(headingWord, 18) * 128, Math.min(number, 16) * 120);
       const additional = numeric[k] ? 0 : Math.max(0, cellInset * 2 + Math.min(48, most) * 100 - minimum);
       return { minimum, additional };
     });

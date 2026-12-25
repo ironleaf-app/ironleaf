@@ -25,6 +25,9 @@ export type SettingHome = 'vault' | 'personal' | 'pc';
 export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   // How it looks and feels: the person's.
   theme: 'personal',
+  look: 'personal',
+  lookChanges: 'personal',
+  looks: 'personal',
   fontSize: 'personal',
   uiFont: 'personal',
   textFont: 'personal',

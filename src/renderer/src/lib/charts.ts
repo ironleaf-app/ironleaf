@@ -21,11 +21,11 @@ echarts.use([BarChart, LineChart, PieChart, DataZoomComponent, GridComponent, Le
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** The page's inks for a chart. */
-function themeOf(): ChartTheme {
-  const { ink, ink3, rule, sheet, leaf, fact, steps } = inks();
+/** The page's inks for a chart, or those of `paper`. */
+function themeOf(paper?: Element): ChartTheme {
+  const { ink, ink3, rule, sheet, leaf, fact, head, steps } = inks(paper);
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(leaf.slice(i, i + 2), 16));
-  return { text: ink, muted: ink3, border: rule, surface: sheet, accent: leaf, accentSoft: `rgba(${r}, ${g}, ${b}, 0.13)`, font: fact, series: steps };
+  return { text: ink, muted: ink3, border: rule, surface: sheet, accent: leaf, accentSoft: `rgba(${r}, ${g}, ${b}, 0.13)`, font: fact, head, series: steps };
 }
 
 export interface WorkedChart {
@@ -65,6 +65,20 @@ export function releaseChart(box: HTMLElement): void {
     try {
       l.chart.dispose();
     } catch {}
+  }
+}
+
+/** A chart as a picture, in the inks of `paper`. */
+export async function chartPicture(source: string, paper: Element, w: number, h: number): Promise<string | null> {
+  const { worked } = await drawChart(source).catch(() => ({ worked: undefined }));
+  if (!worked?.points.length) return null;
+  const canvas = document.createElement('canvas');
+  const chart = echarts.init(canvas, null, { renderer: 'canvas', width: w, height: h, devicePixelRatio: 3 });
+  try {
+    chart.setOption(chartOption(worked.chart, worked.points, themeOf(paper), { motion: false }));
+    return chart.getDataURL({ pixelRatio: 3, backgroundColor: 'transparent' });
+  } finally {
+    chart.dispose();
   }
 }
 

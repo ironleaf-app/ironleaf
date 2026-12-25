@@ -1,16 +1,17 @@
 // The conversation before anything is asked: what it is for, what is waiting for a yes, something to begin with from the
 // day as it stands, and the conversations from before.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { moduleInfo, resolveModule } from '../../../../../shared/life-modules';
 import { MODULE_TOOLS } from '../../../../../shared/module-tools';
 import { isProjectProps } from '../../../../../shared/project-file';
-import { ASK_SETUP, dayFacts, dayStarters, suggestQuestions, type DayFacts } from '../../../../../shared/search-ask-87';
+import { dayStarters, suggestQuestions } from '../../../../../shared/search-ask-87';
 import { AiSetup } from '../../../components/AiSetup';
 import { confirm } from '../../../components/Dialogs';
 import * as A from '../../../state/actions';
-import { askInChat, forgetPastChats, openPastChat, pastChats, pastWhen, setUpProjectsFromFolder, useChat } from '../../../state/chat';
+import { askInChat, forgetPastChats, openPastChat, pastChats, pastWhen, useChat } from '../../../state/chat';
 import { useApp, usePrefs } from '../../../state/store';
+import { begin, useDayFacts } from '../../asks';
 import { focusLine } from '../../lineFocus';
 import { Btn, Part, Row, Rows } from '../../kit/parts';
 import { Waiting } from './Cards';
@@ -21,26 +22,6 @@ const JOBS: { ability: string; name: string; say: string; ask: string; needs?: '
   { ability: 'dashboards-and-canvases', name: 'Plan a dashboard', say: 'Which panels would tell you the most about your project. Nothing is made yet.', ask: 'Suggest a live dashboard for my project: the panels to show and what each would tell me. Don’t make it yet.', needs: 'project' },
   { ability: 'designed-documents', name: 'Brief a document from this note', say: 'Who it is for, what they have to decide, and the order to tell it in.', ask: 'Draft a brief for a designed document from this note: the format, who will read it, the decision it supports and the order of the evidence. Don’t make the file yet.', needs: 'note' },
 ];
-
-function useDay(on: boolean): DayFacts | null {
-  const [day, setDay] = useState<DayFacts | null>(null);
-  useEffect(() => {
-    if (!on) return;
-    let live = true;
-    void Promise.all([window.nv.today.data().catch(() => null), window.nv.calendar.today().catch(() => null)]).then(([today, calendar]) => live && setDay(dayFacts(today, calendar, Date.now())));
-    return () => {
-      live = false;
-    };
-  }, [on]);
-  return day;
-}
-
-/** A question to begin with: asked as it stands, or put in the line when it wants finishing. */
-const begin = (words: string, note?: string) => {
-  if (words === ASK_SETUP) return void setUpProjectsFromFolder();
-  if (words.endsWith('…')) return focusLine(words.slice(0, -1));
-  askInChat(words, note);
-};
 
 /** What the assistant can do in one pack. What needs no more said is asked at once; the rest waits in the line. */
 function InPack({ id }: { id: string }) {
@@ -93,7 +74,7 @@ export function Start({ note }: { note?: string }) {
   const hasProjects = useApp((s) => s.notes.some((n) => isProjectProps(n.props)));
   const ready = ai?.ready !== false;
   const suggest = ready && !!prefs.chatSuggestions && !chat.pack;
-  const day = useDay(suggest && !note);
+  const day = useDayFacts(suggest && !note);
   const starters = note ? suggestQuestions({ title: A.titleOf(note), type: typeof kind === 'string' ? kind : undefined, hasProjects }) : dayStarters(day, hasProjects);
   const jobs = JOBS.filter((j) => canEdit && !prefs.skillsOff.includes(j.ability) && (!j.needs || (j.needs === 'note' ? note : hasProjects)));
   return (

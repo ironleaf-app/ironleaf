@@ -70,6 +70,14 @@ const FILLS: Record<'page' | 'document' | 'poster' | 'deck', TemplateFill> = {
 
 const VARIANT: Record<keyof typeof FILLS, string> = { page: 'story', document: 'editorial', poster: 'colour', deck: 'deck' };
 
+/** The bakery's words for a kind of design: what a template shows with before it has a note. */
+export function exampleOf(kind: DesignKindInfo): { fill: TemplateFill; content: BrandContent; variant: string } {
+  const shape = kind.shape === 'deck' ? 'deck' : kind.shape;
+  const fill = FILLS[shape];
+  const figures = fill.figures.map((f) => (f.value === '22 months' ? { value: '22', label: 'Months to pay back' } : f));
+  return { fill: { ...fill, figures, ...(kind.id === 'handout' && { sections: SECTIONS }) }, content: BAKERY, variant: kind.id === 'handout' ? 'figures' : VARIANT[shape] };
+}
+
 /** The reference design for a kind's shape, rendered from the templates (the custom layout mode shows it to the AI). */
 export function designExemplar(kind: DesignKindInfo): string {
   const shape = kind.shape === 'deck' ? 'deck' : kind.shape;

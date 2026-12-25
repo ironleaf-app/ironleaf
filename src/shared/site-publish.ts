@@ -15,6 +15,7 @@ import { calendarDayOf } from './days';
 import { linkWords } from './markdown';
 import { isPrivatePath } from './private';
 import { levelLabel, levelOf, type SensitivityStore } from './sensitivity';
+import { saidTask } from './task-said';
 
 export { PRIVATE_STANDIN, SECRET_STANDIN };
 
@@ -448,8 +449,9 @@ export function renderSiteBody(body: string): string {
         out.push(isOrdered ? '<ol>' : '<ul>');
         listAt.push({ ordered: isOrdered });
       }
-      const task = /^\[([ xX])\]\s+(.*)$/.exec(m[4]);
-      if (task) out.push(`<li class="task${task[1] === ' ' ? '' : ' done'}"><input type="checkbox" disabled${task[1] === ' ' ? '' : ' checked'}> ${inline(task[2])}</li>`);
+      const task = saidTask(line);
+      const done = task?.box === '☑';
+      if (task) out.push(`<li class="task${done ? ' done' : ''}"><input type="checkbox" disabled${done ? ' checked' : ''}> ${inline(task.words).trimEnd()}${esc(task.rest)}</li>`);
       else out.push(`<li>${inline(m[4])}</li>`);
       i++;
       continue;

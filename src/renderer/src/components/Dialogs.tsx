@@ -77,7 +77,7 @@ function One({ value: start, placeholder, ok, select, password, done }: { value:
   }, []);
   return (
     <>
-      <input ref={box} data-first className="d-box" type={password ? 'password' : 'text'} autoComplete={password ? 'current-password' : 'off'} spellCheck={false} value={value} placeholder={placeholder} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => isEnterKey(e) && value.trim() && done(value.trim())} />
+      <input ref={box} data-first className="d-box" aria-labelledby="d-asks" type={password ? 'password' : 'text'} autoComplete={password ? 'current-password' : 'off'} spellCheck={false} value={value} placeholder={placeholder} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => isEnterKey(e) && value.trim() && done(value.trim())} />
       <Acts out={() => done(null)}>
         <Btn kind="main" disabled={!value.trim()} onClick={() => done(value.trim())}>{ok}</Btn>
       </Acts>
@@ -110,7 +110,7 @@ function Many({ placeholder, ok, done }: { placeholder?: string; ok: string; don
   const [value, setValue] = useState('');
   return (
     <>
-      <textarea data-first className="d-box" rows={7} value={value} placeholder={placeholder} spellCheck onChange={(e) => setValue(e.target.value)} />
+      <textarea data-first className="d-box" aria-labelledby="d-asks" rows={7} value={value} placeholder={placeholder} spellCheck onChange={(e) => setValue(e.target.value)} />
       <Acts out={() => done(null)}>
         <Btn kind="main" disabled={!value.trim()} onClick={() => done(value.trim())}>{ok}</Btn>
       </Acts>
@@ -200,7 +200,7 @@ export function DialogHost() {
   return (
     <Slip key={show.id} className={PROTECTED_CLASS} open={!held.leaving} name={show.title} onClose={() => !held.leaving && show.cancel()}>
       <div ref={slip} className="d-slip-in">
-        <h2>{show.title}</h2>
+        <h2 id="d-asks">{show.title}</h2>
         {show.message && <div className="d-slip-say">{show.message}</div>}
         {show.body()}
       </div>

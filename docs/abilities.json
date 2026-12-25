@@ -823,8 +823,8 @@
     {
       "id": "design-note",
       "group": "spark",
-      "title": "Design with AI",
-      "words": "A note designed by your AI in your brand kit: a report, one-pager, proposal, handout, poster or slides, checked page by page."
+      "title": "Design",
+      "words": "A note made into a report, one-pager, proposal, handout, poster or slides in your own brand, written to fit by your AI and checked page by page."
     },
     {
       "id": "present",
@@ -843,6 +843,12 @@
       "group": "write",
       "title": "Journal with a prompt a day",
       "words": "A rotating prompt for the day note, a writing streak and a year of days as a heatmap. Kept on this PC."
+    },
+    {
+      "id": "look",
+      "group": "organise",
+      "title": "Your own look",
+      "words": "Twelve looks to start from, by day and by night, then your own colours, letters, corners and space. Keep it, or give it to someone as a file."
     },
     {
       "id": "query-blocks",

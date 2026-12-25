@@ -27,6 +27,10 @@ changed lately beside it. The Index runs in as many columns as fit.
 rather than squashing. Inside a sheet use **container queries** (`@container sheet (width >= 900px)`), never media
 queries.
 
+**Always in reach**, on every page and at every width: `Ask AI`, `Design` and `Look` in the contents, and `Ask AI` at the
+end of the line. A note, a project and a pack carry `Ask AI` and `Design` in words at the top (`kit/doors.tsx`), and a
+note has its first three questions on a slip beside it. Never put any of them behind a drawing alone, or only in a menu.
+
 ## 2. Three voices
 
 | Voice | Token | For |
@@ -35,7 +39,7 @@ queries.
 | Prose | `--prose` Source Serif | anything read as a sentence, and what you write |
 | Facts | `--fact` iA Quattro | dates, counts, places, labels, table heads. `--mono` is for code only |
 
-Eight sizes, `--f-0` 12 to `--f-7` 38. Body prose is `--f-3`, facts `--f-1`, a page's name `--f-7`, a part's name
+These are the house letters; a look may set others (part 5). Eight sizes, `--f-0` 12 to `--f-7` 38. Body prose is `--f-3`, facts `--f-1`, a page's name `--f-7`, a part's name
 `--f-4`. Hierarchy comes from the voice and the size, not from boxes, bold everywhere, capitals or colour.
 
 ## 3. Space
@@ -63,9 +67,26 @@ Paper and ink carry the page. Colour is a word with a meaning:
 | `--hi-*` | your own highlighter |
 
 No gradients, glows, tinted panels, coloured pills, or icons in coloured circles. A shadow means "this lies on top":
-sheets `--lift`, slips and menus `--lift-2`, a card on the desk `--lift-0`. Corners are 2, 3 or 4 px.
+sheets `--lift`, slips and menus `--lift-2`, a card on the desk `--lift-0`. Corners are `--r-1`, `--r-2` and `--r-3`
+(2, 3 and 4 px in the house look).
 
-## 5. The parts
+## 5. Looks
+
+A look is the same window in other clothes. `shared/looks.ts` holds the twelve that come with Ironleaf and everything a
+person can change: paper, desk, ink and the colour to press, by day and after dark; the letters; the corners; the room
+around things; the desk's cloth; and whether sheets are lifted or flat. A person's own look is one of those with their
+changes, and it travels as a small file.
+
+- **Four colours in, forty out.** `lookColours` works out every token from the four. Words are moved until they read at
+  least 4.5 to 1, late stays red and never close to the colour you press, and a sheet always shows where it ends.
+- **What lies on the desk has inks of its own** (`--desk-ink`, `--desk-rule`, `--desk-leaf` and the rest), because a desk
+  may be dark by day. Anything drawn straight on the desk uses those, never `--ink`.
+- **Say nothing about a look in a page.** No page asks which one is worn. If something only works in the house look, it
+  has a raw colour, font, corner or space in it: use the token.
+- **Pictures and pages that leave the window** (a design, a PDF, a printed page) keep their own colours, not the look's.
+- To add one: give it a name, one line, four colours by day and night, and `tests/looks.test.mjs` says what doesn't read.
+
+## 6. The parts
 
 All from `desk/kit/parts.tsx`. There is one of each.
 
@@ -85,7 +106,7 @@ All from `desk/kit/parts.tsx`. There is one of each.
 | `None`, `Wait` | nothing here yet, with the one thing to do about it as its `main` button; ruled lines while it loads |
 | `Slip` | a question on a slip of paper (the platform's own dialog). Its words go in `.d-slip-in`, and its buttons last, in `.d-slip-acts`: `quiet` Cancel, then the `main` one. A long slip scrolls under them |
 
-## 6. Patterns
+## 7. Patterns
 
 - **Say numbers, don't tile them.** "Three late. Two for today." in the `lede`, never a row of boxes with big numbers.
 - **Counts agree.** A count is always what you see when you press it.
@@ -103,7 +124,7 @@ All from `desk/kit/parts.tsx`. There is one of each.
 - **Motion** says where something came from: a sheet slides in, a slip lands. `transform` and `opacity` only,
   `--fast` or `--slow`, and none of it under `prefers-reduced-motion`.
 
-## 7. Words
+## 8. Words
 
 - Plain Australian English, sentence case, short. Say what happens: "Move to Recently deleted", not "Delete item?".
 - Call a thing by its name: a day is "Thursday 24 December", never `2026-12-24`; "2 days late", not "overdue".
@@ -115,7 +136,7 @@ All from `desk/kit/parts.tsx`. There is one of each.
 - A folder inside another reads "Work / Clients". A page never repeats its own name in its lists.
 - An error says what happened and what to do next, in the place it happened.
 
-## 8. Keyboard and screen readers
+## 9. Keyboard and screen readers
 
 - Everything works without a mouse. Lists walk with the arrows (`Rows` does it), Escape closes or clears, `/` goes to
   the page's find box.
@@ -125,10 +146,11 @@ All from `desk/kit/parts.tsx`. There is one of each.
 - Focus is always visible, and goes somewhere sensible when what had it goes away.
 - Ink on paper is at least 4.5 to 1; `--ink-4` is for marks, not words.
 
-## 9. Before it counts as done
+## 10. Before it counts as done
 
 1. No raw colours, font names or shadows outside `css/tokens.css`; sizes and space from the scales.
-2. Seen at 1000 light, 1440 light and 2560 dark, with real-looking notes, nothing off the page or cut off.
+2. Seen at 1000 light, 1440 light and 2560 dark, with real-looking notes, nothing off the page or cut off, and in
+   Library (a dark desk by day), Blueprint and Manuscript as well as the house look.
 3. Used once with the keyboard alone, including the menus.
 4. Empty, loading, many (200 rows) and long names all looked at.
 5. `npm run typecheck` and `npm run test:fast` pass. The counts in `tests/ui-ratchet.json` only go down.

@@ -18,7 +18,7 @@
 .qb-name { min-width: 0; font: inherit; color: var(--leaf); text-align: start; text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 45%, transparent); text-underline-offset: .2em; text-decoration-thickness: 1px; overflow-wrap: break-word; cursor: pointer; }
 .qb-name:is(.is-task, .is-line) { color: var(--ink); text-decoration: none; }
 .qb-name:hover { color: var(--leaf-2); text-decoration: underline; }
-:is(.qb-name, .tq-note):focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; border-radius: 2px; }
+:is(.qb-name, .tq-note):focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; border-radius: var(--r-s); }
 .is-done > :is(.tq-words, td .qb-name, .qb-lead .qb-name), .is-done .qb-name { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--ink-4); text-decoration-thickness: 1px; }
 :is(.qb-day, .tq-day) { font: 400 var(--f-1)/1.45 var(--fact); color: var(--ink-2); white-space: nowrap; }
 :is(.qb-day, .tq-day).is-late { color: var(--red); }
@@ -71,7 +71,7 @@
 :is(.qb-ai-fill, .qb-ai-all, .qb-ai-stop) { font: 550 var(--f-1)/1.45 var(--head); color: var(--leaf); cursor: pointer; }
 :is(.qb-ai-fill, .qb-ai-all, .qb-ai-stop):hover { text-decoration: underline; text-underline-offset: .2em; }
 :is(.qb-ai-fill, .qb-ai-all, .qb-ai-stop):disabled { color: var(--ink-3); text-decoration: none; }
-:is(.qb-ai-fill, .qb-ai-all, .qb-ai-stop):focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; border-radius: 2px; }
+:is(.qb-ai-fill, .qb-ai-all, .qb-ai-stop):focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; border-radius: var(--r-s); }
 :is(.qb-ai-busy, .qb-ai-empty, .qb-ai-none, .qb-ai-progress, .qb-ai-why) { margin-inline-end: var(--s-3); color: var(--ink-3); }
 .qb-ai-failed { margin-inline-end: var(--s-3); color: var(--red); }
 .qb-ai-value { margin-inline-end: var(--s-3); font: 400 var(--f-3)/1.5 var(--prose); color: var(--pencil); }

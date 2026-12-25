@@ -5,7 +5,7 @@
 .pp-about { max-width: 62ch; font: 400 var(--f-4)/1.5 var(--prose); color: var(--ink-2); text-wrap: pretty; }
 .pp-about .d-link { color: var(--ink); text-decoration-color: var(--rule); }
 .pp-about .d-link:hover { color: var(--leaf); text-decoration-color: currentColor; }
-.pp-change { padding-inline: var(--s-1); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); border-radius: 2px; }
+.pp-change { padding-inline: var(--s-1); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); border-radius: var(--r-s); }
 .pp-change:hover { color: var(--leaf); }
 .pp-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }
 .pp-do > .d-btn:first-child:not([data-kind='quiet']) { min-width: 88px; margin-inline-end: var(--s-1); }
@@ -27,7 +27,7 @@
 .markdown ul > li.pp-ask.pp-ask { text-indent: -.66em; }
 .markdown ul > li.pp-ask.pp-ask::before { content: none; }
 /* (inline-block: a line struck through when done leaves its time alone) */
-.pp-moment { display: inline-block; margin-inline-start: var(--s-1); padding-inline: var(--s-1); font: 400 var(--f-0)/1.4 var(--fact); font-variant-numeric: tabular-nums; color: var(--ink-3); vertical-align: 1px; border-radius: 2px; }
+.pp-moment { display: inline-block; margin-inline-start: var(--s-1); padding-inline: var(--s-1); font: 400 var(--f-0)/1.4 var(--fact); font-variant-numeric: tabular-nums; color: var(--ink-3); vertical-align: 1px; border-radius: var(--r-s); }
 .pp-moment:hover { color: var(--leaf); background: var(--wash-2); }
 
 /* While it is recorded. */
@@ -42,7 +42,7 @@
 .pp-said > p { max-width: 66ch; }
 .pp-said > p + p { margin-top: var(--s-1); }
 .pp-said > p:last-child { color: var(--ink); }
-.pp-said :is(button, b) { margin-inline-end: var(--s-2); font: 550 var(--f-2)/1.4 var(--head); color: var(--ink-2); border-radius: 2px; }
+.pp-said :is(button, b) { margin-inline-end: var(--s-2); font: 550 var(--f-2)/1.4 var(--head); color: var(--ink-2); border-radius: var(--r-s); }
 .pp-said button:hover { color: var(--leaf); }
 .pp-heard { margin-top: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--rule-2); }
 .pp-heard > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); }
@@ -67,9 +67,9 @@
 .pp-voices button:not(.d-tool):hover { color: var(--leaf); }
 .pp-voices > .d-tool { margin-inline-start: auto; }
 .pp-lines + .pp-voices { margin-top: var(--s-4); }
-.pp-line { position: relative; display: flex; margin-inline: calc(-1 * var(--s-3)); border-radius: 3px; content-visibility: auto; contain-intrinsic-size: auto 38px; }
+.pp-line { position: relative; display: flex; margin-inline: calc(-1 * var(--s-3)); border-radius: var(--r); content-visibility: auto; contain-intrinsic-size: auto 38px; }
 .pp-line > button:first-child, .pp-line > textarea { flex: 1; min-width: 0; }
-.pp-line > button:first-child { display: grid; grid-template-columns: 50px 112px minmax(0, 1fr); align-items: baseline; gap: 0 var(--s-3); padding: var(--s-1) var(--s-6) var(--s-1) var(--s-3); text-align: start; border-radius: 3px; }
+.pp-line > button:first-child { display: grid; grid-template-columns: 50px 112px minmax(0, 1fr); align-items: baseline; gap: 0 var(--s-3); padding: var(--s-1) var(--s-6) var(--s-1) var(--s-3); text-align: start; border-radius: var(--r); }
 .pp-lines:not([data-named]) > .pp-line > button:first-child { grid-template-columns: 50px minmax(0, 1fr); }
 .pp-lines:not([data-named]) b { display: none; }
 .pp-line[data-first]:not(:first-child) { margin-top: var(--s-2); }
@@ -100,7 +100,7 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .pp-rail::before, .pp-rail > i { content: ''; position: absolute; top: 14px; left: 6px; height: 2px; width: calc(100% - 12px); background: var(--rule); }
 .pp-rail > i { width: calc((100% - 12px) * var(--at)); background: var(--leaf); }
 .pp-rail > input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: ew-resize; }
-.pp-rail > input::-webkit-slider-thumb { appearance: none; width: 12px; height: 20px; border-radius: 2px; background: var(--leaf); box-shadow: 0 0 0 2px var(--sheet-2); }
+.pp-rail > input::-webkit-slider-thumb { appearance: none; width: 12px; height: 20px; border-radius: var(--r-s); background: var(--leaf); box-shadow: 0 0 0 2px var(--sheet-2); }
 .pp-rail > input:focus-visible { outline: none; }
 .pp-rail > input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--leaf); outline-offset: 3px; }
 .pp-rail > button { position: absolute; z-index: 2; top: 0; left: calc(6px + (100% - 12px) * var(--at)); width: 9px; height: 9px; translate: -50% 0; }
@@ -119,7 +119,7 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .pp-sent { font: 400 var(--f-1)/1.7 var(--fact); color: var(--ink-2); }
 
 /* The strips that float over the desk, just above the line. A passing word stands clear of them. */
-.pp-float { position: fixed; z-index: 50; left: calc((100% + var(--contents-w)) / 2); bottom: calc(var(--line-h) + 6px); translate: -50% 0; display: flex; align-items: center; gap: var(--s-2); --across: min(720px, calc(100% - var(--contents-w) - 24px)); width: max-content; max-width: var(--across); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); border-radius: 4px; background: var(--sheet); box-shadow: var(--lift-2); transition: translate 220ms var(--spring), opacity 140ms; }
+.pp-float { position: fixed; z-index: 50; left: calc((100% + var(--contents-w)) / 2); bottom: calc(var(--line-h) + 6px); translate: -50% 0; display: flex; align-items: center; gap: var(--s-2); --across: min(720px, calc(100% - var(--contents-w) - 24px)); width: max-content; max-width: var(--across); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); border-radius: var(--r-l); background: var(--sheet); box-shadow: var(--lift-2); transition: translate 220ms var(--spring), opacity 140ms; }
 @starting-style { .pp-float { translate: -50% 14px; opacity: 0; } }
 :is([data-contents='shut'], [data-popout]) > .pp-float { left: 50%; --across: min(720px, calc(100% - 24px)); }
 .d-app:has(> .pp-float) > .d-toast { bottom: calc(var(--line-h) + 66px); }
@@ -127,7 +127,7 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .d-app:has(> .pp-float + .pp-float) > .d-toast { bottom: calc(var(--line-h) + 126px); }
 .pp-float > p { flex: 1; min-width: 0; font: 400 var(--f-3)/1.4 var(--prose); color: var(--ink-2); }
 .pp-float > p:last-child { padding-inline-end: var(--s-3); }
-.pp-float > p button { font: 550 var(--f-3)/1.4 var(--head); color: var(--ink); text-align: start; border-radius: 2px; }
+.pp-float > p button { font: 550 var(--f-3)/1.4 var(--head); color: var(--ink); text-align: start; border-radius: var(--r-s); }
 .pp-float > p button:hover { color: var(--leaf); }
 .pp-float > span:not(.pp-level) { min-width: 4.6ch; margin-inline: var(--s-2) var(--s-1); font: 400 var(--f-1)/1.5 var(--fact); font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .pp-float > .pp-level { flex: 0 0 74px; min-width: 0; height: 22px; margin-inline: 0 var(--s-2); justify-content: flex-end; gap: var(--s-0); }
@@ -155,7 +155,7 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .pp-letters .d-row-main > b { padding-block: 0; }
 .pp-end { margin-top: var(--s-5); }
 .d-row-main svg { vertical-align: -1px; margin-inline-start: var(--s-2); color: var(--ink-3); }
-.pp-fact { font: inherit; color: inherit; text-align: start; border-radius: 2px; border-bottom: 1.5px solid transparent; }
+.pp-fact { font: inherit; color: inherit; text-align: start; border-radius: var(--r-s); border-bottom: 1.5px solid transparent; }
 .pp-fact:hover { color: var(--ink); border-bottom-color: var(--rule); }
 .pp-fact[data-empty] { color: var(--ink-3); font-style: italic; }
 .pp-facts .pp-fact[data-empty], .pp-reaches .pp-fact[data-empty] { font-style: normal; }
@@ -163,7 +163,7 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .pp-who { display: inline-flex; flex-wrap: wrap; column-gap: .5ch; }
 .pp-reaches { gap: var(--s-1) var(--s-5); margin-bottom: var(--s-3); font-size: var(--f-2); color: var(--ink-2); }
 .pp-reach { display: inline-flex; align-items: baseline; gap: var(--s-2); }
-.pp-copy { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); border-radius: 2px; }
+.pp-copy { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); border-radius: var(--r-s); }
 .pp-copy:hover { color: var(--leaf); }
 .pp-person > .d-lede { margin-bottom: var(--s-4); }
 .pp-person > .d-lede + .d-part { margin-top: var(--s-5); }

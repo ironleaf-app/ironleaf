@@ -19,7 +19,7 @@
 //   renderTemplate   the pages as HTML (sections the page script places, measures and prints).
 //   fillFromNote     a fill made from the note alone (no AI): the golden tests' fills.
 
-import { esc, type BrandContent } from './brand-document';
+import { esc, typedMaths, type BrandContent } from './brand-document';
 import type { DesignKind, DesignKindInfo } from './design-doc';
 
 // ── The fill: what the AI writes ─────────────────────────────────────────────────────────────────────────────────────
@@ -127,7 +127,7 @@ Facts (the most important rule):
 }
 
 /** The note's blocks for the AI: tables marked, pictures named, addresses never sent. */
-const forTheAi = (html: string) => html.replace(/\s(src|href|srcset)="[^"]*"/gi, (_m, a: string) => ` ${a}="(${a === 'href' ? 'link' : 'picture'})"`);
+const forTheAi = (html: string) => typedMaths(html).replace(/\s(src|href|srcset)="[^"]*"/gi, (_m, a: string) => ` ${a}="(${a === 'href' ? 'link' : 'picture'})"`);
 const TEMPLATE_BLOCK_CHARS = 48_000;
 
 /** The job: the kind, what the person asked, and the note (`templateWords`, in its fence). */
@@ -545,7 +545,9 @@ function bars(c: TChart, cls = ''): string {
 }
 const timeline = (steps: TStep[], cls = '') => `<ol class="timeline t-timeline${cls ? ` ${cls}` : ''}">${steps.map((s) => `<li><b>${e(s.when)}</b>${e(s.what)}</li>`).join('')}</ol>`;
 const quoteHtml = (q: TQuote, cls = '') => `<blockquote class="pull t-quote${cls ? ` ${cls}` : ''}"><p>${e(q.text)}</p>${q.cite ? `<cite>${e(q.cite)}</cite>` : ''}</blockquote>`;
-const points = (list?: string[]) => (list?.length ? `<ul class="t-points">${list.map((p) => `<li>${e(p)}</li>`).join('')}</ul>` : '');
+/** A to-do is a point with its box where another has its dot. Points standing side by side have neither. */
+const BOX = /^[☐☑]\s*/;
+const points = (list?: string[]) => (list?.length ? `<ul class="t-points">${list.map((p) => `<li${BOX.test(p) ? ' class="tick"' : ''}>${e(p)}</li>`).join('')}</ul>` : '');
 const blocks = (refs?: string[], cls = '') => (refs ?? []).map((r) => `<nv-block ref="${r}"${cls ? ` class="${cls}"` : ''}></nv-block>`).join('');
 
 function nextTable(next: TNext[], cls = ''): string {
@@ -757,7 +759,7 @@ function slideBody(s: TSlide): string {
       if (!s.points?.length) return `<div class="t-s-points"><p class="t-s-big">${e(s.text ?? '')}</p></div>`;
       // Two to four short points stand side by side, each under its own rule, in the slide's larger reading size.
       if (s.points.length >= 2 && s.points.length <= 4 && s.points.every((p) => wordCount(p) <= 18))
-        return `<div class="t-s-points t-s-row">${s.text ? `<p class="t-s-text">${e(s.text)}</p>` : ''}<ul class="t-s-cols t-n${s.points.length}">${s.points.map((p) => `<li>${e(p)}</li>`).join('')}</ul></div>`;
+        return `<div class="t-s-points t-s-row">${s.text ? `<p class="t-s-text">${e(s.text)}</p>` : ''}<ul class="t-s-cols t-n${s.points.length}">${s.points.map((p) => `<li>${e(p.replace(BOX, ''))}</li>`).join('')}</ul></div>`;
       return `<div class="t-s-points">${s.text ? `<p class="t-s-text">${e(s.text)}</p>` : ''}${points(s.points)}</div>`;
     default:
       return `<div class="t-s-points">${s.text ? `<p class="t-s-text">${e(s.text)}</p>` : ''}${points(s.points)}</div>`;
@@ -871,6 +873,7 @@ section.page.t-page{padding:16mm var(--margin) 11mm}
 .t-fig-d{display:block;font-size:var(--fs-0);color:var(--muted);margin-top:.8mm;line-height:1.3}
 .t-points{margin:var(--sp-2) 0 0;padding-left:4mm}
 .t-points li{margin:0 0 1.4mm}
+.t-points li.tick{margin-left:-4mm}
 .t-chart{margin:0}
 .t-chart figcaption{margin:0 0 var(--sp-3)}
 .t-chart .bars{gap:var(--sp-3)}
@@ -1001,6 +1004,7 @@ section.page>.t-slide-body{flex:1 1 auto;display:flex;flex-direction:column;just
 .t-s-cols.t-n2 li{font-size:min(calc(var(--gb,1)*var(--fs-5)),var(--fs-6))}
 .t-s-cols.t-n4 li{font-size:var(--fs-4)}
 .t-slide .t-points li{font-size:calc(var(--gb,1)*var(--fs-4));line-height:1.3;margin:0 0 calc(var(--g,1)*3mm)}
+.t-slide .t-points li.tick{margin-left:-6mm;padding-left:9mm;text-indent:-9mm}
 .t-slide .t-hero-v{font-size:calc(var(--gt,1)*var(--fs-10))}
 .t-slide .t-fig-l,.t-slide .t-fig-d{font-size:var(--fs-3)}
 .t-s-number{display:grid;grid-template-columns:6fr 5fr;gap:14mm;align-items:center}

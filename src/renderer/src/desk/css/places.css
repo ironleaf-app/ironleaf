@@ -249,7 +249,7 @@ video.pl-large { width: 100%; }
 .pl-contents > section { position: relative; margin-top: var(--s-5); border-radius: var(--r); }
 .pl-contents > section > header { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; }
 /* The colour somebody gave a chapter hangs in the margin, so every name starts on the same line. */
-.pl-contents > [data-colour] > header::before { content: ''; position: absolute; left: calc(-1 * var(--s-3)); top: 8px; width: 4px; height: 17px; border-radius: 2px; background: var(--c); }
+.pl-contents > [data-colour] > header::before { content: ''; position: absolute; left: calc(-1 * var(--s-3)); top: 8px; width: 4px; height: 17px; border-radius: var(--r-s); background: var(--c); }
 .pl-contents > section > header > h2 { flex: 1; font: 650 var(--f-3)/1.4 var(--head); letter-spacing: -.008em; overflow-wrap: anywhere; }
 .pl-contents > section > header > .d-tool { opacity: 0; }
 .pl-contents > section:is(:hover, :focus-within) > header > .d-tool { opacity: 1; }

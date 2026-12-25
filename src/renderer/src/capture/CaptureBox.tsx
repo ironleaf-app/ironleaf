@@ -5,12 +5,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { chosenSuggestion, parseDue, planCapture, projectNotesFolder, suggestProjects, type CaptureContext, type CaptureKind, type CaptureSaved } from '../../../shared/capture';
 import { isFinished } from '../../../shared/finished';
+import { HOUSE } from '../../../shared/looks';
 import { Btn, PickOne, Tick, Tool } from '../desk/kit/parts';
 import { captureApi, dictate, fieldTarget } from '../lib/dictation';
 import { isEnterKey } from '../lib/enterKey';
 import { errorMessage } from '../lib/errors';
 import { wordsMatch } from '../lib/fuzzy';
 import { usePickerHover } from '../lib/usePickerHover';
+import { wear } from '../lib/wear';
 import { CaptureDictation } from './Dictation';
 
 const api = () => window.nv.capture;
@@ -96,16 +98,16 @@ export function CaptureBox() {
   const write = () => requestAnimationFrame(() => field.current?.focus());
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
-  const wear = () => {
-    const theme = now.current.ctx?.theme ?? 'light';
-    document.documentElement.dataset.theme = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  const dress = () => {
+    const { theme = 'light', look } = now.current.ctx ?? {};
+    wear({ look: look ?? { look: HOUSE, lookChanges: {}, looks: [] }, dark: theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) });
   };
   const load = useCallback(async () => {
     const next = await api().context();
     now.current.ctx = next;
     setCtx(next);
     setWindowTitle(next.windowTitle);
-    wear();
+    dress();
   }, []);
   // Each time it is shown: the projects and the look as they are now, and a clean slip after a save or a long wait.
   useEffect(() => {
@@ -130,10 +132,10 @@ export function CaptureBox() {
       api().onWindow(setWindowTitle),
     ];
     const media = matchMedia('(prefers-color-scheme: dark)');
-    media.addEventListener('change', wear);
+    media.addEventListener('change', dress);
     return () => {
       offs.forEach((off) => off());
-      media.removeEventListener('change', wear);
+      media.removeEventListener('change', dress);
     };
   }, [load]);
   useEffect(() => {

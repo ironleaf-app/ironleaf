@@ -1,6 +1,7 @@
 // A report on paper: the page copied out alone, in ink whatever the desk is, its charts drawn again as wide as they
 // stand there.
 
+import { inHouseInk } from '../../../lib/wear';
 import { pictureOf } from '../view/Plot';
 
 const INKS = ['--rule', '--rule-2', '--ink', '--ink-2', '--ink-3', '--ink-4', '--leaf', '--leaf-2', '--wash', '--wash-2', '--red', '--amber'];
@@ -9,7 +10,6 @@ const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAni
 /** Saved as a PDF where the person says; null when they change their mind. */
 export async function printPage(page: HTMLElement, title: string, say: string): Promise<string | null> {
   const root = document.documentElement;
-  const theme = root.dataset.theme;
   const paper = document.createElement('div');
   paper.className = 'print-root rc rc-paper';
   try {
@@ -28,23 +28,22 @@ export async function printPage(page: HTMLElement, title: string, say: string): 
       el.style.width = '100%';
     });
     // The desk turns light for as long as it takes to read its inks and draw the charts in them.
-    root.dataset.theme = 'light';
-    await drawn();
-    for (const ink of INKS) paper.style.setProperty(ink, getComputedStyle(root).getPropertyValue(ink));
-    const boxes = copy.querySelectorAll<HTMLElement>('.rc-plot-ink');
-    page.querySelectorAll<HTMLElement>('.rc-plot-ink').forEach((el, i) => {
-      const picture = new Image();
-      picture.src = pictureOf(el, boxes[i].clientWidth);
-      boxes[i].replaceChildren(picture);
-      for (const held of [boxes[i], boxes[i].closest<HTMLElement>('.rc-plot')!.parentElement!]) held.style.height = 'auto';
+    await inHouseInk(async () => {
+      await drawn();
+      for (const ink of INKS) paper.style.setProperty(ink, getComputedStyle(root).getPropertyValue(ink));
+      const boxes = copy.querySelectorAll<HTMLElement>('.rc-plot-ink');
+      page.querySelectorAll<HTMLElement>('.rc-plot-ink').forEach((el, i) => {
+        const picture = new Image();
+        picture.src = pictureOf(el, boxes[i].clientWidth);
+        boxes[i].replaceChildren(picture);
+        for (const held of [boxes[i], boxes[i].closest<HTMLElement>('.rc-plot')!.parentElement!]) held.style.height = 'auto';
+      });
     });
-    root.dataset.theme = theme;
     await Promise.all([...copy.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
     document.body.classList.add('is-printing');
     return await window.nv.exports.pdf(title);
   } finally {
     document.body.classList.remove('is-printing');
     paper.remove();
-    root.dataset.theme = theme;
   }
 }

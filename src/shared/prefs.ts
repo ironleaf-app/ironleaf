@@ -1,6 +1,7 @@
 // Ironleaf's preferences (Settings): what they are, their defaults, and how a change is checked before it is kept.
 // Shared by the main side (which stores them) and the renderer (which shows and applies them).
 
+import { cleanLookPrefs, HOUSE, type LookParts, type OwnLook } from './looks';
 import { nearestSize } from './interface-size';
 import { captureFlowCommandId, cleanFlows, DEFAULT_FLOWS, MAX_FLOWS, type CaptureFlow } from './capture-flows';
 import { INBOX_FOLDER } from './inbox';
@@ -35,6 +36,10 @@ export const PRIVATE_LOCK_MINUTES = [0, 5, 10, 15, 30, 45, 60, 90, 120, 180, 240
 export interface Prefs {
   /** Light by default (a user works in light). */
   theme: ThemeChoice;
+  /** How the window is dressed (src/shared/looks.ts): which look, what was changed on it, and the ones the person made. */
+  look: string;
+  lookChanges: Partial<LookParts>;
+  looks: OwnLook[];
   /** The whole window's size: one of src/shared/interface-size.ts's six (80% to 150%). */
   zoom: number;
   /** Grow with the window (3.1): the chosen size times interface-size.ts autoFactor for the window's width. */
@@ -130,7 +135,7 @@ export interface Prefs {
   today: boolean;
   /** Hovering a link shows the note it leads to in a small card. */
   hoverPreview: boolean;
-  /** Suggested questions in an empty chat. */
+  /** Questions to begin with, in an empty conversation and on the slip beside a note. */
   chatSuggestions: boolean;
   /** The assistant's edits to a note wait in the note for the person to keep or discard (19 Oct 2026, 5.0.0); off, it changes
    *  notes straight away (and its answer's Undo puts them back). Off by default from 5 Nov 2026; on by default again from
@@ -247,6 +252,9 @@ export const shows = (prefs: Pick<Prefs, 'hidden'>, id: Hideable): boolean => !p
 
 export const DEFAULT_PREFS: Prefs = {
   theme: 'light',
+  look: HOUSE,
+  lookChanges: {},
+  looks: [],
   zoom: 1,
   autoSize: true,
   fontSize: 16,
@@ -388,6 +396,7 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
   const has = (k: keyof Prefs) => Object.prototype.hasOwnProperty.call(p, k);
   const next: Prefs = { ...current };
   if (has('theme')) next.theme = pick(p.theme, ['light', 'dark', 'system'] as const, current.theme);
+  if (has('look') || has('lookChanges') || has('looks')) Object.assign(next, cleanLookPrefs(p, current));
   if (has('zoom')) next.zoom = nearestSize(num(p.zoom, 0.8, 1.6, current.zoom));
   if (has('autoSize')) next.autoSize = bool(p.autoSize, current.autoSize);
   if (has('fontSize')) next.fontSize = Math.round(num(p.fontSize, 12, 26, current.fontSize));

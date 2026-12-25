@@ -14,6 +14,7 @@ import { openArea, quietPath, useAreas } from '../state/areas';
 import * as A from '../state/actions';
 import { askOnly, attachFiles, noteBeside, sendChat, stopChat, useChat } from '../state/chat';
 import { openEntity } from '../state/entityNav';
+import { openAsk } from '../state/fit';
 import { getWorkspace, setWorkspace, useWorkspace } from '../state/layout';
 import { openModule, useModules } from '../state/modules';
 import { openNotesFolder, openTypePage, useNoteTypes } from '../state/noteTypes';
@@ -23,7 +24,7 @@ import * as W from '../state/workspace';
 import { formatHotkey } from '../lib/hotkeys';
 import { settingsFor } from '../lib/settingsSearch';
 import { intentWords, nameIn, readLine, type Intent, type LineCommand, type LineContext, type LineNote, type LinePlace, type LineSetting } from './line/intent';
-import { Key, Pick } from './kit/parts';
+import { Btn, Key, Pick } from './kit/parts';
 import { OPENERS, PLACES, SAME, SHEET } from './line/places';
 import { AddTo, With } from './line/With';
 import { onLineAsked } from './lineFocus';
@@ -318,6 +319,8 @@ export function Line() {
   };
 
   const first = rows[at];
+  /** Something to ask is in the line. */
+  const ready = !!text.trim() || (talking && chat.attachments.length > 0);
   const busy = talking && chat.requestId !== null;
   const beside = talking ? noteBeside(ws) : undefined;
   const only = !!beside && chat.only;
@@ -383,17 +386,22 @@ export function Line() {
               {only ? 'Only that note' : 'All my notes'}
             </Pick>
           )}
-          {showing && first && text.trim() ? <span className="d-line-does">{'hit' in first ? 'Open' : intentWords(first.intent).does}</span> : null}
+          {/* Asking is said by its button. */}
+          {showing && first && text.trim() && !('intent' in first && first.intent.kind === 'ask') ? <span className="d-line-does">{'hit' in first ? 'Open' : intentWords(first.intent).does}</span> : null}
           {showing && text.trim() ? <Key keys="Enter" /> : !open && !text ? <Key keys="Mod+K" /> : null}
           {prefs.dictation && window.nv.dictation?.available && !busy && (
             <button type="button" className="d-tool" title={heard ?? 'Say it'} aria-label={heard ? 'Stop listening' : 'Say it'} aria-pressed={heard !== null} onClick={() => { box.current?.focus(); void dictate(fieldTarget(box.current!, setText), setHeard); }}>
               <Icon name="mic" size={17} />
             </button>
           )}
-          {busy && (
+          {busy ? (
             <button type="button" className="d-tool" title="Stop" aria-label="Stop the answer" onClick={() => stopChat()}>
               <Icon name="stop" size={16} />
             </button>
+          ) : (
+            <Btn className="d-line-ask" kind={talking && ready ? 'main' : undefined} disabled={talking && !ready} title={ready && !talking ? 'Ask AI this' : `Ask AI (${formatHotkey('Mod+J')})`} onClick={() => (ready ? ask() : (setOpen(false), openAsk()))}>
+              {talking ? 'Ask' : 'Ask AI'}
+            </Btn>
           )}
         </div>
       </div>

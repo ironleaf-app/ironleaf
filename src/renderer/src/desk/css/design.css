@@ -1,0 +1,17 @@
+/* Design: every kind of page it can make, drawn for real. Class names start with dn-. */
+
+.dn-need { margin: calc(-1 * var(--s-2)) 0 var(--s-4); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.dn-bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-2) var(--s-5); margin-bottom: var(--s-5); padding-bottom: var(--s-3); border-bottom: 1px solid var(--rule); }
+.dn-bar > p { min-width: 0; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-3); }
+.dn-bar .d-pick { margin-inline: var(--s-1) 0; color: var(--ink); overflow-wrap: anywhere; }
+.dn-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--s-5) var(--s-4); }
+.dn-pages > button { display: grid; align-content: start; gap: var(--s-0); min-width: 0; text-align: start; }
+.dn-pages > button:focus-visible { outline: none; }
+.dn-pages > button > b { margin-top: var(--s-2); font: 600 var(--f-4)/1.35 var(--head); letter-spacing: -.012em; }
+.dn-pages > button:is(:hover, :focus-visible) > b { color: var(--leaf); }
+.dn-pages > button > b + span { font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); text-wrap: pretty; }
+/* The desk it lies on is this page's own shade; the pages are the design's, light whatever the window wears. */
+.dn-drawn { position: relative; display: block; overflow: hidden; border-radius: var(--r-l); background: var(--sheet-2); transition: background-color var(--fast); }
+.dn-pages > button:hover > .dn-drawn { background: var(--sheet-3); }
+.dn-pages > button:focus-visible > .dn-drawn { outline: 3px solid var(--leaf); outline-offset: 2px; }
+.dn-drawn > iframe { position: absolute; inset: 0 auto auto 0; border: 0; transform-origin: 0 0; color-scheme: light; pointer-events: none; background: none; }

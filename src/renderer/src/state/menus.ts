@@ -1,5 +1,6 @@
 // The menus for a file or folder (in the file list, on tabs, in a note's ⋯ menu): the same choices everywhere.
 
+import { openDesign } from '../desk/sheets/design/tab';
 import { POPOUT, canPopOut, popOut } from '../lib/popout';
 import { isDocPath } from '../lib/docPath';
 import { addQuietFolder, isQuietFolder, isQuietPath, removeQuietFolder } from '../../../shared/fewer-folders';
@@ -112,7 +113,7 @@ export function fileMenu(path: string, options: { isFolder?: boolean; onRename?(
     { label: marked ? 'Remove the bookmark' : 'Bookmark', icon: 'bookmark', run: () => toast(toggleBookmark(path) ? 'Bookmarked.' : 'Bookmark removed.') },
     ...(canEdit && !isPrivatePath(path) ? [levelMenuEntry(path)] : []),
     ...(isNote ? [{ label: 'Export to PDF', icon: 'download', run: () => void exportPdf(path) } as MenuItem] : []),
-    ...(isNote && !isPrivatePath(path) ? [{ label: 'Design with AI…', icon: 'palette', run: () => openModal({ kind: 'design', path }) } as MenuItem] : []),
+    ...(isNote && !isPrivatePath(path) ? [{ label: 'Design something from it…', icon: 'palette', run: () => openDesign(path) } as MenuItem] : []),
     { separator: true },
     { label: 'Copy its path', icon: 'copy', run: () => void A.copyPath(path) },
     { label: A.REVEAL, icon: 'reveal', run: () => void A.revealInSystem(path) },

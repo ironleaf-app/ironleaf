@@ -8,6 +8,7 @@ import { isProjectProps } from '../../../../../shared/project-file';
 import { confirm, prompt } from '../../../components/Dialogs';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { pickFile } from '../../../components/Pickers';
+import { pageLetters } from '../../../lib/letters';
 import { fileUrl } from '../../../lib/resolve';
 import { useAreas } from '../../../state/areas';
 import { useApp } from '../../../state/store';
@@ -29,7 +30,7 @@ const change = <T,>(list: readonly T[], at: number, to: Partial<T> | null): T[] 
 function Sample({ brand }: { brand: BrandKit }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.4);
-  const html = useMemo(() => brandPreviewHtml(brand, fileUrl), [brand]);
+  const html = useMemo(() => brandPreviewHtml(brand, fileUrl, pageLetters()), [brand]);
   useEffect(() => {
     const watch = new ResizeObserver(([e]) => setScale(Math.min(1, e.contentRect.width / 794)));
     watch.observe(box.current!);

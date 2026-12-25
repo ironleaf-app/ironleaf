@@ -19,6 +19,7 @@
       <li>Notes open as sheets of paper, side by side on a desk</li>
       <li>One line writes, finds and asks, and always says what Enter will do</li>
       <li>A map of how your notes link</li>
+      <li>Twelve looks to start from, each yours to change, light and dark</li>
       <li>Meetings recorded and written up, with their tasks and decisions gathered</li>
       <li>An assistant that answers from your notes, shows where each fact came from, and writes in pencil until you keep it</li>
       <li>Your own AI key, a model on your computer, or no AI at all, and no account needed</li>
@@ -45,6 +46,10 @@
       <caption>The map of how notes link</caption>
       <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/map.png</image>
     </screenshot>
+    <screenshot>
+      <caption>Twelve looks to start from, each yours to change</caption>
+      <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/look.png</image>
+    </screenshot>
   </screenshots>
 
   <categories>
@@ -68,6 +73,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="7.1.0" date="2026-12-25">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.1.0</url>
+      <description>
+        <p>Dress it how you like, and ask from anywhere:</p>
+        <ul>
+          <li>Twelve looks, each by day and after dark, with colours, letters, corners and spacing yours to change and keep</li>
+          <li>Ask AI in the contents, on the line and on every note, with an AI connected where you stand</li>
+          <li>A Design page that shows a report, one-pager, proposal, handout, poster or slides with your own words before it is made</li>
+          <li>Diagrams, charts and maths are drawn in designed documents and branded PDFs, where they came out as code before</li>
+        </ul>
+      </description>
+    </release>
     <release version="7.0.2" date="2026-12-25">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.2</url>
       <description>

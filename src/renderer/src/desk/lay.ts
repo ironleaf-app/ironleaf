@@ -43,6 +43,8 @@ export function roomFor(tab: Pick<TabState, 'type' | 'path' | 'mode'>): Room {
   // A pack's parts stand two abreast where there is room for it.
   if (tab.type === 'module') return { min: 780, ideal: 1200, max: 1760 };
   if (tab.type === 'ask') return TALK;
+  // The small windows and the pages stand in rows of three or more, and still leave the page they change in sight.
+  if (tab.type === 'look' || tab.type === 'design') return { min: 620, ideal: 1000, max: 1400 };
   if (tab.type === 'empty') return { min: 420, ideal: 640, max: 860 };
   if (WHOLE_DESK.has(tab.type)) return WHOLE;
   return PAGE;

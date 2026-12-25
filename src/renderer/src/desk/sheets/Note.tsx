@@ -68,6 +68,7 @@ import { SaveNoticeBar } from '../../views/SaveNoticeBar';
 import { SuggestionBar } from '../../views/SuggestionBar';
 import { ViewHeader } from '../../views/ViewHeader';
 import { VoiceStrip } from './note/Voice';
+import { Doors } from '../kit/doors';
 import { Btn, None, Tool, Wait } from '../kit/parts';
 import { MeetingHead } from './meeting/Head';
 import { useMeetingNote } from './meeting/note';
@@ -667,6 +668,7 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
             <i /> {dictateSaid}
           </button>
         )}
+        {!isPrivate && <Doors path={path} />}
         {!isPrivate && <Tool icon="history" name="Earlier versions" aria-pressed={past} onClick={() => setPast((p) => !p)} />}
         <Tool icon={mode === 'reading' ? 'pencil' : 'book'} name={mode === 'reading' ? 'Write (Ctrl+E)' : 'Read (Ctrl+E)'} onClick={toggleRead} />
         {!isPrivate && <Tool icon="share" name="Share" onClick={(e) => openMenu(e.currentTarget, unifiedShareMenuItems(path, { publish, onShareLink: () => setShareLinkOpen(true) }))} />}

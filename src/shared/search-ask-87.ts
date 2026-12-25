@@ -272,7 +272,7 @@ export function dayFacts(today: TodayData | null, calendar: CalendarToday | null
 export function dayStarters(day: DayFacts | null, hasProjects: boolean): string[] {
   const out: string[] = [];
   if (day) {
-    if (day.overdue > 0) out.push(`${day.overdue} overdue: sort them out`);
+    if (day.overdue > 0) out.push(`${day.overdue} late: sort them out`);
     if (day.next) {
       const who = day.next.with ? fitWords(day.next.with, 20) : '';
       const what = !who && day.next.title ? fitWords(day.next.title, 24) : '';

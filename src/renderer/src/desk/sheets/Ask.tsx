@@ -160,7 +160,7 @@ export function AskSheet({ tab }: SheetProps) {
         menu={menu}
       >
         {aloud && canTalk ? <TalkPanel onClose={() => setAloud(false)} /> : <SlimMeter view={ai} />}
-        {!turns.length && <Start note={note} />}
+        {turns.length ? <h1 className="d-vh">Your conversation</h1> : <Start note={note} />}
         {turns.map((t, i) => (
           <section key={t.id} className="a-turn" data-turn={t.id}>
             {t.q && <Question m={t.q} />}

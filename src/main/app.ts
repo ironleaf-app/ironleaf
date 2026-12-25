@@ -188,6 +188,7 @@ import { fieldsOf } from '../shared/email-note';
 import { readEmlFile } from '../shared/email-file';
 import { Modules } from './modules';
 import { LIFE_MODULES, moduleInfo, moduleOn, modulesOn, withSwitch } from '../shared/life-modules';
+import { lookTokens } from '../shared/looks';
 import { MODULE_TOOLS, moduleToolDef } from '../shared/module-tools';
 /** Modules only the person switches on: never turned on because an assistant asked for one of their tools. */
 const OWN_SWITCH = new Set(['health', 'family']);
@@ -2465,7 +2466,7 @@ null. */
   }
   // A note's branded document (5 Nov 2026, src/shared/brand-document.ts): laid out and printed the same way, in a
   // window nobody sees (src/main/brand-print.ts). Export to PDF, Save as PDF and Email it all print through here.
-  const brandPrinter = createBrandPrinter({ dir: path.join(host.dataDir, 'brand-print'), log: (m) => host.log?.(m) });
+  const brandPrinter = createBrandPrinter({ dir: path.join(host.dataDir, 'brand-print'), fonts: () => designFonts(), log: (m) => host.log?.(m) });
   /** The type designed documents, editions and branded pages are set in: Geist and Source Serif 4 (resources/design-fonts). */
   let designFontsFound: DesignFonts | null = null;
   const designFonts = async (): Promise<DesignFonts> => {
@@ -7007,10 +7008,12 @@ reminders. */
     });
   }
 
-  /** The desk and its ink, before the page has painted them itself (desk/css/tokens.css has the same two). */
+  /** The desk and its ink, before the page has painted them itself (the house look's two are in desk/css/tokens.css). */
   function firstColours(): { desk: string; ink: string } {
-    const { theme } = settings.raw.prefs;
-    return theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors) ? { desk: '#14171a', ink: '#bfbbaf' } : { desk: '#e2dccd', ink: '#45464b' };
+    const { theme, look, lookChanges, looks } = settings.raw.prefs;
+    const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors);
+    const worn = lookTokens({ look, lookChanges, looks }, dark);
+    return { desk: worn?.['--desk'] ?? (dark ? '#14171a' : '#e2dccd'), ink: worn?.['--desk-ink-2'] ?? (dark ? '#bfbbaf' : '#45464b') };
   }
 
   function createWindow(): BrowserWindow {

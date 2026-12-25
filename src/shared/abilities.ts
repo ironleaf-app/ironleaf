@@ -199,13 +199,14 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'other-ai-apps', group: 'spark', title: 'Use the Vault from other AI apps', words: 'Claude Code, Claude Desktop, Cursor and VS Code read your notes, or change them with Undo, as far as you allow.', target: page('settings', 'agents') },
   { id: 'plugins', group: 'spark', title: 'Plugins', words: 'Small add-ons with a command and a Home card each, off until you switch them on.', target: page('settings', 'plugins') },
   { id: 'export-pdf', group: 'spark', title: 'Export to PDF', words: 'A note laid out as pages, saved where you say.', target: cmd('export-pdf') },
-  { id: 'design-note', group: 'spark', title: 'Design with AI', words: 'A note designed by your AI in your brand kit: a report, one-pager, proposal, handout, poster or slides, checked page by page.', target: cmd('design-note') },
+  { id: 'design-note', group: 'spark', title: 'Design', words: 'A note made into a report, one-pager, proposal, handout, poster or slides in your own brand, written to fit by your AI and checked page by page.', target: cmd('design') },
   { id: 'present', group: 'spark', title: 'Present as slides', words: 'A note as slides, straight from the page.', target: cmd('present') },
   { id: 'publish-site', group: 'spark', title: 'Publish as a website', words: 'Chosen pages as a finished site, in a folder or on your own host.', target: cmd('publish') },
   /* wave B */
   { id: 'journal', group: 'write', title: 'Journal with a prompt a day', words: 'A rotating prompt for the day note, a writing streak and a year of days as a heatmap. Kept on this PC.', target: cmd('journal') },
   /* end wave B */
   /* wave B2 */
+  { id: 'look', group: 'organise', title: 'Your own look', words: 'Twelve looks to start from, by day and by night, then your own colours, letters, corners and space. Keep it, or give it to someone as a file.', target: cmd('look') },
   { id: 'query-blocks', group: 'organise', title: 'Query blocks', words: 'A live table, list, board or calendar of notes, tasks or typed lines inside any note, from a few plain rules.', target: cmd('insert-query') },
   { id: 'typed-lines', group: 'write', title: 'Typed lines', words: 'Any line can be a small record: “idea:: a herb shelf [cost:: 40]”, listed by query blocks across your notes.', target: cmd('insert-typed-line') },
   { id: 'ai-fields', group: 'spark', title: 'AI fields', words: 'A query column your AI fills from each note, like a 12-word summary or a category, only when you press Fill. Kept in the note.', target: cmd('insert-ai-field') },
@@ -302,6 +303,8 @@ export const NON_FEATURE_COMMANDS: string[] = [
   'doc-canvas', 'doc-canvas-update', 'project-to-doc', 'doc-to-project',
   'capture-flow-1', 'capture-flow-2', 'capture-flow-3', 'capture-flow-4', 'capture-flow-5',
   'files-move-attachments',
+  // Design for the open note (the Design entry covers it)
+  'design-note',
   // Find tasks on the open note (the Find tasks entry covers it with pasted text)
   'find-tasks',
   // A helper of an ability above (the Synced blocks entry covers it; the palette still runs it on a selection)
@@ -337,4 +340,5 @@ export const NON_FEATURE_PAGES: string[] = [
   'abilities',
   // The desk's own: the conversation, this list A to Z, and what a search found.
   'ask', 'index', 'find',
+  'look', 'design', // each opened through its command, which the registry covers
 ];

@@ -15,10 +15,10 @@ import { moduleTitle } from '../views/modules/tabHelpers';
 import { saidName } from './work/notes';
 
 const PLACES: Partial<Record<TabState['type'], string>> = {
-  today: 'Today', home: 'Today', inbox: 'Inbox', tasks: 'Tasks', projects: 'Projects', people: 'People', meetings: 'Meetings', graph: 'Map', ask: 'Ask', index: 'Index', find: 'Find',
+  today: 'Today', home: 'Today', inbox: 'Inbox', tasks: 'Tasks', projects: 'Projects', people: 'People', meetings: 'Meetings', graph: 'Map', ask: 'Ask AI', index: 'Index', find: 'Find',
   templates: 'Templates', bin: 'Recently deleted', import: 'Import', settings: 'Settings', versions: 'Earlier versions', private: 'Locked', secrets: 'Locked', locked: 'Locked', assets: 'Files and pictures', dashboards: 'Dashboards',
   bookmarks: 'Bookmarks', highlights: 'Highlights', reading: 'Reading list', scan: 'Scan', binder: 'Write as a book', stickies: 'Sticky notes', rules: 'Rules', review: 'Weekly review', changes: 'Changes',
-  tidy: 'Tidy up', timeline: 'Timeline', team: 'Teams', 'shared-spaces': 'Shared spaces', abilities: 'Index', empty: 'Clear desk',
+  tidy: 'Tidy up', timeline: 'Timeline', team: 'Teams', 'shared-spaces': 'Shared spaces', abilities: 'Index', look: 'Look', design: 'Design', empty: 'Clear desk',
 };
 
 export function sheetName(tab: Pick<TabState, 'type' | 'path'>): string {

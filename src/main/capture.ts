@@ -368,6 +368,7 @@ export class QuickCapture {
       toAssets: prefs.captureToAssets,
       key: this.status.on ? keyWords(this.status.key) : '',
       theme: prefs.theme,
+      look: { look: prefs.look, lookChanges: prefs.lookChanges, looks: prefs.looks },
       dailyName: formatDate('dddd D MMMM'),
       now: Date.now(),
       platform: process.platform,

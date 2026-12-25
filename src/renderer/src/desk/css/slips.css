@@ -28,7 +28,6 @@
 
 /* One of a few ways: each says what it is. */
 .sl-ways { display: grid; max-height: min(52vh, 560px); overflow: auto; overscroll-behavior: contain; margin-inline: calc(-1 * var(--s-3)); }
-.sl-ways[data-two] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sl-ways > label { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-content: start; gap: var(--s-0) var(--s-3); padding: var(--s-2) var(--s-3) var(--s-3); border-radius: var(--r); }
 .sl-ways > label:hover { background: var(--wash-2); }
 .sl-ways > label:has(:checked) { background: var(--wash); }
@@ -151,5 +150,4 @@
   .sl-found > li > :nth-child(2) { grid-column: 2 / -1; }
   .sl-found > li > :nth-child(3) { grid-column: 2; }
   :is(.sl-plan, .sl-made) { grid-template-columns: minmax(0, 1fr); }
-  .sl-ways[data-two] { grid-template-columns: minmax(0, 1fr); }
 }

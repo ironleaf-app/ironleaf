@@ -1,8 +1,8 @@
 /* The contents' own small parts. */
-.d-toc-fold { flex: none; position: relative; border-radius: 2px; }
+.d-toc-fold { flex: none; position: relative; border-radius: var(--r-s); }
 .d-toc-fold::before, .d-toc-add::before { content: ''; position: absolute; inset: -5px -4px; }
 .d-toc-fold:hover, .d-toc-add:hover { color: var(--ink); }
-.d-toc-add { position: relative; display: grid; place-items: center; width: 22px; height: 20px; border-radius: 3px; opacity: .7; }
+.d-toc-add { position: relative; display: grid; place-items: center; width: 22px; height: 20px; border-radius: var(--r); opacity: .7; }
 .d-toc-add:hover { background: var(--desk-2); opacity: 1; }
 .d-toc-sec.is-drop { background: var(--wash); outline: 1.5px dashed var(--leaf); outline-offset: -1.5px; }
 .d-behind { position: fixed; inset: var(--band-h) 0 0; z-index: 25; background: color-mix(in srgb, var(--desk-2) 55%, transparent); }
@@ -21,17 +21,22 @@
 .d-notices .d-row[data-read] b { font-weight: 450; color: var(--ink-2); }
 
 /* Nearby. */
-.d-card { display: grid; gap: 5px; width: 100%; padding: 14px 18px 16px; margin-bottom: 12px; background: var(--sheet); border-radius: 3px; box-shadow: var(--lift-0); transition: box-shadow var(--fast), translate 160ms var(--settle); }
+.d-card { display: grid; gap: 5px; width: 100%; padding: 14px 18px 16px; margin-bottom: 12px; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-0); transition: box-shadow var(--fast), translate 160ms var(--settle); }
 /* Side by side where the desk is wide, each no narrower than its words like. */
 .d-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); align-items: start; gap: 0 var(--s-3); }
 .d-card:hover { box-shadow: var(--lift); translate: 0 -1px; }
 .d-card > b { font: 550 var(--f-3)/1.35 var(--head); letter-spacing: -.01em; overflow-wrap: anywhere; }
 .d-card > span { display: block; font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); max-height: 3lh; overflow: hidden; }
 .d-card > small { font-size: var(--f-0); color: var(--ink-3); }
+/* Questions to put to the AI: a slip like the notes beneath it, with an edge in the colour of what can be pressed. */
+.d-asks { display: grid; width: 100%; margin-bottom: var(--s-3); padding: var(--s-1) 0 var(--s-2); background: var(--sheet); border-radius: var(--r); border-top: 3px solid var(--leaf); box-shadow: var(--lift-0); }
+.d-asks > button { padding: var(--s-2) var(--s-4); text-align: start; font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); }
+.d-asks > button:hover { background: var(--sheet-2); color: var(--ink); }
+.d-asks > .d-asks-top { padding-block: var(--s-2) var(--s-1); font: 600 var(--f-3)/1.35 var(--head); letter-spacing: -.01em; color: var(--leaf); }
 .d-near-name { padding: 6px 4px 12px; font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
 
 /* The note under the pointer, read before it is opened: a loose leaf, cut off where the desk ends. */
-.d-look { display: block; width: 100%; max-width: 860px; padding: 26px 30px 0; background: var(--sheet); border-radius: 3px; box-shadow: var(--lift-0); text-align: start; overflow: hidden; max-height: calc(100% - 8px); mask: linear-gradient(#000 calc(100% - 90px), transparent); }
+.d-look { display: block; width: 100%; max-width: 860px; padding: 26px 30px 0; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-0); text-align: start; overflow: hidden; max-height: calc(100% - 8px); mask: linear-gradient(#000 calc(100% - 90px), transparent); }
 .d-near[data-past] > .d-look { position: sticky; top: 0; }
 .d-look:hover { box-shadow: var(--lift); }
 .d-look > b { display: block; font: 650 var(--f-5)/1.22 var(--head); letter-spacing: -.02em; overflow-wrap: anywhere; }

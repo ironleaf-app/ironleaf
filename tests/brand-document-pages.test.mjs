@@ -517,10 +517,14 @@ const MEASURE = `(() => {
   return out;
 })()`;
 
+/** The letters it really prints in. */
+const letter = (file) => `data:font/woff2;base64,${readFileSync(path.join(root, 'resources/design-fonts', file)).toString('base64')}`;
+const LETTERS = { sans: letter('geist-latin.woff2'), serif: letter('source-serif-4-latin.woff2') };
+
 async function runCase(kitId, noteId) {
   const { kit, palette } = KITS[kitId];
   const note = NOTES[noteId];
-  const html = B.brandDocument({ title: note.title, text: note.text, path: note.path, kit, url: (rel) => `${origin}/files/${rel.split('/').map(encodeURIComponent).join('/')}`, logoPalette: palette });
+  const html = B.withLetters(B.brandDocument({ title: note.title, text: note.text, path: note.path, kit, url: (rel) => `${origin}/files/${rel.split('/').map(encodeURIComponent).join('/')}`, logoPalette: palette }), LETTERS);
   const name = `${kitId}-${noteId}`;
   writeFileSync(path.join(work, `${name}.html`), html);
   const started = Date.now();

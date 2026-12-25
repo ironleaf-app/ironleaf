@@ -1,6 +1,7 @@
 // A project on one page: where it stands, what is next, then what it is about. A part is there when it holds something;
 // the others are one press away, under Add.
 
+import { openDesign } from '../design/tab';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isFinished } from '../../../../../shared/finished';
 import { addTableRow, itemParts } from '../../../../../shared/layouts';
@@ -34,6 +35,7 @@ import { RecordFormHost } from '../../../views/modules/RecordForm';
 import type { MeetingsView } from '../../../views/modules/work/MeetingsPage';
 import { takeItem } from '../../../views/timeline/reveal';
 import { Crumbs } from '../../../views/ViewHeader';
+import { Doors } from '../../kit/doors';
 import { Btn, None, Part, Pick, Row, SheetPage, Wait } from '../../kit/parts';
 import { useJobs } from '../../work/jobs';
 import { Jobs } from '../../work/JobRows';
@@ -306,7 +308,7 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
     { label: 'Share', icon: 'share', submenu: shareMenuItems(path) },
     { label: 'Export it', icon: 'download', run: () => setSlip('export') },
     { label: 'Publish it as a website', icon: 'globe', run: () => openModal({ kind: 'publish', source: { kind: 'project', path } }) },
-    { label: 'Design it with the assistant', icon: 'palette', run: () => openModal({ kind: 'design', path }) },
+    { label: 'Design something from it…', icon: 'palette', run: () => openDesign(path) },
     ...(p.folder ? [{ label: 'Open its folder', icon: 'folderOpen' as const, run: () => void window.nv.projects.openFolder(path).catch(showError) }] : []),
     ...(!p.folder && !['without', 'elsewhere', 'chosen'].includes(place ?? '') && projectWhere(p)?.kind !== 'remote' ? [{ label: 'Choose its folder', icon: 'folderOpen' as const, run: () => void folderHere(api, path, 'choose') }] : []),
     ...(place === 'chosen' || place === 'without' ? [{ label: 'Change its folder here', icon: 'computer' as const, hint: place === 'without' ? 'Working without one' : undefined, run: () => void folderHere(api, path, 'forget') }] : []),
@@ -338,7 +340,7 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
         </>
       }
       acts={canEdit && !finished && <Btn kind="main" onClick={() => page.current?.querySelector<HTMLInputElement>('[data-part="whats-next"] .pj-add')?.focus()}>Add a step</Btn>}
-      tools={<PublishedMark path={path} />}
+      tools={<><PublishedMark path={path} /><Doors path={path} /></>}
     >
       {over ? (
         <div ref={page}>

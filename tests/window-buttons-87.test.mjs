@@ -10,10 +10,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { load } from './desk-load.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(path.join(root, f), 'utf8');
 
+const { lookTokens } = await load('src/shared/looks.ts');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-wbtn-'));
 let W;
 before(async () => {
@@ -57,10 +59,15 @@ test('before the page paints, the window and its buttons are already the colours
   const tokens = read('src/renderer/src/desk/css/tokens.css');
   const all = (name) => [...tokens.matchAll(new RegExp(`--${name}: (#[0-9a-f]{6});`, 'g'))].map((m) => m[1]);
   const first = /function firstColours[\s\S]*?\n  }\n/.exec(read('src/main/app.ts'))[0];
-  const said = [...first.matchAll(/desk: '(#[0-9a-f]{6})', ink: '(#[0-9a-f]{6})'/g)].map((m) => [m[1], m[2]]);
+  // The look being worn says, by the names it goes by; the house's own are the page's.
+  const said = Object.fromEntries([...first.matchAll(/(desk|ink): worn\?\.\['(--[\w-]+)'\] \?\? \(dark \? '(#[0-9a-f]{6})' : '(#[0-9a-f]{6})'\)/g)].map((m) => [m[1], { from: m[2], dark: m[3], light: m[4] }]));
   const [lightDesk, darkDesk] = all('desk');
   const [lightInk, darkInk] = all('ink-2');
-  assert.deepEqual(said, [[darkDesk, darkInk], [lightDesk, lightInk]]);
+  assert.deepEqual(said, { desk: { from: '--desk', dark: darkDesk, light: lightDesk }, ink: { from: '--desk-ink-2', dark: darkInk, light: lightInk } });
+  for (const dark of [false, true]) {
+    const worn = lookTokens({ look: 'library', lookChanges: {}, looks: [] }, dark);
+    for (const { from } of Object.values(said)) assert.match(worn[from], /^#[0-9a-f]{6}$/, from);
+  }
 });
 
 test('a lying overlay rect never balloons the band (Round 4: frozen at boot size, the search crushed to 240px)', () => {

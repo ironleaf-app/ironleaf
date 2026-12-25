@@ -1125,9 +1125,24 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     captureUndos.delete(String(id));
     return 'Undone.';
   });
-  on('models:view', () => ({ connections: [], transcription: null, choice: null, effective: null }));
-  on('models:set-key', () => ({ connections: [], transcription: null, choice: null, effective: null }));
-  on('models:test', () => ({ ok: false, words: 'No model is set up in the harness.' }));
+  // One can be connected (opts.aiReady false starts without), and answers unless its key is the word "wrong".
+  let models = { connections: [], transcription: null, choice: null, effective: null };
+  let modelKey = '';
+  on('models:view', () => models);
+  on('models:set-key', () => models);
+  on('models:add-connection', ({ kind, name, key }) => {
+    modelKey = key ?? '';
+    models = { ...models, connections: [{ id: 'one', name: name ?? { anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google Gemini', ollama: 'Ollama' }[kind] ?? 'A server', kind, api: 'anthropic-messages', host: 'models.example', baseURL: 'https://models.example', editableURL: false, key: key ? 'here' : 'not-needed', models: [] }] };
+    return { id: 'one', view: models };
+  });
+  on('models:list-remote', () => [{ id: 'trial', name: 'Trial' }]);
+  on('models:update-connection', (_id, { models: ids = [] }) => (models = { ...models, connections: models.connections.map((c) => ({ ...c, models: ids.map((id) => ({ id, name: id, levels: [] })) })), effective: ids.length ? { provider: 'one', model: ids[0] } : null }));
+  on('models:remove-connection', () => (models = { ...models, connections: [], effective: null }));
+  on('models:test', () => {
+    if (!models.effective) return { ok: false, words: 'No model is set up in the harness.' };
+    settings.ai = { ready: true, note: null, modelName: 'Trial' };
+    return modelKey === 'wrong' ? { ok: false, words: 'Anthropic says that key isn’t right.' } : { ok: true, words: 'It answered in under a second.' };
+  });
   on('calendar:list', () => ({ connected: false, reason: 'not-set-up' }));
   on('calendar:today', () => ({ connected: false, reason: 'not-set-up' }));
   // 3.1 (10 Dec 2026): Today's calendar-link events and the week strip read calendar:range, and the editor's citations
