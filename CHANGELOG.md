@@ -9,6 +9,7 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 ## 7.0.2 — 2026-12-25
 
 - Fixed: starting Ironleaf again straight after closing it, or after an update, could say your notes were open in another window and only let you read them. On Windows it could go on saying so after a restart of the PC.
+- Fixed: on a busy PC, the first letters typed straight after Ctrl+K or Ctrl+O could be lost.
 
 ## 7.0.1 — 2026-12-25
 
