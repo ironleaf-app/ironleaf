@@ -666,7 +666,7 @@ export class Controller {
         return this.set({
           phase: 'upgrade',
           choices: [],
-          problem: 'Ironleaf Phone requires a paid sync plan (Standard, Plus, Pro, or Teams). On the free plan, use free local home Wi-Fi capture from your PC.',
+          problem: 'Reading your notes here needs a paid plan, because they travel through Ironleaf Sync.',
         });
       }
       this.set({ phase: 'pick', choices: [], problem: 'Ironleaf couldn’t be reached. Check the phone’s connection, then try again.' });
@@ -753,7 +753,7 @@ export class Controller {
 
       if (!ring) {
         this.set({
-          problem: `This phone doesn’t have the key for ${c.name} yet. Open Ironleaf on one of your PCs or ask a team admin to share the key with this device.`,
+          problem: `This phone doesn’t have the key to ${c.name} yet. Open Ironleaf on one of your PCs, or ask whoever runs the space to share it.`,
         });
         return false;
       }
@@ -891,7 +891,7 @@ export class Controller {
       readOnly,
       unlocking: null,
       problem: '',
-      notice: readOnly ? 'View-only team space. You can read notes and search offline.' : '',
+      notice: '',
     });
     await this.refresh();
     void this.checkPushAvailability();
@@ -1045,7 +1045,7 @@ export class Controller {
         this.set({
           phase: 'upgrade',
           status: 'problem',
-          problem: 'Ironleaf Phone requires an active paid sync plan (Standard, Plus, Pro, or Teams).',
+          problem: 'Your paid plan has ended, so this phone has stopped syncing. Your notes are still on your PC.',
           waiting: this.sync?.pending() ?? 0,
         });
         return;
@@ -1138,7 +1138,7 @@ export class Controller {
 
   async sendChannelMessage(channelId: string, body: string, parentId?: number | null): Promise<DecryptedChannelMessage> {
     this.assertWritable();
-    if (!this.channelSession) throw new Error('Open a Team Space to message in channels.');
+    if (!this.channelSession) throw new Error('Open a team space to write in its channels.');
     return this.channelSession.sendMessage(channelId, body, parentId);
   }
 
@@ -1209,7 +1209,7 @@ export class Controller {
         });
         await this.kv.rawPut('push-subscription', record);
         this.set({ push: { ...this.s.push, busy: false, enabled: true, error: '' } });
-        this.say('Push alerts enabled for @mentions.');
+        this.say('Alerts are on for this phone.');
         return true;
       }
       const stored = await this.kv.rawGet<StoredPushRecord>('push-subscription');
@@ -1220,7 +1220,7 @@ export class Controller {
       });
       await this.kv.rawPut('push-subscription', null);
       this.set({ push: { ...this.s.push, busy: false, enabled: false, error: '' } });
-      this.say('Push alerts turned off on this phone.');
+      this.say('Alerts are off for this phone.');
       return false;
     } catch (err) {
       this.set({
@@ -1287,7 +1287,7 @@ export class Controller {
     const audioPath = await this.create(m.audio, input.bytes);
     const noteText = audioPath === m.audio ? m.text : m.text.split(m.audio).join(audioPath);
     const notePath = await this.create(m.note, utf8(noteText));
-    this.say('Meeting recording queued. Ironleaf on your PC will write up summary, decisions, and tasks once synced.');
+    this.say('Kept. Your PC writes it up the next time both have synced.');
     this.kick(0);
     return { note: notePath, audio: audioPath };
   }

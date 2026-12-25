@@ -385,24 +385,25 @@ test('Controller lists personal vaults + Team Spaces, syncs team edits as member
   }
 });
 
-test('Phone PWA manifest, HTML shell, Ironleaf palette tokens, and offline Service Worker security rules', () => {
+test('Phone PWA manifest, HTML shell, and offline Service Worker security rules', () => {
   const html = readFileSync(path.join(root, 'phone/index.html'), 'utf8');
   assert.match(html, /rel="manifest"\s+href="\.\/manifest\.webmanifest"/);
   assert.match(html, /name="ironleaf-signin"/);
-  assert.match(html, /#15181C/i);
-  assert.match(html, /#F5F2EA/i);
+  // The bar over the page is the desk's colour, in each light.
+  assert.match(html, /name="theme-color" content="#e2dccd" media="\(prefers-color-scheme: light\)"/);
+  assert.match(html, /name="theme-color" content="#14171a" media="\(prefers-color-scheme: dark\)"/);
+  // An iPhone takes no SVG for its home screen, and light words on a light bar can't be read.
+  assert.match(html, /rel="apple-touch-icon" href="\/icon-180\.png"/);
+  assert.match(html, /apple-mobile-web-app-status-bar-style" content="default"/);
 
   const manifest = JSON.parse(readFileSync(path.join(root, 'phone/manifest.webmanifest'), 'utf8'));
   assert.equal(manifest.name, 'Ironleaf');
   assert.equal(manifest.display, 'standalone');
-  assert.equal(manifest.background_color, '#15181C');
-  assert.equal(manifest.theme_color, '#357553');
-  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
-
-  const css = readFileSync(path.join(root, 'phone/src/styles.css'), 'utf8');
-  for (const hex of ['#15181C', '#F5F2EA', '#357553', '#7CC197']) {
-    assert.ok(css.toUpperCase().includes(hex), `styles.css defines Ironleaf token ${hex}`);
-  }
+  assert.equal(manifest.background_color, '#e2dccd');
+  assert.equal(manifest.theme_color, '#e2dccd');
+  assert.ok(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'));
+  const served = (rel) => [path.join(root, 'phone', rel), path.join(root, 'phone/public', rel)].some((f) => existsSync(f));
+  for (const icon of manifest.icons) assert.ok(served(icon.src), `${icon.src} is there to serve`);
 
   // Evaluate phone/sw.js helper predicates in an isolated sandbox (no browser global needed).
   const swSource = readFileSync(path.join(root, 'phone/sw.js'), 'utf8');
@@ -410,6 +411,9 @@ test('Phone PWA manifest, HTML shell, Ironleaf palette tokens, and offline Servi
   vm.createContext(sandbox);
   vm.runInContext(`${swSource}\nglobalThis.__sw = { isCacheableShellRequest, isCacheableShellResponse, CACHE_NAME, SHELL_ASSETS };`, sandbox);
   const sw = sandbox.__sw;
+  // Everything the shell keeps for offline is really shipped: one missing file and the worker would never install.
+  for (const file of sw.SHELL_ASSETS) assert.ok(file === './' || served(file), `${file} is there to keep`);
+  assert.ok(sw.SHELL_ASSETS.filter((f) => f.endsWith('.woff2')).length >= 4, 'the type is there offline too');
   const origin = 'https://ironleaf.kaitiaki-it.com';
   const req = (url, opts = {}) => ({
     url,

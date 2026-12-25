@@ -12,7 +12,8 @@ export interface SigninConfig {
   issuer: string;
   client: string;
   project: string;
-  /** Where Kaitiaki ID sends the person back: this app's own address. */
+  /** Where Kaitiaki ID sends the person back: this app's own address, or a page of the same site that passes answers
+   *  whose state starts with `phone.` on to it (data-redirect). */
   redirect: string;
   /** The cloud API base (default: this site's /api/v1). */
   api: string;
@@ -92,7 +93,7 @@ export class Auth {
   /** Goes to Kaitiaki ID; the page comes back to `complete()`. */
   async signIn(): Promise<void> {
     const verifier = random(48);
-    const state = random(24);
+    const state = 'phone.' + random(24);
     const nonce = random(24);
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', utf8(verifier)));
     try {

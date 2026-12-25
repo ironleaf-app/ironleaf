@@ -11,6 +11,8 @@ Every file Ironleaf ships that isn't our own code, and every asset of our own, w
 | `build-standalone/build/installerSidebar.bmp`, `uninstallerSidebar.bmp` | The Windows installer's side picture | Drawn for Ironleaf: the leaf on a sheet of paper, with Besley and Source Serif 4 |
 | `resources/tray/ironleaf-tray-white.ico`, `ironleaf-tray-dark.ico`, `ironleaf-tray-white.png`, `ironleaf-tray-dark.png`, `ironleaf-tray-white@2x.png`, `ironleaf-tray-dark@2x.png` | The tray icon (the leaf alone, one colour) | Drawn for Ironleaf by its brand kit, copied by `tools/make-tray-icons.py` |
 | `extensions/clipper/icons/icon-16.png`, `icon-32.png`, `icon-48.png`, `icon-128.png` | The web clipper's icon in the browser's toolbar | `resources/icon.png`, made smaller |
+| `phone/icon.svg`, `phone/public/icon-180.png`, `icon-192.png`, `icon-512.png` | The phone page's icon on a home screen | Drawn for Ironleaf by its brand kit |
+| `src/renderer/src/desk/css/paper.webp`, `paper-dark.webp`, `phone/src/paper.webp`, `paper-dark.webp` | The grain of the paper and of the desk under it | Made for Ironleaf from computed noise |
 | `src/renderer/src/components/Icon.tsx` | Every interface icon | Drawn for Ironleaf (24 × 24 line paths) |
 
 ## Fonts
@@ -22,6 +24,7 @@ Every file Ironleaf ships that isn't our own code, and every asset of our own, w
 | `src/renderer/src/desk/fonts/ia-quattro.woff2`, `ia-quattro-bold.woff2`, `ia-mono.woff2` | iA Writer Quattro and iA Writer Mono (Information Architects), the window's dates, counts, labels and code: the Latin files of `@fontsource/ia-writer-quattro` and `@fontsource/ia-writer-mono`, unchanged | SIL Open Font License 1.1 (`OFL.txt`) |
 | `src/renderer/src/desk/fonts/OFL.txt` | Their licence and copyright lines, shipped beside them | — |
 | `extensions/clipper/fonts/besley.woff2`, `source-serif.woff2`, `ia-quattro.woff2`, `OFL.txt` | The same three fonts and their licence, for the web clipper's popup | SIL Open Font License 1.1 (`OFL.txt`) |
+| `phone/public/fonts/besley.woff2`, `source-serif.woff2`, `source-serif-italic.woff2`, `ia-quattro.woff2`, `OFL.txt` | The same fonts and their licence, for the phone page | SIL Open Font License 1.1 (`OFL.txt`) |
 | `resources/design-fonts/source-serif-4-latin.woff2` | Source Serif 4 (Adobe), the Design studio's serif: headlines and pull quotes on designed pages only, never the app's window | SIL Open Font License 1.1 (`SourceSerif4-OFL.txt`) |
 | `resources/design-fonts/geist-latin.woff2` | Geist (Vercel), the Design studio's sans on designed pages | SIL Open Font License 1.1 (`Geist-OFL.txt`) |
 | `resources/design-fonts/SourceSerif4-OFL.txt`, `Geist-OFL.txt` | The licences, shipped beside the fonts | — |

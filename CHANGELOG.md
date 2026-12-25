@@ -19,6 +19,7 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 - Today, Tasks, Projects, Meetings, People, the Inbox and all 17 packs were made again to match. Each page opens with what needs you, and shows a part only when there is something in it.
 - Dashboards, canvases, drawings, stickies, the research notebook, the PDF reader and importing were made again too. Settings is one page you can search, and the Index lists everything from A to Z.
 - Beside a note is what it is linked to, and why, in plain words: "Its owner", "Mentions this", "Both link to Mia Tran".
+- The phone page was made again too, and what you have half typed there now survives a sync.
 - The web clipper matches the rest, light and dark. If your browser already has it, press Reload on it once in the browser's extensions page.
 - Fixed: some words typed into search could be taken as an order and put notes in the bin. Searching only searches.
 - Fixed: "Ask first" missed most of the changes the assistant can make. It now covers all of them.

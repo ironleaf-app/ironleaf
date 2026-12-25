@@ -409,6 +409,8 @@ test('renderMarkdown builds rich DOM (headings, inline styles, tables, callouts,
   const wikilinks = rootEl.findAll((n) => n.getAttribute('data-wikilink') !== null);
   assert.equal(wikilinks.length, 1);
   assert.equal(wikilinks[0].textContent, 'Harbour Plan');
+  const said = (md) => Phone.renderMarkdown(md, { doc: makeSafeDom() }).findAll((n) => n.className === 'md-wikilink').map((n) => n.textContent);
+  assert.deepEqual(said('[[2019-12-10]] and [[Meetings/2019-12-10 Fit-out check-in]] and [[2019-12-10|that day]] and [[Coffees by status.view.json]]'), ['10 Dec 2019', 'Fit-out check-in', 'that day', 'Coffees by status'], 'a day is said in words');
   wikilinks[0].click();
   assert.deepEqual(openedLinks, [{ target: 'Projects/Harbour', heading: undefined }]);
 
@@ -836,7 +838,7 @@ test('Web Push helpers decode VAPID keys, subscribe via PushManager, post to /pu
       getRegistration: async () => fakeReg,
       requestPermission: async () => 'denied',
     }),
-    /permission was blocked/i,
+    /Alerts are blocked for Ironleaf/,
   );
 
   // Unsubscribe clears local PushManager and deletes subscription on Cloud.
@@ -914,22 +916,51 @@ test('strict paid-only gating moves free accounts (402/403) to the upgrade scree
   }
 });
 
-// ── 5. Brand Unification, Enterprise 2030 Palette, Crisp Radii & Clean-Room Rules ───────────────────────────
+// ── 5. The Desk's Look, Its Mark & Clean-Room Rules ──────────────────────────────────────────────────────────────
 
-test('Enterprise 2030 palette, crisp 6-12px radii (zero 999px pills), canonical Ironleaf VaultMark, and clean-room compliance', () => {
+/** The colours a style sheet gives its names, from the first block its selector opens. */
+function namedColours(css, opener) {
+  const from = css.indexOf(opener);
+  assert.ok(from >= 0, `${opener} is in the style sheet`);
+  const block = css.slice(from, css.indexOf('}', from));
+  return Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})\b/gi)].map((m) => [m[1], m[2].toLowerCase()]));
+}
+
+const light = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+
+test('the phone wears the desk: the same colours in both lights, words that can be read on them, and no pills or gradients', () => {
   const css = readFileSync(path.join(root, 'phone/src/styles.css'), 'utf8');
-  // Light & Dark Enterprise 2030 tokens present:
-  for (const token of ['#FAF8F4', '#FFFFFF', '#14171C', '#1F6A48', '#111418', '#171B21', '#34A873']) {
-    assert.ok(css.toUpperCase().includes(token), `Enterprise 2030 token ${token} present in styles.css`);
-  }
-  assert.ok(css.includes('rgba(20, 23, 28, 0.09)'), 'Light mode subtle hairline border present');
-  assert.ok(css.includes('rgba(255, 255, 255, 0.09)'), 'Dark mode subtle alpha border present');
-  assert.equal(/border-radius:\s*999px/i.test(css), false, 'zero 999px pill abuse in phone/src/styles.css');
+  const desk = readFileSync(path.join(root, 'src/renderer/src/desk/css/tokens.css'), 'utf8');
+  const day = namedColours(css, ':root {');
+  const night = namedColours(css, ":root[data-theme='dark'] {");
+  assert.deepEqual(namedColours(css, ":root:not([data-theme='light']) {"), night, 'dark is the same dark, whether the phone or the person chose it');
+  const deskDay = namedColours(desk, ':root {');
+  const deskNight = namedColours(desk, ":root[data-theme='dark'] {");
+  assert.ok(Object.keys(day).length >= 18);
+  for (const [name, hex] of Object.entries(day)) assert.equal(hex, deskDay[name], `--${name} by day`);
+  for (const [name, hex] of Object.entries(night)) assert.equal(hex, deskNight[name], `--${name} by night`);
 
-  // Canonical VaultMark icon.svg uses the folded-corner iron-squircle leaf geometry:
+  // What is read, on everything it is read on: 4.5 to 1.
+  for (const [when, c] of [['day', day], ['night', night]]) {
+    for (const [ink, on] of [['ink', 'sheet'], ['ink-2', 'sheet'], ['ink-3', 'sheet'], ['ink-2', 'desk'], ['ink', 'desk'], ['leaf', 'sheet'], ['leaf', 'desk'], ['red', 'sheet'], ['red', 'desk'], ['ink', 'red-wash'], ['ink', 'wash'], ['ink-2', 'wash'], ['ink-2', 'sheet-2'], ['on-leaf', 'leaf']]) {
+      assert.ok(contrast(c[ink], c[on]) >= 4.5, `${ink} on ${on} by ${when} is ${contrast(c[ink], c[on]).toFixed(2)}`);
+    }
+  }
+
+  assert.equal(/gradient\(/i.test(css), false, 'no gradients');
+  assert.equal(/text-overflow|line-clamp|text-transform:\s*uppercase/i.test(css), false, 'nothing cut to dots or shouted');
+  const round = [...css.matchAll(/border-radius:\s*(\d+)px/g)].map((m) => Number(m[1])).filter((n) => n > 4);
+  assert.deepEqual(round, [14], 'only the switch is round');
+
+  // The home-screen icon is the leaf on one flat colour:
   const iconSvg = readFileSync(path.join(root, 'phone/icon.svg'), 'utf8').trim();
   assert.ok(iconSvg.includes('viewBox="0 0 1024 1024"'), 'phone/icon.svg uses canonical 1024x1024 viewBox');
   assert.ok(iconSvg.includes('M654.13 224.26L799.74 369.87L620.16 403.84Z'), 'phone/icon.svg matches canonical folded-corner VaultMark');
+  assert.equal(/Gradient|filter/i.test(iconSvg), false, 'the icon is flat');
 
   // app.ts uses canonical folded-corner leaf path, zero innerHTML, zero em dashes:
   const appSrc = readFileSync(path.join(root, 'phone/src/app.ts'), 'utf8');

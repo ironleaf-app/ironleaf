@@ -3,6 +3,7 @@
 // Security invariant: NEVER assigns innerHTML or parses raw HTML. Every node is constructed explicitly
 // with createElement / createTextNode, and every external URL is validated against an http/https/mailto allowlist.
 
+import { dayWords } from '../../src/renderer/src/desk/words';
 import { splitFrontmatter } from './editor';
 
 export interface TaskToggleEvent {
@@ -112,7 +113,10 @@ function parseWikilinkInner(raw: string): { target: string; heading?: string; di
   const hash = left.indexOf('#');
   const target = (hash >= 0 ? left.slice(0, hash) : left).trim();
   const heading = hash >= 0 ? left.slice(hash + 1).trim() || undefined : undefined;
-  const fallback = target ? target.split('/').pop()!.replace(/\.md$/i, '') : heading ?? raw;
+  // A note named for its day is called by the day in words, or by what follows it.
+  const name = target.split('/').pop()!.replace(/\.(?:md|view\.json|canvas|nvdraw)$/i, '');
+  const dated = /^(\d{4}-\d{2}-\d{2})(?:[ _-]+(.+))?$/.exec(name);
+  const fallback = dated ? dated[2] ?? dayWords(dated[1]!) : name || (heading ?? raw);
   return {
     target,
     ...(heading ? { heading } : {}),
@@ -148,18 +152,18 @@ function attachVaultImage(
 
   const showLoadBtn = (message?: string) => {
     figure.textContent = '';
-    const btn = makeEl(doc, 'button', 'btn btn-secondary btn-sm md-image-load', message ?? `Load image: ${label}`);
+    const btn = makeEl(doc, 'button', 'btn md-image-load', message ?? `Fetch the picture: ${label}`);
     btn.setAttribute('type', 'button');
     btn.addEventListener('click', () => {
       btn.setAttribute('disabled', 'true');
-      btn.textContent = 'Loading image...';
+      btn.textContent = 'Fetching the picture';
       void opts
         .resolveImage!(ref, true)
         .then((res) => {
           if (res) showImg(res);
-          else showLoadBtn(`Image unavailable offline: ${label}`);
+          else showLoadBtn(`${label} isn’t on this phone yet. Try again when you’re online`);
         })
-        .catch(() => showLoadBtn(`Could not load image: ${label}`));
+        .catch(() => showLoadBtn(`${label} couldn’t be fetched. Try again`));
     });
     figure.appendChild(btn);
   };

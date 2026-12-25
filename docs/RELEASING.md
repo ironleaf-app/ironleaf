@@ -186,9 +186,16 @@ What a person sees is Ironleaf. What an earlier install depends on is kept, on p
 
 ## Publishing
 
-Order: build, land the commit on GitHub, create the GitHub release `v<version>` with
+Order: build, land the commit on GitHub, create the GitHub release `v<version>` as a pre-release with
 `Ironleaf-Setup-<version>.exe`, its `.blockmap`, `Ironleaf-<version>.AppImage` and `SHA256SUMS` from
-`dist/release/`, then publish. `--publish` / `--publish-only` copies the files in `dist/release/` into every folder
+`dist/release/`, wait for the installer check, mark the release as the latest, then publish.
+
+A pre-release starts `.github/workflows/installer-check.yml`. On a clean Windows machine it downloads that very
+installer, checks it against `SHA256SUMS`, installs it, works through the app with real keys (`tools/smoke.mjs`) and
+takes it off again. On Linux it does the same with the AppImage. The pictures it took are kept with the run for a week.
+Nobody is offered a version until `gh release edit v<version> --prerelease=false --latest` and the publish below.
+
+`--publish` / `--publish-only` copies the files in `dist/release/` into every folder
 `NV_DOWNLOAD_DIR` names (split by `:` on Linux): the paid feed folder (marker `.ironleaf-paid-updates`) that 3.0.2 to
 3.0.5 installs read. With `NV_PUBLIC_DIR` (the website's `download` folder) it then checks that the GitHub release
 serves both installers at the sizes `latest.json` names, and writes the free channel: `stable/latest.json` and its
